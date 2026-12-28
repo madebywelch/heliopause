@@ -1,6 +1,6 @@
-"""Fly the Dray from the menu to another world in an isolated, silent Editor.
+"""Fly a ship from the menu to another world in an isolated, silent Editor.
 
-PILOT_PART is keys, pad, outing, slope or crew. The crew part runs two Editors that meet on this machine.
+PILOT_SHIP names her and is the Dray without it. PILOT_PART is keys, pad, outing, slope, crash, foam, blow or crew. The crew part runs two Editors that meet on this machine.
 """
 import os
 from pathlib import Path
@@ -22,6 +22,7 @@ SAID = ("PASS ", "PILOT ", "FAIL ", "Shader error", "program_source")
 
 def run():
     part = os.environ.get("PILOT_PART", "keys")
+    ship = os.environ.get("PILOT_SHIP", "Dray")
     parts = ("host", "guest") if part == "crew" else (part,)
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
@@ -48,7 +49,7 @@ def run():
             project = Path(work) / each
             verify.mirror(project, files)
             env = dict(os.environ, PILOT_PART=each, PILOT_OUTPUT=str(out), PILOT_MEETING=str(work),
-                       HELIOPAUSE_SHIP="Kestrel" if part in ("keys", "pad") else "Dray", HELIOPAUSE_SITE_SEED="1",
+                       HELIOPAUSE_SHIP="Kestrel" if part in ("keys", "pad") else ship, PILOT_SHIP=ship, HELIOPAUSE_SITE_SEED="1",
                        HELIOPAUSE_SAVE_ROOT=str(Path(work) / (each + "-saves")))
             log = out / f"{each}.log"
             children.append((each, log, subprocess.Popen(

@@ -1,0 +1,329 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // The Turnstone's model against its drawing: poses, orders, levels, what one walks on and the doors. Copied
+    // beside the runtime by Look/render.sh and run as the view turnstone-checks. The poses and the ways on foot
+    // come from Tools/Blender/turnstone/check.py.
+    static class TurnstoneChecks
+    {
+        [Serializable] sealed class Placed { public string name; public float[] m; }
+        [Serializable] sealed class PoseRow { public string name; public float[] values; public Placed[] bodies; public Vector3[] hose; }
+        [Serializable] sealed class PoseFile { public PoseRow[] poses; }
+        [Serializable] sealed class Way { public string name; public float height; public Vector3[] points; }
+        [Serializable] sealed class WayFile { public Way[] routes; }
+
+        static int failures;
+        // Counts and goes on, so that one run tells everything.
+        static void Expect(bool ok,FormattableString what)
+        {
+            string text=FormattableString.Invariant(what);
+            Debug.Log($"LOOK turnstone {(ok?"PASS":"FAIL")} {text}");
+            if(!ok) failures++;
+        }
+
+        static void Require(bool ok,FormattableString what)
+        {
+            string text=FormattableString.Invariant(what);
+            if(!ok) throw new InvalidOperationException("Turnstone check failed: "+text);
+            Debug.Log("LOOK turnstone PASS "+text);
+        }
+
+        static T Read<T>(string file) => JsonUtility.FromJson<T>(File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SOURCE")??".","Tools/Tests/Turnstone",file)));
+
+        internal static IEnumerator Run()
+        {
+            // High above the site, where nothing else is solid.
+            var berth=new GameObject("Turnstone berth").transform;
+            berth.position=new(0,900,0);
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            var ship=TurnstoneModel.Build(berth);
+            Debug.Log(FormattableString.Invariant($"LOOK turnstone loads in {clock.Elapsed.TotalMilliseconds:F0} ms"));
+            ship.enabled=false;
+            Table(ship);
+            Shipyard();
+            Poses(ship);
+            Orders(ship);
+            Levels(ship);
+            Cargo(ship);
+            ship.Solidify();
+            yield return Walks(ship);
+            yield return Falls(ship);
+            Object.Destroy(berth.gameObject);
+            Require(failures==0,$"{failures} of the checks on foot failed");
+        }
+
+        static void Table(TurnstoneModel ship)
+        {
+            var plan=ship.Rig.Plan;
+            var type=ShipType.Turnstone;
+            for(int i=0;i<4;i++)
+                Require((type.Legs[i].Sole-plan.legs[i].sole).magnitude<.002f && (type.Legs[i].Socket-plan.legs[i].socket).magnitude<.002f,$"ShipType and the plan agree on leg {plan.legs[i].name}");
+            Require((type.Deck.Spawn-plan.spawn).magnitude<.02f && (type.Deck.Helm-plan.seats[0].position).magnitude<.02f && (type.Deck.Helm+type.Deck.Eye-plan.seats[0].eye).magnitude<.02f && (type.Deck.HelmExit-plan.seats[0].exit).magnitude<.03f,$"ShipType and the plan agree on spawn and helm");
+            foreach(var part in ship.Parts.Parts) if(part.Path=="") throw new InvalidOperationException("A part without a path");
+            foreach(var solid in plan.colliders) if(!ship.Rig.At(solid.body)) throw new InvalidOperationException("No body "+solid.body);
+            foreach(var lamp in plan.lamps) if(!ship.Rig.At(lamp.body)) throw new InvalidOperationException("No body "+lamp.body);
+            Require(plan.rooms.All(r=>ship.Parts.Parts.Any(p=>p.Path==r.path)),$"every room has parts of its own");
+        }
+
+        // What the loader of hulls with a plan makes of the same table.
+        static void Shipyard()
+        {
+            var ship=ShipType.Turnstone;
+            var plan=ShipPlan.Load(ship.Plan);
+            Require(plan.bodies.Length==TurnstonePlan.Load().motion.Length && plan.main.Length==2 && plan.lift.Length==4 && plan.openings.Length==4 && plan.legs.Length==4,$"ShipPlan reads the table: {plan.bodies.Length} bodies, {plan.colliders.Length} solids, {plan.openings.Length} doors");
+            var form=ship.Form;
+            Require(form.Hull.Length==plan.sweep.Length && form.Hull.Max(b=>(new Vector3(Mathf.Abs(b.center.x),Mathf.Abs(b.center.y),Mathf.Abs(b.center.z))+b.extents).magnitude)<ship.Reach,$"{form.Hull.Length} boxes for flight with {form.Stations.Length} bearings lie within {ship.Reach} m");
+            foreach(var (at,room) in new[]{(new Vector3(1.35f,1.2f,5.4f),ShipAir.Room.Engineering),(new Vector3(-1,1.2f,5.4f),ShipAir.Room.Cabin),(new Vector3(1.4f,3,5.7f),ShipAir.Room.Cabin),(new Vector3(0,2.5f,9.4f),ShipAir.Room.Cabin),(new Vector3(1.2f,2.4f,7.3f),ShipAir.Room.WetRoom)})
+                Require(ship.Air.At(at)==room,$"{at:F1} belongs to {room}");
+            for(int i=0;i<4;i++) Require((ship.Outlets[4+i].Point-plan.lift[i].point).magnitude<.01f && ship.Outlets[4+i].Body==plan.lift[i].body,$"{plan.lift[i].name} blows where the table says");
+        }
+
+        static float Apart(Matrix4x4 a,float[] m)
+        {
+            float worst=0;
+            for(int r=0;r<3;r++) for(int c=0;c<4;c++) worst=Mathf.Max(worst,Mathf.Abs(a[r,c]-m[r*4+c]));
+            return worst;
+        }
+
+        static void Poses(TurnstoneModel ship)
+        {
+            var rig=ship.Rig;
+            var file=Read<PoseFile>("poses.json");
+            float worst=0, bow=0;
+            string where="";
+            int count=0;
+            var hose=ship.GetComponentsInChildren<MeshFilter>(true).First(f=>f.name=="Drive hose");
+            foreach(var pose in file.poses)
+            {
+                for(int i=0;i<pose.values.Length;i++) rig[rig.Plan.channels[i].name]=pose.values[i];
+                rig.Pose();
+                var home=rig.Root.worldToLocalMatrix;
+                foreach(var body in pose.bodies)
+                {
+                    float d=Apart(home*rig.At(body.name).localToWorldMatrix,body.m);
+                    count++;
+                    if(d>worst) (worst,where)=(d,body.name+" in "+pose.name);
+                }
+                // The middle of a ring of the hose is the mean of its twelve points.
+                ship.SendMessage("LateUpdate");
+                var points=hose.sharedMesh.vertices;
+                for(int k=0;k<pose.hose.Length;k++)
+                {
+                    var middle=Vector3.zero;
+                    for(int j=0;j<12;j++) middle+=points[k*7*12+j]/12;
+                    bow=Mathf.Max(bow,(middle-pose.hose[k]).magnitude);
+                }
+            }
+            Require(worst<.0006f,$"{file.poses.Length} poses, {count} bodies stand where the drawing has them, worst {worst*1000:F2} mm at {where}");
+            Require(bow<.0005f,$"the drive hose hangs as drawn, worst {bow*1000:F2} mm");
+        }
+
+        static void Orders(TurnstoneModel ship)
+        {
+            var rig=ship.Rig;
+            foreach(var (order,from,to) in new[]{("work","parked","work"),("leave","work","flight"),("search","flight","search")})
+            {
+                rig.Set(from);
+                rig.Begin(order);
+                float seconds=0;
+                while(rig.Working && seconds<120)
+                {
+                    rig.Tick(1f/60);
+                    seconds+=1f/60;
+                }
+                var end=rig.Plan.states.First(s=>s.name==to).values;
+                var off=Enumerable.Range(0,end.Length).Where(i=>Mathf.Abs(rig[rig.Plan.channels[i].name]-end[i])>.001f && rig.Plan.channels[i].name is not ("drive" or "string" or "arm starboard" or "arm port")).Select(i=>rig.Plan.channels[i].name).ToArray();
+                Require(!rig.Working && off.Length==0,$"order {order} ends in {to} after {seconds:F0} s{(off.Length==0?"":", but not "+string.Join(", ",off))}");
+            }
+            // An order at the wrong moment must stop, not break anything.
+            rig.Set("work");
+            rig["screws"]=1;
+            rig["well"]=1;
+            rig.Pose();
+            Require(rig.Refusal("well",0)=="screws" && rig.Refusal("leg Fore port",1)!=null,$"the seal waits for the screws, the legs for screws and stair");
+            rig.Set("flight");
+            Require(rig.Refusal("crew door",1)=="stair" && rig.Refusal("drive",5.4f)=="tower" && rig.Refusal("arm port",55)=="tower",$"the door waits for the stair, drive and arms for the tower");
+            rig.Set("work");
+            bool between=rig.Refusal("reach port",.3f)=="arm port";
+            rig["arm port"]=145.4f;
+            Require(between && rig.Refusal("reach port",.3f)==null && rig.Refusal("reach port",0)==null,$"an arm reaches out only at the well and at its drum");
+            rig.Set("parked");
+            rig["screws"]=1;
+            var orders=rig.Plan.orders.First(o=>o.name=="work");
+            Require(orders.steps[0].set[0].channel=="screws",$"work begins with the screws");
+            bool refused=false;
+            try { rig["drive"]=float.NaN; } catch(ArgumentException) { refused=true; }
+            rig["drive"]=99;
+            Require(refused && rig["drive"]==rig.Plan.channels.First(c=>c.name=="drive").max,$"a channel refuses nonsense and stops at its end");
+            rig.Set("work");
+        }
+
+        static void Levels(TurnstoneModel ship)
+        {
+            var detail=ship.Detail;
+            var plan=ship.Rig.Plan;
+            var costs=new List<(int triangles,int batches)>();
+            for(int i=0;i<plan.levels.Length;i++)
+            {
+                detail.Force(i);
+                costs.Add(detail.Cost());
+                Debug.Log($"LOOK turnstone level {plan.levels[i].asset} draws {costs[i].triangles} triangles in {costs[i].batches} batches");
+            }
+            // What stands on the field of view of the owner's window.
+            float grain=2000*Mathf.Tan(30*Mathf.Deg2Rad)/1466;
+            var seen=new List<(float away,int triangles,int batches)>();
+            foreach(var (name,eye) in new[]{("at the drill",new Vector3(1.42f,1.8f,3.9f)),("at the helm",new Vector3(0,2.52f,9.45f)),("at the door",new Vector3(6.5f,.5f,5)),("5 m off",new Vector3(10.4f,.5f,2)),
+                ("20 m off",new Vector3(25.5f,.5f,2)),("30 m off",new Vector3(35.5f,.5f,2)),("80 m off",new Vector3(85,1,2)),("150 m off",new Vector3(155,2,2)),("200 m off",new Vector3(205,2,2))})
+            {
+                detail.Refresh(ship.transform.TransformPoint(eye),grain);
+                var (triangles,batches)=detail.Cost();
+                seen.Add((eye.x,triangles,batches));
+                Debug.Log($"LOOK turnstone {name}: {triangles} triangles in {batches} batches, {(detail.Whole<0?"each group for itself":plan.levels[detail.Whole].asset)}");
+            }
+            Require(seen.Take(4).All(s=>s.triangles<2657889 && s.batches<1472),$"no place is dearer than Kestrel's 2657889 triangles in 1472 batches");
+            Require(seen[4].triangles*4<seen.Take(3).Max(s=>s.triangles),$"a quarter from 20 m: {seen[4].triangles} of {seen.Take(3).Max(s=>s.triangles)}");
+            Require(seen[7].triangles<8000,$"few triangles from 150 m: {seen[7].triangles}");
+            // Walk away and back in small steps. A level may change once each way at every boundary.
+            int changes=0, was=int.MinValue;
+            for(float x=6;x<240;x+=.05f)
+            {
+                detail.Refresh(ship.transform.TransformPoint(new(x+.12f*Mathf.Sin(x*40),1,2)),grain);
+                if(detail.Whole!=was) (was,changes)=(detail.Whole,changes+1);
+            }
+            Require(changes==plan.levels.Count(l=>l.whole)+1,$"{changes-1} changes of the whole ship on the way out, none back and forth");
+        }
+
+        static void Cargo(TurnstoneModel ship)
+        {
+            var detail=ship.Detail;
+            detail.Force(1);
+            var plan=ship.Rig.Plan;
+            ship.Pipes(plan.pipe.count);
+            int full=detail.Cost().triangles;
+            ship.Pipes(0);
+            int none=detail.Cost().triangles;
+            ship.Pipes(37);
+            int some=detail.Cost().triangles;
+            Require(full>none && Mathf.Abs((some-none)*(plan.pipe.count/37f)-(full-none))<2*plan.pipe.count,$"the drums empty one by one, {(full-none)/plan.pipe.count} triangles a pipe, from one mesh");
+            ship.Pipes(plan.pipe.count);
+        }
+
+        const int Layer=0;
+        static IEnumerator Walks(TurnstoneModel ship)
+        {
+            var rig=ship.Rig;
+            var ground=new GameObject("Ground").AddComponent<BoxCollider>();
+            ground.transform.SetParent(ship.transform.parent,false);
+            ground.center=new(0,-1.72f,0);
+            ground.size=new(60,1,60);
+            // With the shutters down there are five centimetres to spare beside the well.
+            foreach(string state in new[]{"parked","work"})
+            {
+                rig.Set(state);
+                foreach(string door in new[]{"crew door","pool door","shop door","toilet door"}) rig[door]=1;
+                rig.Pose();
+                Physics.SyncTransforms();
+                yield return new WaitForFixedUpdate();
+                Ways(ship,state);
+            }
+            foreach(string door in new[]{"crew door","pool door","shop door","toilet door"})
+            {
+                rig[door]=0;
+                rig.Pose();
+                Physics.SyncTransforms();
+                var opening=rig.Plan.openings.First(o=>o.channel==door);
+                var at=ship.transform.TransformPoint(opening.center-Vector3.up*(opening.size.y*.5f-.95f));
+                Expect(Physics.CheckCapsule(at-Vector3.up*.55f,at+Vector3.up*.55f,.2f),$"{door} shuts its opening");
+            }
+        }
+
+        static void Ways(TurnstoneModel ship,string state)
+        {
+            foreach(var way in Read<WayFile>("routes.json").routes)
+                foreach(bool back in new[]{false,true})
+                {
+                    var points=back ? way.points.Reverse().ToArray() : way.points;
+                    var start=ship.transform.TransformPoint(points[0]);
+                    if(back)
+                    {
+                        // Only the first point has its height. Find the floor under the last one.
+                        float from=way.name.StartsWith("deck") ? 2.6f : way.name.Contains("loft") ? 3.4f : way.name.Contains("cab") ? 2.9f : 1.7f;
+                        start=ship.transform.TransformPoint(new(points[0].x,from,points[0].z));
+                        Physics.SphereCast(start,.25f,Vector3.down,out var under,4);
+                        start=under.point;
+                        start.x=ship.transform.TransformPoint(points[0]).x;
+                        start.z=ship.transform.TransformPoint(points[0]).z;
+                    }
+                    var pilot=Pilot(ship,start+Vector3.up*.06f,way.height);
+                    string stuck="";
+                    for(int i=1;i<points.Length && stuck=="";i++)
+                    {
+                        var goal=ship.transform.TransformPoint(points[i]);
+                        float left=12;
+                        while(true)
+                        {
+                            var way3=goal-pilot.transform.position;
+                            way3.y=0;
+                            if(way3.magnitude<.09f) break;
+                            left-=1f/60;
+                            if(left<0) { stuck=$" stuck at {ship.transform.InverseTransformPoint(pilot.transform.position):F2} before point {i}"; break; }
+                            pilot.Move(way3.normalized*Mathf.Min(way3.magnitude,1.6f/60)+Vector3.down*.05f);
+                        }
+                    }
+                    Expect(stuck=="",$"{state}: {way.name}{(back?", back":"")} on foot{stuck}, ends at {ship.transform.InverseTransformPoint(pilot.transform.position):F2}");
+                    Object.DestroyImmediate(pilot.gameObject);
+                }
+        }
+
+        static CharacterController Pilot(TurnstoneModel ship,Vector3 feet,float height=1.76f)
+        {
+            var pilot=new GameObject("Walker").AddComponent<CharacterController>();
+            (pilot.radius,pilot.height,pilot.center,pilot.slopeLimit,pilot.stepOffset,pilot.skinWidth)=(.285f,height,new(0,.5f*height+.022f,0),45,.25f,.022f);
+            pilot.enabled=false;
+            pilot.transform.position=feet;
+            pilot.enabled=true;
+            Physics.SyncTransforms();
+            return pilot;
+        }
+
+        // Push a suit in every direction from many places. Nobody may end up in the well, under a floor or inside a wall.
+        static IEnumerator Falls(TurnstoneModel ship)
+        {
+            var random=new System.Random(11);
+            foreach(string state in new[]{"work","parked"})
+            {
+                ship.Rig.Set(state);
+                Physics.SyncTransforms();
+                int count=0;
+                var lost=new List<string>();
+                foreach(var (from,low) in new[]{(new Vector3(-1.53f,.2f,2.9f),.1f),(new Vector3(1.5f,.2f,1.2f),.1f),(new Vector3(1.3f,.05f,5.05f),-.05f),(new Vector3(-.7f,1.3f,8.3f),-.05f),(new Vector3(1.76f,2.3f,3f),-1.3f),(new Vector3(-1.76f,2.3f,1f),-1.3f)})
+                    for(int k=0;k<24;k++)
+                    {
+                        var pilot=Pilot(ship,ship.transform.TransformPoint(from)+Vector3.up*.05f);
+                        float turn=(float)random.NextDouble()*360;
+                        for(int i=0;i<420;i++)
+                        {
+                            if(i%70==0) turn+=(float)random.NextDouble()*200-100;
+                            pilot.Move(Quaternion.Euler(0,turn,0)*Vector3.forward*(3f/60)+Vector3.down*.06f);
+                        }
+                        var at=ship.transform.InverseTransformPoint(pilot.transform.position);
+                        bool well=Mathf.Abs(at.x)<.72f && at.z is >1.62f and <3.08f && at.y<2;
+                        if(at.y<low || well) lost.Add($"from {from} to {at:F2}");
+                        count++;
+                        Object.DestroyImmediate(pilot.gameObject);
+                    }
+                Expect(lost.Count==0,$"{state}: {count-lost.Count} of {count} walks at random stay on their floors and out of the well {string.Join(", ",lost.Take(6))}");
+                yield return null;
+            }
+        }
+    }
+}
+#endif

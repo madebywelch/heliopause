@@ -1,0 +1,153 @@
+"""Turnstone in numbers. No Blender here: model, checks and note all read this one file.
+Metres, +X starboard, +Y ahead, +Z up, level parked ground at Z = 0. `python3 facts.py` prints the balance."""
+from math import atan2, ceil, cos, degrees, hypot, pi, radians, sin, sqrt
+
+YW = 2.35                                   # the well: middle of the four feet and close to the centre of mass
+F1, FP, F2, F3 = 1.22, 1.40, 2.50, 3.50     # lower floor, drill room floor (the waist lifts it one step), cab floor, loft floor
+CEIL, DECK = 3.34, 3.46                     # ceiling of the lower rooms, deck above them
+AFTDECK = 2.90
+SKIN = .13                                  # hull skin to room lining
+
+# y, middle height, half width, height above and below it, squareness above and below. The belly rises between the legs
+HULL = [(10.45, 2.05, .45, .30, .30, 3, 3), (10.25, 2.05, 1.75, .62, .62, 3.4, 3.4), (9.2, 2.08, 2.25, .92, .92, 4, 4), (7.6, 2.12, 2.50, 1.13, 1.09, 5, 5),
+        (6.6, 2.15, 2.60, 1.29, 1.13, 6, 6), (5.0, 2.15, 2.64, 1.31, 1.12, 6.5, 6.5), (4.55, 2.15, 2.64, 1.31, 1.07, 6.5, 6.5), (3.98, 2.15, 2.64, 1.31, .92, 6.5, 6.5), (3.6, 2.15, 2.64, 1.31, .92, 6.5, 6.5), (2.35, 2.15, 2.64, 1.31, .92, 6.5, 6.5), (1.1, 2.15, 2.64, 1.31, .92, 6.5, 6.5), (.72, 2.15, 2.64, 1.31, .92, 6.5, 6.5), (.15, 2.15, 2.64, 1.31, 1.08, 6.5, 6.5), (-.3, 2.15, 2.64, 1.26, 1.17, 6.5, 6.5),
+        (-1.2, 2.13, 2.64, .90, 1.21, 6, 6), (-2.0, 2.12, 2.64, .78, 1.21, 5.5, 6), (-5.4, 2.11, 2.62, .78, 1.19, 5, 6), (-7.5, 2.10, 2.60, .78, 1.05, 5, 5), (-9.4, 2.18, 2.2, .64, .80, 4, 4), (-10.0, 2.22, .5, .38, .42, 3, 3)]
+HOUSE = [(11.3, 3.0, .5, .3, .5, 3, 3), (11.15, 3.0, 1.35, .75, .75, 3.4, 3.4), (10.5, 3.1, 1.85, 1.35, .90, 3.6, 4), (9.6, 3.15, 2.0, 1.85, .95, 3.8, 4), (7.6, 3.15, 2.05, 1.98, .95, 4, 4),
+         (5.6, 3.12, 2.03, 1.97, .95, 4.4, 4.4), (4.86, 3.10, 1.99, 1.90, .90, 5, 5), (4.67, 3.10, 1.88, 1.78, .80, 5, 5), (4.62, 3.10, 1.70, 1.60, .60, 5, 5)]
+
+# Rooms: x and y limits
+POOLROOM = dict(y=(.20, 4.10))
+POOL = dict(half=.74, belly=1.23)                                          # square opening through the floor
+NOTCH = dict(half=.85, top=3.04, x=1.92, flare=.36, sweep=1.95)                                   # the open sides: the hull is cut away outside x, so the drill shows from both sides
+SHUTTER = dict(x=1.862, y=(1.44, 3.26), z=(1.41, 3.09))
+HATCH = dict(x=1.30, y=(.18, 4.62))                                        # opening in the deck above it
+SLATS = dict(y=(3.30, 4.07), z=3.505, x=1.24)                              # roof over the front of that opening, rolls up against the tower
+LOCK = dict(x=(.33, 2.51), y=(4.18, 6.66))
+SHOP = dict(x=(-2.51, .27), y=(4.18, 6.66))
+STAIRS = dict(x=(-1.86, -1.02), y=5.70, run=.25, n=6)
+LOFT = dict(x=(-.98, 1.95), y=(4.75, 6.70))
+STEPS = dict(x=(-.62, .24), y=(5.98, 6.70), n=4)
+WC = dict(x=(.72, 1.95), y=(6.70, 7.84))
+OUTER = dict(y=5.05, z=2.24, hy=.50, hz=.99, out=.17, slide=1.14)         # crew door, plug type: out, then ahead
+POOLDOOR = dict(x=(.95, 1.75), top=3.24, slide=-.86)
+SHOPDOOR = dict(y=(4.52, 5.32), top=3.22, slide=.86)
+WCDOOR = dict(x=(.76, 1.42), top=4.52)
+AIRSTAIR = dict(half=.40, top=F1, x=2.86, run=1.32)                        # hinged at the sill, folds up over the door
+LADDER = dict(y=3.86, half=.19, up=.86, rungs=(1.55, 1.85, 2.15, 2.45, 2.75, 3.03), drop=(.35, .65, .95, 1.25))
+LOCKER = dict(y=-.95, z=1.62, hy=.80, hz=.50, back=1.58, couple=1.32)      # hose locker in each side, a hand's height above the ground
+SEAT, EYE = (0.0, 9.30), (0.0, 9.45, F2 + 1.24)
+STICK = (.60, 9.40, F2 + .612)                                             # foot of the right one. The left one is its mirror
+DRILLSEAT, DRILLEYE = (0.0, 5.62), (0.0, 5.50, F3 + 1.17)                  # at work. At rest the seat stands aside and faces the steps
+SEATREST = dict(x=.47, turn=-65.0)
+STAND = (-1.53, 2.80)                                                      # where the driller stands
+
+# Tower: a fixed lower part and an upper part that slides down inside it
+LOWER = dict(half=.80, tube=.11, top=4.50)
+UPPER = dict(half=.64, tube=.09, z=(4.05, 7.15), slide=2.58)               # the aft side stays open for the arms
+WHEEL = 7.42
+RAIL = dict(x=.585, up=.28, low=-.28, low_top=4.35)
+RAMS = dict(x=.985, y=1.715, base=FP + .02, top=4.22, r=.060)              # beside the aft tower legs, out of sight from the door
+DRIVE = dict(low=1.62, high=5.46, stow=2.95, body=(.28, 1.10), top=1.22, x=.50, y=.30)   # travel of the lower tip of the quill
+PIPE = dict(l=3.60, r=.0445, bore=.0375, kg=5.5)                           # flush joints: 89 mm outside, 75 mm clear inside
+HEAD = dict(r=.055, kg=160)                                                # drill head: cutter, pump and motor in one piece, as long as a pipe
+DRUM = dict(x=.72, y=.78, z=(1.60, 5.36), rings=((.435, 26), (.29, 13)), r=.53)
+SIT = DRUM["z"][0] + .022                                                  # foot of a pipe in its drum
+ARM = dict(x=.14, y=1.62, z=((2.25, 4.36), (2.09, 4.20)), hold=.36, lift=.10, top=4.47)   # two arms, one for each drum. hold: mast to pipe, drawn in
+WELL = dict(up=1.32, skirt=.55, top=1.58, bore=.064, push=45e3)
+JAW = dict(open=.020)
+CHUTE = dict(z=.70, x=(.244, 2.20), links=(1.02, 1.74), pivot=1.165, turn=70.0)
+BELLY = dict(z=1.205, slide=.80)
+
+# Legs lean outward. hip and foot are (x, z), y is the same for both. The aft hips are lower: they must not stand before the intakes
+LEGS = [dict(name=f"{'Fore' if y > 0 else 'Aft'} {'starboard' if s > 0 else 'port'}", s=s, y=y, hip=(4.55, 3.30) if y > 0 else (4.612, 2.92)) for y in (7.25, -2.75) for s in (1, -1)]
+LEG = dict(foot=(5.04, .24), up=.80, reach=.35, pad=.80, tilt=14.0, screw=.45, rod=1.75, barrel=1.38)       # rod: length of the piston, barrel: height of its lower end
+THUMPER = dict(r=.51, lift=.34)                                            # weight on the fore starboard foot that knocks on the ground
+
+POD = dict(x=4.45, z=3.60, y=(-9.6, -3.9), r=.92)
+BELL = dict(pivot=-9.42, swing=9.0, r=.75, mouth=-10.36)
+LIFT = [dict(name=f"{'Fore' if y > 0 else 'Aft'} {'starboard' if s > 0 else 'port'}", s=s, x=s * x, y=y, top=top, exit=bot, r=r) for x, y, top, bot, r in ((3.35, 7.40, 2.02, 1.58, .36), (4.45, -5.05, 2.66, 2.16, .44)) for s in (1, -1)]
+RATED = dict(main=170, fore=85, aft=165)                                   # kN each
+POWER = dict(reactor=650, pack=2400, drill=2400, pump=500)                 # kW, kWh, kW, kW: the liquids team's figures
+
+TANKS = dict(y=(-2.62, -5.22), r=1.16, z=(3.32, 4.82), m3=7.0, tonnes=12.0)
+SEP = dict(y=(-6.72, -9.52), r=.78, z=3.93)
+BRIDGE = 5.56
+BOOM = dict(root=(0, -9.76, 3.05), axis=(0, -.95, .31), out=1.7)
+PIPES = 2 * sum(k for _, k in DRUM["rings"]) - 2                           # one place in each drum belongs to a drill head
+STRING = (PIPES + 1) * PIPE["l"]                                           # all pipes and one head
+
+MASS = [("Hull, frames, engine bay", 4970, .60, 2.2), ("House, cab and glass", 2950, 7.80, 3.5), ("Lower rooms", 850, 4.60, 2.3), ("Batteries, water and air under the cab", 1750, 8.40, 1.8),
+        ("Tower, drive, rams and two arms", 1900, 2.30, 4.6), ("Pipe, 76 lengths", 1505, .78, 3.4), ("Drill heads, two", 320, .90, 3.4), ("Clamp, seal, belly doors and shutters", 640, YW, 1.4), ("Transfer pumps", 600, -.55, 3.6), ("Hoses and lockers", 230, -.95, 1.6), ("Two tanks, empty", 1050, -3.90, 4.0),
+        ("Separator and piping", 850, -7.80, 4.0), ("Two main engines", 2900, -6.60, 3.6), ("Reactor and shield", 1650, -6.40, 2.0), ("Fore legs and beams", 1160, 7.10, 1.8), ("Aft legs and beams", 1090, -3.10, 1.7),
+        ("Lift engines", 330, -.40, 2.3), ("Scanner boom and stern", 255, -9.70, 2.9)]
+
+
+def middle(rows):
+    m = sum(r[1] for r in rows)
+    return dict(kg=m, y=sum(r[1] * r[2] for r in rows) / m, z=sum(r[1] * r[3] for r in rows) / m)
+
+
+def balance(state="empty"):
+    rows = list(MASS)
+    if state == "flight":                       # tower down, seal up
+        rows = [(n, m, y, z - (1.35 if n.startswith("Tower") else -1.0 if n.startswith("Clamp") else 0)) for n, m, y, z in rows]
+    if state in ("full", "full flight"):
+        if state == "full flight": rows = [(n, m, y, z - (1.35 if n.startswith("Tower") else -1.0 if n.startswith("Clamp") else 0)) for n, m, y, z in rows]
+        rows += [("Liquid", TANKS["tonnes"] * 1000, sum(TANKS["y"]) / 2, 4.02)]
+    if state == "string down":                  # the pipe leaves the drums and hangs on the drive, at the well
+        rows = [r for r in rows if not r[0].startswith("Pipe,")] + [("Pipe on the drive", 1505, YW, 5.6)]
+    b = middle(rows)
+    f, a = LEGS[0]["y"], LEGS[2]["y"]
+    b["fore"] = (b["y"] - a) / (f - a)
+    b["margin"] = min(f - b["y"], b["y"] - a)
+    b["tip"] = degrees(atan2(min(b["margin"], LEG["foot"][0]), b["z"]))
+    b["lean"] = degrees(atan2(POD["z"] - b["z"], b["y"] - BELL["pivot"]))
+    f, a = LIFT[0]["y"], LIFT[2]["y"]
+    b["lift fore"] = (b["y"] - a) / (f - a)
+    w = b["kg"] * 9.81 / 1000                   # at a full Earth g, far above any world here
+    b["spare"] = min(2 * RATED["fore"] / (w * b["lift fore"]), 2 * RATED["aft"] / (w * (1 - b["lift fore"])))
+    return b
+
+
+def gate(s):
+    """Direction from the middle of a drum to the mast of its arm."""
+    return atan2(ARM["y"] - DRUM["y"], s * (ARM["x"] - DRUM["x"]))
+
+
+def slot(s, ring=0, k=0):
+    """Pipe place k of a drum ring, counted from the gate that faces the arm."""
+    r, n = DRUM["rings"][ring]; a = gate(s) + s * 2 * pi * k / n
+    return s * DRUM["x"] + r * cos(a), DRUM["y"] + r * sin(a)
+
+
+def turn(x, y):
+    """How an arm has to stand, degrees out from straight ahead, and how far it reaches, to hold a pipe at (x, y). x counts away from the middle."""
+    dx, dy = x - ARM["x"], y - ARM["y"]
+    return degrees(atan2(dx, dy)), hypot(dx, dy) - ARM["hold"]
+
+
+def contents(left=PIPES, head=False):
+    """What stands in the drums. The outer ring empties first, then the inner ring can pass through it. {side: [(ring, k, is head)]}"""
+    out = {}
+    for s, n in ((1, (left + 1) // 2), (-1, left // 2)):
+        inner = min(13, n); outer = n - inner
+        out[s] = [(1, k, False) for k in range(inner)] + [(0, k + 1, False) for k in range(outer)] + ([(0, 0, True)] if s < 0 or head else [])
+    return out
+
+
+def spot(z, y0=YW):
+    """What the driller sees in the well: height where the line from the drill seat over the sill meets the string."""
+    ex, ey, ez = DRILLEYE
+    return ez + (z[1] - ez) * (ey - y0) / (ey - z[0])
+
+
+if __name__ == "__main__":
+    for s in ("empty", "flight", "string down", "full", "full flight"):
+        b = balance(s)
+        print(f"{s:12} {b['kg']/1000:5.1f} t  y {b['y']:+.2f}  z {b['z']:.2f}  fore feet {b['fore']*100:.0f} %  tips at {b['tip']:.0f} deg  main engines lean {b['lean']:.1f} of {BELL['swing']:.0f} deg  fore lift {b['lift fore']*100:.0f} %  spare at 1 g x{b['spare']:.2f}")
+    print("pipes", PIPES, "and a head:", round(STRING, 1), "m", round(PIPES * PIPE["l"] * PIPE["kg"]), "kg; depth under the feet", round(STRING - SIT, 1))
+    print("string seen from the drill seat down to z", round(spot((4.10, 3.36)), 2))
+    for g, w in ((1.8, "Vesper"), (1.45, "Ochre"), (1.92, "Lumen"), (.8, "Rime")): print(w, "weight empty", round(balance()["kg"] * g / 1000), "kN, full", round(balance("full")["kg"] * g / 1000), "kN")
+    print("arm at the gate", [round(q, 3) for q in turn(*slot(1))], "inner ring", [round(q, 3) for q in turn(*slot(1, 1))], "at the well", [round(q, 3) for q in turn(0, YW)])
+    print("tank volume", round(2 * (pi * TANKS["r"] ** 2 * (TANKS["z"][1] - TANKS["z"][0]) + .9), 1))
+    for d in (300, 350, 400, 500, 900): print("extra lengths for", d, "m:", ceil((d + SIT - STRING) / PIPE["l"]), round((d + SIT - STRING) * PIPE["kg"]), "kg")

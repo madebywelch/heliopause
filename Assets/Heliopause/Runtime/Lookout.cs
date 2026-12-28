@@ -52,11 +52,12 @@ namespace Heliopause
                 {
                     bool glass=part.Material=="K / silica laminate";
                     bool cabin=part.Path.StartsWith("Kestrel/Interior/",System.StringComparison.Ordinal);
-                    // The hauler has windows in its cab only.
+                    // A hull with a plan has windows in its cab only.
                     if(Fleet.Active.Plan!=null)
                     {
-                        cabin=part.Path is "Dray/Cab inside" or "Dray/Cell inside";
-                        if(glass || cabin || part.Path=="Dray/Cab") waiting.Enqueue((part.Mesh,Matrix4x4.identity,glass,cabin));
+                        var skin=Fleet.Active.Skin;
+                        cabin=skin.Lookout(part);
+                        if(glass && skin.Glass(part) || cabin || skin.Bow(part)) waiting.Enqueue((part.Mesh,Matrix4x4.identity,glass,cabin));
                     }
                     else if(glass || cabin || part.Path is "Kestrel/Observation glazing" or "Kestrel/Upper aeroshell"
                         or "Kestrel/Lower monocoque" or "Kestrel/Pressure deck")

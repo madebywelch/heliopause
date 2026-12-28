@@ -1,3 +1,9 @@
+0092
+- New ship: the Turnstone, a driller. Pick her in the menu and fly
+- Walk her drill room, workshop, cab and loft, or climb to her deck
+- Her drill and tanks do not work yet, and she takes no cargo
+- Kestrel: earth in the doorway no longer locks you in after a crash
+
 0091
 - Pulling a buried ship free is a fight now. Rock her with Q and E
 - Slabs and earth fly, fall by local gravity and slide off her back

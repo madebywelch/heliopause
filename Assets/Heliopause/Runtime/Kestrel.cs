@@ -48,7 +48,8 @@ namespace Heliopause
             weather.exhaust.UseKestrel(Model);
             var controller=GetComponent<CharacterController>();
             controller.enabled=false;
-            transform.SetPositionAndRotation(Kestrel.Spawn,Quaternion.identity);
+            yaw=Hull.Deck?.Facing??0;
+            transform.SetPositionAndRotation(Kestrel.Spawn,Quaternion.Euler(0,yaw,0));
             controller.enabled=true;
             Physics.SyncTransforms();
         }

@@ -76,7 +76,7 @@ namespace Heliopause
             frame=new GameObject(ship.Name+" cargo").transform;
             frame.SetParent(parent,false);
             if(ship.Stern) hold=new CargoInterior(frame,owner);
-            if(rig!=null)
+            if(ship.Craned)
             {
                 crane=new DrayCrane(rig,model);
                 if(owner) Park();

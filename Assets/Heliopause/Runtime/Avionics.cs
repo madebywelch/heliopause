@@ -82,7 +82,7 @@ namespace Heliopause
                 screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*scale;
             }
             chart=new TerrainChart();
-            if(game.Model && game.Model.Rig is ShipRig rig) board=new(game,rig,typeface,ink);
+            if(game.Hull.Boards.Length>0 && game.Model.Rig is ShipRig rig) board=new(game,rig,typeface,ink);
             Draw();
         }
 
@@ -1293,6 +1293,11 @@ namespace Heliopause
             game.RampUnsealed && game.RampBlocked?"STERN BLOCKED":null;
         bool RampRequested => game.Crew.Visiting?game.Crew.VisitingRampRequested:game.RampRequested;
 
+        // The room behind the inner door is the open drill room and no hold.
+        bool Airy => game.ObservedHull.Air.Airy;
+        // A hull with a plan has a store room on this circuit, and the driller a workshop on that one.
+        string Title(int circuit) => Circuits[circuit] switch { "Washroom" when Airy=>"STORE ROOM", "Galley" when Airy=>"WORKSHOP", _=>CircuitTitles[circuit] };
+
         void Doors(Panel p)
         {
             bool stern=game.ObservedRamp!=null;
@@ -1319,8 +1324,8 @@ namespace Heliopause
                 Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
             }
             var door=game.Bay.Door;
-            Status(game.ObservedHull.Plan!=null?"LOCK":"ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
-            if(cargo!=null) Status("CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);
+            Status(Airy?"SHOP":game.ObservedHull.Plan!=null?"LOCK":"ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
+            if(cargo!=null) Status(Airy?"DRILL":"CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);
             Tab(p,SealTab,SealFocus,game.DoorsLocked?"UNLOCK":"SEAL + LOCK",!game.DoorsLocked);
         }
 
@@ -1345,7 +1350,7 @@ namespace Heliopause
             Zone(41,"CABIN",ShipAir.Room.Cabin);
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
             Zone(-27,"WASH",ShipAir.Room.WetRoom);
-            if(game.ObservedRamp!=null) Zone(-61,"CARGO",ShipAir.Room.Cargo);
+            if(game.ObservedRamp!=null || Airy) Zone(-61,Airy?"DRILL":"CARGO",ShipAir.Room.Cargo);
             p.Text(-226,-93,"OPEN",14,Gold);
             p.Text(-159,-93,"LEAK",14,Red);
             p.Text(-97,-93,"PUMPING",14,Cyan);
@@ -1439,7 +1444,7 @@ namespace Heliopause
                 bool power=game.systems.IsOn(Circuits[i]);
                 p.Bar(x,y+16,212,1.5f,Grid);
                 p.Bar(x,y,4,14,power?Cyan:Grid);
-                p.Text(x+15,y-6,CircuitTitles[i],16,focus==18+i?Gold:White);
+                p.Text(x+15,y-6,Title(i),16,focus==18+i?Gold:White);
                 p.Text(x+190,y-6,power?"ON":i==0 && game.systems.IsOn("Night")?"NIGHT":"OFF",16,power?Cyan:Muted,true);
             }
             Doors(p);

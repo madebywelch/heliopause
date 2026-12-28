@@ -27,9 +27,9 @@ namespace Heliopause
         internal bool Vents(Room room) => (venting&1<<(int)room)!=0;
         internal bool Bleeds(Room room) => (venting&~impatient&1<<(int)room)!=0;
         // A passenger is not told about the valve. Air that leaves with every door shut says it.
-        bool Drains(Room room) => Aloft && Atmosphere.Exposed(room) && !DoorOpen;
+        bool Drains(Room room) => Aloft && Atmosphere.Exposed(room) && !DoorOpen && !(room==Room.Cargo && ObservedHull.Air.Airy);
         // Air that the outside would take, or push in. Near the ground it is only a draught.
-        bool Presses(Room room) => Mathf.Abs(Atmosphere.Pressure(room)-AmbientPressure)>=Mathf.Max(Vacuum,.08f*AmbientPressure);
+        internal bool Presses(Room room) => Mathf.Abs(Atmosphere.Pressure(room)-AmbientPressure)>=Mathf.Max(Vacuum,.08f*AmbientPressure);
         // One bit for each room, because the hatch and the stern can both be on their way.
         int venting, impatient, byHand;
         bool spaceSteps, manned, homeward;
@@ -50,7 +50,7 @@ namespace Heliopause
         internal const float Fetched=60;
 
         // What opening costs here and now. Never a no.
-        string Price(Room room)
+        internal string Price(Room room)
         {
             bool airless=Presses(room) && AmbientPressure<60;
             if(Route.Active) return "Everything loose goes out";

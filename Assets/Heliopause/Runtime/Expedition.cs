@@ -174,7 +174,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? KestrelLounge.Yaw : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane }
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Rungs }
         Use focus;
 
         void Start()
@@ -224,7 +224,7 @@ namespace Heliopause
                 if(Model.Rig is ShipRig rig)
                 {
                     joinery.BindRig(rig,Model);
-                    CargoRamp=new DrayRamp(rig);
+                    if(Hull.Ramped) CargoRamp=new DrayRamp(rig);
                     Joints=new(rig,Hull);
                     HullLevels.Install(this,Model);
                 }
@@ -813,16 +813,18 @@ namespace Heliopause
                 if(AimBed(ray) || AimVehicle(ray) || AimReel(ray)) return;
                 if(AimFreight(ray)) return;
                 if(AimHome(ray)) return;
-                if(AimLadder()) return;
+                if(AimLadder() || AimRungs(ray)) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
                 bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 if(contact && TouchPlate.Passed(ray,surface.collider)) return;
-                bool hit=contact && surface.distance<=2.45f;
+                // The stair of a hull with a plan keeps the ground further from its door.
+                float arm=Outside && Hull.Plan!=null ? 2.95f : 2.45f;
+                bool hit=contact && surface.distance<=arm;
                 // Once retracted the door is inside its pocket. Keep the aperture
                 // addressable, but never let the use ray pass through a partition.
                 bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
                     (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
-                    && d>0 && d<2.45f && (!hit || surface.distance>d);
+                    && d>0 && d<arm && (!hit || surface.distance>d);
                 bool recall=Model && steps.ReachShutter(ray,contact?surface.distance:reach);
                 if(recall || aperture || hit && (surface.collider==seal || steps.IsSwitch(surface.collider)))
                 {
@@ -873,7 +875,7 @@ namespace Heliopause
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;
                     focus=Use.Desk;
-                    Prompt=Hull.Plan!=null ? cushion==KestrelLounge.Fore ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
+                    Prompt=Model.Driller ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion==KestrelLounge.Fore ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")
@@ -918,6 +920,7 @@ namespace Heliopause
                 case Use.Dig: DigOut(); break;
                 case Use.ClimbOut: ClimbOut(); break;
                 case Use.ClimbIn: ClimbIn(); break;
+                case Use.Rungs: Climb(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
                 case Use.Crane: TakeCrane(); break;

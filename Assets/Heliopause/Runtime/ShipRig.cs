@@ -17,10 +17,23 @@ namespace Heliopause
         // The walking colliders that hang on the hull itself.
         internal Transform Structure {get;private set;}
 
-        internal ShipRig(Transform root,ShipPlan plan)
+        // The channels that drive the bodies of a hull whose parts have to wait for
+        // each other. Null where every script moves its own.
+        internal readonly TurnstoneRig Works;
+
+        internal static ShipRig Of(Transform root,ShipType ship) => new(root,ShipPlan.Load(ship.Plan),ship.Channels);
+
+        ShipRig(Transform root,ShipPlan plan,bool channels)
         {
             Root=root;
             Plan=plan;
+            if(channels)
+            {
+                Works=new(root,TurnstonePlan.Load());
+                foreach(var body in plan.bodies) bodies.Add(body.name,(Works.At(body.name),body));
+                Works.Set("parked");
+                return;
+            }
             var frame=new GameObject("Bodies").transform;
             frame.SetParent(root,false);
             // Parents may stand after their children in the table.
@@ -48,8 +61,29 @@ namespace Heliopause
             bodies.TryGetValue(name,out var found) ? found.at : throw new InvalidOperationException("Ship plan has no body "+name);
 
         // Hangs a part where it belongs. Coarser levels leave some bodies out,
-        // but none may name one that the plan does not know.
-        internal void Hang(KestrelModel.Part part) => part.Transform.SetParent(Body(part.Parent),false);
+        // but none may name one that the plan does not know. Stock that a hull with
+        // channels hands from place to place is hung by its own script.
+        internal void Hang(KestrelModel.Part part)
+        {
+            if(Works==null || bodies.ContainsKey(part.Parent)) part.Transform.SetParent(Body(part.Parent),false);
+        }
+
+        // The first box on the leaf of a door.
+        internal BoxCollider Leaf(string door)
+        {
+            string body=Plan.Door(door).body;
+            foreach(var shape in Body(body).GetComponentsInChildren<BoxCollider>(true))
+                if(shape.name==door || shape.name==door+" leaf") return shape;
+            throw new InvalidOperationException($"No leaf on {body}");
+        }
+
+        // Moves that leaf to a share of its way.
+        internal void Open(string door,float stroke)
+        {
+            var opening=Plan.Door(door);
+            if(Works!=null) Works.Send(opening.channel,stroke>0 ? 1 : 0,stroke);
+            else Slide(opening.body,bodies[opening.body].body.max*stroke);
+        }
 
         // Nothing works the clamps for pods and the cab springs yet. When something
         // does, take their role out of this list.
@@ -64,7 +98,7 @@ namespace Heliopause
         {
             on=name;
             still=false;
-            if(name=="") return false;
+            if(name=="" || Works!=null) return false;
             bool dead=false, small=false;
             while(on!="")
             {
@@ -204,11 +238,12 @@ namespace Heliopause
         // The cabin asks for its furniture and its ceiling by these names.
         static string Named(string name) => name switch
         {
-            "Pilot seat"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Toilet bowl"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
+            "Pilot seat" or "Helm back"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Drill seat" or "Toilet bowl"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
         };
 
         // Boxes and capsules only. The terrain solver takes every mesh for ground.
-        internal void Solidify(Transform ship)
+        // Plates are what the skin adds to the boxes of the plan.
+        internal void Solidify(Transform ship,ReadOnlySpan<Bounds> plates)
         {
             if(Structure) return;
             Structure=new GameObject(KestrelWalk.StructureName).transform;
@@ -216,7 +251,7 @@ namespace Heliopause
             foreach(var solid in Plan.colliders)
             {
                 // The legs carry their own, which follow the ground.
-                if(solid.body.StartsWith("Leg ",StringComparison.Ordinal)) continue;
+                if(Leg(solid.body)) continue;
                 var part=new GameObject(Named(solid.name)).transform;
                 part.SetParent(solid.body=="" ? Structure : Body(solid.body),false);
                 part.SetLocalPositionAndRotation(solid.center,solid.rotation);
@@ -230,13 +265,21 @@ namespace Heliopause
             }
             var roof=new GameObject("Hull plating");
             roof.transform.SetParent(Structure,false);
-            foreach(var table in new[]{DrayWalls.Tops,DrayWalls.Pan})
-                foreach(var plate in table)
-                {
-                    var shape=roof.AddComponent<BoxCollider>();
-                    shape.center=plate.center;
-                    shape.size=plate.size;
-                }
+            foreach(var plate in plates)
+            {
+                var shape=roof.AddComponent<BoxCollider>();
+                shape.center=plate.center;
+                shape.size=plate.size;
+            }
+        }
+
+        // A leg and whatever hangs on it.
+        internal bool Leg(string body)
+        {
+            if(body=="") return false;
+            foreach(var leg in Plan.legs)
+                if(body==leg.tube || body==leg.piston || body==leg.foot || body==leg.linkUpper || body==leg.linkLower) return true;
+            return bodies.ContainsKey(body) && Leg(Under(body));
         }
 
         internal BoxCollider Solid(string body,string name)
@@ -245,5 +288,8 @@ namespace Heliopause
                 if(shape.name==name) return shape;
             throw new InvalidOperationException($"No solid {name} on {body}");
         }
+
+        // The control beside a door, on both faces of its wall.
+        internal TouchPlate Control(string door,bool solid=true) => new(Root,Plan.Door(door).panels,Sign.Door,solid);
     }
 }

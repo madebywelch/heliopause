@@ -271,7 +271,7 @@ namespace Heliopause
             if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
             foreach(var cargo in Cargo)
                 if(cargo==null || cargo.Carrier>0 ||
-                    cargo.Aboard && !cargo.LoadedOnce || cargo.Stage==FreightStage.Hoisted && hull.Plan==null ||
+                    cargo.Aboard && !cargo.LoadedOnce || cargo.Stage==FreightStage.Hoisted && !hull.Craned ||
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
             return new CourierManifest().Restore(Cargo,Credits,Focus);

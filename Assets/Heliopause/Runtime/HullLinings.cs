@@ -53,7 +53,7 @@ namespace Heliopause
             float push=Most*(1-Mathf.Exp(-left/.4f));
             var lining=w.point+w.inward*gap;
             // Whoever stands there still fits under the ceiling.
-            float room=walls.Inside(new(lining.x,9,lining.z)).y-walls.Inside(new(lining.x,-9,lining.z)).y;
+            float room=walls.Headroom(lining);
             push=Mathf.Lerp(push,Mathf.Min(push,Mathf.Max(.05f,room-Stand)),Mathf.Abs(w.inward.y)*1.5f);
             one=new(lining,w.inward,push,Mathf.Clamp(.5f*w.radius,.7f,1.5f),w.seed,false);
             return true;

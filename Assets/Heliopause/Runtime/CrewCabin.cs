@@ -215,7 +215,7 @@ namespace Heliopause
             SetStation(Station.Walking);
             motor.enabled=false;
             var feet=visiting?Aisle(captain,ObservedHull):Model?Kestrel.Spawn:new Vector3(0,.035f,-1.82f);
-            if(visiting) yaw=0;
+            if(visiting) yaw=ObservedHull.Deck?.Facing??0;
             if(steps.Overturned && Feet.TryExit(true,out var ceiling)) feet=ceiling;
             transform.position=feet;
             transform.rotation=Feet.Facing(yaw);

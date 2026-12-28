@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Heliopause
@@ -40,12 +41,35 @@ namespace Heliopause
         internal abstract Bounds[] Doors { get; }
         // Whether a broken frame leaves a ridge in the lining. Kestrel's splits.
         internal virtual bool Ridges => false;
-        protected static Bounds Box(float left,float right,float bottom,float top,float aft,float fore) =>
-            new(new((left+right)*.5f,(bottom+top)*.5f,(aft+fore)*.5f),new(right-left,top-bottom,fore-aft));
+        // From the floor to the ceiling of the room behind a spot on its lining.
+        internal virtual float Headroom(Vector3 lining) => Inside(new(lining.x,9,lining.z)).y-Inside(new(lining.x,-9,lining.z)).y;
         // Whether a sheet of the shell with this normal is a plate of the skin.
         internal virtual bool Outer(Vector3 point,Vector3 normal) => true;
         // Colliders for walking, in and out.
         internal abstract void Build(Transform ship);
+
+        // For a hull with a plan only. The outside as a drifting suit and its line
+        // meet it, what the skin adds to the solids of the plan, the rooms that rain
+        // must not enter with the lock first and the hold second, and roofs that no
+        // solid stands for.
+        internal virtual Bounds[] Drift => Array.Empty<Bounds>();
+        internal virtual ReadOnlySpan<Bounds> Plates => default;
+        internal virtual Bounds[] Dry => Array.Empty<Bounds>();
+        internal virtual Bounds[] Roofs => Array.Empty<Bounds>();
+        // Whether a solid of the plan stands between a room and the rain.
+        internal virtual bool Encloses(string solid) => false;
+        // Where a blow without a place lands, from above or from below.
+        internal virtual Vector3 Middle(bool above) => above ? new(0,3.2f,1) : new(0,-.35f,1);
+
+        private protected static Bounds Box(float left,float right,float bottom,float top,float aft,float fore) =>
+            new(new((left+right)*.5f,(bottom+top)*.5f,(aft+fore)*.5f),new(right-left,top-bottom,fore-aft));
+
+        // Distance of a point from the edge of a gasket, as (across, up).
+        private protected static float Rim(float across,float up,float half,float height)
+        {
+            float a=Mathf.Abs(across)-half, b=Mathf.Abs(up-.5f*height)-.5f*height;
+            return a>0 && b>0 ? Mathf.Sqrt(a*a+b*b) : Mathf.Abs(Mathf.Max(a,b));
+        }
     }
 
     // Kestrel's accommodation, closed by its transom or by the freight stern.

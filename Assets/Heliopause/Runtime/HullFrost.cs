@@ -120,6 +120,12 @@ namespace Heliopause
                 surfaces.Add((renderer,renderer.GetComponent<MeshFilter>(),0,engine));
         }
 
+        // A hull that says itself which of its paint lies outside.
+        internal void Bind(IEnumerable<MeshRenderer> skin)
+        {
+            foreach(var face in skin) surfaces.Add((face,face.GetComponent<MeshFilter>(),0,false));
+        }
+
         internal void BindLegacy(Transform skin)
         {
             if(surfaces.Count>0) return;

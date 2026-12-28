@@ -67,6 +67,23 @@ namespace Heliopause
         // The moving bodies of a hull with a plan. Null for Kestrel's family,
         // whose scripts find their own parts.
         internal ShipRig Rig {get;private set;}
+        // What only the driller has: pipes in her drums, liquid behind glass and
+        // levels that change room by room.
+        internal TurnstoneModel Driller {get;private set;}
+
+        // Where a part lies on the parked ship. Only on a hull with channels is
+        // that not where its mesh has it.
+        internal Matrix4x4 Rest(Part part) => Driller ? Driller.Rest(part.Parent) : Matrix4x4.identity;
+
+        // Takes out what is no part of the hull but a pattern for others. The meshes
+        // stay in the care of the model.
+        internal List<Part> Withdraw(Predicate<Part> which)
+        {
+            var taken=parts.FindAll(which);
+            parts.RemoveAll(which);
+            foreach(var part in taken) pieces.Add(part.Mesh);
+            return taken;
+        }
 
         // Keep the omitted donor components on the layer as well. A guest
         // changing ships must hide them even when there is no replacement.
@@ -80,7 +97,7 @@ namespace Heliopause
         public static KestrelModel LoadPreview(Transform parent,ShipType type) => Build(parent,type,true);
 
         // Another level of a hull with a plan, on the same moving bodies and read
-        // once. Nothing draws it until HullLevels says so.
+        // once. Nothing draws it until HullLevels or the driller says so.
         readonly Dictionary<string,KestrelModel> levels=new();
         internal KestrelModel Level(string asset)
         {
@@ -113,12 +130,17 @@ namespace Heliopause
                     foreach(var part in model.parts)
                         model.replaced.Add((part.Path,part.Name,part.Material));
                 }
-                if(type.Plan!=null) model.Rig=new(root.transform,ShipPlan.Load(type.Plan));
+                if(type.Plan!=null) model.Rig=ShipRig.Of(root.transform,type);
                 if(type.Donor==null) model.Unpack(type.Model,false,preview);
                 else if(!preview) model.Unpack(type.Donor.Model,true);
                 if(type.Fitout!=null && !preview) model.Unpack(type.Fitout);
                 if(type.Plan==null) return model;
                 foreach(var part in model.parts) model.Rig.Hang(part);
+                if(type.Channels)
+                {
+                    model.Driller=root.AddComponent<TurnstoneModel>();
+                    model.Driller.Assemble(model);
+                }
                 return model;
             }
             catch

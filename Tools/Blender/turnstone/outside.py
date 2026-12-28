@@ -1,0 +1,555 @@
+"""Turnstone from the outside: skins, legs, engines, tower, pipe, tanks. Drawn in the working pose, posed by pose.py."""
+import facts as F
+from shell import *
+import screens
+
+LAMPS = []
+
+
+CIRCUIT = dict(Brow="head", Nose="head", Tower="tower", Tank="site", Locker="site", Door="site")
+
+
+def lamp(p, at, d, r=.09, name="lamp", power=120, size=70, col=(1, .84, .62)):
+    """Housing, lens and the light it gives. d is the direction it shines. The lens is painted with its circuit, so the game can switch it."""
+    mat = "lamp " + CIRCUIT.get(name.split()[0], "site")
+    d = V(d).normalized(); p.lathe(V(at) - d * .10, d, [(.02, 0), (r * .9, .01), (r * 1.25, .05), (r * 1.25, .115), (r * 1.05, .125), (r * 1.05, .10), (.004, .10)], "dark2", 24); p.lathe(V(at) + d * .002, d, [(r * 1.04, 0), (r * .7, .012), (.002, .018)], mat, 24)
+    LAMPS.append(dict(name=name, body=p.ride, at=V(at) + d * .05, d=d, power=power, size=size, r=r, col=col))
+
+
+# ------------------------------------------------------------------------------------------------ skins
+hull, house = Loft(F.HULL, 340, 300), Loft(F.HOUSE, 300, 280)
+can = lambda X, Y, Z: lo(Y - 9.0 - .30 * (Z - 3.1), Z - 2.86, 4.60 - Z)
+o = F.OUTER
+door = lambda X, Y, Z, g=0.0: where(X > 1, rect(Y, Z, o["y"], o["z"], o["hy"] + g, o["hz"] + g, .16))
+ports = lambda X, Y, Z: where(X < 0, circ(Y, Z, 4.98, 2.42, .26))
+belly = lambda X, Y, Z: where(Z < 1.5, rect(X, Y, 0, F.YW, F.POOL["half"], F.POOL["half"], .06))
+hatch = lambda X, Y, Z: where(Z > 2.7, rect(X, Y, 0, sum(F.HATCH["y"]) / 2, F.HATCH["x"], (F.HATCH["y"][1] - F.HATCH["y"][0]) / 2, .10))
+def notch(X, Y, Z):
+    """The open side: you look at the drill, and through the ship. Below, its edges swing out into the belly, so the hull stands over the well like a bridge."""
+    N = F.NOTCH; y = np.asarray(Y) - F.YW; k = np.clip((N["sweep"] - np.asarray(Z)) / .80, 0, 1); y = y - np.sign(y) * np.minimum(np.abs(y), N["flare"] * k * k * (3 - 2 * k))
+    return lo(rect(y, Z, 0, N["top"] - 1.6, N["half"], 1.6, .22), np.abs(X) - N["x"])
+q_ = F.LOCKER
+locker = lambda X, Y, Z, g=0.0: lo(rect(Y, Z, q_["y"], q_["z"], q_["hy"] + g, q_["hz"] + g, .10), np.abs(X) - 1.6)
+OPEN = (door, ports, belly, hatch, notch, locker)
+chin = lambda X, Y, Z, g=0.0: where(Y > 10.7, rect(X, Z, 0, 2.655, .56 + g, .150 + g, .07))                                      # window at the pilot's feet
+side = lambda X, Y, Z, g=0.0: where(np.abs(X) > 1.2, hi(rect(Y, Z, 8.28, 4.12, .50 + g, .36 + g, .15), rect(Y, Z, 5.75, 4.22, .46 + g, .22 + g, .12)))
+rear = lambda X, Y, Z, g=0.0: where(Y < 4.8, rect(X, Z, 0, 4.14, .80 + g, .56 + g, .12))
+
+
+def skins():
+    b, t = Bit("Trims", .003, 1), Bit("Trims rubber", .002, 1)
+    h = hull.surf(); rings = []
+    for fn in OPEN: h.cut(lambda *p, fn=fn: -fn(*p)); rings.append(h.loops())
+    h.cut(lambda *p: -(house.inside(*p) + .012)); seat = h.loops()
+    for q in strip(h, (8.95, 6.86, 4.20, 1.30, -1.88, -3.92, -6.45, -8.7)):
+        q.emit("hull", "Hull", "Hull plate"); q.rim(.016, "dark2", "Hull", "Plate edge", lambda p, r: abs(p[1] - r[1]) < 1e-6)
+    back = hull.surf(.018)
+    for fn in OPEN: back.cut(lambda *p, fn=fn: -(fn(*p) + .02))
+    back.cut(lambda *p: -(house.inside(*p) + .012)); back.emit("black", "Hull", "Hull backing")
+    h.rim(F.SKIN + .03, "dark2", "Hull", "Hull return", lambda p, r: house.inside(*[np.array([(p[k] + r[k]) / 2]) for k in range(3)])[0] < -.03, fns=OPEN)
+    for L in rings[0]: b.trim(L, .05, .022, "orange2")
+    for L in rings[1]: b.trim(L, .07, .030, "dark2")
+    for L in rings[2]: b.trim(L, .06, .020, "orange2")
+    for L in rings[3]: b.trim(L, .09, .055, "orange2")
+    for P, N, closed in rings[4]:                   # frame on the hull side, none along the floor
+        keep = P[:, 2] > 1.262; i = int(np.argmin(keep)) if not keep.all() else 0; P, N, keep = np.roll(P, -i, 0), np.roll(N, -i, 0), np.roll(keep, -i, 0); P, N = P[keep], N[keep]; d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; u = np.linspace(0, d[-1], 120)
+        Q = np.stack([np.interp(u, d, P[:, k]) for k in range(3)], 1); M = np.stack([np.interp(u, d, N[:, k]) for k in range(3)], 1); T = np.gradient(Q, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); B = np.cross(T, M); B /= np.linalg.norm(B, axis=1, keepdims=True); w, h = .10, .030
+        b.loft([[V(q + e * x + m * y) for x, y in ((-w / 2, -.03), (w / 2, -.03), (w / 2, h - .01), (w / 2 - .01, h), (-w / 2 + .01, h), (-w / 2, h - .01))] for q, e, m in zip(Q, B, M)], "orange2")
+    for L in rings[5]: b.trim(L, .05, .018, "dark2")
+    # Lid of the hose locker: the piece the hole left, hinged at the top, a small roof when it is open
+    lid = piece(hull, F.LOCKER["y"] - F.LOCKER["hy"] - .05, F.LOCKER["y"] + F.LOCKER["hy"] + .05)
+    for n, s in (("starboard", 1), ("port", -1)):
+        d = lid.surf(.004); d.cut(lambda *q, s=s: lo(locker(*q, -.032), q[0] * s)); d.emit("hull", "Hose flap " + n, "Flap skin"); d.rim(.04, "dark2", "Hose flap " + n, "Flap edge"); i = d.copy(); i.P -= i.N * .04; i.emit("liner", "Hose flap " + n, "Flap inside", True)
+        e = Bit("Flap fittings", .004, 2, "Hose flap " + n); yy = F.LOCKER["y"]
+        lamp(e, (s * (hull.half(yy, 1.9) - .075), yy, 1.92), (-s, 0, -.15), .05, "Locker " + n, 90, 130)
+    for L in seat: t.trim(L, .05, .030, "rubber")
+    p = hull.surf(.05); p.cut(lambda *q: ports(*q) + .015); p.emit("pane", "Hull", "Porthole glass")
+    # The crew door is the piece the hole left
+    d = hull.surf(.004); d.cut(lambda *q: door(*q, -.014)); d.emit("door", "Crew door", "Door skin"); d.rim(.075, "dark2", "Crew door", "Door edge")
+    i = d.copy(); i.P -= i.N * .075; i.emit("liner", "Crew door", "Door inside", True)
+    e = Bit("Door fittings", .004, 2, "Crew door"); xx = hull.half(o["y"], 2.55); e.lathe((xx + .002, o["y"], 2.62), X, [(.02, -.01), (.17, -.01), (.17, .012), (.14, .018), (.02, .010)], "dark2", 40); e.lathe((xx + .013, o["y"], 2.62), X, [(.135, 0), (.002, .003)], "canopy", 32)
+    e.box((xx - .012, o["y"] + .30, 2.16), (.06, .07, .26), "dark2"); e.lathe((xx - .073, o["y"], 2.62), -X, [(.02, 0), (.16, 0), (.16, .018), (.13, .022), (.02, .014)], "orange2", 40); e.lathe((xx - .088, o["y"], 2.62), -X, [(.125, 0), (.002, .003)], "canopy", 32); e.box((xx - .10, o["y"] + .30, 2.10), (.05, .30, .06), "orange2"); e.beam((xx + .026, o["y"] + .30, 2.25), (xx + .026, o["y"] + .30, 2.05), .03, .02, "orange2", X)
+
+    # House
+    s = house.surf(); rings = []; join = lambda X, Y, Z: lo(np.where((Y < 4.9) & (np.abs(X) < 1.30), Z - 3.57, 9.0), .045 - hull.inside(X, Y, Z))      # no house skin inside the hull
+    s.cut(join)
+    for fn in (can, side, rear, chin): s.cut(lambda *p, fn=fn: -fn(*p)); rings.append(s.loops())
+    for q in strip(s, (6.84,)):
+        q.emit("house", "Hull", "House plate"); q.rim(.014, "dark2", "Hull", "Plate edge", lambda p, r: abs(p[1] - r[1]) < 1e-6 and abs(p[1] - 6.84) < .02)
+    s.rim(F.SKIN + .02, "dark2", "Hull", "House return", lambda p, r: hull.inside(*[np.array([(p[k] + r[k]) / 2]) for k in range(3)])[0] < .02, fns=(can, side, rear, chin))
+    k = house.surf(.018); k.cut(lambda *q: join(*q) - .02)
+    for fn in (can, side, rear, chin): k.cut(lambda *p, fn=fn: -(fn(*p) + .02))
+    k.emit("black", "Hull", "House backing")
+    for L in rings[0]: b.trim(L, .075, .020, "dark2")
+    for L in rings[1]: b.trim(L, .06, .024, "dark2")
+    for L in rings[2]: b.trim(L, .07, .030, "orange2")
+    for L in rings[3]: b.trim(L, .045, .016, "dark2")
+    g = house.surf(.035); g.cut(lambda *p: chin(*p) + .015); g.emit("canopy", "Hull", "Chin glass")
+    g = house.surf(.035); g.cut(lambda *p: can(*p) + .02); g.emit("canopy", "Hull", "Canopy glass")
+    g = house.surf(.035); g.cut(lambda *p: side(*p) + .015); g.emit("canopy", "Hull", "Side glass")
+    Bit("Rear glass", .003, 1).box((0, 4.665, 4.14), (1.62, .024, 1.14), "pane")
+    # Canopy posts are strips of the same skin
+    for at in (1.12,):                           # one left and one right of the pilot's view, none in the middle
+        for sg in (1, -1):
+            m = house.surf(.006); m.cut(lambda X, Y, Z: lo(can(X, Y, Z) + .03, .038 - np.abs(X * sg - at), Y - 9.6)); m.emit("dark2", "Hull", "Canopy post"); m.rim(.07, "dark2", "Hull", "Canopy post edge")
+    m = house.surf(.006); m.cut(lambda X, Y, Z: lo(can(X, Y, Z) + .03, .038 - np.abs(Y - 10.02 - .10 * (Z - 3.1)))); m.emit("dark2", "Hull", "Canopy post"); m.rim(.07, "dark2", "Hull", "Canopy post edge")
+
+
+# ------------------------------------------------------------------------------------------------ deck, stern, roof
+def deck():
+    b, f, r = Bit("Deck fittings", .012, 3), Bit("Deck small", .004, 1), Bit("Deck marks", 0)
+    # Slope under the drill seat's window: the driller looks over it, straight into the well
+    x = F.HATCH["x"] - .02
+    b.slab([(-x, 4.10, 3.36), (-x, 4.60, 3.60), (x, 4.60, 3.60), (x, 4.10, 3.36)], .05, "teal2")
+    for s in (1, -1): b.slab([(s * x, 4.10, 3.30), (s * x, 4.60, 3.44), (s * x, 4.62, 3.62), (s * x, 4.10, 3.37)], .03, "teal2")
+    # Firm deck beside the tower and round the drums. Only the way of the arms stays open
+    D = F.DRUM; R = F.RAMS; keep = lambda X, Y, Z: lo(rect(X, Y, 0, 1.72, 1.29, 1.51, .08), -lo(1.0 - np.abs(X) - .09, Y - .98), -circ(np.abs(X), Y, D["x"], D["y"], .565), -circ(np.abs(X), Y, R["x"], R["y"], .10), -rect(X, Y, 0, F.YW, .885, 1.0, .05))
+    wall("z", 3.435, 3.465, (-1.32, 1.32), (.15, 3.30), [keep], ("dark2", "deckgrip"), name="Drum deck", step=.035)
+    for s in (1, -1):
+        b.box((s * 1.72, 2.55, 3.447), (.60, 2.7, .05), "deckgrip"); b.box((s * 1.74, -4.0, 2.900), (.50, 4.2, .05), "deckgrip")
+        for y, z in ((-.50, 3.275), (-.92, 3.085)): b.box((s * 1.79, y, z), (.52, .32, .035), "deckgrip"); b.box((s * 1.79, y, z - .10), (.40, .22, .18), "dark2"); f.box((s * 1.79, y - .155, z + .004), (.50, .02, .04), "orange2")
+    # Slats that roof the front bay for flight and rain. They roll up against the tower
+    S = F.SLATS; (y0, y1), x = S["y"], S["x"]; q = Bit("Roof slats", .003, 1, "Slats"); n = 11 if kit.SLACK[0] < .01 else 1
+    for i in range(n): q.box((0, y0 + (y1 - y0) * (i + .5) / n, S["z"]), (2 * x, (y1 - y0) / n - .006, .018), "bright")
+    q.box((0, y1 - .012, S["z"] + .002), (2 * x, .03, .034), "orange2")
+    for s in (1, -1): f.box((s * (x + .022), (y0 + y1) / 2 - .02, S["z"] - .005), (.035, y1 - y0 + .10, .05), "dark2")
+    f.box((0, 3.32, 3.553), (2 * x + .10, .17, .018), "orange2"); f.box((0, 3.238, 3.50), (2 * x + .10, .018, .11), "orange2")
+    # Roof box: air plant and radio altimeter, with the two brow lamps
+    z = house.top(7.6); b.box((0, 7.55, z + .10), (1.45, 1.55, .26), "dark2")
+    for s in (1, -1): lamp(f, (s * .48, 8.40, z + .11), (0, 1, -.14), .10, "Brow", 260, 60)
+    nose = max(q for q in np.linspace(9.5, 10.6, 500) if hull.inside(np.array([1.05]), np.array([q]), np.array([1.90]))[0] > 0)
+    for s in (1, -1): lamp(f, (s * 1.05, nose + .045, 1.90), (s * .12, 1, -.06), .11, "Nose", 320, 55)
+
+
+def skin_at(y, z, s=1): return V((s * hull.half(y, z), y, z))
+def under(y, x=0.0): zc, w, up, dn, nu, nd = hull.row(y); return float(zc - dn * max(0, 1 - (abs(x) / w) ** nd) ** (1 / nd))
+
+
+def stern():
+    b, f = Bit("Stern", .03, 3), Bit("Boom", .010, 2, "Boom"); r_, a = V(F.BOOM["root"]), V(F.BOOM["axis"]).normalized(); up = X.cross(a) * -1; up = up if up.z > 0 else -up
+    b.beam(r_ + a * -.9, r_ + a * .62, .50, .34, "dark2", up); b.beam(r_ + a * .55, r_ + a * .72, .58, .42, "orange2", up)
+    m = Bit("Boom middle", .008, 2, "Boom middle"); m.beam(r_ + a * -.40, r_ + a * .80, .34, .20, "bright", up); m.beam(r_ + a * .74, r_ + a * .84, .38, .24, "dark2", up); f.beam(r_ + a * -.30, r_ + a * 1.10, .26, .13, "bright", up); f.beam(r_ + a * 1.02, r_ + a * 1.16, .34, .22, "dark2", up); h = r_ + a * 1.24
+    f.cyl(h - X * .62, h + X * .62, .13, "orange2", 40)                              # the scanner bar, four listeners under it
+    for x in (-.45, -.15, .15, .45): f.lathe(h + X * x, -up, [(.075, .08), (.075, .17), (.055, .19), (.002, .19)], "dark2", 24)
+    p, k = Bit("Stern fittings", .004, 1), Bit("Stern marks", 0); yb = lambda x, z: next((q for q in np.linspace(-10.0, -8.4, 400) if hull.inside(np.array([x]), np.array([q]), np.array([z]))[0] > 0), -9.4)
+    for s in (1, -1):
+        y = yb(s * 1.25, 2.30); p.lathe((s * 1.25, y + .02, 2.30), -Y, [(.02, 0), (.085, 0), (.085, .045), (.07, .055), (.07, .04), (.02, .04)], "dark2", 32); k.lathe((s * 1.25, y - .022, 2.30), -Y, [(.068, 0), (.002, .006)], "scr red", 28)
+    for s in (1, -1): f.lathe(h + X * s * .622, X * s, [(.13, 0), (.10, .03), (.002, .035)], "dark2", 32)
+
+
+# ------------------------------------------------------------------------------------------------ legs
+def legs():
+    beams, c, f, m = Bit("Leg beams", .085, 4), Bit("Leg collars", .010, 2), Bit("Leg fittings", .004, 1), Bit("Leg marks", 0)
+    fx, fz = F.LEG["foot"]
+    for L in F.LEGS:
+        hx, hz = L["hip"]; s, y, n = L["s"], L["y"], L["name"]; H, A = V((s * hx, y, hz)), V((s * fx, y, fz)); d = (A - H).normalized(); at = lambda q: H + d * q
+        k, kb, e = (hz - 2.36) / -d.z, (hz - F.LEG["barrel"]) / -d.z, (A - H).length
+        if y > 0: beams.box((s * 2.72, y + .04, 2.35), (.44, .78, .50), "teal2"); beams.box((s * 4.12, y, 2.35), (.70, .78, .50), "teal2")      # the lift engine sits in the beam
+        else: beams.box((s * 3.51, y, 2.35), (1.92, .78, .50), "teal2")
+        c.lathe(at(k), d, [(.272, -.34), (.40, -.34), (.40, .34), (.272, .34)], "teal2", 48, True); c.lathe(at(k), d, [(.40, -.05), (.415, -.05), (.415, .05), (.40, .05)], "orange2", 48, True)
+        c.lathe(at(0), d, [(.02, 0), (.20, 0), (.27, .05), (.27, .08), (.02, .08)], "cream", 56); c.lathe(at(0), d, [(.185, .078), (.27, .078), (.27, kb), (.185, kb)], "cream", 56, True); c.lathe(at(kb), d, [(.1685, -.04), (.288, -.04), (.288, .09), (.1685, .09)], "dark2", 48, True)
+        p = Bit(n + " piston", .008, 2, n); q0 = e - F.LEG["rod"]; p.lathe(at(q0), d, [(.02, 0), (.165, 0), (.165, F.LEG["rod"] - .07), (.02, F.LEG["rod"] - .07)], "chrome", 48)
+        for i in range(5): p.lathe(at(kb + .20 + i * .09), d, [(.1655, 0), (.1667, 0), (.1667, .004), (.1655, .004)], "dark2", 48, True)
+        # Ankle ball and shoe; the shoe tilts on its own
+        p.lathe(A, d, [(.02, -.24), (.20, -.24), (.20, -.16), (.13, -.09), (.13, .0), (.02, .0)], "dark2", 40)
+        g, fs = Bit(n + " foot", .010, 2, n + " foot"), Bit(n + " screws", .004, 1, n + " screws")
+        g.lathe((A.x, y, 0), Z, [(.02, .0), (.74, .0), (.80, .03), (.80, .085), (.74, .125), (.34, .20), (.24, .31), (.17, .33), (.02, .33)], "dark2", 72); g.lathe((A.x, y, 0), Z, [(.735, -.004), (.785, .0), (.785, .02), (.735, .02)], "rubber", 72, True)
+        g.lathe(A, Z, [(.02, -.09), (.15, -.09), (.185, 0), (.15, .10), (.02, .10)], "chrome", 40)
+        for i in range(8): w = i * tau / 8 + pi / 8; u = V((cos(w), sin(w), 0)); g.slab([V((A.x, y, 0)) + u * a_ + Z * z_ for a_, z_ in ((.22, .30), (.36, .195), (.70, .13), (.70, .165), (.36, .30), (.22, .34))], .022, "dark2")
+        for i in range(4):
+            w = i * tau / 4 + pi / 4; u = V((cos(w), sin(w), 0)) * .640; o_ = V((A.x, y, 0)) + u
+            g.lathe(o_, Z, [(.05, .10), (.095, .10), (.095, .60), (.075, .64), (.05, .64)], "orange2", 32, True); g.lathe(o_, Z, [(.036, .60), (.07, .62), (.06, .70), (.036, .72)], "dark2", 24, True)
+            fs.cyl(o_ + Z * -.30, o_ + Z * .74, .032, "bright", 14); fs.cyl(o_ + Z * .74, o_ + Z * .79, .055, "bright", 6); fs.cyl(o_ + Z * -.42, o_ + Z * -.30, .003, "bright", 14, .032)
+            screw(fs, o_, -.33, -.09, .088, "bright")
+        if n == "Fore starboard":                                       # a weight that knocks on the ground: the echo draws the layers
+            o_ = V((A.x - s * F.THUMPER["r"], y, 0)); g.lathe(o_, Z, [(.02, .07), (.115, .07), (.115, .19), (.02, .19)], "bright", 32); [g.cyl(o_ + V((0, v * .085, .18)), o_ + V((0, v * .085, .80)), .014, "bright", 12) for v in (1, -1)]; g.box(o_ + Z * .81, (.06, .24, .035), "dark2")
+            w = Bit("Thumper", .006, 2, "Thumper"); [w.ring(o_ + V((0, v * .085, 0)), Z, .0155, .034, .20, .42, "orange2", 20) for v in (1, -1)]; w.box(o_ + Z * .31, (.13, .105, .20), "orange2")
+        lamp(f, (s * 4.31, y + .52, 2.02), (s * .55, .10, -1), .07, n + " leg", 60, 100)
+        beams.box((s * 4.31, y + .42, 2.16), (.14, .22, .14), "teal2")
+
+
+def screw(p, at, z0, z1, r, mat, turns=2.6, a0=0.0):
+    x, y = at[0], at[1]; k = max(6, kit.sides(r, 26)); n = int(turns * k); grow = 14 * k / 26
+    for t in range(n):
+        a, b = a0 + t / n * tau * turns, a0 + (t + 1) / n * tau * turns; h, g = z0 + (z1 - z0) * t / n, z0 + (z1 - z0) * (t + 1) / n; k = r * min(1, .45 + t / grow)
+        P = [(x + .02 * cos(a), y + .02 * sin(a), h), (x + k * cos(a), y + k * sin(a), h), (x + k * cos(b), y + k * sin(b), g), (x + .02 * cos(b), y + .02 * sin(b), g)]
+        p.add(P + [(u, v, w + .010) for u, v, w in P], [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], mat)
+
+
+# ------------------------------------------------------------------------------------------------ engines
+def engines():
+    P = F.POD; r, z, (y0, y1) = P["r"], P["z"], P["y"]; L = y1 - y0
+    K = [(y1 - .01, z, r * .70, r * .66, r * .66, 2.2, 2.2), (y1, z, r * .74, r * .70, r * .70, 2.2, 2.2), (y1 - .10, z, r * .80, r * .77, r * .76, 2.2, 2.3), (y1 - .12 * L * .5, z, r * .87, r * .85, r * .83, 2.3, 2.4), (y1 - .3 * L, z, r, r, r * .96, 2.5, 2.7), (y1 - .62 * L, z, r * .99, r, r * .94, 2.5, 2.7), (y0 + .1 * L, z, r * .88, r * .88, r * .86, 2.2, 2.2), (y0, z, r * .8, r * .8, r * .8, 2, 2)]
+    beams, c, f = Bit("Pylons", .085, 4), Bit("Engine rings", .010, 2), Bit("Engine small", .004, 1)
+    for s in (1, -1):
+        x = s * P["x"]; l = Loft(K, 170, 160, x, 1)
+        skin = l.surf(); skin.cut(lambda X, Y, Z: lo(Y - y0 - .006, hi(np.hypot(X - x, Z - z) - r * .66, y1 - .3 - Y)))
+        nozzle = lambda X, Y, Z: where(Z < 3.2, circ(X, Y, x, F.LIFT[2]["y"], .50)); skin.cut(lambda *p: -nozzle(*p)); ring = skin.loops()
+        k_ = l.surf(.018); k_.cut(lambda X, Y, Z: lo(Y - y0 - .06, y1 - .10 - Y)); k_.cut(lambda *p: -(nozzle(*p) + .02)); k_.emit("black", "Hull", "Engine backing")
+        for q in strip(skin, (y1 - .3 * L, y1 - .66 * L, y0 + .1 * L)): q.emit("pod", "Hull", "Engine skin"); q.rim(.02, "dark2", "Hull", "Engine edge")
+        for R_ in ring: c.trim(R_, .06, .03, "dark2")
+        c.lathe((x, y0 + .02, z), -Y, [(r * .50, -.05), (r * .84, -.05), (r * .84, .08), (r * .50, .08)], "dark2", 72, True)
+        beams.box((s * 3.05, -6.25, 3.00), (1.75, 2.5, .40), "teal2")
+        # Intake: lip, a ring of vanes, hub, dark duct behind
+        c.lathe((x, y1, z), Y, [(r * .60, -.06), (r * .72, -.02), (r * .68, .05), (r * .61, .03), (r * .58, -.50), (r * .62, -.50)], "dark2", 72, True); c.lathe((x, y1 - .50, z), Y, [(r * .62, 0), (.002, .0)], "black", 48)
+        c.lathe((x, y1 - .42, z), Y, [(.20, 0), (.19, .12), (.13, .27), (.05, .36), (.002, .38)], "orange2", 48)
+        for i in range(16):
+            a = i * tau / 16; u, w = V((cos(a), 0, sin(a))), V((-sin(a), 0, cos(a))); o_ = V((x, y1 - .36, z))
+            f.slab([o_ + u * .17 - w * .02, o_ + u * r * .60 - w * .055, o_ + u * r * .60 + w * .055 + Y * .09, o_ + u * .17 + w * .02 + Y * .09], .012, "bright")
+        # Bell on a ball: it steers and carries the push through the centre of mass
+        n = "Bell starboard" if s > 0 else "Bell port"; o_ = V((x, F.BELL["pivot"], z)); g = Bit(n, .004, 1, n); R = F.BELL["r"]
+        g.lathe(o_, -Y, [(.02, -.16), (.30, -.16), (.36, 0), (.40, .20), (R * .82, .42), (R * .95, .72), (R, .94), (R * .965, .94), (R * .91, .72), (R * .78, .44), (.33, .22), (.20, .10), (.02, .10)], "bell", 72)
+        for q, w in ((.42, R * .82), (.60, R * .905), (.76, R * .96)): g.lathe(o_, -Y, [(w - .02, q - .02), (w + .025, q - .02), (w + .025, q + .02), (w - .02, q + .02)], "dark2", 72, True)
+        for i in range(3):
+            a = i * tau / 3 + pi / 2; u = V((cos(a), 0, sin(a))); g.beam(o_ + u * (R * .87) - Y * .52, o_ + u * (R * .60) + Y * .02, .05, .05, "chrome", u)
+        c.lathe(o_ + Y * .05, -Y, [(r * .45, 0), (r * .72, 0), (r * .72, .06), (r * .45, .06)], "dark2", 56, True); c.lathe(o_ + Y * .14, Y, [(r * .80, 0), (.002, .001)], "black", 40)
+    for e in F.LIFT:
+        x, y = e["x"], e["y"]; n = "Lift " + e["name"]; g = Bit(n, .004, 1, n); R = e["r"]
+        g.lathe((x, y, e["top"] + .10), -Z, [(.02, -.10), (.20, -.10), (.24, .02), (R * .74, .16), (R * .92, .32), (R, e["top"] + .10 - e["exit"]), (R * .95, e["top"] + .10 - e["exit"]), (R * .84, .30), (.16, .12), (.02, .12)], "bell", 56)
+        for q in (.24, .38): g.lathe((x, y, e["top"] + .10), -Z, [(R * .84, q - .015), (R * (.86 + q * .3), q - .015), (R * (.86 + q * .3), q + .015), (R * .84, q + .015)], "dark2", 48, True)
+        if y > 0:
+            c.lathe((x, y, 0), Z, [(.40, 1.98), (.48, 1.98), (.52, 2.04), (.52, 2.72), (.46, 2.80), (.34, 2.80), (.32, 2.74), (.32, 2.40), (.40, 2.40)], "cream", 64, True); c.lathe((x, y, 2.212), Z, [(.42, 0), (.002, .001)], "black", 32)
+            c.lathe((x, y, 0), Z, [(.515, 2.30), (.535, 2.30), (.535, 2.38), (.515, 2.38)], "orange2", 64, True)
+            for i in range(-4, 5): w = sqrt_(.34 ** 2 - (i * .072) ** 2); f.box((x + i * .072, y, 2.765), (.016, 2 * w, .05), "dark2")
+        else: c.lathe((x, y, 0), Z, [(.36, 2.70), (.47, 2.70), (.47, 2.84), (.36, 2.84)], "dark2", 56, True); c.lathe((x, y, 2.83), Z, [(.46, 0), (.002, .001)], "black", 32)
+
+
+def sqrt_(x): return max(0, x) ** .5
+
+
+# ------------------------------------------------------------------------------------------------ tanks, separator, pumps
+def tanks():
+    b, f, r = Bit("Tanks", .012, 3), Bit("Tank fittings", .005, 2), Bit("Tank marks", 0); T = F.TANKS; R, (z0, z1) = T["r"], T["z"]
+    for i, y in enumerate(T["y"]):
+        b.lathe((0, y, 0), Z, [(.02, 3.04), (.55, 3.07), (.92, 3.16), (R - .04, 3.29), (R, z0 + .06), (R, z1 - .06), (R - .04, z1), (.02, z1)], "cream", 96)
+        b.lathe((0, y, 0), Z, [(R - .10, z1 - .01), (R - .02, z1), (R - .02, z1 + .05), (R - .16, z1 + .18), (.72, z1 + .33), (.40, z1 + .39), (.02, z1 + .40)], "teal2", 96)
+        for z in (z0 + .02, 4.07, z1 - .04): f.lathe((0, y, z), Z, [(R - .02, -.05), (R + .045, -.05), (R + .045, .05), (R - .02, .05)], "dark2", 96, True)
+        f.lathe((0, y, z1 + .38), Z, [(.02, 0), (.30, 0), (.30, .07), (.26, .09), (.02, .09)], "dark2", 40)
+        kit_bolts(f, [(.24 * cos(a * tau / 10), y + .24 * sin(a * tau / 10), z1 + .47) for a in range(10)], Z, .017)
+        for k in range(6):
+            a = k * tau / 6 + tau / 12; u = V((cos(a), sin(a), 0)); f.beam(V((0, y, 2.84)) + u * .92, V((0, y, 3.34)) + u * .99, .13, .10, "dark2", u); f.box(V((0, y, 2.90)) + u * .92, (.24, .24, .05), "dark2", Matrix.Rotation(a, 3, "Z"))
+        for s in (1, -1):                       # the glass: 1 to 7 cubic metres, to be read from the ground
+            x = s * (R + .035); f.box((x, y, (z0 + z1) / 2), (.07, .30, z1 - z0 - .16), "dark2"); h0, h1 = z0 + .14, z1 - .14; u = Y * s; q = x + s * .036
+            v = -.055 * s; r.box((q + s * .002, y + v, (h0 + h1) / 2), (.004, .13, h1 - h0), "empty")
+            Bit(f"Tank level {i}", 0, 1, f"Tank {i + 1} level").box((q + s * .009, y + v, (h0 + h1) / 2), (.006, .12, h1 - h0), "brine"); Bit(f"Tank mark {i}", .003, 1, f"Tank {i + 1} mark").box((q + s * .016, y + v, h0), (.016, .15, .022), "orange2")      # drawn full, its mark at the bottom
+
+
+def kit_bolts(p, pts, n, r=.016):
+    for q in pts: p.cyl(q, V(q) + V(n) * r * .7, r, "bright", 6)
+
+
+def separator():
+    b, f, r = Bit("Separator", .012, 3), Bit("Separator fittings", .005, 2), Bit("Separator marks", 0); (y1, y0), R, z = F.SEP["y"], F.SEP["r"], F.SEP["z"]; L = y1 - y0
+    b.lathe((0, y1, z), -Y, [(.02, 0), (.34, .02), (.60, .11), (.73, .26), (R, .42), (R, L - .42), (.73, L - .26), (.60, L - .11), (.34, L - .02), (.02, L)], "bright", 96)
+    for q, m in ((.42, "orange2"), (1.08, "dark2"), (1.75, "dark2"), (L - .42, "orange2")): f.lathe((0, y1 - q, z), -Y, [(R - .02, -.06), (R + .04, -.06), (R + .04, .06), (R - .02, .06)], m, 96, True)
+    for q in (.75, L - .75): b.prism([(-.80, 2.80), (.80, 2.80), (.80, 3.10), (.68, 3.52), (.55, 3.41), (.38, 3.28), (.18, 3.18), (0, 3.155), (-.18, 3.18), (-.38, 3.28), (-.55, 3.41), (-.68, 3.52), (-.80, 3.10)], "y", y1 - q - .10, y1 - q + .10, "dark2")
+    # Gas leaves by a small flare, water by a drain, liquid goes ahead to the tanks
+    x = .42; f.tube([(x, y0 + .9, z + .62), (x, y0 + .9, z + 1.0), (x, y0 + .55, z + 1.18)], .06, "bright", 14, 5); f.lathe((x, y0 + .56, z + 1.17), (0, -.6, .8), [(.06, 0), (.10, .02), (.14, .30), (.12, .30), (.07, .05), (.05, .02)], "dark2", 28, True)
+    f.cyl((-.42, y1 - .35, 2.80), (-.42, y1 - .35, 3.32), .05, "bright", 16)
+    f.lathe((0, y0 + .02, z), -Y, [(.02, 0), (.30, 0), (.30, .06), (.02, .06)], "dark2", 40); kit_bolts(f, [(.24 * cos(a * tau / 10), y0 - .04, z + .24 * sin(a * tau / 10)) for a in range(10)], -Y, .017)
+
+
+def pumps():
+    """The pump that lifts the liquid hangs at the foot of the string. This one pushes it on, to the tanks and to a Dray."""
+    b, f, r = Bit("Pumps", .03, 3), Bit("Pump fittings", .005, 2), Bit("Tank line flow", 0)
+    b.box((0, -.55, 3.72), (2.30, .92, 1.10), "dark2"); b.box((0, -.55, 3.18), (2.5, 1.02, .14), "dark2"); b.box((0, -.55, 3.02), (2.1, .80, .30), "dark2")
+    for s in (1, -1):
+        c = V((s * 1.15, -.55, 3.80)); b.lathe(c, X * s, [(.02, 0), (.16, 0), (.16, .10), (.47, .10), (.50, .13), (.50, .27), (.47, .30), (.40, .30), (.38, .25), (.17, .23), (.14, .28), (.02, .29)], "orange2", 72)
+        for i in range(5): a = i * tau / 5; u = V((0, cos(a), sin(a))); f.lathe(c + X * s * .215 + u * .275, X * s, [(.085, 0), (.085, .025), (.065, .03), (.002, .03)], "dark2", 24)
+        for i in range(5): f.box((s * (.24 + i * .16), -.075, 3.72), (.07, .05, .86), "dark2")
+    # The bridge: one line up from the pump, over both tanks, back to the separator. Between the valves it is glass
+    z, zl = F.BRIDGE, F.BRIDGE + .20; b.box((0, -3.92, z), (.34, 6.1, .13), "dark2")
+    f.tube([(-.13, -.62, 4.24), (-.13, -.62, z + .14), (-.13, -1.0, z + .14), (-.13, -7.0, z + .14), (-.13, -7.35, z + .02), (-.13, -7.35, 4.60)], .045, "orange2", 16, 0)
+    f.tube([(.09, -.62, 4.24), (.09, -.62, zl), (.09, -1.16, zl)], .055, "bright", 16, 0); f.tube([(.09, -6.34, zl), (.09, -7.35, zl), (.09, -7.35, 4.60)], .055, "bright", 16, 0)
+    for y0, y1 in ((-1.16, -2.36), (-2.88, -4.96), (-5.48, -6.34)): sight(f, r, (.09, y0, zl), (.09, y1, zl))
+    for y in F.TANKS["y"]:
+        f.cyl((.09, y + .28, zl), (.09, y - .28, zl), .062, "bright", 20)
+        for q in (-.42, .42): f.beam((0, y + q, 5.16), (0, y + q, z), .10, .10, "dark2", Y)
+        f.cyl((.09, y, 5.26), (.09, y, zl), .05, "bright", 16); f.lathe((.09, y, zl + .05), Z, [(.02, 0), (.05, 0), (.05, .08), (.09, .09), (.09, .12), (.02, .12)], "orange2", 24)
+    b.beam((0, -1.05, z - .02), (0, -.62, 4.28), .30, .12, "dark2", Y); b.beam((0, -6.90, z - .02), (0, -7.35, 4.68), .30, .12, "dark2", Y)
+    for s in (1, -1): lamp(f, (s * .15, -6.4, z - .16), (s * .85, .55, -1), .07, "Tank", 70, 110); f.box((s * .13, -6.4, z - .08), (.06, .08, .10), "dark2")
+
+
+def sight(f, r, a, b, R=.108):
+    """Thick glass between two flanges, liquid inside, a light strip behind it. This is where you see it slurp."""
+    a, b = V(a), V(b); d = (b - a).normalized(); L = (b - a).length; ax = "y" if abs(d.y) > .5 else "z"
+    for q, e in ((a, d), (b, -d)): f.lathe(q, e, [(.02, -.03), (.145, -.03), (.145, .03), (.118, .05), (.02, .05)], "dark2", 40); f.lathe(q, e, [(.145, -.012), (.152, -.012), (.152, .012), (.145, .012)], "orange2", 40, True)
+    r.cyl(a + d * .05, b - d * .05, R - .022, "flow", 40)
+    g = Bit("Sight glass", 0); g.cyl(a + d * .05, b - d * .05, R, "gauge", 48)
+    k = V((0, 0, -1)) if ax == "y" else V((-.55, .83, 0))
+    f.beam(a + k * .138, b + k * .138, .045, .022, "dark2", k); r.beam(a + d * .06 + k * .122, b - d * .06 + k * .122, .026, .010, "strip", k)
+    for q in (a + d * .02, b - d * .02): f.box(q + k * .13, (.05, .05, .05), "dark2")
+
+
+# ------------------------------------------------------------------------------------------------ tower
+def lattice(p, corners, z0, z1, n, t, mat, faces, first=0):
+    """Rungs and zigzags between corner posts. faces are pairs of corners."""
+    for a, b in faces:
+        A, B = V((*corners[a], 0)), V((*corners[b], 0)); d = (B - A).normalized(); up = d.cross(Z)
+        for i in range(n + 1): z = z0 + (z1 - z0) * i / n; p.beam(A + Z * z, B + Z * z, t * .8, t, mat, Z)
+        for i in range(n):
+            c, e = (A, B) if (i + first) % 2 else (B, A); p.beam(c + Z * (z0 + (z1 - z0) * i / n), e + Z * (z0 + (z1 - z0) * (i + 1) / n), t * .8, t * .8, mat, up)
+
+
+def tower():
+    """The aft legs stand on the floor. The fore legs end on the deck beams, so nothing stands between the door and the pipe."""
+    FP = F.FP; w, f, k = Bit("Tower foot", .010, 2), Bit("Tower foot fittings", .004, 1), Bit("Rack teeth", 0); h, t, top = F.LOWER["half"], F.LOWER["tube"], F.LOWER["top"]; y = F.YW
+    C = [(h, y + h), (-h, y + h), (-h, y - h), (h, y - h)]
+    for c in C:
+        z0 = FP if c[1] < y else 3.33; w.box((*c, (z0 + top) / 2), (t, t, top - z0), "orange2")
+        if c[1] < y: f.box((*c, FP + .02), (.22, .22, .04), "dark2"); kit_bolts(f, [(c[0] + a * .085, c[1] + b * .085, FP + .04) for a in (1, -1) for b in (1, -1)], Z, .014)
+    lattice(w, C, 3.52, top - .04, 1, .07, "orange2", ((3, 0), (2, 1)))
+    w.beam((h, y + h, top - .05), (-h, y + h, top - .05), .09, .10, "orange2"); w.beam((h, y + h, 3.42), (-h, y + h, 3.42), .09, .13, "orange2")
+    for s in (1, -1):
+        w.beam((s * h, y - h - .055, top - .05), (s * h, y + h + .055, top - .05), .13, .12, "orange2")
+        w.beam((s * h, y + h, 3.36), (s * 1.34, y + h, 3.36), .12, .15, "orange2"); w.beam((s * h, y - h, 3.37), (s * 1.34, y - h, 3.37), .10, .12, "orange2")
+        w.beam((s * h, y + h, 3.33), (s * h, 4.12, 3.33), .08, .10, "orange2"); w.beam((s * h, y - h, 3.37), (s * h, y + h, 3.37), .08, .10, "orange2")
+        for q in (y - h + .10, y + h - .10): f.box((s * (h - .073), q, top - .13), (.05, .09, .22), "bright")
+        # Lower rails for the drive: they stand free at the edge of the pool, and the upper tower steadies their heads
+        r = F.RAIL; q = y + r["low"]; w.box((s * r["x"], q, (FP + .10 + r["low_top"]) / 2), (.05, .085, r["low_top"] - FP - .10), "dark2"); w.box((s * .70, q, FP + .05), (.34, .16, .10), "dark2"); teeth(k, s * r["x"], q - .05, FP + .16, r["low_top"] - .03)
+        # Rams that lift the upper tower, beside the aft legs
+        R = F.RAMS; rt = Bit("Ram tubes", .003, 1); o_ = V((s * R["x"], R["y"], 0)); rt.ring(o_, Z, .040, R["r"], R["base"] + .02, R["top"], "dark2", 32); rt.ring(o_, Z, .038, .072, R["top"], R["top"] + .08, "orange2", 32); f.box(o_ + Z * (FP + .02), (.19, .17, .04), "dark2")
+        for z in (3.36,): w.box((s * (R["x"] - .10), (R["y"] + y - h) / 2 + .03, z), (.13, .10, .06), "orange2")
+    u, g, k = Bit("Tower", .008, 2, "Tower"), Bit("Tower fittings", .004, 1, "Tower"), Bit("Upper rack teeth", 0, 1, "Tower"); h, t, (z0, z1) = F.UPPER["half"], F.UPPER["tube"], F.UPPER["z"]
+    C = [(h, y + h), (-h, y + h), (-h, y - h), (h, y - h)]
+    for c in C: u.box((*c, (z0 + z1) / 2), (t, t, z1 - z0), "orange2"); g.box((*c, z0 + .02), (t + .024, t + .024, .06), "bright")
+    lattice(u, C, z0 + .06, z1 - .08, 4, .058, "orange2", ((3, 0), (2, 1)), 1); lattice(u, C, z0 + .06, z1 - .08, 4, .058, "orange2", ((0, 1),))
+    u.box((0, y - .07, z1 + .02), (1.62, 1.84, .15), "orange2")                                                    # the crown roofs the well when the tower is down
+    for s in (1, -1):
+        r = F.RAIL; u.box((s * r["x"], y + r["up"], (z0 + z1) / 2 + .01), (.05, .085, z1 - z0 - .06), "dark2"); teeth(k, s * r["x"], y + r["up"] + .05, z0 + .05, z1 - .10)
+        u.box((s * .93, F.RAMS["y"], z1 + .02), (.30, .26, .13), "orange2")
+        Bit("Ram rods", .002, 1, "Tower").cyl((s * F.RAMS["x"], F.RAMS["y"], 4.02), (s * F.RAMS["x"], F.RAMS["y"], z1), .034, "chrome", 28); g.box((s * .40, y + (h - .17) * -1, z1 - .11), (.10, .10, .12), "dark2"); lamp(g, (s * .40, y - (h - .17), z1 - .22), (s * -.12, .30, -1), .075, "Tower", 260, 95)
+    # Service hoist: the wheel on the crown
+    g.lathe((0, y, z1 + .02), X, [(.05, -.16), (.235, -.16), (.25, -.13), (.22, -.10), (.22, .10), (.25, .13), (.235, .16), (.05, .16)], "bright", 56, True)
+    for s in (1, -1): g.prism([(y - .16, z1 + .09), (y + .16, z1 + .09), (y + .06, z1 + .22), (y - .06, z1 + .22)], "x", s * .18, s * .21, "dark2")
+    g.lathe((.62, y + .66, z1 + .09), Z, [(.06, 0), (.06, .04), (.045, .05), (.045, .13), (.002, .15)], "red", 20); LAMPS.append(dict(name="Beacon", body="Tower", at=V((.62, y + .66, z1 + .30)), d=V((0, 0, 1)), power=8, size=170, r=.05, col=(1, .15, .06)))
+
+
+def teeth(p, x, y, z0, z1, pitch=.055):
+    if kit.SLACK[0] > .01: return
+    for i in range(int((z1 - z0) / pitch)): p.box((x, y, z0 + (i + .5) * pitch), (.05, .026, pitch * .52), "bright")
+
+
+def drive():
+    """Drawn with the lower tip of the quill at DRIVE.low, moved by the pose."""
+    b, f, pn = Bit("Drive", .018, 3, "Drive"), Bit("Drive fittings", .004, 1, "Drive"), Bit("Pinions", .003, 1, "Drive"); q, y = F.DRIVE["low"], F.YW; z0, z1 = q + .28, q + 1.10
+    b.box((0, y, (z0 + z1) / 2 + .08), (.62, .50, .58), "dark2"); b.box((0, y, z0 + .10), (.96, .30, .16), "dark2"); b.box((0, y, z1 - .09), (.96, .30, .14), "dark2")
+    for s in (1, -1):
+        b.box((s * .455, y, (z0 + z1) / 2), (.09, .30, z1 - z0), "dark2"); f.lathe((s * .31, y, (z0 + z1) / 2 + .10), X * s, [(.02, 0), (.15, 0), (.15, .05), (.12, .07), (.02, .07)], "orange2", 36)
+        for e, m in ((F.RAIL["up"], 1), (F.RAIL["low"], -1)):                    # pinions and shoes, one set for each rail
+            for z in (z0 + .10, z1 - .09): b.box((s * .505, y + e * .62, z), (.045, .28, .13), "dark2"); pn.cyl((s * .510, y + e + m * .098, z), (s * .606, y + e + m * .098, z), .036, "orange2", 18); b.box((s * .513, y + e + m * .055, z), (.03, .16, .12), "dark2")
+    f.lathe((0, y, 0), Z, [(.02, q), (.043, q), (.050, q + .07), (.062, q + .08), (.062, q + .20), (.10, q + .22), (.10, q + .30), (.02, q + .30)], "bright", 36)
+    f.lathe((0, y, 0), Z, [(.02, z1 - .02), (.12, z1 - .02), (.12, z1 + .04), (.07, z1 + .07), (.07, z1 + .12), (.02, z1 + .12)], "bright", 32); f.tube([(0, y, z1 + .06), (0, y, z1 + .15), (-.12, y + .08, z1 + .21), (-.32, y + .32, z1 + .20)], .040, "bright", 14, 5)
+    f.lathe((-.31, y + .31, z1 + .20), (-.55, .75, -.25), [(.052, 0), (.052, .05), (.03, .05), (.03, 0)], "orange2", 20, True)
+    Bit("Drive hose clamp", .003, 1, "Tower").box(V((-.17, y + .59, 4.85)), (.09, .11, .07), "dark2")
+
+
+def pipe(p, x, y, z, seg=20):
+    """One length. Flush all the way: nothing stands out at the joints, so the seal and the clamp close on it anywhere."""
+    R, l = F.PIPE["r"], F.PIPE["l"]
+    if kit.SLACK[0] > .03: p.cyl((x, y, z), (x, y, z + l), R, "pipe", seg); return
+    p.cyl((x, y, z + .17), (x, y, z + l - .17), R, "pipe", seg)
+    for a, b in ((z, z + .17), (z + l - .17, z + l)): p.lathe((x, y, a), Z, [(F.PIPE["bore"], .0), (R - .003, 0), (R, .004), (R, b - a - .004), (R - .003, b - a), (F.PIPE["bore"], b - a)], "bright", seg, True)
+
+
+def cutter(q, o_, a, u, w):
+    """110 mm across, the one size this ship uses. It passes the seal, the clamp and the tong."""
+    n, r = F.PIPE["r"], F.HEAD["r"]
+    q.lathe(o_, a, [(.004, 0), (.030, .008), (.040, .045), (r - .004, .10), (r - .004, .19), (n, .215), (n, .24)], "cast", 40)
+    for k in range(5):
+        an = k * tau / 5; d = u * cos(an) + w * sin(an); t = a.cross(d) * .0075
+        q.loft([[o_ + d * e + a * h - t for e, h in ((.008, -.004), (.036, .000), (r - .003, .085), (r, .10), (r, .185), (.03, .19), (.02, .03))], [o_ + d * e + a * h + t for e, h in ((.008, -.004), (.036, .000), (r - .003, .085), (r, .10), (r, .185), (.03, .19), (.02, .03))]], "orange2")
+        for e, h in ((.020, .000), (.033, .012), (.044, .050), (r - .002, .10), (r - .001, .14)): q.cyl(o_ + d * e + a * h - t * 1.35, o_ + d * e + a * h - t * .2, .006, "chrome", 10)
+
+
+def bit(at): cutter(Bit("Cutter", .002, 1), V(at), Z, X, Y)
+
+
+def head(at, body="Hull", axis=Z, name="Drill head", l=None):
+    """Cutter, screen, pump and motor in one piece as long as a pipe. The motor sits right above the cutter, so the pipe only
+    holds the head and carries its power. The necks are where an arm takes it."""
+    l = l or F.PIPE["l"]; p, q = Bit(name, .002, 1, body), Bit(name + " cutter", .002, 1, body); o_, a = V(at), V(axis).normalized(); u, w = kit.frame(a); n, r = F.PIPE["r"], F.HEAD["r"]
+    cutter(q, o_ + a * .008, a, u, w)
+    p.lathe(o_, a, [(.02, .24), (.040, .24), (.040, .39), (n, .40), (n, .74), (.052, .75), (.052, 1.18), (n, 1.19), (n, 1.42), (.053, 1.43), (.053, 2.47), (n, 2.49), (n, 2.83), (.052, 2.84), (.052, 3.05), (n, 3.07), (n, l), (.02, l)], "bright", 40)
+    for i in range(14): an = i * tau / 14; d = u * cos(an) + w * sin(an); p.beam(o_ + d * .044 + a * .25, o_ + d * .044 + a * .39, .008, .012, "dark2", d)                  # the screen where the liquid goes in
+    for h in (.245, .39): p.ring(o_, a, .040, .0525, h - .010, h + .010, "dark2", 40)
+    for h, g in ((.80, .06), (1.52, .10), (2.40, .10)): p.ring(o_, a, .050, .0545, h - g / 2, h + g / 2, "orange2", 40)
+    for i in range(8): p.ring(o_, a, .050, .0538, 1.66 + i * .085, 1.69 + i * .085, "dark2", 40)
+
+
+def star(s, w=.0476, seg=8):
+    """Outline of a drum plate: 26 places open outward, every second one reaches in to the inner ring."""
+    P = []; Ro = .490; g = F.gate(s); (R0, n), (R1, _) = F.DRUM["rings"]; cx, cy = s * F.DRUM["x"], F.DRUM["y"]
+    for k in range(n):
+        a = g + tau * k / n; u, t = V((cos(a), sin(a), 0)), V((-sin(a), cos(a), 0)); r = R1 if k % 2 == 0 else R0; e = (Ro ** 2 - w ** 2) ** .5
+        L = [u * e - t * w] + [u * (r - w * sin(pi * i / seg)) - t * w * cos(pi * i / seg) for i in range(seg + 1)] + [u * e + t * w]
+        P += [(cx + q.x, cy + q.y) for q in L]
+    return P
+
+
+def drums(left=F.PIPES):
+    """Two round magazines. left is how many lengths have not gone down the hole yet; spare: the working head is home too."""
+    D = F.DRUM; z0, z1 = D["z"]; what = F.contents(left)
+    for s in (1, -1):
+        nm = "Drum starboard" if s > 0 else "Drum port"; w, f, p, q_ = Bit(nm + " cage", .008, 2), Bit(nm + " hoops", .003, 1), Bit(nm + " pipe", 0, 1, nm), Bit(nm, 0, 1, nm); c = V((s * D["x"], D["y"], 0)); g = F.gate(s)
+        w.lathe(c, Z, [(.02, z0 - .10), (D["r"] - .02, z0 - .10), (D["r"], z0 - .08), (D["r"], z0 + .065), (.502, z0 + .065), (.502, z0), (.02, z0)], "orange2", 72)            # pan with a lip: a pipe has to be lifted over it
+        q_.lathe(c, Z, [(.02, z0 + .003), (.488, z0 + .003), (.488, z0 + .021), (.02, z0 + .021)], "dark2", 72); q_.cyl(c + Z * (z0 + .02), c + Z * (z1 - .023), .070, "dark2", 28)
+        for z, t in ((z0 + .021, .026), (z0 + 1.34, .040), (z0 + 3.40, .040)): q_.prism(star(s), "z", z, z + t, "cast")                       # it stands in the lowest plate and leans in the two above
+        w.lathe(c, Z, [(.02, z1 - .02), (D["r"], z1 - .02), (D["r"], z1 + .05), (D["r"] - .10, z1 + .10), (.02, z1 + .12)], "orange2", 72)
+        for z in (z0 + .45, z0 + 1.70, z0 + 2.62):                                     # hoops with a gap at the gate
+            a0, k = g + .30, 60; f.tube([c + V((cos(a0 + i * (tau - .60) / k), sin(a0 + i * (tau - .60) / k), 0)) * (D["r"] - .012) + Z * z for i in range(k + 1)], .015, "orange2", 8, 0)
+        if kit.SLACK[0] > .06: w.cyl(c + Z * z0, c + Z * z1, .45, "pipe", 12)                                     # from so far one sees a bundle, not pipes
+        for a in range(6): u = V((cos(g + (a + .5) * tau / 6), sin(g + (a + .5) * tau / 6), 0)); w.cyl(c + u * (D["r"] - .012) + Z * z0, c + u * (D["r"] - .012) + Z * z1, .015, "orange2", 12)
+        for ring, k, hd in what[s]:
+            x, y = F.slot(s, ring, k)
+            if hd: head((x, y, F.SIT), nm, name="Spare drill head")
+            else: pipe(p, x, y, F.SIT)
+    b = Bit("Drum feet", .008, 2)
+    for s in (1, -1): b.box((s * D["x"], D["y"], F.FP + .05), (.66, .30, .10), "dark2"); b.beam((0, .30, z1 + .035), (s * .34, .52, z1 + .035), .12, .08, "orange2")
+    b.box((0, .30, (F.FP + z1 + .10) / 2), (.13, .13, z1 + .10 - F.FP), "orange2"); b.box((0, .30, F.FP + .02), (.24, .20, .04), "dark2"); b.box((0, .20, 3.38), (.13, .16, .12), "orange2")     # one post between the drums carries their heads and both arms
+    b.prism([(-.42, .34), (.42, .34), (.34, 1.20), (-.34, 1.20)], "z", z1 + .055, z1 + .085, "orange2")               # roof between the two heads
+
+
+def arms():
+    """One arm for each drum. While one hands a pipe to the well, the other fetches the next. Drawn pointing ahead, drawn in.
+    Each arm is a bar that slides beside its mast; the two work at different heights, so they pass each other."""
+    A = F.ARM; y, H = A["y"], A["hold"]; f = Bit("Arm masts", .006, 2); f.box((0, .98, 3.30), (.10, 1.28, .11), "orange2")
+    for i, s in enumerate((1, -1)):
+        n = "starboard" if s > 0 else "port"; x = s * A["x"]; f.cyl((x, y, F.FP), (x, y, A["top"]), .044, "dark2", 28); f.box((x, y, F.FP + .025), (.17, .17, .05), "dark2"); f.beam((0, 1.56, 3.30), (x, y, 3.30), .07, .09, "orange2")
+        b, h = Bit("Arm " + n, .006, 2, "Arm " + n), Bit("Arm hand " + n, .003, 1, "Arm hand " + n); o_ = x + s * .087
+        for z in A["z"][i]:
+            b.ring((x, y, z), Z, .046, .080, -.09, .09, "orange2", 32)
+            for e in (1, -1): b.box((o_ + e * .034, y + .085, z), (.018, .37, .100), "orange2"); b.box((o_, y + .085, z + e * .043), (.055, .37, .014), "orange2")          # sleeve with a real slot
+            h.box((o_, y + .04, z), (.044, .48, .066), "bright"); h.box((x + s * .026, y + H - .078, z), (.165, .030, .080), "dark2")
+            for q in (1, -1): h.box((x + q * .0512, y + H - .022, z), (.0085, .10, .066), "orange2"); h.box((x + q * .046, y + H + .032, z), (.016, .010, .066), "dark2")
+        b.box((o_ + s * .054, y + .16, sum(A["z"][i]) / 2), (.026, .06, A["z"][i][1] - A["z"][i][0] + .10), "orange2")
+
+
+def well():
+    """Seal, two shut-off valves, clamp and tong in one stack. It slides on the aft tower legs and presses itself to the ground.
+    Everything is bored for the 110 mm drill head; three jaws close on the pipe."""
+    b, f = Bit("Well stack", .012, 3, "Well"), Bit("Well fittings", .004, 1, "Well"); y, B = F.YW, F.WELL["bore"]; o_ = V((0, y, 0))
+    b.lathe(o_, Z, [(.10, .06), (.50, .06), (F.WELL["skirt"], .02), (F.WELL["skirt"], .10), (.50, .16), (.24, .26), (.24, .34), (.10, .34)], "orange2", 72, True); b.lathe(o_, Z, [(.44, -.05), (.52, -.05), (.545, .0), (.545, .04), (.42, .07)], "rubber", 72, True)
+    b.lathe(o_, Z, [(.09, .30), (.155, .30), (.155, 1.30), (.09, 1.30)], "bright", 40, True)
+    for z in (.36, .56, .92, 1.12): f.lathe((0, y, z), Z, [(.15, -.025), (.235, -.025), (.235, .025), (.15, .025)], "dark2", 40, True); kit_bolts(f, [(.20 * cos(a * tau / 10), y + .20 * sin(a * tau / 10), z + .025) for a in range(10)], Z, .016)
+    for k, z in ((0, .465), (1, 1.02)):                                                 # shut-off valves, one below and one above the outlets
+        a = V((.7071, -.7071 if k else .7071, 0)); g = V((-a.y, a.x, 0)); R = Matrix((a, g, Z)).transposed()
+        b.box((0, y, z), (.44, .26, .15), "teal2", R)
+        for s in (1, -1): f.lathe(V((0, y, z)) + a * s * .22, a * s, [(.02, 0), (.075, 0), (.075, .13), (.055, .15), (.02, .15)], "dark2", 32)
+    f.lathe((0, y + .15, .74), Y, [(.02, 0), (.06, 0), (.06, .08), (.10, .08), (.10, .12), (.02, .12)], "orange2", 28)          # where the liquid leaves
+    f.lathe((.14, y, F.CHUTE["z"]), X, [(.02, 0), (.085, 0), (.085, .07), (.115, .07), (.115, .10), (.02, .10)], "orange2", 32)       # where the broken rock leaves
+    # Clamp and tong at the driller's knee
+    b.lathe(o_, Z, [(B + .004, 1.22), (.27, 1.22), (.29, 1.25), (.29, 1.35), (.26, 1.38), (B + .004, 1.38)], "dark2", 56, True); b.lathe(o_, Z, [(B, 1.38), (.20, 1.38), (.20, 1.46), (.18, 1.48), (B, 1.48)], "orange2", 56, True)
+    for i in range(3):
+        a = i * tau / 3 + pi / 2; u = V((cos(a), sin(a), 0)); R = Matrix.Rotation(a, 3, "Z"); j = Bit("Jaws", .003, 1, f"Jaw {i + 1}"); f.box(o_ + Z * 1.485 + u * .150, (.09, .085, .02), "dark2", R)
+        j.box(o_ + Z * 1.525 + u * (F.PIPE["r"] + .002 + .0375), (.075, .052, .055), "bright", R); j.box(o_ + Z * 1.525 + u * .155, (.09, .040, .040), "dark2", R)
+    h = F.LOWER["half"]; q = y - h
+    for s in (1, -1):                                                                   # four plates round each aft leg of the tower
+        for e in (1, -1): b.box((s * h + e * .078, q, 1.60), (.030, .186, .26), "orange2"); b.box((s * h, q + e * .078, 1.60), (.126, .030, .26), "orange2")
+        P = [(s * (h - .08), q, 1.56), (s * .50, q, 1.56), (s * .40, 1.82, 1.56), (s * .15, 2.165, 1.33)]         # in through the open aft side: the lowered tower passes it
+        for a, c_ in zip(P, P[1:]): b.beam(a, c_, .065, .10, "orange2")
+    Bit("Well hose", 0, 1, "Well hose").tube([(0, y + .27, .74), (.05, y + .38, .76), (.32, y + .48, .98), (.60, y + .42, 1.44), (.80, y + .27, 1.72), (.96, y + .05, 1.77), (GLASS.x, GLASS.y + .05, 1.68), (GLASS.x, GLASS.y, 1.55)], .058, "rubber", 18, 10)
+    # The riser: glass at eye height, seen from the ground through the open side and from the drill seat
+    f, r = Bit("Riser", .004, 1), Bit("Riser flow", 0); x, y_ = GLASS.x, GLASS.y; f.box((x, y_, F.FP + .02), (.26, .26, .04), "dark2"); f.lathe((x, y_, F.FP + .04), Z, [(.02, 0), (.085, 0), (.085, .16), (.06, .19), (.06, .34), (.02, .34)], "orange2", 32)
+    sight(f, r, (x, y_, 1.80), (x, y_, 2.92)); f.tube([(x, y_, 2.94), (x, y_, 3.10), (x + .10, y_ - .06, 3.22), (1.29, y_ - .20, 3.25), (1.37, y_ - .36, 3.25), (1.37, .16, 3.25)], .058, "bright", 16, 0)
+    for q in (.7, 1.55): f.box((1.37, q, 3.31), (.05, .05, .05), "dark2"); f.ring((1.37, q, 3.25), Y, .056, .074, -.03, .03, "dark2", 24)
+
+
+GLASS = V((1.045, 2.03, 0))
+
+
+def stowed_hose():
+    """For flight the hose comes off the well and hangs on the wall. The game shows this one or the other."""
+    k = Bit("Well hose stowed", 0, 1, "Well hose stowed"); [k.lathe((1.86, .245 + .045 * i, 2.35), Y, [(.27 + .02 * (i % 2) + .055 * cos(w * tau / 10), .055 * sin(w * tau / 10)) for w in range(10)], "rubber", 48, True) for i in range(3)]; k.cyl((1.86, .19, 2.57), (1.86, .42, 2.57), .035, "dark2", 14)
+
+
+def chute():
+    """The broken rock comes up round the pipe and leaves the seal here. It lands on a heap that grows while the drill runs."""
+    C = F.CHUTE; y, z = F.YW, C["z"]; b = Bit("Chute", .004, 2, "Chute"); x0, x1 = C["x"]; f = Bit("Chute brackets", .005, 1)
+    b.ring((0, y, z), X, .074, .085, x0, x1 - .28, "orange2", 40); b.ring((0, y, z), X, .074, .115, x0, x0 + .035, "dark2", 40)
+    b.tube([(x1 - .29, y, z), (x1 - .16, y, z - .01), (x1 - .05, y, z - .09), (x1 - .02, y, z - .22)], .090, "orange2", 28, 6); b.lathe((x1 - .02, y, z - .20), -Z, [(.02, 0), (.10, 0), (.11, .05), (.10, .05), (.085, .02), (.02, .02)], "dark2", 36)
+    for i, x in enumerate(C["links"]):
+        l = Bit(f"Chute link {i + 1}", .004, 2, f"Chute link {i + 1}"); b.ring((x, y, z), X, .084, .100, -.035, .035, "dark2", 36); f.box((x, y, C["pivot"] + .035), (.10, .30, .05), "dark2")
+        for e in (1, -1): l.beam((x, y + e * .118, z), (x, y + e * .118, C["pivot"]), .05, .022, "bright", Y); b.cyl((x, y + e * .09, z), (x, y + e * .135, z), .018, "dark2", 14); f.cyl((x, y + e * .10, C["pivot"]), (x, y + e * .145, C["pivot"]), .018, "dark2", 14); f.box((x, y + e * .143, C["pivot"] + .02), (.06, .018, .07), "dark2")
+
+
+def belly_doors():
+    f = Bit("Hatch rails", .006, 2); z = F.BELLY["z"]; y, h = F.YW, F.POOL["half"]
+    for s, n in ((1, "Hatch fore"), (-1, "Hatch aft")):
+        b = Bit(n, .010, 2, n); b.box((0, y + s * (h / 2 + .015), z - .025), (2 * h + .14, h + .025, .04), "dark2")
+        for q in (-.45, 0, .45): b.box((q, y + s * (h / 2 + .015), z - .052), (.06, h - .10, .024), "orange2")
+    for s in (1, -1): x = s * (h + .125); f.box((x, y, z + .008), (.05, 3.18, .05), "bright"); f.box((x + s * .018, y, z - .025), (.02, 3.18, .08), "dark2"); f.box((x - s * .012, y, z - .062), (.055, 3.18, .014), "dark2")
+
+
+def bay():
+    """The open sides: roller shutters, a rail, and a gap on the port side where extra pipe comes in."""
+    S = F.SHUTTER; (y0, y1), (z0, z1), x = S["y"], S["z"], S["x"]; f, c = Bit("Bay fittings", .006, 2), Bit("Bay rails", .003, 1); n = 24 if kit.SLACK[0] < .01 else 1
+    for nm, s in (("starboard", 1), ("port", -1)):
+        q = Bit("Shutter " + nm, .003, 1, "Shutter " + nm)
+        for i in range(n): q.box((s * x, (y0 + y1) / 2, z1 - (z1 - z0) * (i + .5) / n), (.020, y1 - y0, (z1 - z0) / n - .005), "bright")
+        q.box((s * x, (y0 + y1) / 2, z0 + .016), (.034, y1 - y0, .048), "orange2")
+        f.box((s * (x - .045), (y0 + y1) / 2, 3.185), (.02, y1 - y0 + .10, .23), "orange2"); f.box((s * (x + .045), (y0 + y1) / 2, 3.185), (.02, y1 - y0 + .10, .23), "dark2"); f.box((s * x, (y0 + y1) / 2, 3.308), (.11, y1 - y0 + .10, .02), "dark2")
+        for y, e in ((y0 - .020, -1), (y1 + .020, 1)): f.box((s * x, y, (F.FP + 3.30) / 2), (.07, .030, 3.30 - F.FP), "dark2"); f.box((s * (x + .032), y + e * .20, F.FP + .30), (.03, .40, .60), "liner2")
+        X_ = s * 1.902
+        for a, b in (((1.52, 3.18),) if s > 0 else ((1.52, 2.07), (2.63, 3.18))):
+            c.tube([(X_, a, F.FP), (X_, a, F.FP + 1.0), (X_, b, F.FP + 1.0), (X_, b, F.FP)], .019, "bright", 12, 0); c.tube([(X_, a, F.FP + .52), (X_, b, F.FP + .52)], .013, "bright", 10, 0)
+        if s < 0:
+            for y in (2.18, 2.52): c.cyl((X_ + .15, y, F.FP), (X_ + .15, y, F.FP + .10), .045, "bright", 20)                   # rollers for the extra pipe
+        # Bar at the knee, across the front of the pool. It opens in the middle
+        g = Bit("Bar " + nm, .003, 1, "Bar " + nm); y = F.YW + .85; g.cyl((s * .86, y, F.FP + .302), (s * .86, y, F.FP + .50), .026, "orange2", 18); g.tube([(s * .86, y, F.FP + .45), (s * .02, y, F.FP + .45)], .021, "orange2", 14, 0); c.cyl((s * .86, y, F.FP), (s * .86, y, F.FP + .30), .021, "dark2", 16); c.cyl((s * .86, y, F.FP), (s * .86, y, F.FP + .02), .05, "dark2", 18)
+
+
+def lockers():
+    """A hose on its reel and two couplings in each side, at the height of a hand."""
+    K = F.LOCKER; y0, y1, z0, z1 = K["y"] - K["hy"], K["y"] + K["hy"], K["z"] - K["hz"], K["z"] + K["hz"]; ins = lambda X, Y, Z: hull.inside(X, Y, Z, .022)
+    for s in (1, -1):
+        a = ((K["back"], 2.70), (-2.70, -K["back"]))[s < 0]; m = ("liner2", "liner2"); nm = "Hose locker"
+        # Two millimetres clear of the rim of the opening, or both fight for the same plane
+        for z in (z0 - .032, z1 + .002): wall("z", z, z + .03, a, (y0 - .032, y1 + .032), [ins], m, name=nm)
+        for y in (y0 - .032, y1 + .002): wall("y", y, y + .03, a, (z0 - .032, z1 + .032), [ins], m, name=nm)
+        wall("x", s * K["back"] - .015, s * K["back"] + .015, (y0 - .032, y1 + .032), (z0 - .032, z1 + .032), [ins], m, name=nm)
+        b, f, r, h = Bit("Hose reel", .006, 2), Bit("Hose fittings", .004, 1), Bit("Hose marks", 0), Bit("Delivery hose", 0)
+        c = V((s * 1.96, -1.33, 1.63)); b.cyl(c - X * .25, c + X * .25, .16, "dark2", 32)
+        for q in (-.23, .23): b.ring(c + X * q, X, .10, .40, -.012, .012, "orange2", 64)
+        for a_ in range(6): u = V((0, cos(a_ * tau / 6), sin(a_ * tau / 6))); f.beam(c + X * s * .245 + u * .10, c + X * s * .245 + u * .37, .05, .016, "dark2", X)
+        for k in range(4):
+            for q in range(2): h.lathe(c + X * (-.162 + .108 * k), X, [(.212 + .108 * q + .054 * cos(w * tau / 12), .054 * sin(w * tau / 12)) for w in range(12)], "hoseblack", 56, True)
+        for q in (-.31, .31): f.beam(c + X * q + V((0, -.26, z0 - c.z)), c + X * q, .05, .03, "dark2", X); f.beam(c + X * q + V((0, .26, z0 - c.z)), c + X * q, .05, .03, "dark2", X); f.cyl(c + X * q - X * .02, c + X * q + X * .02, .06, "dark2", 24)
+        zc = K["couple"]; b.box((s * 2.13, -.50, 1.40), (.05, .62, .52), "dark2"); b.box((s * 1.86, -.50, 1.40), (.50, .50, .30), "dark2")
+        for y, m in ((-.66, "orange2"), (-.34, "bright")):
+            g = V((s * 2.155, y, zc)); f.lathe(g, X * s, [(.02, 0), (.115, 0), (.115, .025), (.075, .035), (.075, .10), (.102, .10), (.102, .17), (.060, .17), (.060, .13), (.02, .13)], m, 40)
+            w = V((s * 2.185, y, zc + .21)); f.cyl(w - X * s * .03, w + X * s * .035, .014, "bright", 14); f.lathe(w + X * s * .03, X * s, [(.066 + .010 * cos(q * tau / 8), .010 * sin(q * tau / 8)) for q in range(8)], m, 36, True); [f.beam(w + X * s * .03 - V((0, cos(q), sin(q))) * .062, w + X * s * .03 + V((0, cos(q), sin(q))) * .062, .010, .010, "bright") for q in (0, pi / 2)]
+        e = V((s * 2.23, -.66, zc)); h.tube([c + V((s * .16, .20, -.27)), c + V((s * .26, .34, -.33)), e + V((s * .10, -.20, -.14)), e + V((s * .17, -.02, -.03)), e + V((s * .09, 0, 0))], .054, "hoseblack", 16, 10); f.cyl(e + X * s * .02, e + X * s * .11, .072, "orange2", 28)
+
+
+def ladder():
+    """Rungs beside the well, a lower piece that slides down, hoops to pull yourself up by, and a rail that folds flat for flight."""
+    K = F.LADDER; y, hw = K["y"], K["half"]
+    for nm, s in (("starboard", 1), ("port", -1)):
+        f, b = Bit("Rungs", .003, 1), Bit("Ladder " + nm, .003, 1, "Ladder " + nm); xl = s * (2.64 + .175)
+        for z in K["rungs"]: x = s * hull.half(y, z); f.tube([(x - s * .03, y - hw, z), (x + s * .115, y - hw, z), (x + s * .130, y - hw + .02, z), (x + s * .130, y + hw - .02, z), (x + s * .115, y + hw, z), (x - s * .03, y + hw, z)], .014, "bright", 12, 0)
+        for e in (1, -1):
+            b.cyl((xl, y + e * .235, .24), (xl, y + e * .235, 1.98), .017, "bright", 16); b.cyl((xl, y + e * .235, .20), (xl, y + e * .235, .25), .026, "rubber", 16)
+            for z in (1.66, 1.90): x = s * hull.half(y, z); f.box(((x - s * .02 + xl - s * .0185) / 2, y + e * .235, z), (abs(xl - x) + .0015, .018, .05), "dark2")
+            f.tube([(s * 2.36, y + e * .32, 3.33), (s * 2.36, y + e * .32, 4.10), (s * 2.32, y + e * .32, 4.18), (s * 2.18, y + e * .32, 4.18), (s * 2.12, y + e * .32, 4.10), (s * 2.12, y + e * .32, 3.38)], .018, "bright", 12, 4)
+        for z in K["drop"]: b.cyl((xl, y - .235, z), (xl, y + .235, z), .013, "bright", 14)
+        for q, (x, z, a, c, zf) in {"Rail ": (2.14, 3.53, 1.45, 3.45, 3.38), "Rail aft ": (2.14, 2.97, -4.75, -1.95, 2.80)}.items():
+            g = Bit(q + nm, .003, 1, q + nm); k = 4
+            for i in range(k): yy = a + (c - a) * i / (k - 1); g.cyl((s * x, yy, z), (s * x, yy, z + .75), .016, "bright", 14); f.box((s * (x + .035), yy, (zf + z + .02) / 2), (.035, .07, z + .02 - zf), "dark2"); f.cyl((s * (x + .055), yy, z), (s * (x - .010), yy, z), .010, "bright", 12)
+            for h in (.40, .75): g.tube([(s * x, a, z + h), (s * x, c, z + h)], .016 if h > .5 else .010, "bright", 14, 0)
+
+
+def stair():
+    """Folds up against the hull and over the door. Drawn down."""
+    b, f = Bit("Stair", .006, 2, "Stair"), Bit("Stair small", .003, 1, "Stair"); A = F.AIRSTAIR; y, h = F.OUTER["y"], A["half"]; x0, z0 = A["x"] + .02, A["top"] - .04; n = 5; x1 = x0 + A["run"]
+    for s in (1, -1):
+        q = y + s * h; b.beam((x0, q, z0 - .02), (x1, q, .10), .045, .15, "dark2"); b.beam((x1 - .05, q, .17), (x1 + .10, q, .035), .045, .07, "dark2")
+    for i in range(n): k = (i + .55) / n; x, z = x0 + (x1 - x0) * k, z0 + (.10 - z0) * k; b.box((x, y, z + .015), (.28, 2 * h - .04, .035), "deckgrip"); f.box((x + .138, y, z + .022), (.012, 2 * h - .04, .045), "orange2")
+    c = Bit("Stair hinge", .006, 2); c.cyl((x0 - .02, y - h - .05, z0), (x0 - .02, y + h + .05, z0), .030, "bright", 18); c.box((x0 - .33, y, z0 - .045), (.70, .84, .05), "dark2")
+    for q in (y - .64,): xx = hull.half(q, 1.9) + .05; f3 = Bit("Grab rail", .003, 1); f3.tube([(xx - .05, q, 1.45), (xx + .02, q, 1.47), (xx + .02, q, 2.45), (xx - .05, q, 2.47)], .016, "orange2", 10, 3)
+    f2 = Bit("Door lamp", .004, 1); lamp(f2, (hull.half(4.40, 2.95) + .03, 4.40, 2.95), (.75, .55, -1), .06, "Door", 45, 110)
+
+
+def all_of():
+    """Everything outside. The drums hold no pipe, the hole has none, and the hose of the drive is missing: the game draws those as the work goes on."""
+    skins(); deck(); stern(); legs(); engines(); tanks(); separator(); pumps(); tower(); drive(); drums(0); arms(); well(); stowed_hose(); chute(); belly_doors(); bay(); lockers(); ladder(); stair()

@@ -135,6 +135,13 @@ namespace Heliopause
                 float aft=ramp.Aperture*(.16f+.84f/(1+.085f*stern));
                 opening=Mathf.Max(opening,aft*VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo));
             }
+            // A hold without an outer door hears the weather as well as anybody under a roof.
+            if(game.ObservedHull.Air.Airy)
+            {
+                float way=game.AirRoom==ShipAir.Room.Cargo ? 1 : game.Bay?.CargoDoor?.Aperture??0;
+                if(game.AirRoom is ShipAir.Room.Cabin or ShipAir.Room.WetRoom) way*=game.Bay?.Door.Aperture??0;
+                opening=Mathf.Max(opening,.7f*way*VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo));
+            }
             return game.Atmosphere.Leaking(game.AirRoom) ? Mathf.Lerp(.34f,1,opening) : opening;
         }
 

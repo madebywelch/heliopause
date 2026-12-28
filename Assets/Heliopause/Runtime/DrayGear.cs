@@ -5,31 +5,38 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Four upright telescopes with round feet. For flight the tube rises into
-    // its box on the frame. There is no well and no door.
-    sealed class HaulerGear : Undercarriage
+    // Four telescopes with round feet, as every hull with a plan has them. For
+    // flight they rise into the frame. There is no well and no door.
+    sealed class RoundGear : Undercarriage
     {
-        // As DrayPlan.json has them, at hand before Unity can read a table.
-        internal const float Radius=.8f, Ball=.36f, Sink=.14f, Bump=.24f, Tilt=12.3f;
+        // The numbers of the plan, at hand before Unity can read a table: height of
+        // the ball over the sole, how far a foot sinks and gives, and how far it tilts.
+        readonly Func<ShipType> ship;
+        readonly float ball,sink,bump,tilt;
         Vector3[] feet;
 
-        internal override float Ankle => Ball;
-        internal override float LoadedStop => -Bump;
-        internal override float UnloadedTravel => Sink;
+        internal RoundGear(Func<ShipType> ship,float ball,float sink,float bump,float tilt) =>
+            (this.ship,this.ball,this.sink,this.bump,this.tilt)=(ship,ball,sink,bump,tilt);
+
+        internal override float Ankle => ball;
+        internal override float LoadedStop => -bump;
+        internal override float UnloadedTravel => sink;
         internal override Vector3[] Feet
         {
             get
             {
                 if(feet!=null) return feet;
-                var legs=ShipType.Dray.Legs;
+                var legs=ship().Legs;
                 var soles=new Vector3[legs.Length];
                 for(int i=0;i<soles.Length;i++) soles[i]=legs[i].Sole;
                 return feet=soles;
             }
         }
-        internal override Vector3 Socket(int i) => ShipType.Dray.Legs[i].Socket;
+        internal override Vector3 Socket(int i) => ship().Legs[i].Socket;
         internal override Vector3 Toe(int i) => Vector3.forward;
-        internal override GearLeg Build(KestrelModel model,int i) => new DrayLeg(model.Rig,model,i,true);
+        internal override GearLeg Build(KestrelModel model,int i) => Leg(model.Rig,model,i,true);
+        internal static GearLeg Leg(ShipRig rig,KestrelModel model,int i,bool own) =>
+            rig.Works!=null ? new TurnstoneLeg(rig,model,i,own) : new DrayLeg(rig,model,i,own);
 
         // Rays under a round foot: its middle, a ring halfway out and its rim. The
         // answer changes smoothly with the pose, so a parked ship comes to rest.
@@ -37,18 +44,19 @@ namespace Heliopause
         const int Ring=8;
         internal override float GroundLimit(int i,ref RaycastHit[] hits,out Vector3 normal,Transform frame)
         {
-            var ball=Feet[i]+Vector3.up*Ball;
+            float radius=ship().Shoe.Half.x;
+            var joint=Feet[i]+Vector3.up*ball;
             Vector3 up=Vector3.up, right=Vector3.right, ahead=Vector3.forward;
             if(frame)
             {
-                ball=frame.TransformPoint(ball);
+                joint=frame.TransformPoint(joint);
                 (up,right,ahead)=(frame.up,frame.right,frame.forward);
             }
             Span<Vector2> spots=stackalloc Vector2[2*Ring+1];
             Span<float> levels=stackalloc float[2*Ring+1];
             for(int k=1;k<spots.Length;k++)
             {
-                float turn=2*Mathf.PI*(k-1)/Ring, reach=Radius*(k<=Ring?.93f:.5f);
+                float turn=2*Mathf.PI*(k-1)/Ring, reach=radius*(k<=Ring?.93f:.5f);
                 spots[k]=new Vector2(Mathf.Cos(turn),Mathf.Sin(turn))*reach;
             }
             // Ground under each, from the ball, and the slope of its rim.
@@ -56,15 +64,15 @@ namespace Heliopause
             bool whole=true;
             for(int k=0;k<spots.Length;k++)
             {
-                levels[k]=LandingGear.Height(ball+right*spots[k].x+ahead*spots[k].y,ref hits,up);
+                levels[k]=LandingGear.Height(joint+right*spots[k].x+ahead*spots[k].y,ref hits,up);
                 whole&=float.IsFinite(levels[k]);
                 if(k is >0 and <=Ring) slope+=spots[k]*(levels[k]*2/(Ring*spots[k].sqrMagnitude));
             }
             if(!whole) slope=Vector2.zero;
-            slope=Vector2.ClampMagnitude(slope,Mathf.Tan(Tilt*Mathf.Deg2Rad));
+            slope=Vector2.ClampMagnitude(slope,Mathf.Tan(tilt*Mathf.Deg2Rad));
             normal=(up-right*slope.x-ahead*slope.y).normalized;
             // The sole hangs a ball's height below the joint, square to it.
-            float hang=Ball*Mathf.Sqrt(1+slope.sqrMagnitude), limit=float.PositiveInfinity;
+            float hang=ball*Mathf.Sqrt(1+slope.sqrMagnitude), limit=float.PositiveInfinity;
             for(int k=0;k<spots.Length;k++) limit=Mathf.Min(limit,Vector2.Dot(slope,spots[k])-hang-levels[k]);
             if(frame) normal=frame.InverseTransformDirection(normal);
             return limit;
@@ -155,7 +163,8 @@ namespace Heliopause
         internal override Footprints.Sole Underside(float travel,Vector3 normal)
         {
             var foot=Quaternion.FromToRotation(Vector3.up,normal);
-            return new(leg.sole+Vector3.up*(HaulerGear.Ball-travel)-foot*Vector3.up*HaulerGear.Ball,foot,shoe.Half,shoe.Corner,false,Vector3.down);
+            float ball=leg.ankle.y-leg.sole.y;
+            return new(leg.sole+Vector3.up*(ball-travel)-foot*Vector3.up*ball,foot,shoe.Half,shoe.Corner,false,Vector3.down);
         }
 
         internal override void Pose(float travel,float fold,Vector3 normal,float sunk)

@@ -46,7 +46,8 @@ namespace Heliopause
 
         [Serializable] public sealed class Opening
         {
-            public string name,body;
+            // Channel is what moves the leaf on a hull that is driven by channels.
+            public string name,body,channel;
             public Vector3 center,size;
             public Panel[] panels;
         }
@@ -68,6 +69,9 @@ namespace Heliopause
             public Vector3 position,direction;
             public float cone,kilolumen;
         }
+
+        // Rungs from the ground to a deck on top.
+        [Serializable] public sealed class Ladder { public string name,body; public Vector3 foot,top; }
 
         // A place for a hand, and the body that it moves.
         [Serializable] public sealed class Touch
@@ -99,6 +103,7 @@ namespace Heliopause
         public Lamp[] lamps;
         // Only the hauler's screens stand elsewhere than her model has them.
         internal DrayBinnacle Binnacle { get; private set; }
+        public Ladder[] ladders;
 
         // Read once. The tables never change while the game runs.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -122,13 +127,17 @@ namespace Heliopause
             Array.Find(table,match) ?? throw new System.IO.InvalidDataException($"Ship plan has no {what}");
         internal Opening Door(string name) => Find(openings,o=>o.name==name,name);
 
+        // Nobody may change them.
+        Bounds[] hull;
+        internal Bounds[] Hull => hull??=Boxes(sweep);
+
         static Bounds[] Boxes(Solid[] solids) => Array.ConvertAll(solids,s=>s.Box);
 
         // What ground, sea and other hulls meet. A corner inside another box
         // can never be the first to touch, so only the others bear.
         internal KestrelHull.Form Form(float keel)
         {
-            var hull=Boxes(sweep);
+            var hull=Hull;
             var low=Boxes(underside);
             // The first bearing answers for the middle of the ship.
             var bearings=new List<Vector3>{ new(0,-keel,0) };

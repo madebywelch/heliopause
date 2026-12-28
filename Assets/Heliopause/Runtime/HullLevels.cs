@@ -23,16 +23,6 @@ namespace Heliopause
         static readonly float[] outside={30,110,400}, rooms={12,60,300};
         static readonly string[] hulls={null,"DrayNear","DrayFar","DrayVeryFar"}, fitouts={null,"DrayInsideNear","DrayInsideFar"};
 
-        // The files of the coarser levels. They are read ahead with the ship.
-        internal static IEnumerable<string> Files
-        {
-            get
-            {
-                foreach(string name in hulls) if(name!=null) yield return name;
-                foreach(string name in fitouts) if(name!=null) yield return name;
-            }
-        }
-
         internal static int Choose(float[] edges,float metres,int now)
         {
             int level=0;
@@ -93,11 +83,16 @@ namespace Heliopause
         internal static void Install(Expedition game,KestrelModel model)
         {
             if(model.Rig==null || model.GetComponent<HullLevels>()) return;
+            if(model.Driller)
+            {
+                model.Driller.Watch(game);
+                return;
+            }
             var levels=model.gameObject.AddComponent<HullLevels>();
             levels.game=game;
             levels.model=model;
             // Read them with the ship, not on the walk away from it.
-            foreach(string name in Files) model.Level(name);
+            foreach(string name in model.Type.Coarser) model.Level(name);
             levels.Sort(model.Parts,0,0);
             for(int i=1;i<hulls.Length;i++) levels.Sort(model.Level(hulls[i]).Parts,i,-1);
             for(int i=1;i<fitouts.Length;i++) levels.Sort(model.Level(fitouts[i]).Parts,-1,i);

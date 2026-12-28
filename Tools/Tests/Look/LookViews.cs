@@ -3366,6 +3366,15 @@ namespace Heliopause
                 yield break;
             }
 
+            // A model that no pilot flies yet, in the place of the ship that landed.
+            if(Only.StartsWith("turnstone",StringComparison.Ordinal))
+            {
+                yield return TurnstoneViews.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov,true),Frames,DuskEpoch);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The hauler has its own rooms, and its last views are in the air.
             if(Only.StartsWith("dray",StringComparison.Ordinal))
             {

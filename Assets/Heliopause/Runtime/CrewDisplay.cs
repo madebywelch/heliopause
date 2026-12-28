@@ -50,7 +50,7 @@ namespace Heliopause
             if(game.CargoRamp is CargoRamp own) own.Root.gameObject.SetActive(captain==null);
             if(captain?.Hull.Stern==true) GuestRamp??=new CargoRamp(game.weather.transform);
             // Two haulers share the leaves of the model on screen.
-            else if(captain?.Hull.Plan!=null && captain.Hull==game.Model.Type) GuestRamp??=new DrayRamp(game.Model.Rig);
+            else if(captain?.Hull.Plan!=null && captain.Hull.Ramped && captain.Hull==game.Model.Type) GuestRamp??=new DrayRamp(game.Model.Rig);
             else if(GuestRamp!=null)
             {
                 if(GuestRamp is CargoRamp) GuestRamp.Root.gameObject.SetActive(false);

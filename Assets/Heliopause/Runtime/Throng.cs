@@ -345,9 +345,9 @@ namespace Heliopause
             var parts=new List<(Mesh,Matrix4x4,int,Material[])>();
             foreach(var part in model.Parts)
             {
-                if(HaulerSkin.Inside(part) || part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
+                if(model.Type.Skin.Within(part) || part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
                     part.Path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal)) continue;
-                parts.Add((part.Mesh,Matrix4x4.identity,part.Path.StartsWith("Kestrel/Gear",StringComparison.Ordinal) || part.Path=="Dray/Gear" && part.Parent!=""?1:0,new[]{part.Renderer.sharedMaterial}));
+                parts.Add((part.Mesh,model.Rest(part),part.Path.StartsWith("Kestrel/Gear",StringComparison.Ordinal) || model.Rig?.Leg(part.Parent)==true?1:0,new[]{part.Renderer.sharedMaterial}));
             }
             Learn(figure,parts,new[]{60000,14000,3600,1100},.035f);
         }

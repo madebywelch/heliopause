@@ -6,7 +6,7 @@ namespace Heliopause
     // survey all ask the same questions of every ship.
     internal class HullSkin
     {
-        internal static readonly HullSkin Cutter=new(), Hauler=new HaulerSkin();
+        internal static readonly HullSkin Cutter=new(), Hauler=new HaulerSkin(), Driller=new DrillerSkin();
 
         static bool Is(KestrelModel.Part part,string path) => part.Path.StartsWith(path,StringComparison.Ordinal);
 
@@ -39,6 +39,11 @@ namespace Heliopause
             part.Parent=="" && !Clear(part) && !part.Name.StartsWith("Kestrel moving",StringComparison.Ordinal) &&
             !part.Name.Contains("suspension chair",StringComparison.Ordinal) && !part.Name.Contains("| Throttle",StringComparison.Ordinal) &&
             !part.Name.Contains("| Stick",StringComparison.Ordinal) && !part.Name.Contains("Control bearings",StringComparison.Ordinal);
+        // For a hull with a plan: rooms and what stands in them, the room that the pilot
+        // looks out of, and the shell round its windows.
+        internal virtual bool Within(KestrelModel.Part part) => false;
+        internal virtual bool Lookout(KestrelModel.Part part) => false;
+        internal virtual bool Bow(KestrelModel.Part part) => false;
 
         internal static bool Clear(KestrelModel.Part part) => part.Material=="K / silica laminate";
     }
@@ -66,9 +71,36 @@ namespace Heliopause
         internal override bool Lining(KestrelModel.Part part) => false;
 
         internal override bool Indoors(KestrelModel.Part part) => Inside(part) && part.Parent is "" or "Cab" && !part.Gathered && !Clear(part);
+        internal override bool Within(KestrelModel.Part part) => Inside(part);
+        internal override bool Lookout(KestrelModel.Part part) => part.Path is "Dray/Cab inside" or "Dray/Cell inside";
+        internal override bool Bow(KestrelModel.Part part) => part.Path=="Dray/Cab";
 
         internal static bool Inside(KestrelModel.Part part) => part.Path.Contains(" inside",StringComparison.Ordinal) ||
             part.Path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || part.Path.StartsWith("Dray/Blind ",StringComparison.Ordinal) ||
             part.Path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside";
+    }
+
+    // The driller's rooms are groups of their own. All paint on her bow, waist and
+    // stern is sheet, and only that of the bow lies over a room.
+    sealed class DrillerSkin : HullSkin
+    {
+        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Turnstone/Bow" or "Turnstone/Waist" or "Turnstone/Stern";
+
+        internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) &&
+            !part.Material.StartsWith("Turnstone lamp",StringComparison.Ordinal) && part.Material is not (TurnstoneModel.Glass or TurnstoneModel.Liquid);
+        internal override bool Plate(KestrelModel.Part part) => Outside(part) && part.Name=="main" &&
+            part.Material is "Turnstone white  /  Gear  /  Enamel" or "Turnstone teal  /  Gear  /  Enamel" or "Turnstone frames  /  Gear  /  Enamel";
+        internal override bool Shell(KestrelModel.Part part) => part.Path=="Turnstone/Bow" && Plate(part);
+        internal override bool Weathers(KestrelModel.Part part) => Plate(part);
+        internal override bool Outer(KestrelModel.Part part) => Plate(part);
+        internal override bool Engine(KestrelModel.Part part) => false;
+        internal override bool Glass(KestrelModel.Part part) => Clear(part) && Bow(part);
+        internal override bool Lining(KestrelModel.Part part) => false;
+        internal override bool Within(KestrelModel.Part part) => part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or
+            "Turnstone/Toilet" or "Turnstone/Shop door" or "Turnstone/Pool door" or "Turnstone/Toilet door" or "Turnstone/Drill seat" or "Turnstone/Stick" or "Turnstone/Throttle";
+        internal override bool Indoors(KestrelModel.Part part) => part.Parent=="" && !Clear(part) && part.Material is not (TurnstoneModel.Glass or TurnstoneModel.Liquid) &&
+            part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or "Turnstone/Toilet" or "Turnstone/Well";
+        internal override bool Lookout(KestrelModel.Part part) => part.Path=="Turnstone/Cab";
+        internal override bool Bow(KestrelModel.Part part) => part.Path=="Turnstone/Bow";
     }
 }

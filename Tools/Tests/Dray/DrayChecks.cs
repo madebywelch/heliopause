@@ -106,8 +106,8 @@ namespace Heliopause
             {
                 var leg=plan.legs[i];
                 Require(Near(leg.sole,Ship.Legs[i].Sole) && Near(leg.socket,Ship.Legs[i].Socket) && Near(leg.sole,Ship.Gear.Feet[i]),leg.name+" leg stands where the table has it");
-                Require(Near(leg.footRadius,HaulerGear.Radius) && Near(leg.unloadedTravel,Ship.Gear.UnloadedTravel) && Near(-leg.bumpTravel,Ship.Gear.LoadedStop) &&
-                    Near(leg.tilt,HaulerGear.Tilt) && Near(leg.ankle.y-leg.sole.y,Ship.Gear.Ankle),leg.name+" leg has the stroke of the table");
+                Require(Near(leg.footRadius,Ship.Shoe.Half.x) && Near(leg.unloadedTravel,Ship.Gear.UnloadedTravel) && Near(-leg.bumpTravel,Ship.Gear.LoadedStop) &&
+                    Near(leg.tilt,12.3f) && Near(leg.ankle.y-leg.sole.y,Ship.Gear.Ankle),leg.name+" leg has the stroke of the table");
             }
             float mid=(plan.legs[0].sole.z+plan.legs[2].sole.z)*.5f, half=(plan.legs[0].sole.z-plan.legs[2].sole.z)*.5f;
             Require(Near(plan.balance.centreEmpty.z-mid,Ship.Balance,.002f) && Near(plan.balance.centreEmpty.y,Ship.Heart),"the ship balances where the table has it");

@@ -269,8 +269,10 @@ namespace Heliopause
             if(Ship.Plan!=null)
             {
                 if(p.z<Ship.Aft.Sill.z) return Abs(p.x)<1.9f && p.z>Ship.Aft.Sill.z-5.8f ? .02f : float.NegativeInfinity;
-                if(p.x>-2.74f) return .02f;
-                return p.x>-3.54f && Abs(p.z-Ship.Entry.Z)<.45f ? (p.x+2.74f)*1.45f : float.NegativeInfinity;
+                var stair=ShipPlan.Load(Ship.Plan).stair;
+                float x=p.x*Ship.Entry.Out, head=Abs(stair.top.x), foot=Abs(stair.foot.x);
+                if(x<head) return .02f;
+                return x<foot && Abs(p.z-Ship.Entry.Z)<.45f ? (head-x)*(stair.top.y-stair.foot.y)/(foot-head) : float.NegativeInfinity;
             }
             if(p.z<CargoRamp.Hinge.z) return Abs(p.x)<1.9f && p.z>-24.9f ? .02f : float.NegativeInfinity;
             if(p.x<3.8f) return .02f;

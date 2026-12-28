@@ -17,7 +17,10 @@ namespace Heliopause
             Hold=Box(new(-2.25f,-.23f,-17.34f),new(2.25f,2.78f,-9.32f)),
             // The hauler's, from the bow: cell and cab over their steps, lock, hold.
             Cell=Box(new(-1.8f,-.2f,7.55f),new(1.8f,3.75f,16.4f)), Lock=Box(new(-2.4f,-.23f,4.43f),new(2.4f,3,7.9f)),
-            Bay=Box(new(-2.4f,-.23f,-8.75f),new(2.4f,3,4.77f));
+            Bay=Box(new(-2.4f,-.23f,-8.75f),new(2.4f,3,4.77f)),
+            // The driller's: cab and loft, lock and workshop under the loft, drill room.
+            House=Box(new(-2.05f,1.15f,4.5f),new(2.05f,3.95f,11.45f)), Shop=Box(new(-2.62f,-.23f,3.95f),new(2.62f,2.28f,6.9f)),
+            Well=Box(new(-2.65f,0,-.05f),new(2.65f,2.42f,4.3f));
 
         static Bounds Box(Vector3 low,Vector3 high) => new((low+high)*.5f,high-low);
 
@@ -83,7 +86,13 @@ namespace Heliopause
                 }
 
             if(!QualitySettings.realtimeReflectionProbes || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
-            if(Fleet.Active.Plan!=null)
+            if(game.Model && game.Model.Driller)
+            {
+                Probe("Cabin radiance",new(0,2.6f,8.2f),RoomImages.House,256,8,.68f);
+                Probe("Lock radiance",new(-.2f,1.35f,5.4f),RoomImages.Shop,64,5,.6f);
+                Probe("Drill room radiance",new(1.3f,1.5f,2.9f),RoomImages.Well,128,12,.68f);
+            }
+            else if(Fleet.Active.Plan!=null)
             {
                 Probe("Cabin radiance",new(0,2.5f,13),RoomImages.Cell,256,12,.68f);
                 Probe("Lock radiance",new(0,1.35f,6.2f),RoomImages.Lock,64,5,.6f);

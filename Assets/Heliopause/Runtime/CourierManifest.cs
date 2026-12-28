@@ -303,6 +303,7 @@ namespace Heliopause
         public string CanAccept(Expedition game,int destination,FreightKind kind)
         {
             var offer=Terms(OceanWorld.World,destination,kind);
+            if(!game.Hull.Carries) return "No room for cargo";
             if(offer.Fee==0) return destination==OceanWorld.World?"Choose another world":"Not traded here";
             if(Count>=Capacity) return $"{Limit} orders are open";
             if(Credits<offer.Cost) return "Insufficient credits";

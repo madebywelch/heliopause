@@ -33,7 +33,7 @@ namespace Heliopause
         {
             Ship=ship;
             EmptyKg=ship.DryKg;
-            Cases=CourierManifest.Limit;
+            Cases=ship.Carries ? CourierManifest.Limit : 0;
             CargoKg=Cases*CaseKg;
             Vehicles=ship.Trike ? 2 : 0;
             // The helm, and what else there is to sit on.

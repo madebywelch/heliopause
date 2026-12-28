@@ -13,6 +13,7 @@ namespace Heliopause
         // Where a surface lives decides how it ages.
         internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Depot, Home, Machine, Bulkhead }
 
+        internal const int Lozenges=4;
         const int Peel=0, Brushed=1, Leather=2, Weave=3;
         // Pressed once and shared by every ship, like a packaged texture.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -289,9 +290,9 @@ namespace Heliopause
         static void Press()
         {
             const int size=512;
-            relief=new Texture2DArray(size,size,4,TextureFormat.RGBA32,true,true)
+            relief=new Texture2DArray(size,size,5,TextureFormat.RGBA32,true,true)
                 {name="Hull relief",filterMode=FilterMode.Trilinear,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};
-            for(int slice=0;slice<4;slice++)
+            for(int slice=0;slice<5;slice++)
             {
                 int kind=slice;
                 var height=new float[size*size];
@@ -306,15 +307,17 @@ namespace Heliopause
                             Brushed=>Noise(u*5,v*200,5,200,23)+.8f*Noise(u*11,v*128,11,128,29)+.7f*Noise(u*3,v*54,3,54,31),
                             Leather=>1.4f*Mathf.SmoothStep(0,1,Cell(u*88+.35f*Noise(u*20,v*20,20,20,3),v*88,88,37)*3)
                                 +.5f*Cloud(u,v,26,2,.6f,41),
+                            Lozenges=>Lozenge(u,v),
                             _=>Thread(u,v)
                         };
                     }
                 });
-                Level(height,.2f);
+                // Lozenges are either there or not.
+                if(slice!=Lozenges) Level(height,.2f);
                 var hairlines=slice switch
                 {
                     Peel=>Strokes(size,210,230,6.283f,53), Brushed=>Strokes(size,520,300,.10f,59),
-                    Leather=>Strokes(size,50,60,6.283f,61), _=>new float[size*size]
+                    Leather=>Strokes(size,50,60,6.283f,61), Lozenges=>Strokes(size,160,120,6.283f,79), _=>new float[size*size]
                 };
                 float gain=slice switch { Peel=>7, Brushed=>2.4f, Leather=>3, _=>2.6f };
                 var pixels=new Color32[size*size];
@@ -333,6 +336,17 @@ namespace Heliopause
                 relief.SetPixels32(pixels,slice);
             }
             relief.Apply(true,true);
+        }
+
+        // Rolled floor plate: raised lozenges a finger long, each across its neighbours.
+        static float Lozenge(float u,float v)
+        {
+            const int count=8;
+            float x=(u+v)*count, y=(u-v)*count;
+            int i=Mathf.FloorToInt(x), j=Mathf.FloorToInt(y);
+            float a=x-i-.5f, b=y-j-.5f;
+            if(((i+j)&1)!=0) (a,b)=(b,a);
+            return Mathf.SmoothStep(0,1,(1-Mathf.Abs(a)/.40f-Mathf.Abs(b)/.15f)*3.2f);
         }
 
         // Plain weave with slubs. Each thread dives under its neighbour.

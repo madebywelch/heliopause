@@ -46,13 +46,6 @@ namespace Heliopause
             return (tube || cell) && Vector3.Dot(inward,(Inside(p,false)-p).normalized)>.4f;
         }
 
-        // Distance of a point from the edge of a gasket, as (across, up).
-        static float Rim(float across,float up,float half,float height)
-        {
-            float a=Mathf.Abs(across)-half, b=Mathf.Abs(up-.5f*height)-.5f*height;
-            return a>0 && b>0 ? Mathf.Sqrt(a*a+b*b) : Mathf.Abs(Mathf.Max(a,b));
-        }
-
         internal override bool Seal(Vector3 point,Vector3 inward,float speed,bool gateShut,out Vector3 seal)
         {
             seal=default;
@@ -87,6 +80,24 @@ namespace Heliopause
             float free=(p-Inside(p,false)).magnitude-.08f;
             foreach(var lining in linings) free=Mathf.Min(free,Mathf.Sqrt(lining.SqrDistance(p)));
             return Mathf.Min(free,Openings(p));
+        }
+
+        // Crew door, ramp and the panes of the cab, starboard and middle. Glass
+        // and seals hold their shape, and the metal runs out into them.
+        static readonly Bounds[] frames={
+            Box(-.84f,.84f,1.04f,1.83f,15.38f,16.65f), Box(-.83f,.83f,1.94f,3.36f,15.97f,16.67f),
+            Box(.95f,1.58f,1.07f,1.80f,14.93f,16.42f), Box(.91f,1.62f,1.95f,3.36f,15.15f,16.55f),
+            Box(1.59f,1.68f,2.02f,3.34f,13.82f,15.41f), Box(1.44f,1.48f,2.43f,3.12f,11.54f,12.37f),
+            Box(1.44f,1.47f,2.49f,3.03f,10.27f,10.81f)
+        };
+        static readonly Bounds hatch=Box(-2.8f,-2.4f,-.12f,2.45f,5.8f,7.2f), ramp=Box(-2.05f,2.05f,-.3f,3,-9,-8.45f);
+
+        internal override float Openings(Vector3 p)
+        {
+            float near=Mathf.Min(hatch.SqrDistance(p),ramp.SqrDistance(p));
+            var side=new Vector3(Mathf.Abs(p.x),p.y,p.z);
+            if(p.z>9.5f) foreach(var pane in frames) near=Mathf.Min(near,pane.SqrDistance(side));
+            return Mathf.Sqrt(near);
         }
 
         // The cell and the cab stand higher than the tube behind them.
@@ -128,28 +139,11 @@ namespace Heliopause
         static readonly Bounds[] doors={ Box(-.66f,.66f,0,2.2f,4.5f,4.72f), Box(-.52f,.64f,0,2.5f,7.6f,7.95f), Box(-.56f,-.47f,1.4f,3.42f,10.36f,11.2f), Box(-.45f,.58f,0,1.45f,7.65f,9.55f) };
         internal override Bounds[] Doors => doors;
 
-        // Crew door, ramp and the panes of the cab, starboard and middle. Glass
-        // and seals hold their shape, and the metal runs out into them.
-        static readonly Bounds[] frames={
-            Box(-.84f,.84f,1.04f,1.83f,15.38f,16.65f), Box(-.83f,.83f,1.94f,3.36f,15.97f,16.67f),
-            Box(.95f,1.58f,1.07f,1.80f,14.93f,16.42f), Box(.91f,1.62f,1.95f,3.36f,15.15f,16.55f),
-            Box(1.59f,1.68f,2.02f,3.34f,13.82f,15.41f), Box(1.44f,1.48f,2.43f,3.12f,11.54f,12.37f),
-            Box(1.44f,1.47f,2.49f,3.03f,10.27f,10.81f)
-        };
-        static readonly Bounds hatch=Box(-2.8f,-2.4f,-.12f,2.45f,5.8f,7.2f), ramp=Box(-2.05f,2.05f,-.3f,3,-9,-8.45f);
-
-        internal override float Openings(Vector3 p)
-        {
-            float near=Mathf.Min(hatch.SqrDistance(p),ramp.SqrDistance(p));
-            var side=new Vector3(Mathf.Abs(p.x),p.y,p.z);
-            if(p.z>9.5f) foreach(var pane in frames) near=Mathf.Min(near,pane.SqrDistance(side));
-            return Mathf.Sqrt(near);
-        }
-
         // The outside as a drifting suit and its line meet it. Struts, clamps and
         // arms are filled in, or the line would catch in every gap between them.
         // Both places the line hooks on must lie outside of all of it.
-        internal static readonly Bounds[] Drift={
+        internal override Bounds[] Drift => outline;
+        static readonly Bounds[] outline={
             Box(-2.55f,2.55f,-.39f,3.53f,-8.4f,7.95f), Box(-2.46f,2.46f,3.4f,5.9f,-12.8f,7.7f), Box(-5.55f,5.55f,2.65f,5.1f,-5,9.1f),
             Box(-3.38f,3.38f,4.7f,6.13f,7.7f,9.11f), Box(-3,3,3.05f,5.45f,-12.8f,-8.4f), Box(-6.54f,-2.9f,2.05f,5.45f,-12.6f,-5), Box(2.9f,6.54f,2.05f,5.45f,-12.6f,-5),
             Box(-6.2f,-3.2f,2.3f,5.25f,-16.75f,-12.6f), Box(3.2f,6.2f,2.3f,5.25f,-16.75f,-12.6f),
@@ -165,7 +159,7 @@ namespace Heliopause
         };
 
         // The sloping pan under the steps, or one could crawl in between the treads.
-        internal static readonly Bounds[] Pan={
+        static readonly Bounds[] Pan={
             Box(-1.3f,1.3f,-.15f,.24f,7.93f,8.25f), Box(-1.3f,1.3f,.05f,.44f,8.25f,8.55f), Box(-1.3f,1.3f,.25f,.64f,8.55f,8.85f),
             Box(-1.3f,1.3f,.45f,.84f,8.85f,9.1f), Box(-1.3f,1.3f,.65f,1.04f,9.1f,9.4f), Box(-1.3f,1.3f,.85f,1.24f,9.4f,9.75f),
             // And the crevice on either side of it, below the cupboards.
@@ -174,6 +168,8 @@ namespace Heliopause
 
         // The drawn top, solid under boots. Printed by Tools/Blender/dray/tops.py
         // from the model. Low enough to stand on, and clear of the rooms below.
+        internal override ReadOnlySpan<Bounds> Plates => plates??=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(Tops,Pan));
+        static Bounds[] plates;
         internal static readonly Bounds[] Tops={
             Box(-2,1.5f,3.47f,5.45f,-4.5f,6.5f), Box(-1.25f,1.25f,3.62f,3.95f,8.75f,14.5f), Box(-5.75f,-3.5f,2.05f,5.42f,-10.75f,-6.5f), Box(3.5f,5.75f,2.05f,5.42f,-10.5f,-6.5f),
             Box(1.5f,2,3.47f,5.23f,-8,8.75f), Box(-1.25f,1.25f,3.47f,5.45f,-5.75f,-4.5f), Box(-1.5f,1.5f,3.62f,3.8f,15.25f,16.25f), Box(-2.25f,-1.25f,2.89f,3.34f,-8.75f,-5.75f),
@@ -230,6 +226,21 @@ namespace Heliopause
             Box(-2.25f,-1.75f,4.49f,4.94f,-12,-11.75f)
         };
 
-        internal override void Build(Transform ship) => ship.GetComponentInChildren<KestrelModel>(true).Rig.Solidify(ship);
+        internal override void Build(Transform ship) => ship.GetComponentInChildren<KestrelModel>(true).Rig.Solidify(ship,Plates);
+
+        internal override Bounds[] Dry => dry;
+        static readonly Bounds[] dry={
+            Box(-2.45f,2.45f,0,2.8f,4.7f,7.6f), Box(-2.2f,2.2f,0,2.8f,-8.6f,4.6f), Box(-1.28f,1.28f,1.415f,3.535f,9.65f,12.95f),
+            Box(-.8f,.8f,.3f,3.5f,7.7f,9.6f), Box(-1.4f,1.4f,1.415f,3.535f,13,14.9f), Box(-.8f,.8f,1.55f,3.25f,14.9f,16)
+        };
+
+        internal override bool Encloses(string name)
+        {
+            foreach(string part in new[]{ "Hold deck","Hold wall","Hold ceiling","Lock deck","Lock wall","Stern header",
+                "Crew deck","Cab deck","Cab lower","Cab side","Cab upper","Cab corner","Cab front","Cab roof","Cab nose",
+                "Cell lower","Cell side","Cell upper","Cell roof" })
+                if(name.StartsWith(part,StringComparison.Ordinal)) return true;
+            return false;
+        }
     }
 }

@@ -99,9 +99,133 @@ namespace Heliopause
             }
         }
 
-        // The same bodies as on the pilot's own hauler, posed by the few numbers
-        // that every ship sends: its door, stair, ramp, inner doors and legs.
-        sealed class DrayPeer : HullPeer
+        // The same bodies as on the pilot's own hull with a plan, posed by the few
+        // numbers that every ship sends: its door, stair, ramp, inner doors and legs.
+        abstract class PlanPeer : HullPeer
+        {
+            private protected readonly ShipRig rig;
+            private protected float lastDoor=-1;
+            Collider[] solids;
+            bool solid,probed;
+            float lastFold=-1;
+            int lastLost;
+
+            private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model) => rig=ShipRig.Of(owner.root,model.Type);
+
+            // The controls beside its doors, with lamps that tell what the doors do.
+            readonly Dictionary<ShipAir.Control,TouchPlate> controls=new();
+            void Show(ShipAir.Control control,float stroke)
+            {
+                if(!controls.TryGetValue(control,out var panel)) controls.Add(control,panel=rig.Control(Leaf(control),false));
+                panel?.Show(stroke);
+            }
+
+            void Open(ShipAir.Control control,float stroke)
+            {
+                rig.Open(Leaf(control),Mathf.SmoothStep(0,1,stroke));
+                Show(control,stroke);
+            }
+
+            string Leaf(ShipAir.Control control) => model.Type.Air.Leaf(control);
+
+            private protected void Inner(in CrewFrame frame)
+            {
+                Open(ShipAir.Control.Engineering,frame.BayProgress);
+                Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
+                Open(ShipAir.Control.WetRoom,frame.WetProgress);
+            }
+
+            internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
+                float extension,int lostGear,bool blocked)
+            {
+                bool walk=owner.game.Outside && !owner.game.InOrbit && distanceSquared<35*35;
+                if(walk && solids==null)
+                {
+                    rig.Solidify(owner.root,model.Type.Walls.Plates);
+                    solids=owner.root.GetComponentsInChildren<Collider>(true);
+                }
+                if(walk!=solid)
+                {
+                    solid=walk;
+                    foreach(var shape in solids) if(shape) shape.enabled=walk;
+                }
+                if(lastDoor!=door)
+                {
+                    if(rig.Works!=null) rig.Open(Leaf(ShipAir.Control.Hatch),door);
+                    else rig.Body("Crew door").localPosition=BoardingSteps.Plug(door);
+                    Show(ShipAir.Control.Hatch,door);
+                    lastDoor=door;
+                }
+                if(deployment>.999f) deployment=1;
+                float lift=BoardingSteps.SwingLift(rig,deployment,extension);
+                BoardingSteps.Swing(rig,lift,lift);
+
+                bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
+                for(int i=0;i<gear.Length;i++)
+                {
+                    bool first=gear[i]==null;
+                    if(first)
+                    {
+                        if(distanceSquared>500*500) continue;
+                        gear[i]=RoundGear.Leg(rig,model,i,false);
+                    }
+                    bool present=(lostGear&(1<<i))==0;
+                    bool changed=((lostGear^lastLost)&(1<<i))!=0;
+                    if(first || changed) gear[i].Deploy(present);
+                    gear[i].Solid(present && walk && fold<.1f);
+                    if(!present) shoes[i].Release(owner.game);
+                    if(!present || !first && !changed && !probe && !probed && fold==lastFold) continue;
+                    Stand(i,probe,fold);
+                }
+                lastFold=fold;
+                lastLost=lostGear;
+                probed=probe;
+            }
+        }
+
+        // Every level hangs on her bodies, with the pipes in her drums.
+        sealed class TurnstonePeer : PlanPeer
+        {
+            readonly TurnstoneDetail detail;
+
+            internal TurnstonePeer(CrewShip owner,KestrelModel model):base(owner,model)
+            {
+                detail=new(rig.Works.Plan.levels);
+                var known=new Dictionary<MeshRenderer,KestrelModel.Part>();
+                foreach(var part in model.Parts) known.Add(part.Renderer,part);
+                foreach(var shown in model.Driller.All)
+                {
+                    var body=rig.Works.At(shown.Body);
+                    MeshRenderer renderer;
+                    if(known.TryGetValue(shown.Skin,out var part))
+                    {
+                        renderer=Dress(part,body);
+                        owner.BindDamage(part,renderer,model.Type.Skin);
+                    }
+                    else
+                    {
+                        var shape=Child(body,shown.Skin.name).gameObject;
+                        shape.transform.SetLocalPositionAndRotation(shown.Skin.transform.localPosition,shown.Skin.transform.localRotation);
+                        shape.AddComponent<MeshFilter>().sharedMesh=shown.Skin.GetComponent<MeshFilter>().sharedMesh;
+                        renderer=shape.AddComponent<MeshRenderer>();
+                        renderer.sharedMaterial=shown.Skin.sharedMaterial;
+                        renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
+                    }
+                    renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);
+                    detail.Add(shown.Level,shown.Path,body,renderer);
+                }
+            }
+
+            internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
+            {
+                Inner(frame);
+                var eyes=owner.game.eyes;
+                detail.Torn=owner.applied is { } state && (state.Strikes.Length>0 || state.Frames.Length>0 || state.Scour.Any);
+                detail.Refresh(eyes.transform.position,2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight));
+            }
+        }
+
+        sealed class DrayPeer : PlanPeer
         {
             public override void Dispose()
             {
@@ -109,24 +233,17 @@ namespace Heliopause
                 base.Dispose();
             }
 
-
             static readonly float[] outer={30}, inner={12,60};
-            readonly ShipRig rig;
             // By level. Only the full one can show dents, so a struck hull keeps it.
             readonly List<MeshRenderer>[] skins={new(),new()};
             readonly List<(MeshRenderer renderer,HullLevels.Part room)>[] rooms=new List<(MeshRenderer,HullLevels.Part)>[2];
-            Collider[] solids;
-            bool solid,probed;
             int skin,fitout=2;
             readonly List<RollerBlind> blinds;
             HullLevels.Part shown;
             ShipCargo cargo;
-            float lastFold=-1,lastDoor=-1;
-            int lastLost;
 
             internal DrayPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
-                rig=new ShipRig(owner.root,ShipPlan.Load(model.Type.Plan));
                 blinds=RollerBlind.Fit(rig);
                 foreach(var part in model.Parts)
                 {
@@ -174,50 +291,6 @@ namespace Heliopause
                         foreach(var (renderer,room) in rooms[i]) renderer.enabled=i==lining && (seen&room)!=0;
             }
 
-            internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
-                float extension,int lostGear,bool blocked)
-            {
-                bool walk=owner.game.Outside && !owner.game.InOrbit && distanceSquared<35*35;
-                if(walk && solids==null)
-                {
-                    rig.Solidify(owner.root);
-                    solids=owner.root.GetComponentsInChildren<Collider>(true);
-                }
-                if(walk!=solid)
-                {
-                    solid=walk;
-                    foreach(var shape in solids) if(shape) shape.enabled=walk;
-                }
-                if(lastDoor!=door)
-                {
-                    rig.Body("Crew door").localPosition=BoardingSteps.Plug(door);
-                    lastDoor=door;
-                }
-                if(deployment>.999f) deployment=1;
-                rig.Slide("Stair",BoardingSteps.Hoist(rig.Plan.stair,deployment,extension));
-
-                bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
-                for(int i=0;i<gear.Length;i++)
-                {
-                    bool first=gear[i]==null;
-                    if(first)
-                    {
-                        if(distanceSquared>500*500) continue;
-                        gear[i]=new DrayLeg(rig,model,i,false);
-                    }
-                    bool present=(lostGear&(1<<i))==0;
-                    bool changed=((lostGear^lastLost)&(1<<i))!=0;
-                    if(first || changed) gear[i].Deploy(present);
-                    gear[i].Solid(present && walk && fold<.1f);
-                    if(!present) shoes[i].Release(owner.game);
-                    if(!present || !first && !changed && !probe && !probed && fold==lastFold) continue;
-                    Stand(i,probe,fold);
-                }
-                lastFold=fold;
-                lastLost=lostGear;
-                probed=probe;
-            }
-
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 if(ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope) ramp.Pose(frame.RampProgress,frame.RampSlope);
@@ -225,9 +298,7 @@ namespace Heliopause
                     frame.CargoDoorProgress>0,frame.BayProgress>0));
                 if(fitout>1) return;
                 if((shown&HullLevels.Part.Hold)!=0) (cargo??=new()).Present(owner.game,owner.root,model,manifest,peer,dt,rig);
-                rig.Slide("Cell door",EngineeringDoor.RigTravel*Mathf.SmoothStep(0,1,frame.BayProgress));
-                rig.Slide("Hold door",CargoDoor.RigTravel*Mathf.SmoothStep(0,1,frame.CargoDoorProgress));
-                rig.Slide("Toilet door",Joinery.RigTravel*Mathf.SmoothStep(0,1,frame.WetProgress));
+                Inner(frame);
                 var systems=owner.game.Crew.Get<CrewSystems>();
                 for(int i=0;i<blinds.Count;i++)
                     blinds[i].Pose(systems!=null && systems.TryBlind(peer,i,out float drawn) ? drawn : blinds[i].Progress);

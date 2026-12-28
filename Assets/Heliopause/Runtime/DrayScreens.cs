@@ -21,8 +21,7 @@ namespace Heliopause
             this.game=game;
             this.typeface=typeface;
             this.ink=ink;
-            (string screen,string page)[] pages={ ("Screen port 1","load"),("Rear view port","stern"),("Rear view starboard","doors") };
-            screens=Array.ConvertAll(pages,entry=>
+            screens=Array.ConvertAll(game.Hull.Boards,entry=>
             {
                 var glass=rig.Plan.Find(rig.Plan.screens,s=>s.name==entry.screen,entry.screen);
                 var mount=new GameObject(entry.screen).transform;

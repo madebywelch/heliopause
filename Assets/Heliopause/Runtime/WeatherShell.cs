@@ -64,7 +64,7 @@ namespace Heliopause
             Array.Fill(sections,new Vector2(6,-3));
             if(type.Plan!=null)
             {
-                Rooms(sections,length,ShipPlan.Load(type.Plan));
+                Rooms(sections,length,ShipPlan.Load(type.Plan),type.Walls);
                 return Map(type,sections,length);
             }
             var vertices = new List<Vector3>();
@@ -94,13 +94,11 @@ namespace Heliopause
 
         // The walls, decks and roofs around the air of a hull with a plan. Its
         // open frame sheds rain through the ordinary contacts.
-        static void Rooms(Vector2[] sections,int length,ShipPlan plan)
+        static void Rooms(Vector2[] sections,int length,ShipPlan plan,HullWalls walls)
         {
-            foreach(var solid in plan.colliders)
+            void Block(Vector3 center,Vector3 half,Quaternion turn)
             {
-                if(solid.shape!="box" || solid.body is not ("" or "Cab") || !Encloses(solid.name)) continue;
-                var half=solid.size*.5f;
-                Vector3 Corner(int i) => solid.center+solid.rotation*new Vector3((i&1)==0?-half.x:half.x,(i&2)==0?-half.y:half.y,(i&4)==0?-half.z:half.z);
+                Vector3 Corner(int i) => center+turn*new Vector3((i&1)==0?-half.x:half.x,(i&2)==0?-half.y:half.y,(i&4)==0?-half.z:half.z);
                 for(int axis=0;axis<3;axis++)
                 {
                     int u=1<<axis, v=1<<(axis+1)%3, w=1<<(axis+2)%3;
@@ -111,15 +109,12 @@ namespace Heliopause
                     }
                 }
             }
-        }
-
-        static bool Encloses(string name)
-        {
-            foreach(string part in new[]{ "Hold deck","Hold wall","Hold ceiling","Lock deck","Lock wall","Stern header",
-                "Crew deck","Cab deck","Cab lower","Cab side","Cab upper","Cab corner","Cab front","Cab roof","Cab nose",
-                "Cell lower","Cell side","Cell upper","Cell roof" })
-                if(name.StartsWith(part,StringComparison.Ordinal)) return true;
-            return false;
+            foreach(var roof in walls.Roofs) Block(roof.center,roof.extents,Quaternion.identity);
+            foreach(var solid in plan.colliders)
+            {
+                if(solid.shape!="box" || solid.body is not ("" or "Cab") || !walls.Encloses(solid.name)) continue;
+                Block(solid.center,solid.size*.5f,solid.rotation);
+            }
         }
 
         static Texture2D Map(ShipType type,Vector2[] sections,int length)

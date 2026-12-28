@@ -32,9 +32,15 @@ namespace Heliopause
             public readonly Room? B; // null is the exterior
             // Where the sill lies between two rooms. Sound passes through there.
             internal readonly Vector3 Sill;
+            // Its name in the plan of a hull that has one.
+            internal readonly string Leaf;
+            // What the crew calls it.
+            internal readonly string Title;
 
-            internal Door(Control control,Room a,Room? b=null,Vector3 sill=default)
+            internal Door(Control control,Room a,Room? b=null,Vector3 sill=default,string leaf=null,string title=null)
             {
+                Leaf=leaf;
+                Title=title;
                 Control=control;
                 A=a;
                 B=b;
@@ -46,15 +52,17 @@ namespace Heliopause
         internal readonly struct Zone
         {
             internal readonly Room Room;
-            readonly float aft,fore,starboard;
-            internal Zone(Room room,float fore,float starboard=float.PositiveInfinity,float aft=float.NegativeInfinity)
+            readonly float aft,fore,starboard,port,top;
+            internal Zone(Room room,float fore,float starboard=float.PositiveInfinity,float aft=float.NegativeInfinity,float port=float.NegativeInfinity,float top=float.PositiveInfinity)
             {
                 Room=room;
                 this.aft=aft;
                 this.fore=fore;
                 this.starboard=starboard;
+                this.port=port;
+                this.top=top;
             }
-            internal bool Holds(Vector3 p) => p.z<fore && p.x<starboard && p.z>=aft;
+            internal bool Holds(Vector3 p) => p.z<fore && p.x<starboard && p.z>=aft && p.x>=port && p.y<top;
         }
 
         // Each walk-through leaf has one connection, including exterior gates.
@@ -74,8 +82,15 @@ namespace Heliopause
             public ReadOnlySpan<Door> Doors => doors;
             public float Volume(Room room) => volumes[(int)room];
 
-            internal Layout(ShipType.Rooms rooms,Door[] doors,Zone[] plan)
+            // The hold has no outer door and always breathes the air outside.
+            internal readonly bool Airy;
+
+            internal string Leaf(Control control) => Array.Find(doors,door=>door.Control==control).Leaf;
+            internal string Title(Control control) => Array.Find(doors,door=>door.Control==control).Title;
+
+            internal Layout(ShipType.Rooms rooms,Door[] doors,Zone[] plan,bool airy=false)
             {
+                Airy=airy;
                 Volumes=rooms;
                 this.doors=doors;
                 Entry=Array.Find(doors,door=>door.Control==Control.Hatch).A;
@@ -123,14 +138,28 @@ namespace Heliopause
         // The hauler's side door opens into the works lock, which stands between
         // the hold and the crew.
         internal static readonly Door[] HaulerDoors={
-            new(Control.Hatch,Room.Engineering),
-            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-.236f,0,10.795f)),
-            new(Control.Engineering,Room.Cabin,Room.Engineering,new(.06f,0,7.723f)),
-            new(Control.Cargo,Room.Engineering,Room.Cargo,new(0,0,4.6f)),
-            new(Control.Ramp,Room.Cargo)
+            new(Control.Hatch,Room.Engineering,leaf:"Crew door"),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-.236f,0,10.795f),"Toilet door","washroom"),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(.06f,0,7.723f),"Cell door"),
+            new(Control.Cargo,Room.Engineering,Room.Cargo,new(0,0,4.6f),"Hold door"),
+            new(Control.Ramp,Room.Cargo,leaf:"Ramp")
         };
         internal static readonly Zone[] HaulerPlan={
             new(Room.Cargo,4.6f),new(Room.Engineering,7.723f),new(Room.WetRoom,11.225f,-.236f,9.70f)
+        };
+
+        // The driller's side door opens into the lock, and a second one leads from
+        // there to the drill room, which takes the place of a hold and lies open to
+        // the air. The bunk lies over the lock.
+        internal static readonly Door[] DrillerDoors={
+            new(Control.Hatch,Room.Engineering,leaf:"Crew door"),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(1.09f,1.28f,7.84f),"Toilet door","store room"),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(.3f,0,4.92f),"Shop door","workshop door"),
+            new(Control.Cargo,Room.Engineering,Room.Cargo,new(1.35f,0,4.14f),"Pool door","drill room door"),
+            new(Control.Ramp,Room.Cargo)
+        };
+        internal static readonly Zone[] DrillerPlan={
+            new(Room.Cargo,4.14f,top:2.25f),new(Room.Engineering,6.69f,aft:4.14f,port:.3f,top:2.2f),new(Room.WetRoom,7.815f,aft:6.74f,port:.695f)
         };
 
         static int Bit(Room r) => 1<<(int)r;
@@ -359,7 +388,7 @@ namespace Heliopause
             var layout=Hull.Air;
             Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,layout,
                 hatch:Mathf.Max(HatchAperture,Bleeds(layout.Entry)?Bleed:0),
-                ramp:Mathf.Max(SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
+                ramp:layout.Airy?1:Mathf.Max(SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
                 cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh);
             double demand=BreathDemand*dt;
             if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);

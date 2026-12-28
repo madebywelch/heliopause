@@ -15,7 +15,7 @@ namespace Heliopause
 
         // Free volume in cubic metres, mean absorption of the lining, how fast
         // the top of the tail dies, and the first reflection in seconds.
-        readonly struct Lining
+        internal readonly struct Lining
         {
             internal readonly float Volume, Absorption, Bright, Gap;
             internal Lining(float volume,float absorption,float bright,float gap)
@@ -44,11 +44,36 @@ namespace Heliopause
             _ => new(64,.06f,.80f,.011f)
         };
 
-        // The hauler's cab, cell, toilet, lock and hold, in the order of Space. Planks
-        // and corrugated sheet ring longer than the freighter's padded panels.
-        static readonly Lining[] Boxes={ new(12,.30f,.66f,.005f),new(27,.34f,.46f,.006f),new(2.4f,.10f,.84f,.003f),new(33,.14f,.64f,.007f),new(158,.085f,.72f,.017f) };
-        // Her reactor sits on the frame over the stern, outside every room.
-        static readonly Vector3 Core=new(0,4.1f,-9.5f);
+        // Where the machines of a hull with a plan stand, and how its cab, cell, toilet,
+        // lock and hold ring, in the order of Space.
+        internal sealed class Plant
+        {
+            internal readonly Vector3[] Grilles;
+            internal readonly Vector3 Extract,Displays,Ballast,Tap,Basin,Core,Hold,Plate,Bow,Pane;
+            readonly Lining[] rooms;
+            internal Lining Room(int space) => rooms[space];
+            // The hoist over the hold, if it has one.
+            internal readonly Vector3? Crane;
+
+            Plant(Vector3[] grilles,Vector3 extract,Vector3 displays,Vector3 ballast,Vector3 tap,Vector3 basin,Vector3 core,
+                Vector3 hold,Vector3 plate,Vector3 bow,Vector3 pane,Vector3? crane,Lining[] rooms)
+            {
+                (Grilles,Extract,Displays,Ballast,Tap,Basin,Core)=(grilles,extract,displays,ballast,tap,basin,core);
+                (Hold,Plate,Bow,Pane,Crane,this.rooms)=(hold,plate,bow,pane,crane,rooms);
+            }
+
+            // Planks and corrugated sheet ring longer than the freighter's padded panels.
+            // Her reactor sits on the frame over the stern, outside every room.
+            internal static readonly Plant Hauler=new(new Vector3[]{new(0,3.5f,11.2f),new(0,3.45f,9),new(0,2.76f,6.2f)},
+                new(-1,3.3f,10.5f),new(0,1.95f,15.1f),new(.3f,3.5f,11.2f),new(-1.1f,2.35f,11.7f),DrayWashroom.Drain,new(0,4.1f,-9.5f),
+                new(0,2.45f,-2),new(0,2.85f,-2),new(0,2.9f,16.3f),new(1.5f,2.7f,11.4f),new(.95f,2.4f,3.9f),
+                new Lining[]{ new(12,.30f,.66f,.005f),new(27,.34f,.46f,.006f),new(2.4f,.10f,.84f,.003f),new(33,.14f,.64f,.007f),new(158,.085f,.72f,.017f) });
+            // The drill room is steel all round, but its roof and floor have gaps.
+            internal static readonly Plant Driller=new(new Vector3[]{new(0,3.7f,6.3f),new(-.9f,2.05f,5.1f),new(1.3f,2.05f,5.4f)},
+                new(1.3f,3.5f,7.2f),new(0,2,10.2f),new(0,3.6f,8.7f),new(-1.6f,2.3f,8.3f),new(1,2.1f,6.9f),new(0,.8f,-6.4f),
+                new(0,2.1f,2.2f),new(0,2.3f,2.2f),new(0,2.6f,10.9f),new(1.95f,2.7f,7),null,
+                new Lining[]{ new(18,.30f,.66f,.005f),new(22,.34f,.46f,.006f),new(2.1f,.10f,.84f,.003f),new(9.6f,.18f,.60f,.005f),new(30,.30f,.72f,.007f) });
+        }
 
         static float Area(float volume) => 6.4f*Mathf.Pow(volume,2f/3);
 
@@ -84,7 +109,7 @@ namespace Heliopause
             Room.WetRoom => Space.WetRoom,
             Room.Engineering => Space.Engineering,
             Room.Cargo => Space.Hold,
-            _ => ship!=ShipType.Surveyor && point.z>(ship.Plan!=null ? 12.95f : 7.4f) ? Space.Deck : Space.Cabin
+            _ => ship!=ShipType.Surveyor && point.z>(ship.Plan!=null ? ship.Deck.Helm.z-1.1f : 7.4f) ? Space.Deck : Space.Cabin
         };
 
         // Shares sum to one. An open doorway lends its neighbour up to half,
@@ -109,7 +134,7 @@ namespace Heliopause
                 own-=lent;
             }
             rooms[(int)room]+=own;
-            float bow=ship!=ShipType.Surveyor?Mathf.SmoothStep(0,1,ship.Plan!=null?Mathf.InverseLerp(12.2f,13.7f,ear.z):Mathf.InverseLerp(5.8f,8.4f,ear.z)):0;
+            float bow=ship!=ShipType.Surveyor?Mathf.SmoothStep(0,1,ship.Plan!=null?Mathf.InverseLerp(ship.Deck.Helm.z-1.85f,ship.Deck.Helm.z-.35f,ear.z):Mathf.InverseLerp(5.8f,8.4f,ear.z)):0;
             share[(int)Space.Deck]=rooms[(int)Room.Cabin]*bow;
             share[(int)Space.Cabin]=rooms[(int)Room.Cabin]*(1-bow);
             share[(int)Space.WetRoom]=rooms[(int)Room.WetRoom];
@@ -239,7 +264,8 @@ namespace Heliopause
         readonly VesselAudio owner;
         readonly Transform ship;
         readonly EntryHeat skin;
-        readonly bool kestrel, hauler;
+        readonly bool kestrel;
+        readonly Plant plant;
         readonly Emitter[] machines;
         readonly Emitter extract, fridge, displays, ballast, holdBallast, reactor, pump, tap, basin, crane;
         readonly Emitter bow, pane, plate;
@@ -279,31 +305,35 @@ namespace Heliopause
                 list.Add(emitter);
                 return emitter;
             }
-            // The same machines stand elsewhere in the hauler.
-            hauler=game.Hull.Plan!=null;
-            Vector3 At(Vector3 cutter,Vector3 dray) => hauler ? dray : cutter;
+            // The same machines stand elsewhere in a hull with a plan.
+            plant=game.Hull.Machines;
+            Vector3 At(Vector3 cutter,Func<Plant,Vector3> planned) => plant!=null ? planned(plant) : cutter;
             // The louvred ceiling units in interior.py. Surveyor blows through
             // the galley grille that also carries its fan switch. The pilot sits
             // for hours, so the unit over the seat of a ship makes no sound.
-            Vector3[] grilles=hauler ? new Vector3[]{new(0,3.5f,11.2f),new(0,3.45f,9),new(0,2.76f,6.2f)} :
-                kestrel ? new Vector3[]{new(0,2.36f,5.97f),new(0,2.36f,3.762f),new(0,2.36f,1.536f)} : new Vector3[]{new(-1.51f,1.48f,.18f)};
-            foreach(var grille in grilles) Add(Loop("Supply grille","VentSupply",grille,.5f,2.5f));
-            extract=Add(Loop("Washroom extract","VentReturn",kestrel?At(new(-2.834f,.06f,-3.552f),new(-1,3.3f,10.5f)):new(-1.5f,1.9f,-3.2f),.4f,1.8f));
-            displays=Add(Loop("Displays","Electronics",kestrel?At(new(.55f,.86f,9.85f),new(0,1.95f,15.1f)):new(0,.95f,3.1f),.2f,.9f));
-            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?At(new(0,2.2f,-.62f),new(.3f,3.5f,11.2f)):new(0,2.0f,-1.2f),.25f,1.2f));
-            tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),new(-1.1f,2.35f,11.7f)):new(-1.2f,.8f,-1.17f),.6f));
+            if(plant!=null)
+                foreach(var grille in plant.Grilles)
+                    Add(Loop("Supply grille","VentSupply",grille,.5f,2.5f));
+            else if(kestrel)
+                foreach(float z in new[]{5.97f,3.762f,1.536f})
+                    Add(Loop("Supply grille","VentSupply",new(0,2.36f,z),.5f,2.5f));
+            else Add(Loop("Supply grille","VentSupply",new(-1.51f,1.48f,.18f),.5f,2.5f));
+            extract=Add(Loop("Washroom extract","VentReturn",kestrel?At(new(-2.834f,.06f,-3.552f),p=>p.Extract):new(-1.5f,1.9f,-3.2f),.4f,1.8f));
+            displays=Add(Loop("Displays","Electronics",kestrel?At(new(.55f,.86f,9.85f),p=>p.Displays):new(0,.95f,3.1f),.2f,.9f));
+            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?At(new(0,2.2f,-.62f),p=>p.Ballast):new(0,2.0f,-1.2f),.25f,1.2f));
+            tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),p=>p.Tap):new(-1.2f,.8f,-1.17f),.6f));
             if(kestrel)
             {
-                if(!hauler) fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.5f,2.5f));
-                basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),DrayWashroom.Drain),.6f));
-                reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,Core),1,3.5f));
-                pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,Core),.8f,3));
-                holdBallast=Add(Loop("Hold lighting","Ballast",At(new(0,2.5f,-13.4f),new(0,2.45f,-2)),.25f,1.2f));
-                plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),new(0,2.85f,-2)),2));
-                if(hauler) crane=Add(Loop("Hold crane","CoolantPump",new(.95f,2.4f,3.9f),.7f));
+                if(plant==null) fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.5f,2.5f));
+                basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),p=>p.Basin),.6f));
+                reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,p=>p.Core),1,3.5f));
+                pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,p=>p.Core),.8f,3));
+                holdBallast=Add(Loop("Hold lighting","Ballast",At(new(0,2.5f,-13.4f),p=>p.Hold),.25f,1.2f));
+                plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),p=>p.Plate),2));
+                if(plant?.Crane is Vector3 hoist) crane=Add(Loop("Hold crane","CoolantPump",hoist,.7f));
             }
-            bow=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),new(0,2.9f,16.3f)):new(0,1.7f,3.5f),1.6f));
-            pane=Add(Loop("Rain on side glass","RainGlass",kestrel?At(new(3.2f,1.5f,3.2f),new(1.5f,2.7f,11.4f)):new(1.75f,1.45f,-.8f),1.2f));
+            bow=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),p=>p.Bow):new(0,1.7f,3.5f),1.6f));
+            pane=Add(Loop("Rain on side glass","RainGlass",kestrel?At(new(3.2f,1.5f,3.2f),p=>p.Pane):new(1.75f,1.45f,-.8f),1.2f));
             machines=list.ToArray();
 
             for(int i=0;i<Spaces;i++)
@@ -404,7 +434,7 @@ namespace Heliopause
             Set(extract,fans?.10f*ambience:0);
             Set(displays,systems.IsOn("Instruments")?.08f*ambience:0);
             Set(ballast,lit?.055f*ambience:0);
-            Set(holdBallast,hold && (hauler?systems.IsOn("Hold"):lit)?.075f*ambience:0,.97f);
+            Set(holdBallast,hold && (plant!=null?systems.IsOn("Hold"):lit)?.075f*ambience:0,.97f);
             Set(tap,systems.IsOn("Tap")?.34f*ambience:0);
             Set(basin,systems.IsOn("Basin tap")?.30f*ambience:0,1.06f);
             // The cold store runs on its own thermostat, about two thirds duty.
@@ -416,7 +446,7 @@ namespace Heliopause
                 Set(crane,live && hoist.Moving?.20f*ambience:0,1.22f);
             }
             var stations=game.Bay?.Stations;
-            if(core!=null && (stations || hauler))
+            if(core!=null && (stations || plant!=null))
             {
                 if(stations)
                 {
@@ -469,7 +499,7 @@ namespace Heliopause
             {
                 float w=shares[i];
                 if(w<=0) continue;
-                var lining=hauler ? Boxes[i] : Surface((Space)i,kestrel);
+                var lining=plant!=null ? plant.Room(i) : Surface((Space)i,kestrel);
                 weight+=w;
                 power+=w*Mathf.Pow(10,.1f*Wash(lining));
                 decay+=w*Mathf.Log(Decay(lining));

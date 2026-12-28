@@ -26,8 +26,8 @@ namespace Heliopause
         internal Transform LowerFlight => lowerFlight;
         internal Transform Handrail => handrails[0];
         public bool Kestrel => upperFlight;
-        public Vector3 RampStart => Hoisted ? hoist.Plan.stair.top : Kestrel ? Landing : Hinge;
-        public Bounds HatchBounds => Hoisted ? new(new(-2.51f,1.065f,stairFoot.z),new(.3f,2.13f,1.16f)) : Kestrel ? new(SealCenter,new(.14f,2.032f,ClearHalf*2)) :
+        public Vector3 RampStart => Hoisted ? stairTop : Kestrel ? Landing : Hinge;
+        public Bounds HatchBounds => Hoisted ? new(hoist.Plan.Door(Door).center,new(.3f,hoist.Plan.Door(Door).size.y,hoist.Plan.Door(Door).size.z)) : Kestrel ? new(SealCenter,new(.14f,2.032f,ClearHalf*2)) :
             new(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f));
 
         // The shoe passes horizontal before settling to the slope. Its arc

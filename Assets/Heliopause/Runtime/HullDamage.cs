@@ -332,7 +332,7 @@ namespace Heliopause
             Strike(new StrikeRecord { Point=Keel(normal),Normal=normal,Speed=speed });
         }
 
-        static Vector3 Keel(Vector3 normal) => Fleet.Active.Plan!=null ? new Vector3(0,normal.y<0?3.2f:-.35f,1) : Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
+        static Vector3 Keel(Vector3 normal) => Fleet.Active.Plan!=null ? Fleet.Active.Walls.Middle(normal.y<0) : Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
             normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
 
         // Project the swept side proxy onto the actual rounded seal in
@@ -360,7 +360,13 @@ namespace Heliopause
         internal void RackHatch()
         {
             foreach(var hole in openings) if(hole.Hatch) return;
-            if(Fleet.Active.Plan!=null) { Contact(new(-2.7f,1.06f,7.08f),Vector3.right,18,0); return; }
+            if(Fleet.Active.Plan is string plan)
+            {
+                var door=ShipPlan.Load(plan).Door(Fleet.Active.Air.Leaf(ShipAir.Control.Hatch));
+                float side=Mathf.Sign(door.center.x);
+                Contact(new(door.center.x+.19f*side,1.06f,door.center.z+.5f*door.size.z),Vector3.left*side,18,0);
+                return;
+            }
             Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0);
         }
 

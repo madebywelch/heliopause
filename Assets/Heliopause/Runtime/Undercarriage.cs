@@ -30,6 +30,8 @@ namespace Heliopause
         // What shears off with the leg. The shoe comes first.
         internal Transform[] Parts {get;private protected set;}
         internal abstract void Solid(bool active);
+        // Whether it may fold now. Otherwise the gear waits, down.
+        internal virtual bool Free => true;
         // Middle of the underside while the leg is down.
         internal abstract Footprints.Sole Underside(float travel,Vector3 normal);
         // The drawn shoe stands in its own dent, sunk metres deep.

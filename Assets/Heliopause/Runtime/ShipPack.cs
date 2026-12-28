@@ -289,7 +289,7 @@ namespace Heliopause
                     Read(wanted.Model);
                     if(wanted.Donor!=null) Read(wanted.Donor.Model);
                     if(wanted.Fitout!=null) Read(wanted.Fitout);
-                    if(wanted.Plan!=null) foreach(string level in HullLevels.Files) Read(level);
+                    foreach(string level in wanted.Coarser) Read(level);
                 }
                 if(made==all && all>0) return true;
                 foreach(var (name,file) in files)

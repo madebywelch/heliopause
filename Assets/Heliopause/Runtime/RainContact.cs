@@ -133,15 +133,13 @@ namespace Heliopause
             }
             if(kestrel && model.Rig!=null)
             {
-                liner=Liner("Pressure liner",new(0,1.4f,6.15f),new(4.9f,2.8f,2.9f));
-                aft=cargo=Liner("Cargo rain liner",new(0,1.4f,-2.0f),new(4.4f,2.8f,13.2f));
-                Liner("Crew liner",new(0,2.475f,11.3f),new(2.56f,2.12f,3.3f));
-                Liner("Step liner",new(0,1.9f,8.65f),new(1.6f,3.2f,1.9f));
-                Liner("Cab liner",new(0,2.475f,13.95f),new(2.8f,2.12f,1.9f));
-                Liner("Nose liner",new(0,2.4f,15.45f),new(1.6f,1.7f,1.1f));
-                // The near level has the outline of the full one and a fifth of
-                // its triangles. HullLevels alone decides whether it is drawn.
-                coarse=model.Level("DrayNear");
+                var dry=model.Type.Walls.Dry;
+                liner=Liner("Pressure liner",dry[0].center,dry[0].size);
+                aft=cargo=Liner("Cargo rain liner",dry[1].center,dry[1].size);
+                for(int i=2;i<dry.Length;i++) Liner("Room liner",dry[i].center,dry[i].size);
+                // A near level has the outline of the full one and a fifth of its
+                // triangles. Whether it is drawn is decided elsewhere.
+                coarse=model.Level(model.Type.Catchment);
                 foreach(var part in coarse.Parts)
                 {
                     bool pane=HullSkin.Clear(part);

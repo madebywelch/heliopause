@@ -232,6 +232,26 @@ namespace Heliopause
         readonly List<Light> floods=new();
         const int Floods=5;
 
+        // Her lamps stand where the model has them. The ones outside go with the
+        // porch, because the helm has no other switch for them.
+        static string Circuit(string driller) => driller switch
+        {
+            "head"=>"Landing", "site" or "tower"=>"Porch", "well" or "lock"=>"Deck", "shop"=>"Galley", "cab"=>"Cabin", "bunk"=>"Reading", "toilet"=>"Washroom", _=>null
+        };
+        static readonly string[] drillerCircuits={"head","site","tower","well","lock","shop","cab","toilet"};
+
+        void Rooms(TurnstoneModel driller)
+        {
+            foreach(var (lamp,fitting) in driller.Lights)
+            {
+                if(Circuit(fitting.circuit) is not string circuit) continue;
+                // Without a shadow it would light the ground through the deck.
+                if(fitting.kind=="room") lamp.range=Mathf.Min(lamp.range,fitting.position.y+1.45f);
+                fixtures.Add(new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,bounds=new Bounds(fitting.position,Vector3.one*.12f) });
+                if(circuit=="Porch") floods.Add(lamp);
+            }
+        }
+
         void Rooms(ShipRig rig)
         {
             Light Lamp(ShipPlan.Lamp fitting,string circuit,Vector3 at,Vector3 way,float range,float intensity,float spread)
@@ -287,7 +307,7 @@ namespace Heliopause
                 bounce.intensity=(row ? 1.05f : .75f)*fitting.kilolumen;
             }
             Glow(vessel.Model.Parts);
-            foreach(string level in new[]{"DrayNear","DrayFar","DrayVeryFar","DrayInsideNear","DrayInsideFar"}) Glow(vessel.Model.Level(level).Parts);
+            foreach(string level in vessel.Model.Type.Coarser) Glow(vessel.Model.Level(level).Parts);
 
             void Glow(IReadOnlyList<KestrelModel.Part> parts)
             {
@@ -372,6 +392,8 @@ namespace Heliopause
 
         void Shine(Expedition game)
         {
+            if(game.Model && game.Model.Driller)
+                foreach(string circuit in drillerCircuits) game.Model.Driller.Glow(circuit,game.systems.IsOn(Circuit(circuit)));
             // The glass follows its lamp, which at night burns low in the rooms.
             float Burning(string circuit) => game.systems.IsOn(circuit) ? 1 : circuit=="Cabin" && resting ? Glimmer : 0;
             foreach(var (lens,circuit,tint,glow) in lit)
@@ -418,7 +440,8 @@ namespace Heliopause
                 BindLegacy(game);
                 return;
             }
-            if(game.Model.Rig is ShipRig rig) Rooms(rig);
+            if(game.Model.Driller) Rooms(game.Model.Driller);
+            else if(game.Model.Rig is ShipRig rig) Rooms(rig);
             System.Action<string,string,Renderer,int,Bounds> add=Add;
             foreach(var part in game.Model.Parts) BindLens(part,part.Renderer,lenses,add,false);
             var cabin=new List<Light>();

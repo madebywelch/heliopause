@@ -331,7 +331,7 @@ namespace Heliopause
 
         bool ClimbRamp(Vector3 travel)
         {
-            // Nobody climbs from the ground into the hauler. Its stair always reaches down.
+            // Nobody climbs from the ground into a hull whose stair always reaches down.
             if (game.steps.Hoisted) return false;
             if (game.steps.Overturned)
             {
@@ -906,10 +906,10 @@ namespace Heliopause
             if (game.steps.Overturned && (Kestrel.Active || !game.seal.enabled) &&
                 body.position.x<(Kestrel.Active?5.14f:3.2f) &&
                 Mathf.Abs(body.position.z-(Kestrel.Active?KestrelWalk.Entrance:-3.32f))<.7f) depth=2.7f;
-            if (game.steps.Fallback && game.steps.Ready && step.x*(game.steps.Hoisted?-1:1) > 0)
+            if (game.steps.Fallback && game.steps.Ready && step.x*(game.steps.Hoisted?game.ObservedHull.Entry.Out:1) > 0)
             {
                 var delta = to - game.steps.RampTip;
-                if (game.steps.Hoisted) delta.x = -delta.x;
+                if (game.steps.Hoisted) delta.x *= game.ObservedHull.Entry.Out;
                 if (Mathf.Abs(delta.z) < (Kestrel.Active ? .72f : .56f) && delta.x > -.12f && delta.x < 1.5f)
                     depth = Mathf.Max(depth, .52f + delta.y + RampReach);
             }
@@ -1138,8 +1138,8 @@ namespace Heliopause
                 var position = body.position;
                 bool ramp = Kestrel.Active && position.x is > 3.2f and < 8.2f &&
                     Mathf.Abs(position.z-KestrelWalk.Entrance) < 1.3f;
-                // The hauler's stair falls a metre over seventy centimetres.
-                bool steep = Fleet.Active.Plan!=null && position.x is < -2.65f and > -4.2f && Mathf.Abs(position.z-6.5f) < .7f;
+                // The stair of a hull with a plan falls a metre over seventy centimetres.
+                bool steep = BoardingSteps.OnFlight(Fleet.Active, position);
                 float probe = ramp || steep ? .46f : .25f;
                 if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
                     out var floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)

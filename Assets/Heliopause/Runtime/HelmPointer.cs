@@ -54,12 +54,13 @@ namespace Heliopause
                 origin=eye.forward-across*view.center.x-up*view.center.y;
                 if(Fleet.Active.Plan!=null)
                 {
-                    // The hauler's pilot sits amidships behind one front pane,
-                    // with a canted pane on each side of it.
+                    // The pilot of a hull with a plan sits amidships behind one front
+                    // pane, with a canted pane on each side of it.
                     bow=camera.WorldToScreenPoint(eye.position+Vector3.forward);
-                    port=camera.WorldToScreenPoint(eye.position+new Vector3(-.76f,0,1));
-                    starboard=camera.WorldToScreenPoint(eye.position+new Vector3(.76f,0,1));
-                    facing=eye.forward.x<-.47f ? 2 : eye.forward.x>.47f ? 3 : 1;
+                    var panes=Fleet.Active.Panes;
+                    port=camera.WorldToScreenPoint(eye.position+new Vector3(-panes.Side,0,1));
+                    starboard=camera.WorldToScreenPoint(eye.position+new Vector3(panes.Side,0,1));
+                    facing=eye.forward.x<-panes.Turn ? 2 : eye.forward.x>panes.Turn ? 3 : 1;
                     return;
                 }
                 bow=camera.WorldToScreenPoint(eye.position+(Kestrel.Active ? new Vector3(.06f,0,1) : new Vector3(0,.18f,1)));
@@ -74,12 +75,12 @@ namespace Heliopause
             // Which pane this column of glass belongs to. Zero on an upright.
             static int Bay(float x,float y)
             {
+                if(Fleet.Active.Plan!=null) return Fleet.Active.Panes.Bay(x,y);
                 // Kestrel's starboard pilot sits to the right of the bow
                 // binding. Allow for the eye offset as the head turns.
                 if(Kestrel.Active)
                     return x>-.17f && x<.27f ? 1 : x>-.79f && x<-.30f ? 2 : x>.45f && x<1.66f ? 3 : 0;
                 float side=Mathf.Abs(x);
-                if(Fleet.Active.Plan!=null) return side<.36f ? 1 : side is >.60f and <1 ? x<0 ? 2 : 3 : 0;
                 // Beyond the raked posts the glass goes on to its rim.
                 return side<.41f+.5f*y ? 1 : side<.535f+.73f*y || side>.83f ? 0 : x<0 ? 2 : 3;
             }
@@ -92,7 +93,7 @@ namespace Heliopause
                 var d=Ray(pixel);
                 if(d.z<=0) return 0;
                 float x=d.x/d.z, y=d.y/d.z;
-                if(Fleet.Active.Plan!=null) return y>.29f || y<Sill(x)+.02f ? 0 : Bay(x,y);
+                if(Fleet.Active.Plan!=null) return Fleet.Active.Panes.Pane(x,y);
                 if(Kestrel.Active ? y<-.17f || y>.155f : y<-.04f || y>.35f) return 0;
                 int pane=Bay(x,y);
                 return !Kestrel.Active && pane==1 && y<=.35f*x-.06f ? 0 : pane;
@@ -105,7 +106,7 @@ namespace Heliopause
                 var d=Ray(pixel);
                 if(d.z<=0) return false;
                 float x=d.x/d.z, y=d.y/d.z;
-                if(Fleet.Active.Plan!=null) return y<.31f && y>Sill(x) && Mathf.Abs(x)<1.05f;
+                if(Fleet.Active.Plan!=null) return Fleet.Active.Panes.Window(x,y);
                 if(!Kestrel.Active) return y>-.08f && y<.46f && Mathf.Abs(x)<.84f;
                 // The starboard pane is the nearest and reaches higher and
                 // lower. Sounder's own nose stands in the one ahead.

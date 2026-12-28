@@ -21,15 +21,15 @@ namespace Heliopause
         {
             if(Fleet.Active.Plan is string plan)
             {
-                // The inner screen to port and the two to starboard. Each bezel is
-                // half as wide as Kestrel's and has room for its own keys.
+                // Each bezel is smaller than Kestrel's and has room for its own keys.
+                // The whole page has to fit, whichever way the glass is longer.
                 var table=ShipPlan.Load(plan).screens;
-                var bezel=System.Array.Find(table,s=>s.name==(i==0?"Screen port 2":i==1?"Screen starboard 1":"Screen starboard 2"));
+                var bezel=System.Array.Find(table,s=>s.name==Fleet.Active.Displays[i]);
                 var glass=bezel.center+bezel.normal*.004f;
-                screenPosition=glass+bezel.up*.026f;
-                keysPosition=glass-bezel.up*.083f;
+                scale=Mathf.Min(bezel.width/.49f,bezel.height/.448f);
+                screenPosition=glass+bezel.up*(.055f*scale);
+                keysPosition=glass-bezel.up*(.1753f*scale);
                 screenRotation=keysRotation=Quaternion.LookRotation(-bezel.normal,bezel.up);
-                scale=bezel.width/.49f;
                 return;
             }
             var turn=Quaternion.Euler(0,(i-1)*19.8f,0);
@@ -73,17 +73,23 @@ namespace Heliopause
         internal static bool Paired => sticks!=null;
         static ShipRig sticks;
 
-        static Transform Grip(ShipRig rig,string name)
+        static Transform Grip(ShipRig rig,string name,float height=.095f)
         {
             var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==name,name);
             var grip=new GameObject(name+" grip").transform;
             grip.SetParent(rig.Body(name),false);
-            grip.localPosition=body.pivot+Vector3.up*.095f;
+            grip.localPosition=body.pivot+Vector3.up*height;
             return grip;
         }
 
         public static void Mount(KestrelModel model)
         {
+            if(model.Driller)
+            {
+                sticks=model.Rig;
+                (Stick,ThrottleGrip)=(Grip(sticks,"Throttle",.155f),Grip(sticks,"Stick",.155f));
+                return;
+            }
             sticks=model.Rig;
             if(sticks!=null)
             {
@@ -109,6 +115,14 @@ namespace Heliopause
         public static void Drive(float throttle, float roll, float pitch, float yaw=0)
         {
             if(!Stick || !ThrottleGrip) return;
+            if(sticks?.Works is TurnstoneRig works)
+            {
+                works["stick pitch"]=14*pitch;
+                works["stick roll"]=14*roll;
+                works["throttle"]=-12*throttle;
+                works.Pose();
+                return;
+            }
             if(sticks!=null)
             {
                 sticks.Tilt("Stick",Quaternion.Euler(-14*Mathf.Clamp(pitch,-1,1),16*Mathf.Clamp(yaw,-1,1),-14*Mathf.Clamp(roll,-1,1)));

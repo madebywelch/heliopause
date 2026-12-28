@@ -8,14 +8,16 @@ namespace Heliopause
     // hinges forward and the coolant connections on the machinery side.
     public sealed class EngineeringDoor
     {
-        internal const float RigTravel=1.12f;
         const float Plane = -4.640f, Travel = .509f, Duration = .78f;
         internal static float PlaneFor(bool kestrel) => kestrel ? -5.573f : Plane;
         readonly Expedition game;
         readonly Transform root;
         readonly float plane, middle, halfWidth;
-        // A hull with a plan has its own leaf. Touch plates stand beside the doorway.
+        // The doorway leads across the ship and not along it.
+        readonly bool athwart;
+        // A hull with a plan has its own leaf, and touch plates beside the doorway.
         readonly ShipRig rig;
+        readonly string door;
         readonly TouchPlate panel;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
@@ -25,8 +27,9 @@ namespace Heliopause
         internal float Progress => progress;
         public bool Open { get; private set; }
         public float Aperture => Mathf.SmoothStep(0, 1, progress);
-        public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close engineering door"
-            : "E   Open engineering door";
+        public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close "+Name
+            : "E   Open "+Name;
+        string Name => game.ObservedHull.Air.Title(ShipAir.Control.Engineering)??"engineering door";
 
         internal bool Occupied
         {
@@ -39,8 +42,9 @@ namespace Heliopause
         internal bool Blocked(Vector3 feet)
         {
             float radius=player.radius+player.skinWidth;
-            return feet.y>-.4f && feet.y<(game.steps.Overturned ? 2.6f : 2.1f) && Mathf.Abs(feet.z-plane)<radius+.105f &&
-                Mathf.Abs(feet.x-middle)<halfWidth+radius;
+            var (through,along)=athwart ? (feet.x,feet.z) : (feet.z,feet.x);
+            return feet.y>-.4f && feet.y<(game.steps.Overturned ? 2.6f : 2.1f) && Mathf.Abs(through-plane)<radius+.105f &&
+                Mathf.Abs(along-middle)<halfWidth+radius;
         }
 
         public EngineeringDoor(Expedition owner, CharacterController motor)
@@ -52,14 +56,14 @@ namespace Heliopause
             if(game.Model && game.Model.Rig!=null)
             {
                 rig=game.Model.Rig;
-                var opening=rig.Plan.Door("Cell door");
-                plane=opening.center.z;
-                middle=opening.center.x;
-                halfWidth=opening.size.x*.5f;
+                door=game.Hull.Air.Leaf(ShipAir.Control.Engineering);
+                var opening=rig.Plan.Door(door);
+                athwart=opening.size.z>opening.size.x;
+                (plane,middle,halfWidth)=athwart ? (opening.center.x,opening.center.z,opening.size.z*.5f) : (opening.center.z,opening.center.x,opening.size.x*.5f);
                 root.localPosition=opening.center;
                 slide=Motor(root);
-                leaves[0]=rig.Solid("Cell door","Cell door leaf");
-                panel=new TouchPlate(rig.Root,opening.panels,Sign.Door);
+                leaves[0]=rig.Leaf(door);
+                panel=rig.Control(door);
                 panel.Show(0);
                 return;
             }
@@ -162,7 +166,7 @@ namespace Heliopause
         {
             if(rig!=null)
             {
-                rig.Slide("Cell door",RigTravel*Aperture);
+                rig.Open(door,Aperture);
                 panel.Show(progress);
                 return;
             }

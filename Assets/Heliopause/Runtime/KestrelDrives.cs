@@ -122,6 +122,12 @@ namespace Heliopause
             new(new(-4.72f,1.45f,-7.15f),.62f,.8f,"Lift nozzle Aft port"),new(new(4.72f,1.45f,-7.15f),.62f,.8f,"Lift nozzle Aft starboard")
         };
 
+        internal static readonly Bore[] DrillerOutlets={
+            new(new(-4.45f,2.38f,-10.36f),.75f,.6f,"Bell port"),default,default,new(new(4.45f,2.38f,-10.36f),.75f,.6f,"Bell starboard"),
+            new(new(-3.35f,.36f,7.4f),.36f,.8f,"Lift Fore port"),new(new(3.35f,.36f,7.4f),.36f,.8f,"Lift Fore starboard"),
+            new(new(-4.45f,.94f,-5.05f),.44f,.8f,"Lift Aft port"),new(new(4.45f,.94f,-5.05f),.44f,.8f,"Lift Aft starboard")
+        };
+
         public static void Volume(Renderer flame,Vector3 axis,float radius,bool control) => Volume(flame,axis,radius,control?1.65f:1);
 
         internal static void Volume(Renderer flame,Vector3 axis,float radius,float reach)
@@ -179,6 +185,14 @@ namespace Heliopause
             Jet(4.22f,3.25f,8.86f,Vector3.down,.08f), Jet(5.5f,4.81f,8.02f,Vector3.up,.08f),
             Jet(6.42f,3.03f,-12.25f,Vector3.down,.08f), Jet(6.26f,4.78f,-12.25f,Vector3.up,.08f),
             Jet(5.5f,4.65f,8.24f,Vector3.forward,.085f), Jet(4.22f,3.47f,9.02f,Vector3.forward,.085f)
+        };
+
+        // On the beams of her fore legs and on the engine pods. The drawing has none.
+        internal static readonly Port[] DrillerPorts={
+            Jet(5.12f,1.45f,7.25f,Vector3.right,.07f), Jet(5.36f,2.4f,-7.5f,Vector3.right,.07f),
+            Jet(4.1f,.78f,7.25f,Vector3.down,.08f), Jet(4.1f,2.13f,7.25f,Vector3.up,.08f),
+            Jet(4.45f,1.5f,-7.5f,Vector3.down,.08f), Jet(4.45f,3.3f,-7.5f,Vector3.up,.08f),
+            Jet(4.1f,1.75f,7.64f,Vector3.forward,.085f), Jet(4.1f,1.15f,7.64f,Vector3.forward,.085f)
         };
 
         internal static (Vector3 point,Vector3 normal,Vector3 mouth,Vector3 axis,float radius)

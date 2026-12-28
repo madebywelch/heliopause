@@ -37,7 +37,7 @@ namespace Heliopause
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         internal bool IsTread(in RaycastHit hit) =>
-            Hoisted ? hit.collider==deck && Mathf.Abs(Vector3.Dot(hit.normal,hit.transform.forward))>.995f :
+            Hoisted ? hit.collider==deck && Mathf.Abs(hit.transform.InverseTransformDirection(hit.normal)[deckFace])>.995f :
             (hit.collider==deck || hit.collider==toe) && Vector3.Dot(hit.normal,hit.transform.up)>.995f;
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before deploying ramp" :
@@ -99,7 +99,7 @@ namespace Heliopause
         // free to walk on until it is down.
         bool Moves => Kestrel || Hoisted;
 
-        bool Occupied => Hoisted ? game.Outside || game.transform.position.x<-1.95f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
+        bool Occupied => Hoisted ? game.Outside || game.transform.position.x*Out>1.95f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
             game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
             Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
@@ -220,7 +220,8 @@ namespace Heliopause
                     // Kestrel's lift cowl stops the shaft at -45 degrees.
                     // Reserve -44 for inverted egress, past the walking limit.
                     pitch=Kestrel ? -44 : -68;
-                    extension=Hoisted ? hoist.Plan.stair.stowed-HoistLow : 0;
+                    // One that swings would hold the door shut there, so it hangs level.
+                    extension=!Hoisted ? 0 : (swing!=null ? High-Low : Folded-Low)/Span;
                     Fallback=pathBlocked=false;
                 }
                 else if(Hoisted) FitHoist();

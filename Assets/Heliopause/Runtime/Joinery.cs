@@ -17,7 +17,6 @@ namespace Heliopause
         // Crews exchange one byte for each of the cutter's lockers. A hull whose
         // lockers do not open sends as many zeros, so all of them agree on the size.
         internal const int CutterFittings=35;
-        internal const float RigTravel=.76f;
         // After the lockers comes one byte for each blind. No hull has more of them.
         const int Blinds=4;
         internal int FittingCount => toilet!=null || fittings!=null ? CutterFittings+Blinds : 0;
@@ -101,10 +100,15 @@ namespace Heliopause
         // are no more of them than the cutter has.
         internal void BindRig(ShipRig rig,KestrelModel model)
         {
-            var opening=rig.Plan.Door("Toilet door");
-            var shape=rig.Solid("Toilet door","Toilet door leaf");
-            var moving=new List<Part>{ new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
-                slide=Vector3.back*RigTravel,title="washroom",axis=Vector3.up,bathroom=true} };
+            leaf=game.Hull.Air.Leaf(ShipAir.Control.WetRoom);
+            var opening=rig.Plan.Door(leaf);
+            var shape=rig.Leaf(leaf);
+            var swing=rig.Plan.Find(rig.Plan.bodies,b=>b.name==opening.body,opening.body);
+            // A door on hinges turns about them. Its origin stays where it is.
+            var moving=new List<Part>{ swing.kind=="hinge" ?
+                new Part{shape=shape,closed=new Bounds(opening.center,opening.size),orientation=Quaternion.identity,title=game.Hull.Air.Title(ShipAir.Control.WetRoom)??"toilet",axis=swing.axis,angle=swing.min,hinge=swing.pivot,bathroom=true} :
+                new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
+                    slide=swing.axis*swing.max,title=game.Hull.Air.Title(ShipAir.Control.WetRoom)??"toilet",axis=Vector3.up,bathroom=true} };
             foreach(var touch in rig.Plan.touch)
             {
                 if(touch.kind!="touch" && touch.name!="Table" || moving.Count>CutterFittings) continue;
@@ -144,11 +148,12 @@ namespace Heliopause
             moving.AddRange(blinds);
             parts=moving.ToArray();
             toilet=rig;
-            panel=new TouchPlate(rig.Body("Cab"),opening.panels,Sign.Door);
+            panel=rig.Control(leaf);
             panel.Show(0);
             IndexParts();
         }
         ShipRig toilet;
+        string leaf;
         TouchPlate panel;
         readonly List<Part> blinds=new();
         // Changes when a blind has come to rest elsewhere, for the light it lets in.
@@ -461,7 +466,7 @@ namespace Heliopause
                 float stroke=Mathf.SmoothStep(0,1,progress);
                 if (part.body==null)
                 {
-                    toilet.Slide("Toilet door",RigTravel*stroke);
+                    toilet.Open(leaf,stroke);
                     panel.Show(progress);
                 }
                 else if (part.angle!=0) toilet.Turn(part.body,part.travel*stroke);

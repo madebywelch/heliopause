@@ -45,6 +45,8 @@ namespace Heliopause
         public sealed class Layout
         {
             public Vector3 Spawn {get;private set;}
+            // Which way one looks there, in degrees from the bow.
+            internal float Facing {get;private set;}
             // For whoever arrives while the captain stands there.
             internal Vector3 Beside {get;private set;}
             // The eye is relative to the helm.
@@ -79,6 +81,18 @@ namespace Heliopause
                 Pillow=new(-2.27f,.97f,7.42f), Foot=new(-2.384f,.733f,5.922f), Edge=new(-1.837f,1.42f,6.87f), Window=247, Aisle=1,
                 Overhead=2.34f, Aft=7.48f
             };
+            internal static readonly Layout Driller=new()
+            {
+                // Both doors are in view.
+                Spawn=new(1.35f,.06f,5.45f), Facing=205, Beside=new(1.35f,.06f,4.7f),
+                Helm=new(0,1.28f,9.3f), Eye=new(0,1.24f,.15f), HelmExit=new(0,1.295f,8.55f),
+                // The seat at the window over the drill, which faces aft.
+                LoungeAft=new(0,2.1255f,5.62f), LoungeFore=Vector3.positiveInfinity,
+                LoungeYaw=180, LoungeExits=new Vector3[]{ new(-.19f,1.295f,7.35f),new(-.7f,1.295f,8.2f) },
+                BerthApproach=new(-.19f,1.295f,7.15f),
+                Pillow=new(1.41f,2.92f,6.30f), Foot=new(1.445f,2.687f,4.80f), Edge=new(.98f,3.34f,5.75f), Window=113, Aisle=-1,
+                Overhead=3.6f, Aft=7.4f
+            };
             internal static readonly Layout Hauler=new()
             {
                 Spawn=new(0,.06f,6.4f), Beside=new(0,.06f,5.3f),
@@ -111,6 +125,31 @@ namespace Heliopause
             }
             internal bool Blocked(Vector3 feet) => Mathf.Abs(feet.x*Out-Seal)<.55f && Mathf.Abs(feet.z-Z)<Reach;
             internal bool Crossed(Vector3 feet,bool boarding) => boarding ? feet.x*Out<Inside : feet.x*Out>Clear;
+        }
+
+        // What the pilot of a hull with a plan sees between the uprights, as slopes
+        // from the seated eye: half the pane ahead, from where to where a side pane
+        // goes, how much further out all of that lies a unit higher up, the sill ahead
+        // and at the sides, the head, the middle of a side pane and when the head is turned to it.
+        internal readonly struct Glazing
+        {
+            readonly float bow,from,to,rake,low,flank,high;
+            internal readonly float Side,Turn;
+            internal Glazing(float bow,float from,float to,float rake,float low,float flank,float high,float side,float turn)
+            {
+                (this.bow,this.from,this.to,this.rake)=(bow,from,to,rake);
+                (this.low,this.flank,this.high,Side,Turn)=(low,flank,high,side,turn);
+            }
+            // 1 ahead, 2 to port, 3 to starboard, 0 on an upright.
+            internal int Bay(float x,float y)
+            {
+                float side=Mathf.Abs(x), lean=rake*Mathf.Max(0,y);
+                return side<bow+lean ? 1 : side>from+lean && side<to ? x<0 ? 2 : 3 : 0;
+            }
+            float Sill(float x) => Mathf.Abs(x)<bow ? low : flank;
+            internal int Pane(float x,float y) => y<Sill(x) || y>high ? 0 : Bay(x,y);
+            // A world is seen right up to the frames.
+            internal bool Window(float x,float y) => y>Sill(x)-.02f && y<high+.02f && Mathf.Abs(x)<to+.05f;
         }
 
         // A way out into space: where the safety line hooks on, the middle of the
@@ -182,6 +221,21 @@ namespace Heliopause
         internal Exit Way(Lifeline.Rail rail) => rail==Lifeline.Rail.Stern ? Aft : Side;
         // The ground power socket, on an upright face that a person can reach.
         internal PowerPort.Socket Port {get;private set;}=PowerPort.Beside;
+        // The bodies are driven by named channels with rules for what waits for what.
+        internal bool Channels {get;private set;}
+        // Coarser files of the same hull, read ahead with it, and the one whose
+        // plates stop the rain.
+        internal string[] Coarser {get;private set;}=Array.Empty<string>();
+        internal string Catchment {get;private set;}
+        // The glass in the plan that shows the map, the flight and the systems, and
+        // the small screens with a page of their own.
+        internal string[] Displays {get;private set;}
+        internal (string screen,string page)[] Boards {get;private set;}=Array.Empty<(string,string)>();
+        internal Glazing Panes {get;private set;}
+        // Where the machines of a hull with a plan stand, for the ear.
+        internal ShipAcoustics.Plant Machines {get;private set;}
+        // Has a crane under its roof that people drive.
+        internal bool Craned => Machines?.Crane!=null;
         // The rooms, the doors between them and where one ends and the next begins.
         public ShipAir.Layout Air {get;private set;}
         public Rooms Volumes => Air.Volumes;
@@ -216,6 +270,8 @@ namespace Heliopause
         // doors of CargoDoor and CargoRamp. A ship with any other hold leaves this
         // false and brings its own.
         internal bool Stern {get;private set;}
+        // Opens its hold with a ramp, of whichever kind.
+        internal bool Ramped => Stern || Plan!=null && Air.Leaf(ShipAir.Control.Ramp)!=null;
         // How the reactor and its stations stand, from their place on Kestrel.
         internal Vector3 ReactorShift {get;private set;}
         internal float ReactorTurn {get;private set;}
@@ -231,6 +287,8 @@ namespace Heliopause
         // Open floor where cargo comes aboard, half a case above it. Guidance leads here,
         // and a case that has lost its place looks for one from here.
         internal Vector3 Floor {get;private set;}
+        // Takes orders for freight.
+        internal bool Carries {get;private set;}=true;
         // Carries a trike, its fuel cells and their dock, and where they stand.
         public bool Trike => Garage!=null;
         internal VehicleHold Garage {get;private set;}
@@ -314,19 +372,56 @@ namespace Heliopause
             Port=new(new(2.522f,.5f,7.25f),Quaternion.LookRotation(Vector3.right)),
             Air=new(new(38,32.8f,4.2f,158.5f),ShipAir.HaulerDoors,ShipAir.HaulerPlan), legs=haulerLegs,
             // Round, so eight sides.
-            Shoe=new(new(HaulerGear.Radius,HaulerGear.Radius),.469f,0),
+            Shoe=new(new(.8f,.8f),.469f,0),
             Walls=new DrayWalls(), Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.HaulerPorts, Outlets=KestrelDrives.HaulerOutlets,
-            LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new HaulerGear(), Skin=HullSkin.Hauler,
+            LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new RoundGear(()=>Dray,.36f,.14f,.24f,12.3f), Skin=HullSkin.Hauler,
+            Coarser=new[]{"DrayNear","DrayFar","DrayVeryFar","DrayInsideNear","DrayInsideFar"}, Catchment="DrayNear",
+            Displays=new[]{"Screen port 2","Screen starboard 1","Screen starboard 2"},
+            Boards=new[]{("Screen port 1","load"),("Rear view port","stern"),("Rear view starboard","doors")},
+            // Her screens stand before the lower part of the side panes.
+            Panes=new(.36f,.60f,1,0,-.29f,-.20f,.29f,.76f,.47f), Machines=ShipAcoustics.Plant.Hauler,
             ShellKind=3, ShellRows=1152,
             Floor=new(.7f,.18f,-1.5f), Stowage="A crane you drive", Garage=VehicleHold.Hauler,
             Purpose="A hauler for heavy loads, with a crane of her own"
         };
 
-        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray};
+        // Port and starboard, fore and aft. The numbers of TurnstonePlan.json.
+        static readonly Leg[] drillerLegs={
+            new(new(-5.04f,-1.22f,7.25f),new(-4.55f,2.08f,7.25f)),
+            new(new(5.04f,-1.22f,7.25f),new(4.55f,2.08f,7.25f)),
+            new(new(-5.04f,-1.22f,-2.75f),new(-4.612f,1.7f,-2.75f)),
+            new(new(5.04f,-1.22f,-2.75f),new(4.612f,1.7f,-2.75f))
+        };
+
+        // Balance and inertia are sums over the 18 lumps of her mass table, and Drive
+        // is what her two main engines give that weight. CargoArm is the middle of
+        // the two tanks.
+        public static readonly ShipType Turnstone=new()
+        {
+            Id=4, Name="Turnstone", Role="Driller", Model="Turnstone", Plan="TurnstonePlan",
+            Size=new(11.68f,7.42f,22.39f), DryKg=25000, Drag=1.4f, CargoArm=-6.17f, CargoInertia=.4f,
+            Balance=-1.721f, Heart=1.641f, Inertia=new(29.6f,34f,6.4f),
+            Drive=.85f, Agility=.75f, LiftKN=500, Waterplane=new(5.2f,20),
+            Deck=Layout.Driller, Entry=new(1,2.575f,5.05f,.92f,2.1f,3.1f),
+            Side=new(new(2.72f,1.27f,4.4f),new(4,1.08f,5.05f),new(1.6f,.05f,5.05f),new(2.95f,.05f,5.05f),Vector3.right),
+            Port=new(new(2.642f,.5f,.7f),Quaternion.LookRotation(Vector3.right)),
+            Air=new(new(34.5f,9.6f,2.1f,22),ShipAir.DrillerDoors,ShipAir.DrillerPlan,true), legs=drillerLegs,
+            Shoe=new(new(.8f,.8f),.469f,0),
+            Walls=new DrillerWalls(), Reach=12.2f, Ports=KestrelDrives.DrillerPorts, Outlets=KestrelDrives.DrillerOutlets,
+            LiftArms=6.871f/5.579f, SideArms=6.721f/8.029f, Skin=HullSkin.Driller,
+            Gear=new RoundGear(()=>Turnstone,.24f,.14f,.22f,14),
+            ShellKind=3, ShellRows=1152,
+            Channels=true, Coarser=new[]{"TurnstoneNear","TurnstoneMid","TurnstoneLow","TurnstoneFar","TurnstoneVeryFar"}, Catchment="TurnstoneMid",
+            Displays=new[]{"scan 2","well 3","tanks 1"}, Panes=new(.58f,.80f,1.6f,.7f,-.38f,-.38f,.8f,1.2f,.6f), Machines=ShipAcoustics.Plant.Driller,
+            Carries=false, Floor=new(1.35f,.18f,5.3f), Stowage="No cargo yet",
+            Purpose="A driller. Her drill and her tanks do not work yet"
+        };
+
+        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray,Turnstone};
         // The ships a pilot can pick, in the order the menu shows them.
         // The Sounder is retired since 0085. The Dray took her work. She only flies in
         // journeys that began with her, and goes for good later.
-        static readonly ShipType[] offered={Kestrel,Dray};
+        static readonly ShipType[] offered={Kestrel,Dray,Turnstone};
         public static ReadOnlySpan<ShipType> All => all;
         public static ReadOnlySpan<ShipType> Offered => offered;
 

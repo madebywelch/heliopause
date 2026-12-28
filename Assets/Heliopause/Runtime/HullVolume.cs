@@ -46,7 +46,7 @@ namespace Heliopause
         internal static HullVolume Of(KestrelModel model)
         {
             var parts=new List<(Mesh,Matrix4x4)>();
-            foreach(var part in model.Parts) parts.Add((part.Mesh,Matrix4x4.identity));
+            foreach(var part in model.Parts) parts.Add((part.Mesh,model.Rest(part)));
             if(!model.Type.Stern) return new(model.Type.Name,parts);
             // The stern gate is the one closure that is built in code.
             var rig=new GameObject("Stern gate at rest");

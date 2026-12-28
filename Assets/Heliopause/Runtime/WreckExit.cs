@@ -56,8 +56,9 @@ namespace Heliopause
                     HatchCrowded ? "E   Squeeze in through the gap" : "E   Climb aboard";
                 return true;
             }
+            // Earth that came in through the doorway may lie before the door.
             if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                hit.collider!=seal) return false;
+                hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && seal.Raycast(ray,out _,2.45f))) return false;
             if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
             focus=cover>Passable ? Use.Dig : Use.ClimbOut;
             Prompt=cover>Passable ? $"E   Dig     {cover:0.0} m of {Cover} holds the hatch shut" :
@@ -167,6 +168,8 @@ namespace Heliopause
             internal Quaternion look,turn,facing;
             internal float yaw,pitch,time,span;
             internal int pulls;
+            // Up or down a ladder, with no earth to squeeze past.
+            internal bool rungs;
         }
         WayThrough passage;
         bool Passing => passage.span>0;
@@ -208,8 +211,8 @@ namespace Heliopause
             if(p.pulls<3 && u>.05f+.3f*p.pulls)
             {
                 p.pulls++;
-                sounds.Scrape(.7f);
-                if(HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
+                sounds.Scrape(p.rungs ? .2f : .7f);
+                if(!p.rungs && HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
             }
             var through=(p.end.x>p.feet.x ? Vector3.right : Vector3.left);
             Vector3 Way(Vector3 from,Vector3 by,Vector3 to)
@@ -220,7 +223,7 @@ namespace Heliopause
             }
             var top=p.end+p.facing*new Vector3(0,Height,.11f);
             transform.SetPositionAndRotation(Way(p.feet,p.gap-Vector3.up*.55f,p.end),Quaternion.Slerp(p.turn,p.facing,s));
-            var ahead=Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
+            var ahead=p.rungs ? p.facing : Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
             var final=p.facing*Quaternion.Euler(p.pitch,0,0);
             var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(DoorSlide+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
             float effort=Mathf.Sin(Mathf.PI*u);
