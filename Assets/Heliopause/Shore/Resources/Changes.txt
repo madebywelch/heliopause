@@ -1,3 +1,9 @@
+0104
+- Dray: no more gaps in cab, keel, steps and window frames
+- Dray: cab springs are bolted to the belly and stand on real brackets
+- Dray: plates under the hull overlap and are bolted, with ribs
+- Dray: snow and hull plates no longer show inside the helm
+
 0103
 - Ochre circles close to the sun, Lumen and Rime far out in the cold
 - Ochre's noon knocks you out. Shade, tunnels and homes help

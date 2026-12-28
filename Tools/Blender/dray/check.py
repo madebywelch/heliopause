@@ -139,13 +139,14 @@ def joints(plan):
     allow("Hoist chain", "Hoist trolley", "", anywhere); allow("Hoist chain", "Hoist hook", "", anywhere)
     allow("Hoist bridge", hold, "", box((-9, -99, 3.90), (9, 99, 3.96))); allow("Hoist trolley", "Hoist bridge", "Hoist bridge", box((-9, CRANE["y"] - .06, 3.750), (9, CRANE["y"] + .06, 3.80)))                                            # wheels on the lower flange
     for n, r in (("Hoist pendant", .16), ("Charge plug drover", .06), ("Charge plug trike", .06), ("Suit 1 hose", .05), ("Suit 2 hose", .05)):
-        for c in (hold, lock): allow(n, c, "", ball(rig[n]["pivot"], r))
-    allow("Vice jaw", lock, "", ball(rig["Vice jaw"]["pivot"], .12)); allow("Vice bar", "Vice jaw", "Vice jaw", ball(rig["Vice bar"]["pivot"], .06))
-    allow("Bench stool", lock, "", box((-9, -9, DECK - .01), (9, 9, DECK + .006))); allow("Kettle", "Cab", "Cab", ball(rig["Kettle"]["pivot"], .09))
+        for c in (hold, lock) if n in rig else (): allow(n, c, "", ball(rig[n]["pivot"], r))
+    allow("Bench stool", lock, "", box((-9, -9, DECK - .01), (9, 9, DECK + .006)))
     allow("Pilot seat", "Cab", "Cab", box((-.26, 13.0, CAB + .015), (.26, 14.8, CAB + .055)))                              # shoes on their rails
+    allow("Cab", lock, "", box((PASS["x"][0] - .11, 7.95, 1.40), (PASS["x"][1] + .11, 8.00, 4.13)))                       # the rubber of the way through lies on the sprung frame
+    allow("Toilet door", "Cab", "Cab", box((-.26, 9.63, 2), (-.21, 9.71, 5)))                                             # open, the leaf ends inside the corner of the wall
     for s in ("starboard", "port"): allow(f"Armrest {s}", "Pilot seat", "Pilot seat", rod(rig[f"Armrest {s}"]["pivot"], X_, .032))
-    allow("Shower head", "Cab", "Cab", rod(rig["Shower head"]["pivot"], rig["Shower head"]["axis"], .080, .7)); allow("Toilet blind cloth", "Toilet blind", "", anywhere); allow("Toilet blind cloth", "Cab", "Cab", ball(rig["Toilet blind cloth"]["pivot"], .40))
-    allow("Galley tap", "Galley tap spout", "", ball(rig["Galley tap spout"]["pivot"], .03)); allow("Main switch", lock, "", rod(rig["Main switch"]["pivot"], X_, .10, .08)); allow("Table", "Cab", "Cab", rod(rig["Table"]["pivot"], Y_, .012))
+    allow("Toilet blind cloth", "Toilet blind", "", anywhere); allow("Toilet blind cloth", "Cab", "Cab", ball(rig["Toilet blind cloth"]["pivot"], .40))
+    allow("Table", "Cab", "Cab", rod(rig["Table"]["pivot"], Y_, .012))
     return J
 
 
@@ -312,7 +313,7 @@ def routes(mesh, plan):
 def hoist(mesh, plan):
     """The hook comes down on the middle of every stand, and a crate rides there from the head of the ramp over the empty stands behind it."""
     h, bad, worst, where = plan["hoist"], [], 9, ""; seat = V((h["seatAtRest"]["x"], h["seatAtRest"]["z"], h["seatAtRest"]["y"] + DECK)); rig = table.rig(plan)
-    places = [("the head of the ramp", 0.30, h["reachAft"])] + [(f"stand {i + 1}", s["position"]["x"], s["position"]["z"]) for i, s in enumerate(plan["stands"])]
+    places = [("the head of the ramp", 0.30, h["reachAft"])] + [(f"stand {i + 1}", x, y) for i, (x, y) in enumerate(STANDS)]
     for n, x, y in places:
         M = pose.solve(rig, open={"Hoist bridge": y - seat.y, "Hoist trolley": x - seat.x, "Hoist hook": h["drop"]}); b, t = (rig[k] for k in ("Hoist bridge", "Hoist trolley")); p = M["Hoist hook"] @ seat; dy, dx = y - seat.y, x - seat.x
         if not (b["min"] - 1e-6 <= dy <= b["max"] + 1e-6 and t["min"] - 1e-6 <= dx <= t["max"] + 1e-6) or abs(p.x - x) + abs(p.y - y) > .002 or p.z > DECK + .12: bad.append(n)
@@ -329,7 +330,7 @@ def hoist(mesh, plan):
                             q = tree.find_nearest(o + V((u * c, v * c, w * CRATE))); d = q[3]
                             if o.z < DECK + .05 and w == 0: continue           # it is meant to land
                             if d < worst: worst, where = d, f"{n} at {tuple(round(k, 2) for k in q[0])}"
-    report(not bad and worst > .04, f"the hook reaches the head of the ramp and the middle of all {len(plan['stands'])} stands {bad}, a crate on its way there stays {worst:.2f} m clear, tightest on the way to {where}")
+    report(not bad and worst > .04, f"the hook reaches the head of the ramp and the middle of all {len(STANDS)} stands {bad}, a crate on its way there stays {worst:.2f} m clear, tightest on the way to {where}")
 
 
 def facts(mesh, plan):

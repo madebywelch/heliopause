@@ -128,6 +128,13 @@ def math_tan(x):
     return sin(x) / cos(x)
 
 
+def miter(P, i, d):
+    """Corner i of an open line in a plane, moved by d to the left of its run. Both edges beside it move alike."""
+    n = [V((-(b[1] - a[1]), b[0] - a[0])).normalized() for a, b in zip(P, P[1:])]
+    a, b = n[max(0, i - 1)], n[min(len(n) - 1, i)]; m = (a + b) / (1 + a.dot(b)) * d
+    return P[i][0] + m.x, P[i][1] + m.y
+
+
 def octo(cx, cz, h, c):
     return [(cx - h + c, cz - h), (cx + h - c, cz - h), (cx + h, cz - h + c), (cx + h, cz + h - c), (cx + h - c, cz + h), (cx - h + c, cz + h), (cx - h, cz + h - c), (cx - h, cz - h + c)]
 
@@ -337,7 +344,7 @@ class Kit:
             ang[i] = V((b[0] - a[0], b[1] - a[1]))
         ends = {}                                # per segment: its two ends after chamfering, with a normal each
         turn = 0.5 * sum(prof[i][0] * prof[(i + 1) % m][1] - prof[(i + 1) % m][0] * prof[i][1] for i in range(m))
-        side = 1.0 if turn > 0 else -1.0
+        side = 1.0 if turn > -1e-12 else -1.0           # a disc has two points and no turn: it faces along the axis
         nrm = [V((d.y, -d.x)).normalized() * side if d is not None and d.length > 1e-9 else V((1, 0)) for d in ang]
         rows = []                                # quads between consecutive (r, h, nr, nh)
         starts, stops = [], []
@@ -534,6 +541,10 @@ class Kit:
             Q, M = P + N * s * t / 2, N * s
             q = [np.stack([w[:-1, :-1], w[1:, :-1], w[1:, 1:], w[:-1, :-1], w[1:, 1:], w[:-1, 1:]], 2).reshape(-1, 3) for w in (Q, M)]
             self.raw(*wind(*q), mat)
+        if t and self.lod < 2:                                                   # the cut edge, or one looks in between the two faces
+            for p, n, o in ((P[0], N[0], -U[0]), (P[-1], N[-1], U[-1]), (P[:, 0], N[:, 0], -W[:, 0]), (P[:, -1], N[:, -1], W[:, -1])):
+                a, b = p + n * t / 2, p - n * t / 2; o = o / np.maximum(1e-9, np.linalg.norm(o, axis=1, keepdims=True))
+                self.raw(*wind(np.stack([a[:-1], a[1:], b[1:], a[:-1], b[1:], b[:-1]], 1).reshape(-1, 3), np.stack([o[:-1], o[1:], o[1:], o[:-1], o[1:], o[:-1]], 1).reshape(-1, 3)), mat)
 
     def chequer(self, x1, x2, y1, y2, z, mat, pitch=0.070, l=0.034, w=0.011, h=0.0022, skip=None):
         """Raised bars of a chequer plate, turned a quarter from one to the next. Boots and tyres polish their tops."""

@@ -31,9 +31,20 @@ class CabRoom(Fitout):
                 for a, b, w in ((NOSE(1, s), NOSE(2, s), .085), (CORNER(1, s), CORNER(2, s), .095), (NOSE(0, s), NOSE(1, s), .070), (CORNER(0, s), CORNER(1, s), .080), (NOSE(1, s), CORNER(1, s), .070), (CORNER(1, s), REAR(1, s), .075), (NOSE(2, s), CORNER(2, s), .070), (CORNER(2, s), REAR(2, s), .070)):
                     a, b = inn(a), inn(b); m = (a + b) / 2; k.beam(a, b, w, .036, "trim", m - V((0, 13.6, 3.8)))
             for i, w in ((1, .070), (2, .075)): a, b = inn(NOSE(i, -1)), inn(NOSE(i, 1)); k.beam(a, b, w, .036, "trim", (a + b) / 2 - V((0, 13.6, 3.8)))
+        # No plate of the outer skin shows in a room: the brow above the panes gets the same lining, down the sides as well
+        keep = list(self.planes)
+        up = lambda F, s: lerp(F(2, s), F(3, s), .45)                               # it ends just over the headlining
+        for q in [[NOSE(2, -1), NOSE(2, 1), up(NOSE, 1), up(NOSE, -1)]] + [f for s in (1, -1) for f in ([NOSE(2, s), CORNER(2, s), up(CORNER, s), up(NOSE, s)], [CORNER(2, s), REAR(2, s), up(REAR, s), up(CORNER, s)])]: self.lining(q, None, e=.004)
+        with k.on(tier=2, r=.002): k.prism([(-1.13, 14.986), (1.13, 14.986), (.815, 15.262), (-.815, 15.262)], "z", 2.204, 2.212, "trim")        # pan over the belly plate, under the pane at his feet
+        P = [(1.385, 14.675), (.865, 15.243), (-.865, 15.243), (-1.385, 14.675)]
+        with k.on(tier=2, r=0): k.loft([[V((*miter(P, i, d), h)) for d, h in ((.048, 2.203), (.054, 2.203), (.054, 2.292), (-.004, 2.306), (-.010, 2.300), (.048, 2.286))] for i in range(4)], "trim")      # its edge, up to the lining below the panes
+        for q in [[NOSE(0, -1), NOSE(0, 1), NOSE(1, 1), NOSE(1, -1)]] + [[NOSE(0, s), CORNER(0, s), CORNER(1, s), NOSE(1, s)] for s in (1, -1)]: self.lining([q[0], q[1], lerp(q[1], q[2], .055), lerp(q[0], q[3], .055)], None, e=.004)
+        self.planes = keep
+        self.planes = keep
+        self.ring_casing(); self.ring_seal()
         # Floor with an edge of steel, and the drop to the nose pan in front of it
         with k.on(tier=2, r=.003): k.span(-1.455, 1.455, 12.935, 14.975, z - .018, z, "lino"); k.span(-1.44, 1.44, 12.95, 14.96, z - .10, z - .02, "trim")
-        with k.on(tier=2, r=.004): k.prism([(-1.42, z - .005), (1.42, z - .005), (1.02, 2.215), (-1.02, 2.215)], "y", 14.975, 14.987, "trim")
+        with k.on(tier=2, r=.004): q = [(1.45, z - .005), (1.45, 2.50), (1.36, 2.40), (1.25, 2.30), (1.11, 2.205)]; k.prism(q + [(-x, h) for x, h in reversed(q)], "y", 14.975, 14.987, "trim")       # out to the plates of the nose on both sides
         with k.on(tier=1, r=.002): k.span(-1.42, 1.42, 14.945, 14.995, z - .004, z + .004, "csteel")
         k.wear("touch", (0, 12.95, z), (0, 13.7, z), .30, .8); k.wear("touch", (-.2, 14.7, z), (.2, 14.7, z), .20, 1)
         # Headlining, sewn in fields
@@ -56,6 +67,22 @@ class CabRoom(Fitout):
         for s, n in ((1, "starboard"), (-1, "port")): self.strip(up, 13.10, 13.62, s * .95 - .04, s * .95 + .04, f"Cab {n}", "cab", "cabinlamp", "trim", .6, .018)
         for s, n in ((1, "starboard"), (-1, "port")): self.rail(At(k, (s * 1.36, 0, CREW_CEIL), Y, X), [(13.95, 0, 0), (13.95, 0, .08), (14.55, 0, .08), (14.55, 0, 0)], .012, "csteel")
 
+    def ring_casing(self):
+        """The frame between cell and cab is part of the hull. In the room it wears a casing: a flat inner face and a flange to the lining on either side."""
+        k = self.k; z1 = CREW_CEIL - .006; at = lambda P, z: next(a + (b - a) * (z - p) / (q - p) for (a, p), (b, q) in zip(P, P[1:]) if z <= q + 1e-6)
+        ring = [(1.140, 2.490), (1.400, 3.100), (1.320, 4.620), (1.060, 4.900)]; hs = (CAB - .010, 3.100, 3.130, 4.580, 4.620, 4.700, z1); wall = [(LINER[0][0], 2.60)] + LINER; cab = [(CABIN[0][0], 2.60)] + CABIN
+        inner = [(at(ring, z) - .012, z) for z in hs]
+        for s in (1, -1):
+            for y1, y2, outer in ((12.7015, 12.7180, [(at(wall, z) + .015, z) for z in hs]), (12.9415, 12.9560, [(at(cab, z) + .012, z) for z in hs]), (12.7100, 12.9500, [(x + .015, z) for x, z in inner])):
+                with k.on(tier=2, r=.003): k.prism([(s * x, z) for x, z in inner + outer[::-1]], "y", y1, y2, "trim")
+
+    def ring_seal(self):
+        """Rubber in the joint between the ring frame and the lining of the cab, down both sides. It reaches behind both, so the joint stays dark."""
+        for s in (1, -1):
+            for (a, p), (b, q) in zip(CABIN, CABIN[1:]):
+                d = V((s * (b - a), 0, q - p)).normalized(); n = V((s * d.z, 0, -s * d.x)); n = n if n.x * s > 0 else -n
+                with self.k.on(tier=2, r=.004): self.k.beam(V((s * a, 12.950, p)) + n * .022 - d * .012, V((s * b, 12.950, q)) + n * .022 + d * .012, .052, .036, "crubber", Y)
+
     def lining(self, quad, win, t=.104, e=.055, draw=True):
         """The same slab mathematics as the shell's facet, one skin further in."""
         k, q = self.k, [V(p) for p in quad]; n = normal(q)
@@ -77,8 +104,10 @@ class CabRoom(Fitout):
         a, b = min(eu, u0 - .012), min(ev, v0 - .012); a2, b2 = min(eu, 1 - u1 - .012), min(ev, 1 - v1 - .012); a, b, a2, b2 = [max(.004, x) for x in (a, b, a2, b2)]
         outer = [(a + cu * .2, b), (1 - a2 - cu * .2, b), (1 - a2, b + cv * .2), (1 - a2, 1 - b2 - cv * .2), (1 - a2 - cu * .2, 1 - b2), (a + cu * .2, 1 - b2), (a, 1 - b2 - cv * .2), (a, b + cv * .2)]
         with k.on(tier=2, r=0): k.loft([[g(*p) for p in outer], [g(*p) - n * .008 for p in outer], [g(*p) - n * .008 for p in ring], [g(*p) for p in ring]], "trim", False, True)
+        c = sum((g(*p) for p in ring), V()) / 8; o = lambda p, e, d: at(*p) - n * d + (c - g(*p)).normalized() * e
+        with k.on(tier=2, r=0): k.loft([[o(p, e, d) for p in ring] for e, d in ((-.003, .064), (.006, .064), (.006, t + .008), (-.003, t + .008))], "trim", False, True); k.loft([[o(p, e, d) for p in ring] for e, d in ((.0185, .036), (.0215, .036), (.0215, .068), (.003, .068), (.003, .064), (.0185, .064))], "crubber", False, True)       # a sleeve from the seal of the pane to the lining, over the cut edge of the armour
         with k.on(tier=1, r=.002):                                              # soft seal that rounds the edge of the reveal
-            c = sum((g(*p) for p in ring), V()) / 8; pts = [g(*p) - n * .006 for p in ring]; pts = [p + (c - p).normalized() * -.004 for p in pts]; k.tube(pts + [pts[0], pts[1]], .0085, "crubber", 7, 1, cap=False)
+            pts = [g(*p) - n * .006 for p in ring]; pts = [p + (c - p).normalized() * -.004 for p in pts]; k.tube(pts + [pts[0], pts[1]], .0085, "crubber", 7, 1, cap=False)
 
     def inset(self, p):
         """Where the inner faces of the plates round a corner meet."""

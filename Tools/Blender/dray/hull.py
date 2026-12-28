@@ -57,14 +57,28 @@ class Hull(Fit):
             for s in (1, -1):
                 q = [(s * 2.545, y0, 4.12), (s * 2.545, y1, 4.12), (s * 2.18, y1, 4.445), (s * 2.18, y0, 4.445)]
                 k.slab(q if s > 0 else q[::-1], .030, "slate2")
-            k.span(-2.19, 2.19, y0, y1, 4.36, 4.455, "slate", .010)
+            k.span(-2.21, 2.21, y0, y1, 4.36, 4.455, "slate", .010)
+            for s in (1, -1): k.prism([(s * 2.425, 4.100), (s * 2.552, 4.100), (s * 2.552, 4.142), (s * 2.425, 4.235)], "y", y0 + .004, y1 - .004, "slate2", .005)       # eaves angle: skin and roof are both riveted to it
             x0, x1, z0, z1 = PASS["hull"]                                              # forward face, mostly behind the cell, with the way through to the steps
             for q in ((-2.50, x0, 1.21, 4.12), (x1, 2.50, 1.21, 4.12), (x0, x1, 1.21, z0), (x0, x1, z1, 4.12)): k.span(q[0], q[1], y1 - .05, y1 + .002, q[2], q[3], "slate2", .006)
+            k.prism([(-2.50, 4.10), (2.50, 4.10), (2.50, 4.174), (2.17, 4.462), (-2.17, 4.462), (-2.50, 4.174)], "y", y1 - .05, y1 + .002, "slate2", .006)       # and the gable up to the roof
+        self.gaiter()
         with k.on(group="Hold roof", tier=1, r=.005):
             for y in RIBS[1:-1]:
                 k.span(-2.14, 2.14, y - .055, y + .055, 4.455, 4.49, "slate2")
         for y in RIBS[1:-1]:
             k.bolts([(x, y, 4.49) for x in seams(-2.0, 2.0, 6)], Z, .011)
+
+    def gaiter(self):
+        """Folded rubber between the hold, which stands still, and the cell, which rides on springs. It lies against the cell's aft
+        bulkhead and is wide enough to stay behind its edge at both ends of the travel."""
+        k, y0, y1 = self.k, LOCK[1] - .002, CELL_Y[0] - .0085
+        P = [(-1.19, 1.575), (-1.19, 2.37), (-1.215, 2.42), (-1.475, 3.10), (-1.415, 4.385), (1.415, 4.385), (1.475, 3.10), (1.215, 2.42), (1.19, 2.37), (1.19, 1.575)]
+        fold = [(.0, 0), (.0, .10), (.030, .27), (.004, .45), (.030, .63), (.0, .82), (.0, 1), (-.045, 1), (-.045, .82), (-.018, .63), (-.044, .45), (-.018, .27), (-.045, .10), (-.045, 0)]
+        with k.on(group="Hold roof", tier=2, r=0): k.loft([[V((q[0], y0 + (y1 - y0) * t, q[1])) for e, t in fold for q in (miter(P, i, e),)] for i in range(len(P))], "rubber")
+        # A shelf over the keel pipes shuts the joint from below. It belongs to the hold, so nothing rubs on it
+        with k.on(group="Hold roof", tier=2, r=.004): k.span(-.915, .915, LOCK[1] - .02, 8.36, 1.386, 1.402, "graphite"); k.span(-.915, .915, LOCK[1] - .02, LOCK[1] + .012, 1.32, 1.39, "graphite")
+        k.bolts([(x, LOCK[1] + .10, 1.402) for x in seams(-.84, .84, 6)], Z, .010)
 
     def flank(self, s):
         """Dark on purpose. With the clamps empty the ochre frame has to stand out against this wall."""
@@ -142,7 +156,7 @@ class Hull(Fit):
                 k.box((-2.488, sum(d) / 2, z), (.164, d[1] - d[0] + .083, .085), "orange")
         with k.on(group="Crew door frame", tier=2, r=.006):      # the leaf has cut corners, so the frame fills them
             for y, e in ((d[0] + .0425, 1), (d[1] - .0425, -1)):
-                for z, g in ((1.2425, 1), (3.4625, -1)): k.prism([(y - e * .01, z - g * .01), (y + e * .107, z - g * .01), (y + e * .107, z), (y, z + g * .107), (y - e * .01, z + g * .107)], "x", -2.52, -2.43, "orange")
+                for z, g in ((1.2425, 1), (3.4625, -1)): k.prism([(y - e * .01, z - g * .01), (y + e * .110, z - g * .01), (y + e * .110, z), (y, z + g * .110), (y - e * .01, z + g * .110)], "x", -2.52, -2.43, "orange")
         k.bolts([(-2.570, y, z) for y in d for z in seams(1.40, 3.35, 6)] + [(-2.570, y, 3.505) for y in seams(d[0] + .12, d[1] - .12, 4)], -X, .011)
         # Track above and below. The leaf hangs from the upper one.
         with k.on(group="Crew door frame", tier=1, r=.004):
@@ -161,7 +175,7 @@ class Hull(Fit):
         """Plug door. It comes out to clear the frame, then slides aft and lies flat on the hull, so nothing swings through the stair."""
         k, (a, b), (z0, z1) = self.k, DOOR["y"], DOOR["z"]
         g = .055
-        a, b, z0, z1 = a + g, b - g, z0 + .005, z1 + .068
+        a, b, z0, z1 = a + g, b - g, z0 + .005, z1 + .070
         yc, zc = (a + b) / 2, (z0 + z1) / 2
         n = self.body("Crew door", (-2.50, yc, zc), "track", "", role="door")
         X0, X1 = -2.475, -2.550
@@ -173,7 +187,7 @@ class Hull(Fit):
             k.loft([[V((x, *p)) for p in q(e)] for x, e in ((X0 - .008, .0105), (X0 - .034, .0105), (X0 - .034, -.004), (X0 - .008, -.004))], "rubber", False, True)
         with k.on(group="Crew door", body=n, tier=1, r=.008):
             k.span(X1, X1 - .014, a + .14, b - .14, z0 + .16, 2.18, "slate"); k.span(X1, X1 - .014, a + .14, b - .14, 2.24, z1 - .52, "armour2")
-            k.span(X0, X0 + .020, a + .05, b - .05, z0 + .05, z1 - .05, "slate2")
+            e = .050; k.prism([(a + e + c, z0 + e), (b - e - c, z0 + e), (b - e, z0 + e + c), (b - e, z1 - e - c), (b - e - c, z1 - e), (a + e + c, z1 - e), (a + e, z1 - e - c), (a + e, z0 + e + c)], "x", X0, X0 + .020, "slate2")
         with k.on(group="Crew door", body=n, tier=1, r=.004):
             # Port light in a bolted ring
             k.lathe((X1, yc, 3.02), -X, [(.115, -.012), (.175, -.012), (.175, .016), (.115, .010)], "graphite", 28, True)
@@ -237,10 +251,10 @@ class Hull(Fit):
             k.span(-1.995, 1.995, y - .045, y + .02, .93, 1.19, "chassis")
         with k.on(group="Stern frame", tier=1, r=.004):
             for s in (1, -1):
-                k.span(s * 1.975, s * 1.995, y - .30, y - .02, 1.28, 4.155, "rubber")            # gasket land
+                k.span(s * 1.962, s * 1.996, y - .30, y - .02, 1.20, 3.99, "rubber"); k.span(s * 1.967, s * 1.996, y - .30, y - .02, 3.98, 4.158, "rubber")            # gasket land
                 k.span(s * 2.05, s * 2.55, y - .375, y - .36, 3.20, 3.95, "chassis")
                 k.box((s * 1.42, y - .40, 4.31), (.24, .08, .14), "graphite")
-            k.span(-1.97, 1.97, y - .32, y - .02, 4.155, 4.170, "rubber")
+            k.span(-1.97, 1.97, y - .32, y - .02, 4.155, 4.172, "rubber")
         self.run_off((-1.9, y - .36, 4.49), (1.9, y - .36, 4.49), .36, .8)
         for s in (1, -1):
             self.run_off((s * 2.0, y - .36, 4.49), (s * 2.6, y - .36, 4.49), .7, .9); self.run_off((s * 2.05, y - .375, 3.20), (s * 2.55, y - .375, 3.20), 1.1, 1); self.run_off((s * 2.60, y - .33, 4.49), (s * 2.60, y, 4.49), 1.2, .8)
@@ -317,7 +331,7 @@ class Hull(Fit):
                 k.span(s * 2.55, s * 2.69, R["base"][0] - .16, R["base"][0] + .16, R["base"][1] - .13, R["base"][1] - .075, "chassis")
                 for e in (-.088, .088):
                     k.prism([(R["base"][0] - .12, R["base"][1] - .10), (R["base"][0] + .14, R["base"][1] - .10), (R["base"][0] + .05, R["base"][1] + .06), (R["base"][0] - .05, R["base"][1] + .06)], "x", s * R["crank_x"] + e - .010, s * R["crank_x"] + e + .010, "chassis")
-                k.span(s * 2.55, s * (R["crank_x"] + .09), R["base"][0] - .16, R["base"][0] + .16, R["base"][1] - .175, R["base"][1] - .10, "chassis")
+                k.span(s * 2.495, s * (R["crank_x"] + .09), R["base"][0] - .16, R["base"][0] + .16, R["base"][1] - .175, R["base"][1] - .10, "chassis")
         for i, s in enumerate((1, -1)):
             nm = ("starboard", "port")[i]
             c = ramp_crank(0.0)
@@ -411,13 +425,56 @@ class Hull(Fit):
             self.facet([C(1, s), B(1, s), B(2, s), C(2, s)], .10, "armour", (.075, .60, .10, .925))
             self.facet([C(2, s), B(2, s), B(3, s), C(3, s)], .10, "armour2")
         with k.on(tier=2, r=.008):
-            k.span(-1.40, 1.40, CAB_Y + .02, 14.66, 2.165, 2.197, "graphite"); k.prism([(-1.32, CAB_Y), (1.32, CAB_Y), (1.32, 14.40), (.72, 15.20), (-.72, 15.20), (-1.32, 14.40)], "z", 5.15, 5.215, "slate2")
-        # Nose floor pan, forward of the springs
-        with k.on(tier=1, r=.006):
-            k.prism([(-1.38, 14.64), (1.38, 14.64), (.86, 15.27), (-.86, 15.27)], "z", 2.17, 2.20, "graphite")
+            k.prism([(-1.32, CAB_Y), (1.32, CAB_Y), (1.32, 14.40), (.72, 15.20), (-.72, 15.20), (-1.32, 14.40)], "z", 5.15, 5.215, "slate2")
+        self.belly()
         self.wipers(F)
         a, b, c, e = F(2, -1), F(2, 1), F(3, 1), F(3, -1); self.visor(a, b, c, e, V((0, .56, .12)), (-.52, .52))
         for s in (1, -1): self.visor(F(2, s), C(2, s), C(3, s), F(3, s), V((s * .36, .54, .12)), (-.27, .27))
+
+    def lap(self, base, up, lips, low, bolt=.15):
+        """Angle along the lower edge of a row of plates: one flange lies on the plates, the other under the belly, mitred at every
+        corner. base are the corners of the lower edge, up how far each of them runs sideways on a metre of height, lips how high the flange reaches there."""
+        k = self.k; z0 = base[0].z; at = lambda z: [(b.x + u.x * (z - z0), b.y + u.y * (z - z0)) for b, u in zip(base, up)]
+        m, e = (base[0] + base[1]) / 2 - V((0, 12.2, z0)), base[1] - base[0]; out = 1 if e.x * m.y - e.y * m.x > 0 else -1       # is the outside to the left of the run
+        p = lambda i, z, d: V((*miter(at(z), i, out * d), z)); n = len(base)
+        with k.on(tier=2, r=.004): k.loft([[p(i, lips[i], -.016), p(i, lips[i], .011), p(i, low - .012, .011), p(i, low - .012, -.080), p(i, low + .004, -.080), p(i, low + .004, -.016)] for i in range(n)], "graphite")
+        for i in range(n - 1):
+            a, b = [p(j, (lips[j] + low) / 2 + .002, .011) for j in (i, i + 1)], [p(j, low - .012, -.045) for j in (i, i + 1)]; w = normal([p(i, low, 0), p(i + 1, low, 0), p(i + 1, lips[i + 1], 0), p(i, lips[i], 0)])
+            c = max(1, round((a[1] - a[0]).length / bolt)); f = [(j + .5) / c for j in range(c)]; w = w if w.dot(a[0] - V((0, 13.2, 3.6))) > 0 else -w
+            k.bolts([lerp(*a, t) for t in f], w, .009); k.bolts([lerp(*b, t) for t in f], -Z, .009)
+
+    def belly(self):
+        """The underside of the cab, a face one walks under. One plate reaches out below all side plates, an angle laps the joint,
+        and two hat stringers and three frames carry it between the spring brackets."""
+        k = self.k; y0 = 12.90; low = 2.160
+        up = lambda i: (V((RING[1][0] - RING[0][0], 0, 0)) if i == "B" else V((RING[1][0] - RING[0][0], FACE[1][2] - FACE[0][2], 0)) if i == "C" else V((FACE[1][0] - FACE[0][0], FACE[1][1] - FACE[0][1], 0))) / (RING[1][1] - RING[0][1])
+        half = [(V((RING[0][0], y0, RING[0][1])), up("B")), (V((RING[0][0], FACE[0][2], RING[0][1])), up("C")), (V((FACE[0][0], FACE[0][1], RING[0][1])), up("F"))]
+        flip = lambda v: V((-v.x, v.y, v.z)); line = half + [(flip(a), flip(b)) for a, b in reversed(half)]
+        at = lambda z: [((abs(q.x + u.x * (z - q.z)) - .012) * (1 if q.x > 0 else -1), q.y + u.y * (z - q.z) - (.010 if 0 < i < 5 else 0), z) for i, (q, u) in enumerate(line)]
+        with k.on(tier=3, r=.006): k.loft([[V(p) for p in at(z)] for z in (low, 2.200)], "armour2")
+        self.lap([a for a, _ in line], [b for _, b in line], (2.248, 2.248, 2.227, 2.227, 2.248, 2.248), low)
+        with k.on(tier=2, r=.006):                                               # a rail in the corner behind the joint ties belly and side plates together
+            inn = [(1.385, y0 + .06), (1.385, 14.675), (.865, 15.243)]; inn += [(-x, y) for x, y in reversed(inn)]
+            for a, b in zip(inn, inn[1:]): k.beam((*a, 2.222), (*b, 2.222), .085, .060, "graphite")
+        self.under(y0 + .06, 15.02, low, (-.62, .62), (13.32, 13.98, 15.02), ((-.30, 13.65), (.30, 14.50)), 1.36, (0, 13.17))
+
+    def under(self, y0, y1, z, xs, ys, covers, w, drain):
+        """Hat stringers along, flat bars across, bolted covers over the drain cocks and the wiring, and the drain itself."""
+        k = self.k
+        for x in xs:
+            with k.on(tier=1, r=.004): k.prism([(x - .085, z), (x + .085, z), (x + .085, z - .008), (x + .040, z - .008), (x + .030, z - .048), (x - .030, z - .048), (x - .040, z - .008), (x - .085, z - .008)], "y", y0, y1 - .06, "slate")
+            k.bolts([(x + e, y, z - .008) for e in (-.064, .064) for y in seams(y0 + .06, y1 - .12, max(2, round((y1 - y0) / .16)))], -Z, .008)
+        for i, y in enumerate(ys):
+            g = w if y < 14.75 else 1.05
+            with k.on(tier=1, r=.004):
+                k.span(-g, g, y - .045, y + .045, z - .010, z + .002, "slate"); k.span(-g, g, y - .006, y + .006, z - .042, z - .008, "slate")
+            k.bolts([(x, y + e, z - .010) for x in seams(-g + .06, g - .06, 14) if min(abs(x - q) for q in xs) > .10 for e in (-.027, .027)], -Z, .008)
+        for x, y in covers:
+            with k.on(tier=1, r=.004): k.span(x - .20, x + .20, y - .15, y + .15, z - .009, z + .002, "slate2"); k.span(x - .165, x + .165, y - .115, y + .115, z - .013, z - .006, "slate2")
+            k.bolts([(x + a * .182, y + b, z - .009) for a in (-1, 1) for b in (-.12, -.04, .04, .12)] + [(x + a, y + b * .132, z - .009) for a in (-.11, -.037, .037, .11) for b in (-1, 1)], -Z, .008)
+        with k.on(tier=1, r=.003):
+            x, y = drain; k.lathe((x, y, z + .002), -Z, [(0, 0), (.062, 0), (.062, .012), (.044, .016), (.036, .008), (0, .008)], "cast", 24); k.cyl((x, y, z), (x, y, z - .052), .017, "steel", 14); k.lathe((x, y, z - .030), -Z, [(0, 0), (.026, 0), (.026, .014), (0, .014)], "steel", 6)
+        k.bolts([(drain[0] + .053 * cos(t * tau / 6), drain[1] + .053 * sin(t * tau / 6), z - .010) for t in range(6)], -Z, .006)
 
     def visor(self, a, b, c, e, out, arms):
         """Sun visor over a pane, on a hinge bolted to the roof edge and held up by two stays. It folds down as an entry shutter."""
@@ -453,8 +510,9 @@ class Hull(Fit):
         # Step ring where the wider cab bolts on
         oo = loop([(x + .025, z + (.025 if z > 4.9 else -.02 if z < 3 else 0)) for x, z in RING])
         ii = loop([(x - .14, z + (-.16 if z > 4.9 else .14 if z < 3 else 0)) for x, z in P])
-        with k.on(tier=2, r=.010):
-            k.loft([[V((x, 12.72, z)) for x, z in oo], [V((x, 12.94, z)) for x, z in oo], [V((x, 12.94, z)) for x, z in ii], [V((x, 12.72, z)) for x, z in ii]], "slate2", False, True)
+        rr = loop([(x - .030, z + (-.030 if z > 4.9 else .030 if z < 3 else 0)) for x, z in RING])                   # its lip reaches over the plates of the cab
+        with k.on(tier=2, r=.008):
+            k.loft([[V((x, y, z)) for x, z in q] for q, y in ((oo, 12.72), (oo, 12.985), (rr, 12.985), (rr, 12.94), (ii, 12.94), (ii, 12.72))], "slate2", False, True)
             pp = [(x * .997, 3.7 + (z - 3.7) * .997) for x, z in loop(P)]                          # the aft ring stays open below, where the steps come up
             for i in range(len(pp) - 1): k.loft([[V((x, y, z)) for x, z in (pp[i], pp[i + 1], ii[i + 1], ii[i])] for y in (y0 - .004, y0 + .06)], "slate2")
         k.bolts([lerp((p[0] * .962, 12.72, 3.65 + (p[1] - 3.65) * .962), (q[0] * .962, 12.72, 3.65 + (q[1] - 3.65) * .962), j / 6) for p, q in zip(oo, oo[1:] + oo[:1]) for j in range(6)], -Y, .018)
@@ -469,21 +527,50 @@ class Hull(Fit):
                     if not win:
                         c = sum(q, V()) / 4
                         k.bolts([lerp(c, lerp(q[j], q[(j + 1) % 4], t), .93) for j in range(4) for t in ([.05, .37, .68] if (q[j] - q[(j + 1) % 4]).length > .9 else [.05, .55])], nn, .012)
+            with k.on(tier=2, r=0):                                              # a splice behind every cross joint of the plates, set back one centimetre
+                for y in ys[:-1]:
+                    b = [miter([(s * x, z) for x, z in P], i, d * s) for d in (.012, .085) for i in range(4)]; k.loft([[V((x, y + e, z)) for x, z in b[:4] + b[:3:-1]] for e in (-.035, .035)], "rubber")
             # One long tank fairing below the bunk
             with k.on(tier=2, r=.030): k.span(s * 1.385, s * 1.84, 8.76, 12.56, 2.33, 2.98, "slate2")       # stops inside the wall, short of the room
             self.louvre((s * 1.5145, 8.34, 3.62), Y * s, V((-s * .052, 0, 1)), .66, .62, 7, .05)
-        # Apron under the stair well and the belly plates
-        with k.on(tier=3, r=.006):
-            for s in (1, -1):
-                q = [(s * 1.25, y0, 2.40), (s * 1.25, y0, 1.50), (s * 1.25, 8.60, 1.50), (s * 1.25, 9.90, 2.38)]
-                k.slab(q if s > 0 else q[::-1], .035, "graphite")
-            k.slab([(1.25, y0 + .028, 1.50), (-1.25, y0 + .028, 1.50), (-1.25, 8.60, 1.50), (1.25, 8.60, 1.50)], .03, "graphite"); k.slab([(1.25, 8.60, 1.50), (-1.25, 8.60, 1.50), (-1.25, 9.90, 2.31), (1.25, 9.90, 2.31)], .03, "graphite")
-            k.span(-1.27, 1.27, 9.88, 12.72, 2.30, 2.345, "graphite")
+        self.keelbox(y0)
+
+    def keelbox(self, y0):
+        """The box under the stair well and the belly of the cell. Side and bottom plates overlap, angles are bolted over both long
+        edges and a cover plate over the seam in the middle."""
+        k = self.k; low, side = 2.300, 1.250; P = [(y0 + .028, 1.495), (8.60, 1.495), (9.93, 2.297)]                      # run of the bottom, aft to forward
+        line = lambda d: [miter(P, i, d) for i in range(3)]                       # d is upward from the outer face
+        with k.on(tier=3, r=.005):
+            for s in (1, -1): k.prism([(y0, 1.499), (8.60, 1.499), (9.92, 2.296), (9.92, 2.42), (y0, 2.42)], "x", *sorted((s * side, s * (side - .035))), "slate")
+            k.prism(line(0) + line(.032)[::-1], "x", -side + .010, side - .010, "armour2")
+            k.span(-1.27, 1.27, 9.88, 12.74, low, 2.350, "armour2")
+        sec = lambda i, q: [(e, *miter(P, i, d)) for e, d in q]
+        with k.on(tier=2, r=.003):
+            for s in (1, -1): k.loft([[V((s * e, y, z)) for e, y, z in sec(i, ((side - .006, .066), (side + .010, .066), (side + .010, -.010), (side - .070, -.010), (side - .070, .003), (side - .006, .003)))] for i in range(3)], "slate2")
+            k.loft([[V((e, y, z)) for e, y, z in sec(i, ((-.075, .003), (.075, .003), (.075, -.010), (-.075, -.010)))] for i in range(3)], "slate2")
+            for y in (8.60, 9.30):                                              # frames across the wedge
+                t = (y - 8.60) / 1.33; z = 1.495 + .802 * t; d = V((0, 1.33, .802)).normalized(); c = V((0, y + .10, z + .10 * .603)); n = V((0, d.z, -d.y))
+                for x1, x2 in ((-1.18, -.075), (.075, 1.18)): k.box(((x1 + x2) / 2, *(c + n * .003)[1:]), (x2 - x1, .080, .014), "graphite", basis(X, d))
+        for a, b in ((0, 1), (1, 2)):
+            p, q = V((0, *P[a])), V((0, *P[b])); d = (q - p).normalized(); n = V((0, d.z, -d.y)); L = (q - p).length; m = round(L / .13); T = [p + d * (L * (j + .5) / m) for j in range(m)]
+            k.bolts([t + n * .010 + X * x for t in T for x in (-.052, .052, -side + .034, side - .034)], n, .010)
+            for s in (1, -1): k.bolts([t - n * .040 + X * s * (side + .010) for t in T], X * s, .010)
+        # Aft bulkhead round the way through. The rubber of the joint lies on it
+        x0, x1, z1 = PASS["x"][0] - .065, PASS["x"][1] + .065, PASS["z"][1] + .115; ya, yb = CELL_Y[0] - .0075, CELL_Y[0] + .034
+        with k.on(tier=2, r=0):
+            k.prism([(-1.235, 1.488), (x0, 1.488), (x0, 4.93), (-1.20, 4.93), (-1.40, 4.60), (-1.48, 3.10), (-1.235, 2.40)], "y", ya, yb, "graphite")
+            k.prism([(1.235, 1.488), (x1, 1.488), (x1, 4.93), (1.20, 4.93), (1.40, 4.60), (1.48, 3.10), (1.235, 2.40)], "y", ya, yb, "graphite")
+            k.span(x0 - .01, x1 + .01, ya, yb, z1, 4.93, "graphite")
+        # Belly of the cell: angles along both long edges, stringers, frames, covers
+        for s in (1, -1):
+            u = V((s * (CELL[1][0] - CELL[0][0]) / (CELL[1][1] - CELL[0][1]), 0, 0)); e = [V((s * CELL[0][0], y, CELL[0][1])) for y in (9.86, 12.73)]
+            self.lap(e, [u, u], (2.410, 2.410), low)
+        self.under(10.02, 12.76, low, (-.62, .62), (10.20, 11.02, 11.90, 12.62), ((-.30, 10.61), (.30, 11.46), (-.30, 12.26)), 1.19, (0, 11.70))
 
     def roof(self):
         k = self.k
         with k.on(tier=3, r=.010):
-            k.span(-1.19, 1.19, CELL_Y[0] + .01, 12.71, 4.98, 5.045, "slate2")
+            k.span(-1.19, 1.19, CELL_Y[0] + .01, 12.75, 4.98, 5.045, "slate2")
         k.plates((-1.15, CELL_Y[0] + .06, 5.045), X, Y, [0, 1.15, 2.30], [0, 1.50, 3.05, 4.62], .026, ["armour2", "armour"], .012, .011, back=0)
         with k.on(tier=1):
             k.plates((-1.24, CAB_Y + .04, 5.215), X, Y, [0, 1.24, 2.48], [0, 1.38], .026, ["armour", "armour2"], .012, .011)

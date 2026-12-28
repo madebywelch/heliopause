@@ -49,7 +49,7 @@ namespace Heliopause
         static Part Inner(KestrelModel.Part part) => part.Path switch
         {
             "Dray/Hold inside" or "Dray/Hold inside bolts" or "Dray/Lamps hold"=>Part.Hold,
-            "Dray/Lock inside" or "Dray/Lock inside bolts" or "Dray/Lamps lock" or "Dray/Lamps bench"=>Part.Lock,
+            "Dray/Lock inside" or "Dray/Lock inside bolts" or "Dray/Lamps lock" or "Dray/Lamps bench" or "Dray/Lamps task"=>Part.Lock,
             // The board in the lock and the panel in the cab are one group.
             "Dray/Screens"=>part.Parent=="" ? Part.Lock : Part.Cabin,
             _=>Part.Cabin

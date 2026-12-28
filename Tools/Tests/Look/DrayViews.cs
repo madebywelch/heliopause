@@ -63,6 +63,36 @@ namespace Heliopause
             yield return Look("dray-flank-starboard",new(15,ground+1.9f,-1),new(0,1.6f,1),62);
             yield return Look("dray-nose",new(11.5f,ground+1.6f,21),new(0,2.4f,9),62);
             yield return Look("dray-nose-port",new(-10.5f,ground+1.6f,17),new(0,1.6f,10),62);
+            // Where the owner stood for his shots of seams, and her underside from close by.
+            yield return Look("dray-shot88",new(0.027f,3.032f,12.452f),new(-1.081f,4.302f,13.528f),64);
+            yield return Look("dray-shot90",new(3.728f,0.354f,13.148f),new(2.017f,0.619f,12.145f),64);
+            yield return Look("dray-shot91",new(1.932f,0.354f,14.899f),new(0.352f,1.528f,15.249f),64);
+            yield return Look("dray-shot92",new(1.868f,0.354f,10.498f),new(0.865f,1.004f,8.895f),64);
+            yield return Look("dray-shot96",new(.004f,1.272f,7.817f),new(.059f,.825f,9.766f),64);
+            yield return Look("dray-shot97",new(-.367f,3.032f,11.869f),new(.467f,2.967f,13.686f),64);
+            // The same with ice on the hull, which has to stop at the inside.
+            if(Asked("dray-shot97-ice") || Asked("dray-cab-ice") || Asked("dray-ice-out"))
+            {
+                var ice=game.damage.GetType().GetField("Ice",Instance);
+                object Load(ushort packed) => Activator.CreateInstance(ice.FieldType,Instance,null,new object[]{packed},null);
+                ice.SetValue(game.damage,Load(ushort.MaxValue));
+                yield return Look("dray-shot97-ice",new(-.367f,3.032f,11.869f),new(.467f,2.967f,13.686f),64);
+                ice.SetValue(game.damage,Load(ushort.MaxValue));
+                yield return Look("dray-cab-ice",new(-.774f,3.032f,12.985f),new(-2.466f,2.152f,12.381f),64);
+                ice.SetValue(game.damage,Load(ushort.MaxValue));
+                yield return Look("dray-ice-out",new(3.7f,.35f,16.5f),new(.6f,1.8f,13),64);
+                ice.SetValue(game.damage,Load(0));
+            }
+            yield return Look("dray-steps-low",new(.05f,.85f,6.9f),new(.05f,1.2f,9.5f),60);
+            yield return Look("dray-pane",new(.3f,3.0f,11.9f),new(1.4f,2.7f,11.8f),70);
+            yield return Look("dray-belly-fore",new(1.900f,0.350f,13.400f),new(-0.300f,1.000f,13.900f),64);
+            yield return Look("dray-belly-cell",new(1.900f,0.350f,12.000f),new(-0.300f,1.100f,11.300f),64);
+            yield return Look("dray-keel",new(2.000f,0.350f,10.200f),new(0.400f,0.700f,9.000f),64);
+            yield return Look("dray-joint",new(3.000f,0.350f,9.600f),new(1.200f,1.600f,8.000f),64);
+            yield return Look("dray-spring",new(2.200f,0.350f,11.600f),new(1.050f,0.600f,10.600f),64);
+            yield return Look("dray-chin",new(1.400f,0.350f,17.600f),new(0.100f,1.500f,15.200f),64);
+            yield return Look("dray-under-stern",new(3.400f,0.350f,-10.600f),new(1.600f,1.200f,-8.200f),64);
+            yield return Look("dray-eave",new(4.600f,1.400f,2.000f),new(2.500f,2.900f,1.000f),64);
             if(Asked("dray-panel")) yield return Panels();
             // Where one level of detail hands over to the next.
             foreach(float away in new[]{31f,112,410})
@@ -115,7 +145,7 @@ namespace Heliopause
                 BinarySystem.Reset(noon);
                 yield return Frames(260);
             }
-            if(Asked("dray-aloft") || Asked("dray-aloft-below"))
+            if(Asked("dray-aloft") || Asked("dray-aloft-below") || Asked("dray-shot94"))
             {
                 Seat();
                 yield return Frames(20);
@@ -126,6 +156,7 @@ namespace Heliopause
                 yield return Hands(3,Key.Space);
                 yield return Hands(2.2f,Key.W);
                 yield return Moving("dray-aloft",new(-21,4,27),new(0,1.8f,0),50);
+                yield return Moving("dray-shot94",new(-0.774f,3.032f,12.985f),new(-2.465f,2.153f,12.380f),64);
                 yield return Moving("dray-aloft-below",new(16,-5,-24),new(0,2,-2),52);
             }
         }

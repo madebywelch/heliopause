@@ -68,13 +68,13 @@ class Fitout(Fit):
         self.blocks.append((name, x1, x2, y1, y2, z1, z2, self.k.body if body is None else body, use, self.room))
 
     # ---------------------------------------------------------------- lamps
-    def strip(self, at, a1, a2, b1, b2, label, circuit, mat="cabinlamp", frame="trim", klm=1.0, depth=.022, cage=None, c=0.0, tier=2):
-        """A flat lamp in a frame. Every circuit is its own finish and group, so the game can switch it."""
+    def strip(self, at, a1, a2, b1, b2, label, circuit, mat="cabinlamp", frame="trim", klm=1.0, depth=.022, cage=None, c=0.0, tier=2, group=None):
+        """A flat lamp in a frame. Every switch has a group of glass of its own, which is the circuit unless group says another."""
         k = self.k; w = .010
         with k.on(tier=min(tier, 1), r=.003):
             for q in ((a1 - w, a2 + w, b1 - w, b1), (a1 - w, a2 + w, b2, b2 + w), (a1 - w, a1, b1, b2), (a2, a2 + w, b1, b2)): at.box(*q, c, c + depth, frame)
             at.box(a1, a2, b1, b2, c, c + depth * .4, frame, 0)
-        with k.on(group="Lamps " + circuit, tier=tier, r=.004): at.box(a1 + .002, a2 - .002, b1 + .002, b2 - .002, c + depth * .4 if k.lod < 2 else c, c + depth * .9, mat, .005)
+        with k.on(group="Lamps " + (group or circuit), tier=tier, r=.004): at.box(a1 + .002, a2 - .002, b1 + .002, b2 - .002, c + depth * .4 if k.lod < 2 else c, c + depth * .9, mat, .005)
         if cage:
             with k.on(tier=1, r=0):
                 n = max(2, int(max(a2 - a1, b2 - b1) / .11))
@@ -95,7 +95,7 @@ class Fitout(Fit):
         with self.k.on(tier=0):
             for s in (-1, 1): at.lathe((a + s * e[0], b + s * e[1], c), (0, 0, 1), [(0, 0), (.012, 0), (.012, .003), (0, .004)], mat, 12, r=0)
 
-    def chest(self, name, at, a1, a2, b1, b2, d, mat, cols, front=None, t=.016, pull="csteel", inner="trim", tier=2, top=True):
+    def chest(self, name, at, a1, a2, b1, b2, d, mat, cols, front=None, t=.016, pull="csteel", inner="trim", tier=2, top=True, swing=100):
         """A cupboard: carcass, then one front to a cell. cols is [(width share, [(height share, kind), ...]), ...] from the left and from the bottom. A third number says how far a drawer comes out."""
         k, front = self.k, front or mat
         g = .0035
@@ -117,11 +117,11 @@ class Fitout(Fit):
                     with k.on(tier=1, r=.002): at.box(a + (t if not i else t / 2), e - (t if i == len(cols) - 1 else t / 2), b - t / 2, b + t / 2, -d + .010, -.021, mat)
                 # Two leaves where one would swing further than the room is wide
                 m = (a + e) / 2; leaves = ((a + g, m - g / 2, "doorL"), (m + g / 2, e - g, "doorR")) if r[1] == "pair" else ((a + g, e - g, r[1]),)
-                for p, q, kind in leaves: n += 1; self.front(f"{name} {n}", at, p, q, b + g, f - g, d - .012, kind, front, pull, inner, t, r[2] if len(r) > 2 else None)
+                for p, q, kind in leaves: n += 1; self.front(f"{name} {n}", at, p, q, b + g, f - g, d - .012, kind, front, pull, inner, t, r[2] if len(r) > 2 else None, swing)
                 b = f
             a = e
 
-    def front(self, name, at, a1, a2, b1, b2, d, kind, mat, pull, inner, t, out=None):
+    def front(self, name, at, a1, a2, b1, b2, d, kind, mat, pull, inner, t, out=None, swing=100):
         k, w, h = self.k, a2 - a1, b2 - b1
         if kind == "open": return
         face = lambda: at.box(a1, a2, b1, b2, -.018, 0, mat, .004)
@@ -145,7 +145,7 @@ class Fitout(Fit):
             elif drop: piv, ax, grip = (cx, b1, 0), at.u, (cx, b2 - .045, .03)
             elif left: piv, ax, grip = (a1, cy, 0), at.v * -1, (a2 - .045, cy, .03)
             else: piv, ax, grip = (a2, cy, 0), at.v, (a1 + .045, cy, .03)
-            self.part(name, at(*piv), "hinge", ax, 0, 88 if drop else 86 if flap else 100, at(*grip), "Open locker")
+            self.part(name, at(*piv), "hinge", ax, 0, 88 if drop else 86 if flap else swing, at(*grip), "Open locker")
             with k.on(body=name, tier=1):
                 face()
                 self.pull(at, grip[0], grip[1], min(.14, h * .4) if not (flap or drop) else pw, 0, pull, not (flap or drop))

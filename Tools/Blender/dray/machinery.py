@@ -409,13 +409,13 @@ class Machinery(Fit):
                 for f in (.22, .50, .76):
                     a = r * (.66 if f < .3 else .80 if f < .6 else .91)
                     k.ring((x, y, pv - H * f), Z, a + .026, a - .004, .035, "titan", 56)
-                k.torus((x, y, pv - .02), Z, r * .60, .030, "copper", 40, 8)
+                k.torus((x, y, pv - .02), Z, r * .575, .030, "copper", 40, 8)
                 k.torus((x, y, pv - H + .03), Z, r * .965, .020, "titan", 56, 8)
             # One jack leans each nozzle fore and aft to trim the hover
             f = 1 if y < 0 else -1
             p0, p1 = V((x, y + f * r * .86, top - .60)), V((x, y + f * (r * .84 + .055), pv - H * .62))
             with k.on(group="Lift", tier=1, r=.003):
-                k.box(p0 + V((0, 0, .055)), (.10, .06, .055), "cast")
+                k.box(p0 + V((0, 0, .071)), (.10, .06, .087), "cast")
                 with k.on(body=b):
                     k.box(p1 - Y * f * .045, (.05, .07, .06), "cast")
             self.ram(p0, p1, .032, .60, "Lift", (f"Lift ram barrel {L['name']}", f"Lift ram rod {L['name']}"), ("", b), eye=.026, width=.055, tail=.115)
@@ -458,9 +458,9 @@ class Machinery(Fit):
             self.lamp("work", (cx, cy + .42, z0 - .02), (cx, cy + .9, 0), .045, power=2, cone=110, label=f"Clamp {n}")
         for j, (e, v) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
             x, y = cx + e * S["fall_x"], cy + v * S["fall_y"]
-            f = self.body(f"Fall {n}.{j + 1}", (x, y, 5.20), "stretch", "", toward=b, point=(x, y, z1 + .04), role="wire")
+            f = self.body(f"Fall {n}.{j + 1}", (x, y, 5.20), "stretch", "", toward=b, point=(x, y, z1 + .040), role="wire")
             with k.on(group=g, body=f, tier=1):
-                k.tube([(x, y, 5.20), (x, y, z1 + .055)], .011, "cast", 8)
+                k.tube([(x, y, 5.20), (x, y, z1 + .040)], .011, "cast", 8)       # it ends on the pin itself: what is short here is seven times as short with the spreader down
             px, py = cx + e * POD["pin_x"], cy + v * POD["pin_y"]
             c = self.body(f"Claw {n}.{j + 1}", (px, py, CLAW["z"]), "hinge", b, axis=(v, 0, 0), min=0, max=CLAW["open"], role="claw")
             L = POD["pin"] - CLAW["z"]

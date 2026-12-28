@@ -132,7 +132,7 @@ class Structure(Fit):
         """A slim bar on the fore frame. Its lamps light the ground on both sides ahead of the cab."""
         k = self.k
         with k.on(group="Fore frame", tier=2, r=.008): k.beam((-2.40, y + .30, 6.80), (2.40, y + .30, 6.80), .07, .07, "graphite")
-        with k.on(group="Fore frame", tier=1, r=.005):
+        with k.on(group="Fore frame", tier=2, r=.005):
             for s in (1, -1):
                 for x, z in ((.77, 6.55), (1.95, 6.34)): k.beam((s * x, y + .30, z), (s * x, y + .30, 6.78), .06, .05, "graphite")
         for s in (1, -1):
@@ -229,21 +229,46 @@ class Structure(Fit):
         for i, (m, r) in enumerate((("steel", .030), ("copper", .022), ("cable", .026), ("steel", .018))):
             x = .22 + i * .10
             z = 1.319 + r; self.run([(x, 7.89, z), (x, 10.0, z), (x + .12, 10.4, z), (x + .12, 14.98, z)], r, m, base=-Z, every=1.3)       # they lie on the cross members
-        # Spring units. The lower seat belongs to the rail, the upper one to the cab.
-        for i, (s, y) in enumerate((s, y) for s in (1, -1) for y in SPRING["y"]):
-            x, (z0, z1) = s * SPRING["x"], SPRING["z"]
-            with k.on(group="Springs", tier=1, r=.004):
-                k.box((x, y, 1.4375), (.38, .38, .037), "cast"); k.lathe((x, y, 1.456), Z, [(0, 0), (.115, 0), (.115, .03), (.070, .045), (.070, .30), (.058, .31), (0, .31)], "graphite", 20)
-            k.bolts([(x + a, y + b, 1.458) for a in (-.15, .15) for b in (-.15, .15)], Z, .015)
-            n = self.body(f"Cab spring {i + 1}", (x, y, z0 + .03), "stretch", "", toward="Cab", point=(x, y, z1 - .01), role="coil")
-            with k.on(group="Springs", body=n, tier=1):
-                k.coil((x, y, z0 + .055), (x, y, z1 - .035), .135, .021, 5.5, "orange")
-            with k.on(group="Springs", body="Cab", tier=1, r=.004):
-                k.box((x, y, z1 + .018), (.36, .36, .036), "cast"); k.cyl((x, y, z1), (x, y, z0 + .20), .040, "chrome", 16); k.cyl((x, y, z1), (x, y, z1 - .06), .085, "cast", 20)
-            if k.lod > 1:                                # from far away a spring is a post
-                with k.on(group="Springs", tier=3): k.box((x, y, 1.79), (.22, .22, .78), "orange" if k.lod == 2 else "graphite")
-            k.wear("oil", (x, y, 1.77), None, .16, .7)
+        self.springs()
         self.bumper()
+
+    def springs(self):
+        """Four spring units. Each stands with a clevis on the top flange of a rail and carries the belly of the cab through a cast
+        bracket, a doubler plate and four ribs. The coil sits in a cup at both ends and the damper runs inside it."""
+        k = self.k; top = 1.42; cup, seat = 1.592, SPRING["z"][1] - .055                  # flange of the rail, floor of the lower cup, roof of the upper one
+        for i, (s, y) in enumerate((s, y) for s in (1, -1) for y in SPRING["y"]):
+            x = s * SPRING["x"]; belly = 2.300 if y < CAB_Y else 2.160; P = V((x, y, 0))
+            with k.on(group="Springs", tier=1, r=.004):                              # belongs to the rail: clevis, pin, damper body, lower cup
+                k.box((x, y, top + .011), (.236, .30, .026), "cast")
+                for e in (-1, 1): k.prism([(y - .095, top + .020), (y + .095, top + .020), (y + .042, top + .118), (y + .024, top + .138), (y - .024, top + .138), (y - .042, top + .118)], "x", *sorted((x + e * .034, x + e * .058)), "cast")
+                k.cyl((x - .031, y, top + .090), (x + .031, y, top + .090), .046, "cast", 20); k.box((x, y, top + .128), (.052, .060, .060), "cast")
+                k.lathe((x, y, cup - .024), Z, [(0, 0), (.090, 0), (.172, .010), (.172, .052), (.160, .052), (.160, .024), (.108, .024), (.108, .046), (.062, .058), (0, .058)], "cast", 32)
+                k.lathe((x, y, cup + .020), Z, [(0, 0), (.062, 0), (.062, .245), (.054, .255), (.054, .275), (.034, .285), (0, .285)], "graphite", 24)
+                self.pin((x, y, top + .090), X, .021, .150, "steel")
+            k.bolts([(x + a, y + b, top + .024) for a in (-.090, .090) for b in (-.122, .122)], Z, .015)
+            with k.on(group="Springs", body="Cab", tier=1, r=.004):                  # belongs to the cab: doubler, bracket, ribs, upper cup, rod
+                k.span(x - .200, x + .200, y - .255, y + .255, belly - .022, belly + .006, "graphite"); k.box((x, y, belly - .034), (.35, .38, .026), "cast")
+                k.lathe((x, y, belly - .012), -Z, [(0, 0), (.098, 0), (.098, belly - .012 - seat - .026), (.172, belly - .012 - seat - .014), (.172, belly - .012 - seat + .030), (.160, belly - .012 - seat + .030), (.160, belly - .012 - seat), (.108, belly - .012 - seat), (.108, belly - .012 - seat + .020), (.040, belly - .012 - seat + .034), (0, belly - .012 - seat + .034)], "cast", 32)
+                h = belly - .044 - (seat + .012)
+                for d in (X, Y, -X, -Y):
+                    p = P + Z * (belly - .044); w = d.cross(Z) * .008; q = [p + d * .080, p + d * .172, p + d * .160 - Z * h, p + d * .080 - Z * h]; k.loft([[v - w for v in q], [v + w for v in q]], "cast")
+                k.cyl((x, y, seat), (x, y, cup + .170), .027, "chrome", 18)
+            with k.on(group="Springs", body="Cab"):
+                k.bolts([(x + a, y + b, belly - .047) for a in (-.145, .145) for b in (-.155, .155)], -Z, .017); k.bolts([(x + a * .186, y + b, belly - .022) for a in (-1, 1) for b in (-.225, -.075, .075, .225)] + [(x + a, y + b * .228, belly - .022) for a in (-.10, 0, .10) for b in (-1, 1)], -Z, .010)
+            n = self.body(f"Cab spring {i + 1}", (x, y, cup), "stretch", "", toward="Cab", point=(x, y, seat), role="coil")
+            with k.on(group="Springs", body=n, tier=1): self.coil(P, cup + .017, seat - .017, .134, .0195, 6.2)
+            if k.lod > 1:                                # from far away a spring is a post
+                with k.on(group="Springs", tier=3): k.box((x, y, (top + belly) / 2), (.22, .22, belly - top + .02), "orange" if k.lod == 2 else "graphite")
+            k.wear("oil", (x, y, 1.80), None, .12, .6); k.wear("touch", (x, y, top + .03), None, .20, .5)
+
+    def coil(self, p, z0, z1, R, r, turns):
+        """A spring with a closed coil at each end, so it stands on its cup all the way round and not on one point."""
+        k = self.k; n = int(turns * (20, 10, 6, 4)[k.lod]); flat, rise = .85, r * .60
+        def z(t):
+            if t < flat: return z0 + rise * t / flat
+            if t > turns - flat: return z1 - rise * (turns - t) / flat
+            a = (t - flat) / (turns - 2 * flat); return z0 + rise + (z1 - z0 - rise * 2) * (a - sin(tau * a) / tau * .5)
+        k.tube([(p.x + R * cos(tau * turns * i / n), p.y + R * sin(tau * turns * i / n), z(turns * i / n)) for i in range(n + 1)], r, "orange", 9, 1)
 
     def bumper(self):
         """A push bar that stays below the pilot's sight line. The drum lies in the bar, not on it."""
@@ -256,7 +281,7 @@ class Structure(Fit):
                 k.prism([(16.05, 1.02), (16.88, 1.05), (16.95, 1.30), (16.88, 1.62), (16.05, 1.62)], "x", s * 1.939, s * 2.20, "chassis")
             k.span(-1.90, 1.90, 16.36, 16.42, 1.08, 1.40, "graphite")
         for s in (1, -1):
-            self.stripes((s * 2.202, 16.44, 1.32), Y * s, Z, .72, .50, .24)
+            self.stripes((s * 2.2005, 16.44, 1.32), Y * s, Z, .72, .50, .24)
             with k.on(group="Bumper", tier=1, r=.012):
                 for x in (.58, 1.62):
                     k.box((s * x, 17.08, 1.24 if x < 1 else 1.33), (.30, .11, .50 if x < 1 else .62), "rubber")

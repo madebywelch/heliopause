@@ -11,7 +11,7 @@ CRUCK = [(3.42, 2.20), (3.98, 1.70)]                                        # kn
 class HoldRoom(Fitout):
     def hold_inside(self):
         with self.inside("Hold inside", "Hold"):
-            self.hold_deck(); self.hold_walls(); self.hold_roof(); self.hold_front(); self.hold_stern(); self.hoist()
+            self.hold_deck(); self.hold_walls(); self.hold_roof(); self.hold_front(); self.stern_casing(); self.hold_stern(); self.hoist()
 
     # ---------------------------------------------------------------- floor
     def hold_deck(self):
@@ -52,6 +52,7 @@ class HoldRoom(Fitout):
                 with k.on(tier=1, r=.003):
                     k.web([(s * 2.215, z1), (s * 2.215, 4.05), (s * x2, 4.05), (s * x2, z2)] if s > 0 else [(s * x2, z2), (s * x2, 4.05), (s * 2.215, 4.05), (s * 2.215, z1)], [(s * 2.085, 3.905, .062)], "y", y - .006, y + .006, "hrib")
                     k.beam((s * 2.206, y, z1 - .01), (s * (x2 - .006), y, z2 - .004), .11, .012, "hrib", (s * -.5, 0, -.5))
+                    k.ring((s * 2.085, y, 3.905), Y, .070, .060, .018, "hrib", 20, 0)          # a sleeve in the hole, or one sees the web from inside
                 k.bolts([(s * 2.200, y + q, z) for q in (-.060, .060) for z in seams(1.42, 3.36, 7)], n, .010, "hbolt")
             for i, (a, b) in enumerate(zip(BAYS, BAYS[1:])):
                 a = max(a, y0 + .095); self.hold_bay(s, i, a + .0425, b - .0425)
@@ -176,6 +177,16 @@ class HoldRoom(Fitout):
         self.k.tube(pts + pts[:2], r, mat, 7, 1, cap=False)
 
     # ---------------------------------------------------------------- forward bulkhead and its door
+    def stern_casing(self):
+        """The frame round the ramp is hull and stands in the weather. Inside it wears plates in the colour of the ribs, and the rubber the shut leaf lies against."""
+        k, y = self.k, HOLD[0]
+        with k.on(tier=2, r=.003):
+            for s in (1, -1): k.span(s * 1.997, s * 2.42, y + .0205, y + .028, DECK - .02, 4.180, "hrib")
+            k.span(-2.42, 2.42, y + .0205, y + .028, 4.172, 4.340, "hrib")
+        with k.on(tier=2, r=0):
+            for s in (1, -1): k.span(s * 1.9615, s * 1.999, y - .0205, y + .029, DECK - .03, 4.160, "hrubber")
+            k.span(-1.97, 1.97, y - .0205, y + .029, 4.1535, 4.176, "hrubber"); k.span(-1.875, 1.875, y - .0545, y - .010, 4.018, 4.174, "hrubber"); k.span(-1.955, 1.955, y - .0545, y - .040, 1.05, 1.165, "hrubber")
+
     def hold_front(self):
         k, (y0, y1), g = self.k, HOLD, GATE
         aft, fore, w = At(k, (0, y1, DECK), X), At(k, (0, LOCK[0], DECK), -X), g["x"]; H, top = 4.10 - DECK, g["top"] - DECK
@@ -195,7 +206,7 @@ class HoldRoom(Fitout):
             k.span(-w, w, y1 - .022, y1 + .048, DECK, DECK + .012, "hsteel"); k.span(-w, w, y1 + .152, y1 + .222, DECK, DECK + .012, "hsteel"); k.span(-w, w, y1 + .048, y1 + .152, DECK - .014, DECK - .002, "hsteel")
         with k.on(tier=1, r=.003):
             for s in (-1, 1):
-                for a in (y1 + .048, y1 + .144): k.span(s * (w - .012), s * w, a, a + .008, DECK, g["top"], "hrubber")
+                for a, b in ((y1 + .048, y1 + .063), (y1 + .137, y1 + .152)): k.span(s * (w - .012), s * w, a, b, DECK, g["top"], "hrubber")          # they reach to within three millimetres of the leaf's fields
         for s in (-1, 1): k.wear("touch", (s * (w + .03), y1 - .02, DECK + .7), (s * (w + .03), y1 - .02, DECK + 1.6), .12, .8); k.wear("touch", (s * (w + .03), y1 + .22, DECK + .7), (s * (w + .03), y1 + .22, DECK + 1.6), .12, .8)
         a, b = g["leaf"]; D = self.part("Hold door", (0, (a + b) / 2, DECK + 1.08), "slide", X, 0, g["slide"], None, "Hold door", "door")
         with k.on(body=D, tier=2, r=.006): k.span(-w - .015, w + .025, a + .006, b - .006, DECK + .004, g["top"] + .030, "hteal")

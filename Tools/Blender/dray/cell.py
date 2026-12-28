@@ -26,6 +26,18 @@ class CellRoom(Fitout):
         with self.k.on(tier=1, r=.004):
             for q in ((a1 - .03, a1, b1 - .03, b2 + .03), (a2, a2 + .03, b1 - .03, b2 + .03), (a1, a2, b1 - .03, b1), (a1, a2, b2, b2 + .03)): at.box(*q, -.022, .008, mat)
 
+    def sleeve(self, s, y1, y2, win, t=.10):
+        """Lines the hole that hull.cell cuts into its plate for a window, from the seal of the glass to the wall, and fills its cut corners behind the square frame."""
+        k = self.k; (a, p), (b, r) = CELL[1], CELL[2]; q = [V((s * a, y1, p)), V((s * a, y2, p)), V((s * b, y2, r)), V((s * b, y1, r))]; n = normal(q); n = n if n.x * s > 0 else -n
+        c = sum(q, V()) / 4; q = [c + (v - c) * (1 - .009 / (v - c).length) for v in q]; f = lambda u, v, d: lerp(lerp(q[0], q[1], u), lerp(q[3], q[2], u), v) - n * d
+        u0, u1, v0, v1 = win; w, h = (f(u1, .5, 0) - f(u0, .5, 0)).length, (f(.5, v1, 0) - f(.5, v0, 0)).length; eu, ev = (u1 - u0) / w, (v1 - v0) / h; cu, cv = .11 * eu, .11 * ev
+        ring = [(u0 + cu, v0), (u1 - cu, v0), (u1, v0 + cv), (u1, v1 - cv), (u1 - cu, v1), (u0 + cu, v1), (u0, v1 - cv), (u0, v0 + cv)]; m = ((u0 + u1) / 2, (v0 + v1) / 2)
+        g = lambda e, d: [f(*v, d) + (f(*m, d) - f(*v, d)).normalized() * e for v in ring]
+        with k.on(tier=2, r=0): k.loft([g(-.003, .064), g(.006, .064), g(.006, t + .020), g(-.003, t + .020)], "trim", False, True); k.loft([g(.0185, .036), g(.0215, .036), g(.0215, .068), g(.003, .068), g(.003, .064), g(.0185, .064)], "crubber", False, True)
+        with k.on(tier=2, r=0):
+            for u, e in ((u0, 1), (u1, -1)):
+                for v, j in ((v0, 1), (v1, -1)): k.loft([[f(u - e * .012 * eu, v - j * .012 * ev, d), f(u + e * (cu + .010 * eu), v - j * .012 * ev, d), f(u - e * .012 * eu, v + j * (cv + .010 * ev), d)] for d in (t + .002, t + .014)], "trim")
+
     # ---------------------------------------------------------------- shell
     def cell_shell(self):
         k = self.k; z, top = CAB, CREW_CEIL; y0, y1 = 9.61, 12.72
@@ -39,7 +51,7 @@ class CellRoom(Fitout):
         with k.on(tier=2, r=.003):
             k.span(x0 - .02, x1 + .02, 7.992, 8.030, PASS["z"][1] + .045, top, "cream")
             for a, b in ((x0 - .02, x0 + .012), (x1 - .012, x1 + .02)): k.span(a, b, 7.992, 8.030, 1.56, PASS["z"][1] + .045, "trim")
-            k.span(-1.205, 1.205, 7.995, 12.72, top, top + .014, "cream")
+            k.span(-1.226, 1.226, 7.995, 12.72, top, top + .014, "cream")          # it lies on the wall panels
         with k.on(tier=0, r=.002):
             for y in (9.62, 10.76, 11.86): k.span(-1.20, 1.20, y - .012, y + .012, top - .006, top, "trim")
         for s in (1, -1):
@@ -53,6 +65,7 @@ class CellRoom(Fitout):
             us = A(ya, 10.23, 10.85, 11.502, 12.409, y1); vs = [0, b(3.65), b(4.40), h]
             if s > 0: self.skin(w, us, vs, ["cream", "quilt", "cream"], {(1, 1), (3, 1)}, screws=True)
             else: self.skin(w, us, vs, "cream", {(1, 1), (3, 1)})
+            self.sleeve(s, 11.24, 9.84, (.30, .70, .42, .78)); self.sleeve(s, 12.70, 11.24, (.22, .80, .38, .84))
             for a1, a2, z1, z2 in wins: q = A(a1, a2); self.pane(w, q[0], q[1], b(z1), b(z2))
             with k.on(tier=1, r=.002):                                        # fillers above and below the small window
                 q = A(10.23, 10.85); w.box(q[0], q[1], b(3.65), b(3.708), -.012, 0, "cream"); w.box(q[0], q[1], b(4.316), b(4.40), -.012, 0, "cream")
@@ -69,12 +82,14 @@ class CellRoom(Fitout):
         port, star = At(k, (-.500, 8.045, z), Y), At(k, (.630, 9.605, z), -Y); L = 1.56
         for at, n in ((port, "Plant"), (star, "Wardrobe")):
             x = at.o.x; x2 = x + (.012 if x > 0 else -.012)
-            with k.on(tier=2, r=.003): k.prism([(8.045, 1.57), (8.60, 1.57), (9.605, 2.24), (9.605, z + .085), (8.045, z + .085)], "x", x, x2, "trim"); at.box(0, L, 2.09, 2.1510, -.10, 0, "cream")
+            with k.on(tier=2, r=.003): k.prism([(8.045, 1.57), (8.60, 1.57), (9.605, 2.24), (9.605, z + (.094 if x < 0 else .089)), (8.045, z + (.094 if x < 0 else .089))], "x", x, x2, "trim"); at.box(0, L, 2.09, 2.1510, -.10, 0, "cream")
             with k.on(tier=1, r=.003): at.box(-.004, .012, .085, 2.09, -.55, 0, "cream"); at.box(L - .012, L + .004, .085, 2.09, -.55 if n == "Wardrobe" else -.028, 0, "cream")
+        with k.on(tier=2, r=.003):                                                # corner posts between the frame of the way through and the walls of the well
+            for x1, x2 in ((-.552, -.5015), (.6315, .672)): k.span(x1, x2, 8.026, 8.048, 1.57, CREW_CEIL, "trim")
         self.block("Plant and stores port", -1.25, -.500, 8.03, WC["niche"][0], 1.56, 4.80); self.block("Plant beside the steps", -1.25, -.500, WC["niche"][0], 9.70, 1.56, CAB - .10); self.block("Wardrobe starboard", .630, 1.25, 8.03, 9.66, 1.56, 4.80)
-        port.box(.012, .40, .085, 2.09, -.012, 0, "cream", .003)
-        for q, (a, b, d) in enumerate(((.41, .975, .55), (.975, 1.54, .028))): self.chest(f"Air plant {q + 1}", port, a, b, .09, 2.085, d, "cream", [(1, [(.35, "blank"), (1.5, "blank")])], t=.014)       # the washroom's niche lies behind the second
-        self.chest("Wardrobe", star, .015, 1.54, .09, 2.085, .55, "sage", [(1, [(.32, "drawer", .30), (.32, "drawer", .30), (1.3, "pair")])] * 2, t=.014)
+        port.box(.012, .4115, .085, 2.09, -.012, 0, "cream", .003)
+        for q, (a, b, d) in enumerate(((.41, .975, .55), (.975, 1.54, .0325))): self.chest(f"Air plant {q + 1}", port, a, b, .09, 2.085, d, "cream", [(1, [(.35, "blank"), (1.5, "blank")])], t=.014)       # the washroom's niche lies behind the second
+        self.chest("Wardrobe", star, .015, 1.54, .09, 2.085, .55, "sage", [(1, [(.32, "drawer", .30), (.32, "drawer", .30), (1.3, "pair")])] * 2, t=.014, swing=88)       # the last leaf stands beside the aft wall
         with k.on(tier=0, r=.001):                                               # slots so the plant can breathe
             for a in (.555, 1.120):
                 for i in range(11): port.box(a, a + .27, 1.40 + .030 * i, 1.412 + .030 * i, -.0005, .001, "cvoid", 0)
@@ -137,16 +152,17 @@ class CellRoom(Fitout):
         N = self.part("Reading lamp", w(a, b, .080), "hinge", w.v, -45, 45, w(a, b, .13), "Turn the reading lamp", "lamp")
         with k.on(body=N, tier=1, r=.002): w.cyl((a, b - .008, .080), (a, b + .016, .080), .012, "csteel", 14); w.lathe((a, b + .012, .095), (.55, -.55, .62), [(0, -.05), (.018, -.045), (.026, .0), (.034, .055), (.031, .055), (.022, .0), (0, -.004)], "chand", 24)
         c, dd = w(a, b + .012, .095), w.way(.55, -.55, .62).normalized()
-        with k.on(group="Lamps bunk", body=N): k.disc(c + dd * .040, dd, .027, "cabinlamp", 20)
+        with k.on(group="Lamps reading", body=N): k.disc(c + dd * .040, dd, .027, "cabinlamp", 20)
         self.lamps.append(dict(kind="room", p=tuple(c + dd * .045), d=tuple(dd), radius=.027, finish="cabinlamp", power=.25, cone=90, label="Reading lamp", body=N, room=self.room, circuit="bunk", u=(0, 1, 0), w=.05, h=.05))
 
     # ---------------------------------------------------------------- table
     def dinette(self):
         """Room for two: one on the bench, one on the end of the bunk. The leaf hangs down when nobody eats."""
         k, z, T = self.k, CAB, TABLE; (x0, x1), (y0, y1), h = T["x"], T["y"], T["top"]
-        with k.on(tier=2, r=.004): k.prism([(.630, z), (1.250, z), (1.412, 3.13), (1.338, 4.58), (1.212, CREW_CEIL), (.630, CREW_CEIL)], "y", 9.628, 9.645, "cream")
+        with k.on(tier=2, r=.004): k.prism([(.630, z), (1.250, z), (1.412, 3.13), (1.338, 4.58), (1.212, CREW_CEIL), (.630, CREW_CEIL)], "y", 9.606, 9.645, "cream")
         at = At(k, (1.25, 10.02, z), -X)                                          # bench, facing forward. a runs to port
         with k.on(tier=2, r=.004): at.box(.010, .610, 0, .37, -.37, -.352, "sage"); at.box(.010, .026, 0, .37, -.352, -.02, "sage"); at.box(.594, .610, 0, .37, -.352, -.02, "sage")
+        with k.on(tier=2, r=0): at.box(.018, .602, 0, .070, -.055, -.040, "trim")          # toe board, so nobody looks under the seat
         self.front("Bench front", at, .013, .607, .062, .365, .33, "blank", "sage", "csteel", "trim", .016)
         with k.on(tier=2, r=.005): at.box(0, .620, .372, .392, -.372, .012, "oak")
         self.cushion(at, .012, .608, .393, .470, -.360, .008, "hide", 1, .030); q = at.turned(0, .49, -.355, "u", -6); self.cushion(q, .012, .608, 0, .50, 0, .075, "hide", 1, .030)
@@ -164,7 +180,7 @@ class CellRoom(Fitout):
             for y in (y0 + .16, y1 - .16): k.beam((x1 - .02, y, z + h - .034), (x0 + .14, y, z + h - .034), .035, .016, "csteel")
         k.wear("touch", (x0 + .02, y0 + .1, z + h), (x0 + .02, y1 - .1, z + h), .10, .5, body=L)
         self.block("Table", x0, x1 + .006, y0, y1, z + h - .04, z + h, body=L); self.block("Table shelf", x1 + .01, 1.40, y0, y1, z + h - .04, z + h)
-        wall = At(k, (.92, 9.645, z), -X); self.strip(wall, -.31, -.01, 1.66, 1.71, "Table", "cell", "cabinlamp", "trim", .4, .030)
+        wall = At(k, (.92, 9.645, z), -X); self.strip(wall, -.31, -.01, 1.66, 1.71, "Table", "cell", "cabinlamp", "trim", .4, .030, group="table")
 
     # ---------------------------------------------------------------- washroom
     def washroom(self):
@@ -214,11 +230,11 @@ class CellRoom(Fitout):
         with k.on(tier=2):
             self.oval(c, [(.080, .128), (.128, .156), (.155, .182), (.177, .221), (.201, .289), (.214, .361), (.212, .394), (.205, .404), (.198, .408), (.179, .404), (.172, .390), (.168, .340), (.148, .290), (.119, .266), (.085, .253), (.043, .249), (.010, .230)], 1, 1.33, "china")
         with k.on(tier=2): a.soft(-.125, .125, -.02, .225, .085, .56, "china", .05); a.soft(-.150, .150, .10, .415, .085, .205, "china", .04)       # foot, and neck to the cistern
-        with k.on(tier=1): self.oval(c, [(.177, .415), (.200, .415), (.211, .418), (.213, .428), (.201, .440), (.182, .445), (.157, .441), (.150, .430), (.150, .418)], 1, 1.292, "cream", closed=True)
+        with k.on(tier=1): self.oval(c, [(.177, .407), (.200, .407), (.211, .418), (.213, .428), (.201, .440), (.182, .445), (.157, .441), (.150, .430), (.150, .418)], 1, 1.292, "cream", closed=True)
         Lid = self.part("Toilet lid", (x, y - .283, u + .455), "hinge", X, 0, 91, (x, y + .24, u + .47), "Lift the lid", "lid")
         with k.on(body=Lid, tier=1): self.oval(c, [(.150, .449), (.204, .450), (.210, .455), (.205, .467), (.187, .475), (.140, .478), (.064, .480)], 1, 1.292, "cream")
         with k.on(tier=1, r=.002):
-            for s in (-1, 1): k.cyl((x + s * .099 - .03, y - .279, u + .440), (x + s * .099 + .03, y - .279, u + .440), .013, "csteel", 14)
+            for s in (-1, 1): k.cyl((x + s * .099 - .03, y - .279, u + .440), (x + s * .099 + .03, y - .279, u + .440), .013, "csteel", 14); k.box((x + s * .099, y - .262, u + .430), (.040, .044, .018), "csteel")
         self.touchpad("Flush", a, 0, 1.12, ["flush"])
         self.block("Toilet bowl", x - .20, x + .20, n0, y + .272, z, u + .440); self.block("Toilet cistern", -1.25, nx, n0, n0 + .110, z, z + .975)
         k.wear("touch", (x, y + .25, u + .43), None, .08, .3)

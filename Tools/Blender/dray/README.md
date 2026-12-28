@@ -27,7 +27,7 @@ The export writes the files below to `Assets/Heliopause/Models/Resources`. Add `
 - `kit.py` turns solids into triangles. `hardware.py` has latches, rams, lamps and saddles. `finish.py` names the finishes so that `HullFinish.cs` classifies them as it stands.
 - `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, worktop, bunk, table, washroom) and `cockpit.py`. `fitout.py` is their joinery: cupboards, drawers, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
 - `check_parts.py` looks at every level for parts that hang in the air and for two finishes in one plane. It runs alone in two minutes: `-P Tools/Blender/dray/check_parts.py`.
-- `check_seams.py` sends ten million rays from every place where one can stand, sit or lie and names each edge that shows what is behind a lining. Two minutes.
+- `../parts/seams.py` asks of any ship whether she is closed and whether everything that carries touches what it carries: `-P Tools/Blender/parts/seams.py -- Dray`, three minutes. It names every slot through which one looks from outside into a room or a hollow, or from a room behind a lining, with place, width and the parts beside it, then every plate of the outer hull that shows in a room, every face seen from its back, every piece that does not touch its own body and every spring, ram and rod that leaves a pin in one of eleven poses. `--open` does it with the inner doors open, `--look name:x,y,z` lists what an eye at a place in the game sees. Openings that are meant stand in `../parts/openings.json`, each with its reason.
 - `pose.py` turns a flight state into one matrix for each moving part. The game does the same sums from the table.
 - `table.py` writes the table. `kst.py` reads and writes the two binary formats.
 
@@ -52,7 +52,10 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 ## Rules inside
 
 - One part that a hand moves is one body, with the place for the hand in the `touch` list. `pose.py` moves it: metres for a slide, degrees for a hinge.
-- The crew cell, the cab and six of the seven steps belong to the body `Cab` and ride on its springs. Rubber bellows join them to the lock. The first step, the lock and the hold stand still.
+- The crew cell, the cab and six of the seven steps belong to the body `Cab` and ride on its springs. Rubber bellows join them to the lock, a wider gaiter closes the joint outside, and both lie against the aft bulkhead of the cell. The first step, the lock and the hold stand still.
+- No outer skin shows in a room, because ice, dust and soot lie on it. The ring between cell and cab, the brow, the nose, the windows, the crew door and the frame of the ramp wear casings that belong to the rooms.
+- Each of the four spring units has a clevis on its rail and a bracket under the belly. The coil is one body that stretches between its two cups, everything else of the unit belongs to the rail or to the cab.
+- Plates of the shell are drawn nine millimetres short on every side. Every joint therefore needs something behind or over it: `lap` for the lower edges, the ring between cell and cab, rubber splices behind the cross joints.
 - Doors run in pockets or behind a case. Nothing swings into cargo or into the way through.
 - Every leaf and drawer opens all the way with the pilot in front of it. Where a leaf would be wider than the room allows, `pair` makes two of it. Beside the washroom the bunk has a fixed front.
 - The way from the lock to the cell is open to the ceiling, so a head of two metres passes on every step.

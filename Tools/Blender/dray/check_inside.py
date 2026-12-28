@@ -31,9 +31,11 @@ def hull(inner, plan, report):
         p = q["v"]; x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
         hold = y < 7.91; stair = (y >= 7.91) & (y < 12.72); cab = y >= 12.72
         out = np.zeros(len(p))
+        frame = (p[:, 0] < 0) & (y > DOOR["y"][0] - .1) & (y < DOOR["y"][1] + .1); pane = ((abs(y - 10.54) < .36) | (abs(y - 11.955) < .52)) & (abs(z - 4.03) < .42)      # casings of crew door and ramp and sleeves of the windows lie in their holes
         out[hold] = np.maximum.reduce([x[hold] - 2.40, 1.170 - z[hold], z[hold] - np.interp(x[hold], (2.15, 2.40), (4.36, 4.115)), -8.405 - y[hold]])
         out[stair] = np.maximum.reduce([x[stair] - np.where(z[stair] < 2.40, 1.25, half(z[stair], cell)), np.interp(y[stair], (8.60, 9.90, 9.91), (1.43, 2.30, 2.345)) - z[stair], z[stair] - 4.99])
         out[cab] = np.maximum.reduce([x[cab] - half(z[cab], shell), 2.20 - z[cab], z[cab] - 5.0])
+        out[frame | (y < HOLD[0] + .04)] = 0; out[pane & stair] -= .05
         i = out.argmax()
         if out[i] > .004: worst[q["path"] + " " + q["finish"], q["parent"]] = (round(float(out[i]), 3), tuple(p[i].round(2)))
     for k, v in worst.items(): print("   outside the wall:", k, v)
