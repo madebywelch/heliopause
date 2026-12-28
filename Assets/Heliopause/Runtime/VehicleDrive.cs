@@ -8,7 +8,7 @@ namespace Heliopause
         // The ray has already hit a real tread. The tyre can still be
         // resting on the trailing edge of the preceding, higher slide.
         // Solve that circle contact along the same axis as the wheel ray.
-        internal float TyreRise(Vector3 hit,Vector3 up,float radius=Radius)
+        internal override float TyreRise(Vector3 hit,Vector3 up,float radius)
         {
             var inverse=Quaternion.Inverse(Tilt);
             var p=inverse*(hit-Hinge);
@@ -142,19 +142,19 @@ namespace Heliopause
 
         // Wheel queries over the hold and moving treads use the ship frame,
         // even when the landed ship is tilted relative to planetary gravity.
-        bool OnDeck(Vector3 p) => Left==null && Ramp!=null && Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
+        bool OnDeck(Vector3 p) => Left==null && Ramp!=null && Mathf.Abs(p.x)<Hold.Track && p.z<=Hold.Fore &&
             p.z>Ramp.Tip.z-1.2f && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
 
         // How much loose ground is under each wheel. The deck and ramp are one
         // plane from the hinge to the tip, which an observer also knows, so
         // both sides agree. Past an edge, ruts deepen over a wheel's length.
-        internal static Vector4 Soil(VehicleSpec spec,Vector3 position,Quaternion rotation,Vector3 tip)
+        internal static Vector4 Soil(VehicleHold hold,VehicleSpec spec,Vector3 position,Quaternion rotation,Vector3 tip)
         {
             float Loose(float x,float z)
             {
                 var p=position+rotation*new Vector3(x,0,z);
-                float plate=Mathf.Lerp(CargoRamp.Hinge.y,tip.y,Mathf.InverseLerp(CargoRamp.Hinge.z,tip.z,p.z));
-                float past=Mathf.Max(Mathf.Abs(p.x)-2.32f,tip.z-p.z), under=plate-p.y-.15f;
+                float plate=hold.Plate(p.z,tip);
+                float past=Mathf.Max(Mathf.Abs(p.x)-hold.Track,tip.z-p.z), under=plate-p.y-.15f;
                 return Mathf.Clamp01(Mathf.Max(past/.3f,under/.1f));
             }
             var soil=default(Vector4);
@@ -186,7 +186,7 @@ namespace Heliopause
             return Aloft?9.81f:Orbit.GravityAt(Left?.Level??game.Altitude);
         }
 
-        Vector3 Toe => Ramp?.Tip ?? CargoRamp.Hinge;
+        Vector3 Toe => Ramp?.Tip ?? Hold.Hinge;
 
         void Carry() => Frame.Springs.Burden(Kilograms,Riding,bed.Load);
 
@@ -428,7 +428,7 @@ namespace Heliopause
         {
             if(c==island || c==deck) return true;
             if(c is MeshCollider && c.name=="Ocean island") { island=c; return true; }
-            if(c is BoxCollider && c.name=="Cargo deck") { deck=c; return true; }
+            if(c is BoxCollider && c.name is "Cargo deck" or "Hold deck") { deck=c; return true; }
             return false;
         }
 
@@ -452,7 +452,7 @@ namespace Heliopause
             {
                 var hit=hits[i];
                 if(hit.distance>=nearest || Vector3.Dot(hit.normal,up)<.66f) continue;
-                bool sill=Ramp!=null && hit.transform==Ramp.Root && Mathf.Abs(hit.point.y-Deck)<.002f;
+                bool sill=Ramp!=null && hit.transform==Ramp.Root && Mathf.Abs(hit.point.y-Hold.Deck)<.002f;
                 bool tread=Ramp?.IsTread(hit)==true;
                 if(!sill && !tread && !Road(hit.collider)) continue;
                 // A nearby hillside below an airborne ship is never the

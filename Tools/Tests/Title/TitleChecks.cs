@@ -408,7 +408,7 @@ namespace Heliopause
         {
             var shown=new ShipFigures(ship);
             var mass=game.Mass;
-            Require(shown.EmptyKg==mass.DryKg && shown.Cases==(ship.Loads?game.Manifest.Capacity:0) &&
+            Require(shown.EmptyKg==mass.DryKg && shown.Cases==game.Manifest.Capacity &&
                 shown.Vehicles==game.Vehicles.Count,"empty weight, bays and vehicle match the live ship");
             Require(mass.CargoKg==0 && Mathf.Abs(shown.FullKg-shown.CargoKg-mass.Kilograms)<1,
                 $"full weight is the provisioned ship and its cargo, {shown.FullKg-shown.CargoKg:F0} kg empty of it, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");

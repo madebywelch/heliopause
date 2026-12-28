@@ -68,6 +68,13 @@ namespace Heliopause
 
         internal override bool Stern(Vector3 seal) => seal.z<-8;
 
+        // Whether an eye is in one of the rooms.
+        internal static bool Behind(Vector3 eye)
+        {
+            foreach(var room in linings) if(room.Contains(eye)) return true;
+            return new Bounds(new(0,2.3f,15.5f),new(2.4f,2.2f,2)).Contains(eye);
+        }
+
         // The backs of the linings of hold, lock, cell and cab. The hold's sheet
         // stands a hand's breadth behind its plates, long before the room begins.
         static readonly Bounds[] linings={

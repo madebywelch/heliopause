@@ -42,12 +42,14 @@ namespace Heliopause
         readonly int[] drawn={-1,-1,-1};
         int active;
         static readonly string[] Circuits={
-            "Cabin","Galley","Washroom","Reading","Chart","Deck","Instruments","Porch","Forward hob","Aft hob"
+            "Cabin","Galley","Washroom","Reading","Chart","Deck","Instruments","Porch","Forward hob","Aft hob","Hold","Cab"
         };
         Vector3 direction;
         float sunlight, elapsed;
         int pending=-1;
         internal HullShade Shade;
+
+        internal bool Capturing => pending>=0;
 
         public VesselLighting(Expedition game)
         {
@@ -169,8 +171,10 @@ namespace Heliopause
 
         public void Update(Expedition game,float dt)
         {
+            Nearest(game);
             if(rooms.Count==0) return;
-            if(game.Model) Shade??=new HullShade(game.Model);
+            // A hull with a plan gathers its own fittings, and rooms behind shut doors cast nothing.
+            if(game.Model && game.Model.Rig==null) Shade??=new HullShade(game.Model);
             elapsed+=dt;
             // One room at a time keeps the cost to a single face per frame.
             if(pending>=0)

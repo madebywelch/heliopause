@@ -55,6 +55,8 @@ namespace Heliopause
         public string Ground;
         public HullDamage.ScourRecord Scour;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
+        // What a pilot left open, lit and lowered. Only hulls with a plan write it.
+        public VesselRecord Vessel;
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship!=0?ShipType.Find(Ship):Sounder?ShipType.Sounder:ShipType.Kestrel;
@@ -63,7 +65,8 @@ namespace Heliopause
         // Such saves carry a version they refuse.
         // Builds from before anything could stay outside take a case on the ground
         // for the same, and would lose the flight.
-        internal static int SchemaFor(int ship,bool buried=false,Shipment[] cargo=null) => cargo!=null && Array.Exists(cargo,job=>job?.Stage==FreightStage.Ground)?Schema+2:
+        // The first Drays had no place for vehicles, and take one in the hold for damage.
+        internal static int SchemaFor(int ship,bool buried=false,Shipment[] cargo=null) => ship==ShipType.Dray.Id || cargo!=null && Array.Exists(cargo,job=>job?.Stage==FreightStage.Ground)?Schema+2:
             buried || ship>ShipType.Sounder.Id?Schema+1:Schema;
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
@@ -81,7 +84,7 @@ namespace Heliopause
                   Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
                   Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
-                !Trike.Valid(hull.Trike) || !Drover.Valid(hull.Trike,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
+                !Trike.Valid(hull.Garage) || !Drover.Valid(hull.Garage,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Trodden?.Length>FloraTread.Capacity ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
@@ -93,6 +96,44 @@ namespace Heliopause
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
             return new CourierManifest().Restore(Cargo,Credits,capacity,Focus);
+        }
+    }
+
+    // The rooms of the hauler as her pilot left them. Nothing in here can cost a
+    // journey. Whatever a build does not know, it leaves in its parked place.
+    [Serializable]
+    internal struct VesselRecord
+    {
+        public bool Present, Ramp, Wipers, HoldDoor, CellDoor, Drive;
+        public int Switches, Crane;
+        public string Fittings;
+
+        internal static VesselRecord Capture(Expedition game)
+        {
+            if(game.Hull.Plan==null || !game.Model || game.Crew?.Visiting==true) return default;
+            var fittings=new byte[game.joinery.FittingCount];
+            game.joinery.CaptureFittings(fittings);
+            return new VesselRecord
+            {
+                // The ramp only stays down where the ship stands.
+                Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
+                HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
+                Switches=game.systems.SwitchState, Crane=game.Rack.Crane?.Stop??0, Fittings=Convert.ToBase64String(fittings)
+            };
+        }
+
+        internal readonly void Restore(Expedition game)
+        {
+            if(!Present || game.Hull.Plan==null) return;
+            game.systems.FollowSwitches((ushort)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
+            game.systems.Panel?.Restore(Wipers);
+            game.Rack.Restore(Crane);
+            if(HoldDoor && game.Bay.CargoDoor is { Open:false } hold) hold.Toggle();
+            if(CellDoor && !game.Bay.Door.Open) game.Bay.Door.Toggle();
+            if(Drive && !game.Bay.Isolated) game.Bay.Isolate();
+            if(Ramp && !game.RampRequested) game.ToggleCargoRamp();
+            var fittings=new byte[game.joinery.FittingCount];
+            if(Convert.TryFromBase64String(Fittings??"",fittings,out int count) && count==fittings.Length) game.joinery.FollowFittings(fittings,true);
         }
     }
 
@@ -179,10 +220,10 @@ namespace Heliopause
         internal readonly float KWh => !Present ? CargoTrike.BatteryKWh :
             Electric ? Charge : Fuel/FormerTank*CargoTrike.BatteryKWh;
 
-        internal readonly bool Valid(bool trike,VehicleSpec spec=null) => !Present ? !Parked && !Afield && !Drowned && !Gone && Fuel==0 && Charge==0 :
-            trike && !(Parked && Gone) && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
+        internal readonly bool Valid(VehicleHold hold,VehicleSpec spec=null) => !Present ? !Parked && !Afield && !Drowned && !Gone && Fuel==0 && Charge==0 :
+            hold!=null && !(Parked && Gone) && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
             (!Afield || !Parked && !Gone && Spot.Valid) && (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
-                Vehicle.InBay(spec??VehicleSpec.Trike,Position,Rotation));
+                hold.Holds(spec??VehicleSpec.Trike,Position,Rotation));
 
         internal static TrikeRecord Capture(Vehicle trike)
         {

@@ -79,7 +79,7 @@ namespace Heliopause
                 var renderer=shape.AddComponent<MeshRenderer>();
                 var damage=owner.game.damage;
                 renderer.sharedMaterial=damage.skin.Whole(part.Renderer,out _,out var paint)?paint[0]:
-                    damage.Surveying?damage.Finishes(part.Renderer)[0]:part.Renderer.sharedMaterial;
+                    damage.Surveying?damage.Finishes(part.Renderer)[0]:part.Paint;
                 renderer.shadowCastingMode=part.Renderer.shadowCastingMode;
                 renderer.receiveShadows=part.Renderer.receiveShadows;
                 if(HullSkin.Clear(part))
@@ -103,11 +103,23 @@ namespace Heliopause
         // that every ship sends: its door, stair, ramp, inner doors and legs.
         sealed class DrayPeer : HullPeer
         {
-            const float Rooms=60;
+            public override void Dispose()
+            {
+                rack?.Dispose();
+                base.Dispose();
+            }
+
+
+            static readonly float[] outer={30}, inner={12,60};
             readonly ShipRig rig;
-            readonly List<MeshRenderer> inside=new();
+            // By level. Only the full one can show dents, so a struck hull keeps it.
+            readonly List<MeshRenderer>[] skins={new(),new()};
+            readonly List<(MeshRenderer renderer,HullLevels.Part room)>[] rooms=new List<(MeshRenderer,HullLevels.Part)>[2];
             Collider[] solids;
-            bool solid,furnished,probed;
+            bool solid,probed;
+            int skin,fitout=2;
+            HullLevels.Part shown;
+            FreightRack rack;
             float lastFold=-1,lastDoor=-1;
             int lastLost;
 
@@ -118,6 +130,7 @@ namespace Heliopause
                 {
                     if(HaulerSkin.Inside(part) || part.Path=="Dray/Gear" && part.Parent!="") continue;
                     var renderer=Dress(part,rig.Body(part.Parent));
+                    skins[0].Add(renderer);
                     owner.BindDamage(part,renderer,model.Type.Skin);
                     if(part.Material is "Dray  /  Drive  /  Carbon throat" && part.Parent.StartsWith("Bell",StringComparison.Ordinal))
                         owner.throats.Add((renderer,0));
@@ -125,21 +138,43 @@ namespace Heliopause
                 ramp=new DrayRamp(rig,false);
             }
 
-            // Nobody sees the rooms of a hauler that only passes.
-            void Furnish(bool near)
+            // Coarser from afar, and the rooms only as far as a glance through the
+            // glass or an open door can reach.
+            void Detail(HullLevels.Part seen)
             {
-                if(near==furnished) return;
-                furnished=near;
-                if(near && inside.Count==0)
-                    foreach(var part in model.Parts)
-                        if(HaulerSkin.Inside(part)) inside.Add(Dress(part,rig.Body(part.Parent)));
-                foreach(var renderer in inside) renderer.enabled=near;
+                var eye=owner.root.InverseTransformPoint(owner.game.eyes.transform.position);
+                float metres=HullLevels.Distance(model.Type,eye);
+                bool struck=owner.applied is { } damage && (damage.Strikes.Length>0 || damage.Frames.Length>0 || damage.Scour.Any);
+                int next=struck ? 0 : HullLevels.Choose(outer,metres,skin), lining=HullLevels.Choose(inner,metres,fitout);
+                if(next!=skin)
+                {
+                    if(skins[next].Count==0)
+                        foreach(var part in model.Level("DrayNear").Parts)
+                        {
+                            // The legs of the full level pose themselves and shear off.
+                            if(part.Parent.StartsWith("Leg ",StringComparison.Ordinal)) continue;
+                            skins[next].Add(Dress(part,rig.Body(part.Parent)));
+                        }
+                    foreach(var renderer in skins[skin]) renderer.enabled=false;
+                    foreach(var renderer in skins[next]) renderer.enabled=true;
+                    skin=next;
+                }
+                if(lining==fitout && seen==shown) return;
+                (fitout,shown)=(lining,seen);
+                if(lining<rooms.Length && rooms[lining]==null)
+                {
+                    rooms[lining]=new();
+                    foreach(var part in lining==0 ? model.Parts : model.Level("DrayInsideNear").Parts)
+                        if(HaulerSkin.Inside(part)) rooms[lining].Add((Dress(part,rig.Body(part.Parent)),HullLevels.Room(part)));
+                }
+                for(int i=0;i<rooms.Length;i++)
+                    if(rooms[i]!=null)
+                        foreach(var (renderer,room) in rooms[i]) renderer.enabled=i==lining && (seen&room)!=0;
             }
 
             internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
                 float extension,int lostGear,bool blocked)
             {
-                Furnish(distanceSquared<(furnished ? Rooms*Rooms*1.2f : Rooms*Rooms));
                 bool walk=owner.game.Outside && !owner.game.InOrbit && distanceSquared<35*35;
                 if(walk && solids==null)
                 {
@@ -184,7 +219,10 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 if(ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope) ramp.Pose(frame.RampProgress,frame.RampSlope);
-                if(!furnished) return;
+                Detail(HullLevels.Seen(HullLevels.Part.Out,lastDoor>0 || HullLevels.Close(owner.root,owner.game),!ramp.Safe,
+                    frame.CargoDoorProgress>0,frame.BayProgress>0,frame.WetProgress>0));
+                if(fitout>1) return;
+                if((shown&HullLevels.Part.Hold)!=0) (rack??=new()).Present(owner.game,owner.root,model,manifest,peer,dt,rig);
                 rig.Slide("Cell door",EngineeringDoor.RigTravel*Mathf.SmoothStep(0,1,frame.BayProgress));
                 rig.Slide("Hold door",CargoDoor.RigTravel*Mathf.SmoothStep(0,1,frame.CargoDoorProgress));
                 rig.Slide("Toilet door",Joinery.RigTravel*Mathf.SmoothStep(0,1,frame.WetProgress));

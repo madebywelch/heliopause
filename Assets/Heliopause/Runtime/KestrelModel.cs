@@ -14,9 +14,18 @@ namespace Heliopause
             public readonly string Name, Path, Parent, Material;
             public readonly Vector3 Pivot;
             public readonly Mesh Mesh;
+            // As the ship left the yard. Damage and switches repaint the renderer.
+            internal readonly Material Paint;
             public readonly MeshRenderer Renderer;
             public Transform Transform => Renderer.transform;
             public Bounds Bounds => Mesh.bounds;
+            // Another part draws its share, or nobody can see it from where he
+            // stands. Only hulls with a plan use either.
+            bool idle, veiled;
+            // Drawn for several bodies at rest, so it does not bend with the hull.
+            internal bool Gathered;
+            internal bool Idle { get => idle; set { idle=value; Renderer.enabled=!idle && !veiled; } }
+            internal bool Veiled { set { if(veiled==value) return; veiled=value; Renderer.enabled=!idle && !veiled; } }
 
             internal Part(Transform root,string path,string name,string parent,Vector3 pivot,Mesh mesh,Material material)
             {
@@ -26,6 +35,7 @@ namespace Heliopause
                 Pivot=pivot;
                 Material=material.name;
                 Mesh=mesh;
+                Paint=material;
                 var child=new GameObject(name);
                 child.transform.SetParent(root,false);
                 child.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -44,6 +54,9 @@ namespace Heliopause
         // The same finishes again, as they age around working machinery.
         readonly Dictionary<string,Func<HullFinish.Place,Material>> ageing=new();
         readonly Dictionary<(string,HullFinish.Place),Material> aged=new();
+        readonly List<Mesh> pieces=new();
+        // Legs that their gear has drawn together. They belong to the full level.
+        internal readonly List<MeshRenderer> Struts=new();
         readonly List<Texture2D> maps=new();
         public IReadOnlyList<Part> Parts => parts;
 
@@ -66,21 +79,24 @@ namespace Heliopause
         // with its donor.
         public static KestrelModel LoadPreview(Transform parent,ShipType type) => Build(parent,type,true);
 
-        // Another level of a hull with a plan, on the same moving bodies. Nothing
-        // draws it until its owner says so.
-        internal static KestrelModel LoadLevel(KestrelModel hull,string asset)
+        // Another level of a hull with a plan, on the same moving bodies and read
+        // once. Nothing draws it until HullLevels says so.
+        readonly Dictionary<string,KestrelModel> levels=new();
+        internal KestrelModel Level(string asset)
         {
+            if(levels.TryGetValue(asset,out var known)) return known;
             var root=new GameObject(asset);
-            root.transform.SetParent(hull.transform,false);
+            root.transform.SetParent(transform,false);
             var model=root.AddComponent<KestrelModel>();
-            model.Type=hull.Type;
+            model.Type=Type;
+            model.Rig=Rig;
             model.Unpack(asset);
             foreach(var part in model.parts)
             {
-                part.Renderer.enabled=false;
-                hull.Rig.Hang(part);
+                part.Veiled=true;
+                Rig.Hang(part);
             }
-            return model;
+            return levels[asset]=model;
         }
 
         static KestrelModel Build(Transform parent,ShipType type,bool preview)
@@ -97,11 +113,11 @@ namespace Heliopause
                     foreach(var part in model.parts)
                         model.replaced.Add((part.Path,part.Name,part.Material));
                 }
+                if(type.Plan!=null) model.Rig=new(root.transform,ShipPlan.Load(type.Plan));
                 if(type.Donor==null) model.Unpack(type.Model,false,preview);
                 else if(!preview) model.Unpack(type.Donor.Model,true);
                 if(type.Fitout!=null && !preview) model.Unpack(type.Fitout);
                 if(type.Plan==null) return model;
-                model.Rig=new(root.transform,ShipPlan.Load(type.Plan));
                 foreach(var part in model.parts) model.Rig.Hang(part);
                 return model;
             }
@@ -210,6 +226,17 @@ namespace Heliopause
         bool HullPath(string path) => Type.Plan!=null || path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
             or "Kestrel/Drives/Engine cowls" or "Kestrel/Pressure deck" || path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal);
 
+        // The same finish on many small bodies that rest nearly all the time. One
+        // mesh draws them until one of them moves.
+        sealed class Bundle
+        {
+            internal string Path,Parent;
+            internal Material Material;
+            internal int Indices;
+            internal readonly List<ShipPack.Piece> All=new();
+            internal readonly List<(Part part,int first)> Pieces=new();
+        }
+
         void Assemble(ShipPack pack,bool shared,bool hullOnly)
         {
             replaced.UnionWith(pack.Replaced);
@@ -218,7 +245,14 @@ namespace Heliopause
             if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");
             foreach(var paint in pack.Paints)
                 // The rooms of a hull come in the same paints as its outside.
-                if(!finishes.ContainsKey(paint.Name)) finishes.Add(paint.Name,Finish(paint,lit,pane));
+                if(!finishes.ContainsKey(paint.Name))
+                {
+                    var finish=Finish(paint,lit,pane);
+                    // A mesh without the map reads as soot and oil all over.
+                    if(pack.Worn && finish.HasProperty("_Handled")) finish.SetFloat("_Handled",1);
+                    finishes.Add(paint.Name,finish);
+                }
+            var bundles=new Dictionary<(string,string,Material),Bundle>();
             parts.Capacity=parts.Count+pack.Pieces.Count;
             foreach(var piece in pack.Pieces)
             {
@@ -226,10 +260,39 @@ namespace Heliopause
                 var material=finishes[piece.Finish];
                 if(HullFinish.Engineering(piece.Name,material.name) is {} place && ageing.TryGetValue(material.name,out var create))
                 {
-                    if(!aged.TryGetValue((material.name,place),out var dull)) aged.Add((material.name,place),dull=create(place));
+                    if(!aged.TryGetValue((material.name,place),out var dull))
+                    {
+                        aged.Add((material.name,place),dull=create(place));
+                        dull.SetFloat("_Handled",material.GetFloat("_Handled"));
+                    }
                     material=dull;
                 }
-                parts.Add(new Part(transform,piece.Path,piece.Name,piece.Parent,piece.Pivot,pack.Take(piece),material));
+                string rest=piece.Parent;
+                bool still=false;
+                Bundle bundle=null;
+                if(Rig!=null && Rig.Rests(piece.Parent,out rest,out still))
+                {
+                    var key=(still ? piece.Path+" works" : piece.Path,rest,material);
+                    if(!bundles.TryGetValue(key,out bundle))
+                        bundles.Add(key,bundle=new Bundle{Path=key.Item1,Parent=rest,Material=material});
+                    bundle.All.Add(piece);
+                    bundle.Indices+=piece.Indices;
+                    if(still) continue;
+                }
+                var part=new Part(transform,piece.Path,piece.Name,piece.Parent,piece.Pivot,pack.Take(piece),material);
+                if(bundle==null) { parts.Add(part); continue; }
+                // It takes over while its body is away from its place.
+                part.Idle=true;
+                Rig.Hang(part);
+                bundle.Pieces.Add((part,bundle.Indices-piece.Indices));
+                pieces.Add(part.Mesh);
+            }
+            foreach(var b in bundles.Values)
+            {
+                string name=b.Path[(b.Path.LastIndexOf('/')+1)..];
+                var whole=new Part(transform,b.Path,name,b.Parent,Vector3.zero,pack.Join(name,b.All),b.Material){Gathered=true};
+                parts.Add(whole);
+                if(b.Pieces.Count>0) Rig.Bind(whole,b.Pieces);
             }
         }
 
@@ -243,6 +306,9 @@ namespace Heliopause
         void OnDestroy()
         {
             foreach(var part in parts) if(part.Mesh) Release(part.Mesh);
+            foreach(var mesh in pieces) if(mesh) Release(mesh);
+            // A coarser level only borrows the rig.
+            if(GetComponent<HullLevels>()) Rig.Release();
             foreach(var finish in finishes.Values) if(finish) Release(finish);
             foreach(var dull in aged.Values) if(dull) Release(dull);
             foreach(var map in maps) if(map) Release(map);

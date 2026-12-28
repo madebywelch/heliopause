@@ -91,8 +91,9 @@ namespace Heliopause
             readonly bool Level(in Pose previous) => Riding || Connected ? Charge!=previous.Charge || Air!=previous.Air :
                 Mathf.Abs(Charge-previous.Charge)>CargoTrike.BatteryKWh*.01f || Mathf.Abs(Air-previous.Air)>TrikeTether.Capacity*.01f;
 
-            internal readonly bool Valid()
+            internal readonly bool Valid(VehicleHold hold=null)
             {
+                hold??=VehicleHold.Freighter;
                 if(Kind>VehicleKind.Drover || (Serial==0)!=(Kind==VehicleKind.Trike)) return false;
                 if(Loose && (Docked || Connected || Speed!=0 || Throttle!=0)) return false;
                 if(Left && (Docked || Riding || Servicing || Connected || !Spot.Valid)) return false;
@@ -103,8 +104,8 @@ namespace Heliopause
                     Mathf.Abs(Throttle)<=1 && Slack is >=0 and <=1)) return false;
                 if(!Riding && (Loaded || Powered || Speed!=0 || Throttle!=0)) return false;
                 if(Powered && Flood>=TrikeFlood.Stage.Tripped) return false;
-                if(Docked && (Riding || Connected || !Vehicle.InBay(VehicleSpec.Of(Kind),Position,Rotation))) return false;
-                if(Servicing && (!Docked || !Vehicle.InRange(VehicleSpec.Of(Kind),Position,Rotation))) return false;
+                if(Docked && (Riding || Connected || !hold.Holds(VehicleSpec.Of(Kind),Position,Rotation))) return false;
+                if(Servicing && (!Docked || !hold.Serves(VehicleSpec.Of(Kind),Position,Rotation))) return false;
                 const double maxTarget=4*OceanWorld.Radius;
                 if(Riding && !Scope.Active && !(NavTarget.sqrMagnitude<=maxTarget*maxTarget)) return false;
                 if(Scope.Active && (!Riding || Scope.Sweep>=360 || Scope.Bearing>=360 ||
@@ -141,7 +142,7 @@ namespace Heliopause
                 return bytes.ToArray();
             }
 
-            internal static bool Read(BinaryReader r,out Pose pose)
+            internal static bool Read(BinaryReader r,out Pose pose,VehicleHold hold=null)
             {
                 pose=default;
                 long size=r.BaseStream.Length-r.BaseStream.Position;
@@ -191,7 +192,7 @@ namespace Heliopause
                     pose.FreightSelected=freight==1;
                     pose.NavTarget=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
                 }
-                if(!pose.Valid()) return false;
+                if(!pose.Valid(hold)) return false;
                 pose.Rotation=pose.Rotation.normalized;
                 return true;
             }
@@ -227,13 +228,15 @@ namespace Heliopause
         {
             riding=within=false;
             float sum=0;
+            var hold=Pilot(peer)?.Hull.Garage;
+            if(hold==null) return 0;
             foreach(var pair in states)
             {
                 if(pair.Key.peer!=peer) continue;
                 var pose=pair.Value;
                 var spec=VehicleSpec.Of(pose.Kind);
                 riding|=pose.Riding;
-                if(pose.Left || !Vehicle.InBay(spec,pose.Position,pose.Rotation)) continue;
+                if(pose.Left || !hold.Holds(spec,pose.Position,pose.Rotation)) continue;
                 within|=pose.Riding;
                 sum+=spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,peer,vehicle:pair.Key.serial));
             }
@@ -266,9 +269,11 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(!Pose.Read(reader,out var pose)) return Verdict.Malformed;
             var owner=Pilot(source);
-            if(owner==null || source==crew.LocalPeer) return Verdict.Ignored;
+            // Without its ship nobody can say whether it stands in a hold.
+            if(owner==null) return Verdict.Ignored;
+            if(!Pose.Read(reader,out var pose,owner.Hull?.Garage)) return Verdict.Malformed;
+            if(source==crew.LocalPeer) return Verdict.Ignored;
             var id=(source,(int)pose.Serial);
             if(!owner.Trike || (states.TryGetValue(id,out var prior) ? prior.Kind!=pose.Kind : Owned(source)>=Most)) return Verdict.Malformed;
             if(owner.Aboard!=source)
@@ -307,7 +312,7 @@ namespace Heliopause
                 local.Frame.Visible(!crew.Visiting,local.InView);
                 if(!publish) continue;
                 var pose=Pose.Capture(local);
-                if(pose.Valid() && (!states.TryGetValue((mine,local.Serial),out var old) || pose.Changed(old)))
+                if(pose.Valid(game.Hull.Garage) && (!states.TryGetValue((mine,local.Serial),out var old) || pose.Changed(old)))
                 {
                     states[(mine,local.Serial)]=pose;
                     Send(pose.Write());
@@ -406,6 +411,7 @@ namespace Heliopause
                 // Smooth only within the owner's deck. Observer camera motion
                 // cannot drag the bike or cause the wheels to spin in place.
                 deck.SetPositionAndRotation(position,rotation);
+                if(model.Hold!=owner.Hull.Garage) model.Bind(owner.Hull.Garage);
                 Vector3 from=Root.localPosition;
                 if(!visible || pose.Docked || pose.Left) way.Clear();
                 var seen=way.Sample(pose.Heard,new CrewPlayback.Pose { At=(float3)pose.Position,Turn=pose.Rotation,Still=pose.Way==Vector3.zero,Speed=pose.Way },Time.unscaledTimeAsDouble,true);
@@ -439,7 +445,7 @@ namespace Heliopause
                 if(pose.Loose) model.Springs.Hang();
                 else if(pose.Left) model.Suspend(Vector3.up,Orbit.GravityAt(pose.Spot.Level)*buoyed,new Vector3(0,0,1e6f),stood?bedding:default,dt); // Open ground.
                 else model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
-                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude)*buoyed,CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
+                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude)*buoyed,owner.Hull.Garage.Tip(owner.Frame.RampProgress,owner.Frame.RampSlope),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
                 model.Press(pose.Throttle,false,dt);
                 model.Pose();
                 // Tripped motors leave the rider's lamp burning on wet contacts.

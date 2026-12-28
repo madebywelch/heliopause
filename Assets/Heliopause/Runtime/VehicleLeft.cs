@@ -52,7 +52,7 @@ namespace Heliopause
             Moor(Perch.Capture(game,Root.position,Root.rotation));
             near=overflown=true;
             if(!aboard) return;
-            var from=new Vector3(0,Ramp.Tip.y,Mathf.Min(Ramp.Tip.z,CargoRamp.Hinge.z)-Spec.HalfBase-1.5f);
+            var from=new Vector3(0,Ramp.Tip.y,Mathf.Min(Ramp.Tip.z,Hold.Hinge.z)-Spec.HalfBase-1.5f);
             var yaw=Quaternion.FromToRotation(Vector3.up,GravityUp)*Quaternion.Euler(0,Root.eulerAngles.y,0);
             for(int ring=0;ring<=40;ring++)
                 for(int k=0,n=Mathf.Max(1,4*ring);k<n;k++)
@@ -65,7 +65,7 @@ namespace Heliopause
         // Its own berth, or the free floor nearest to it.
         internal bool ToBerth()
         {
-            var berth=Spec.Hold.Berth;
+            var berth=Hold.Berth(Spec);
             for(int i=0;i<=24;i++)
                 foreach(int side in new[]{-1,1})
                     if(RestorePark(berth.position+Vector3.forward*(side*.25f*i),berth.rotation)) return true;

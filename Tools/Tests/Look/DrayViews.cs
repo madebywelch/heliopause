@@ -45,6 +45,11 @@ namespace Heliopause
             yield return Look("dray-cab",new(.0f,3.0f,13.0f),new(0,2.35f,16),78);
             yield return Look("dray-seat",new(0,2.64f,14.22f),new(0,2.20f,16),84);
             yield return Look("dray-hold",new(-.9f,1.62f,4.1f),new(.2f,.95f,-6),74);
+            yield return Look("dray-steps-back",new(.1f,3.0f,11.6f),new(.1f,1.9f,7),74);
+            yield return Look("dray-lock-aft",new(.2f,1.62f,7.2f),new(0,1.2f,4),78);
+            // Where one level of detail hands over to the next.
+            foreach(float away in new[]{31f,112,410})
+                yield return Look($"dray-far-{away:0}",new(-6.5f-away,ground+4,14),new(0,2,0),away>300 ? 7 : away>100 ? 18 : 48);
             if(Asked("dray-ramp") || Asked("dray-ramp-in") || Asked("dray-ramp-half"))
             {
                 game.ToggleCargoRamp();
@@ -67,6 +72,31 @@ namespace Heliopause
                 yield return Look("dray-dent",new(-9.6f,ground+2.0f,-1.5f),new(-2.6f,1.7f,-1.6f),62);
                 hull.Service();
                 yield return Frames(30);
+            }
+            if(Asked("dray-night"))
+            {
+                double noon=BinarySystem.Time;
+                BinarySystem.Reset(noon+SolarSystem.Period*.5);
+                yield return Frames(90);
+                game.ToggleCargoRamp();
+                yield return Frames(260);
+                yield return Photograph("dray-night-bow",new(-13,ground+2.6f,27),new(0,1.9f,4),56,true);
+                // The floods nearest to the pilot burn, so he has to stand there.
+                Place(new Vector3(6,0,-17),320);
+                yield return Frames(30);
+                yield return Photograph("dray-night-stern",new(9,ground+2.2f,-21),new(0,1.2f,-8),60,true);
+                yield return Photograph("dray-night-seat",new(0,2.64f,14.22f),new(0,2.35f,16),84,true);
+                yield return Photograph("dray-night-hold",new(.3f,1.62f,3.6f),new(0,.8f,-9),74,true);
+                game.systems.Toggle("Cabin");
+                game.systems.Toggle("Hold");
+                yield return Frames(60);
+                yield return Photograph("dray-night-cell-dark",new(.1f,3.02f,9.95f),new(.05f,2.4f,14),76,true);
+                yield return Photograph("dray-night-hold-dark",new(.3f,1.62f,3.6f),new(0,.8f,-9),74,true);
+                game.systems.Toggle("Cabin");
+                game.systems.Toggle("Hold");
+                game.ToggleCargoRamp();
+                BinarySystem.Reset(noon);
+                yield return Frames(260);
             }
             if(Asked("dray-aloft") || Asked("dray-aloft-below"))
             {

@@ -237,12 +237,14 @@ namespace Heliopause
         internal int ShellRows {get;private set;}
         internal bool Visor {get;private set;}
         public string Stowage {get;private set;}
-        // Takes cargo aboard. The hauler's stands wait for their crane.
-        internal bool Loads {get;private set;}=true;
         // One plain line on what it is for.
         public string Purpose {get;private set;}
-        // Carries a trike, its fuel cells and their dock.
-        public bool Trike {get;private set;}
+        // What one of its cargo places is called.
+        internal string Berth => Plan!=null ? "stand" : Stern ? "bay" : "rack";
+        internal string BerthTitle => Plan!=null ? "Stand" : Stern ? "Bay" : "Rack";
+        // Carries a trike, its fuel cells and their dock, and where they stand.
+        public bool Trike => Garage!=null;
+        internal VehicleHold Garage {get;private set;}
         // A stern ramp lies on the ground with its armoured leaf and four slides.
         public float RampLeafKg {get;private set;}
         public float RampSlideKg {get;private set;}
@@ -310,7 +312,7 @@ namespace Heliopause
             // room aft of the last receiver to reach the starboard ramp switch.
             bays=new Vector3[]{new(-1.5f,.58f,-11.15f),new(1.5f,.58f,-13.45f),new(1.5f,.58f,-15.48f)},
             loading=new(new(-2.18f,0,-17.30f),new(2.18f,2.65f,-9.55f),1.10f),
-            Stowage="3 pallet bays", Trike=true,
+            Stowage="3 pallet bays", Garage=VehicleHold.Freighter,
             Purpose="Bulk freight, with a trike for the last mile"
         };
 
@@ -340,8 +342,8 @@ namespace Heliopause
             LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new HaulerGear(), Skin=HullSkin.Hauler,
             ShellKind=3, ShellRows=1152,
             bays=new Vector3[]{new(1.42f,.1f,2.9f),new(1.42f,.1f,1.15f),new(1.42f,.1f,-.6f)},
-            loading=new(new(-2.2f,0,-8.5f),new(2.2f,2.8f,4.5f)), Loads=false, Stowage="No cargo yet",
-            Purpose="A hauler for heavy loads, once her crane works"
+            loading=new(new(-2.2f,0,-8.5f),new(2.2f,2.8f,4.5f)), Stowage="3 crane stands", Garage=VehicleHold.Hauler,
+            Purpose="A hauler for heavy loads, with a crane of her own"
         };
 
         static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray};

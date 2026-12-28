@@ -178,6 +178,7 @@ namespace Heliopause
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             game.damage.Capture(state);
+            state.Vessel=VesselRecord.Capture(game);
             game.weather.GetComponent<FloraField>()?.Capture(state);
             return state;
         }
@@ -232,6 +233,7 @@ namespace Heliopause
                 Atmosphere.Reset(state.Pressure,(float)state.Oxygen);
                 RefreshAir();
             }
+            state.Vessel.Restore(this);
             // Replace the title camera's landscape before the first rendered frame.
             weather.Simulate(this,.0001f);
         }

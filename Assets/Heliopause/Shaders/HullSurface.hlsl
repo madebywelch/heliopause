@@ -102,7 +102,16 @@ Sheet Plates(float3 p,float3 n,float pixel,float opened)
     return s;
 }
 
-SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
+// Straw, violet, blue, then grey. What steel shows where it has been hot.
+half3 Temper(half heat)
+{
+    half3 c=lerp(half3(1,1,1),half3(.95,.72,.36),smoothstep(.12,.34,heat));
+    c=lerp(c,half3(.55,.30,.52),smoothstep(.34,.52,heat));
+    c=lerp(c,half3(.24,.34,.62),smoothstep(.52,.70,heat));
+    return lerp(c,half3(.42,.42,.44),smoothstep(.74,.95,heat));
+}
+
+SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
 {
     float3 dx=ddx_fine(p), dy=ddy_fine(p);
     float3 bx=ddx_fine(n), by=ddy_fine(n);
@@ -228,12 +237,33 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
         roughness=lerp(max(roughness,.62*(1-_Metallic)),.60,.5*film);
     }
 
+    // What the makers of the hull knew about each spot: where hands, boots and
+    // loads rub, where it runs hot, what drips on it and where dust stays.
+    float oil=0;
+    [branch] if(_Handled>0)
+    {
+        oil=saturate((used.b-.45)/.55);
+        float run=saturate(used.b/.45)*(1-abs(n.y));
+        if(run>.001)
+        {
+            float2 hang=float2(p.x+p.z,p.y*.13)*float2(.62,1);
+            float2 hx=float2(dx.x+dx.z,dx.y*.13)*float2(.62,1), hy=float2(dy.x+dy.z,dy.y*.13)*float2(.62,1);
+            run*=SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,hang,hx,hy).a;
+        }
+        albedo=lerp(albedo,float3(.085,.056,.034),.7*run);
+        albedo=lerp(albedo,float3(.014,.012,.010),.8*oil);
+        roughness-=.12*oil;
+        if(_Metallic>.5) albedo*=Temper(used.g);
+        else soot=max(soot,.9*smoothstep(.25,.95,used.g));
+        grime+=.5*smoothstep(.45,1,used.a)*(.3+.8*chips.x);
+    }
+
     float resolved=saturate(1.5-pixel/.004);
     float edge=smoothstep(14,62,curve)*resolved;
     // Edges chip in clusters. Faces only collect hairline scratches where
     // the broad smudges say that something keeps rubbing past.
-    float chip=smoothstep(.55,.63,edge*_Wear*.62+.75*(chips.y-.5)+.42*(broad.b-.5)+.25);
-    chip*=smoothstep(.02,.25,edge)*step(.001,_Wear);
+    float chip=smoothstep(.55,.63,edge*_Wear*.62+.75*(chips.y-.5)+.42*(broad.b-.5)+.25+.30*used.r*(.4+edge));
+    chip*=max(smoothstep(.02,.25,edge),smoothstep(.55,.90,used.r))*step(.001,_Wear);
     float rub=saturate(fibre.y*(.25+edge)*_Wear*smoothstep(.40,.75,broad.r+.35*edge));
 
     grime=saturate(grime*_Soil);
@@ -248,8 +278,10 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
     metal*=1-.7*cover;
 
     float bare=chip*(1-.6*cover);
-    albedo=lerp(albedo,_Metallic>.5?albedo*1.25+.06:float3(.50,.50,.49),bare);
-    metal=max(metal,bare);
+    // Where boots and loads wear a face through, the metal is dull and dirty. Only edges shine.
+    float trodden=smoothstep(.55,.90,used.r)*(1-smoothstep(.02,.25,edge));
+    albedo=lerp(albedo,_Metallic>.5?albedo*1.25+.06:lerp(float3(.50,.50,.49),float3(.17,.165,.155),trodden),bare);
+    metal=max(metal,bare*(1-.6*trodden));
     roughness=lerp(roughness,.40+.25*(chips.x-.5),bare);
     albedo=lerp(albedo,albedo*.8+.09,rub*.55);
     roughness+=.22*rub;

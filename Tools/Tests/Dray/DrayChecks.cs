@@ -91,8 +91,18 @@ namespace Heliopause
             Refuses<InvalidDataException>(()=>plan.Door("Coal hatch"),"a door that the table does not know is an error");
             Require(ShipType.Find(3)==Ship && ShipType.Named("Dray")==Ship && Ship.Id==3,"ship number 3 is the Dray");
             Require(ShipType.Offered.ToArray().Contains(Ship),"the menu offers the Dray");
-            Require(JourneyRecord.Schema==2 && JourneyRecord.SchemaFor(1)==2 && JourneyRecord.SchemaFor(2)==2 && JourneyRecord.SchemaFor(3)==3,
-                "saves of the older ships keep their version, the Dray's cannot be read as a Kestrel");
+            Require(JourneyRecord.Schema==2 && JourneyRecord.SchemaFor(1)==2 && JourneyRecord.SchemaFor(2)==2 && JourneyRecord.SchemaFor(3)==4,
+                "saves of the older ships keep their version, and no build before her vehicles opens the Dray's");
+            Require(Ship.Garage==VehicleHold.Hauler && Near(plan.ramp.hinge,Ship.Garage.Hinge),"vehicles drive in over the hinge of the ramp");
+            foreach(var (berth,spec) in new[]{(plan.berths[0],VehicleSpec.Drover),(plan.berths[1],VehicleSpec.Trike)})
+            {
+                var at=Ship.Garage.Berth(spec);
+                Require(berth.name==spec.Callsign.Replace("Cargo ","") && Near(berth.position,at.position),berth.name+" stands where the table has it");
+                Require(Ship.Garage.Holds(spec,at.position,at.rotation) && Ship.Garage.Serves(spec,at.position,at.rotation),"within reach of its line");
+                Require(!VehicleHold.Freighter.Holds(spec,at.position,at.rotation),"and not where a Sounder has room");
+            }
+            Require(Near(Ship.Garage.Tip(1,plan.ramp.slope),plan.ramp.toe,.25f),"an observer knows where the ramp ends");
+            Levels();
             for(int i=0;i<4;i++)
             {
                 var leg=plan.legs[i];
@@ -120,6 +130,20 @@ namespace Heliopause
             Require(Near(Arm(plan.lift[0],plan.lift[2]),Ship.LiftArms) && Near(Arm(fore,aft),Ship.SideArms),"the mixer knows the arms of this ship");
             var toilet=plan.Door("Toilet door");
             Require(Near(toilet.center,new Vector3(-.52f,2.4f,10.795f)) && Near(plan.Door("Hold door").center.z,4.6f) && Near(plan.Door("Cell door").center.z,7.723f),"doors stand in their bulkheads");
+        }
+
+        // Which rooms anybody can see from where, and no level that flutters.
+        static void Levels()
+        {
+            const HullLevels.Part Out=HullLevels.Part.Out, Hold=HullLevels.Part.Hold, Lock=HullLevels.Part.Lock, Cabin=HullLevels.Part.Cabin, Toilet=HullLevels.Part.Toilet;
+            Require(HullLevels.Seen(Hold,false,false,false,false,false)==Hold,"behind shut doors only the hold is drawn");
+            Require(HullLevels.Seen(Hold,false,true,false,true,false)==(Hold|Out),"an open ramp shows the country, not the other rooms");
+            Require(HullLevels.Seen(Hold,false,false,true,true,false)==(Hold|Lock|Cabin|Out),"two open doors show the cell and its windows");
+            Require(HullLevels.Seen(Out,false,false,false,false,true)==(Out|Cabin|Toilet),"from outside the cab windows are always open");
+            Require(HullLevels.Seen(Out,true,true,false,false,false)==(Out|Cabin|Lock|Hold),"and so are the crew door and the ramp when they stand open");
+            float[] edges={30,110,400};
+            Require(HullLevels.Choose(edges,29,0)==0 && HullLevels.Choose(edges,31,0)==1 && HullLevels.Choose(edges,28,1)==1 && HullLevels.Choose(edges,26,1)==0 && HullLevels.Choose(edges,500,0)==3,
+                "a level gives way a tenth nearer than it came");
         }
 
         // Closed geometry on both sides of every opening, then a breach in each
@@ -314,7 +338,9 @@ namespace Heliopause
             yield return Standing();
             Rain();
             yield return Inside();
+            yield return Hands();
             yield return Ramp();
+            yield return Vehicles();
             yield return Stair();
             yield return Flight();
             yield return Friend(ShipType.Kestrel);
@@ -448,6 +474,148 @@ namespace Heliopause
             yield return Walk(3.3f,-10.4f);
             yield return Use(new(2.3f,1.13f,-8.8f),"Raise and seal");
             yield return Until(()=>game.CargoRamp.Safe,12,"the switch on the stern post raises it");
+        }
+
+        static bool Lit(string fitting)
+        {
+            foreach(var lamp in game.weather.GetComponentsInChildren<Light>(true))
+                if(lamp.name==fitting+" lamp" && lamp.enabled) return true;
+            return false;
+        }
+
+        static float Angle(string body) => Quaternion.Angle(Quaternion.identity,game.Model.Rig.Body(body).localRotation);
+
+        // Switches, a drawer, a case on a stand and the crane over it.
+        static IEnumerator Hands()
+        {
+            var levels=game.Model.GetComponent<HullLevels>();
+            yield return Walk(1.15f,6.7f);
+            yield return Use(new(1.93f,1.98f,7.61f),"Hold lamps");
+            Require(!game.systems.IsOn("Hold") && !Lit("Hold port 3") && Lit("Lock overhead port fore"),"the board in the lock puts the hold out and nothing else");
+            yield return Wait(.4f);
+            Require(Near(Angle("Circuit hold"),36,.5f) && Near(Angle("Lamps hold"),36,.5f),"every switch of that circuit lies over");
+            var set=game.Model.Parts.First(p=>p.Gathered && p.Path=="Dray/Lock inside" && game.Model.Rig.Pieces(p).Any(q=>q.Parent=="Circuit hold"));
+            Require(game.Model.Rig.Pieces(set).Where(q=>q.Parent=="Circuit hold").All(q=>!q.Idle) && !set.Idle,"and is drawn by itself, the others with their board");
+            yield return Use(new(1.93f,1.98f,7.61f),"Hold lamps");
+            yield return Wait(.4f);
+            Require(game.systems.IsOn("Hold") && Lit("Hold port 3") && Near(Angle("Circuit hold"),0,.5f) && game.Model.Rig.Pieces(set).Where(q=>q.Parent=="Circuit hold").All(q=>q.Idle),"and back");
+            var plan=game.Model.Rig.Plan;
+            var drawer=plan.Find(plan.touch,t=>t.name=="Bench 2","drawer");
+            yield return Walk(.45f,6.6f);
+            yield return Use(drawer.grip,"Open seals");
+            yield return Until(()=>game.Model.Rig.Body("Bench 2").localPosition.magnitude>.45f,2,"a drawer of the bench runs out");
+            yield return Use(drawer.grip+Vector3.left*.49f,"Close seals");
+            yield return Until(()=>game.Model.Rig.Body("Bench 2").localPosition.magnitude==0,2,"and in");
+            Capture("lock-lit");
+
+            yield return Walk(0,5.6f);
+            yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Until(()=>game.Bay.CargoDoor.Aperture==1,3,"into the hold");
+            yield return Walk(.1f,3.6f);
+            yield return Use(new(1.02f,1.2f,4.47f),"Close cargo bulkhead");
+            yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"its door shuts");
+            yield return Wait(.6f);
+            Require(game.VesselLights.Capturing || levels.Shown==HullLevels.Part.Hold,$"nothing but the hold is drawn, {levels.Shown}");
+            var crane=game.Rack.Crane;
+            Require(crane!=null && !crane.Moving && crane.Stop==0,"the crane waits at the front wall");
+            var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
+            (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
+            Require(game.Manifest.Restore(new[]{job},1200,Ship.Bays,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
+            yield return Aim(new(.4f,1.4f,-2));
+            Require(game.Prompt.Contains("Stand 1"),$"the prompt names its stand, '{game.Prompt}'");
+            float light=game.Mass.Kilograms;
+            yield return Walk(.15f,2.9f);
+            yield return Use(new(.86f,.50f,2.9f),"on stand 1");
+            Require(game.Manifest[0].Stage==FreightStage.Secured && game.Mass.Kilograms>=light,"a case goes onto the stand");
+            yield return Wait(.2f);
+            Require(crane.Moving && crane.Stop==1,"the crane comes over");
+            yield return Until(()=>game.Model.Rig.Body("Hoist hook").localPosition.y<-.9f,5,"lowers its hook to it");
+            Capture("crane");
+            yield return Until(()=>!crane.Moving && game.Model.Rig.Body("Hoist hook").localPosition.y==0,5,"and lifts it out of the way again");
+            Require(Near(Angle("Stand 1 lock inner"),58,.5f) && Near(Angle("Stand 1 lock outer"),58,.5f) && Near(Angle("Stand 2 lock inner"),0,.5f),"two locks hold the crate, those of an empty stand lie open");
+            yield return Use(new(.86f,.50f,2.9f),"Release");
+            yield return Until(()=>Near(Angle("Stand 1 lock inner"),0,.5f),2,"they let go of it");
+            Require(game.Manifest.CarriedBy(game.FreightPeer)!=null,"and it is in hand again");
+            game.Manifest.Restore(Array.Empty<Shipment>(),1200,Ship.Bays,0);
+            yield return Until(()=>!crane.Moving,8,"the crane comes to rest");
+            yield return Walk(.6f,3.9f);
+            yield return Use(new(1.52f,1.45f,4.44f),"Send the crane to the stand 2");
+            yield return Until(()=>crane.Stop==2 && !crane.Moving,8,"the box on the wall sends it on");
+            yield return Walk(.1f,3.7f);
+            yield return Use(new(.975f,1.2f,4.47f),"Open cargo bulkhead");
+            yield return Until(()=>game.Bay.CargoDoor.Aperture==1,3,"and back to the lock");
+            yield return Walk(0,5.6f);
+            yield return Use(new(1.065f,1.2f,4.73f),"Close cargo bulkhead");
+            yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"with the hold shut");
+        }
+
+        // Along the tested line, backward out of the hold or forward into it.
+        static IEnumerator Drive(Vehicle vehicle,bool astern,params Vector2[] line)
+        {
+            foreach(var point in line)
+            {
+                float budget=22;
+                while(true)
+                {
+                    var to=new Vector3(point.x-vehicle.Root.position.x,0,point.y-vehicle.Root.position.z);
+                    var ahead=Vector3.ProjectOnPlane(vehicle.Root.forward,Vector3.up).normalized;
+                    if(Vector3.Dot(to,astern ? -ahead : ahead)<.12f) break;
+                    if((budget-=Frame)<0) Require(false,$"the {vehicle.Spec.Callsign} reaches {point:F1}, it is at {vehicle.Root.position:F2}, '{vehicle.Guide}'");
+                    float off=Vector3.SignedAngle(ahead,(astern ? -to : to).normalized,Vector3.up)*(astern ? -1 : 1);
+                    var keys=new System.Collections.Generic.List<Key>{ astern ? Key.S : Key.W };
+                    if(Mathf.Abs(off)>1.5f) keys.Add(off>0 ? Key.D : Key.A);
+                    Input(default,keys.ToArray());
+                    yield return null;
+                }
+            }
+            Input(default,Key.Space);
+            for(int i=0;i<30;i++) yield return null;
+            Input();
+        }
+
+        // The Drover out and in over the ramp, the trike standing where it is.
+        static IEnumerator Vehicles()
+        {
+            var (trike,rover)=(game.Trike,game.Drover);
+            Require(trike?.Docked==true && rover?.Docked==true && !trike.Crowded && !rover.Crowded,"trike and Drover stand in their berths");
+            Require(game.Cells.Ledger.All.Count>=4,"with their fuel cells");
+            var home=(rover.Root.position,rover.Root.rotation);
+            yield return Walk(3.3f,-10.4f);
+            yield return Use(new(2.3f,1.13f,-8.8f),"Lower stern ramp");
+            yield return Until(()=>game.CargoRamp.Open,12,"the ramp comes down for the vehicles");
+            yield return Walk(3.4f,game.CargoRamp.Tip.z-1.4f);
+            yield return Walk(0,game.CargoRamp.Tip.z-1.4f);
+            yield return Walk(.5f,-7.4f);
+            yield return Walk(.3f,-4.2f);
+            yield return Aim(rover.Root.position+Vector3.up*.6f);
+            Require(game.Prompt.Contains("Drive"),$"the hand finds the Drover, '{game.Prompt}'");
+            string line=rover.ToggleService();
+            Require(rover.Servicing,$"its line reaches it, '{line}'");
+            Capture("service");
+            yield return Wait(1);
+            rover.ToggleService();
+            yield return Tap(Key.F);
+            Require(rover.Riding,"the pilot takes the seat");
+            yield return Tap(Key.I);
+            yield return Wait(.3f);
+            Require(rover.Powered,"and switches it on");
+            float end=game.CargoRamp.Tip.z;
+            yield return Drive(rover,true,new(-1.0f,-5.4f),new(-.55f,-7.4f),new(-.55f,-9.5f),new(-.45f,end-4.5f));
+            Require(!rover.Inside && !rover.OnShip,"the Drover backs down the ramp onto the ground");
+            Capture("drover-out");
+            yield return Drive(rover,false,new(-.55f,-10.5f),new(-.55f,-8.2f),new(-1.0f,-5.6f),new(-1.2f,-3.95f));
+            Require(rover.Inside,$"and climbs back into the hold, {rover.Root.position:F2}");
+            yield return Tap(Key.F);
+            Require(!rover.Riding && !game.Outside,"the pilot gets off beside it");
+            yield return Wait(.5f);
+            Require(rover.ToBerth() && Near(rover.Root.position,home.Item1,.01f),"the winch can set it straight");
+            yield return Walk(.35f,-6.2f);
+            yield return Walk(0,-8.2f);
+            yield return Walk(0,end-1.4f);
+            yield return Walk(3.4f,end-.8f);
+            yield return Walk(3.3f,-10.4f);
+            yield return Use(new(2.3f,1.13f,-8.8f),"Raise and seal");
+            yield return Until(()=>game.CargoRamp.Safe,12,"the ramp shuts behind both of them");
         }
 
         static IEnumerator Stair()
@@ -790,13 +958,25 @@ namespace Heliopause
             var folder=Path.Combine(Path.GetTempPath(),"Dray-"+Guid.NewGuid().ToString("N"));
             try
             {
+                if(game.systems.IsOn("Cab")) game.systems.Toggle("Cab");
                 var state=Journey.Portrait(game);
                 state.Port=new Mooring{ World=OceanWorld.World,East=LandingSite.Current.East,North=LandingSite.Current.North,Deck=LandingSite.Current.Deck,Pose=LandingSite.Current.Pose };
                 var store=new JourneyStore(folder);
                 Require(store.Write(state),"a flight in the Dray can be saved");
                 var back=new JourneyStore(folder).Latest;
                 Require(back!=null,"and opens again, "+store.Problem);
-                Require(back.Hull==Ship && back.Version==3 && !back.Sounder && !(back.Cells?.Length>0),$"as ship {back.Ship} in version {back.Version}");
+                Require(back.Hull==Ship && back.Version==4 && !back.Sounder && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
+                Require(back.Vessel.Present && (back.Vessel.Switches&1<<CabinSystems.SwitchIndex("Cab"))==0 && back.Vessel.CellDoor==game.Bay.Door.Open,"with her switches and doors");
+                game.systems.Toggle("Cab");
+                game.RestoreJourney(back);
+                Require(!game.systems.IsOn("Cab"),"a lamp that was off is off again");
+                game.systems.Toggle("Cab");
+                // As the first build with a Dray wrote it.
+                var first=back.Copy();
+                (first.Version,first.Trike,first.Drover,first.Cells,first.Vessel)=(3,default,default,null,default);
+                Require(first.Valid(),"a flight from before her vehicles opens");
+                game.RestoreJourney(first);
+                Require(game.Trike.Docked && game.Drover.Docked && game.Cells.Ledger.All.Count>=4,"and finds them in the hold with their cells");
                 game.RestoreJourney(back);
                 Require(game.Local.Position.y>0 && game.damage.Integrity==100 && !game.Outside,"which stands there again");
             }

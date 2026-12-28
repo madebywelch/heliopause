@@ -43,6 +43,7 @@ namespace Heliopause
                 if(body.rest!=0 && body.kind=="hinge") Turn(body.name,body.rest);
         }
 
+        internal string Under(string name) => bodies[name].body.parent;
         internal Transform Body(string name) => name=="" ? Root :
             bodies.TryGetValue(name,out var found) ? found.at : throw new InvalidOperationException("Ship plan has no body "+name);
 
@@ -50,16 +51,119 @@ namespace Heliopause
         // but none may name one that the plan does not know.
         internal void Hang(KestrelModel.Part part) => part.Transform.SetParent(Body(part.Parent),false);
 
+        // Nothing works the clamps for pods and the cab springs yet. When something
+        // does, take their role out of this list.
+        static bool Dead(string role) => role is "clamp" or "claw" or "wire" or "coil";
+        // Needles are never at rest, so they stand alone as the large bodies do.
+        static bool Large(ShipPlan.Body body) => body.name=="Pilot seat" || body.role is "needle" or "door" or "ramp" or "hoist" or "gimbal" or "barrel" or
+            "rod" or "link" or "foot" or "retract" or "spring" or "stair" or "stick" or "cab";
+
+        // Whether a body lies in its parked place nearly always, or for good. Then
+        // one mesh on the body under it draws it with its neighbours.
+        internal bool Rests(string name,out string on,out bool still)
+        {
+            on=name;
+            still=false;
+            if(name=="") return false;
+            bool dead=false, small=false;
+            while(on!="")
+            {
+                var body=bodies[on].body;
+                bool gone=Dead(body.role);
+                // The rams of a claw hang on it.
+                if(!gone && body.role is "barrel" or "rod" && body.parent!="") gone=Dead(bodies[body.parent].body.role);
+                if(!gone && (body.room=="" || Large(body))) break;
+                dead|=gone;
+                small|=!gone;
+                on=body.parent;
+            }
+            still=dead && !small;
+            return dead || small;
+        }
+
+        // A gathered mesh and the bodies in it. Whichever of them moves leaves the
+        // mesh and is drawn alone until it is back in its place. Other ships of the
+        // class keep the whole mesh, so this one cuts a copy.
+        sealed class Set
+        {
+            internal KestrelModel.Part Whole;
+            internal List<(KestrelModel.Part part,int first)> Pieces;
+            internal int[] Full, Left;
+            internal Mesh Cut;
+        }
+        readonly Dictionary<string,List<(Set set,KestrelModel.Part part,int first)>> sets=new();
+        readonly HashSet<string> away=new();
+
+        internal void Bind(KestrelModel.Part whole,List<(KestrelModel.Part part,int first)> pieces)
+        {
+            var set=new Set{ Whole=whole,Pieces=pieces };
+            foreach(var (part,first) in pieces)
+                for(string name=part.Parent;name!=whole.Parent;name=Under(name))
+                {
+                    if(!sets.TryGetValue(name,out var list)) sets.Add(name,list=new());
+                    list.Add((set,part,first));
+                    if(away.Contains(name)) Lift(set,part,first);
+                }
+        }
+
+        bool Out(KestrelModel.Part part,string on)
+        {
+            for(string name=part.Parent;name!=on;name=Under(name)) if(away.Contains(name)) return true;
+            return false;
+        }
+
+        void Lift(Set set,KestrelModel.Part part,int first)
+        {
+            bool loose=Out(part,set.Whole.Parent);
+            if(part.Idle!=loose) return;
+            part.Idle=!loose;
+            if(!set.Cut)
+            {
+                set.Full=set.Whole.Mesh.GetIndices(0);
+                set.Left=(int[])set.Full.Clone();
+                set.Cut=UnityEngine.Object.Instantiate(set.Whole.Mesh);
+                set.Whole.Transform.GetComponent<MeshFilter>().sharedMesh=set.Cut;
+            }
+            int count=(int)part.Mesh.GetIndexCount(0);
+            if(loose) Array.Clear(set.Left,first,count);
+            else Array.Copy(set.Full,first,set.Left,first,count);
+            set.Cut.SetIndices(set.Left,MeshTopology.Triangles,0,false);
+            set.Cut.bounds=set.Whole.Mesh.bounds;
+        }
+
+        // The pieces of a set stand in the same room as the whole.
+        internal IEnumerable<KestrelModel.Part> Pieces(KestrelModel.Part whole)
+        {
+            var seen=new HashSet<KestrelModel.Part>();
+            foreach(var list in sets.Values)
+                foreach(var (set,part,_) in list)
+                    if(set.Whole==whole && seen.Add(part)) yield return part;
+        }
+
+        void Stir(string name,bool moved)
+        {
+            if(!sets.TryGetValue(name,out var list) || !(moved ? away.Add(name) : away.Remove(name))) return;
+            foreach(var (set,part,first) in list) Lift(set,part,first);
+        }
+
+        internal void Release()
+        {
+            foreach(var list in sets.Values)
+                foreach(var (set,_,_) in list) if(set.Cut) UnityEngine.Object.Destroy(set.Cut);
+        }
+
         internal void Slide(string name,float metres)
         {
             var (at,body)=bodies[name];
             at.localPosition=body.axis*metres;
+            Stir(name,metres!=0);
         }
 
         internal void Turn(string name,float degrees)
         {
             var (at,body)=bodies[name];
             About(at,body.pivot,Quaternion.AngleAxis(degrees,body.axis));
+            Stir(name,degrees!=0);
         }
 
         internal void Tilt(string name,Quaternion turn)

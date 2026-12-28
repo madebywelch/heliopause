@@ -9,15 +9,14 @@ namespace Heliopause
     {
         internal const float Reach=4.5f;
 
-        readonly Vector3 outlet;
+        Vector3 outlet;
         readonly Transform reel,port,plug,stored;
         readonly TrikeHose hose=new();
         readonly Stamp wall,receiver,connector;
         bool connected;
         Vector3 last;
 
-        internal static bool Reaches(VehicleSpec spec,Vector3 p,Quaternion r) =>
-            Route(spec.Hold.Outlet,p+r*spec.Hold.Socket,null)<=Reach;
+        internal void Hang(Vector3 at) => reel.localPosition=outlet=at;
 
         // Use the actual deployed length, including the downward bend
         // before the dry-break plug. Do not feed a hose through the saddle.

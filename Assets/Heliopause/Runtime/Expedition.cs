@@ -208,9 +208,10 @@ namespace Heliopause
                 Power=new(new Reactor());
                 if(Model.Rig is ShipRig rig)
                 {
-                    joinery.BindRig(rig);
+                    joinery.BindRig(rig,Model);
                     CargoRamp=new DrayRamp(rig);
                     Joints=new(rig,Hull);
+                    HullLevels.Install(this,Model);
                 }
                 else Interior=new KestrelInterior(this,Model);
                 if(Hull.Stern) CargoRamp=new CargoRamp(weather.transform);
@@ -603,7 +604,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -612,6 +613,7 @@ namespace Heliopause
                     if (click) systems.Toggle(localSwitch);
                     Target=systems.Describe(localSwitch);
                 }
+                Target??=systems.Panel?.PointAt(new Ray(eyes.transform.position,eyes.transform.forward),click,false);
             }
             if (Seat==Station.Helm)
             {

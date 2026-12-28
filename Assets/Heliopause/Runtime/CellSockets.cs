@@ -233,12 +233,12 @@ namespace Heliopause
 
         internal static Vector3 Seat(int slot) => new((slot%2==0?-1:1)*.2f,slot<2?.054f:-.138f,0);
 
-        internal CellDock(FuelCells owner,Transform hold,bool solid)
+        internal CellDock(FuelCells owner,Transform hold,bool solid,Vector3 center)
         {
             this.owner=owner;
             var root=FuelCellKit.Build(FuelCellKit.Part.Dock,hold);
             root.name="Fuel cell dock";
-            root.SetLocalPositionAndRotation(Center,Facing);
+            root.SetLocalPositionAndRotation(center,Facing);
             if(solid)
             {
                 // The cabinet only. A cell adds nothing a walker could catch.

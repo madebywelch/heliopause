@@ -20,7 +20,8 @@ namespace Heliopause
         private protected float speed,steer;
         bool blocked;
         int mountedFrame;
-        private protected CargoRamp Ramp => game.CargoRamp as CargoRamp;
+        private protected SternGate Ramp => game.CargoRamp;
+        private protected VehicleHold Hold => Frame.Hold;
         internal VehicleModel Frame { get; }
         public Transform Root => Frame.Root;
         internal TrikeTether Tether { get; }
@@ -48,7 +49,7 @@ namespace Heliopause
         internal float Strength => Ledger.Count(CellPlace.Bay,Peer,true,Serial)==1?.64f:1;
         internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,Peer,Serial);
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
-        public bool Inside => Left==null && Ramp!=null && InBay(Spec,Root.position,Root.rotation);
+        public bool Inside => Left==null && Ramp!=null && Hold.Holds(Spec,Root.position,Root.rotation);
         public bool Docked => !Riding && Inside && !Loose;
         // Left the ship through an open stern. A depot brings it back to its berth.
         internal bool Gone { get; private set; }
@@ -95,17 +96,7 @@ namespace Heliopause
 
         // Deck coordinates stay fixed as the hull rolls, pitches or enters
         // orbit. Test the whole wheel envelope before authorising takeoff.
-        internal static bool InHold(Vector3 p) => Mathf.Abs(p.y-TrikeModel.Deck)<.12f &&
-            Mathf.Abs(p.x)<1.72f && p.z>=-17.08f && p.z< -10.16f;
-
-        internal static bool InBay(VehicleSpec spec,Vector3 p,Quaternion r)
-        {
-            if(!InHold(p) || (r*Vector3.up).y<.996f) return false;
-            Vector3 f=r*Vector3.forward,s=r*Vector3.right;
-            float x=Mathf.Abs(f.x)*spec.Shape.BayEnd+Mathf.Abs(s.x)*spec.Shape.Bay;
-            float z=Mathf.Abs(f.z)*spec.Shape.BayEnd+Mathf.Abs(s.z)*spec.Shape.Bay;
-            return Mathf.Abs(p.x)+x<2.19f && p.z-z>=-17.58f && p.z+z< -9.69f;
-        }
+        internal static bool InBay(VehicleSpec spec,Vector3 p,Quaternion r) => VehicleHold.Freighter.Holds(spec,p,r);
 
         public void RestoreCharge(float kWh)
         {
@@ -118,10 +109,11 @@ namespace Heliopause
         {
             DisconnectService();
             Fetch();
-            Rest(Spec.Hold.Berth.position,Spec.Hold.Berth.rotation);
+            var berth=Hold.Berth(Spec);
+            Rest(berth.position,berth.rotation);
         }
 
-        public bool RestorePark(Vector3 p,Quaternion r) => !Riding && InBay(Spec,p,r) &&
+        public bool RestorePark(Vector3 p,Quaternion r) => !Riding && Hold.Holds(Spec,p,r) &&
             Quaternion.Dot(r,r) is >.999f and <1.001f && Place(p,r);
 
         // Stand on clear deck or ground at rest. The solver takes it from here.
@@ -198,6 +190,7 @@ namespace Heliopause
             this.game=game;
             Frame=frame;
             Spec=frame.Spec;
+            frame.Bind(game.Hull.Garage);
             Serial=(ushort)serial;
             contact=new Contact(Spec);
             chassis=frame.Contact();
@@ -368,10 +361,10 @@ namespace Heliopause
         // The trike's own figures, for the wire and the checks.
         internal static double LoadKW(float drive,bool loaded,float strength,float rise) =>
             LoadKW(VehicleSpec.Trike,drive,loaded?1:0,strength,rise);
-        internal static bool InBay(Vector3 p) => InHold(p);
+        internal static bool InBay(Vector3 p) => VehicleHold.Freighter.Holds(p);
         internal static bool InBay(Vector3 p,Quaternion r) => InBay(VehicleSpec.Trike,p,r);
         internal static float SuitGap(Vector3 local) => SuitGap(VehicleSpec.Trike,local);
-        internal static Vector3 Soil(Vector3 position,Quaternion rotation,Vector3 tip) => Soil(VehicleSpec.Trike,position,rotation,tip);
+        internal static Vector3 Soil(Vector3 position,Quaternion rotation,Vector3 tip) => Soil(VehicleHold.Freighter,VehicleSpec.Trike,position,rotation,tip);
 
         internal CargoTrike(Expedition game):base(game,new TrikeModel(game.weather.transform),0) {}
     }

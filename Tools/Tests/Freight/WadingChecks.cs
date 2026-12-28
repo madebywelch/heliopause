@@ -252,7 +252,7 @@ namespace Heliopause
                 TrikeFlood.Flicker(TrikeFlood.Stage.Leaking,71.25)==TrikeFlood.Flicker(TrikeFlood.Stage.Leaking,71.25),
                 "every observer sees the lamp falter alike");
             var record=JsonUtility.FromJson<TrikeRecord>(JsonUtility.ToJson(new TrikeRecord { Present=true, Electric=true, Drowned=true }));
-            Require(record.Drowned && record.Valid(true) && !new TrikeRecord { Drowned=true }.Valid(true),"a dead trike is still dead after a restart");
+            Require(record.Drowned && record.Valid(VehicleHold.Freighter) && !new TrikeRecord { Drowned=true }.Valid(VehicleHold.Freighter),"a dead trike is still dead after a restart");
         }
     }
 }

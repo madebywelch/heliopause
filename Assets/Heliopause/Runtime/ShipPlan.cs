@@ -59,14 +59,29 @@ namespace Heliopause
             public float width,height;
         }
 
+        [Serializable] public sealed class Berth
+        {
+            public string name;
+            public Vector3 position,size;
+            public Vector3[] path;
+        }
+
         [Serializable] public sealed class Lamp
         {
-            public string label,body,circuit;
+            public string kind,label,body,circuit,finish;
             public Vector3 position,direction;
             public float cone,kilolumen;
         }
 
+        // A place for a hand, and the body that it moves.
+        [Serializable] public sealed class Touch
+        {
+            public string name,label,room,kind,body;
+            public Vector3 grip;
+        }
+
         public Body[] bodies;
+        public Touch[] touch;
         public Solid[] colliders,sweep,underside;
         public Leg[] legs;
         public Outlet[] main,lift,jets;
@@ -76,6 +91,7 @@ namespace Heliopause
         public Weight balance;
         public Screen[] screens;
         public Lamp[] lamps;
+        public Berth[] berths;
 
         // Read once. The tables never change while the game runs.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]

@@ -1,3 +1,9 @@
+0069
+- The Dray loads: her crane serves your cases on three stands
+- Trike and Drover have berths aboard and charge at the wall
+- Lamps, screens, switches and drawers work, and she shows wear
+- New Dray flights do not open in older builds
+
 0068
 - Dig with empty hands: hold G to cut, X to pour. Pad: R2 and Square
 - Trenches, pits and tunnels stay, are saved and shared with friends

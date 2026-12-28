@@ -303,7 +303,7 @@ namespace Heliopause
                 var row=BayRow(i);
                 if(cargo!=null && row.Contains(pointer)) Fill(row,rule);
                 Fill(new Rect(48,row.y,814,1),rule);
-                Text(new Rect(48,row.y,60,32),$"{(game.CargoRamp!=null?"Bay":"Rack")} {i+1}",15,muted);
+                Text(new Rect(48,row.y,60,32),$"{game.Hull.BerthTitle} {i+1}",15,muted);
                 if(cargo==null)
                 {
                     Text(new Rect(115,row.y,160,32),"Empty",16,muted);
@@ -385,7 +385,7 @@ namespace Heliopause
                 DrawStages(pickup?1:secure?2:!landed?3:cargo.Stage==FreightStage.Secured?4:5);
 
             string name=OceanWorld.Name(cargo.NextWorld);
-            string slot=(game.CargoRamp!=null?"bay ":"rack ")+(cargo.Slot+1);
+            string slot=game.Hull.Berth+" "+(cargo.Slot+1);
             string next=pickup?"Collect on "+name:strapped && secure?"Drive it into the hold":secure?"Secure in "+slot:"Deliver to "+name;
             string detail="";
             if(here && !secure && FreightRoute.Approach(game,out var offset,out _,out string mark))
@@ -398,7 +398,8 @@ namespace Heliopause
             if(strapped && secure)
                 action="Drive the Drover up the stern ramp and park it in the hold. The case can travel on its bed.";
             else if(secure)
-                action=game.CargoRamp!=null?$"Use E at {slot} on the floor aft of engineering.":
+                action=game.Hull.Plan!=null?$"Carry it up the stern ramp and use E at {slot}, to starboard in the hold.":
+                    game.CargoRamp!=null?$"Use E at {slot} on the floor aft of engineering.":
                     $"Use E at {slot} on the left as you enter the side hatch.";
             else if(!Tracking(game,cargo))
                 action=CanTrack(game)?$"Select Track on {slot} to restore guidance to {name}.":"Resume tracking after this crossing.";
@@ -467,7 +468,7 @@ namespace Heliopause
             Line(30,$"+{shipment.Value:N0} cr",16,gold,true);
             if(cargo!=null)
             {
-                string slot=(game.CargoRamp!=null?"Bay ":"Rack ")+(cargo.Slot+1);
+                string slot=game.Hull.BerthTitle+" "+(cargo.Slot+1);
                 string status=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Late, left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
                     cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{(cargo.Stage==FreightStage.Strapped?"Drover":slot)}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
                 Line(63,status,16,cargo.PickupLeg || cargo.Away?gold:aqua);

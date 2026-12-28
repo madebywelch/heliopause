@@ -17,6 +17,18 @@ namespace Heliopause
         Light overhead,task;
         CargoInterior cargo;
         CellDock cells;
+        DrayCrane crane;
+        ShipRig rig;
+        // A place that takes a pallet, not only a case.
+        bool Large => cargo!=null || rig!=null;
+        internal DrayCrane Crane => crane;
+        // A save may name a stop before the first frame has built the crane.
+        int parked;
+        internal void Restore(int stop)
+        {
+            parked=stop;
+            crane?.Settle(stop);
+        }
         bool owner;
         ShipType ship;
 
@@ -30,7 +42,7 @@ namespace Heliopause
             public int Condition=-1;
         }
 
-        void Install(Expedition game,Transform parent,ShipType hull)
+        void Install(Expedition game,Transform parent,ShipType hull,KestrelModel model,ShipRig bodies)
         {
             if(frame) Remove();
             ship=hull;
@@ -42,7 +54,17 @@ namespace Heliopause
             if(ship.Stern)
             {
                 cargo=new CargoInterior(frame,owner);
-                cells=new CellDock(game.Cells,frame,owner);
+                cells=new CellDock(game.Cells,frame,owner,ship.Garage.Cells);
+                return;
+            }
+            rig=bodies;
+            if(rig!=null)
+            {
+                crane=new DrayCrane(rig,model,ship);
+                if(owner) crane.Settle(parked);
+                tray=DrayCrane.Crate();
+                cells=new CellDock(game.Cells,frame,owner,ship.Garage.Cells);
+                Dogs();
                 return;
             }
             // The front edge of the entry light well is 1.13 m forward
@@ -87,6 +109,12 @@ namespace Heliopause
                 }
             }
             tray=new Stamp("Shock cradle",c);
+            Dogs();
+        }
+
+        void Dogs()
+        {
+            var c=new FreightCasting();
             c.Body(Alloy,new(0,-156,-142),31,103,17,8,3);
             c.Body(Boot,new(0,-132,-134),25,45,9,7,3);
             c.Body(Lock,new(0,-140,-151),24,54,6,7,2);
@@ -98,10 +126,21 @@ namespace Heliopause
 
         Cradle BuildSlot(int index)
         {
-            bool large=cargo!=null;
-            var root=large?cargo.Pallet(frame,index):tray.Instance(frame);
+            bool large=Large, crate=rig!=null;
+            var root=cargo!=null?cargo.Pallet(frame,index):tray.Instance(frame);
             root.name="Cradle "+(index+1);
-            if(!large)
+            if(crate)
+            {
+                root.localPosition=ship.Bay(index)+Vector3.up*DrayCrane.Rise;
+                root.localRotation=Quaternion.Euler(0,90,0);
+                if(owner)
+                {
+                    var contact=root.gameObject.AddComponent<BoxCollider>();
+                    contact.center=new(0,-.498f,0);
+                    contact.size=new(1.19f,.604f,1.19f);
+                }
+            }
+            else if(!large)
             {
                 root.localPosition=ship.Bay(index);
                 root.localRotation=Quaternion.Euler(0,180,0);
@@ -111,10 +150,10 @@ namespace Heliopause
             }
             var face=new GameObject("Bill of lading").transform;
             face.SetParent(root,false);
-            face.localRotation=large?CargoInterior.Tilt:Tilt;
-            face.localPosition=large?CargoInterior.Label:Face-Tilt*Vector3.forward*.005f;
+            face.localRotation=crate?DrayCrane.Tilt:large?CargoInterior.Tilt:Tilt;
+            face.localPosition=crate?DrayCrane.Label:large?CargoInterior.Label:Face-Tilt*Vector3.forward*.005f;
             if(large) face.localScale=Vector3.one*1.74f;
-            Transform Dog()=>large?cargo.Dog(root):jaw.Instance(root);
+            Transform Dog()=>cargo!=null?cargo.Dog(root):jaw.Instance(root);
             var cargoCase=Build(root);
             if(large && owner) cargoCase.gameObject.AddComponent<BoxCollider>().size=FreightCase.Size;
             return new Cradle{
@@ -139,15 +178,18 @@ namespace Heliopause
             typeface.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 %",64);
             ink.mainTexture=typeface.material.mainTexture;
             Color glow=locked?condition<100?new(1,.30f,.11f):new(.32f,1,.77f):new(1,.68f,.29f);
-            if(cargo!=null)
+            if(Large)
             {
-                var paint=new Color(0,0,0,.88f);
-                item.Marking.Text(0,-119,$"{index+1}",337,paint,true);
-                item.Marking.Present();
+                // The hauler's own stands are painted with their numbers.
+                if(item.Marking!=null)
+                {
+                    item.Marking.Text(0,-119,$"{index+1}",337,new Color(0,0,0,.88f),true);
+                    item.Marking.Present();
+                }
                 panel.Text(-163,-14,$"{index+1}",44,Color.white);
                 panel.Bar(-127,0,2,34,glow);
                 panel.Text(-114,5,text,17,glow,false,173);
-                panel.Text(-114,-17,job?.Contents??"Freight pallet",20,Color.white,false,200);
+                panel.Text(-114,-17,job?.Contents??(rig!=null?"Empty crate":"Freight pallet"),20,Color.white,false,200);
                 if(locked) panel.Text(96,-9,$"{condition}%",25,glow,false,63);
             }
             else
@@ -161,12 +203,11 @@ namespace Heliopause
 
         public void Tick(Expedition game,float dt)
         {
-            // The hauler's crates stand under its crane, which is not built yet.
-            if(!game.Model || game.ObservedHull.Plan!=null) return;
+            if(!game.Model) return;
             owner=true;
             var ledger=game.Freight;
             // Visiting crews use the captain's layout.
-            if(!frame || ship!=game.ObservedHull) Install(game,game.weather.transform,game.ObservedHull);
+            if(!frame || ship!=game.ObservedHull) Install(game,game.weather.transform,game.ObservedHull,game.Crew?.Deck ? game.Crew.Deck : game.Model,(game.Crew?.Deck ? game.Crew.Deck : game.Model).Rig);
             if(task) task.enabled=overhead && overhead.enabled;
             bool visible=ledger!=null && !game.damage.Debris;
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
@@ -177,15 +218,16 @@ namespace Heliopause
 
         // A remote model receives geometry and labels only. The local player
         // always interacts with the deck mounted in the stationary ship frame.
-        public void Present(Expedition game,Transform parent,ShipType hull,CourierManifest remote,int peer,float dt)
+        internal void Present(Expedition game,Transform parent,KestrelModel model,CourierManifest remote,int peer,float dt,ShipRig bodies=null)
         {
-            if(!frame) Install(game,parent,hull);
+            if(!frame) Install(game,parent,model.Type,model,bodies);
             Refresh(remote,peer,dt);
         }
 
         void Refresh(CourierManifest ledger,int peer,float dt)
         {
             cells?.Tick(peer,dt);
+            crane?.Tick(dt);
             for(int i=0;i<ship.Bays;i++)
             {
                 var item=slots[i]??=BuildSlot(i);
@@ -194,6 +236,8 @@ namespace Heliopause
                 int health=job==null?0:RoundToInt(job.Condition*100);
                 if(item.Condition!=health || item.Id!=job?.Id || item.Stage!=(job?.Stage??default))
                 {
+                    // Nothing moves for what already stood there when it was first seen.
+                    if(crane!=null && item.Condition>=0 && locked!=(item.Stage==FreightStage.Secured)) crane.Serve(i);
                     item.Condition=health;
                     item.Id=job?.Id;
                     item.Stage=job?.Stage??default;
@@ -201,6 +245,7 @@ namespace Heliopause
                     if(locked) FreightCase.Condition(item.Case,job.Condition,job.Kind);
                     Lettering(item,i,job,health);
                 }
+                crane?.Grip(i,locked,dt);
                 float goal=locked?1:0;
                 if(item.Stroke==goal && item.Left.localPosition.x!=0) continue;
                 item.Stroke=MoveTowards(item.Stroke,goal,dt/.23f);
@@ -216,8 +261,8 @@ namespace Heliopause
             action=default;
             prompt=null;
             if(!frame || !frame.gameObject.activeInHierarchy || game.Outside ||
-                !Inventory.OnFoot(game) || ray.origin.z> -1.8f || game.Freight==null) return false;
-            if(cargo==null && ray.direction.z>=0) return false;
+                !Inventory.OnFoot(game) || rig==null && ray.origin.z> -1.8f || game.Freight==null) return false;
+            if(!Large && ray.direction.z>=0) return false;
             // Only the first solid hit counts. Aiming through the hatch wall,
             // engineering bulkhead or another slot cannot operate this one.
             if(!Physics.Raycast(ray,out var hit,3.2f,Physics.DefaultRaycastLayers,
@@ -228,14 +273,14 @@ namespace Heliopause
                 if(slots[i]==null || !hit.transform.IsChildOf(slots[i].Root)) continue;
                 var job=ledger[i];
                 var held=ledger.CarriedBy(game.FreightPeer);
-                string noun=cargo!=null?"bay":"rack";
-                string rack=cargo!=null?$"Bay {i+1}":$"Rack {i+1}";
+                string noun=ship.Berth;
+                string rack=$"{ship.BerthTitle} {i+1}";
                 if(!ship.CanLoad(ray.origin,i)) prompt=$"{rack}   Move closer";
                 else if(held!=null && held.Slot==i)
                 {
                     slot=i;
                     action=FreightAction.Secure;
-                    prompt=$"E   Secure {held.Contents} in {noun} {i+1}";
+                    prompt=$"E   Secure {held.Contents} {(rig!=null?"on":"in")} {noun} {i+1}";
                 }
                 else if(held!=null) prompt=$"Use {noun} {held.Slot+1} for {held.Contents}";
                 else if(job==null) prompt=$"{rack}   Available";
@@ -271,6 +316,9 @@ namespace Heliopause
             }
             cells?.Dispose();
             cells=null;
+            crane?.Dispose();
+            crane=null;
+            rig=null;
             cargo=null;
             task=overhead=null;
             if(ink) Object.Destroy(ink);

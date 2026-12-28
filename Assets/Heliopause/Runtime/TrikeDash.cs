@@ -18,7 +18,7 @@ namespace Heliopause
         Goal Shown => Offers(goal)?goal:Offers(Goal.Job)?Goal.Job:Offers(Goal.Place)?Goal.Place:Goal.Ramp;
         internal bool FreightSelected => Shown==Goal.Job && !lifePage;
         internal bool PlaceSelected => Shown==Goal.Place && !lifePage;
-        Vector3 ReturnPoint => Ramp.Walkable?Ramp.Tip:CargoRamp.Hinge;
+        Vector3 ReturnPoint => Ramp.Walkable?Ramp.Tip:Hold.Hinge;
         internal Vector3 NavTarget => FreightSelected?delivery.Value:ReturnPoint;
         public bool Headlamp {get;private set;}
 
@@ -109,7 +109,7 @@ namespace Heliopause
             if(!Servicing) { dash?.Hide(); return; }
             dash??=new TrikeDash(Frame,game);
             dash.Render(false,false,Gauges,0,100*Air/TrikeTether.Capacity,
-                CargoRamp.Hinge,controls:false,inside:true,servicing:true);
+                Hold.Hinge,controls:false,inside:true,servicing:true);
         }
 
         void ReleaseDash()

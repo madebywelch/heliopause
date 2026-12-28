@@ -7,7 +7,7 @@ namespace Heliopause
     sealed class DrayRamp : SternGate
     {
         // From this stroke on the leaves lie flat enough to stand on.
-        const float Flat=.9f;
+        internal const float Flat=.9f;
         // Degrees that the open ramp can follow the ground either way.
         const float Give=7;
         // A leaf reaches from its pin to its edge in the parked pose, where the
@@ -38,7 +38,18 @@ namespace Heliopause
             slope=rig.Plan.ramp.slope;
             leaves=contacts ? new[]{ rig.Solid("Ramp inner","Ramp inner leaf"),rig.Solid("Ramp outer","Ramp outer leaf"),rig.Solid("Ramp toe","Ramp toe") } :
                 System.Array.Empty<BoxCollider>();
+            if(contacts) Bridge();
             Pose(0,slope);
+        }
+
+        // The plate over the hinge. Wheels would drop into the crevice that it covers.
+        // Vehicles know the floor of a hold by its name.
+        void Bridge()
+        {
+            var plate=new GameObject("Hold deck").AddComponent<BoxCollider>();
+            plate.transform.SetParent(rig.Body("Ramp bridge"),false);
+            plate.center=new(0,.01f,-8.535f);
+            plate.size=new(3.68f,.036f,.29f);
         }
 
         private protected override float Duration => 7;
@@ -75,6 +86,8 @@ namespace Heliopause
 
         internal override bool IsTread(in RaycastHit hit) => Walkable && !disposed && System.Array.IndexOf(leaves,hit.collider)>=0 &&
             Vector3.Dot(hit.normal,hit.transform==leaves[0].transform ? inner.forward : -outer.forward)>.9f;
+
+        internal override bool SupportsWheels(Collider shape) => Walkable && System.Array.IndexOf(leaves,shape)>=0;
 
         internal override bool RiderMotion(Vector3 feet,out Vector3 carry)
         {

@@ -162,7 +162,7 @@ namespace Heliopause
                 else ramp?.Depart(owner.game);
                 if(!cabin || !cabin.gameObject.activeSelf) return;
                 cargoDoor?.Pose(frame.CargoDoorProgress);
-                rack?.Present(owner.game,cabin,model.Type,manifest,peer,dt);
+                rack?.Present(owner.game,cabin,model,manifest,peer,dt);
                 var travel=EngineeringDoor.LeafOffset(frame.BayProgress);
                 for(int i=0;i<leaves.Length;i++)
                 {

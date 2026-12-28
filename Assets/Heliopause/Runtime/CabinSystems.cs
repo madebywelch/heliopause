@@ -14,6 +14,7 @@ namespace Heliopause
         public Expedition game;
         [SerializeField] Shader galley, wetShader;
         WetRoom wet;
+        internal DrayPanel Panel { get; private set; }
         WaterState water=WaterState.Full;
         public WaterState Water => water;
         public Vector3 ShowerHead => wet?.ShowerHead ?? Vector3.zero;
@@ -26,8 +27,11 @@ namespace Heliopause
         readonly HashSet<string> disabled=new() { "Heater","Tap","Basin tap","Basin heater","Forward hob","Aft hob" };
         // Wire order. Capture the physical switches even when the bus is dead.
         static readonly string[] Switches={"Cabin","Galley","Reading","Chart","Heater","Ventilation",
-            "Deck","Washroom","Porch","Landing","Instruments","Forward hob","Aft hob"};
-        internal static int SwitchMask => (1<<Switches.Length)-1;
+            "Deck","Washroom","Porch","Landing","Instruments","Forward hob","Aft hob",
+            // The hauler lights its hold, its cab and its working places apart.
+            "Hold","Cab","Work"};
+        // The last three belong to hulls with a plan. No other ship sends them.
+        internal static int SwitchMask(ShipType ship) => (1<<Switches.Length-(ship?.Plan!=null ? 0 : 3))-1;
         internal static int SwitchIndex(string name) => System.Array.IndexOf(Switches,name);
         internal float Temperature => celsius;
         internal ushort SwitchState
@@ -37,7 +41,7 @@ namespace Heliopause
                 int bits=0;
                 for(int i=0;i<Switches.Length;i++)
                     if(!disabled.Contains(Switches[i])) bits|=1<<i;
-                return (ushort)bits;
+                return (ushort)(bits&SwitchMask(game.Hull));
             }
         }
 
@@ -62,6 +66,8 @@ namespace Heliopause
 
         public bool IsOn(string circuit)
         {
+            // They come on when the cell goes dark, to find the way by.
+            if(circuit=="Night") return game.Power.Live && disabled.Contains("Cabin");
             if(wet==null && circuit is "Shower" or "Flush" or "Toilet lid" or "Shower temperature") return false;
             return wet?.State(circuit) ?? (game.Power.Live && !disabled.Contains(circuit));
         }
@@ -275,7 +281,8 @@ namespace Heliopause
                 WetMirror.Install(game);
             }
             // The plumbing of a hull with a plan has no switches yet.
-            else if(!game.Model)
+            else if(game.Model) Panel=new DrayPanel(game,game.Model.Rig);
+            else
             {
                 if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
                     wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader,game.suit);
@@ -361,6 +368,7 @@ namespace Heliopause
         {
             if(game.Paused || game.Lost) return;
             game.Interior?.Tick(Time.deltaTime);
+            Panel?.Tick(Time.deltaTime);
             wet?.Tick(Time.deltaTime);
         }
 

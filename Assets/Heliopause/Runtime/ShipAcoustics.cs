@@ -44,21 +44,27 @@ namespace Heliopause
             _ => new(64,.06f,.80f,.011f)
         };
 
+        // The hauler's cab, cell, toilet, lock and hold, in the order of Space. Planks
+        // and corrugated sheet ring longer than the freighter's padded panels.
+        static readonly Lining[] Boxes={ new(12,.30f,.66f,.005f),new(27,.34f,.46f,.006f),new(2.4f,.10f,.84f,.003f),new(33,.14f,.64f,.007f),new(158,.085f,.72f,.017f) };
+        // Her reactor sits on the frame over the stern, outside every room.
+        static readonly Vector3 Core=new(0,4.1f,-9.5f);
+
         static float Area(float volume) => 6.4f*Mathf.Pow(volume,2f/3);
 
         // Sabine's estimate. A box with the ship's proportions has about 6.4
         // times the area of one face of a cube of the same volume.
-        internal static float Decay(Space space,bool kestrel)
+        internal static float Decay(Space space,bool kestrel) => Decay(Surface(space,kestrel));
+        static float Decay(in Lining lining)
         {
-            var lining=Surface(space,kestrel);
             return .161f*lining.Volume/(lining.Absorption*Area(lining.Volume));
         }
 
         // Diffuse level relative to a source at one metre, in decibels, less
         // a fixed trim because the same send serves near and distant voices.
-        internal static float Wash(Space space,bool kestrel)
+        internal static float Wash(Space space,bool kestrel) => Wash(Surface(space,kestrel));
+        static float Wash(in Lining lining)
         {
-            var lining=Surface(space,kestrel);
             return 10*Mathf.Log10(16*Mathf.PI/(lining.Absorption*Area(lining.Volume)))-18.5f;
         }
 
@@ -78,7 +84,7 @@ namespace Heliopause
             Room.WetRoom => Space.WetRoom,
             Room.Engineering => Space.Engineering,
             Room.Cargo => Space.Hold,
-            _ => ship!=ShipType.Surveyor && point.z>7.4f ? Space.Deck : Space.Cabin
+            _ => ship!=ShipType.Surveyor && point.z>(ship.Plan!=null ? 12.95f : 7.4f) ? Space.Deck : Space.Cabin
         };
 
         // Shares sum to one. An open doorway lends its neighbour up to half,
@@ -103,7 +109,7 @@ namespace Heliopause
                 own-=lent;
             }
             rooms[(int)room]+=own;
-            float bow=ship!=ShipType.Surveyor?Mathf.SmoothStep(0,1,Mathf.InverseLerp(5.8f,8.4f,ear.z)):0;
+            float bow=ship!=ShipType.Surveyor?Mathf.SmoothStep(0,1,ship.Plan!=null?Mathf.InverseLerp(12.2f,13.7f,ear.z):Mathf.InverseLerp(5.8f,8.4f,ear.z)):0;
             share[(int)Space.Deck]=rooms[(int)Room.Cabin]*bow;
             share[(int)Space.Cabin]=rooms[(int)Room.Cabin]*(1-bow);
             share[(int)Space.WetRoom]=rooms[(int)Room.WetRoom];
@@ -216,9 +222,9 @@ namespace Heliopause
         readonly VesselAudio owner;
         readonly Transform ship;
         readonly EntryHeat skin;
-        readonly bool kestrel;
+        readonly bool kestrel, hauler;
         readonly Emitter[] machines;
-        readonly Emitter extract, fridge, displays, ballast, holdBallast, reactor, pump, tap, basin;
+        readonly Emitter extract, fridge, displays, ballast, holdBallast, reactor, pump, tap, basin, crane;
         readonly Emitter bow, pane, plate;
         readonly AudioSource[] beds=new AudioSource[Spaces];
         readonly float[] shares=new float[Spaces], bedLevels=new float[Spaces];
@@ -255,27 +261,34 @@ namespace Heliopause
                 list.Add(emitter);
                 return emitter;
             }
+            // The same machines stand elsewhere in the hauler.
+            hauler=game.Hull.Plan!=null;
+            Vector3 At(Vector3 cutter,Vector3 dray) => hauler ? dray : cutter;
             // The louvred ceiling units in interior.py. Surveyor blows through
             // the galley grille that also carries its fan switch.
-            if(kestrel)
+            if(hauler)
+                foreach(var grille in new Vector3[]{new(0,3.5f,13.3f),new(0,3.5f,11.2f),new(0,3.45f,9),new(0,2.76f,6.2f)})
+                    Add(Loop("Supply grille","VentSupply",grille,.75f));
+            else if(kestrel)
                 foreach(float z in new[]{8.076f,5.97f,3.762f,1.536f})
                     Add(Loop("Supply grille","VentSupply",new(0,2.36f,z),.75f));
             else Add(Loop("Supply grille","VentSupply",new(-1.51f,1.48f,.18f),.75f));
-            extract=Add(Loop("Washroom extract","VentReturn",kestrel?new(-2.834f,.06f,-3.552f):new(-1.5f,1.9f,-3.2f),.55f));
-            displays=Add(Loop("Displays","Electronics",kestrel?new(.55f,.86f,9.85f):new(0,.95f,3.1f),.6f));
-            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?new(0,2.2f,-.62f):new(0,2.0f,-1.2f),.45f));
-            tap=Add(Loop("Galley tap","TapWater",kestrel?new(-2.97f,.93f,4.11f):new(-1.2f,.8f,-1.17f),.6f));
+            extract=Add(Loop("Washroom extract","VentReturn",kestrel?At(new(-2.834f,.06f,-3.552f),new(-1,3.3f,10.5f)):new(-1.5f,1.9f,-3.2f),.55f));
+            displays=Add(Loop("Displays","Electronics",kestrel?At(new(.55f,.86f,9.85f),new(0,1.95f,15.1f)):new(0,.95f,3.1f),.6f));
+            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?At(new(0,2.2f,-.62f),new(.3f,3.5f,11.2f)):new(0,2.0f,-1.2f),.45f));
+            tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),new(-1.1f,2.35f,11.7f)):new(-1.2f,.8f,-1.17f),.6f));
             if(kestrel)
             {
-                fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.7f));
-                basin=Add(Loop("Basin tap","TapWater",new(-3.24f,.93f,-3.55f),.6f));
-                reactor=Add(Loop("Reactor","ReactorCore",EngineSmoke.Bay,1.5f));
-                pump=Add(Loop("Coolant pump","CoolantPump",EngineSmoke.Bay,1));
-                holdBallast=Add(Loop("Hold lighting","Ballast",new(0,2.5f,-13.4f),.55f));
-                plate=Add(Loop("Rain on hold","RainPlate",new(0,2.62f,-13.4f),2));
+                fridge=Add(Loop("Cold store","Fridge",At(new(-2.35f,.22f,-.36f),new(-1.1f,1.75f,11.6f)),.7f));
+                basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),new(-1.2f,2.2f,10.2f)),.6f));
+                reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,Core),1.5f));
+                pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,Core),1));
+                holdBallast=Add(Loop("Hold lighting","Ballast",At(new(0,2.5f,-13.4f),new(0,2.45f,-2)),.55f));
+                plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),new(0,2.85f,-2)),2));
+                if(hauler) crane=Add(Loop("Hold crane","CoolantPump",new(.95f,2.4f,3.9f),.7f));
             }
-            bow=Add(Loop("Rain on windscreen","RainGlass",kestrel?new(0,1.85f,11.2f):new(0,1.7f,3.5f),1.6f));
-            pane=Add(Loop("Rain on side glass","RainGlass",kestrel?new(3.2f,1.5f,3.2f):new(1.75f,1.45f,-.8f),1.2f));
+            bow=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),new(0,2.9f,16.3f)):new(0,1.7f,3.5f),1.6f));
+            pane=Add(Loop("Rain on side glass","RainGlass",kestrel?At(new(3.2f,1.5f,3.2f),new(1.5f,2.7f,11.4f)):new(1.75f,1.45f,-.8f),1.2f));
             machines=list.ToArray();
 
             for(int i=0;i<Spaces;i++)
@@ -353,7 +366,7 @@ namespace Heliopause
             if(!(dt>0)) return;
             var systems=game.systems;
             var ear=game.eyes.transform.position;
-            bool aboard=!game.Exterior && !game.Outside, hold=game.ObservedHull.Stern, live=game.Power.Live;
+            bool aboard=!game.Exterior && !game.Outside, hold=game.ObservedHull.Volumes.Hold>0, live=game.Power.Live;
             float ambience=game.Settings.cabin, air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/Atmosphere));
             Span<float> goal=stackalloc float[Spaces];
             goal.Clear();
@@ -380,17 +393,26 @@ namespace Heliopause
             Set(extract,fans?.10f*ambience:0);
             Set(displays,systems.IsOn("Instruments")?.08f*ambience:0);
             Set(ballast,lit?.055f*ambience:0);
-            Set(holdBallast,hold && lit?.075f*ambience:0,.97f);
+            Set(holdBallast,hold && (hauler?systems.IsOn("Hold"):lit)?.075f*ambience:0,.97f);
             Set(tap,systems.IsOn("Tap")?.34f*ambience:0);
             Set(basin,systems.IsOn("Basin tap")?.30f*ambience:0,1.06f);
             // The cold store runs on its own thermostat, about two thirds duty.
             cold=Mathf.Repeat(cold+dt,214);
             Set(fridge,live && cold<138?.13f*ambience:0);
-            if(core!=null && game.Bay?.Stations is Transform stations)
+            if(crane!=null && game.Rack.Crane is DrayCrane hoist)
             {
-                var heart=ship.InverseTransformPoint(stations.TransformPoint(EngineSmoke.Bay));
-                reactor.Place(heart);
-                pump.Place(heart+Vector3.down*.95f);
+                if(hoist.Moving) crane.Place(hoist.Trolley);
+                Set(crane,live && hoist.Moving?.20f*ambience:0,1.22f);
+            }
+            var stations=game.Bay?.Stations;
+            if(core!=null && (stations || hauler))
+            {
+                if(stations)
+                {
+                    var heart=ship.InverseTransformPoint(stations.TransformPoint(EngineSmoke.Bay));
+                    reactor.Place(heart);
+                    pump.Place(heart+Vector3.down*.95f);
+                }
                 float load=Mathf.Clamp01(core.OutputKW/Reactor.RatedKW);
                 Set(reactor,core.Enabled?(.20f+.13f*load+.16f*core.Heat)*ambience:0,.94f+.10f*load+.07f*core.Heat);
                 // The pump outlasts a trip. It is what brings the core back.
@@ -436,10 +458,10 @@ namespace Heliopause
             {
                 float w=shares[i];
                 if(w<=0) continue;
-                var lining=Surface((Space)i,kestrel);
+                var lining=hauler ? Boxes[i] : Surface((Space)i,kestrel);
                 weight+=w;
-                power+=w*Mathf.Pow(10,.1f*Wash((Space)i,kestrel));
-                decay+=w*Mathf.Log(Decay((Space)i,kestrel));
+                power+=w*Mathf.Pow(10,.1f*Wash(lining));
+                decay+=w*Mathf.Log(Decay(lining));
                 bright+=w*lining.Bright;
                 gap+=w*lining.Gap;
             }

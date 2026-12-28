@@ -46,6 +46,10 @@ namespace Heliopause
             public bool open, bathroom;
             public string title;
             public Part[] interlock;
+            // A body of a hull with a plan, how far it goes, and what to call that
+            // when it is not simply opened.
+            public string body, forth, back;
+            public float travel;
 
             public void Pose(float progress, out Vector3 position, out Quaternion rotation)
             {
@@ -96,14 +100,44 @@ namespace Heliopause
             IndexParts();
         }
 
-        // The hauler's rooms have one moving leaf that holds air, and a switch
-        // on each side of it. Its lockers do not open yet.
-        internal void BindRig(ShipRig rig)
+        // The hauler's rooms have one moving leaf that holds air, with a switch on
+        // each side of it. Everything else that opens stands in the plan, and there
+        // are no more of them than the cutter has.
+        internal void BindRig(ShipRig rig,KestrelModel model)
         {
             var opening=rig.Plan.Door("Toilet door");
             var shape=rig.Solid("Toilet door","Toilet door leaf");
-            parts=new[]{ new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
+            var moving=new List<Part>{ new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
                 slide=Vector3.back*RigTravel,title="toilet",axis=Vector3.up,bathroom=true} };
+            foreach(var touch in rig.Plan.touch)
+            {
+                if(touch.kind!="touch" && touch.name is not ("Table" or "Jump seat" or "Bench stool") || moving.Count>CutterFittings) continue;
+                var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==touch.body,touch.body);
+                Bounds? extent=null;
+                foreach(var whole in model.Parts)
+                    foreach(var piece in rig.Pieces(whole))
+                    {
+                        if(piece.Parent!=body.name) continue;
+                        var box=extent??piece.Bounds;
+                        box.Encapsulate(piece.Bounds);
+                        extent=box;
+                    }
+                if(extent is not Bounds closed) continue;
+                // Something to aim at. It stops nobody and moves with its front.
+                var target=new GameObject(body.name+" front").AddComponent<BoxCollider>();
+                target.isTrigger=true;
+                target.transform.SetParent(rig.Body(body.name),false);
+                (target.center,target.size)=(closed.center,closed.size);
+                bool turns=body.kind=="hinge";
+                float travel=body.max;
+                var part=new Part{ shape=target,closed=closed,orientation=Quaternion.identity,body=body.name,travel=travel,
+                    title=touch.label.StartsWith("Open ",StringComparison.Ordinal) ? touch.label[5..].ToLowerInvariant() : body.name.ToLowerInvariant(),
+                    axis=body.axis,angle=turns ? travel : 0,hinge=turns ? body.pivot : default,slide=turns ? default : body.axis*travel };
+                (part.forth,part.back)=body.name switch { "Table"=>("Fold the table away","Fold the table out"),
+                    "Jump seat"=>("Fold the seat down","Fold the seat up"), "Bench stool"=>("Pull out the stool","Push the stool in"), _=>(null,null) };
+                moving.Add(part);
+            }
+            parts=moving.ToArray();
             toilet=rig;
             switches=rig.Switches(rig.Body("Cab"),"Toilet door");
             IndexParts();
@@ -154,7 +188,7 @@ namespace Heliopause
             panels=Array.FindAll(parts,part=>part.bathroom);
             fittings=Array.FindAll(parts,part=>!part.bathroom);
             keys.Clear();
-            for(int i=0;i<fittings.Length;i++) keys[fittings[i].shape.name]=i;
+            for(int i=0;i<fittings.Length;i++) keys[fittings[i].body??fittings[i].shape.name]=i;
         }
 
         // Each fitting has one target bit and seven bits of measured travel.
@@ -270,7 +304,7 @@ namespace Heliopause
                     }
             if (choice==null) return null;
             if (Physics.Raycast(ray,out var blocker,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
-                blocker.collider!=choice.shape && blocker.distance<best-(Kestrel.Active?.012f:.108f)) return null;
+                blocker.collider!=choice.shape && blocker.distance<best-(toilet!=null?.16f:Kestrel.Active?.012f:.108f)) return null;
             return choice;
         }
 
@@ -337,7 +371,7 @@ namespace Heliopause
             }
             if (Time.time<obstructionUntil && (choice==obstruction || choice.bathroom && obstruction.bathroom))
                 return "Step clear";
-            return (choice.open ? "Close " : "Open ")+choice.title;
+            return (choice.open ? choice.back : choice.forth)??(choice.open ? "Close " : "Open ")+choice.title;
         }
 
         void SetOpen(Part part,bool open)
@@ -389,7 +423,10 @@ namespace Heliopause
             part.progress=progress;
             if (toilet!=null)
             {
-                toilet.Slide("Toilet door",RigTravel*Mathf.SmoothStep(0,1,progress));
+                float stroke=Mathf.SmoothStep(0,1,progress);
+                if (part.body==null) toilet.Slide("Toilet door",RigTravel*stroke);
+                else if (part.angle!=0) toilet.Turn(part.body,part.travel*stroke);
+                else toilet.Slide(part.body,part.travel*stroke);
                 return;
             }
             part.Pose(progress,out var position,out var rotation);

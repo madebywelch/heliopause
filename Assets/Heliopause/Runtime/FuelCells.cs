@@ -95,6 +95,8 @@ namespace Heliopause
             {
                 // A Kestrel brings none of its own. It may still have some at home.
                 if(state.Sounder) Ledger.Migrate(Peer,state.Trike.KWh);
+                // The first Drays flew without vehicles or cells.
+                else if(state.Hull.Trike) Ledger.Issue(Peer);
                 else Ledger.Clear();
             }
             Ledger.Orphan(game.Home.Seats);
@@ -324,8 +326,8 @@ namespace Heliopause
                 }
                 if(nearest!=null) return text+game.Bearing(nearest.Spec.Callsign,nearest.Root.position);
             }
-            if(game.ObservedRamp is not CargoRamp ramp) return text.TrimEnd();
-            return text+(game.Outside?game.Bearing("Stern ramp",ramp.Walkable?ramp.Tip:CargoRamp.Hinge):"Dock on the port wall");
+            if(game.ObservedRamp is not SternGate ramp) return text.TrimEnd();
+            return text+(game.Outside?game.Bearing("Stern ramp",ramp.Walkable?ramp.Tip:ramp.Sill):"Dock on the port wall");
         }
 
         const double Flat=FuelCell.Capacity*.05;
@@ -549,7 +551,7 @@ namespace Heliopause
 
         void TickCells(float dt)
         {
-            if(CargoRamp is CargoRamp && !Crew.Visiting) Cells.Charge(dt);
+            if(CargoRamp!=null && !Crew.Visiting) Cells.Charge(dt);
             if(Crew?.Active!=true) Cells.Abandon();
             Cells.Collect();
         }

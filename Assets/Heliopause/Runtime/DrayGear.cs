@@ -133,7 +133,7 @@ namespace Heliopause
                 if(part.Parent!=name || part.Path!="Dray/Gear") continue;
                 paints.Add(part.Renderer.sharedMaterial);
                 layers.Add(new CombineInstance{mesh=part.Mesh});
-                if(own) part.Renderer.enabled=false;
+                if(own) part.Idle=true;
             }
             if(layers.Count==0) throw new InvalidOperationException("Dray gear missing "+name);
             var mesh=new Mesh{name=name,indexFormat=IndexFormat.UInt32};
@@ -143,6 +143,7 @@ namespace Heliopause
             var renderer=body.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterials=paints.ToArray();
             renderer.shadowCastingMode=ShadowCastingMode.TwoSided;
+            if(own) model.Struts.Add(renderer);
             return body;
         }
 

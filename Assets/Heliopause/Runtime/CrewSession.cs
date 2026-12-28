@@ -240,6 +240,11 @@ namespace Heliopause
         public void Act(CrewAction action,int peer)
         {
             var allowed=Judge(LocalPeer,action,peer);
+            if(allowed==CrewAnswer.Unfit && action==CrewAction.Board && !Berths(Me,Find(peer)))
+            {
+                game.CrewNotice($"Nobody can cross between a {Me.Hull.Name} and a {Find(peer).Hull.Name} yet");
+                return;
+            }
             if(allowed!=CrewAnswer.Done) { Told(allowed); return; }
             if(action==CrewAction.Hatch) { RequestControl(CrewAsk.Hatch); return; }
             Ask(new CrewRequest { What=CrewAsk.Party,Ship=LocalPeer,Action=action,Target=peer });

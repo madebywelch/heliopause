@@ -245,6 +245,15 @@ namespace Heliopause
             redraw=0;
         }
 
+        // The breaker of a hull that has no lever to swing.
+        internal void Isolate()
+        {
+            if(game.Route.Active) return;
+            Isolated=!Isolated;
+            if(Isolated) game.IsolateDrive();
+            game.SwitchSound(!Isolated);
+        }
+
         // The owner already applied the propulsion cut. Followers only move
         // the lever and refresh the panel, never touching their parked drive.
         internal void FollowIsolator(bool isolated,bool boarding)

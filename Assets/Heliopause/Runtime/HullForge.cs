@@ -19,6 +19,7 @@ namespace Heliopause
             readonly HullWalls walls;
             readonly Vector3 carried;
             readonly List<Vector3> rest,normal;
+            readonly List<Color32> used; // null without a wear map
             List<Vertex> vertices;
             readonly List<int>[] faces;
             readonly List<(int slot,int a,int b,int c)> hot=new();
@@ -40,6 +41,7 @@ namespace Heliopause
                 if(sheet.core is Vector3 core) carried=HullWound.Move(core,this.wounds,walls,out _);
                 rest=new List<Vector3>(shape.p);
                 normal=new List<Vector3>(shape.n);
+                if(shape.used!=null) used=new(shape.used);
                 faces=new List<int>[shape.faces.Length+2];
                 for(int i=0;i<faces.Length;i++) faces[i]=new List<int>(i<shape.faces.Length ? shape.faces[i].Length+1024 : 256);
             }
@@ -89,7 +91,7 @@ namespace Heliopause
                 if(hot.Count==0) return new Cut { sheet=sheet,state=state };
                 if(sheet.shell) Split();
                 vertices=new List<Vertex>(rest.Count+hot.Count/2+1024);
-                for(int i=0;i<shape.p.Length;i++) vertices.Add(new Vertex { p=rest[i],n=normal[i],rest=rest[i],batch=shape.batch });
+                for(int i=0;i<shape.p.Length;i++) vertices.Add(new Vertex { p=rest[i],n=normal[i],rest=rest[i],batch=shape.batch,used=used?[i]??default });
                 for(int i=shape.p.Length;i<rest.Count;i++) vertices.Add(default);
                 var bent=new List<int>(hot.Count);
                 var seen=new bool[rest.Count];
@@ -102,7 +104,11 @@ namespace Heliopause
                 Parallel.For(0,(bent.Count+255)/256,Share,block=>
                 {
                     for(int k=block*256;k<Math.Min(bent.Count,(block+1)*256);k++)
-                        vertices[bent[k]]=At(rest[bent[k]],normal[bent[k]]);
+                        {
+                        var v=At(rest[bent[k]],normal[bent[k]]);
+                        if(used!=null) v.used=used[bent[k]];
+                        vertices[bent[k]]=v;
+                    }
                 });
                 if(sheet.shell) Plating();
                 else Trim();
@@ -183,6 +189,7 @@ namespace Heliopause
                 cuts.Add((a,b),m=rest.Count);
                 rest.Add(Vector3.Lerp(rest[a],rest[b],t));
                 normal.Add(Vector3.Lerp(normal[a],normal[b],t).normalized);
+                used?.Add(Color32.Lerp(used[a],used[b],t));
                 return m;
             }
 

@@ -96,7 +96,7 @@ namespace Heliopause
             state.Trike.Rotation=Quaternion.Euler(0,174,0);
             var outside=state.Trike;
             outside.Position.z=-40;
-            Require(!outside.Valid(true) && !state.Trike.Valid(false),"outside berth and wrong ship rejected");
+            Require(!outside.Valid(VehicleHold.Freighter) && !state.Trike.Valid(null),"outside berth and wrong ship rejected");
             state.Trike.Charge=CargoTrike.BatteryKWh*.375f;
             Require(state.Valid(),"partially charged trike parked away from default berth");
         }
@@ -183,7 +183,7 @@ namespace Heliopause
             var berth=VehicleSpec.Drover.Hold.Berth;
             state.Drover=new TrikeRecord { Present=true, Parked=true, Position=berth.position, Rotation=berth.rotation };
             state.DroverAir=311.5f;
-            Require(state.Valid() && !state.Drover.Valid(false,VehicleSpec.Drover),"the Drover parks in a Sounder's hold only");
+            Require(state.Valid() && !state.Drover.Valid(null,VehicleSpec.Drover),"the Drover parks in a Sounder's hold only");
             state.Drover.Position.x=-1.6f;
             Require(!state.Valid(),"not through the port wall, where the narrower trike would still fit");
             state.Drover.Position.x=berth.position.x;

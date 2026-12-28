@@ -501,6 +501,7 @@ namespace Heliopause
             if(free && k.OnPad)
             {
                 game.avionics.Marks(camera,marks);
+                game.systems.Panel?.Marks(camera,marks);
                 if(WarpButton.width>0) marks.Add(WarpButton.center);
                 if(DestinationTag.width>0) marks.Add(DestinationTag.center);
                 for(int i=0;i<sky.Length;i++) if(Sky(i).Seen) marks.Add(Sky(i).Point);

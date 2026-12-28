@@ -24,6 +24,7 @@ Shader "Heliopause/Hull surface"
         _Shelter("Closed room, negative for loose cargo",Range(-1,1))=0
         _Shift("Pattern offset",Vector)=(0,0,0,0)
         _Engines("Starboard engine pair",Vector)=(3.66,1.45,-13.47,0)
+        _Handled("Wear map in the mesh",Range(0,1))=0
         _Eroded("Paint lost to acid and heat",Range(0,1))=0
         _Scour("Old surface of the ground, up and height",Vector)=(0,0,0,0)
         _ScourDust("Ground on the skin",Vector)=(0,0,0,0)
@@ -43,7 +44,7 @@ Shader "Heliopause/Hull surface"
         float4 _Shift, _Engines, _Scour, _ScourDust;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
-        half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded, _Oil;
+        half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded, _Oil, _Handled;
         CBUFFER_END
         ENDHLSL
 
@@ -116,6 +117,7 @@ Shader "Heliopause/Hull surface"
                 half4 way : TEXCOORD3;
                 half4 dust : TEXCOORD4;
                 #endif
+                half4 used : TEXCOORD5; // rubbed, heated, stained, sheltered. Only where _Handled says so.
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -131,6 +133,7 @@ Shader "Heliopause/Hull surface"
                 half4 way : TEXCOORD5;
                 half3 dust : TEXCOORD6;
                 #endif
+                half4 used : TEXCOORD7;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -167,6 +170,7 @@ Shader "Heliopause/Hull surface"
                 o.local=v.position;
                 o.normal=v.normal;
                 o.uv=v.uv;
+                o.used=_Handled>0 ? v.used : half4(0,0,0,0);
                 #ifdef _CRUMPLED
                 // Joints, scratches and grain stay on the metal as it folds.
                 o.local=v.rest;
@@ -216,7 +220,7 @@ Shader "Heliopause/Hull surface"
                 #else
                 Wear wear=(Wear)0;
                 #endif
-                SurfaceData s=Finish(rest,normal,i.uv,open,wear);
+                SurfaceData s=Finish(rest,normal,i.uv,open,wear,i.used);
                 #ifdef _CRUMPLED
                 if(within)
                 {

@@ -33,7 +33,7 @@ namespace Heliopause
         {
             Ship=ship;
             EmptyKg=ship.DryKg;
-            Cases=ship.Loads ? ship.Bays : 0;
+            Cases=ship.Bays;
             CargoKg=Cases*CaseKg;
             Vehicles=ship.Trike ? 2 : 0;
             // The helm and, where there is one, both ends of the settee below it.

@@ -22,6 +22,13 @@ namespace Heliopause
         // The swivel on the bottles that feeds a suit.
         internal Transform AirPort { get; private protected set; }
         private protected TrikeService service;
+        internal VehicleHold Hold { get; private set; }=VehicleHold.Freighter;
+        // Every kind is built the same. The ship it belongs to says where its line hangs.
+        internal void Bind(VehicleHold hold)
+        {
+            Hold=hold??VehicleHold.Freighter;
+            service.Hang(Hold.Outlet(Spec));
+        }
         // What the rain lands on.
         internal abstract TrikeRelief Relief { get; }
 
@@ -56,7 +63,7 @@ namespace Heliopause
         {
             if(ramp!=null)
                 for(int i=0;i<Spec.Wheels.Length;i++) bed[i]-=ramp.Drop(Root.localPosition+Root.localRotation*new Vector3(Spec.Wheels[i].X,0,Spec.Wheels[i].Z));
-            Springs.Track(Root.localPosition,Root.localRotation,up,gravity,Vehicle.Soil(Spec,Root.localPosition,Root.localRotation,rampTip),bed,dt);
+            Springs.Track(Root.localPosition,Root.localRotation,up,gravity,Vehicle.Soil(Hold,Spec,Root.localPosition,Root.localRotation,rampTip),bed,dt);
         }
 
         // Hang the model on the springs, once per frame.

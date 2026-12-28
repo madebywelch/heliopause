@@ -82,11 +82,15 @@ namespace Heliopause
                 screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*scale;
             }
             chart=new TerrainChart();
+            if(game.Model && game.Model.Rig is ShipRig rig) board=new(game,rig,typeface,ink);
             Draw();
         }
 
+        DrayScreens board;
+
         void OnDestroy()
         {
+            board?.Dispose();
             foreach(var p in screens) p?.Dispose();
             foreach(var p in keys) p?.Dispose();
             if(ink) Destroy(ink);
@@ -168,7 +172,7 @@ namespace Heliopause
                 }
             }
             if(previous!=focus) next=0;
-            if(focus<0) return null;
+            if(focus<0) return game.systems.Panel?.PointAt(new Ray(origin,direction),click,true);
             if(focus==AirFocus)
             {
                 if(click)
@@ -342,6 +346,7 @@ namespace Heliopause
                 focus=-1;
             }
             if(game.Paused) return;
+            board?.Tick();
             // Paint the same frame as the spoken cue, including when alerts
             // are muted or the pilot has zoomed in on another navigation tab.
             string warning=game.Warning?.Text;

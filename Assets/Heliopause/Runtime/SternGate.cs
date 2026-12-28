@@ -51,6 +51,10 @@ namespace Heliopause
         public abstract bool BlocksLowering(Vector3 feet);
         internal abstract bool IsRider(Vector3 feet);
         internal abstract bool IsTread(in RaycastHit hit);
+        // Whether a wheel rolls on this and not against it, and how much higher a
+        // tyre rides that still rests on the edge of the tread before.
+        internal abstract bool SupportsWheels(Collider shape);
+        internal virtual float TyreRise(Vector3 hit,Vector3 up,float radius) => 0;
         internal abstract bool RiderMotion(Vector3 feet,out Vector3 carry);
         public abstract bool Aim(Ray ray);
         internal abstract bool Fit(out float slope,bool flight=false);

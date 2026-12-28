@@ -99,7 +99,8 @@ namespace Heliopause
         public void Apply(Expedition game)
         {
             LoadKW=0;
-            int exterior=0,steps=0,active=0,lit=0;
+            int exterior=0,steps=0,active=0,burning=0;
+            Shine(game);
             foreach(var f in fixtures)
             {
                 // The original ship already switches its grouped diffuser
@@ -124,12 +125,13 @@ namespace Heliopause
                 else if(f.circuit=="Porch")
                 {
                     steps++;
-                    if(on) lit++;
+                    if(on) burning++;
                 }
+                else if(f.circuit=="Work") LoadKW+=on ? .03f : 0;
                 else if(on && f.circuit!="Instruments") LoadKW+=f.lamp ? .002f : .00035f;
             }
             if(exterior>0) LoadKW+=.56f*active/exterior;
-            if(steps>0) LoadKW+=.04f*lit/steps;
+            if(steps>0) LoadKW+=.04f*burning/steps;
         }
 
         internal static string LegacyLamp(string name) => name switch
@@ -207,39 +209,175 @@ namespace Heliopause
             }
         }
 
-        // One lamp for each fitting that lights a room. Their lenses still glow by
-        // themselves, and the floods outside wait for a switch of their own.
+        // Which switch a fitting of a hull with a plan hangs on.
+        static string Circuit(ShipPlan.Lamp fitting) => fitting.circuit switch
+        {
+            "hold"=>"Hold", "lock" or "bench"=>"Deck", "cab"=>"Cab", "toilet"=>"Washroom", "galley"=>"Galley", "bunk"=>"Reading", "night"=>"Night",
+            ""=>fitting.kind switch { "head"=>"Landing", "work"=>fitting.label is "Brow flood" or "Cab flood" ? "Landing" : fitting.label=="Crew door" ? "Porch" : "Work", _=>null },
+            _=>fitting.label=="Table" ? "Chart" : "Cabin"
+        };
+
+        // Lenses only glow. Each is as many meshes as there are levels of the hull.
+        readonly List<(Renderer lens,string circuit,Color tint,Color glow)> lit=new();
+        // Lamps that reach the ground. Only the nearest few are worth their light.
+        readonly List<Light> floods=new();
+        const int Floods=5;
+
         void Rooms(ShipRig rig)
         {
-            foreach(var fitting in rig.Plan.lamps)
+            Light Lamp(ShipPlan.Lamp fitting,string circuit,Vector3 at,Vector3 way,float range,float intensity,float spread)
             {
-                if(fitting.circuit=="" || fitting.kilolumen<.3f) continue;
-                string circuit=fitting.circuit switch { "hold" or "lock" or "bench"=>"Deck", "toilet"=>"Washroom", "galley"=>"Galley", _=>"Cabin" };
                 var go=new GameObject(fitting.label+" lamp");
                 go.transform.SetParent(rig.Body(fitting.body),false);
-                go.transform.localPosition=fitting.position+fitting.direction*.05f;
-                go.transform.localRotation=Quaternion.LookRotation(fitting.direction,Mathf.Abs(fitting.direction.y)>.9f?Vector3.forward:Vector3.up);
+                go.transform.localPosition=at+way*.05f;
+                go.transform.localRotation=Quaternion.LookRotation(way,Mathf.Abs(way.y)>.9f?Vector3.forward:Vector3.up);
                 var lamp=go.AddComponent<Light>();
                 lamp.type=LightType.Spot;
-                lamp.color=new Color(1,.86f,.70f);
+                (lamp.range,lamp.intensity,lamp.spotAngle,lamp.innerSpotAngle)=(range,intensity,spread,spread*.45f);
+                fixtures.Add(new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,bounds=new Bounds(at,Vector3.one*.12f) });
+                return lamp;
+            }
+            foreach(var fitting in rig.Plan.lamps)
+            {
+                string circuit=Circuit(fitting);
+                if(circuit==null) continue;
+                if(fitting.circuit=="")
+                {
+                    // The brow and the bow each burn as one lamp to a side.
+                    bool ahead=circuit=="Landing";
+                    if(ahead && !(fitting.position.x is >1.6f and <1.8f or <-1.6f and >-1.8f)) continue;
+                    float reach=ahead ? fitting.kind=="head" ? 88 : 110 : 6+1.5f*fitting.kilolumen;
+                    var flood=Lamp(fitting,circuit,fitting.position,fitting.direction,reach,ahead ? fitting.kind=="head" ? 150 : 210 : 7*fitting.kilolumen,
+                        ahead ? fitting.kind=="head" ? 44 : 58 : Mathf.Min(140,fitting.cone));
+                    flood.color=new Color(1,.89f,.76f);
+                    if(!ahead) floods.Add(flood);
+                    continue;
+                }
+                if(fitting.kilolumen<.2f) continue;
+                bool hold=circuit is "Hold" or "Deck";
                 // These cast no shadow, so a longer reach would light the ground
                 // under a parked ship straight through the deck.
-                lamp.range=Mathf.Min(4,fitting.position.y-rig.Plan.legs[0].sole.y+.25f);
-                lamp.intensity=(circuit=="Deck" ? 2.9f : 2.1f)*fitting.kilolumen;
-                lamp.spotAngle=Mathf.Min(150,fitting.cone);
-                lamp.innerSpotAngle=lamp.spotAngle*.45f;
-                var fixture=new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,bounds=new Bounds(fitting.position,Vector3.one*.12f) };
-                fixtures.Add(fixture);
-                if(fitting.circuit is not ("cab" or "cell" or "lock")) continue;
+                var lamp=Lamp(fitting,circuit,fitting.position,fitting.direction,Mathf.Min(4,fitting.position.y-rig.Plan.legs[0].sole.y+.25f),
+                    (hold ? 2.9f : 2.1f)*fitting.kilolumen,Mathf.Min(150,fitting.cone));
+                lamp.color=new Color(1,.86f,.70f);
+                bool row=fitting.circuit=="hold";
+                if(!row && fitting.circuit is not ("cab" or "cell" or "lock")) continue;
+                // One to a pair of lamps is enough in the hold.
+                if(row && fitting.position.x<0) continue;
                 // What the room gives back, or its ceiling and the panel over the
                 // seat stay black at night. Too short to reach the ground.
-                var bounce=fixture.bounce=new GameObject("Liner bounce").AddComponent<Light>();
-                bounce.transform.SetParent(go.transform,false);
-                bounce.transform.localPosition=Vector3.forward*1.05f;
+                var bounce=fixtures[^1].bounce=new GameObject("Liner bounce").AddComponent<Light>();
+                bounce.transform.SetParent(rig.Body(fitting.body),false);
+                bounce.transform.localPosition=row ? new(0,1.72f,fitting.position.z) : fitting.position+fitting.direction*1.1f;
                 bounce.type=LightType.Point;
                 bounce.color=new Color(1,.83f,.68f);
-                bounce.range=2.7f;
-                bounce.intensity=.75f*fitting.kilolumen;
+                bounce.range=row ? 2.95f : 2.7f;
+                bounce.intensity=(row ? 1.05f : .75f)*fitting.kilolumen;
+            }
+            Glow(vessel.Model.Parts);
+            foreach(string level in new[]{"DrayNear","DrayFar","DrayVeryFar","DrayInsideNear","DrayInsideFar"}) Glow(vessel.Model.Level(level).Parts);
+
+            void Glow(IReadOnlyList<KestrelModel.Part> parts)
+            {
+                foreach(var part in parts)
+                {
+                    string circuit=part.Path switch
+                    {
+                        "Dray/Lamps hold"=>"Hold", "Dray/Lamps lock" or "Dray/Lamps bench"=>"Deck", "Dray/Lamps cab"=>"Cab", "Dray/Lamps cell"=>"Cabin",
+                        "Dray/Lamps galley"=>"Galley", "Dray/Lamps toilet"=>"Washroom", "Dray/Lamps night"=>"Night",
+                        _=>part.Material=="Dray lamp / clear lens" ? part.Path=="Dray/Clamps works" ? "Work" : "" : null
+                    };
+                    if(circuit==null) continue;
+                    if(circuit!="") { Bulb(part.Renderer,circuit); continue; }
+                    // The lamps on the frame share one mesh and hang on three switches.
+                    Split(rig,part);
+                }
+            }
+        }
+
+        void Bulb(Renderer lens,string circuit)
+        {
+            var paint=lens.sharedMaterial;
+            lit.Add((lens,circuit,paint.GetColor("_BaseColor"),paint.GetColor("_EmissionColor")));
+        }
+
+        // One renderer to a switch, over the same vertices.
+        void Split(ShipRig rig,KestrelModel.Part part)
+        {
+            var mesh=part.Mesh;
+            var points=mesh.vertices;
+            var faces=mesh.triangles;
+            var groups=new Dictionary<string,List<int>>();
+            for(int i=0;i<faces.Length;i+=3)
+            {
+                var middle=(points[faces[i]]+points[faces[i+1]]+points[faces[i+2]])/3;
+                ShipPlan.Lamp nearest=null;
+                float best=float.PositiveInfinity;
+                foreach(var fitting in rig.Plan.lamps)
+                {
+                    if(fitting.circuit!="" || fitting.finish!=part.Material) continue;
+                    float d=(fitting.position-middle).sqrMagnitude;
+                    if(d<best) (nearest,best)=(fitting,d);
+                }
+                string circuit=Circuit(nearest)??"Work";
+                if(!groups.TryGetValue(circuit,out var list)) groups.Add(circuit,list=new());
+                list.Add(faces[i]);
+                list.Add(faces[i+1]);
+                list.Add(faces[i+2]);
+            }
+            var shape=Object.Instantiate(mesh);
+            lenses.Add(shape);
+            shape.subMeshCount=groups.Count;
+            var paints=new Material[groups.Count];
+            int slot=0;
+            foreach(var (circuit,list) in groups)
+            {
+                shape.SetTriangles(list,slot,false);
+                paints[slot]=new Material(part.Renderer.sharedMaterial);
+                bulbs.Add((paints[slot],circuit,paints[slot].GetColor("_BaseColor"),paints[slot].GetColor("_EmissionColor")));
+                slot++;
+            }
+            part.Transform.GetComponent<MeshFilter>().sharedMesh=shape;
+            part.Renderer.sharedMaterials=paints;
+        }
+        readonly List<(Material paint,string circuit,Color tint,Color glow)> bulbs=new();
+        static readonly Color Unlit=new(.24f,.24f,.22f);
+
+        void Shine(Expedition game)
+        {
+            foreach(var (lens,circuit,tint,glow) in lit)
+            {
+                bool on=game.systems.IsOn(circuit);
+                block.Clear();
+                block.SetColor("_EmissionColor",on ? glow : Color.black);
+                block.SetColor("_BaseColor",on ? tint : Unlit);
+                lens.SetPropertyBlock(block);
+            }
+            foreach(var (paint,circuit,tint,glow) in bulbs)
+            {
+                bool on=game.systems.IsOn(circuit);
+                paint.SetColor("_EmissionColor",on ? glow : Color.black);
+                paint.SetColor("_BaseColor",on ? tint : Unlit);
+            }
+        }
+
+        // The ones farther off keep their glowing lens. In daylight none of them
+        // shows on the ground, and each would still be paid for.
+        readonly List<(float range,Light lamp)> ranks=new();
+        void Nearest(Expedition game)
+        {
+            if(floods.Count==0) return;
+            bool dark=game.weather.daylight.intensity<2.5f;
+            var eye=game.eyes.transform.position;
+            ranks.Clear();
+            foreach(var f in fixtures)
+                if(f.lamp && f.circuit=="Landing") f.lamp.enabled=dark && !f.broken && !f.dark && game.systems.IsOn(f.circuit);
+                else if(f.lamp && f.circuit is "Work" or "Porch") ranks.Add((f.broken || f.dark || !game.systems.IsOn(f.circuit) ? 1e9f : (f.lamp.transform.position-eye).sqrMagnitude,f.lamp));
+            ranks.Sort((a,b)=>a.range.CompareTo(b.range));
+            for(int i=0;i<ranks.Count;i++)
+            {
+                bool on=dark && i<Floods && ranks[i].range<70*70;
+                if(ranks[i].lamp.enabled!=on) ranks[i].lamp.enabled=on;
             }
         }
 
@@ -257,7 +395,7 @@ namespace Heliopause
             var cabin=new List<Light>();
             foreach(var f in fixtures)
             {
-                if(f.lamp && f.circuit is not ("Landing" or "Porch")) cabin.Add(f.lamp);
+                if(f.lamp && f.circuit is not ("Landing" or "Porch" or "Work")) cabin.Add(f.lamp);
                 if(f.bounce) cabin.Add(f.bounce);
             }
             game.weather.BindCabin(cabin.ToArray());
@@ -455,6 +593,7 @@ namespace Heliopause
         void ReleaseFixtures()
         {
             foreach(var mesh in lenses) if(mesh) Object.Destroy(mesh);
+            foreach(var bulb in bulbs) if(bulb.paint) Object.Destroy(bulb.paint);
             foreach(var f in fixtures) if(Kestrel.Active && f.lamp) Object.Destroy(f.lamp.gameObject);
             lenses.Clear();
             fixtures.Clear();

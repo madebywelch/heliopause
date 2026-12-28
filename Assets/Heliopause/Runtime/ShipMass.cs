@@ -99,7 +99,7 @@ namespace Heliopause
         }
 
         bool Berthed(int owner,int serial) => Crew?.Visiting==true ?
-            Crew.Get<CrewTrikes>()?.TryPose(owner,serial,out var pose)==true && Vehicle.InBay(VehicleSpec.Of(pose.Kind),pose.Position,pose.Rotation) :
+            Crew.Get<CrewTrikes>()?.TryPose(owner,serial,out var pose)==true && Crew.Pilot(owner)?.Hull.Garage?.Holds(VehicleSpec.Of(pose.Kind),pose.Position,pose.Rotation)==true :
             Owned(serial)?.Inside==true;
     }
 }

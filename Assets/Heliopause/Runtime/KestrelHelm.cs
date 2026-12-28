@@ -92,8 +92,8 @@ namespace Heliopause
                 // The model draws what its screens could show. Live ones replace it.
                 foreach(var part in model.Parts)
                 {
-                    if(part.Path=="Dray/Screens" && part.Parent=="Cab") part.Renderer.enabled=false;
-                    if(part.Material!="Dray cabin screens / ceramic blackout") continue;
+                    if(part.Path=="Dray/Screens") part.Idle=true;
+                    if(!part.Material.EndsWith("screens / ceramic blackout",System.StringComparison.Ordinal)) continue;
                     // A display is matt. As glaze it would mirror the seat over the figures.
                     var glass=part.Renderer.sharedMaterial;
                     glass.SetFloat("_Relief",0);

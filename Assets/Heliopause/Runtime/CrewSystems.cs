@@ -76,7 +76,7 @@ namespace Heliopause
             ushort switches=reader.ReadUInt16();
             float temperature=reader.ReadSingle();
             byte flags=reader.ReadByte();
-            if((switches&~CabinSystems.SwitchMask)!=0 || !(temperature is >=-273.15f and <=1000) ||
+            if((switches&~CabinSystems.SwitchMask(Pilot(source)?.Hull))!=0 || !(temperature is >=-273.15f and <=1000) ||
                 flags>3) return Verdict.Malformed;
             // A visiting player cannot publish the borrowed deck. The host
             // passes on only what it accepted, perhaps long after they left.

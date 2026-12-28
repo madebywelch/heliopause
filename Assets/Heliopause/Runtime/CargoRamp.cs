@@ -71,7 +71,7 @@ namespace Heliopause
         internal override bool IsTread(in RaycastHit hit) => Walkable && !disposed &&
             hit.transform.IsChildOf(walk) && Vector3.Dot(hit.normal,walk.forward)>.995f;
 
-        internal bool SupportsWheels(Collider shape) => Walkable &&
+        internal override bool SupportsWheels(Collider shape) => Walkable &&
             (shape.transform.IsChildOf(walk) || shape is BoxCollider box &&
               box.transform==Root && box.center.y<0);
 

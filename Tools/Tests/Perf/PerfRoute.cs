@@ -503,6 +503,7 @@ namespace Heliopause
                 Press();
             }
             if(Wants("trike")) yield return Ride();
+            if(Wants("ships")) yield return Ships();
             if(Wants("dig"))
             {
                 // Beside whole ground first, then a pit with a rim, as a pilot digs it.
@@ -673,6 +674,78 @@ namespace Heliopause
             Press(Key.Space);
             yield return For(2);
             Press();
+        }
+
+        // The places from which a big hull costs most, each with a picture that
+        // proves what was timed. The same route runs for every class of ship.
+        IEnumerator Ships()
+        {
+            // A display lower than the owner's window shows fewer lines. Draw as many
+            // pixels as he does all the same.
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            var asked=Setting("SIZE","2974x1466").Split('x');
+            float whole=Mathf.Sqrt(float.Parse(asked[0],CultureInfo.InvariantCulture)*float.Parse(asked[1],CultureInfo.InvariantCulture)/(Screen.width*(float)Screen.height));
+            var ship=Fleet.Active;
+            var deck=ship.Deck;
+            float side=ship.Size.x*.5f;
+            IEnumerator Stay(string name,float seconds,Action<float> each=null)
+            {
+                RenderScale.Apply(asset,whole);
+                Leg("settle");
+                yield return For(2.5f,each);
+                Leg(name);
+                yield return For(seconds,each);
+                Leg("settle");
+                ScreenCapture.CaptureScreenshot(Path.Combine(Folder,name.Replace(' ','-')+".png"));
+                yield return For(.6f);
+            }
+            IEnumerator On(string name,Vector3 feet,float yaw,float pitch,float turn=0)
+            {
+                Stand(feet,yaw);
+                yield return Stay(name,5,t=>Face(yaw+turn*t/5,pitch));
+            }
+            Sit(Expedition.Station.Helm);
+            yield return Stay("ship seat",6);
+            Sit(Expedition.Station.Walking);
+            yield return On("ship behind the seat",deck.HelmExit,0,6);
+            bool hold=ship.Air.Volumes.Hold>0;
+            float middle=ship.Plan!=null?1:-13;
+            if(hold) yield return On("ship hold",new Vector3(0,.06f,middle),180,6);
+            if(hold) yield return On("ship hold turning",new Vector3(0,.06f,middle),180,6,360);
+            yield return On("ship entry",deck.Spawn,ship.Plan!=null?270:90,4);
+            Vector3 Out(float x,float z) => Ground(new Vector3(x,0,z))+Vector3.up*.05f;
+            yield return On("ship 10 m",Out(-side-10,3),90,-4);
+            yield return On("ship 10 m bow",Out(-6,ship.Size.z*.5f+10),165,-4);
+            yield return On("ship 40 m",Out(-side-40,6),92,-1);
+            yield return On("ship 130 m",Out(-side-130,6),92,0);
+            var display=new CrewDisplay(game);
+            foreach(var type in new[]{ship,ShipType.Kestrel})
+            {
+                if(type==ShipType.Kestrel && ship==type) continue;
+                var peers=new List<CrewShip>();
+                var berths=new List<Vector3>();
+                var frame=game.CaptureShip();
+                float pace=type.Size.x*.5f+side+8;
+                for(int i=0;i<4;i++)
+                {
+                    peers.Add(new CrewShip(game,display.Vessel(type)));
+                    var at=Out(pace+i*(type.Size.x+8),i*3);
+                    berths.Add(new(at.x,at.y-type.Legs[0].Sole.y,at.z));
+                }
+                void Moor(float t)
+                {
+                    for(int i=0;i<peers.Count;i++)
+                    {
+                        peers[i].Show(berths[i],Quaternion.identity,true,0,0,Time.unscaledDeltaTime,true);
+                        peers[i].Aft(7+i,frame,game.Manifest,Time.unscaledDeltaTime,null);
+                    }
+                }
+                var eye=Out(pace-3,ship.Size.z*.5f+12);
+                Stand(eye,145);
+                yield return Stay($"ship with four of {type}",6,t=>{ Moor(t); Face(145,0); });
+                foreach(var peer in peers) peer.Dispose();
+            }
+            display.Dispose();
         }
 
         IEnumerator Tap(Key key)

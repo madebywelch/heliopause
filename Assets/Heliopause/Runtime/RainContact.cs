@@ -140,8 +140,8 @@ namespace Heliopause
                 Liner("Cab liner",new(0,2.475f,13.95f),new(2.8f,2.12f,1.9f));
                 Liner("Nose liner",new(0,2.4f,15.45f),new(1.6f,1.7f,1.1f));
                 // The near level has the outline of the full one and a fifth of
-                // its triangles. Nobody sees it, so its renderers stay off.
-                coarse=KestrelModel.LoadLevel(model,"DrayNear");
+                // its triangles. HullLevels alone decides whether it is drawn.
+                coarse=model.Level("DrayNear");
                 foreach(var part in coarse.Parts)
                 {
                     bool pane=HullSkin.Clear(part);
@@ -831,11 +831,6 @@ namespace Heliopause
                 raw.Dispose();
             }
             if(surfaces) Destroy(surfaces.gameObject);
-            if(coarse)
-            {
-                foreach(var part in coarse.Parts) if(part.Renderer) Destroy(part.Renderer.gameObject);
-                Destroy(coarse.gameObject);
-            }
             tracing.Complete();
             if(rays.IsCreated) { rays.Dispose(); results.Dispose(); }
             shelter?.Dispose();

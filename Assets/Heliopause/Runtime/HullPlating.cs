@@ -28,12 +28,14 @@ namespace Heliopause
             internal Color32 batch,wear;  // crush, scrape, eaten, soil
             internal Vector3 rest;
             internal Color32 way,dust;    // course and scorching, soil
+            internal Color32 used;        // what the mesh knew before any damage
         }
         static readonly VertexAttributeDescriptor[] layout={
             new(VertexAttribute.Position), new(VertexAttribute.Normal),
             new(VertexAttribute.TexCoord0,VertexAttributeFormat.UNorm8,4), new(VertexAttribute.TexCoord1,VertexAttributeFormat.UNorm8,4),
             new(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,3),
-            new(VertexAttribute.TexCoord3,VertexAttributeFormat.UNorm8,4), new(VertexAttribute.TexCoord4,VertexAttributeFormat.UNorm8,4)
+            new(VertexAttribute.TexCoord3,VertexAttributeFormat.UNorm8,4), new(VertexAttribute.TexCoord4,VertexAttributeFormat.UNorm8,4),
+            new(VertexAttribute.TexCoord5,VertexAttributeFormat.UNorm8,4)
         };
 
         // Rest shape, with a box round every 48 triangles so that a wound only
@@ -44,6 +46,7 @@ namespace Heliopause
             internal int[][] faces;
             internal Bounds[][] boxes;
             internal Color32 batch;
+            internal Color32[] used; // null without a wear map
 
             internal Shape(Mesh.MeshData data)
             {
@@ -62,6 +65,8 @@ namespace Heliopause
                         byte number=(byte)Mathf.RoundToInt(uv[0].x*255);
                         batch=new Color32(number,number,number,number);
                     }
+                if(data.HasVertexAttribute(VertexAttribute.TexCoord5))
+                    used=data.GetVertexData<Color32>(data.GetVertexAttributeStream(VertexAttribute.TexCoord5)).ToArray();
                 faces=new int[data.subMeshCount][];
                 boxes=new Bounds[faces.Length][];
                 for(int k=0;k<faces.Length;k++)

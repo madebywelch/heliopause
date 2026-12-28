@@ -30,7 +30,7 @@ namespace Heliopause
             public string Path, Name, Parent, Finish;
             public Vector3 Pivot;
             public int Vertices, Indices;
-            internal int Start, Faces;
+            internal int Start, Faces, Wear;
             internal bool Small, Veneer;
             internal Vector2[] Grain;
             internal Bounds Bounds;
@@ -41,29 +41,23 @@ namespace Heliopause
         internal readonly List<(string path,string name,string finish)> Replaced=new();
         internal readonly List<Paint> Paints=new();
         internal readonly List<Piece> Pieces=new();
-        readonly byte[] data;
+        readonly byte[] data, wear;
         int at;
+        // Whether its meshes know how each spot was used.
+        internal bool Worn => wear!=null;
 
         static readonly VertexAttributeDescriptor position=new(VertexAttribute.Position), normal=new(VertexAttribute.Normal);
         static readonly VertexAttributeDescriptor[] mapped={position,normal,new(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1)};
         static readonly VertexAttributeDescriptor[] numbered={position,normal,new(VertexAttribute.TexCoord0,VertexAttributeFormat.UNorm8,4,1)};
+        static readonly VertexAttributeDescriptor rubbed=new(VertexAttribute.TexCoord5,VertexAttributeFormat.UNorm8,4,2);
+        static readonly VertexAttributeDescriptor[] mappedWear={position,normal,mapped[2],rubbed}, numberedWear={position,normal,numbered[2],rubbed};
+        VertexAttributeDescriptor[] Layout(bool veneer) => Worn ? veneer ? mappedWear : numberedWear : veneer ? mapped : numbered;
 
         // Touches no engine object. overlay names a file that lists what it takes
-        // the place of in its donor.
-        internal ShipPack(byte[] packed,bool overlay)
+        // the place of in its donor. worn is the wear map beside it, or null.
+        internal ShipPack(byte[] packed,byte[] worn,bool overlay)
         {
-            // The last four bytes of a gzip file hold its size.
-            data=new byte[BitConverter.ToInt32(packed,packed.Length-4)];
-            using(var stream=new GZipStream(new MemoryStream(packed,false),CompressionMode.Decompress))
-            {
-                for(int n=0;n<data.Length;)
-                {
-                    int read=stream.Read(data,n,data.Length-n);
-                    if(read==0) throw new EndOfStreamException("Truncated Kestrel mesh buffer");
-                    n+=read;
-                }
-                if(stream.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing Kestrel data");
-            }
+            data=Unpack(packed);
             uint magic=(uint)Int();
             if(overlay)
             {
@@ -99,6 +93,33 @@ namespace Heliopause
                 Pieces.Add(piece);
             }
             if(at!=data.Length) throw new InvalidDataException("Unexpected trailing Kestrel data");
+            if(worn==null) return;
+            // Four bytes for every vertex, in the same order: rubbed, heated, stained, sheltered.
+            wear=Unpack(worn);
+            if(wear.Length<8 || BitConverter.ToUInt32(wear,0)!=0x31575244 || BitConverter.ToInt32(wear,4)!=pieces)
+                throw new InvalidDataException("Expected DRW1 wear for every mesh");
+            int next=8;
+            foreach(var piece in Pieces)
+            {
+                if(next>wear.Length-4 || BitConverter.ToInt32(wear,next)!=piece.Vertices || (piece.Wear=next+4)>wear.Length-piece.Vertices*4)
+                    throw new InvalidDataException($"Wear of {piece.Name} does not fit its mesh");
+                next=piece.Wear+piece.Vertices*4;
+            }
+        }
+
+        static byte[] Unpack(byte[] packed)
+        {
+            // The last four bytes of a gzip file hold its size.
+            var data=new byte[BitConverter.ToInt32(packed,packed.Length-4)];
+            using var stream=new GZipStream(new MemoryStream(packed,false),CompressionMode.Decompress);
+            for(int n=0;n<data.Length;)
+            {
+                int read=stream.Read(data,n,data.Length-n);
+                if(read==0) throw new EndOfStreamException("Truncated Kestrel mesh buffer");
+                n+=read;
+            }
+            if(stream.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing Kestrel data");
+            return data;
         }
 
         int Skip(int bytes)
@@ -171,22 +192,48 @@ namespace Heliopause
         [NoAutoStaticsCleanup]
         static Color32[] batch=Array.Empty<Color32>();
 
+        const MeshUpdateFlags quiet=MeshUpdateFlags.DontValidateIndices|MeshUpdateFlags.DontRecalculateBounds;
+
         // Transfer whole interleaved buffers. No vertex-by-vertex marshalling.
+        void Fill(Mesh mesh,Piece piece,int first)
+        {
+            mesh.SetVertexBufferData(data,piece.Start,first*24,piece.Vertices*24,0,quiet);
+            if(Worn) mesh.SetVertexBufferData(wear,piece.Wear,first*4,piece.Vertices*4,2,quiet);
+            if(piece.Veneer) { mesh.SetVertexBufferData(piece.Grain,0,first,piece.Vertices,1,quiet); return; }
+            if(batch.Length<piece.Vertices) batch=new Color32[Mathf.NextPowerOfTwo(piece.Vertices)];
+            byte number=Batch(piece.Path,piece.Name);
+            Array.Fill(batch,new Color32(number,number,number,number),0,piece.Vertices);
+            mesh.SetVertexBufferData(batch,0,first,piece.Vertices,1,quiet);
+        }
+
+        // One mesh for several pieces in one finish, in the order given.
+        internal Mesh Join(string name,List<Piece> all)
+        {
+            int vertices=0,indices=0;
+            foreach(var piece in all) (vertices,indices)=(vertices+piece.Vertices,indices+piece.Indices);
+            var mesh=new Mesh{name=name,indexFormat=vertices<=ushort.MaxValue ? IndexFormat.UInt16 : IndexFormat.UInt32};
+            mesh.SetVertexBufferParams(vertices,Layout(all[0].Veneer));
+            var faces=new int[indices];
+            int first=0,next=0;
+            foreach(var piece in all)
+            {
+                Fill(mesh,piece,first);
+                var own=data.AsSpan(piece.Faces,piece.Indices*(piece.Small ? 2 : 4));
+                if(piece.Small) foreach(ushort index in MemoryMarshal.Cast<byte,ushort>(own)) faces[next++]=first+index;
+                else foreach(int index in MemoryMarshal.Cast<byte,int>(own)) faces[next++]=first+index;
+                first+=piece.Vertices;
+            }
+            mesh.SetIndices(faces,MeshTopology.Triangles,0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         Mesh Make(Piece piece)
         {
-            const MeshUpdateFlags quiet=MeshUpdateFlags.DontValidateIndices|MeshUpdateFlags.DontRecalculateBounds;
             // A change of scene drops what nothing in a scene holds on to.
             var mesh=new Mesh{name=piece.Name,hideFlags=HideFlags.DontUnloadUnusedAsset};
-            mesh.SetVertexBufferParams(piece.Vertices,piece.Veneer ? mapped : numbered);
-            mesh.SetVertexBufferData(data,piece.Start,0,piece.Vertices*24,0,quiet);
-            if(piece.Veneer) mesh.SetVertexBufferData(piece.Grain,0,0,piece.Vertices,1,quiet);
-            else
-            {
-                if(batch.Length<piece.Vertices) batch=new Color32[Mathf.NextPowerOfTwo(piece.Vertices)];
-                byte number=Batch(piece.Path,piece.Name);
-                Array.Fill(batch,new Color32(number,number,number,number),0,piece.Vertices);
-                mesh.SetVertexBufferData(batch,0,0,piece.Vertices,1,quiet);
-            }
+            mesh.SetVertexBufferParams(piece.Vertices,Layout(piece.Veneer));
+            Fill(mesh,piece,0);
             mesh.SetIndexBufferParams(piece.Indices,piece.Small ? IndexFormat.UInt16 : IndexFormat.UInt32);
             mesh.SetIndexBufferData(data,piece.Faces,0,piece.Indices*(piece.Small ? 2 : 4),quiet);
             mesh.subMeshCount=1;
@@ -223,7 +270,7 @@ namespace Heliopause
         internal static partial class Ahead
         {
             static ShipType ship;
-            static readonly Dictionary<string,ResourceRequest> files=new();
+            static readonly Dictionary<string,(ResourceRequest model,ResourceRequest wear)> files=new();
             static readonly Dictionary<string,Task<ShipPack>> packs=new();
             static int made, all;
 
@@ -237,15 +284,17 @@ namespace Heliopause
                 {
                     Drop();
                     ship=wanted;
-                    files[wanted.Model]=Resources.LoadAsync<TextAsset>(wanted.Model);
-                    if(wanted.Donor!=null) files[wanted.Donor.Model]=Resources.LoadAsync<TextAsset>(wanted.Donor.Model);
-                    if(wanted.Fitout!=null) files[wanted.Fitout]=Resources.LoadAsync<TextAsset>(wanted.Fitout);
+                    void Read(string name) => files[name]=(Resources.LoadAsync<TextAsset>(name),Resources.LoadAsync<TextAsset>(name+"Wear"));
+                    Read(wanted.Model);
+                    if(wanted.Donor!=null) Read(wanted.Donor.Model);
+                    if(wanted.Fitout!=null) Read(wanted.Fitout);
+                    if(wanted.Plan!=null) foreach(string level in HullLevels.Files) Read(level);
                 }
                 if(made==all && all>0) return true;
                 foreach(var (name,file) in files)
                 {
-                    if(packs.ContainsKey(name) || !file.isDone) continue;
-                    packs[name]=Open(name,(TextAsset)file.asset,name==wanted.Model && wanted.Donor!=null);
+                    if(packs.ContainsKey(name) || !file.model.isDone || !file.wear.isDone) continue;
+                    packs[name]=Open(name,(TextAsset)file.model.asset,(TextAsset)file.wear.asset,name==wanted.Model && wanted.Donor!=null);
                     // Copying the file takes this frame's share.
                     return false;
                 }
@@ -266,12 +315,21 @@ namespace Heliopause
                 return made==all;
             }
 
-            static Task<ShipPack> Open(string name,TextAsset asset,bool overlay)
+            static Task<ShipPack> Open(string name,TextAsset asset,TextAsset map,bool overlay)
             {
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
                 var bytes=asset.bytes;
                 Resources.UnloadAsset(asset);
-                return Task.Run(()=>new ShipPack(bytes,overlay));
+                var worn=Map(map);
+                return Task.Run(()=>new ShipPack(bytes,worn,overlay));
+            }
+
+            static byte[] Map(TextAsset map)
+            {
+                if(!map) return null;
+                var bytes=map.bytes;
+                Resources.UnloadAsset(map);
+                return bytes;
             }
 
             // What was read ahead for this file, or the file itself.
@@ -285,7 +343,7 @@ namespace Heliopause
                 }
                 var asset=Resources.Load<TextAsset>(name);
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
-                try { return new ShipPack(asset.bytes,overlay); }
+                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),overlay); }
                 finally { Resources.UnloadAsset(asset); }
             }
 

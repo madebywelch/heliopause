@@ -36,6 +36,7 @@ namespace Heliopause
             others[type]=(model,KestrelDrives.BuildPorts(model,model.transform));
             homeWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName);
             type.Walls.Build(model.transform);
+            HullLevels.Install(game,model);
             return model;
         }
 

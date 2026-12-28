@@ -305,7 +305,8 @@ namespace Heliopause
                 else if(at.Place==CellPlace.Dock)
                 {
                     if((uint)at.Slot>=CellLedger.Slots) return false;
-                    p=CellDock.Center+CellDock.Facing*CellDock.Seat(at.Slot);
+                    if(Pilot(at.Ship)?.Hull.Garage is not VehicleHold hold) return false;
+                    p=hold.Cells+CellDock.Facing*CellDock.Seat(at.Slot);
                 }
                 else p=at.Position;
                 if(at.Ship!=deck.Peer)

@@ -47,11 +47,9 @@ namespace Heliopause
                 // In low visibility the terminal can be beyond sight of the steps.
                 return $"{job.Contents}    {Bearing("Depot",site.position)}";
             }
-            // The hauler's crates stand under its crane, which is not built yet.
-            if(ObservedHull.Plan!=null) return $"{job.Contents}    No crane aboard yet. Set it down on the ground";
             if(ObservedRamp!=null)
-                return Outside ? $"{job.Contents}    Stern ramp    Bay {job.Slot+1}" :
-                    $"{job.Contents}    Bay {job.Slot+1} aft of engineering";
+                return Outside ? $"{job.Contents}    Stern ramp    {(ObservedHull.Stern?"Bay":"Stand")} {job.Slot+1}" :
+                    ObservedHull.Stern ? $"{job.Contents}    Bay {job.Slot+1} aft of engineering" : $"{job.Contents}    Stand {job.Slot+1} in the hold, to starboard";
             return Outside ? $"{job.Contents}    Return to ship    Rack {job.Slot+1}" :
                 $"{job.Contents}    Rack {job.Slot+1} beside the hatch";
         }

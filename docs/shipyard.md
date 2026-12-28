@@ -32,7 +32,7 @@ Each ship has one entry in [ShipType.cs](../Assets/Heliopause/Runtime/ShipType.c
 - an [undercarriage](../Assets/Heliopause/Runtime/DrayGear.cs), a [stern gate](../Assets/Heliopause/Runtime/DrayRamp.cs) and a [way aboard](../Assets/Heliopause/Runtime/DrayBoarding.cs)
 - `Balance`, `Inertia`, `Drive`, `Agility` and `LiftKN` for its weight. Lift engines hold up only what they are rated for
 
-A few numbers stand in code as well, because the game needs them before Unity reads files. The [Dray checks](../Tools/Tests/Dray/DrayChecks.cs) compare both. Run them with `HELIOPAUSE_SHIP=Dray bash Tools/Tests/flight-tests.sh`. Its crane, cargo, trike and levels of detail are still open, and only another Dray can board it.
+A few numbers stand in code as well, because the game needs them before Unity reads files. The [Dray checks](../Tools/Tests/Dray/DrayChecks.cs) compare both. Run them with `HELIOPAUSE_SHIP=Dray bash Tools/Tests/flight-tests.sh`. [HullLevels](../Assets/Heliopause/Runtime/HullLevels.cs) picks its level of detail and the rooms that are drawn. Only another Dray can board it.
 
 The Unity check also writes down what the game believes about each ship and compares it with the [stored records](../Tools/Tests/Sounder). It names the first line that differs. After an intended change, copy the new records over the stored ones.
 
