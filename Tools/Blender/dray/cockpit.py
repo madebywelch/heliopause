@@ -196,11 +196,13 @@ class CabRoom(Fitout):
         for s, n, pages in ((-1, "port", ("load", "power")), (1, "starboard", ("ground", "air"))):
             p = V((s * .775, 15.13, CAB + .535)); f = facing(p)
             with k.on(tier=2, r=.010): f.slab(f.round(0, .004, .555, .305, .030), -.055, -.012, "panel")
+            self.solid_face(f"Screen pair {n}", f, .555, .305, -.055, .008)
             for i, g in enumerate(pages):
                 self.display(f"Screen {n} {i + 1}", f, -.133 + .266 * i, .022, .232, .212, g, -.016, .012, "trim", .024)
             with k.on(tier=1, r=.004):                                             # one stout arm from the console
                 a = f(0, -.08, -.055); q = V((s * .70, 14.885, CAB + .38)); k.tube([a, a - f.n * .06, q + V((0, .06, 0)), q], .020, "trim", 12, bend=.04); k.box(q + V((0, .012, 0)), (.10, .022, .10), "trim")
             m = V((s * 1.165, 14.97, CAB + 1.10)); f = facing(m)
+            self.solid_face(f"Rear view {n}", f, .229, .384, -.020, .006)
             self.display(f"Rear view {n}", f, 0, 0, .205, .360, "rear", -.020, .012, "panel", .026)
             with k.on(tier=1, r=.003):
                 c = lerp(self.inset(CORNER(1, s)), self.inset(CORNER(2, s)), .38); k.tube([f(0, -.02, -.020), f(0, -.02, -.055), c], .013, "trim", 10, bend=.03); k.box(f(0, -.02, -.030), (.07, .07, .02), "trim", f.R)

@@ -4,7 +4,7 @@ import bmesh
 from interior import DECK, Fixture, M, V, AX, AY, Z, rotate
 
 
-def strip(ob, discard):
+def fit_shells(ob, select, offset=None):
     # Each machined part is a closed connected shell. Keep the original
     # upholstery, cantilevers and curved fascia intact in the game export.
     mesh = bmesh.new()
@@ -24,8 +24,12 @@ def strip(ob, discard):
                     island.append(other)
         lo = V(tuple(min(v.co[i] for v in island) for i in range(3)))
         hi = V(tuple(max(v.co[i] for v in island) for i in range(3)))
-        if discard((lo + hi) * .5, hi - lo):
-            removed.extend(island)
+        if select((lo + hi) * .5, hi - lo):
+            if offset is not None:
+                for vertex in island:
+                    vertex.co += offset
+            else:
+                removed.extend(island)
             shells += 1
     bmesh.ops.delete(mesh, geom=removed, context='VERTS')
     mesh.to_mesh(ob.data)
@@ -130,15 +134,33 @@ def prepare():
     fascia = bpy.data.objects['Bridge | Swept composite fascia']
     bridge = fascia.users_collection[0]
     # Remove both pedal boxes, six inert displays and the fixed compass.
-    strip(fascia, lambda p, d: d.y < 4 and (p.z > .61 or .15 < abs(p.y) < 1.60))
+    fit_shells(fascia, lambda p, d: d.y < 4 and (p.z > .61 or .15 < abs(p.y) < 1.60))
     bpy.data.objects.remove(bpy.data.objects['Bridge | Port suspension chair'], do_unlink=True)
     chair = bpy.data.objects['Bridge | Starboard suspension chair']
-    strip(chair, lambda p, d: p.x < -9.02 and p.z > .68)
+    fit_shells(chair, lambda p, d: p.x < -9.02 and p.z > .68)
+    # Set the loose throw cushions into the seat upholstery, piping included.
+    fit_shells(bpy.data.objects['Salon | Sectional seating'],
+               lambda p, d: .62 < p.z < .71 and d.z > .21 and d.x < .65 and d.y < .65,
+               offset=V((0, 0, -.034)))
     # The planter is solid. Strip its three false drawer fronts, trims and pulls.
     planter = bpy.data.objects['Salon | Atrium planter']
-    removed = strip(planter, lambda p, d: p.x > -5.46 and .20 < p.z < .70 and d.x < .05)
+    removed = fit_shells(planter, lambda p, d: p.x > -5.46 and .20 < p.z < .70 and d.x < .05)
     if removed != 9:
         raise ValueError(f"Expected nine pieces on the planter face, found {removed}")
+    # Leaf blades were open sheets and disappeared when seen from below.
+    # Give only those sheets a thin underside, leaving the stems untouched.
+    mesh = bmesh.new()
+    mesh.from_mesh(planter.data)
+    blades = [face for face in mesh.faces if any(edge.is_boundary for edge in face.edges)]
+    if blades:
+        bmesh.ops.solidify(mesh, geom=blades, thickness=.00045)
+        # Solidify visits open edges in allocation order. Pack identical
+        # leaf faces in the same order across fresh Blender processes.
+        ordered = sorted(mesh.faces, key=lambda face: tuple(tuple(v.co) for v in face.verts))
+        rank = {face:i for i, face in enumerate(ordered)}
+        mesh.faces.sort(key=rank.get)
+        mesh.to_mesh(planter.data)
+    mesh.free()
     for mat in bpy.data.materials:
         if mat.name.startswith('Kestrel cabin | '):
             M[mat.name.split(' | ',1)[1]] = mat

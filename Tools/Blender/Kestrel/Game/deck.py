@@ -2,7 +2,7 @@
 import bpy
 from bisect import bisect_right
 from math import copysign, sin
-from interior import DECK, Fixture, V, width
+from interior import DECK, Fixture, M, V, width
 from mathutils.bvhtree import BVHTree
 
 
@@ -98,7 +98,18 @@ def canopy(edge):
             for j,mat in enumerate(('Ebony','Smoked','Bronze','Charcoal hide','Ebony')):
                 a = (i-1)*6+j
                 f.face((a,a+1,a+7,a+6),mat,False)
+    # The underside of the welt and the upholstered ceiling follow different
+    # curves at the bow. Turn the inboard edge up into the smoked substrate.
     f.flush()
+    # Keep the six-vertex end profiles intact. liner.junction takes its
+    # splice from both ends of the finished welt.
+    seal = Fixture('Bridge | Canopy return',f.collection)
+    for i,inner in enumerate(f.points[::6]):
+        seal.points.extend((inner,inner+V((0,0,.056))))
+        if i:
+            a = (i-1)*2
+            seal.face((a,a+2,a+3,a+1),'Ebony',False)
+    seal.flush()
 
 
 def floor(edge):
@@ -173,7 +184,113 @@ def floor(edge):
     f.flush()
 
 
+def port_lift():
+    # The original tooling chart used the flatter starboard boarding section
+    # for both aft cut-outs. Register the port rim to its actual lift stator.
+    # Resample only the inner flange. The surrounding port loft stays put.
+    for suffix, count, edge in (('006',39,-1),('007',45,0)):
+        port = bpy.data.objects['Lift well / aperture.'+suffix].data
+        template = bpy.data.objects['Lift well / aperture.'+('002' if edge else '003')].data
+        for i in range(0,len(port.vertices),count):
+            row = port.vertices[i:i+count]
+            rim = template.vertices[i+count-1 if edge else i].co
+            old = row[edge].co.y
+            dz = rim.z-row[edge].co.z
+            shift = -rim.y-old
+            for vertex in row:
+                co = vertex.co
+                u = 1-ease(.025,.69,abs(co.y-old))
+                co.y += shift*u
+                co.z += dz*u
+        port.update()
+
+
+def retainers():
+    # The design scene placed just the open heads of the fasteners. Form
+    # the shanks down to the curved shell on the same axes as the sockets.
+    for section in ('Upper aeroshell','Lower monocoque'):
+        collection = bpy.data.collections[section]
+        obj = next(o for o in collection.objects if o.name.startswith('Flush titanium retainers'))
+        vertices = obj.data.vertices
+        if len(vertices)%30:
+            raise ValueError('Expected three ten-sided rings per titanium retainer')
+        for i in range(0,len(vertices),30):
+            base = vertices[i:i+10]
+            a = sum((v.co for v in base),V())/10
+            b = sum((v.co for v in vertices[i+20:i+30]),V())/10
+            n = (b-a).normalized()
+            # Source/detail.py sets the lower row 25 mm above the laminate.
+            # The other fixings land either on a hatch or the 8 mm roof seam.
+            length = .027 if section=='Lower monocoque' else .023
+            for v in base:
+                v.co -= n*length
+        obj.data.update()
+
+
+def lift_flange():
+    # The aft cut runs on shorter sections than the rest of the keel. Loft
+    # a turned return at each splice from the actual ends of the castings.
+    group = bpy.data.collections['Lower monocoque']
+    backing = Fixture('Lift well / return',group)
+    # Match the two lofts to the same waterline at the splice. The split
+    # chart has fewer divisions than the continuous keel at both ends.
+    keel = {}
+    for ob in group.objects:
+        if not ob.name.startswith('Lower shell'):
+            continue
+        for row in (ob.data.vertices[:117],ob.data.vertices[-117:]):
+            keel[round(row[0].co.x,2),copysign(1,row[-1].co.y)] = [
+                (abs(v.co.y),v.co.z) for v in row]
+    for i in range(8):
+        name = 'Lift well / aperture'+('.%03d'%i if i else '')
+        count = 45 if i%2 else 39
+        mesh = bpy.data.objects[name].data
+        vertices = mesh.vertices
+        for row in (vertices[:count],vertices[-count:]):
+            sections = []
+            profile = keel[round(row[0].co.x,2),copysign(1,row[-1].co.y)]
+            for v in row:
+                x,y,z = v.co
+                j = max(1,min(len(profile)-1,bisect_right(profile,(abs(y),float('inf')))))
+                a,b = profile[j-1]
+                c,d = profile[j]
+                z = v.co.z = b+(d-b)*(abs(y)-a)/(c-a)
+                sections.append([(x+u,y,z-DECK+h) for u,h in (
+                    (-.032,.015),(0,-.011),(.032,.015),(.032,.028),(-.032,.028))])
+            if row[0].co.y<row[-1].co.y:
+                sections.reverse()
+            backing.skin(sections,'Smoked')
+        mesh.update()
+    backing.panel((12.682,0,.988),(.032,.37,.198),'Smoked',.008,.004)
+    backing.flush()
+
+
+def torque_spacers():
+    # Each upper torque arm is a fork. The cross sleeve rides with the fork
+    # halfway between the shoulder pin and elbow, clear of the lower links.
+    gear = bpy.data.collections['Landing gear']
+    for link in list(gear.objects):
+        if not link.name.startswith('Upper torque link'):
+            continue
+        arms = list(link.children)
+        centers = [arm.matrix_local @ (sum((V(v) for v in arm.bound_box),V())/8)
+                   for arm in arms]
+        if len(arms)!=2 or abs((centers[1]-centers[0]).length-.170)>.001:
+            raise ValueError('Invalid torque fork spacing on '+link.name)
+        M['Link titanium'] = arms[0].data.materials[0]
+        spacer = Fixture('Torque spacer',gear)
+        origin = arms[0].matrix_local.translation
+        spacer.rod([p-origin for p in centers],.016,'Link titanium',sides=24)
+        ob = spacer.flush()
+        ob.parent = link
+        ob.location = origin
+
+
 def prepare():
+    port_lift()
+    torque_spacers()
+    lift_flange()
+    retainers()
     edge = edges()
     for ob in list(bpy.data.collections['Pressure deck'].objects):
         if ob.name.startswith(('Sill / collection manifold','Coaming / warm light')):
@@ -184,6 +301,11 @@ def prepare():
     # Keep the chair, steering controls and MFD seats fixed. Sweep back only
     # the ends past the instrument cradle, preserving the rounded end caps.
     mesh = fascia.data
+    # The ash moulding runs around the fascia in the opposite direction
+    # from the leather and enamel sections in the original loft.
+    for face in mesh.polygons:
+        if mesh.materials[face.material_index].name == 'Kestrel cabin | Ash':
+            face.flip()
     support = set()
     for poly in mesh.polygons:
         if mesh.materials[poly.material_index].name in ('Kestrel cabin | Ebony','Kestrel cabin | Pewter'):

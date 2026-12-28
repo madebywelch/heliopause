@@ -8316,6 +8316,167 @@
    "body": "",
    "use": "solid",
    "room": ""
+  },
+  {
+   "name": "Task lamp stem",
+   "shape": "box",
+   "center": {
+    "x": 2.0,
+    "y": 1.1175,
+    "z": 5.3
+   },
+   "size": {
+    "x": 0.036,
+    "y": 0.3079,
+    "z": 0.02
+   },
+   "rotation": {
+    "x": -0.095082,
+    "y": 0.853843,
+    "z": 0.167934,
+    "w": 0.483436
+   },
+   "body": "Task lamp arm",
+   "use": "solid",
+   "room": "Works lock"
+  },
+  {
+   "name": "Task lamp link",
+   "shape": "box",
+   "center": {
+    "x": 1.83,
+    "y": 1.34,
+    "z": 5.4
+   },
+   "size": {
+    "x": 0.036,
+    "y": 0.3206,
+    "z": 0.02
+   },
+   "rotation": {
+    "x": -0.249274,
+    "y": 0.750722,
+    "z": 0.433993,
+    "w": 0.431195
+   },
+   "body": "Task lamp arm",
+   "use": "solid",
+   "room": "Works lock"
+  },
+  {
+   "name": "Task lamp shade",
+   "shape": "box",
+   "center": {
+    "x": 1.7027,
+    "y": 1.3909,
+    "z": 5.4715
+   },
+   "size": {
+    "x": 0.15,
+    "y": 0.15,
+    "z": 0.12
+   },
+   "rotation": {
+    "x": 0.474504,
+    "y": -0.50062,
+    "z": 0.389,
+    "w": 0.610659
+   },
+   "body": "Task lamp head",
+   "use": "solid",
+   "room": "Works lock"
+  },
+  {
+   "name": "Screen pair port",
+   "shape": "box",
+   "center": {
+    "x": -0.7881,
+    "y": 1.9231,
+    "z": 15.1454
+   },
+   "size": {
+    "x": 0.555,
+    "y": 0.305,
+    "z": 0.063
+   },
+   "rotation": {
+    "x": -0.090961,
+    "y": 0.905319,
+    "z": 0.247096,
+    "w": 0.333267
+   },
+   "body": "Cab",
+   "use": "solid",
+   "room": "Cab and cell"
+  },
+  {
+   "name": "Rear view port",
+   "shape": "box",
+   "center": {
+    "x": -1.1709,
+    "y": 2.4993,
+    "z": 14.9738
+   },
+   "size": {
+    "x": 0.229,
+    "y": 0.384,
+    "z": 0.026
+   },
+   "rotation": {
+    "x": -0.024103,
+    "y": 0.876756,
+    "z": 0.044183,
+    "w": 0.478295
+   },
+   "body": "Cab",
+   "use": "solid",
+   "room": "Cab and cell"
+  },
+  {
+   "name": "Screen pair starboard",
+   "shape": "box",
+   "center": {
+    "x": 0.7881,
+    "y": 1.9231,
+    "z": 15.1454
+   },
+   "size": {
+    "x": 0.555,
+    "y": 0.305,
+    "z": 0.063
+   },
+   "rotation": {
+    "x": -0.090961,
+    "y": -0.905319,
+    "z": -0.247096,
+    "w": 0.333267
+   },
+   "body": "Cab",
+   "use": "solid",
+   "room": "Cab and cell"
+  },
+  {
+   "name": "Rear view starboard",
+   "shape": "box",
+   "center": {
+    "x": 1.1709,
+    "y": 2.4993,
+    "z": 14.9738
+   },
+   "size": {
+    "x": 0.229,
+    "y": 0.384,
+    "z": 0.026
+   },
+   "rotation": {
+    "x": -0.024103,
+    "y": -0.876756,
+    "z": -0.044183,
+    "w": 0.478295
+   },
+   "body": "Cab",
+   "use": "solid",
+   "room": "Cab and cell"
   }
  ],
  "sweep": [

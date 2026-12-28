@@ -1,3 +1,8 @@
+0125
+- Close gaps around Kestrel's cabin lining, pantry and boarding area
+- Stop suits clipping through Dray's work lamp and helm displays
+- Prepare more shaders at once during the first load on Mac
+
 0124
 - Start a new flight to explore Vesper's ridges, valleys and bays
 - Follow the new iron trail from Swift in New journey

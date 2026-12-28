@@ -115,6 +115,7 @@ def colliders(rooms):
         for L in LIFT:
             if L["s"] == s: out.append(capsule(f"Lift unit {L['name']}", (L["x"], L["y"], L["exit"] + L["r"]), (L["x"], L["y"], L["top"] - L["r"] * .5), L["r"], ""))
     add("Bumper", -2.21, 2.21, 16.05, 17.16, .98, 1.70); add("Keel cross members", -.93, .93, L1, 15.02, 1.05, 1.45)
+    out += [dict(plate(name, quad, depth, behind, body), room=room) for name, quad, depth, behind, body, room in rooms.faces]
     for c in out: c.setdefault("room", "")
     return out
 

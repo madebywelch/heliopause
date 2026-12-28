@@ -397,21 +397,44 @@ namespace Heliopause
             Require(contact.Trace(new(-5.4f,20,8.81f),new(-5.4f,-1.3f,8.81f),out var foot) && foot.point.y<-.9f,$"and its rim gets wet at {foot.point.y:F2} m");
         }
 
+        // The upper aisle starts to starboard of the lower doorway. Follow the
+        // line checked against the mesh in dray/check_inside.py, in both directions.
+        static IEnumerator Landing(float x,float z)
+        {
+            var corner=game.Model.Rig.Solid("Cab","Toilet wall aft of the door");
+            var motor=game.GetComponent<CharacterController>();
+            float nearest=float.PositiveInfinity;
+            var path=Walk(x,z);
+            while(path.MoveNext())
+            {
+                yield return path.Current;
+                var chest=game.transform.position+Vector3.up;
+                nearest=Mathf.Min(nearest,Vector3.Distance(chest,corner.ClosestPoint(chest)));
+            }
+            Require(float.IsFinite(nearest) && nearest>=motor.radius,$"the top stair clears the suit, {nearest:F3} m to the wall for a {motor.radius:F3} m radius");
+        }
+
         static IEnumerator Inside()
         {
             // Failure paths first: nothing opens from across the room.
             yield return Walk(-1.2f,6.1f);
             yield return Aim(new(.06f,1.3f,7.72f));
             Require(!game.Prompt.Contains("Open engineering door"),"the cell door stays out of reach across the lock");
+            var plan=game.Model.Rig.Plan;
+            var lamps=plan.Find(plan.touchPlates,p=>p.name=="Lock lamps","lock lights");
+            yield return Use(lamps.center,"Lock lamps");
+            yield return Until(()=>!Lit("Task lamp"),2,"the lock plate cuts the lamp at the bench");
+            yield return Use(lamps.center,"Lock lamps");
+            yield return Until(()=>Lit("Task lamp"),2,"the lamp at the bench lights again");
             yield return Walk(.0f,6.0f);
             yield return Aim(new(.06f,1.3f,7.72f));
             Require(game.Prompt.Contains("Open engineering door"),"the cell door is in reach from the lock");
             yield return Tap(Key.E);
             yield return Until(()=>game.Bay.Door.Aperture==1,3,"the cell door slides open");
-            yield return Walk(.06f,7.6f);
+            yield return Walk(.065f,7.6f);
             yield return Tap(Key.E);
             Require(game.Bay.Door.Open,"it does not close on somebody in the doorway");
-            yield return Walk(.1f,9.9f);
+            yield return Landing(.17f,9.95f);
             Require(game.transform.position.y is >1.36f and <1.46f && game.AirRoom==Room.Cabin,"seven steps lead up to the crew");
             yield return Walk(.06f,8.95f);
             yield return Use(Panel("Cell door",1),"Close engineering door");
@@ -432,8 +455,8 @@ namespace Heliopause
             yield return Tap(Key.F);
             yield return Wait(.6f);
             Require(game.Seat==Expedition.Station.Walking && !game.ChangingSeat && game.AirRoom==Room.Cabin,"and gets up again");
-            yield return Walk(.1f,9.9f);
-            yield return Walk(.06f,8.95f);
+            yield return Walk(.17f,9.95f);
+            yield return Landing(.065f,8.95f);
             yield return Use(Panel("Cell door",1),"Open engineering door");
             yield return Until(()=>game.Bay.Door.Aperture==1,3,"the cell door opens from the crew's side");
             yield return Walk(.06f,8.6f);
@@ -508,6 +531,13 @@ namespace Heliopause
             yield return Use(drawer.grip+stroke,"Close drawer");
             yield return Until(()=>Near(rig.Body(drawer.body).localPosition,Vector3.zero) && Parked(true),2,"the closed drawer is drawn with its neighbours again");
             Capture("lock-lit");
+
+            yield return Walk(1.05f,5.5f);
+            var lamp=plan.Find(plan.touch,p=>p.name=="Task lamp head","task lamp");
+            var grip=rig.Body(lamp.body).TransformPoint(lamp.grip);
+            yield return Aim(grip);
+            var shade=rig.Solid(lamp.body,"Task lamp shade");
+            Require(shade.Raycast(new Ray(game.eyes.transform.position,game.eyes.transform.forward),out _,1f),"a hand on the task lamp meets its physical shade");
 
             yield return Walk(0,5.6f);
             yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");

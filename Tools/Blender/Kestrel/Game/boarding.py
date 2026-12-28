@@ -100,6 +100,10 @@ def staircase(col,mats):
                 ('Fold bearing','graphite',.804,.921,.049),('Axle','edge',.794,.931,.042),
                 ('Axle cap','brass',.931,.941,.030),('Axle key','rubber',.941,.942,.014)):
             inner.rod(label,finish,(a*side,y,z),(b*side,y,z),r,6 if label=='Axle key' else 40,.0015)
+    # The stair turns on a through-shaft. Close the gap below the nosing
+    # with its cylindrical bearing instead of extending the moving tread.
+    _,y,z = source.PIN
+    inner.rod('Root shaft','liner',(-.79,y,z),(.79,y,z),.128,64,.002)
     inner.box('Apron','liner',-.745,.745,3.759,L,2.152,2.229,.005)
     for body in (inner,outer,*rails.values()):
         body.link()
@@ -237,6 +241,14 @@ def shutter_leaf(leaf):
 def doors(col,mats):
     frame=source.Parts(col,mats,'Pressure tracks',(0,2.60,D))
     collar(frame)
+    # Lap the head of the pressure casting over the sliding cassette. Leave
+    # the upper face of the travelling door clear of the return at 4.295 m.
+    frame.box('Baffle feed','graphite',-.36,.36,2.15,2.606,4.319,4.357,.006)
+    frame.box('Track header','graphite',-1.212,1.38,2.575,2.77,4.297,4.39,.006)
+    frame.box('Aft header','graphite',1.115,1.45,2.39,2.763,4.297,4.389,.005)
+    frame.box('Sill backing','graphite',-1.247,1.247,2.523,4.343,1.024,1.132,.008)
+    frame.box('Inboard jamb','graphite',-1.18,-.94,2.632,2.738,1.107,4.357,.006)
+    frame.box('Aft sill','graphite',.93,1.215,2.632,2.738,1.107,2.239,.006)
     # The boot drawers occupy the forward pocket. The full panel travels aft.
     leaf=source.Parts(col,mats,'Aft leaf',(0,2.6815,3.266))
     stile=source.Parts(col,mats,'Fore leaf',(0,2.6815,3.266))
@@ -271,14 +283,23 @@ def sill(col,mats):
     pan.box('Threshold guide','lamp',-.72,.72,3.685,3.689,2.23,2.239,.001)
     for sign in (-1,1):
         a,b=sorted((sign*.75,sign*.948))
+        # Straight wipers run along the flared reveals outside the rail
+        # and hub envelopes. Their lower ends bear against the well.
+        span=lambda lo,hi: sorted((sign*lo,sign*hi))
+        pan.box('Side wiper','rubber',*span(.951,1.078),3.888,4.49,1.141,1.984,.004)
+        pan.box('Bearing return','rubber',*span(.963,1.078),3.61,3.914,1.141,2.052,.004)
         pan.box('Side tread','graphite',a,b,2.906,3.623,2.228,2.247,.005)
         for k in range(11):
             a,b=sorted((sign*.869,sign*.931))
             pan.box('Scuppers','rubber',a,b,3.02+.052*k,3.038+.052*k,2.247,2.249,.0008)
+    _,y,z=source.PIN
+    arc=[(y-.130*cos(t*pi/60),z+.130*sin(t*pi/60)) for t in range(-6,21)]
+    pan.prism('Sill bearing','rubber',[(3.59,2.064),*arc,(3.617,2.227)],-.754,.754,axis=0)
+    pan.box('Landing rib','graphite',-.753,.753,3.596,3.6265,1.692,2.209,.001)
     pan.link()
 
 
-def approach_lights():
+def approach_lights(case):
     # Move the complete fixtures off the swept hull (aft slider) and
     # forward shoulder (freighter brace). These are the original mounting
     # planes in the source .blend. Both new pads share the same flat skin.
@@ -293,14 +314,21 @@ def approach_lights():
         move=pad @ rotation @ Matrix.Translation(tuple(-n for n in centre))
         for part in ('Marker bed','Optical well','Refractor','Marker bed • seal','Optical well • seal'):
             light=bpy.data.objects[part+'.'+num]
-            light.matrix_world=move @ light.matrix_world
+            fitted=move @ light.matrix_world
+            light.parent=case
+            light.matrix_basis=case.matrix_basis.inverted() @ fitted
 
 
 def shutter(col,mats):
     # Each half has two telescoping armoured skins. The aft rail follows
     # the hull flare. Neither skin needs an outward stroke to clear it.
     frame=source.Parts(col,mats,'Shutter case')
-    approach_lights()
+    approach_lights(frame.parent)
+    # The two tracks continue across the bottom of the pocket, below the
+    # lowest point swept by the inverted stair. The shutter runners bear on
+    # them all the way to the centre seam.
+    frame.box('Keel rail','belly',-1.27,1.27,4.324,4.595,1.003,1.029,.006)
+    frame.box('Keel rail','graphite',-1.57,1.57,4.411,4.595,1.021,1.040,.002)
 
     frame.box('Crown rail','graphite',-1.083,1.083,4.391,4.621,4.302,4.342,.006)
     # The crown follows the shell curved deck and thins into the side
@@ -330,10 +358,10 @@ def shutter(col,mats):
         shell('Crown chine','shell',[(.001,4.378),(.683,4.378),(1.026,4.035),
               (1.026,3.165),(1.590,3.165),(1.590,4.371),
               (1.158,4.45),(.001,4.45)],4.618,.041,.012)
-        shell('Chine return','belly',[(1.026,1.107),(1.590,1.107),
+        shell('Chine return','belly',[(1.026,1.023),(1.590,1.023),
               (1.590,3.165),(1.026,3.165)],4.618,.041,.012)
         frame.box('Heel roller bed','belly',*sorted((sign*1.026,sign*1.59)),
-                  4.325,4.659,1.010,1.107,.043)
+                  4.325,4.659,1.010,1.028,.006)
         shell('Crown bead','liner',[(.001,4.345),(.679,4.345),(.989,4.035),
               (.989,1.535),(1.012,1.550),(1.012,4.044),(.689,4.368),
               (.001,4.368)],4.618,.016,.005)
@@ -341,6 +369,18 @@ def shutter(col,mats):
               (1.066,4.318)],4.383,.139,.012)
         shell('Rail seal','rubber',[(1.084,1.151),(1.160,1.151),(1.160,4.302),
               (1.084,4.302)],4.522,.01,.003)
+        # Return the jamb to the cast reveal. The motion envelope of the
+        # retracted telescopic leaf starts at 4.540 m.
+        side=lambda lo,hi:sorted((sign*lo,sign*hi))
+        frame.box('Jamb return','graphite',*side(1.027,1.10),4.372,4.536,1.033,4.307,.004)
+        frame.box('Pocket wiper','rubber',*side(1.027,1.053),4.536,4.53998,1.041,4.307)
+        frame.box('Lower jamb seal','rubber',*side(1.026,1.063),4.605,4.626,1.021,1.633)
+        frame.box('Pocket sole','belly',*side(1.13,1.601),4.199,4.437,1.034,1.227,.01)
+        frame.box('Cassette web','graphite',*side(1.19,1.59),4.334,4.515,1.081,4.348,.007)
+        # Close the outboard end of the rail beyond both fully retracted
+        # panels. Otherwise the slot opens down the length of the pocket.
+        frame.box('Pocket stop','rubber',*side(1.579,1.601),4.483,4.628,1.019,4.321,.004)
+        frame.box('Approach light base','graphite',*side(1.165,1.471),4.650,4.668,3.61,3.67,.006)
         # A hard return behind the pocket must clear all four skins to
         # x=1.576. The fore and aft livery have different heights where
         # they wrap onto the hull. Carry each stripe through the bevels.
@@ -396,10 +436,14 @@ def shutter(col,mats):
                 patch(leaf,name,material,profile,d+v,t,bevel)
             l,r=(.001,.584) if inner else (.462,1.05)
             skin('Honeycomb','graphite',[(l,1.129),(r,1.129),(r,4.294),(l,4.294)],0,.012,.003)
-            for z in (1.109,4.281):
-                leaf.box('Runner','liner',*sorted((sign*(l+.028),sign*(r-.023))),
-                         d+.001,d+.011,z,z+.027,.002)
+            leaf.box('Lower wiper','graphite',*side(l,r),d+.001,d+.011,1.041,1.132)
+            for z in (1.029,4.281):
+                leaf.box('Runner','liner',*side(l,r),d+.001,d+.011,z,z+.027,.001)
             if inner:
+                # Weatherstrips follow the moving skins, with a running
+                # clearance at the meeting edge and sliding lap.
+                leaf.box('Centre gasket','rubber',*side(.00002,.008),d+.002,d+.01,1.04002,4.301)
+                leaf.box('Sliding gasket','rubber',*side(.555,.565),d+.006,4.57598,1.041,4.301)
                 skin('Crown','shell',[(.015,3.164),(.584,3.164),(.584,4.294),
                       (.195,4.294),(.015,4.114)],.012,.014,.005)
                 skin('Pressing','belly',[(.015,2.638),(.278,2.375),(.584,2.375),
@@ -410,6 +454,7 @@ def shutter(col,mats):
                 skin('Centre edge','liner',[(.003,1.174),(.015,1.174),(.015,4.104),
                       (.003,4.116)],.012,.019)
             else:
+                leaf.box('Jamb gasket','rubber',*side(1.030,1.049),d+.006,4.60498,1.043,4.298)
                 skin('Crown','shell',[(.467,3.164),(.867,3.164),(1.05,3.347),
                       (1.05,4.290),(.467,4.290),(.467,4.063),(.507,4.023),
                       (.507,3.823),(.467,3.783)],.012,.009,.003)
@@ -442,6 +487,18 @@ def prepare():
         if ob.parent and (ob.parent.name.endswith('boarding stair pivot') or
                           ob.name.removeprefix('Entry  /  ') in replaced):
             bpy.data.objects.remove(ob,do_unlink=True)
+    # The jamb ends bear directly on the shoulder fairings. Carry the
+    # inner sill down onto the cassette beneath the folding stair.
+    for ob in col.objects:
+        if ob.name=='Entry  /  Light jamb':
+            for v in ob.data.vertices:
+                if v.co.z<.01:
+                    v.co.z-=.065
+                    v.co.x*=1.018
+        if ob.name=='Entry  /  Inner sill':
+            for v in ob.data.vertices:
+                if v.co.z<-.02:
+                    v.co.z-=.026
     staircase(col,mats)
     doors(col,mats)
     sill(col,mats)

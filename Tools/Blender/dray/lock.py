@@ -131,13 +131,17 @@ class LockRoom(Fitout):
         with k.on(tier=1, r=.003): k.lathe(p, Z, [(0, 0), (.062, 0), (.062, .014), (.020, .028), (0, .028)], "hgun", 24)
         with k.on(body=A, tier=1, r=.002):
             k.cyl(p + Z * .029, p + Z * .06, .014, "hsteel", 14)
-            for a, b in ((p + Z * .055, e), (e, h)):
+            for name, a, b in (("stem", p + Z * .055, e), ("link", e, h)):
                 d = (b - a).cross(Z).normalized() * .011
+                self.solid_face("Task lamp " + name, At(k, (a + b) / 2, d, b - a), .036, (b - a).length, -.010, .010)
                 for q in (d, -d): k.tube([a + q, b + q], .0045, "hsteel", 8, 1)
                 k.cyl(a - d * 1.8, a + d * 1.8, .010, "hgun", 12); k.cyl(b - d * 1.8, b + d * 1.8, .010, "hgun", 12)
         H = self.part("Task lamp head", h, "hinge", (h - e).cross(Z).normalized(), 0, 35, h + V((-.03, .02, -.05)), "Tilt the bench lamp", "lamp", parent=A)
         d = V((-.25, .05, -1)).normalized()
         with k.on(body=H, tier=1, r=.002): k.lathe(h - d * .03, d, [(0, 0), (.028, .004), (.034, .05), (.075, .115), (.075, .120), (.070, .116), (.030, .054), (0, .05)], "hand", 28)
+        with k.on(body=H):
+            radial = Z.cross(d).normalized()
+            self.solid_face("Task lamp shade", At(k, h, radial, d.cross(radial)), .150, .150, -.030, .090)
         with k.on(group="Lamps task", body=H): k.disc(h + d * .075, d, .062, "holdlamp", 24)
         self.lamps.append(dict(kind="room", p=tuple(h + d * .08), d=tuple(d), radius=.062, finish="holdlamp", power=.8, cone=100, label="Task lamp", body=H, room=self.room, circuit="bench", u=(0, 1, 0), w=.12, h=.12))
 

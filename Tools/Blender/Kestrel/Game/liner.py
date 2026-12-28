@@ -107,7 +107,6 @@ def window(f, side):
     # extrusion and the upholstery seams, including the forward splice.
     welt = bpy.data.objects['Bridge | Canopy welt'].data.vertices
     lip_start = welt[0 if side < 0 else -6].co.copy()
-    loft(f, [[p, p+.062*Z] for p in [lip_start]+brow], ['Smoked'], side > 0)
     # Scribe the entire aft wall to the falling roof, keeping the vertical
     # timber joint continuous from the aft end of the window to the bulkhead.
     wall = []
@@ -121,6 +120,10 @@ def window(f, side):
             row.append((x,p.y+offset,p.z+t*cut*blend(x,p.x,p.x+.26)))
         wall.append(row)
     loft(f, wall, ['Headlining']*24, side < 0)
+    # Continue the return over the rear arc while the wall blends into the
+    # ceiling. Stopping at the end of the pane leaves a slit under the cove.
+    rail = [lip_start]+brow[:-1]+[V(p) for p in wall[-1]]
+    loft(f, [[p, p+.062*Z] for p in rail], ['Smoked'], side > 0)
 
 
 def canopy(x, y):

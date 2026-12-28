@@ -16,8 +16,9 @@ namespace Heliopause
     [AutoStaticsCleanup]
     static partial class Pipelines
     {
-        // How many may be on their way at once: behind the menu, and while a player waits.
-        const int Overlap=6, Rush=16;
+        // Keep the menu responsive. While loading, let more single states overlap
+        // so a slow job at the head of the queue blocks fewer requests.
+        const int Overlap=6, Rush=64;
         static GraphicsStateCollection states;
         static readonly Queue<JobHandle> work=new();
         static bool asked;

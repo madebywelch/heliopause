@@ -37,6 +37,7 @@ class At:
 class Fitout(Fit):
     def __init__(self, lod=0):
         super().__init__(lod)
+        self.faces = []
         self.touches, self.blocks, self.screens, self.plates, self.places, self.room = [], [], [], [], {}, ""
 
     # ---------------------------------------------------------------- registers
@@ -66,6 +67,11 @@ class Fitout(Fit):
 
     def block(self, name, x1, x2, y1, y2, z1, z2, use="solid", body=None):
         self.blocks.append((name, x1, x2, y1, y2, z1, z2, self.k.body if body is None else body, use, self.room))
+
+    def solid_face(self, name, at, width, height, back, front):
+        """Thin fittings keep the frame and hinge of the face they protect."""
+        corners = [at(x * width, y * height, front) for x, y in ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5))]
+        self.faces.append((name, corners, front - back, at(0, 0, back), self.k.body, self.room))
 
     # ---------------------------------------------------------------- lamps
     def strip(self, at, a1, a2, b1, b2, label, circuit, mat="cabinlamp", frame="trim", klm=1.0, depth=.022, cage=None, c=0.0, tier=2, group=None):

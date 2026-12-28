@@ -198,13 +198,36 @@ def cabinetry(steel,liner,trim,shadow):
         plate(centre,depth,(base+top)/2,span,.018,top-base,shadow)
         for z in (base,top):
             if count==8 and z==top:
-                plate(.329,depth*.5,z,1.21,depth,.014,liner)
-                plate(3.281,depth*.5,z,3.71,depth,.014,liner)
+                plate(.142,depth*.5,z,.971,depth,.014,liner)
+                plate(3.182,depth*.5,z,3.941,depth,.014,liner)
             else:plate(centre,depth*.5,z,span,depth,.014,liner)
+        # Fixed compression strips underlap the moving fronts. The reveals
+        # stay open on the face, but none looks through into the cabinet.
+        low,high,front,stile = {
+            .687:(.202,.825,.0028,.043), .749:(.325,.719,.0018,.035),
+            .455:(.619,2.015,.0069,.058) if top>1 else (.097,.377,.0043,.078),
+            .701:(1.127,1.451,.0044,.049) if top>1 else (.129,.791,.0023,.057),
+            .589:(.093,1.88,.0034,.066), .697:(1.568,1.841,.0018,.046),
+        }[step]
+        line = .009-front
+        for lo,hi in ((base,low),(high,top)):
+            plate(centre,line,(lo+hi)*.5,span,.018,hi-lo,shadow)
+        if step==.749:
+            plate(centre,line,.522,span,.018,.034,shadow)
         for i in range(count+1):
-            end=.718 if i==2 and count==8 else top
+            plate((i-.5)*step,line,(base+top)*.5,stile,.018,top-base,shadow)
+            end=.702 if i==2 and count==8 else top
             plate((i-.5)*step,depth*.5,(base+end)/2,.017,depth,end-base,liner)
         for i in range(count):
+            if count==8 and 3<=i<=6:
+                for z in (.473,.675):
+                    plate(i*step,line,z,step,.018,.038,shadow)
+                for z in (.292,.554,.738):
+                    for side in (-1,1):
+                        plate(i*step+side*.323,.196,z,.026,.365,.022,steel)
+            if step==.455 and top<1:
+                for side in (-1,1):
+                    plate(i*step+side*.206,.27,.164,.034,.529,.037,steel)
             if count==8 and 3<=i<=6 or step==.749 or step in (.701,.455) and top<1:continue
             # Housings carry the load back to the carcase, with the bearing
             # itself just outside the rolled edge of each door.
@@ -253,6 +276,21 @@ def cabinetry(steel,liner,trim,shadow):
         slab(key,(x,-2.92,.111),(.373,.571,.014),liner)
         for s in (-1,1):slab(key,(x+s*.182,-2.92,.193),(.01,.571,.151),steel)
         slab(key,(x,-3.196,.193),(.37,.017,.151),liner)
+    # The outboard end of the cold locker meets the curved galley crown.
+    slab(None,(.834,2.888,1.92),(.948,.93,.029),shadow)
+    slab(None,(.544,2.458,1.934),(.36,.042,.034),shadow)
+    # The crown is 21 mm above the pantry doors. Carry the head rail
+    # forward under the canopy, clear of the closed leaves by 3 mm.
+    slab(None,(.354,1.885,1.939),(.048,1.19,.04),shadow,0,.008)
+    slab(None,(.364,2.844,1.924),(.046,.751,.074),shadow,0,.006)
+    slab(None,(1.449,-3.295,1.063),(.072,.642,2.102),liner,0,.021)
+    slab(None,(1.462,1.22,1.057),(.077,.143,2.105),liner,0,.019)
+    slab(None,(3.554,2.986,.761),(.81,.095,.048),shadow,1,.01)
+    # The bench cushion rests on the plinth, and the lockers land on
+    # the upper rail rather than hanging above it.
+    slab(None,(2.166,-3.09,.439),(1.361,.897,.03),liner)
+    slab(None,(2.166,-3.141,.54),(1.355,.804,.031),shadow)
+    slab(None,(2.167,-3.592,1.064),(1.401,.064,2.106),liner,1,.028)
     # The rear corner of the full-height store is behind the galley return.
     # Close it with a solid end panel. Both doors now open into the clear aisle.
     slab(None,(.363,2.934,.813),(.032,.9,1.578),liner,0,.04)
@@ -260,7 +298,7 @@ def cabinetry(steel,liner,trim,shadow):
         label='Cold'+str(i)
         y=1.5895+.589*i
         for z in (.491,.919,1.526):
-            slab(None,(.796,y,z),(.767,.566,.024),liner)
+            slab(None,(.781,y,z),(.842,.572,.024),liner)
         slab(label,(.334,y,.986),(.049,.576,1.86),liner,0,.033)
         slab(label,(.308,y,.986),(.004,.509,1.766),steel,0,.079)
         slab(label,(.305,y,.986),(.004,.499,1.756),liner,0,.075)
@@ -276,6 +314,12 @@ def cabinetry(steel,liner,trim,shadow):
         slab('Lid',(x,3.398,.455),(.037,.024,.024),trim,0,.012)
         slab('Lid',(x,3.371,.46),(.03,.054,.013),trim,0,.005)
     # Sink cut-out must remain open where the basin drops below the counter.
+    # The two bays beside the sink share a lowered shelf. Run it under the
+    # bowl, with a return on each end and a matching recess for the spout.
+    slab(None,(-4.114,2.895,.701),(.641,.604,.019),liner)
+    for x in (-4.425,-3.803):
+        slab(None,(x,2.895,.776),(.018,.604,.163),liner)
+    slab(None,(-4.114,3.166,.778),(.612,.066,.167),shadow)
     for x in (-5.446,.13):
         slab(None,(x,2.898,.497),(.108,.584,.639),liner)
 
@@ -323,6 +367,26 @@ def doors(steel,enamel,trim,shadow,teal):
     slab(None,(9.201,-.239,1.048),(.018,.109,.203),shadow,0,.028)
 
 
+def compressor_cradles(material):
+    # Close the channels beneath the compressors with a profiled web.
+    # Its saddle meets the drums, behind the feed pipes and service feet.
+    part=group(None)
+    for side in (-1,1):
+        section=[(-.429,.343),(.429,.343),(.429,.451),(.367,.669)]
+        section.extend((.413*cos(t),1.028+.413*sin(t)) for t in
+                       (-.43-(pi-.86)*i/24 for i in range(25)))
+        section.extend([(-.367,.669),(-.429,.451)])
+        n=len(section)
+        first=len(part.v)
+        for x in (6.243,9.265):
+            part.v.extend((x,side*1.479+y,z) for y,z in section)
+        for i in range(n):
+            a,b=first+i,first+(i+1)%n
+            part.face((a,b,b+n,a+n),material,False)
+        part.face(tuple(reversed(range(first,first+n))),material,False)
+        part.face(tuple(range(first+n,first+2*n)),material,False)
+
+
 def prepare():
     parts.clear()
     mechanisms()
@@ -331,7 +395,16 @@ def prepare():
     liner=finish("Warm enamel");trim=finish("Brushed warm alloy")
     shadow=finish("Nitrile");teal=finish("Deep marine lacquer")
     cabinetry(steel,liner,trim,shadow)
+    compressor_cradles(finish("Black anodic oxide"))
     doors(steel,enamel,trim,shadow,teal)
+    # A continuous compression bed under the roof covers the radiused
+    # intersections of the three canopy panels with the bulkheads.
+    slab(None,(7.558,0,2.105),(4.374,4.173,.058),shadow,2,.028)
+    slab(None,(9.671,0,1.938),(.078,4.163,.331),shadow,0,.016)
+    for side in (-1,1):
+        slab(None,(7.544,side*2.059,2.041),(4.256,.078,.131),shadow,1,.024)
+    slab(None,(5.356,.54,2.117),(.146,6.395,.098),shadow,2,.018)
+    slab(None,(1.431,.004,2.149),(.124,7.279,.081),shadow,2,.009)
     # Fit the overhead cupboards to the actual curve of the headliner.
     for label,part in parts.items():
         if label.startswith(MOVING+'Upper'):
