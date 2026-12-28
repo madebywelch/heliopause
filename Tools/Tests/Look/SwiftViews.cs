@@ -1,15 +1,81 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
     public static partial class LookViews
     {
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=swift-air
+        static IEnumerator SwiftAir()
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+            Rub(Vector2.zero,false);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Frames(60);
+            var camera=game.eyes;
+            var face=game.avionics.transform.Find("MFD 1");
+            var eye=camera.transform.localPosition;
+            var look=camera.transform.localRotation;
+            float fov=camera.fieldOfView, limit=game.Limiter;
+            Save("swift-air-flight");
+
+            IEnumerator Select()
+            {
+                Vector2 tab=camera.WorldToScreenPoint(face.TransformPoint(-.174f,.123f,0));
+                for(int i=0;i<90;i++)
+                {
+                    Press(Key.LeftAlt);
+                    var delta=tab-game.pointer.Cursor;
+                    if(i>8 && delta.magnitude<2) break;
+                    Rub(i<3?Vector2.zero:delta*.13f,false);
+                    yield return Frames(1);
+                }
+                Expect(game.pointer.Free && game.pointer.Hot,"Swift sees the port tab under Option");
+                Rub(Vector2.zero,false,0,true);
+                yield return Frames(1);
+                Rub(Vector2.zero,false);
+                Press();
+                yield return Frames(8);
+            }
+
+            yield return Select();
+            Expect(game.avionics.LifeSupport && game.pointer.Free,"the pilot can let go of Option");
+            // This spot would change the limiter on the flight page.
+            var origin=camera.transform.position;
+            var ray=face.TransformPoint(-.121f,.081f,0)-origin;
+            Expect(game.avionics.PointAt(origin,ray.normalized,true,true)==null && game.Limiter==limit,
+                "Swift air table shields the dial");
+            Rub(Vector2.zero,false,game.Settings.wheelInverted?2:-2);
+            yield return Frames(1);
+            Rub(Vector2.zero,false);
+            Expect(game.Limiter==limit,"scrolling over the air table leaves the speed limit alone");
+            game.systems.Toggle("Basin tap");
+            yield return Frames(45);
+            var water=game.systems.Water;
+            Expect(water.Valid && water.Grey>0 && water.Black==0,"Swift sink draws from fresh into grey");
+            Save("swift-air-sink");
+            game.systems.Toggle("Basin tap");
+            yield return Select();
+            Expect(!game.avionics.LifeSupport && !game.pointer.MapFocused && camera.transform.localPosition==eye &&
+                Quaternion.Angle(camera.transform.localRotation,look)<.1f && Mathf.Abs(camera.fieldOfView-fov)<.1f,
+                "Flight returns to the same seated view");
+            yield return Select();
+            yield return Tap(Key.Escape);
+            Expect(!game.Paused && !game.pointer.MapFocused && game.Seat==Expedition.Station.Helm &&
+                game.Limiter==limit && !game.EngineOn,"Esc returns straight to flight");
+        }
+
         // The Swift that landed on the site, from the cameras of her drawing. Eyes and targets are metres in the
         // drawing's frame, with Y counted from level ground. "swift" takes them all.
         static IEnumerator Van()
         {
+            if(Only=="swift-air")
+            {
+                yield return SwiftAir();
+                yield break;
+            }
             if(Only=="swift-visor")
             {
                 var mirror=game.GetComponent<HelmetMirror>();

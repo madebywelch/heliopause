@@ -1,3 +1,12 @@
+0135
+- At the Swift helm hold Option or Alt and click AIR + H2O on Flight
+- Check the pressure in each room with the utility door shut
+- Run the sink and watch fresh water move to the grey tank
+- Land within 150 m of an active depot to refill and pump out
+- Check the roof window and terrain alerts while reading the panel
+- Press Esc or select Flight to return to the normal view
+- See the flight guide for grading rough ground and stopping a job
+
 0134
 - Shift-click a rough 3 by 6 m edge to grade it for eight plates
 - Try a blocked blade route and keep your steel and soil

@@ -172,7 +172,7 @@ namespace Heliopause
         // Where the player is, whatever menu lies over it.
         Ctx Under(Expedition game) => game.Seat switch
         {
-            Expedition.Station.Helm=>point && !game.Exterior ? Ctx.Aim : Ctx.Flight,
+            Expedition.Station.Helm=>(point || game.pointer.AirFocused) && !game.Exterior ? Ctx.Aim : Ctx.Flight,
             Expedition.Station.Riding=>point && !game.Behind ? Ctx.Dash : Ctx.Trike,
             Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : game.CraneDriving ? Ctx.Crane : game.Cutter?.Ready==true ? Ctx.Earth : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
             _=>Ctx.Seat
@@ -289,7 +289,7 @@ namespace Heliopause
         // What stays on after the button is up.
         void Latch(Expedition game,bool live)
         {
-            if(fired[(int)Act.Pointer]) point=!point;
+            if(fired[(int)Act.Pointer] && !game.pointer.AirFocused) point=!point;
             // Hands off from the moment the approach is asked for, not a frame later.
             if(fired[(int)Act.Warp]) { left=right=Vector2.zero; left2=right2=0; }
             if(fired[(int)Act.More]) Open(game);

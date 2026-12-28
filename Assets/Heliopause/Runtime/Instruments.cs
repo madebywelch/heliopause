@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0134";
+        public const string BuildNumber="0135";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -198,7 +198,9 @@ namespace Heliopause
                     return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
                 return "Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.";
             }
-            if(game.DoorOpen) return "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
+            if(game.DoorOpen) return game.ObservedHull==ShipType.Swift
+                ? "Stand clear of the side hatch, aim through the opening and press E to close it. Check AIR + H2O on the left screen."
+                : "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
             return "Hold Space to lift off, then W to go. L retracts the gear. At 90 m/s it retracts by itself and comes down again before you land.";
         }
 
@@ -333,7 +335,7 @@ namespace Heliopause
             if(onFoot) DrawBuild(w,h);
             if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) airless=LineClipped(w,h,game.Target==null && game.Prompt.Length==0);
             if(chosen.markers && helm && !game.pointer.MapFocused) NavMarker(scale);
-            if(helm && chosen.hints && game.LookHint) Strip("Hold right click to look around     /     Hold Option to use the screens",30,w);
+            if(helm && chosen.hints && game.LookHint && !game.pointer.AirFocused) Strip("Hold right click to look around     /     Hold Option to use the screens",30,w);
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {

@@ -69,7 +69,8 @@ namespace Heliopause
         // reports fractions. Bound a flick so it cannot cross the whole scale.
         void ScrollLimiter(Hands k)
         {
-            float wheel=(Settings.wheelInverted?-k.Wheel:k.Wheel)+(k.Down(Act.LimitUp)?2:0)-(k.Down(Act.LimitDown)?2:0);
+            float wheel=pointer.AirFocused?0:Settings.wheelInverted?-k.Wheel:k.Wheel;
+            wheel+=(k.Down(Act.LimitUp)?2:0)-(k.Down(Act.LimitDown)?2:0);
             if(wheel==0) return;
             SetLimiter(Limiter+Mathf.Clamp(wheel,-3,3)/WheelSteps);
         }

@@ -285,7 +285,9 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 
 The **Swift** is the small ship to begin with, a van 9.4 m long. Her four engines blow straight down to lift and land her. On the way the rear pair turns aft and pushes, the fore pair keeps holding her up, and the bell in her stern joins in when she is fast or in space. The glass goes on down under her nose, so you see the ground you land on.
 
-The left screen shows the flight. The right one is the map of the ground with an eye for ore: a ball under her nose that sees what lies open at the surface. Coloured spots are finds, the ring is as far as it sees from here, and a line names the nearest one. Parked it sees 350 m, and the higher she hangs the further it sees, up to 10 km. Nothing buried shows.
+The left screen shows flight. Hold **Option** or **Alt** and click **AIR + H2O** in its upper left corner for a close view of the four rooms and the water tanks. Flight warnings stay at the bottom. Click **< FLIGHT** or press **Esc** to return.
+
+The right screen maps the ground. A sensor under her nose sees ore exposed at the surface. Coloured spots are finds, the ring is as far as it sees from here, and a line names the nearest one. Parked it sees 350 m, and the higher she hangs the further it sees, up to 10 km. Nothing buried shows.
 
 The porch behind the side door is her lock. With the doors to helm and cabin shut, only the air of the porch is lost. Point down at the sill of the open door and press **E** to sit in it. The window in the cabin roof opens by the plate beside it, also with the reactor off. Look up through it and **E** lifts you onto the roof, look down into it and **E** takes you back. It stays shut in flight.
 
@@ -305,17 +307,17 @@ Step clear of the side hatch and aim through the opening to close it. Crossing t
 
 ### Keep a room pressurized
 
-On ships with a **Habitat** screen, choose **AIR + H2O** at the helm. Each walk-in room has its own pressure and oxygen reading. A closed door isolates the air on either side. On Sounder, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
+Choose **AIR + H2O** on Swift’s left screen or on **Habitat**. Each walk-in room has its own pressure in kPa. **AIR** shows how much oxygen is available compared with the normal supply in that room. A closed door isolates the air on either side. On Sounder, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
 
 To share air, seal the exterior opening first. Opening an interior door mixes the rooms in proportion to their size. Opening Swift’s utility door shares the air in that room with the cabin. Ventilation restores breathable air to sealed rooms.
 
 ### Manage water
 
-Swift’s utility sink draws 2 L/min from the fresh tank and drains into grey water.
+Swift’s utility sink draws 2 L/min from the 160 L fresh tank and drains into the 120 L grey tank. Check **SINK** on **AIR + H2O** to see if you left it running.
 
 On ships with a full washroom, **AIR + H2O** shows 160 L of fresh water, 120 L of grey capacity and 40 L of black capacity. The shower uses 4 L/min, the galley tap 3 L/min and the basin 2 L/min. They drain into grey. Each toilet flush sends 1.25 L to black. A full waste tank stops the fixtures that drain into it. The shower has separate temperature and flow controls.
 
-Land on dry ground within 150 m of an active pickup or delivery. Before the last handoff, select **REFILL + PUMP OUT** on **AIR + H2O** to service all three tanks.
+Land on dry ground within 150 m of an active pickup or delivery. Before the last handoff, select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste.
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 
@@ -388,9 +390,13 @@ For your first pad, choose **Free flight** or gather **720 kg of building stock*
 1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robots** and press **2**. Release **Q** and click level ground within 60 m of Swift. The pair and charger cost 240 kg and need power from the ship or a nearby home.
 2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The pair lays 16 steel plates for another 480 kg. If you run short, the robots park until you bring more stock.
 
-To survey a larger site first, tap **T** with Pad selected. Tap once for Kestrel or twice for Dray. Click to mark the full footprint or drag in 3 m steps. The estimate costs no stock. Use **R** on the earth mover to level the ground, cutting amber areas and filling blue ones. Tap **T** again after Dray to return to the 6 m construction tool.
+For a larger site, select **Pad** and tap **T** once for Kestrel or twice for Dray. Click a corner for the full footprint, or drag right and forward in 3 m steps. Release to pin the survey. The stakes cost nothing.
 
-Release the mouse to pin the survey. Point inside the stakes and click a green section to order it. A **6 × 12 m strip** takes 32 plates and **960 kg** of stock. A **3 × 6 m edge** takes 240 kg and a **3 × 3 m corner** takes 120 kg. The stakes stay in place while you order more sections. Press **T** to clear them. You can save while the robots work and resume with a plate in transit.
+- **Level ground.** Click a green section to order it. A 6 × 12 m strip takes 32 plates (960 kg), a 3 × 6 m edge takes eight (240 kg) and a 3 × 3 m corner takes four (120 kg).
+- **Rough ground.** Aim inside the stakes. When you see **Grade and pave**, hold **Shift** and click. Leave room for the blade to turn. The robots move soil before laying steel. If the blade cannot make the pass, use **R** on the earth mover to level the section. Cut the amber marks and fill the blue ones.
+- **Stop a job.** Press **T** to clear the pinned survey. The crew keeps working. To cancel grading, aim the Builder at the ordered section and hold **X**. Either half of a linked strip cancels the whole grading job.
+
+You can save and resume with a plate in transit.
 
 The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 

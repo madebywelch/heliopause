@@ -19,11 +19,13 @@ namespace Heliopause
         public bool WorldSurvey {get;private set;}
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
-        public bool LifeSupport { get; private set; }
+        bool habitatAir;
+        public bool LifeSupport => Swift ? game.pointer.AirFocused : habitatAir;
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
             DropFocus=34, RampFocus=35, LifeFocus=36;
         static readonly Rect BackTab=new(-237,104,76,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         static readonly Rect SealTab=new(78,-145,157,39);
+        static readonly Rect SwiftAirTab=new(-237,104,126,38);
         static readonly Rect AirTab=new(-113,104,179,38), ServiceTab=new(16,-101,216,35);
         // The second of the door fields. Without a stern ramp nobody sees it.
         Rect RampTab { get { float w=304f/(game.Bay.CargoDoor!=null?4:3); return new Rect(-232+w,-147,w-6,43); } }
@@ -98,7 +100,9 @@ namespace Heliopause
             if(ink) Destroy(ink);
         }
 
-        internal Transform MapMount => game.Power.Live && game.systems.IsOn("Instruments") ? screens[0]?.Mount : null;
+        bool ScreensOn => game.Power.Live && game.systems.IsOn("Instruments");
+        internal Transform MapMount => ScreensOn ? screens[0]?.Mount : null;
+        internal Transform InspectionMount => ScreensOn ? screens[game.pointer.AirFocused?1:0]?.Mount : null;
 
         internal bool MapHit(Vector3 origin,Vector3 direction,out Vector2 point)
         {
@@ -113,15 +117,25 @@ namespace Heliopause
             focus=-1;
             if(chart==null || game.PowerPercent<=0) { dragging=false; return null; }
             bool power=game.systems.IsOn("Instruments");
-            bool dial=power && !game.Route.Active && !game.Route.Assisting;
+            bool air=game.pointer.AirFocused;
+            bool dial=power && !air && !game.Route.Active && !game.Route.Assisting;
             if(!held || click || !dial) dragging=false;
+
+            // Swift shares the flight face. In close-up no ray should reach the
+            // limiter, switches or navigation underneath or beside this page.
+            if(Swift && power && !dragging && (!game.pointer.MapFocused || air) &&
+                screens[1].Hit(origin,direction,out var flight))
+            {
+                if(SwiftAirTab.Contains(flight)) focus=AirFocus;
+                else if(air && ServiceTab.Contains(flight) && ServiceAvailable) focus=ServiceFocus;
+            }
 
             if(Driller && power && screens[1].Hit(origin,direction,out var well) && WellPoint(well,click) is string action)
             {
                 dragging=false;
                 return action;
             }
-            if(dial && !(Driller && wellPage) && screens[1].Hit(origin,direction,out var cursor))
+            if(focus<0 && dial && !(Driller && wellPage) && screens[1].Hit(origin,direction,out var cursor))
             {
                 var delta=cursor-Dial;
                 float angle=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
@@ -145,14 +159,14 @@ namespace Heliopause
                 }
             }
             if(dragging) return "Speed limit";
-            for(int i=0;i<keys.Length;i++)
+            for(int i=0;!Swift && i<keys.Length;i++)
             {
                 if(!keys[i].Hit(origin,direction,out var k) || Mathf.Abs(k.y)>21 || Mathf.Abs(k.x)>=192) continue;
                 int index=i*6+(int)((k.x+192)/64);
                 if(Enabled(index,power)) focus=index;
                 break;
             }
-            if(focus<0 && power && screens[2].Hit(origin,direction,out var p))
+            if(!Swift && focus<0 && power && screens[2].Hit(origin,direction,out var p))
             {
                 int col=p.x>=0 ? 1 : 0;
                 float x=p.x-(col==1 ? 12 : -224);
@@ -166,7 +180,7 @@ namespace Heliopause
                 }
                 else if(x>=0 && x<212 && row>=0 && row<5) focus=18+col*5+row;
             }
-            if(focus<0 && power && screens[0].Hit(origin,direction,out var nav))
+            if(!air && focus<0 && power && screens[0].Hit(origin,direction,out var nav))
             {
                 if(game.pointer.MapFocused && BackTab.Contains(nav)) focus=BackFocus;
                 else if(CanSurvey)
@@ -181,6 +195,7 @@ namespace Heliopause
             if(previous!=focus) next=0;
             if(focus<0)
             {
+                if(air) return null;
                 var ray=new Ray(origin,direction);
                 return game.systems.Board?.PointAt(ray,click) ?? game.systems.Panel?.PointAt(ray,click,true);
             }
@@ -188,11 +203,20 @@ namespace Heliopause
             {
                 if(click)
                 {
-                    LifeSupport=!LifeSupport;
-                    game.SwitchSound(LifeSupport);
+                    if(Swift)
+                    {
+                        if(air) { game.pointer.CloseMap(); game.SwitchSound(false); }
+                        else game.pointer.Inspect(game,true);
+                    }
+                    else
+                    {
+                        habitatAir=!habitatAir;
+                        game.SwitchSound(habitatAir);
+                    }
                     next=0;
                 }
-                return LifeSupport?"Back to habitat controls":"Compartment air and water tanks";
+                if(!LifeSupport) return "Compartment air and water tanks";
+                return Swift?"Back to flight":"Back to habitat controls";
             }
             if(focus==ServiceFocus)
             {
@@ -201,7 +225,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                     next=0;
                 }
-                return "Refill fresh water and empty both waste tanks";
+                return Swift?"Refill fresh water and pump out waste":"Refill fresh water and empty both waste tanks";
             }
             if(focus==RampFocus)
             {
@@ -399,7 +423,7 @@ namespace Heliopause
             {
                 Navigation(screens[0]);
                 Flight(screens[1]);
-                Environment(screens[2]);
+                if(!Swift) Environment(screens[2]);
             }
             for(int i=0;i<3;i++)
             {
@@ -618,7 +642,7 @@ namespace Heliopause
         {
             // The world the ship is at is always the selected one. Only a
             // crossing leaves the ship without a world.
-            bool close=game.pointer.MapFocused;
+            bool close=game.pointer.MapFocused && !game.pointer.AirFocused;
             if(close) Tab(p,BackTab,BackFocus,"< BACK");
             if(!game.Route.Active || game.Route.OrbitalHop)
             {
@@ -1090,37 +1114,76 @@ namespace Heliopause
                 Mathf.Abs(rate)<game.PilotSpeed*.05f;
             // Among orbiting rocks H holds the ship against them.
             bool rocks=space && game.Debris.Traffic.HasValue;
-            var state=warp?"TRANSFER":game.Debris.Anchored?"ON ROCK":
-                game.Holding?game.PilotSpeed>1?rocks?"MATCHING":"BRAKING":rocks?"WITH ROCKS":"HOLD":rocks?"IN BELT":
-                fastLevel && game.EngineOn && game.Translation.z>0?"TRAVERSE":
-                space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
-                flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
-                game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
-            Header(p,Driller?"":"FLIGHT",state);
-            if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
-            string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
             bool gearRisk=game.GearDown && game.damage.GearLoad>=GearCaution;
             var gearColor=gearRisk && game.damage.GearLoad>1?Red:
                 gearRisk || game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White;
-            p.Text(-16,118,gear,17,gearColor,true);
-            float limiter=game.Limiter;
             bool engine=game.EngineOn;
-            Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
-            p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
-            // The bar is the ship's speed and the thumb the limit, on one scale.
-            if(space || flying || game.Afloat) p.Circle(Dial,87,8,tint,2*Sweep*Expedition.LimiterAt(game.PilotSpeed),-Sweep);
-            var thumb=Dial+Direction((2*limiter-1)*Sweep)*87;
-            p.Circle(thumb,6,7,White);
-            p.Circle(thumb,3,6,tint);
+            if(game.pointer.AirFocused) Environment(p);
+            else
+            {
+                var state=warp?"TRANSFER":game.Debris.Anchored?"ON ROCK":
+                    game.Holding?game.PilotSpeed>1?rocks?"MATCHING":"BRAKING":rocks?"WITH ROCKS":"HOLD":rocks?"IN BELT":
+                    fastLevel && game.EngineOn && game.Translation.z>0?"TRAVERSE":
+                    space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
+                    flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
+                    game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
+                Header(p,Driller || Swift?"":"FLIGHT",state);
+                if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
+                if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
+                string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
+                p.Text(-16,118,gear,17,gearColor,true);
+                float limiter=game.Limiter;
+                Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
+                p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
+                // The bar is the ship's speed and the thumb the limit, on one scale.
+                if(space || flying || game.Afloat) p.Circle(Dial,87,8,tint,2*Sweep*Expedition.LimiterAt(game.PilotSpeed),-Sweep);
+                var thumb=Dial+Direction((2*limiter-1)*Sweep)*87;
+                p.Circle(thumb,6,7,White);
+                p.Circle(thumb,3,6,tint);
+                if(warp)
+                {
+                    p.Text(Dial.x,Dial.y+10,"SPEED LIMIT",15,Muted,true);
+                    p.Text(Dial.x,Dial.y-26,game.LimitText,25,White,true,150);
+                    p.Text(Dial.x,Dial.y-63,"LOCKED",16,tint,true);
+                    Readout(p,55,"SPEED",$"{game.Route.SpeedKm:0.0} KM/S",White);
+                    Readout(p,-8,"RANGE LEFT",SpaceRange(game.Route.DistanceKm),White);
+                    float net=game.Power.NetKW;
+                    Readout(p,-71,net<0?"BATTERY CHARGING":net>0?"BATTERY DRAIN":"NET POWER",PowerRate(net),Cyan);
+                }
+                else
+                {
+                    var attitude=AttitudeDegrees(game.Rotation,game.Bank);
+                    Horizon(p,attitude);
+                    p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?game.Boosting?"BOOST":game.Steady?"CRUISE":$"LIM  {game.LimitText}":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
+
+                    p.Text(3,72,"PITCH",17,Muted);
+                    p.Text(125,72,"BANK",17,Muted);
+                    p.Text(3,40,$"{attitude.x:+0.0;-0.0;0.0}°",23,White,false,108);
+                    p.Text(125,40,$"{attitude.y:R 0.0;L 0.0;0.0}°",23,Mathf.Abs(attitude.y)>45?Gold:White,false,110);
+                    p.Bar(3,24,230,1.5f,Grid);
+
+                    void Metric(float y,string name,string value,Color color)
+                    {
+                        p.Text(3,y,name,17,Muted);
+                        p.Text(65,y,value,23,color,false,170);
+                    }
+                    Metric(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S",White);
+                    if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
+                    else if(rocks && game.Debris.NearestRadius>0) Metric(-47,"ROCK",game.Debris.Clearance>=1000?$"{game.Debris.Clearance*.001f:0.00} KM":$"{game.Debris.Clearance:0.0} M",White);
+                    else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
+                    else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
+                    if(!space && !flying && game.Crew?.Visiting!=true)
+                    {
+                        var mass=game.Mass;
+                        if(float.IsPositiveInfinity(mass.RatedKg)) Metric(-86,"MASS",$"{mass.Kilograms:N0} KG",White);
+                        else Metric(-86,"LOAD",$"{mass.LoadKg/1000:0.0} / {mass.RatedKg/1000:0} T",mass.Strain>=1?Red:mass.Strain>0?Gold:White);
+                    }
+                    else Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
+                        approach && contact>limit ? contact>8?Red:Gold:Cyan);
+                }
+            }
             if(warp)
             {
-                p.Text(Dial.x,Dial.y+10,"SPEED LIMIT",15,Muted,true);
-                p.Text(Dial.x,Dial.y-26,game.LimitText,25,White,true,150);
-                p.Text(Dial.x,Dial.y-63,"LOCKED",16,tint,true);
-                Readout(p,55,"SPEED",$"{game.Route.SpeedKm:0.0} KM/S",White);
-                Readout(p,-8,"RANGE LEFT",SpaceRange(game.Route.DistanceKm),White);
-                float net=game.Power.NetKW;
-                Readout(p,-71,net<0?"BATTERY CHARGING":net>0?"BATTERY DRAIN":"NET POWER",PowerRate(net),Cyan);
                 p.Bar(-235,-107,470,1.5f,Grid);
                 // The field keeps the heat of the star off. Whoever leaves it here burns.
                 if(game.Sun.Flux>HullDamage.SolarLimit)
@@ -1128,34 +1191,6 @@ namespace Heliopause
                 else p.Text(0,-135,"AUTO CAPTURE   /   J   EXIT WARP",18,White,true,465);
                 return;
             }
-            var attitude=AttitudeDegrees(game.Rotation,game.Bank);
-            Horizon(p,attitude);
-            p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?game.Boosting?"BOOST":game.Steady?"CRUISE":$"LIM  {game.LimitText}":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
-
-            p.Text(3,72,"PITCH",17,Muted);
-            p.Text(125,72,"BANK",17,Muted);
-            p.Text(3,40,$"{attitude.x:+0.0;-0.0;0.0}°",23,White,false,108);
-            p.Text(125,40,$"{attitude.y:R 0.0;L 0.0;0.0}°",23,Mathf.Abs(attitude.y)>45?Gold:White,false,110);
-            p.Bar(3,24,230,1.5f,Grid);
-
-            void Metric(float y,string name,string value,Color color)
-            {
-                p.Text(3,y,name,17,Muted);
-                p.Text(65,y,value,23,color,false,170);
-            }
-            Metric(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S",White);
-            if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
-            else if(rocks && game.Debris.NearestRadius>0) Metric(-47,"ROCK",game.Debris.Clearance>=1000?$"{game.Debris.Clearance*.001f:0.00} KM":$"{game.Debris.Clearance:0.0} M",White);
-            else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
-            else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
-            if(!space && !flying && game.Crew?.Visiting!=true)
-            {
-                var mass=game.Mass;
-                if(float.IsPositiveInfinity(mass.RatedKg)) Metric(-86,"MASS",$"{mass.Kilograms:N0} KG",White);
-                else Metric(-86,"LOAD",$"{mass.LoadKg/1000:0.0} / {mass.RatedKg/1000:0} T",mass.Strain>=1?Red:mass.Strain>0?Gold:White);
-            }
-            else Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
-                approach && contact>limit ? contact>8?Red:Gold:Cyan);
             var thrustScale=game.Mass.AccelerationScale;
             float drop=VerticalBrakeDistance(game.PilotSpeed,rate,thrustScale);
             float clearance=space?game.Altitude:game.Local.Clearance;
@@ -1220,7 +1255,7 @@ namespace Heliopause
             }
             else if(game.DoorOpen)
             {
-                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":game.OpenDoors+"   /   SEAL + LOCK");
+                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":Swift?"HATCH OPEN   /   CLOSE AT HATCH":game.OpenDoors+"   /   SEAL + LOCK");
                 color=Gold;
             }
             else if(flying && rate< -limit)
@@ -1246,7 +1281,11 @@ namespace Heliopause
             }
             else if(game.ThrustCut && flying) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
             else if(game.UpsideDown) { cue="UPSIDE DOWN    /    R   LEVEL"; color=Gold; }
-            else if(game.LimitReached) { cue="AT SPEED LIMIT    /    WHEEL UP TO GO FASTER"; color=Gold; }
+            else if(game.LimitReached)
+            {
+                cue=game.pointer.AirFocused?"AT SPEED LIMIT   /   RETURN TO FLIGHT":"AT SPEED LIMIT    /    WHEEL UP TO GO FASTER";
+                color=Gold;
+            }
             else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
             else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}    /    Z   RELEASE    /    X   BRAKE";
             else if(game.Debris.Anchored) cue="SPACE   LIFT OFF THE ROCK";
@@ -1365,12 +1404,23 @@ namespace Heliopause
             p.Text(-102,74,"kPa",16,Muted,true);
             p.Text(-36,74,"AIR",16,Muted,true);
             p.Bar(0,-1,1.5f,194,Grid);
+            string report=null;
+            Color reportColor=Muted;
+            int priority=0;
             void Zone(float y,string label,ShipAir.Room room)
             {
                 float pressure=game.Atmosphere.Pressure(room);
                 float oxygen=game.Atmosphere.Oxygen(room);
-                Color tint=game.Atmosphere.Leaking(room)?Red:game.Atmosphere.Exposed(room)?Gold:
-                    game.Atmosphere.Pumping(room) && oxygen<99.95f?Cyan:White;
+                bool leak=game.Atmosphere.Leaking(room), open=game.Atmosphere.Exposed(room);
+                bool filling=game.Atmosphere.Pumping(room) && oxygen<99.95f;
+                Color tint=leak?Red:open?Gold:filling?Cyan:White;
+                int rank=leak?5:open?4:pressure<80?3:oxygen<85?2:filling?1:0;
+                if(Swift && rank>priority)
+                {
+                    priority=rank;
+                    reportColor=leak?Red:rank==1?Cyan:Gold;
+                    report=label+"   /   "+(leak?"LEAK":open?"OPEN":pressure<80?"LOW PRESSURE":oxygen<85?"LOW AIR":"PUMPING");
+                }
                 p.Text(-226,y,label,17,tint,false,91);
                 p.Text(-102,y,$"{pressure:0.0}",18,pressure<80?Gold:White,true,58);
                 p.Text(-36,y,$"{oxygen:0}%",18,oxygen<85?Gold:White,true,56);
@@ -1379,25 +1429,43 @@ namespace Heliopause
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
             Zone(-27,Swift?"UTILITY":"WASH",ShipAir.Room.WetRoom);
             if(game.ObservedRamp!=null || Airy || Swift) Zone(-61,Airy?"DRILL":Swift?"CABIN":"CARGO",ShipAir.Room.Cargo);
-            p.Text(-226,-93,"OPEN",14,Gold);
-            p.Text(-159,-93,"LEAK",14,Red);
-            p.Text(-97,-93,"PUMPING",14,Cyan);
+            if(Swift)
+            {
+                report??=game.systems.IsOn("Ventilation")?"AIR NORMAL":"VENTILATION OFF";
+                p.Text(-115,-93,report,15,reportColor,true,218);
+            }
+            else
+            {
+                p.Text(-226,-93,"OPEN",14,Gold);
+                p.Text(-159,-93,"LEAK",14,Red);
+                p.Text(-97,-93,"PUMPING",14,Cyan);
+            }
 
-            p.Text(16,74,"TANKS",16,Muted);
-            p.Text(175,74,"L / MAX",16,Muted,true);
+            var water=game.systems.Water;
+            // Older Swift saves can contain waste left by the former toilet.
+            bool legacy=Swift && water.Black>0;
+            bool drawing=Swift && game.systems.IsOn("Basin tap");
+            p.Text(16,74,legacy?drawing?"SINK ON":"SINK OFF":"TANKS",16,Muted);
+            p.Text(Swift?166:175,74,"L / MAX",16,Muted,true);
             void Tank(float y,string label,double litres,int capacity,bool supply=false)
             {
                 float level=(float)(litres/capacity);
                 Color tint=(supply?level<.1f:level>.9f)?Gold:Cyan;
                 p.Text(16,y,label,17,White);
-                p.Text(175,y,$"{litres:0.0} / {capacity}",18,tint,true,112);
+                if(Swift) p.Text(166,y,$"{litres:0.00} / {capacity}",18,tint,true,133);
+                else p.Text(175,y,$"{litres:0.0} / {capacity}",18,tint,true,112);
                 p.Bar(16,y-8,216,4,Grid);
                 if(level>0) p.Bar(16,y-8,216*level,4,tint);
             }
-            var water=game.systems.Water;
             Tank(44,"FRESH",water.Fresh,WaterState.FreshCapacity,true);
             Tank(6,"GREY",water.Grey,WaterState.GreyCapacity);
-            Tank(-32,"BLACK",water.Black,WaterState.BlackCapacity);
+            if(!Swift || legacy) Tank(-32,"BLACK",water.Black,WaterState.BlackCapacity);
+            else
+            {
+                p.Text(16,-35,"SINK",17,White);
+                p.Text(166,-35,drawing?$"{WaterState.BasinRate} L/MIN":water.CanDraw?"OFF":"NO FLOW",18,
+                    !water.CanDraw?Gold:drawing?Cyan:Muted,true,133);
+            }
             if(ServiceAvailable) Tab(p,ServiceTab,ServiceFocus,"REFILL + PUMP OUT");
             else p.Text(124,-89,water.Fresh==WaterState.FreshCapacity?"TANKS SERVICED":
                 $"LAND WITHIN {CourierManifest.Reach} m OF DEPOT",15,Muted,true,216);
@@ -1410,10 +1478,20 @@ namespace Heliopause
             float cabinAir=game.Atmosphere.Oxygen(ShipAir.Room.Cabin);
             string state="SEALED";
             if(!damage.CanSeal) state=LeakAlert(damage.StrongestLeak);
+            else if(Swift && game.Skylight is { Aperture: >0 }) state=game.SideHatchOpen?"HATCH + ROOF":"ROOF OPEN";
             else if(game.DoorOpen) state=BlockedDoor ?? (RampRequested?"STERN OPEN":game.HatchRequested?"HATCH OPEN":"SEALING");
             else if(pressure<80 || cabinAir<85) state=pressure<80?"LOW PRESSURE":Swift?"LOW HELM O2":"LOW CABIN O2";
             else if(game.DoorsLocked) state="SECURE";
-            Header(p,LifeSupport?"AIR + H2O":"HABITAT",state,state!="SEALED" && state!="SECURE");
+            bool warn=state!="SEALED" && state!="SECURE";
+            if(Swift)
+            {
+                Header(p,"",warn?state:"HULL "+state,warn);
+                Tab(p,SwiftAirTab,AirFocus,"< FLIGHT");
+                p.Text(-16,118,"AIR + H2O",18,White,true,148);
+                AirAndWater(p);
+                return;
+            }
+            Header(p,LifeSupport?"AIR + H2O":"HABITAT",state,warn);
             Tab(p,AirTab,AirFocus,LifeSupport?"< CONTROLS":$"AIR + H2O   {game.systems.Water.Fresh:0} L");
             if(LifeSupport)
             {

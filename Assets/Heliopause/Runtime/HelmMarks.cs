@@ -17,12 +17,25 @@ namespace Heliopause
                 if(p.z>0 && eye.pixelRect.Contains(p)) into.Add(p);
             }
             void Tab(int screen,Rect box) => Add(screens[screen],box.center.x,box.center.y);
-            for(int i=0;i<18;i++) if(Enabled(i,power)) Add(keys[i/6],(i%6-2.5f)*64,0);
-            if(!power) return;
-            Tab(2,SealTab);
-            Tab(2,AirTab);
-            if(LifeSupport) { if(ServiceAvailable) Tab(2,ServiceTab); }
-            else for(int i=0;i<10;i++) Add(screens[2],(i<5?-224:12)+106,CircuitTop-CircuitHeight*(i%5+.5f));
+            if(Swift)
+            {
+                if(!power) return;
+                if(!game.pointer.MapFocused || LifeSupport) Tab(1,SwiftAirTab);
+                if(LifeSupport)
+                {
+                    if(ServiceAvailable) Tab(1,ServiceTab);
+                    return;
+                }
+            }
+            else
+            {
+                for(int i=0;i<18;i++) if(Enabled(i,power)) Add(keys[i/6],(i%6-2.5f)*64,0);
+                if(!power) return;
+                Tab(2,SealTab);
+                Tab(2,AirTab);
+                if(LifeSupport) { if(ServiceAvailable) Tab(2,ServiceTab); }
+                else for(int i=0;i<10;i++) Add(screens[2],(i<5?-224:12)+106,CircuitTop-CircuitHeight*(i%5+.5f));
+            }
             if(game.pointer.MapFocused) Tab(0,BackTab);
             if(!CanSurvey) return;
             Tab(0,WorldTab);

@@ -21,7 +21,9 @@ namespace Heliopause
         float savedFov;
         float firstTap=float.NegativeInfinity;
         Vector2 tapPoint;
+        // Both close-ups share the same Back action and keep the helm pointer free.
         public bool MapFocused => inspection!=null;
+        internal bool AirFocused { get; private set; }
         int displayedWorld=-1, courseSide=-1;
         Aperture glass;
         public int VisibleCorners { get; private set; }
@@ -367,6 +369,7 @@ namespace Heliopause
             inspection.transform.SetLocalPositionAndRotation(savedEye,savedLook);
             inspection.fieldOfView=savedFov;
             inspection=null;
+            AirFocused=false;
             Free=hot=false;
             return true;
         }
@@ -391,12 +394,15 @@ namespace Heliopause
 
         // Keep the physical face and switch rail in view. The same world
         // rays still hit their original targets at every aspect ratio.
-        void FrameMap(Transform panel)
+        void FramePanel(Transform panel)
         {
             const float distance=.41f;
-            float span=Mathf.Max(.365f,.54f/Mathf.Max(.1f,inspection.aspect));
+            // Swift has no rail. Leave its gauges clear of the sound meter
+            // even in a narrow window with the debug layer on.
+            float span=Mathf.Max(.365f,(AirFocused?.72f:.54f)/Mathf.Max(.1f,inspection.aspect));
+            if(AirFocused) span*=panel.lossyScale.y;
             inspection.fieldOfView=2*Mathf.Atan(span/(2*distance))*Mathf.Rad2Deg;
-            var eye=panel.position-panel.forward*distance-panel.up*.017f;
+            var eye=panel.position-panel.forward*distance-panel.up*(AirFocused?0:.017f);
             inspection.transform.SetPositionAndRotation(eye,panel.rotation);
         }
 
@@ -412,17 +418,24 @@ namespace Heliopause
                 tapPoint=point;
                 return false;
             }
+            Inspect(game,false);
+            return true;
+        }
+
+        internal void Inspect(Expedition game,bool air)
+        {
             Release();
+            AirFocused=air;
             inspection=game.eyes;
             savedEye=inspection.transform.localPosition;
             savedLook=inspection.transform.localRotation;
             savedFov=inspection.fieldOfView;
-            FrameMap(game.avionics.MapMount);
-            // Park in the gutter between the plot and its readouts.
-            cursor=inspection.WorldToScreenPoint(game.avionics.MapMount.TransformPoint(-.014f,.004f,0));
+            var panel=game.avionics.InspectionMount;
+            FramePanel(panel);
+            // Park in the gutter between columns, away from any switches.
+            cursor=air ? inspection.pixelRect.center : inspection.WorldToScreenPoint(panel.TransformPoint(-.014f,.004f,0));
             Free=true;
             game.SwitchSound(true);
-            return true;
         }
 
         // How fast the player has set the view to turn, in degrees for each count.
@@ -496,9 +509,9 @@ namespace Heliopause
             var camera=game.eyes;
             if(MapFocused)
             {
-                if(!game.avionics.MapMount || !k.Pointing || k.Down(Act.Leave))
-                    CloseMap();
-                else FrameMap(game.avionics.MapMount);
+                var panel=game.avionics.InspectionMount;
+                if(!panel || !k.Pointing || k.Down(Act.Leave)) CloseMap();
+                else FramePanel(panel);
             }
             bool option=Option(k);
             bool dismiss=!k.Pointing || k.Down(Act.Warp) || k.Down(Act.Inspect);
@@ -511,17 +524,20 @@ namespace Heliopause
             if(free && k.OnPad)
             {
                 game.avionics.Marks(camera,marks);
-                game.systems.Panel?.Marks(camera,marks);
-                game.systems.Board?.Marks(camera,marks);
-                if(WarpButton.width>0) marks.Add(WarpButton.center);
-                if(DestinationTag.width>0) marks.Add(DestinationTag.center);
-                for(int i=0;i<sky.Length;i++) if(Sky(i).Seen) marks.Add(Sky(i).Point);
+                if(!AirFocused)
+                {
+                    game.systems.Panel?.Marks(camera,marks);
+                    game.systems.Board?.Marks(camera,marks);
+                    if(WarpButton.width>0) marks.Add(WarpButton.center);
+                    if(DestinationTag.width>0) marks.Add(DestinationTag.center);
+                    for(int i=0;i<sky.Length;i++) if(Sky(i).Seen) marks.Add(Sky(i).Point);
+                }
             }
             bool changed=Move(free,k,camera,bounds.center);
             var ray=camera.ScreenPointToRay(cursor);
             if(!free) Selected=false;
             Project(game);
-            if(!offered && !game.Route.DestinationSet && Seen>0) offered=game.OfferWorlds();
+            if(!AirFocused && !offered && !game.Route.DestinationSet && Seen>0) offered=game.OfferWorlds();
             bool click=!dismiss && k.Down(Act.Click);
             OverWarp=free && WarpButton.Contains(cursor);
             bool planet=DiscRadius>0 && glass.Window(cursor) &&
