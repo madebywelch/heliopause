@@ -462,9 +462,17 @@ namespace Heliopause
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=turn;
             mount.localPosition=(center-turn*pivot*scale)*clearance;
-            hand.Pose((int)Current,raised,scale);
+            // In the socket on the wall, with the hand still on it.
+            bool docked=Current==Tool.Foam & game.Foam.Filler.Dock(out var berth,out float held);
+            if(docked)
+            {
+                mount.GetPositionAndRotation(out var from,out var tilt);
+                mount.SetPositionAndRotation(Vector3.Lerp(from,berth.position,held),Quaternion.Slerp(tilt,berth.rotation,held));
+                mount.localScale=Vector3.one*Lerp(scale*clearance,1,held);
+            }
+            hand.Pose((int)Current,raised,scale,0,docked);
             if(Current==Tool.Lamp) Dim(dt);
-            if(Current is Tool.Monocular or Tool.Kit or Tool.Lamp) return;
+            if(Current is Tool.Monocular or Tool.Kit or Tool.Lamp or Tool.FoamCharge) return;
             var type=game.avionics.Typeface;
             type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%,-",64);
             ink.mainTexture=type.material.mainTexture;
@@ -757,6 +765,7 @@ namespace Heliopause
                     case Tool.Foam: Sprayer(); break;
                     case Tool.Mover: Mover(); break;
                     case Tool.Lamp: Lantern(); break;
+                    case Tool.FoamCharge: Refill(); break;
                 }
                 mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -888,6 +897,17 @@ namespace Heliopause
             }
 
             // A squat can on its side of the fist, a short trigger and a bent nozzle.
+            // A dense puck in a thin sleeve, as wide as the glass of the socket.
+            void Refill()
+            {
+                void Ring(int mat,float y,float d,float length,float bevel) => Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);
+                Ring(Alloy,66,50,10,3);
+                Ring(Laminate,108,42,76,4);
+                Ring(AmberSeal,80,44,6,1.6f);
+                Ring(Alloy,149,45,8,2.4f);
+                Ring(Rubber,155,30,6,2);
+            }
+
             void Sprayer()
             {
                 void Ring(int mat,float y,float d,float length,float bevel) => Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);

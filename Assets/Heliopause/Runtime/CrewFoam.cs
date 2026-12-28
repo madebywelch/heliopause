@@ -8,7 +8,7 @@ namespace Heliopause
     // said by the owner of the hull, with a record of the lumps that close it.
     internal sealed class CrewFoam : CrewReplica
     {
-        enum Word : byte { Drops, Lump, Gone, Scrubbed }
+        enum Word : byte { Drops, Lump, Gone, Scrubbed, Store, Drawn }
         const int Batch=24;
         readonly FoamYard.Drop[] waiting=new FoamYard.Drop[Batch];
         int count, ship;
@@ -88,8 +88,25 @@ namespace Heliopause
         }
         internal void Scrubbed() { if(!Alone) Send(Pack(w=> { w.Write((byte)Word.Scrubbed); w.Write(crew.LocalPeer); })); }
 
+        // How much foam a ship has is told by her owner. A guest tells what he took.
+        float told=-1, talk;
+        void Amount(Word word,int on,float cans,int to=-1)
+        {
+            var bytes=Pack(w=> { w.Write((byte)word); w.Write(on); w.Write(cans); });
+            if(to<0) Send(bytes); else Send(bytes,to);
+        }
+
         internal override void Tick(float dt,bool publish)
         {
+            talk-=dt;
+            if(!Alone && talk<=0)
+            {
+                talk=.5f;
+                var filler=game.Foam.Filler;
+                if(Mathf.Abs(filler.Reserve-told)>.02f) Amount(Word.Store,crew.LocalPeer,told=filler.Reserve);
+                float took=filler.Drawn();
+                if(took>0 && crew.Visiting) Amount(Word.Drawn,crew.Me.Aboard,took);
+            }
             since+=dt;
             if(since>.12f) Flush();
         }
@@ -98,6 +115,7 @@ namespace Heliopause
         // guest brings the foam on his own hull along.
         internal override void Joined(int peer)
         {
+            Amount(Word.Store,crew.LocalPeer,game.Foam.Filler.Reserve,peer);
             foreach(var c in game.Foam.All)
                 if(crew.IsHost) Send(Lump(c),peer);
                 else if(c.Ship==FoamClump.Mine) Send(Lump(c));
@@ -128,6 +146,19 @@ namespace Heliopause
                     if(source!=on || on==crew.LocalPeer) return Verdict.Ignored;
                     if(word==Word.Gone) game.Foam.Clear(on,at);
                     else game.Foam.Scrub(on);
+                    return Verdict.Applied;
+                }
+                if(word is Word.Store or Word.Drawn)
+                {
+                    float cans=r.ReadSingle();
+                    if(!(cans is >=0 and <=FoamFiller.Full)) return Verdict.Malformed;
+                    if(source==crew.LocalPeer) return Verdict.Ignored;
+                    if(word==Word.Store)
+                    {
+                        if(source!=on) return Verdict.Ignored;
+                        game.Foam.Filler.Others[on]=cans;
+                    }
+                    else if(on==crew.LocalPeer) game.Foam.Filler.Reserve=Mathf.Max(0,game.Foam.Filler.Reserve-cans);
                     return Verdict.Applied;
                 }
                 if(word!=Word.Drops) return Verdict.Malformed;

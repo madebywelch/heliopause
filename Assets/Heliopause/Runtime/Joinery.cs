@@ -155,6 +155,18 @@ namespace Heliopause
         ShipRig toilet;
         string leaf;
         TouchPlate panel;
+        internal ShipRig Rig => toilet;
+        // The front that covers a point, or its blind, for foam that sticks to it.
+        internal Transform Under(Vector3 at)
+        {
+            if(parts==null) return null;
+            foreach(var part in parts)
+            {
+                if(!part.shape || !part.shape.enabled || (part.shape.ClosestPoint(at)-at).sqrMagnitude>.0004f) continue;
+                return part.blind ? part.blind.transform : part.shape.transform;
+            }
+            return null;
+        }
         readonly List<Part> blinds=new();
         // Changes when a blind has come to rest elsewhere, for the light it lets in.
         internal int Shade

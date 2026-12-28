@@ -11,7 +11,7 @@ namespace Heliopause
 {
     // Sealing foam: the can in the hand, the stream, and every lump of it that
     // sits on a hull, on a home or on the ground, until it has dried and gone.
-    internal sealed class FoamYard : IDisposable
+    internal sealed partial class FoamYard : IDisposable
     {
         // What one gulp of the can leaves where it lands.
         internal struct Drop
@@ -21,7 +21,7 @@ namespace Heliopause
             internal bool Cold, Outer;
         }
         struct Bead { internal Vector3 p, v; internal float age, wide; internal bool gap; internal int number; }
-        struct Blob { internal Vector3 p, v; internal float r, age, seed; }
+        struct Blob { internal Vector3 p, v; internal float r, age, seed; internal bool falls; }
         struct Flake { internal Vector3 p, v, axis; internal float turn, spin, size, age, floor; }
 
         const float Rate=75, Gulp=.06f, Reach=9;
@@ -34,13 +34,17 @@ namespace Heliopause
         readonly System.Random random=new(5);
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
-        readonly AudioSource spray, squelch;
+        readonly AudioSource spray, squelch, cough;
+        // The socket in the ship and at home where cans are filled.
+        internal readonly FoamFiller Filler;
         Mesh jet, ball, chip;
         GameObject stream;
         MaterialPropertyBlock look;
         int sent;
-        float owed, carry, idle=9, rising, crumb;
-        bool told;
+        float owed, carry, rising, crumb;
+        bool told, dry;
+        float choke;
+        int last=-1;
         internal IReadOnlyList<FoamClump> All => clumps;
         internal CrewFoam Wire;
         // Zero at rest, one with the valve open. The hand shakes with it.
@@ -91,6 +95,18 @@ namespace Heliopause
                 float f=1-t/.5f;
                 return 2.6f*held*f*f*(.5f+.5f*Sin(2*PI*(46-60*t)*t));
             });
+            cough=Voice("Empty can",18);
+            float thin=0;
+            cough.clip=CrashPlume.Synthesize("Empty can",.62f,(white,t)=>
+            {
+                // Three gasps of gas with nothing in it, each weaker.
+                thin+=.45f*(white-thin);
+                float beat=t*6.2f, k=Floor(beat), f=beat-k;
+                return k>2 ? 0 : (white-thin)*.5f*Exp(-7*f)*(1-.28f*k)*Clamp01(f*40);
+            });
+            Voices((name,far)=>Voice(name,far));
+            Filler=new FoamFiller(game);
+            Application.onBeforeRender+=Late;
         }
 
         // The left button belongs to the can while it is in the hand.
@@ -145,24 +161,33 @@ namespace Heliopause
         internal void Tick(Hands k,float dt)
         {
             // A new valve needs a moment, and the last foam hangs after.
-            bool on=Ready && !game.Pack.Open && !game.Paused && k?.Held(Act.Click)==true && game.Tools.Spout;
-            int slot=on ? Can() : -1;
-            if(on && slot<0 && !told)
+            int slot=Slot();
+            Filler.Tick(k,slot,dt);
+            bool on=Ready && !game.Pack.Open && !game.Paused && k?.Held(Act.Click)==true && game.Tools.Spout && Filler.Held<=0;
+            bool empty=on && (slot<0 || game.Pack.Store.Slots[slot].Charge>=Items.Can);
+            if(empty && !told)
             {
                 told=true;
-                game.CrewNotice("The can is empty. It fills up again aboard and at home.");
+                choke=.5f;
+                game.CrewNotice("Can is empty. Fill it at the foam socket.");
+                cough.transform.position=game.Tools.Spout.position;
+                cough.volume=.22f*game.Settings.cues;
+                cough.Play();
+                Drip();
             }
             if(!on) told=false;
-            on&=slot>=0;
-            Force=MoveTowards(Force,on?1:0,dt*(on?9:6));
-            idle=on?0:idle+dt;
+            on&=!empty;
+            choke=Max(0,choke-dt);
+            // It coughs in the hand as well.
+            float strain=choke>0 ? .6f*choke/.5f*Max(0,Sin(2*PI*6.2f*(.5f-choke))) : 0;
+            Force=MoveTowards(Force,on?1:strain,dt*(on?9:6));
             if(on)
             {
                 ref var can=ref game.Pack.Store.Slots[slot];
                 can.Charge=Math.Min(Items.Can,can.Charge+dt);
                 Spray(dt,(float)(1-can.Charge/Items.Can));
             }
-            else Fill(dt);
+            Tread();
             Fly(dt);
             Drift(dt);
             Fall(dt);
@@ -171,30 +196,26 @@ namespace Heliopause
             if(!on && carry>0) carry=0;
         }
 
-        // The first can that still has something in it.
-        int Can()
+        // The can in the hand. A pointer in the open pack does not change it.
+        int Slot()
         {
+            if(game.Pack.Held!=Tool.Foam) return -1;
             var slots=game.Pack.Store.Slots;
-            for(int i=0;i<slots.Length;i++) if(slots[i].Item==Tool.Foam && slots[i].Charge<Items.Can) return i;
-            return -1;
+            bool Has(int i) => (uint)i<(uint)slots.Length && slots[i].Item==Tool.Foam;
+            if(!game.Pack.Open && Has(game.Pack.Selected)) last=game.Pack.Selected;
+            else if(!Has(last)) last=Array.FindIndex(slots,s=>s.Item==Tool.Foam);
+            return last;
         }
-        internal float Level
-        {
-            get
-            {
-                double most=0;
-                foreach(var s in game.Pack.Store.Slots) if(s.Item==Tool.Foam) most=Math.Max(most,1-s.Charge/Items.Can);
-                return (float)most;
-            }
-        }
+        internal float Level => Slot() is >=0 and int slot ? (float)(1-game.Pack.Store.Slots[slot].Charge/Items.Can) : 0;
 
-        // From the stores of a ship and in the rooms of a home, as long as it is not in use.
-        void Fill(float dt)
+        // The last of it hangs on the nozzle and falls.
+        void Drip()
         {
-            if(idle<2 || game.Outside && game.Home?.Indoors!=true) return;
-            var slots=game.Pack.Store.Slots;
-            for(int i=0;i<slots.Length;i++)
-                if(slots[i].Item==Tool.Foam && slots[i].Charge>0) slots[i].Charge=Math.Max(0,slots[i].Charge-dt*Items.Can/45);
+            var from=game.Tools.Spout.position;
+            var v=game.eyes.transform.forward*.35f;
+            sent+=2;
+            for(int i=0;i<3;i++) beads.Add(new Bead { p=from-v*(.012f*i), v=v*(1-.1f*i), number=sent++, wide=.7f-.15f*i });
+            sent+=2;
         }
 
         void Spray(float dt,float left)
@@ -279,14 +300,14 @@ namespace Heliopause
         Vector3 Skin(Vector3 at,Vector3 way) => game.Outside && game.damage.LocalHull && game.damage.skin.Surface(at-way*1.2f,way,out var seen) &&
             (seen-at).sqrMagnitude<1.2f*1.2f ? seen : at;
 
-        void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds)
+        void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds,bool quiet=false)
         {
             int ship=Owner(what,at);
             bool inside=!game.Outside;
             var damage=game.damage;
             if(ship!=Deck || damage==null)
             {
-                Leave(ship,new Drop { At=at, Normal=normal, Seconds=seconds, Outer=true, Cold=Vacuum });
+                Leave(ship,new Drop { At=at, Normal=normal, Seconds=seconds, Outer=true, Cold=Vacuum },what,quiet);
                 return;
             }
             var drop=new Drop { At=at, Normal=normal, Seconds=seconds, Outer=!inside, Cold=!inside && Vacuum };
@@ -307,25 +328,33 @@ namespace Heliopause
                         Normal=-mouth.Hole.Normal, Seconds=seconds*.8f, Outer=true, Cold=Vacuum });
                 }
             }
-            Leave(ship,drop);
+            Leave(ship,drop,what,quiet);
         }
         bool Vacuum => game.AmbientPressure<25;
 
-        void Leave(int ship,in Drop drop)
+        // What falls off a door falls on every machine by itself.
+        void Leave(int ship,in Drop drop,Collider what=null,bool quiet=false)
         {
-            Wire?.Tell(ship,drop);
-            Take(ship,drop);
+            if(!quiet) Wire?.Tell(ship,drop);
+            Take(ship,drop,what);
         }
 
         // The same on every machine. Ships in deck metres, the planet in ours.
-        internal void Take(int ship,in Drop d)
+        internal void Take(int ship,in Drop d,Collider what=null)
         {
+            var hold=default(FoamHold);
+            bool held=true;
+            if(what) hold=Under(what,d.At,ship);
+            else if(!d.Outer) held=Find(d.At,d.Normal,ship,d.Outer,out hold);
+            bool mover=hold.Body && movers.Contains(hold.Body);
             float r=Pow(d.Seconds*3900*.2387f,1/3f)*.01f*(.72f+.62f*FoamClump.Hash(d.At));
             FoamClump into=null;
             float near=FoamClump.Span;
             foreach(var c in clumps)
             {
-                if(c.Ship!=ship || c.Outer!=d.Outer || c.Age>60 || c.Blobs.Count>=FoamClump.Most) continue;
+                if(c.Ship!=ship || c.Outer!=d.Outer || c.Age>60 || c.Blobs.Count>=FoamClump.Most || c.Loose || (c.Riding ? c.Carrier.Body!=hold.Body : mover)) continue;
+                // Round a corner another one begins.
+                if(Vector3.Dot((ship==FoamClump.Planet?c.Turn:c.Lean)*c.Up,d.Normal)<.55f) continue;
                 float far=(c.At-d.At).magnitude;
                 if(far>=near) continue;
                 near=far;
@@ -333,30 +362,36 @@ namespace Heliopause
             }
             if(into==null)
             {
-                into=new FoamClump { Ship=ship, At=d.At, Cold=d.Cold, Outer=d.Outer };
+                into=new FoamClump { Ship=ship, At=d.At, Cold=d.Cold, Outer=d.Outer, Up=d.Normal };
                 if(ship==FoamClump.Planet)
                 {
                     var berth=Berth;
                     into.Spot=Place.Of(berth).Tread(berth.Rotation*d.At);
                     if(CrewCoordinates.Relative(berth,into.Spot,out into.At,out var turn)) into.Turn=turn;
+                    into.Up=Quaternion.Inverse(into.Turn)*d.Normal;
                 }
+                if(mover) { Hang(into,hold,d.At,ship==FoamClump.Planet?into.Turn:Quaternion.identity); }
                 Keep(into);
             }
-            var back=ship==FoamClump.Planet?Quaternion.Inverse(into.Turn):Quaternion.identity;
+            int count=into.Blobs.Count;
+            var back=Quaternion.Inverse(ship==FoamClump.Planet?into.Turn:into.Lean);
             var p=back*(d.At-into.At);
             var n=back*d.Normal;
             // The plates outside curve where the hull that stops the foam does not.
-            if(!into.Thicken(p,r)) into.Add(p+n*((d.Outer && !d.Cold?.55f:.28f)*r),r);
+            float stand=(d.Outer && !d.Cold?.55f:.28f)*r;
+            if(!into.Thicken(p,r)) into.Add(p+n*stand,r,0,stand);
             // Every now and then it is too heavy and runs down.
-            var down=ship==FoamClump.Planet ? Vector3.down : Pull(d.At).normalized;
+            var down=(back*(ship==FoamClump.Planet ? Vector3.down : Pull(d.At))).normalized;
             if(!d.Cold && down!=Vector3.zero && Abs(Vector3.Dot(n,down))<.7f && FoamClump.Hash(d.At*3)<.24f && into.Blobs.Count<FoamClump.Most-5)
             {
                 var run=Vector3.ProjectOnPlane(down,n).normalized;
                 float length=.05f+.12f*FoamClump.Hash(d.At*5);
                 int drops=3+(int)(length*20);
                 for(int i=1;i<=drops;i++)
-                    into.Add(p+run*(r*.7f+length*i/drops)+n*.006f,i==drops?.019f:.0112f-.0006f*i,.35f*i);
+                    into.Add(p+run*(r*.7f+length*i/drops)+n*.006f,i==drops?.019f:.0112f-.0006f*i,.35f*i,.006f);
             }
+            if(!into.Riding && held) into.Stick(count,hold);
+            else if(into.Riding) for(int i=count;i<into.Blobs.Count;i++) into.Stick(i,(byte)0);
             if(ship==Deck && !d.Cold) game.damage.Fill(d.At,d.Seconds);
         }
 
@@ -456,15 +491,19 @@ namespace Heliopause
             var berth=Berth;
             bool stitch=false;
             crumb-=dt;
+            turnOf++;
+            Steady();
             for(int i=clumps.Count-1;i>=0;i--)
             {
                 var c=clumps[i];
                 c.Age+=dt;
+                if(c.Seal.Any && c.Seal.Hole.Hatch && c.Ship==FoamClump.Mine && Deck==FoamClump.Mine && waitFrames==0 && game.HatchAperture>.02f) Break(c);
                 if(c.Age>=FoamClump.Dry && c.Foamy)
                 {
                     if(!c.Seal.Any) { Remove(i); continue; }
                     c.Shed();
                 }
+                if(!c.Foamy && !c.Seal.Any) { Remove(i); continue; }
                 var at=Vector3.zero;
                 var turn=Quaternion.identity;
                 bool seen;
@@ -472,6 +511,7 @@ namespace Heliopause
                 {
                     seen=!game.InOrbit && CrewCoordinates.Relative(berth,c.Spot,out at,out turn);
                     if(!seen) { c.Show(false,at,turn,false); continue; }
+                    turn*=c.Lean;
                     c.At=at;
                     c.Turn=turn;
                 }
@@ -479,10 +519,15 @@ namespace Heliopause
                 {
                     seen=Frame(c.Ship,out at,out turn);
                     at+=turn*c.At;
+                    turn*=c.Lean;
                 }
+                if(seen) Bond(c,ref at,ref turn,dt);
                 seen&=(at-eye.position).sqrMagnitude<130*130;
+                bool close=seen && (at-eye.position).sqrMagnitude<30*30;
+                if(close) Meet(c,i,at,turn);
                 c.Show(seen,at,turn,!c.Outer && (c.Ship!=FoamClump.Planet || game.Home?.Indoors==true));
                 if(!seen) continue;
+                if(close && c.Firm) c.Harden(Clear(c,at,turn));
                 if(c.Foamy && c.Age>.6f*FoamClump.Dry && crumb<0 && (at-eye.position).sqrMagnitude<20*20) { Shed(c,.12f); crumb=.5f; }
                 if(c.Ship==FoamClump.Mine && c.Seal.Any && !c.Stitched && !c.Seal.Hole.Hatch && c.Age>.82f*FoamClump.Dry)
                     // The mesh is laid out afresh. Nobody has to see that.
@@ -582,11 +627,12 @@ namespace Heliopause
             {
                 var b=blobs[i];
                 b.age+=dt;
+                if(b.falls) b.v+=Pull(b.p)*dt;
                 float swollen=b.r*Lerp(1,1.7f,Clamp01(b.age/2)), step=b.v.magnitude*dt;
                 if(step>0 && Physics.SphereCast(b.p,swollen*.6f,b.v/(step/dt),out var hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.collider!=player)
                 {
                     blobs.RemoveAt(i);
-                    Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900);
+                    Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.falls);
                     continue;
                 }
                 b.p+=b.v*dt;
@@ -621,11 +667,15 @@ namespace Heliopause
 
         void Shed(FoamClump c,float speed)
         {
-            if(flakes.Count>70 || !c.Crumb(random,out var at)) return;
+            if(c.Crumb(random,out var at)) Chips(at,1,speed);
+        }
+        void Chips(Vector3 at,int count,float speed=.9f)
+        {
+            if(flakes.Count>90) return;
             float floor=12;
             var g=Pull(at);
             if(g!=Vector3.zero && Cast(at,g.normalized,12,out var hit)) floor=hit.distance;
-            flakes.Add(new Flake { p=at, v=Ball()*speed+(speed>1?Vector3.zero:g.normalized*.05f), axis=Ball().normalized, spin=400*((float)random.NextDouble()-.5f),
+            for(int i=0;i<count;i++) flakes.Add(new Flake { p=at, v=Ball()*speed+(speed>1?Vector3.zero:g.normalized*.05f), axis=Ball().normalized, spin=400*((float)random.NextDouble()-.5f),
                 size=.55f+.9f*(float)random.NextDouble(), floor=floor });
         }
 
@@ -702,7 +752,8 @@ namespace Heliopause
 
         // ------------------------------------------------------------------- saves
 
-        const byte Format=1;
+        // 1 had no marks in the foam and no store of it.
+        const byte Format=2;
         internal string Capture()
         {
             using var bytes=new MemoryStream();
@@ -711,6 +762,7 @@ namespace Heliopause
             var kept=clumps.FindAll(c=>(c.Ship is FoamClump.Mine or FoamClump.Planet) && (c.Foamy || c.Seal.Any));
             w.Write((byte)Min(255,kept.Count));
             for(int i=0;i<Min(255,kept.Count);i++) kept[i].Write(w);
+            w.Write(Filler.Reserve);
             w.Flush();
             return Convert.ToBase64String(bytes.ToArray());
         }
@@ -718,18 +770,24 @@ namespace Heliopause
         internal void Restore(string saved)
         {
             while(clumps.Count>0) Remove(clumps.Count-1);
+            Filler.Reserve=FoamFiller.Full;
+            // Doors and vehicles take their places first.
+            waitFrames=6;
+            strands.Clear();
             if(string.IsNullOrEmpty(saved)) return;
             try
             {
                 using var r=new BinaryReader(new MemoryStream(Convert.FromBase64String(saved)));
-                if(r.ReadByte()!=Format) return;
+                int format=r.ReadByte();
+                if(format is <1 or >Format) return;
                 for(int n=r.ReadByte();n>0;n--)
                 {
-                    if(FoamClump.Read(r) is not FoamClump c) return;
+                    if(FoamClump.Read(r,format>1) is not FoamClump c) return;
                     // The hull was laid out with the hole already closed.
                     c.Stitched=true;
                     clumps.Add(c);
                 }
+                if(format>1 && r.ReadSingle() is >=0 and <=FoamFiller.Full and float left) Filler.Reserve=left;
             }
             catch(Exception e) when(e is FormatException or IOException)
             {
@@ -739,9 +797,18 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Application.onBeforeRender-=Late;
             while(clumps.Count>0) Remove(clumps.Count-1);
             if(spray) { Object.Destroy(spray.clip); Object.Destroy(spray.gameObject); }
             if(squelch) { Object.Destroy(squelch.clip); Object.Destroy(squelch.gameObject); }
+            if(web) Object.Destroy(web);
+            if(strings) Object.Destroy(strings);
+            if(cough) { Object.Destroy(cough.clip); Object.Destroy(cough.gameObject); }
+            if(crunch) Object.Destroy(crunch.gameObject);
+            if(step) Object.Destroy(step);
+            if(crack) Object.Destroy(crack);
+            Filler.Dispose();
+            Shader.SetGlobalInteger(CountId,0);
             if(stream) Object.Destroy(stream);
             foreach(var mesh in new[]{ jet,ball,chip }) if(mesh) Object.Destroy(mesh);
         }

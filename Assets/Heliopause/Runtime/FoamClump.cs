@@ -26,7 +26,7 @@ namespace Heliopause
 
     // One lump of sealing foam. It is stored and sent as its blobs, and every
     // machine grows the same skin over them.
-    internal sealed class FoamClump : IDisposable
+    internal sealed partial class FoamClump : IDisposable
     {
         internal const float Dry=600, Swell=2, Span=.34f;
         internal const int Most=56;
@@ -59,14 +59,17 @@ namespace Heliopause
         bool busy;
         static MaterialPropertyBlock look;
         static readonly int AgeId=Shader.PropertyToID("_Age"), WetId=Shader.PropertyToID("_Wet"), ColdId=Shader.PropertyToID("_Cold"),
-            MetalId=Shader.PropertyToID("_Metal"), RoomId=Shader.PropertyToID("_Room"), WobbleId=Shader.PropertyToID("_Wobble"), SeedId=Shader.PropertyToID("_Seed");
+            MetalId=Shader.PropertyToID("_Metal"), RoomId=Shader.PropertyToID("_Room"), WobbleId=Shader.PropertyToID("_Wobble"), SeedId=Shader.PropertyToID("_Seed"),
+            YieldId=Shader.PropertyToID("_Yield");
         internal float Seed => 7.31f*frac(At.x*3.17f+At.y*5.41f+At.z*1.93f);
 
         internal static float Hash(Vector3 p) => frac(sin(p.x*127.1f+p.y*311.7f+p.z*74.7f)*43758.547f);
 
         // Metres from the middle. Delay lets a drip creep down after the rest.
-        internal void Add(Vector3 p,float r,float delay=0)
+        internal void Add(Vector3 p,float r,float delay=0,float stand=.01f)
         {
+            stands.Add(stand);
+            on.Add(Unheld);
             Blobs.Add(new float4(p.x,p.y,p.z,r));
             born.Add(Age+delay);
             until=max(until,Age+delay+Swell+.1f);
@@ -100,31 +103,38 @@ namespace Heliopause
         }
 
         internal void Rest() { for(int i=0;i<born.Count;i++) born[i]=-Swell; until=0; stale=true; }
-        internal void Shed() { Blobs.Clear(); born.Clear(); if(coat) coat.enabled=false; }
+        internal void Shed() { Blobs.Clear(); born.Clear(); stands.Clear(); on.Clear(); Dents.Clear(); if(coat) coat.enabled=false; if(shell) shell.enabled=false; }
 
         // Before the first look, and as long as something on it moves.
         internal void Skin(bool wait=false)
         {
             if(busy && (wait || handle.IsCompleted)) Take();
             if(busy || Blobs.Count==0 || !stale && !Growing && skinned>=until) return;
-            if(!wait && Growing && Age-skinned<.05f && skinned>=0) return;
-            stale=false;
+            // Under a boot it has to follow at once.
+            if(!wait && !rush && Growing && Age-skinned<.05f && skinned>=0) return;
+            if(cooking) { if(!baking.IsCompleted) return; baking.Complete(); cooking=false; uncooked=true; }
+            stale=rush=false;
             skinned=Age;
             float3 low=1e9f, high=-1e9f;
             var live=new NativeList<float4>(Blobs.Count,Allocator.Persistent);
+            var feet=new NativeList<float>(Blobs.Count,Allocator.Persistent);
             for(int i=0;i<Blobs.Count;i++)
             {
                 var b=Blobs[i];
                 b.w*=Rise(Age-born[i]);
                 if(b.w<=.001f) continue;
                 live.Add(b);
+                feet.Add(stands[i]);
                 low=min(low,b.xyz-b.w-.04f*Scale);
                 high=max(high,b.xyz+b.w+.04f*Scale);
             }
-            if(live.Length==0) { live.Dispose(); stale=true; return; }
+            if(live.Length==0) { live.Dispose(); feet.Dispose(); stale=true; return; }
             float step=(Cold?.009f:.008f)*Scale;
             var size=(int3)ceil((high-low)/step)+1;
-            job=new FoamSkin { blobs=live, low=low, step=step, size=min(size,96), seed=Seed, cold=Cold, scale=Scale,
+            var marks=new NativeArray<FoamDent>(Dents.Count,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
+            for(int i=0;i<marks.Length;i++) marks[i]=Dents[i];
+            uncooked=true;
+            job=new FoamSkin { blobs=live, dents=marks, stands=feet, up=Up, sunk=Scale<1 || Loose ? 9 : Outer ? .05f : .012f, film=Seal.Any && !Outer ? new float4((float3)Seal.Into,dot((float3)Seal.Into,(float3)(Seal.Inner-At))+.013f) : new float4(0,0,0,-9), low=low, step=step, size=min(size,96), seed=Seed, cold=Cold, scale=Scale,
                 positions=new NativeList<float3>(4096,Allocator.Persistent), normals=new NativeList<float3>(4096,Allocator.Persistent),
                 indices=new NativeList<int>(24576,Allocator.Persistent) };
             handle=job.Schedule();
@@ -155,6 +165,8 @@ namespace Heliopause
         void Free()
         {
             job.blobs.Dispose();
+            job.dents.Dispose();
+            job.stands.Dispose();
             job.positions.Dispose();
             job.normals.Dispose();
             job.indices.Dispose();
@@ -202,6 +214,7 @@ namespace Heliopause
             look.SetFloat(RoomId,room?.75f:0); // As the walls of a hold
             look.SetFloat(SeedId,Seed);
             look.SetFloat(WobbleId,0);
+            look.SetFloat(YieldId,Solid?0:1);
             look.SetFloat(ColdId,Cold?saturate((Age-.6f)*.6f):0);
             look.SetFloat(AgeId,saturate(Age/Dry));
             look.SetFloat(WetId,saturate(1-Age/45));
@@ -210,6 +223,7 @@ namespace Heliopause
             if(coat.enabled) coat.SetPropertyBlock(look);
             if(!weld) return;
             look.SetFloat(MetalId,1);
+            look.SetFloat(YieldId,0);
             look.SetFloat(AgeId,0);
             look.SetFloat(ColdId,0);
             weld.SetPropertyBlock(look);
@@ -239,6 +253,7 @@ namespace Heliopause
         public void Dispose()
         {
             if(busy) { handle.Complete(); busy=false; Free(); }
+            Fell();
             if(skin) Object.Destroy(skin);
             if(plate) Object.Destroy(plate);
             if(body) Object.Destroy(body);
@@ -273,10 +288,16 @@ namespace Heliopause
                 for(int i=0;i<3;i++) w.Write((short)clamp(round(b[i]*10000),-32000,32000));
                 w.Write((byte)clamp(round(b.w*2000),1,255));
             }
+            // Where it was pressed, since build 0088. On a door it may have been turned.
+            w.Write((byte)Dents.Count);
+            foreach(var d in Dents) d.Write(w);
+            for(int i=0;i<3;i++) w.Write((sbyte)round(Up[i]*127));
+            for(int i=0;i<4;i++) w.Write((short)round(Lean[i]*32000));
+            foreach(float s in stands) w.Write((byte)clamp(round(s*2000),0,255));
         }
 
         // Null when the bytes make no sense.
-        internal static FoamClump Read(BinaryReader r)
+        internal static FoamClump Read(BinaryReader r,bool pressed=true)
         {
             var c=new FoamClump { Ship=r.ReadInt32() };
             byte flags=r.ReadByte();
@@ -308,6 +329,19 @@ namespace Heliopause
             if(count>Most+8) return null;
             for(int i=0;i<count;i++) c.Add(new Vector3(r.ReadInt16(),r.ReadInt16(),r.ReadInt16())*.0001f,r.ReadByte()*.0005f);
             c.Rest();
+            if(pressed)
+            {
+                int marks=r.ReadByte();
+                if(marks>MostDents) return null;
+                for(int i=0;i<marks;i++) { if(!FoamDent.Read(r,out var d)) return null; c.Dents.Add(d); }
+                var up=new Vector3(r.ReadSByte(),r.ReadSByte(),r.ReadSByte());
+                if(up.sqrMagnitude<10000) return null;
+                c.Up=up.normalized;
+                var lean=new Quaternion(r.ReadInt16(),r.ReadInt16(),r.ReadInt16(),r.ReadInt16());
+                if(Quaternion.Dot(lean,lean)<1e8f) return null;
+                c.Lean=lean.normalized;
+                for(int i=0;i<count;i++) c.stands[i]=r.ReadByte()*.0005f;
+            }
             if(c.Age>=Dry) c.Shed();
             return c;
         }
@@ -319,6 +353,11 @@ namespace Heliopause
     struct FoamSkin : IJob
     {
         [ReadOnly] internal NativeList<float4> blobs;
+        [ReadOnly] internal NativeArray<FoamDent> dents;
+        [ReadOnly] internal NativeList<float> stands;
+        internal float3 up;
+        internal float sunk; // How far it may reach below its surface
+        internal float4 film; // Under this plane it stays, whatever presses on it
         internal float3 low;
         internal int3 size;
         internal float step, seed, scale;
@@ -347,12 +386,64 @@ namespace Heliopause
                     field[x+y*sx+z*sxy]+=exp(-k*d);
                 }
             }
+            // What stood in it, and how near the rim of that is.
+            var gone=new NativeArray<float>(dents.Length>0?n:0,Allocator.Temp);
+            // What clings to the surface below: a thin coat under every lump.
+            var coat=new NativeArray<float>(gone.Length,Allocator.Temp);
+            // Height over that surface. Behind a thin door nothing of it may show.
+            var deep=new NativeArray<float>(n,Allocator.Temp);
+            for(int i=0;i<n;i++) deep[i]=-9;
+            // Along the sole that was here last, for its tread.
+            var tread=new NativeArray<float>(gone.Length,Allocator.Temp);
+            for(int i=0;i<gone.Length;i++) { gone[i]=coat[i]=1; tread[i]=-9; }
+            for(int b=0;b<blobs.Length;b++)
+            {
+                var blob=blobs[b];
+                float3 foot=blob.xyz-up*stands[b];
+                float wide=1.12f*blob.w, around=1.7f*blob.w+.03f*scale;
+                var from=max(0,(int3)floor((foot-around-low)/step));
+                var to=min(size-1,(int3)ceil((foot+around-low)/step));
+                for(int z=from.z;z<=to.z;z++)
+                for(int y=from.y;y<=to.y;y++)
+                for(int x=from.x;x<=to.x;x++)
+                {
+                    int i=x+y*sx+z*sxy;
+                    var q=low+float3(x,y,z)*step-foot;
+                    float h=dot(q,up), out_=length(q-up*h);
+                    if(out_<around) deep[i]=max(deep[i],h);
+                    if(gone.Length==0) continue;
+                    // Thinner towards its edge.
+                    coat[i]=min(coat[i],max(h+.010f*smoothstep(.5f*wide,wide,out_),out_-wide));
+                }
+            }
+            foreach(var dent in dents)
+            {
+                var back=conjugate((quaternion)dent.Turn);
+                float3 mid=dent.At, half=dent.Half, core=half-dent.Round;
+                var axes=new float3x3((quaternion)dent.Turn);
+                var box=abs(axes.c0)*half.x+abs(axes.c1)*half.y+abs(axes.c2)*half.z+.05f;
+                var from=max(0,(int3)floor((mid-box-low)/step));
+                var to=min(size-1,(int3)ceil((mid+box-low)/step));
+                for(int z=from.z;z<=to.z;z++)
+                for(int y=from.y;y<=to.y;y++)
+                for(int x=from.x;x<=to.x;x++)
+                {
+                    int i=x+y*sx+z*sxy;
+                    var b=abs(rotate(back,low+float3(x,y,z)*step-mid))-core;
+                    float free=length(max(b,0))+min(cmax(b),0)-dent.Round;
+                    if(dent.Sole && free<.004f) tread[i]=rotate(back,low+float3(x,y,z)*step-mid).z;
+                    gone[i]=min(gone[i],free);
+                }
+            }
             for(int z=0;z<size.z;z++)
             for(int y=0;y<size.y;y++)
             for(int x=0;x<size.x;x++)
             {
                 int i=x+y*sx+z*sxy;
                 float d=field[i]>1e-9f ? -log(field[i])/k : .2f;
+                float free=gone.Length>0 ? gone[i] : 1;
+                // It has to go somewhere, and swells up round the rim.
+                if(free<.05f && d<.05f) d-=.017f*exp(-free*free*1900)*smoothstep(.045f,-.01f,d);
                 if(abs(d)<.03f*scale)
                 {
                     var p=(low+float3(x,y,z)*step)/scale+seed;
@@ -360,6 +451,16 @@ namespace Heliopause
                     var cell=noise.cellular(p*24);
                     d-=scale*(cold?.012f:.011f)*smoothstep(.62f,.1f,cell.x);
                 }
+                if(free<.05f)
+                {
+                    var p=low+float3(x,y,z)*step;
+                    float ribs=tread[i]>-1 ? .0035f+.0075f*smoothstep(-.35f,.35f,sin(tread[i]*165)) : .008f+.004f*noise.snoise(p*26);
+                    float cut=-max(free,max(film.w-dot(film.xyz,p),ribs-coat[i]));
+                    // Pressed foam has soft edges and not those of a knife.
+                    float near=max(0,.018f-abs(d-cut))/.018f;
+                    d=max(d,cut)+near*near*.0045f;
+                }
+                if(deep[i]>-8) d=max(d,-deep[i]-sunk);
                 field[i]=d;
             }
             var at=new NativeArray<int>(n,Allocator.Temp);

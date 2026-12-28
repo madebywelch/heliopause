@@ -1,3 +1,9 @@
+0100
+- Foam sticks to doors and cases, tears when they move, never hangs
+- Hold E at the new foam socket to fill your can, in every ship
+- Print foam refills and press them into the socket with E
+- Foam squashes under your boots, then hardens so you can stand on it
+
 0099
 - Entering orbit: engines fade, silence, then the piano piece you know
 - Hums are gone. One fan is heard, only right under its grille

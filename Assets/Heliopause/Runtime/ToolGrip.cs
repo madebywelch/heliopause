@@ -66,7 +66,7 @@ namespace Heliopause
         }
 
         // Flare carries the elbow out to the side, clear of what hangs below.
-        public void Pose(int tool, float lift, float baseScale, float flare=0)
+        public void Pose(int tool, float lift, float baseScale, float flare=0, bool placed=false)
         {
             if (!closed || !open || !elbow || !sleeveAxis) return;
             bool hold = tool != 0;
@@ -87,7 +87,8 @@ namespace Heliopause
             var origin = eye.position - shoulder.position;
             var ray = mount.TransformPoint(cuff) - eye.position;
             float reach = upper.magnitude + lower.magnitude*sleeve - .004f;
-            if ((origin+ray).sqrMagnitude > reach*reach)
+            // What stands in a socket stays there, however far the arm has to go.
+            if (!placed && (origin+ray).sqrMagnitude > reach*reach)
             {
                 // When looking overhead, slide along the sight line to the
                 // arm's reach sphere. Preserve the instrument's projected size.

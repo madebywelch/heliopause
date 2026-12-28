@@ -354,7 +354,7 @@ At any freight terminal, open **M**, choose **Freight** and buy 250 kg of buildi
 | Circuits | Tin with silver or gold, quartz and graphite |
 | Hard alloy | Nickel with chromite and black sand |
 
-The printer makes a hand lamp, spare air, sealing foam, a monocular and a life detector. A new bottle comes empty and fills with your suit.
+The printer makes a hand lamp, spare air, sealing foam, foam refills, a monocular and a life detector. A new bottle comes empty and fills with your suit. Press a refill into the foam socket of the ship with E. Hold E there with the can in hand to fill the can.
 
 ### Dig the ground
 

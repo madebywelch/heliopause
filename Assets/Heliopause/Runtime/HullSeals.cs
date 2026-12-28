@@ -238,6 +238,20 @@ namespace Heliopause
             }
         }
 
+        // The foam in the seal of a door is torn when the door opens.
+        internal void Reopen(in FoamSeal seal)
+        {
+            if(guestHull) return;
+            for(int i=0;i<strikes.Count;i++)
+            {
+                var old=strikes[i];
+                if(!old.Patched || !Caused(old,seal.Hole)) continue;
+                old.Patched=false;
+                strikes[i]=old;
+            }
+            Breach(seal.Hole);
+        }
+
         // The metal under a finished patch is whole again, but for its dents.
         internal void Restitch()
         {

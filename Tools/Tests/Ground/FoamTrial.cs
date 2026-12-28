@@ -15,7 +15,7 @@ namespace Heliopause
 {
     // Seals holes with keys and mouse and films it. HELIOPAUSE_LOOK_VIEWS=
     // dig-trial-foam-small-large-gasket-pane-space-ground-blow-save, any of them.
-    static class FoamTrial
+    static partial class FoamTrial
     {
         const BindingFlags Any=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
         static Expedition game;
@@ -114,6 +114,7 @@ namespace Heliopause
             float capture=Time.captureDeltaTime;
             Time.captureDeltaTime=1f/30;
             bool ship=wanted.Contains("small") || wanted.Contains("large") || wanted.Contains("gasket") || wanted.Contains("pane") || wanted.Contains("blow") || wanted.Contains("save") || wanted.Contains("space") || wanted.Contains("pad");
+            if(wanted.Contains("use")) yield return Use(wanted);
             if(wanted.Contains("shelter")) yield return Shelter();
             if(wanted.Contains("ground")) yield return Ground();
             if(ship)

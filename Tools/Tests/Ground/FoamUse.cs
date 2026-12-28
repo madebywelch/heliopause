@@ -1,0 +1,367 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Heliopause
+{
+    // Fills cans at the socket and walks through foam, with keys and mouse.
+    static partial class FoamTrial
+    {
+        static IEnumerator Use(string wanted)
+        {
+            strip="use-"+game.Hull.Name.ToLowerInvariant();
+            yield return Play(1.5f);
+            if(wanted.Contains("survey")) yield return Survey();
+            if(wanted.Contains("fill")) yield return Filling();
+            if(wanted.Contains("keys")) yield return Keys();
+            if(wanted.Contains("crane")) yield return Crane();
+            if(wanted.Contains("body")) yield return Bodies();
+            if(wanted.Contains("move")) yield return Moving(wanted);
+            if(wanted.Contains("shed")) yield return Shed();
+            if(wanted.Contains("lost")) yield return Lost();
+        }
+
+        static void Charge(double left)
+        {
+            var slots=game.Pack.Store.Slots;
+            for(int i=0;i<slots.Length;i++) if(slots[i].Item==Inventory.Tool.Foam) slots[i].Charge=Items.Can*(1-left);
+        }
+
+        static IEnumerator Filling()
+        {
+            strip="fill-"+game.Hull.Name.ToLowerInvariant();
+            if(!FoamPlaces.Of(game.Hull,out var pose)) yield break;
+            var at=pose.position;
+            var feet=at+pose.rotation*new Vector3(game.Hull==ShipType.Turnstone?.15f:-.12f,0,.85f);
+            feet.y=.05f;
+            Stand(at+pose.rotation*new Vector3(.3f,-at.y+.05f,1.5f));
+            yield return Play(1,0,_=>at);
+            Film("a-from-afar");
+            yield return Look("b-near",at+pose.rotation*new Vector3(-.35f,.1f,.75f),at,46);
+            Stand(feet);
+            yield return Play(.4f,0,_=>at);
+            Say($"fill: without can '{game.Prompt}'");
+            Film("c-empty-hand");
+            Charge(0);
+            yield return Take();
+            yield return Play(.4f,0,_=>at+Vector3.up*.6f);
+            left=true;
+            yield return Play(.12f);
+            Film("d-sputter");
+            yield return Play(.5f);
+            Film("e-drip");
+            Say($"fill: empty says '{game.Message}'");
+            left=false;
+            yield return Play(3.5f,0,_=>at);
+            Say($"fill: with can '{game.Prompt}' at {game.transform.position:F2}");
+            Film("f-aim");
+            game.Foam.Filler.Reserve=6.5f;
+            held.Add(Key.E);
+            yield return Play(.22f); Film("g-on-the-way");
+            float began=Time.time;
+            for(int i=0;i<4;i++) { yield return Play(1.4f); Film($"h-{i}"); Say($"fill: {Time.time-began:F1} s level {game.Foam.Level:F2} reserve {game.Foam.Filler.Reserve:F2} docked {game.Foam.Filler.Held:F2} prompt '{game.Prompt}'"); }
+            yield return Play(2.5f);
+            Say($"fill: at the end level {game.Foam.Level:F3} reserve {game.Foam.Filler.Reserve:F2} prompt '{game.Prompt}'");
+            Film("i-full");
+            held.Clear();
+            yield return Play(.6f);
+            Film("j-back-in-hand");
+            // A refill from the printer.
+            Say($"print: started {game.Goods.Start(Print.Row(Inventory.Tool.FoamCharge))}");
+            for(int i=0;i<60 && !game.Goods.State.Finished;i++) yield return Play(1);
+            Say($"print: finished {game.Goods.State.Finished} taken {game.Goods.Take()} says '{game.Message}'");
+            yield return Tap(Key.Digit6);
+            yield return Play(.6f,0,_=>at);
+            Say($"fill: refill says '{game.Prompt}', {game.Pack.Store.Holds(Inventory.Tool.FoamCharge)} in the pack, reserve {game.Foam.Filler.Reserve:F2}");
+            Film("k-refill");
+            yield return Tap(Key.E);
+            Film("l-refill-in");
+            yield return Play(.5f); Film("m-refill-in");
+            yield return Play(1.4f); Film("n-refill-done");
+            Say($"fill: after the refill {game.Pack.Store.Holds(Inventory.Tool.FoamCharge)} in the pack, reserve {game.Foam.Filler.Reserve:F2} '{game.Prompt}'");
+            game.Pack.Store.Add(Inventory.Tool.FoamCharge);
+            yield return Tap(Key.Tab);
+            yield return Play(.6f); Film("o-pack");
+            yield return Tap(Key.Tab);
+            string saved=game.Foam.Capture();
+            game.Foam.Restore(saved);
+            Say($"fill: reserve after save {game.Foam.Filler.Reserve:F2}");
+        }
+
+        // As a player does it: spray over a door, E on it, E again, then a step into fresh foam.
+        static IEnumerator Keys()
+        {
+            strip="keys-"+game.Hull.Name.ToLowerInvariant();
+            game.Foam.Scrub();
+            Charge(1);
+            Field("doorsLocked",false);
+            bool dray=game.Hull==ShipType.Dray;
+            var feet=dray?new Vector3(.2f,.05f,6.3f):new Vector3(1.5f,.05f,4.92f);
+            var door=dray?new Vector3(.1f,1.3f,7.7f):new Vector3(.39f,1.2f,4.92f);
+            var wide=dray?Vector3.right*.62f:Vector3.forward*.5f;
+            Stand(feet);
+            yield return Play(.4f,0,_=>door);
+            yield return Take();
+            left=true;
+            yield return Play(2.6f,0,t=>door+wide*Mathf.Sin(t*2.4f)+Vector3.up*(.2f*Mathf.Sin(t*5)));
+            left=false;
+            yield return Play(2.4f,0,_=>door);
+            Film("a-foamed");
+            Say($"keys: sprayed {Report()} prompt '{game.Prompt}'");
+            for(int i=0;i<4;i++)
+            {
+                // The leaf is gone when it is open, so the plate beside it shuts it.
+                var at=door;
+                if(i%2==1)
+                {
+                    var name=game.Hull.Air.Leaf(ShipAir.Control.Engineering);
+                    var panel=game.Model.Rig.Plan.Door(name).panels[0].position;
+                    foreach(var p in game.Model.Rig.Plan.Door(name).panels) if((p.position-feet).sqrMagnitude<(panel-feet).sqrMagnitude) panel=p.position;
+                    at=panel;
+                }
+                yield return Play(.5f,0,_=>at);
+                string says=game.Prompt;
+                bool was=game.Bay.Door.Open;
+                held.Add(Key.E); yield return Play(.07f,0,_=>at); held.Clear();
+                if(i==0) { yield return Play(.3f,0,_=>door); Film("b-opening"); }
+                yield return Play(1.5f,0,_=>door);
+                Film($"c-{i}");
+                Say($"keys: '{says}' was {was} now {game.Bay.Door.Open} {Report()}");
+            }
+            // A patch on the floor by spray, and a walk through it.
+            game.Foam.Scrub();
+            var way=dray?Vector3.forward:Vector3.left;
+            var patch=feet+way*(dray?.75f:.6f);
+            left=true;
+            yield return Play(1.6f,0,t=>patch+Vector3.Cross(Vector3.up,way)*(.25f*Mathf.Sin(t*4))+way*(.12f*Mathf.Cos(t*3)));
+            left=false;
+            yield return Play(2,0,_=>patch);
+            Film("d-patch");
+            var from=game.transform.position;
+            held.Add(Key.W);
+            for(int i=0;i<40 && Vector3.Dot(game.transform.position-patch,way)<0;i++) yield return Play(.034f,.1f,_=>patch+way*.6f);
+            held.Clear();
+            yield return Play(.8f,0,_=>game.transform.position+way*.15f);
+            Film("e-in-it");
+            Say($"keys: walked {(game.transform.position-from).magnitude:F2} m, {game.Foam.All.Sum(c=>c.Dents.Count)} marks {Report()}");
+            held.Add(Key.S);
+            yield return Play(1.1f,0,_=>patch);
+            held.Clear();
+            yield return Play(.8f,0,_=>patch);
+            Film("f-prints");
+        }
+
+        // A foamed case is hooked, lifted and carried, and the foam aimed at the hook itself.
+        static IEnumerator Crane()
+        {
+            strip="crane";
+            game.Foam.Scrub();
+            var job=CourierManifest.Offer(OceanWorld.World,1,FreightKind.Trade);
+            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest,job.Turn)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,1,new Vector3(.9f,.18f,1.9f),Quaternion.identity);
+            Say($"crane: case there {game.Manifest.Restore(new[]{ job },5000)}");
+            game.Settings.craneEyes=false;
+            var hoist=game.Cargo.Crane;
+            Stand(new Vector3(.75f,.05f,3.55f));
+            yield return Play(1,0,_=>job.Rest);
+            int n=Coat(game.eyes.transform.position,job.Rest+Vector3.up*.15f,Vector3.right*.35f,Vector3.up*.18f);
+            yield return Play(2.4f,0,_=>job.Rest);
+            Film("a-foamed");
+            Say($"crane: {n} hits on the case {Report()}");
+            yield return Play(.6f,0,_=>hoist.Control);
+            yield return Tap(Key.E);
+            yield return Play(1.5f);
+            Say($"crane: craning {game.Craning} prompt '{game.Prompt}'");
+            hoist.Settle(new CranePose { At=new Vector2(.9f,1.9f) });
+            yield return Play(.8f);
+            held.Add(Key.F);
+            for(int i=0;i<240 && game.Manifest.Hoisted==null;i++) yield return Play(.034f);
+            held.Clear();
+            Film("b-hooked");
+            Say($"crane: hooked {game.Manifest.Hoisted!=null} {Report()}");
+            yield return Play(3);
+            Film("c-up");
+            Say($"crane: up {Report()}");
+            held.Add(Key.S); yield return Play(1.6f); held.Clear();
+            yield return Play(1.5f);
+            Say($"crane: at {hoist.Pose.At:F2} drop {hoist.Pose.Drop:F2} {Report()}");
+            var at=hoist.Case().position;
+            yield return Look("d-carried",at+new Vector3(-1.1f,.35f,1.5f),at,60);
+            game.Foam.Scrub();
+            n=Coat(hoist.Hook+new Vector3(0,.15f,1.2f),hoist.Hook+Vector3.up*.12f,Vector3.right*.08f,Vector3.up*.08f);
+            yield return Play(2);
+            Say($"crane: {n} hits past the hook {Report()}");
+            yield return Look("e-hook",at+new Vector3(-1.1f,.6f,1.5f),hoist.Hook,60);
+        }
+
+        static void Lump(Vector3 at,Vector3 normal,float seconds=.06f,bool outer=false) => game.Foam.Take(FoamClump.Mine,new FoamYard.Drop { At=at, Normal=normal, Seconds=seconds, Outer=outer });
+
+        // As in his picture: foam across the sill and up the frame of the open door.
+        static void Dress(float x,float z,float half,int side)
+        {
+            for(float s=-half;s<=half;s+=.03f)
+                if(Physics.Raycast(new Vector3(x,.6f,z+s),Vector3.down,out var floor,1.2f)) { Lump(floor.point,floor.normal,.09f); Lump(floor.point+new Vector3(.05f*side,.02f,.01f),floor.normal,.07f); }
+            for(int e=-1;e<=1;e+=2)
+            for(float y=.1f;y<1.5f;y+=.035f)
+                if(Physics.Raycast(new Vector3(x+.02f*side,y,z),Vector3.forward*e,out var jamb,1.4f)) Lump(jamb.point,jamb.normal,.10f);
+        }
+
+        static IEnumerator Bodies()
+        {
+            strip="body-"+game.Hull.Name.ToLowerInvariant();
+            film=0;
+            var door=game.Hull.Entry;
+            int side=door.Out;
+            game.Foam.Scrub();
+            Charge(1);
+            float sill=door.Seal*side;
+            Stand(new Vector3(sill-1.3f*side,.05f,door.Z));
+            Field("open",true); Field("slide",1f); Field("boarding",false); Field("doorsLocked",false);
+            yield return Play(1.2f,0,t=>new Vector3(sill+2*side,.4f,door.Z));
+            Say($"body: hatch {game.HatchAperture:F2} sill {sill:F2}");
+            Dress(sill-.02f*side,door.Z,.42f,side);
+            yield return Play(2.6f,0,t=>new Vector3(sill,.05f,door.Z));
+            Film("a-before");
+            Say($"body: {game.Foam.All.Count} clumps {game.Foam.All.Sum(c=>c.Blobs.Count)} blobs");
+            yield return Clock("idle");
+            // Up to the sill and stop on it, eyes down.
+            held.Add(Key.W);
+            for(int i=0;i<60 && (game.transform.position.x-sill)*side<-.06f;i++) yield return Play(.034f,.1f,_=>new Vector3(sill,.0f,door.Z));
+            held.Clear();
+            Film("b-stop");
+            yield return Play(.8f,0,_=>game.transform.position+new Vector3(.12f*side,-.0f,0));
+            Film("c-standing");
+            yield return Marks("standing");
+            Say($"body: at {game.transform.position:F3}, {game.Foam.All.Sum(c=>c.Dents.Count)} marks");
+            yield return Look("d-outside",new Vector3(sill+.9f*side,.55f,door.Z+.55f),new Vector3(sill,.15f,door.Z),52);
+            yield return Look("e-low",new Vector3(sill+.55f*side,.12f,door.Z-.25f),new Vector3(sill,.05f,door.Z),52);
+            held.Add(Key.LeftCtrl);
+            yield return Play(1,0,_=>game.transform.position+new Vector3(.15f*side,0,0));
+            Film("f-crouched");
+            yield return Look("g-crouched-outside",new Vector3(sill+1.3f*side,.8f,door.Z+.7f),new Vector3(sill,.4f,door.Z),52);
+            held.Clear();
+            yield return Play(.6f);
+            // Back in and look at the prints.
+            held.Add(Key.S);
+            yield return Play(.7f,.1f,_=>new Vector3(sill,.0f,door.Z));
+            held.Clear();
+            yield return Play(1,0,_=>new Vector3(sill,.0f,door.Z));
+            Film("h-prints");
+            yield return Look("i-prints-near",new Vector3(sill-.5f*side,.65f,door.Z+.1f),new Vector3(sill,.02f,door.Z),50);
+            // The door cuts through.
+            Stand(new Vector3(sill-1.2f*side,.05f,door.Z));
+            Field("open",false);
+            yield return Play(1.6f,.15f,_=>new Vector3(sill,.5f,door.Z));
+            Film("j-door-shut");
+            Say($"body: door {game.HatchAperture:F2}, {game.Foam.All.Sum(c=>c.Dents.Count)} marks");
+            Field("open",true);
+            yield return Play(2,0,_=>new Vector3(sill,.5f,door.Z));
+            Film("k-door-open");
+            string saved=game.Foam.Capture();
+            int marks=game.Foam.All.Sum(c=>c.Dents.Count);
+            game.Foam.Restore(saved);
+            yield return Play(.5f,0,_=>new Vector3(sill,.0f,door.Z));
+            Film("l-after-save");
+            Say($"body: saved {saved.Length} letters, marks {marks} and {game.Foam.All.Sum(c=>c.Dents.Count)}, again {game.Foam.Capture()==saved}");
+            // Prints in a fresh patch on the deck.
+            game.Foam.Scrub();
+            Field("open",true);
+            float strip_=sill-1.1f*side;
+            for(int i=0;i<13;i++) for(int j=0;j<13;j++) if(Physics.Raycast(new Vector3(strip_-.3f+.05f*i,.6f,door.Z-.3f+.05f*j),Vector3.down,out var deck,1)) Lump(deck.point,deck.normal,.07f);
+            Stand(new Vector3(strip_-.75f*side,.05f,door.Z));
+            yield return Play(2.6f,0,_=>new Vector3(strip_,.0f,door.Z));
+            Film("q-patch");
+            held.Add(Key.W);
+            for(int i=0;i<40 && (game.transform.position.x-strip_)*side<.02f;i++) yield return Play(.034f,.1f,_=>new Vector3(strip_+side,.0f,door.Z));
+            held.Clear();
+            yield return Play(.8f,0,_=>game.transform.position+new Vector3(.16f*side,0,0));
+            Film("r-in-the-patch");
+            yield return Look("s-in-the-patch",new Vector3(strip_+.55f*side,.22f,door.Z+.55f),new Vector3(strip_,.05f,door.Z),48);
+            held.Add(Key.S);
+            yield return Play(1.1f,0,_=>new Vector3(strip_,.0f,door.Z));
+            held.Clear();
+            yield return Play(1,0,_=>new Vector3(strip_,.0f,door.Z));
+            Film("t-prints");
+            yield return Look("u-prints",new Vector3(strip_-.45f*side,.55f,door.Z+.3f),new Vector3(strip_,.0f,door.Z),50);
+            // Hard foam, a fresh heap on the floor inside.
+            game.Foam.Scrub();
+            float away=sill-.9f*side;
+            for(int i=0;i<9;i++) for(int j=0;j<6;j++) Lump(new Vector3(away-.12f+.05f*j,.02f+(i%3)*.035f,door.Z-.18f+.045f*i),Vector3.up,.12f);
+            Dress(sill-.02f*side,door.Z,.42f,side);
+            Stand(new Vector3(sill-1.9f*side,.05f,door.Z));
+            yield return Play(2.6f);
+            foreach(var c in game.Foam.All) c.Age=62;
+            yield return Play(1,0,_=>new Vector3(away,.1f,door.Z));
+            Film("m-hard");
+            Say($"body: solid {game.Foam.All.Count(c=>c.Solid)} of {game.Foam.All.Count}, level {game.Foam.All.Count(c=>c.Up.y>.6f)}");
+            held.Add(Key.W);
+            float top=0;
+            for(int i=0;i<45;i++) { yield return Play(.034f,.15f,_=>new Vector3(sill+side,.4f,door.Z)); top=Mathf.Max(top,game.transform.position.y); if((game.transform.position.x-away)*side>-.02f) break; }
+            held.Clear();
+            yield return Play(.6f,0,_=>game.transform.position+new Vector3(.12f*side,0,0));
+            Say($"body: on hard foam at {game.transform.position:F3}, highest {top:F3}");
+            Film("n-on-top");
+            yield return Look("o-on-top-outside",new Vector3(away+.8f*side,.5f,door.Z+.8f),new Vector3(away,.1f,door.Z),52);
+            Field("open",false);
+            yield return Play(1.6f,.15f,_=>new Vector3(sill,.4f,door.Z));
+            Film("p-hard-door-shut");
+            yield return Clock("hard");
+        }
+
+        // How far any sole is under the skin of a clump right now.
+        static IEnumerator Marks(string when)
+        {
+            foreach(bool side in new[]{ true,false })
+                if(game.Feet.TryLeg(side,out var knee,out var sole)) Say($"{when}: sole {(side?"left":"right")} {sole:F3} knee {knee:F3} toe {game.Feet.Toe(side):F2}");
+            yield break;
+        }
+
+        static IEnumerator Clock(string when)
+        {
+
+            var watch=new System.Diagnostics.Stopwatch();
+            double most=0;
+            for(int i=0;i<40;i++)
+            {
+                watch.Restart();
+                game.Foam.Tick(game.Hands,0);
+                most=Math.Max(most,watch.Elapsed.TotalMilliseconds);
+                yield return Play(.034f);
+
+            }
+
+            watch.Restart();
+            for(int i=0;i<60;i++) game.Foam.Tick(game.Hands,0);
+            Say($"cost {when}: {watch.Elapsed.TotalMilliseconds/60:F3} ms a frame, worst {most:F2} ms, {game.Foam.All.Count} clumps");
+        }
+
+
+        static IEnumerator Survey()
+        {
+            bool dray=game.Hull==ShipType.Dray;
+            var spots=dray ? new[]{ (new Vector3(0,.05f,6.2f),new Vector3(-2.5f,1.2f,5.4f)),(new Vector3(0,.05f,6.2f),new Vector3(-2.5f,1.2f,7.4f)),(new Vector3(-1,.05f,6.4f),new Vector3(2.4f,1.2f,5.2f)),(new Vector3(-.8f,.05f,6.6f),new Vector3(-1.6f,1.2f,4.6f)) } :
+                new[]{ (new Vector3(.9f,.05f,-4.1f),new Vector3(2.6f,1.2f,-3.2f)),(new Vector3(.9f,.05f,-4.1f),new Vector3(2.6f,1.2f,-5.2f)),(new Vector3(1.4f,.05f,-3.4f),new Vector3(.2f,1.2f,-6)),(new Vector3(0,.05f,-3.6f),new Vector3(1.4f,1.2f,-1.4f)),(new Vector3(1,.05f,-3),new Vector3(-1.3f,1.2f,-3.3f)) };
+            int n=0;
+            foreach(var (feet,at) in spots)
+            {
+                Stand(feet);
+                yield return Play(.8f,0,_=>at);
+                Film("survey-"+n++);
+            }
+            for(float y=.9f;y<1.6f;y+=.3f)
+            for(int way=0;way<4;way++)
+            for(float s=-8;s<9;s+=.25f)
+            {
+                var dir=way switch { 0=>Vector3.left, 1=>Vector3.right, 2=>Vector3.forward, _=>Vector3.back };
+                foreach(var center in dray ? new[]{ new Vector3(-.6f,y,6.2f) } : new[]{ new Vector3(.9f,y,-4) })
+                {
+                    var from=center+(way<2 ? Vector3.forward : Vector3.right)*(s*.25f);
+                    if(Physics.Raycast(from,dir,out var hit,4)) Say($"wall {way} from {from:F2} hit {hit.point:F3} normal {hit.normal:F2} {hit.collider.name}");
+                }
+            }
+        }
+    }
+}
+#endif

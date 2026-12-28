@@ -12,6 +12,7 @@ Shader "Heliopause/Foam"
         _Room("Closed room",Range(0,1))=1
         _Wobble("Adrift",Range(0,1))=0
         _Seed("Pattern offset",Float)=0
+        _Yield("Gives way to a suit",Range(0,1))=0
     }
     SubShader
     {
@@ -20,8 +21,23 @@ Shader "Heliopause/Foam"
         #pragma target 4.5
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float _Age, _Wet, _Cold, _Metal, _Room, _Wobble, _Seed;
+        float _Age, _Wet, _Cold, _Metal, _Room, _Wobble, _Seed, _Yield;
         CBUFFER_END
+        // Boots, shins and trunk of the pilot, as boxes with round edges. See FoamYard.Tread.
+        float4x4 _FoamInto[5];
+        float4 _FoamSpan[5];
+        int _FoamBodies;
+
+        // Foam is never seen inside a boot, not even in the frame it steps in.
+        void Yield(float3 world)
+        {
+            if(_Yield<.5) return;
+            for(int i=0;i<_FoamBodies;i++)
+            {
+                float3 b=abs(mul(_FoamInto[i],float4(world,1)).xyz)-_FoamSpan[i].xyz+_FoamSpan[i].w;
+                clip(length(max(b,0))+min(max(b.x,max(b.y,b.z)),0)-_FoamSpan[i].w);
+            }
+        }
 
         float3 Scatter(float3 c)
         {
@@ -56,8 +72,9 @@ Shader "Heliopause/Foam"
         }
 
         // Dry crumbs leave one by one until nothing is there.
-        void Crumble(float3 rest)
+        void Crumble(float3 rest,float3 world)
         {
+            Yield(world);
             float gone=saturate((_Age-.66)/.34)*(1-_Metal);
             if(gone<=0) return;
             float near,wall; float3 way,id;
@@ -119,7 +136,7 @@ Shader "Heliopause/Foam"
 
             half4 Frag(Varyings i) : SV_Target
             {
-                Crumble(i.rest);
+                Crumble(i.rest,i.world);
                 float3 p=i.rest+_Seed, n=normalize(i.normal), view=GetWorldSpaceNormalizeViewDir(i.world);
                 // Through the gaps of a dry clump its far side shows from within.
                 if(dot(TransformObjectToWorldNormal(n),view)<-.12) n=-n;
@@ -249,7 +266,7 @@ Shader "Heliopause/Foam"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection, _LightPosition;
             struct Attributes { float3 position : POSITION; float3 normal : NORMAL; };
-            struct Varyings { float4 clip : SV_POSITION; float3 rest : TEXCOORD0; };
+            struct Varyings { float4 clip : SV_POSITION; float3 rest : TEXCOORD0; float3 world : TEXCOORD1; };
             Varyings Vert(Attributes v)
             {
                 Varyings o;
@@ -261,9 +278,10 @@ Shader "Heliopause/Foam"
                 #endif
                 o.clip=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(world,TransformObjectToWorldNormal(v.normal),toLight)));
                 o.rest=v.position;
+                o.world=world;
                 return o;
             }
-            half4 Frag(Varyings i) : SV_Target { Crumble(i.rest); return 0; }
+            half4 Frag(Varyings i) : SV_Target { Crumble(i.rest,i.world); return 0; }
             ENDHLSL
         }
 
@@ -276,15 +294,16 @@ Shader "Heliopause/Foam"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            struct Varyings { float4 clip : SV_POSITION; float3 rest : TEXCOORD0; };
+            struct Varyings { float4 clip : SV_POSITION; float3 rest : TEXCOORD0; float3 world : TEXCOORD1; };
             Varyings Vert(float3 position : POSITION)
             {
                 Varyings o;
-                o.clip=TransformWorldToHClip(TransformObjectToWorld(Shiver(position)));
+                o.world=TransformObjectToWorld(Shiver(position));
+                o.clip=TransformWorldToHClip(o.world);
                 o.rest=position;
                 return o;
             }
-            half Frag(Varyings i) : SV_Target { Crumble(i.rest); return i.clip.z; }
+            half Frag(Varyings i) : SV_Target { Crumble(i.rest,i.world); return i.clip.z; }
             ENDHLSL
         }
 
@@ -300,11 +319,12 @@ Shader "Heliopause/Foam"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
             struct Attributes { float3 position : POSITION; float3 normal : NORMAL; };
-            struct Varyings { float4 clip : SV_POSITION; float3 rest : TEXCOORD0; float3 normal : TEXCOORD1; };
+            struct Varyings { float4 clip : SV_POSITION; float3 rest : TEXCOORD0; float3 normal : TEXCOORD1; float3 world : TEXCOORD2; };
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.clip=TransformWorldToHClip(TransformObjectToWorld(Shiver(v.position)));
+                o.world=TransformObjectToWorld(Shiver(v.position));
+                o.clip=TransformWorldToHClip(o.world);
                 o.rest=v.position;
                 o.normal=TransformObjectToWorldNormal(v.normal);
                 return o;
@@ -315,7 +335,7 @@ Shader "Heliopause/Foam"
             #endif
             )
             {
-                Crumble(i.rest);
+                Crumble(i.rest,i.world);
                 // Nothing in alpha: it is too rough for reflections off the screen.
                 normal=half4(PackNormalWSToTexture(normalize(i.normal)),0);
                 #ifdef _WRITE_RENDERING_LAYERS
