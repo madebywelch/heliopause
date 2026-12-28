@@ -204,7 +204,7 @@ namespace Heliopause
         // The cabin asks for its furniture and its ceiling by these names.
         static string Named(string name) => name switch
         {
-            "Pilot seat"=>"Helm", "Bunk"=>"Berth", "Dinette bench"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
+            "Pilot seat"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Toilet bowl"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
         };
 
         // Boxes and capsules only. The terrain solver takes every mesh for ground.

@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // Coordinates are the same ship-space metres used by cabin.py. The four
     // moving meshes arrive with a common FBX origin, not a local joint frame.
-    sealed class WetRoom
+    sealed class WetRoom : IWashroom
     {
         const float FlushSeconds=2.4f;
         static readonly float[] Temperatures={18,33,39};
@@ -180,21 +180,29 @@ namespace Heliopause
             }
         }
 
-        public WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit,KestrelInterior interior=null)
+        // The shower of the Kestrel alone, for a washroom of another ship. The frame
+        // carries this head to that one.
+        internal static readonly Vector3 CutterRose=new(-2.912f,1.959f,-2.296f);
+        internal WetRoom(Transform frame,Shader shader,Transform suit) : this(frame,null,shader,suit,null,true) {}
+
+        public WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit,KestrelInterior interior=null) :
+            this(ship,cabin,shader,suit,interior,interior!=null) {}
+
+        WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit,KestrelInterior interior,bool kestrel)
         {
             this.ship=ship;
             this.suit=suit;
             BindSuit();
             centers=new Vector3[suitParts.Count];
-            kestrel=interior!=null;
+            this.kestrel=kestrel;
             jetCount=kestrel?75:36;
             hits=new Vector4[jetCount];
             normals=new Vector4[jetCount];
             trajectories=new Vector3[jetCount*(Steps+1)];
             if(kestrel)
             {
-                rose=new(-2.912f,1.959f,-2.296f);
-                lid=new Joint(cabin,"Lid",new(-3.398f,.455f,-4.647f),.005f,interior,Vector3.back);
+                rose=CutterRose;
+                if(cabin) lid=new Joint(cabin,"Lid",new(-3.398f,.455f,-4.647f),.005f,interior,Vector3.back);
             }
             else
             {
@@ -232,7 +240,7 @@ namespace Heliopause
 
         public void Test(Ray ray,bool live,ref string nearest,ref float range)
         {
-            lid.Test(ray,"Toilet lid",ref nearest,ref range);
+            lid?.Test(ray,"Toilet lid",ref nearest,ref range);
             if(!live || kestrel) return;
             heat.Test(ray,"Shower temperature",ref nearest,ref range);
             valve.Test(ray,"Shower",ref nearest,ref range);
@@ -297,7 +305,7 @@ namespace Heliopause
             flush=Mathf.Max(flushing?.001f:0,flush-dt);
             heat?.Pose(heatAngle);
             valve?.Pose(flowAngle);
-            lid.Pose((kestrel?-91:-94)*Mathf.SmoothStep(0,1,travel));
+            lid?.Pose((kestrel?-91:-94)*Mathf.SmoothStep(0,1,travel));
             button?.Pose(0,.008f*Mathf.Clamp01(flush*6)*Mathf.Clamp01((FlushSeconds-flush)*12));
             // Let the last droplets finish their flight after the valve closes.
             if(running) tail=0;
@@ -372,7 +380,33 @@ namespace Heliopause
                     nozzle++;
                 }
             }
-            Vector3 basin=kestrel ? new(-3.115f,.285f,-4.647f) : new(-1.248f,.343f,-3.894f);
+            if(lid!=null) Bowl(vertices,uv,indices,kestrel);
+            var mesh=new Mesh { name="Shower jets and flush" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0,uv);
+            mesh.SetTriangles(indices,0);
+            var bounds=mesh.bounds;
+            bounds.Expand(.42f);
+            mesh.bounds=bounds;
+            return mesh;
+        }
+
+        internal static readonly Vector3 CutterBowl=new(-3.115f,.285f,-4.647f);
+
+        // The water that stands in the bowl and the film of a flush.
+        internal static void Bowl(List<Vector3> vertices,List<Vector4> uv,List<int> indices,bool kestrel)
+        {
+            void Quad(int a,int b,int c,int d)
+            {
+                indices.Add(a); indices.Add(b); indices.Add(c);
+                indices.Add(a); indices.Add(c); indices.Add(d);
+            }
+            void Add(Vector3 point,float u,float v,float kind)
+            {
+                vertices.Add(point);
+                uv.Add(new Vector4(u,v,kind,0));
+            }
+            Vector3 basin=kestrel ? CutterBowl : new(-1.248f,.343f,-3.894f);
             // Concentric rings provide enough geometry for a shallow whirlpool.
             const int rings=8, slices=48;
             int pool=vertices.Count;
@@ -400,14 +434,6 @@ namespace Heliopause
                 Quad(index-3,index-2,index+1,index);
                 Quad(index-2,index-1,index+2,index+1);
             }
-            var mesh=new Mesh { name="Shower jets and flush" };
-            mesh.SetVertices(vertices);
-            mesh.SetUVs(0,uv);
-            mesh.SetTriangles(indices,0);
-            var bounds=mesh.bounds;
-            bounds.Expand(.42f);
-            mesh.bounds=bounds;
-            return mesh;
         }
     }
 }

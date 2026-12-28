@@ -17,7 +17,17 @@ namespace Heliopause
         // Only the mirror sees this one. It holds a cut of the few surfaces of
         // the ship that the glass can show, and the wearer's own helmet.
         internal const int Silvered=9;
-        const float Reach=7.25f; // from the glass to the far side of the lobby
+        // From the glass to the far side of what it can show, and the washroom
+        // before it: its ends, its door, and floor and ceiling.
+        readonly struct Room
+        {
+            internal readonly float Reach, Door, Aft, Fore, Back, Front, Low, High;
+            internal Room(float reach,float door,float aft,float fore,float back,float front,float low,float high) =>
+                (Reach,Door,Aft,Fore,Back,Front,Low,High)=(reach,door,aft,fore,back,front,low,high);
+        }
+        static readonly Room cutter=new(7.25f,-1.15f,-3.96f,-2.66f,-5.4f,-1.45f,-.06f,2.6f), hauler=new(3.1f,-.236f,10.42f,11.17f,9,11.3f,1.3f,3.7f);
+        static Room Seen => Fleet.Active.Plan!=null ? hauler : cutter;
+        static float Reach => Seen.Reach;
         static readonly int ShoalId=Shader.PropertyToID("_MarineVisible");
 
         struct Cut
@@ -100,9 +110,10 @@ namespace Heliopause
         // the washroom, then the lobby as it opens up beyond the doorway.
         public static bool Reaches(Bounds disc,Vector3 low,Vector3 high)
         {
-            const float door=-1.15f, aft=-3.96f, fore=-2.66f;
-            if(high.x<disc.min.x || low.x>disc.max.x+Reach || high.y<-.06f || low.y>2.6f) return false;
-            if(low.x<door+.15f) return high.z>-5.4f && low.z<-1.45f;
+            var room=Seen;
+            float door=room.Door, aft=room.Aft, fore=room.Fore;
+            if(high.x<disc.min.x || low.x>disc.max.x+Reach || high.y<room.Low || low.y>room.High) return false;
+            if(low.x<door+.15f) return high.z>room.Back && low.z<room.Front;
             float beyond=(high.x-door)/(door-disc.max.x);
             return high.z>aft-beyond*(disc.max.z-aft) && low.z<fore+beyond*(fore-disc.min.z);
         }
@@ -219,6 +230,8 @@ namespace Heliopause
             };
             if(!request.destination.Create()) throw new InvalidOperationException("Could not allocate mirror target");
             hatch=game.steps.HatchBounds;
+            // The hauler's glass looks at the windows over bench and bunk.
+            if(game.Hull.Plan!=null) hatch=new(new(0,2.77f,11.3f),new(0,.5f,2.4f));
             hatch.SetMinMax(new(disc.max.x+Reach-.05f,hatch.min.y-.3f,hatch.min.z-.3f),
                 new(disc.max.x+Reach-.05f,hatch.max.y+.3f,hatch.max.z+.3f));
             daylight=new Material(shader){name="Daylight"};
@@ -380,7 +393,7 @@ namespace Heliopause
             lens.cullingMask=(game.eyes.cullingMask | 1<<Silvered) & ~(1<<Structure | 1<<FloraField.Scenery | Sightlines.Outdoors);
             // Every second picture of the glass is enough for the few degrees that
             // the hatch takes up behind the viewer.
-            view.enabled=game.HatchAperture>0 || Drawn==0;
+            view.enabled=(game.Hull.Plan!=null ? game.joinery.WetProgress : game.HatchAperture)>0 || Drawn==0;
             if(view.enabled && Drawn%2==0) Overlook();
             SideView.Show(lens);
             foreach(var cut in room) Match(cut);

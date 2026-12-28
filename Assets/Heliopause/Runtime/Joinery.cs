@@ -104,7 +104,7 @@ namespace Heliopause
             var opening=rig.Plan.Door("Toilet door");
             var shape=rig.Solid("Toilet door","Toilet door leaf");
             var moving=new List<Part>{ new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
-                slide=Vector3.back*RigTravel,title="store room",axis=Vector3.up,bathroom=true} };
+                slide=Vector3.back*RigTravel,title="washroom",axis=Vector3.up,bathroom=true} };
             foreach(var touch in rig.Plan.touch)
             {
                 if(touch.kind!="touch" && touch.name!="Table" || moving.Count>CutterFittings) continue;
@@ -327,7 +327,7 @@ namespace Heliopause
             }
             if (choice==null) return null;
             if (Physics.Raycast(ray,out var blocker,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
-                blocker.collider!=choice.shape && !(choice.bathroom && panel?.Owns(blocker.collider)==true) && blocker.distance<best-(toilet!=null?.16f:Kestrel.Active?.012f:.108f)) return null;
+                blocker.collider!=choice.shape && !(choice.bathroom && panel?.Owns(blocker.collider)==true) && blocker.distance<best-(toilet!=null && !choice.bathroom?.16f:Kestrel.Active?.012f:.108f)) return null;
             return choice;
         }
 

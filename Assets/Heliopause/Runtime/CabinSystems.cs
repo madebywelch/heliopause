@@ -13,7 +13,7 @@ namespace Heliopause
         public Light[] hotplates;
         public Expedition game;
         [SerializeField] Shader galley, wetShader;
-        WetRoom wet;
+        IWashroom wet;
         internal DrayPanel Panel { get; private set; }
         internal TouchBoard Board { get; private set; }
         WaterState water=WaterState.Full;
@@ -293,7 +293,16 @@ namespace Heliopause
             // The plumbing of a hull with a plan has no switches yet.
             else if(game.Model)
             {
-                Panel=new DrayPanel(game,game.Model.Rig);
+                var rig=game.Model.Rig;
+                Panel=new DrayPanel(game,rig);
+                wet=new DrayWashroom(rig,wetShader,game.suit);
+                basin=Instantiate(stream,rig.Body("Cab"));
+                basin.name="Basin water";
+                basin.transform.localPosition=DrayWashroom.Drain;
+                basin.transform.localScale=new(.82f,DrayWashroom.Fall/.368f,.82f);
+                Bind(basin.transform.Find("Jet").GetComponent<Renderer>(),0);
+                Bind(basin.transform.Find("Ripples").GetComponent<Renderer>(),1);
+                WetMirror.Install(game);
                 if(game.Model.Rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,name=>string.IsNullOrEmpty(name) ? game.Model.Rig.Root : game.Model.Rig.Body(name));
             }
             else
@@ -350,6 +359,10 @@ namespace Heliopause
                 if(IsOn("Cabin")) { disabled.Add("Cabin"); disabled.Remove("Dark"); }
                 else if(IsOn("Night")) { disabled.Remove("Cabin"); disabled.Add("Dark"); }
                 else disabled.Add("Dark");
+                // The lamps under the lockers and at the table belong to the hauler's one room.
+                if(game.Hull.Plan!=null)
+                    foreach(var lamp in new[]{ "Galley","Chart" })
+                        if(IsOn("Cabin")) disabled.Remove(lamp); else disabled.Add(lamp);
                 Apply();
                 Click(IsOn("Cabin") || IsOn("Night"));
                 return;

@@ -859,12 +859,12 @@ namespace Heliopause
                         "Set down the fuel cell first" : Cells.Prompt;
                 }
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
-                    KestrelLounge.Aim(ray,out var cushion))
+                    KestrelLounge.Aim(ray,out var cushion) && (Hull.Plan==null || cushion!=KestrelLounge.Fore || systems.IsOn("Toilet lid")))
                 {
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;
                     focus=Use.Desk;
-                    Prompt=Hull.Plan!=null ? "E   Sit at the table" : "E   Sit on the settee";
+                    Prompt=Hull.Plan!=null ? cushion==KestrelLounge.Fore ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")

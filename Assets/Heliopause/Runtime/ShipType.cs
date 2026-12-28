@@ -83,9 +83,9 @@ namespace Heliopause
             {
                 Spawn=new(0,.06f,6.4f), Beside=new(0,.06f,5.3f),
                 Helm=new(0,1.4f,14.05f), Eye=new(0,1.24f,.17f), HelmExit=new(0,1.415f,13.25f),
-                // One bench at the table. Nobody can stand at infinity.
-                LoungeAft=new(.94f,1.4f-KestrelLounge.Drop,9.86f), LoungeFore=Vector3.positiveInfinity,
-                LoungeExits=new Vector3[]{ new(.18f,1.415f,9.95f),new(.12f,1.415f,10.6f),new(.12f,1.415f,11.4f) },
+                // One bench at the table, and the toilet, which faces the same way.
+                LoungeAft=new(.94f,1.4f-KestrelLounge.Drop,9.86f), LoungeFore=new(-.905f,1.4f-KestrelLounge.Drop,9.50f),
+                LoungeExits=new Vector3[]{ new(.18f,1.415f,9.95f),new(.18f,1.415f,10.6f),new(.18f,1.415f,11.4f),new(-.70f,1.415f,10.14f) },
                 BerthApproach=new(.18f,1.415f,11.7f),
                 Pillow=new(.985f,2.32f,12.43f), Foot=new(1.02f,2.087f,10.93f), Edge=new(.55f,2.74f,11.88f), Window=113, Aisle=-1,
                 Overhead=3.5f, Aft=12.4f
@@ -312,7 +312,7 @@ namespace Heliopause
             Side=new(new(-2.6f,1.27f,7.295f),new(-3.9f,1.08f,6.5f),new(-1.6f,.05f,6.5f),new(-2.9f,.05f,6.5f),Vector3.left),
             Aft=new(new(1.97f,1.2f,-8.57f),new(0,1.25f,-9.2f),new(0,.05f,-7.1f),new(0,0,-8.6f),Vector3.back),
             Port=new(new(2.522f,.5f,7.25f),Quaternion.LookRotation(Vector3.right)),
-            Air=new(new(38.9f,32.8f,2.4f,158.5f),ShipAir.HaulerDoors,ShipAir.HaulerPlan), legs=haulerLegs,
+            Air=new(new(38,32.8f,4.2f,158.5f),ShipAir.HaulerDoors,ShipAir.HaulerPlan), legs=haulerLegs,
             // Round, so eight sides.
             Shoe=new(new(HaulerGear.Radius,HaulerGear.Radius),.469f,0),
             Walls=new DrayWalls(), Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.HaulerPorts, Outlets=KestrelDrives.HaulerOutlets,

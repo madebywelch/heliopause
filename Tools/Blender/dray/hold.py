@@ -46,7 +46,7 @@ class HoldRoom(Fitout):
             for i, y in enumerate(BAYS):
                 y = max(y, y0 + .095)
                 with k.on(tier=2, r=.005):
-                    k.box((s * 2.300, y, 2.69), (.17, .085, 2.86), "hrib"); k.box((s * 2.208, y, 2.62), (.016, .17, 2.72), "hrib")
+                    k.box((s * 2.314, y, 2.69), (.198, .085, 2.86), "hrib"); k.box((s * 2.208, y, 2.62), (.016, .17, 2.72), "hrib")
                     # knee: a web with a lightening hole and a flange along its long edge
                 z1, x1 = CRUCK[0]; z2, x2 = CRUCK[1]
                 with k.on(tier=1, r=.003):
@@ -184,7 +184,9 @@ class HoldRoom(Fitout):
             with k.on(tier=2, r=.003):
                 for a1, a2 in ((-2.33, -w - .06), (w + .06, 2.33)): at.box(a1, a2, 0, H, -.040, 0, m)
                 at.box(-w - .06, w + .06, top + .06, H, -.040, 0, m); at.box(-2.13, 2.13, H, 4.334 - DECK, -.040, 0, m)
-        with k.on(tier=1, r=0): k.span(-2.12, 2.12, y1 + .04, y1 + .16, 4.30, 4.334, "hdark")
+        with k.on(tier=1, r=0):
+            k.span(-2.12, 2.12, y1 + .04, y1 + .16, 4.30, 4.334, "hdark")
+            for s in (1, -1): k.prism([(s * 2.12, 4.09), (s * 2.40, 4.09), (s * 2.12, 4.35)], "y", y1, y1 + .04, "hliner")      # the corner under the slope of the roof
         with k.on(tier=1, r=0):                                                # pocket ends and floor track
             k.span(2.02, 2.06, y1 + .04, y1 + .16, DECK, 3.6, "hrib"); k.span(-w - .06, -w - .02, y1 + .04, y1 + .16, DECK, 3.46, "hrib"); k.span(-w - .02, 2.02, y1 + .04, y1 + .16, 3.45, 3.49, "hrib")
         with k.on(tier=2, r=.006):                                             # frame in the one colour that means hands on
@@ -207,7 +209,7 @@ class HoldRoom(Fitout):
         for x1, x2 in ((-2.1, -.8), (.8, 2.1)): k.wear("cargo", (x1, y1, DECK + .25), (x2, y1, DECK + .3), .22, .7)
         k.wear("touch", (-.3, a + .006, DECK + 1.0), (.4, a + .006, DECK + 1.4), .20, .5, body=D); k.wear("cargo", (-.4, a, DECK + .2), (.4, a, DECK + .2), .16, .65, body=D); k.wear("cargo", (-.4, b, DECK + .2), (.4, b, DECK + .2), .16, .65, body=D)
         # Starboard of the door hangs the crane's hand control. Stuffed panels close the wall on either side
-        self.plate(aft, 1.52, 1.36, .20, .34); self.pendant(aft, 1.52, 1.40)
+        self.plate(aft, 1.52, 1.36, .20, .34); self.pendant(aft, 1.52, 1.40); self.touchpad("Hold lamps", aft, GATE["x"] + .21 + .15, 1.20, ["hold lamps"])
         with k.on(tier=1, r=.004): self.padding(aft, -2.02, -1.00, (.30, .90, 1.50, 2.10), 0)
 
     def pendant(self, at, a, b):
@@ -217,7 +219,7 @@ class HoldRoom(Fitout):
         P = self.part("Hoist pendant", at(a, b - .02, .045), "slide", Z, 0, .16, at(a, b + .05, .06), "Take the hoist control", "tool")
         with k.on(body=P, tier=1, r=.008): at.box(a - .032, a + .032, b - .105, b + .125, .024, .066, "hoist")
         with k.on(body=P, tier=0, r=.002):
-            for i, (q, m) in enumerate(((.095, "red"), (.055, "crubber"), (.020, "crubber"))): at.lathe((a, b + q, .066), (0, 0, 1), [(0, 0), (.012, 0), (.012, .006), (0, .007)], "hand" if not i else m, 16)
+            at.box(a - .022, a + .022, b - .010, b + .112, .0655, .0675, "screen", .001)      # a sheet of dark glass under the thumb
             at.tube([(a, b + .125, .045), (a, b + .150, .045)], .009, "hcable", 8)
 
     # ---------------------------------------------------------------- stern

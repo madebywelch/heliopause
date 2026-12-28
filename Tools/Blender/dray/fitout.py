@@ -37,7 +37,7 @@ class At:
 class Fitout(Fit):
     def __init__(self, lod=0):
         super().__init__(lod)
-        self.touches, self.blocks, self.screens, self.places, self.room = [], [], [], {}, ""
+        self.touches, self.blocks, self.screens, self.plates, self.places, self.room = [], [], [], [], {}, ""
 
     # ---------------------------------------------------------------- registers
     @contextmanager
@@ -59,6 +59,10 @@ class Fitout(Fit):
     def control(self, name, grip, label, kind="button"):
         """A control that does not move enough to need a body."""
         self.touches.append(dict(name=name, body=self.k.body, grip=tuple(grip), label=label, room=self.room, kind=kind))
+
+    def touchpad(self, name, at, a, b, fields, c=0.0):
+        """A plate of dark glass that the game mounts here. Nothing is drawn: the wall stays flat and whole behind it."""
+        self.plates.append(dict(name=name, body=self.k.body, room=self.room, p=tuple(at(a, b, c)), n=tuple(at.n), v=tuple(at.v), fields=list(fields)))
 
     def block(self, name, x1, x2, y1, y2, z1, z2, use="solid", body=None):
         self.blocks.append((name, x1, x2, y1, y2, z1, z2, self.k.body if body is None else body, use, self.room))
@@ -92,7 +96,7 @@ class Fitout(Fit):
             for s in (-1, 1): at.lathe((a + s * e[0], b + s * e[1], c), (0, 0, 1), [(0, 0), (.012, 0), (.012, .003), (0, .004)], mat, 12, r=0)
 
     def chest(self, name, at, a1, a2, b1, b2, d, mat, cols, front=None, t=.016, pull="csteel", inner="trim", tier=2, top=True):
-        """A cupboard: carcass, then one front to a cell. cols is [(width share, [(height share, kind), ...]), ...] from the left and from the bottom."""
+        """A cupboard: carcass, then one front to a cell. cols is [(width share, [(height share, kind), ...]), ...] from the left and from the bottom. A third number says how far a drawer comes out."""
         k, front = self.k, front or mat
         g = .0035
         with k.on(tier=tier, r=.003):
@@ -111,11 +115,13 @@ class Fitout(Fit):
                 f = b + (b2 - b1) * r[0] / H
                 if j:
                     with k.on(tier=1, r=.002): at.box(a + (t if not i else t / 2), e - (t if i == len(cols) - 1 else t / 2), b - t / 2, b + t / 2, -d + .010, -.021, mat)
-                n += 1; self.front(f"{name} {n}", at, a + g, e - g, b + g, f - g, d - .012, r[1], front, pull, inner, t)
+                # Two leaves where one would swing further than the room is wide
+                m = (a + e) / 2; leaves = ((a + g, m - g / 2, "doorL"), (m + g / 2, e - g, "doorR")) if r[1] == "pair" else ((a + g, e - g, r[1]),)
+                for p, q, kind in leaves: n += 1; self.front(f"{name} {n}", at, p, q, b + g, f - g, d - .012, kind, front, pull, inner, t, r[2] if len(r) > 2 else None)
                 b = f
             a = e
 
-    def front(self, name, at, a1, a2, b1, b2, d, kind, mat, pull, inner, t):
+    def front(self, name, at, a1, a2, b1, b2, d, kind, mat, pull, inner, t, out=None):
         k, w, h = self.k, a2 - a1, b2 - b1
         if kind == "open": return
         face = lambda: at.box(a1, a2, b1, b2, -.018, 0, mat, .004)
@@ -126,7 +132,7 @@ class Fitout(Fit):
         if at(0, b1, 0).z - (DECK if at.o.y < 7.7 and at.o.x > 0 or at.o.y < 7.6 else CAB) < .45: k.wear("cargo", at(a1 + .02, b1 + .03, 0), at(a2 - .02, b1 + .03, 0), .07, .6, body=name)      # toes
         cx, cy, pw = (a1 + a2) / 2, (b1 + b2) / 2, min(.17, w * .45)
         if kind == "drawer":
-            y = b2 - min(.055, h * .32); out = round(d * .82, 3)
+            y = b2 - min(.055, h * .32); out = out or round(d * .82, 3)
             self.part(name, at(cx, cy, 0), "slide", at.n, 0, out, at(cx, y, .03), "Open drawer")
             with k.on(body=name, tier=1):
                 face(); self.pull(at, cx, y, pw, 0, pull)
@@ -153,19 +159,6 @@ class Fitout(Fit):
         """A panel standing off its wall."""
         with self.k.on(tier=tier, r=.003): at.slab(at.round(a, b, w, h, r), c, c + t, mat)
         if bolt: at.bolts([(a + i * (w / 2 - .014), b + j * (h / 2 - .014)) for i in (-1, 1) for j in (-1, 1)], c + t, .0045)
-
-    def toggle(self, at, a, b, name=None, label="", c=0.0, mat="csteel", s=1.0):
-        k = self.k
-        with k.on(tier=0, r=.001): at.lathe((a, b, c), (0, 0, 1), [(0, 0), (.0075 * s, 0), (.0075 * s, .004 * s), (.005 * s, .009 * s), (0, .009 * s)], mat, 12)
-        if name: self.part(name, at(a, b, c + .006 * s), "hinge", at.u, 0, 36, at(a, b, c + .03 * s), label, "switch")
-        q = at.turned(a, b, c + .006 * s, "u", 18)
-        with k.on(tier=0, r=.001, body=name): q.lathe((0, 0, 0), (0, 0, 1), [(.0022 * s, 0), (.0040 * s, .022 * s), (.0025 * s, .026 * s), (0, .0265 * s)], mat, 10)
-
-    def knob(self, at, a, b, r=.013, name=None, label="", c=0.0, mat="crubber"):
-        k = self.k
-        if name: self.part(name, at(a, b, c), "hinge", at.n, 0, 270, at(a, b, c + .02), label, "knob")
-        with k.on(tier=0, r=.0015, body=name):
-            at.lathe((a, b, c), (0, 0, 1), [(0, 0), (r * 1.15, 0), (r, .005), (r * .92, .020), (0, .020)], mat, 18); at.box(a - .001, a + .001, b, b + r * .85, c + .020, c + .0212, "cmark", 0)
 
     def display(self, name, at, a, b, w, h, page, c=0.0, bezel=.014, mat="panel", deep=.030, tier=1):
         """A screen with its labels and empty gauges printed in light. The game draws the values between them."""
@@ -247,9 +240,4 @@ def page_rear(s, w, h):
     for q in (-1, 1): s.rect(w / 2 + q * w * .22, h * .16, .0012, h * .2, "teallight", 0)
 
 
-def page_clock(s, w, h):
-    s.text("SHIP TIME", .008, h - .012, .008, "teallight", 0, 0); s.text(":", w / 2, h * .4, .02, "teallight", 0)
-
-
-PAGES = dict(load=page_load, ground=page_ground, power=page_power, air=page_air, rear=page_rear, clock=page_clock)
-GLYPH[":"] = [[(2.0, 1.2), (2.0, 2.0)], [(2.0, 4.0), (2.0, 4.8)]]
+PAGES = dict(load=page_load, ground=page_ground, power=page_power, air=page_air, rear=page_rear)

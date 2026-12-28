@@ -270,17 +270,20 @@ namespace Heliopause
                     (hold ? 2.9f : 2.1f)*fitting.kilolumen,Mathf.Min(150,fitting.cone));
                 lamp.color=new Color(1,.86f,.70f);
                 bool row=fitting.circuit=="hold";
-                if(!row && fitting.circuit is not ("cab" or "cell" or "lock")) continue;
+                bool wash=fitting.circuit=="toilet";
+                if(!row && !wash && fitting.circuit is not ("cab" or "cell" or "lock")) continue;
                 // One to a pair of lamps is enough in the hold.
                 if(row && fitting.position.x<0) continue;
                 // What the room gives back, or its ceiling and the panel over the
                 // seat stay black at night. Too short to reach the ground.
                 var bounce=fixtures[^1].bounce=new GameObject("Liner bounce").AddComponent<Light>();
                 bounce.transform.SetParent(rig.Body(fitting.body),false);
-                bounce.transform.localPosition=row ? new(0,1.72f,fitting.position.z) : fitting.position+fitting.direction*1.1f;
+                bounce.transform.localPosition=row ? new(0,1.72f,fitting.position.z) :
+                    // In the cab it would hang a hand from the lockers and burn a spot on them.
+                    Vector3.Scale(fitting.position,new(fitting.circuit=="cab" ? .4f : 1,1,1))+fitting.direction*1.1f+(wash ? .7f : 0)*Vector3.down;
                 bounce.type=LightType.Point;
                 bounce.color=new Color(1,.83f,.68f);
-                bounce.range=row ? 2.95f : 2.7f;
+                bounce.range=row ? 2.95f : wash ? 1.5f : 2.7f;
                 bounce.intensity=(row ? 1.05f : .75f)*fitting.kilolumen;
             }
             Glow(vessel.Model.Parts);
@@ -293,7 +296,7 @@ namespace Heliopause
                     string circuit=part.Path switch
                     {
                         "Dray/Lamps hold"=>"Hold", "Dray/Lamps lock" or "Dray/Lamps bench"=>"Deck", "Dray/Lamps cab"=>"Cab", "Dray/Lamps cell"=>"Cabin",
-                        "Dray/Lamps galley"=>"Galley", "Dray/Lamps toilet"=>"Washroom", "Dray/Lamps night"=>"Night",
+                        "Dray/Lamps galley"=>"Galley", "Dray/Lamps toilet"=>"Washroom", "Dray/Lamps night"=>"Night", "Dray/Lamps bunk"=>"Reading",
                         _=>part.Material=="Dray lamp / clear lens" ? part.Path=="Dray/Clamps works" ? "Work" : "" : null
                     };
                     if(circuit==null) continue;

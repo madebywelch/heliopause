@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // The screens of the hauler that belong to no flight instrument: what she
-    // carries, her stern, her doors and the clock. All of them
+    // carries, her stern and her doors. All of them
     // only read. Drawn four times a second and only with somebody near.
     internal sealed class DrayScreens : IDisposable
     {
@@ -21,7 +21,7 @@ namespace Heliopause
             this.game=game;
             this.typeface=typeface;
             this.ink=ink;
-            (string screen,string page)[] pages={ ("Screen port 1","load"),("Rear view port","stern"),("Rear view starboard","doors"),("Clock","clock") };
+            (string screen,string page)[] pages={ ("Screen port 1","load"),("Rear view port","stern"),("Rear view starboard","doors") };
             screens=Array.ConvertAll(pages,entry=>
             {
                 var glass=rig.Plan.Find(rig.Plan.screens,s=>s.name==entry.screen,entry.screen);
@@ -54,11 +54,6 @@ namespace Heliopause
                         case "load": Load(panel,half); break;
                         case "stern": Stern(panel,half); break;
                         case "doors": Doors(panel,half); break;
-                        case "clock":
-                            // Hours of the ship, from the same clock as the planets.
-                            long minutes=(long)(BinarySystem.Time/60);
-                            panel.Text(0,-13,$"{minutes/60%24:00}:{minutes%60:00}",38,White,true);
-                            break;
                     }
                 panel.Present();
             }
@@ -87,6 +82,9 @@ namespace Heliopause
         void Load(Panel p,Vector2 half)
         {
             Title(p,half,"LOAD");
+            // Hours of the ship, from the same clock as the planets.
+            long minutes=(long)(BinarySystem.Time/60);
+            p.Text(half.x-52,half.y-20,$"{minutes/60%24:00}:{minutes%60:00}",15,White);
             var mass=game.Mass;
             float gravity=Mathf.Max(.1f,Orbit.GravityAt(game.Altitude)), most=mass.Lift*mass.Kilograms/gravity, share=mass.Kilograms/most;
             var tint=share>1 ? Gold : share>.9f ? Gold : Teal;

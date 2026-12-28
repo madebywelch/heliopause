@@ -48,6 +48,8 @@ namespace Heliopause
             foreach(var exit in (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeExits)
             {
                 if(Same(seat,Fore) && exit.z==Aft.z || Same(seat,Aft) && exit.z==Fore.z) continue;
+                // Nor through the wall of the washroom.
+                if(seat.x*exit.x<0) continue;
                 feet=exit;
                 if(Clear(feet)) return true;
             }

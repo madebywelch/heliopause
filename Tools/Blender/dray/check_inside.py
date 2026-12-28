@@ -73,10 +73,10 @@ ROUTES = {
     "bench to the power board": [(1.05, 6.4, DECK), (1.05, 7.25, DECK)],
     "lock to the hold": [(0, 6.3, DECK), (0, 3.9, DECK), (.15, 3.0, DECK), (.15, -7.9, DECK)],
     "to a suit": [(-.6, 6.0, DECK), (-1.35, 5.75, DECK)],
-    "up the steps to the crew": [(0, 6.6, DECK), (.065, 7.2, DECK), (.065, 9.75, CAB), (.03, 10.2, CAB)],
-    "past the galley to the seat": [(.03, 10.2, CAB), (.02, 12.0, CAB), (0, 13.05, CAB), (-.05, 13.20, CAB)],
-    "into the toilet": [(.0, 10.795, CAB), (-.52, 10.795, CAB), (-.875, 10.74, CAB)],
-    "to the table": [(.03, 10.0, CAB), (.30, 9.95, CAB)],
+    "up the steps to the crew": [(0, 6.6, DECK), (.065, 7.2, DECK), (.065, 9.60, CAB), (.17, 9.95, CAB), (.17, 10.2, CAB)],
+    "past the galley to the seat": [(.17, 10.2, CAB), (.17, 11.5, CAB), (.02, 12.0, CAB), (0, 13.05, CAB), (-.05, 13.20, CAB)],
+    "into the toilet": [(.17, 10.795, CAB), (-.236, 10.795, CAB), (-.66, 10.74, CAB), (-.75, 10.12, CAB)],
+    "to the table": [(.17, 10.0, CAB), (.30, 9.95, CAB)],
 }
 
 

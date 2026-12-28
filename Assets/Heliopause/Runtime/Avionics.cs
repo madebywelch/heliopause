@@ -297,12 +297,10 @@ namespace Heliopause
                 8 => "Raise speed limit",
                 9 => game.GearDown ? "Retract gear" : "Deploy gear",
                 11 => "Porch light",
-                _ => command=="Washroom" && StoreRoom ? "Store room" : command
+                _ => command
             };
         }
 
-        // The hauler keeps stores where the other ships have their washroom.
-        bool StoreRoom => game.Hull.Plan!=null;
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool LocalFreight => CanSurvey && game.Map.LocalGuidance(game);
         bool NoCourse => game.InOrbit && !LocalFreight && !game.Route.DestinationSet && !game.Route.OrbitalHop;
@@ -1441,7 +1439,7 @@ namespace Heliopause
                 bool power=game.systems.IsOn(Circuits[i]);
                 p.Bar(x,y+16,212,1.5f,Grid);
                 p.Bar(x,y,4,14,power?Cyan:Grid);
-                p.Text(x+15,y-6,StoreRoom && Circuits[i]=="Washroom"?"STORE ROOM":CircuitTitles[i],16,focus==18+i?Gold:White);
+                p.Text(x+15,y-6,CircuitTitles[i],16,focus==18+i?Gold:White);
                 p.Text(x+190,y-6,power?"ON":i==0 && game.systems.IsOn("Night")?"NIGHT":"OFF",16,power?Cyan:Muted,true);
             }
             Doors(p);

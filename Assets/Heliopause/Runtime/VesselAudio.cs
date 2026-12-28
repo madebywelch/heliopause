@@ -352,7 +352,7 @@ namespace Heliopause
             flushed=now;
             if(!bowl.isPlaying) return;
             bowl.volume=.66f*gain*ThroughDoors(game,Room.WetRoom);
-            Pan(bowl,new(-3,.45f,-4.8f));
+            Pan(bowl,game.Hull.Plan!=null ? DrayWashroom.Seat : new(-3,.45f,-4.8f));
         }
 
         // These voices are panned by hand, so their transform is no use to

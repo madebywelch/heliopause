@@ -25,8 +25,9 @@ The export writes the files below to `Assets/Heliopause/Models/Resources`. Add `
 - `plan.py` has every size. Change a number there first. The shell, the check and the table all read it.
 - `structure.py` spine, fore frame, arms, winches, keel, bumper. `hull.py` hold skin, crew door, stair, ramp, cab. `machinery.py` legs, engines, lift units, clamps, jets. `systems.py` bottles, reactor, radiators, pipes, tray, walk.
 - `kit.py` turns solids into triangles. `hardware.py` has latches, rams, lamps and saddles. `finish.py` names the finishes so that `HullFinish.cs` classifies them as it stands.
-- `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, worktop, bunk, table, store) and `cockpit.py`. `fitout.py` is their joinery: cupboards, drawers, switches, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
+- `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, worktop, bunk, table, washroom) and `cockpit.py`. `fitout.py` is their joinery: cupboards, drawers, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
 - `check_parts.py` looks at every level for parts that hang in the air and for two finishes in one plane. It runs alone in two minutes: `-P Tools/Blender/dray/check_parts.py`.
+- `check_seams.py` sends ten million rays from every place where one can stand, sit or lie and names each edge that shows what is behind a lining. Two minutes.
 - `pose.py` turns a flight state into one matrix for each moving part. The game does the same sums from the table.
 - `table.py` writes the table. `kst.py` reads and writes the two binary formats.
 
@@ -37,7 +38,8 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 ## Rules the shape follows
 
 - Nothing is painted with words or numbers, and nothing is drawn that a player cannot use. The rules for every ship are in internal/knowledge/SHIP-RULES.md. Only live screens carry text.
-- The control beside a door or a ramp is not in the model. `table.py` says where it sits (`openings`, `panels`) and `TouchPlate.cs` mounts the same one on every ship.
+- No control is in the model except what a hand holds to fly or to lift. The game mounts plates of dark glass: beside doors and ramps where `openings` says, in the rooms where `touchPlates` says (`touchpad` in `fitout.py`, the words are those of `TouchBoard.cs`). The wall behind stays flat.
+- One function has one plate, and none that a screen at the helm has already.
 - Pods hang by four pins and touch nothing else. A claw swings along the ship, because there are only 12 cm between a pod and the door track.
 - No pipe crosses a gimbal. The chamber turns in a ball and is fed through its centre.
 - The crew door slides, it does not swing: the stair, the fore pod and the lift nozzle leave no room for a leaf.
@@ -52,6 +54,9 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 - One part that a hand moves is one body, with the place for the hand in the `touch` list. `pose.py` moves it: metres for a slide, degrees for a hinge.
 - The crew cell, the cab and six of the seven steps belong to the body `Cab` and ride on its springs. Rubber bellows join them to the lock. The first step, the lock and the hold stand still.
 - Doors run in pockets or behind a case. Nothing swings into cargo or into the way through.
+- Every leaf and drawer opens all the way with the pilot in front of it. Where a leaf would be wider than the room allows, `pair` makes two of it. Beside the washroom the bunk has a fixed front.
+- The way from the lock to the cell is open to the ceiling, so a head of two metres passes on every step.
+- The bowl of the toilet has the outline of the Kestrel's, because the game stands the same water in it. `TOILET`, `SINK` and `SHOWER` in `plan.py` are also in `DrayWashroom.cs`.
 - A plate over the ramp hinge lies on the ramp and stands up as the ramp shuts. Its angle is in `ramp.schedule`.
 - The chain is one pair of links. Draw it once more for every step the hook goes down.
 - The crane is a girder on two runways. The machine hangs beside the girder, which leaves the hook its height, and aft of it, which lets the hook reach the head of the ramp. Crates do not stack.
@@ -59,7 +64,7 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 - No two bays of the hold are alike. `HUNG` and `WORN` in `hold.py` say what hangs there and what happened to the wall, `LOW` and `HIGH` in `hull.py` do the same outside.
 - Names of finishes start with `Entry` in hold and lock and with neither `K /` nor a middle word in the cabin. `HullFinish.cs` then gives both rooms a dull surface without a lacquer coat.
 - Screens hold printed labels and empty gauges in the group `Screens`. The game draws the values: `screens` gives the rectangle of each.
-- The pilot looks over the bumper at ground 19 m ahead of the ship's origin. No screen, lever or lamp may come into that line: the check looks through every pane from his eye.
+- The pilot looks over the bumper at ground 19 m ahead of the ship's origin. No screen or lamp may come into that line: the check looks through every pane from his eye.
 
 ## Levels of detail
 

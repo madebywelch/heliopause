@@ -1,3 +1,10 @@
+0089
+- The Dray has a washroom again: toilet, sink and shower all work
+- No more bumping your head on the steps up to the crew cell
+- Every locker and drawer opens fully with you standing in front of it
+- Old switches, pedals and clock are gone, glass touch plates instead
+- The gap above the helm ceiling is closed
+
 0088
 - Glass touch plates replace the buttons at every door and ramp
 - Kestrel: no more knobs, taps or levers, every control is lit glass

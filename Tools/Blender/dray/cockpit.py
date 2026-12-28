@@ -11,7 +11,7 @@ PANES = dict(chin=(.045, .955, .060, .945), front=(.050, .950, .060, .945), low=
 class CabRoom(Fitout):
     def cab_inside(self):
         with self.inside("Cab inside", "Cab and cell", "Cab"):
-            self.cab_shell(); self.pilot_seat(); self.consoles(); self.binnacles(); self.pedals(); self.cab_aft()
+            self.cab_shell(); self.pilot_seat(); self.consoles(); self.binnacles(); self.cab_aft()
 
     # ---------------------------------------------------------------- shell
     def cab_shell(self):
@@ -37,11 +37,15 @@ class CabRoom(Fitout):
         with k.on(tier=1, r=.002): k.span(-1.42, 1.42, 14.945, 14.995, z - .004, z + .004, "csteel")
         k.wear("touch", (0, 12.95, z), (0, 13.7, z), .30, .8); k.wear("touch", (-.2, 14.7, z), (.2, 14.7, z), .20, 1)
         # Headlining, sewn in fields
-        P = [(-1.44, 12.95), (1.44, 12.95), (1.44, 14.82), (.72, 15.66), (-.72, 15.66), (-1.44, 14.82)]
+        P = [(-1.44, 12.93), (1.44, 12.93), (1.44, 14.82), (.72, 15.66), (-.72, 15.66), (-1.44, 14.82)]
         with k.on(tier=2, r=.004): k.prism(P, "z", CREW_CEIL, CREW_CEIL + .014, "quilt")
         with k.on(tier=0, r=.0015):
             for x in (-.72, 0, .72): k.span(x - .004, x + .004, 12.96, 14.80, CREW_CEIL - .003, CREW_CEIL, "trim")
             for y in (13.55, 14.15, 14.80): k.span(-1.42, 1.42, y - .004, y + .004, CREW_CEIL - .003, CREW_CEIL, "trim")
+        # The ring between cell and cab stands higher than both ceilings. A flat panel closes it, and a bead lies where the linings meet its sides
+        with k.on(tier=2, r=.004): k.span(-1.19, 1.19, 12.708, 12.962, CREW_CEIL - .012, CREW_CEIL + .110, "trim")
+        with k.on(tier=1, r=0):
+            rim = [(x - .004, q) for x, q in CABIN]; k.tube([(-x, 12.946, q) for x, q in rim] + [(x, 12.946, q) for x, q in rim[::-1]], .014, "crubber", 8, 1, cap=False)
         # Solid wall behind the side panes
         for s in (1, -1):
             for i in (0, 1):
@@ -136,47 +140,23 @@ class CabRoom(Fitout):
 
     # ---------------------------------------------------------------- consoles
     def consoles(self):
-        """What is switched before a flight or worked with a load. The hand finds each group by its shape."""
-        k, z = self.k, CAB; y0, y1 = 13.95, 14.90
-        for s, n in ((1, "starboard"), (-1, "port")):
+        """Two low consoles: a pad for the elbow, then a clean deck with one plate of glass where the hand falls. The rest is on the screens."""
+        k, z = self.k, CAB; y0, y1 = 13.95, 14.90; L = hypot(y1 - y0, .04); slope = V((0, y1 - y0, .04)).normalized()
+        for s, n, fields in ((1, "starboard", ("wipers", "work lamps", "lamps cab")), (-1, "port", ("reactor", "drive"))):
             x0, x1 = s * .475, s * .93
-            with k.on(tier=2, r=.008): k.prism([(y0, z), (y1, z), (y1, z + .495), (y0, z + .455)], "x", x0, x1, "trim")
-            with k.on(tier=2, r=.005): k.prism([(y0, z), (y1, z), (y1, z + .45), (y0, z + .41)], "x", x1 + s * .003, s * 1.45, "trim")           # box under the sill
-            with k.on(tier=1, r=.004):
-                k.prism([(y0 + .05, z + .10), (y1 - .05, z + .10), (y1 - .05, z + .42), (y0 + .05, z + .38)], "x", x0 - s * .004, x0, "panel")
+            with k.on(tier=2, r=.014): k.prism([(y0, z), (y1, z), (y1, z + .495), (y0, z + .455)], "x", x0, x1, "trim")
+            with k.on(tier=2, r=.010): k.prism([(y0, z), (y1, z), (y1, z + .45), (y0, z + .41)], "x", x1 + s * .003, s * 1.45, "trim")           # box under the sill
+            with k.on(tier=1, r=.004): k.prism([(y0 + .05, z + .10), (y1 - .05, z + .10), (y1 - .05, z + .42), (y0 + .05, z + .38)], "x", x0 - s * .004, x0, "panel")
             self.block(f"Console {n}", min(x0, s * 1.45), max(x0, s * 1.45), y0, y1, z, z + .53)
-        slope = V((0, y1 - y0, .04)).normalized(); mid = lambda s: (s * .702, y0, z + .456)
-        # Port: engines, legs, the drive circuit. Starboard: the clock, the ramp, wipers and heat, and every lamp
-        a = At(k, mid(-1), X, slope); L = hypot(y1 - y0, .04)
-        with k.on(tier=1, r=.003): a.box(-.215, .215, .02, L - .02, 0, .006, "panel")
-        a = a.turned(0, -.09, 0, "n", 0)                                           # as near to the shoulder as the armrest allows
-        for i, (n, t) in enumerate((("Start core", "Reactor"), ("Start port", "Port engine"), ("Start stbd", "Starboard engine"))): self.toggle(a, -.120 + .120 * i, .80, n, t, .006, "tool", 1.5)
-        self._field(a, 0, .805, .40, .175)
-        # Landing legs: a wheel shaped lever
-        self._field(a, -.105, .60, .19, .19)
-        with k.on(tier=1, r=.002): a.box(-.125, -.085, .535, .650, .006, .011, "cvoid")
-        G = self.part("Leg lever", a(-.105, .592, -.010), "hinge", a.u, -26, 26, a(-.105, .592, .11), "Landing legs", "lever")
-        with k.on(body=G, tier=1, r=.002): a.cyl((-.105, .592, .004), (-.105, .592, .095), .006, "csteel", 12); a.lathe((-.119, .592, .105), (1, 0, 0), [(0, 0), (.020, 0), (.024, .006), (.024, .022), (.020, .028), (0, .028)], "crubber", 24)
-        self._field(a, .105, .60, .19, .19); self.toggle(a, .105, .60, "Circuit drive", "Drive circuit", .006, "tool", 1.5)
-        b = At(k, mid(1), X, slope)
-        with k.on(tier=1, r=.003): b.box(-.215, .215, .02, L - .02, 0, .006, "panel")
-        b = b.turned(0, -.09, 0, "n", 0)
-        self.display("Clock", b, 0, .80, .30, .12, "clock", -.012, .010, "trim", .022)
-        self._field(b, 0, .60, .40, .15); self.toggle(b, -.15, .595, "Ramp switch", "Ramp", .006, "tool", 1.5)
-        self.toggle(b, -.03, .595, "Wiper switch", "Wipers", .006, "tool", 1.3); self.knob(b, .06, .600, .017, "Cab heat", "Cab heat", .006); self.knob(b, .15, .600, .017, "Panel light", "Screens", .006)
-        self._field(b, 0, .42, .40, .15)
-        for i, (n, t) in enumerate((("head", "Head"), ("work", "Work"), ("hold", "Hold"), ("lock", "Lock"), ("cab", "Cab"))): self.toggle(b, -.15 + .075 * i, .415, "Lamps " + n, t + " lamps", .006, "tool", 1.3)
-        # Lids over the sill boxes, and slots that blow the side panes clear
-        for s in (1, -1):
-            t = At(k, (s * 1.185, y0, z + .4115), X, V((0, y1 - y0, .04)))
-            with k.on(tier=1, r=.004): t.box(-.19, .19, .10, .62, 0, .008, "trim")
-            with k.on(tier=0, r=.0008):
-                for i in range(14): t.box(-.17 + .024 * i, -.158 + .024 * i, .74, .88, .0002, .0012, "cvoid", 0)
-
-    def _field(self, at, a, b, w, h):
-        """A thin printed line round switches that belong together."""
-        with self.k.on(tier=0):
-            for q in ((a, b - h / 2, w, .0012), (a, b + h / 2, w, .0012), (a - w / 2, b, .0012, h), (a + w / 2, b, .0012, h)): at.rect(*q, "cmark", .0066)
+            a = At(k, (s * .702, y0, z + .456), X, slope)
+            with k.on(tier=1, r=0): a.box(-.206, .206, .026, L - .026, 0, .0012, "cvoid")                                                        # the shadow line both insets lie in
+            with k.on(tier=1): a.soft(-.202, .202, .030, .455, -.012, .024, "hide", .018, .004)
+            with k.on(tier=1, r=.006): a.box(-.202, .202, .463, L - .030, -.004, .008, "panel")
+            self.touchpad(f"Helm {n}", a, s * (.200 - .010 - (.020 + .072 * len(fields)) / 2), .805, fields, .008)      # beyond the glove on the stick
+            t = At(k, (s * 1.193, y0, z + .4115), X, slope)                      # lid of the sill in two lengths, with one long slot that keeps the side pane clear
+            with k.on(tier=1, r=.005): t.box(-.246, .246, .018, .455, -.004, .007, "trim"); t.box(-.246, .246, .463, L - .018, -.004, .007, "trim")
+            with k.on(tier=0, r=0): e = s * .205; t.box(e - .006, e + .006, .53, L - .085, .0068, .0076, "cvoid")
+            k.wear("touch", a(0, .25, .02), None, .16, .5)
 
     # ---------------------------------------------------------------- screens
     def binnacles(self):
@@ -194,21 +174,7 @@ class CabRoom(Fitout):
             m = V((s * 1.165, 14.97, CAB + 1.10)); f = facing(m)
             self.display(f"Rear view {n}", f, 0, 0, .205, .360, "rear", -.020, .012, "panel", .026)
             with k.on(tier=1, r=.003):
-                c = lerp(self.inset(CORNER(1, s)), self.inset(CORNER(2, s)), .38); k.tube([f(0, -.02, -.020), f(0, -.02, -.055), c], .013, "trim", 10, bend=.03); k.box(f(0, -.02, -.026), (.07, .02, .07), "trim", f.R)
-
-    # ---------------------------------------------------------------- feet
-    def pedals(self):
-        """Two bars on arms over open glass. Between and below them is the ground."""
-        k, z = self.k, CAB
-        for s, n in ((1, "starboard"), (-1, "port")):
-            P = self.part(f"Pedal {n}", (s * .165, 14.930, z + .055), "hinge", X, -14, 14, None, "Pedal", "pedal")
-            with k.on(tier=1, r=.003): k.span(s * .165 - .045, s * .165 + .045, 14.895, 14.965, z, z + .020, "trim"); k.span(s * .165 - .040, s * .165 - .028, 14.910, 14.950, z + .020, z + .075, "trim"); k.span(s * .165 + .028, s * .165 + .040, 14.910, 14.950, z + .020, z + .075, "trim")
-            with k.on(body=P, tier=1, r=.003):
-                k.cyl((s * .165 - .044, 14.930, z + .055), (s * .165 + .044, 14.930, z + .055), .009, "csteel", 12)
-                k.tube([(s * .165, 14.930, z + .055), (s * .165, 15.060, z + .100), (s * .165, 15.120, z + .180)], .012, "csteel", 10, bend=.04)
-                R = Matrix.Rotation(radians(-32), 3, "X"); k.box((s * .165, 15.115, z + .180), (.115, .020, .150), "csteel", R)
-                for i in range(4): k.box(V((s * .165, 15.115, z + .180)) + R @ V((0, -.012, -.054 + .036 * i)), (.100, .006, .012), "crubber", R, .002)
-            k.wear("touch", (s * .165, 15.10, z + .18), None, .10, 1, body=P)
+                c = lerp(self.inset(CORNER(1, s)), self.inset(CORNER(2, s)), .38); k.tube([f(0, -.02, -.020), f(0, -.02, -.055), c], .013, "trim", 10, bend=.03); k.box(f(0, -.02, -.030), (.07, .07, .02), "trim", f.R)
 
     # ---------------------------------------------------------------- behind the seat
     def cab_aft(self):
@@ -216,7 +182,7 @@ class CabRoom(Fitout):
         # Starboard: a plain steel locker where the ship's electronics will stand
         r = At(k, (1.045, 13.690, z), -Y); w = .70
         with k.on(tier=2, r=.005): r.box(0, w, 0, .08, -.40, -.02, "trim")
-        self.chest("Cab locker", r, 0, w, .08, 1.98, .40, "sage", [(1, [(.62, "doorL"), (1.3, "doorL")])])
+        self.chest("Cab locker", r, 0, w, .08, 1.98, .40, "sage", [(1, [(.62, "pair"), (1.3, "pair")])])
         self.block("Cab locker", 1.035, 1.47, 12.97, 13.71, z, z + 1.98)
         # Port: two stuffed panels to lean on, under the side pane's sill and up the wall behind it
         (a0, p0), (a1, p1) = CABIN[1], CABIN[2]; w = At(k, (-a0, 12.95, p0), Y, V((-(a1 - a0), 0, p1 - p0)))

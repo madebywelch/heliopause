@@ -124,13 +124,13 @@ namespace Heliopause
         // the hold and the crew.
         internal static readonly Door[] HaulerDoors={
             new(Control.Hatch,Room.Engineering),
-            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-.52f,0,10.795f)),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-.236f,0,10.795f)),
             new(Control.Engineering,Room.Cabin,Room.Engineering,new(.06f,0,7.723f)),
             new(Control.Cargo,Room.Engineering,Room.Cargo,new(0,0,4.6f)),
             new(Control.Ramp,Room.Cargo)
         };
         internal static readonly Zone[] HaulerPlan={
-            new(Room.Cargo,4.6f),new(Room.Engineering,7.723f),new(Room.WetRoom,11.225f,-.52f,9.70f)
+            new(Room.Cargo,4.6f),new(Room.Engineering,7.723f),new(Room.WetRoom,11.225f,-.236f,9.70f)
         };
 
         static int Bit(Room r) => 1<<(int)r;

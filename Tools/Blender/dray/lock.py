@@ -37,6 +37,8 @@ class LockRoom(Fitout):
                     k.bolts([(s * 2.245, y, zz) for y in (p + .03, q - .03) for zz in (2.26, 3.10, 3.97)] + [(s * 2.235, y, zz) for y in (p + .03, q - .03) for zz in (1.40, 2.08)], -X * s, .008, "hbolt")
                 with k.on(tier=1, r=.006): k.span(s * 2.205, s * 2.275, a, b, 2.131, 2.212, "hrubber"); k.span(s * 2.215, s * 2.275, a, b, z, z + .098, "hgun")
                 with k.on(tier=1, r=0): k.span(s * 2.28, s * 2.30, a, b, z, 4.05, "hdark")
+        with k.on(tier=1, r=.004):                                               # a moulding where the walls meet the ceiling
+            for s in (1, -1): k.span(s * 2.232, s * (2.310 if s > 0 else 2.434), y0, 7.851, 4.016, 4.060, "hrib")
         # A year of boots along the walls, and of shoulders at the corners
         for s in (1, -1):
             for y in (5.0, 5.7, 7.3): k.wear("cargo", (s * 2.235, y - .3, z + .28), (s * 2.235, y + .3, z + .34), .17, .75)
@@ -45,8 +47,10 @@ class LockRoom(Fitout):
         for y in (5.2, 6.4, 7.2): k.wear("cargo", (BENCH["x"] + .03, y - .2, z + .18), (BENCH["x"] + .03, y + .2, z + .2), .14, .7)
         # Overhead: three panels, lamps between them, the services from the hold go on forward above
         with k.on(tier=2, r=.004):
-            for x1, x2 in ((-2.27, -.62), (-.32, .32), (.62, 2.27)): k.span(x1, x2, y0, 7.84, 4.05, 4.075, "hdark" if abs(x1 + x2) < .1 else "hliner")
-            for s in (1, -1): k.span(s * .32, s * .62, y0, 7.84, 4.095, 4.110, "hdark", 0)
+            for x1, x2 in ((-2.27, -.62), (-.32, .32), (.62, 2.27)): k.span(x1, x2, y0, 7.851, 4.05, 4.075, "hdark" if abs(x1 + x2) < .1 else "hliner")
+            for s in (1, -1):
+                k.span(s * .32, s * .62, y0, 7.851, 4.095, 4.110, "hdark", 0)
+                for x in (.314, .626): k.span(s * x - .006, s * x + .006, y0, 7.851, 4.052, 4.108, "hdark", 0)       # sides of the recess
         up = At(k, (0, 6.24, 4.0955), Y, X)                                        # faces down
         for s in (1, -1):
             for c in (-.72, .72): self.strip(up, c - .50, c + .50, s * .47 - .055, s * .47 + .055, f"Lock overhead {'starboard' if s > 0 else 'port'} {'fore' if c > 0 else 'aft'}", "lock", "holdlamp", "hrib", 2.2, .030)
@@ -62,10 +66,11 @@ class LockRoom(Fitout):
         """Lining of the crew door's tunnel."""
         k, (a, b), z = self.k, DOOR["y"], DECK; top = DOOR["z"][1]
         with k.on(tier=2, r=.006):
-            for y, e in ((a - .052, a), (b, b + .052)): k.span(-2.398, -2.200, y, e, z, top + .10, "hrib")
-            k.span(-2.398, -2.200, a, b, top + .045, top + .10, "hrib")
+            for y, e in ((a - .052, a), (b, b + .052)): k.span(-2.434, -2.200, y, e, z, top + .10, "hrib")
+            k.span(-2.434, -2.200, a, b, top + .045, top + .10, "hrib")
             k.span(-2.398, -2.235, a - .052, b + .052, top + .10, 4.02, "hliner")
         with k.on(tier=1, r=.002): k.span(-2.398, -2.190, a, b, z - .016, z + .008, "hsteel")
+        self.touchpad("Lock lamps", At(k, (-2.245, b + .35, DECK), Y), 0, 1.20, ["lamps lock"])
         k.wear("touch", (-2.3, a, z + .008), (-2.3, b, z + .008), .25, 1); k.wear("touch", (-2.2, a - .02, z + .9), (-2.2, a - .02, z + 1.5), .10, .9); k.wear("touch", (-2.2, b + .02, z + .9), (-2.2, b + .02, z + 1.5), .10, .9)
         # The leaf itself, seen from inside. It passes the frame with two centimetres to spare, so nothing here is prouder than one
         d = At(k, (-2.4545, (a + b) / 2, 0), Y)
@@ -104,7 +109,6 @@ class LockRoom(Fitout):
         with k.on(tier=2, r=.004): wall.box(.06, 2.20, 2.02, 2.045, 0, .30, "hrib"); wall.slab([(.06, 2.045), (2.20, 2.045), (2.20, 2.40), (.06, 2.40)], 0, .012, "hrib"); k.prism([(2.245 - .30, z + 2.045), (2.245, z + 2.40), (2.245 - .012, z + 2.40), (2.245 - .30, z + 2.060)], "y", y1 - 2.20, y1 - .06, "hrib")
         down = At(k, wall(1.13, 2.019, .245), -Y, -X)
         self.strip(down, -.95, .95, -.022, .022, "Bench", "bench", "holdlamp", "hgun", 1.8, .016)
-        self.control("Bench lamp", wall(.09, 1.985, .30), "Bench lamp", "switch")
         self.task_lamp((2.05, y0 + .22, z + h))
 
     def task_lamp(self, p):
@@ -121,7 +125,7 @@ class LockRoom(Fitout):
         H = self.part("Task lamp head", h, "hinge", (h - e).cross(Z).normalized(), 0, 35, h + V((-.03, .02, -.05)), "Tilt the bench lamp", "lamp", parent=A)
         d = V((-.25, .05, -1)).normalized()
         with k.on(body=H, tier=1, r=.002): k.lathe(h - d * .03, d, [(0, 0), (.028, .004), (.034, .05), (.075, .115), (.075, .120), (.070, .116), (.030, .054), (0, .05)], "hand", 28)
-        with k.on(body=H): k.disc(h + d * .075, d, .062, "holdlamp", 24)
+        with k.on(group="Lamps bench", body=H): k.disc(h + d * .075, d, .062, "holdlamp", 24)
         self.lamps.append(dict(kind="room", p=tuple(h + d * .08), d=tuple(d), radius=.062, finish="holdlamp", power=.8, cone=100, label="Task lamp", body=H, room=self.room, circuit="bench", u=(0, 1, 0), w=.12, h=.12))
 
     # ---------------------------------------------------------------- cabinet
@@ -141,21 +145,26 @@ class LockRoom(Fitout):
     def lock_front(self):
         k, z = self.k, DECK; (x0, x1), (z0, z1) = PASS["x"], PASS["z"]; at = At(k, (0, 7.785, DECK), X); h = CEIL - DECK
         with k.on(tier=2, r=.004):
-            at.box(-2.27, x0 - .05, 0, h, -.055, 0, "hliner"); at.box(x1 + .05, 2.27, 0, h, -.055, 0, "hliner"); at.box(x0 - .05, x1 + .05, z1 + .05 - z, h, -.055, 0, "hliner")
+            at.box(-2.27, x0 - .05, 0, h, -.055, 0, "hliner"); at.box(x1 + .05, 2.27, 0, h, -.055, 0, "hliner")       # the frame of the way through ends at the ceiling
         with k.on(tier=2, r=.005):                                               # frame, tunnel through the hull plate and rubber bellows to the sprung cell
             for a, b in ((x0 - .05, x0), (x1, x1 + .05)): k.span(a, b, 7.756, 7.905, z0 - .012, z1 + .05, "hand")
             k.span(x0, x1, 7.756, 7.905, z1, z1 + .05, "hand"); k.span(x0 - .048, x1 + .048, 7.86, 7.903, z0 - .010, z0 + .075, "hgun")
+        with k.on(tier=1, r=.002):                                               # collar that holds the bellows to the frame
+            for a, b in ((x0 - .070, x0 - .040), (x1 + .040, x1 + .070)): k.span(a, b, 7.862, 7.906, z0 - .020, z1 + .078, "hgun")
+            k.span(x0 - .070, x1 + .070, 7.862, 7.906, z1 + .040, z1 + .078, "hgun")
         with k.on(tier=1, r=0):
             q = lambda e, y: [V((x, y, zz)) for x, zz in ((x0 - .055 - e, z0 + .02 - e), (x1 + .055 + e, z0 + .02 - e), (x1 + .055 + e, z1 + .06 + e), (x0 - .055 - e, z1 + .06 + e))]
-            k.loft([q(e, y) for e, y in ((.0, 7.900), (.0, 7.908), (.05, 7.918), (.05, 7.926), (.004, 7.936), (.004, 7.944), (.05, 7.954), (.05, 7.962), (.0, 7.972), (.0, 7.984))], "hrubber", False)
+            fold = ((.0, 7.900), (.0, 7.908), (.05, 7.918), (.05, 7.926), (.004, 7.936), (.004, 7.944), (.05, 7.954), (.05, 7.962), (.0, 7.972), (.0, 7.996))
+            k.loft([q(e, y) for e, y in fold] + [q(e + .006, y) for e, y in fold[::-1]], "hrubber", False, True)      # it has two sides, for whoever stands in it
+            k.span(x0 - .05, x1 + .05, 7.758, 7.903, DECK, z0 - .011, "hgun")                                        # under the sill, beside the first step
         a, b = CELLDOOR["leaf"]; w = x1 - x0
         D = self.part("Cell door", ((x0 + x1) / 2, (a + b) / 2, (z0 + z1) / 2), "slide", -X, 0, -CELLDOOR["slide"], None, "Cell door", "door")
         with k.on(body=D, tier=2, r=.005): k.span(x0 - .022, x1 + .018, a, b, z0 + .008, z1 + .022, "hteal")
         with k.on(body=D, tier=1, r=.004):
             for y, s, u in ((a, -1, X), (b, 1, -X)):
                 k.span(x0 + .10, x1 - .10, y, y + s * .006, z0 + .16, z0 + .82, "hteal"); q = At(k, ((x0 + x1) / 2, y, 0), u); q.slab(q.round(0, z0 + 1.17, .56, .36, .03), 0, .005, "hvoid"); q.box(-.17, .17, z0 + 1.155, z0 + 1.185, 0, .0075, "hsteel")
-        with k.on(tier=1, r=.004):                                               # rail, and the case the leaf slides into
-            k.span(x0 - 1.18, x1 + .06, 7.668, 7.785, z1 + .055, z1 + .15, "hrib"); k.span(x0 - 1.18, x1 + .06, 7.668, 7.690, z1 - .005, z1 + .055, "hrib")
+        with k.on(tier=1, r=.004):                                               # the leaf hangs in a slot under the ceiling, so the way through is open to there
+            k.span(x0 - 1.18, x1 + .06, 7.668, 7.690, z1 - .005, 4.090, "hrib"); k.span(x1 + .035, x1 + .06, 7.690, 7.785, z1 - .005, 4.050, "hrib")
         c0, c1 = x0 - 1.18, x0 - .055
         with k.on(tier=2, r=.005): k.span(c0, c1, 7.668, 7.690, z + .02, z1 - .008, "hrib"); k.span(c0 - .004, c0 + .02, 7.690, 7.785, z + .02, z1 + .05, "hrib")
         with k.on(tier=1, r=.003): k.span(x0 - 1.15, x1 + .03, 7.690, 7.755, z0 - .012, z0 + .001, "hsteel")
