@@ -92,7 +92,7 @@ namespace Heliopause
         static void Note(string label)
         {
             var s=Suit; var v=Pace;
-            Log($"tether {label} {Phase} at {s.x:F2} {s.y:F2} {s.z:F2} speed {v.magnitude:F2} way {Way:F2} out {(float)Get(Cord,"Out"):F2} corners {(int)Get(Cord,"Corners")} tension {(float)Get(Walk,"Tension"):F2} gas {(float)Get(Walk,"Gas"):F1} air {game.SuitSeconds:F0} kPa {game.Atmosphere.Pressure(ShipAir.Room.Cabin):F1} hold {game.Atmosphere.Pressure(ShipAir.Room.Cargo):F1} ramp {game.CargoRamp?.Progress ?? 0:F2} steps {game.steps.Deployment:F2} hatch {game.HatchAperture:F2}");
+            Log($"tether {label} {Phase} at {s.x:F2} {s.y:F2} {s.z:F2} speed {v.magnitude:F2} way {Way:F2} out {(float)Get(Cord,"Out"):F2} corners {(int)Get(Cord,"Corners")} tension {(float)Get(Walk,"Tension"):F2} gas {(float)Get(Walk,"Thrust"):F1} air {game.SuitSeconds:F0} kPa {game.Atmosphere.Pressure(ShipAir.Room.Cabin):F1} hold {game.Atmosphere.Pressure(ShipAir.Room.Cargo):F1} ramp {game.CargoRamp?.Progress ?? 0:F2} steps {game.steps.Deployment:F2} hatch {game.HatchAperture:F2}");
         }
 
         static void InSpace(float height,float sunward)
@@ -641,11 +641,11 @@ namespace Heliopause
             yield return Beside("crew-3-two-hooks",new Vector3(4.25f,1.5f,-3.95f),new Vector3(3.2f,.95f,-3.28f),34);
 
             // The map outside. Keys held over it must not reach the suit.
-            var gas=(float)Get(Walk,"Gas");
+            var gas=(float)Get(Walk,"Thrust");
             Press(Key.M); yield return Frames(1); Press(); yield return Frames(20);
             Expect(game.Map.Open,"M opens the map outside");
             for(int i=0;i<40;i++) { Press(Key.W,Key.F,Key.LeftShift); yield return Frames(1); }
-            Expect(Phase=="Adrift" && !(bool)Get(Walk,"Hauling") && (float)Get(Walk,"Gas")==gas,"keys held over the map move nobody");
+            Expect(Phase=="Adrift" && !(bool)Get(Walk,"Hauling") && (float)Get(Walk,"Thrust")==gas,"keys held over the map move nobody");
             Press(); yield return Frames(2);
             yield return Still("crew-4-map-outside");
             Press(Key.K); yield return Frames(1); Press(); yield return Frames(4);
@@ -655,7 +655,7 @@ namespace Heliopause
                 InputSystem.Update();
                 yield return Frames(1);
             }
-            Expect((bool)Get(game.Map,"Naming") && Phase=="Adrift" && (float)Get(Walk,"Gas")==gas,"a name with W, F and spaces in it moves nobody");
+            Expect((bool)Get(game.Map,"Naming") && Phase=="Adrift" && (float)Get(Walk,"Thrust")==gas,"a name with W, F and spaces in it moves nobody");
             yield return Still("crew-5-naming-a-place");
             Press(Key.Enter); yield return Frames(1); Press(); yield return Frames(2);
             Press(Key.M); yield return Frames(1); Press(); yield return Frames(10);

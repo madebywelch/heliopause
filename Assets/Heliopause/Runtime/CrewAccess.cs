@@ -165,7 +165,7 @@ namespace Heliopause
                     if(!game.CargoRamp.Aim(ray)) return CrewAnswer.Reach;
                     if(r.Open && game.Vents(ShipAir.Room.Cargo)) return CrewAnswer.Done;
                     // In thin air the first press lets the air out, as at the hatch.
-                    return Now(game.ToggleCargoRamp());
+                    return Now(game.ToggleCargoRamp(true));
                 case CrewAsk.Bay:
                     if(game.Bay.Door.Open==r.Open) return CrewAnswer.Done;
                     if(!game.Bay.Door.Aim(ray)) return CrewAnswer.Reach;

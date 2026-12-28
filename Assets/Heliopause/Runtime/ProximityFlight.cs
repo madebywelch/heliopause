@@ -837,9 +837,21 @@ namespace Heliopause
 
         // One drive law on both sides of the atmosphere boundary. Inertial
         // propagation carries the full velocity vector between tangent frames.
+        // With her pilot outside and nobody at the helm. A climb or a dive ends at less than
+        // 14 m/s² and the course over ground at 6, a small part of what the cord takes, so
+        // that a line holds through all of it. In space she only keeps her height.
+        const float Rein=14, Glide=6;
+        static Vector3 Mind(Vector3 velocity,Vector3 wind,Vector3 gravity,Vector3 drag,float air)
+        {
+            var over=new Vector3(velocity.x-wind.x,0,velocity.z-wind.z);
+            var change=air>0 ? Vector3.ClampMagnitude(over*-.5f,Glide) : Vector3.zero;
+            change.y=Mathf.Clamp(-.8f*velocity.y,-Rein,Rein);
+            return change-gravity-drag;
+        }
+
         public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float limit,bool holding,
             float dt,Vector3 wind=default,double? epoch=null,float spool=1,float accelerationScale=1,float dragScale=1,
-            bool boost=false,float lift=float.PositiveInfinity)
+            bool boost=false,float lift=float.PositiveInfinity,bool minding=false)
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
@@ -856,7 +868,8 @@ namespace Heliopause
                 if(closing && limit>0 && (holding || input.sqrMagnitude>0))
                     v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
                 var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
-                var thrust=Thrust(rotation,input,limit,holding,v,gravity,height,air,dt,correction,spool,accelerationScale,dragScale,boost,lift);
+                var thrust=minding ? Mind(v,wind,gravity,Drag(wind-v,air,rotation,dragScale),air)*DriveResponse.Pressure(spool) :
+                    Thrust(rotation,input,limit,holding,v,gravity,height,air,dt,correction,spool,accelerationScale,dragScale,boost,lift);
                 path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
             }
             int origin=path.World;
@@ -1002,7 +1015,7 @@ namespace Heliopause
             {
                 coast??=new Orbit(this);
                 CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,BinarySystem.Time,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;

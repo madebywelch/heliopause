@@ -634,7 +634,8 @@ namespace Heliopause
             if(k.Down(Act.SendOff)) SendOn();
             TurnCase(k);
             Focus();
-            if(focus==Use.Return && k.Down(Act.Use)) GoBack();
+            if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
+            else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
             if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
@@ -785,13 +786,7 @@ namespace Heliopause
         {
             focus=Use.Return;
             // Full hands have a line of their own, and it must not hide this one.
-            Prompt=(Fall.AtDoor(out _) ? "E   Climb aboard" : "E   Emergency return to the ship")+(Prompt.Length>0 ? "     "+Prompt : "");
-        }
-
-        void GoBack()
-        {
-            if(Fall.AtDoor(out var deck)) Alight(deck,yaw,pitch);
-            else Rescue();
+            Prompt=(Fall.AtDoor(out _) ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up")+(Prompt.Length>0 ? "     "+Prompt : "");
         }
 
         void Aim()
@@ -930,14 +925,14 @@ namespace Heliopause
                 case Use.Crane: TakeCrane(); break;
                 case Use.Home: HandleHome(); break;
                 case Use.Hatch:
-                    if(Crew.Visiting) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard);
+                    if(Crew.Visiting) { if(open || Dare(ObservedHull.Air.Entry)) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard); }
                     else ToggleHatch();
                     break;
                 case Use.ReactorPower: Bay.ToggleReactor(false); break;
                 case Use.ReactorBoost: Bay.ToggleReactor(true); break;
                 case Use.Isolator: Bay.Toggle(); break;
                 case Use.Stern:
-                    if(Crew.Visiting) Crew.RequestRamp();
+                    if(Crew.Visiting) { if(ObservedRamp is { Open:true } || Dare(ShipAir.Room.Cargo)) Crew.RequestRamp(); }
                     else ToggleCargoRamp();
                     break;
                 case Use.Vehicle: UseVehicle(); break;
@@ -981,7 +976,7 @@ namespace Heliopause
             if(!Crew.Visiting && Seat==Station.Helm) doorsLocked=false;
         }
 
-        public bool ToggleCargoRamp()
+        public bool ToggleCargoRamp(bool guest=false)
         {
             if(CargoRamp==null || Crew.Visiting) return false;
             if(RampRequested ? RampBlocked : CargoRamp.BlocksLowering(transform.position) || Crew.RampSweepBlocked)
@@ -994,7 +989,8 @@ namespace Heliopause
                 Notify("Something solid is blocking the stern ramp");
                 return false;
             }
-            if(!RampRequested && Aloft && CargoRamp.Safe && Presses(ShipAir.Room.Cargo)) return OpenToSpace(ShipAir.Room.Cargo);
+            if(!RampRequested && Aloft && CargoRamp.Safe && Presses(ShipAir.Room.Cargo)) return OpenToSpace(ShipAir.Room.Cargo,guest);
+            if(!RampRequested && !guest && !Dare(ShipAir.Room.Cargo)) return true;
             if(!RampRequested)
             {
                 doorsLocked=false;
@@ -1004,9 +1000,9 @@ namespace Heliopause
             return true;
         }
 
-        void ToggleHatch()
+        void ToggleHatch(bool guest=false)
         {
-            if(!open && Aloft) { OpenToSpace(); return; }
+            if(!open && Aloft) { OpenToSpace(null,guest); return; }
             if(!open && !steps.CanOpen)
             {
                 steps.Deploy();
@@ -1320,6 +1316,8 @@ namespace Heliopause
             if((lift>0 || Local.Embedded && pilot && k.Go>0) && !InOrbit && !Hovering && DriveReady) Lift(k.Down(Act.Rise));
             if(pilot && k.Down(Act.Rise)) ThrustCut=false;
             Guard(pilot?k:null);
+            Mind();
+            Beware();
             bool water=Waterborne;
             bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering || water);
             var before=Rotation;
@@ -1428,10 +1426,10 @@ namespace Heliopause
             else if(InOrbit)
             {
                 Translation=AtLimit ? new(side,lift,0) : input;
-                var coasting=Walk.Left ? Path.Preview() : null;
+                var coasting=Walk.Left || Minding && Walk.Floating ? Path.Preview() : null;
                 bool stationed=Debris.Station(this,input,SpeedCap,elapsed,mass,epoch,out float course);
                 if(!stationed) course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
-                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift);
+                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift,minding:Minding);
                 if(coasting!=null)
                 {
                     coasting.Propagate(elapsed,.5,epoch);
@@ -1713,8 +1711,8 @@ namespace Heliopause
 
             Recovery = Mathf.MoveTowards(Recovery,0,dt*.85f);
             if(!outside || Lost) return;
-            // In orbit a line holds whoever leaves the deck. See Spacewalk.
-            if(InOrbit) return;
+            // In orbit and in thin air a line holds whoever leaves the deck. See Spacewalk.
+            if(InOrbit || Walk.Floating) return;
             // The deck can be many metres above a dry valley, and its
             // up axis tilts with the landed ship. A suit may walk the
             // sea bed. Only the abyss, or a fall through it, is too far.

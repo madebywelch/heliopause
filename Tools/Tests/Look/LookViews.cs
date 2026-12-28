@@ -3469,6 +3469,14 @@ namespace Heliopause
                 yield break;
             }
 
+            if(Only.StartsWith("blowout",StringComparison.Ordinal))
+            {
+                yield return Blowouts();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             if(Only.StartsWith("doors",StringComparison.Ordinal))
             {
                 yield return Doorways();

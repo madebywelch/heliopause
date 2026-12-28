@@ -166,7 +166,7 @@ namespace Heliopause
             yield return Until("a landing",()=>Fallen=="Aboard",1500);
             yield return Frames(3);
             yield return Still("doors-speed-returned");
-            Expect(!game.Outside && game.Message.Contains("Emergency return"),"the emergency return ends in the cabin, "+game.Message);
+            Expect(!game.Outside && game.Message.Contains("picked you up"),"the ship picks them up and it ends in the cabin, "+game.Message);
         }
 
         static IEnumerator StepStrip()

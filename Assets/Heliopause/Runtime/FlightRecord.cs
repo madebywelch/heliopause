@@ -145,7 +145,7 @@ namespace Heliopause
         public Line Tether;
         public Fall Overboard;
 
-        // On the line in orbit, or left behind by the ship.
+        // On the line in orbit or in thin air, or left behind by the ship.
         [Serializable]
         internal struct Line
         {
@@ -411,7 +411,7 @@ namespace Heliopause
                 transform.position=pilot.Feet;
                 transform.rotation=Feet.Facing(yaw);
                 motor.enabled=!Feet.GravityWalk;
-                if(pilot.Tether.Present && InOrbit) Walk.Resume(pilot.Tether);
+                if(pilot.Tether.Present && (InOrbit || Hovering && Model)) Walk.Resume(pilot.Tether);
                 else if(pilot.Overboard.Present && Hovering) Fall.Resume(pilot.Overboard);
             }
             eyes.fieldOfView=ViewAngle;

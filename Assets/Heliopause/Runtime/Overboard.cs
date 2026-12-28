@@ -17,6 +17,10 @@ namespace Heliopause
         internal const float Lost=1500;
         const float Lag=.75f/130, Drenched=.3f;
 
+        // What moving air does to a suit, in metres a second squared.
+        internal static Vector3 Wind(Vector3 through,float height) =>
+            through*(-.5f*1.225f*Squall.DensityAt(height)*Lag*through.magnitude);
+
         readonly Expedition game;
         readonly CharacterController motor;
         readonly Transform body, eyes;
@@ -26,6 +30,7 @@ namespace Heliopause
         int world;
         float yaw, pitch;
         Vector3 before;
+        bool stepped;
 
         internal Phase State { get; private set; }
         internal bool Active => State!=Phase.Aboard;
@@ -51,7 +56,7 @@ namespace Heliopause
         // does not climb with it either.
         internal void Depart()
         {
-            if(Active || !game.Hovering || game.InOrbit || !game.Outside || game.Seat!=Expedition.Station.Walking) return;
+            if(Active || !game.Hovering || game.Tethers || !game.Outside || game.Seat!=Expedition.Station.Walking) return;
             var feet=game.Feet;
             if(feet.Grounded || feet.Climbing) return;
             if(feet.Water>.05f)
@@ -66,10 +71,13 @@ namespace Heliopause
             Begin(feet.Momentum);
         }
 
-        internal void Begin(Vector3 momentum)
+        // Late in a frame the ship has already moved, and a second step would put
+        // whoever falls ahead of her.
+        internal void Begin(Vector3 momentum,bool late=false)
         {
             Part(momentum);
             State=Phase.Falling;
+            stepped=late;
             before=Vector3.zero;
             game.Feet.Leave();
             Place();
@@ -139,7 +147,7 @@ namespace Heliopause
         {
             if(!Active || !(dt>0) || !float.IsFinite(dt)) return;
             // A fall goes on when its pilot sees it again.
-            if(game.Boarding && Loose) { Place(); return; }
+            if((game.Boarding || stepped) && Loose) { stepped=false; Place(); return; }
             if(game.InOrbit || world!=OceanWorld.World || game.Seat!=Expedition.Station.Walking) { game.Rescue(); return; }
             // It has come down beside them, and the ship's own frame stands still again.
             if(Afoot && !game.Hovering) { Place(); End(); return; }
@@ -168,12 +176,12 @@ namespace Heliopause
             if(Ground(out float floor))
             {
                 if(at.Height>floor) return;
-                if(into>Hard) { game.Rescue(); return; }
+                if(into>Hard) { game.Rescue($"You hit the ground at {into:0} m/s."); return; }
                 Stand(floor);
                 return;
             }
             if(at.Height>Surface()-Drenched) return;
-            if(into>Dive) { game.Rescue(); return; }
+            if(into>Dive) { game.Rescue($"You hit the water at {into:0} m/s."); return; }
             var deck=Quaternion.Inverse(game.Rotation);
             game.Feet.Plunge(deck*new Vector3(at.Speed.x,0,at.Speed.z),-into);
             State=Phase.Afoot;

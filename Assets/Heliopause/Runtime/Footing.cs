@@ -518,12 +518,12 @@ namespace Heliopause
             if (PullsUp(travelDirection,control && jumpPressed,control && ascend,supported,control,dt)) return;
             bool jump = supported && jumpPressed;
             // Whoever wades, floats or stands on the treads in orbit pushes off as before.
-            bool leaping = !old && Water<.35f && beaching<=0 && !game.InOrbit && !Climbing;
+            bool leaping = !old && Water<.35f && beaching<=0 && !game.Tethers && !Climbing;
             if (jump && (soft || Headroom(.18f) >= .18f))
             {
                 hauling = false;
                 Climbing = outside ? ClimbRamp(travelDirection) : !gravityWalk && ClimbBerth(travelDirection);
-                if (outside && !Climbing && !game.InOrbit)
+                if (outside && !Climbing && !game.Tethers)
                     Climbing = hauling = gravityMotor.Ledge(travelDirection.sqrMagnitude>0 ? travelDirection : body.forward,
                         HullReach,StandingHeight-CrouchDrop,out landing);
             }

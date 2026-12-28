@@ -5,9 +5,10 @@ using Rail=Heliopause.Lifeline.Rail;
 
 namespace Heliopause
 {
-    // Outside in orbit. The deck field ends where the deck does, so a pilot who
-    // jumps or steps off keeps that speed until the line, the gas or a hand on
-    // the hull changes it. All of it in deck metres, like the walk that led here.
+    // Outside in orbit and in air too thin to fall through. The deck field ends
+    // where the deck does, so a pilot who jumps or steps off keeps that speed until
+    // the line, the gas or a hand on the hull changes it. All of it in deck metres,
+    // like the walk that led here. Lower down Overboard takes over.
     internal sealed class Spacewalk : IDisposable
     {
         internal enum Phase { Aboard, Clipped, Adrift, Boarding }
@@ -27,6 +28,15 @@ namespace Heliopause
         // Start home with enough left for the longest way round the hull, for the
         // door to close and for the room to fill.
         internal const float Recall=120, Caution=180;
+        // Where the air is thinner than this a line holds, on Vesper from 12 km up. From
+        // there down a suit falls at 41 m/s and slower, meets the sea at a survivable
+        // 23 m/s and is there in seven minutes. From higher up its own air would end first.
+        internal const float Carries=.3f;
+        // A pilot in a suit, and what cord and hook take before they part.
+        internal const float Mass=130, Strength=22000;
+        // The reel brakes harder the faster the cord leaves it, and its motor pulls
+        // with 13 kN.
+        const float Easy=3, Drum=.13f, Motor=100;
 
         readonly Expedition game;
         readonly CharacterController motor;
@@ -60,6 +70,16 @@ namespace Heliopause
         Vector3 wish;
         float roll;
         int tries;
+        // The ship as it was a frame ago, for whoever hangs beside it in the air.
+        Vector3 pace, left, lag;
+        Quaternion was;
+        bool moored;
+        float strain, aboard;
+        BrokenLine stub;
+        // Pull on the line in newtons.
+        internal float Load => strain*Mass;
+        // Just brought in, with a hand still on the rail while the door shuts.
+        internal bool Steady => !Floating && aboard>0;
         bool haul, brake, hold, levelling, kicked, stern, plated;
         // The way in: through the middle of the doorway, then onto the deck.
         Vector3 from, entry, gate, through, deck;
@@ -142,19 +162,22 @@ namespace Heliopause
             if(!(dt>0) || !float.IsFinite(dt)) return;
             voices.Tick(dt);
             Shine();
+            aboard=Max(0,aboard-dt);
+            if(stub?.Tick(game.eyes,dt)==false) { stub.Dispose(); stub=null; }
             // Warp takes whoever is outside on the line along, and nobody else.
             bool stranded=game.Route.Active && game.Outside && Line.On==Rail.None && game.Seat==Expedition.Station.Walking;
-            if(!game.InOrbit || game.Seat!=Expedition.Station.Walking || stranded)
+            if(!game.Tethers || game.Seat!=Expedition.Station.Walking || stranded)
             {
                 if(State==Phase.Aboard && !stranded) return;
-                // A trike mounted on the open ramp still has the deck under it.
-                bool lost=Floating || game.Outside && game.Seat==Expedition.Station.Walking;
+                // A trike mounted on the open ramp still has the deck under it, and so
+                // have boots on the treads of a ship that has come down.
+                bool lost=Floating || (game.InOrbit || stranded) && game.Outside && game.Seat==Expedition.Station.Walking;
                 Release();
-                // The ship fell into air or left. Nobody can be left behind.
                 if(lost) game.Rescue();
                 return;
             }
-            if(game.Boarding && Floating) { Pose(); return; }
+            if(game.Boarding && Floating) { moored=false; Pose(); return; }
+            if(State!=Phase.Adrift) moored=false;
             Line.Ship=game.ObservedHull;
             hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,game.steps.Deployment);
             switch(State)
@@ -169,15 +192,19 @@ namespace Heliopause
         // The hook goes on by itself, before the first step outside.
         void Offer()
         {
-            if(!game.Model || game.ChangingSeat || game.Exterior) return;
+            if(!game.Model || game.ChangingSeat || game.Exterior || game.Fall.Active) return;
             var feet=body.position;
             Rail rail=Rail.None;
-            if(Open(Rail.Hatch) && Beyond(feet)>-.72f && Abs(feet.z-Line.Ship.Entry.Z)<1.2f) rail=Rail.Hatch;
-            else if(Open(Rail.Stern) && Abs(feet.x)<2.3f && feet.z<Sill+1.15f) rail=Rail.Stern;
+            // Whoever the draught has hold of is hooked on before it drags them there.
+            float early=Swept ? 1.6f : 0;
+            if(Open(Rail.Hatch) && Beyond(feet)>-.72f-early && Abs(feet.z-Line.Ship.Entry.Z)<1.2f+early) rail=Rail.Hatch;
+            else if(Open(Rail.Stern) && Abs(feet.x)<2.3f && feet.z<Sill+1.15f+early) rail=Rail.Stern;
             if(!Kept(rail) && !game.Outside) return;
             if(rail==Rail.None) return;
             Attach(rail,feet+Vector3.up*Waist);
         }
+
+        bool Swept => game.Feet.Draught.sqrMagnitude>1;
 
         void Attach(Rail rail,Vector3 waist)
         {
@@ -204,7 +231,7 @@ namespace Heliopause
                 return;
             }
             bool inside=Line.On==Rail.Stern ? feet.z>Sill+1.35f : Beyond(feet)<-.97f;
-            if(!game.Outside && (inside && since>.8f || !Kept(Line.On)))
+            if(!game.Outside && (inside && since>.8f && !Swept || !Kept(Line.On)))
             {
                 voices.Unclip();
                 Release();
@@ -231,7 +258,7 @@ namespace Heliopause
         // and boots with nothing under them have already left.
         internal void Depart(bool push)
         {
-            if(!game.InOrbit || !game.Outside || Floating || game.Exterior) return;
+            if(!game.Tethers || !game.Outside || Floating || game.Exterior) return;
             var feet=game.Feet;
             if(push && game.Model && (feet.Grounded || feet.Falling<.25f))
             {
@@ -269,6 +296,9 @@ namespace Heliopause
             Rope.Rest();
             State=Phase.Adrift;
             girth=Radius;
+            moored=false;
+            strain=0;
+            left=lag=Vector3.zero;
             if(game.weather.Contact) game.weather.Contact.Cook();
             Returning=Within=false;
             motor.enabled=false;
@@ -289,7 +319,8 @@ namespace Heliopause
             if(game.weather.Contact) game.weather.Contact.Rest();
             State=Phase.Aboard;
             Hauling=Gripping=Returning=Within=false;
-            Tension=0;
+            Tension=strain=0;
+            moored=false;
             Rope.Rest();
             game.Feet.Bare();
             wish=speed=Vector3.zero;
@@ -330,7 +361,7 @@ namespace Heliopause
         }
 
         // What the drive has added to the ship and not to them.
-        internal void Leave(Vector3 push) => speed-=Quaternion.Inverse(game.Rotation)*push;
+        internal void Leave(Vector3 push) => left-=Quaternion.Inverse(game.Rotation)*push;
 
         internal void Look(Vector2 delta)
         {
@@ -379,6 +410,8 @@ namespace Heliopause
         void Drift(float dt)
         {
             Attitude(dt);
+            Follow(dt);
+            if(!game.InOrbit && Grounding()) return;
             if((AirLeft<Recall || game.UntilAir<Expedition.Fetched || game.Route.Active) && Line.On!=Rail.None) Returning=true;
             // Out of reach, or at the end of the air, with nobody to come back.
             if(Left && (at.sqrMagnitude>Gone*Gone || AirLeft<30)) { game.Rescue(); return; }
@@ -392,6 +425,7 @@ namespace Heliopause
             float h=dt/steps;
             var before=speed;
             for(int i=0;i<steps;i++) Move(h);
+            if(Load>Strength && Line.On!=Rail.None) { Part(); return; }
             // What the limbs feel, eased so that they lag behind the trunk.
             drift=Vector3.Lerp(drift,Vector3.ClampMagnitude((speed-before)/dt,3),1-Exp(-5*dt));
             Handle(Hauling && Manned,dt);
@@ -402,6 +436,69 @@ namespace Heliopause
             Arrive();
         }
 
+        // In orbit the ship and the suit fall together. In the air she turns, climbs and
+        // brakes, and none of that reaches a suit except through the line.
+        void Follow(float dt)
+        {
+            var now=game.Rotation;
+            var course=game.Local.Velocity;
+            if(!game.InOrbit && moored)
+            {
+                var turn=Quaternion.Inverse(now)*was;
+                (at,speed,slip)=(turn*at,turn*speed,turn*slip);
+                // No drive does more than this. It is a ship that was put somewhere else.
+                if((course-pace).magnitude<1000*dt) left-=Quaternion.Inverse(now)*(course-pace);
+                if(Quaternion.Angle(turn,Quaternion.identity)>.001f) (frame,wear)=((turn*frame).normalized,(turn*wear).normalized);
+            }
+            (was,pace,moored)=(now,course,!game.InOrbit);
+            (lag,left)=(left/dt,Vector3.zero);
+        }
+
+        // Weight, and the stream that goes past the ship, in deck axes.
+        Vector3 Stream()
+        {
+            var way=game.Rotation*speed+game.Local.Velocity;
+            var pull=Overboard.Wind(way-game.weather.Airflow.Wind,game.Altitude);
+            pull.y+=(way.x*way.x+way.z*way.z)/((float)OceanWorld.Radius+game.Altitude)-Orbit.GravityAt(game.Altitude);
+            return Quaternion.Inverse(game.Rotation)*pull;
+        }
+
+        // A friend at the helm can take the ship down with somebody on the line. The reel
+        // brings them in before the ground does, and boots that touch it stand on it.
+        bool Grounding()
+        {
+            if(game.Local.Clearance>4*Reach) return false;
+            var off=game.Rotation*(at-wear*Vector3.up*Waist);
+            double east=game.Latitude*OceanWorld.Radius+off.x, north=game.SurfaceAngle*OceanWorld.Radius+off.z;
+            float gap=game.Local.Position.y+off.y-(OceanWorld.TryGround(east,north,out float floor) ? floor : OceanWorld.Waterline(east,north));
+            if(gap<Reach) Returning=Line.On!=Rail.None;
+            if(gap>.1f) return false;
+            var moving=speed;
+            Release();
+            game.Fall.Begin(moving,true);
+            return true;
+        }
+
+        // More than the cord can take. The ship keeps her end of it.
+        void Part()
+        {
+            float load=Load;
+            stub?.Dispose();
+            stub=new BrokenLine(Line.Ship,Line.On,at);
+            voices.Snap();
+            game.LineBroke(load);
+            if(game.InOrbit)
+            {
+                Line.Unclip();
+                strain=0;
+                Left=true;
+                return;
+            }
+            var moving=speed;
+            Release();
+            game.Fall.Begin(moving,true);
+        }
+
         // The gloves on the line, wherever its last corner is.
         void Handle(bool holding,float dt) =>
             Rope.Tick(Line.Last,Line.Beyond,at,wear,Max(0,Vector3.Dot(speed,(Line.Last-at).normalized)),holding,dt);
@@ -409,10 +506,16 @@ namespace Heliopause
         void Move(float h)
         {
             var turnBack=Quaternion.Inverse(game.Rotation);
-            var pull=turnBack*game.Path.Drift(game.Rotation*at,game.Rotation*speed);
+            var pull=game.InOrbit ? turnBack*game.Path.Drift(game.Rotation*at,game.Rotation*speed) : Stream();
+            pull+=lag;
             Gripping=false;
             Within=hull.Nearest(at,out var normal)<1.05f;
-            if(hold && Within && !Hauling) Grip(h,normal);
+            if(hold && Within && !Hauling)
+            {
+                Grip(h,normal);
+                // Two hands on the hull hold against half as much again as a body weighs.
+                pull-=Vector3.ClampMagnitude(pull,15);
+            }
             else
             {
                 if(wish!=Vector3.zero)
@@ -429,15 +532,30 @@ namespace Heliopause
             }
             jets=MoveTowards(jets,!Gripping && (wish!=Vector3.zero || brake && speed.sqrMagnitude>.01f)?1:0,h/.09f);
             Line.Wrap(hull,at);
+            float held=0;
             if(Line.On!=Rail.None)
             {
-                if(Hauling) Haul(h);
-                Catch(h);
+                if(Hauling)
+                {
+                    Haul(h);
+                    held=Lift(ref pull);
+                }
+                held+=Catch(h);
             }
+            strain=Lerp(strain,held,1-Exp(-h/.12f));
             speed+=pull*h;
             Cushion(h);
             at+=speed*h;
             Touch(h);
+        }
+
+        // The motor carries the weight on the line and the hands steer against the rest, so
+        // the way home is the same in a stream as in orbit. Gives what the line holds.
+        float Lift(ref Vector3 pull)
+        {
+            float along=Max(0,-Vector3.Dot(pull,(Line.Last-at).normalized));
+            pull-=Vector3.ClampMagnitude(pull,Motor);
+            return along;
         }
 
         // Arms and knees go out before the hull arrives and take most of the
@@ -540,12 +658,21 @@ namespace Heliopause
         }
 
         // The reel runs free, then its clutch closes over the last few metres and
-        // brings any speed to rest there. Sideways speed stays and swings.
-        void Catch(float h)
+        // brings any speed to rest there. Sideways speed stays and swings. Gives how hard
+        // it holds, in metres a second squared.
+        float Catch(float h)
         {
             Tension=0;
             var way=(Line.Last-at).normalized;
-            float leaving=-Vector3.Dot(speed,way), left=Reach+Stretch*.8f-Line.Way;
+            float leaving=-Vector3.Dot(speed,way), begun=leaving;
+            // Cord that runs off fast is braked by the drum, or a gust would end in a blow.
+            if(leaving>Easy)
+            {
+                float brake=Min(leaving-Easy,Drum*(leaving-Easy)*(leaving-Easy)*h);
+                speed+=way*brake;
+                leaving-=brake;
+            }
+            float left=Reach+Stretch*.8f-Line.Way;
             if(leaving>0 && Line.Way>Reach-Brake)
             {
                 float ease=SmoothStep(0,1,(Line.Way-Reach+Brake)/2);
@@ -553,14 +680,16 @@ namespace Heliopause
                 speed+=way*Min(leaving,Tension*h);
             }
             float over=Line.Way-Reach;
-            if(over<=0) return;
+            if(over<=0) return Taken();
             // What is left is stretch, and it gives most of that back.
             float give=.55f*over;
             Tension+=give;
             speed+=way*(give*h);
-            if(over<=Stretch) return;
+            if(over<=Stretch) return Taken();
             at+=way*(over-Stretch);
             speed+=way*Max(0,-Vector3.Dot(speed,way));
+            return Taken();
+            float Taken() => Max(0,begun+Vector3.Dot(speed,way))/h;
         }
 
         void Touch(float h)
@@ -597,8 +726,9 @@ namespace Heliopause
             else stalled+=dt;
             if(!Hauling || Line.Way<best-2) { best=Hauling?Line.Way:float.PositiveInfinity; tries=0; }
             if(stalled<12 && pulled<70) return false;
+            bool windy=Load>.9f*Motor*Mass;
             Release();
-            game.Rescue();
+            game.Rescue(windy ? "The wind was too strong for the reel." : null);
             return true;
         }
 
@@ -744,6 +874,8 @@ namespace Heliopause
             if(clock<first+second || !Level) return;
             State=Phase.Clipped;
             since=0;
+            // The stern takes longer to shut.
+            aboard=stern?8:3;
             Returning=false;
             Rope.Rest();
             game.Feet.Bare();
@@ -794,9 +926,45 @@ namespace Heliopause
         public void Dispose()
         {
             Line.Dispose();
+            stub?.Dispose();
             voices.Dispose();
             if(lamps) UnityEngine.Object.Destroy(lamps.gameObject);
             Shader.SetGlobalColor(Lifeline.SuitBounce,Color.clear);
         }
+    }
+
+    // What is left of a line that has parted. The ship's end whips back to her.
+    internal sealed class BrokenLine : IDisposable
+    {
+        const float Span=2.4f;
+        readonly Lifeline cord=new(null);
+        readonly Vector3 hook, way;
+        readonly float length;
+        float age;
+
+        internal BrokenLine(ShipType ship,Rail rail,Vector3 end)
+        {
+            cord.Ship=ship;
+            cord.Clip(rail,end);
+            hook=cord.Hook(rail);
+            way=(end-hook).normalized;
+            length=(end-hook).magnitude;
+        }
+
+        // False once it hangs still beside the hull.
+        internal bool Tick(Camera eye,float dt)
+        {
+            if((age+=dt)>Span) return false;
+            float left=Lerp(length,3,SmoothStep(0,1,age/Span));
+            var across=Vector3.Cross(way,Abs(way.y)<.9f ? Vector3.up : Vector3.right).normalized;
+            var end=hook+way*left+(across*Sin(age*11)+Vector3.Cross(way,across)*Sin(age*7))*(2.2f*age*(1-age/Span));
+            cord.Wrap(null,end);
+            cord.Follow(cord.Way*1.12f);
+            cord.Swing(null,end,Vector3.zero,dt);
+            cord.Draw(end,end,Quaternion.identity,Vector3.up,eye);
+            return true;
+        }
+
+        public void Dispose() => cord.Dispose();
     }
 }

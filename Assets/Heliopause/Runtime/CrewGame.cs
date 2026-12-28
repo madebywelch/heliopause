@@ -51,7 +51,7 @@ namespace Heliopause
         internal void CrewHatch(bool requested)
         {
             if(!DoorsLocked && open!=requested)
-                ToggleHatch();
+                ToggleHatch(true);
         }
 
         // A crew menu releases the pointer. The pilot's throttle, gravity and

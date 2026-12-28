@@ -94,6 +94,12 @@ namespace Heliopause
 
         internal void Clip(Vector3 at) => Play(latch.Next(),.34f,1.18f);
         internal void Unclip() => Play(release.Next(),.28f,1.12f);
+        // Cord and hook part. It goes through the belt like a blow.
+        internal void Snap()
+        {
+            Play(bump.Next(),.62f,.62f);
+            Play(release.Next(),.45f,.7f);
+        }
         internal void Touch(float strength) => Play(strength>.45f?bump.Next():glove.Next(),Mathf.Lerp(.10f,.42f,strength),Mathf.Lerp(1.05f,.82f,strength));
 
         internal void Tick(float dt)
@@ -116,7 +122,10 @@ namespace Heliopause
                 lastStroke=stroke;
             }
             // The drum only turns while the slack comes in, between two pulls.
-            Run(drum,ref reel,walk.Hauling?Mathf.Lerp(.11f,.02f,walk.Rope.Load):0,.80f+.12f*Mathf.Clamp(walk.Velocity.magnitude,0,3),cues,dt);
+            // It also hums while cord runs off fast.
+            float running=walk.State==Spacewalk.Phase.Adrift && walk.Line.On!=Lifeline.Rail.None && !walk.Hauling && walk.Line.Way<Spacewalk.Reach-.5f ?
+                Mathf.InverseLerp(2,14,walk.Velocity.magnitude) : 0;
+            Run(drum,ref reel,walk.Hauling?Mathf.Lerp(.11f,.02f,walk.Rope.Load):.16f*running,.80f+.12f*Mathf.Clamp(walk.Velocity.magnitude,0,3)+.5f*running,cues,dt);
             Run(jet,ref hiss,walk.Floating?.11f*walk.Hiss:0,1.35f,cues,dt);
             Run(rush,ref wind,.62f*game.Outrush,1.25f,game.Settings.cabin,dt);
         }

@@ -1,3 +1,9 @@
+0097
+- Thin air: a line holds you when you leave the ship, up to orbit
+- Leave the helm and fall out: your ship slows down and waits for you
+- Doors in fast flight warn once with the speed, then open
+- Lost outside? Hold E and the ship picks you up. A tap does nothing
+
 0096
 - Dug ground: you walk over ledges in one flow, up and down
 - Walk against an edge up to 1.3 m outside and you climb it, no key
