@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Heliopause
@@ -107,20 +108,46 @@ namespace Heliopause
 
         // Read once. The tables never change while the game runs.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-        static readonly Dictionary<string,ShipPlan> known=new();
+        static readonly Dictionary<string,Task<ShipPlan>> known=new();
+        internal static bool Known(string name) => known.ContainsKey(name);
 
         // A name without a table is a broken build, not a ship without parts.
         internal static ShipPlan Load(string name)
         {
-            if(known.TryGetValue(name,out var plan)) return plan;
-            var text=Resources.Load<TextAsset>(name);
+            if(!known.TryGetValue(name,out var ready)) known[name]=ready=Task.FromResult(Parse(name,Text(name,Resources.Load<TextAsset>(name))));
+            return ready.GetAwaiter().GetResult();
+        }
+
+        // The same on a worker, for a file that is in memory already.
+        internal static void Read(string name,TextAsset text)
+        {
+            if(known.ContainsKey(name)) return;
+            string json=Text(name,text);
+            known[name]=Task.Run(()=>Parse(name,json));
+        }
+
+        // For a worker to wait on.
+        internal static Task<ShipPlan> Reading(string name)
+        {
+            if(!known.ContainsKey(name)) Load(name);
+            return known[name];
+        }
+
+        static string Text(string name,TextAsset text)
+        {
             if(!text) throw new System.IO.FileNotFoundException($"Missing Resources/{name}.json");
-            plan=JsonUtility.FromJson<ShipPlan>(text.text);
+            string json=text.text;
             Resources.UnloadAsset(text);
+            return json;
+        }
+
+        static ShipPlan Parse(string name,string json)
+        {
+            var plan=JsonUtility.FromJson<ShipPlan>(json);
             if(plan.bodies is not {Length:>0} || plan.colliders is not {Length:>0} || plan.sweep is not {Length:>0} || plan.legs is not {Length:4})
                 throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
             if(name==ShipType.Dray.Plan) plan.Binnacle=new(plan,ShipType.Dray.Deck.Helm+ShipType.Dray.Deck.Eye);
-            return known[name]=plan;
+            return plan;
         }
 
         internal T Find<T>(T[] table,Predicate<T> match,string what) where T:class =>

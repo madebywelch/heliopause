@@ -196,6 +196,8 @@ namespace Heliopause
             way.Owner=this;
             Application.runInBackground=true;
             if(view) view.Present(way);
+            // Everything else that was read behind the menu makes room.
+            ShipPack.Ahead.Keep(scene ? way.Ship : null);
             if(!scene) return;
             // A scene that waits for its turn holds up every later request, so ask
             // for the ship's files first.
@@ -284,7 +286,7 @@ namespace Heliopause
 
         void Travel()
         {
-            Pipelines.Build(Time.realtimeSinceStartupAsDouble+.004);
+            Pipelines.Hurry();
             CountShaders();
             bool packed=way.Ship.Model==null || ShipPack.Ahead.Fetch(way.Ship,Time.realtimeSinceStartupAsDouble+.009);
             way.Count(WayIn.Step.Ship,way.Load.progress+ShipPack.Ahead.Progress,2,false);
@@ -344,7 +346,7 @@ namespace Heliopause
         // is the one that the player will go on seeing.
         void Settle(float dt,bool cut)
         {
-            Pipelines.Build(Time.realtimeSinceStartupAsDouble+.004);
+            Pipelines.Hurry();
             if(CrewInput(null) && !Boarding) return;
             if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
             way.Settling+=dt;

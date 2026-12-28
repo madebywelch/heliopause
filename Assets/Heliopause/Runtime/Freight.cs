@@ -83,8 +83,8 @@ namespace Heliopause
         {
             if(Boarding || Crew.Connecting || nextSite.HasValue || ship==PreviewShip || !CanChooseShip) return;
             chosen=ship;
+            chosenAt=Time.realtimeSinceStartupAsDouble;
             if(view) view.Choose(ship);
-            if(ship==Fleet.Active) ShipPack.Ahead.Drop();
         }
 
         // What the next scene starts with.

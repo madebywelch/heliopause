@@ -137,7 +137,8 @@ namespace Heliopause
             presence=picture ? picture.MenuAlpha : game.Boarding ? 0 : 1;
             // Looking up the letters for the first time takes a fifth of a second.
             // Draw the menu once, too faint to see, while the screen is still dark.
-            if(picture && picture.Shown<=0 && !game.Boarding) presence=.001f;
+            bool dark=picture && picture.Shown<=0 && !game.Boarding;
+            if(dark) presence=.001f;
             if(presence<=0) return;
             if(!emblem) emblem=Insignia();
             if(!game.Boarding)
@@ -161,7 +162,20 @@ namespace Heliopause
             bool live=GUI.enabled;
             GUI.enabled=live && !game.Boarding;
             Menu(x,w,h,preview);
+            if(dark) Letters(x,w,h);
             GUI.enabled=live;
+        }
+
+        // The same for what the menu says about the other ships.
+        void Letters(float x,float w,float h)
+        {
+            foreach(var ship in ShipType.Offered)
+            {
+                Text(x+92,h*.082f+55,ship.Masthead,14,water,350);
+                Text(x,h-122,ship.Name,18,frost,MenuWidth,true);
+                Text(x,h-97,ship.Stowage,14,water,MenuWidth,true);
+                Figures(x,w,h-262,ship);
+            }
         }
 
         // Shown only where the picture cannot be drawn. The landing site never is.

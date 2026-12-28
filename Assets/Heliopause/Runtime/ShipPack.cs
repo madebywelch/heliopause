@@ -266,69 +266,160 @@ namespace Heliopause
             foreach(var piece in Pieces) if(piece.Made) UnityEngine.Object.Destroy(piece.Made);
         }
 
-        // The next ship, read ahead of its scene.
+        // Ships read ahead of their scenes. What was read for one stays while the
+        // player looks at others, until a flight begins or the room runs out.
         [AutoStaticsCleanup]
         internal static partial class Ahead
         {
-            static ShipType ship;
-            static readonly Dictionary<string,(ResourceRequest model,ResourceRequest wear)> files=new();
-            static readonly Dictionary<string,Task<ShipPack>> packs=new();
-            static int made, all;
+            // Bytes to hold at once, in memory and again as meshes on the GPU.
+            const long Room=1536L<<20;
 
-            internal static bool Ready(ShipType wanted) => ship==wanted && all>0 && made==all;
-            internal static float Progress => all==0 ? 0 : made/(float)all;
+            sealed class Reading
+            {
+                internal ResourceRequest Model, Wear;
+                internal Task<ShipPack> Pack;
+                // The last look at a ship that needs it.
+                internal int Look;
+
+                // The worker reads out of the asset itself, so only a finished one may go.
+                internal void Close()
+                {
+                    foreach(var request in new[]{Model,Wear})
+                    {
+                        if(request==null) continue;
+                        if(!request.isDone) request.completed+=done=>Unload(((ResourceRequest)done).asset);
+                        else Unload(request.asset);
+                    }
+                    Model=Wear=null;
+                }
+                static void Unload(UnityEngine.Object asset) { if(asset) Resources.UnloadAsset(asset); }
+            }
+
+            static readonly Dictionary<string,Reading> files=new();
+            static readonly Dictionary<string,ResourceRequest> plans=new();
+            static ShipType ship;
+            // The meshes this ship needs, once every file of hers is open.
+            static List<(ShipPack pack,Piece piece)> parts;
+            static int made, looks;
+
+            internal static float Progress => parts==null ? 0 : made/(float)parts.Count;
 
             // One slice of the work. True when the whole ship waits on the GPU.
-            internal static bool Fetch(ShipType wanted,double until)
+            internal static bool Fetch(ShipType wanted,double until,bool hurry=true)
             {
-                if(ship!=wanted)
+                if(ship!=wanted) Look(wanted);
+                if(parts==null && !Opened(hurry)) return false;
+                for(;made<parts.Count;made++)
                 {
-                    Drop();
-                    ship=wanted;
-                    void Read(string name) => files[name]=(Resources.LoadAsync<TextAsset>(name),Resources.LoadAsync<TextAsset>(name+"Wear"));
-                    Read(wanted.Model);
-                    if(wanted.Donor!=null) Read(wanted.Donor.Model);
-                    if(wanted.Fitout!=null) Read(wanted.Fitout);
-                    foreach(string level in wanted.Coarser) Read(level);
+                    var (pack,piece)=parts[made];
+                    if(piece.Made) continue;
+                    if(Time.realtimeSinceStartupAsDouble>=until) return false;
+                    piece.Made=pack.Make(piece);
                 }
-                if(made==all && all>0) return true;
+                return true;
+            }
+
+            static void Look(ShipType wanted)
+            {
+                (ship,parts,made)=(wanted,null,0);
+                looks++;
+                if(wanted.Plan!=null && !ShipPlan.Known(wanted.Plan) && !plans.ContainsKey(wanted.Plan))
+                    plans[wanted.Plan]=Resources.LoadAsync<TextAsset>(wanted.Plan);
+                foreach(string name in Files(wanted)) if(files.TryGetValue(name,out var file)) file.Look=looks;
+            }
+
+            static Reading Ask(string name) => files[name]=new()
+                {Model=Resources.LoadAsync<TextAsset>(name),Wear=Resources.LoadAsync<TextAsset>(name+"Wear"),Look=looks};
+
+            static IEnumerable<string> Files(ShipType wanted)
+            {
+                yield return wanted.Model;
+                if(wanted.Donor!=null) yield return wanted.Donor.Model;
+                if(wanted.Fitout!=null) yield return wanted.Fitout;
+                foreach(string level in wanted.Coarser) yield return level;
+            }
+
+            // Asks for one more file, or opens what has arrived. True once all of it is there and the meshes are listed.
+            static bool Opened(bool hurry)
+            {
+                foreach(string name in Files(ship))
+                {
+                    if(files.ContainsKey(name)) continue;
+                    Ask(name);
+                    if(!hurry) return false;
+                }
+                if(plans.TryGetValue(ship.Plan??"",out var plan))
+                {
+                    if(!plan.isDone) return false;
+                    plans.Remove(ship.Plan);
+                    ShipPlan.Read(ship.Plan,(TextAsset)plan.asset);
+                }
+                bool all=true;
+                foreach(string name in Files(ship))
+                {
+                    var file=files[name];
+                    if(file.Pack==null)
+                    {
+                        all=false;
+                        if(!file.Model.isDone || !file.Wear.isDone) continue;
+                        file.Pack=Open(name,(TextAsset)file.Model.asset,(TextAsset)file.Wear.asset,name==ship.Model && ship.Donor!=null);
+                    }
+                    else if(!file.Pack.IsCompleted) { all=false; continue; }
+                    else if(file.Model!=null) file.Close();
+                    else continue;
+                    // One file is enough for a frame while nobody waits for the ship.
+                    if(!hurry) return false;
+                }
+                if(!all) return false;
+                MakeRoom();
+                var own=files[ship.Model].Pack.Result;
+                var gone=new HashSet<(string,string,string)>(own.Replaced);
+                if(ship.Donor!=null) foreach(var piece in own.Pieces) gone.Add((piece.Path,piece.Name,piece.Finish));
+                parts=new();
+                foreach(string name in Files(ship))
+                {
+                    var pack=files[name].Pack.Result;
+                    foreach(var piece in pack.Pieces)
+                        if(pack==own || !gone.Contains((piece.Path,piece.Name,piece.Finish))) parts.Add((pack,piece));
+                }
+                return true;
+            }
+
+            // The ship looked at longest ago goes first, and the one on screen never.
+            static void MakeRoom()
+            {
+                long held=0;
+                var known=new List<(int look,string name,long bytes)>();
                 foreach(var (name,file) in files)
                 {
-                    if(packs.ContainsKey(name) || !file.model.isDone || !file.wear.isDone) continue;
-                    packs[name]=Open(name,(TextAsset)file.model.asset,(TextAsset)file.wear.asset,name==wanted.Model && wanted.Donor!=null);
-                    // Copying the file takes this frame's share.
-                    return false;
+                    if(file.Pack?.IsCompletedSuccessfully!=true) continue;
+                    var pack=file.Pack.Result;
+                    long bytes=2L*(pack.data.Length+(pack.wear?.Length??0));
+                    held+=bytes;
+                    if(file.Look!=looks) known.Add((file.Look,name,bytes));
                 }
-                if(packs.Count<files.Count) return false;
-                foreach(var pack in packs.Values) if(!pack.IsCompleted) return false;
-                var own=packs[wanted.Model].Result;
-                var gone=new HashSet<(string,string,string)>(own.Replaced);
-                if(wanted.Donor!=null) foreach(var piece in own.Pieces) gone.Add((piece.Path,piece.Name,piece.Finish));
-                all=made=0;
-                foreach(var pack in packs.Values)
-                foreach(var piece in pack.Result.Pieces)
+                known.Sort((a,b)=>a.look.CompareTo(b.look));
+                foreach(var (_,name,bytes) in known)
                 {
-                    if(pack.Result!=own && gone.Contains((piece.Path,piece.Name,piece.Finish))) continue;
-                    all++;
-                    if(!piece.Made && Time.realtimeSinceStartupAsDouble<until) piece.Made=pack.Result.Make(piece);
-                    if(piece.Made) made++;
+                    if(held<=Room) return;
+                    held-=bytes;
+                    Forget(name);
                 }
-                return made==all;
             }
 
             static Task<ShipPack> Open(string name,TextAsset asset,TextAsset map,bool overlay)
             {
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
-                var bytes=asset.bytes;
-                Resources.UnloadAsset(asset);
-                var worn=Map(map);
-                var binnacle=Fitted(name);
-                return Task.Run(()=>new ShipPack(bytes,worn,overlay,binnacle));
+                // Both stay loaded until the worker is through with them.
+                var bytes=asset.GetData<byte>();
+                var worn=map ? map.GetData<byte>() : default;
+                var plan=Fitted(name);
+                return Task.Run(async()=>new ShipPack(bytes.ToArray(),worn.IsCreated ? worn.ToArray() : null,overlay,plan==null ? null : (await plan).Binnacle));
             }
 
-            // Whose rooms these are. The plan loads on the main thread.
-            static DrayBinnacle Fitted(string name) =>
-                name.StartsWith(ShipType.Dray.Fitout,StringComparison.Ordinal) ? ShipPlan.Load(ShipType.Dray.Plan).Binnacle : null;
+            // Whose rooms these are.
+            static Task<ShipPlan> Fitted(string name) =>
+                name.StartsWith(ShipType.Dray.Fitout,StringComparison.Ordinal) ? ShipPlan.Reading(ShipType.Dray.Plan) : null;
 
             static byte[] Map(TextAsset map)
             {
@@ -341,24 +432,36 @@ namespace Heliopause
             // What was read ahead for this file, or the file itself.
             internal static ShipPack Take(string name,bool overlay)
             {
-                if(packs.Remove(name,out var ready))
+                if(files.Remove(name,out var file))
                 {
-                    files.Remove(name);
-                    if(packs.Count==0) (ship,made,all)=(null,0,0);
-                    return ready.Result;
+                    (ship,parts,made)=(null,null,0);
+                    var ready=file.Pack?.Result;
+                    file.Close();
+                    if(ready!=null) return ready;
                 }
                 var asset=Resources.Load<TextAsset>(name);
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
-                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),overlay,Fitted(name)); }
+                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),overlay,Fitted(name)?.GetAwaiter().GetResult().Binnacle); }
                 finally { Resources.UnloadAsset(asset); }
             }
 
-            internal static void Drop()
+            // A flight begins in this ship, or in the one that stands there already.
+            internal static void Keep(ShipType wanted)
             {
-                foreach(var pack in packs.Values) pack.ContinueWith(done=>done.Result.Dispose(),TaskScheduler.FromCurrentSynchronizationContext());
-                files.Clear();
-                packs.Clear();
-                (ship,made,all)=(null,0,0);
+                var kept=new HashSet<string>(wanted?.Model==null ? Array.Empty<string>() : Files(wanted));
+                foreach(string name in new List<string>(files.Keys)) if(!kept.Contains(name)) Forget(name);
+                if(ship!=wanted) (ship,parts,made)=(null,null,0);
+            }
+
+            static void Forget(string name)
+            {
+                files.Remove(name,out var file);
+                if(file.Pack==null) { file.Close(); return; }
+                file.Pack.ContinueWith(done=>
+                {
+                    file.Close();
+                    if(done.IsCompletedSuccessfully) done.Result.Dispose();
+                },TaskScheduler.FromCurrentSynchronizationContext());
             }
         }
     }

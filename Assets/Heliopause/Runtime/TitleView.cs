@@ -26,6 +26,7 @@ namespace Heliopause
         readonly Dictionary<ShipType,TitlePlate> plates=new();
         readonly Dictionary<ShipType,(ResourceRequest colour,ResourceRequest depth)> coming=new();
         TitlePlate plate, leaving;
+        ShipType wanted;
         float cross=1, clock, shown;
         int drawn;
 
@@ -87,9 +88,10 @@ namespace Heliopause
             stage=Stage.Menu;
             way=null;
             lens.enabled=true;
+            wanted=ship;
             if(plate==null || plate.Ship!=ship)
             {
-                plate=Plate(ship);
+                if(!plates.TryGetValue(ship,out plate)) plate=plates[ship]=new TitlePlate(ship);
                 leaving=null;
                 cross=1;
             }
@@ -97,18 +99,43 @@ namespace Heliopause
             score.Restart();
         }
 
-        TitlePlate Plate(ShipType ship)
-        {
-            coming.Remove(ship);
-            return plates.TryGetValue(ship,out var ready) ? ready : plates[ship]=new TitlePlate(ship);
-        }
-
+        // Never waits for a file. A picture that is still coming takes over when it is here.
         internal void Choose(ShipType ship)
         {
-            if(ship==null || plate?.Ship==ship) return;
-            leaving=plate;
-            plate=Plate(ship);
-            cross=0;
+            if(ship==null) return;
+            wanted=ship;
+            Turn();
+        }
+
+        void Turn()
+        {
+            if(plate.Ship==wanted || !Has(wanted)) return;
+            var next=plates[wanted];
+            // Back to the one that is just leaving, from where the light stands now.
+            if(next==leaving) (plate,leaving,cross)=(leaving,plate,1-cross);
+            else
+            {
+                // In a quick row of choices the picture that shows most of itself fades.
+                if(cross>=.5f) leaving=plate;
+                (plate,cross)=(next,0);
+            }
+        }
+
+        // Whether the picture of this ship is in memory. Asks for it otherwise.
+        bool Has(ShipType ship)
+        {
+            if(plates.ContainsKey(ship)) return true;
+            if(!coming.TryGetValue(ship,out var load)) coming[ship]=load=TitlePlate.Request(ship);
+            if(!load.colour.isDone || !load.depth.isDone) return false;
+            coming.Remove(ship);
+            plates[ship]=new TitlePlate(ship,(Texture2D)load.colour.asset,(Texture2D)load.depth.asset);
+            return true;
+        }
+
+        // The pictures of the other ships come behind the menu, one after the other.
+        void Gather()
+        {
+            foreach(var ship in ShipType.Offered) if(!Has(ship)) return;
         }
 
         void Update()
@@ -118,25 +145,14 @@ namespace Heliopause
             clock+=dt;
             // The first pictures build their pipelines. Begin once they are past.
             if(++drawn>3 && (!Waiting || drawn>120)) shown+=dt;
+            Turn();
+            Gather();
             cross=Mathf.MoveTowards(cross,1,dt/.45f);
             if(cross>=1) leaving=null;
-            // One other ship at a time, once the picture is up.
-            if(shown>1.5f) Fetch();
             Pass(dt);
             Listen(dt);
             score.Tick(stage!=Stage.Menu,dt);
             if(lens && lens.enabled) Compose();
-        }
-
-        void Fetch()
-        {
-            foreach(var ship in ShipType.Offered)
-            {
-                if(plates.ContainsKey(ship)) continue;
-                if(!coming.TryGetValue(ship,out var load)) coming[ship]=TitlePlate.Request(ship);
-                else if(load.colour.isDone && load.depth.isDone) Plate(ship);
-                return;
-            }
         }
 
         static float Wave(float seconds,float period,float shift=0) => Mathf.Sin(2*Mathf.PI*(seconds/period+shift));

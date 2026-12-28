@@ -21,11 +21,12 @@ namespace Heliopause
         internal static (ResourceRequest colour,ResourceRequest depth) Request(ShipType ship) =>
             (Resources.LoadAsync<Texture2D>("Title/"+ship.Name),Resources.LoadAsync<Texture2D>("Title/"+ship.Name+"Depth"));
 
-        internal TitlePlate(ShipType ship)
+        // At once, for the ship that the title opens with.
+        internal TitlePlate(ShipType ship) : this(ship,Resources.Load<Texture2D>("Title/"+ship.Name),Resources.Load<Texture2D>("Title/"+ship.Name+"Depth")) { }
+
+        internal TitlePlate(ShipType ship,Texture2D colour,Texture2D depth)
         {
-            Ship=ship;
-            Colour=Resources.Load<Texture2D>("Title/"+ship.Name);
-            Depth=Resources.Load<Texture2D>("Title/"+ship.Name+"Depth");
+            (Ship,Colour,Depth)=(ship,colour,depth);
             // A missing picture is a build fault.
             if(!Colour || !Depth) throw new FileNotFoundException($"Missing Resources/Title/{ship.Name}. Run Tools/Title/bake.sh.");
         }

@@ -140,11 +140,14 @@ namespace Heliopause
             get
             {
                 const int frames=32;
-                bool mirrored=lit && (radiance==null || radiance.Fresh);
+                bool mirrored=lit && (radiance==null || radiance.Fresh) && lighting?.Near!=false;
                 int gathered=!lit ? 0 : clouds==null ? frames : Mathf.Min(frames,clouds.Gathered);
                 return (gathered+(mirrored ? 1 : 0),frames+1);
             }
         }
+
+        // Every room and the sky have the images that the surfaces in them reflect.
+        internal bool Mirrored => lit && (radiance==null || radiance.Fresh) && lighting?.Lit!=false;
 
         public void Simulate(Expedition game, float dt)
         {
@@ -248,7 +251,8 @@ namespace Heliopause
                 clouds=CloudMarch.Create(game);
             }
             clouds?.Simulate(air);
-            radiance?.Update(rotation,daylight,altitude,air,dt);
+            // Its first image waits for its shaders, like those of the rooms.
+            if(!game.AtTitle || Pipelines.Ready) radiance?.Update(rotation,daylight,altitude,air,dt);
 
             listener = game;
             Surroundings ??= new Soundscape(game);

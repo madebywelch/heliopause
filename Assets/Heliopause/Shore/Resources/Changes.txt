@@ -1,3 +1,8 @@
+0106
+- The menu appears about ten seconds sooner after a new build
+- Going through the ships in the menu no longer freezes
+- The first flight in a new build begins sooner
+
 0105
 - Foam sprayed into a drawer goes in with it and comes out again
 - Foam sticks to doors, lockers, seats and machines where you aim

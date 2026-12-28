@@ -20,13 +20,18 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         const int Patches=25, Rehearsals=3;
+        // Seconds with a ship before she is read ahead, and before the site goes on.
+        // The menu itself opens with a shorter rest, and a machine that knows the
+        // shaders needs hardly any.
+        const double Look=1, Browse=3.5, Opening=2, Known=.5;
         TitleView view;
         ShipType chosen;
+        double chosenAt=double.NegativeInfinity;
         FloraField plants;
         // The site stands at the port of the saved flight, not at a new landing.
         bool atPort;
         // A session has begun in this scene. The next one needs a fresh scene.
-        bool spent;
+        bool spent, opened;
         int patches, quiet, rehearsed;
         (int ready,int all) ground;
 
@@ -84,14 +89,26 @@ namespace Heliopause
                 // picture: the voices, and the first ground and plants.
                 view.Waiting=!hurry && (!GroundLaid && ground.ready<3 || sounds && !sounds.Prepared);
                 if(!hurry && view.Idle<.3f && view.Shown>0) return;
+                // A few steps in the dark tell whether this machine knows the shaders.
+                if(!hurry && view.Shown<=0) Pipelines.Build(0);
+                else if(!opened)
+                {
+                    opened=true;
+                    if(Pipelines.Cold && !Pipelines.Ready) chosenAt=Time.realtimeSinceStartupAsDouble-Browse+Opening;
+                }
             }
-            if(!hurry && SiteStands && PreviewShip!=Fleet.Active)
+            // Whoever goes through the ships is about to press again. A shader that this
+            // machine has not met holds the picture for up to seconds, so all of that
+            // waits, and a longer look at another ship is the time to read her.
+            double now=Time.realtimeSinceStartupAsDouble, look=now-chosenAt, rest=Pipelines.Cold ? Browse : Known;
+            if(!hurry && (look<rest || PreviewShip!=Fleet.Active))
             {
-                // A look at the other ship is a good reason to start reading it.
-                ShipPack.Ahead.Fetch(PreviewShip,Time.realtimeSinceStartupAsDouble+.002);
-                return;
+                if(PreviewShip!=Fleet.Active && look>Math.Min(Look,rest)) ShipPack.Ahead.Fetch(PreviewShip,now+.002,false);
+                // She brings a site of her own, but the shaders and the animals are for
+                // every ship. Shaders that have to be compiled take longest, so they lead.
+                if(look<rest || SiteStands || Pipelines.Cold && !Pipelines.Build(until)) return;
             }
-            if(hurry) Pipelines.Build(Time.realtimeSinceStartupAsDouble+.004);
+            if(hurry) Pipelines.Hurry();
             if(spent) { if(!hurry) Pipelines.Build(until); return; }
             // The heavy parts of the weather one by one, before it first runs.
             if(!weather.Fit(this)) return;
@@ -112,6 +129,8 @@ namespace Heliopause
                 if(!hurry) return;
             }
             if(hurry || !Pipelines.Build(until+.002) || rehearsed>=Rehearsals) return;
+            // Now that their shaders exist, the images that the cabin reflects.
+            if(!weather.Mirrored) { weather.Simulate(this,.0001f); return; }
             // Draw the cabin a few times below the picture, which covers it. That
             // uploads its textures and builds what the list of states cannot hold.
             rehearsed++;

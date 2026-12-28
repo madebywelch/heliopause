@@ -53,6 +53,9 @@ namespace Heliopause
         internal HullShade Shade;
 
         internal bool Capturing => pending>=0;
+        // Every room has its first image, and the one around the viewer.
+        internal bool Lit {get;private set;}
+        internal bool Near {get;private set;}
 
         public VesselLighting(Expedition game)
         {
@@ -181,10 +184,13 @@ namespace Heliopause
         public void Update(Expedition game,float dt)
         {
             Nearest(game);
-            if(rooms.Count==0) return;
+            if(rooms.Count==0) { Lit=Near=true; return; }
             // A hull with a plan gathers its own fittings, and rooms behind shut doors cast nothing.
             if(game.Model && game.Model.Rig==null) Shade??=new HullShade(game.Model);
             elapsed+=dt;
+            // Behind the menu nobody sees these. A room met before its shaders are built
+            // compiles all of them in one frame, which kept the screen dark for ten seconds.
+            if(game.AtTitle && !Pipelines.Ready) return;
             // One room at a time keeps the cost to a single face per frame.
             if(pending>=0)
             {
@@ -220,7 +226,7 @@ namespace Heliopause
             {
                 active=(here+i)%rooms.Count;
                 int now=active switch { 0=>(game.joinery.Shade<<20) | (lamps<<3) | (stern<<1) | (game.DoorOpen ? 1 : 0), 1=>lamps, _=>(lamps<<2) | stern };
-                if(drawn[active]==now) continue;
+                if(drawn[active]==now) { Near|=i==0; continue; }
                 drawn[active]=now;
                 if(active==0)
                 {
@@ -231,6 +237,7 @@ namespace Heliopause
                 pending=rooms[active].RenderProbe();
                 return;
             }
+            Lit=true;
         }
 
         public void Dispose()
