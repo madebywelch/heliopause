@@ -41,6 +41,8 @@ Shader "Heliopause/Visor"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D_X(_VisorSoft);
             TEXTURE2D_X(_VisorHaze);
+            TEXTURE2D(_VisorIce); // when ice arrives, how high it stands, which way it leans
+            SAMPLER(sampler_VisorIce);
             float4 _VisorSoft_TexelSize, _VisorHaze_TexelSize;
             float4 _VisorBreath; // fresh fog, standing film, exertion, seconds
             float4 _VisorState;  // height of the rim, rain on the glass, sway in half heights
@@ -50,6 +52,8 @@ Shader "Heliopause/Visor"
             float4 _VisorPath;   // arc wiped by a glove: middle, mean radius, half its width
             float4 _VisorSwipe;  // where it began and has come to, rain since, streaks left
             float _VisorDeep;    // metres of water over the eye
+            float4 _VisorFrost;  // ice inside, how far it reached before it thawed, thaw, breath
+            float4 _VisorRime;   // ice outside, and what grew where a glove was
             float _VisorSheet;   // 1 as the dome breaks the surface, 0 once the sheet has run off
 
             struct Eye
@@ -58,6 +62,7 @@ Shader "Heliopause/Visor"
                 float2 texcoord : TEXCOORD0;
                 nointerpolation float3 sun : TEXCOORD1;
                 nointerpolation float3 sky : TEXCOORD2;
+                nointerpolation float3 near : TEXCOORD3; // light thrown back from what lies ahead, as by a lamp
             };
 
             half3 Scene(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,saturate(uv),0).rgb; }
@@ -95,6 +100,7 @@ Shader "Heliopause/Visor"
                 // Water has scattered the beam before it reaches the glass.
                 if(_VisorDeep>.02) o.sun*=.12*exp(-.3*_VisorDeep);
                 o.sky=(Haze(float2(.5,.8))+Haze(float2(.2,.66))+Haze(float2(.8,.66)))/3;
+                o.near=max(0,Haze(float2(.5,.42))-.6*o.sky);
                 return o;
             }
 
@@ -251,6 +257,111 @@ Shader "Heliopause/Visor"
                 return glint;
             }
 
+            // The rim of the glass as one line, from left to right below the view and
+            // up both sides, with wide round corners. Returns the way along it, the
+            // distance from it and how far ice may get there.
+            float3 Rim(float2 p,float aspect)
+            {
+                const float R=.62;
+                float side=p.x<0?-1:1;
+                float2 q=float2(abs(p.x)-(aspect-R),-p.y-(1-R));
+                float along,away;
+                if(q.x>0 && q.y>0) { along=R*atan2(q.x,q.y); away=R-length(q); }
+                else if(q.x>q.y) { along=R*1.5708-q.y; away=R-q.x; }
+                else { along=q.x; away=R-q.y; }
+                float reach=lerp(1,.30,smoothstep(-.35,.95,along))*(1-smoothstep(-.45,.65,p.y));
+                float s=side*(along+aspect-R);
+                return float3(s,away,reach*(.80+.20*sin(s*2.3+1)*sin(s*5.1+.4)));
+            }
+
+            // Snow and drops that froze to the outside: a crust of grains, dull and
+            // white, thick at the rim and crumbling towards the middle.
+            half3 Crust(half3 color,float2 uv,float2 p,float3 rim,float2 light,float forward,Eye i)
+            {
+                float amount=_VisorRime.x;
+                [branch] if(_VisorPath.w>0) amount=lerp(amount,_VisorRime.y,smoothstep(-.03,.05,Arc(p).x));
+                // It builds up on the side that the wind comes from.
+                amount*=rim.z*(1-.35*clamp(_VisorRain.x*p.x,-1,1));
+                float edge=.62*(Clumps(p*float2(6.3,8.1)+3)-.5)+.10*(Noise(p*47)-.5);
+                float age=amount-rim.y/.34-edge*saturate(amount*4);
+                [branch] if(age<-.02) return color;
+                float grain=Noise(p*88)*.6+Noise(p*171+7)*.4;
+                float shade=grain-Noise((p+light*.006)*88)*.6-.2;
+                float cover=smoothstep(-.02,.10,age)*smoothstep(.62,.30,grain-1.6*age);
+                float deep=saturate(age*2.2);
+                half3 lit=.98*max(i.sky,Haze(uv))+i.sun*(.035+.30*forward)+.25*i.near;
+                lit*=.84+.60*shade;
+                return lerp(color,lerp(Soft(uv),lit,.62+.34*deep),cover*(.55+.40*deep));
+            }
+
+            // Breath that froze to the inside. Needles and feathers are clear ice: they
+            // bend what is behind them, gather light along their ridges and flash where
+            // a face happens to stand right for the sun. The film between them scatters.
+            half3 Feathers(half3 color,float2 uv,float2 p,float3 rim,float2 toSun,float2 light,float forward,Eye i)
+            {
+                float4 ice=SAMPLE_TEXTURE2D_LOD(_VisorIce,sampler_VisorIce,float2(rim.x/6.4+.5,rim.y/.80),.8); // far out of focus, this close to the eye
+                // Out in the corners, beyond the round of the rim, older ice lies across.
+                [branch] if(rim.y<.05)
+                {
+                    float2 q=float2(p.x*.83+p.y*.56,p.y*.83-p.x*.56);
+                    float4 old=SAMPLE_TEXTURE2D_LOD(_VisorIce,sampler_VisorIce,float2(q.x/6.4+.31,.03+.16*abs(frac(q.y*1.5)*2-1)),.8);
+                    old.r*=.8;
+                    ice=lerp(old,ice,smoothstep(-.02,.05,rim.y));
+                }
+                float thaw=_VisorFrost.z;
+                float age=_VisorFrost.x*rim.z-ice.r;
+                // Every breath leaves a little along the edge that is gone again before
+                // the next one.
+                float puff=exp2(-pow(max(0,-age)*17,2))*smoothstep(.02,.10,_VisorFrost.x*rim.z)*_VisorFrost.w;
+                color=lerp(color,lerp(Haze(uv),i.sky,.30),.16*puff*step(age,0));
+
+                // Where it has thawed, water hangs in beads and runs down to the rim.
+                float melted=smoothstep(0,.05,_VisorFrost.y*rim.z-ice.r)*smoothstep(.02,-.01,age);
+                [branch] if(melted>.01)
+                {
+                    float3 bead=Droplets(p*34+.4*float2(Noise(p*9),Noise(p*9+4)),.75,.9);
+                    float column=floor(p.x*13);
+                    float2 h=Hash2(float2(column,5.7));
+                    float down=frac(_VisorBreath.w*(.10+.12*h.x)+h.y);
+                    float2 d=float2((frac(p.x*13)-.3-.4*h.x)/13+.004*sin(rim.y*60+h.y*9),rim.y-lerp(.34,-.03,down)*_VisorFrost.y*rim.z);
+                    float drop=smoothstep(.013,.007,length(d*float2(1,d.y>0?.45:.9)));
+                    float trail=smoothstep(.006,.002,abs(d.x))*smoothstep(0,.02,d.y)*smoothstep(.16,.02,d.y);
+                    if(drop>bead.z) bead=float3(d*70,drop);
+                    if(trail*.5>bead.z) bead=float3(d.x*120,0,trail*.5);
+                    half3 clear=Scene(uv-bead.xy*.022);
+                    float2 spot=bead.xy-float2(-.25,.5);
+                    clear=clear*(1.03-.4*dot(bead.xy,bead.xy)*.5)+(.4*i.sky+.2*i.sun)*exp2(-20*dot(spot,spot));
+                    color=lerp(color,clear,saturate(bead.z)*melted*.85);
+                }
+
+                float cover=smoothstep(-.012,.030,age);
+                [branch] if(cover<=0) return color;
+                float2 lean=(ice.ba-.5)*2;
+                float ridge=saturate(ice.g*2.1), deep=saturate(age*2.4);
+                float body=lerp(.16+.56*deep,1,ridge)*(1-.45*thaw);
+                half3 haze=Haze(uv);
+                // The edges of a crystal part the colours of what is behind.
+                float2 off=lean*.030;
+                half3 through=Soft(uv+off);
+                through=half3(Soft(uv+off*1.25).r,through.g,Soft(uv+off*.75).b);
+                half3 glow=.92*max(i.sky,haze)+.25*i.near+i.sun*(.03+.42*forward);
+                float relief=dot(lean,light);
+                glow*=.80+.95*relief+.42*ridge;
+                half3 look=lerp(through*(1-.12*ridge),glow,saturate(.34+.30*deep+.45*ridge)*(1-.5*thaw));
+                color=lerp(color,look,cover*body*.94);
+
+                // Faces of the crystals, each turned its own way.
+                float2 g=p*120, id=floor(g);
+                float2 h=Hash2(id)-.5, at=frac(g)-.5-.4*h;
+                float face=smoothstep(.45,.05,length(at))*smoothstep(.15,.6,ridge)*(1-thaw);
+                float2 m=lean*.5+h*1.5-toSun*.42;
+                half3 tint=.65+.35*cos(6.2832*(Hash(id+3.3)+float3(0,.33,.67)));
+                color+=i.sun*tint*(exp2(-70*dot(m,m))*face*cover*.55);
+                m=lean*.5+h*1.5-float2(-.1,.55);
+                color+=(i.near*.8+i.sky*.2)*(exp2(-60*dot(m,m))*face*cover);
+                return color;
+            }
+
             half4 Frag(Eye i) : SV_Target
             {
                 float2 uv=i.texcoord;
@@ -326,6 +437,19 @@ Shader "Heliopause/Visor"
                     color=lerp(color,bead,lens.z*.93);
                 }
 
+                // Ice stands on the glass and does not trail the head as water does.
+                float2 still=screen-float2(0,_VisorState.x+1.35);
+                float3 edge=0;
+                [branch] if(max(_VisorFrost.y,_VisorRime.x)>.002)
+                {
+                    edge=Rim(still,aspect);
+                    [branch] if(_VisorRime.x>.002 && edge.y<.5 && edge.z>0)
+                    {
+                        float forward=.0312/pow(max(.02,1.608-1.56*facing),1.5);
+                        color=Crust(color,uv,still,edge,normalize(sunAt-screen+.0001),forward,i);
+                    }
+                }
+
                 // Skin oil left by gloves and cloths. It shows against light and
                 // changes where the breath can hold.
                 float grease=Clumps(p*float2(2.1,3.4)+float2(.8*p.y,0));
@@ -394,6 +518,12 @@ Shader "Heliopause/Visor"
                     drop=lerp(Soft(uv-coarse.xy*.035),glow*light,.18)*(1.02+.42*coarse.y);
                     drop+=(.22*sky+.10*i.sun)*exp2(-14*dot(coarse.xy-float2(-.2,.45),coarse.xy-float2(-.2,.45)));
                     color=lerp(color,drop,coarse.z*.62*veil);
+                }
+
+                [branch] if(_VisorFrost.y>.002 && edge.y<.40 && edge.z>0)
+                {
+                    float forward=.0312/pow(max(.02,1.608-1.56*c),1.5);
+                    color=Feathers(color,uv,still,edge,sunAt-screen,normalize(sunAt-screen+.0001),forward,i);
                 }
 
                 // The far side of the dome is a concave mirror. It returns the

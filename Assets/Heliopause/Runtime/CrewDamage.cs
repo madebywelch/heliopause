@@ -344,11 +344,9 @@ namespace Heliopause
         PressurePane leftGlass,rightGlass;
         CrewDamage.Snapshot applied;
         PressureVent peerMist;
-        readonly HullFrost peerFrost=new();
 
         void BindDamage(KestrelModel.Part part,MeshRenderer renderer,HullSkin skin)
         {
-            peerFrost.Bind(part,renderer,skin);
             if(skin.Fixed(part) || HullSkin.Clear(part))
                 damageParts.Add(part,renderer);
         }

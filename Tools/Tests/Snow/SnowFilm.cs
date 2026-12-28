@@ -121,7 +121,7 @@ namespace Heliopause
         static IEnumerator Films()
         {
             if(!only.Contains("snow-live")) yield break;
-            var cold=Site(3,-14,-4,2);
+            var cold=RimeSite(2);
             yield return Park(cold);
             yield return Sun(Wanted("snow-live-low") ? 4.5f : Wanted("snow-live-night") ? -24 : 32);
             yield return Live();

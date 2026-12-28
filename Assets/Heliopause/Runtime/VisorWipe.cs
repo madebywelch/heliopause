@@ -66,11 +66,13 @@ namespace Heliopause
             pace=1+Vary(.09f);
             tilt=26+Vary(5);
             // Down beside the shoulder, so the wrist stays as straight as a real one.
-            elbow=new Vector2(arm.Side*(1.25f+Vary(.07f)),-1.90f+Vary(.07f));
+            // Ice grows along the lower rim, so the hand goes for it further down.
+            bool ice=game.Visor.Icy;
+            elbow=new Vector2(arm.Side*((ice?.95f:1.25f)+Vary(.07f)),(ice?-2.72f:-1.90f)+Vary(.07f));
             from=arm.Side*.24f;
             to=-arm.Side*(1.18f+Vary(.06f));
             last=Time.time;
-            game.Visor.Wipe(elbow,Inner,Outer,from);
+            game.Visor.Wipe(elbow,Inner,Outer,from,ice?.35f:1);
         }
 
         // Let the arm fall. What it has wiped so far stays wiped.

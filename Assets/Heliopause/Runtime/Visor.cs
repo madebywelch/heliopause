@@ -16,7 +16,8 @@ namespace Heliopause
             RainId=Shader.PropertyToID("_VisorRain"), SoftId=Shader.PropertyToID("_VisorSoft"),
             HazeId=Shader.PropertyToID("_VisorHaze"), HasteId=Shader.PropertyToID("_VisorHaste"),
             SheetId=Shader.PropertyToID("_VisorSheet"), DeepId=Shader.PropertyToID("_VisorDeep"),
-            DripId=Shader.PropertyToID("_VisorDrip"), PathId=Shader.PropertyToID("_VisorPath"), SwipeId=Shader.PropertyToID("_VisorSwipe");
+            DripId=Shader.PropertyToID("_VisorDrip"), PathId=Shader.PropertyToID("_VisorPath"), SwipeId=Shader.PropertyToID("_VisorSwipe"),
+            FrostId=Shader.PropertyToID("_VisorFrost"), RimeId=Shader.PropertyToID("_VisorRime"), IceId=Shader.PropertyToID("_VisorIce");
         // Where the rim of the glass is, in half screen heights from the middle.
         // Down it lies in the ring, below any view. Up it is over the brow.
         const float Seated=-1.35f, Raised=1.7f;
@@ -33,12 +34,15 @@ namespace Heliopause
         // Whatever else moves the visor waits for this.
         internal bool Wiping { get; set; }
         // Enough water to be worth a hand, and nothing left of the last wipe.
-        internal bool Drenched => beads>.22f && path.w==0 && Worn==1;
+        internal bool Drenched => (beads>.22f || Icy) && path.w==0 && Worn==1;
+        // More ice than water, which lies lower.
+        internal bool Icy => Frost.Rime>.3f && Frost.Rime>beads;
         // Middle of the arc a glove has wiped, its mean radius and half its width.
         Vector4 path;
         float from, front, within, streaks, drip, soaked, beads;
         // Water line on the outside of the suit.
         internal Tideline Soaked;
+        internal readonly VisorFrost Frost=new();
         float warmth=12, climate, seconds, runoff, sheet;
         Vector2 sway, gale;
         VisorHinge hinge;
@@ -98,7 +102,10 @@ namespace Heliopause
             haste=Min(.09f,Abs(Height-before)/(150*dt));
             // However much there is, it takes the same time to dry. Where it was
             // wiped the glass is as wet as the rain since then has made it.
-            shower+=.02f*Sqrt(flakes);
+            // On cold glass they stay flakes, and what stood there as water freezes.
+            Frost.Heating=game.Outfit switch { Outfit.Cabin=>.04f, Outfit.Cold=>.65f, _=>.17f };
+            Frost.Tick(game,dt,warmth,Worn,Lungs,flakes,beads);
+            shower+=.02f*Sqrt(flakes)*(1-Frost.Grip);
             float soak=Clamp01(1.4f*shower), pace=shower>0?dt:soaked*dt/16;
             Wetness=MoveTowards(Wetness,soak,pace);
             // Under a raised visor nothing lands on it. It starts clear and fills
@@ -107,8 +114,9 @@ namespace Heliopause
             else if(Worn==1) beads=MoveTowards(beads,soak,shower>0?.22f*pace:pace);
             within=MoveTowards(within,soak,shower>0?.22f*pace:pace);
             streaks=MoveTowards(streaks,0,dt/(shower>0?2:15));
-            if(streaks==0 && within>=beads) path=default;
-            Dry=shower>0?0:Dry+dt;
+            if(Frost.Grip>0 && shower<=0) beads=MoveTowards(beads,0,Frost.Grip*dt/20);
+            if(streaks==0 && within>=beads && Frost.Healed) path=default;
+            Dry=shower>0 || flakes>.02f?0:Dry+dt;
             if(shower>0) soaked=Wetness;
             // New beads only land in the rain. The others stay until they dry.
             if(shower>0) drip=Repeat(drip+dt,3600);
@@ -139,12 +147,13 @@ namespace Heliopause
 
         // An arc about a point on the glass, in half screen heights and in
         // radians from straight up.
-        internal void Wipe(Vector2 middle,float inner,float outer,float start)
+        internal void Wipe(Vector2 middle,float inner,float outer,float start,float water)
         {
             path=new Vector4(middle.x,middle.y,(inner+outer)*.5f,(outer-inner)*.5f);
             from=front=start;
             within=0;
-            streaks=1;
+            streaks=water;
+            Frost.Wiped();
         }
 
         internal void Sweep(float angle) => front=angle;
@@ -172,6 +181,8 @@ namespace Heliopause
             glass.SetFloat(DripId,drip);
             glass.SetVector(PathId,path);
             glass.SetVector(SwipeId,new Vector4(from,front,within,streaks));
+            glass.SetVector(FrostId,new Vector4(Frost.Inside*share,Frost.Wet*share,Frost.Thaw,Frost.Pulse));
+            glass.SetVector(RimeId,new Vector4(Frost.Rime*share,Frost.Regrown*share,0,0));
             renderer.EnqueuePass(pass);
         }
 
@@ -185,7 +196,11 @@ namespace Heliopause
         {
             internal readonly Material Glass=CoreUtils.CreateEngineMaterial(Resources.Load<Shader>("Visor"));
 
-            internal Pass() => renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing+1;
+            internal Pass()
+            {
+                renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing+1;
+                Glass.SetTexture(IceId,Resources.Load<Texture2D>("VisorFrost"));
+            }
 
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame)
             {

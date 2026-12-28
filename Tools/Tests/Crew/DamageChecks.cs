@@ -9,8 +9,6 @@ namespace Heliopause
     {
         static void CheckPeerDamage(Expedition game,CrewShip ship,Transform deck,CrewFrame frame)
         {
-            var frost=Resources.Load<Shader>("HullFrost");
-            Verify(frost && (Application.isBatchMode || frost.isSupported),"exterior frost shader loads");
             // Find an unobstructed triangle on the actual pressure pane.
             // The peer ship has a different world pose from the owner.
             foreach(var part in game.Model.Parts)

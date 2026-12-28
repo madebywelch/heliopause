@@ -297,13 +297,6 @@ namespace Heliopause
 
         internal void Solidify() => Parts.Rig.Solidify(transform,default);
 
-        // The paint that frost settles on, for HullFrost. The drill room has a roof.
-        internal IEnumerable<MeshRenderer> Skin()
-        {
-            foreach(var part in Parts.Parts)
-                if(part.Path!="Turnstone/Well" && part.Name=="main" && part.Material.EndsWith("/  Gear  /  Enamel",StringComparison.Ordinal)) yield return part.Renderer;
-        }
-
         Expedition game;
         internal void Watch(Expedition owner) => game=owner;
 

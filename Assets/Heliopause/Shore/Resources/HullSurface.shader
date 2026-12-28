@@ -237,7 +237,14 @@ Shader "Heliopause/Hull surface"
                 s.emission=homeGlow;
                 #endif
 
-                [branch] if(_Field>0) WetHull(i.world,s);
+                // Skin is drawn from both sides. Rain and snow stay on the outer one.
+                bool behind=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.12;
+                [branch] if(_Field>0)
+                {
+                    SurfaceData wet=s;
+                    WetHull(i.world,wet);
+                    if(!behind) s=wet;
+                }
 
                 InputData d=(InputData)0;
                 d.positionWS=i.world;
@@ -253,7 +260,7 @@ Shader "Heliopause/Hull surface"
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
-                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),s,d.normalWS);
+                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
                 d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
                 d.normalizedScreenSpaceUV=screen;

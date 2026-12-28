@@ -24,13 +24,6 @@ namespace Heliopause
                 kestrel.Aft(peer,frame,manifest,dt,damage);
             }
             (coat??=new SnowCoat(root)).Tick(game,false,0,dt);
-            if(damage is {Ice:>0})
-            {
-                float distance=(root.position-game.eyes.transform.position).sqrMagnitude;
-                if(distance>=300*300) return;
-                if(kestrel==null) peerFrost.BindLegacy(root);
-                peerFrost.Draw(new IceLoad(damage.Ice),Stern,Mathf.InverseLerp(300*300,180*180,distance));
-            }
         }
 
         // All Kestrel export meshes are in deck space. Reuse their rest

@@ -95,13 +95,9 @@ namespace Heliopause
             yield return Look("turnstone-room-loft",new(-.19f,4.12f,6.95f),new(.12f,3.95f,5),61.6f);
             if(Wanted("turnstone-frost"))
             {
-                var ice=new HullFrost();
-                ice.Bind(ship.Skin());
                 var coat=game.gameObject.AddComponent<Coat>();
-                coat.Ice=ice;
                 yield return Look("turnstone-frost",new(15.5f,3.2f,21),new(0,2.4f,.8f),36);
                 UnityEngine.Object.Destroy(coat);
-                ice.Dispose();
             }
             if(Wanted("turnstone-rain") || Wanted("turnstone-rain-near"))
             {
@@ -214,8 +210,7 @@ namespace Heliopause
 
         sealed class Coat : MonoBehaviour
         {
-            internal HullFrost Ice;
-            void LateUpdate() => Ice.Draw(new IceLoad(0x9090),null);
+            void LateUpdate() => HullFrost.Show(new IceLoad(0x9090),default,default,0);
         }
 
         static void Light(string circuit,bool on) => ship.Lit(circuit,on);

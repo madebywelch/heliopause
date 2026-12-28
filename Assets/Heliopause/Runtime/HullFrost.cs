@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -46,15 +45,85 @@ namespace Heliopause
         }
     }
 
+    // Snow that the wind has driven against something. It sticks to whatever looks
+    // into the wind and stays there when the wind turns, until warmth, engines or a
+    // gale take it. Four sides are enough: a wall between two of them has its share
+    // of both.
+    internal struct DriftLoad
+    {
+        // To +x, -x, +z and -z, from bare to 1.
+        internal Vector4 Sides;
+
+        internal float Most => Mathf.Max(Mathf.Max(Sides.x,Sides.y),Mathf.Max(Sides.z,Sides.w));
+        static Vector3 Side(int i) => i switch { 0=>Vector3.right, 1=>Vector3.left, 2=>Vector3.forward, _=>Vector3.back };
+
+        // Air is how the wind passes, seen from the thing itself, in m/s.
+        internal void Advance(float dt,float fall,Vector3 air,float celsius,float heat)
+        {
+            if(!(dt>0) || !float.IsFinite(fall+air.sqrMagnitude+celsius+heat)) return;
+            air.y=0;
+            float speed=air.magnitude;
+            // Close to melting it clings best, and dry powder bounces off.
+            float gain=SnowCover.Gain*.5f*Mathf.Clamp01(fall)*Mathf.Min(speed/6,2)*Mathf.Lerp(1,.65f,Mathf.InverseLerp(-3,-25,celsius));
+            float loss=1.4f*SnowReading.Rise(26,70,speed)+.004f*Mathf.Max(0,celsius-.5f)+.35f*Mathf.Clamp01(heat);
+            for(int i=0;i<4;i++)
+            {
+                float hit=speed>.5f ? Mathf.Max(0,Vector3.Dot(Side(i),-air/speed)) : 0, rate=gain*hit+loss;
+                if(rate>1e-7f) Sides[i]=Mathf.Clamp01((float)(gain*hit/rate+(Sides[i]-gain*hit/rate)*Math.Exp(-rate*dt)));
+                if(Sides[i]<.002f && gain<=0) Sides[i]=0;
+            }
+        }
+
+        // What a storm has left that was here for longer than anybody watched.
+        internal static DriftLoad After(Vector3 air,float depth)
+        {
+            var load=new DriftLoad();
+            air.y=0;
+            float speed=air.magnitude;
+            if(speed>.5f) for(int i=0;i<4;i++) load.Sides[i]=Mathf.Clamp01(depth*Mathf.Min(speed/9,1))*Mathf.Max(0,Vector3.Dot(Side(i),-air/speed));
+            return load;
+        }
+
+        // The same snow on the sides of the scene, for something that is turned in it.
+        internal Vector4 Seen(Quaternion pose)
+        {
+            var back=Quaternion.Inverse(pose);
+            var seen=Vector4.zero;
+            for(int i=0;i<4;i++)
+            {
+                var d=back*Side(i);
+                float x=d.x*d.x, z=d.z*d.z;
+                seen[i]=(x*(d.x>0?Sides.x:Sides.y)+z*(d.z>0?Sides.z:Sides.w))/Mathf.Max(.01f,x+z);
+            }
+            return seen;
+        }
+
+        // Five bits for each side, for the renderers of whatever travels.
+        internal static uint Pack(Vector4 seen)
+        {
+            uint bits=0;
+            for(int i=0;i<4;i++) bits|=(uint)Mathf.RoundToInt(31*Mathf.Clamp01(seen[i]))<<5*i;
+            return bits;
+        }
+    }
+
+    // Hoar and driven snow on the ship of this player and on everything that stands
+    // on the ground. Snow.hlsl paints both into the surface itself.
     internal sealed class HullFrost : IDisposable
     {
-        readonly List<(MeshRenderer face,MeshFilter filter,int slot,bool engine)> surfaces=new();
-        Material material;
-        MaterialPropertyBlock hull,drives;
-        KestrelModel bound;
+        static readonly int Hull=Shader.PropertyToID("_HullDrift"), Hoar=Shader.PropertyToID("_HullHoar"),
+            Land=Shader.PropertyToID("_LandDrift"), Old=Shader.PropertyToID("_DriftWay");
+        DriftLoad hull, land;
         Habitat climate;
-        int world=-1;
-        float refresh;
+        RainShelter before;
+        // Downwind in the scene while most of the snow came, and before the wind turned.
+        Vector3 way, turned;
+        int world=-1, taken=-1;
+        float refresh, warm;
+        bool met;
+
+        // Snow or ice lies on the ship, so the pictures of her from outside are needed.
+        internal static bool Any { get; private set; }
 
         void Weather(Expedition game,float dt,float flux)
         {
@@ -95,88 +164,69 @@ namespace Heliopause
             bool aboard=crew?.Visiting==true;
             if(!aboard && (!game.Halted || crew?.Active==true)) Weather(game,dt,flux);
             var ice=aboard?new IceLoad(crew.Get<CrewDamage>()?.For(crew.Me.Aboard)?.Ice??0):game.damage.Ice;
-            if(ice.Packed==0 || game.damage.Surveying) return;
-            var model=aboard?crew.Deck:game.Model;
-            if(bound!=model || surfaces.Count==0)
-            {
-                surfaces.Clear();
-                bound=model;
-                if(model)
-                {
-                    foreach(var part in model.Parts) Bind(part,part.Renderer,model.Type.Skin);
-                    // The visited deck borrows unchanged fittings from home.
-                    if(model!=game.Model)
-                        foreach(var part in game.Model.Parts) Bind(part,part.Renderer,game.Model.Type.Skin);
-                }
-                else BindLegacy(game.damage.skin.transform);
-                if(game.steps.Ladder is { } ladder) Bind(ladder.Skin);
-            }
-            Draw(ice,game.ObservedRamp as CargoRamp);
+            Drive(game,dt,flux);
+            if(game.damage.Surveying) Show(default,default,default,0);
+            else Show(ice,hull.Sides,land.Seen(Quaternion.Inverse(game.Rotation)),warm);
         }
 
-        internal void Bind(KestrelModel.Part part,MeshRenderer renderer,HullSkin skin)
+        // The deck is the scene, and the world turns around it.
+        void Drive(Expedition game,float dt,float flux)
         {
-            bool engine=skin.Engine(part) && (skin.Weathers(part) || part.Material=="Kestrel  /  Drive  /  Satin titanium");
-            if(engine || skin.Outer(part) && skin.Weathers(part))
-                surfaces.Add((renderer,renderer.GetComponent<MeshFilter>(),0,engine));
+            var snow=game.weather.Snow;
+            if(snow==null) return;
+            var air=game.weather.Airflow;
+            var level=Quaternion.Inverse(game.Rotation);
+            bool aloft=game.InOrbit || air.Density<=0, parked=game.FreightLanded;
+            float fall=aloft ? 0 : snow.Air.Fall, celsius=aloft ? -40 : snow.Air.Celsius;
+            var past=aloft ? Vector3.zero : level*((parked ? air.SurfaceWind : air.Wind)-game.Local.Velocity);
+            // Whoever wakes up or arrives in the snow finds what it has done so far.
+            float depth=Mathf.Min(1,snow.On(Mathf.Max(0,game.Local.Position.y)));
+            if(!met && snow.Lying>0)
+            {
+                met=true;
+                land=DriftLoad.After(air.SurfaceWind,depth);
+                if(parked) hull=DriftLoad.After(past,depth);
+            }
+            else if(!parked) land=DriftLoad.After(air.SurfaceWind,depth);
+            warm=Mathf.MoveTowards(warm,Mathf.Clamp01(.25f*game.EngineSpool+.75f*game.Output),dt/20);
+            hull.Advance(dt,fall,past,celsius,aloft ? .02f : EntryHeat.Heating(past.magnitude,air.Density)*8+flux);
+            land.Advance(dt,snow.Air.Fall,air.SurfaceWind,snow.Air.Celsius,0);
+            Turn(game,past);
         }
 
-        // A hull that says itself which of its paint lies outside.
-        internal void Bind(IEnumerable<MeshRenderer> skin)
+        // The pictures from upwind know the wind of now. What an older one has left
+        // needs the shelter of its own time.
+        void Turn(Expedition game,Vector3 past)
         {
-            foreach(var face in skin) surfaces.Add((face,face.GetComponent<MeshFilter>(),0,false));
+            past.y=0;
+            if(hull.Most<.01f) { way=turned=default; Shader.SetGlobalVector(Old,default); return; }
+            if(past.sqrMagnitude<1) return;
+            past.Normalize();
+            if(way==default) way=past;
+            if(Vector3.Dot(way,past)<.82f) { turned=way; way=past; taken=-1; }
+            else way=Vector3.Slerp(way,past,.002f).normalized;
+            var contact=game.weather.Contact;
+            if(turned==default || !contact || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+            before??=new RainShelter(contact.GetComponent<ParticleSystemRenderer>().sharedMaterial,"_DriftLee","_DriftToLee");
+            if(taken==contact.Version) return;
+            taken=contact.Version;
+            before.Draw((turned*.835f-(Quaternion.Inverse(game.Rotation)*Vector3.up)*.55f).normalized,contact.Catchment);
+            Shader.SetGlobalVector(Old,new Vector4(turned.x,turned.y,turned.z,1));
         }
 
-        internal void BindLegacy(Transform skin)
+        internal static void Show(IceLoad ice,Vector4 hull,Vector4 land,float drives)
         {
-            if(surfaces.Count>0) return;
-            foreach(Transform part in skin)
-            {
-                if(part.name is not ("Hull" or "VectorDrive" or "Nozzles")) continue;
-                var renderer=part.GetComponent<MeshRenderer>();
-                var filter=part.GetComponent<MeshFilter>();
-                if(!renderer || !filter) continue;
-                var finishes=renderer.sharedMaterials;
-                for(int i=0;i<finishes.Length;i++)
-                    if(finishes[i] && finishes[i].name is "HullIvory" or "HullBone" or "HullDark" or "HullOrange" or "HullAlloy" or "HullIron")
-                        surfaces.Add((renderer,filter,i,part.name!="Hull"));
-            }
-        }
-
-        internal void Draw(IceLoad ice,CargoRamp ramp,float visibility=1)
-        {
-            if(ice.Packed==0) return;
-            if(!material)
-            {
-                material=new Material(Resources.Load<Shader>("HullFrost"));
-                hull=new MaterialPropertyBlock();
-                drives=new MaterialPropertyBlock();
-            }
-            hull.SetFloat("_Ice",ice.Hull);
-            drives.SetFloat("_Ice",ice.Engines);
-            material.SetFloat("_Visibility",visibility);
-            var draw=new RenderParams(material) { shadowCastingMode=ShadowCastingMode.Off };
-            void Coat(MeshRenderer face,MeshFilter filter,int slot,bool engine)
-            {
-                if((engine?ice.Engines:ice.Hull)<.002f || !face || !face.enabled || face.forceRenderingOff ||
-                    !face.gameObject.activeInHierarchy || !filter) return;
-                var mesh=filter.sharedMesh;
-                if(!mesh || slot>=mesh.subMeshCount) return;
-                draw.matProps=engine?drives:hull;
-                Graphics.RenderMesh(draw,mesh,slot,face.transform.localToWorldMatrix);
-            }
-            foreach(var (face,filter,slot,engine) in surfaces) Coat(face,filter,slot,engine);
-            if(ramp!=null)
-            {
-                if(ramp.HoodShield) Coat(ramp.HoodShield,ramp.HoodShield.GetComponent<MeshFilter>(),CargoRamp.Enamel,false);
-                if(ramp.RampShield) Coat(ramp.RampShield,ramp.RampShield.GetComponent<MeshFilter>(),CargoRamp.Enamel,false);
-            }
+            Any=ice.Packed!=0 || hull!=Vector4.zero;
+            Shader.SetGlobalVector(Hoar,new Vector4(ice.Hull,ice.Engines,drives,0));
+            Shader.SetGlobalVector(Hull,hull);
+            Shader.SetGlobalVector(Land,land);
         }
 
         public void Dispose()
         {
-            if(material) UnityEngine.Object.Destroy(material);
-            material=null;
+            Show(default,default,default,0);
+            before?.Dispose();
+            before=null;
         }
     }
 }

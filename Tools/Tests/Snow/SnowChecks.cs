@@ -19,7 +19,7 @@ namespace Heliopause
         static Func<int,IEnumerator> frames;
         static Action<string> save;
 
-        static bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0 || label is not ("snow-checks" or "snow-coat") && !label.StartsWith("snow-live") && Array.IndexOf(only.Split(','),"snow-all")>=0;
+        static bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0 || label is not ("snow-checks" or "snow-coat") && !label.StartsWith("snow-live") && !label.StartsWith("snow-visor") && !label.StartsWith("snow-sides") && Array.IndexOf(only.Split(','),"snow-all")>=0;
         static double East => game.Latitude*OceanWorld.Radius;
         static double North => game.SurfaceAngle*OceanWorld.Radius;
         static Quaternion Level => Quaternion.Inverse(game.Rotation);
@@ -41,6 +41,8 @@ namespace Heliopause
             game.enabled=false;
             if(Wanted("snow-checks")) yield return Checks();
             if(Wanted("snow-coat")) yield return Coat();
+            yield return Visors();
+            yield return Hulls();
             yield return Films();
             yield return Pictures();
         }
@@ -50,18 +52,60 @@ namespace Heliopause
         static float Celsius(double east,double north) =>
             SnowReading.Temperature(OceanWorld.World,east,north,Mathf.Max(0,OceanWorld.Height(east,north)),0);
 
-        // The first clearing whose air lies between two temperatures.
-        static LandingSite Site(int world,float low,float high,uint from=1)
+        // Seconds until the star stands this many degrees over a place, NaN if it never does.
+        static double Hour(int world,double latitude,double longitude,float height,float degrees)
+        {
+            double best=double.NaN;
+            float off=2;
+            for(double t=0;t<SolarSystem.DayOf(world);t+=SolarSystem.DayOf(world)/3000)
+            {
+                var star=SolarSystem.Surface(world,latitude,longitude,height,BinarySystem.Time+t);
+                float error=Mathf.Abs(Mathf.Asin(star.Direction.y)*Mathf.Rad2Deg-degrees);
+                if((degrees<0 || star.Visibility>.99f) && error<off) (off,best)=(error,t);
+            }
+            return best;
+        }
+
+        // Rime averages about -48 C at sea level. Vesper frost sites are far milder.
+        static LandingSite RimeSite(uint from=1,float? sun=null) => Site(3,-64,-8,from,sun);
+
+        // Dry and fairly level ground whose air lies between two temperatures when the
+        // star stands at sun degrees, or now without one. A session's own clearings lie
+        // where herds live, and that is never in the cold.
+        static LandingSite Site(int world,float low,float high,uint from=1,float? sun=null)
         {
             OceanWorld.World=world;
-            for(uint seed=from;seed<from+400;seed++)
+            var random=new System.Random((int)from);
+            double reach=OceanWorld.RadiusOf(world);
+            int Axis(double span) => (int)Math.Round((2*random.NextDouble()-1)*span*reach/OceanWorld.Spacing)*OceanWorld.Spacing;
+            for(int tries=0;tries<400000;tries++)
             {
-                var site=LandingSite.Find(seed);
-                float c=Celsius(site.East,site.North);
-                if(c>=low && c<=high && site.Deck is >4 and <90) { Log($"site {seed} on {OceanWorld.Name(world)} at {c:F1} C, deck {site.Deck:F1} m"); return site; }
+                int x=Axis(1.35), z=Axis(3);
+                if(LandingSite.NearEdge(x) || LandingSite.NearEdge(z)) continue;
+                float y=OceanWorld.Height(x,z);
+                if(y is <4 or >600) continue;
+                float mean=WorldClimate.Zone(world,x/reach,z/reach,y).Celsius;
+                if(mean<low-25 || mean>high+25 || !LandingSite.Survey(world,x,z,y,out var site,out _)) continue;
+                bool open=true;
+                for(int k=0;k<16 && open;k++)
+                {
+                    float a=k*Mathf.PI/4, far=k<8 ? 24 : 60, h=OceanWorld.Height(x+far*Mathf.Sin(a),z+far*Mathf.Cos(a));
+                    open=h>2 && Mathf.Abs(h-y)<.09f*far;
+                }
+                if(!open) continue;
+                double wait=sun is { } degrees ? Hour(world,site.Latitude,site.Longitude,y,degrees) : 0;
+                if(double.IsNaN(wait)) continue;
+                float c=SnowReading.Temperature(world,x,z,y,0,BinarySystem.Time+wait);
+                if(c<low || c>high) continue;
+                // The ship keeps rock and stems out from under her here as at any clearing.
+                typeof(LandingSite).GetMethod("Reserve",Shared).Invoke(null,new object[]{null});
+                typeof(LandingSite).GetProperty("Current").GetSetMethod(true).Invoke(null,new object[]{site});
+                Log($"site {x},{z} on {OceanWorld.Name(world)} at {c:F1} C, mean {mean:F1} C, deck {site.Deck:F1} m, try {tries}");
+                return site;
             }
-            throw new InvalidOperationException($"No clearing between {low} and {high} C");
+            throw new InvalidOperationException($"No level ground between {low} and {high} C");
         }
+        const System.Reflection.BindingFlags Shared=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic;
 
         static IEnumerator Park(LandingSite site)
         {
@@ -76,14 +120,8 @@ namespace Heliopause
 
         static IEnumerator Sun(float degrees)
         {
-            double best=0;
-            float off=float.PositiveInfinity;
-            for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/3000)
-            {
-                var star=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time+t);
-                float error=Mathf.Abs(Mathf.Asin(star.Direction.y)*Mathf.Rad2Deg-degrees);
-                if((degrees<0 || star.Visibility>.99f) && error<off) (off,best)=(error,t);
-            }
+            double best=Hour(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,degrees);
+            if(double.IsNaN(best)) throw new InvalidOperationException($"The star never stands at {degrees} degrees here");
             BinarySystem.Reset(BinarySystem.Time+best);
             yield return Run(20);
         }
@@ -189,14 +227,11 @@ namespace Heliopause
                 {
                     if(way=="scorched") Scorch();
                     game.damage.Ice=load;
-                    var draw=new HullFrost();
-                    foreach(var part in game.Model.Parts) draw.Bind(part,part.Renderer,game.Model.Type.Skin);
                     game.eyes.transform.SetPositionAndRotation(eye,look);
                     game.eyes.fieldOfView=52;
-                    for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/600); draw.Draw(load,game.ObservedRamp as CargoRamp); yield return frames(1); }
+                    for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/600); HullFrost.Show(load,default,default,0); yield return frames(1); }
                     save($"snow-coat-{name}-{way}");
                     Log($"coat {name} {way} fall {Snow.Air.Fall:F2} lying {Snow.Lying:F2} hull {Snow.Hull:F2}");
-                    draw.Dispose();
                 }
             }
         }
@@ -272,7 +307,7 @@ namespace Heliopause
             }
             Require(warm>300 && cold>300 && snowing>60,$"no snow in {warm} warm places, no rain in {cold} cold ones, {snowing} of those with snow in the air, {mixed} between");
 
-            yield return Park(Site(3,-12,-8));
+            yield return Park(RimeSite());
             Front(WeatherPreset.Squall,12);
             yield return Run(40);
             Gather(4);
@@ -380,9 +415,9 @@ namespace Heliopause
         static IEnumerator Pictures()
         {
             bool any=false;
-            foreach(string label in only.Split(',')) any|=label is not ("snow-checks" or "snow-coat") && !label.StartsWith("snow-live");
+            foreach(string label in only.Split(',')) any|=label is not ("snow-checks" or "snow-coat") && !label.StartsWith("snow-live") && !label.StartsWith("snow-visor") && !label.StartsWith("snow-sides");
             if(!any) yield break;
-            var cold=Site(3,-14,-4,2);
+            var cold=RimeSite(2,26);
             yield return Park(cold);
             yield return Sun(26);
             var light=game.Rotation*-RenderSettings.sun.transform.forward;

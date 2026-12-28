@@ -179,7 +179,7 @@ namespace Heliopause
             was=eye;
             if(pace.sqrMagnitude>40*40) pace=Vector3.zero;
             var rush=inverse*(velocity-game.Local.Velocity);
-            if(falling || hull.Depth>0 || drives.Depth>0 || Lying>.01f && altitude<900) Shelter(game,contact,-up,rush,dt);
+            if(falling || hull.Depth>0 || drives.Depth>0 || HullFrost.Any || Lying>.01f && altitude<900) Shelter(game,contact,-up,rush,dt);
             if(!flakes)
                 flakes=new Material(Resources.Load<Shader>("Snowfall")){name="Snowfall"};
             for(int k=0;k<3;k++) wander[k]+=velocity[k]*(double)dt;
@@ -256,6 +256,7 @@ namespace Heliopause
         readonly Transform body;
         readonly uint bare;
         SnowLoad load;
+        DriftLoad drift;
         Vector3 was;
         uint shown;
         float sweep;
@@ -281,12 +282,17 @@ namespace Heliopause
             if(!met && !indoors && snow.Lying>0)
             {
                 met=true;
-                if((relative+air.Wind).sqrMagnitude<1) load.Depth=Mathf.Min(1,snow.On(Mathf.Max(0,game.Local.Position.y)));
+                if((relative+air.Wind).sqrMagnitude<1) {
+                    load.Depth=Mathf.Min(1,snow.On(Mathf.Max(0,game.Local.Position.y)));
+                    drift=DriftLoad.After(Quaternion.Inverse(game.Rotation*body.rotation)*air.SurfaceWind,load.Depth);
+                }
             }
             bool aloft=game.InOrbit || air.Density<=0;
             load.Advance(dt,indoors || aloft ? 0 : snow.Air.Fall,indoors || aloft ? 0 : relative.magnitude,
                 indoors ? 18 : aloft ? -40 : snow.Air.Celsius,indoors ? .1f : aloft ? .02f : heat);
-            uint value=bare | (uint)Mathf.RoundToInt(255*load.Depth/SnowCover.Deep);
+            drift.Advance(dt,indoors || aloft ? 0 : snow.Air.Fall,indoors || aloft ? Vector3.zero : Quaternion.Inverse(game.Rotation*body.rotation)*-relative,
+                indoors ? 18 : aloft ? -40 : snow.Air.Celsius,indoors ? .1f : aloft ? .02f : heat);
+            uint value=bare | DriftLoad.Pack(drift.Seen(body.rotation))<<8 | (uint)Mathf.RoundToInt(255*load.Depth/SnowCover.Deep);
             // Parts come and go, so look for new ones now and then.
             sweep-=dt;
             if(value==shown && (value==bare || sweep>0)) return;

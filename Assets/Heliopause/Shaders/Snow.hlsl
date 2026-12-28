@@ -75,13 +75,15 @@ struct SnowSkin
 {
     float cover;  // share of this spot that is snow
     float height; // metres, for the relief of its edge
+    float grain;  // the finest of the noise, about .5
 };
 
 // It lies on the flat first, then creeps over the shoulders. Wind packs it
 // against the side that faces it and leaves more behind a crest. The levels of
 // the noise are chosen by hand, because this runs inside branches.
 static const float SnowCells = 24; // across the volume, one step coarser than it is stored
-SnowSkin SnowLies(float depth, float3 p, float3 n, float3 up, float3 way, float pixel)
+// Stuck is what the wind has driven against a steep face, from none to 1.
+SnowSkin SnowLies(float depth, float stuck, float3 p, float3 n, float3 up, float3 way, float pixel)
 {
     SnowSkin s;
     float rise = dot(n,up), hold = smoothstep(.30,.86,rise-.20*_SnowUp.w*dot(n,way)*(1-abs(rise)));
@@ -92,12 +94,22 @@ SnowSkin SnowLies(float depth, float3 p, float3 n, float3 up, float3 way, float 
     ease *= ease*ease*(ease*(ease*6-15)+10);
     float4 fine = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,(cell+ease-.5)/SnowCells,max(1,log2(max(1,pixel*190))));
     float grain = .45*broad.g+.33*fine.g+.22*fine.a;
+    s.grain = .55*fine.g+.45*fine.a;
     float laid = hold*depth*1.75+(grain-.5)*(1.35-.55*min(1,depth));
     float soft = .10+.15*smoothstep(.01,.2,pixel);
     s.cover = smoothstep(.34-soft,.34+soft,laid)*saturate(depth*14)*smoothstep(.02,.12,hold);
-    s.height = s.cover*(.004+.012*min(1,depth)*hold+.0022*fine.a);
+    [branch] if (stuck>.01)
+    {
+        // Driven snow starts as a dusting of single grains and closes from there.
+        float rough = .30*broad.g+.38*fine.g+.32*fine.a;
+        float dust = .50*saturate(2.4*stuck)*smoothstep(.36,.60,rough+.22*stuck);
+        s.cover = max(s.cover,max(dust,.96*smoothstep(.08,.78,1.25*stuck+(rough-.5)*1.5)));
+    }
+    s.height = s.cover*(.004+.012*max(min(1,depth)*hold,.6*stuck)+.0022*fine.a);
     return s;
 }
+
+SnowSkin SnowLies(float depth, float3 p, float3 n, float3 up, float3 way, float pixel) { return SnowLies(depth,0,p,n,up,way,pixel); }
 
 // Shade the rounded edge from the height itself, at whatever scale it is seen.
 float3 SnowRelief(float3 dx, float3 dy, float3 n, float height, float pixel)
@@ -109,19 +121,84 @@ float3 SnowRelief(float3 dx, float3 dy, float3 n, float height, float pixel)
 }
 
 #ifdef HELIOPAUSE_HULL_SURFACE
+// What the wind has driven against the four sides of things, to +x, -x, +z and -z
+// of the scene. HullFrost.cs keeps the account.
+float4 _HullDrift; // on the ship on which the player stands
+float4 _LandDrift; // on whatever stands on the ground, as homes do
+float4 _HullHoar;  // hoar on her skin, on her drives, heat of the drives
+float4 _DriftWay;  // downwind before the wind turned, 1 if it ever has
+float4x4 _SnowToLee, _DriftToLee;
+TEXTURE2D(_SnowLee); TEXTURE2D(_DriftLee);
+
+// How much of a face the wind reached, from the picture of the ship from upwind,
+// and how far the spot stands out before what is around it.
+float2 SnowLee(TEXTURE2D(picture), float4x4 frame, float3 p, float3 n)
+{
+    if (frame._44 < .5) return float2(1,0);
+    // Ask a step in front of the face. Outside that is open air, whichever way the face
+    // slants. Behind a pane it is still the room, so nothing sticks to the frames in there.
+    const float ahead = .30;
+    float3 q = mul(frame,float4(p+ahead*n,1)).xyz;
+    if (any(abs(q.xy-.5) >= .49)) return float2(1,0);
+    float2 size;
+    picture.GetDimensions(size.x,size.y);
+    float deep = length(frame[2].xyz), slack = .05*deep, level = q.z-ahead*dot(n,frame[2].xyz), open = 0, proud = 0;
+    // Eddies fray the edge of a shelter. Blended between four samples it has no steps.
+    float2 fray = sin(p.yz*5.3+p.zx*2.9)+.6*sin(p.zy*13.7-p.xz*9.1);
+    const float stride = 5;
+    float2 at = (q.xy*size+2.4*fray)/stride-.5, low = floor(at), blend = smoothstep(0,1,at-low);
+    [unroll] for (int k=0; k<4; ++k)
+    {
+        float2 side = float2(k&1,k>>1), share = lerp(1-blend,blend,side);
+        float gap = LOAD_TEXTURE2D(picture,int2(clamp((low+side+.5)*stride,0,size-1))).r;
+        open += share.x*share.y*step(q.z-slack,gap);
+        proud += share.x*share.y*saturate((gap-level-.10*deep)/(.35*deep));
+    }
+    return float2(open,proud);
+}
+
+// Snow stuck to a face that looks into the wind, or has done so before.
+float SnowStuck(float4 sides, float3 p, float3 n, float3 dx, float3 dy, float3 nx, float3 ny, bool ship)
+{
+    float2 h = n.xz*n.xz;
+    float stuck = dot(h,float2(n.x>0 ? sides.x : sides.y,n.z>0 ? sides.z : sides.w));
+    [branch] if (stuck<.01) return 0;
+    // Nothing is driven upwards. An overhang keeps clean.
+    stuck *= smoothstep(-.45,-.05,dot(n,_SnowUp.xyz));
+    float edge = 0;
+    [branch] if (ship)
+    {
+        float fresh = smoothstep(.02,.30,dot(n,-_SnowWay.xyz)), old = _DriftWay.w*smoothstep(.02,.30,dot(n,-_DriftWay.xyz))*(1-fresh);
+        float2 lee = 0;
+        [branch] if (fresh>0) lee += fresh*SnowLee(_SnowLee,_SnowToLee,p,n);
+        [branch] if (old>0) lee += old*SnowLee(_DriftLee,_DriftToLee,p,n);
+        stuck *= lee.x;
+        edge = lee.y;
+    }
+    // Rounded edges, ribs and bolts catch most.
+    float bend = dot(dx,nx)+dot(dy,ny), size = dot(dx,dx)+dot(dy,dy);
+    edge = max(edge,saturate(bend/max(1e-8,size)*.012));
+    return saturate(stuck*(.50+1.05*edge));
+}
+
 // Ship, trike and freight. Bit 30 of the renderer's value marks something that
 // travels and brings its own depth, bit 29 one with no rooms. All else belongs to the ship on which the
-// player stands, or has stood beside it since before the snow.
-void SnowOnHull(float3 p, float3 local, float3 n, inout SurfaceData s, inout float3 normal)
+// player stands, or has stood beside it since before the snow. Dry is a face that
+// belongs to a room, or the back of a plate that somebody sees from inside.
+void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s, inout float3 normal)
 {
     uint tag = unity_RendererUserValue;
     bool own = (tag>>30)&1;
-    [branch] if (max(own ? tag&255 : 0,max(_Snow.x,max(_SnowCoat.x,_SnowCoat.y)))<=.004) return;
+    [branch] if ((own ? (tag&0xfffffff)!=0 : any(float4(_Snow.x,_SnowCoat.xy,_HullHoar.x+_HullHoar.y)>.004) || any(_HullDrift+_LandDrift>.004))==false) return;
     float3 up = _SnowUp.xyz, way = _SnowWay.xyz;
-    float depth;
+    float depth, stuck = 0, hoar = 0;
+    float3 dx = ddx(p), dy = ddy(p), nx = ddx(n), ny = ddy(n);
     if (own)
     {
-        depth = _Shelter>0 || _Shelter<0 && !((tag>>29)&1) ? 0 : (tag&255)*(1.6/255);
+        dry = dry || _Shelter>0 || _Shelter<0 && !((tag>>29)&1);
+        depth = dry ? 0 : (tag&255)*(1.6/255);
+        [branch] if (!dry && (tag&0xfffff00)!=0)
+            stuck = SnowStuck(float4((tag>>8)&31,(tag>>13)&31,(tag>>18)&31,(tag>>23)&31)/31,p,n,dx,dy,nx,ny,false);
         p = local;
         n = TransformWorldToObjectNormal(n);
         up = TransformWorldToObjectDir(up);
@@ -130,18 +207,40 @@ void SnowOnHull(float3 p, float3 local, float3 n, inout SurfaceData s, inout flo
     else
     {
         // The skin around the drives warms with them.
-        depth = lerp(_SnowCoat.x,_SnowCoat.y,smoothstep(2.9,3.5,abs(p.x))*smoothstep(-5,-7.5,p.z));
+        float drive = smoothstep(2.9,3.5,abs(p.x))*smoothstep(-5,-7.5,p.z);
+        depth = lerp(_SnowCoat.x,_SnowCoat.y,drive);
         float3 q = _SnowToRoof._44<.5 ? 9 : mul(_SnowToRoof,float4(p,1)).xyz;
-        if (any(abs(q-.5)>.51)) depth = _Shelter>0 ? 0 : _Snow.x*SnowChill(dot(_SnowPlane,float4(p,1)));
-        if (_Shelter<0) depth = 0;
+        bool ship = !any(abs(q-.5)>.51);
+        if (!ship) depth = _Snow.x*SnowChill(dot(_SnowPlane,float4(p,1)));
+        // No room lets it in, whichever way its walls look.
+        dry = dry || _Shelter!=0;
+        if (dry) depth = 0;
+        else
+        {
+            float4 sides = ship ? _HullDrift*(1-drive*_HullHoar.z) : _LandDrift;
+            [branch] if (any(sides>.004)) stuck = SnowStuck(sides,p,n,dx,dy,nx,ny,ship);
+            hoar = ship ? lerp(_HullHoar.x,_HullHoar.y,drive) : 0;
+        }
     }
-    float3 dx = ddx(p), dy = ddy(p);
+    dx = ddx(p); dy = ddy(p);
     float pixel = max(length(dx),length(dy));
     SnowSkin skin = (SnowSkin)0;
-    [branch] if (depth>.004 && dot(n,up)>.12)
+    float rise = dot(n,up);
+    bool lies = depth>.004 && rise>.12;
+    // Without wind a little ice grows out of the air, where a face sees the sky.
+    hoar *= smoothstep(-.25,.75,rise)*(1-saturate(2*stuck));
+    [branch] if (lies || stuck>.01 || hoar>.01)
     {
-        if (!own) depth *= SnowSky(p,dot(n,up),0,false);
-        skin = SnowLies(depth,p,n,up,way,pixel);
+        // A wall or a slope asks for the sky a step in front of it, as in SnowLee.
+        float sky = own ? 1 : 0;
+        [branch] if (!own && (lies || hoar>.01)) sky = SnowSky(p+.35*(1-smoothstep(.75,.95,rise))*n,1,0,false);
+        skin = SnowLies(lies ? depth*sky : 0,stuck,p,n,up,way,pixel);
+        // Fine needles: a breath of white that never closes.
+        float thin = hoar*sky*smoothstep(.30,.72,skin.grain+.25*hoar)*.42*(1-skin.cover);
+        s.albedo = lerp(s.albedo,SnowTint,thin);
+        s.smoothness = lerp(s.smoothness,.34,thin);
+        s.metallic *= 1-thin;
+        s.clearCoatMask *= 1-thin;
     }
     float3 bed = SnowRelief(dx,dy,n,skin.height,pixel);
     if (own) bed = TransformObjectToWorldNormal(bed);

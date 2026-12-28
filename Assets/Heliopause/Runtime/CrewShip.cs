@@ -412,7 +412,6 @@ namespace Heliopause
         {
             Hide();
             ClearDamage();
-            peerFrost.Dispose();
             kestrel?.Dispose();
             if(root) Object.Destroy(root.gameObject);
         }

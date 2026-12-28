@@ -1,3 +1,8 @@
+0113
+- Frost creeps up your visor in the cold, heavier suits hold it off
+- Wipe rime off the glass by hand, breath ice only melts in the warm
+- Driven snow sticks to the windward side of ships, vehicles and homes
+
 0112
 - Dray and Turnstone: a rigid ladder drops when the door opens
 - You climb it yourself: W up, S down, Shift faster, Space lets go
