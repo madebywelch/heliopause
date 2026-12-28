@@ -69,8 +69,7 @@ namespace Heliopause
                 if(farDisc.w>0)
                 {
                     Shader.SetGlobalVector("_PlanetDeparture",farDisc);
-                    var order=Shader.GetGlobalVector("_DiscOrder");
-                    if((int)order.w!=farWorld) throw new InvalidOperationException("Another world is nearer");
+                    if(FlightScenery.Nearest!=farWorld) throw new InvalidOperationException("Another world is nearer");
                     Shader.SetGlobalFloat("_FarShare",1);
                 }
                 yield return Frames(1);
@@ -348,7 +347,7 @@ namespace Heliopause
             yield return FarRest(4);
             yield return FarAgainst("owner",FarLimit);
             yield return FarSteady("owner");
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant();
                 foreach(var (height,tilt,fov) in new[]{(181000.0,35f,60f),(1200000,15,60),(9000000,0,30)})
@@ -359,14 +358,14 @@ namespace Heliopause
                 }
                 yield return FarSteady(name);
             }
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
                 foreach(var (latitude,bearing) in new[]{(30f,20f),(-24,75)})
                 {
                     FarStand(world,latitude,22,1.4*Squall.TopFor(world),50,bearing,60,false);
                     yield return FarMatch(FormattableString.Invariant($"{OceanWorld.Name(world).ToLowerInvariant()}{latitude:+0;-0}"));
                 }
             var lows=Shader.GetGlobalVectorArray("_Low");
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant();
                 var low=(Vector3)lows[world*lows.Length/OceanWorld.WorldCount+2*world];

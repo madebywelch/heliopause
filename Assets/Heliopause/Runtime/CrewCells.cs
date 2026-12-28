@@ -290,7 +290,7 @@ namespace Heliopause
             {
                 ref var f=ref deck.Frame;
                 if(f.World!=at.World || f.Orbit) return false;
-                var offset=FreightRoute.Offset(f.Latitude,f.Longitude,at.East,at.North);
+                var offset=FreightRoute.Offset(at.World,f.Latitude,f.Longitude,at.East,at.North);
                 p=Quaternion.Inverse(f.Rotation.normalized)*new Vector3(offset.x,(float)(at.Position.y-f.Altitude),offset.y);
             }
             else

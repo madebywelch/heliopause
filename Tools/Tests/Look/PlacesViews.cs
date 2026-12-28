@@ -23,7 +23,7 @@ namespace Heliopause
             const int Size=1200,Squares=6;
             int original=OceanWorld.World;
             LifeNiche.Unseen=true;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 OceanWorld.World=world;
                 double wide=Squares*LifeAtlas.Breadth,scale=wide/Size;

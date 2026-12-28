@@ -39,9 +39,10 @@ namespace Heliopause
         // this air. Climbing cools it by a degree in 150 m.
         internal static float Temperature(int world,double east,double north,float ground,float altitude)
         {
-            var p=Point(east/Radius,north/Radius);
+            double radius=RadiusOf(world);
+            var p=PointOn(world,east/radius,north/radius);
             var domain=Domain(world);
-            var zone=new ThermalZone(world,p.x/(float)Radius,Noise(RotateBand(p*domain.w+(Vector3)domain)*.00063f),ground);
+            var zone=new ThermalZone(world,p.x/(float)radius,Noise(RotateBand(p*domain.w+(Vector3)domain)*.00063f),ground);
             return Mathf.Lerp(-35,45,zone.Temperature)-.0065f*Mathf.Max(0,altitude-Mathf.Max(0,ground));
         }
 
@@ -62,7 +63,7 @@ namespace Heliopause
         // The word for the instruments, at the ground of a forecast.
         internal static string Name(int world,double latitude,double longitude)
         {
-            double east=latitude*Radius, north=longitude*Radius;
+            double east=latitude*RadiusOf(world), north=longitude*RadiusOf(world);
             return Name(Temperature(world,east,north,world==World ? Mathf.Max(0,Height(east,north)) : 0,0));
         }
     }

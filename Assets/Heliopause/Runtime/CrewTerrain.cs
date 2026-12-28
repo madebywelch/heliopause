@@ -191,7 +191,7 @@ namespace Heliopause
                 ploughed=(reader.ReadByte()&15)>=(int)GroundStroke.Op.Scar;
                 reader.BaseStream.Position--;
                 if(ploughed) stroke=GroundStroke.Read(reader,world);
-                if(ploughed ? !stroke.Valid : !GroundChange.Read(reader,out change)) return Verdict.Malformed;
+                if(ploughed ? !stroke.Valid : !(GroundChange.Read(reader,out change) && change.On(world))) return Verdict.Malformed;
                 (x,z)=ploughed ? (stroke.east,stroke.north) : (change.X,change.Z);
             }
             else
@@ -219,7 +219,8 @@ namespace Heliopause
             if(pilot.Aboard!=source || f.World!=world || f.InTransfer || f.Orbit) return Verdict.Ignored;
             // The accompanying pose is post-impact. Allow for hull length
             // and a short slide, including from dry land into the water.
-            double dx=x-f.Latitude*Radius,dz=Math.IEEERemainder(z-f.Longitude*Radius,2*Math.PI*Radius);
+            double size=RadiusOf(world);
+            double dx=x-f.Latitude*size,dz=Math.IEEERemainder(z-f.Longitude*size,2*Math.PI*size);
             double reach=ploughed ? 160 : 42+Math.Min(200,velocity.magnitude*.12);
             if(dx*dx+dz*dz>reach*reach || !TryLand(world,x,z,out float deck,out _) ||
                 Math.Abs(f.Altitude-deck)>reach) return Verdict.Ignored;
@@ -243,13 +244,13 @@ namespace Heliopause
             var f=deck.Frame;
             if(f.World!=world || f.InTransfer || f.Orbit || !pilot.Frame.Outside) return Verdict.Ignored;
             var eye=f.Rotation*(pilot.Frame.Feet+Vector3.up*1.6f);
-            var place=new Unity.Mathematics.double3(f.Latitude*Radius+eye.x,f.Altitude+eye.y,f.Longitude*Radius+eye.z);
-            if(!GroundTool.Allowed(c,place,cursor.hopper)) return Verdict.Ignored;
+            var place=new Unity.Mathematics.double3(f.Latitude*RadiusOf(world)+eye.x,f.Altitude+eye.y,f.Longitude*RadiusOf(world)+eye.z);
+            if(!GroundTool.Allowed(c,place,cursor.hopper,world)) return Verdict.Ignored;
             var kind=c.Kind;
             // The load is spent on the way, so two quick pours cannot share it.
             float load=kind==GroundKind.Fill?GroundJudge.Volume(c.Radius,0):0;
             cursor.hopper-=load;
-            GroundJudge.Ask(world,new GroundChange(kind,c.X,c.Y,c.Z,c.Run,c.Radius,GroundTool.Clock(game),false,c.Added),got=>
+            GroundJudge.Ask(world,new GroundChange(kind,c.X,c.Y,c.Z,c.Run,c.Radius,GroundTool.Clock(game),false,c.Added,world),got=>
             {
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);

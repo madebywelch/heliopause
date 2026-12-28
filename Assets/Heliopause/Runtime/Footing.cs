@@ -605,7 +605,8 @@ namespace Heliopause
                         edge=Mathf.Max(edge,Vector3.Dot(game.steps.RampTip-body.position,up)+.08f);
                     rise=edge+(hauling || game.steps.Overturned ? .14f : .15f);
                 }
-                else rise = Headroom(outside ? .56f : .21f);
+                // Legs push equally hard anywhere and leave the ground at one speed.
+                else rise = Headroom(outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f);
                 if (rise > .045f)
                 {
                     VerticalSpeed = Mathf.Sqrt(2 * gravity * rise);

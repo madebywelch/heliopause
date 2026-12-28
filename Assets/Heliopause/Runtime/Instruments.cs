@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0070";
+        public const string BuildNumber="0071";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -177,6 +177,7 @@ namespace Heliopause
                 if(!game.Route.DestinationSet)
                     return $"In orbit around {game.Route.Origin}. Nose down or hold C to descend. To travel, hold Option and click a world, or press M.";
                 if(game.Route.Eclipsed && !game.Route.CanWait) return "Destination in eclipse. Hold a stable orbit until sunlight returns.";
+                if(game.Route.Detour) return $"{OceanWorld.Name(game.Route.Obstacle)} stands before {game.Route.Destination}. Warp there first, or select another world.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
                 if(game.Route.WaitRequired) return "Press J to wait in orbit until the route clears.";
                 if(game.AtLimit) return "Already at the speed limit. Roll the mouse wheel up to go faster.";

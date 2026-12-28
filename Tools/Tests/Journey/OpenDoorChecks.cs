@@ -129,10 +129,7 @@ namespace Heliopause
         {
             var saved=Journey.Portrait(game);
             if(!saved.Valid() && new JourneyStore(DirectoryPath).Latest is JourneyRecord last)
-            {
                 (saved.Seed,saved.Port)=(last.Seed,last.Port);
-                saved.Version=JourneyRecord.SchemaFor(saved.Ship,saved.Port.Buried);
-            }
             return saved;
         }
 

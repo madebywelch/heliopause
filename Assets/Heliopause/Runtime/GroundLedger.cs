@@ -129,7 +129,7 @@ namespace Heliopause
         public static bool Submit(in GroundChange change) => Submit(OceanWorld.World,change);
         internal static bool Submit(int world,in GroundChange change)
         {
-            if(!change.Valid) return false;
+            if(!change.On(world)) return false;
             if(GroundLog.Guest) return GroundLog.Network.Propose(world,change);
             if(GroundLog.Full) return false;
             GroundLog.Take(new GroundRecord(world,change));
@@ -174,7 +174,7 @@ namespace Heliopause
         {
             if(For(planet) is not World world || float.IsInfinity(reach)) return;
             bool Beside(double cx,double cz,float half) => Math.Abs(cx-x)<reach+half &&
-                Math.Abs(Math.IEEERemainder(cz-z,2*Math.PI*Radius))<reach+half;
+                Math.Abs(Math.IEEERemainder(cz-z,2*Math.PI*RadiusOf(planet)))<reach+half;
             if(fresh)
             {
                 world.changes++;
@@ -899,7 +899,7 @@ namespace Heliopause
         internal static bool Opened(int planet,double east,double north,float reach)
         {
             if(For(planet) is not World world || world.open.Count==0) return false;
-            north=Math.IEEERemainder(north,2*Math.PI*Radius);
+            north=Math.IEEERemainder(north,2*Math.PI*RadiusOf(planet));
             for(int i=Cell(east-reach,Spacing);i<=Cell(east+reach,Spacing);i++)
             for(int j=Cell(north-reach,Spacing);j<=Cell(north+reach,Spacing);j++) if(world.open.Contains((i,j))) return true;
             return false;
@@ -908,7 +908,7 @@ namespace Heliopause
         // The land with its craters, as if nobody had dug there.
         internal static float Land(int planet,double east,double north)
         {
-            north=Math.IEEERemainder(north,2*Math.PI*Radius);
+            north=Math.IEEERemainder(north,2*Math.PI*RadiusOf(planet));
             return At(planet,Make(planet),Cell(east,Chunk),Cell(north,Chunk)).field.At(east,north).height;
         }
 
@@ -922,7 +922,7 @@ namespace Heliopause
             for(int i=0;i<=parts;i++)
             {
                 double x=stroke.east-stroke.axis.x*stroke.length*i/parts, z=stroke.north-stroke.axis.y*stroke.length*i/parts;
-                z=Math.IEEERemainder(z,2*Math.PI*Radius);
+                z=Math.IEEERemainder(z,2*Math.PI*RadiusOf(planet));
                 var field=At(planet,Make(planet),Cell(x,Chunk),Cell(z,Chunk)).field;
                 field.rest=true;
                 float down=field.At(x,z).height-field.Ask(GroundField.Query.Top,x,z);
@@ -937,7 +937,7 @@ namespace Heliopause
         internal static float Top(int planet,double east,double north,float intact)
         {
             if(worlds.Count==0) return intact;
-            north=Math.IEEERemainder(north,2*Math.PI*Radius);
+            north=Math.IEEERemainder(north,2*Math.PI*RadiusOf(planet));
             if(!Open(planet,east,north)) return intact;
             var world=For(planet);
             var field=At(planet,world,Cell(east,Chunk),Cell(north,Chunk)).field;

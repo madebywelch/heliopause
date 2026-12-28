@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -10,7 +12,9 @@ namespace Heliopause
     internal sealed class OrbitalRocks : IDisposable
     {
         const int Shapes=12;
-        const int NearGrid=32;
+        const int NearGrid=32, GiantGrid=96;
+        const float Giant=100;
+        static int Grid(float radius) => radius>Giant?GiantGrid:NearGrid;
         const int Capacity=128;
         sealed class Batch
         {
@@ -30,8 +34,39 @@ namespace Heliopause
             }
         }
 
-        readonly Batch[] batches=new Batch[Shapes*3];
+        // A detailed level takes up to 40 ms to shape, two missed frames. One
+        // worker does that, coarse levels first, while the level below stands
+        // in. The main thread uploads one finished mesh a frame.
+        sealed class Geometry
+        {
+            public Vector3[] vertices,normals;
+            public Color32[] colors;
+            public int[] triangles;
+        }
+
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly int[] Detail={5,12,NearGrid,GiantGrid};
+        readonly Batch[] batches=new Batch[Shapes*4];
+        readonly Geometry[] shaped=new Geometry[Shapes*4];
+        Task worker;
+        int asked;
         Material material;
+
+        // Start as the belt comes into sight, long before a rock of it fills
+        // the window.
+        internal void Prepare(bool great)
+        {
+            int all=(great?4:3)*Shapes,from=asked;
+            if(from>=all || worker is { IsCompleted:false }) return;
+            asked=all;
+            worker=Task.Run(()=>
+            {
+                for(int i=from;i<all;i++) Volatile.Write(ref shaped[i],Shaped(i%Shapes,Detail[i/Shapes],i/Shapes==3));
+            });
+        }
+
+        bool Ready(int shape,int level) => batches[shape+level*Shapes]!=null;
+        internal bool Complete => Array.TrueForAll(batches,b=>b!=null);
 
         public void Begin()
         {
@@ -41,18 +76,27 @@ namespace Heliopause
                 if(!shader) throw new InvalidOperationException("Missing Resources/Regolith.shader");
                 material=new Material(shader) { enableInstancing=true, name="Orbital regolith" };
             }
-            foreach(var batch in batches)
-                if(batch!=null) batch.count=0;
+            if(worker is { IsFaulted:true }) throw worker.Exception;
+            bool uploaded=false;
+            for(int i=0;i<batches.Length;i++)
+            {
+                if(batches[i]!=null) { batches[i].count=0; continue; }
+                if(uploaded || Volatile.Read(ref shaped[i]) is not { } done) continue;
+                batches[i]=new Batch { mesh=Upload(i%Shapes,done) };
+                shaped[i]=null;
+                uploaded=true;
+            }
         }
 
         public void Add(int id,Vector3 centre,Quaternion orientation,float radius)
         {
             if(!(radius>0) || !float.IsFinite(radius) || !float.IsFinite(centre.sqrMagnitude)) return;
             float range=centre.sqrMagnitude/(radius*radius);
-            int lod=range<16*16?2:range<66*66?1:0;
+            int lod=range<16*16?radius>Giant?3:2:range<66*66?radius>Giant?2:1:0;
             int shape=Shape(id);
-            int index=shape+lod*Shapes;
-            var batch=batches[index]??=new Batch { mesh=Build(shape,lod==2?NearGrid:lod==1?12:5) };
+            while(lod>0 && !Ready(shape,lod)) lod--;
+            var batch=batches[shape+lod*Shapes];
+            if(batch==null) return; // The coarsest level, in the first frames of all
             batch.poses[batch.count++]=Matrix4x4.TRS(centre,orientation,Vector3.one*radius);
             if(batch.count==Capacity) batch.Flush(material,lod>0);
         }
@@ -73,8 +117,10 @@ namespace Heliopause
         // Intersect the exact near triangle instead of evaluating the field
         // between vertices. On car-sized fragments this matters at the lip
         // of a crater. Octahedral coordinates give its three weights directly.
-        public static float Radius(int id,Vector3 unitDirection)
+        public static float Radius(int id,Vector3 unitDirection,float size=1)
         {
+            int NearGrid=Grid(size);
+            bool great=size>Giant;
             var d=unitDirection;
             float sum=Mathf.Abs(d.x)+Mathf.Abs(d.y)+Mathf.Abs(d.z);
             if(!(sum>0) || !float.IsFinite(sum)) return 1;
@@ -87,7 +133,7 @@ namespace Heliopause
             {
                 var p=new Vector3(d.x<0?-i:i,d.y<0?-j:j,(d.z<0?-1:1)*(NearGrid-i-j));
                 float length=p.magnitude;
-                return length/Surface(shape,p/length);
+                return length/Surface(shape,p/length,great);
             }
             float left=Inverse(a+1,b), right=Inverse(a,b+1);
             float inverse=u+v<=1 || a+b==NearGrid-1
@@ -112,8 +158,50 @@ namespace Heliopause
             return Mathf.LerpUnclamped(Plane(key),Plane(key+1571),f.z);
         }
 
-        static float Surface(int shape,Vector3 d)
+        // Broad faces where a great rock split, worn round at the edges and
+        // spread over the sphere, so one is always near for a ship to stand on.
+        const int Faces=9;
+        const float Wear=.06f;
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Lazy<Vector4[]> Splits=new(()=>
         {
+            var splits=new Vector4[Shapes*Faces];
+            for(int i=0;i<splits.Length;i++)
+            {
+                int shape=i/Faces,k=i%Faces;
+                float turn=2.399963f*k+(shape+1)*3.119952f,y=1-(2*k+1f)/Faces,r=Mathf.Sqrt(1-y*y);
+                var axis=new Vector3(r*Mathf.Cos(turn),y,r*Mathf.Sin(turn));
+                var side=Vector3.Cross(axis,Mathf.Abs(y)<.9f?Vector3.up:Vector3.right).normalized;
+                var other=Vector3.Cross(axis,side);
+                // Cut down to the lowest ground around the rim of the face.
+                float level=Surface(shape,axis,false);
+                for(int n=0;n<24;n++)
+                {
+                    float a=n*(Mathf.PI/12);
+                    var d=(axis+.24f*(side*Mathf.Cos(a)+other*Mathf.Sin(a))).normalized;
+                    level=Mathf.Min(level,Surface(shape,d,false)*Vector3.Dot(d,axis));
+                }
+                splits[i]=new Vector4(axis.x,axis.y,axis.z,level);
+            }
+            return splits;
+        });
+
+        static float Surface(int shape,Vector3 d,bool great)
+        {
+            if(great)
+            {
+                float reach=Surface(shape,d,false);
+                var splits=Splits.Value;
+                for(int i=shape*Faces;i<(shape+1)*Faces;i++)
+                {
+                    var face=splits[i];
+                    float along=d.x*face.x+d.y*face.y+d.z*face.z;
+                    if(along<=.5f) continue;
+                    float flat=face.w/along,t=Mathf.Clamp01(.5f+.5f*(flat-reach)/Wear);
+                    reach=Mathf.LerpUnclamped(flat,reach,t)-Wear*t*(1-t);
+                }
+                return Mathf.Max(reach,.501f);
+            }
             // Intersect an asymmetric parent shard with several shear planes.
             // The last two cuts take separate bites out of opposite flanks.
             float phase=(shape+1)*2.399963f;
@@ -144,7 +232,7 @@ namespace Heliopause
 
         // Octahedral subdivision with welded edge vertices. The integer
         // lattice is shared across all octants, including the poles.
-        static Mesh Build(int shape,int n)
+        static Geometry Shaped(int shape,int n,bool great)
         {
             int count=4*n*n+2;
             var index=new Dictionary<Vector3Int,int>(count);
@@ -162,7 +250,7 @@ namespace Heliopause
                     at=index.Count;
                     index.Add(key,at);
                     var d=((Vector3)key).normalized;
-                    float radius=Surface(shape,d);
+                    float radius=Surface(shape,d,great);
                     vertices[at]=d*radius;
                     colors[at]=new Color32((byte)(255*radius),(byte)(shape*23),0,255);
                     return at;
@@ -181,11 +269,24 @@ namespace Heliopause
                     if(i+j<n-1) Triangle(b,Vertex(i+1,j+1),c);
                 }
             }
+            var normals=new Vector3[count];
+            for(int i=0;i<t;i+=3)
+            {
+                int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                var normal=Vector3.Cross(vertices[b]-vertices[a],vertices[c]-vertices[a]);
+                normals[a]+=normal; normals[b]+=normal; normals[c]+=normal;
+            }
+            for(int i=0;i<count;i++) normals[i]=normals[i].normalized;
+            return new Geometry { vertices=vertices,normals=normals,colors=colors,triangles=triangles };
+        }
+
+        static Mesh Upload(int shape,Geometry g)
+        {
             var mesh=new Mesh
             {
-                name=$"Regolith {shape} / {n}", vertices=vertices, colors32=colors, triangles=triangles
+                indexFormat=g.vertices.Length>65535?IndexFormat.UInt32:IndexFormat.UInt16,
+                name=$"Regolith {shape} / {g.vertices.Length}", vertices=g.vertices, normals=g.normals, colors32=g.colors, triangles=g.triangles
             };
-            mesh.RecalculateNormals();
             mesh.UploadMeshData(true);
             return mesh;
         }

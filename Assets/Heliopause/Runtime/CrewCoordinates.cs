@@ -42,7 +42,7 @@ namespace Heliopause
             // Lift the spot off the curve and onto the flat ground this
             // machine draws. Beyond a sixth of the way round there is none.
             double climb = spot.Level - local.Altitude;
-            double level = 1 - (climb - delta.y) / (OceanWorld.Radius + spot.Level);
+            double level = 1 - (climb - delta.y) / (OceanWorld.RadiusOf(spot.World) + spot.Level);
             if (level < .5) return false;
             delta = new Vector3((float)(delta.x / level), (float)climb, (float)(delta.z / level));
             var q = local.Rotation.normalized;
@@ -90,9 +90,9 @@ namespace Heliopause
         // and north metres of OceanWorld, where the lines of longitude never
         // close in. A friend placed on the sphere would stand on another hill.
         // Higher up ships fly round the sphere.
-        internal static double Girth(double latitude, double level)
+        internal static double Girth(int world, double latitude, double level)
         {
-            const double Low = ProximityFlight.ContactBand, High = OceanWorld.LocalRange;
+            double Low = OceanWorld.Shape(world).Contact, High = Low + OceanWorld.LocalRange - OceanWorld.ContactHeight;
             return 1 + Math.Clamp((level - Low) / (High - Low), 0, 1) * (Math.Cos(latitude) - 1);
         }
 
@@ -108,12 +108,12 @@ namespace Heliopause
             double longitude = Math.IEEERemainder(remote.Longitude - local.Longitude, 2 * Math.PI);
             double sl = Math.Sin(.5 * latitude), cl = Math.Cos(.5 * latitude);
             double so = Math.Sin(.5 * longitude), co = Math.Cos(.5 * longitude);
-            double h = OceanWorld.Radius + remote.Level;
+            double h = OceanWorld.RadiusOf(local.World) + remote.Level;
             double arc = 2 * Math.Cos(remote.Latitude) * so * so;
             delta = new Vector3(
                 (float)(h * (2 * sl * cl + Math.Sin(local.Latitude) * arc)),
                 (float)(remote.Level - local.Level - h * (2 * sl * sl + Math.Cos(local.Latitude) * arc)),
-                (float)(h * Girth(remote.Latitude, remote.Level) * 2 * so * co));
+                (float)(h * Girth(remote.World, remote.Latitude, remote.Level) * 2 * so * co));
             if (!float.IsFinite(delta.sqrMagnitude)) return false;
 
             // FlightScenery's tangent basis is Rx(longitude) Rz(-latitude).

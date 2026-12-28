@@ -106,7 +106,9 @@ namespace Heliopause
                 if(Powered && Flood>=TrikeFlood.Stage.Tripped) return false;
                 if(Docked && (Riding || Connected || !hold.Holds(VehicleSpec.Of(Kind),Position,Rotation))) return false;
                 if(Servicing && (!Docked || !hold.Serves(VehicleSpec.Of(Kind),Position,Rotation))) return false;
-                const double maxTarget=4*OceanWorld.Radius;
+                // The pose does not say which world it is on. No course is longer
+                // than half way round the widest.
+                double maxTarget=System.Math.PI*OceanWorld.Widest;
                 if(Riding && !Scope.Active && !(NavTarget.sqrMagnitude<=maxTarget*maxTarget)) return false;
                 if(Scope.Active && (!Riding || Scope.Sweep>=360 || Scope.Bearing>=360 ||
                     Scope.Range>LifeDetector.IdentificationRange*10 || Scope.Kind>3 ||

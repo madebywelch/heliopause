@@ -89,8 +89,9 @@ namespace Heliopause
             return false;
         }
 
-        internal static double LongitudeDelta(double delta) =>
-            Math.IEEERemainder(delta,2*Math.PI*OceanWorld.Radius);
+        // A record may lie on any world, not only the one underfoot here.
+        internal static double LongitudeDelta(int world,double delta) =>
+            Math.IEEERemainder(delta,2*Math.PI*OceanWorld.RadiusOf(world));
 
         // The year in which this life began, and the calf that will follow it.
         static bool Date(ref Record r)
@@ -142,7 +143,7 @@ namespace Heliopause
                    p.Seat!=prior.Seat || p.Scale!=prior.Scale || p.AgeYears!=prior.AgeYears ||
                    p.Herd!=prior.Herd || record.body.hunter!=old.body.hunter ||
                    record.body.meat>old.body.meat || p.Clearance>prior.Clearance ||
-                   Math.Abs(p.East-prior.East)>8 || Math.Abs(LongitudeDelta(p.North-prior.North))>8) return false;
+                   Math.Abs(p.East-prior.East)>8 || Math.Abs(LongitudeDelta(record.world,p.North-prior.North))>8) return false;
             }
             bodies[key]=record;
             game.Fauna?.ConfirmDeath(in record);
@@ -220,7 +221,7 @@ namespace Heliopause
                     if(r.world!=f.World) return double.MaxValue;
                     using var _=new Elsewhere(r.world);
                     var (e,n)=LifeAtlas.Heart(LifeAtlas.DemeOf(r.herd));
-                    return Math.Max(Near,Math.Max(Math.Abs(e-f.Latitude*OceanWorld.Radius),Math.Abs(LongitudeDelta(n-f.Longitude*OceanWorld.Radius))));
+                    return Math.Max(Near,Math.Max(Math.Abs(e-f.Latitude*OceanWorld.Radius),Math.Abs(LongitudeDelta(r.world,n-f.Longitude*OceanWorld.Radius))));
                 }
                 lines.Sort((a,b)=>Far(a).CompareTo(Far(b)));
             }
@@ -271,11 +272,12 @@ namespace Heliopause
                 var ship=Vessel(source);
                 if(pilot==null || ship==null) return Verdict.Ignored;
                 var f=ship.Frame;
+                double radius=OceanWorld.RadiusOf(f.World);
                 var offset=pilot.Frame.Outside?f.Rotation*pilot.Frame.Feet:Vector3.zero;
                 incoming.RemoveAll(r=>
                     f.World!=r.world || f.InTransfer || f.Orbit ||
-                    Math.Abs(f.Latitude*OceanWorld.Radius+offset.x-r.body.pose.East)>600 ||
-                    Math.Abs(LongitudeDelta(f.Longitude*OceanWorld.Radius+offset.z-r.body.pose.North))>600 ||
+                    Math.Abs(f.Latitude*OceanWorld.RadiusOf(r.world)+offset.x-r.body.pose.East)>600 ||
+                    Math.Abs(LongitudeDelta(r.world,f.Longitude*OceanWorld.RadiusOf(r.world)+offset.z-r.body.pose.North))>600 ||
                     r.stamp>LifeClock.Now+5 || !r.update && !CurrentGeneration(in r));
                 Sift(incoming);
                 Flush(incoming,-1);
@@ -421,7 +423,7 @@ namespace Heliopause
         }
 
         bool NearBody(in CrewMortality.Record r) => r.world==world && r.seed==seed &&
-            DistanceSq(r.body.pose.East-eyeX,CrewMortality.LongitudeDelta(r.body.pose.North-eyeZ))<Range*Range;
+            DistanceSq(r.body.pose.East-eyeX,CrewMortality.LongitudeDelta(r.world,r.body.pose.North-eyeZ))<Range*Range;
 
         internal bool ObserveDeath(in CrewMortality.Record r,out Body body)
         {
@@ -444,7 +446,7 @@ namespace Heliopause
         Body Recover(in CrewMortality.Record r)
         {
             var body=r.body;
-            body.pose.North=eyeZ+CrewMortality.LongitudeDelta(body.pose.North-eyeZ);
+            body.pose.North=eyeZ+CrewMortality.LongitudeDelta(r.world,body.pose.North-eyeZ);
             float elapsed=(float)Math.Clamp(LifeClock.Now-r.stamp,0,10);
             float age=Math.Min(10,body.pose.DeathTime+elapsed);
             for(float left=Math.Min(elapsed,2);left>0;left-=.025f)

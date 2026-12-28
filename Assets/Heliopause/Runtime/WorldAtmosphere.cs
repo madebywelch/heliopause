@@ -30,10 +30,10 @@ namespace Heliopause
             PressureKPa = Pressure(world, height, storm);
             GroundPressureKPa = Pressure(world, 0, storm);
             DensityKgM3 = 1.225f * Squall.DensityFor(world, height);
-            double radius = OceanWorld.Radius + height;
+            double ground = OceanWorld.RadiusOf(world), radius = ground + height;
             double mu = BinarySystem.Mu(world);
             Gravity = (float)(mu / (radius * radius));
-            GroundGravity = (float)(mu / (OceanWorld.Radius * OceanWorld.Radius));
+            GroundGravity = (float)(mu / (ground * ground));
 
             // A well-mixed gas has a stable volume fraction. Only partial
             // pressure follows altitude and the passage of a weather front.

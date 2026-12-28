@@ -13,7 +13,7 @@ namespace Heliopause
     public static partial class ImpactField
     {
         const int Visible = 16, Tile = IslandStream.Side, Region = 4096;
-        const double Period = 2 * Math.PI * Radius;
+        static double PeriodOf(int world) => 2 * Math.PI * RadiusOf(world);
         // Strokes that already meet on one tile before near twins are combined.
         const int Crowded = 24;
         internal const int Limit = 8192;
@@ -72,9 +72,10 @@ namespace Heliopause
 
             void Index(in GroundStroke stroke, int id)
             {
+                double period = PeriodOf(stroke.world);
                 Index(stroke, stroke.north, id);
-                if (stroke.north + Region >= Period * .5) Index(stroke, stroke.north - Period, id);
-                if (stroke.north - Region <= -Period * .5) Index(stroke, stroke.north + Period, id);
+                if (stroke.north + Region >= period * .5) Index(stroke, stroke.north - period, id);
+                if (stroke.north - Region <= -period * .5) Index(stroke, stroke.north + period, id);
             }
 
             // Replacing a stroke can leave it listed on a tile it no longer
@@ -89,7 +90,7 @@ namespace Heliopause
             {
                 List(regions, (Page(stroke.east), Page(z)), id);
                 float r = stroke.Extent;
-                if (Math.Abs(z) - r > Period * .5) return;
+                if (Math.Abs(z) - r > PeriodOf(stroke.world) * .5) return;
                 int x0 = Cell(stroke.east - r), x1 = Cell(stroke.east + r);
                 int z0 = Cell(z - r), z1 = Cell(z + r);
                 for (int i = x0; i <= x1; i++)
@@ -136,13 +137,19 @@ namespace Heliopause
 
         static int Page(double coordinate) => (int)Math.Floor(coordinate / Region);
         static int Cell(double coordinate) => (int)Math.Floor(coordinate / Tile);
-        internal static double Wrap(double z) => Math.Abs(z) <= Period * .5 ? z : Math.IEEERemainder(z, Period);
+        internal static double Wrap(int world, double z)
+        {
+            double period = PeriodOf(world);
+            return Math.Abs(z) <= period * .5 ? z : Math.IEEERemainder(z, period);
+        }
+        // Around the world underfoot.
+        internal static double Wrap(double z) => Wrap(World, z);
 
         static float Read(int world, double east, double north, out float intensity)
         {
             float offset = intensity = 0;
             var surface = ForWorld(world);
-            if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(north))), out var ids)) return 0;
+            if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(world, north))), out var ids)) return 0;
             foreach (int i in ids) surface.marks[i].Sample(east, north, ref offset, ref intensity);
             return offset;
         }
@@ -188,8 +195,8 @@ namespace Heliopause
             double x = (x0 + x1) * .5, z = (z0 + z1) * .5;
             double dx = Math.Abs(x1 - x0) * .5, dz = Math.Abs(z1 - z0) * .5;
             float margin = (float)Math.Sqrt(dx * dx + dz * dz);
-            double centre = Wrap(z);
-            if (dx > Tile || dz > Tile || Math.Abs(centre) + dz >= Period * .5)
+            double centre = Wrap(world, z);
+            if (dx > Tile || dz > Tile || Math.Abs(centre) + dz >= PeriodOf(world) * .5)
             {
                 foreach (var mark in surface.marks)
                     if (mark.Near(x, z, margin)) return true;
@@ -213,7 +220,7 @@ namespace Heliopause
         internal static bool Strike(int world, double east, double north, Vector3 velocity, Vector3 normal,
             float penetration, float impulse, bool gear, bool scrape)
         {
-            if (!double.IsFinite(east) || !double.IsFinite(north) || Math.Abs(east) > Math.PI * Radius * .5 ||
+            if (!double.IsFinite(east) || !double.IsFinite(north) || Math.Abs(east) > Math.PI * RadiusOf(world) * .5 ||
                 !float.IsFinite(velocity.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) ||
                 !float.IsFinite(penetration) || !float.IsFinite(impulse) || normal.sqrMagnitude < .01f) return false;
             normal.Normalize();
@@ -239,7 +246,7 @@ namespace Heliopause
             // Adjacent solver contacts from a single skid must not bore
             // arbitrarily deep holes through the same patch of ground.
             if (intensity > .52f && (scrape || -previous >= .56f * depth)) return false;
-            return Lay(world, new GroundStroke(GroundStroke.Op.Scar, world, east, Wrap(north), depth, radius, axis, length)) != Laid.Refused;
+            return Lay(world, new GroundStroke(GroundStroke.Op.Scar, world, east, north, depth, radius, axis, length)) != Laid.Refused;
         }
 
         internal enum Laid { Refused, Asked, Done }
@@ -295,7 +302,8 @@ namespace Heliopause
             if (surface == null) return;
             // Across the meridian the longitude period is not a multiple of the
             // tile width.
-            if (north - 1 < -Period * .5 || north + Tile + 1 > Period * .5)
+            double half = PeriodOf(World) * .5;
+            if (north - 1 < -half || north + Tile + 1 > half)
             {
                 foreach (var mark in surface.marks)
                     if (mark.Near(east + Tile * .5, north + Tile * .5, Tile * .71f + 2)) into.Add(mark);
@@ -327,9 +335,9 @@ namespace Heliopause
         // The ground is the same but what stands in it has changed.
         internal static void Refresh(int world, double east, double north, float radius, bool calm = false)
         {
-            GroundLedger.Struck(world, east, Wrap(north), radius, false);
+            GroundLedger.Struck(world, east, Wrap(world, north), radius, false);
             Calm = calm;
-            Changed?.Invoke(world, east, Wrap(north), radius);
+            Changed?.Invoke(world, east, Wrap(world, north), radius);
             Calm = false;
         }
 
@@ -343,11 +351,11 @@ namespace Heliopause
             sunk = 0;
             var surface = ForWorld(world);
             double best = radius * radius;
-            if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(north))), out var ids)) return false;
+            if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(world, north))), out var ids)) return false;
             foreach (int id in ids)
             {
                 var mark = surface.marks[id];
-                double dx = mark.east - east, dz = Wrap(mark.north - north), d = dx * dx + dz * dz;
+                double dx = mark.east - east, dz = Wrap(world, mark.north - north), d = dx * dx + dz * dz;
                 if (mark.op != GroundStroke.Op.Press || d >= best) continue;
                 best = d;
                 press = mark;
@@ -373,7 +381,7 @@ namespace Heliopause
             }
             surface.Put(slot, stroke);
             Version++;
-            double dx = old.east - stroke.east, dz = Wrap(old.north - stroke.north);
+            double dx = old.east - stroke.east, dz = Wrap(world, old.north - stroke.north);
             float reach = Mathf.Max(stroke.Extent, old.Extent) + (float)Math.Sqrt(dx * dx + dz * dz);
             GroundLedger.Struck(world, stroke.east, stroke.north, reach, true, step);
             Slumping = step;

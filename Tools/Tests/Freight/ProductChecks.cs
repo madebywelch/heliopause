@@ -39,10 +39,13 @@ namespace Heliopause
                     (there!=1 || dispatch.Name=="Storm recorder"),"dispatch rate");
                 Check(market.Cost==560+here*130 && market.Profit==dispatch.Value*((there-here+4)%4==1?3:2)/2,
                     "legacy trade contract");
-                Check(drug.Units==40 && drug.Unit=="doses" && drug.Cost>0 &&
+                bool living=OceanWorld.HasLife(here);
+                Check(living ? drug!=null : drug==null && live==null,"an airless world sells no native goods");
+                Check(living && OceanWorld.HasLife(there) ? live!=null : live==null,"embryos travel only between living worlds");
+                if(living) Check(drug.Units==40 && drug.Unit=="doses" && drug.Cost>0 &&
                     drug.Name==FloraLineage.For(here,drug.Species,0).SpeciesName && !drug.Premium,
                     "native medicinal doses");
-                Check(live.Units==4 && live.Unit=="embryos" && live.Cost==0 && live.Species==here &&
+                if(live!=null) Check(live.Units==4 && live.Unit=="embryos" && live.Cost==0 && live.Species==here &&
                     live.Name.ToUpperInvariant()==new FaunaContact{Species=here}.Name && !live.Premium,
                     "native nursery species");
                 Check((int)FreightKind.Premium==2 && premium.Name=="Veil resin" &&
@@ -51,6 +54,7 @@ namespace Heliopause
                     "premium lot retains quantity, purchase and full sales margin");
                 foreach(var job in new[]{dispatch,market,drug,live,premium})
                 {
+                    if(job==null) continue;
                     Check(job.Profit>0 && job.UnitCost*job.Units==job.Cost && job.UnitPrice*job.Units==job.Value &&
                         job.Refund==job.Cost && job.Profit==job.Fee-job.Cost,"full payout and refund");
                     job.Id=id;

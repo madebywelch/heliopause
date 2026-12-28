@@ -123,7 +123,7 @@ namespace Heliopause
             var trade = Trade(Ochre);
             Shader.SetGlobalVector("_DuneWind", new Vector4(trade.x, trade.y));
             double column = Math.Floor(shipEast / DuneSpan), row = Math.Floor(shipNorth / DuneSpan);
-            Shader.SetGlobalVector("_DuneOrigin", new Vector4((float)column, (float)row,
+            Shader.SetGlobalVector("_DuneOrigin", new Vector4((float)column, DuneRow(row),
                 (float)(shipEast / DuneSpan - column), (float)(shipNorth / DuneSpan - row)));
             float share = altitude < 5600 ? Share(x, z) : 0;
             Shader.SetGlobalFloat(Dust, Mathf.SmoothStep(0, 1, 2 * share) * Mathf.InverseLerp(5600, 2800, altitude));

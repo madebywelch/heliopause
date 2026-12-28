@@ -3,8 +3,8 @@
 #include "Synoptic.hlsl"
 // Match Squall.Sample at the ground track. The same pressure belts
 // drive the local forecast, the ray march and the far-world disc.
-float4 _Gyre[4];
-float4 _Bank[4];
+float4 _Gyre[WORLDS];
+float4 _Bank[WORLDS];
 float3 BankShift(float world) { return _Bank[(int)world].xyz; }
 
 float4 Circulation(float3 normal, float3 layer, float world)

@@ -16,7 +16,7 @@ namespace Heliopause
         public readonly double East,North,Level;
 
         // The only planetary dimension used here.
-        static double Radius(int world) => OceanWorld.Radius;
+        static double Radius(int world) => OceanWorld.RadiusOf(world);
 
         // Reflecting across a pole shifts longitude by half a turn. Every
         // finite input therefore has an address on the planet.
@@ -59,7 +59,7 @@ namespace Heliopause
         {
             var end=Round(metres,metres.z);
             for(int i=0;i<4;i++)
-                end=Round(metres,metres.z*Math.Cos(end.Latitude)/CrewCoordinates.Girth(end.Latitude,tread??end.Level));
+                end=Round(metres,metres.z*Math.Cos(end.Latitude)/CrewCoordinates.Girth(World,end.Latitude,tread??end.Level));
             return end;
         }
 

@@ -66,7 +66,7 @@ namespace Heliopause
             int original=OceanWorld.World;
             try
             {
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     int groves=0,thickets=0,wetlands=0;
@@ -103,7 +103,7 @@ namespace Heliopause
             GroundCover();
             int sites=0,mutations=0;
             var forms=new Dictionary<FloraMutation,FloraEcology>();
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             for(int species=0;species<FloraLineage.SpeciesCount;species++)
             for(int variety=0;variety<FloraLineage.Varieties;variety++)
             {

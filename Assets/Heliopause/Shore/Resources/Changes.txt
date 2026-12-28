@@ -1,3 +1,12 @@
+0071
+- Four planets of different size and gravity. On Rime you jump high
+- New moon Cinder: no air, craters, and a belt of rocks to land on
+- Planets, moon and star really pull on each other and on your ship
+- A day lasts 110 hours: fly on to find day or night
+- Old flights go on with their homes, some a few hundred metres away
+- Old craters and dug ground are gone, the land has another shape
+- A flight saved here does not open in older builds
+
 0070
 - 19 kinds of ore on all four planets, where real geology puts them
 - Dig into an ore hill: the walls show the ore where it really is

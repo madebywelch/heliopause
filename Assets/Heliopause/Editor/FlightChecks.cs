@@ -45,6 +45,7 @@ namespace Heliopause
             Check(Math.Abs(battery.HoursLeft*3600-900)<.1,"Endurance did not follow engine load");
             battery.Tick(3600,0,true,1,0);
             Check(!battery.Live && battery.Draw==0 && battery.Percent==0 && battery.HoursLeft==0,"Empty supply kept delivering power");
+            EphemerisTable.Validate(Check);
             foreach(int world in new[]{0,1})
             {
                 var path=new Orbit(0,.15,world);
@@ -54,11 +55,11 @@ namespace Heliopause
                 Check(path.Burn(12,.12),"Finite burn rejected");
                 var (low,high)=path.Apsides();
                 Check(low<path.Altitude && high>path.Altitude,"Burn did not change the orbit");
-                // Stellar tides do external work on the binary orbit. Account
-                // for it in the rotating-frame integral at both endpoints.
-                double jacobi=path.Jacobi+2*path.StellarWork;
+                // More than one turn under six pulls, beside an independent path.
+                var (place,pace)=EphemerisTable.Fall(path,10000);
                 path.Advance(10000);
-                Check(Math.Abs(path.Jacobi+2*path.StellarWork-jacobi)<1,"Unexpected energy change under stellar tides");
+                Check(Unity.Mathematics.math.distance(place,path.BarycentricPosition)<1 &&
+                    Unity.Mathematics.math.distance(pace,path.BarycentricVelocity)<.001,"An unpowered orbit does not follow gravity");
                 var fall=new Orbit(0,0,world);
                 Check(fall.Burn(-1000) && fall.IsBound && !fall.OrbitSafe && fall.Apsides().low<0,
                     "Retrograde burn did not create a surface-crossing trajectory");
@@ -74,7 +75,7 @@ namespace Heliopause
                 Check(light.metres==0 && light.elevation>0 && dark.metres>0 && dark.elevation<0,
                     "Daylight guidance disagrees with surface illumination");
                 // Follow the indicated great-circle arc from the night side.
-                double arc=dark.metres/OceanWorld.Radius, heading=dark.heading*Math.PI/180;
+                double arc=dark.metres/OceanWorld.RadiusOf(world), heading=dark.heading*Math.PI/180;
                 double lat=Math.Asin(Math.Sin(arc)*Math.Sin(heading));
                 double lon=Math.Atan2(Math.Sin(arc)*Math.Cos(heading),Math.Cos(arc));
                 var horizon=SolarSystem.Surface(world,lat,lon,0,.5*SolarSystem.Period);

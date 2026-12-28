@@ -13,7 +13,7 @@ namespace Heliopause
         internal readonly double Latitude, Longitude;
         internal readonly float Height;
         internal HomeSpot(int world,double east,double north,float height) =>
-            (World,Latitude,Longitude,Height)=(world,east/OceanWorld.Radius,north/OceanWorld.Radius,height);
+            (World,Latitude,Longitude,Height)=(world,east/OceanWorld.RadiusOf(world),north/OceanWorld.RadiusOf(world),height);
     }
 
     // Sun and wind over one place at one time, the same for the game, the
@@ -27,7 +27,7 @@ namespace Heliopause
         internal HomeSky(in HomeSpot at,double epoch,float seconds)
         {
             Star=SolarSystem.Surface(at.World,at.Latitude,at.Longitude,at.Height,epoch);
-            var point=OceanWorld.Point(at.Latitude,at.Longitude);
+            var point=OceanWorld.PointOn(at.World,at.Latitude,at.Longitude);
             var front=new Squall.FrontReading(at.World,point,seconds,at.Height+HomeSources.Hub);
             Wind=new Vector3(front.Wind.x,0,front.Wind.z);
             Speed=Wind.magnitude;
@@ -35,7 +35,7 @@ namespace Heliopause
             Column=Squall.DensityFor(at.World,at.Height);
             float overhead=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(front.CloudBase,front.CloudTop,at.Height));
             Cover=Star.Direction.y>0 && overhead>0 ? overhead*Squall.CoverOn(at.World,
-                Squall.LightColumn(point,Star,at.Height,front.CloudBase,front.CloudTop),seconds) : 0;
+                Squall.LightColumn(at.World,point,Star,at.Height,front.CloudBase,front.CloudTop),seconds) : 0;
         }
     }
 

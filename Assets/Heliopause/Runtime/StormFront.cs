@@ -91,7 +91,7 @@ namespace Heliopause
                 return;
             }
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
-            const double circumference=2*Math.PI*OceanWorld.Radius;
+            double circumference=2*Math.PI*OceanWorld.Radius;
             var eye=game.Rotation*game.eyes.transform.position;
             float height=game.Local.Position.y;
             int count=0;

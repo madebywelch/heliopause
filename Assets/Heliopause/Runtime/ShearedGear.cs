@@ -79,7 +79,7 @@ namespace Heliopause
             var relative=velocity-wind;
             float drag=.5f*1.225f*.55f/43*Squall.DensityAt(height)*relative.magnitude*dt;
             velocity-=relative*(drag/(1+drag));
-            velocity.y-=Orbit.GravityAt(height)*dt;
+            velocity+=Orbit.Pull(east/OceanWorld.Radius,north/OceanWorld.Radius,height)*dt;
             east+=velocity.x*dt;
             north+=velocity.z*dt;
             height+=velocity.y*dt;

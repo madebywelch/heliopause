@@ -11,7 +11,7 @@ namespace Heliopause
     {
         public const int World = 1;
         public const int HurricaneCount = 6, TornadoCount = HurricaneCount * 3;
-        const double R = OceanWorld.Radius;
+        static double R => OceanWorld.RadiusOf(World);
         const double Tau = 2 * Math.PI;
 
         public readonly struct Vortex
@@ -31,7 +31,7 @@ namespace Heliopause
                 Phase = phase;
                 Speed = speed * strength;
                 EyeRadius = eye * radius;
-                centre = OceanWorld.Point(East / R, North / R) / (float)R + Vector3.up;
+                centre = OceanWorld.PointOn(World, East / R, North / R) / (float)R + Vector3.up;
                 north = new Vector3(0, (float)-Math.Sin(North / R), (float)Math.Cos(North / R));
                 east = Vector3.Cross(centre, north);
             }

@@ -82,7 +82,7 @@ namespace Heliopause
             {
                 name = "Planet approach grid", indexFormat = IndexFormat.UInt32,
                 vertices = vertices, uv = steps, triangles = indices,
-                bounds = new Bounds(Vector3.zero, new Vector3(13600, 720, 13600))
+                bounds = new Bounds(Vector3.zero, new Vector3(13600, 1800, 13600))
             };
             mesh.UploadMeshData(true);
             return mesh;
@@ -90,11 +90,12 @@ namespace Heliopause
 
         public void Update(double east, double north, float height, Quaternion inverse, bool dunes, Vector3 observer = default)
         {
+            AirlessGround.Dress(surface, true);
             // Build the finer grid while the pilot is still in orbit.
             if (OceanWorld.World == OceanWorld.Ochre) sand ??= Grid(Fine);
-            bool visible = height < 5600;
+            bool visible = height - OceanWorld.Rise < 5600;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
-            if (height < 6400) relief.Update(east, north, observer, !visible);
+            if (height < 6400 && OceanWorld.HasAir(OceanWorld.World)) relief.Update(east, north, observer, !visible);
             if (!visible) return;
             shown.sharedMesh = dunes ? sand : grid;
             Shader.SetGlobalVector(Bands, dunes ? new Vector4(96, 160) : new Vector4(48, 128));

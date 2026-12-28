@@ -16,7 +16,7 @@ namespace Heliopause
 
         static void Sun(double east,double north,float deck,float bearing,float low,float high,float aside)
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             double epoch=0, best=1e9;
             for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/4000)
             {
@@ -31,7 +31,7 @@ namespace Heliopause
         static IEnumerator Surf()
         {
             if(!Beach(out double east,out double north,out float deck,out float bearing,out _)) throw new InvalidOperationException("No beach");
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             Sun(east,north,deck,bearing,.20f,.34f,50);
             game.Local.ManualEntry(east/R,north/R,deck+3,Vector3.zero);
             typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);

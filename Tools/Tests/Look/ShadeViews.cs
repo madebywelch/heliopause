@@ -19,7 +19,8 @@ namespace Heliopause
     {
         const double ClimbLatitude=-.004839620024427717, ClimbAngle=.04198252781270236, ClimbEpoch=135.97944130003452;
         const float ClimbWeather=57767.98046875f;
-        const double StormLatitude=-.5068, StormAngle=-.4920+34400/OceanWorld.Radius;
+        const double StormLatitude=-.5068;
+        static double StormAngle => -.4920+34400/OceanWorld.Radius;
         const int ShadeFrames=300, Lead=240; // a new hour takes three pages to arrive
 
         struct Ascent

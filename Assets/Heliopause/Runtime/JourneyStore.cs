@@ -49,7 +49,7 @@ namespace Heliopause
                 if(bytes.Length!=size || !sha.ComputeHash(bytes).AsSpan().SequenceEqual(reader.ReadBytes(DigestSize)))
                     throw new InvalidDataException("Incomplete or damaged file");
                 var record=JsonUtility.FromJson<JourneyRecord>(Encoding.UTF8.GetString(bytes));
-                if(record!=null && (record.Hull==null || record.Version>JourneyRecord.SchemaFor(record.Ship,record.Port.Buried,record.Cargo)))
+                if(record!=null && (record.Hull==null || record.Version>JourneyRecord.Schema))
                 {
                     // Loading a stale backup would let the next autosave
                     // overwrite a flight made by a newer installation.
@@ -57,9 +57,10 @@ namespace Heliopause
                     Problem="Newer game required";
                     return null;
                 }
+                record?.Resize();
                 if(record==null || !record.Valid())
                     throw new InvalidDataException("Unsupported version or invalid flight state");
-                record.Version=JourneyRecord.SchemaFor(record.Ship,record.Port.Buried,record.Cargo); // Whatever is written next is written in full.
+                record.Version=JourneyRecord.Schema; // Whatever is written next is written in full.
                 return record;
             }
             catch(FileNotFoundException) { return null; }

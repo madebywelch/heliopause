@@ -6,8 +6,9 @@ namespace Heliopause
     // the inverse pose, so the cabin remains a stable walking reference.
     public sealed partial class ProximityFlight
     {
-        public const float OrbitHeight=145000;
-        internal const float ContactBand=420;
+        public static float OrbitHeight => OceanWorld.Shape(OceanWorld.World).Parking;
+        internal static float OrbitHeightOf(int world) => OceanWorld.Shape(world).Parking;
+        internal static float ContactBand => OceanWorld.ContactHeight;
         Orbit coast;
         public bool Active { get; private set; }
         // Keep sub-frame travel at orbital distances. Only convert to floats
@@ -497,20 +498,28 @@ namespace Heliopause
 
         // Precision controls follow clearance. The main drive can override
         // this curve at any height, including all the way to impact.
-        const float Cruise=3900, NearSpeed=19, Slope=.24f, Transition=900;
-        public const float TraverseSpeed=20000;
+        const float PlanetCruise=3900, NearSpeed=19, Slope=.24f, Transition=900;
+        // Nearly three times circular speed on a moon. The ground of a small
+        // body falls away under a ship that cruises at a planet's pace.
+        static bool OnMoon => OceanWorld.Parent(OceanWorld.World)>=0;
+        static float Cruise => OnMoon ? Mathf.Min(PlanetCruise,2.9f*Mathf.Sqrt(Orbit.GravityAt(0)*(float)OceanWorld.Radius)) : PlanetCruise;
+        // Following a tighter curve takes more of the drive. Leave a laden
+        // ship as much to steer with around a small world.
+        public static float TraverseSpeed => OnMoon ? 2.5f*Cruise :
+            Mathf.Min(20000,Mathf.Sqrt(.55f*MaxAcceleration*(float)OceanWorld.Radius));
+        internal static float DeepAltitude => OceanWorld.Shape(OceanWorld.World).Deep;
         // A limiter at this value leaves only the flight envelope in charge.
         public const float Unlimited=1e6f;
-        internal const float DeepAltitude=500000;
         static float SpeedLimit(float height)
         {
+            float Cruise=ProximityFlight.Cruise;
             // Keep the orbital handling envelope close to the planets. Farther
             // out, reserve part of the available acceleration for course changes.
             const float deepCruise=220000;
             if(height>DeepAltitude)
                 return Mathf.Min(deepCruise,Mathf.Sqrt(Cruise*Cruise+1.5f*MaxAcceleration*(height-DeepAltitude)));
             float low=NearSpeed+Slope*height;
-            return low<=Transition ? low :
+            return low<=Transition ? Mathf.Min(Cruise,low) :
                 Mathf.Min(Cruise,Mathf.Sqrt(Transition*(2*low-Transition)));
         }
 
@@ -765,7 +774,10 @@ namespace Heliopause
                 var glide=Vector3.ClampMagnitude(new Vector3(request.x,0,request.z),ease);
                 request=new(glide.x,request.y,glide.z);
             }
-            if(!holding && input.x!=0 && input.z==0 && air<.1f)
+            // Low over a moon or beside a rock there is ground to keep clear of,
+            // air or not. Every planet still has a tenth of its air up there.
+            float low=Mathf.Max(air/.1f,Mathf.InverseLerp(9000,8000,height));
+            if(!holding && input.x!=0 && input.z==0 && low<1)
             {
                 // In vacuum a slide adds speed along its own axis and leaves
                 // the rest of an orbit alone.
@@ -773,7 +785,7 @@ namespace Heliopause
                 var slide=axis*(Mathf.Clamp((Mathf.Min(limit,speed)-Vector3.Dot(velocity,axis))*Response,0,
                     Mathf.Min(84,4.4f+.18f*velocity.magnitude))*accelerationScale);
                 if(input.y!=0) slide.y=request.y;
-                request=Vector3.Lerp(slide,request,Mathf.SmoothStep(0,1,air/.1f));
+                request=Vector3.Lerp(slide,request,Mathf.SmoothStep(0,1,low));
             }
             Vector3 force;
             if(followSurface)
@@ -960,8 +972,8 @@ namespace Heliopause
             if(height>ContactBand+(Velocity.magnitude+MaxAcceleration*dt)*dt)
             {
                 coast??=new Orbit(this);
-                CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,
-                    game.Crew?.Active==true?BinarySystem.Time:null,game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
+                CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,BinarySystem.Time,
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;
@@ -988,7 +1000,10 @@ namespace Heliopause
             if(Ride(game,input,limit,dt,prior,mass,lee,correction)) { crashing=false; return; }
             float relief=elevation*(1-Mathf.InverseLerp(ContactBand*.6f,ContactBand,height));
             float h=Mathf.Max(0,height-relief);
-            var gravity=Vector3.down*Orbit.GravityAt(height);
+            var gravity=Orbit.Pull(Latitude,Longitude,height);
+            // Close to the ground the ship follows a flat map. The curvature it
+            // leaves out carries a fast pass clear of the hills.
+            gravity.y+=(Velocity.x*Velocity.x+Velocity.z*Velocity.z)/((float)OceanWorld.Radius+height);
             if(Tumbling) wind=lee;
             var v=Velocity;
             var heading=Quaternion.Euler(0,game.Attitude.x,0);

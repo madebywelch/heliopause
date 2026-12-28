@@ -28,7 +28,7 @@ namespace Heliopause
             bool Decode(byte[] packet)
             {
                 using var reader=new BinaryReader(new MemoryStream(packet));
-                return CrewMarine.Read(reader,received,out var count) && count==school.Length;
+                return CrewMarine.Read(reader,OceanWorld.World,received,out var count) && count==school.Length;
             }
             Verify(Decode(frame) && System.Math.Abs(received[47].contact.East-school[47].contact.East)<.02 &&
                 System.Math.Abs(received[47].homeX-500000)<.3 && frame.Length<48*36 &&

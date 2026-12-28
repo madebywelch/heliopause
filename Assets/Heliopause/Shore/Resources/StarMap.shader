@@ -14,10 +14,13 @@ Shader "Heliopause/System Chart"
             #include "../../Shaders/MarineSky.hlsl"
             #include "../../Shaders/TerrainNoise.hlsl"
             #include "../../Shaders/Geology.hlsl"
-            static const float Radius=1700000;
+            static float Radius=1; // Of the body being shaded
+            float4 _FlightPosition;
+            #include "../../Shaders/Airless.hlsl"
             #include "../../Shaders/CloudBanks.hlsl"
 
-            float4 _Bodies[4], _RingLimit[5], _RingX[5], _RingY[5], _RingW[5];
+            #define STAR 5
+            float4 _Bodies[STAR], _RingLimit[STAR+1], _RingX[STAR+1], _RingY[STAR+1], _RingW[STAR+1];
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing;
@@ -50,6 +53,7 @@ Shader "Heliopause/System Chart"
                 // The projected conic degenerates into a line edge-on. Its
                 // bounding sphere still clips that line to the two endpoints.
                 float4 limit=_RingLimit[i];
+                if(limit.w<=0) return 0; // Shares the ring round the star
                 float3 off=cross(ray,limit.xyz);
                 if(dot(off,off)>(limit.w+1)*(limit.w+1)) return 0;
                 float4 a=_RingX[i], b=_RingY[i], c=_RingW[i];
@@ -76,8 +80,26 @@ Shader "Heliopause/System Chart"
                 return float3(.014,.030,.054)+hue*magnitude+float3(.036,.068,.108)*dust*dust*(.4+veil);
             }
 
+            // Fifteen degree graticule with analytic pixel width.
+            float3 Graticule(float3 color,float3 n,float facing,float footprint)
+            {
+                float2 angular=float2(asin(clamp(n.x,-1,1)),atan2(n.z,n.y+1e-8));
+                float2 fraction=abs(frac(angular*(12/PI)+.5)-.5);
+                float2 pitch=float2(1,length(n.yz))*(PI/12)*Radius*facing/footprint;
+                float2 d=fraction*pitch;
+                float ink=(1-smoothstep(.13,1,min(d.x,d.y)))*smoothstep(5,22,pitch.y);
+                return lerp(color,float3(.48,.80,.86),.17*ink);
+            }
+
             float3 Surface(float3 n,float3 view,float facing,float id,float footprint)
             {
+                Radius=_WorldShape[(int)id].x;
+                [branch] if(_WorldShape[(int)id].y<.5)
+                {
+                    float3 bare=AirlessGlobe(n,-view,id,footprint,SolarDirection(id),Insolation(n,id));
+                    bare=pow(saturate(1.6*bare+(_Globe>=0?.030:.008)),.67);
+                    return _Globe>=0?Graticule(bare,n,facing,footprint):bare;
+                }
                 float3 p=(n-float3(0,1,0))*Radius;
                 float3 q=Domain(p,id);
                 float mass=Continent(q);
@@ -107,17 +129,7 @@ Shader "Heliopause/System Chart"
                 // Preserve the terminator but retain chart relief on the night side.
                 if(_Globe>=0) lit+=albedo*.07*(1-smoothstep(-.22,.15,day));
                 float3 color=pow(saturate(lit),.67)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
-                if(_Globe>=0)
-                {
-                    // Fifteen degree graticule with analytic pixel width.
-                    float2 angular=float2(asin(clamp(n.x,-1,1)),atan2(n.z,n.y+1e-8));
-                    float2 fraction=abs(frac(angular*(12/PI)+.5)-.5);
-                    float2 pitch=float2(1,length(n.yz))*(PI/12)*Radius*facing/footprint;
-                    float2 d=fraction*pitch;
-                    float ink=(1-smoothstep(.13,1,min(d.x,d.y)))*smoothstep(5,22,pitch.y);
-                    color=lerp(color,float3(.48,.80,.86),.17*ink);
-                }
-                return color;
+                return _Globe>=0?Graticule(color,n,facing,footprint):color;
             }
 
             float3 Photosphere(float3 n,float facing)
@@ -167,26 +179,27 @@ Shader "Heliopause/System Chart"
                 int nearest=-1;
                 float3 hit=0;
                 float facing=0,footprint=0;
-                [unroll] for(int i=0;i<5;i++)
+                [unroll] for(int i=0;i<=STAR;i++)
                 {
                     if(_Globe>=0 && i!=_Globe) continue;
                     float4 body=_PlotStar;
-                    if(i<4) body=_Bodies[i];
+                    if(i<STAR) body=_Bodies[i];
                     float3 tint=i==home?Mint:i==target?Gold:float3(.39,.67,.92);
-                    if(_Globe<0) color+=tint*Path(q,ray,i)*(i==4?.18:.43);
+                    if(_Globe<0) color+=tint*Path(q,ray,i)*(i==STAR?.30:.43);
 
                     float distanceToCenter=dot(ray,body.xyz);
                     float3 delta=distanceToCenter*ray-body.xyz;
                     float impact=length(delta);
                     float texel=body.z/_Lens.z;
                     float edge=(impact-body.w)/texel;
-                    if(i==4)
+                    if(i==STAR)
                     {
                         color+=float3(1,.41,.13)*(.70*exp2(-.118*max(0,edge))+.29*exp2(-.033*max(0,edge)));
                     }
                     else
                     {
                         float3 air=lerp(float3(.04,.40,1),float3(.88,.29,.07),Aerosol(i));
+                        if(_WorldShape[i].y<.5) air=.12; // No air, only a faint edge
                         color+=air*(_Globe>=0?.32*exp2(-.16*abs(edge)):.22*exp2(-.52*abs(edge)));
                         if(_Globe<0 && (i==_Selection.x || i==_Selection.y))
                         {
@@ -202,14 +215,14 @@ Shader "Heliopause/System Chart"
                         hit=delta-ray*halfChord;
                         facing=halfChord/body.w;
                         mask=1-smoothstep(-.86,.86,edge);
-                        footprint=Radius*texel/body.w;
+                        footprint=(i<STAR?_WorldShape[i].x:Radius)*texel/body.w;
                     }
                 }
                 [branch] if(nearest>=0)
                 {
                     float3 n=Inertial(normalize(hit));
                     float3 surface;
-                    [branch] if(nearest==4) surface=Photosphere(n,facing);
+                    [branch] if(nearest==STAR) surface=Photosphere(n,facing);
                     else surface=Surface(n,view,facing,nearest,footprint);
                     color=lerp(color,surface,mask);
                 }

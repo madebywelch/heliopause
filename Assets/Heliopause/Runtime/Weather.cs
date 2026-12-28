@@ -103,7 +103,7 @@ namespace Heliopause
             if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
             if (!wet) return;
             // Aim the emitter upwind.
-            var incoming=relativeWind+Vector3.down*15;
+            var incoming=relativeWind+Vector3.down*Squall.RainSpeed;
             // The same overhead rain drives both the visible streaks and suit exposure.
             if(LocalAir.Hazard.Acid>0) incoming.y=Mathf.Min(-2,incoming.y);
             Vector3 velocity=inverse*Vector3.ClampMagnitude(incoming,52);
@@ -168,7 +168,8 @@ namespace Heliopause
             Snow ??= new Snowfall();
             Snow.Sense(game,Airflow,air,onFoot ? observer : Vector3.zero,altitude,dt*game.Warp);
             float storm = air.Storm;
-            float space = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2400, Squall.AtmosphereTop * .65f, altitude));
+            bool airless = !OceanWorld.HasAir(OceanWorld.World);
+            float space = airless ? 1 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2400, Squall.AtmosphereTop * .65f, altitude));
             float atmosphere = Airflow.Density;
             float dust = Squall.Aerosol(OceanWorld.World);
             Vector4 aerosols=default;
@@ -177,7 +178,7 @@ namespace Heliopause
                 weatherDomains[i]=Airflow.Domain(i);
                 banks[i]=Airflow.BankShift(i);
                 gyres[i]=Squall.Gyre(i,Airflow.Seconds);
-                aerosols[i]=Squall.Aerosol(i);
+                if(i<4) aerosols[i]=Squall.Aerosol(i);
             }
             Shader.SetGlobalVectorArray("_Weather",weatherDomains);
             Shader.SetGlobalVectorArray("_Bank",banks);
@@ -218,7 +219,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_GroundObserver", observer);
             islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain, game.Fall?.Active==true ? eyeAltitude : float.PositiveInfinity);
             Crash.Press(game);
-            bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange;
+            bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange && OceanWorld.HasSea(OceanWorld.World);
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
                 sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt, observer);
@@ -274,6 +275,11 @@ namespace Heliopause
 
         void LightSky(Expedition game, Squall air, Vector3 origin, Quaternion inverse, float altitude, float space, float dust)
         {
+            if(!OceanWorld.HasAir(OceanWorld.World))
+            {
+                SatelliteLight.Airless(game,daylight,inverse,radiance?.Ready==true);
+                return;
+            }
             var star = SolarSystem.Observe(game);
             float elevation = star.Direction.y;
             float bottom = air.CloudBase, top = air.CloudTop;
@@ -283,7 +289,7 @@ namespace Heliopause
             float beamCoverage = 0;
             if (overhead>0 && star.Visibility>0)
             {
-                Vector3 column = Squall.LightColumn(origin,star,altitude,bottom,top);
+                Vector3 column = Squall.LightColumn(OceanWorld.World,origin,star,altitude,bottom,top);
                 beamCoverage = air.CoverageAt(column)*overhead;
             }
             // Falling snow scatters the sun until nothing casts a sharp shadow, and
@@ -307,6 +313,7 @@ namespace Heliopause
             shade *= Color.Lerp(Color.white,new Color(1.42f,1.34f,1.14f),fair);
             float acid=air.Hazard.Acid;
             shade*=Color.Lerp(Color.white,new Color(1.07f,.98f,.78f),acid);
+            shade+=new Color(.050f,.062f,.080f)*(SatelliteLight.Moon(game,out _)*(1-skylight)*(1-.6f*beamCoverage));
             FlightScenery.Illuminate(star,beamCoverage,shade);
             Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
             daylightFog=Color.Lerp(daylightFog,new Color32(133,119,83,255),acid);
@@ -336,6 +343,7 @@ namespace Heliopause
             // Express the incoming light in ship space, including bank and pitch.
             var upAxis = Mathf.Abs(elevation)>.998f ? Vector3.forward : Vector3.up;
             daylight.transform.rotation = inverse*Quaternion.LookRotation(-star.Direction,upAxis);
+            SatelliteLight.Moonlight(game,star,daylight,inverse,air.Coverage*overhead);
             // Exterior shaders account for the extra rain optical depth.
             // Cap ordinary material fog so it cannot fill the pressure cabin.
             float extinction = air.Conditions.extinction+Snow.Veil;
@@ -359,7 +367,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, extinction));
             // Curtains of snow fall slower than rain, so the wind lays them over.
             Shader.SetGlobalVector("_FrontRain", new Vector4(Mathf.Clamp01(air.Rain+.7f*Snow.Air.Fall), air.Severity,
-                RenderSettings.fogDensity, Mathf.Max(2,Mathf.Lerp(15,5,air.Frozen)-air.Wind.y)));
+                RenderSettings.fogDensity, Mathf.Max(2,Mathf.Lerp(Squall.RainSpeed,5,air.Frozen)-air.Wind.y)));
         }
 
         // Sunlight that the land and the clouds below throw back into orbit, as linear

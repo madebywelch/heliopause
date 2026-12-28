@@ -1,7 +1,11 @@
 #ifndef HELIOPAUSE_MARINE_SKY
 #define HELIOPAUSE_MARINE_SKY
 float _WorldVariant, _SheetFlash, _OchreAcid;
-float4 _Weather[4], _Aerosols; // advected coordinates in metres, column humidity
+#define WORLDS 5
+// Radius in metres, air, sea, and the radius of the world whose shadow is
+// nearest over the radius of this one.
+float4 _WorldShape[WORLDS];
+float4 _Weather[WORLDS], _Aerosols; // advected coordinates in metres, column humidity
 float4 _MarineFog;           // matching streamed terrain extinction and color
 float4 _AirMass;             // xy wind in east/north metres per second, time, local air density
 float4 _SphereOrigin, _SphereEast, _SphereNorth, _CloudLayer, _WindDrift;
@@ -9,8 +13,8 @@ TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 // Direction to the emitter in the shared planet frame. The eye sees a
 // different angular diameter as it moves away from the binary.
 float4 _SunObserver; // unit direction, sine of angular radius
-float4 _Sun[4]; // direction and relative irradiance at each centre
-float4 _Transit[4]; // companion vector in planet radii, solar angular sine
+float4 _Sun[WORLDS]; // direction and relative irradiance at each centre
+float4 _Transit[WORLDS]; // companion vector in planet radii, solar angular sine
 float4 _LocalSun; // elevation sine, relative irradiance, visible disc fraction, cloud cover
 float4 _GroundLight; // linear colour multiplier, diffuse fraction
 
@@ -68,13 +72,14 @@ float Insolation(float3 normal, float world)
     if (dot(blocker,axis)>0)
     {
         float width = max(.0001,range*body.w);
-        eclipse = 1-smoothstep(1-width,1+width,length(cross(blocker,axis)));
+        float size = _WorldShape[(int)world].w;
+        eclipse = 1-smoothstep(size-width,size+width,length(cross(blocker,axis)));
     }
     return power*(1-eclipse);
 }
 
 float4 WeatherDomain(float world) { return _Weather[(int)world]; }
-float Aerosol(float world) { return _Aerosols[(int)world]; }
+float Aerosol(float world) { return world<4 ? _Aerosols[(int)world] : 0; }
 
 float3 PlanetVector(float3 v)
 {

@@ -633,7 +633,7 @@ namespace Heliopause
         {
             // Skip cruise to a visible orbit. The real frame change, J command,
             // alignment, warp, world switch and touchdown all run in Expedition.
-            const int height=(int)ProximityFlight.OrbitHeight;
+            int height=(int)ProximityFlight.OrbitHeight;
             var circular=(float)Math.Sqrt(BinarySystem.Mu(OceanWorld.World)/(OceanWorld.Radius+height));
             var lane=new Transfer();
             lane.Select(destination);
@@ -728,7 +728,8 @@ namespace Heliopause
             game.OpenTitle();
             yield return Tap(Key.Enter);
             // The title is paused. Its unscaled survey can span hundreds of headless frames.
-            double entryDeadline=Time.realtimeSinceStartupAsDouble+60;
+            // Shaders that have changed are compiled first, which takes minutes on a busy machine.
+            double entryDeadline=Time.realtimeSinceStartupAsDouble+400;
             while(game.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
             Require(!game.Boarding && !game.AtTitle,"finished preparing the landing site"+(game.Boarding?", waits for "+game.Waiting:""));
             yield return new WaitForSeconds(.5f);

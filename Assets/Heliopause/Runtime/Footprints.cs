@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -48,7 +49,10 @@ namespace Heliopause
             NearFrame=Shader.PropertyToID("_TreadNear"), FarFrame=Shader.PropertyToID("_TreadFar"),
             Stamps=Shader.PropertyToID("_Treads"), Window=Shader.PropertyToID("_TreadWindow");
 
-        readonly Print[] trail=new Print[Capacity];
+        Print[] trail=new Print[Capacity];
+        // Nothing rubs out a print where no wind blows. Come back later and
+        // the trail is still there.
+        readonly Dictionary<(int,uint),(Print[] trail,int next,int theirs,int count)> kept=new();
         readonly Stamp4[] batch=new Stamp4[Capacity];
         readonly SeaState sea=new();
         Expedition game;
@@ -239,9 +243,9 @@ namespace Heliopause
             uint key=OceanWorld.Seed(current);
             if(planet!=current || seed!=key)
             {
-                Array.Clear(trail,0,trail.Length);
-                next=Count=0;
-                theirs=Own;
+                if(!OceanWorld.HasAir(planet) && Count>0) kept[(planet,seed)]=(trail,next,theirs,Count);
+                if(kept.Remove((current,key),out var old)) (trail,next,theirs,Count)=old;
+                else (trail,next,theirs,Count)=(new Print[Capacity],0,Own,0);
                 ruts.Clear();
                 dents.Clear();
                 planet=current;
@@ -277,6 +281,8 @@ namespace Heliopause
             // no farther, and leaves no banks that would fill the hole.
             float floor=dents.Floor(east,north);
             if(floor>.6f*depth) return floor;
+            // Two centimetres of grains leave ahead of the toe.
+            if(!OceanWorld.HasAir(planet)) game.weather.exhaust.Regolith.Kick(p,toe.normalized*1.5f+Vector3.up*.75f,16,1.1f);
             ref int slot=ref remote ? ref theirs : ref next;
             if(trail[slot].life<=0) Count++;
             trail[slot]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
@@ -292,7 +298,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game || Count==0 && !ruts.Any && !dents.Any) return;
+            if(!game || Count==0 && kept.Count==0 && !ruts.Any && !dents.Any) return;
             Tide();
             float dt=game.Paused ? 0 : Time.deltaTime;
             refresh+=dt;
@@ -304,6 +310,7 @@ namespace Heliopause
             // and the sea takes them in a few waves. Settle the books once a
             // second, and more often while a sheet runs over one.
             bool bare=false;
+            if(refresh>=1 && !OceanWorld.HasAir(planet)) refresh=0;
             if(refresh>=(washing ? .25f : 1))
             {
                 washing=false;

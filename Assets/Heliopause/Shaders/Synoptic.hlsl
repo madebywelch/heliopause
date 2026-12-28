@@ -4,8 +4,8 @@
 // fronts up around them, and air drawn out along the wind into bands. Match
 // Synoptic.cs, which the forecast reads.
 #define LOWS 8
-float4 _Low[LOWS*4]; // axis of each low, its radius and the way it turns
-float4 _Trade[4];    // unit wind of each world
+float4 _Low[LOWS*WORLDS]; // axis of each low, its radius and the way it turns
+float4 _Trade[WORLDS];    // unit wind of each world
 
 // The way the air has been carried round a low, and the moisture of its arm.
 float4 Lows(float3 normal, float3 layer, float world)

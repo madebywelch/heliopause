@@ -60,11 +60,11 @@ namespace Heliopause
         // What a tool in one pair of hands can do. A guest's client can send
         // anything, so the owner of the ground holds every wish against this.
         // Lag has moved the pilot on by a step or two since he aimed.
-        internal static bool Allowed(in GroundChange wish,double3 eye,float hopper)
+        internal static bool Allowed(in GroundChange wish,double3 eye,float hopper,int? world=null)
         {
             const float slack=1.5f;
-            double far=wish.X+wish.Run.x-eye.x, away=Math.IEEERemainder(wish.Z+wish.Run.z-eye.z,2*Math.PI*Radius);
-            double near=wish.X-eye.x, beside=Math.IEEERemainder(wish.Z-eye.z,2*Math.PI*Radius);
+            double turn=2*Math.PI*RadiusOf(world??World), far=wish.X+wish.Run.x-eye.x, away=Math.IEEERemainder(wish.Z+wish.Run.z-eye.z,turn);
+            double near=wish.X-eye.x, beside=Math.IEEERemainder(wish.Z-eye.z,turn);
             double Length(double x,double y,double z) => Math.Sqrt(x*x+y*y+z*z);
             float run=math.length(wish.Run);
             if(Length(near,wish.Y-eye.y,beside)>Range+slack || Length(far,wish.Y+wish.Run.y-eye.y,away)>Range+Join+slack) return false;

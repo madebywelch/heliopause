@@ -256,7 +256,7 @@ namespace Heliopause
 
             // Warm places never see a flake, cold ones never a drop.
             int warm=0,cold=0,mixed=0,snowing=0;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 OceanWorld.World=world;
                 for(int i=0;i<500;i++)

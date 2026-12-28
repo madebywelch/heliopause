@@ -139,6 +139,7 @@ float2 LightAt(uint3 id, float3 size)
 [numthreads(8,8,1)]
 void MapFront(uint3 id : SV_DispatchThreadID)
 {
+    Radius = _WorldShape[(int)_CloudCentre.w].x;
     id.z += uint(_MapSize.w);
     _MapOut[id] = FrontAt(id,_MapSize.x);
 }
@@ -162,6 +163,7 @@ void MapClear(uint3 id : SV_DispatchThreadID)
 [numthreads(8,8,1)]
 void MapLight(uint3 id : SV_DispatchThreadID)
 {
+    Radius = _WorldShape[(int)_CloudCentre.w].x;
     id.z += uint(_MapSize.w);
     _LightOut[id] = LightAt(id,_MapSize.yyz);
 }

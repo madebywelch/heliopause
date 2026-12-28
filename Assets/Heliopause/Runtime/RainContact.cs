@@ -341,7 +341,7 @@ namespace Heliopause
             rainAmount = amount;
             flux = dropFlux;
             down = gravityDirection;
-            wind = rainVelocity - down*15;
+            wind = rainVelocity - down*Squall.RainSpeed;
             streaks.velocityScale = Mathf.Min(.016f,.42f/Mathf.Max(1,rainVelocity.magnitude));
             SyncSkin();
             // Prewarm only after the rain catchment is active and in position.

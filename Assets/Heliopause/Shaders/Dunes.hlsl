@@ -12,7 +12,8 @@ float4 _DuneOrigin;         // Lattice cell and fraction under the ship
 int _DuneSeed;
 float _DuneKeen;            // Metres taken off the least width of a brink
 
-static const float DuneRows = 4096, DuneSpan = 2607.76732, DuneEdge = 2.6, BedDepth = 15;
+// Rows of the lattice, and its span from the radius of Ochre.
+static const float DuneRows = 3614, DuneSpan = 2607.85223, DuneEdge = 2.6, BedDepth = 15;
 
 struct DunePoint
 {
@@ -37,7 +38,7 @@ DunePoint DuneAt(float2 arc)
 
 DunePoint DuneSphere(float3 p)
 {
-    p = p/1700000+float3(0,1,0);
+    p = p/_WorldShape[1].x+float3(0,1,0);
     float2 at = float2(asin(clamp(p.x,-1,1)),atan2(p.z,p.y))*(DuneRows/6.28318531), whole = floor(at);
     DunePoint o;
     o.cell = (int2)whole;
@@ -52,8 +53,16 @@ float DuneHash(uint h)
     return (h ^ (h >> 16))*(1.0/4294967296.0);
 }
 
+// A step past the last row comes round to the first.
+int DuneTurn(int row, int scale)
+{
+    int around = 3614*scale;
+    return row>=around/2 ? row-around : row<-around/2 ? row+around : row;
+}
+
 uint DuneCell(int2 c, int scale)
 {
+    c.y = DuneTurn(c.y,scale);
     return (uint)c.x*1597334677u+(uint)(c.y & (4096*scale-1))*3812015801u;
 }
 
@@ -145,7 +154,7 @@ float BlownSand(DunePoint p, float supply, float footprint)
         float2 down = float2(t*_DuneWind.x-s*_DuneWind.y,s*_DuneWind.x+t*_DuneWind.y);
         float2 off = (p.uv-near[k].xy)*DuneSpan;
         float2 q = float2(dot(off,down),(off.y*down.x-off.x*down.y)*(DuneHash(id+3)<.5 ? -1 : 1));
-        lot.y &= 4095;
+        lot.y = DuneTurn(lot.y,1) & 4095;
         float bulk = 1+1.5*smoothstep(.62,.80,DuneHash((uint)_DuneSeed+7u+DuneCell(lot >> 1,1)));
         float size = (.72+.36*DuneHash(id+4))*bulk;
         q = (q+1600*float2(DuneHash(id+5),DuneHash(id+6)))/size;

@@ -53,7 +53,7 @@ namespace Heliopause
             r.BaseStream.Position--;
             if(kind<(int)GroundStroke.Op.Scar)
             {
-                if(!GroundChange.Read(r,out var change)) return false;
+                if(!GroundChange.Read(r,out var change) || !change.On(world)) return false;
                 record=new GroundRecord(world,change);
                 return true;
             }
@@ -229,7 +229,7 @@ namespace Heliopause
                 {
                     float rise=low+(.62f+1.4f*layer)*radius;
                     float aside=lanes==1?0:math.lerp(-side,side,lane/(lanes-1f));
-                    cuts.Add(new GroundChange(GroundKind.Dig,east-tool.axis.y*aside,rise,north+tool.axis.x*aside,run,radius,stroke.time,true));
+                    cuts.Add(new GroundChange(GroundKind.Dig,east-tool.axis.y*aside,rise,north+tool.axis.x*aside,run,radius,stroke.time,true,world:world));
                 }
                 return cuts;
             }
@@ -239,7 +239,7 @@ namespace Heliopause
             run.y=start-bed;
             if(math.length(run)>GroundChange.MaxRun) run*=GroundChange.MaxRun/math.length(run);
             for(float y=bed+girth;cuts.Count==0 || y-.6f*girth<most && cuts.Count<8;y+=1.4f*girth)
-                cuts.Add(new GroundChange(GroundKind.Dig,tool.east,y,tool.north,run,girth,stroke.time));
+                cuts.Add(new GroundChange(GroundKind.Dig,tool.east,y,tool.north,run,girth,stroke.time,world:world));
             return cuts;
         }
     }

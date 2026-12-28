@@ -31,8 +31,8 @@ namespace Heliopause
         public readonly float Deck;
         public readonly Vector3 Normal;
         readonly Vector2 forward;
-        public double Latitude => East / OceanWorld.Radius;
-        public double Longitude => North / OceanWorld.Radius;
+        public double Latitude => East / OceanWorld.RadiusOf(World);
+        public double Longitude => North / OceanWorld.RadiusOf(World);
         public Quaternion Pose => Quaternion.FromToRotation(Vector3.up, Normal);
         public bool Valid => Normal.y > 0 && World == OceanWorld.World && terrainSeed == OceanWorld.Seed(World);
 

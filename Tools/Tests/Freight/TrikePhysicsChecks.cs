@@ -20,19 +20,21 @@ namespace Heliopause
                 }
                 return v==0?run:float.NaN;
             }
-            // Same bike on four planets. At zero drive a grade must work
+            // Same bike on every world. At zero drive a grade must work
             // against uphill momentum, through rest, into downhill motion.
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
-                float g=(float)(OceanWorld.Mu(world)/(OceanWorld.Radius*OceanWorld.Radius));
+                float g=(float)(OceanWorld.Mu(world)/(OceanWorld.RadiusOf(world)*OceanWorld.RadiusOf(world)));
                 foreach(float start in new[]{2f,9f})
                 {
                     float old=Distance(start,g,false,previous:true);
                     float on=Distance(start,g,true),off=Distance(start,g,false);
                     float stop=Distance(start,g,true,true);
-                    Require(stop>0 && stop<on && on<old*.85f && off>old &&
+                    // The tyres hold less below 1.6 m/s², which leaves Vesper as it was.
+                    float grip=Mathf.Min(1,g/1.6f);
+                    Require(stop>0 && stop<on && on*grip<old*.85f && off>old &&
                         Mathf.Abs(Distance(-start,g,true)+on)<.001f &&
-                        CargoTrike.Roll(start,0,g,false,.01f,true)<start-.033f,
+                        CargoTrike.Roll(start,0,g,false,.01f,true)<start-.033f*grip,
                         $"{OceanWorld.Name(world)} from {start} m/s, 0020 {old:F2} m, motor {on:F2} m, " +
                         $"coast {off:F2} m, brake {stop:F2} m");
                 }
@@ -55,6 +57,10 @@ namespace Heliopause
                     CargoTrike.Roll(-2,-down,load,false,.01f)==-CargoTrike.Roll(2,down,load,false,.01f),
                     $"{OceanWorld.Name(world)} rollback and four seconds of coast, terrain {roadRun:F2} m, deck {deckRun:F2} m");
             }
+
+            float Stop(float gravity) => Distance(9,gravity,true,true);
+            Require(Mathf.Abs(Stop(1.92f)-Stop(1.80f))<.02f,"the brake is as good on Lumen as on Vesper");
+            Require(Stop(.80f)/Stop(1.80f) is >1.6f and <2.1f,$"braking from 9 m/s takes {Stop(1.80f):F1} m on Vesper and {Stop(.80f):F1} m on Rime");
 
             // At a tilted seam the ray on the lower plate is already
             // displaced along the slope. The tyre must still sit on the lip.
@@ -146,15 +152,17 @@ namespace Heliopause
         {
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
-                float g=(float)(OceanWorld.Mu(world)/(OceanWorld.Radius*OceanWorld.Radius));
+                float g=(float)(OceanWorld.Mu(world)/(OceanWorld.RadiusOf(world)*OceanWorld.RadiusOf(world)));
                 var springs=new TrikeSprings();
                 Roll(springs,0,g,.01f);
                 float bare=springs.Front.Compression;
                 springs.Carry(286,true,60);
                 for(int i=0;i<400;i++) Roll(springs,0,g,.01f);
-                Require(!springs.Moving && bare>.005f && springs.Front.Compression>bare+.003f &&
+                // The springs carry less than half as much on the moon.
+                float light=Mathf.Min(1,g/.8f);
+                Require(!springs.Moving && bare>.005f*light && springs.Front.Compression>bare+.003f*light &&
                     springs.Front.Compression<.3f*TrikeSprings.FrontTravel && springs.Left.Compression<.3f*TrikeSprings.RearTravel &&
-                    Mathf.Abs(springs.Left.Compression-springs.Right.Compression)<.0005f && springs.Front.Squash>.001f,
+                    Mathf.Abs(springs.Left.Compression-springs.Right.Compression)<.0005f && springs.Front.Squash>.001f*light,
                     $"{OceanWorld.Name(world)} trike settles from {1000*bare:F0} to {1000*springs.Front.Compression:F0} mm under rider and case");
                 float held=springs.Heave;
                 Roll(springs,0,g,0);

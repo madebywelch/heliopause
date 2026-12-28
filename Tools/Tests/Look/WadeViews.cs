@@ -69,7 +69,7 @@ namespace Heliopause
         // to swimming depth. Returns the way to the water and its distance.
         static bool Beach(out double east,out double north,out float deck,out float bearing,out float reach)
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             var random=new System.Random(11);
             for(int i=0;i<400000;i++)
             {
@@ -100,7 +100,7 @@ namespace Heliopause
         static IEnumerator Shore()
         {
             if(!Beach(out double east,out double north,out float deck,out float bearing,out float reach)) throw new InvalidOperationException("No beach");
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             Log($"beach at {east:F0} {north:F0} deck {deck:F1} bearing {bearing} water at {reach:F1} m");
             // The sun stands low over the sea, a little to one side.
             double epoch=0, best=9;
@@ -520,7 +520,7 @@ namespace Heliopause
         // Set the ship down with its bow legs in the wash.
         static IEnumerator LegsInSurf(Func<float,Vector3> at,Vector3 seaward)
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             var feet=LandingGear.Feet;
             var line=game.Rotation*at(0);
             var way=game.Rotation*seaward;

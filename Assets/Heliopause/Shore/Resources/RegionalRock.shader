@@ -51,7 +51,7 @@ Shader "Heliopause/Regional rock"
                 // would lie on its floor as a patch of meadow.
                 if (bed) h += min(0,dug)*(1-RegionalBlend(range));
                 float under = 4*(1-RegionalBlend(range));
-                float y = h-dot(offset,offset)/3400000-under;
+                float y = h-dot(offset,offset)/(2*_SphereOrigin.w)-under;
                 o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));
                 o.positionCS = TransformWorldToHClip(o.pos);
                 o.ground = float3(xz,h);

@@ -19,7 +19,8 @@ namespace Heliopause
     {
         // Shot 0002 of the owner, build 0037: clouds missing in the shape of the
         // ship, 47 frames a second.
-        const double ShotLatitude=.0015764310683620483, ShotAngle=.023553265083831407, ShotEpoch=64.58161663264036;
+        // Metres from the first landing, since that is how its coast is laid out.
+        const double ShotEast=2679.93, ShotNorth=40040.55, ShotEpoch=64.58161663264036;
         const float ShotHeight=620.0482177734375f, ShotWeather=66657.578125f;
         static readonly Quaternion ShotAttitude=new(-.18363218009471893f,.03215043991804123f,.009325172752141953f,.9824249148368835f);
 
@@ -166,7 +167,7 @@ namespace Heliopause
                 }
                 void Pose(float t)
                 {
-                    var at=pass.cloud ? Along(inside.Latitude,inside.Angle,course,pass.speed*t) : Along(ShotLatitude,ShotAngle,course,pass.speed*t);
+                    var at=pass.cloud ? Along(inside.Latitude,inside.Angle,course,pass.speed*t) : Along(ShotEast/OceanWorld.Radius,ShotNorth/OceanWorld.Radius,course,pass.speed*t);
                     float height=(pass.cloud ? deck : 0)+pass.height;
                     game.Local.ManualEntry(at.latitude,at.angle,height+pass.climb*t,Vector3.zero);
                     game.StopTurn(Quaternion.Euler(0,pass.spin*t,0)*ShotAttitude);

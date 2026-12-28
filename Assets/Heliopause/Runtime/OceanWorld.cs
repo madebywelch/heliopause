@@ -10,19 +10,18 @@ namespace Heliopause
     [AutoStaticsCleanup]
     public static partial class OceanWorld
     {
-        public const double Radius = 1_700_000;
         public const int Spacing = 4;
-        public static int World { get; set; }
 
-        public static Vector3 Point(double latitude, double longitude)
+        public static Vector3 Point(double latitude, double longitude) => PointOn(World, latitude, longitude);
+
+        internal static Vector3 PointOn(int world, double latitude, double longitude)
         {
-            double r = Radius * Math.Cos(latitude);
-            return new Vector3((float)(Radius * Math.Sin(latitude)),
-                (float)(r * Math.Cos(longitude) - Radius), (float)(r * Math.Sin(longitude)));
+            double radius = RadiusOf(world), r = radius * Math.Cos(latitude);
+            return new Vector3((float)(radius * Math.Sin(latitude)),
+                (float)(r * Math.Cos(longitude) - radius), (float)(r * Math.Sin(longitude)));
         }
 
-        public const float LocalRange = 640;
-        const float EntryHeight = 420, ForecastSeconds = 12;
+        const float ForecastSeconds = 12;
 
         // A shallow orbital pass can cross thousands of cells without ever
         // touching the local mesh. Only warm during an actual approach.
@@ -31,7 +30,7 @@ namespace Heliopause
             if (altitude < LocalRange) return true;
             float descent = -velocity.y;
             if (descent <= 0 || altitude > 32000) return false;
-            return altitude < 2500 || altitude <= EntryHeight + ForecastSeconds * descent;
+            return altitude < 2500 || altitude <= ContactHeight + ForecastSeconds * descent;
         }
 
         // Project local velocity onto the sphere at the start of contact
@@ -40,8 +39,8 @@ namespace Heliopause
         public static (double east, double north) Approach(double east, double north,
             float altitude, Vector3 velocity)
         {
-            if (altitude <= EntryHeight || velocity.y >= 0) return (east, north);
-            double seconds = Math.Min(ForecastSeconds, (altitude - EntryHeight) / -velocity.y);
+            if (altitude <= ContactHeight || velocity.y >= 0) return (east, north);
+            double seconds = Math.Min(ForecastSeconds, (altitude - ContactHeight) / -velocity.y);
             double dx = velocity.x * seconds, dz = velocity.z * seconds;
             double horizontal = Math.Sqrt(dx * dx + dz * dz);
             if (!(horizontal > .001) || !double.IsFinite(horizontal)) return (east, north);
@@ -54,7 +53,7 @@ namespace Heliopause
             // Give the ship back its complete ring before touchdown, even
             // after a shallow turn. Keep the target in the same longitude
             // interval as Orbit.Angle while approaching the antimeridian.
-            double limit = altitude - EntryHeight + 7 * Math.Max(0, altitude - LocalRange);
+            double limit = altitude - ContactHeight + 7 * Math.Max(0, altitude - LocalRange);
             double scale = Math.Min(1, limit / Math.Max(Math.Abs(x-east), Math.Abs(z-north)));
             double target = north + (z - north) * scale;
             return (east + (x - east) * scale, Math.IEEERemainder(target, 2 * Math.PI * Radius));
@@ -91,23 +90,28 @@ namespace Heliopause
         internal static Vector3 RotateBand(Vector3 p) => new Vector3(.36f*p.x+.48f*p.y-.80f*p.z,
             -.80f*p.x+.60f*p.y, .48f*p.x+.64f*p.y+.60f*p.z);
 
-        public const int WorldCount = 4;
+        public const int WorldCount = 5;
 
         // Biome selects shared adaptations, never a noise seed or a physics
-        // index. Geology stores sea threshold, relief, terracing and bed depth.
+        // index. The gravity parameter decides every path in the ephemeris.
+        // After a change its table must be rebuilt and the layout solved anew.
+        // Geology stores sea threshold, relief, terracing and bed depth.
         [NoAutoStaticsCleanup]
         static readonly (string name, int biome, uint seed, double mu, float scale,
             Vector4 geology, Vector4 sea, Vector4 rock, Vector2 swell)[] Catalog =
             new (string, int, uint, double, float, Vector4, Vector4, Vector4, Vector2)[WorldCount]
         {
-            ("VESPER", 0, 0x486579ddu, 5.20e12, 1, new(.555f,1,0,11),
+            ("VESPER", 0, 0x486579ddu, 7.20e12, 1, new(.555f,1,0,11),
                 Vector4.one, Vector4.one, new(.80f,.25f)),
-            ("OCHRE", 1, 0x6f71593eu, 3.90e12, .74f, new(.49f,1,1,11),
+            ("OCHRE", 1, 0x6f71593eu, 3.26e12, .74f, new(.49f,1,1,11),
                 Vector4.one, Vector4.one, new(.41f,.20f)),
-            ("LUMEN", 0, 0x4c769aebu, 4.55e12, 1.32f, new(.527f,.84f,.18f,7.3f),
+            ("LUMEN", 0, 0x4c769aebu, 1.298e13, 1.32f, new(.527f,.84f,.18f,7.3f),
                 new(.69f,1.38f,1.29f,1), new(1.28f,1.15f,.96f,1), new(.58f,.29f)),
-            ("RIME", 1, 0x5269c2d4u, 3.25e12, .88f, new(.47f,1.22f,.72f,14.6f),
-                new(.58f,.96f,1.65f,1), new(.72f,1.05f,1.49f,1), new(.66f,.14f))
+            ("RIME", 1, 0x5269c2d4u, 9.68e11, .88f, new(.47f,1.22f,.72f,14.6f),
+                new(.58f,.96f,1.65f,1), new(.72f,1.05f,1.49f,1), new(.66f,.14f)),
+            // 0.35 m/s² at the surface. Its ground is AirlessTerrain.
+            ("CINDER", 0, 0x43696e64u, 5.60e10, 1, new(0,1,0,11),
+                Vector4.one, Vector4.one, Vector2.zero)
         };
 
         public static string Name(int world) => Catalog[world].name;
@@ -204,8 +208,14 @@ namespace Heliopause
         // capacities, since fractured rock can retain water beneath thin soil.
         public static Vector4 Substrate(int world,double east,double north,float height,Vector3 normal)
         {
+            // Regolith: metres of loose fines, thinnest on the steepest walls.
+            if (!HasAir(world))
+            {
+                float bare = Fade(.10f, .30f, 1 - normal.y);
+                return new Vector4(1 - .8f * bare, .75f * bare, 0, 0);
+            }
             var domain = Domain(world);
-            var q = Point(east / Radius, north / Radius) * domain.w + (Vector3)domain;
+            var q = PointOn(world, east / RadiusOf(world), north / RadiusOf(world)) * domain.w + (Vector3)domain;
             var geology = Geology(world);
             float grade = Fade(.025f, .31f, 1 - normal.y);
             float drainage = Noise(RotateBand(q) * .0175f);
@@ -338,14 +348,15 @@ namespace Heliopause
         // Share is how far the sand sea has replaced the older ground here.
         static float Survey(int world, double east, double north, float footprint, out float share, out float cover)
         {
+            share = cover = 0;
+            if (!HasAir(world)) return AirlessHeight(world, east, north, footprint);
             var d = Domain(world);
-            var q = Point(east / Radius, north / Radius) * d.w + (Vector3)d;
+            var q = PointOn(world, east / RadiusOf(world), north / RadiusOf(world)) * d.w + (Vector3)d;
             var r = RotateBand(q);
             var s = RotateBand(r);
             float pixel = footprint * d.w;
             var broad = new Shelf(world, q, r, s, pixel);
             share = DuneShare(world, District(q, r, s), east);
-            cover = 0;
             if (share <= 0) return Strata(world, q, r, s, pixel, broad);
             float dunes = Dunes(world, east, north, r, s, broad, footprint, out cover);
             // Deep in the sand sea nothing of the older ground shows.

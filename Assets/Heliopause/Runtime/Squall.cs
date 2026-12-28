@@ -44,9 +44,9 @@ namespace Heliopause
             Tick(0,altitude,location);
         }
 
-        internal static Vector3 LightColumn(Vector3 origin, SolarLight star, float altitude, float bottom, float top)
+        internal static Vector3 LightColumn(int world, Vector3 origin, SolarLight star, float altitude, float bottom, float top)
         {
-            var normal = origin / (float)Radius + Vector3.up;
+            var normal = origin / (float)RadiusOf(world) + Vector3.up;
             float elevation = star.Direction.y;
             float path = Mathf.Max(0, Mathf.Lerp(bottom, top, .26f) - altitude) / Mathf.Max(.14f, elevation);
             return origin + (star.PlanetDirection - elevation * normal) * path;
@@ -78,7 +78,7 @@ namespace Heliopause
                     {
                         if (cover > .42f || air.Storm > .42f) break;
                         if (t % 30 != 0) continue;
-                        var beam = LightColumn(point, sun, 0, air.CloudBase, air.CloudTop);
+                        var beam = LightColumn(World, point, sun, 0, air.CloudBase, air.CloudTop);
                         Sample(beam, start + t, out float shade);
                         if (shade > .45f) break;
                     }
@@ -100,7 +100,8 @@ namespace Heliopause
         public static float Humidity(int world) => Channel(world, 0, -1);
         public static float Aerosol(int world) => Fade(.08f, .96f, Channel(world, 7, 2));
         static float Column(int world) => Mathf.Lerp(.72f, 1, Fade(.06f, .84f, Channel(world, 2, -2)));
-        public static float TopFor(int world) => 75000 * Column(world);
+        // Without air this is only where local flight hands over to an orbit.
+        public static float TopFor(int world) => HasAir(world) ? 75000 * Column(world) : Shape(world).Ceiling;
         public static float AtmosphereTop => TopFor(World);
 
         // Normalized to Vesper's sea-level density. The last two scale heights
@@ -109,11 +110,15 @@ namespace Heliopause
 
         internal static float DensityFor(int world, float altitude)
         {
+            if (!HasAir(world)) return 0;
             float column = Column(world);
             float h = Mathf.Max(0, altitude) / column;
             if (h >= 75000) return 0;
             return column * Mathf.Exp(-h / 9600) * (1 - Fade(54500, 75000, h));
         }
+
+        // Drops fall at the speed where the air holds up their weight.
+        internal static float RainSpeed => 15 * Mathf.Sqrt(Orbit.GravityAt(0) / (1.8f * Mathf.Max(.1f, DensityAt(0))));
 
         internal static Vector3 Flow(int world)
         {
@@ -170,7 +175,7 @@ namespace Heliopause
             FrontOn(World, latitude, longitude, secondsAhead, altitude);
 
         public FrontReading FrontOn(int world, double latitude, double longitude, float secondsAhead = 0, float altitude = 0) =>
-            new(world, Point(latitude, longitude), (float)(elapsed + secondsAhead), altitude);
+            new(world, PointOn(world, latitude, longitude), (float)(elapsed + secondsAhead), altitude);
 
         public readonly struct FrontReading
         {
@@ -187,6 +192,14 @@ namespace Heliopause
 
             internal FrontReading(int world, Vector3 point, float seconds, float altitude)
             {
+                if (!HasAir(world))
+                {
+                    this = default;
+                    CloudBase = 2000;
+                    CloudTop = 3000;
+                    Visibility = float.PositiveInfinity;
+                    return;
+                }
                 altitude = Mathf.Max(0, altitude);
                 var surface = Sample(world, point, seconds, out float coverage, out var field, out float burst);
                 Storm = surface.Storm;
@@ -265,9 +278,16 @@ namespace Heliopause
             Sample(int world, Vector3 location, float seconds, out float coverage,
                 out OchreStorms.Reading field, out float burst)
         {
+            if (!HasAir(world))
+            {
+                coverage = burst = 0;
+                field = default;
+                return (Vector3.zero, 0, 0, 2000, 3000);
+            }
             float humidity = Humidity(world);
             var gyre = Gyre(world, seconds);
-            var up = location / (float)Radius + Vector3.up;
+            float radiusOf = (float)RadiusOf(world);
+            var up = location / radiusOf + Vector3.up;
             Vector3 pole = gyre;
             var plane = up - pole * Vector3.Dot(pole, up);
             var prevailing = Flow(world);
@@ -277,9 +297,9 @@ namespace Heliopause
             float spin = 1 - Fade(0, 1, radius);
             var tangent = Vector3.Cross(pole, plane);
             float twist = 4.35f * spin * spin;
-            Vector3 shift = (plane * (Mathf.Cos(twist) - 1) + tangent * Mathf.Sin(twist)) * (float)Radius;
+            Vector3 shift = (plane * (Mathf.Cos(twist) - 1) + tangent * Mathf.Sin(twist)) * radiusOf;
             var (round, arm) = Synoptic.Around(world, up, undisturbed, seconds);
-            Vector3 p = undisturbed + shift + round * (float)Radius;
+            Vector3 p = undisturbed + shift + round * radiusOf;
             Vector3 sector = RotateBand(p);
             float pressure = Noise(Vector3.Scale(sector, new Vector3(.0000014f,.0000042f,.0000018f)) + Vector3.right * 2);
             float band = Noise(RotateBand(sector) * .000011f + Vector3.one * (pressure * 1.62f));

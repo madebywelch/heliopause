@@ -95,7 +95,7 @@ namespace Heliopause
         static IEnumerator Parts(Vector3 spot,Vector3 light)
         {
             deadline+=600;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 OceanWorld.World=world;
                 game.Local.Park(LandingSite.Find(1));
@@ -115,7 +115,7 @@ namespace Heliopause
         static IEnumerator NatureCost(Vector3 spot,Vector3 light)
         {
             deadline+=600;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 OceanWorld.World=world;
                 game.Local.Park(LandingSite.Find(1));

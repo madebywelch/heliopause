@@ -150,7 +150,7 @@ namespace Heliopause
             var sites=new LifeSite[24];
             try
             {
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     var random=new Random(9100+world);
@@ -220,7 +220,7 @@ namespace Heliopause
             try
             {
                 int same=0,herds=0;
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     var random=new Random(31+world);
@@ -330,7 +330,7 @@ namespace Heliopause
                 float fastest=0;
                 double farthest=0;
                 string who="";
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     var random=new Random(77+world);
@@ -394,7 +394,7 @@ namespace Heliopause
             var site=LandingSite.Current;
             try
             {
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     int close=0,walk=0,open=0,alone=0;
@@ -795,7 +795,7 @@ namespace Heliopause
             int original=OceanWorld.World;
             try
             {
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     var random=new Random(5);

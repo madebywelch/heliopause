@@ -276,14 +276,14 @@ namespace Heliopause
             arrival.Seek(63080,68000,OceanWorld.Point(.2,-.5));
             var a=new SeaState();
             var b=new SeaState();
-            a.Sample(0,71600,local,local.SeaTime);
-            b.Sample(0,71600,arrival,arrival.SeaTime);
+            a.Sample(0,434000,local,local.SeaTime);
+            b.Sample(0,434000,arrival,arrival.SeaTime);
             float wave=a.Surface(Vector3.zero,out float depth);
             Verify(depth>0 && local.Drift!=arrival.Drift && a.SurfaceWind==b.SurfaceWind &&
                 wave==b.Surface(Vector3.zero) && a.Surface(Vector3.right*4)==b.Surface(Vector3.right*4),
                 "late arrival and surface pilot resolve the same waterline and slope");
             arrival.Tick(1,0,OceanWorld.Point(0,.1));
-            b.Sample(0,71600,arrival,arrival.SeaTime);
+            b.Sample(0,434000,arrival,arrival.SeaTime);
             Verify(Mathf.Abs(wave-b.Surface(Vector3.zero))>.0001f,"shared ocean advances over time");
         }
 

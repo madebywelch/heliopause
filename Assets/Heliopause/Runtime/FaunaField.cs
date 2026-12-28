@@ -686,7 +686,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
-            if(game.InOrbit || game.Route.Active || game.Altitude>Ceiling || game.Lost)
+            if(game.InOrbit || game.Route.Active || game.Altitude>Ceiling || game.Lost || !HasLife(World))
             {
                 if(world!=-1) Clear();
                 if(dt>0) Detector.Tick(game,this,dt);

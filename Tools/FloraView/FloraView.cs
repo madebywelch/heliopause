@@ -166,7 +166,7 @@ namespace Heliopause
                     Select(world,Vessel?FaunaSlot:Animal?plant:ShipSlot,variant,population);
                 if(Animal)
                 {
-                    if(k.wKey.wasPressedThisFrame) Select((world+1)%OceanWorld.WorldCount,species,variant,0);
+                    if(k.wKey.wasPressedThisFrame) Select((world+1)%OceanWorld.PlanetCount,species,variant,0);
                     if(k.rightArrowKey.wasPressedThisFrame) SetMotion((motion+1)%Motions.Length);
                     if(k.leftArrowKey.wasPressedThisFrame) SetMotion((motion+Motions.Length-1)%Motions.Length);
                 }
@@ -175,7 +175,7 @@ namespace Heliopause
                     int step=(k.downArrowKey.wasPressedThisFrame?1:0)-(k.upArrowKey.wasPressedThisFrame?1:0);
                     int next=(k.rightArrowKey.wasPressedThisFrame?1:0)-(k.leftArrowKey.wasPressedThisFrame?1:0);
                     if(step!=0 || next!=0) Select(world,(species+step+5)%5,(variant+next+3)%3,population);
-                    if(k.wKey.wasPressedThisFrame) Select((world+1)%OceanWorld.WorldCount,species,variant,population);
+                    if(k.wKey.wasPressedThisFrame) Select((world+1)%OceanWorld.PlanetCount,species,variant,population);
                 }
             }
             if(Scale<=0) return;
@@ -313,7 +313,7 @@ namespace Heliopause
             if(Button(x+190,56,90,"Fauna",Animal) && !Animal) Select(world,FaunaSlot,variant,0);
             if(!Vessel)
             {
-                for (int i=0;i<OceanWorld.WorldCount;i++)
+                for (int i=0;i<OceanWorld.PlanetCount;i++)
                     if(Button(x+i*71,111,67,Worlds[i],world==i) && world!=i) Select(i,species,variant,population);
             }
             if(Animal)

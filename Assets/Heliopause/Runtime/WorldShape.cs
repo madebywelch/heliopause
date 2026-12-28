@@ -1,0 +1,66 @@
+namespace Heliopause
+{
+    // The body underneath the terrain. A new world is one row here, one in the
+    // catalogue and one column of the ephemeris. Satellites follow the planets.
+    // Light still knows one: SatelliteLight, and _AirlessSeed and _PlanetLight
+    // in FlightScenery, read the first satellite.
+    public static partial class OceanWorld
+    {
+        public const int PlanetCount = 4;
+
+        internal sealed class Body
+        {
+            // Metres. Summit is the highest ground that warnings and streaming
+            // have to expect. Contact flight begins at Contact, Ceiling is
+            // where local flight hands over to an orbit and Parking is the
+            // capture orbit.
+            internal double Radius;
+            internal float Summit = 150, Contact = 420, Parking = 145_000, Deep = 500_000, Ceiling;
+            internal bool Air = true, Sea = true, Life = true;
+            internal int Parent = -1;
+        }
+
+        // Lumen's horizon is the widest and Cinder's the closest. Terrain noise
+        // is measured in metres from the first landing, so hills and beaches
+        // keep their scale and a larger world simply has more of them.
+        const double OchreRadius = 1_500_000;
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Body[] Bodies =
+        {
+            new() { Radius = 2_000_000 }, // Vesper
+            new() { Radius = OchreRadius, Summit = 240 }, // Ochre, where sandstone outgrows the strata
+            new() { Radius = 2_600_000 }, // Lumen
+            new() { Radius = 1_100_000 }, // Rime
+            new() { Radius = 400_000, Summit = 700, Contact = 970, Parking = 45_000, Deep = 120_000, Ceiling = 10_000, // Cinder
+                Air = false, Sea = false, Life = false, Parent = 0 }
+        };
+
+        public static int World { get; set; }
+
+        // Of the world underfoot. Anything that may refer to another world
+        // must ask for that one by index.
+        public static double Radius => Bodies[World].Radius;
+        public static double RadiusOf(int world) => Bodies[world].Radius;
+        // Bounds a message that does not say which world it comes from.
+        public static double Widest
+        {
+            get
+            {
+                double widest = 0;
+                foreach (var body in Bodies) widest = System.Math.Max(widest, body.Radius);
+                return widest;
+            }
+        }
+        public static bool HasAir(int world) => Bodies[world].Air;
+        public static bool HasSea(int world) => Bodies[world].Sea;
+        public static bool HasLife(int world) => Bodies[world].Life;
+        public static int Parent(int world) => Bodies[world].Parent;
+        internal static Body Shape(int world) => Bodies[world];
+
+        public static float Summit => Bodies[World].Summit;
+        internal static float ContactHeight => Bodies[World].Contact;
+        public static float LocalRange => ContactHeight + 220;
+        // How much higher all of that begins than on the planets.
+        internal static float Rise => ContactHeight - 420;
+    }
+}

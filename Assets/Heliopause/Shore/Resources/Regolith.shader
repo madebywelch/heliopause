@@ -34,7 +34,7 @@ Shader "Heliopause/Regolith"
             float size=length(TransformObjectToWorldDir(float3(1,0,0),false));
             o.local=float4(v.position*size,size);
             float3 centre=TransformObjectToWorld(float3(0,0,0));
-            o.mineral=float3(v.color.rg,smoothstep(6200,7200,length(centre)));
+            o.mineral=float3(v.color.rg,smoothstep(6200,7200,length(centre)*min(1,60/size)));
             return o;
         }
 
@@ -69,6 +69,8 @@ Shader "Heliopause/Regolith"
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "../../Shaders/SurfaceBRDF.hlsl"
 
+            float _AirlessBelow; // One over a world without air
+
             // Continuous, solid-space noise. The material follows the fragment
             // as it tumbles, with no projected UV seams at the poles.
             float4 Cell(float4 n)
@@ -96,6 +98,24 @@ Shader "Heliopause/Regolith"
                 return SafeNormalize(n-slope*rsqrt(1+1.6*dot(slope,slope)));
             }
 
+            // Bowls of old blows on the great rocks, in metres of their own.
+            float Pocks(float3 p,float cell,float footprint)
+            {
+                float seen=1-smoothstep(.06,.25,footprint/cell);
+                [branch] if(seen<=0) return 0;
+                float3 q=p/cell, corner=floor(q-.5);
+                float depth=0;
+                [loop] for(int k=0;k<8;++k)
+                {
+                    float3 at=corner+float3(k&1,k>>1&1,k>>2);
+                    float4 h=Cell(dot(at,float3(1,137,1571))+float4(0,41,83,127));
+                    float r=.12+.30*h.w*h.w;
+                    float a=length(q-at-.5-.5*(h.xyz-.5))/r;
+                    depth+=r*(.12*(1-smoothstep(.75,1.35,a))*step(1,a)-.34*max(0,1-a*a))*step(.35,frac(h.w*17));
+                }
+                return depth*cell*seen;
+            }
+
             half4 Frag(Fragment i) : SV_Target
             {
                 Fade(i);
@@ -120,6 +140,12 @@ Shader "Heliopause/Regolith"
                 float b=1-smoothstep(.004,.05,footprint);
                 float c=1-smoothstep(.001,.012,footprint);
                 float height=.23*mineral+.14*slab-.047*crack+.061*a*chip+.015*b*grit+.0035*c*dust;
+                // Lines a hair wide on a boulder would be trenches on a mountain.
+                float great=smoothstep(55,120,i.local.w);
+                crack*=1-.85*great;
+                float raw=max(length(dx),length(dy));
+                [branch] if(great>0)
+                    height+=great*scale*(Pocks(i.local.xyz,46,raw)+Pocks(i.local.yzx+7,15,raw)+Pocks(i.local.zxy+3,4.2,raw));
                 n=Relief(dx,dy,n,height/scale);
 
                 // Fractured silicate, bright grains near exposed edges and
@@ -136,6 +162,8 @@ Shader "Heliopause/Regolith"
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS),false);
                 float3 color=SurfaceLight(sun,surface,n,view,albedo,0)*ao.directAmbientOcclusion;
                 color+=albedo*float3(.017,.028,.052)*(.38+.62*cavity)*ao.indirectAmbientOcclusion;
+                // Close over a moon its sunlit ground lights the underside.
+                color+=albedo*_AirlessBelow*max(0,SampleSH(n))*(.38+.62*cavity)*ao.indirectAmbientOcclusion;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData=(InputData)0;
                     inputData.positionWS=i.p;

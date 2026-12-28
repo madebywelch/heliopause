@@ -80,7 +80,7 @@ namespace Heliopause
                 double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
                 int world=OceanWorld.World;
                 if(!OceanWorld.TryLand(world,east,north,out float height,out var normal) || game.Local.Position.y>height+19) return 0;
-                if(GroundMatter.Bedrock(world,east,north,height,normal)>.5f) return 1;
+                if(GroundMatter.Bedrock(world,east,north,height,normal)>.5f || !OceanWorld.HasAir(world)) return 1; // Regolith is crushed rock.
                 return world==3 ? 4 : GroundMatter.Sandy(world,east,north) ? 3 : 2;
             }
         }

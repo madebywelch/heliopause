@@ -12,7 +12,7 @@ namespace Heliopause
         // block, and all that the scanner reads in the hole, has to be the same.
         IEnumerator SharedOre()
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             var near=new List<Lode>();
             var random=new System.Random(7);
             double x=0,z=0;

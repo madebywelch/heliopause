@@ -16,14 +16,17 @@ namespace Heliopause
             if (!condition) throw new InvalidOperationException("Freight route " + reason);
         }
 
+        // A satellite is entered southbound.
+        static int Bound(int world) => OceanWorld.Parent(world) < 0 ? 1 : -1;
+
         public static void Validate()
         {
             int origin = OceanWorld.World;
             double epoch = BinarySystem.Time;
             try
             {
-                const double radius = OceanWorld.Radius;
-                var seam = FreightRoute.Offset(.47, Math.PI - 2 / radius, .47 * radius + 1, 3 - Math.PI * radius);
+                double radius = OceanWorld.Radius;
+                var seam = FreightRoute.Offset(OceanWorld.World, .47, Math.PI - 2 / radius, .47 * radius + 1, 3 - Math.PI * radius);
                 Require((seam - new Vector2(1, 5)).magnitude < .001f, "lost metre precision at the date line");
                 var air = new Squall();
                 for (int world = 0; world < OceanWorld.WorldCount; world++)
@@ -55,17 +58,31 @@ namespace Heliopause
                     var path = new Orbit(math.atan2(radial.z, radial.y), math.asin(radial.x), world);
                     var sun = SolarSystem.Surface(world, path.Latitude, path.Angle, 0, 190);
                     Require(sun.Direction.y > 0 && sun.Visibility > .99f, "survey failed to find daylight");
-                    var aim = FreightRoute.Offset(path.Latitude, path.Angle, x, z);
-                    Require(Mathf.Abs(aim.x) < .1f && Mathf.Abs(aim.y - 175000) < .1f, "capture missed approach");
+                    var aim = FreightRoute.Offset(path.World, path.Latitude, path.Angle, x, z);
+                    Require(Mathf.Abs(aim.x) < .1f && Math.Abs(aim.y - Bound(world) * FreightRoute.LeadOn(world)) < .1f, "capture missed approach");
                     Fly(path, x, z, deck);
                 }
                 BinarySystem.Reset();
                 MixedCargo();
                 ValidateOrbitalWarp();
-                // Vesper's eclipse used to invalidate the entire initial search sector.
-                BinarySystem.Reset(43 * 7133.1);
+                // An eclipse at the foot of the star's light once invalidated the
+                // entire initial search sector.
+                double shaded = 0;
+                while (SolarSystem.At(BinarySystem.Centre(0, shaded) + 1.0001 * OceanWorld.RadiusOf(0) *
+                    math.normalize(SolarSystem.Centre(shaded) - BinarySystem.Centre(0, shaded)), shaded).Visibility > 0) shaded += 60;
+                BinarySystem.Reset(shaded);
                 OceanWorld.World = 1;
                 Require(FreightRoute.Survey(0, air, out _, out _), "no route around eclipse");
+                // Lumen hides the star from all of Rime for over an hour, and
+                // Vesper hides it from Cinder. Orders are taken all the same.
+                foreach (int world in new[] { 3, 4 })
+                {
+                    shaded = 0;
+                    while (SolarSystem.AtWorld(world, shaded).Visibility > 0 || SolarSystem.AtWorld(world, shaded + 1500).Visibility > 0) shaded += 300;
+                    BinarySystem.Reset(shaded + 600);
+                    Require(FreightRoute.Survey(world, air, out double x, out double z) && OceanWorld.TryLand(world, x, z, out _, out _),
+                        "no depot in the shadow of the neighbour of " + world);
+                }
                 Debug.Log("PASS freight surveys, landing sites and controlled descents on every world");
             }
             finally
@@ -77,15 +94,18 @@ namespace Heliopause
 
         public static void ValidateOrbitalWarp()
         {
-            const double radius = OceanWorld.Radius;
             int previous = OceanWorld.World;
             try
             {
                 for (int world = 0; world < OceanWorld.WorldCount; world++)
                 {
                     OceanWorld.World = world;
+                    double radius = OceanWorld.Radius;
+                    double lead = FreightRoute.LeadOn(world);
                     int other = BinarySystem.Next(world);
                     CheckCoast(world, other);
+                    // A quarter of the way home the moon has let go already.
+                    OceanWorld.World = world;
                     bool pickup = world % 2 == 0;
                     var job = CourierManifest.Offer(pickup ? world : other, pickup ? other : world, FreightKind.Dispatch);
                     job.Id = (world + 1).ToString("x32");
@@ -93,12 +113,13 @@ namespace Heliopause
                     job.Stage = pickup ? FreightStage.Pickup : FreightStage.Secured;
                     job.PickupApron = true;
                     job.PickupEast = job.DropEast = FreightRoute.Apron;
-                    job.PickupNorth = job.DropNorth = Math.PI * radius;
+                    job.PickupNorth = Math.PI * OceanWorld.RadiusOf(job.Origin);
+                    job.DropNorth = Math.PI * OceanWorld.RadiusOf(job.Destination);
                     var ledger = new CourierManifest();
                     Require(ledger.Restore(new[] { job }, 100, 1), "local warp manifest rejected");
                     var route = new Transfer { Freight = ledger };
                     Require(route.Select(world), "local depot unavailable");
-                    var near = new Orbit(Math.PI - 299999 / radius);
+                    var near = new Orbit(Math.PI - (lead * 12 / 7 - 1) / radius);
                     route.Observe(near, Vector2.zero);
                     Require(!route.OrbitalHop && !route.Begin(near, Quaternion.identity) &&
                         route.TargetWorld == world, "near depot skipped by warp");
@@ -153,7 +174,7 @@ namespace Heliopause
                         last = distance;
                     }
                     var bearing = Vector3.ProjectOnPlane(path.Local(site), Vector3.up).normalized;
-                    Require(!route.Active && path.World == world && path.OrbitSafe && Math.Abs(last - 175000) < .01 &&
+                    Require(!route.Active && path.World == world && path.OrbitSafe && Math.Abs(last - lead) < .01 &&
                         Vector3.Dot(path.LocalVelocity.normalized, bearing) > .999f &&
                         Vector3.Dot(route.Course, path.LocalVelocity.normalized) > .999f,
                         "orbital capture failed to line up a manual descent");
@@ -215,7 +236,9 @@ namespace Heliopause
             float dt = route.SecondsLeft;
             path = route.Advance(path, dt);
             double measured = math.distance(from, path.RelativePosition) / dt;
-            Require(!route.Active && Math.Abs(speed - path.Speed) < 3 && Math.Abs(measured - path.Speed) < 3,
+            // Capture is faster over a heavier world, and so is the last brake.
+            double slack = Math.Max(3, .002 * path.Speed);
+            Require(!route.Active && Math.Abs(speed - path.Speed) < slack && Math.Abs(measured - path.Speed) < slack,
                 $"capture discontinuity on {path.World}, indicated {speed:F1}, travelled {measured:F1}, exit {path.Speed:F1} m/s");
             return path;
         }
@@ -245,7 +268,7 @@ namespace Heliopause
             Require(FreightRoute.ForWorld(manifest, 0) == null, "secured cargo routed back to source");
             jobs[0].Stage = FreightStage.Pickup;
             jobs[0].LoadedOnce = false;
-            jobs[0].PickupNorth = Math.PI * OceanWorld.Radius - 1; // Night over the missed terminal.
+            jobs[0].PickupNorth = Math.PI * OceanWorld.RadiusOf(0) - 1; // Night over the missed terminal.
             Require(manifest.Restore(jobs, 0, 3, 2), "missed pickup setup");
             Jump(3, 0, 0);
 
@@ -271,14 +294,14 @@ namespace Heliopause
                     var at = route.BarycentricPosition;
                     for (int planet = 0; planet < OceanWorld.WorldCount; planet++)
                         Require(math.distance(at, BinarySystem.Centre(planet, path.Epoch)) >
-                            OceanWorld.Radius + Squall.TopFor(planet), "warp entered atmosphere");
+                            OceanWorld.RadiusOf(planet) + Squall.TopFor(planet), "warp entered atmosphere");
                     Require(math.distance(at, SolarSystem.Centre(path.Epoch)) > SolarSystem.Radius, "warp entered star");
                 }
                 var job = manifest.Focus;
                 bool pickup = job.Stage == FreightStage.Pickup;
-                var aim = FreightRoute.Offset(path.Latitude, path.Angle, pickup ? job.PickupEast : job.DropEast - FreightRoute.Apron,
+                var aim = FreightRoute.Offset(path.World, path.Latitude, path.Angle, pickup ? job.PickupEast : job.DropEast - FreightRoute.Apron,
                     pickup ? job.PickupNorth : job.DropNorth);
-                Require(path.World == target && Mathf.Abs(aim.x) < .1f && Mathf.Abs(aim.y - 175000) < .1f,
+                Require(path.World == target && Mathf.Abs(aim.x) < .1f && Math.Abs(aim.y - Bound(target) * FreightRoute.LeadOn(target)) < .1f,
                     "wrong insertion for selected rack " + expected);
             }
         }
@@ -288,12 +311,14 @@ namespace Heliopause
         static void Fly(Orbit path, double x, double z, float deck)
         {
             const float dt = 1 / 30f;
+            float contact = OceanWorld.ContactHeight;
             float yaw = 0, pitch = 0, desiredYaw = 0, desiredPitch = 0;
-            for (int frame = 0; frame < 120 * 30 && path.Altitude > 420; frame++)
+            bool air = OceanWorld.HasAir(path.World), under = false;
+            for (int frame = 0; frame < 120 * 30 && path.Altitude > contact; frame++)
             {
                 if (frame % 15 == 0)
                 {
-                    var aim = FreightRoute.Offset(path.Latitude, path.Angle, x, z);
+                    var aim = FreightRoute.Offset(path.World, path.Latitude, path.Angle, x, z);
                     desiredYaw = Mathf.Round(Mathf.Atan2(aim.x, aim.y) * Mathf.Rad2Deg);
                     desiredPitch = Mathf.Round(Mathf.Atan2((float)path.Altitude - deck, aim.magnitude) * Mathf.Rad2Deg);
                 }
@@ -304,12 +329,22 @@ namespace Heliopause
                 }
                 // An open limit would carry the ship through final approach at
                 // impact speed. Wind it down to 120 m/s at the 5 km mark.
-                var input = pitch > 30 ? Vector3.forward : Vector3.zero;
-                yaw += ProximityFlight.Fly(path, Quaternion.Euler(pitch, yaw, 0), input,
-                    path.Altitude <= 5200 ? 120 : ProximityFlight.Unlimited, false, dt);
+                // Without air nothing turns the course or slows the ship. Keep W
+                // down behind the marker and hold H over the last stretch.
+                under = pitch > 30 || !air && under;
+                var input = under ? Vector3.forward : Vector3.zero;
+                float left = (float)Math.Sqrt(Math.Pow(path.Altitude - deck, 2) +
+                    FreightRoute.Offset(path.World, path.Latitude, path.Angle, x, z).sqrMagnitude);
+                bool brake = !air && path.Speed > 140 &&
+                    left < 1.4f * ProximityFlight.BrakeDistance((float)path.Speed) + 900;
+                yaw += ProximityFlight.Fly(path, Quaternion.Euler(pitch, yaw, 0), brake ? Vector3.zero : input,
+                    path.Altitude <= 5200 ? 120 : ProximityFlight.Unlimited, brake, dt);
             }
-            var remaining = FreightRoute.Offset(path.Latitude, path.Angle, x, z);
-            Require(path.Altitude <= 420 && remaining.magnitude < 600 && path.Speed < 150,
+            var remaining = FreightRoute.Offset(path.World, path.Latitude, path.Angle, x, z);
+            // W goes down when the marker stands 30 degrees below the horizon.
+            // Without air the ship then comes in along that very line.
+            float reach = air ? 600 : 1.8f * (contact - deck);
+            Require(path.Altitude <= contact && remaining.magnitude < reach && path.Speed < 45 + .25f * contact,
                 $"final approach on {path.World}, altitude {path.Altitude:F1} m, offset {remaining.magnitude:F1} m, speed {path.Speed:F1} m/s");
         }
     }

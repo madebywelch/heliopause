@@ -41,7 +41,7 @@ namespace Heliopause
         // A parked, powered, fully supplied ship with its pilot at the helm.
         internal static CrewFrame Parked(int pilot,double east=1200,double north=-3400) => new()
         {
-            World=0,Latitude=east/OceanWorld.Radius,Longitude=north/OceanWorld.Radius,Altitude=12.5,Epoch=10,
+            World=0,Latitude=east/OceanWorld.RadiusOf(0),Longitude=north/OceanWorld.RadiusOf(0),Altitude=12.5,Epoch=10,
             Rotation=Quaternion.identity,Facing=Quaternion.identity,Heading=Quaternion.identity,Warp=1,Landed=true,Gear=true,
             Deck=pilot,Feet=new(.1f,.04f,2.5f),Power=100,Integrity=100,Water=WaterState.Full,
             Air=new() { Present=true,CabinPressure=101.3f,CabinOxygen=100,EngineeringPressure=101.3f,EngineeringOxygen=100,
@@ -118,7 +118,7 @@ namespace Heliopause
                         throw new InvalidOperationException($"{(CrewFrame.Part)i} changed when relayed, frame {n}");
                 }
                 if(!CrewFrame.Valid(back)) throw new InvalidOperationException("rounded frame broke a rule, frame "+n);
-                double reach=OceanWorld.Radius+f.Altitude;
+                double reach=OceanWorld.RadiusOf(f.World)+f.Altitude;
                 metres=Math.Max(metres,(float)(reach*Math.Max(Math.Abs(f.Latitude-back.Latitude),Math.Abs(f.Longitude-back.Longitude))));
                 turn=Math.Max(turn,Angle(f.Rotation,back.Rotation));
                 if(f.HatchOpen!=back.HatchOpen || f.Warp!=back.Warp || f.World!=back.World || f.Outside!=back.Outside ||
@@ -149,10 +149,10 @@ namespace Heliopause
 
         static void Places()
         {
-            double turn=2*Math.PI*OceanWorld.Radius;
+            double turn=2*Math.PI*OceanWorld.RadiusOf(0), other=2*Math.PI*OceanWorld.RadiusOf(1);
             var over=new Place(0,turn*.25+100,50,3);
             verify(Math.Abs(over.East-(turn*.25-100))<1e-6 && Math.Abs(Math.Abs(over.North)-(turn*.5-50))<1e-6 &&
-                Math.Abs(new Place(1,0,turn*.5+7,0).North-(7-turn*.5))<1e-6 && Place.Valid(0,over.East,over.North),
+                Math.Abs(new Place(1,0,other*.5+7,0).North-(7-other*.5))<1e-6 && Place.Valid(0,over.East,over.North),
                 "walking over a pole or the date line still has an address");
             bool Refused(int world,double east,double level)
             {
@@ -165,7 +165,9 @@ namespace Heliopause
             double worst=0;
             for(int i=0;i<5000;i++)
             {
-                var start=new Place(i%4,(r.NextDouble()-.5)*turn*(i%7==0?.49999:.45),(r.NextDouble()-.5)*turn,r.NextDouble()*9000);
+                int world=i%OceanWorld.WorldCount;
+                turn=2*Math.PI*OceanWorld.RadiusOf(world);
+                var start=new Place(world,(r.NextDouble()-.5)*turn*(i%7==0?.49999:.45),(r.NextDouble()-.5)*turn,r.NextDouble()*9000);
                 var step=new Vector3((float)(r.NextDouble()-.5),(float)(r.NextDouble()-.5)*.2f,(float)(r.NextDouble()-.5))*(i%2==0?40:3000);
                 if(!CrewCoordinates.Translate(start,start.Offset(step),out var back,out _)) throw new InvalidOperationException("lost a place");
                 worst=Math.Max(worst,(back-step).magnitude/Math.Max(1,step.magnitude/1000));
@@ -339,7 +341,8 @@ namespace Heliopause
             // Request 4: with setting a case down and lifting it, a freight action
             // takes one more bit. Build 0058 still called that 3.
             // Welcome 2: the number of landings is no longer four but sent along.
-            const string golden="4:3472dc51 4:a4d5dce1 2:0555ba92 head:251fb4aa";
+            // Frame 5 and welcome 3: a fifth world, and one that is wider.
+            const string golden="5:2d078694 4:a4d5dce1 3:254b1072 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.
@@ -366,7 +369,7 @@ namespace Heliopause
             // machine takes over the animals around them.
             // Changes 2: somebody on the safety line is told in changes as well,
             // with how much of it is out. The third pose here is theirs.
-            const string first="1:09854fc2 2:73461cf3";
+            const string first="2:09854fc2 2:df5b541f";
             verify(added==first,$"roster records and changes match theirs, {added}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
         }
@@ -763,11 +766,11 @@ namespace Heliopause
                     {
                         double now=100+i*tick;
                         a.Frame.Epoch=now;
-                        a.Frame.Longitude=(now-100)/OceanWorld.Radius;
+                        a.Frame.Longitude=(now-100)/OceanWorld.RadiusOf(0);
                         // The newest guest sample to have arrived by now.
                         double sampled=100+(Math.Floor((now-trip*.5-100)/tick-phase/30d)+phase/30d)*tick;
                         b.Frame.Epoch=sampled-behind;
-                        b.Frame.Longitude=(90-30*(sampled-100))/OceanWorld.Radius;
+                        b.Frame.Longitude=(90-30*(sampled-100))/OceanWorld.RadiusOf(0);
                         hit|=pair.Step(a,b,(float)tick,now,out _);
                     }
                     if(hit) hits++;
@@ -837,7 +840,7 @@ namespace Heliopause
                 ("gear",new byte[28],bytes=>CrewGear.State.Read(Bin(bytes),out _)),
                 ("damage",CrewDamage.Encode(new CrewDamage.Snapshot{Revision=3}),bytes=>CrewDamage.Decode(Bin(bytes))!=null),
                 ("death",new byte[160],bytes=>CrewMortality.Read(Bin(bytes),out _)),
-                ("school",new byte[17+40],bytes=>CrewMarine.Read(Bin(bytes),new MarineField.Swimmer[MarineField.Capacity],out _)),
+                ("school",new byte[17+40],bytes=>CrewMarine.Read(Bin(bytes),0,new MarineField.Swimmer[MarineField.Capacity],out _)),
                 ("trike",new byte[49],bytes=>CrewTrikes.Pose.Read(Bin(bytes),out _)),
             };
             static BinaryReader Bin(byte[] bytes) => new(new MemoryStream(bytes,false));

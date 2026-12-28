@@ -12,9 +12,9 @@ namespace Heliopause
         static void WadingSuit()
         {
             float low=float.PositiveInfinity,high=0;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
-                float g=(float)(OceanWorld.Mu(world)/(OceanWorld.Radius*OceanWorld.Radius));
+                float g=(float)(OceanWorld.Mu(world)/(OceanWorld.RadiusOf(world)*OceanWorld.RadiusOf(world)));
                 (low,high)=(Mathf.Min(low,g),Mathf.Max(high,g));
             }
             foreach(float g in new[]{low,high})
@@ -65,7 +65,7 @@ namespace Heliopause
             // Nobody may be carried off with the keys held down, in any sea there is.
             float strongest=0;
             var spots=new System.Random(5);
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
                 for(int k=0;k<4000;k++)
                     strongest=Mathf.Max(strongest,OceanCurrent.Sample(world,System.Math.Asin(2*spots.NextDouble()-1),6.28*spots.NextDouble(),0).magnitude);
             foreach(bool fast in new[]{false,true})
@@ -90,7 +90,7 @@ namespace Heliopause
         // rolls in the swell, and the swimmer has to do neither.
         static IEnumerator WadingSea()
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             Sit();
             yield return null;
             double east=0,north=0;

@@ -15,7 +15,7 @@ namespace Heliopause
         {
             // Bump when a walk below changes. The golden bytes in the crew
             // checks fail until this does.
-            internal const int Layout=1;
+            internal const int Layout=2;
             internal const int MostCargo=8, CargoBytes=2048;
             internal int Dock,Ship,Leader,Aboard,InvitedBy;
             internal string Name;
@@ -44,8 +44,8 @@ namespace Heliopause
             internal static void Berth(CrewWire w,ref Vector2Int at)
             {
                 int x=at.x,z=at.y;
-                w.Int(ref x,-6000000,6000000);
-                w.Int(ref z,-6000000,6000000);
+                w.Int(ref x,-8200000,8200000); // Half way round Lumen
+                w.Int(ref z,-8200000,8200000);
                 at=new(x,z);
             }
 

@@ -8,7 +8,7 @@ namespace Heliopause
         // Match Orbit.Local at altitude and the metre grid of the terrain tiles near the ship.
         internal static Vector3 SurfaceOffset(Expedition ship,double east,double north,float ground)
         {
-            const double r=OceanWorld.Radius;
+            double r=OceanWorld.Radius;
             double a=ship.Latitude,b=east/r,lon=north/r-ship.SurfaceAngle;
             double x=(b-a)*r,z=Math.IEEERemainder(lon,2*Math.PI)*r;
             float height=ship.InOrbit?ship.Altitude:ship.Local.Position.y;
@@ -105,7 +105,18 @@ namespace Heliopause
                     freight=DrawPin(w,h,scale,point,label,accent,default,navigation);
                 }
             }
+            Rock(w,h,scale,freight);
             DrawFollowed(w,h,scale,freight,navigation);
+        }
+
+        // Leads up to the belt of a moon, then to its nearest great rock.
+        void Rock(float w,float h,float scale,(Rect icon,Rect caption) freight)
+        {
+            var belt=game.Debris;
+            if(game.Seat!=Expedition.Station.Helm || !CanShowPin() || !game.InOrbit || belt.Anchored) return;
+            var target=belt.Beacon??belt.Great;
+            if(target is { } at)
+                DrawPin(w,h,scale,Quaternion.Inverse(game.Rotation)*at,belt.Beacon.HasValue?"RUBBLE BELT":"GREAT ROCK",amber,freight);
         }
 
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,

@@ -29,7 +29,7 @@ namespace Heliopause
         public float3 Run => new(RunEast*.01f,RunUp*.01f,RunNorth*.01f);
 
         public GroundChange(GroundKind kind,double east,double height,double north,float3 run,float radius,
-            uint time=0,bool level=false,Matter added=Matter.Air)
+            uint time=0,bool level=false,Matter added=Matter.Air,int? world=null)
         {
             // A value that does not fit makes the whole record invalid. The
             // nearest one that fits would dig somewhere else.
@@ -40,11 +40,12 @@ namespace Heliopause
                 fits=false;
                 return 0;
             }
+            double half=Math.PI*OceanWorld.RadiusOf(world??OceanWorld.World);
             Kind=kind;
             Level=level;
             Added=added;
-            East=Centi(east,Math.PI*OceanWorld.Radius);
-            North=Centi(Math.IEEERemainder(north,2*Math.PI*OceanWorld.Radius),Math.PI*OceanWorld.Radius+.01);
+            East=Centi(east,half);
+            North=Centi(Math.IEEERemainder(north,2*half),half+.01);
             Height=Centi(height,MaxHeight);
             RunEast=(short)Centi(run.x,MaxRun);
             RunUp=(short)Centi(run.y,MaxRun);
@@ -94,9 +95,12 @@ namespace Heliopause
             return change.Valid;
         }
 
+        // The record does not say where it belongs. Whoever keeps it does.
+        internal bool On(int world) => Valid && Math.Abs(X)<=Math.PI*OceanWorld.RadiusOf(world)*.5 && Math.Abs(Z)<=Math.PI*OceanWorld.RadiusOf(world)+.01;
+
         public bool Valid => Kind<=GroundKind.Fill && Girth is >=5 and <=(int)(MaxRadius*100) && Math.Abs(Y)<=MaxHeight &&
-            math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Radius*.5 &&
-            Math.Abs(Z)<=Math.PI*OceanWorld.Radius+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
+            math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Widest*.5 &&
+            Math.Abs(Z)<=Math.PI*OceanWorld.Widest+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
 
         public bool Equals(GroundChange o) => Kind==o.Kind && Level==o.Level && Added==o.Added && East==o.East && North==o.North &&
             Height==o.Height && RunEast==o.RunEast && RunUp==o.RunUp && RunNorth==o.RunNorth && Girth==o.Girth && Time==o.Time;

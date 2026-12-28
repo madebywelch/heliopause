@@ -14,7 +14,8 @@ namespace Heliopause
         public readonly float Sand;
         public readonly BiomeBlend Region;
         public readonly ThermalZone Zone;
-        public string BiomeName => BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        readonly string regolith; // What airless ground is called
+        public string BiomeName => regolith ?? BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
         public readonly float Richness, Wetland;
         readonly float grove, barren;
         // How far above its lowest foothold a blade stands here. On marsh
@@ -81,7 +82,22 @@ namespace Heliopause
         Habitat(double east,double north,float height,Vector3 normal)
         {
             arid=Biome(World)==1;
+            regolith=null;
             Elevation=height;
+            if(!HasAir(World))
+            {
+                // Metres of fines, bare only where a wall sheds them.
+                var ground=Substrate(World,east,north,height,normal);
+                this=default;
+                Elevation=height;
+                Clearance=height;
+                Up=normal.y;
+                Rock=Mathf.Max(.05f,ground.y);
+                Soil=ground.x;
+                Region=new BiomeBlend(0,0,height);
+                regolith=Rock>.4f?"Crater wall":Mare(Point(east/Radius,north/Radius),Seed(World))>.5f?"Dark plain":"Highland";
+                return;
+            }
             Clearance=height+OpenOcean.Draft-Waterline(east,north);
             Up=normal.y;
             var p=Point(east/Radius,north/Radius);

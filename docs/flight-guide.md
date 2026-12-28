@@ -66,7 +66,7 @@ Aim at the trike in Sounder's hold and press **F**. A case in your hands locks o
 
 - **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
 - **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight, the place you follow and the ship. LIFE shows the nearest detected animal relative to the trike.
-- **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. Stop with room to step off and press **F** to dismount.
+- **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. The tires hold less on a light world. On Rime allow twice the distance to stop and a wider line through a turn. Stop with room to step off and press **F** to dismount.
 - The trike carries 20 minutes of air at normal demand, for planets where you need it. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
 
 **Top up in place.** Park near the reel on the port wall of the hold (left when facing the bow). Step off, aim at the trike and press **R**. The line charges the fitted fuel cells from the ship's bus and compresses breathable air from the hold. Close the ramp and seal any leaks for oxygen, unless the air outside is good to breathe. The cells charge with the ramp down. The compressor preserves 80% of the hold's oxygen and all charging stops at 1% ship charge. Press **R** again to disconnect before mounting.
@@ -131,11 +131,23 @@ Solo progress saves after cargo transactions, at dry landings, every 20 seconds 
 
 1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
 2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W**, or press **Z** to cruise at the speed you have. The ship keeps flying while you walk around.
-3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
+3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. The tighter curves of Ochre and Rime hold it to 18.8 and 16.1 km/s. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
 Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means another world is blocking the sun.
 
 ## Warp between worlds
+
+| World | Across | Gravity | Horizon at eye height |
+| --- | --- | --- | --- |
+| Lumen | 5,200 km | 1.92 m/s² | 3.0 km |
+| Vesper | 4,000 km | 1.80 m/s² | 2.6 km |
+| Ochre | 3,000 km | 1.45 m/s² | 2.3 km |
+| Rime | 2,200 km | 0.80 m/s² | 1.9 km |
+| Cinder | 800 km | 0.35 m/s² | 1.2 km |
+
+All worlds circle one star, about 200,000 km out. Vesper and its moon Cinder fly in the middle, Ochre 139,000 km to one side, Lumen and Rime 180,000 km to the other. Rime and Lumen circle each other so closely that Lumen fills 20 degrees of Rime’s sky. A day lasts 110 hours everywhere. On a new journey the moon covers the star over the first landing after a little more than an hour, for ten minutes.
+
+You jump more than twice as high on Rime as on Vesper and take longer to come down. The map lists the size and gravity of each world.
 
 Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map before your eyes, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
 
@@ -162,9 +174,9 @@ Your ship has no destination until you choose one. In orbit or open space, hold 
 2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one. Without **Option**, bring the dot in the middle of the view onto a world and click to select it, then confirm. Hold either **Option** or **Alt** key to click any other world, its label or the helm panels.
 3. Warp requires a clear path, instruments, ignition and 6% battery reserve. The helm says **STERN OPEN** or **HATCH OPEN** once and then goes. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
 4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
-5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. If the planet blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears.
+5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. When a larger world covers the star, a smaller one can lie in its shadow for hours and you arrive in the dark. If the planet below blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears. If another world stands in the way, the helm names it. Warp there first and go on from its other side.
 
-Hands off, you coast. In vacuum gravity is in control, with the engine on or off. Use **X** or **H** to brake and hold or **S** for reverse thrust. If **W** does nothing, you are already above the speed limit. Roll the wheel up. **T** toggles 30× time in a stable coasting orbit.
+Hands off, you coast. In vacuum gravity is in control, with the engine on or off. Use **X** or **H** to brake and hold or **S** for reverse thrust. If **W** does nothing, you are already above the speed limit. Roll the wheel up. **T** carries the ship along a stable coasting orbit at 30× speed. The worlds and the daylight keep their own time.
 
 Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual flight at 1× time, a strike can change your trajectory and damage the hull.
 
@@ -197,6 +209,8 @@ The hatch and the stern open everywhere: in orbit, in warp, in flight and afloat
 - **In flight** the wind pulls at whoever stands near the opening, from about 80 m/s. Crouch to hold on. Open doors cost speed. Near 200 m/s at sea level, and faster higher up, an open leaf bends and its seal leaks until you patch it at the hatch. With the nose or a wing far down, loose fuel cells slide out of the stern and lie where they land.
 - **Stepping out in flight** there is no line. You fall. From a few metres you land on your feet and can walk. A harder landing ends in the emergency return to the cabin, and so does a ship that flies out of sight. **E** brings you back at any time.
 - **Afloat** the sea stays outside the sill. Step off the stairs or the ramp and you are in it. Swim as at any beach. The steps, the ramp and the shut hatch all take you back with **E**. A ship drifts faster than you swim. Hold her with **X** before you go, and if she gets away, **E** is the emergency return.
+
+Cinder, the moon of Vesper, has a belt 60 km up. You arrive 15 km below it. A marker shows the way, and **Space** climbs there. Close to the rocks the drive takes up their speed and **H** holds you beside them. `REL` on the flight display is your speed against the rocks and `ROCK` the distance to the nearest one. Some are over 200 m across. To land on one, lower the gear with **L**, point the belly at it and hold **C** at low throttle. The ship lines up with the ground by itself. If it reports rough ground, back off and move aside. **Space** lifts off again.
 
 ## Reentry and landing
 

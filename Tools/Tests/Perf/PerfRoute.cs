@@ -563,7 +563,7 @@ namespace Heliopause
 
         // Shots 0001 and 0002 of the owner: from a hover to 618 m/s in half a
         // minute, where the clouds fell to pieces at 47 frames a second.
-        const double SkyLatitude=.0015764310683620483, SkyAngle=.023553265083831407;
+        const double SkyEast=2679.93, SkyNorth=40040.55; // Metres from the first landing
         const float SkyClock=66657.578125f, SkyHeight=620.0482177734375f;
         static readonly Quaternion SkyPose=new(-.18363218009471893f,.03215043991804123f,.009325172752141953f,.9824249148368835f);
 
@@ -572,7 +572,7 @@ namespace Heliopause
         void Soar(float t,Vector3 velocity)
         {
             float course=SkyPose.eulerAngles.y*Mathf.Deg2Rad, way=585*t;
-            game.Local.ManualEntry(SkyLatitude+way*Mathf.Sin(course)/OceanWorld.Radius,SkyAngle+way*Mathf.Cos(course)/OceanWorld.Radius,
+            game.Local.ManualEntry((SkyEast+way*Mathf.Sin(course))/OceanWorld.Radius,(SkyNorth+way*Mathf.Cos(course))/OceanWorld.Radius,
                 SkyHeight+198*t,velocity);
             game.StopTurn(SkyPose);
         }
@@ -584,7 +584,7 @@ namespace Heliopause
             if(!game.EngineOn) game.HelmAction("Engine");
             yield return For(DriveResponse.StartSeconds+.5f);
             BinarySystem.Reset(32.91310842894018);
-            game.Local.ManualEntry(.0014453930682226835,.021554612076660283,35.76f,Vector3.zero);
+            game.Local.ManualEntry(2457.17/OceanWorld.Radius,36642.84/OceanWorld.Radius,35.76f,Vector3.zero);
             game.StopTurn(new Quaternion(-.04570876434445381f,.03646978735923767f,.005154745653271675f,.9982755780220032f));
             game.weather.Airflow.Seek(66625.9140625f,35.76f,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
             Leg("sky hover");
@@ -1262,7 +1262,7 @@ namespace Heliopause
                     // Fly the last second before the shot over and over.
                     game.weather.DebugPanel.Set(game,WeatherPreset.Live);
                     BinarySystem.Reset(64.58161663264036);
-                    game.weather.Airflow.Seek(SkyClock,SkyHeight,OceanWorld.Point(SkyLatitude,SkyAngle));
+                    game.weather.Airflow.Seek(SkyClock,SkyHeight,OceanWorld.Point(SkyEast/OceanWorld.Radius,SkyNorth/OceanWorld.Radius));
                     each=_=>{ Soar(Mathf.Repeat(Time.unscaledTime,1)-1,Vector3.zero); game.weather.Simulate(game,Time.unscaledDeltaTime); };
                 }
                 Leg(place);

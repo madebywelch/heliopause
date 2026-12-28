@@ -11,6 +11,7 @@ Shader "Heliopause/Horizon"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fragment _ _CLOUD_MARCH
+            #pragma multi_compile_fragment _ _AIRLESS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Observer.hlsl"
             float _SkyCapture;
@@ -29,6 +30,9 @@ Shader "Heliopause/Horizon"
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
             #include "FarLand.hlsl"
+            #include "Airless.hlsl"
+            float4 _TerrainFocus;
+            float _GroundRise;
             #include "../Shore/SeaOptics.hlsl"
             #include "../Shore/Relief.hlsl"
 
@@ -71,6 +75,7 @@ Shader "Heliopause/Horizon"
                 float3 d = p-_SphereOrigin.xyz;
                 return lerp(ArcPoint(float2(dot(d,_SphereEast.xyz),dot(d,_SphereNorth.xyz))),p,globe);
             }
+            #include "AirlessSky.hlsl"
 
             float MarineHaze(float reach)
             {
@@ -378,6 +383,7 @@ Shader "Heliopause/Horizon"
                 // loop keeps one copy of the far shaders on Metal. It takes the
                 // world under the eye last, for all of it that is far away.
                 float4 companion = 0;
+                float4 satellite = 0;
                 float4 discs = 0;
                 float d = eye.ground;
                 float4 cloud = float4(0,0,0,1);
@@ -389,18 +395,23 @@ Shader "Heliopause/Horizon"
                 [branch] if (d>2000 && _FarShare<1 && _CloudLee.w>0 && world==_CloudCentre.w)
                     veil = GroundShade(under)*(1-_FarShare);
                 static const float Plain = .00079; // of a view of 60 degrees on 1466 lines
+                float own = Radius;
                 [loop]
-                for (int i=0; i<4; ++i)
+                for (int i=0; i<WORLDS; ++i)
                 {
                     int id = (int)_DiscOrder[i];
+                    bool home = i==WORLDS-1, ground = true, sky = true;
                     // A solid primary occludes every companion.
-                    if (i<3 && detail>=1 && d>0) continue;
-                    bool home = i==3, ground = true, sky = true;
+                    if (!home && detail>=1 && d>0) continue;
+                    Radius = home && detail>=1 ? own : _WorldShape[id].x;
                     float3 n, p, top, above;
                     float see, scale;
                     Disc disc = (Disc)0;
                     if (home && detail>=1)
                     {
+                        #if _AIRLESS
+                            continue; // AirlessView draws it, down to the last crater.
+                        #endif
                         id = (int)world;
                         // The clouds are met where most of them stand.
                         float t = _FarShare>0 ? Intersection(rayY,height,2400) : -1;
@@ -422,22 +433,42 @@ Shader "Heliopause/Horizon"
                         see = disc.footprint;
                         scale = Radius*(rcp((home ? _PlanetDeparture : _WorldDiscs[id]).w)-disc.z)*Plain;
                     }
-                    float3 lit = 0;
-                    float4 heaps = float4(0,0,0,1);
-                    [branch] if (ground) lit = FarGround(p,n,-direction,id,see*rsqrt(max(.14,-dot(n,direction))),home ? veil : 0);
-                    [branch] if (sky) heaps = FarClouds(top,above,direction,id,see,scale);
-                    if (home) { outer = lit; if (disc.radial<1) cloud = heaps; }
-                    if (home && detail>=1) continue;
-                    float4 body = Planet(lit*heaps.a+heaps.rgb,disc,direction,id);
+                    float4 body;
+                    [branch] if (_WorldShape[id].y<.5)
+                    {
+                        float cover = 1-smoothstep(1-disc.edge,1+disc.edge,disc.radial);
+                        float3 bare = cover>0 ? AirlessGlobe(n,-direction,id,see,SolarDirection(id),Insolation(n,id)) : 0;
+                        body = float4(bare*cover,cover);
+                    }
+                    else
+                    {
+                        float3 lit = 0;
+                        float4 heaps = float4(0,0,0,1);
+                        [branch] if (ground) lit = FarGround(p,n,-direction,id,see*rsqrt(max(.14,-dot(n,direction))),home ? veil : 0);
+                        [branch] if (sky) heaps = FarClouds(top,above,direction,id,see,scale);
+                        if (home) { outer = lit; if (disc.radial<1) cloud = heaps; }
+                        if (home && detail>=1) continue;
+                        body = Planet(lit*heaps.a+heaps.rgb,disc,direction,id);
+                    }
+                    #if !_AIRLESS
+                        // By day the lit air lies in front of another world.
+                        if (detail>=1) { satellite = body + satellite*(1-body.a); body = 0; }
+                    #endif
                     discs = body + discs*(1-body.a);
-                    if (i==2) companion = discs;
+                    if (!home) companion = discs;
                 }
+                Radius = own;
                 float3 distant = 0;
                 if (detail<1)
                 {
                     distant = discs.rgb + (Stars(direction)+Starlight(direction,0,0))*(1-discs.a);
                     if (detail<=0) return Settled(distant);
                 }
+                #if _AIRLESS
+                    float3 space = detail<1 ? distant :
+                        discs.rgb+(Stars(direction)+Starlight(direction,0,0))*(1-discs.a);
+                    return half4(lerp(distant,AirlessView(eye,space),detail),1);
+                #endif
 
                 // Scale limb scattering with projected radius. Using raw
                 // elevation here floods a receding disc with horizon haze.
@@ -500,6 +531,12 @@ Shader "Heliopause/Horizon"
                     float hidden = lerp(openSky*.72*night,1,vacuum);
                     color = color*(1-companion.a*hidden)+companion.rgb*visibility;
                     star *= lerp(1-(1-vacuum)*companion.a,1-companion.a,visibility);
+                    // Daylight lies in front of a world and adds to it, so its
+                    // dark limb takes the colour of the sky. Air reddens it
+                    // on the long path near the horizon.
+                    float3 clearing = lerp(exp2(-float3(.016,.036,.082)/max(.035,rayY+.045))*(1-.6*smoothstep(.4,.85,_CloudLayer.z)),1,vacuum);
+                    color = color*(1-satellite.a*max(vacuum,dark*.9))+satellite.rgb*clearing;
+                    star *= 1-satellite.a;
                 }
                 [branch] if (_FarShare<1)
                 {

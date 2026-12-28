@@ -75,7 +75,7 @@ namespace Heliopause
                     Expedition.Course(game,lat,lon,place.Latitude,place.Longitude).sqrMagnitude<Lost*Lost) continue;
                 // What stands together shares one sign.
                 int with=around.Count-1;
-                while(with>=0 && Avionics.SiteVector(around[with].place.Latitude,around[with].place.Longitude,place.Latitude,place.Longitude).sqrMagnitude>15*15) with--;
+                while(with>=0 && Avionics.SiteVector(world,around[with].place.Latitude,around[with].place.Longitude,place.Latitude,place.Longitude).sqrMagnitude>15*15) with--;
                 if(with<0) { Consider(place,null); continue; }
                 var (metres,first,_)=around[with];
                 if(!pairs.TryGetValue((first.Name,place.Name),out string both)) pairs[(first.Name,place.Name)]=both=first.Name+", "+place.Name;
@@ -133,7 +133,7 @@ namespace Heliopause
             Vector2 At(int i)
             {
                 var place=game.Map.Place(world,i);
-                return TerrainChart.Relative(SiteVector(game.Latitude,game.SurfaceAngle,place.Latitude,place.Longitude),heading)*(96/chart.Range);
+                return TerrainChart.Relative(SiteVector(world,game.Latitude,game.SurfaceAngle,place.Latitude,place.Longitude),heading)*(96/chart.Range);
             }
             for(int i=0;i<count;i++)
             {

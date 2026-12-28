@@ -14,7 +14,8 @@ namespace Heliopause
     // HELIOPAUSE_LOOK_VIEWS=ore-map runs only this.
     public static class OreSurvey
     {
-        const double R=OceanWorld.Radius;
+        static int surveyed; // Each world by its own size
+        static double R => OceanWorld.RadiusOf(surveyed);
         static readonly List<Lode> near=new();
         static void Say(FormattableString text) => Debug.Log("LOOK ore "+FormattableString.Invariant(text));
 
@@ -32,8 +33,9 @@ namespace Heliopause
 
         public static void Report(string folder)
         {
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
+                surveyed=world;
                 Rates(world,folder);
                 Rides(world);
                 Map(world,folder);
@@ -54,7 +56,7 @@ namespace Heliopause
             float worst=0, spread=0;
             for(int round=0;round<60;round++)
             {
-                int world=round%4;
+                int world=surveyed=round%4;
                 double x=(random.NextDouble()-.5)*R, z=(random.NextDouble()-.5)*4*R;
                 if(OceanWorld.IntactHeight(world,x,z,1000)<2) continue;
                 Strata.Near(world,x,z,2500,near);
@@ -122,8 +124,9 @@ namespace Heliopause
         // body without a mark must not come near the surface.
         public static void Truth()
         {
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
+                surveyed=world;
                 var random=new System.Random(77+world);
                 var tally=new SortedDictionary<string,(int named,int real,int stained,int deep,float sum)>();
                 int hidden=0, spots=0, bare=0;

@@ -153,7 +153,7 @@ namespace Heliopause
             Require(!map.Naming,"a ship in orbit has no spot to mark");
             game.Standing(out _,out var lat,out var lon);
             yield return Tap(Key.K);
-            Require(map.Naming && map.FocusedWorld==world && Avionics.SiteVector(lat,lon,map.Place(world,0).Latitude,map.Place(world,0).Longitude).magnitude<3000,
+            Require(map.Naming && map.FocusedWorld==world && Avionics.SiteVector(world,lat,lon,map.Place(world,0).Latitude,map.Place(world,0).Longitude).magnitude<3000,
                 "K marks the ground below the orbit");
             yield return Write("Below us");
             yield return Tap(Key.Enter);

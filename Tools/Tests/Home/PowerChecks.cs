@@ -241,15 +241,15 @@ namespace Heliopause
         static void Climate()
         {
             var random=new System.Random(7);
-            var plan=new[]{.93,.30,.72,.33};
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            var plan=new[]{.80,.37,.68,.43};
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 double sum=0, simple=0, speed=0, idle=0, clear=0, sky=0;
                 int count=0;
-                for(int run=0;run<260;run++)
+                for(int run=0;run<1300;run++)
                 {
                     double lat=random.NextDouble()-.5, lon=(2*random.NextDouble()-1)*Math.PI;
-                    var at=new HomeSpot(world,lat*OceanWorld.Radius,lon*OceanWorld.Radius,20);
+                    var at=new HomeSpot(world,lat*OceanWorld.RadiusOf(world),lon*OceanWorld.RadiusOf(world),20);
                     float from=(float)(random.NextDouble()*86400);
                     bool stopped=false;
                     for(int i=0;i<30;i++)

@@ -47,7 +47,7 @@ namespace Heliopause
                     CellPlace.Hands=>Ship>=0,
                     CellPlace.Deck=>Ship>=0 && posed && Position.sqrMagnitude<50*50,
                     CellPlace.Ground=>posed && (uint)World<OceanWorld.WorldCount &&
-                        Math.Abs(East)<=OceanWorld.Radius*Math.PI*.5+.01 && Math.Abs(North)<=OceanWorld.Radius*Math.PI+.01,
+                        Math.Abs(East)<=OceanWorld.RadiusOf(World)*Math.PI*.5+.01 && Math.Abs(North)<=OceanWorld.RadiusOf(World)*Math.PI+.01,
                     CellPlace.Lost=>true,
                     CellPlace.Home=>Ship==-1 && Slot is >=HomeShape.Sockets and <=ushort.MaxValue,
                     _=>false

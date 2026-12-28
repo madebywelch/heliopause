@@ -21,7 +21,7 @@ namespace Heliopause
 
             internal (int,uint,int,int) Key => (planet,seed,x,z);
 
-            static double SpacingFor(int kind) =>
+            internal static double SpacingFor(int kind) =>
                 kind==0?TreeSide/(double)TreeRows:kind==2?BedSide:GrassSide;
 
             internal bool Valid()
@@ -42,9 +42,9 @@ namespace Heliopause
             {
                 if(vessel.World!=planet || vessel.Orbit || vessel.InTransfer || pilot.Lost) return false;
                 var feet=pilot.Outside ? vessel.Rotation*pilot.Feet : Vector3.zero;
-                double spacing=SpacingFor(kind);
-                double de=(x+.5)*spacing-vessel.Latitude*Radius-feet.x;
-                double dn=Math.IEEERemainder((z+.5)*spacing-vessel.Longitude*Radius-feet.z,2*Math.PI*Radius);
+                double spacing=SpacingFor(kind),size=RadiusOf(planet);
+                double de=(x+.5)*spacing-vessel.Latitude*size-feet.x;
+                double dn=Math.IEEERemainder((z+.5)*spacing-vessel.Longitude*size-feet.z,2*Math.PI*size);
                 // Includes the 52 m contact ring, one pose interval and a
                 // high speed sweep just before the ship was last sampled.
                 return de*de+dn*dn<320*320;

@@ -18,7 +18,7 @@ namespace Heliopause
     public static class WorldSurvey
     {
         const string Running = "Heliopause.WorldSurvey";
-        const double Radius = OceanWorld.Radius;
+        static double Radius => OceanWorld.Radius;
         static Vector3 Sun => SolarSystem.AtWorld(OceanWorld.World,BinarySystem.Time).PlanetDirection;
         static string Folder => Environment.GetEnvironmentVariable("SURVEY_OUT");
 
@@ -87,12 +87,12 @@ namespace Heliopause
                 yield break;
             }
 
-            for (int i = 0; i < OceanWorld.WorldCount; i++)
+            for (int i = 0; i < OceanWorld.PlanetCount; i++)
                 yield return (i, OceanWorld.DefaultSeed(i));
             // A spread of sea levels, bed thicknesses, aerosol loads and humidities.
             uint[] varied = { 898631821, 2115825671, 2052421126, 2541784844, 4083484033,
                 2056074554, 1449726070, 2315113675, 2230121904, 831249888 };
-            for (int i = 0; i < varied.Length; i++) yield return (i % OceanWorld.WorldCount, varied[i]);
+            for (int i = 0; i < varied.Length; i++) yield return (i % OceanWorld.PlanetCount, varied[i]);
         }
 
         // Fibonacci lattice, uniform in area rather than in latitude.

@@ -21,8 +21,9 @@ INPUTS = ("Assets", "Packages", "ProjectSettings")
 HARNESS = Path("Tools/Tests/RunChecks.cs")
 BUILDER = Path("Tools/Tests/PlaytestBuilder.cs")
 INJECT = Path("Assets/Heliopause/Editor/RunChecks.cs")
-# The ore checks read the ground's internals, so they compile beside them.
-BESIDE = {Path("Tools/Tests/Ores")/name: Path("Assets/Heliopause/Runtime")/name for name in ("OreSurvey.cs", "ReefChecks.cs")}
+# The ore checks read the ground's internals, so they compile beside them. The harness calls those of the moon.
+BESIDE = {Path("Tools/Tests")/folder/name: Path("Assets/Heliopause/Runtime")/name
+          for folder, name in (("Ores", "OreSurvey.cs"), ("Ores", "ReefChecks.cs"), ("Moon", "MoonChecks.cs"))}
 AUDIO = Path("ProjectSettings/AudioManager.asset")
 SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
 VERSION = Path("ProjectSettings/ProjectVersion.txt")

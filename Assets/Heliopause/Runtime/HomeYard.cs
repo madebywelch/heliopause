@@ -216,7 +216,7 @@ namespace Heliopause
             return false;
         }
         internal bool Nearby(CrewPilot pilot,HomeSite site,float range) => game.Crew.Pilot(pilot.Aboard) is CrewPilot deck && !deck.Frame.Orbit &&
-            deck.Frame.World==site.Anchor.World && FreightRoute.Offset(deck.Frame.Latitude,deck.Frame.Longitude,site.Anchor.East,site.Anchor.North).magnitude<range;
+            deck.Frame.World==site.Anchor.World && FreightRoute.Offset(site.Anchor.World,deck.Frame.Latitude,deck.Frame.Longitude,site.Anchor.East,site.Anchor.North).magnitude<range;
 
         // Air units work harder while a room fills. People breathe, suits drink.
         HomePower.Load Loads(View v)

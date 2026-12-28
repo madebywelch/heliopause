@@ -19,7 +19,7 @@ namespace Heliopause
             deadline+=1800;
             var timing=new FrameTiming[1];
             var all=new List<double>();
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
                 for(uint seed=1;seed<4;seed++)
                 {
                     OceanWorld.World=world;

@@ -1,6 +1,5 @@
 using System;
 using Unity.Mathematics;
-using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Heliopause
@@ -32,36 +31,19 @@ namespace Heliopause
         }
     }
 
-    // The star orbits relative to the four planets' shared centre of mass.
-    [AutoStaticsCleanup]
-    public static partial class SolarSystem
+    // The star, two hundred times heavier than all worlds together, holds
+    // them on one ring around it.
+    public static class SolarSystem
     {
+        // Every world stays within a tenth of this distance.
         public const double Distance=200_000_000, Radius=1_934_000;
-        public const double Mu=1.4e14;
+        public const double Mu=2.0e15;
         public const float ReferenceFlux=1361;
-        const double Elevation=33*Math.PI/180, Azimuth=65*Math.PI/180;
-        static readonly double3 Start=new(Math.Cos(Elevation)*Math.Sin(Azimuth),
-            Math.Sin(Elevation),Math.Cos(Elevation)*Math.Cos(Azimuth));
-        static readonly double3 Tangent=math.normalize(math.cross(new double3(1,0,0),Start));
-        static readonly double Rate=Math.Sqrt((Mu+BinarySystem.Mu(0)+BinarySystem.Mu(1)+
-            BinarySystem.Mu(2)+BinarySystem.Mu(3))/(Distance*Distance*Distance));
-        public static double Period => 2*Math.PI/Rate;
+        // Mean length of a day. No world spins, so one turn round the star
+        // carries the light once round each globe.
+        public const double Period=394720;
 
-        public static double3 Centre(double epoch)
-        {
-            double angle=Rate*(epoch%Period);
-            return Distance*(Start*Math.Cos(angle)+Tangent*Math.Sin(angle));
-        }
-
-        internal static double3 Tide(double3 position,double epoch)
-        {
-            var star=Centre(epoch);
-            var offset=star-position;
-            // The system origin is accelerating too. Inside the photosphere
-            // bound the force so a final damage tick cannot create NaNs.
-            double r=Math.Max(Radius,math.length(offset));
-            return offset*(Mu/(r*r*r))-star*(Mu/(Distance*Distance*Distance));
-        }
+        public static double3 Centre(double epoch) => Ephemeris.Places(epoch)[Ephemeris.Star];
 
         public static SolarLight Observe(Expedition game)
         {
@@ -75,7 +57,7 @@ namespace Heliopause
         {
             double c=Math.Cos(latitude);
             var up=new double3(Math.Sin(latitude),c*Math.Cos(longitude),c*Math.Sin(longitude));
-            var origin=BinarySystem.Centre(world,epoch)+(OceanWorld.Radius+altitude)*up;
+            var origin=BinarySystem.Centre(world,epoch)+(OceanWorld.RadiusOf(world)+altitude)*up;
             return At(origin,epoch,latitude,longitude);
         }
 
@@ -85,7 +67,7 @@ namespace Heliopause
         {
             var offset=Centre(epoch)-position;
             double distance=math.length(offset);
-            var ray=distance>0?offset/distance:Start;
+            var ray=distance>0?offset/distance:new double3(0,1,0);
             double disc=Math.Asin(Radius/Math.Max(Radius,distance));
             double visible=1;
             for(int world=0;world<OceanWorld.WorldCount && visible>0;world++)
@@ -93,7 +75,7 @@ namespace Heliopause
                 var body=BinarySystem.Centre(world,epoch)-position;
                 double range=math.length(body);
                 if(range==0 || range>=distance) continue;
-                double limb=Math.Asin(Math.Min(1,OceanWorld.Radius/range));
+                double limb=Math.Asin(Math.Min(1,OceanWorld.RadiusOf(world)/range));
                 double separation=Math.Acos(math.clamp(math.dot(body,ray)/range,-1,1));
                 visible*=Uncovered(disc,limb,separation);
             }

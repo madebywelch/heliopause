@@ -25,7 +25,7 @@ namespace Heliopause
             normal.Normalize();
             var inverse = Quaternion.Inverse(game.Rotation);
             offshore = !game.InOrbit && game.WaterSite;
-            gravity = game.InOrbit ? Vector3.zero : inverse * Physics.gravity;
+            gravity = game.InOrbit ? Vector3.zero : inverse * Orbit.Pull(game.Latitude,game.SurfaceAngle,game.Altitude);
             var drift = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(inverse * game.Local.Velocity, normal), 8);
             var hull = game.damage.skin.transform;
             var gear = hull.GetComponent<LandingGear>();

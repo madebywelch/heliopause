@@ -8,10 +8,13 @@ namespace Heliopause
     {
         static void MortalityChecks()
         {
-            double half=Math.PI*OceanWorld.Radius;
-            if(Math.Abs(CrewMortality.LongitudeDelta((half-8)-(-half+4))+12)>1e-6 ||
-               Math.Abs(CrewMortality.LongitudeDelta((-half+4)-(half-8))-12)>1e-6)
-                throw new InvalidOperationException("death claim crossed the wrong longitude seam");
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                double half=Math.PI*OceanWorld.RadiusOf(world);
+                if(Math.Abs(CrewMortality.LongitudeDelta(world,(half-8)-(-half+4))+12)>1e-6 ||
+                   Math.Abs(CrewMortality.LongitudeDelta(world,(-half+4)-(half-8))-12)>1e-6)
+                    throw new InvalidOperationException("death claim crossed the wrong longitude seam");
+            }
             static bool Decode(CrewMortality.Record r,out CrewMortality.Record decoded)
             {
                 using var stream=new MemoryStream();

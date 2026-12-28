@@ -4,38 +4,69 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Heliopause
 {
-    // A rigidly rotating four-body solution in metres and simulated seconds.
-    // Shape is the mass-centred central configuration for the catalogue GM
-    // values. Unit length is the initial Vesper to Ochre vector. The test
-    // recomputes each body's gravitational acceleration from all three peers.
+    // Every world and the star move under one another's gravity alone. The
+    // positions come from the ephemeris, in metres and simulated seconds from
+    // their common centre of mass, in axes that never turn. A ship is kept
+    // relative to one world and feels all the others.
     [AutoStaticsCleanup]
     public static partial class BinarySystem
     {
-        static readonly double3 Axis=new(6750000,7950000,22600000);
-        static readonly double Length=math.length(Axis);
-        static readonly double3 Across=math.normalize(math.cross(new double3(1,0,0),Axis))*Length;
-        static readonly double Rate=Math.Sqrt(12.179870001496926e12/(Length*Length*Length));
-        internal static readonly double3 Spin=math.normalize(math.cross(Axis,Across))*Rate;
-
-        static double2 Shape(int world) => world switch
-        {
-            0 => new(-.4495740168775954, .4525851856063222),
-            1 => new( .5504259831224045, .4525851856063222),
-            2 => new(-.3732535232854756,-.5618034929026248),
-            3 => new( .5813621798569326,-.4807136296340274),
-            _ => throw new ArgumentOutOfRangeException(nameof(world))
-        };
-
         public static double Time { get; private set; }
-        public static double Period => 2*Math.PI/Rate;
         public static double Mu(int world) => OceanWorld.Mu(world);
-        internal static double Distance(int a,int b) => Length*math.distance(Shape(a),Shape(b));
-        public static int Next(int world) => (world+1)%OceanWorld.WorldCount;
+
+        // Mean separations over the century of the table. The real ones breathe
+        // by about a tenth, which fees and safe orbits must not follow. The
+        // last row is the star's.
+        [NoAutoStaticsCleanup]
+        static readonly double[,] Mean=
+        {
+            { 0, 139e6, 180e6, 180e6, 10.7e6 },
+            { 139e6, 0, 292e6, 293e6, 139e6 },
+            { 180e6, 292e6, 0, 15.4e6, 180e6 },
+            { 180e6, 293e6, 15.4e6, 0, 180e6 },
+            { 10.7e6, 139e6, 180e6, 180e6, 0 },
+            { SolarSystem.Distance, SolarSystem.Distance, SolarSystem.Distance, SolarSystem.Distance, SolarSystem.Distance }
+        };
+        public static double Distance(int a,int b) => Mean[a,b];
+
+        // Axis of the ring round the star. Both close pairs circle against it,
+        // within a dozen degrees. A ship at a moon lives longest on the plane of
+        // the ring and against its moon, which is the sense of this axis.
+        [NoAutoStaticsCleanup]
+        internal static readonly double3 Pole=math.normalize(new double3(.65,-.635,-.418));
+
+        // The largest orbit that no other body will disturb for long: about a
+        // third of the way to where a heavier one takes over, and well inside
+        // the path of a lighter one.
+        public static double Reach(int world)
+        {
+            double reach=double.PositiveInfinity;
+            for(int i=0;i<Ephemeris.Bodies;i++)
+            {
+                if(i==world) continue;
+                double share=Mu(world)/Ephemeris.Mu(i);
+                reach=Math.Min(reach,.35*Mean[i,world]*Math.Pow(share/(3+share/8),1.0/3));
+            }
+            return reach;
+        }
+
+        // The default jump leaves a satellite for its parent and otherwise
+        // tours the planets.
+        public static int Next(int world) => OceanWorld.Parent(world)>=0 ? OceanWorld.Parent(world) :
+            (world+1)%OceanWorld.PlanetCount;
+
+        // How strongly a body's pull counts when choosing the reference
+        // world. A satellite holds its surroundings out to the sphere where
+        // the parent's tide, not its pull, takes over.
+        static double Claim(int world) => OceanWorld.Parent(world)<0 ? 1 :
+            Math.Pow(Mu(OceanWorld.Parent(world))/Mu(world),.2);
 
         public static void Reset(double epoch=0) => Time=double.IsFinite(epoch)?epoch:0;
         public static void Advance(double seconds)
         {
-            if(seconds>0 && double.IsFinite(Time+seconds)) Time+=seconds;
+            if(!(seconds>0) || !double.IsFinite(Time+seconds)) return;
+            Time+=seconds;
+            Ephemeris.Prepare(Time);
         }
 
         // A shared sky belongs to the session, including when the host rides
@@ -74,69 +105,73 @@ namespace Heliopause
             }
         }
 
-        internal static void Follow(CrewClock clock,double now) => Time=clock.At(now);
+        internal static void Follow(CrewClock clock,double now) => Ephemeris.Prepare(Time=clock.At(now));
 
-        readonly struct Plane
-        {
-            readonly double3 x,y;
-            internal Plane(double epoch)
-            {
-                double phase=Rate*(epoch%Period),c=Math.Cos(phase),s=Math.Sin(phase);
-                x=Axis*c+Across*s;
-                y=Across*c-Axis*s;
-            }
-
-            internal double3 Point(int world)
-            {
-                var shape=Shape(world);
-                return x*shape.x+y*shape.y;
-            }
-        }
-
-        public static double3 Centre(int world,double epoch) => new Plane(epoch).Point(world);
-        public static double3 Velocity(int world,double epoch) => math.cross(Spin,Centre(world,epoch));
+        public static double3 Centre(int world,double epoch) => Ephemeris.Places(epoch)[world];
+        public static double3 Velocity(int world,double epoch) => Ephemeris.Speed(world,epoch);
         public static double3 Separation(int origin,int destination,double epoch)
         {
-            var plane=new Plane(epoch);
-            return plane.Point(destination)-plane.Point(origin);
+            var at=Ephemeris.Places(epoch);
+            return at[destination]-at[origin];
         }
 
-        // Only one of the widely separated discs can eclipse the star at once.
-        internal static double3 Transit(int world,double epoch)
+        // The body whose shadow comes closest to this globe, and the angle in
+        // radians by which it still misses. Two shadows at once are very rare.
+        internal static double3 Transit(int world,double epoch,out int blocker,out double miss)
         {
-            var plane=new Plane(epoch);
-            var centre=plane.Point(world);
-            var sun=SolarSystem.Centre(epoch)-centre;
-            double best=double.NegativeInfinity;
+            var at=Ephemeris.Places(epoch);
+            var centre=at[world];
+            var sun=math.normalize(at[Ephemeris.Star]-centre);
+            miss=double.PositiveInfinity;
             double3 result=default;
+            blocker=world;
             for(int i=0;i<OceanWorld.WorldCount;i++)
             {
                 if(i==world) continue;
-                var direction=plane.Point(i)-centre;
-                double score=math.dot(sun,math.normalize(direction));
-                if(score>best) { best=score; result=direction; }
+                var direction=at[i]-centre;
+                double range=math.length(direction);
+                double angle=Math.Acos(math.clamp(math.dot(sun,direction)/range,-1,1))-
+                    Math.Asin((OceanWorld.RadiusOf(i)+OceanWorld.RadiusOf(world))/range);
+                if(angle<miss) { miss=angle; result=direction; blocker=i; }
             }
             return result;
         }
 
-        internal static double3 Acceleration(int world,double3 position,double epoch,out double3 tide,out int dominant)
+        // The world itself falls freely, so another body acts only by the
+        // difference between its pull on the ship and its pull on the world.
+        internal static double3 Acceleration(int world,double3 position,double epoch,out int dominant)
         {
-            var plane=new Plane(epoch);
-            var centre=plane.Point(world);
-            tide=SolarSystem.Tide(centre+position,epoch);
-            // Remove the acceleration of this translating planet frame.
-            var acceleration=tide+centre*(Rate*Rate);
+            var at=Ephemeris.Places(epoch);
+            var centre=at[world];
+            double near=math.max(1,math.lengthsq(position)),pull=1.1*Claim(world)*Mu(world)/near;
+            var acceleration=position*(-Mu(world)/(near*Math.Sqrt(near)));
             dominant=world;
-            double pull=1.1*Mu(world)/math.max(1,math.lengthsq(position));
-            for(int i=0;i<OceanWorld.WorldCount;i++)
+            for(int i=0;i<Ephemeris.Bodies;i++)
             {
-                var delta=plane.Point(i)-centre-position;
-                double squared=math.lengthsq(delta);
-                if(squared>0) acceleration+=delta*(Mu(i)/(squared*Math.Sqrt(squared)));
-                double candidate=Mu(i)/math.max(1,squared);
-                if(candidate>pull) { dominant=i; pull=candidate; }
+                if(i==world) continue;
+                var origin=at[i]-centre;
+                var offset=origin-position;
+                double mu=Ephemeris.Mu(i),squared=math.lengthsq(offset),range=math.lengthsq(origin);
+                // The star pulls hardest almost everywhere, but nobody stands
+                // on it. Inside the photosphere bound the force so a final
+                // damage tick cannot create NaNs.
+                if(i==Ephemeris.Star) squared=math.max(SolarSystem.Radius*SolarSystem.Radius,squared);
+                else
+                {
+                    double held=Claim(i)*mu/math.max(1,squared);
+                    if(held>pull) { dominant=i; pull=held; }
+                }
+                if(squared>0) acceleration+=offset*(mu/(squared*Math.Sqrt(squared)))-origin*(mu/(range*Math.Sqrt(range)));
             }
             return acceleration;
+        }
+
+        // What the other bodies add to a world's own pull, up to 1.3% of it on
+        // the ground of Cinder and 1% on Rime.
+        internal static double3 Tide(int world,double3 position,double epoch)
+        {
+            double r=math.max(1,math.length(position));
+            return Acceleration(world,position,epoch,out _)+position*(Mu(world)/(r*r*r));
         }
     }
 }

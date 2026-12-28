@@ -75,8 +75,9 @@ namespace Heliopause
                 var mixed=new JourneyStore(folder);
                 Require(mixed.Recovered && mixed.Latest.Hull==ship,$"a number and flag that disagree fall back to the {ship} backup");
             }
-            Require(JourneyRecord.SchemaFor(ShipType.Kestrel.Id)==JourneyRecord.Schema && JourneyRecord.SchemaFor(ShipType.Sounder.Id)==JourneyRecord.Schema &&
-                JourneyRecord.SchemaFor(ShipType.Sounder.Id+1)>JourneyRecord.Schema,"any later ship is written in a version older builds refuse");
+            // Builds before the worlds had sizes of their own read up to version 4,
+            // and would put the ship on other ground.
+            Require(JourneyRecord.Schema>4,"every ship is written in a version older builds refuse");
         }
 
         public static void Resume()

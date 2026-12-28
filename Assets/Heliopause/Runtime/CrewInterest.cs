@@ -37,7 +37,7 @@ namespace Heliopause
         // a distance is one subtraction.
         static double3 Centred(in Place p)
         {
-            double r=OceanWorld.Radius+p.Level,cos=Math.Cos(p.Latitude);
+            double r=OceanWorld.RadiusOf(p.World)+p.Level,cos=Math.Cos(p.Latitude);
             return new(r*Math.Sin(p.Latitude),r*cos*Math.Cos(p.Longitude),r*cos*Math.Sin(p.Longitude));
         }
 

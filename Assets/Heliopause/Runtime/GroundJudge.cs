@@ -150,7 +150,7 @@ namespace Heliopause
             struck=GroundLog.Order.Count;
             // Only the world that is simulated here has plants and animals to
             // disturb, and a pilot who digs there is in it.
-            if(!c.wish.Valid || c.world!=OceanWorld.World || GroundLog.Full)
+            if(!c.wish.On(c.world) || c.world!=OceanWorld.World || GroundLog.Full)
             {
                 current=null;
                 if(!c.crumb) c.done(!c.wish.Valid?default:new Yield { refusal=GroundLog.Full?

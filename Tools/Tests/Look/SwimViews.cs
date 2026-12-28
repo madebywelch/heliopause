@@ -547,7 +547,7 @@ namespace Heliopause
                 yield return Frames(300);
             }
             Time.captureDeltaTime=1f/60;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant();
                 if(!worlds.Contains(name)) continue;

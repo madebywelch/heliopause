@@ -61,8 +61,8 @@ namespace Heliopause
         public int World;
         public double East, North;
         public float Level, Heading;
-        internal readonly bool Valid => (uint)World<OceanWorld.WorldCount && Math.Abs(East)<=OceanWorld.Radius*Math.PI*.5+100 &&
-            Math.Abs(North)<=OceanWorld.Radius*Math.PI+.01 && Level is >=-10 and <=10000 && Heading is >=0 and <360;
+        internal readonly bool Valid => (uint)World<OceanWorld.WorldCount && Math.Abs(East)<=OceanWorld.RadiusOf(World)*Math.PI*.5+100 &&
+            Math.Abs(North)<=OceanWorld.RadiusOf(World)*Math.PI+.01 && Level is >=-10 and <=10000 && Heading is >=0 and <360;
     }
 
     // What the ledger has to ask the world. Checks run it on a drawn hill.
@@ -137,19 +137,19 @@ namespace Heliopause
         {
             double a=Anchor.Heading*Math.PI/180, c=Math.Cos(a), s=Math.Sin(a);
             east=Anchor.East+local.x*c+local.z*s;
-            north=Math.IEEERemainder(Anchor.North-local.x*s+local.z*c,2*Math.PI*OceanWorld.Radius);
+            north=Math.IEEERemainder(Anchor.North-local.x*s+local.z*c,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
         }
 
         internal Vector2 Local(double east,double north)
         {
-            double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.Radius);
+            double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
             double a=Anchor.Heading*Math.PI/180, c=Math.Cos(a), s=Math.Sin(a);
             return new((float)(x*c-z*s),(float)(x*s+z*c));
         }
 
         internal bool Covers(double east,double north,float margin)
         {
-            double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.Radius);
+            double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
             if(Math.Abs(x)>140 || Math.Abs(z)>140) return false;
             return Gap(Local(east,north),margin)<=margin;
         }
@@ -171,7 +171,7 @@ namespace Heliopause
         // The same for a body that walks, with what stands in the yard.
         internal float Clearance(double east,double north,float margin)
         {
-            double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.Radius);
+            double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
             if(Math.Abs(x)>140 || Math.Abs(z)>140) return float.PositiveInfinity;
             var p=Local(east,north);
             float gap=Gap(p,margin);
@@ -358,35 +358,15 @@ namespace Heliopause
             var spans=new List<(float low,float high)>();
             float level=site.Anchor.Level;
             bool risen=false;
-            foreach(var p in site.Parts.Values)
-            {
-                if(HomeShape.Slot(p.Key)!=HomeShape.Floor || !HomeShape.Legged(p.Kind)) continue;
-                bool lowest=true;
-                for(int s=HomeShape.Storey(p.Key)-1;s>=0 && lowest;s--) lowest=!site.Parts.ContainsKey(HomeShape.Key(HomeShape.X(p.Key),HomeShape.Z(p.Key),s,HomeShape.Floor));
-                if(!lowest) continue;
-                var at=HomeShape.Centre(p.Key);
-                float least=float.NegativeInfinity, most=float.PositiveInfinity;
-                bool dry=true;
-                for(int i=0;i<9 && dry;i++)
-                {
-                    site.Plan(at+new Vector3((i%3-1)*1.4f,0,(i/3-1)*1.4f),out double e,out double n);
-                    if(!(dry=world.Ground(site.Anchor.World,e,n,out float y))) break;
-                    bool corner=i%3!=1 && i/3!=1;
-                    least=Mathf.Max(least,y+(corner?HomeShape.LowLeg:.10f)-at.y);
-                    if(corner) most=Mathf.Min(most,y+HomeShape.HighLeg-at.y);
-                }
-                if(!dry) continue;
-                spans.Add((least,most));
-                risen|=level<least-.001f;
-            }
-            int Held(float l) { int n=0; foreach(var s in spans) if(l>=s.low-.001f && l<=s.high+.001f) n++; return n; }
-            int best=Held(level);
+            Spans(site,world.Ground,spans);
+            foreach(var s in spans) risen|=level<s.low-.001f;
+            int best=Held(spans,level);
             bool moved=false;
             if(spans.Count>0 && (risen || best==0))
                 foreach(var s in spans)
                     foreach(float l in new[]{s.low+.01f,s.high-.01f})
                     {
-                        int held=Held(l);
+                        int held=Held(spans,l);
                         if(held<best || held==best && (!moved || Mathf.Abs(l-level)>=Mathf.Abs(site.Anchor.Level-level))) continue;
                         best=held;
                         site.Anchor.Level=l;
@@ -394,6 +374,37 @@ namespace Heliopause
                     }
             Bear(site,world);
             return moved;
+        }
+
+        internal delegate bool GroundAt(int world,double east,double north,out float height);
+        internal static int Held(List<(float low,float high)> spans,float l) { int n=0; foreach(var s in spans) if(l>=s.low-.001f && l<=s.high+.001f) n++; return n; }
+
+        // The levels at which the legs of each lowest deck find ground. Says how
+        // many decks there are, also those over water.
+        internal static int Spans(HomeSite site,GroundAt ground,List<(float low,float high)> spans)
+        {
+            int decks=0;
+            foreach(var p in site.Parts.Values)
+            {
+                if(HomeShape.Slot(p.Key)!=HomeShape.Floor || !HomeShape.Legged(p.Kind)) continue;
+                bool lowest=true;
+                for(int s=HomeShape.Storey(p.Key)-1;s>=0 && lowest;s--) lowest=!site.Parts.ContainsKey(HomeShape.Key(HomeShape.X(p.Key),HomeShape.Z(p.Key),s,HomeShape.Floor));
+                if(!lowest) continue;
+                decks++;
+                var at=HomeShape.Centre(p.Key);
+                float least=float.NegativeInfinity, most=float.PositiveInfinity;
+                bool dry=true;
+                for(int i=0;i<9 && dry;i++)
+                {
+                    site.Plan(at+new Vector3((i%3-1)*1.4f,0,(i/3-1)*1.4f),out double e,out double n);
+                    if(!(dry=ground(site.Anchor.World,e,n,out float y))) break;
+                    bool corner=i%3!=1 && i/3!=1;
+                    least=Mathf.Max(least,y+(corner?HomeShape.LowLeg:.10f)-at.y);
+                    if(corner) most=Mathf.Min(most,y+HomeShape.HighLeg-at.y);
+                }
+                if(dry) spans.Add((least,most));
+            }
+            return decks;
         }
 
         // Highest of 25 samples, so that no hump comes up through a floor.

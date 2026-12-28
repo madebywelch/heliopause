@@ -62,7 +62,7 @@ namespace Heliopause
                 throw new InvalidOperationException("Viewer capture requires a graphics device. Remove -nographics.");
 
             int plants=0;
-            for (int w=0;w<OceanWorld.WorldCount;w++)
+            for (int w=0;w<OceanWorld.PlanetCount;w++)
             for (int s=0;s<=4;s++)
             for (int v=0;v<FloraLineage.Varieties;v++)
             for (int p=0;p<(s==4 ? 1 : FloraLineage.Populations);p++)
@@ -75,7 +75,7 @@ namespace Heliopause
             Select(0,ShipSlot,0,0);
             yield return null;
             CheckSelection(0,ShipSlot,0,0);
-            for (int w=0;w<OceanWorld.WorldCount;w++)
+            for (int w=0;w<OceanWorld.PlanetCount;w++)
             {
                 Select(w,FaunaSlot,0,0);
                 int favorite=Forage.Favorite(w);
@@ -93,7 +93,7 @@ namespace Heliopause
                 yield return null;
                 CheckSelection(w,favorite,0,0);
             }
-            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and {OceanWorld.WorldCount} animals in {Motions.Length} poses with favorite plants");
+            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and {OceanWorld.PlanetCount} animals in {Motions.Length} poses with favorite plants");
 
             // All stills include the native Player composition. In
             // particular, rendering the stage camera alone would skip IMGUI.

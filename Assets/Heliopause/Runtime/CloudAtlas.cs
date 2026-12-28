@@ -119,17 +119,16 @@ namespace Heliopause
         // Put the middle of a page under the eye, on whichever world fills it.
         void Begin(Page page,Expedition game,Squall air,bool jumped)
         {
-            const float radius=(float)OceanWorld.Radius;
-            int world=OceanWorld.World;
             Vector4 disc=Shader.GetGlobalVector("_PlanetDeparture");
+            int world=disc.w>0 ? FlightScenery.Nearest : OceanWorld.World;
+            float radius=(float)OceanWorld.RadiusOf(world);
             var origin=OceanWorld.Point(game.Latitude,game.SurfaceAngle);
-            Vector3 up=origin/radius+Vector3.up;
+            Vector3 up=origin/(float)OceanWorld.Radius+Vector3.up;
             float height=game.InOrbit ? game.Altitude : Mathf.Max(0,game.Local.Position.y);
             Vector3 east=Shader.GetGlobalVector("_SphereEast"), north=Shader.GetGlobalVector("_SphereNorth");
             if(disc.w>0)
             {
-                world=(int)Shader.GetGlobalVector("_DiscOrder").w;
-                origin=Facing(disc,origin);
+                origin=Facing(disc,origin,world);
                 up=origin/radius+Vector3.up;
                 height=radius/disc.w-radius;
                 east=Vector3.Cross(up,Mathf.Abs(up.x)<.9f ? Vector3.right : Vector3.up).normalized;
@@ -171,11 +170,10 @@ namespace Heliopause
         }
 
         // The place on a planet ahead that turns towards a ship under warp.
-        static Vector3 Facing(Vector4 disc,Vector3 origin)
+        static Vector3 Facing(Vector4 disc,Vector3 origin,int world)
         {
-            const float radius=(float)OceanWorld.Radius;
             Vector3 east=Shader.GetGlobalVector("_SphereEast"), north=Shader.GetGlobalVector("_SphereNorth");
-            return (-(disc.x*east+disc.y*(origin/radius+Vector3.up)+disc.z*north).normalized-Vector3.up)*radius;
+            return (-(disc.x*east+disc.y*(origin/(float)OceanWorld.Radius+Vector3.up)+disc.z*north).normalized-Vector3.up)*(float)OceanWorld.RadiusOf(world);
         }
 
         // Whole strides towards a point. Close to the edge between two of them the
@@ -199,7 +197,7 @@ namespace Heliopause
         // that makes it.
         static (Vector4,float) Scout(Squall air,int world,Vector3 up,int cell)
         {
-            const double r=OceanWorld.Radius, tall=CellSize/r;
+            double tall=CellSize/OceanWorld.RadiusOf(world);
             double row=Math.Floor(Math.Asin(Math.Clamp(up.x,-1,1))/tall)+cell/Across-Across/2, south=row*tall;
             if(Math.Abs(south+.5*tall)>1.45) return default;
             double round=Math.Round(2*Math.PI*Math.Cos(south+.5*tall)/tall), wide=2*Math.PI/round;
@@ -223,7 +221,7 @@ namespace Heliopause
             latitude=south+latitude/sum*tall;
             angle=west+angle/sum*wide;
             float strength=Fade(.10f,.36f,sum/total)*Fade(.52f,.72f,air.FrontOn(world,latitude,angle).Storm);
-            Vector4 at=OceanWorld.Point(latitude,angle);
+            Vector4 at=OceanWorld.PointOn(world,latitude,angle);
             at.w=strength;
             return (at,OceanWorld.SiteSeed(world,(int)row,(int)((column+round)%round))*(.5f/4294967296f));
         }
@@ -354,13 +352,13 @@ namespace Heliopause
             var here=OceanWorld.Point(game.Latitude,game.SurfaceAngle);
             // A new world or a jump across this one leaves nothing to keep.
             Vector4 disc=Shader.GetGlobalVector("_PlanetDeparture");
-            int world=disc.w>0 ? (int)Shader.GetGlobalVector("_DiscOrder").w : OceanWorld.World;
+            int world=disc.w>0 ? FlightScenery.Nearest : OceanWorld.World;
             bool jumped=!ready || shown.centre.w!=world || !shown.light.IsCreated() ||
                 disc.w<=0 && ((Vector3)shown.centre-here).sqrMagnitude>shown.wide*shown.wide*.09f;
-            if(disc.w>0) here=Facing(disc,here);
+            if(disc.w>0) here=Facing(disc,here,world);
             // The wind aloft blows with the weather. Over its two calm points any
             // direction will do.
-            lee=Vector3.ProjectOnPlane(Squall.Flow(world),here/(float)OceanWorld.Radius+Vector3.up);
+            lee=Vector3.ProjectOnPlane(Squall.Flow(world),here/(float)OceanWorld.RadiusOf(world)+Vector3.up);
             lee=lee.sqrMagnitude>1 ? lee.normalized : Shader.GetGlobalVector("_SphereEast");
             if(jumped) step=0;
             // A page lasts for seconds. Work on the next one every other frame.

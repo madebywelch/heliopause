@@ -324,12 +324,13 @@ namespace Heliopause
         // scanner and the bodies have to tell the same story at every metre.
         public static IEnumerable<(bool,string)> Holes()
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             int was=OceanWorld.World;
             var near=new List<Lode>();
             foreach(var (world,ore) in new[]{ (0,Matter.Quartz),(0,Matter.Copper),(1,Matter.Iron),(1,Matter.Uranium),(2,Matter.Nickel),(2,Matter.Zinc),(3,Matter.Chromite) })
             {
                 OceanWorld.World=world;
+                R=OceanWorld.Radius;
                 ImpactField.Reset();
                 var random=new System.Random(21);
                 int holes=0, asked=0, bare=0, agreed=0, banks=0;
@@ -373,7 +374,7 @@ namespace Heliopause
 
         public static List<Result> Stand(Expedition game,int sites)
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             var stream=Stream(game);
             int side=IslandStream.Side, was=OceanWorld.World;
             var results=new List<Result>();
@@ -383,6 +384,7 @@ namespace Heliopause
                 (1,Matter.RareEarth,true),(2,Matter.Zinc,false),(2,Matter.Zinc,true),(2,Matter.Tin,false),(3,Matter.Iron,false),(3,Matter.Lithium,false),(3,Matter.Quartz,false),(3,Matter.Silver,false) })
             {
                 OceanWorld.World=world;
+                R=OceanWorld.Radius;
                 var random=new System.Random(8);
                 var sum=new Result { ore=OceanWorld.Name(world)+" "+ore+(main?" main":"") };
                 for(int t=0;t<60000 && sum.outcrops<sites;t++)

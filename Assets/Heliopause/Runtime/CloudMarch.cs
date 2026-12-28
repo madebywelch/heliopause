@@ -72,8 +72,9 @@ namespace Heliopause
             // The march holds up as long as it can gather frames. Hand over above the
             // air, where a warp can begin and the heaps have run together in both.
             Vector4 disc=Shader.GetGlobalVector("_PlanetDeparture");
-            float height=disc.w>0 ? (float)OceanWorld.Radius*(1/disc.w-1) : game.InOrbit ? game.Altitude : game.Local.Position.y;
-            height/=Squall.AtmosphereTop;
+            int world=disc.w>0 ? FlightScenery.Nearest : OceanWorld.World;
+            float height=disc.w>0 ? (float)OceanWorld.RadiusOf(world)*(1/disc.w-1) : game.InOrbit ? game.Altitude : game.Local.Position.y;
+            height/=Squall.TopFor(world);
             far=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.15f,1.75f,height));
             Shader.SetGlobalFloat(Share,far);
             Shader.SetGlobalFloat(Storms,Mathf.SmoothStep(1,0,Mathf.InverseLerp(1.75f,2.5f,height)));

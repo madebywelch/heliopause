@@ -164,8 +164,9 @@ namespace Heliopause
         internal static void DepotPosition(Shipment job,out double lat,out double lon)
         {
             if(job.Away) { (lat,lon)=(job.Spot.Latitude,job.Spot.Longitude); return; }
-            lat=(job.PickupLeg?job.PickupEast:job.DropEast)/OceanWorld.Radius;
-            lon=(job.PickupLeg?job.PickupNorth:job.DropNorth)/OceanWorld.Radius;
+            double r=OceanWorld.RadiusOf(job.PickupLeg?job.Origin:job.Destination);
+            lat=(job.PickupLeg?job.PickupEast:job.DropEast)/r;
+            lon=(job.PickupLeg?job.PickupNorth:job.DropNorth)/r;
         }
 
         public void SetCourse(Expedition game,int world)
@@ -438,7 +439,7 @@ namespace Heliopause
             foreach(var site in game.Home.Ledger.Sites)
             {
                 if(site.Anchor.World!=FocusedWorld || !site.Standing ||
-                    !plot.ProjectSurface(site.Anchor.East/OceanWorld.Radius,site.Anchor.North/OceanWorld.Radius,out var p)) continue;
+                    !plot.ProjectSurface(site.Anchor.East/OceanWorld.RadiusOf(FocusedWorld),site.Anchor.North/OceanWorld.RadiusOf(FocusedWorld),out var p)) continue;
                 Fill(new Rect(p.x-7,p.y-4,14,9),gold);
                 for(int i=0;i<5;i++) Fill(new Rect(p.x-9+i*2,p.y-5-i,18-i*4,1.2f),gold);
                 Fill(new Rect(p.x-2,p.y,4,5),field);
@@ -574,9 +575,10 @@ namespace Heliopause
                 Text(new Rect(929,y,125,26),key,15,muted);
                 Text(new Rect(1055,y,176,26),value,16,color,TextAnchor.MiddleRight);
             }
-            Read(162,"Gravity",$"{atmo.GroundGravity:0.00} m/s²",paper);
-            Read(189,"Sea level",$"{atmo.GroundPressureKPa:0.0} kPa   {atmo.OxygenPercent:0.0}% O2",paper);
-            Read(216,"Atmosphere",Avionics.SpaceRange(Squall.TopFor(world)*.001),paper);
+            bool airy=OceanWorld.HasAir(world);
+            Read(162,"Size, gravity",$"{2*OceanWorld.RadiusOf(world)*.001:N0} km   {atmo.GroundGravity:0.00} m/s²",paper);
+            Read(189,"Sea level",airy?$"{atmo.GroundPressureKPa:0.0} kPa   {atmo.OxygenPercent:0.0}% O2":"No sea, no air",paper);
+            Read(216,"Atmosphere",airy?Avionics.SpaceRange(Squall.TopFor(world)*.001):"None",paper);
             string range=home && !route.Active?Avionics.SpaceRange(game.Altitude*.001):
                 Avionics.SpaceRange(RangeKm(game,world));
             Read(243,home && !route.Active?"Altitude":"To orbit",range,paper);
@@ -593,7 +595,7 @@ namespace Heliopause
                 float y=315+28*i;
                 Text(new Rect(929,y,66,25),i==0?"Now":$"+{minute} min",15,muted);
                 Text(new Rect(995,y,80,25),$"{f.SurfaceWind.magnitude:0} m/s",15,paper);
-                string reading=f.Warning.Length>0?f.Warning:$"{f.Rain:0%} {falls}";
+                string reading=f.Warning.Length>0?f.Warning:airy?$"{f.Rain:0%} {falls}":"Vacuum";
                 Text(new Rect(1078,y,153,25),reading,15,f.Warning.Length>0?gold:paper,TextAnchor.MiddleRight,f.Warning.Length>0);
             }
             Read(430,"Surface visibility",Avionics.Visibility(conditions.Visibility).ToLowerInvariant(),paper);
@@ -638,7 +640,7 @@ namespace Heliopause
             var origin=game.Route.Active?game.Route.BarycentricPosition:game.InOrbit?game.Path.BarycentricPosition:
                 BinarySystem.Centre(OceanWorld.World,epoch)+(OceanWorld.Radius+game.Altitude)*normal;
             var delta=BinarySystem.Centre(world,epoch)-origin;
-            return math.max(0,math.length(delta)-OceanWorld.Radius-ProximityFlight.OrbitHeight)*.001;
+            return math.max(0,math.length(delta)-OceanWorld.RadiusOf(world)-ProximityFlight.OrbitHeightOf(world))*.001;
         }
     }
 }

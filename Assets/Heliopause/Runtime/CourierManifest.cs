@@ -141,8 +141,8 @@ namespace Heliopause
             return copy;
         }
 
-        static bool Coordinates(double east,double north) =>
-            Math.Abs(east)<=OceanWorld.Radius*Math.PI*.5+.01 && Math.Abs(north)<=OceanWorld.Radius*Math.PI+.01;
+        internal static bool Coordinates(int world,double east,double north) => (uint)world<OceanWorld.WorldCount &&
+            Math.Abs(east)<=OceanWorld.RadiusOf(world)*Math.PI*.5+.01 && Math.Abs(north)<=OceanWorld.RadiusOf(world)*Math.PI+.01;
 
         // Validate the whole replacement before changing a case or the pilot's balance.
         public bool Restore(Shipment[] jobs,int credits,int capacity,int focus=0)
@@ -159,7 +159,7 @@ namespace Heliopause
                     (uint)job.Stage>(uint)FreightStage.Ground || job.Away && !job.Spot.Valid || job.Stage==FreightStage.Strapped &&
                         (capacity!=3 || (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage) ||
                     (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
-                    !Coordinates(job.PickupEast,job.PickupNorth) || !Coordinates(job.DropEast,job.DropNorth))
+                    !Coordinates(job.Origin,job.PickupEast,job.PickupNorth) || !Coordinates(job.Destination,job.DropEast,job.DropNorth))
                     return false;
                 var offer=Terms(job.Origin,job.Destination,job.Kind,job.Legacy);
                 if(offer.Fee==0 || offer.Name!=job.Product || offer.Cost!=job.Cost || offer.Fee!=job.Fee) return false;
@@ -202,8 +202,10 @@ namespace Heliopause
         {
             if((uint)origin>=OceanWorld.WorldCount || (uint)destination>=OceanWorld.WorldCount ||
                 origin==destination) return 0;
-            int crossing=Mathf.RoundToInt((float)BinarySystem.Distance(origin,destination)/1_000_000)*10;
-            return 500+crossing+(destination==1?450:destination==3?250:0);
+            // Past a short hop the warp field does the work, not the ship.
+            double range=BinarySystem.Distance(origin,destination)/1_000_000;
+            int crossing=(int)Math.Round(Math.Min(range,31)+.1*Math.Max(0,range-31))*10;
+            return 500+crossing+(destination==1?450:destination==3?250:!OceanWorld.HasAir(destination)?170:0);
         }
 
         // The same regional population labels appear on the scanner. Avoid
@@ -214,11 +216,19 @@ namespace Heliopause
             var names=new (string,string)[OceanWorld.WorldCount];
             for(int i=0;i<names.Length;i++)
             {
+                if(!OceanWorld.HasLife(i)) continue;
                 string herb=FloraLineage.For(i,Shipment.MedicinalSpecies,0).SpeciesName;
                 string animal=new FaunaContact{Species=i}.Name;
                 names[i]=(herb,animal[0]+animal.Substring(1).ToLowerInvariant());
             }
             return names;
+        }
+
+        // An order from before the worlds moved apart is paid at today's distance.
+        internal static void Reprice(Shipment job)
+        {
+            int fee=Terms(job.Origin,job.Destination,job.Kind,job.Legacy).Fee;
+            if(fee>0) job.Fee=fee;
         }
 
         static (string Name,int Cost,int Fee) Terms(int origin,int destination,FreightKind kind,bool legacy=false)
@@ -229,12 +239,16 @@ namespace Heliopause
             switch(kind)
             {
                 case FreightKind.Dispatch:
-                    string order=destination switch { 0=>"Tide survey", 1=>"Storm recorder", 2=>"Seed archive", _=>"Ice core" };
+                    string order=destination switch { 0=>"Tide survey", 1=>"Storm recorder", 2=>"Seed archive", 3=>"Ice core", _=>"Seismometers" };
                     return (order,0,fee);
                 case FreightKind.Trade:
-                    string goods=origin switch { 0=>"Desalination cells", 1=>"Catalyst ingots", 2=>"Culture medium", _=>"Cryogenic salts" };
+                    string goods=origin switch { 0=>"Desalination cells", 1=>"Catalyst ingots", 2=>"Culture medium", 3=>"Cryogenic salts", _=>"Ilmenite sinter" };
                     int price=560+origin*130;
                     return (goods,price,price+fee*((destination-origin+4)%4==1?3:2)/2);
+                // Nothing grows without air, and no nursery lies there.
+                case FreightKind.Medicinal when !OceanWorld.HasLife(origin):
+                case FreightKind.Wildlife when !OceanWorld.HasLife(origin) || !OceanWorld.HasLife(destination):
+                    return default;
                 case FreightKind.Medicinal:
                     int dose=12+origin*2;
                     return (native[origin].Plant,units*dose,units*(dose+12+fee/35));
@@ -271,7 +285,7 @@ namespace Heliopause
         public string CanAccept(Expedition game,int destination,FreightKind kind)
         {
             var offer=Terms(OceanWorld.World,destination,kind);
-            if(offer.Fee==0) return "Choose another world";
+            if(offer.Fee==0) return destination==OceanWorld.World?"Choose another world":"Not traded here";
             if(Count>=Capacity) return "All slots assigned";
             if(Credits<offer.Cost) return "Insufficient credits";
             return Booking(game);

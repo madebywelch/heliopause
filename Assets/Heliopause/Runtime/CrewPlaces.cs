@@ -12,7 +12,7 @@ namespace Heliopause
     internal sealed class CrewPlaces : CrewReplica
     {
         static readonly UTF8Encoding Utf8=new(false,true);
-        // Half a turn in 31 bits is 2.5 mm on the ground of any planet, so
+        // Half a turn in 31 bits is under 4 mm on the ground of any planet, so
         // the message does not depend on how large the planet is.
         const double Grain=int.MaxValue/Math.PI;
         const int NameBytes=3*Landmark.NameLimit;

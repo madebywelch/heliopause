@@ -13,7 +13,7 @@ namespace Heliopause
         // Slopes are read over the two terrain cells under a body.
         const float Reach=OceanWorld.Spacing;
 
-        public static double Radius(int world) => OceanWorld.Radius;
+        public static double Radius(int world) => OceanWorld.RadiusOf(world);
 
         static float Canopy(in Habitat h,double east,double north) => h.Abundance(0);
         static float Fringe(double east,double north) => 0;

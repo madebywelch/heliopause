@@ -54,6 +54,8 @@ else
 fi
 # The ore checks need the ground's internals, so they compile beside them.
 cp Tools/Tests/Ores/OreSurvey.cs Tools/Tests/Ores/ReefChecks.cs "$project/Assets/Heliopause/Runtime/"
+# These reach internal types, so they compile with the game.
+cp Tools/Tests/Moon/MoonChecks.cs "$project/Assets/Heliopause/Runtime/"
 # Play mode controls the exit status. Passing -quit would skip the coroutine.
 python3 -B Tools/Tests/guarded_unity.py "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod "$method" &
 pid=$!

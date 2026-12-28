@@ -166,17 +166,22 @@ namespace Heliopause
         // and tyre losses can hold a shallow slope but cannot reverse the
         // direction by themselves.
         internal static float Roll(float velocity,float downhill,float load,bool metal,float dt,
-            bool motorBrake=false,bool brake=false,float service=11)
+            bool motorBrake=false,bool brake=false,float service=11,bool slides=false)
         {
-            float v=Mathf.Abs(velocity);
+            float v=Mathf.Abs(velocity), grip=slides?1:Grip(load);
             float resistance=.055f+load*(metal?.022f:.065f)+v*(.055f+.012f*v);
             // Closing the throttle on a live motor gives immediate drag
             // in either gear. Ease off near rest so only the service brake
             // can hold the vehicle against the pull of a sustained grade.
-            if(brake) resistance+=service;
-            else if(motorBrake) resistance+=Mathf.Min(6.5f,4.65f+.28f*v)*v/(v+.19f);
+            if(brake) resistance+=service*grip;
+            else if(motorBrake) resistance+=Mathf.Min(6.5f,4.65f+.28f*v)*v/(v+.19f)*grip;
             return Mathf.MoveTowards(velocity+downhill*dt,0,resistance*dt);
         }
+
+        // Tyres pass on what their load holds to the ground. The motor and the
+        // brake are the weaker part down to a little under Vesper's gravity.
+        // Only for the trike. What slides has a limit for each wheel.
+        static float Grip(float load) => Mathf.Min(1,load/1.6f);
 
         // The ship provides its own deck gravity in flight. On the
         // ground a ramp or a tilted floor shares the planet's gravity.
@@ -294,7 +299,7 @@ namespace Heliopause
                 var p=Root.position;
                 bool metal=OnDeck(p);
                 float grade=Downhill(), was=speed;
-                speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake || park,pace.Brake);
+                speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake || park,pace.Brake,Spec.Slides);
                 if(!brake && power!=0)
                 {
                     float limit=Pushed?shove:metal?pace.Deck:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
@@ -303,7 +308,7 @@ namespace Heliopause
                     // Low gearing leaves enough torque to reverse up a
                     // previously lowered ramp even after lifting off.
                     if(metal && power*grade<0) rate+=Mathf.Abs(grade)*.8f;
-                    speed=Mathf.MoveTowards(speed,target,rate*step);
+                    speed=Mathf.MoveTowards(speed,target,rate*(Spec.Slides?1:Grip(Load()))*step);
                 }
                 float aside=Vector3.Dot(flow,Root.right);
                 skid+=Root.right*(drag*aside*Mathf.Abs(aside)*step);
@@ -312,7 +317,13 @@ namespace Heliopause
                     Mathf.Rad2Deg*Mathf.Atan(Spec.Base*(pace.Corner/(1+pace.CornerLoss*laden))/(speed*speed))),pace.Turning*step);
                 float angle,pivot=Spec.HalfBase;
                 float tail=Spec.Turn(Spec.Tail.a,steer,speed);
-                if(tail==0) angle=Mathf.Rad2Deg*distance*Mathf.Tan(steer*Mathf.Deg2Rad)/Spec.Base;
+                if(tail==0)
+                {
+                    float bend=Mathf.Tan(steer*Mathf.Deg2Rad)/Spec.Base;
+                    // On a light world the front washes out into a wider turn.
+                    float hold=17*Grip(Load())/Mathf.Max(.01f,speed*speed);
+                    angle=Mathf.Rad2Deg*distance*(Spec.Slides?bend:Mathf.Clamp(bend,-hold,hold));
+                }
                 else
                 {
                     // The turn is about a point between the axles.

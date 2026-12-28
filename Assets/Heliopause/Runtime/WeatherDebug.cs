@@ -23,7 +23,7 @@ namespace Heliopause
         // Nothing it brings has happened before it was called up.
         internal static WeatherDebug On(int planet,float seconds) => active?.world==planet && seconds>=active.start-1 ? active : null;
         bool Cyclone => Selected is WeatherPreset.Hurricane or WeatherPreset.Tornado;
-        internal static int CountFor(int planet) => planet==OchreStorms.World ? 8 : 6;
+        internal static int CountFor(int planet) => planet==OchreStorms.World ? 8 : OceanWorld.HasAir(planet) ? 6 : 1;
         internal int Count => CountFor(OceanWorld.World);
         public bool Supports(WeatherPreset value) => (uint)value<Count;
         static bool FollowsHost(Expedition game) => game.Crew is { Active:true, IsHost:false };
@@ -59,7 +59,8 @@ namespace Heliopause
             Selected=front.Preset;
             east=front.East;
             north=front.North;
-            site=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
+            double r=OceanWorld.RadiusOf(world);
+            site=OceanWorld.PointOn(world,east/r,north/r);
             direction=front.Direction;
             start=front.Start;
             // Pressure, lower/upper bank cover, minimum gust. Keep the
@@ -122,7 +123,7 @@ namespace Heliopause
         // rain, exposure, GPU spiral, debris and flight loads agree.
         internal void Place(int i,float time,ref double latitude,ref double longitude,float radius,float eye)
         {
-            double r=OceanWorld.Radius;
+            double r=OceanWorld.RadiusOf(world);
             double sign=east<0 ? 1 : -1;
             if(Cyclone && i==0)
             {
@@ -130,7 +131,7 @@ namespace Heliopause
                 latitude=(east+sign*offset)/r;
                 longitude=(north+6*(time-start))/r;
             }
-            else if((OceanWorld.Point(latitude,longitude)-site).sqrMagnitude<(radius+18000)*(radius+18000))
+            else if((OceanWorld.PointOn(world,latitude,longitude)-site).sqrMagnitude<(radius+18000)*(radius+18000))
             {
                 // Keep a naturally passing eye from suppressing test rain.
                 latitude=(east+sign*(radius+19000))/r;

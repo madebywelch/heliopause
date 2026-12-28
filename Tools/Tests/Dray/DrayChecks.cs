@@ -91,8 +91,7 @@ namespace Heliopause
             Refuses<InvalidDataException>(()=>plan.Door("Coal hatch"),"a door that the table does not know is an error");
             Require(ShipType.Find(3)==Ship && ShipType.Named("Dray")==Ship && Ship.Id==3,"ship number 3 is the Dray");
             Require(ShipType.Offered.ToArray().Contains(Ship),"the menu offers the Dray");
-            Require(JourneyRecord.Schema==2 && JourneyRecord.SchemaFor(1)==2 && JourneyRecord.SchemaFor(2)==2 && JourneyRecord.SchemaFor(3)==4,
-                "saves of the older ships keep their version, and no build before her vehicles opens the Dray's");
+            Require(JourneyRecord.Schema>4,"every ship is written in a version that older builds refuse, so none reads the Dray as a Kestrel");
             Require(Ship.Garage==VehicleHold.Hauler && Near(plan.ramp.hinge,Ship.Garage.Hinge),"vehicles drive in over the hinge of the ramp");
             foreach(var (berth,spec) in new[]{(plan.berths[0],VehicleSpec.Drover),(plan.berths[1],VehicleSpec.Trike)})
             {

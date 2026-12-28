@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Heliopause
@@ -8,9 +9,11 @@ namespace Heliopause
     [Serializable]
     internal sealed class JourneyRecord
     {
-        // 2: up to 24 named places on a world. Builds from before that refuse more
-        // than eight, so they must see a newer flight instead of a broken one.
-        internal const int Schema=2;
+        // 2: up to 24 named places on a world. 3: a ship after the Sounder, or one
+        // in the ground. 4: a case left on the ground. All of them on worlds of
+        // one size. 5: every world has a size of its own. Builds that know less
+        // must see a newer flight instead of a broken one.
+        internal const int Schema=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -60,23 +63,168 @@ namespace Heliopause
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship!=0?ShipType.Find(Ship):Sounder?ShipType.Sounder:ShipType.Kestrel;
-        // Builds from before ship numbers would fly any later ship as a Kestrel, and
-        // builds from before burials take a ship in the ground for a damaged file.
-        // Such saves carry a version they refuse.
-        // Builds from before anything could stay outside take a case on the ground
-        // for the same, and would lose the flight.
-        // The first Drays had no place for vehicles, and take one in the hold for damage.
-        internal static int SchemaFor(int ship,bool buried=false,Shipment[] cargo=null) => ship==ShipType.Dray.Id || cargo!=null && Array.Exists(cargo,job=>job?.Stage==FreightStage.Ground)?Schema+2:
-            buried || ship>ShipType.Sounder.Id?Schema+1:Schema;
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
+
+        // Before schema 5 every world measured 1,700 km. The land is laid out in
+        // metres from the first landing, so around it the coasts still lie where
+        // they were. Farther out they are others, and climate and daylight go
+        // with latitude and longitude, so keep those there. Whatever stood near
+        // the ship or a home keeps its distance and bearing from it.
+        internal void Resize()
+        {
+            if(Version is <1 or >=Schema) return;
+            Version=Schema;
+            const double Former=1_700_000, Coast=100_000, Near=50_000;
+            static bool Within(double east,double north,double reach) => Math.Abs(east)<reach && Math.Abs(north)<reach;
+            static double Scale(int world,double east,double north) =>
+                (uint)world>=OceanWorld.WorldCount || Within(east,north,Coast) ? 1 : OceanWorld.RadiusOf(world)/Former;
+            var old=Port;
+            double scale=Scale(old.World,old.East,old.North);
+            Port.East*=scale;
+            Port.North*=scale;
+            if(!Port.Valid || !(Epoch is >=0 and <=1e10)) return;
+            double hour=Epoch;
+            Epoch=SameHour(Port.World,Epoch);
+            // Level ground for the ship, which leans as the new slope does. A terminal
+            // beside it needs room as well, which a small island may not have.
+            bool depot=Cargo!=null && Array.Exists(Cargo,job=>job!=null && (Beside(job.Origin,job.PickupEast,job.PickupNorth,1000,out _,out _) ||
+                Beside(job.Destination,job.DropEast,job.DropNorth,1000,out _,out _)));
+            LandingSite clearing=default;
+            bool near=!depot && LandingSite.Level(Port,out clearing);
+            if(near) (Port.East,Port.North)=(clearing.East,clearing.North);
+            if((near || Settled(Port.World,ref Port.East,ref Port.North)) &&
+                OceanWorld.TryLand(Port.World,Port.East,Port.North,out float deck,out var up))
+            {
+                Port.Deck=deck;
+                Port.Pose=Quaternion.FromToRotation(Port.Pose*Vector3.up,up)*Port.Pose;
+            }
+            // The hole of a buried ship is gone, and so is every other. It stands
+            // on its gear again, with the marks of the crash.
+            Port.Buried=false;
+            Ground=null;
+            if((Port.Pose*Vector3.up).y<=0) Port.Pose=Quaternion.identity;
+            var homes=new HomeMove();
+            // The offset from the ship on its own world.
+            bool Beside(int world,double east,double north,double reach,out double x,out double z)
+            {
+                x=east-old.East;
+                z=Math.IEEERemainder(north-old.North,2*Math.PI*Former);
+                return world==old.World && Within(x,z,reach);
+            }
+            void Carry(int world,ref double east,ref double north)
+            {
+                double factor=Scale(world,east,north);
+                bool near=Beside(world,east,north,Near,out double x,out double z);
+                if(!homes.Follow(world,ref east,ref north,2*Math.PI*Former,near?Math.Sqrt(x*x+z*z):double.PositiveInfinity))
+                    (east,north)=near ? (Port.East+x,Port.North+z) : (east*factor,north*factor);
+                if((uint)world<OceanWorld.WorldCount) north=Math.IEEERemainder(north,2*Math.PI*OceanWorld.RadiusOf(world));
+            }
+            void Settle(int world,ref double east,ref double north,double apron)
+            {
+                double x=east-apron,z=north;
+                bool parked=Beside(world,x,z,1000,out _,out _);
+                Carry(world,ref x,ref z);
+                if(parked) (x,z)=(Port.East,Port.North);
+                if(!CourierManifest.Coordinates(world,x,z) || !parked && !Settled(world,ref x,ref z)) return;
+                (east,north)=(x+FreightRoute.Apron,z);
+            }
+            if(Cargo!=null) foreach(var job in Cargo)
+            {
+                if(job==null) continue;
+                Settle(job.Origin,ref job.PickupEast,ref job.PickupNorth,job.PickupApron?FreightRoute.Apron:0);
+                Settle(job.Destination,ref job.DropEast,ref job.DropNorth,FreightRoute.Apron);
+                job.PickupApron=true;
+                CourierManifest.Reprice(job);
+                homes.Keep(job.Origin,job.PickupEast,job.PickupNorth,12);
+                homes.Keep(job.Destination,job.DropEast,job.DropNorth,12);
+            }
+            homes.Move(Homes?.Sites,old,Port,Carry,Settled,2*Math.PI*Former);
+            // Their clocks run behind that of the flight by as much as before.
+            for(int i=0;i<Homes?.Sites?.Length;i++) Homes.Sites[i].Epoch=Math.Max(0,Epoch-Math.Max(0,hour-Homes.Sites[i].Epoch));
+            // What was left outside, on dry ground and beside the ship and the homes.
+            void Leave(ref Perch spot,float above)
+            {
+                if(!spot.Valid) return;
+                int on=spot.World;
+                double x=spot.East,z=spot.North,turn=2*Math.PI*OceanWorld.RadiusOf(on);
+                double apart=Beside(on,x,z,25,out double a,out double b)?Math.Min(25,Math.Sqrt(a*a+b*b)-.1):on==Port.World?25:0;
+                Carry(on,ref x,ref z);
+                bool Room(double e,double n)
+                {
+                    double p=e-Port.East,q=Math.IEEERemainder(n-Port.North,turn);
+                    return homes.Ground(on,e,n)>.3f && !homes.Covered(on,e,n,2.5f) && (on!=Port.World || p*p+q*q>=apart*apart);
+                }
+                (spot.East,spot.North,spot.Radius)=(x,z,OceanWorld.RadiusOf(on));
+                bool found=false;
+                for(int i=0;i<4000 && !found;i++)
+                {
+                    double range=2*Math.Sqrt(i),angle=i*2.39996323,n=Math.IEEERemainder(z+range*Math.Sin(angle),turn);
+                    if(found=Room(x+range*Math.Cos(angle),n)) (spot.East,spot.North)=(x+range*Math.Cos(angle),n);
+                }
+                if(!found && Settled(on,ref x,ref z)) (spot.East,spot.North)=(x,z);
+                spot.Ground(above);
+            }
+            if(Cargo!=null) foreach(var job in Cargo) if(job?.Away==true) Leave(ref job.Spot,job.Stage==FreightStage.Ground?LeftCases.Stoop:0);
+            Trike.Resize(Leave);
+            Drover.Resize(Leave);
+            for(int i=0;i<SurfacePins?.Count;i++)
+            {
+                var pin=SurfacePins[i];
+                if(!StarMap.ValidSurfacePin(pin.World,pin.Latitude,pin.Longitude)) continue;
+                double x=pin.Latitude*Former,z=pin.Longitude*Former,size=OceanWorld.RadiusOf(pin.World);
+                Carry(pin.World,ref x,ref z);
+                // A place that has gone under moves to the next shore, unless
+                // somebody already waits there.
+                double e=x,n=z;
+                if(OceanWorld.HasSea(pin.World) && OceanWorld.IntactHeight(pin.World,x,z,0)<0 && Settled(pin.World,ref e,ref n) &&
+                    !SurfacePins.Exists(p=>p.World==pin.World && p.Latitude==e/size && p.Longitude==n/size)) (x,z)=(e,n);
+                (pin.Latitude,pin.Longitude)=(Math.Clamp(x/size,-Math.PI/2,Math.PI/2),Math.Clamp(z/size,-Math.PI,Math.PI));
+                SurfacePins[i]=pin;
+            }
+            // A cell left on the ground lay at the height of the old one. It waits
+            // at the depot like a lost one. Crushed plants stood on that ground too.
+            if(Cells!=null) foreach(var cell in Cells)
+                if(cell?.Place==CellPlace.Ground) cell.Place=CellPlace.Lost;
+            Trodden=null;
+            Life=null; // The herds of other squares
+        }
+
+        // What was a shore can be open sea now. Then try farther and farther along
+        // the parallel, and a little toward the equator, for the next island.
+        static bool Settled(int world,ref double east,ref double north)
+        {
+            for(int i=0;i<64;i++)
+            {
+                double x=east*(1-.005*i);
+                double z=Math.IEEERemainder(north+(i%2==0?i:-i)*60000,2*Math.PI*OceanWorld.RadiusOf(world));
+                if(!FreightRoute.Nearest(world,ref x,ref z)) continue;
+                (east,north)=(x,z);
+                return true;
+            }
+            return false;
+        }
+
+        // A day lasted 16.4 days of the clock, and all worlds had the star where
+        // Vesper has it now. Resume at the hour the flight was left, or a landing
+        // at noon could go on in a night of two days.
+        static double SameHour(int world,double epoch)
+        {
+            epoch*=SolarSystem.Period/1_418_775;
+            double3 Star(int from) => math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(from,epoch));
+            var then=Star(0);
+            var now=Star(world);
+            double turn=math.atan2(math.dot(BinarySystem.Pole,math.cross(now,then)),math.dot(now,then));
+            epoch+=turn/(2*Math.PI)*SolarSystem.Period;
+            return epoch<0?epoch+SolarSystem.Period:epoch;
+        }
 
         internal bool Valid()
         {
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
             int capacity=hull.Bays;
-            if(Version<1 || Version>SchemaFor(Ship,Port.Buried,Cargo) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+            if(Version<1 || Version>Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
@@ -214,6 +362,15 @@ namespace Heliopause
 
         readonly Perch Spot => new() { World=World,East=East,North=North,Radius=Radius,Level=Position.y,Pose=Rotation };
 
+        internal delegate void Leave(ref Perch spot,float above);
+        internal void Resize(Leave leave)
+        {
+            if(!Afield) return;
+            var spot=Spot;
+            leave(ref spot,0);
+            (East,North,Radius,Position.y,Rotation)=(spot.East,spot.North,spot.Radius,spot.Level,spot.Pose);
+        }
+
         const float FormerTank=8;
 
         // The earliest saves have neither field. A saved zero is a flat battery.
@@ -275,7 +432,7 @@ namespace Heliopause
         public bool Buried;
 
         internal bool Valid => (uint)World<OceanWorld.WorldCount &&
-            Math.Abs(East)<=OceanWorld.Radius*Math.PI*.5+.01 && Math.Abs(North)<=OceanWorld.Radius*Math.PI+.01 &&
+            Math.Abs(East)<=OceanWorld.RadiusOf(World)*Math.PI*.5+.01 && Math.Abs(North)<=OceanWorld.RadiusOf(World)*Math.PI+.01 &&
             Deck is >=-400 and <=10000 && Quaternion.Dot(Pose,Pose) is >.999f and <1.001f &&
             (Buried || (Pose*Vector3.up).y>0);
     }
@@ -308,7 +465,7 @@ namespace Heliopause
         }
 
         // The nearest surveyed clearing, on a spiral out to about a kilometre.
-        static bool Level(Mooring port,out LandingSite site)
+        internal static bool Level(Mooring port,out LandingSite site)
         {
             const int step=OceanWorld.Spacing;
             for(int i=0;i<1200;i++)
@@ -435,7 +592,7 @@ namespace Heliopause
             {
                 var lockers=new List<LockerRecord>();
                 foreach(var pair in site.Lockers) lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone() });
-                sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.Radius, Name=site.Name,
+                sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site)), Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)), Lockers=lockers.ToArray() });
@@ -469,14 +626,15 @@ namespace Heliopause
             }
         }
 
-        static bool Read(in SiteRecord saved,int owner,out HomeSite site)
+        internal static bool Read(in SiteRecord saved,int owner,out HomeSite site)
         {
             var anchor=saved.Anchor;
             // On a planet of another size a home keeps its latitude and longitude.
-            if(saved.Radius>1 && saved.Radius!=OceanWorld.Radius)
+            double radius=(uint)anchor.World<OceanWorld.WorldCount?OceanWorld.RadiusOf(anchor.World):saved.Radius;
+            if(saved.Radius>1 && saved.Radius!=radius)
             {
-                anchor.East*=OceanWorld.Radius/saved.Radius;
-                anchor.North*=OceanWorld.Radius/saved.Radius;
+                anchor.East*=radius/saved.Radius;
+                anchor.North*=radius/saved.Radius;
             }
             site=new HomeSite { Id=(byte)saved.Id, Owner=owner, Anchor=anchor, Name=HomeLedger.Clean(saved.Name), Stock=saved.Stock, Revision=Math.Max(1,saved.Revision) };
             if(saved.Id is <1 or >255 || saved.Stock is <0 or >1000000 || !anchor.Valid) return false;

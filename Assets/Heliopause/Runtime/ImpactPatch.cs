@@ -243,7 +243,7 @@ namespace Heliopause
                         float away = mark.Girth * .92f + (sod ? .55f * u * mark.reach : mark.reach * (.05f + 2.4f * u * u) * (1.2f - size));
                         double east = mark.east - mark.axis.x * along + Mathf.Cos(angle) * away;
                         double north = mark.north - mark.axis.y * along + Mathf.Sin(angle) * away;
-                        float x = (float)(east - x0), z = (float)ImpactField.Wrap(north - z0);
+                        float x = (float)(east - x0), z = (float)ImpactField.Wrap(cell.world, north - z0);
                         if (x < 0 || z < 0 || x >= Side || z >= Side || points.Count > 60000) continue;
                         float y = bed(x, z), before = y - Delta(cuts, x, z);
                         if (before < -.4f || Wreck.Active && Wreck.Inside(east, y, north)) continue;

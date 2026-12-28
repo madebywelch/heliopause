@@ -394,6 +394,13 @@ namespace Heliopause
             LifeLedger.Add(LifeLedger.Compose(Lizards,FaunaKinds.Sailback,0,60,LifeClock.Now,LifeCause.People));
             LifeLedger.Judge(Lizards,-1);
             OceanWorld.World=here;
+            // A low flight across the date line keeps counting up.
+            var north=typeof(ProximityFlight).GetField("north",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            north.SetValue(game.Local,site.North+2*Math.PI*OceanWorld.Radius);
+            Journey.Save(game);
+            Require(new JourneyStore(DirectoryPath).Latest is { Port:{ World:1 } } beyond && Math.Abs(beyond.Port.North-site.North)<.01,
+                "a landing past the date line is saved");
+            north.SetValue(game.Local,site.North);
             Journey.Save(game);
             game.Local.Lift();
             game.Local.ManualEntry(.031,.02,10000,Vector3.forward*300);
@@ -554,7 +561,7 @@ namespace Heliopause
             Require(bites>=5 && ground[20*41+20]<turf-2,$"{bites} bites and heaps lie beside the wreck, {turf-ground[20*41+20]:F1} m deep");
             Journey.Save(game);
             var saved=new JourneyStore(DirectoryPath).Latest;
-            Require(saved.Port.Buried && saved.Version==JourneyRecord.Schema+1 && saved.Ground.Length>0 && saved.Strikes.Length>1,
+            Require(saved.Port.Buried && saved.Version==JourneyRecord.Schema && saved.Ground.Length>0 && saved.Strikes.Length>1,
                 "its save carries the ground and a version that older builds refuse");
             var (pose,deck,wear,integrity,legs)=(game.Rotation,flight.Position.y,game.damage.Scour,game.damage.Integrity,game.damage.LegsIntact);
             float share=flight.Buried;
@@ -579,8 +586,6 @@ namespace Heliopause
             Require(new JourneyStore(DirectoryPath).Write(saved) && new JourneyStore(DirectoryPath).Latest?.Ground==saved.Ground,
                 $"a full ground log of {GroundLog.Limit} records and {saved.Ground.Length} characters is saved and read again");
             Journey.Save(game);
-            saved.Port.Buried=false;
-            Require(!saved.Valid(),"that version is only for a ship in the ground");
         }
     }
 }

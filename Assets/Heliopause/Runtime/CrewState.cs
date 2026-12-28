@@ -48,7 +48,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=4;
+        internal const int Layout=5;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -202,7 +202,7 @@ namespace Heliopause
                 f.ReactorKW<=(!f.ReactorOn?0:f.ReactorBoost?Reactor.BoostKW:Reactor.RatedKW) &&
                 f.TransferTime<=f.TransferDuration &&
                 (!f.InTransfer || f.Orbit && f.TargetWorld>=0 && f.TransferDuration>.001f &&
-                    (f.World!=f.TargetWorld || f.Altitude>ProximityFlight.DeepAltitude || Transfer.ValidHop(f))) &&
+                    (f.World!=f.TargetWorld || f.Altitude>OceanWorld.Shape(f.World).Deep || Transfer.ValidHop(f))) &&
                 (!f.Landed || !f.Orbit && !f.Afloat) && (!f.Afloat || !f.Orbit) &&
                 (!f.Grounded || f.Outside && !f.Seated) &&
                 (!f.Floating || !f.Seated && !f.Grounded);

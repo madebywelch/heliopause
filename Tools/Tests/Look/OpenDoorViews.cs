@@ -118,7 +118,7 @@ namespace Heliopause
         static void Cruise(float height,float speed,float nose=0)
         {
             var site=LandingSite.Current;
-            const double r=OceanWorld.Radius;
+            double r=OceanWorld.Radius;
             Set(game,"InOrbit",false);
             OceanWorld.World=0;
             game.Atmosphere.Reset(101,100);

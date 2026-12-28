@@ -20,8 +20,11 @@ namespace Heliopause
     {
         public const int Apron = 24;
         internal const double ApproachLead = 175000;
-        const double Radius = OceanWorld.Radius;
-        const double Circumference = 2 * Math.PI * Radius;
+        // Shorter around a small body, where 175 km is a quarter of the way
+        // to the horizon from orbit and the ship arrives much slower.
+        internal static double LeadOn(int world) => OceanWorld.Parent(world) < 0 ? ApproachLead : 60000;
+        static double Radius => OceanWorld.Radius;
+        static double Circumference => 2 * Math.PI * Radius;
         // The active captain's orders come first. Other vessels contribute
         // physical stations, never routes, wallet entries or handling rights.
         internal readonly List<(double x,double z,int bay,Shipment job,string reservedFor)> Terminals = new();
@@ -31,14 +34,15 @@ namespace Heliopause
         // High flight integrates a sphere. Close to the surface, scenery and
         // collision use metre offsets on an unscaled longitude grid.
         public static Vector2 Offset(Expedition game, double east, double north) =>
-            Offset(game.Latitude, game.SurfaceAngle, east, north);
+            Offset(OceanWorld.World, game.Latitude, game.SurfaceAngle, east, north);
 
-        internal static Vector2 Offset(double latitude, double longitude, double east, double north)
+        internal static Vector2 Offset(int world, double latitude, double longitude, double east, double north)
         {
+            double Radius = OceanWorld.RadiusOf(world), Circumference = 2 * Math.PI * Radius;
             var grid = new Vector2((float)(east - latitude * Radius),
                 (float)Math.IEEERemainder(north - longitude * Radius, Circumference));
             if (grid.sqrMagnitude <= 1000 * 1000) return grid;
-            var sphere = Avionics.SiteVector(latitude, longitude, east / Radius, north / Radius);
+            var sphere = Avionics.SiteVector(world, latitude, longitude, east / Radius, north / Radius);
             return Vector2.Lerp(grid, sphere, Mathf.InverseLerp(1000, 4000, grid.magnitude));
         }
 
@@ -189,10 +193,20 @@ namespace Heliopause
         {
             var v = game.InOrbit ? game.Path.LocalVelocity : game.Local.Velocity;
             var track = new Vector2(v.x, v.z);
-            float lead = Mathf.Min((float)ApproachLead, Mathf.Min(1.2f * game.Altitude, track.magnitude * 110));
+            float lead = Mathf.Min((float)LeadOn(job.Origin), Mathf.Min(1.2f * game.Altitude, track.magnitude * 110));
             var ahead = track.normalized * lead;
             double east = game.Latitude * Radius + ahead.x;
             double north = game.SurfaceAngle * Radius + ahead.y / Math.Max(.1, Math.Cos(game.Latitude));
+            if (!Nearest(job.Origin, ref east, ref north)) return false;
+            job.PickupEast = east + Apron;
+            job.PickupNorth = north;
+            return true;
+        }
+
+        // The closest place to set down with room for a terminal beside it.
+        internal static bool Nearest(int world, ref double east, ref double north)
+        {
+            double circumference = 2 * Math.PI * OceanWorld.RadiusOf(world);
             const int step = OceanWorld.Spacing;
             for (int i = 0; i < 1536; i++)
             {
@@ -200,11 +214,10 @@ namespace Heliopause
                 double range = 48 + i * (1 + .025 * i);
                 double angle = i * 2.39996323;
                 int x = (int)Math.Round((east + Math.Cos(angle) * range) / step) * step;
-                double z0 = Math.IEEERemainder(north + Math.Sin(angle) * range, Circumference);
+                double z0 = Math.IEEERemainder(north + Math.Sin(angle) * range, circumference);
                 int z = (int)Math.Round(z0 / step) * step;
-                if (!ApronFits(job.Origin, x, z)) continue;
-                job.PickupEast = x + Apron;
-                job.PickupNorth = z;
+                if (!ApronFits(world, x, z)) continue;
+                (east, north) = (x, z);
                 return true;
             }
             return false;
@@ -214,8 +227,9 @@ namespace Heliopause
         static bool ApronFits(int world, int x, int z)
         {
             const int step = OceanWorld.Spacing;
-            if (Math.Abs(x) > Radius * Math.PI * .5 - 256) return false;
-            if (LandingSite.NearEdge(x) || LandingSite.NearEdge(z) || Math.Abs(z) > Circumference * .5 - 256) return false;
+            double size = OceanWorld.RadiusOf(world) * Math.PI;
+            if (Math.Abs(x) > size * .5 - 256) return false;
+            if (LandingSite.NearEdge(x) || LandingSite.NearEdge(z) || Math.Abs(z) > size - 256) return false;
             float h = OceanWorld.IntactHeight(world, x, z, 0);
             if (h < 3 || !LandingSite.Survey(world, x, z, h, out _, out _)) return false;
             if (ImpactField.Intersects(world, x - 20, z - 20, x + Apron + 4, z + 20)) return false;
@@ -232,10 +246,13 @@ namespace Heliopause
         internal static bool Survey(int world, Squall air, out double east, out double north)
         {
             east = north = 0;
+            // The destination need not be the world underfoot.
+            double Radius = OceanWorld.RadiusOf(world), Circumference = 2 * Math.PI * Radius;
             double epoch = BinarySystem.Time;
             var sun = math.normalize(SolarSystem.Centre(epoch) - BinarySystem.Centre(world, epoch));
             int cx = (int)(.48 * Radius * Math.Asin(sun.x)), cz = (int)(Radius * Math.Atan2(sun.z, sun.y));
             int tested = 0;
+            bool shaded = false;
             float best = float.NegativeInfinity;
             const int step = OceanWorld.Spacing;
             for (int i = 0; i < 8192 && tested < 48; i++)
@@ -247,10 +264,18 @@ namespace Heliopause
                 int x = (cx / step + ((int)(seed & 65535) - 32768) * (wide ? 5 : 1)) * step;
                 int z = (cz / step + ((int)(seed >> 16) - 32768) * (wide ? 11 : 1)) * step;
                 z = (int)(Math.IEEERemainder(z, Circumference) / step) * step;
-                if (!ApronFits(world, x, z)) continue;
                 var light = SolarSystem.Surface(world, x / Radius, z / Radius, 0, epoch + 300);
-                if (light.Direction.y < .25f || light.Visibility < .99f ||
-                    !DayArrival(world, x, z, epoch + 120) || !DayArrival(world, x, z, epoch + 300)) continue;
+                if (light.Direction.y < .25f) continue;
+                bool lit = light.Visibility >= .99f && DayArrival(world, x, z, epoch + 120) && DayArrival(world, x, z, epoch + 300);
+                if (!lit && shaded || !ApronFits(world, x, z)) continue;
+                // The shadow of a wider neighbour covers a whole world for more
+                // than an hour. Keep a place on its day side for such a time.
+                if (!lit)
+                {
+                    shaded = true;
+                    (east, north) = (x + Apron, z);
+                    continue;
+                }
                 tested++;
                 float score = world == OchreStorms.World ? FrontScore(air, (x + Apron) / Radius, z / Radius) : 1;
                 if (score <= best) continue;
@@ -259,7 +284,7 @@ namespace Heliopause
                 north = z;
                 if (best > .8f) break;
             }
-            return tested > 0;
+            return tested > 0 || shaded;
         }
 
         // Route a recorder through an existing front near expected arrival.
@@ -288,26 +313,26 @@ namespace Heliopause
         {
             radial = default;
             if (job == null) return false;
-            if (job.Away) return job.Spot.World == world && !job.Spot.Sunk && Capture(job.Spot.East, job.Spot.North, out radial);
+            if (job.Away) return job.Spot.World == world && !job.Spot.Sunk && Capture(world, job.Spot.East, job.Spot.North, out radial);
             if (job.Stage == FreightStage.Pickup && job.Origin == world)
-                return Capture(job.PickupLZEast, job.PickupNorth, out radial);
+                return Capture(world, job.PickupLZEast, job.PickupNorth, out radial);
             return job.Stowed && job.Destination == world &&
-                Capture(job.DropEast - Apron, job.DropNorth, out radial);
+                Capture(world, job.DropEast - Apron, job.DropNorth, out radial);
         }
 
-        // A circular capture starts prograde. Solve the inverse great-circle
+        // A circular capture starts northbound, or southbound at a satellite. Solve the inverse great-circle
         // step to put the landing area ahead of the bow, a manual dive away.
-        internal static bool Capture(double east, double north, out double3 radial)
+        internal static bool Capture(int world, double east, double north, out double3 radial)
         {
             radial = default;
             if (!double.IsFinite(east) || !double.IsFinite(north)) return false;
-            const double arc = ApproachLead / Radius;
+            double Radius = OceanWorld.RadiusOf(world), arc = LeadOn(world) / Radius;
             double latitude = east / Radius, angle = north / Radius;
             double x = Math.Sin(latitude) / Math.Cos(arc);
             // A polar pickup can lie beyond the maximum latitude reached
             // on a prograde pass. Approach along its meridian instead.
             if (Math.Abs(x) > .94) x = Math.Sin(latitude - Math.Sign(latitude) * arc);
-            else angle -= Math.Atan2(Math.Sin(arc), Math.Sqrt(1 - x * x) * Math.Cos(arc));
+            else angle -= (OceanWorld.Parent(world) < 0 ? 1 : -1) * Math.Atan2(Math.Sin(arc), Math.Sqrt(1 - x * x) * Math.Cos(arc));
             double c = Math.Sqrt(1 - x * x);
             radial = new double3(x, c * Math.Cos(angle), c * Math.Sin(angle));
             return true;
@@ -315,7 +340,7 @@ namespace Heliopause
 
         static bool DayArrival(int world, double east, double north, double epoch)
         {
-            if (!Capture(east, north, out var r)) return false;
+            if (!Capture(world, east, north, out var r)) return false;
             var light = SolarSystem.Surface(world, Math.Asin(r.x), Math.Atan2(r.z, r.y), 0, epoch + 70);
             return light.Direction.y > .1f && light.Visibility > .99f;
         }

@@ -20,15 +20,16 @@ namespace Heliopause
         const float Under=-300;
         // The ground beneath it went below the sea.
         internal readonly bool Sunk => Level<=Under;
-        internal readonly double Latitude => East/OceanWorld.Radius;
-        internal readonly double Longitude => Math.IEEERemainder(North/OceanWorld.Radius,2*Math.PI);
+        internal readonly double Latitude => East/OceanWorld.RadiusOf(World);
+        internal readonly double Longitude => Math.IEEERemainder(North/OceanWorld.RadiusOf(World),2*Math.PI);
 
         internal readonly bool Valid
         {
             get
             {
-                double r=Radius>1?Radius:OceanWorld.Radius;
-                return (uint)World<OceanWorld.WorldCount && Radius is >=0 and <1e9 && Math.Abs(East)<=r*Math.PI*.5+.01 && Math.Abs(North)<=r*Math.PI+.01 &&
+                if((uint)World>=OceanWorld.WorldCount) return false;
+                double r=Radius>1?Radius:OceanWorld.RadiusOf(World);
+                return Radius is >=0 and <1e9 && Math.Abs(East)<=r*Math.PI*.5+.01 && Math.Abs(North)<=r*Math.PI+.01 &&
                     Level is >=Under and <=10000 && Quaternion.Dot(Pose,Pose) is >.99f and <1.01f;
             }
         }
@@ -47,8 +48,8 @@ namespace Heliopause
         readonly Pose From(double latitude,double longitude,float level,Quaternion ship)
         {
             var back=Quaternion.Inverse(ship);
-            return new Pose(back*new Vector3((float)(East-latitude*OceanWorld.Radius),Level-level,
-                (float)Math.IEEERemainder(North-longitude*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius)),back*Pose);
+            return new Pose(back*new Vector3((float)(East-latitude*OceanWorld.RadiusOf(World)),Level-level,
+                (float)Math.IEEERemainder(North-longitude*OceanWorld.RadiusOf(World),2*Math.PI*OceanWorld.RadiusOf(World))),back*Pose);
         }
 
         // Only where the ground itself is drawn close up.
@@ -83,10 +84,10 @@ namespace Heliopause
         internal readonly Perch Now(float above)
         {
             var here=this;
-            if(!(Radius>1) || Radius==OceanWorld.Radius) return here;
-            here.East*=OceanWorld.Radius/Radius;
-            here.North*=OceanWorld.Radius/Radius;
-            here.Radius=OceanWorld.Radius;
+            if(!(Radius>1) || Radius==OceanWorld.RadiusOf(World)) return here;
+            here.East*=OceanWorld.RadiusOf(World)/Radius;
+            here.North*=OceanWorld.RadiusOf(World)/Radius;
+            here.Radius=OceanWorld.RadiusOf(World);
             here.Ground(above);
             return here;
         }
@@ -116,7 +117,7 @@ namespace Heliopause
         {
             if(float.IsFinite(radius)) game.Manifest.Shift(job=>
             {
-                double e=job.Spot.East-east, n=Math.IEEERemainder(job.Spot.North-north,2*Math.PI*OceanWorld.Radius), r=radius+4;
+                double e=job.Spot.East-east, n=Math.IEEERemainder(job.Spot.North-north,2*Math.PI*OceanWorld.RadiusOf(world)), r=radius+4;
                 return job.Spot.World==world && e*e+n*n<r*r;
             });
         }

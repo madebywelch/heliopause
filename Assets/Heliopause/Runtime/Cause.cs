@@ -37,12 +37,12 @@ namespace Heliopause
         internal static Cause Causes(int world,double east,double north)
         {
             var domain=Domain(world);
-            var p=Point(east/Radius,north/Radius);
+            var p=PointOn(world,east/RadiusOf(world),north/RadiusOf(world));
             var q=p*domain.w+(Vector3)domain;
             var r=RotateBand(q);
             float height=IntactHeight(world,east,north,120);
             float rain=.68f*Noise(r*.00145f)+.32f*Noise(q*.0067f);
-            var zone=new ThermalZone(world,p.x/(float)Radius,Noise(r*.00063f),height);
+            var zone=new ThermalZone(world,p.x/(float)RadiusOf(world),Noise(r*.00063f),height);
             return new Cause(District(q,r,RotateBand(r)),rain,zone.Temperature,height);
         }
     }

@@ -277,7 +277,7 @@ namespace Heliopause
         {
             if(peer!=game.FreightPeer && game.Crew?.Pilot(peer) is CrewPilot pilot)
                 return !pilot.Frame.Orbit && pilot.Frame.World==world && pilot.FreightLanded &&
-                    FreightRoute.Offset(pilot.Frame.Latitude,pilot.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
+                    FreightRoute.Offset(world,pilot.Frame.Latitude,pilot.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
             return peer==game.FreightPeer && world==OceanWorld.World && Lying(game) && FreightRoute.Offset(game,east,north).magnitude<=HomeLedger.Hose;
         }
 

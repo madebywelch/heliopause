@@ -61,7 +61,7 @@ Shader "Heliopause/CloudMarch"
                 // Where the sightline misses all weather nothing is near. Taken for
                 // close by, a fall from orbit drew the clouds of the planet into space.
                 o.distance = 1e7;
-                if (eye.detail<=0) return o;
+                if (eye.detail<=0 || _WorldShape[(int)eye.world].y<.5) return o;
                 float offset = frac(LOAD_TEXTURE2D(_CloudGrain,uint2(i.pos.xy)&63).a+_CloudPattern.z*.6180340);
                 // From orbit the strides are broad already. Longer ones would leave speckles.
                 float pace = lerp(max(1,_CloudPace),1,smoothstep(14000,60000,eye.height));

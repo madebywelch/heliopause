@@ -65,7 +65,7 @@ namespace Heliopause
             var v=game.Local.Velocity;
             float y=game.Local.Position.y;
             if(Mathf.Max(game.Local.ContactSpeed,-v.y)<=HullDamage.GearLimit && game.GearDown && game.damage.LegsIntact>=3 ||
-                Mathf.Min(y,y+seconds*v.y)>OceanWorld.Summit(OceanWorld.World)+30) return 0;
+                Mathf.Min(y,y+seconds*v.y)>OceanWorld.Summit+30) return 0;
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
             float depth=HullSweep.Depth(Quaternion.Inverse(game.Rotation)*Vector3.up,game);
             for(int i=1;i<=24;i++)
@@ -92,7 +92,8 @@ namespace Heliopause
             if(height<0)
                 return Color.Lerp(new(.006f,.016f,.035f),new(.015f,.11f,.16f),Mathf.Exp(height*.15f));
             if(height>datum) return Color.Lerp(new(.47f,.15f,.028f),new(.72f,.062f,.024f),(height-datum)*.032f);
-            return Color.Lerp(new(.038f,.16f,.115f),new(.36f,.43f,.32f),Mathf.Sqrt(height/85));
+            return Color.Lerp(new(.038f,.16f,.115f),new(.36f,.43f,.32f),
+                OceanWorld.HasSea(OceanWorld.World)?Mathf.Sqrt(height/85):(height-150)/400);
         }
 
         internal static Color WeatherTint(float storm)

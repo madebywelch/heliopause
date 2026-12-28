@@ -27,12 +27,12 @@ namespace Heliopause
     [AutoStaticsCleanup]
     public static partial class Strata
     {
-        const double CampSide=8192, Around=2*Math.PI*Radius;
+        const double CampSide=8192;
         const int Cell=128, Widest=270;
+        static double Around(int world) => 2*Math.PI*RadiusOf(world);
         // Whole cells fit around the planet. A vein can cross the date line.
-        const int Girdle=(int)(Around/Cell+.5);
-        const double Step=Around/Girdle;
-        const float CellArea=(float)(Cell*Step/1e6);
+        static int Girdle(int world) => (int)(Around(world)/Cell+.5);
+        static double Pitch(int world) => Around(world)/Girdle(world);
 
         [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int x,int z),Lode?> found=new();
         [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int3 cell),Camp[]> camps=new();
@@ -63,10 +63,10 @@ namespace Heliopause
             }
         }
 
-        static double3 OnSphere(double east,double north)
+        static double3 OnSphere(int world,double east,double north)
         {
-            double r=Radius*Math.Cos(east/Radius);
-            return new(Radius*Math.Sin(east/Radius),r*Math.Cos(north/Radius),r*Math.Sin(north/Radius));
+            double size=RadiusOf(world), r=size*Math.Cos(east/size);
+            return new(size*Math.Sin(east/size),r*Math.Cos(north/size),r*Math.Sin(north/size));
         }
 
         // How good a body is, from its own hash and from nothing else. This is
@@ -234,12 +234,12 @@ namespace Heliopause
                 uint seed=Hash(id,(uint)row.Matter), state=seed;
                 if(Draw(ref state)>=row.Chance*Ore.Recipe(world,row.Matter)) continue;
                 var p=((double3)cell+double3(Draw(ref state),Draw(ref state),Draw(ref state)))*CampSide;
-                double r=length(p);
-                if(Math.Abs(r-Radius)>CampSide*.5) continue;
-                double x=Math.Round(100*Radius*Math.Asin(p.x/r))*.01, z=Math.Round(100*Radius*Math.Atan2(p.z,p.y))*.01;
+                double r=length(p), size=RadiusOf(world);
+                if(Math.Abs(r-size)>CampSide*.5) continue;
+                double x=Math.Round(100*size*Math.Asin(p.x/r))*.01, z=Math.Round(100*size*Math.Atan2(p.z,p.y))*.01;
                 var cause=Causes(world,x,z);
                 if(cause.Height<1 || Draw(ref state)>=Ore.Drive(row.Matter,cause)) continue;
-                made.Add(new Camp { ore=row.Matter, x=x, z=z, centre=OnSphere(x,z), reach=row.Reach, seed=seed });
+                made.Add(new Camp { ore=row.Matter, x=x, z=z, centre=OnSphere(world,x,z), reach=row.Reach, seed=seed });
             }
             lock(gate)
             {
@@ -254,7 +254,7 @@ namespace Heliopause
         // Every camp whose country can include this place.
         internal static Camp[] Camps(int world,double x,double z)
         {
-            var cell=(int3)floor(OnSphere(x,z)/CampSide);
+            var cell=(int3)floor(OnSphere(world,x,z)/CampSide);
             var key=(world,Seed(world),cell);
             lock(gate) if(gathered.Equals(key)) return close;
             var around=new List<Camp>();
@@ -264,7 +264,7 @@ namespace Heliopause
             {
                 var c=cell+int3(i,j,k);
                 double r=length(((double3)c+.5)*CampSide);
-                if(Math.Abs(r-Radius)<CampSide*1.37) around.AddRange(In(world,c));
+                if(Math.Abs(r-RadiusOf(world))<CampSide*1.37) around.AddRange(In(world,c));
             }
             var all=around.ToArray();
             lock(gate) (gathered,close)=(key,all);
@@ -284,23 +284,25 @@ namespace Heliopause
         // surface get as many buried ones beside them, and reefs twice as many.
         static Lode? Find(int world,int i,int j)
         {
-            j=(int)(((long)j%Girdle+Girdle)%Girdle);
-            if(j>Girdle/2) j-=Girdle;
+            int girdle=Girdle(world);
+            j=(int)(((long)j%girdle+girdle)%girdle);
+            if(j>girdle/2) j-=girdle;
             var key=(world,Seed(world),i,j);
             lock(gate) if(found.TryGetValue(key,out var known)) return known;
             Lode? lode=null;
             uint seed=Hash(SiteSeed(world,i,j),0x51ed270bu), state=seed;
-            double x=(i+.15+.7*Draw(ref state))*Cell, z=(j+.15+.7*Draw(ref state))*Step;
+            double pitch=Pitch(world), x=(i+.15+.7*Draw(ref state))*Cell, z=(j+.15+.7*Draw(ref state))*pitch;
+            float area=(float)(Cell*pitch/1e6);
             float pick=Draw(ref state), draw=Draw(ref state), show=Draw(ref state);
             var ore=Matter.Air;
             float sum=0;
-            var p=OnSphere(x,z);
+            var p=OnSphere(world,x,z);
             foreach(var camp in Camps(world,x,z))
             {
                 float r=(float)length(p-camp.centre)/camp.reach;
                 if(r>=1) continue;
                 // Showings crowd toward the main body, so a trail of them leads in.
-                sum+=2*Ore.Of(camp.ore).Showings*CellArea*2*(1-r*r);
+                sum+=2*Ore.Of(camp.ore).Showings*area*2*(1-r*r);
                 if(pick>=sum) continue;
                 ore=Zone(world,camp.ore,r,draw);
                 break;
@@ -308,7 +310,7 @@ namespace Heliopause
             bool shown=show<.5f;
             if(ore==Matter.Air && pick<sum+.35f)
             {
-                const float reefs=3*2*CellArea, stray=2*.7f*CellArea;
+                float reefs=3*2*area, stray=2*.7f*area;
                 float reef=reefs*Ore.Recipe(world,Matter.Quartz);
                 if(pick<sum+reef)
                 {
@@ -332,14 +334,15 @@ namespace Heliopause
         public static void Near(int world,double x,double z,float range,List<Lode> results)
         {
             results.Clear();
+            double around=Around(world);
             void Offer(Lode lode)
             {
-                lode.z+=Around*Math.Round((z-lode.z)/Around);
+                lode.z+=around*Math.Round((z-lode.z)/around);
                 double dx=lode.x-x, dz=lode.z-z, reach=range+lode.Girth;
                 if(dx*dx+dz*dz<reach*reach) results.Add(lode);
             }
             int n=(int)Math.Ceiling((range+Widest)/Cell);
-            int i=(int)Math.Floor(x/Cell), j=(int)Math.Floor(z/Step);
+            int i=(int)Math.Floor(x/Cell), j=(int)Math.Floor(z/Pitch(world));
             for(int a=i-n;a<=i+n;a++)
             for(int b=j-n;b<=j+n;b++)
                 if(Find(world,a,b) is Lode lode) Offer(lode);
@@ -354,7 +357,7 @@ namespace Heliopause
         {
             const float dune=12;
             float capacity=Substrate(world,east,north,height,normal).x;
-            float patch=Noise(Point(east/Radius,north/Radius)*.037f+(Vector3)Domain(world)*.0013f);
+            float patch=Noise(PointOn(world,east/RadiusOf(world),north/RadiusOf(world))*.037f+(Vector3)Domain(world)*.0013f);
             return lerp(.12f+(.25f+1.15f*capacity*capacity)*(.45f+1.1f*patch),dune,SandAt(world,east,north).loose);
         }
 
@@ -375,7 +378,7 @@ namespace Heliopause
             float valley=smoothstep(4,14,mean-height)*(1-smoothstep(3,12,height-low));
             float carried=max(valley,1-smoothstep(5,16,height));
             if(carried<=0) return 0;
-            float trap=Noise(Point(x/Radius,z/Radius)*.021f+(Vector3)Domain(world)*.0021f);
+            float trap=Noise(PointOn(world,x/RadiusOf(world),z/RadiusOf(world))*.021f+(Vector3)Domain(world)*.0021f);
             return saturate((trap-.52f)*4)*carried;
         }
 
@@ -385,7 +388,7 @@ namespace Heliopause
         {
             if(height>4.6f || height<.1f) return 0;
             var domain=Domain(world);
-            var q=Point(x/Radius,z/Radius)*domain.w+(Vector3)domain;
+            var q=PointOn(world,x/RadiusOf(world),z/RadiusOf(world))*domain.w+(Vector3)domain;
             float streak=smoothstep(.57f,.64f,Noise(q*.00042f+new Vector3(7,31,3)));
             return Ore.Recipe(world,Matter.Titanium)*streak*smoothstep(.1f,.5f,height)*(1-smoothstep(1.9f,4.2f,height));
         }

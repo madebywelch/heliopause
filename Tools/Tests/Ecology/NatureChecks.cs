@@ -36,7 +36,7 @@ namespace Heliopause
             var strange=new SortedDictionary<string,int>();
             try
             {
-                for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
                     LifeAtlas.Forget();
@@ -96,7 +96,7 @@ namespace Heliopause
             game.enabled=false;
             game.GetComponent<CharacterController>().enabled=false;
             var stops=new[]{LifeStation.Water,LifeStation.Bask,LifeStation.Feed,LifeStation.Feed};
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             for(int site=0;site<3;site++)
             {
                 if(wanted!="" && !wanted.Contains(OceanWorld.Name(world)[0])) continue;

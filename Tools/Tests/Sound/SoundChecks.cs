@@ -352,7 +352,7 @@ namespace Heliopause
             Time.timeScale=1;
             var settled=new List<string>();
             int rained=0;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 Weather(WeatherPreset.Live);
                 OceanWorld.World=world;

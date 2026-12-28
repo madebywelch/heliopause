@@ -5,12 +5,19 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // A perspective camera in chart units. Planet separations and radii are
-    // enlarged for legibility. Flight distances still use the real ephemeris.
+    // A perspective camera in chart units. The ring round the star and its
+    // three stations are to scale. The globes are enlarged for legibility, and
+    // so is the path of the lighter partner of a pair, which would otherwise
+    // run inside the larger globe.
     sealed class StarPlot : IDisposable
     {
         const int Count=OceanWorld.WorldCount;
-        const float Eye=835, Separation=375, Radius=49, SystemScale=9.3e-6f;
+        const float Eye=835, Separation=300, Radius=49, SystemScale=(float)(Separation/SolarSystem.Distance);
+        // In proportion to one another. A satellite would be a speck.
+        static float Size(int world)=>OceanWorld.Parent(world)>=0?15:Radius*(float)(OceanWorld.RadiusOf(world)/2_000_000);
+        // Rime and Lumen fall round each other. Lumen is thirteen times heavier.
+        static int Host(int world)=>world==3?2:OceanWorld.Parent(world);
+        static float Lane(int world)=>Size(world)+Size(Host(world))+16;
         readonly Vector4[] bodies=new Vector4[Count], limits=new Vector4[Count+1];
         readonly Vector4[] rowX=new Vector4[Count+1],rowY=new Vector4[Count+1],rowW=new Vector4[Count+1];
         readonly Rect[] tags=new Rect[Count];
@@ -103,30 +110,43 @@ namespace Heliopause
                 return;
             }
             double epoch=BinarySystem.Time;
-            var x=V(math.normalize(BinarySystem.Separation(0,1,0)));
-            var z=V(math.normalize(BinarySystem.Spin));
-            var y=Vector3.Cross(z,x);
+            var place=Ephemeris.Places(epoch);
+            var star=place[Ephemeris.Star];
+            // Follow the stations round the star, so that the chart always
+            // opens on the same picture.
+            var z=V(math.normalize(math.cross(place[1]-star,place[2]-star)));
+            var y=V(math.normalize(math.normalize(place[1]-star)+math.normalize(place[2]-star)));
+            var x=Vector3.Cross(y,z);
             var rotation=Quaternion.Euler(angles.x,angles.y,0);
             Vector3 Basis(Vector3 axis)=>x*axis.x+y*axis.y+z*axis.z;
             right=Basis(rotation*Vector3.right);
             up=Basis(rotation*Vector3.up);
             toward=Basis(rotation*Vector3.forward);
 
-            var root=new Vector3(85,0,Eye);
-            var starCentre=root+Axis(V(SolarSystem.Centre(epoch)/SolarSystem.Distance))*Separation;
+            // The middle of the picture lies between the star and Vesper.
+            var starCentre=new Vector3(0,0,Eye)-Axis(y)*178;
             sun=new(starCentre.x,starCentre.y,starCentre.z,39);
-            var orbit=V(math.normalize(SolarSystem.Centre(epoch)));
-            var along=V(math.normalize(SolarSystem.Centre(epoch+SolarSystem.Period*.25)));
-            Ring(Count,starCentre,Axis(orbit)*Separation,Axis(along)*Separation);
             for(int i=0;i<Count;i++)
             {
-                var radial=V(BinarySystem.Centre(i,epoch)*SystemScale);
-                var tangent=Vector3.Cross(z,radial);
-                var a=Axis(radial);
-                var centre=root+a;
-                bodies[i]=new(centre.x,centre.y,centre.z,Radius);
-                Ring(i,root,a,Axis(tangent));
+                int host=Host(i);
+                if(host<0)
+                {
+                    var at=starCentre+Axis(V((place[i]-star)*SystemScale));
+                    bodies[i]=new(at.x,at.y,at.z,Size(i));
+                    limits[i]=default;
+                    continue;
+                }
+                var from=(Vector3)bodies[host];
+                var apart=place[i]-place[host];
+                var moving=BinarySystem.Velocity(i,epoch)-BinarySystem.Velocity(host,epoch);
+                var reach=Axis(V(math.normalize(apart)))*Lane(i);
+                var ahead=Axis(V(math.normalize(moving-apart*(math.dot(moving,apart)/math.lengthsq(apart)))))*Lane(i);
+                var partner=from+reach;
+                bodies[i]=new(partner.x,partner.y,partner.z,Size(i));
+                Ring(i,from,reach,ahead);
             }
+            var radial=(Vector3)bodies[0]-starCentre;
+            Ring(Count,starCentre,radial,Vector3.Cross(Axis(z),radial));
             PlaceTags();
         }
 
@@ -328,22 +348,28 @@ namespace Heliopause
             var start=BinarySystem.Centre(home,time);
             var offset=game.Route.Active?game.Route.BarycentricPosition-start:
                 game.InOrbit?game.Path.BarycentricPosition-start:
-                (OceanWorld.Radius+game.Altitude)*new double3(Math.Sin(game.Latitude),
+                (OceanWorld.RadiusOf(home)+game.Altitude)*new double3(Math.Sin(game.Latitude),
                     Math.Cos(game.Latitude)*Math.Cos(game.SurfaceAngle),Math.Cos(game.Latitude)*Math.Sin(game.SurfaceAngle));
             Vector3 Relative(int world,double3 p,float altitude)=>
-                (Vector3)bodies[world]+Axis(V(math.normalizesafe(p)))*(Radius+altitude);
-            const float local=Radius/(float)OceanWorld.Radius;
+                (Vector3)bodies[world]+Axis(V(math.normalizesafe(p)))*(bodies[world].w+altitude);
+            float Local(int world)=>bodies[world].w/(float)OceanWorld.RadiusOf(world);
+            float local=Local(home);
+            // Out to the partner of a pair the chart is stretched.
+            int mate=home switch { 0=>4, 2=>3, 3=>2, 4=>0, _=>-1 };
+            float gap=mate<0?0:(float)BinarySystem.Distance(home,mate);
+            float stretch=mate<0?0:Lane(Math.Max(home,mate))/gap;
             if(!game.Route.Active || game.Route.OrbitalHop)
             {
-                float altitude=(float)(math.length(offset)-OceanWorld.Radius);
+                float altitude=(float)(math.length(offset)-OceanWorld.RadiusOf(home));
                 float close=Mathf.Min(altitude,200000);
-                return Relative(home,offset,close*local+(altitude-close)*SystemScale);
+                float pair=Mathf.Clamp(altitude-close,0,gap);
+                return Relative(home,offset,close*local+pair*stretch+(altitude-close-pair)*SystemScale);
             }
             var remaining=offset-BinarySystem.Separation(home,target,time);
-            double shell=OceanWorld.Radius+ProximityFlight.OrbitHeight;
-            double a=math.max(0,math.length(offset)-shell), b=math.max(0,math.length(remaining)-shell);
-            float insertion=(float)ProximityFlight.OrbitHeight*local;
-            return Vector3.Lerp(Relative(home,offset,insertion),Relative(target,remaining,insertion),
+            double Shell(int world)=>OceanWorld.RadiusOf(world)+ProximityFlight.OrbitHeightOf(world);
+            double a=math.max(0,math.length(offset)-Shell(home)), b=math.max(0,math.length(remaining)-Shell(target));
+            return Vector3.Lerp(Relative(home,offset,ProximityFlight.OrbitHeightOf(home)*local),
+                Relative(target,remaining,ProximityFlight.OrbitHeightOf(target)*Local(target)),
                 (float)(a/math.max(1,a+b)));
         }
 

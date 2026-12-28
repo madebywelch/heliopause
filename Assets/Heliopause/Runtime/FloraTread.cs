@@ -355,8 +355,7 @@ namespace Heliopause
                 for(int i=0;i<count;i++)
                 {
                     keys[i]=(reader.ReadByte(),reader.ReadUInt32(),reader.ReadInt32(),reader.ReadInt32());
-                    if(keys[i].world>=OceanWorld.WorldCount || Math.Abs((long)keys[i].x)*Side>OceanWorld.Radius*Math.PI*.5+12000 ||
-                        Math.Abs((long)keys[i].z)*Side>OceanWorld.Radius*Math.PI+12000) return false;
+                    if(!Place.Valid(keys[i].world,(double)keys[i].x*Side,(double)keys[i].z*Side,12000)) return false;
                 }
                 for(int i=0;i<mask.Length;i++) mask[i]=reader.ReadByte();
                 for(int plane=1;plane<15;plane++)

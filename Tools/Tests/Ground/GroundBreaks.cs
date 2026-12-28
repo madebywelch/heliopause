@@ -19,7 +19,7 @@ namespace Heliopause
     static class GroundBreaks
     {
         const BindingFlags Any=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
-        const double Half=Math.PI*OceanWorld.Radius;
+        static double Half => Math.PI*OceanWorld.Radius;
         static float Turf(double x,double z) => OceanWorld.IntactHeight(x,z);
         static float Top(double x,double z) => GroundLedger.Top(x,z,Turf(x,z));
         static IEnumerator Frames(int n) { for(int i=0;i<n;i++) yield return null; }

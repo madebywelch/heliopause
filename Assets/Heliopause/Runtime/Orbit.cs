@@ -10,8 +10,10 @@ namespace Heliopause
     {
         double3 position,velocity;
         double3 Up => math.normalize(position);
+        internal double3 Heading => math.normalize(velocity);
         double3 North => new(0,-Math.Sin(Angle),Math.Cos(Angle));
         double3 East => math.cross(Up,North);
+        double Radius => OceanWorld.RadiusOf(World);
         double Mu => BinarySystem.Mu(World);
         double CircularSpeed => Math.Sqrt(Mu/math.length(position));
 
@@ -23,7 +25,7 @@ namespace Heliopause
         internal double3 RelativePosition => position;
         public double Angle => Math.Atan2(position.z,position.y);
         public double Latitude => Math.Asin(math.clamp(Up.x,-1,1));
-        public double Altitude => math.length(position)-OceanWorld.Radius;
+        public double Altitude => math.length(position)-Radius;
         public double Speed => math.length(velocity);
         public Vector3 LocalVelocity => Local(velocity);
         // How something let go beside the ship pulls away from it, in the same
@@ -40,7 +42,7 @@ namespace Heliopause
             return turn+outward-(float)pull*(offset-3*offset.y*Vector3.up);
         }
 
-        public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Epoch,out _,out _));
+        public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Epoch,out _));
 
         public static float GravityAt(double altitude)
         {
@@ -48,8 +50,13 @@ namespace Heliopause
             return (float)(BinarySystem.Mu(OceanWorld.World)/(radius*radius));
         }
 
+        // Everything that pulls on a thing near the ground, in its east, up and
+        // north. The other worlds and the star add up to one per cent.
+        internal static Vector3 Pull(double latitude,double angle,double altitude) =>
+            new Orbit(angle,latitude,altitude,-1).LocalGravity;
+
         public Orbit(double angle=0,double latitude=0,int world=-1)
-            : this(angle,latitude,ProximityFlight.OrbitHeight,world)
+            : this(angle,latitude,ProximityFlight.OrbitHeightOf(world<0?OceanWorld.World:world),world)
         {
             velocity=North*CircularSpeed;
         }
@@ -58,7 +65,7 @@ namespace Heliopause
         {
             World=world<0?OceanWorld.World:world;
             Epoch=BinarySystem.Time;
-            position=(OceanWorld.Radius+altitude)*Radial(latitude,angle);
+            position=(Radius+altitude)*Radial(latitude,angle);
         }
 
         internal static double3 Radial(double latitude,double angle) =>
@@ -80,13 +87,13 @@ namespace Heliopause
         // ship's launch speed along the lane until the destination captures it.
         internal Orbit Release(double3 point,Vector3 course,int destination,bool orbitalHop)
         {
-            BinarySystem.Acceleration(World,point-BinarySystem.Centre(World,Epoch),Epoch,out _,out int primary);
+            BinarySystem.Acceleration(World,point-BinarySystem.Centre(World,Epoch),Epoch,out int primary);
             var released=new Orbit(0,0,primary) {
                 Epoch=Epoch, position=point-BinarySystem.Centre(primary,Epoch)
             };
             var axis=math.normalize(Inertial(course));
             double coast=orbitalHop ? 0 : primary!=destination ? 1 :
-                math.smoothstep(0,800000,released.Altitude-ProximityFlight.OrbitHeight);
+                math.smoothstep(0,800000,released.Altitude-ProximityFlight.OrbitHeightOf(primary));
             if(coast==1) released.velocity=axis*Speed;
             else
             {
@@ -122,25 +129,6 @@ namespace Heliopause
             return new((float)w.x,(float)w.y,(float)w.z);
         }
 
-        // In the system's rotating frame an external force changes the Jacobi
-        // integral by minus twice its specific work. Integrate that separately
-        // from the trajectory to distinguish stellar perturbation from drift.
-        public double StellarWork { get; private set; }
-        double TidalPower(double3 tide) => math.dot(velocity-math.cross(BinarySystem.Spin,position),tide);
-
-        public double Jacobi
-        {
-            get
-            {
-                var r=BarycentricPosition;
-                var v=BarycentricVelocity;
-                double potential=0;
-                for(int i=0;i<OceanWorld.WorldCount;i++)
-                    potential+=BinarySystem.Mu(i)/math.distance(r,BinarySystem.Centre(i,Epoch));
-                return 2*(potential+math.dot(BinarySystem.Spin,math.cross(r,v)))-math.lengthsq(v);
-            }
-        }
-
         double InverseAxis => 2/math.length(position)-math.lengthsq(velocity)/Mu;
         public bool IsBound => InverseAxis>0;
         public (double low,double high) Apsides()
@@ -150,7 +138,7 @@ namespace Heliopause
             double e=Math.Sqrt(Math.Max(0,1-p*inv));
             // p/(1+e) remains finite on a parabolic or hyperbolic trajectory.
             double periapsis=p/(1+e);
-            return (periapsis-OceanWorld.Radius,inv>0?2/inv-periapsis-OceanWorld.Radius:double.PositiveInfinity);
+            return (periapsis-Radius,inv>0?2/inv-periapsis-Radius:double.PositiveInfinity);
         }
 
         public bool OrbitSafe
@@ -158,16 +146,15 @@ namespace Heliopause
             get
             {
                 var (low,high)=Apsides();
-                // Keep accelerated coasting well inside this primary's lobe.
-                double lobe=double.PositiveInfinity;
-                for(int i=0;i<OceanWorld.WorldCount;i++)
-                    if(i!=World) lobe=Math.Min(lobe,BinarySystem.Distance(World,i)/(1+Math.Sqrt(BinarySystem.Mu(i)/Mu)));
-                return low>Squall.TopFor(World) && high+OceanWorld.Radius<.8*lobe;
+                return low>Squall.TopFor(World) && high+Radius<BinarySystem.Reach(World);
             }
         }
 
         public bool Burn(double deltaV,double pitch=0) =>
             TryBurn((math.normalizesafe(velocity,North)*Math.Cos(pitch)-Up*Math.Sin(pitch))*deltaV);
+
+        // Take over the path of a body the ship is resting on.
+        internal void Moor(double3 point,double3 speed) => (position,velocity)=(point,speed);
 
         internal void Separate(Vector3 displacement) => position+=Inertial(displacement);
 
@@ -189,12 +176,11 @@ namespace Heliopause
         {
             if(!(seconds>0) || !(maxStep>0) || seconds-maxStep==seconds || !double.IsFinite(Epoch+seconds)) return;
             // The pilot can traverse a safe orbit faster without advancing
-            // the other planets. Sample their tides at the shared substep time.
+            // the worlds. Sample their pull at the shared substep time.
             if(epoch.HasValue && (!double.IsFinite(epoch.Value) || epoch.Value<Epoch)) return;
             double rate=epoch.HasValue?(epoch.Value-Epoch)/seconds:1;
             FrameChange=Quaternion.identity;
-            var acceleration=BinarySystem.Acceleration(World,position,Epoch,out var tide,out _);
-            double power=TidalPower(tide);
+            var acceleration=BinarySystem.Acceleration(World,position,Epoch,out _);
             while(seconds>0)
             {
                 double dt=Math.Min(maxStep,seconds);
@@ -202,13 +188,11 @@ namespace Heliopause
                 position+=velocity*dt;
                 seconds-=dt;
                 Epoch=epoch.HasValue && seconds==0?epoch.Value:Epoch+dt*rate;
-                acceleration=BinarySystem.Acceleration(World,position,Epoch,out tide,out int dominant);
+                acceleration=BinarySystem.Acceleration(World,position,Epoch,out int dominant);
                 velocity+=acceleration*(.5*dt);
-                double previous=power;
-                power=TidalPower(tide);
-                StellarWork+=(previous+power)*(.5*dt);
-                // Translate position and velocity at one epoch. Hysteresis in
-                // Acceleration prevents oscillation at equal-pull boundaries.
+                // Translate position and velocity at one epoch. Only the
+                // bookkeeping changes. Hysteresis in Acceleration prevents
+                // oscillation at equal-pull boundaries.
                 if(dominant!=World)
                 {
                     var forward=North;
@@ -216,8 +200,7 @@ namespace Heliopause
                     position-=BinarySystem.Separation(World,dominant,Epoch);
                     velocity+=BinarySystem.Velocity(World,Epoch)-BinarySystem.Velocity(dominant,Epoch);
                     World=dominant;
-                    acceleration=BinarySystem.Acceleration(World,position,Epoch,out tide,out _);
-                    power=TidalPower(tide);
+                    acceleration=BinarySystem.Acceleration(World,position,Epoch,out _);
                     FrameChange=Quaternion.LookRotation(Local(forward),Local(up))*FrameChange;
                 }
             }

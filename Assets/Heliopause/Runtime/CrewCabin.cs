@@ -334,7 +334,7 @@ namespace Heliopause
             World=frame.World;
             Epoch=frame.Epoch;
             double lat=frame.Latitude,lon=frame.Longitude;
-            position=(OceanWorld.Radius+frame.Altitude)*new double3(
+            position=(Radius+frame.Altitude)*new double3(
                 Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon));
             velocity=Inertial(frame.Velocity);
         }
@@ -358,10 +358,10 @@ namespace Heliopause
             int target=selected=frame.TargetWorld;
             Active=frame.InTransfer;
             SetFrame(frame.Orbit?path:null);
-            OrbitalHop=Active && target==frame.World && frame.Altitude<=ProximityFlight.DeepAltitude;
+            OrbitalHop=Active && target==frame.World && frame.Altitude<=OceanWorld.Shape(frame.World).Deep;
             if(!Active) { arrival=null; return; }
             if(arrival==null || arrival.World!=target)
-                arrival=new Orbit(frame.ArrivalLongitude,frame.ArrivalLatitude,target);
+                arrival=Insertion(Orbit.Radial(frame.ArrivalLatitude,frame.ArrivalLongitude),target);
             clock=frame.TransferTime;
             duration=frame.TransferDuration;
             // Reuse the pilot's curved transit path without integrating it.

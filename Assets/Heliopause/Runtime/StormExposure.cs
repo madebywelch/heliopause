@@ -51,7 +51,7 @@ namespace Heliopause
 
         static Vector3 Rain(Squall air,Vector3 velocity)
         {
-            var incoming=air.Wind-velocity+15*Vector3.down;
+            var incoming=air.Wind-velocity+Squall.RainSpeed*Vector3.down;
             // The corrosive rain is supplied from above, even when spray
             // is being lifted from the ground in the centre of the funnel.
             incoming.y=Mathf.Min(incoming.y,-2);

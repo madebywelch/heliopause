@@ -832,7 +832,7 @@ namespace Heliopause
             game.GetComponent<CharacterController>().enabled=false;
             int original=OceanWorld.World;
             double epoch=BinarySystem.Time;
-            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
             {
                 if(wanted!="" && !wanted.Contains(OceanWorld.Name(world)[0])) continue;
                 OceanWorld.World=world;

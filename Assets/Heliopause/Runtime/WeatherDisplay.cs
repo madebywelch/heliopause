@@ -51,7 +51,7 @@ namespace Heliopause
             var pin=WeatherCentre+offset;
             p.Circle(pin,8,5,Color.black);
             p.Circle(pin,8,2.5f,Gold);
-            var course=SiteVector(game.Latitude,game.SurfaceAngle,forecastLatitude,forecastLongitude);
+            var course=SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,forecastLatitude,forecastLongitude);
             var now=air.Front(forecastLatitude,forecastLongitude);
             string falls=SnowReading.Name(OceanWorld.World,forecastLatitude,forecastLongitude);
             NavigationHeader(p,"FORECAST");

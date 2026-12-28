@@ -61,8 +61,11 @@ namespace Heliopause
         // In the water, still bobbing after a splash included.
         public bool Waterborne => Local.Waterborne && !InOrbit;
         public float Altitude => InOrbit ? (float)Path.Altitude : Mathf.Max(0,Local.Position.y);
-        public float VerticalSpeed => InOrbit ? Path.LocalVelocity.y : Local.Velocity.y;
-        public float PilotSpeed => InOrbit ? (float)Path.Speed : Local.Velocity.magnitude;
+        // Among orbiting rocks the ground is no reference. Speed, gear limits
+        // and the flight display then count from the rocks.
+        public Vector3 PilotVelocity => InOrbit ? Path.LocalVelocity-(Debris.Traffic??Vector3.zero) : Local.Velocity;
+        public float VerticalSpeed => PilotVelocity.y;
+        public float PilotSpeed => PilotVelocity.magnitude;
         public PowerSupply Power { get; private set; } = new();
         public float PowerPercent => Power.Percent;
         public float PowerDraw => Power.Draw;
@@ -1038,7 +1041,7 @@ namespace Heliopause
                 {
                     Path=Route.Drop(Path);
                     EndTransfer();
-                    Route.Observe(Path,Attitude,Crew?.Active==true?Warp:1);
+                    Route.Observe(Path,Attitude,Warp);
                 }
                 return;
             }
@@ -1166,10 +1169,10 @@ namespace Heliopause
                 return;
             }
             if(action!="Jump") return;
-            if(!InOrbit) { Notify("CLIMB ABOVE ATMOSPHERE"); return; }
+            if(!InOrbit) { Notify(OceanWorld.HasAir(OceanWorld.World)?"CLIMB ABOVE ATMOSPHERE":"CLIMB CLEAR OF THE GROUND"); return; }
             if(PowerPercent<Transfer.WarpReserve) { Notify("LOW WARP RESERVE"); return; }
             if(!systems.IsOn("Instruments")) { Notify("ENABLE INSTRUMENTS"); return; }
-            Route.Observe(Path,Attitude,Crew?.Active==true?Warp:1);
+            Route.Observe(Path,Attitude,Warp);
             if(Route.WaitRequired && !Route.CanWait)
             {
                 Notify(Route.Eclipsed?"DESTINATION IN ECLIPSE":"ROUTE BLOCKED");
@@ -1349,7 +1352,10 @@ namespace Heliopause
             float load=Demand(input,dt);
             if(InOrbit && (input.sqrMagnitude>0 || !Path.OrbitSafe)) Warp=1;
             float elapsed=dt*Warp;
-            double? epoch=Crew?.Active==true?BinarySystem.Time:null;
+            // Waiting at 30x carries only the ship along its path. The worlds
+            // keep the one clock that everybody shares.
+            if(Crew?.Active!=true) BinarySystem.Advance(dt);
+            double epoch=BinarySystem.Time;
             Debris.Before(this);
             if(Route.Active)
             {
@@ -1361,7 +1367,8 @@ namespace Heliopause
             {
                 Translation=AtLimit ? new(side,lift,0) : input;
                 var coasting=Walk.Left ? Path.Preview() : null;
-                float course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
+                bool stationed=Debris.Station(this,input,SpeedCap,elapsed,mass,epoch,out float course);
+                if(!stationed) course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
                     accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift);
                 if(coasting!=null)
                 {
@@ -1378,7 +1385,7 @@ namespace Heliopause
                 if(Path.Altitude<Squall.AtmosphereTop)
                 {
                     Local.ManualEntry(Path);
-                    sounds.AtmosphereEntry();
+                    if(OceanWorld.HasAir(OceanWorld.World)) sounds.AtmosphereEntry();
                     InOrbit=false;
                     Route.LeaveOrbit();
                     Route.CancelAssist(this);
@@ -1422,8 +1429,8 @@ namespace Heliopause
                     InOrbit=true;
                 }
             }
-            if(!epoch.HasValue) BinarySystem.Advance(elapsed);
             Debris.After(this);
+            Belt();
             Sun=SolarSystem.Observe(this);
             damage.SolarExposure(Sun,elapsed);
             if(damage.Integrity<=0 && EngineOn) IsolateDrive();
@@ -1441,9 +1448,9 @@ namespace Heliopause
                 SwitchSound(false);
             }
             warned&=Route.Assisting;
-            if(InOrbit) Route.Observe(Path,Attitude,Crew?.Active==true?Warp:1);
+            if(InOrbit) Route.Observe(Path,Attitude,Warp);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
-            if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope)
+            if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope && OceanWorld.HasAir(OceanWorld.World))
                 switches.Strike(envelope,Settings.weather*.56f);
             float spooled=DriveResponse.Pressure(EngineSpool);
             Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*load)*spooled:0,dt*1.2f);
@@ -1466,6 +1473,18 @@ namespace Heliopause
                 }
                 systems.Apply();
             }
+        }
+
+        bool amongRocks, onRock;
+        void Belt()
+        {
+            bool among=Debris.Traffic.HasValue;
+            if(among && !amongRocks) Notify("BELT   /   H   MATCHES THE ROCKS",5);
+            if(Debris.Anchored && !onRock) Notify("ON THE ROCK   /   SPACE   LIFT",5);
+            else if(Debris.Refusal!=null) Notify(Debris.Refusal,3);
+            Debris.Refusal=null;
+            amongRocks=among;
+            onRock=Debris.Anchored;
         }
 
         void MixEngine(float dt)

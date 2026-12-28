@@ -286,7 +286,7 @@ namespace Heliopause
         {
             // Nothing to ask the ground above the highest hill, and below it only as often
             // as the way down gets shorter. This is all one frame.
-            float ask=OceanWorld.Summit(OceanWorld.World)+20;
+            float ask=OceanWorld.Summit+20;
             for(int i=0;i<60*600;i++)
             {
                 Step(game.weather.Airflow.Wind,.09f/FuelCell.Kilograms,1f/30);

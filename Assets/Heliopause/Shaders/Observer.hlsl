@@ -1,10 +1,11 @@
 #ifndef HELIOPAUSE_OBSERVER
 #define HELIOPAUSE_OBSERVER
 #include "AerialPerspective.hlsl"
-float4 _WorldDiscs[4], _DiscOrder, _PlanetDeparture;
+float4 _WorldDiscs[WORLDS], _PlanetDeparture;
+float _DiscOrder[WORLDS]; // Farthest first
 float4 _FlightPosition;
 float _Flight;
-static const float Radius = 1700000;
+static float Radius = _SphereOrigin.w; // Of the body being shaded
 
 // Signed height above a shell, positive on the outside. The rationalized
 // root avoids losing near-surface precision to subtraction of large radii.
@@ -42,9 +43,10 @@ Observer Observe(float3 view)
     o.rayY = o.ray.y;
     o.world = _WorldVariant;
     o.detail = 1;
+    if (_PlanetDeparture.w>0) o.world = _DiscOrder[WORLDS-1];
+    Radius = _WorldShape[(int)o.world].x;
     if (_PlanetDeparture.w>0)
     {
-        o.world = _DiscOrder.w;
         o.detail = smoothstep(.18,.47,_PlanetDeparture.w);
         float radius = Radius/_PlanetDeparture.w;
         o.origin = -radius*PlanetVector(_PlanetDeparture.xyz)-float3(0,Radius,0);

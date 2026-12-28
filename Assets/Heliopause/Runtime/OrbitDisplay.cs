@@ -317,7 +317,8 @@ namespace Heliopause
             if(game.Warp>1) return ("T   REAL TIME BEFORE YOU COME DOWN",Gold);
             if(!game.EngineOn) return ("I   START THE ENGINES TO COME DOWN",White);
             if(deep) return ($"NOSE DOWN AND THRUST TO RETURN TO {route.Origin}",White);
-            if(falling) return ($"COMING DOWN   /   AIR FROM {top*.001f:0} KM   /   H BRAKES",Gold);
+            if(falling) return (OceanWorld.HasAir(OceanWorld.World)?$"COMING DOWN   /   AIR FROM {top*.001f:0} KM   /   H BRAKES":
+                "COMING DOWN   /   NO AIR   /   H BRAKES",Gold);
             if(route.OrbitalHop) return ("J   FOLLOW THE ORBIT TO THE DEPOT",Cyan);
             if(stopCount>0 && stops[0].chosen)
             {
@@ -391,7 +392,7 @@ namespace Heliopause
                 DrawStops(p,heading);
                 float ground=chart.Elevation(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
                     game.PilotSpeed*game.Warp*Refresh);
-                string below=$"HDG {Bearing(Direction(heading)):000}°   OVER {(ground<0?"OCEAN":"LAND")}";
+                string below=$"HDG {Bearing(Direction(heading)):000}°   OVER {(ground<0 && OceanWorld.HasSea(OceanWorld.World)?"OCEAN":"LAND")}";
                 if(freight)
                 {
                     ApproachWeather(p);
@@ -405,7 +406,7 @@ namespace Heliopause
                     if(light.label!="ECLIPSE" && !grazing && double.IsFinite(edge))
                         light.label=orbit.Daylight?$"DAY BELOW   DARK IN {TimeLeft((float)edge)}":$"NIGHT BELOW   LIGHT IN {TimeLeft((float)edge)}";
                     p.Text(8,-83,light.label,17,light.tint,false,226);
-                    p.Text(8,-106,$"AIR STARTS AT {Squall.AtmosphereTop*.001f:0} KM",17,White,false,226);
+                    p.Text(8,-106,OceanWorld.HasAir(OceanWorld.World)?$"AIR STARTS AT {Squall.AtmosphereTop*.001f:0} KM":"NO AIR TO SLOW DOWN IN",17,White,false,226);
                 }
             }
             p.Bar(-235,-114,470,1.5f,Grid);

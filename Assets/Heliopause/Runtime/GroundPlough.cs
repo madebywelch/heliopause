@@ -421,7 +421,7 @@ namespace Heliopause
                 float radius = width + .8f * depth, volume = 1.2f * width * depth * run * matter.spoil;
                 float reach = 1.5f + .6f * width + depth;
                 if (depth > .06f)
-                    ImpactField.Lay(world, new GroundStroke(GroundStroke.Op.Furrow, world, head.east, ImpactField.Wrap(head.north), depth, radius,
+                    ImpactField.Lay(world, new GroundStroke(GroundStroke.Op.Furrow, world, head.east, head.north, depth, radius,
                         axis, run, Mathf.Clamp(Mathf.Min(tail.depth, open) / depth, .1f, 1), GroundStroke.Heap(volume, radius, run, reach), reach));
                 done = end;
             }

@@ -1147,9 +1147,9 @@ namespace Heliopause
             var velocity=game.Local.Velocity;
             east=game.Latitude*Radius;
             north=game.SurfaceAngle*Radius;
-            draw&=height<LocalRange;
+            draw&=height<LocalRange && HasLife(World);
             if(forest.gameObject.activeSelf!=draw) forest.gameObject.SetActive(draw);
-            if(!NearApproach(height,velocity))
+            if(!NearApproach(height,velocity) || !HasLife(World))
             {
                 if(height<6000) Canopy(east,north,false);
                 return;

@@ -516,14 +516,14 @@ namespace Heliopause
 
         // Project the surveyed clearing onto the local tangent plane. Use the
         // central angle for range, including crossings of the date line.
-        internal static Vector2 SiteVector(double latitude,double longitude,double siteLatitude,double siteLongitude)
+        internal static Vector2 SiteVector(int world,double latitude,double longitude,double siteLatitude,double siteLongitude)
         {
             double delta=siteLongitude-longitude;
             double x=System.Math.Sin(siteLatitude), y=System.Math.Cos(siteLatitude)*System.Math.Cos(delta);
             double sin=System.Math.Sin(latitude), cos=System.Math.Cos(latitude);
             var bearing=new Vector2((float)(cos*x-sin*y),(float)(System.Math.Cos(siteLatitude)*System.Math.Sin(delta)));
             double angle=System.Math.Atan2(bearing.magnitude,sin*x+cos*y);
-            float range=(float)(angle*OceanWorld.Radius);
+            float range=(float)(angle*OceanWorld.RadiusOf(world));
             return bearing.sqrMagnitude<1e-24f ? Vector2.up*range : bearing*(range/bearing.magnitude);
         }
 
@@ -573,7 +573,7 @@ namespace Heliopause
         {
             var sun=SolarSystem.Surface(world,latitude,longitude,0,epoch);
             var d=sun.Direction;
-            double radius=OceanWorld.Radius;
+            double radius=OceanWorld.RadiusOf(world);
             double horizontal=System.Math.Sqrt(d.x*d.x+d.z*d.z)*sun.Distance;
             double vertical=d.y*sun.Distance+radius;
             double centre=System.Math.Sqrt(horizontal*horizontal+vertical*vertical);
@@ -710,7 +710,7 @@ namespace Heliopause
             {
                 var storm=funnel?OchreStorms.Tornado(i,seconds):OchreStorms.Hurricane(i,seconds);
                 if(storm.Strength<.2f) continue;
-                var course=SiteVector(latitude,longitude,storm.East/OceanWorld.Radius,storm.North/OceanWorld.Radius);
+                var course=SiteVector(OchreStorms.World,latitude,longitude,storm.East/OceanWorld.Radius,storm.North/OceanWorld.Radius);
                 if(!nearest.HasValue || course.sqrMagnitude<nearest.Value.sqrMagnitude) nearest=course;
             }
             return nearest;
@@ -876,8 +876,8 @@ namespace Heliopause
                 game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
             var site=LandingSite.Current;
             bool pinned=game.Map.TrySurfacePin(OceanWorld.World,out double pinLat,out double pinLon);
-            var pin=pinned?SiteVector(game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
-            var flat=freight?approach:pinned?pin:site.Valid?SiteVector(game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
+            var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
+            var flat=freight?approach:pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,wide);
             p.Circle(c,48,1.5f,Muted);
             p.Circle(c,95,1.5f,Muted);
@@ -1070,7 +1070,10 @@ namespace Heliopause
             bool warp=game.Route.Active;
             bool fastLevel=space && game.Altitude<=ProximityFlight.DeepAltitude && game.PilotSpeed>6000 &&
                 Mathf.Abs(rate)<game.PilotSpeed*.05f;
-            var state=warp?"TRANSFER":game.Holding?game.PilotSpeed>1?"BRAKING":"HOLD":
+            // Among orbiting rocks H holds the ship against them.
+            bool rocks=space && game.Debris.Traffic.HasValue;
+            var state=warp?"TRANSFER":game.Debris.Anchored?"ON ROCK":
+                game.Holding?game.PilotSpeed>1?rocks?"MATCHING":"BRAKING":rocks?"WITH ROCKS":"HOLD":rocks?"IN BELT":
                 fastLevel && game.EngineOn && game.Translation.z>0?"TRAVERSE":
                 space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
                 flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
@@ -1120,8 +1123,9 @@ namespace Heliopause
                 p.Text(3,y,name,17,Muted);
                 p.Text(65,y,value,23,color,false,170);
             }
-            Metric(-8,"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S",White);
+            Metric(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S",White);
             if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
+            else if(rocks && game.Debris.NearestRadius>0) Metric(-47,"ROCK",game.Debris.Clearance>=1000?$"{game.Debris.Clearance*.001f:0.00} KM":$"{game.Debris.Clearance:0.0} M",White);
             else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
             else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
             if(!space && !flying && game.Crew?.Visiting!=true)
@@ -1151,6 +1155,12 @@ namespace Heliopause
                 string action=!engine?"I  IGNITION":game.Holding?"BRAKING":"H  BRAKE";
                 cue=$"{risk.Text}    /    {risk.Seconds:0.0} S    /    {action}";
                 color=risk.Urgent?Red:Gold;
+            }
+            else if(space && game.Debris.Threat>0)
+            {
+                string action=!engine?"I  IGNITION":game.Holding?"MATCHING":rocks?"H  MATCH SPEED":"TURN AWAY";
+                cue=$"ROCK AHEAD    /    {game.Debris.Threat:0.0} S    /    {action}";
+                color=game.Debris.Threat<5?Red:Gold;
             }
             else if(urgent)
             {
@@ -1215,6 +1225,8 @@ namespace Heliopause
             else if(game.LimitReached) { cue="AT SPEED LIMIT    /    WHEEL UP TO GO FASTER"; color=Gold; }
             else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
             else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}    /    Z   RELEASE    /    X   BRAKE";
+            else if(game.Debris.Anchored) cue="SPACE   LIFT OFF THE ROCK";
+            else if(rocks) { cue=game.Holding?"H   RELEASE    /    C   DOWN TO ROCK":"H   MATCH THE ROCKS"; color=Cyan; }
             else if(space && !game.Route.DestinationSet && !game.Route.OrbitalHop)
                 cue=game.Holding?"H   RELEASE HOLD":"W   GO    /    Z   CRUISE    /    X   BRAKE";
             else if(space && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE"; color=Gold; }

@@ -1,9 +1,9 @@
 #ifndef HELIOPAUSE_GEOLOGY
 #define HELIOPAUSE_GEOLOGY
 #include "Dunes.hlsl"
-float4 _TerrainDomain[4], _Geology[4];
+float4 _TerrainDomain[WORLDS], _Geology[WORLDS];
 float4 _BedrockPhase[4]; // Where the ship stands in each texture of Bedrock
-float4 _SeaMinerals, _RockMinerals, _SeaMineral[4], _RockMineral[4];
+float4 _SeaMinerals, _RockMinerals, _SeaMineral[WORLDS], _RockMineral[WORLDS];
 
 float3 Domain(float3 p, float world)
 {
@@ -45,7 +45,7 @@ float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
 float2 ThermalBands(float3 q, float h, float world, float3 climate)
 {
     float4 domain = _TerrainDomain[(int)world];
-    float latitude = abs(q.x-domain.x)/(domain.w*1700000);
+    float latitude = abs(q.x-domain.x)/(domain.w*_WorldShape[(int)world].x);
     float baseTemp = world==0 ? .59 : world==1 ? .72 : world==2 ? .64 : .47;
     float t = baseTemp+.88*(Field(RotateBand(q)*.00063)-.5)*(1-.66*climate.z)+.80*climate.x-.62*latitude-.002*max(0,h);
     return float2(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t));

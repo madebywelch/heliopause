@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Heliopause
@@ -204,6 +205,206 @@ namespace Heliopause
             state.Drover=kept;
         }
 
+        // Before schema 5 all worlds had one size, whichever of the four versions
+        // a flight was written in. The ship, its orders and the named places move
+        // to dry ground at the same latitude and longitude. Nothing earned is lost.
+        static void CheckResize(string root,string file)
+        {
+            const double Former=1_700_000;
+            JourneyRecord Moved(JourneyRecord old)
+            {
+                FileRecord(file,JsonUtility.ToJson(old));
+                return new JourneyStore(root).Latest;
+            }
+            for(int version=1;version<JourneyRecord.Schema;version++)
+            for(int n=0;n<=OceanWorld.PlanetCount;n++)
+            {
+                // The last one stood on a shore of Vesper that is open sea now.
+                int world=n%OceanWorld.PlanetCount, abroad=(world+1)%OceanWorld.PlanetCount;
+                bool drowned=n==OceanWorld.PlanetCount;
+                var old=Sample();
+                old.Version=version;
+                // Half of a former day after a new game began.
+                old.Epoch=1_418_775*.5;
+                double lat=drowned?.656:.31-.21*world, lon=drowned?-1.035:2.9-1.7*world;
+                old.Port.World=world;
+                old.Port.East=lat*Former;
+                old.Port.North=lon*Former;
+                var job=CourierManifest.Offer(world,(world+1)%OceanWorld.WorldCount,FreightKind.Trade);
+                job.Id=old.Cargo[0].Id;
+                job.Slot=2;
+                job.PickupEast=old.Port.East+12;
+                job.PickupNorth=old.Port.North-5;
+                job.DropEast=2_600_000;
+                job.DropNorth=-5_300_000;
+                job.Fee+=40;
+                old.Cargo=new[] { job };
+                old.Cells=new[] { new FuelCell { Id=1, Place=CellPlace.Ground, Ship=-1, World=world, East=old.Port.East, North=old.Port.North } };
+                old.Trodden=new[] { "crushed" };
+                old.SurfacePins=new()
+                {
+                    new() { World=world, Latitude=lat, Longitude=lon, Name="Ship", Kind=(int)PlaceKind.Ship },
+                    new() { World=world, Latitude=lat+90/Former, Longitude=lon-160/Former, Name="Home", Kind=(int)PlaceKind.Home, Followed=true },
+                    new() { World=abroad, Latitude=.41, Longitude=-2.2, Name="Far", Kind=(int)PlaceKind.View }
+                };
+                var moved=Moved(old);
+                string from=$"version {version}, {OceanWorld.Name(world)}{(drowned?", drowned":"")}: ";
+                double r=OceanWorld.RadiusOf(world);
+                Require(moved!=null && moved.Version==JourneyRecord.Schema && moved.Credits==old.Credits &&
+                    Math.Abs(moved.Port.East/r-lat)*r<61000 && Math.Abs(moved.Port.North/r-lon)*r<(drowned?200000:61000),
+                    from+"a flight parked at the old size resumes near the same latitude and longitude");
+                double3 Star(int body,double epoch) => math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(body,epoch));
+                Require(math.dot(Star(world,moved.Epoch),Star(0,0))<-.95,from+"its star stands where it stood when the flight was left");
+                Require(OceanWorld.TryLand(world,moved.Port.East,moved.Port.North,out float deck,out var up) && up.y>.96f &&
+                    Mathf.Abs(deck-moved.Port.Deck)<.001f && moved.Cells[0].Place==CellPlace.Lost && !(moved.Trodden?.Length>0),
+                    from+"its ship stands on level ground, and what lay on the old one is gone");
+                var order=moved.Cargo[0];
+                Require(order.PickupEast==moved.Port.East+FreightRoute.Apron && order.PickupNorth==moved.Port.North && order.PickupApron &&
+                    OceanWorld.TryLand(order.Destination,order.DropEast,order.DropNorth,out _,out _) &&
+                    order.Cost==job.Cost && order.Fee==job.Fee-40,from+"its order waits beside it and is due on dry land at today's rate");
+                var pins=moved.SurfacePins;
+                Require(pins.Count==3 && pins[0].Name=="Ship" && pins[1].Name=="Home" && pins[1].Followed && pins[2].Name=="Far" && pins[2].Kind==(int)PlaceKind.View &&
+                    Math.Abs(pins[0].Latitude*r-moved.Port.East)<.01 && Math.Abs(pins[0].Longitude*r-moved.Port.North)<.01,
+                    from+"named places keep their names, and the one at the ship is still at the ship");
+                double size=OceanWorld.RadiusOf(abroad);
+                bool Dry(int body,SurfacePinRecord pin) => OceanWorld.IntactHeight(body,pin.Latitude*OceanWorld.RadiusOf(body),pin.Longitude*OceanWorld.RadiusOf(body),0)>=0;
+                Require(Dry(world,pins[1]) && Dry(abroad,pins[2]) && Math.Abs(pins[1].Latitude*r-moved.Port.East-90)<61000 &&
+                    Math.Abs(pins[2].Latitude-.41)*size<61000 && Math.Abs(pins[2].Longitude+2.2)*size<200000,from+"every place lies on dry ground near where it was");
+            }
+            // The coast around the first landing has not changed. A flight left
+            // there goes on at the same spot, with home as far away as it was.
+            var close=Sample();
+            close.Version=2;
+            close.Port.World=0;
+            close.Port.East=-4083;
+            close.Port.North=35720;
+            close.SurfacePins=new() { new() { World=0, Latitude=(-4083+90)/Former, Longitude=(35720-80)/Former, Name="Home" } };
+            var kept=Moved(close);
+            Require(kept!=null && Math.Abs(kept.Port.East+4083)<3000 && Math.Abs(kept.Port.North-35720)<3000 &&
+                Math.Abs(kept.SurfacePins[0].Latitude*OceanWorld.RadiusOf(0)-kept.Port.East-90)<.01 &&
+                Math.Abs(kept.SurfacePins[0].Longitude*OceanWorld.RadiusOf(0)-kept.Port.North+80)<.01,"a flight near the first landing stays on its shore beside its home");
+            var again=Sample();
+            Require(Moved(again) is { } same && same.Port.East==again.Port.East && same.Epoch==again.Epoch,"a flight in the current version is left alone");
+            var broken=Sample();
+            broken.Version=1;
+            broken.Port.East=1e300;
+            FileRecord(file,JsonUtility.ToJson(broken));
+            var store=new JourneyStore(root);
+            Require(store.Recovered || store.Latest==null,"an older flight from nowhere is refused");
+        }
+
+        // The ground of the worlds as they are now, for homes that a save brings.
+        sealed class Earth : IHomeWorld
+        {
+            public bool Ground(int world,double east,double north,out float height)
+            {
+                height=0;
+                if(!OceanWorld.TryLand(world,east,north,out float deck,out _)) return false;
+                height=deck+LandingGear.Feet[0].y;
+                return true;
+            }
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public bool ShipNear(int peer,int world,double east,double north) => true;
+            public bool MayBuild(int peer,int owner) => true;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
+            public bool Celled(int slot) => false;
+            public bool AtPort(int peer,int ship,HomeSite site) => true;
+            public bool Trodden(HomeSite site,in HomeFitting spot) => false;
+            public bool Present(int peer,HomeSite site) => true;
+        }
+
+        // Homes, and what was left outside, from before the worlds had sizes.
+        static void CheckYard(string root,string file)
+        {
+            const double Former=1_700_000, Round=2*Math.PI*Former;
+            for(int world=0;world<OceanWorld.PlanetCount;world++)
+            foreach(bool near in new[]{true,false})
+            {
+                var flat=new Flat();
+                var ledger=new HomeLedger();
+                ledger.Provision(0,20000);
+                double east=near?-38448:-.21*Former, north=near?-61088:1.3*Former;
+                HomeSite Raise(double e,double n,float heading)
+                {
+                    int x=HomeShape.X(HomeShape.Origin), z=HomeShape.Z(HomeShape.Origin), s=HomeShape.Storey(HomeShape.Origin);
+                    var edit=new HomeEdit { Action=HomeAction.Place, Key=HomeShape.Origin, Kind=HomeKind.Deck, Anchor=new HomeAnchor { World=world, East=e, North=n, Level=5.4f, Heading=heading } };
+                    Require(ledger.Commit(edit,flat,out var site)==HomeRefusal.None,"a first deck");
+                    for(int i=1;i<8;i++)
+                    {
+                        edit=new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Key=HomeShape.Key(x+i%4,z+i/4,s,HomeShape.Floor), Kind=HomeKind.Deck };
+                        Require(ledger.Commit(edit,flat,out _)==HomeRefusal.None,"another deck");
+                    }
+                    edit=new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.Battery,
+                        Spot=new HomeFitting { Kind=HomeKind.Battery, Mount=HomeMount.Ground, X=-100, Y=-8, Z=0 } };
+                    Require(ledger.Commit(edit,flat,out _)==HomeRefusal.None,"a battery in the yard");
+                    site.Clock(699900,15670);
+                    return site;
+                }
+                var beside=Raise(east+28,north-8,110);
+                var far=Raise(east+70000,north+119000,100);
+                var neighbour=Raise(east+70000-6.5,north+119000+26,20);
+                var old=Sample();
+                old.Version=4; // What a case on the ground was written as.
+                old.Epoch=700000;
+                old.Port=new Mooring { World=world, East=east, North=north, Deck=7.9f, Pose=Quaternion.Euler(150,40,0), Buried=true };
+                old.Homes=HomeRecord.Capture(ledger,0);
+                for(int i=0;i<old.Homes.Sites.Length;i++) old.Homes.Sites[i].Radius=Former;
+                old.Ground="AAAA";
+                old.Life="AAAA";
+                var job=old.Cargo[0];
+                job.Stage=FreightStage.Ground;
+                job.Spot=new Perch { World=world, East=far.Anchor.East-9, North=far.Anchor.North, Radius=Former, Level=5, Pose=Quaternion.identity };
+                old.Trike=new TrikeRecord { Present=true, Afield=true, World=world, East=east-30, North=north+12, Radius=Former, Position=new Vector3(0,6,0), Rotation=Quaternion.identity };
+                old.SurfacePins=new() { new() { World=world, Latitude=(far.Anchor.East+40)/Former, Longitude=(far.Anchor.North-30)/Former, Name="Garden" } };
+                FileRecord(file,JsonUtility.ToJson(old));
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                var store=new JourneyStore(root);
+                long ms=watch.ElapsedMilliseconds;
+                var moved=store.Latest;
+                string from=$"{OceanWorld.Name(world)} {(near?"near the landing":"far out")}: ";
+                double r=OceanWorld.RadiusOf(world), turn=2*Math.PI*r;
+                double Apart(double e,double n,double a,double b) => Math.Sqrt((e-a)*(e-a)+Math.Pow(Math.IEEERemainder(n-b,turn),2));
+                Require(moved is { Version:JourneyRecord.Schema } && !moved.Port.Buried && string.IsNullOrEmpty(moved.Ground) && string.IsNullOrEmpty(moved.Life) &&
+                    (moved.Port.Pose*Vector3.up).y>.96f && OceanWorld.TryLand(world,moved.Port.East,moved.Port.North,out float deck,out _) && Mathf.Abs(deck-moved.Port.Deck)<.001f,
+                    from+$"a buried ship stands on its gear on level ground, after {ms} ms");
+                var earth=new Earth();
+                var back=new HomeLedger();
+                HomeRecord.Restore(moved.Homes,back,0,earth);
+                Require(back.Sites.Count==3 && back.Unread.Count==0,from+"all three homes are read");
+                foreach(var site in back.Sites)
+                {
+                    int held=0;
+                    foreach(var key in site.Parts.Keys) if(HomeLedger.Grounded(site,key,earth)) held++;
+                    var battery=site.Fittings[1];
+                    site.Plan(battery.Position,out double e,out double n);
+                    float level=site.Anchor.Level;
+                    Require(held==8 && site.Bearing.Count==8 && earth.Ground(world,e,n,out float soil) && Mathf.Abs(soil-level-battery.Position.y)<.06f && !back.Reseat(site,earth) && site.Anchor.Level==level,
+                        from+$"home {site.Id} stands on all its legs, level {level:F2}, with its battery on the ground");
+                }
+                var (one,two,three)=(back.Find(beside.Id).Anchor,back.Find(far.Id).Anchor,back.Find(neighbour.Id).Anchor);
+                double ship=Apart(one.East,one.North,moved.Port.East,moved.Port.North);
+                Require(ship is >25 and <700,from+$"the home by the ship is {ship:F0} m from it");
+                Require(Math.Abs(Apart(two.East,two.North,three.East,three.North)-Math.Sqrt(6.5*6.5+26*26))<.02 && three.Heading==20,from+"two homes side by side moved as one");
+                double scale=near?1:r/Former, strayed=Apart(two.East,two.North,far.Anchor.East*scale,far.Anchor.North*scale);
+                bool drowned=OceanWorld.IntactHeight(world,far.Anchor.East*scale,Math.IEEERemainder(far.Anchor.North*scale,turn),0)<0;
+                Require(strayed<(drowned?200000:700),from+$"the far home is {strayed:F0} m from where it stood{(drowned?", which is under water":"")}");
+                var spot=moved.Cargo[0].Spot;
+                Require(spot.Valid && !spot.Sunk && spot.Radius==r && earth.Ground(world,spot.East,spot.North,out float under) && Mathf.Abs(spot.Level-under-LeftCases.Stoop)<.01f &&
+                    Apart(spot.East,spot.North,two.East,two.North)<60,from+"the case beside it lies on the ground beside it still");
+                var trike=moved.Trike;
+                Require(trike.Afield && earth.Ground(world,trike.East,trike.North,out under) && Mathf.Abs(trike.Position.y-under)<.01f &&
+                    Apart(trike.East,trike.North,moved.Port.East,moved.Port.North) is >24 and <120,from+"the trike waits by the ship");
+                var pin=moved.SurfacePins[0];
+                Require(Apart(pin.Latitude*r,pin.Longitude*r,two.East,two.North) is >49.9 and <50.1,from+"and the garden is where the home is");
+                double behind=moved.Epoch-moved.Homes.Sites[0].Epoch;
+                Require(Math.Abs(behind-100)<.01 && moved.Homes.Sites[0].Weather==15670,from+"no days have passed in the homes");
+                Require(store.Write(moved) && new JourneyStore(root).Latest is { } twice && Apart(twice.Port.East,twice.Port.North,moved.Port.East,moved.Port.North)<.001 &&
+                    Array.TrueForAll(new[]{0,1,2},i=>twice.Homes.Sites[i] is var a && moved.Homes.Sites[i] is var b && a.Fittings==b.Fittings && a.Panels==b.Panels &&
+                        Apart(a.Anchor.East,a.Anchor.North,b.Anchor.East,b.Anchor.North)<.001 && a.Anchor.Level==b.Anchor.Level),from+"the moved flight is written once and stays");
+            }
+        }
+
         static FuelCell Fitted(CellLedger ledger,int bay) => ledger.At(CellPlace.Bay,0,bay);
 
         static void CheckCells(JourneyRecord state)
@@ -358,6 +559,8 @@ namespace Heliopause
             Require(corrupt.Latest==null && corrupt.Problem!=null,"both copies unusable report safe failure");
 
             Require(corrupt.Write(delivered) && corrupt.Write(data),"manual replacement after unreadable files");
+            CheckResize(root,file);
+            CheckYard(root,file);
             data.Version=JourneyRecord.Schema+1;
             FileRecord(file,JsonUtility.ToJson(data));
             Require(new JourneyStore(root).Latest==null,"newer schema protected even with a valid earlier backup");

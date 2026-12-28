@@ -110,8 +110,8 @@ namespace Heliopause
             bool four=VehicleSpec.Of(p.ride).Wheels.Length>3;
             int count=r.ReadByte();
             if(count<(kind==0?2:1) || count>FloraPassage.Most || p.world>=WorldCount || p.time<0) return false;
-            if(Math.Abs((long)p.east)>FloraPassage.Grid*(Radius*Math.PI*.5+12000) ||
-                Math.Abs((long)p.north)>FloraPassage.Grid*(Radius*Math.PI+12000)) return false;
+            if(Math.Abs((long)p.east)>FloraPassage.Grid*(RadiusOf(p.world)*Math.PI*.5+12000) ||
+                Math.Abs((long)p.north)>FloraPassage.Grid*(RadiusOf(p.world)*Math.PI+12000)) return false;
             for(int i=0;i<count;i++)
             {
                 var s=new FloraPassage.Step{yaw=r.ReadByte()};
@@ -190,8 +190,9 @@ namespace Heliopause
             bool Near(double x,double z,Vector3 local,float reach)
             {
                 var at=frame.Rotation*local;
-                double dx=x/FloraPassage.Grid-frame.Latitude*Radius-at.x;
-                double dz=Math.IEEERemainder(z/FloraPassage.Grid-frame.Longitude*Radius-at.z,2*Math.PI*Radius);
+                double size=RadiusOf(frame.World);
+                double dx=x/FloraPassage.Grid-frame.Latitude*size-at.x;
+                double dz=Math.IEEERemainder(z/FloraPassage.Grid-frame.Longitude*size-at.z,2*Math.PI*size);
                 return dx*dx+dz*dz<reach*reach;
             }
             if(p.kind==FloraPassage.Kind.Marks)

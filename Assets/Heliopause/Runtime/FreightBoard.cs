@@ -20,7 +20,7 @@ namespace Heliopause
         public Rect FreightButton=>Pixels(freight);
         public Rect OfferButton(FreightKind kind)=>Pixels(RowButton(MarketRow(System.Array.IndexOf(products,kind))));
         public Rect TrackButton(int slot)=>Pixels(TrackButton(BayRow(slot)));
-        static Rect RouteRow(int i)=>new(28,222+i*81,852,81);
+        static Rect RouteRow(int i)=>new(28,222+i*61,852,61);
         static Rect MarketRow(int i)=>new(28,150+i*63,852,63);
         static Rect BayRow(int i)=>new(28,507+i*32,852,32);
         static Rect RowButton(Rect row)=>new(735,row.center.y-19,127,38);
@@ -135,7 +135,7 @@ namespace Heliopause
                 else if(RowButton(row).Contains(pointer))
                 {
                     var kind=products[i];
-                    if(manifest.CanAccept(game,OfferedWorld,kind)!=null) return true;
+                    if(manifest.CanAccept(game,OfferedWorld,kind)!=null || Quote(OfferedWorld,kind)==null) return true;
                     var offer=Quote(OfferedWorld,kind);
                     if(offer.Cost==0 || pending==offer) Accept(game,kind);
                     else { confirmation=offer; game.SwitchSound(true); }
@@ -171,8 +171,8 @@ namespace Heliopause
             if(!goods) return;
             int tile=cargo.Kind switch
             {
-                FreightKind.Dispatch=>cargo.Destination,
-                FreightKind.Trade=>4+cargo.Origin,
+                FreightKind.Dispatch=>Mathf.Min(3,cargo.Destination),
+                FreightKind.Trade=>4+Mathf.Min(3,cargo.Origin),
                 FreightKind.Medicinal=>8+cargo.Origin,
                 FreightKind.Wildlife=>12+cargo.Species,
                 _=>cargo.Legacy?17:16
@@ -196,13 +196,13 @@ namespace Heliopause
                 for(int j=1;j<products.Length;j++)
                 {
                     var cargo=Quote(DestinationAt(0),products[j]);
-                    string group=cargo.Kind switch {
+                    string group=products[j] switch {
                         FreightKind.Trade=>"Trade", FreightKind.Medicinal=>"Medicine",
                         FreightKind.Wildlife=>"Wildlife", _=>"Premium"
                     };
                     int x=332+(j-1)*98;
-                    ProductImage(new Rect(x,114,96,64),cargo);
-                    Text(new Rect(x,185,96,30),group,15,cargo.Premium?gold:muted,TextAnchor.MiddleCenter);
+                    if(cargo!=null) ProductImage(new Rect(x,114,96,64),cargo);
+                    Text(new Rect(x,185,96,30),group,15,cargo?.Premium==true?gold:muted,TextAnchor.MiddleCenter);
                 }
                 for(int i=0;i<OceanWorld.WorldCount-1;i++) DrawRoute(i);
             }
@@ -232,17 +232,17 @@ namespace Heliopause
             var order=Quote(world,FreightKind.Dispatch);
             if(row.Contains(pointer)) Fill(row,rule);
             Fill(new Rect(48,row.y,814,1),rule);
-            Text(new Rect(48,row.y+12,108,28),OceanWorld.Name(world),18,world==waypoint?gold:paper,bold:true);
+            Text(new Rect(48,row.y+5,108,28),OceanWorld.Name(world),18,world==waypoint?gold:paper,bold:true);
             var range=Avionics.SpaceRange(BinarySystem.Distance(OceanWorld.World,world)*.001);
-            Text(new Rect(48,row.y+41,116,25),range,15,muted);
-            ProductImage(new Rect(144,row.y+18,69,46),order);
-            Text(new Rect(219,row.y+14,120,26),order.Product,15,muted);
-            Text(new Rect(219,row.y+40,110,26),order.Value.ToString("N0"),18,paper);
+            Text(new Rect(48,row.y+31,116,25),range,15,muted);
+            ProductImage(new Rect(144,row.y+8,69,46),order);
+            Text(new Rect(219,row.y+5,120,26),order.Product,15,muted);
+            Text(new Rect(219,row.y+30,110,26),order.Value.ToString("N0"),18,paper);
             for(int j=1;j<products.Length;j++)
             {
                 var cargo=Quote(world,products[j]);
-                Text(new Rect(332+(j-1)*98,row.y,96,row.height),cargo.Profit.ToString("N0"),18,
-                    cargo.Premium?gold:aqua,TextAnchor.MiddleCenter);
+                Text(new Rect(332+(j-1)*98,row.y,96,row.height),cargo==null?"-":cargo.Profit.ToString("N0"),18,
+                    cargo==null?muted:cargo.Premium?gold:aqua,TextAnchor.MiddleCenter);
             }
             Button(RowButton(row),"View offers");
         }
@@ -260,6 +260,12 @@ namespace Heliopause
             var kind=products[index];
             var row=MarketRow(index);
             var offer=Quote(OfferedWorld,kind);
+            if(offer==null)
+            {
+                Fill(new Rect(48,row.y,814,1),rule);
+                Text(new Rect(138,row.y,500,row.height),(kind==FreightKind.Wildlife?"Live embryos":"Medicine")+"   /   Not traded on this lane",16,muted);
+                return;
+            }
             var active=game.Manifest.Focus;
             bool reserved=active is {Stage:FreightStage.Pickup} && active.Kind==kind && active.Product==offer.Product &&
                 active.Origin==offer.Origin && active.Destination==offer.Destination;

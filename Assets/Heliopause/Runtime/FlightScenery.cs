@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Unity.Mathematics;
 using Unity.Scripting.LifecycleManagement;
 
@@ -24,12 +25,44 @@ namespace Heliopause
         static readonly int Primary = Shader.PropertyToID("_PlanetDeparture");
         static readonly int Discs = Shader.PropertyToID("_WorldDiscs");
         static readonly int Order = Shader.PropertyToID("_DiscOrder");
+        static readonly GlobalKeyword Airless = GlobalKeyword.Create("_AIRLESS");
+        static readonly int Below = Shader.PropertyToID("_AirlessBelow");
         static readonly Vector4[] sun = new Vector4[Count], transit = new Vector4[Count];
         static readonly Vector4[] domain = new Vector4[Count], geology = new Vector4[Count];
         static readonly Vector4[] sea = new Vector4[Count], rock = new Vector4[Count];
         static readonly Vector4[] discs = new Vector4[Count], bedrock = new Vector4[4];
         // RotateBand of TerrainNoise.hlsl
         static readonly double3x3 Turn = new(.36,.48,-.80, -.80,.60,0, .48,.64,.60);
+        static readonly int Shape = Shader.PropertyToID("_WorldShape"), Rise = Shader.PropertyToID("_GroundRise");
+        static readonly int PlanetLight = Shader.PropertyToID("_PlanetLight"), PlanetTint = Shader.PropertyToID("_PlanetTint");
+        static readonly Vector4[] shape = new Vector4[Count];
+        static readonly float[] order = new float[Count];
+        internal static int Nearest => (int)order[Count-1];
+
+        // Surveys, the chart and the title draw worlds before a flight does.
+        static void Bodies()
+        {
+            for(int i=0;i<Count;i++)
+                shape[i]=new((float)OceanWorld.RadiusOf(i),OceanWorld.HasAir(i)?1:0,OceanWorld.HasSea(i)?1:0,
+                    shape[i].w>0?shape[i].w:1);
+            Shader.SetGlobalVectorArray(Shape,shape);
+            Shader.SetGlobalFloat(Rise,OceanWorld.Rise);
+            Shader.SetGlobalInteger("_AirlessSeed",unchecked((int)OceanWorld.Seed(OceanWorld.PlanetCount)));
+        }
+
+        // Light a planet throws on its satellite, over that of the star, for a
+        // cloudy globe seen at this angle from full. Ten times the physical
+        // 1.6%, about what an adapted eye makes of it.
+        internal static float Reflected(int world,double epoch,out Vector3 direction)
+        {
+            var toward=BinarySystem.Separation(world,OceanWorld.Parent(world),epoch);
+            double range=math.length(toward),size=OceanWorld.RadiusOf(OceanWorld.Parent(world))/range;
+            var axis=toward/range;
+            direction=new((float)axis.x,(float)axis.y,(float)axis.z);
+            var sun=math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(world,epoch));
+            double phase=Math.Acos(math.clamp(-math.dot(axis,sun),-1,1));
+            return (float)(2*size*size*(Math.Sin(phase)+(Math.PI-phase)*Math.Cos(phase))/Math.PI);
+        }
 
         public static void Illuminate(SolarLight observer, float coverage, Color ground)
         {
@@ -39,9 +72,14 @@ namespace Heliopause
             {
                 var light=SolarSystem.AtWorld(i,epoch);
                 sun[i]=Vector(light.PlanetDirection,light.Irradiance);
-                var delta=BinarySystem.Transit(i,epoch)/OceanWorld.Radius;
+                var delta=BinarySystem.Transit(i,epoch,out int blocker,out _)/OceanWorld.RadiusOf(i);
+                shape[i].w=(float)(OceanWorld.RadiusOf(blocker)/OceanWorld.RadiusOf(i));
                 transit[i]=new Vector4((float)delta.x,(float)delta.y,(float)delta.z,Mathf.Sin(light.AngularRadius));
             }
+            Bodies();
+            float shine=Reflected(OceanWorld.PlanetCount,epoch,out var planet);
+            Shader.SetGlobalVector(PlanetLight,Vector(planet,shine));
+            Shader.SetGlobalVector(PlanetTint,new Vector4(.62f,.80f,1,0));
             Shader.SetGlobalVectorArray("_Sun",sun);
             Shader.SetGlobalVectorArray("_Transit",transit);
             Shader.SetGlobalVector(SunObserver,Vector(observer.PlanetDirection,Mathf.Sin(observer.AngularRadius)));
@@ -56,7 +94,7 @@ namespace Heliopause
                 Mathf.Sin(Mathf.Clamp(radiusDegrees,0,89.97f)*Mathf.Deg2Rad)));
         }
 
-        // Project all four physical centres in the same tangent frame as the
+        // Project every physical centre in the same tangent frame as the
         // helm. A selected destination must never change the sky's contents.
         static void Project(Expedition game,double3 east,double3 up,double3 north)
         {
@@ -65,34 +103,41 @@ namespace Heliopause
             var origin=game.Route.Active ? game.Route.BarycentricPosition :
                 game.InOrbit ? game.Path.BarycentricPosition :
                 BinarySystem.Centre(world,t)+up*(OceanWorld.Radius+game.Local.Position.y);
-            Vector4 order=default;
+            // Sizes differ, so sort by distance.
+            Span<double> depth=stackalloc double[Count];
             for(int i=0;i<Count;i++)
             {
                 var delta=BinarySystem.Centre(i,t)-origin;
                 double d=math.max(1,math.length(delta));
                 var axis=delta/d;
                 discs[i]=new Vector4((float)math.dot(axis,east),(float)math.dot(axis,up),
-                    (float)math.dot(axis,north),(float)math.min(1,OceanWorld.Radius/d));
+                    (float)math.dot(axis,north),(float)math.min(1,OceanWorld.RadiusOf(i)/d));
                 int j=i;
-                while(j>0 && discs[(int)order[j-1]].w>discs[i].w)
+                while(j>0 && depth[j-1]<d)
                 {
                     order[j]=order[j-1];
+                    depth[j]=depth[j-1];
                     --j;
                 }
                 order[j]=i;
+                depth[j]=d;
             }
             // Outside a transfer the detailed surface is the active reference
             // world, even when crossing its gravitational boundary manually.
-            int nearest=(int)order.w;
+            const int last=Count-1;
+            int nearest=(int)order[last];
             if(!game.Route.Active && nearest!=world)
             {
                 int slot=0;
                 while((int)order[slot]!=world) slot++;
-                for(;slot<Count-1;slot++) order[slot]=order[slot+1];
-                order.w=world;
+                for(;slot<last;slot++) order[slot]=order[slot+1];
+                order[last]=world;
             }
             Shader.SetGlobalVectorArray(Discs,discs);
-            Shader.SetGlobalVector(Order,order);
+            Shader.SetGlobalFloatArray(Order,order);
+            bool bare=!OceanWorld.HasAir((int)order[last]);
+            Shader.SetKeyword(Airless,bare);
+            Shader.SetGlobalFloat(Below,bare ? 1 : 0);
             Shader.SetGlobalVector(Primary,game.Route.Active?discs[nearest]:Vector4.zero);
         }
 
@@ -103,6 +148,7 @@ namespace Heliopause
         public static void Apply(Expedition game,double latitude,double longitude,float height,Quaternion attitude)
         {
             CloudVolume.Bind();
+            Bodies();
             int world=OceanWorld.World;
             Shader.SetGlobalFloat(WorldId,world);
             for(int i=0;i<Count;i++)
@@ -141,6 +187,9 @@ namespace Heliopause
         public static void Reset()
         {
             CloudVolume.Release();
+            Bodies();
+            Shader.SetKeyword(Airless,false);
+            Shader.SetGlobalFloat(Below,0);
             Shader.SetGlobalVector(SunObserver,Vector4.zero);
             Array.Clear(discs,0,Count);
             Shader.SetGlobalVectorArray(Discs,discs);

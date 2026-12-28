@@ -110,8 +110,11 @@ namespace Heliopause
     {
         internal const int Ochre = 1;
         // A square lattice in arc metres. Its rows close around the planet.
-        internal const int DuneRows = 4096;
-        internal const double DuneSpan = 2 * Math.PI * Radius / DuneRows;
+        internal const int DuneRows = 3614;
+        internal const double DuneSpan = 2 * Math.PI * OchreRadius / DuneRows;
+
+        // Rows count from the first meridian to half a turn either side.
+        internal static int DuneRow(double row) => (int)(row - DuneRows * Math.Floor(row / DuneRows + .5));
         // A brink finer than the contact lattice would leave teeth along it.
         const float DuneEdge = 2.6f;
         internal const float BedDepth = 15;
@@ -126,9 +129,9 @@ namespace Heliopause
             {
                 double a = east / DuneSpan, b = north / DuneSpan;
                 x = (int)Math.Floor(a);
-                y = (int)Math.Floor(b);
+                y = DuneRow(Math.Floor(b));
                 u = (float)(a - x);
-                v = (float)(b - y);
+                v = (float)(b - Math.Floor(b));
                 this.seed = seed;
             }
 
@@ -141,9 +144,15 @@ namespace Heliopause
 
             public DunePoint Shift(Vector2 metres) => new(this, metres);
 
-            // Scales are powers of two, so the mask closes the last row.
+            // A step past the last row comes round to the first.
+            static int Turn(int j, int scale)
+            {
+                int half = DuneRows / 2 * scale;
+                return j >= half ? j - 2 * half : j < -half ? j + 2 * half : j;
+            }
+
             static uint Cell(int i, int j, int scale) =>
-                unchecked((uint)i * 1597334677u + (uint)(j & (DuneRows * scale - 1)) * 3812015801u);
+                unchecked((uint)i * 1597334677u + (uint)(Turn(j, scale) & (4096 * scale - 1)) * 3812015801u);
 
             public float Noise(int scale, uint salt)
             {
@@ -198,7 +207,7 @@ namespace Heliopause
                 {
                     float share = 1 - (near[k].z - nearest) * (1 / .075f);
                     if (share <= 0) continue;
-                    int column = x + i + k % 3 - 1, row = (y + j + k / 3 - 1) & (DuneRows - 1);
+                    int column = x + i + k % 3 - 1, row = Turn(y + j + k / 3 - 1, 1) & 4095;
                     uint id = unchecked(seed + Cell(column, row, 1));
                     share = Math.Min(1, 1.35f * Smooth(share));
                     float turn = .10f * (Hash(id + 2) - .5f), c = (float)Math.Cos(turn), s = (float)Math.Sin(turn);
@@ -239,12 +248,12 @@ namespace Heliopause
         // Dunes hold only the middle of their province and stop short of the poles.
         internal static float DuneShare(int world, Vector3 district, double east) => world != Ochre ? 0 :
             Fade(0, .045f, district.z - Math.Max(.125f, Math.Max(Math.Abs(district.x), Math.Abs(district.y))))
-                * (1 - Fade(.95f, 1.1f, (float)Math.Abs(east / Radius)));
+                * (1 - Fade(.95f, 1.1f, (float)Math.Abs(east / OchreRadius)));
 
         internal static float DuneShare(double east, double north)
         {
             var d = Domain(Ochre);
-            var q = Point(east / Radius, north / Radius) * d.w + (Vector3)d;
+            var q = PointOn(Ochre, east / OchreRadius, north / OchreRadius) * d.w + (Vector3)d;
             var r = RotateBand(q);
             return DuneShare(Ochre, District(q, r, RotateBand(r)), east);
         }
@@ -335,10 +344,9 @@ namespace Heliopause
             return floor + Union(rock, sand, 1.6f);
         }
 
-        // Sandstone may stand above the strata of the other provinces. Summit is
-        // the highest ground that warnings and streaming have to expect.
+        // Sandstone may stand above the strata of the other provinces, up to the
+        // summit of Ochre in WorldShape.
         static float DuneCeiling(float h) => h <= 190 ? h : 190 + 50 * (h - 190) / (h - 140);
-        public static float Summit(int world) => world == Ochre ? 240 : 150;
 
         static float Outcrop(Vector3 s) => Noise(s * .00021f + new Vector3(33, 8, 27));
 
@@ -356,7 +364,7 @@ namespace Heliopause
         internal static float BedAt(double east, double north)
         {
             var d = Domain(Ochre);
-            var q = Point(east / Radius, north / Radius) * d.w + (Vector3)d;
+            var q = PointOn(Ochre, east / OchreRadius, north / OchreRadius) * d.w + (Vector3)d;
             var stone = new Massif(new DunePoint(east, north, Seed(Ochre)), Outcrop(RotateBand(RotateBand(q))), 0);
             return stone.Inside < .006f ? float.NaN : (stone.Hill + stone.Dip) / BedDepth;
         }

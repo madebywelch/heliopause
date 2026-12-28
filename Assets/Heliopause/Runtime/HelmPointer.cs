@@ -204,10 +204,13 @@ namespace Heliopause
                     if(!Place(marker+offset,half,pane,out var point)) continue;
                     float gap=Mathf.Max(Mathf.Abs(point.x-marker.x)-half.x,Mathf.Abs(point.y-marker.y)-half.y);
                     if(gap<4*unit) continue;
-                    // A card over another world would keep the pointer off it.
+                    // A card over another world would keep the pointer off it. The present
+                    // side gives way later than a new one is taken, or a neighbour at the
+                    // edge of the card would send it to and fro.
                     bool covers=false;
+                    var edge=n<0 ? half-Vector2.one*(16*unit) : half;
                     for(int w=0;w<sky.Length;w++)
-                        covers|=w!=self && sky[w].Seen && Mathf.Abs(sky[w].Point.x-point.x)<half.x && Mathf.Abs(sky[w].Point.y-point.y)<half.y;
+                        covers|=w!=self && sky[w].Seen && Mathf.Abs(sky[w].Point.x-point.x)<edge.x && Mathf.Abs(sky[w].Point.y-point.y)<edge.y;
                     if(covers && !covered || covers==covered && gap<=best) continue;
                     tag=point;
                     side=i;
@@ -318,6 +321,7 @@ namespace Heliopause
             }
             if(game.PowerPercent<Transfer.WarpReserve) return $"Warp needs {Transfer.WarpReserve:0}% battery";
             if(route.WaitRequired && !route.CanWait && route.Eclipsed) return "Destination in eclipse";
+            if(route.Detour) return $"{OceanWorld.Name(route.Obstacle)} is in the way. Jump there first";
             if(route.WaitRequired && !route.CanWait)
                 return route.Clear ? "Climb to clear path" : $"Blocked by {route.Origin}";
             if(Selected || inspecting)

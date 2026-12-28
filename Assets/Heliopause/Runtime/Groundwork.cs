@@ -672,6 +672,7 @@ namespace Heliopause
                     Blocks(random);
                     return;
                 }
+                if (!HasAir(World)) { Boulders(random); return; }
                 // A piece in somebody's way is cut and taken out again. The others are
                 // then the same for everybody, whoever has landed here.
                 int spent = 0;

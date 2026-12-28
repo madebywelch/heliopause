@@ -382,6 +382,7 @@ namespace Heliopause
             using var _ = Cost.Auto();
             // Somebody can be on the ground far below the ship.
             low = Mathf.Min(low, altitude);
+            AirlessGround.Dress(basalt, false);
             ImpactField.Upload(east, north, observer);
             LodeView.Upload(east, north, low, observer);
             var sun = RenderSettings.sun;
@@ -451,7 +452,7 @@ namespace Heliopause
                     cell.Retire();
                     // Its thread has to come to an end before the slot is free.
                     if (cell.work != null) continue;
-                    if (low > Summit(World) + 30 || !near)
+                    if (low > Summit + 30 || !near)
                     {
                         if (Mathf.Abs(dx) > warm || Mathf.Abs(dz) > warm) continue;
                         if (gap < first.distance) first = (cell, i, j, gap);

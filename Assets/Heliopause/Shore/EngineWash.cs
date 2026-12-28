@@ -172,7 +172,6 @@ public sealed class EngineWash : MonoBehaviour
         var main = plume.main;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.maxParticles = 450;
-        main.gravityModifier = .54f;
         var emit = plume.emission;
         emit.enabled = false;
         var shape = plume.shape;
@@ -263,6 +262,7 @@ public sealed class EngineWash : MonoBehaviour
     }
 
     readonly JetDust dust = new();
+    internal RegolithSpray Regolith { get; } = new();
     public int DustCount => dust.Count;
     public int DustEmitted => dust.Emitted;
 
@@ -274,6 +274,7 @@ public sealed class EngineWash : MonoBehaviour
     void OnDestroy()
     {
         dust.Dispose();
+        Regolith.Dispose();
         kestrel?.Dispose();
     }
 
@@ -299,6 +300,7 @@ public sealed class EngineWash : MonoBehaviour
     void OnDisable()
     {
         dust.Clear();
+        Regolith.Clear();
         MainDrive=ChamberDrive=LiftDrive=PortDrive=StarboardDrive=transfer=0;
         foreach(var bell in bells) bell.drive=0;
         SetThroats(0);
@@ -419,8 +421,13 @@ public sealed class EngineWash : MonoBehaviour
         if(jets.gameObject.activeSelf!=visible) jets.gameObject.SetActive(visible);
         SetThroats(ChamberDrive);
         dust.Advance(game,dt);
+        Regolith.Advance(game,dt);
+        for(int i=4;i<bells.Length;i++) Regolith.Blow(game,bells[i].exit.position,bells[i].axis,bells[i].drive,dt);
+        Regolith.Submit(game,transform);
         if(sum>0 && density>.04f)
         {
+            var spray=plume.main;
+            spray.gravityModifier=.3f*Orbit.GravityAt(0); // .54 on Vesper
             float ground=game.Local.Lifting && !game.WaterSite ?
                 Mathf.SmoothStep(1,0,game.Local.Clearance/2.5f) : 0;
             // World-space particles live in the ship frame. A surface impact

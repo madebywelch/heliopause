@@ -201,7 +201,7 @@ namespace Heliopause
             Require(seen>60 && drift<.02f && slid<.03f,$"it stands still under the climbing ship, off by {1000*drift:F1} mm and {1000*slid:F1} mm on its tile of ground over {seen} frames");
             Require(game.CargoRamp.Safe && !game.RampRequested,"the ramp has closed by itself");
             var from=(game.Latitude,game.SurfaceAngle);
-            float Gone() => FreightRoute.Offset(from.Latitude,from.SurfaceAngle,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius).magnitude;
+            float Gone() => FreightRoute.Offset(OceanWorld.World,from.Latitude,from.SurfaceAngle,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius).magnitude;
             Input(default,Key.Space);
             for(int i=0;i<60;i++) yield return null;
             Input(default,Key.W);
@@ -245,7 +245,7 @@ namespace Heliopause
             Journey.Save(game);
             var store=new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"));
             var saved=store.Latest;
-            Require(saved!=null && saved.Valid() && saved.Version==JourneyRecord.Schema+2 && saved.Trike.Afield && !saved.Trike.Parked && saved.Trike.World==home.world &&
+            Require(saved!=null && saved.Valid() && saved.Version==JourneyRecord.Schema && saved.Trike.Afield && !saved.Trike.Parked && saved.Trike.World==home.world &&
                 saved.Port.World==destination && saved.Cargo[0].Stage==FreightStage.Ground,"the save knows both");
             string text=JsonUtility.ToJson(saved);
             trike.Return();

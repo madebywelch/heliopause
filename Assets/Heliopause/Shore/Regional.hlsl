@@ -2,6 +2,11 @@
 #define HELIOPAUSE_REGIONAL_TERRAIN
 #include "../Shaders/TerrainNoise.hlsl"
 #include "../Shaders/Geology.hlsl"
+#ifdef AIRLESS_GROUND
+static float Radius = _SphereOrigin.w;
+float4 _FlightPosition;
+#include "../Shaders/Airless.hlsl"
+#endif
 #include "Excavation.hlsl"
 #include "Lodes.hlsl"
 #include "Sand.hlsl"
@@ -11,6 +16,7 @@ float4 _TerrainFocus;
 float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 float _GroundCoverage;
 float4 _RegionalBands; // Band edges as a multiple of their spacing, less an offset
+float _GroundRise; // Contact height above that of the planets, for the altitude fades
 
 // Only suppress the approach grid inside a fully resident circle of cells.
 // The ring can still be filling after a jump or abrupt change of course.
@@ -20,7 +26,8 @@ float ContactRange(float2 offset, float height)
     // under the last trees, then hand it over before the collider ring sleeps.
     // The flight transition is tied to sea level. Applying it on the ground
     // clips high terraces even when the camera is standing on the collider.
-    float flight = (_TerrainFocus.z-12)*smoothstep(180,580,_TerrainFocus.z);
+    float level = _TerrainFocus.z-_GroundRise;
+    float flight = (level-12)*smoothstep(180,580,level);
     float vertical = max(abs(height-_TerrainFocus.z-_GroundObserver.y),flight);
     return length(float3(offset,.59*vertical));
 }
@@ -64,6 +71,10 @@ float ParentBed(float2 xz, float spacing)
     return upper ? apex*(t.x+t.y-1)+north*(1-t.x)+east*(1-t.y)
         : apex*(1-t.x-t.y)+east*t.x+north*t.y;
 }
+
+#ifdef AIRLESS_GROUND
+float RegionalElevation(float2 xz, float sampleWidth) { return AirlessHeight(ArcPoint(xz),sampleWidth); }
+#endif
 
 // Tree roots share the 64 m patch, SiteSeed, and xorshift sequence used by
 // FloraField.Grow. Test the four closest jitter cells together. Retain
@@ -156,7 +167,7 @@ float CanopyHabitat(float3 root, float h, float3 normal, out float soil, out flo
     soil = saturate(sediment*(1-.83*scoured)-.15*wind);
     cracks = max(cracks,scoured*(1-smoothstep(.015,.08,abs(fines-.265))));
     float3 m = RotateBand(root*.00054+domain.xyz*.013);
-    float rain = saturate(.45*humid+.31*Field(m)+.24*Field(m*5.73)-.28*abs(root.x)/1700000);
+    float rain = saturate(.45*humid+.31*Field(m)+.24*Field(m*5.73)-.28*abs(root.x)/_SphereOrigin.w);
     float water = saturate(.48*rain+.46*retention+.12*cracks+.10*(1-wind)-.12*high);
     stress = water-((arid?.51:.58)+.22*humid)+.14*(soil-.68)-.26*(wind-.23);
     float grass = smoothstep(.16,.74,soil)*smoothstep(arid?.17:.30,arid?.54:.65,water)

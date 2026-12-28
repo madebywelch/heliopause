@@ -133,10 +133,14 @@ namespace Heliopause
             landed=game.FreightLanded;
             if(landed)
             {
+                // Low flight counts on past the date line and the poles. A record
+                // from there would be refused.
+                var place=new CrewFrame { Latitude=game.Latitude, Longitude=game.SurfaceAngle, Rotation=game.Rotation };
+                CrewMotion.Normalize(ref place);
                 port=new Mooring
                 {
-                    World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius,
-                    North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation, Buried=game.Local.Embedded
+                    World=OceanWorld.World, East=place.Latitude*OceanWorld.Radius,
+                    North=place.Longitude*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=place.Rotation, Buried=game.Local.Embedded
                 };
             }
             game.Home.Settle();
@@ -160,7 +164,7 @@ namespace Heliopause
             var ship=game.Hull;
             var state=new JourneyRecord
             {
-                Seed=seed, Port=port,
+                Version=JourneyRecord.Schema, Seed=seed, Port=port,
                 Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=GroundLog.Capture(),
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
@@ -172,7 +176,6 @@ namespace Heliopause
                 Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen, Life=LifeLedger.Save()
             };
-            state.Version=JourneyRecord.SchemaFor(ship.Id,port.Buried,state.Cargo);
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();

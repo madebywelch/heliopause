@@ -43,7 +43,7 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=2;
+        internal const int Layout=3;
         internal int Number,Dock;
         // The seat was kept. Go on as before.
         internal bool Resumed;
@@ -132,6 +132,11 @@ namespace Heliopause
                 text.Append($"cargo {CargoLayout} ");
                 foreach(var ship in ShipType.All) text.Append($"ship {ship.Id} {ship.Name} ");
                 text.Append($"snapshot {CrewSnapshots.Layout} {CrewChange.Layout} ");
+                // The last row of the ephemeris follows from every mass, the start
+                // and the integrator. Both ends must stand under the same sky.
+                for(int i=0;i<OceanWorld.WorldCount;i++)
+                    text.Append($"body {BitConverter.DoubleToInt64Bits(OceanWorld.RadiusOf(i))} {BitConverter.DoubleToInt64Bits(OceanWorld.Mu(i))} ");
+                foreach(double value in Ephemeris.Last) text.Append($"sky {BitConverter.DoubleToInt64Bits(value)} ");
                 foreach(var row in Contract) text.Append(FormattableString.Invariant($"{row.Name} {row.Flow} {row.Writer} {row.Version} {row.Reach} "));
                 uint hash=2166136261;
                 foreach(char c in text.ToString()) hash=unchecked((hash^c)*16777619);

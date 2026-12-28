@@ -39,6 +39,7 @@ namespace Heliopause
         internal readonly Vector2 axis;
         // World time in seconds, for ground that settles or grows over.
         internal readonly uint time;
+        internal readonly int world;
 
         internal const int Bytes = 26;
         const float Agreement = .03f; // Metres. Less than a boot sole.
@@ -60,7 +61,7 @@ namespace Heliopause
 
         internal GroundStroke(Op op, int world, double east, double north, float depth, float radius,
             Vector2 axis, float length, float enter = 1, float swell = 0, float reach = 0, uint? time = null) :
-            this(op, world, (int)Math.Round(east * 100), (int)Math.Round(ImpactField.Wrap(north) * 100), Centi(depth),
+            this(op, world, (int)Math.Round(east * 100), (int)Math.Round(ImpactField.Wrap(world, north) * 100), Centi(depth),
                 Centi(-axis.x * length), Centi(swell), Centi(-axis.y * length), (ushort)Mathf.Clamp(Mathf.RoundToInt(radius * 100), 0, 65535),
                 (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(enter)), time ?? (uint)BinarySystem.Time,
                 (ushort)Mathf.Clamp(Mathf.RoundToInt(reach * 100), 0, 65535)) { }
@@ -72,6 +73,7 @@ namespace Heliopause
             ushort radius, byte enter, uint time, ushort reach)
         {
             this.op = op;
+            this.world = world;
             this.east = east * .01;
             this.north = north * .01;
             this.depth = depth * .01f;
@@ -87,7 +89,8 @@ namespace Heliopause
         }
 
         internal bool Valid => op is >= Op.Scar and <= Op.Pit && depth != 0 && radius > 0 && swell >= 0 &&
-            Math.Abs(east) <= Math.PI * Radius * .5 && Math.Abs(north) <= Math.PI * Radius + .01;
+            (uint)world < WorldCount &&
+            Math.Abs(east) <= Math.PI * RadiusOf(world) * .5 && Math.Abs(north) <= Math.PI * RadiusOf(world) + .01;
 
         internal void Write(BinaryWriter w)
         {
@@ -117,7 +120,7 @@ namespace Heliopause
         internal bool Absorbs(int world, in GroundStroke o, out GroundStroke sum)
         {
             sum = default;
-            double dx = east - o.east, dz = ImpactField.Wrap(north - o.north);
+            double dx = east - o.east, dz = ImpactField.Wrap(world, north - o.north);
             float near = .3f * Mathf.Min(radius, o.radius);
             if (op != o.op || op == Op.Press || dx * dx + dz * dz > near * near || length >= 1 && o.length >= 1 && Vector2.Dot(axis, o.axis) < .94f ||
                 Mathf.Abs(length - o.length) > .25f * Mathf.Max(4, length) || Math.Abs(depth + o.depth) > 300) return false;
@@ -210,7 +213,7 @@ namespace Heliopause
 
         internal bool Near(double x, double z, float margin)
         {
-            float a = (float)(x - east), b = (float)ImpactField.Wrap(z - north);
+            float a = (float)(x - east), b = (float)ImpactField.Wrap(world, z - north);
             float back = Mathf.Clamp(-(a * axis.x + b * axis.y), 0, length);
             a += axis.x * back;
             b += axis.y * back;
@@ -223,7 +226,7 @@ namespace Heliopause
         internal bool Crushes(double x, double z)
         {
             if (op is not (Op.Press or Op.Pit)) return false;
-            float a = (float)(x - east), b = (float)ImpactField.Wrap(z - north), back = Mathf.Clamp(-(a * axis.x + b * axis.y), 0, length);
+            float a = (float)(x - east), b = (float)ImpactField.Wrap(world, z - north), back = Mathf.Clamp(-(a * axis.x + b * axis.y), 0, length);
             return new Vector2(a + axis.x * back, b + axis.y * back).magnitude < radius + .67f * reach;
         }
 
@@ -232,7 +235,7 @@ namespace Heliopause
         internal bool Rasterize(double x, double z, float[] field)
         {
             const int Tile = IslandStream.Side;
-            double a = east - x, b = ImpactField.Wrap(north - z);
+            double a = east - x, b = ImpactField.Wrap(world, north - z);
             float r = Extent - length;
             int left = Math.Max(0, (int)Math.Floor(a - Math.Max(0, axis.x * length) - r));
             int right = Math.Min(Tile, (int)Math.Ceiling(a - Math.Min(0, axis.x * length) + r));
@@ -254,7 +257,7 @@ namespace Heliopause
         // Excavation.hlsl mirrors both profiles for the distant ground.
         internal void Sample(double x, double z, ref float offset, ref float intensity)
         {
-            float a = (float)(x - east), b = (float)ImpactField.Wrap(z - north);
+            float a = (float)(x - east), b = (float)ImpactField.Wrap(world, z - north);
             float back = Mathf.Clamp(-(a * axis.x + b * axis.y), 0, length);
             float t = back / Mathf.Max(length, .001f);
             var q = new Vector2(a + axis.x * back, b + axis.y * back);

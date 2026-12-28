@@ -214,7 +214,7 @@ namespace Heliopause
         {
             radial=default;
             return TrySurfacePin(world,out double lat,out double lon) &&
-                FreightRoute.Capture(lat*OceanWorld.Radius,lon*OceanWorld.Radius,out radial);
+                FreightRoute.Capture(world,lat*OceanWorld.RadiusOf(world),lon*OceanWorld.RadiusOf(world),out radial);
         }
 
         static void Keep(Expedition game)
@@ -246,7 +246,7 @@ namespace Heliopause
             }
             int index=-1;
             for(int i=0;i<SurfacePinCount(world) && index<0;i++)
-                if(Avionics.SiteVector(lat,lon,pins[world][i].Latitude,pins[world][i].Longitude).magnitude<SameSpot) index=i;
+                if(Avionics.SiteVector(world,lat,lon,pins[world][i].Latitude,pins[world][i].Longitude).magnitude<SameSpot) index=i;
             bool known=index>=0;
             if(!known) index=AddPlace(world,new Landmark { Latitude=lat,Longitude=lon,Kind=ship?PlaceKind.Ship:PlaceKind.Flag });
             string full=$"{OceanWorld.Name(world)} already holds {SurfacePinLimit} places.";
@@ -560,7 +560,7 @@ namespace Heliopause
         internal int Marked(int world,in Landmark thing)
         {
             for(int i=0;i<SurfacePinCount(world);i++)
-                if(pins[world][i].Name==thing.Name && Avionics.SiteVector(thing.Latitude,thing.Longitude,pins[world][i].Latitude,pins[world][i].Longitude).sqrMagnitude<25) return i;
+                if(pins[world][i].Name==thing.Name && Avionics.SiteVector(world,thing.Latitude,thing.Longitude,pins[world][i].Latitude,pins[world][i].Longitude).sqrMagnitude<25) return i;
             return -1;
         }
 
@@ -933,7 +933,7 @@ namespace Heliopause
             var grid=new Vector2((float)((latitude-fromLatitude)*OceanWorld.Radius),
                 (float)(Math.IEEERemainder(longitude-fromLongitude,2*Math.PI)*OceanWorld.Radius));
             return !game.InOrbit && grid.sqrMagnitude<GridReach*GridReach?grid:
-                Avionics.SiteVector(fromLatitude,fromLongitude,latitude,longitude);
+                Avionics.SiteVector(OceanWorld.World,fromLatitude,fromLongitude,latitude,longitude);
         }
         internal const float GridReach=20000;
     }

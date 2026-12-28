@@ -68,6 +68,8 @@ namespace Heliopause
             latitude=game.Latitude;
             longitude=game.SurfaceAngle;
             altitude=game.Local.Position.y;
+            // The gusts that lift dust are the same everywhere, its weight is not.
+            float settle=Orbit.GravityAt(altitude)/1.8f;
             for(int i=Count-1;i>=0;i--)
             {
                 ref var puff=ref cloud[i];
@@ -79,7 +81,8 @@ namespace Heliopause
                 }
                 float drag=1-Mathf.Exp(-dt*(.75f+puff.seed));
                 puff.velocity+=drag*(air.Wind*.65f-puff.velocity);
-                puff.velocity.y+=dt*(1.2f-2.4f*puff.age/puff.life);
+                float old=puff.age/puff.life;
+                puff.velocity.y+=dt*1.2f*(1-old-old*settle);
                 puff.p+=puff.velocity*dt-travel;
             }
         }

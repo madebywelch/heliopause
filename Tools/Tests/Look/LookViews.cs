@@ -152,7 +152,8 @@ namespace Heliopause
             for(int i=0;i<count;i++) { view.Repaint(); yield return null; }
         }
 
-        static bool Wanted(string label) => Only.Length==0 || Array.IndexOf(Only.Split(','),label)>=0;
+        static bool Wanted(string label) => Only.Length==0 || Array.IndexOf(Only.Split(','),label)>=0 ||
+            label.StartsWith("cinder") && Array.IndexOf(Only.Split(','),"cinder")>=0;
 
         // Freeze the player while the camera moves, then let exposure settle.
         static IEnumerator Shot(string label,Vector3 eye,Vector3 target,float fov,bool helmet=false)
@@ -190,7 +191,7 @@ namespace Heliopause
 
         static IEnumerator Hold(string label)
         {
-            if(Wanted(label)) yield return Settle(label);
+            if(Wanted(label) || label==sizing) yield return Settle(label);
         }
 
         static IEnumerator Settle(string label)
@@ -693,10 +694,27 @@ namespace Heliopause
             return (angle,rock,open);
         }
 
-        // Search the seed's lattice for a landing in the dunes with a view, and
-        // park there. The bearing of the sun follows from the longitude.
-        static IEnumerator Dunes(double centreEast,double centreNorth,float rockShare,Action<Vector3,float> found)
+        // Move the clock on until the star climbs to this height over a place.
+        static void Morning(int world,double east,double north,float degrees)
         {
+            float Height(double t) => Mathf.Asin(Mathf.Clamp(SolarSystem.Surface(world,east/OceanWorld.RadiusOf(world),
+                north/OceanWorld.RadiusOf(world),0,t).Direction.y,-1,1))*Mathf.Rad2Deg;
+            double step=SolarSystem.Period/4000;
+            for(double t=step;t<2*SolarSystem.Period;t+=step)
+            {
+                if(Height(t-step)>=degrees || Height(t)<degrees) continue;
+                BinarySystem.Reset(t);
+                return;
+            }
+            throw new InvalidOperationException($"The star never climbs to {degrees} degrees at {east}, {north}.");
+        }
+
+        // Search the seed's lattice for a landing in the dunes with a view, and
+        // park there. Only the land around the first landing stays where it is
+        // when a world changes its size, so all of these stand there.
+        static IEnumerator Dunes(double centreEast,double centreNorth,float rockShare,float sun,Action<Vector3,float> found)
+        {
+            Morning(1,centreEast,centreNorth,sun);
             var sand=Internal<Loose>(typeof(OceanWorld),"SandAt");
             var level=Internal<Level>(typeof(LandingSite),"Survey",typeof(int),typeof(int),typeof(int),typeof(float),
                 typeof(LandingSite).MakeByRefType(),typeof(float).MakeByRefType());
@@ -801,7 +819,7 @@ namespace Heliopause
             Vector3 Way(float yaw,float pitch)=>Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
             if(Wanted("dunes") || Wanted("dunes-near") || Wanted("dunes-far") || Wanted("dune-steps") || Wanted("dunes-glare") || Wanted("dunes-wind") || Wanted("dunes-high") || Wanted("dunes-cost"))
             {
-                yield return Dunes(-28600,-646000,.3f,Take);
+                yield return Dunes(-44000,40000,.3f,25,Take);
                 yield return Camp(stand,heading);
                 ProbeDunes();
                 yield return Shot("dunes",Eye(),Eye()+Way(heading,1),58);
@@ -836,13 +854,13 @@ namespace Heliopause
             }
             if(Wanted("dunes-low"))
             {
-                yield return Dunes(-48000,-1078000,.15f,Take);
+                yield return Dunes(-44000,40000,.15f,16,Take);
                 yield return Camp(stand,heading);
                 yield return Shot("dunes-low",Eye(),Eye()+Way(heading,1),58);
             }
             if(Wanted("dune-cliff") || Wanted("dune-rocks"))
             {
-                yield return Dunes(-50500,26800,1,Take);
+                yield return Dunes(-50500,26800,1,34,Take);
                 yield return Camp(stand,heading);
                 yield return Shot("dune-cliff",Eye(),Eye()+Way(heading,-3),58);
                 // The nearest boulder that is taller than a boot, seen from its sunlit side.
@@ -1877,7 +1895,7 @@ namespace Heliopause
         // Land in daylight on each world, walk a stride of ground and look back.
         static IEnumerator Prints()
         {
-            const double R=OceanWorld.Radius;
+            double R=OceanWorld.Radius;
             var random=new System.Random(4);
             foreach(int world in new[]{3,1,2,0})
             {
@@ -2017,7 +2035,7 @@ namespace Heliopause
         static IEnumerator Sky(string label,Lookout at,double altitude,float up,float pitch,float fov,float turn=0,
             WeatherPreset storm=WeatherPreset.Live,float distance=0,float speed=0)
         {
-            if(!Wanted(label)) yield break;
+            if(!Wanted(label) && label!=sizing) yield break;
             game.enabled=false;
             BinarySystem.Reset(at.Epoch);
             game.Local.ManualEntry(at.Latitude,at.Angle,altitude,Vector3.zero);
@@ -2104,6 +2122,7 @@ namespace Heliopause
         // forecast, so that rain keeps falling out of cloud and gaps stay dry.
         static void Agree(string label)
         {
+            if(!OceanWorld.HasAir(OceanWorld.World)) return;
             var map=(RenderTexture)Shader.GetGlobalTexture("_CloudMap");
             var request=AsyncGPUReadback.Request(map,0,0,map.width,0,map.height,0,1);
             request.WaitForCompletion();
@@ -3347,6 +3366,20 @@ namespace Heliopause
             }
 
             // Nor is this. It leaves the site for space and does not come back.
+            if(Only.StartsWith("size",StringComparison.Ordinal))
+            {
+                yield return Sizes();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+            if(Only.StartsWith("hour",StringComparison.Ordinal) || Only.StartsWith("trip",StringComparison.Ordinal))
+            {
+                yield return Only[0]=='h'?Hours():Trips();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
             if(Only.StartsWith("orbit",StringComparison.Ordinal))
             {
                 yield return Orbital();
@@ -3596,6 +3629,14 @@ namespace Heliopause
                 yield return Only.StartsWith("dig-break") ? GroundBreaks.Visit(game,Only,Still) :
                     Only.StartsWith("dig-wreck") ? GroundWrecks.Visit(game,Only,Still) :
                     DigViews.Visit(game,Only,(label,eye,target,fov)=>Pick(label)?Photograph(label,eye,target,fov):Frames(1),Place);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+            // Another world, so it also runs alone.
+            if(Only.Contains("cinder"))
+            {
+                yield return MoonViews.Run(game,Wanted,(label,eye,target,fov)=>Shot(label,eye,target,fov),Frames);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

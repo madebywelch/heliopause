@@ -15,7 +15,7 @@ namespace Heliopause
         internal const int Layout=2;
         // Seconds a whole pose stays in use, and the finest difference in time.
         internal const double Life=1, Longest=1.5, Tick=1d/(1<<17);
-        const double Turn=2*Math.PI*OceanWorld.Radius;
+        static double Turn(int world) => 2*Math.PI*OceanWorld.RadiusOf(world);
 
         // Three numbers that share one width. Five bits say which.
         static void Three(CrewWire w,ref double x,ref double y,ref double z,double step)
@@ -85,19 +85,19 @@ namespace Heliopause
         }
 
         // Metres along the parallels of latitude and longitude, not a chord.
-        static void Go(double latitude,double level,Vector3 velocity,double dt,out double east,out double north)
+        static void Go(int world,double latitude,double level,Vector3 velocity,double dt,out double east,out double north)
         {
-            double k=dt*OceanWorld.Radius/(OceanWorld.Radius+level);
+            double r=OceanWorld.RadiusOf(world),k=dt*r/(r+level);
             east=velocity.x*k;
             north=velocity.z*k/Math.Cos(latitude);
         }
 
         static void Hull(CrewWire w,in CrewFrame key,ref CrewFrame f,double dt)
         {
-            Go(key.Latitude,key.Altitude,key.Velocity,dt*key.Warp,out double east,out double north);
-            const double r=OceanWorld.Radius;
+            Go(key.World,key.Latitude,key.Altitude,key.Velocity,dt*key.Warp,out double east,out double north);
+            double r=OceanWorld.RadiusOf(key.World);
             double e=(f.Latitude-key.Latitude)*r-east, u=f.Altitude-key.Altitude-key.Velocity.y*dt*key.Warp;
-            double n=Math.IEEERemainder((f.Longitude-key.Longitude)*r-north,Turn);
+            double n=Math.IEEERemainder((f.Longitude-key.Longitude)*r-north,Turn(key.World));
             Three(w,ref e,ref u,ref n,1d/512);
             Rotation(w,ref f.Rotation,key.Rotation,1d/16384);
             Vector(w,ref f.Velocity,key.Velocity,1d/32);
@@ -127,9 +127,9 @@ namespace Heliopause
                 if(key.Rail!=0) w.Step(ref f.Line,0,64,1d/32);
                 return;
             }
-            Go(key.Spot.Latitude,key.Spot.Level,key.Stride,dt,out double east,out double north);
+            Go(key.Spot.World,key.Spot.Latitude,key.Spot.Level,key.Stride,dt,out double east,out double north);
             double e=f.Spot.East-key.Spot.East-east,u=f.Spot.Level-key.Spot.Level-key.Stride.y*dt;
-            double n=Math.IEEERemainder(f.Spot.North-key.Spot.North-north,Turn);
+            double n=Math.IEEERemainder(f.Spot.North-key.Spot.North-north,Turn(key.Spot.World));
             Three(w,ref e,ref u,ref n,place);
             Rotation(w,ref f.Heading,key.Heading,turn);
             Vector(w,ref f.Stride,key.Stride,pace);

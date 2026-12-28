@@ -139,7 +139,7 @@ namespace Heliopause
 
         void Move(double e,double n,double h,int planet)
         {
-            if(world==planet && Math.Abs(e-east)+Math.Abs(ImpactField.Wrap(n-north))<600 && dustCount+clodCount>0) return;
+            if(world==planet && Math.Abs(e-east)+Math.Abs(ImpactField.Wrap(planet,n-north))<600 && dustCount+clodCount>0) return;
             east=e;
             north=n;
             height=h;
