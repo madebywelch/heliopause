@@ -1,3 +1,13 @@
+0133
+- Swift has a sealed utility room in place of the toilet
+- Aim at the drawer opposite the sink and press E for ship stores
+- Keep the drawer in sight as it opens and press Tab to stow it
+- Reload to find your gear in the same 24 slots
+- Use Tab by the hatch or yard to transfer building crates
+- Try the sink and seal the room to keep its air
+- Step off a parked trike or Drover through a clear corner
+- Check the brake or blocked exit warning clears when you step off
+
 0132
 - Join a friend and watch yard stock fall as each robot loads steel
 - Stop the job and reconnect to check the exact steel refund

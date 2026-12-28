@@ -281,13 +281,18 @@ namespace Heliopause
             if(Riding) Release(Root.position);
         }
 
+        const string BrakeFirst="Brake before dismounting";
+        const string RampMoving="Wait for the ramp to settle";
+        const string ExitBlocked="Move to clear ground to dismount";
+        internal static bool ExitRefusal(string text) => text is BrakeFirst or RampMoving or ExitBlocked;
+
         internal bool TryLeave(CharacterController motor,out string reason)
         {
-            reason="Brake before dismounting";
+            reason=BrakeFirst;
             if(!CanDrive || InAir || Loose && !Resting || Mathf.Abs(speed)>.38f || skid.sqrMagnitude>.14f) return false;
-            reason="Wait for the ramp to settle";
+            reason=RampMoving;
             if(BlocksRamp && Ramp.Moving) return false;
-            reason="Move to clear ground to dismount";
+            reason=ExitBlocked;
             ObserveCrew();
             if(!TryExit(motor,out var feet)) return false;
             Release(feet);

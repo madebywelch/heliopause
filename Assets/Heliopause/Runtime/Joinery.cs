@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // Locker origins are on the two physical pins exported by cabin.py.
     // Translation is reserved for drawer runners and the telescoping door.
-    public sealed class Joinery : MonoBehaviour
+    public sealed partial class Joinery : MonoBehaviour
     {
         [SerializeField] Expedition game;
         [SerializeField] BoxCollider[] leaves;
@@ -131,7 +131,8 @@ namespace Heliopause
                 if(rig.Works!=null && extent is Bounds all && body.kind=="slide")
                 {
                     var far=all.max;
-                    all.SetMinMax(new(far.x-.05f,all.min.y,all.min.z),far);
+                    if(body.name==StoreBody) all.SetMinMax(new(all.min.x,all.min.y,far.z-.05f),far);
+                    else all.SetMinMax(new(far.x-.05f,all.min.y,all.min.z),far);
                     extent=all;
                 }
                 if(extent is not Bounds closed) continue;
@@ -146,6 +147,7 @@ namespace Heliopause
                     title=touch.label.StartsWith("Open ",StringComparison.Ordinal) ? touch.label[5..].ToLowerInvariant() : body.name.ToLowerInvariant(),
                     axis=body.axis,angle=turns ? travel : 0,hinge=turns ? body.pivot : default,slide=turns ? default : body.axis*travel };
                 if(body.name=="Table") (part.forth,part.back)=("Fold the table away","Fold the table out");
+                if(body.name==StoreBody) (stores,bin)=(part,rig.Solid(body.name,body.name));
                 moving.Add(part);
             }
             foreach(var blind in RollerBlind.Fit(rig))
@@ -387,12 +389,20 @@ namespace Heliopause
         public string PointAt(Vector3 origin, Vector3 direction, bool activate)
         {
             if (game.Seat!=Expedition.Station.Walking) return null;
-            return Use(Aim(new Ray(origin,direction)),activate && game.Crew?.Visiting!=true);
+            var ray=new Ray(origin,direction);
+            var part=Aim(ray);
+            if(part!=null && part==stores)
+            {
+                if(!CanUseBin(ray)) return null;
+                if(activate) presentStores=!part.open;
+            }
+            return Use(part,activate && game.Crew?.Visiting!=true);
         }
 
         internal string GuestTarget(Ray ray,out int slot,out bool open)
         {
             var p=Aim(ray);
+            if(p==stores) p=null;
             slot=p==null || p.bathroom?-1:p.blind ? CutterFittings+blinds.IndexOf(p) : Array.IndexOf(fittings,p);
             open=p!=null && !(p.blind ? p.blind.Pulls : p.open);
             return Use(p,false);
@@ -406,7 +416,7 @@ namespace Heliopause
         // hold the panel shut after a good aim.
         internal bool RequestFitting(Ray ray,int slot,bool open)
         {
-            if(Fitting(slot) is not Part part || Aim(ray)!=part) return false;
+            if(Fitting(slot) is not Part part || part==stores || Aim(ray)!=part) return false;
             if(FittingOpen(slot)!=open) Use(part,true);
             return true;
         }
@@ -451,6 +461,7 @@ namespace Heliopause
         void Update()
         {
             if (parts==null || game.Halted || game.Lost || game.Crew?.Visiting==true) return;
+            if(stores!=null && PresentStores()) return;
             foreach (var part in parts)
             {
                 if (part.blind) { part.blind.Tick(Time.deltaTime); continue; }

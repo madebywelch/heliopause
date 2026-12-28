@@ -23,8 +23,9 @@ namespace Heliopause
             return accepted;
         }
 
-        // At the racks, or close enough to the hatch to reach in.
-        internal bool AtStores => Crew?.Visiting!=true && (!Outside || Home!=null && HomeField.Lying(this) &&
+        // Building stock stays within reach aboard and beside the hatch.
+        internal bool AtStores => AtShipStock && (Hull!=ShipType.Swift || joinery && joinery.AtBin);
+        internal bool AtShipStock => Crew?.Visiting!=true && (!Outside || Home!=null && HomeField.Lying(this) &&
             (transform.position-new Vector3(Model?Hull.Side.Sill.x+.6f*Hull.Side.Out.x:2.6f,transform.position.y,Model?Hull.Entry.Z:-3.32f)).sqrMagnitude<36);
     }
 
@@ -196,7 +197,7 @@ namespace Heliopause
                 if(Scanner.Operating) Scanner.Reset();
                 return;
             }
-            if(Open) { RefreshSuit(game); LayCrates(); }
+            if(Open && CheckStores()) { RefreshSuit(game); LayCrates(); }
             if(ScannerEquipped && !Open && Handy(game)) Scanner.Tick(game,dt);
             else if(Scanner.Operating) Scanner.Reset();
         }
@@ -283,7 +284,7 @@ namespace Heliopause
         {
             int from=Dragging;
             CancelDrag();
-            if(!Open || from<0 || slot==from || !Shift(from,slot,Amount)) return false;
+            if(!Open || from<0 || (uint)slot>=Total || slot==from || !Shift(from,slot,Amount)) return false;
             Selected=slot;
             return true;
         }
@@ -293,6 +294,7 @@ namespace Heliopause
 
         bool Shift(int from,int to,int count=int.MaxValue)
         {
+            if(!CheckStores()) return false;
             if(Carry(from,to,count) is bool carried) return carried;
             if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j)) return false;
             var item=a.Slots[i].Item;
@@ -505,7 +507,7 @@ namespace Heliopause
             if(k.Down(Act.Pack) && OnFoot(game))
             {
                 Show(game);
-                if(game.AtStores) OpenShip(game);
+                if(game.AtShipStock) OpenShip(game);
                 else if(game.Home?.Beside() is HomeSite home) OpenHome(game,home);
                 return true;
             }
@@ -724,6 +726,8 @@ namespace Heliopause
                 if(item==Inventory.Tool.Kit) Text(300,580,kit.Sum,15,Brass,458,true);
                 Text(36,603,about.Purpose,14,SteelText,752);
             }
+            if(kit.Racks is { Site:null } && kit.Beside.Slots.Length==0)
+                Text(824,301,"Personal gear goes in the aft utility drawer.",15,SteelText,300);
             if(kit.Yard!=null) Text(824,602,kit.YardName,16,SteelText,72);
         }
 

@@ -489,28 +489,31 @@ namespace Heliopause
             Note(game.AirRoom==ShipAir.Room.Cargo,"the pilot stands in the cabin");
             yield return Aim(new Vector3(-.6f,.9f,-3.6f));
             yield return Shot("cabin");
-            yield return Slide("Door washroom","washroom",() => game.joinery.WetAperture,1);
+            yield return Slide("Door washroom","utility room",() => game.joinery.WetAperture,1);
             yield return Way(.05f,-1.8f,.85f,-1.8f);
-            Note(game.AirRoom==ShipAir.Room.WetRoom,"the pilot stands in the washroom");
+            Note(game.AirRoom==ShipAir.Room.WetRoom,"the utility room has its own pressure zone");
+            var plan=ShipPlan.Load(Ship.Plan);
+            var plate=plan.touchPlates.Single(p=>p.fields.Contains("basin"));
+            var across=Vector3.Cross(plate.up,-plate.normal).normalized;
+            int at=Array.IndexOf(plate.fields,"basin");
+            var tap=plate.center+across*((at-.5f*(plate.fields.Length-1))*.072f);
+            yield return Aim(tap);
+            yield return Tap(Key.E,Btn.Square);
+            yield return Wait(.5f);
             yield return Aim(new Vector3(1.5f,.9f,-1.45f));
-            Say($"over the basin: '{game.Prompt}' '{game.Target}'");
-            foreach(var plate in ShipPlan.Load(Ship.Plan).touchPlates)
-                foreach(string word in new[]{ "basin","flush" })
-                {
-                    int at=Array.IndexOf(plate.fields,word);
-                    if(at<0) continue;
-                    var across=Vector3.Cross(plate.up,-plate.normal).normalized;
-                    yield return Aim(plate.center+across*((at-.5f*(plate.fields.Length-1))*.072f));
-                    Say($"at the plate for {word}: '{game.Prompt}' '{game.Target}'");
-                    yield return Tap(Key.E,Btn.Square);
-                    yield return Wait(.5f);
-                    if(word=="basin") yield return Aim(new Vector3(1.5f,.9f,-1.45f));
-                    yield return Shot(word);
-                    Note(game.systems.IsOn(word=="basin"?"Basin tap":"Flush"),word+" runs");
-                }
-            yield return SitDown(new(.96f,.44f,-2.25f),"toilet");
+            yield return Shot("basin");
+            Note(game.systems.IsOn("Basin tap"),"basin runs");
+            yield return Aim(tap);
+            yield return Tap(Key.E,Btn.Square);
+            Note(!game.systems.IsOn("Basin tap"),"tap shuts");
+            yield return Walk(.85f,-1.55f);
+            yield return Use(plan.touch.Single(t=>t.name=="Stores drawer").grip,"Open ship stores");
+            yield return Real(()=>game.Pack.Open && game.Pack.Beside==game.Stores,4,"the drawer gives access to ship stores");
+            yield return Shot("stores");
+            yield return Tap(Key.Escape,Btn.Circle);
+            yield return Until(()=>!game.Pack.Open && game.Model.Rig.Works["stores drawer"]==0,4,"the drawer closes with the inventory");
             yield return Way(.85f,-1.8f,-.1f,-1.8f);
-            yield return Slide("Door washroom","washroom",() => game.joinery.WetAperture,0);
+            yield return Slide("Door washroom","utility room",() => game.joinery.WetAperture,0);
             yield return Walk(-.2f,-2.75f);
             var hook=ShipPlan.Load(Ship.Plan).suits.pegs[1]-Vector3.up*.68f;
             yield return Use(hook,Outfits.Of(Outfit.Cold).Name);

@@ -289,6 +289,12 @@ The left screen shows the flight. The right one is the map of the ground with an
 
 The porch behind the side door is her lock. With the doors to helm and cabin shut, only the air of the porch is lost. Point down at the sill of the open door and press **E** to sit in it. The window in the cabin roof opens by the plate beside it, also with the reactor off. Look up through it and **E** lifts you onto the roof, look down into it and **E** takes you back. It stays shut in flight.
 
+### Stow gear on Swift
+
+Walk through the aft utility door and face the drawer opposite the sink. Leave room for it to slide out. Aim at the pull, press **E** once and keep looking at it until **Ship stores** opens. Only the owner can use these 24 slots. **Tab** or **Esc** closes the pack and slides the drawer shut.
+
+For steel, press **Tab** aboard or beside the landed ship’s hatch. **Building crates** lets you move stock to a nearby home within hose reach. You can also do this from the yard.
+
 ## Inside and on shore
 
 Aim at a chair, door or drawer until its prompt appears. Click or press **E**. The bedside reading lamp has a local switch. Use Habitat for the other cabin lights.
@@ -299,13 +305,15 @@ Step clear of the side hatch and aim through the opening to close it. Crossing t
 
 ### Keep a room pressurized
 
-Use the helm’s **Habitat** screen and choose **AIR + H2O**. Each walk-in room has its own pressure and oxygen reading. A closed door isolates the air on either side. On Sounder, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
+On ships with a **Habitat** screen, choose **AIR + H2O** at the helm. Each walk-in room has its own pressure and oxygen reading. A closed door isolates the air on either side. On Sounder, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
 
-To share air, seal the exterior opening first. Opening an interior door mixes the rooms in proportion to their size. The small wet room can supply some air to an empty cabin. Ventilation restores breathable air to sealed rooms.
+To share air, seal the exterior opening first. Opening an interior door mixes the rooms in proportion to their size. Opening Swift’s utility door shares the air in that room with the cabin. Ventilation restores breathable air to sealed rooms.
 
 ### Manage water
 
-The same screen shows 160 L of fresh water, 120 L of grey capacity and 40 L of black capacity. The shower uses 4 L/min, the galley tap 3 L/min and the basin 2 L/min. They drain into grey. Each toilet flush sends 1.25 L to black. A full waste tank stops the fixtures that drain into it. The shower has separate temperature and flow controls.
+Swift’s utility sink draws 2 L/min from the fresh tank and drains into grey water.
+
+On ships with a full washroom, **AIR + H2O** shows 160 L of fresh water, 120 L of grey capacity and 40 L of black capacity. The shower uses 4 L/min, the galley tap 3 L/min and the basin 2 L/min. They drain into grey. Each toilet flush sends 1.25 L to black. A full waste tank stops the fixtures that drain into it. The shower has separate temperature and flow controls.
 
 Land on dry ground within 150 m of an active pickup or delivery. Before the last handoff, select **REFILL + PUMP OUT** on **AIR + H2O** to service all three tanks.
 
@@ -313,7 +321,7 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 Press **Space** to jump toward the bed or across a gap. Your knees bend first and take the landing. On Vesper a tap lifts your boots 45 cm, a press 65 cm and holding the key almost 90 cm. A run-up adds a little height and a lot of distance. Outside, jump at an edge up to 1.3 m above your boots and keep going toward it: you catch it and pull yourself up in one motion, out of your own pit, onto a rock or onto your house. From the ground that reaches almost 2 m. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
-Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
+Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. On Swift, [open the aft drawer](#stow-gear-on-swift) for personal gear. On other ships, the ship’s stores open beside your pack aboard or within six meters of the hatch. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach. Aim it at bare rock or stained ground within 64 m, or at the wall of a pit, to name the ore and see its grade. Over a bleached hillside it reads ALTERED: there is no ore at the surface, but there may be a stock below.
 

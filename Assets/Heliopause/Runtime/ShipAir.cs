@@ -163,11 +163,11 @@ namespace Heliopause
         };
 
         // The van's porch is her lock. Helm and cabin lie before and behind it, each with a
-        // door of its own, and the washroom opens to the cabin. The cabin takes the place of
+        // door of its own, and the utility room opens to the cabin. The cabin takes the place of
         // a hold: it is the other room behind the lock.
         internal static readonly Door[] VanDoors={
             new(Control.Hatch,Room.Engineering,leaf:"Door"),
-            new(Control.WetRoom,Room.WetRoom,Room.Cargo,new(.42f,0,-1.80f),"Door washroom","washroom"),
+            new(Control.WetRoom,Room.WetRoom,Room.Cargo,new(.42f,0,-1.80f),"Door washroom","utility room"),
             new(Control.Engineering,Room.Cabin,Room.Engineering,new(-.10f,0,1.13f),"Door helm","door to the helm"),
             new(Control.Cargo,Room.Engineering,Room.Cargo,new(-.10f,0,-1.13f),"Door cabin","door to the cabin"),
             // The window in her roof. She has no ramp.

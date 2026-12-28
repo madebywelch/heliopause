@@ -103,9 +103,9 @@ namespace Heliopause
                 // In the porch, before the side door.
                 Spawn=new(-.05f,.06f,.35f), Facing=110, Beside=new(.45f,.06f,-.45f),
                 Helm=new(-.74f,-.03f,2.05f), Eye=new(0,1.34f,.11f), Gaze=15, Retreat=.05f, HelmExit=new(-.02f,.015f,1.60f),
-                // The friend's seat beside the pilot's, and the toilet. Both face ahead.
-                LoungeAft=new(.74f,-.065f,2.05f), LoungeFore=new(.96f,-.11f,-2.33f), Sill=new(1.50f,-.545f,.10f),
-                LoungeExits=new Vector3[]{ new(.02f,.015f,1.60f),new(.82f,.015f,-1.595f),new(1.05f,.015f,.12f) },
+                // The friend's seat beside the pilot and the sill in the open side door.
+                LoungeAft=new(.74f,-.065f,2.05f), LoungeFore=Vector3.positiveInfinity, Sill=new(1.50f,-.545f,.10f),
+                LoungeExits=new Vector3[]{ new(.02f,.015f,1.60f),new(1.05f,.015f,.12f) },
                 BerthApproach=new(-.25f,.015f,-2.55f),
                 Pillow=new(-1.19f,.92f,-2.10f), Foot=new(-1.19f,.80f,-3.55f), Edge=new(-.72f,1.36f,-2.75f), Window=250, Aisle=1,
                 Overhead=2.33f, Aft=1.35f
@@ -273,7 +273,7 @@ namespace Heliopause
         internal RoomImages.Image[] Radiance {get;private set;}
         // Carries an eye that finds ore, see OreEye.
         internal bool OreEye {get;private set;}
-        // What runs with water in her: nothing, toilet and sink in a shower, or toilet and basin.
+        // What runs with water in her: nothing, a full wet cell, or just a basin.
         internal enum Pipes { None, WetCell, Basin }
         internal Pipes Plumbing {get;private set;}
         // Where her printer and the socket for foam are built in, back to the wall.

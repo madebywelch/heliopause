@@ -393,6 +393,12 @@ namespace Heliopause
         {
             if(!pilot.Present) return;
             var seat=(Station)pilot.Seat;
+            // Older Swift saves can put a seated or standing pilot inside the
+            // new case. Stand them by the basin on the same side of the seal.
+            bool byBasin=ObservedHull==ShipType.Swift && seat is Station.Window or Station.Walking &&
+                !pilot.Tether.Present && !pilot.Overboard.Present && pilot.Feet.y is >-.25f and <1.0f &&
+                pilot.Feet.x is >.44f and <1.75f && pilot.Feet.z is >=-2.66f and <-1.87f;
+            if(byBasin) seat=Station.Walking;
             if(seat==Station.Window) windowSeat=pilot.Feet;
             if(seat is Station.Window or Station.Helm)
             {
@@ -412,7 +418,7 @@ namespace Heliopause
                 (yaw,pitch)=(pilot.Heading,pilot.Gaze);
                 Feet.Reset();
                 Feet.Kneel(pilot.Crouched);
-                transform.position=pilot.Feet;
+                transform.position=byBasin ? new Vector3(.85f,.015f,-1.58f) : pilot.Feet;
                 transform.rotation=Feet.Facing(yaw);
                 motor.enabled=!Feet.GravityWalk;
                 if(pilot.Tether.Present && (InOrbit || Hovering && Model)) Walk.Resume(pilot.Tether);

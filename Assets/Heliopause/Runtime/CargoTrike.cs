@@ -144,7 +144,11 @@ namespace Heliopause
                 }
                 if(k.Down(Act.Click)) SetPointer(false);
             }
-            if(k!=null && ride.CanDrive && k.Down(Act.Dismount) && !ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
+            if(k!=null && ride.CanDrive && k.Down(Act.Dismount))
+            {
+                if(!ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
+                else if(Vehicle.ExitRefusal(notice)) until=0;
+            }
             // Behind the loading view the ground may still be on its way.
             if(!Boarding || GroundLaid)
             {

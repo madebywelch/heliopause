@@ -147,6 +147,9 @@ namespace Heliopause
         public void FollowWater(WaterState state,byte plumbing,float dt)
         {
             if(!state.Valid || !ValidPlumbing(plumbing)) return;
+            // Old Swift cabins carried lid and flush bits. Keep the byte layout
+            // and the water actually in the tanks, but only reopen the one tap.
+            if(game.Hull.Plumbing==ShipType.Pipes.Basin) plumbing&=Basin;
             water=state;
             bool wasRunning=wet?.State("Shower")==true;
             void FollowValve(string name,int flag)
@@ -311,8 +314,7 @@ namespace Heliopause
                 }
                 else if(game.Hull.Plumbing==ShipType.Pipes.Basin)
                 {
-                    wet=new VanWashroom(rig,wetShader);
-                    Basin(rig.Root,VanWashroom.Drain,VanWashroom.Fall);
+                    Basin(rig.Root,new(1.515f,.866f,-1.47f),.215f);
                 }
                 if(rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,rig.Body);
             }
@@ -363,6 +365,7 @@ namespace Heliopause
         public void Toggle(string circuit)
         {
             if(!game.Power.Live && circuit is not ("Toilet lid" or "Reactor")) return;
+            if(game.Hull.Plumbing==ShipType.Pipes.Basin && circuit is "Tap" or "Basin heater" or "Shower" or "Toilet lid" or "Flush" or "Shower temperature") return;
             if(Board?.Work(circuit,false)==true) return;
             if(circuit==TouchBoard.Room)
             {

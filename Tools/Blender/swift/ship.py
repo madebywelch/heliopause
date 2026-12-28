@@ -27,6 +27,9 @@ INNER_TRAVEL = dict(helm=-.86, cabin=.955, washroom=-.93)
 JAMB_HEIGHT = 2.115                                                  # sweep the curved cabin roof at full opening
 LEAF_BOTTOM, LEAF_TOP = FLOOR + .003, FLOOR + JAMB_HEIGHT + .020
 WET = dict(x=(.40, .44), y=(-2.66, -1.16), wall=(-2.70, -2.66), door=(-2.25, -1.35))
+# One connected pull-out bin for the ship's stores. X spans the face,
+# front lies on its handle, and the drawer comes forward into the room.
+STORE = dict(name="Stores drawer", x=(.484, 1.212), front=-2.173, back=-2.615, z=(1.116, 1.923), travel=.205)
 BUNK = dict(x=(-1.62, -.74), y=(-3.76, -1.84), z=1.795)
 SEAT = dict(x=.74, y=2.05, z=1.49)
 STICK = dict(y=.41, d=(0, -.12, 1), mid=.115)                        # before the hip, lean, where the fist closes
@@ -487,6 +490,54 @@ def aft_return():
         Patch(p.reshape(-1, 3), n.reshape(-1, 3), f).emit(mat, "Hull", "Engine housing")
 
 
+def stores(b, k):
+    """Fit the case around the starboard wheel arch without opening the rear lining."""
+    s = STORE
+    x0, x1 = s["x"]
+    y0, y1 = s["back"], s["front"]
+    z0, z1 = s["z"]
+    aft, left = WET["wall"][1] + .004, WET["x"][1] + .004
+    cheek = AFT_CASE + .024
+    edge = y1 - .045
+    # The engine remains outboard of the cheek. Only the narrow forward
+    # return and the worktop run to the hull. The top follows its plan curve.
+    b.span(left, cheek, aft, aft + .025, FLOOR, z1 + .012, "panel")
+    b.span(left, x0 - .010, aft + .025, edge, FLOOR, z1 + .012, "cab")
+    b.span(x1 + .010, cheek, aft + .025, edge - .032, FLOOR, z1 + .012, "cab")
+    # House the plinth four millimetres into both gables and the back.
+    b.span(x0 - .014, x1 + .014, aft + .021, edge - .024, FLOOR - .004, z0 - .012, "dark2")
+    b.prism([(x1 + .010, FLOOR)] + [(hull.half(edge, z, SKIN) + .009, z) for z in np.linspace(FLOOR, z1 + .012, 20)]
+            + [(x1 + .010, z1 + .012)], "y", edge - .032, edge, "cab")
+    cap = [(left, aft)] + [(hull.half(y, z1 + .03, SKIN) + .009, y) for y in np.linspace(aft, y1 - .008, 10)]
+    cap += [(left + .055, y1 - .008), (left, y1 - .063)]
+    b.prism(cap, "z", z1 + .012, z1 + .050, "wood")
+    # Stationary channels, then the matching inner runners on the moving bin.
+    for a, d in ((x0 - .010, 1), (x1 + .010, -1)):
+        k.span(a - d * .002, a + d * .019, y0, edge - .012, z0 + .045, z0 + .096, "dark2")
+    face = Bit("Furniture", .008, 4, s["name"])
+    tub = Bit("Drawer box", .003, 2, s["name"])
+    pull = Bit("Small things", .002, 2, s["name"])
+    # An actual recess opening below a rolled titanium pull. The front skin
+    # steps back into the drawer at the top, leaving a finger's depth behind it.
+    face.span(x0, x1, y1 - .040, y1 - .012, z0, z1 - .102, "cab")
+    face.span(x0, x1, y1 - .072, y1 - .040, z1 - .125, z1, "dark2")
+    profile = [(y1 - .040, z1 - .025), (y1 - .012, z1 - .025),
+               (y1 - .012, z1 - .043), (y1 - .004, z1 - .043),
+               (y1, z1 - .039), (y1, z1 - .010), (y1 - .008, z1 - .002),
+               (y1 - .040, z1 - .002)]
+    pull.prism(profile, "x", x0 + .010, x1 - .010, "bright")
+    bottom = z0 + .015
+    tub.span(x0 + .021, x1 - .021, y0, y1 - .041, bottom, bottom + .014, "ply")
+    tub.span(x0 + .021, x1 - .021, y0, y0 + .014, bottom + .014, z1 - .155, "ply")
+    for a, d in ((x0, 1), (x1, -1)):
+        # Fold the outer skin round each end so a diagonal view across the
+        # closed front cannot look through the runner slot into the tub.
+        tub.span(a, a + d * .017, y1 - .112, y1 - .040, z0 + .099, z1 - .125, "cab")
+        tub.span(a + d * .021, a + d * .034, y0 + .014, y1 - .041, bottom + .014, z1 - .155, "ply")
+        pull.span(a + d * .010, a + d * .021, y0 + .007, y1 - .060, z0 + .048, z0 + .093, "bright")
+    TOUCH.append((s["name"], ((x0 + x1) / 2, y1, z1 - .025)))
+
+
 def inside():
     i = hull.surf(SKIN); o = hull.surf(); i.cut(lambda *p: lo(-can(*o.P.T) - .020, -sky_(*o.P.T) - .016))
     for fn in (arch, door, quarter, galley, berth): i.cut(lambda *p, fn=fn: -(fn(*p) + (.016 if fn is not arch else .03)))
@@ -497,7 +548,11 @@ def inside():
     for y in (-1.95, -.93, .93):                                      # ribs that carry the hull show inside
         for lo_, hi_ in (((y - .028, y + .028)),): r = hull.surf(SKIN + .020); r.cut(lambda X, Y, Z: lo(Y - lo_, hi_ - Y, Z - FLOOR)); [r.cut(lambda *p, fn=fn: -(fn(*p) + .02)) for fn in OPEN]; r.emit("leaf", "Hull", "Rib", True); r.rim(-.022, "leaf", "Hull", "Rib edge")
     w = lambda ax, a, b, u, v, k: wall(ax, a, b, u, v, k, ("panel", "panel"), "Hull", "Bulkhead", "dark2", .05); full = lambda *p: lo(room(*p, g=.02), clear(*p))
-    w("y", *FORE, (-1.7, 1.7), (1.0, 3.4), rib()); w("y", *AFT, (-1.7, 1.7), (1.0, 3.4), rib()); w("y", *STERN, (-1.7, 1.7), (1.0, 3.4), full); w("x", *WET["x"], (WET["wall"][0] - .005, AFT[0] + .02), (1.0, 3.4), wetwall); w("y", *WET["wall"], (WET["x"][1] - .01, 1.7), (1.0, 3.4), full)
+    w("y", *FORE, (-1.7, 1.7), (1.0, 3.4), rib())
+    # Above the basin the lining bows past 1.70 m. Let rib() cut the
+    # starboard jamb to the actual wall instead of leaving a straight gap.
+    w("y", *AFT, (-1.7, 1.76), (1.0, 3.4), rib())
+    w("y", *STERN, (-1.7, 1.7), (1.0, 3.4), full); w("x", *WET["x"], (WET["wall"][0] - .005, AFT[0] + .02), (1.0, 3.4), wetwall); w("y", *WET["wall"], (WET["x"][1] - .01, 1.7), (1.0, 3.4), full)
     b, k, q = Bit("Furniture", .008, 3), Bit("Small things", .0035, 2), Bit("Soft", 0)
     pressure_door("y", FORE, HOLE["x"], HOLE["half"], "helm")
     pressure_door("y", AFT, HOLE["x"], HOLE["half"], "cabin")
@@ -537,13 +592,11 @@ def inside():
     yp, zp = -2.02, 2.00; dp = -facing(-hull.half(yp, zp), yp, zp); plate(V((-hull.half(yp, zp) + SKIN, yp, zp)) + dp * .002, dp, Z, ["reading"])
     # Open bay for the suits: a rail from the wall towards the aisle. The game hangs the suits on it
     ys = (y1 + .026 + AFT[0]) / 2 - .055; zr = 3.045; xa = -hull.half(ys, zr, SKIN); k.cyl((xa - .01, ys, zr), (-.70, ys, zr), .014, "bright", 18); k.lathe((xa, ys, zr), X, [(.01, 0), (.036, 0), (.036, .010), (.01, .012)], "bright", 28); zt = hull.top(ys, -.72) - SKIN; k.cyl((-.72, ys, zr), (-.72, ys, zt + .01), .011, "bright", 16); k.lathe((-.72, ys, zt), -Z, [(.01, 0), (.034, 0), (.034, .010), (.01, .012)], "bright", 28)
-    # Washroom: toilet, basin, and room enough to turn round
-    # The wall behind the toilet runs from side to side: cistern and pipes lie in it, no corner of the engine housing is left open
-    t = (.96, -2.33); xw = 1.70; side = lambda y, z0, z1: [(hull.half(y, z) - SKIN + .02, z) for z in np.linspace(z0, z1, 9)]; k.lathe((*t, 1.0), Z, [(.02, 0), (.135, 0), (.135, .10), (.155, .22), (.200, .36), (.212, .405), (.212, .425), (.160, .425), (.135, .36), (.06, .22), (.02, .20)], "china", 64); k.lathe((*t, 1.427), Z, [(.135, 0), (.218, 0), (.222, .010), (.218, .020), (.140, .020)], "dark2", 64, True); xa = ARCH["x"] - .035; b.prism([(WET["x"][1], FLOOR), (xa, FLOOR), (xa, 1.70)] + side(-2.66, 1.70, 2.04) + [(WET["x"][1], 2.04)], "y", -2.66, -2.513, "panel"); b.span(WET["x"][1], hull.half(-2.60, 2.05) - SKIN + .02, -2.66, -2.487, 2.04, 2.07, "wood"); plate((t[0], -2.512, 1.965), (0, 1, 0), Z, ["flush"])
-    R = Matrix.Rotation(radians(97), 3, "X"); egg = [V((.196 * np.sign(cos(a)) * abs(cos(a)) ** .85, .205 + (.215 if sin(a) > 0 else .185) * sin(a), 0)) for a in np.linspace(0, tau, 48, endpoint=False)]; h0 = V((t[0], -2.486, 1.462)); Rl = Matrix((X, Z, -Y)).transposed(); tilt_ = Matrix.Rotation(radians(6), 3, "X"); b.loft([[h0 + tilt_ @ Rl @ (V((v.x * f, v.y * f + (1 - f) * .2, g))) for v in egg] for f, g in ((.97, -.010), (1, -.006), (1, .006), (.97, .010))], "china")      # the lid stands open on its two hinges
-    [k.cyl((t[0] + e * .085 - .022, -2.492, 1.447), (t[0] + e * .085 + .022, -2.492, 1.447), .012, "bright", 18) for e in (1, -1)]; [k.box((t[0] + e * .085, -2.500, 1.442), (.030, .040, .014), "dark2") for e in (1, -1)]
+    # The utility room retains the only working basin in Swift.
+    stores(b, k)
+    side = lambda y, z0, z1: [(hull.half(y, z) - SKIN + .02, z) for z in np.linspace(z0, z1, 9)]
     xo = hull.half(-1.47, 1.835) - SKIN + .02; xb = 1.475; b.span(1.29, xo, -1.77, -1.17, 1.815, 1.855, "wood"); b.prism([(1.40, FLOOR)] + side(-1.72, FLOOR, 1.815) + [(1.40, 1.815)], "y", -1.72, -1.17, "cab"); k.lathe((xb, -1.47, 1.855), Z, [(.02, -.008), (.10, .000), (.145, .045), (.164, .095), (.168, .105), (.162, .108), (.152, .100), (.130, .056), (.09, .014), (.02, .006)], "china", 56); k.lathe((xb, -1.47, 1.864), Z, [(.002, .0), (.022, .0), (.022, .004), (.002, .004)], "bright", 24)
-    xt = xb + .185; k.lathe((xt, -1.47, 1.855), Z, [(.01, 0), (.024, 0), (.024, .008), (.014, .014), (.01, .014)], "bright", 28); k.tube([(xt, -1.47, 1.86), (xt, -1.47, 2.08), (xt - .045, -1.47, 2.135), (xt - .12, -1.47, 2.135), (xt - .145, -1.47, 2.085)], .0115, "bright", 16, 7); plate((.92, AFT[0] - .001, 2.20), (0, -1, 0), Z, ["basin", "lamps toilet"], "Door washroom"); k.tube([(WET["x"][1], -2.40, 1.62), (WET["x"][1] + .06, -2.40, 1.62), (WET["x"][1] + .06, -2.40, 1.95), (WET["x"][1], -2.40, 1.95)], .014, "bright", 14, 5)
+    xt = xb + .185; k.lathe((xt, -1.47, 1.855), Z, [(.01, 0), (.024, 0), (.024, .008), (.014, .014), (.01, .014)], "bright", 28); k.tube([(xt, -1.47, 1.86), (xt, -1.47, 2.08), (xt - .045, -1.47, 2.135), (xt - .12, -1.47, 2.135), (xt - .145, -1.47, 2.085)], .0115, "bright", 16, 7); plate((.92, AFT[0] - .001, 2.20), (0, -1, 0), Z, ["basin", "lamps toilet"], "Door washroom")
     st = Bit("Strips", .002, 1)
     # Lamps in the ceiling: a shallow trough with a soft strip in it
     for y0_, y1_, x, c in ((1.40, 2.55, .0, "helm"), (-.72, .72, -.05, "hold"), (-3.55, -1.35, -.10, "cabin")): z = min(hull.top(y0_, x), hull.top(y1_, x)) - SKIN; b.box((x, (y0_ + y1_) / 2, z - .010), (.16, y1_ - y0_, .040), "leaf"); st.box((x, (y0_ + y1_) / 2, z - .032), (.060, y1_ - y0_ - .08, .010), "lamp " + c); m = max(2, round((y1_ - y0_) / .6)); [lamp(f"{c.capitalize()} {i + 1}", c, (x, y0_ + (y1_ - y0_) * (i + .5) / m, z - .06), (0, 0, -1), 0, 0, 22 * (y1_ - y0_) / m) for i in range(m)]

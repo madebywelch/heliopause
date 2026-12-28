@@ -668,6 +668,20 @@ namespace Heliopause
             yield return Tap(Key.Tab);
             yield return frames(10);
             yield return hold("home-pack-alone");
+            if(game.Hull==ShipType.Swift)
+            {
+                var pack=game.Pack;
+                Require(game.Outside && site.Owner==game.FreightPeer && pack.Beside!=game.Stores &&
+                    pack.Racks?.Site==site && pack.Yard is { Site:null },"the yard has a line to Swift's building stock only");
+                var before=site.Stock;
+                var ship=Ledger.Stock(game.FreightPeer);
+                int strip=Inventory.StripStart;
+                int crate=pack.Crates(strip)*Items.KitKg;
+                Require(crate>0 && pack.BeginDrag(strip) && pack.Drop(Inventory.SlotCount) &&
+                    site.Stock==before+crate && Ledger.Stock(game.FreightPeer)==ship-crate,"unload from Swift to the yard");
+                Require(pack.BeginDrag(Inventory.SlotCount) && pack.Drop(strip) &&
+                    site.Stock==before && Ledger.Stock(game.FreightPeer)==ship,"reload Swift from the yard");
+            }
             yield return Tap(Key.Tab);
             var store=site.Lockers.First().Value;
             store.Add(Tool.Kit);
@@ -688,7 +702,16 @@ namespace Heliopause
             yield return Tap(Key.Tab);
             yield return frames(10);
             yield return hold("home-pack");
-            Require(game.Pack.Beside==game.Stores,"the ship's stores are open beside the hatch");
+            if(game.Hull==ShipType.Swift)
+            {
+                var pack=game.Pack;
+                Require(game.Outside && pack.Open && pack.Beside?.Slots.Length==0 && pack.Yard?.Site==site &&
+                    pack.Racks is { Site:null, Kg:940 },"only crates at Swift's hatch, with the same yard in reach");
+                int ship=Ledger.Stock(game.FreightPeer), kit=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Kit);
+                Require(kit>=0 && pack.SendAcross(Inventory.SlotCount,1) && Ledger.Stock(game.FreightPeer)==ship-Items.KitKg &&
+                    pack.SendAcross(kit,1) && Ledger.Stock(game.FreightPeer)==ship,"load and return a crate beside Swift's hatch");
+            }
+            else Require(game.Pack.Beside==game.Stores,"the ship's stores are open beside the hatch");
             yield return Tap(Key.Tab);
             Ledger.Provision(0,50000);
             hud.enabled=false;

@@ -77,7 +77,10 @@ def rooms():
     n = "Bunk step"; L = by1 - by0; yc = by0 + L * .75; box(n, bx1 - .33, bx1 + .004, yc - L / 4 + .02, yc + L / 4 - .02, F + .045, F + .335, "floor", n, "Cabin")
     S_ = W.SEAT
     for n, s in (("Pilot seat", -1), ("Friend seat", 1)): x = s * S_["x"]; box(n, x - .27, x + .27, S_["y"] - .27, S_["y"] + .27, F, S_["z"] + .01, room="Helm"); box(n + " back", x - .24, x + .24, S_["y"] - .50, S_["y"] - .27, F + .35, S_["z"] + .92, room="Helm")
-    box("Toilet bowl", .75, 1.17, -2.50, -1.92, F, 1.445, room="Washroom"); box("Toilet tank", x1, 1.66, -2.66, -2.49, F, 2.06, room="Washroom"); box("Basin", 1.32, 1.72, -1.76, -1.16, F, 1.97, room="Washroom")
+    s = W.STORE
+    box("Stores case", x1, 1.66, T["wall"][1], s["front"] - .045, F, s["z"][1] + .050, room="Washroom")
+    box(s["name"], *s["x"], s["back"], s["front"], *s["z"], room="Washroom", body=s["name"])
+    box("Basin", 1.32, 1.72, -1.76, -1.16, F, 1.97, room="Washroom")
 
 
 def outside():

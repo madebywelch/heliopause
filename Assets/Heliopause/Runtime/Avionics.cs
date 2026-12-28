@@ -304,6 +304,7 @@ namespace Heliopause
                 8 => "Raise speed limit",
                 9 => game.GearDown ? "Retract gear" : "Deploy gear",
                 11 => "Porch light",
+                _ when command=="Washroom" && Swift => "Utility lamps",
                 _ => command
             };
         }
@@ -1317,7 +1318,13 @@ namespace Heliopause
 
         // The room behind the inner door is the open drill room and no hold.
         bool Airy => game.ObservedHull.Air.Airy;
-        string Title(int circuit) => Circuits[circuit] switch { "Galley" when Airy=>"WORKSHOP", _=>CircuitTitles[circuit] };
+        bool Swift => game.ObservedHull==ShipType.Swift;
+        string Title(int circuit) => Circuits[circuit] switch
+        {
+            "Galley" when Airy=>"WORKSHOP",
+            "Washroom" when Swift=>"UTILITY",
+            _=>CircuitTitles[circuit]
+        };
 
         void Doors(Panel p)
         {
@@ -1345,8 +1352,8 @@ namespace Heliopause
                 Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
             }
             var door=game.Bay.Door;
-            Status(Airy?"SHOP":game.ObservedHull.Plan!=null?"LOCK":"ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
-            if(cargo!=null) Status(Airy?"DRILL":"CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);
+            Status(Airy?"SHOP":Swift?"HELM":game.ObservedHull.Plan!=null?"LOCK":"ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
+            if(cargo!=null) Status(Airy?"DRILL":Swift?"CABIN":"CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);
             Tab(p,SealTab,SealFocus,game.DoorsLocked?"UNLOCK":"SEAL + LOCK",!game.DoorsLocked);
         }
 
@@ -1368,10 +1375,10 @@ namespace Heliopause
                 p.Text(-102,y,$"{pressure:0.0}",18,pressure<80?Gold:White,true,58);
                 p.Text(-36,y,$"{oxygen:0}%",18,oxygen<85?Gold:White,true,56);
             }
-            Zone(41,"CABIN",ShipAir.Room.Cabin);
+            Zone(41,Swift?"HELM":"CABIN",ShipAir.Room.Cabin);
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
-            Zone(-27,"WASH",ShipAir.Room.WetRoom);
-            if(game.ObservedRamp!=null || Airy) Zone(-61,Airy?"DRILL":"CARGO",ShipAir.Room.Cargo);
+            Zone(-27,Swift?"UTILITY":"WASH",ShipAir.Room.WetRoom);
+            if(game.ObservedRamp!=null || Airy || Swift) Zone(-61,Airy?"DRILL":Swift?"CABIN":"CARGO",ShipAir.Room.Cargo);
             p.Text(-226,-93,"OPEN",14,Gold);
             p.Text(-159,-93,"LEAK",14,Red);
             p.Text(-97,-93,"PUMPING",14,Cyan);
@@ -1404,7 +1411,7 @@ namespace Heliopause
             string state="SEALED";
             if(!damage.CanSeal) state=LeakAlert(damage.StrongestLeak);
             else if(game.DoorOpen) state=BlockedDoor ?? (RampRequested?"STERN OPEN":game.HatchRequested?"HATCH OPEN":"SEALING");
-            else if(pressure<80 || cabinAir<85) state=pressure<80?"LOW PRESSURE":"LOW CABIN O2";
+            else if(pressure<80 || cabinAir<85) state=pressure<80?"LOW PRESSURE":Swift?"LOW HELM O2":"LOW CABIN O2";
             else if(game.DoorsLocked) state="SECURE";
             Header(p,LifeSupport?"AIR + H2O":"HABITAT",state,state!="SEALED" && state!="SECURE");
             Tab(p,AirTab,AirFocus,LifeSupport?"< CONTROLS":$"AIR + H2O   {game.systems.Water.Fresh:0} L");

@@ -27,7 +27,7 @@ SHELL = {"Hull plate", "Door skin"}
 SKINS = SHELL | {"Window frame", "Glass", "Canopy", "Door glass", "Door inside", "Lining", "Floor", "Bulkhead", "Well roof", "Arch", "Arch back", "Engine housing", "Sash", "Sash back", "Post", "Post back", "Pod skin", "Pod joint", "Reactor cover", "Rib", "Rail", "Rail slot", "Floor front", "Dent"}
 ROOMS = ("Helm", "Porch", "Cabin", "Washroom")
 INSIDE = {"Lining", "Window frame", "Floor", "Floor front", "Floor edge", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge", "Engine housing", "Furniture", "Drawer box", "Small things", "Soft", "Strips", "Sill", "Grip in", "Door inside", "Leaves", "Grips", "Post back", "Sash back"}
-FAR_BODY = lambda b: "" if b.startswith(("Drawer", "Bunk", "Stick", "Throttle", "Roof", "Door ")) else b if not b.startswith(("Fan", "Strut", "Rod")) else {"Fan": "Engine", "Strut": "Leg", "Rod": "Leg"}[b.split()[0]] + b[b.index(" "):]
+FAR_BODY = lambda b: "" if b == W.STORE["name"] or b.startswith(("Drawer", "Bunk", "Stick", "Throttle", "Roof", "Door ")) else b if not b.startswith(("Fan", "Strut", "Rod")) else {"Fan": "Engine", "Strut": "Leg", "Rod": "Leg"}[b.split()[0]] + b[b.index(" "):]
 
 
 def most(*fns): return lambda *p: W.hi(*[fn(*p) for fn in fns])
@@ -57,7 +57,7 @@ def gather(level):
         where = None if b else room(mid)
         for k in np.unique(M):
             s = M == k; f = (IN if inner else OUT)[str(k)]
-            if b.startswith("Drawer") or b.startswith("Bunk"): f = IN[str(k)]
+            if b == W.STORE["name"] or b.startswith(("Drawer", "Bunk")): f = IN[str(k)]
             parts = [(f, P[s], N[s])]
             if n == "Lining":                                        # painted board above, a woven cloth one may lean on below, and the joints of the boards
                 parts = []; hi_, lo_ = slim.cleave(P[s], N[s], (0, 0, 1), 1.88)
@@ -80,6 +80,7 @@ def gather(level):
                 elif g == "glass": paths = np.full(len(p), "Swift/Glass" if not b else "Swift/" + b, object)
                 elif b.startswith(("Engine", "Fan")): paths = np.full(len(p), "Swift/Engines", object)
                 elif b.startswith(("Leg", "Foot", "Strut", "Rod")): paths = np.full(len(p), "Swift/Legs", object)
+                elif b == W.STORE["name"]: paths = np.full(len(p), "Swift/Washroom inside", object)
                 elif b: paths = np.full(len(p), "Swift/Steps" if b.startswith("Step") else "Swift/" + ("Porch inside" if b.startswith("Drawer") else "Cabin inside" if b.startswith("Bunk") else "Helm inside" if b in ("Stick", "Throttle") else b), object)
                 elif n == "Stern bell": paths = np.full(len(p), "Swift/Bell", object)
                 elif inner:

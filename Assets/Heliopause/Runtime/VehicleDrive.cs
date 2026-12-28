@@ -568,6 +568,16 @@ namespace Heliopause
 
         bool TryExit(CharacterController motor,out Vector3 feet)
         {
+            // The chassis is hidden from physics while riding. Stand clear of
+            // its corners before it comes back, even on a sloping shoulder.
+            bool solid=chassis.enabled;
+            if(!Loose) chassis.enabled=true;
+            try { return FindExit(motor,out feet); }
+            finally { chassis.enabled=solid; }
+        }
+
+        bool FindExit(CharacterController motor,out Vector3 feet)
+        {
             Physics.SyncTransforms();
             var shape=Spec.Shape;
             var up=OnDeck(Root.position)?Vector3.up:GravityUp;
@@ -582,12 +592,13 @@ namespace Heliopause
                     : ahead*(side*(shape.EndExit+radius));
                 if(Support(at+step,up,.65f,out feet) && Fits(ref feet)) return true;
             }
-            // Nobody stays trapped in a wreck. Look farther round it, down a
-            // bank or up one, and at last on top of whatever it lies in.
-            for(int i=0;Loose && i<48;i++)
+            // A parked driver can still step round a corner. Only a wreck
+            // warrants the longer scramble, up a bank or over the roof.
+            int spokes=Loose?12:24;
+            for(int i=0;i<48;i++)
             {
-                var way=Quaternion.AngleAxis(i%12*30,up)*ahead;
-                if(Support(at+way*(shape.SideExit+radius+.55f*(1+i/12)),up,1.6f,out feet) && Fits(ref feet)) return true;
+                var way=Quaternion.AngleAxis(i%spokes*(360/spokes),up)*ahead;
+                if(Support(at+way*(shape.SideExit+radius+.55f*(1+i/spokes)),up,Loose?1.6f:.65f,out feet) && Fits(ref feet)) return true;
             }
             if(Loose && Physics.Raycast(at+up*4,-up,out var roof,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
             {
@@ -600,6 +611,10 @@ namespace Heliopause
             bool Fits(ref Vector3 spot)
             {
                 if(!ClearExit(spot)) return false;
+                // Step over low obstacles, never through a bulkhead.
+                var step=spot-at;
+                if(!Loose && Physics.SphereCast(at+up*shape.Head,radius,step,out _,step.magnitude,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
                 spot+=up*.095f;
                 return !Physics.CheckCapsule(spot+up*radius,spot+up*(motor.height-radius),radius,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);

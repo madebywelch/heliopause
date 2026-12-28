@@ -45,7 +45,10 @@ def build():
         channel(ch, 0, 1, 0, 1.1)
         body(n, slide(ch, ax, 0, d, .09, 1), slide(ch, away, 0, .009, 0, .09))
     channel("roof window", 0, 1, 0, 2.5); a, o = W.roof_hinge(); body("Roof window", turn("roof window", a, o, 0, -72))
-    for n, _ in W.TOUCH: channel(n.lower(), 0, 1, 0, .7); body(n, slide(n.lower(), X, 0, .42 if n.startswith("Drawer") else .30))
+    for n, _ in W.TOUCH:
+        channel(n.lower(), 0, 1, 0, .7)
+        if n == W.STORE["name"]: body(n, slide(n.lower(), Y, 0, W.STORE["travel"]))
+        else: body(n, slide(n.lower(), X, 0, .42 if n.startswith("Drawer") else .30))
     # Engines: 0 is level, 90 is nozzle down
     channel("fans", 0, 360, 0, .5, "degrees")
     for e in ENGINES:

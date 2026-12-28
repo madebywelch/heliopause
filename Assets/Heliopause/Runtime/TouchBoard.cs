@@ -92,7 +92,7 @@ namespace Heliopause
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state,
                 "Deck"=>(game.Hull.Plan!=null ? "Lock lamps    " : "Floor lamps    ")+state, "Porch"=>"Porch lamps    "+state,
                 "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cabin lamps    "+state, "Chart"=>"Table lamp    "+state, "Reading"=>"Reading lamp    "+state,
-                "Washroom"=>"Washroom lamps    "+state, "Galley"=>(game.Hull.Air.Airy ? "Workshop lamps    " : "Galley lamps    ")+state, "Ventilation"=>"Fan    "+state,
+                "Washroom"=>(game.Hull==ShipType.Swift ? "Utility lamps    " : "Washroom lamps    ")+state, "Galley"=>(game.Hull.Air.Airy ? "Workshop lamps    " : "Galley lamps    ")+state, "Ventilation"=>"Fan    "+state,
                 "Heater"=>"Heating    "+state, "Instruments"=>"Screens    "+state, "Basin heater"=>"Warm water    "+state, _=>null
             };
         }

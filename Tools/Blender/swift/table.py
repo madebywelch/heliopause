@@ -15,7 +15,7 @@ NONE = dict(x=0, y=0, z=0)
 # Name, kilograms, middle along her and over the ground. The shield of the reactor is part of what the drawing gave the reactor
 MASS = [("Hull, skin and lining", 1550, -.17, 1.80), ("Frames, floor, bulkheads", 680, -.10, 1.30), ("Windscreen", 230, 3.60, 2.0), ("Other windows", 90, .30, 2.5), ("Four engines", 820, -.25, 1.05), ("Stern bell", 160, -4.55, 2.02), ("Reactor and coolers", 340, -4.10, 2.0), ("Reactor shield", 180, -3.88, 2.02),
         ("Batteries under the helm", 380, 1.66, .84), ("Water and tanks", 210, .56, .84), ("Air plant", 110, -.56, .84), ("Waste tank", 80, -1.78, .84), ("Air bottles", 70, -4.0, 2.05), ("Four legs", 300, -.20, .55), ("Door, rails, steps", 110, -.10, 1.7), ("Seats and controls", 110, 2.10, 1.6), ("Ore eye, head lamps", 45, 3.35, .75),
-        ("Bench", 130, .15, 1.5), ("Bunk and washroom", 190, -2.3, 1.6), ("Slings and eyes", 25, -.15, .55)]
+        ("Bench", 130, .15, 1.5), ("Bunk and utility room", 190, -2.3, 1.6), ("Slings and eyes", 25, -.15, .55)]
 RATED, BELL_KN = 7.5, 22.0
 
 
@@ -39,7 +39,7 @@ def plain(b):
     return dict(name=b["name"], kind=dict(slide="slide", turn="hinge")[g["kind"]], parent=b["parent"], role=ROLE(b["name"]), pivot=g["pivot"], axis=g["axis"], point=NONE, min=min(g["least"], g["most"], 0), max=max(g["least"], g["most"]) if g["kind"] == "hinge" or g["most"] > 0 else g["most"], rest=0, toward="", mate="", room=ROOM_OF.get(b["name"].split()[0], ""))
 
 
-ROOM_OF = dict(Drawer="Porch", Bunk="Cabin", Stick="Helm", Throttle="Helm")
+ROOM_OF = dict(Stores="Washroom", Drawer="Porch", Bunk="Cabin", Stick="Helm", Throttle="Helm")
 
 
 def balance(): m = sum(r[1] for r in MASS); return m, sum(r[1] * r[2] for r in MASS) / m, sum(r[1] * r[3] for r in MASS) / m
@@ -81,8 +81,8 @@ def write(out, low, high, levels):
                   door("Door washroom", "Cabin", "Washroom", (T["x"][0] - .034, sum(T["door"]) / 2, G + W.JAMB_HEIGHT / 2), (.034, .90, W.JAMB_HEIGHT), (1, 0, 0)), door("Roof window", "Cabin", "", (-.72, -2.72, W.hull.top(-2.72, -.72) - .04), (.72, 1.12, .08), (0, 0, 1))],
         touchPlates=[dict(name=p["name"], body=p["body"], center=pt(p["center"]), normal=unit(p["normal"]), up=unit(p["up"]), fields=p["fields"]) for p in W.PLATES] +
                     [dict(name="slings", body="", center=dict(x=1.8165, y=.1835, z=.8), normal=dict(x=.984, y=-.178, z=.008), up=dict(x=.178, y=.984, z=0), fields=["slings in", "slings out"])],
-        touch=[dict(name=n, label="Step under the bunk" if n == "Bunk step" else "Open drawer", room=ROOM_OF[n.split()[0]], kind="touch", body=n, grip=pt(p)) for n, p in W.TOUCH],
-        seats=[seat("Pilot", (-st["x"], st["y"], G), (-st["x"], 2.16, 2.32), (-.02, 1.60, G), 0), seat("Friend", (st["x"], st["y"], G), (st["x"], 2.16, 2.32), (.02, 1.60, G), 0), seat("Toilet", (.96, -2.22, G), (.96, -2.10, 2.22), (.86, -1.70, G), 0), seat("Sill", (1.62, 0, G), (1.66, 0, G + .80), (1.0, 0, G), 90)],
+        touch=[dict(name=n, label="Step under the bunk" if n == "Bunk step" else "Open ship stores" if n == W.STORE["name"] else "Open drawer", room=ROOM_OF[n.split()[0]], kind="touch", body=n, grip=pt(p)) for n, p in W.TOUCH],
+        seats=[seat("Pilot", (-st["x"], st["y"], G), (-st["x"], 2.16, 2.32), (-.02, 1.60, G), 0), seat("Friend", (st["x"], st["y"], G), (st["x"], 2.16, 2.32), (.02, 1.60, G), 0), seat("Sill", (1.62, 0, G), (1.66, 0, G + .80), (1.0, 0, G), 90)],
         spawn=pt((-.05, .35, G + .05)), facing=0, beside=pt((.45, -.35, G + .05)), bunk=dict(position=pt((-1.17, -2.80, 1.89)), head=pt((-1.17, -2.08, 1.99)), foot=pt((-1.17, -3.55, 1.89)), edge=pt((-.78, -2.60, 1.86)), approach=pt((-.30, -2.70, G))),
         suits=dict(position=pt((-1.40, ys, G)), yaw=90, wide=.65, deep=1.10, rail=pt((-1.20, ys, 3.045)), pegs=[pt((-1.36, ys, 3.045)), pt((-.86, ys, 3.045))]),
         printer=dict(position=pt((W.BENCH["x"][0] + .03, .67, W.BENCH["z"])), yaw=90, wide=.80, deep=.66), free=pt((.70, .45, G)),

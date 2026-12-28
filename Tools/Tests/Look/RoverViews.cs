@@ -39,6 +39,7 @@ namespace Heliopause
             (game,shot,frames,save)=(owner,photograph,wait,still);
             bool Wanted(string label) => Array.IndexOf(views.Split(','),label)>=0;
             rover=game.Drover;
+            if(views=="rover-exit") { yield return Dismounts(); yield break; }
             if(!VehicleChecks.Outside(game,rover)) throw new InvalidOperationException("No room for a rover");
             game.GetComponent<CharacterController>().enabled=false;
             yield return frames(20);
@@ -78,15 +79,21 @@ namespace Heliopause
             rover.Stow(1,0);
         }
 
+        static void Mount(Vehicle vehicle)
+        {
+            var side=vehicle.Root.TransformPoint(1.75f,0,0);
+            game.GetComponent<CharacterController>().enabled=false;
+            game.transform.position=side;
+            game.eyes.transform.position=side+vehicle.Root.up*1.5f;
+            game.eyes.transform.LookAt(vehicle.Root.TransformPoint(0,.7f,0));
+            Physics.SyncTransforms();
+            game.Mount(vehicle);
+            if(!vehicle.Riding) throw new InvalidOperationException("Could not take the seat");
+        }
+
         static IEnumerator Board()
         {
-            var side=rover.Root.TransformPoint(1.75f,0,0);
-            game.transform.position=side;
-            game.eyes.transform.position=side+rover.Root.up*1.5f;
-            game.eyes.transform.LookAt(rover.Root.TransformPoint(0,.7f,0));
-            Physics.SyncTransforms();
-            game.Mount(rover);
-            if(!rover.Riding) throw new InvalidOperationException("Could not take the seat");
+            Mount(rover);
             Press();
             yield return frames(3);
             Press(Key.I);
@@ -95,6 +102,100 @@ namespace Heliopause
             yield return frames(1);
             Press();
             yield return frames(30);
+        }
+
+        // Four walls on a level patch. Shorten the walls to leave a gap at
+        // each corner, still blocking all six side steps and both end steps.
+        static IEnumerator Dismounts()
+        {
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var level=Quaternion.FromToRotation(Vector3.up,up);
+            var field=VehicleChecks.Lay("Ocean island",(x,z)=>0,12,-6,12,.25f,new(80,22,-20),level);
+            var motor=game.GetComponent<CharacterController>();
+            float radius=motor.radius+motor.skinWidth+.015f;
+            foreach(var vehicle in new Vehicle[]{game.Trike,rover})
+            {
+                var root=vehicle.Root;
+                var spec=vehicle.Spec;
+                void Check(bool ok,string result)
+                {
+                    Log($"{spec.Callsign} {result}, riding {vehicle.Riding}, speed {vehicle.Speed:F2}, message '{game.Message}'");
+                    if(!ok) throw new InvalidOperationException(spec.Callsign+" failed: "+result);
+                }
+                Check(vehicle.Place(field.transform.TransformPoint(0,.01f,0),level),"parked on test patch");
+                Mount(vehicle);
+                Press();
+                yield return frames(4);
+                Press(Key.I);
+                yield return frames(1);
+                Press(Key.W);
+                for(int i=0;i<90 && vehicle.Speed<1;i++) yield return frames(1);
+                Check(vehicle.Speed>=1,"moving");
+                Press(Key.W,Key.F);
+                yield return frames(1);
+                Check(vehicle.Riding && game.Message.Contains("Brake"),"refused moving exit");
+                Press(Key.Space);
+                yield return frames(30);
+                Press(Key.F);
+                yield return frames(1);
+                var first=root.InverseTransformPoint(vehicle.Exit);
+                Check(!Vehicle.ExitRefusal(game.Message),"cleared brake warning");
+                Check(!vehicle.Riding && game.Seat==Expedition.Station.Walking &&
+                    Mathf.Abs(first.x-spec.Shape.SideExit-radius)<.06f &&
+                    Mathf.Abs(first.z+spec.Shape.ExitStep)<.06f,$"ordinary exit {first:F3}");
+                Press();
+                yield return frames(2);
+                Mount(vehicle);
+                yield return frames(4);
+                var walls=new GameObject("Exit test walls").transform;
+                walls.SetPositionAndRotation(root.position,root.rotation);
+                for(int i=0;i<4;i++)
+                {
+                    var wall=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                    wall.SetParent(walls,false);
+                    wall.GetComponent<Renderer>().sharedMaterial=field.GetComponent<Renderer>().sharedMaterial;
+                    wall.localRotation=Quaternion.Euler(0,90*i,0);
+                    wall.localPosition=Vector3.up*1.15f+wall.localRotation*Vector3.forward*
+                        (radius+(i%2==0?spec.Shape.EndExit:spec.Shape.SideExit));
+                    wall.localScale=new(5,2.4f,.12f);
+                }
+                Press(Key.F);
+                yield return frames(1);
+                Check(vehicle.Riding && game.Message.Contains("clear ground"),"refused exit through solid walls");
+                Press();
+                yield return frames(2);
+                for(int i=0;i<4;i++) walls.GetChild(i).localScale=new(i%2==0?.30f:1.4f*spec.Shape.ExitStep,2.4f,.12f);
+                Physics.SyncTransforms();
+                Press(Key.F);
+                yield return frames(1);
+                var local=walls.InverseTransformPoint(vehicle.Exit);
+                Check(!Vehicle.ExitRefusal(game.Message),"cleared obstruction warning");
+                Check(!vehicle.Riding && game.Seat==Expedition.Station.Walking && Mathf.Abs(local.x)>.3f &&
+                    Mathf.Abs(local.z)>.7f,$"corner exit {local:F3}");
+                var chest=vehicle.Exit+up*.65f;
+                var chassis=root.GetComponent<BoxCollider>();
+                float gap=Vector3.Distance(chest,chassis.ClosestPoint(chest));
+                foreach(var wall in walls.GetComponentsInChildren<BoxCollider>())
+                    gap=Mathf.Min(gap,Vector3.Distance(chest,wall.ClosestPoint(chest)));
+                Check(chassis.enabled && gap>=radius-.001f,$"clear of chassis and walls by {gap-radius:F3} m");
+                Press();
+                yield return frames(40);
+                float drift=Vector3.Distance(game.transform.position,vehicle.Exit);
+                Check(!game.Lost && game.Feet.Grounded && drift<.24f,$"stood clear, settled {drift:F3} m");
+                save("rover-exit-"+spec.Callsign);
+                Object.DestroyImmediate(walls.gameObject);
+                Mount(vehicle);
+                yield return frames(4);
+                const string news="Cargo delivered";
+                game.Tell(news);
+                Press(Key.F);
+                yield return frames(1);
+                Check(!vehicle.Riding && game.Message==news,"preserved unrelated notice");
+                Press();
+                yield return frames(2);
+                vehicle.Return();
+            }
+            Object.DestroyImmediate(field);
         }
 
         static IEnumerator Seat()
