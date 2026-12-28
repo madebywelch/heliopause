@@ -85,11 +85,19 @@ namespace Heliopause
             else Slide(opening.body,bodies[opening.body].body.max*stroke);
         }
 
+        // Use the owner's mechanism for the exterior copy too. The
+        // driller slides to port, the hauler and the van toward the bow.
+        internal void Drawer(float stroke)
+        {
+            if(Works!=null) Works.Send("stores drawer",stroke>0 ? 1 : 0,stroke);
+            else Slide(Joinery.StoreBody,bodies[Joinery.StoreBody].body.max*stroke);
+        }
+
         // Nothing works the clamps for pods and the cab springs yet. When something
         // does, take their role out of this list.
         static bool Dead(string role) => role is "clamp" or "claw" or "wire" or "coil";
         // Needles are never at rest, so they stand alone as the large bodies do.
-        static bool Large(ShipPlan.Body body) => body.name=="Pilot seat" || body.role is "needle" or "blind" or "cloth" or "door" or "ramp" or "hoist" or "gimbal" or "barrel" or
+        static bool Large(ShipPlan.Body body) => body.name is "Pilot seat" or Joinery.StoreBody || body.role is "needle" or "blind" or "cloth" or "door" or "ramp" or "hoist" or "gimbal" or "barrel" or
             "rod" or "link" or "foot" or "retract" or "spring" or "stair" or "stick" or "cab";
 
         // Whether a body lies in its parked place nearly always, or for good. Then

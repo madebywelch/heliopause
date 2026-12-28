@@ -1121,7 +1121,7 @@ namespace Heliopause
             if(!IsHost)
             {
                 Place(new(-2,.04f,4.106f));
-                yield return AimControl(new(-2.973f,1.121f,4.106f));
+                yield return AimControl(Array.Find(KestrelPlates.All,p=>p.name=="Sink").center);
                 yield return Wait("guest reaches galley tap",()=>game.Target?.StartsWith("Tap")==true);
                 // Both requests are based on the same observed valve state.
                 crew.CabinControl(true);
@@ -1139,18 +1139,18 @@ namespace Heliopause
             if(!IsHost)
             {
                 Place(new(0,.04f,-2.69f));
-                yield return AimControl(new(-1.15f,1.2f,-2.691f));
-                yield return Wait("guest can open the wet room",()=>game.Target=="Open wet room");
+                yield return AimControl(KestrelPlates.Washroom[0].position);
+                yield return Wait("guest can open the utility room",()=>game.Target=="Open utility room");
                 yield return Tap(Key.E);
             }
-            yield return Wait("wet room open on both pilots",()=>game.joinery.WetAperture>.999f);
+            yield return Wait("utility room open on both pilots",()=>game.joinery.WetAperture>.999f);
             yield return Sync("wet-open");
             if(!IsHost)
             {
-                yield return Wait("guest can shut the wet room",()=>game.Target=="Close wet room");
+                yield return Wait("guest can shut the utility room",()=>game.Target=="Close utility room");
                 yield return Tap(Key.E);
             }
-            yield return Wait("wet room sealed for the stern check",()=>game.joinery.WetAperture==0);
+            yield return Wait("utility room sealed for the stern check",()=>game.joinery.WetAperture==0);
             if(!IsHost) Place(aisle);
             yield return Sync("wet-closed");
         }
@@ -1232,7 +1232,7 @@ namespace Heliopause
                 air.Exposed(ShipAir.Room.Cargo) && !air.Exposed(ShipAir.Room.Engineering) &&
                 air.Oxygen(ShipAir.Room.Cargo)<air.Oxygen(ShipAir.Room.Cabin) &&
                 air.Pressure(ShipAir.Room.Cabin)>101 && air.Pressure(ShipAir.Room.WetRoom)>101,
-                "vented hold on suit, helm and wet room stay pressurized");
+                "vented hold on suit, helm and utility room stay pressurized");
             var lamp=game.ObservedRamp.Root.GetComponentInChildren<Light>();
             Verify(lamp && lamp.enabled,"open stern has a working loading light");
             yield return Sync("ramp-open");

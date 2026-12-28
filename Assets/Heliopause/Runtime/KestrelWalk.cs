@@ -7,6 +7,16 @@ namespace Heliopause
     // the moving landscape and the landing solver reserve mesh hits for terrain.
     public static class KestrelWalk
     {
+        // New stores project farther into the utility room than the old vanity.
+        // Restore an old pilot beside the case, on the same side of the seal.
+        internal static Vector3 ClearStores(Vector3 feet,CharacterController pilot)
+        {
+            if(feet.y is <=-.15f or >=1.02f || feet.x < -3.60f) return feet;
+            var nearest=new Vector3(Mathf.Min(feet.x,-2.932f),feet.y,Mathf.Clamp(feet.z,-4.123f,-2.981f));
+            float clearance=pilot.radius+pilot.skinWidth;
+            return (nearest-feet).sqrMagnitude<clearance*clearance ? new(-2.10f,.04f,-3.552f) : feet;
+        }
+
         internal const string StructureName="Kestrel pressure structure";
         public static Vector3 HelmExit => (Fleet.Active.Deck??ShipType.Kestrel.Deck).HelmExit;
         public static Vector3 BerthApproach => (Fleet.Active.Deck??ShipType.Kestrel.Deck).BerthApproach;
@@ -266,16 +276,18 @@ namespace Heliopause
                 Box("Entry mat",1.019f,2.424f,.018f,.034f,-4.92f,-3.263f);
                 Box("Stowage return",2.579f,3.62f,0,2.1f,-2.947f,-2.89f);
                 Box("Washroom deck",-3.575f,-1.135f,.017f,.026f,-5.31f,-1.59f);
-                Box("Shower grate",-3.458f,-1.423f,.026f,.07f,-2.903f,-1.644f);
                 Box("Washroom bulkhead",-3.64f,-1.14f,.018f,2.099f,-1.61f,-1.47f);
                 Box("Wet room partition",-1.266f,-1.03f,.018f,2.098f,-2.691f,-1.47f);
                 Box("Wet room partition",-1.266f,-1.03f,.018f,2.098f,-5.35f,-3.929f);
                 Box("Wet room lintel",-1.228f,-1.066f,2.026f,2.124f,-3.93f,-2.69f);
-                Box("Shower screen",-3.524f,-2.133f,.026f,1.982f,-2.966f,-2.921f);
-                Box("Shower rail",-3.526f,-3.461f,.61f,1.955f,-2.411f,-2.202f);
-                Box("Shower rose",-3.45f,-2.757f,1.948f,2.044f,-2.501f,-2.10f);
-                Box("Vanity",-3.504f,-2.978f,.24f,.89f,-4.04f,-3.045f);
-                Box("Toilet",-3.52f,-2.528f,.079f,.422f,-5.153f,-4.427f);
+                // The drawer supplies its own moving contact. A solid front
+                // across this opening would catch a hand before it hit the pull.
+                Box("Stores plinth",-3.465f,-2.999f,.026f,.110f,-4.0595f,-3.0445f);
+                Box("Stores back",-3.536f,-3.501f,.110f,1.020f,-4.123f,-2.981f);
+                Box("Stores sill",-3.501f,-2.932f,.110f,.168f,-4.123f,-2.981f);
+                Box("Stores top",-3.501f,-2.932f,.959f,1.020f,-4.123f,-2.981f);
+                Box("Stores cheek",-3.501f,-2.932f,.168f,.959f,-4.123f,-4.075f);
+                Box("Stores cheek",-3.501f,-2.932f,.168f,.959f,-3.029f,-2.981f);
                 Box("Engineering deck",-.80f,.80f,.015f,.048f,stern?-9.30f:-9.618f,-5.374f);
                 if(!stern) Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
                 Box("Engineering lintel",-.823f,.823f,2.024f,2.13f,-5.50f,-5.345f);

@@ -124,11 +124,11 @@ namespace Heliopause
             return index<0 ? fallback : (state.Flags&2)!=0 && (state.Switches&(1u<<index))!=0;
         }
 
-        internal bool TryBlind(int peer,int index,out float progress)
+        internal bool TryStroke(int peer,int slot,out float progress)
         {
             progress=0;
-            if(!ships.TryGetValue(peer,out var state) || Joinery.CutterFittings+index>=state.Fittings.Length) return false;
-            progress=(state.Fittings[Joinery.CutterFittings+index]&127)/127f;
+            if(!ships.TryGetValue(peer,out var state) || (uint)slot>=state.Fittings.Length) return false;
+            progress=(state.Fittings[slot]&127)/127f;
             return true;
         }
 

@@ -131,6 +131,23 @@ namespace Heliopause
         const int Tap=1,Basin=2,Heater=4,Shower=8,Lid=16,Flush=32;
         // Cool, warm, hot.
         internal int Heat => wet?.Preset??0;
+        static byte UtilityValve(ShipType hull) => (byte)(hull.Plumbing==ShipType.Pipes.Basin ? Basin : Tap);
+
+        internal (bool Basin,int Rate) UtilitySink
+        {
+            get
+            {
+                var hull=game.ObservedHull;
+                if(!hull.UtilityRoom) return default;
+                byte valve=UtilityValve(hull);
+                // FollowWater filters the local fixtures. A visitor reads the
+                // captain's valve even if the parked ship has a different tap.
+                byte valves=game.Crew?.Visiting==true ? game.ObserverShip.Plumbing : Plumbing;
+                bool running=game.Power.Live && water.CanDraw && (valves&valve)!=0;
+                return (valve==Basin,!running?0:valve==Basin?WaterState.BasinRate:WaterState.GalleyRate);
+            }
+        }
+
         public byte Plumbing => (byte)((IsOn("Tap")?Tap:0) | (IsOn("Basin tap")?Basin:0) |
             (IsOn("Basin heater")?Heater:0) | (IsOn("Shower")?Shower:0) |
             (IsOn("Toilet lid")?Lid:0) | (IsOn("Flush")?Flush:0) | (wet?.Preset??0)<<6);
@@ -147,9 +164,8 @@ namespace Heliopause
         public void FollowWater(WaterState state,byte plumbing,float dt)
         {
             if(!state.Valid || !ValidPlumbing(plumbing)) return;
-            // Old Swift cabins carried lid and flush bits. Keep the byte layout
-            // and the water actually in the tanks, but only reopen the one tap.
-            if(game.Hull.Plumbing==ShipType.Pipes.Basin) plumbing&=Basin;
+            // Only restore fitted outlets. Keep the actual tank balances.
+            if(game.Hull.UtilityRoom) plumbing&=UtilityValve(game.Hull);
             water=state;
             bool wasRunning=wet?.State("Shower")==true;
             void FollowValve(string name,int flag)
@@ -270,26 +286,17 @@ namespace Heliopause
             foreach(var ring in rings) Bind(ring,game.Model?3:2);
             if(game.Interior!=null)
             {
-                // Both outlets use the same tapered column and ripple shader.
                 // The scaled jet runs from the actual aerator to its own drain.
                 var root=game.Interior.Root;
                 stream.transform.SetParent(root,false);
                 stream.transform.localPosition=new(-2.844f,.744f,4.106f);
                 stream.transform.localScale=new(1,(1.085f-.744f)/.368f,1);
-                basin=Instantiate(stream,root);
-                basin.name="Vanity water";
-                basin.transform.localPosition=new(-3.257f,.878f,-3.552f);
-                basin.transform.localScale=new(.82f,(1.037f-.878f)/.368f,.82f);
-                // Renderer property blocks are instance state.
-                Bind(basin.transform.Find("Jet").GetComponent<Renderer>(),0);
-                Bind(basin.transform.Find("Ripples").GetComponent<Renderer>(),1);
                 for(int i=0;i<hotplates.Length;i++)
                 {
                     var t=hotplates[i].transform;
                     t.SetParent(root,false);
                     t.localPosition=new(-2.893f,1.063f,i==0?1.542f:2.004f);
                 }
-                wet=new WetRoom(root,root,wetShader,game.suit,game.Interior);
                 WetMirror.Install(game);
                 Board.Fit(KestrelPlates.All,_=>root);
             }
@@ -305,10 +312,10 @@ namespace Heliopause
                     Bind(basin.transform.Find("Jet").GetComponent<Renderer>(),0);
                     Bind(basin.transform.Find("Ripples").GetComponent<Renderer>(),1);
                 }
-                if(game.Hull.Plumbing==ShipType.Pipes.WetCell) Panel=new DrayPanel(game,rig);
+                if(game.Hull==ShipType.Dray) Panel=new DrayPanel(game,rig);
                 if(rig.Plan.Washroom is { } room)
                 {
-                    wet=new Washroom(rig,room,wetShader,game.suit);
+                    if(!game.Hull.UtilityRoom) wet=new Washroom(rig,room,wetShader,game.suit);
                     Basin(rig.Body(room.body),room.drain,room.fall);
                     WetMirror.Install(game);
                 }
@@ -365,7 +372,7 @@ namespace Heliopause
         public void Toggle(string circuit)
         {
             if(!game.Power.Live && circuit is not ("Toilet lid" or "Reactor")) return;
-            if(game.Hull.Plumbing==ShipType.Pipes.Basin && circuit is "Tap" or "Basin heater" or "Shower" or "Toilet lid" or "Flush" or "Shower temperature") return;
+            if(game.Hull.UtilityRoom && (ValveMask(circuit)&~UtilityValve(game.Hull))!=0) return;
             if(Board?.Work(circuit,false)==true) return;
             if(circuit==TouchBoard.Room)
             {

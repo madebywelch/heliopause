@@ -279,7 +279,7 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 - Click **LIFE** for a continuous sweep every 2.4 seconds out to 200 m. Terrain and tree trunks can block a return. Click a contact or **NEXT**. The white ring marks the last fix and the arrow shows travel direction. Bearing is relative to the bow and facing is relative to true north. Use **FULL** for all 200 m or **AUTO** to follow the selected contact.
 - Within 64 m, **LIFE** identifies species. For land animals, read life stage, herd role, diet and activity. **FAVORS** names a preferred food. **EATING** reports an actual meal. Watch gold Riftstalker contacts stalk, chase or pounce on grazers. A marine contact reports depth.
 - The scanner draws 280 W while operating. Returning to the previous page keeps it running. Click **SCAN ON** to turn it off. An empty sweep only tells you what the detector can see.
-- **Habitat** shows power, temperature in Fahrenheit, pressure and door status. Hold **Option** or **Alt** and click **CABIN**, **GALLEY**, **READING**, **CHART**, **DECK** or **WASHROOM** to switch that lighting circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. Use **HEATER** and **VENTILATION** for the cabin climate. **INST** switches the instruments.
+- **Habitat** shows power, temperature in Fahrenheit, pressure and door status. Hold **Option** or **Alt** and click **CABIN**, **GALLEY**, **READING**, **CHART**, **DECK** or **UTILITY** to switch that lighting circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. Use **HEATER** and **VENTILATION** for the cabin climate. **INST** switches the instruments.
 
 ### Fly the Swift
 
@@ -299,6 +299,21 @@ For steel, press **Tab** aboard or beside the landed ship’s hatch. **Building 
 
 ## Inside and on shore
 
+### Stow gear on Kestrel and Sounder
+
+Find the utility door on the port side, across the cabin from the side hatch. Step inside and face the drawer under the mirror. Leave room for the drawer to slide toward you. Press **E** on the pull and keep looking at it until **Ship stores** opens. Press **Tab** or **Esc** to close it.
+
+Each pilot keeps the same 24 slots after the refit. A visitor can use the galley tap and the utility door. Only the owner can open the drawer. To move building stock, press **Tab** aboard or by the hatch.
+
+### Stow gear on Dray and Turnstone
+
+- On **Dray**, walk a metre forward from the crew steps. Press **E** at the utility door switch on your left. Step inside and turn left again. The green drawer faces you.
+- On **Turnstone**, go to the upper deck and open the starboard utility door. The drawer is across from the sink.
+
+Leave a step of clearance. Aim at the recessed pull and press **E** when you see **Open ship stores**. Keep the pull in sight until the pack opens. Only the owner can use the 24 slots. **Tab** or **Esc** closes the pack and retracts the drawer.
+
+### Use the cabin
+
 Aim at a chair, door or drawer until its prompt appears. Click or press **E**. The bedside reading lamp has a local switch. Use Habitat for the other cabin lights.
 
 Step clear of the side hatch and aim through the opening to close it. Crossing the steps and moving clear closes it automatically. With the steps stowed, **E** deploys them first. Outside, aim at the closed cover from clear of the stair path. In a crosswind, rain can blow through a partly open door and wet the deck.
@@ -313,9 +328,9 @@ To share air, seal the exterior opening first. Opening an interior door mixes th
 
 ### Manage water
 
-Swift’s utility sink draws 2 L/min from the 160 L fresh tank and drains into the 120 L grey tank. Check **SINK** on **AIR + H2O** to see if you left it running.
+Open **AIR + H2O** to check the flow and tank levels. Swift, Dray and Turnstone have a utility **SINK** that draws 2 L/min. Kestrel and Sounder have a **GALLEY TAP** that draws 3 L/min.
 
-On ships with a full washroom, **AIR + H2O** shows 160 L of fresh water, 120 L of grey capacity and 40 L of black capacity. The shower uses 4 L/min, the galley tap 3 L/min and the basin 2 L/min. They drain into grey. Each toilet flush sends 1.25 L to black. A full waste tank stops the fixtures that drain into it. The shower has separate temperature and flow controls.
+Each tap draws from the 160 L fresh tank and drains into the 120 L grey tank. The flow stops when the fresh tank is empty or the grey tank is full. If an older save still holds black water, its gauge stays visible until you pump it out.
 
 Land on dry ground within 150 m of an active pickup or delivery. Before the last handoff, select **REFILL + PUMP OUT** on **AIR + H2O** to refill the fresh tank and drain waste.
 
@@ -323,7 +338,7 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 Press **Space** to jump toward the bed or across a gap. Your knees bend first and take the landing. On Vesper a tap lifts your boots 45 cm, a press 65 cm and holding the key almost 90 cm. A run-up adds a little height and a lot of distance. Outside, jump at an edge up to 1.3 m above your boots and keep going toward it: you catch it and pull yourself up in one motion, out of your own pit, onto a rock or onto your house. From the ground that reaches almost 2 m. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
-Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. On Swift, [open the aft drawer](#stow-gear-on-swift) for personal gear. On other ships, the ship’s stores open beside your pack aboard or within six meters of the hatch. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
+Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. For personal gear, open the utility drawer on [Swift](#stow-gear-on-swift), [Kestrel or Sounder](#stow-gear-on-kestrel-and-sounder) or [Dray or Turnstone](#stow-gear-on-dray-and-turnstone). Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach. Aim it at bare rock or stained ground within 64 m, or at the wall of a pit, to name the ore and see its grade. Over a bleached hillside it reads ALTERED: there is no ore at the surface, but there may be a stock below.
 
@@ -571,7 +586,7 @@ The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and 
 
 Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. The hull shows what it took: a bump dents one plate, a harder blow folds and tears the plates off the ribs, and a broken frame leaves a step right round the hull, sprung trim and hanging cables inside. Skin that went through the ground stays scratched and soiled. Hold **O** and the survey names each fault and where to walk to from the hatch. A field brace is bolted over the break and stays there until a depot replaces the frame. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
-**The visor.** You wear it only where you cannot breathe. A moment after the air around you is good, it unlatches and slides up out of sight, and with it go the fog, the hiss of the suit and the sound of your own breath. A few breaths come back after a hard run. It snaps shut by itself as soon as the air is not good enough. Others see your visor open and close, and so do you in the washroom mirror.
+**The visor.** You wear it only where you cannot breathe. A moment after the air around you is good, it unlatches and slides up out of sight, and with it go the fog, the hiss of the suit and the sound of your own breath. A few breaths come back after a hard run. It snaps shut by itself as soon as the air is not good enough. Others see your visor open and close, and so do you in the mirror aboard your ship.
 
 You can breathe in a sealed ship or home with enough oxygen, and outside where the planet has it:
 

@@ -17,6 +17,7 @@ namespace Heliopause
         // Crews exchange one byte for each of the cutter's lockers. A hull whose
         // lockers do not open sends as many zeros, so all of them agree on the size.
         internal const int CutterFittings=35;
+        static Vector3 CutterDrawer => Vector3.right*.370f;
         // After the lockers comes one byte for each blind. No hull has more of them.
         const int Blinds=4;
         internal int FittingCount => toilet!=null || fittings!=null ? CutterFittings+Blinds : 0;
@@ -104,14 +105,15 @@ namespace Heliopause
             var opening=rig.Plan.Door(leaf);
             var shape=rig.Leaf(leaf);
             var swing=rig.Plan.Find(rig.Plan.bodies,b=>b.name==opening.body,opening.body);
+            string room=game.Hull.UtilityRoom ? "utility room" : game.Hull.Air.Title(ShipAir.Control.WetRoom)??"toilet";
             // A door on hinges turns about them. Its origin stays where it is.
             var moving=new List<Part>{ swing.kind=="hinge" ?
-                new Part{shape=shape,closed=new Bounds(opening.center,opening.size),orientation=Quaternion.identity,title=game.Hull.Air.Title(ShipAir.Control.WetRoom)??"toilet",axis=swing.axis,angle=swing.min,hinge=swing.pivot,bathroom=true} :
+                new Part{shape=shape,closed=new Bounds(opening.center,opening.size),orientation=Quaternion.identity,title=room,axis=swing.axis,angle=swing.min,hinge=swing.pivot,bathroom=true} :
                 new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
-                    slide=swing.axis*swing.max,title=game.Hull.Air.Title(ShipAir.Control.WetRoom)??"toilet",axis=Vector3.up,bathroom=true} };
+                    slide=swing.axis*swing.max,title=room,axis=Vector3.up,bathroom=true} };
             foreach(var touch in rig.Plan.touch)
             {
-                if(touch.kind!="touch" && touch.name!="Table" || moving.Count>CutterFittings) continue;
+                if(!IsFitting(touch) || moving.Count>CutterFittings) continue;
                 var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==touch.body,touch.body);
                 Bounds? extent=null;
                 void Reach(KestrelModel.Part piece)
@@ -124,15 +126,19 @@ namespace Heliopause
                 foreach(var whole in model.Parts)
                 {
                     // A hull with channels draws every body by itself.
-                    if(rig.Works!=null) Reach(whole);
+                    if(rig.Works!=null || body.name==StoreBody) Reach(whole);
                     else foreach(var piece in rig.Pieces(whole)) Reach(piece);
                 }
                 // The box of a drawer lies behind its front. A hand finds the front.
-                if(rig.Works!=null && extent is Bounds all && body.kind=="slide")
+                if((rig.Works!=null || body.name==StoreBody) && extent is Bounds all && body.kind=="slide")
                 {
-                    var far=all.max;
-                    if(body.name==StoreBody) all.SetMinMax(new(all.min.x,all.min.y,far.z-.05f),far);
-                    else all.SetMinMax(new(far.x-.05f,all.min.y,all.min.z),far);
+                    var direction=body.axis*body.max;
+                    int along=Mathf.Abs(direction.x)>Mathf.Abs(direction.z)?0:2;
+                    var low=all.min;
+                    var high=all.max;
+                    if(direction[along]<0) high[along]=Mathf.Min(high[along],low[along]+.05f);
+                    else low[along]=Mathf.Max(low[along],high[along]-.05f);
+                    all.SetMinMax(low,high);
                     extent=all;
                 }
                 if(extent is not Bounds closed) continue;
@@ -206,8 +212,13 @@ namespace Heliopause
             }
             for(int i=0;i<2;i++)
             {
-                Attach("Privacy"+i,"wet room",PrivacyOffset(i,1),bathroom:true);
-                Attach("Vanity"+i,"vanity drawer",Vector3.right*.305f);
+                Attach("Privacy"+i,"utility room",PrivacyOffset(i,1),bathroom:true);
+                if(i==0)
+                {
+                    Attach(StoreBody,"ship stores",CutterDrawer);
+                    stores=moving[^1];
+                    bin=stores.shape;
+                }
                 Attach("Cold"+i,"pantry",default,83,new(-1.295f-.589f*i,0,-.309f));
             }
             for(int i=0;i<3;i++)
@@ -233,15 +244,21 @@ namespace Heliopause
             foreach(var other in pantry.interlock) other.interlock=new[]{pantry};
             parts=moving.ToArray();
             panel=new TouchPlate(cabin.Root,KestrelPlates.Washroom,Sign.Door);
-            IndexParts();
+            // The former vanity drawers were numbered 0 and 2, interleaved
+            // with the pantry. Reuse 0 and leave 2 unbound in saves and crew.
+            IndexParts(retired:2);
         }
 
-        void IndexParts()
+        void IndexParts(int retired=-1)
         {
             panels=Array.FindAll(parts,part=>part.bathroom);
-            fittings=Array.FindAll(parts,part=>!part.bathroom && part.blind==null);
+            var ordered=new List<Part>(parts);
+            ordered.RemoveAll(part=>part.bathroom || part.blind!=null);
+            if(retired>=0) ordered.Insert(retired,null);
+            fittings=ordered.ToArray();
             keys.Clear();
-            for(int i=0;i<fittings.Length;i++) keys[fittings[i].body??fittings[i].shape.name]=i;
+            for(int i=0;i<fittings.Length;i++)
+                if(fittings[i] is Part p) keys[p.body??p.shape.name]=i;
         }
 
         // Each fitting has one target bit and seven bits of measured travel.
@@ -251,7 +268,7 @@ namespace Heliopause
             for(int i=0;i<fittings.Length;i++)
             {
                 var p=fittings[i];
-                byte next=(byte)((p.open?128:0) | Mathf.RoundToInt(p.progress*127));
+                byte next=p==null ? (byte)0 : (byte)((p.open?128:0) | Mathf.RoundToInt(p.progress*127));
                 changed|=target[i]!=next;
                 target[i]=next;
             }
@@ -269,6 +286,13 @@ namespace Heliopause
         {
             position=default;
             rotation=Quaternion.identity;
+            // CrewKestrel draws another pilot's cutter. A Swift observer
+            // also has a stores drawer, but on a different slot and axis.
+            if(key==StoreBody && state.Length>0)
+            {
+                position=CutterDrawer*Mathf.SmoothStep(0,1,(state[0]&127)/127f);
+                return true;
+            }
             if(!keys.TryGetValue(key,out int slot)) return false;
             var part=fittings[slot];
             part.Pose((state[slot]&127)/127f,out position,out rotation);
@@ -281,6 +305,7 @@ namespace Heliopause
             for(int i=0;i<fittings.Length;i++)
             {
                 var p=fittings[i];
+                if(p==null) continue;
                 bool open=state[i]>=128;
                 if(!boarding && p.open!=open && game.sounds) game.sounds.Locker(open);
                 p.open=open;
@@ -511,6 +536,7 @@ namespace Heliopause
                     toilet.Open(leaf,stroke);
                     panel.Show(progress);
                 }
+                else if(part==stores) toilet.Drawer(stroke);
                 else if (toilet.Works!=null) toilet.Works.Send(part.body.ToLowerInvariant(),stroke>0 ? 1 : 0,stroke);
                 else if (part.angle!=0) toilet.Turn(part.body,part.travel*stroke);
                 else toilet.Slide(part.body,part.travel*stroke);

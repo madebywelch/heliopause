@@ -25,7 +25,7 @@ def solid(s):
 def joint(j): return dict(kind=j["kind"], channel=j["channel"], axis=way([-c for c in j["axis"]] if j["kind"] == "turn" else j["axis"]), pivot=pt(j["pivot"]) if j["kind"] != "slide" else dict(x=0, y=0, z=0), a=round(j["a"], 5), b=round(j["b"], 5), least=round(j["least"], 5), most=round(j["most"], 5))
 
 
-IN_ROOM = {"Pool door": "Lock", "Shop door": "Lock", "Toilet door": "Cab and loft", "Toilet lid": "Toilet", "Drill seat": "Cab and loft", "Stick": "Cab and loft", "Throttle": "Cab and loft"}
+IN_ROOM = {"Pool door": "Lock", "Shop door": "Lock", "Toilet door": "Cab and loft", F.STORE["name"]: "Toilet", "Drill seat": "Cab and loft", "Stick": "Cab and loft", "Throttle": "Cab and loft"}
 KIND = dict(slide="slide", turn="hinge", squeeze="stretch")
 
 
@@ -59,11 +59,14 @@ def write(out, lamps, lights, faces, size, levels):
     tp = lambda n, r, c, nrm, up, *fields: dict(name=n, room=r, body="", center=pt(c), normal=unit(nrm), up=unit(up), fields=list(fields))
     hand, wc, lean = F.F1 + 1.15, F.WC["x"], (0, .0497, .9988); desk = lambda s: (s * .67, 9.86, F.F2 + .595 + (9.86 - 8.98) * .05 / 1.005)
     plates = [tp("Cab", "Cab and loft", (wc[0] - .05, 7.10, F.F2 + 1.17), (-1, 0, 0), (0, 0, 1), "lamps", "fan"), tp("Toilet lamp, cab", "Cab and loft", (wc[0] - .05, 7.50, F.F2 + 1.17), (-1, 0, 0), (0, 0, 1), "lamps toilet"), tp("Toilet lamp", "Toilet", (wc[0], 7.50, F.F2 + 1.17), (1, 0, 0), (0, 0, 1), "lamps toilet"),
-              tp("Basin", "Toilet", (wc[0], 7.30, F.F2 + 1.17), (1, 0, 0), (0, 0, 1), "basin"), tp("Flush", "Toilet", (F.TOILET["x"], F.WC["y"][1] - .05, F.F2 + 1.17), (0, -1, 0), (0, 0, 1), "flush"),
+              tp("Basin", "Toilet", (wc[0], 7.30, F.F2 + 1.17), (1, 0, 0), (0, 0, 1), "basin"),
               tp("Workshop lamps", "Workshop", (.27, 4.28, hand), (-1, 0, 0), (0, 0, 1), "lamps galley"), tp("Lock lamps", "Lock", (2.497, 6.02, F.F1 + 1.2), (-1, 0, 0), (0, 0, 1), "lamps lock"), tp("Drill room lamps", "Drill room", (2.32, 4.10, F.FP + 1.12), (0, -1, 0), (0, 0, 1), "lamps lock"),
               tp("Bunk lamp", "Cab and loft", (1.30, 6.72, F.F3 + .68), (0, -1, 0), (0, 0, 1), "reading"),
               tp("Helm port", "Cab and loft", desk(-1), (0, -lean[1], lean[2]), (0, lean[2], lean[1]), "reactor", "engines", "gear"), tp("Helm starboard", "Cab and loft", desk(1), (0, -lean[1], lean[2]), (0, lean[2], lean[1]), "head lamps", "porch", "heat")]
     T, h0 = F.TANKS, F.TANKS["z"][0] + .14
+    drawer = F.STORE
+    stores = dict(name=drawer["name"], label="Open ship stores", room="Toilet", kind="touch", body=drawer["name"],
+                  grip=pt((drawer["front"], sum(drawer["y"]) / 2, drawer["z"][1] - .025)))
     plan = dict(
         format="TurnstonePlan 1", frame="X starboard, Y up from the lower floor, Z ahead. Metres, kilograms, degrees. Every mesh lies as in the state work, and the matrix of its body moves it from there",
         ship=dict(id=4, name="Turnstone", role="Driller", size=dict(x=11.68, y=7.42, z=22.39), groundY=-G, bow=11.32, stern=-11.07, dryKg=25000, liquidKg=12000, belly=[r4(.92 - G), r4(1.23 - G)]), measured=size,
@@ -81,13 +84,12 @@ def write(out, lamps, lights, faces, size, levels):
                   door("Shop door", "Lock", "Workshop", (.30, 4.92, (F.F1 + q["top"]) / 2), (.06, .80, q["top"] - F.F1), (-1, 0, 0), [((.33, 4.40, hand), (1, 0, 0)), ((.27, 4.40, hand), (-1, 0, 0))]),
                   door("Toilet door", "Cab and loft", "Toilet", (1.09, F.WC["y"][1], (F.F2 + w["top"]) / 2), (.66, .05, w["top"] - F.F2), (0, 1, 0), [((F.WC["x"][0] - .05, 7.62, F.F2 + 1.17), (-1, 0, 0)), ((F.WC["x"][0], 7.62, F.F2 + 1.17), (1, 0, 0))])],
         seats=[seat("Pilot", (*F.SEAT, F.F2), F.EYE, (0, 8.55, F.F2), 0), seat("Driller", (*F.DRILLSEAT, F.F3), F.DRILLEYE, (-.19, 7.15, F.F2), 180, "Drill seat"), seat("Clamp", (*F.STAND, F.FP), (F.STAND[0], F.STAND[1], F.FP + 1.62), (*F.STAND, F.FP), 90)],
-        # Toilet and basin. seat is the middle of the rim, yaw the way one sits, drain the grate of the basin and fall how far the water drops to it
-        washroom=dict(body="", seat=pt((F.TOILET["x"], F.TOILET["y"], F.F2 + F.TOILET["up"] + .445)), yaw=180, drain=pt((*F.BASIN["bowl"], F.F2 + F.BASIN["top"] - .125)), fall=round(F.BASIN["spout"] - F.BASIN["top"] + .125, 3)),
+        washroom=dict(body="", drain=pt((*F.BASIN["bowl"], F.F2 + F.BASIN["top"] - .125)), fall=round(F.BASIN["spout"] - F.BASIN["top"] + .125, 3)),
         touchPlates=plates,
         spawn=pt((1.35, 5.45, F.F1 + .06)), beside=pt((1.35, 4.70, F.F1 + .06)), bunk=dict(position=pt((1.41, 5.70, F.F3 + .28)), head=pt((1.41, 6.36, F.F3 + .36)), approach=pt((-.19, 7.15, F.F2))), suits=dict(position=pt((1.35, 6.34, F.F1)), yaw=180),
         stair=dict(top=pt((F.AIRSTAIR["x"], o["y"], F.F1)), foot=pt((F.AIRSTAIR["x"] + F.AIRSTAIR["run"], o["y"], 0)), stowed=0, reachDown=0, body="Stair"),
         ladders=[dict(name="Ladder " + n, body="Ladder " + n, foot=pt((s * 3.10, F.LADDER["y"], 0)), top=pt((s * 1.76, F.LADDER["y"], 3.472)), rungs=[r4(z - G) for z in sorted(F.LADDER["drop"] + F.LADDER["rungs"])]) for n, s in M.SIDES],
-        touch=[dict(name=f"Hose {t} {n}", label=l, room="", body="", grip=pt((s * 2.30, y, F.LOCKER["couple"]))) for n, s in M.SIDES for t, l, y in (("out", "Hose out", -.66), ("in", "Hose in", -.34))] + [dict(name=f"Hose lid {n}", label="Hose locker", room="", body="Hose flap " + n, grip=pt((s * 2.66, F.LOCKER["y"], 1.25))) for n, s in M.SIDES],
+        touch=[dict(name=f"Hose {t} {n}", label=l, room="", body="", grip=pt((s * 2.30, y, F.LOCKER["couple"]))) for n, s in M.SIDES for t, l, y in (("out", "Hose out", -.66), ("in", "Hose in", -.34))] + [dict(name=f"Hose lid {n}", label="Hose locker", room="", body="Hose flap " + n, grip=pt((s * 2.66, F.LOCKER["y"], 1.25))) for n, s in M.SIDES] + [stores],
         walk=[dict(name=n, minX=a, maxX=b, aft=c, fore=d_, aftY=r4(z0 - G), foreY=r4(z1 - G), body="", walkable=True) for n, a, b, c, d_, z0, z1 in (("Drill room", -2.2, 2.2, .20, 4.10, F.FP, F.FP), ("Landing", *F.LANDING["x"], F.LANDING["y"][0], 4.18, F.LANDING["z"], F.LANDING["z"]), ("Lock and workshop", -2.4, 2.45, 4.18, 6.66, F.F1, F.F1), ("Cab steps", *F.STAIRS["x"], 5.70, 6.95, F.F1, F.F2), ("Cab", -1.9, 1.9, 6.72, 10.0, F.F2, F.F2), ("Loft", -.98, 1.9, 4.75, 6.70, F.F3, F.F3), ("Deck port", -2.4, -1.45, .1, 4.6, 3.472, 3.472), ("Deck starboard", 1.45, 2.4, .1, 4.6, 3.472, 3.472), ("Aft deck port", -2.4, -1.45, -6.6, -1.1, 2.925, 2.925), ("Aft deck starboard", 1.45, 2.4, -6.6, -1.1, 2.925, 2.925))],
         lamps=[dict(kind="outside", label=l["name"], body="" if l["body"] == "Hull" else l["body"], room="", circuit=c, position=pt(l["at"]), direction=unit(l["d"]), cone=l["size"], radius=l["r"], kilolumen=round(l["power"] * .035, 2), width=0, height=0, color=dict(zip("rgb", l["col"]))) for l, c in lamps]
               + [dict(kind="room", label=n, body="", room=n, circuit=c, position=pt(p), direction=unit(v), cone=0, radius=0, kilolumen=round(k * .06, 2), width=a, height=b, color=dict(zip("rgb", col))) for (n, p, v, a, b, k, col), c in lights],

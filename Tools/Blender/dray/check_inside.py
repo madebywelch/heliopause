@@ -78,7 +78,7 @@ ROUTES = {
     # Aim for the aisle while still on the stairs. Its centre is starboard of the lower doorway.
     "up the steps to the crew": [(0, 6.6, DECK), (.065, 7.6, DECK), (.17, 9.95, CAB), (.17, 10.2, CAB)],
     "past the galley to the seat": [(.17, 10.2, CAB), (.17, 11.5, CAB), (.02, 12.0, CAB), (0, 13.05, CAB), (-.05, 13.20, CAB)],
-    "into the toilet": [(.17, 10.795, CAB), (-.236, 10.795, CAB), (-.66, 10.74, CAB), (-.75, 10.12, CAB)],
+    "into the utility room": [(.17, 10.795, CAB), (-.236, 10.795, CAB), (-.66, 10.74, CAB), (-.88, 10.45, CAB), (-.75, 10.12, CAB)],
     "to the table": [(.17, 10.0, CAB), (.30, 9.95, CAB)],
 }
 

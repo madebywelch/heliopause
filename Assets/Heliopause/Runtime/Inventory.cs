@@ -24,7 +24,7 @@ namespace Heliopause
         }
 
         // Building stock stays within reach aboard and beside the hatch.
-        internal bool AtStores => AtShipStock && (Hull!=ShipType.Swift || joinery && joinery.AtBin);
+        internal bool AtStores => AtShipStock && (!Hull.UtilityRoom || joinery && joinery.AtBin);
         internal bool AtShipStock => Crew?.Visiting!=true && (!Outside || Home!=null && HomeField.Lying(this) &&
             (transform.position-new Vector3(Model?Hull.Side.Sill.x+.6f*Hull.Side.Out.x:2.6f,transform.position.y,Model?Hull.Entry.Z:-3.32f)).sqrMagnitude<36);
     }

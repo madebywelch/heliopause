@@ -190,6 +190,8 @@ class HoldRoom(Fitout):
                 lip = [(1.9615, -.0205), (1.999, -.0205), (1.999, .029), (1.942, .029), (1.942, .009), (1.9615, .009)]
                 k.prism([(s * x, y + dy) for x, dy in lip], "z", DECK - .03, 4.160, "hrubber")
             k.span(-1.97, 1.97, y - .0205, y + .029, 4.1535, 4.176, "hrubber"); k.span(-1.875, 1.875, y - .0545, y - .010, 4.018, 4.174, "hrubber"); k.span(-1.955, 1.955, y - .0545, y - .040, 1.05, 1.165, "hrubber")
+            # Cap the exposed sill ahead of the bolt heads on the folded treads.
+            k.span(-1.995, 1.995, y - .046, y + .018, 1.184, 1.200, "hrubber")
 
     def hold_front(self):
         k, (y0, y1), g = self.k, HOLD, GATE
@@ -216,6 +218,8 @@ class HoldRoom(Fitout):
         with k.on(body=D, tier=2, r=.006): k.span(-w - .015, w + .025, a + .006, b - .006, DECK + .004, g["top"] + .030, "hteal")
         with k.on(body=D, tier=1, r=.004):
             for y, s in ((a + .006, -1), (b - .006, 1)):
+                # The starboard return laps both jamb seals with 2 mm of running clearance.
+                k.span(w - .028, w + .015, y, y + s * .006, DECK + .010, g["top"] + .017, "hrubber", .001)
                 for z1, z2 in ((DECK + .12, DECK + .74), (DECK + 1.62, DECK + 2.04)): k.span(-w + .08, w - .08, y, y + s * .005, z1, z2, "hteal")
                 at = At(k, (0, y, DECK), X if s < 0 else -X)
                 at.slab(at.round(0, 1.18, .64, .40, .03), 0, .005, "hvoid"); at.box(-.20, .20, 1.165, 1.195, .002, .007, "csteel")

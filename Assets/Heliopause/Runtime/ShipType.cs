@@ -91,9 +91,9 @@ namespace Heliopause
                 // Both doors are in view.
                 Spawn=new(1.35f,.06f,5.45f), Facing=205, Beside=new(1.35f,.06f,4.7f),
                 Helm=new(0,1.28f,9.3f), Eye=new(0,1.24f,.15f), HelmExit=new(0,1.295f,8.55f),
-                // The seat at the window over the drill, and the toilet. Both face aft.
-                LoungeAft=new(0,2.1255f,5.62f), LoungeFore=new(1.62f,1.28f-KestrelLounge.Drop,7.34f),
-                LoungeYaw=180, LoungeExits=new Vector3[]{ new(-.19f,1.295f,7.35f),new(-.7f,1.295f,8.2f),new(1.07f,1.30f,7.49f) },
+                // The seat at the window over the drill faces aft.
+                LoungeAft=new(0,2.1255f,5.62f), LoungeFore=Vector3.positiveInfinity,
+                LoungeYaw=180, LoungeExits=new Vector3[]{ new(-.19f,1.295f,7.35f),new(-.7f,1.295f,8.2f) },
                 BerthApproach=new(-.19f,1.295f,7.15f),
                 Pillow=new(1.41f,2.92f,6.30f), Foot=new(1.445f,2.687f,4.80f), Edge=new(.98f,3.34f,5.75f), Window=113, Aisle=-1,
                 Overhead=3.6f, Aft=7.4f
@@ -114,9 +114,8 @@ namespace Heliopause
             {
                 Spawn=new(0,.06f,6.4f), Beside=new(0,.06f,5.3f),
                 Helm=new(0,1.4f,14.05f), Eye=new(0,1.24f,.17f), HelmExit=new(0,1.415f,13.25f),
-                // One bench at the table, and the toilet, which faces the same way.
-                LoungeAft=new(.94f,1.4f-KestrelLounge.Drop,9.86f), LoungeFore=new(-.905f,1.4f-KestrelLounge.Drop,9.50f),
-                LoungeExits=new Vector3[]{ new(.18f,1.415f,9.95f),new(.18f,1.415f,10.6f),new(.18f,1.415f,11.4f),new(-.70f,1.415f,10.14f) },
+                LoungeAft=new(.94f,1.4f-KestrelLounge.Drop,9.86f), LoungeFore=Vector3.positiveInfinity,
+                LoungeExits=new Vector3[]{ new(.18f,1.415f,9.95f),new(.18f,1.415f,10.6f),new(.18f,1.415f,11.4f) },
                 BerthApproach=new(.18f,1.415f,11.7f),
                 Pillow=new(.985f,2.32f,12.43f), Foot=new(1.02f,2.087f,10.93f), Edge=new(.55f,2.74f,11.88f), Window=113, Aisle=-1,
                 Overhead=3.5f, Aft=12.4f
@@ -245,6 +244,7 @@ namespace Heliopause
         internal Vector2 Waterplane {get;private set;}=new(6.38f,18.3f);
 
         public Layout Deck {get;private set;}
+        internal bool UtilityRoom => Deck==Layout.Cutter || Plumbing==Pipes.Basin;
         internal Doorway Entry {get;private set;}
         internal Exit Side {get;private set;}=new(BoardingSteps.SafetyRail,new(4.05f,1.08f,-4.10f),new(1.62f,.05f,-4.10f),new(4.5f,.05f,KestrelWalk.Entrance),Vector3.right);
         internal Exit Aft {get;private set;}=new(CargoRamp.SafetyRail,new(0,1.25f,-18.15f),new(0,.05f,-16.1f),CargoRamp.Hinge,Vector3.back);
@@ -457,7 +457,7 @@ namespace Heliopause
             Printer=new(new(2.165f,.92f,6.72f),Quaternion.Euler(0,-90,0)),
             // Beside the crew door in the lock, over the rubber rail. The corner
             // aft of it, up to 5.42, is for the closet with the suits.
-            Foam=new(new(-2.245f,1.3f,5.585f),Quaternion.LookRotation(Vector3.right)), Plumbing=Pipes.WetCell,
+            Foam=new(new(-2.245f,1.3f,5.585f),Quaternion.LookRotation(Vector3.right)), Plumbing=Pipes.Basin,
             Radiance=new RoomImages.Image[]{ new("Cabin radiance",new(0,2.5f,13),RoomImages.Cell,256,12), new("Lock radiance",new(0,1.35f,6.2f),RoomImages.Lock,64,5),
                 new("Hold radiance",new(0,1.4f,-.4f),RoomImages.Bay,128,12) },
             Purpose="A hauler for heavy loads, with a crane of her own"
@@ -495,7 +495,7 @@ namespace Heliopause
             // Over the bench in the lock. Its hoses end at the ceiling.
             Printer=new(new(-.52f,.92f,6.58f),Quaternion.Euler(0,180,0)),
             // On the bulkhead of the workshop, between its window and the hull.
-            Foam=new(new(-2.2f,1.25f,4.18f),Quaternion.LookRotation(Vector3.forward)),
+            Foam=new(new(-2.2f,1.25f,4.18f),Quaternion.LookRotation(Vector3.forward)), Plumbing=Pipes.Basin,
             Radiance=new RoomImages.Image[]{ new("Cabin radiance",new(0,2.6f,8.2f),RoomImages.House,256,8), new("Lock radiance",new(-.2f,1.35f,5.4f),RoomImages.Shop,64,5),
                 new("Drill room radiance",new(1.3f,1.5f,2.9f),RoomImages.Well,128,12) },
             Purpose="Open WELL at the helm to find oil on Vesper or lithium brine on Ochre"

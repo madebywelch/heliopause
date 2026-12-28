@@ -73,8 +73,8 @@ def skins():
     lid = piece(hull, F.LOCKER["y"] - F.LOCKER["hy"] - .05, F.LOCKER["y"] + F.LOCKER["hy"] + .05)
     for n, s in (("starboard", 1), ("port", -1)):
         d = lid.surf(.004); d.cut(lambda *q, s=s: lo(locker(*q, -.032), q[0] * s)); d.emit("hull", "Hose flap " + n, "Flap skin"); d.rim(.04, "dark2", "Hose flap " + n, "Flap edge"); i = d.copy(); i.P -= i.N * .04; i.emit("liner", "Hose flap " + n, "Flap inside", True)
-        for L in rings[5]:                      # the lid closes on rubber that stands round the opening
-            if L[0][:, 0].mean() * s > 0: t.band(L, locker, -.012, .056, -.064, -.0465, "rubber")
+        for L in rings[5]:                      # Overlap the curved bottom corners at grazing angles. Keep hinge clearance.
+            if L[0][:, 0].mean() * s > 0: t.band(L, locker, -.012, .078, -.064, -.0465, "rubber")
         e = Bit("Flap fittings", .004, 2, "Hose flap " + n); yy = F.LOCKER["y"]
         lamp(e, (s * (hull.half(yy, 1.9) - .075), yy, 1.92), (-s, 0, -.15), .05, "Locker " + n, 90, 130)
     # The house sinks into the hull. Between the two lies a strip of rubber, held under the edge of the plates

@@ -265,7 +265,8 @@ namespace Heliopause
             joinery.FollowWet(cabin.Wet,cabin.WetAt,true);
             if(Hull.Plan!=null) return;
             var fittings=new byte[joinery.FittingCount];
-            if(fittings.Length>0 && Convert.TryFromBase64String(cabin.Fittings??"",fittings,out int count) && count==fittings.Length) joinery.FollowFittings(fittings,true);
+            if(fittings.Length>0 && Convert.TryFromBase64String(cabin.Fittings??"",fittings,out int count) && count==fittings.Length)
+                joinery.RestoreFittings(fittings);
         }
 
         // Behind the loading view the machinery runs ahead of the world. Whatever is on
@@ -393,12 +394,18 @@ namespace Heliopause
         {
             if(!pilot.Present) return;
             var seat=(Station)pilot.Seat;
-            // Older Swift saves can put a seated or standing pilot inside the
-            // new case. Stand them by the basin on the same side of the seal.
-            bool byBasin=ObservedHull==ShipType.Swift && seat is Station.Window or Station.Walking &&
-                !pilot.Tether.Present && !pilot.Overboard.Present && pilot.Feet.y is >-.25f and <1.0f &&
-                pilot.Feet.x is >.44f and <1.75f && pilot.Feet.z is >=-2.66f and <-1.87f;
-            if(byBasin) seat=Station.Walking;
+            var feet=pilot.Feet;
+            float facing=pilot.Heading;
+            if(ObservedHull.UtilityRoom && seat is Station.Window or Station.Walking && !pilot.Tether.Present && !pilot.Overboard.Present)
+            {
+                var clear=Joinery.ResumeStores(ObservedHull,feet,motor);
+                if(clear!=feet)
+                {
+                    seat=Station.Walking;
+                    feet=clear;
+                    if(ObservedHull==ShipType.Turnstone) facing=90;
+                }
+            }
             if(seat==Station.Window) windowSeat=pilot.Feet;
             if(seat is Station.Window or Station.Helm)
             {
@@ -415,10 +422,10 @@ namespace Heliopause
             else if(seat!=Station.Riding || !Drive(pilot))
             {
                 motor.enabled=false;
-                (yaw,pitch)=(pilot.Heading,pilot.Gaze);
+                (yaw,pitch)=(facing,pilot.Gaze);
                 Feet.Reset();
                 Feet.Kneel(pilot.Crouched);
-                transform.position=byBasin ? new Vector3(.85f,.015f,-1.58f) : pilot.Feet;
+                transform.position=feet;
                 transform.rotation=Feet.Facing(yaw);
                 motor.enabled=!Feet.GravityWalk;
                 if(pilot.Tether.Present && (InOrbit || Hovering && Model)) Walk.Resume(pilot.Tether);

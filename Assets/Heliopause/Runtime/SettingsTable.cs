@@ -216,7 +216,7 @@ namespace Heliopause
             Switch(Hud,"hud","Everything on screen","Off clears the view for pictures until the next start. Danger still shows.",Free,s=>s.hud,(s,v)=>s.hud=v).With(o=>o.Unsaved=true),
             Choice(Hud,"numbers","Build and frame rate","Small numbers at the upper right.",Free,new[]{"Off","Numbers","And sound names"},s=>s.numbers,(s,v)=>s.numbers=v),
             Switch(Hud,"hints","Hints","Short tips such as how to go. Warnings always show.",Free,s=>s.hints,(s,v)=>s.hints=v),
-            Choice(Hud,"units","Temperature","On the habitat screen and in the shower.",Free,new[]{"Fahrenheit","Celsius"},s=>s.celsius?1:0,(s,v)=>s.celsius=v==1),
+            Choice(Hud,"units","Temperature","Choose the units for cabin temperature.",Free,new[]{"Fahrenheit","Celsius"},s=>s.celsius?1:0,(s,v)=>s.celsius=v==1),
 
             Switch(Comfort,"calm","Calm view","No head movement, motion blur or hard flashes, and half a vehicle's bounce.",Free,
                 s=>s.bob==0 && s.blur==0 && s.flashes==0 && s.ride<=50,(s,v)=>s.Calm(v)),

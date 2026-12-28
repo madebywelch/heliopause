@@ -105,9 +105,9 @@ namespace Heliopause
         internal bool Crated(int slot,out CrateShelf shelf,out int i) => Aft(slot,out shelf,out i) && shelf.Count[i]>0;
         internal int Crates(int slot) => Crated(slot,out var shelf,out int i)?shelf.Count[i]:At(slot).Count;
 
-        internal bool OpenSwiftStores(Expedition game)
+        internal bool OpenStores(Expedition game)
         {
-            if(Open || game.Paused || game.Hull!=ShipType.Swift || !OnFoot(game) || Carrying(game) || !game.AtStores) return false;
+            if(Open || game.Paused || !game.Hull.UtilityRoom || !OnFoot(game) || Carrying(game) || !game.AtStores) return false;
             Show(game);
             OpenShip(game);
             return true;
@@ -117,7 +117,7 @@ namespace Heliopause
         // before either the item slots or the building stock can change.
         bool CheckStores()
         {
-            if(user.Hull!=ShipType.Swift) return true;
+            if(!user.Hull.UtilityRoom) return true;
             if(Racks is { Site:null })
             {
                 if(OnFoot(user) && !Carrying(user) && (Racks==hold ? user.AtStores : user.AtShipStock)) return true;
@@ -143,7 +143,7 @@ namespace Heliopause
             Beside=new ItemStore(0);
             BesideName=site.Name.Length>0?site.Name:"Home";
             Racks=new CrateShelf(8,8,site);
-            if(Reach(game,site) && (game.Hull!=ShipType.Swift || game.Crew?.Visiting!=true)) Yard=new CrateShelf(Strip,Strip);
+            if(Reach(game,site) && (!game.Hull.UtilityRoom || game.Crew?.Visiting!=true)) Yard=new CrateShelf(Strip,Strip);
             LayCrates();
         }
         static bool Reach(Expedition game,HomeSite site)

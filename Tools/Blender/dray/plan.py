@@ -60,12 +60,9 @@ SUIT = dict(tall=1.79, r=0.285, step=0.25, eye=1.62, shoulder=(0.19, 1.45), reac
 PASS = dict(x=(-0.48, 0.60), z=(1.46, 4.00), hull=(-0.62, 0.74, 1.40, 4.11))                # doorway from the lock to the steps, and the hole for it in the hull. A tall head passes on the third step
 GATE = dict(x=0.62, top=3.40, leaf=(4.565, 4.635), slide=1.30)             # hold door, runs in a pocket in the bulkhead
 CELLDOOR = dict(leaf=(7.700, 7.745), slide=-1.12)
-# The washroom reaches as far into the aisle as 75 cm in front of the bunk allow. The toilet stands in a niche cut out of
-# the air plant beside the steps, so the floor before the sink is free.
+# Keep 75 cm of passage before the bunk. The locker is recessed into the air plant beside the steps.
 WC = dict(x=(-0.272, -0.200), y=(9.70, 11.225), door=(10.42, 11.17), slide=-0.76, niche=(9.05, -0.560))
-TOILET = dict(x=-0.905, y=9.475, up=.030)                                  # middle of the bowl, and how much higher than the one of the Kestrel it stands
 SINK = dict(x=(-1.36, -0.985), y=(10.80, 11.215), top=0.86, bowl=(-1.165, 11.010), spout=(-1.165, 0.985))
-SHOWER = dict(x=-0.760, y=10.250, head=2.070)                              # the whole room is the shower: its head hangs under the ceiling over the free floor
 STEPS = dict(x=(-0.45, 0.58), y=7.65, run=0.28, rise=0.20, n=7)
 LINER = [(1.255, 2.65), (1.420, 3.13), (1.342, 4.58), (1.215, 4.80)]       # inner face of the crew cell's wall
 CABIN = [(1.460, 2.65), (1.592, 3.11), (1.498, 4.70), (1.440, 4.80)]       # and of the cab's

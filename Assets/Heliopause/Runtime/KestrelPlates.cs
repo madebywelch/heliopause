@@ -21,10 +21,6 @@ namespace Heliopause
             At("Berth",new(-2.05f,1.02f,7.823f),Vector3.back,"reading"),
             At("Washroom outside",new(-1.0465f,1.2f,-2.29f),Vector3.right,"lamps toilet"),
             At("Washroom inside",new(-1.3875f,1.2f,-4.22f),Vector3.left,"lamps toilet"),
-            At("Basin",new(-3.535f,1.103f,-3.372f),Vector3.right,"basin","basin heat"),
-            At("Shower",new(-3.474f,1.104f,-2.155f),Vector3.right,"water"),
-            At("Shower heat",new(-3.474f,1.104f,-2.437f),Vector3.right,"water heat"),
-            At("Toilet",new(-3.486f,.954f,-4.647f),Vector3.right,"flush")
         };
 
         // Beside the sliding doors, on both faces of their wall.

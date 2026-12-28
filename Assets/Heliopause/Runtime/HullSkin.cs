@@ -83,7 +83,7 @@ namespace Heliopause
         internal static bool Inside(KestrelModel.Part part) => Hauler.Sheltered(part.Path);
         internal override bool Sheltered(string path) => path.Contains(" inside",StringComparison.Ordinal) ||
             path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || path.StartsWith("Dray/Blind ",StringComparison.Ordinal) ||
-            path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside";
+            path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside" or "Dray/Stores drawer";
     }
 
     // The driller's rooms are groups of their own. All paint on her bow, waist and
@@ -104,7 +104,7 @@ namespace Heliopause
         internal override bool Lining(KestrelModel.Part part) => false;
         internal override bool Within(KestrelModel.Part part) => Sheltered(part.Path);
         internal override bool Sheltered(string path) => path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or
-            "Turnstone/Toilet" or "Turnstone/Shop door" or "Turnstone/Pool door" or "Turnstone/Toilet door" or "Turnstone/Toilet lid" or "Turnstone/Drill seat" or "Turnstone/Stick" or "Turnstone/Throttle";
+            "Turnstone/Toilet" or "Turnstone/Shop door" or "Turnstone/Pool door" or "Turnstone/Toilet door" or "Turnstone/Stores drawer" or "Turnstone/Drill seat" or "Turnstone/Stick" or "Turnstone/Throttle";
         internal override bool Indoors(KestrelModel.Part part) => part.Parent=="" && !Clear(part) && part.Material is not (TurnstoneModel.Glass or TurnstoneModel.Liquid) &&
             part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or "Turnstone/Toilet" or "Turnstone/Well";
         internal override bool Lookout(KestrelModel.Part part) => part.Path=="Turnstone/Cab";

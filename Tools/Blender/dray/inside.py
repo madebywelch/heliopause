@@ -10,8 +10,10 @@ class Inside(HoldRoom, LockRoom, CellRoom, CabRoom):
         super().__init__(lod)
         self.k.body = ""
         self.hold_inside(); self.lock_inside(); self.cell_inside(); self.cab_inside()
+        # Preserve all 34 existing fittings in their saved and networked order.
+        with self.inside("Toilet inside", "Toilet", "Cab"): self.stores()
         # From another room a switch is part of its panel, and from outside the ship so is a drawer
-        keep = {0: None, 1: {"door", "door2", "touch", "seat", "table", "hoist", "ramp", "stick", "armrest", "lever", "blind", "cloth", "lid", "basin", "lamp"}, 2: {"door", "ramp"}}[lod]
+        keep = {0: None, 1: {"door", "door2", "touch", "seat", "table", "hoist", "ramp", "stick", "armrest", "lever", "blind", "cloth", "basin", "lamp"}, 2: {"door", "ramp"}}[lod]
         self.merge = {}
         for n, b in self.bodies.items():
             m = n

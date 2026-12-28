@@ -111,12 +111,15 @@ namespace Heliopause
             internal override BoardingLadder Ladder => ladder;
             Collider[] solids;
             bool solid,probed;
+            readonly int storeSlot;
+            float lastDrawer;
             float lastFold=-1;
             int lastLost;
 
             private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 rig=ShipRig.Of(owner.root,model.Type);
+                storeSlot=Joinery.StoreSlot(rig.Plan);
                 if(!rig.Plan.FoldingSteps) ladder=new(owner.root,model.Type);
             }
 
@@ -142,11 +145,15 @@ namespace Heliopause
 
             string Leaf(ShipAir.Control control) => model.Type.Air.Leaf(control);
 
-            private protected void Inner(in CrewFrame frame)
+            private protected void Inner(int peer,in CrewFrame frame)
             {
                 Open(ShipAir.Control.Engineering,frame.BayProgress);
                 Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
                 Open(ShipAir.Control.WetRoom,frame.WetProgress);
+                if(storeSlot<0 || owner.game.Crew.Get<CrewSystems>() is not { } systems ||
+                    !systems.TryStroke(peer,storeSlot,out float progress) || progress==lastDrawer) return;
+                lastDrawer=progress;
+                rig.Drawer(Mathf.SmoothStep(0,1,progress));
             }
 
             internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
@@ -252,7 +259,7 @@ namespace Heliopause
 
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
-                Inner(frame);
+                Inner(peer,frame);
                 if(model.Type==ShipType.Turnstone)
                     wellMotion.Show(rig,null,owner.game.Crew.Get<CrewWells>()?.See(peer)??default,dt);
                 if(model.Type.Turning)
@@ -336,10 +343,10 @@ namespace Heliopause
                     frame.CargoDoorProgress>0,frame.BayProgress>0));
                 if(fitout>1) return;
                 if((shown&HullLevels.Part.Hold)!=0) (cargo??=new()).Present(owner.game,owner.root,model,manifest,peer,dt,rig);
-                Inner(frame);
+                Inner(peer,frame);
                 var systems=owner.game.Crew.Get<CrewSystems>();
                 for(int i=0;i<blinds.Count;i++)
-                    blinds[i].Pose(systems!=null && systems.TryBlind(peer,i,out float drawn) ? drawn : blinds[i].Progress);
+                    blinds[i].Pose(systems!=null && systems.TryStroke(peer,Joinery.CutterFittings+i,out float drawn) ? drawn : blinds[i].Progress);
             }
         }
     }

@@ -203,10 +203,10 @@ def clear(solid, p, rad=R, low=None, tall=TALL):
 
 
 ROUTES = {"ground to lock": [(4.9, 5.05), (4.3, 5.05), (3.6, 5.05), (2.4, 5.05), (1.3, 5.05)], "lock to the driller's stand": [(1.3, 5.05), (1.64, 4.6), (1.52, 3.80), (1.0, 3.60), (0, 3.68), (-1.0, 3.68), (-1.53, 3.60), (-1.53, 2.80)], "drill room, port side aft": [(-1.53, 2.80), (-1.535, 1.55), (-1.535, .95)], "drill room, starboard side aft": [(1.0, 3.66), (1.54, 3.3), (1.535, 1.55), (1.535, .95)],
-          "lock to workshop": [(1.3, 5.05), (1.0, 4.92), (-.3, 4.92), (-.9, 5.0), (-.45, 5.6)], "workshop to cab": [(-.9, 5.0), (-1.44, 5.2), (-1.44, 7.18), (-.9, 7.30), (-.7, 8.3)], "cab to toilet": [(-.7, 8.3), (.2, 8.35), (1.08, 8.2), (1.09, 7.9), (1.09, 7.46)], "deck, starboard": [(1.76, 3.75), (1.76, .4), (1.79, -.2), (1.79, -1.3), (1.76, -5.6)], "deck, port": [(-1.76, 3.75), (-1.76, .4), (-1.79, -.2), (-1.79, -1.3), (-1.76, -5.6)]}
+          "lock to workshop": [(1.3, 5.05), (1.0, 4.92), (-.3, 4.92), (-.9, 5.0), (-.45, 5.6)], "workshop to cab": [(-.9, 5.0), (-1.44, 5.2), (-1.44, 7.18), (-.9, 7.30), (-.7, 8.3)], "cab to stores": [(-.7, 8.3), (.2, 8.35), (1.08, 8.2), (1.09, 7.9), (1.09, 7.46)], "deck, starboard": [(1.76, 3.75), (1.76, .4), (1.79, -.2), (1.79, -1.3), (1.76, -5.6)], "deck, port": [(-1.76, 3.75), (-1.76, .4), (-1.79, -.2), (-1.79, -1.3), (-1.76, -5.6)]}
 START = {"ground": 0.0, "deck": 3.472, "drill": F.FP, "cab": F.F2}
 LOW = {"cab to the loft, crouching": [(-.7, 8.3), (-.19, 7.4), (-.19, 5.82)]}
-OPEN = {"crew door": 1, "pool door": 1, "shop door": 1, "toilet door": 1, "toilet lid": 0}
+OPEN = {"crew door": 1, "pool door": 1, "shop door": 1, "toilet door": 1, F.STORE["name"].lower(): 1}
 
 
 def walk():
@@ -256,7 +256,7 @@ def paths():
     drawn(2); fixed = [s for s in S.SOLIDS if not s["body"]]; home = [w for w, s in zip(walls(M.STATES["work"]), S.SOLIDS) if not s["body"]]; bad = {}; n = 0
     # What a body runs in or hangs on
     own = {**{L["name"] + t: ("Leg barrel " + L["name"], "Leg beam " + L["name"]) for L in F.LEGS for t in ("", " foot", " screws")}, "Tower": ("Tower leg", "Ram "), "Drill seat": ("Loft floor",), "Crew door": ("Side", "Crew door sill"), "Stair": ("Stair head", "Crew door sill", "Side"), "Well": ("Tower leg aft",),
-           **{"Bell " + a: ("Engine", "Bell") for a in ("starboard", "port")}, **{"Lift " + e["name"]: ("Lift engine", "Leg beam", "Engine") for e in F.LIFT}, **{"Arm hand " + a: ("Drum",) for a in ("starboard", "port")}, "Boom": ("Aft hull",), "Boom middle": ("Aft hull",), "Pool door": ("Bulkhead",), "Shop door": ("Lock wall",), "Toilet door": ("Toilet",), "Toilet lid": ("Toilet",), **{"Hose flap " + a: ("Locker", "Core") for a in ("starboard", "port")}, **{q + a: ("Deck", "Aft deck", "Side", "Aft hull", "Ladder hoop") for q in ("Rail ", "Rail aft ", "Ladder ") for a in ("starboard", "port")}, **{"Shutter " + a: ("Well",) for a in ("starboard", "port")}, "Chute": ("Drill room",), "Hatch fore": ("Drill room",), "Hatch aft": ("Drill room",), **{f"Tank {i} {q}": ("Tank",) for i in (1, 2) for q in ("level", "mark")}, **{"Drum " + a: ("Drum",) for a in ("starboard", "port")}}
+           **{"Bell " + a: ("Engine", "Bell") for a in ("starboard", "port")}, **{"Lift " + e["name"]: ("Lift engine", "Leg beam", "Engine") for e in F.LIFT}, **{"Arm hand " + a: ("Drum",) for a in ("starboard", "port")}, "Boom": ("Aft hull",), "Boom middle": ("Aft hull",), "Pool door": ("Bulkhead",), "Shop door": ("Lock wall",), "Toilet door": ("Toilet",), F.STORE["name"]: ("Stores case",), **{"Hose flap " + a: ("Locker", "Core") for a in ("starboard", "port")}, **{q + a: ("Deck", "Aft deck", "Side", "Aft hull", "Ladder hoop") for q in ("Rail ", "Rail aft ", "Ladder ") for a in ("starboard", "port")}, **{"Shutter " + a: ("Well",) for a in ("starboard", "port")}, "Chute": ("Drill room",), "Hatch fore": ("Drill room",), "Hatch aft": ("Drill room",), **{f"Tank {i} {q}": ("Tank",) for i in (1, 2) for q in ("level", "mark")}, **{"Drum " + a: ("Drum",) for a in ("starboard", "port")}}
     for b, q in M.BODIES.items():
         if b not in D: continue
         chans = {j["channel"] for p in (b, q["parent"], M.BODIES.get(q["parent"], q)["parent"]) if p for j in M.BODIES[p]["joints"]}

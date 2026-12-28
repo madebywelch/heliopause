@@ -93,7 +93,7 @@ def split(name,classify):
 
 def slab(name,center,size,mat,axis=2,r=.019,n=4):
     """Dimensioned radiused plate with a narrow rolled lip."""
-    p=group(name)
+    p=name if isinstance(name,Piece) else group(name)
     a,b=(axis+1)%3,(axis+2)%3
     w,h,t=size[a]*.5,size[b]*.5,size[axis]*.5
     r=min(w*.99,h*.99,r)
@@ -119,21 +119,6 @@ def slab(name,center,size,mat,axis=2,r=.019,n=4):
 
 
 def mechanisms():
-    def mixer(x,y,z,w,d,h):
-        # Every control of the ship is a touch plate, see KestrelPlates.cs. The
-        # knobs go with their collars and leave the body of the mixer clean.
-        if 3.38<y<3.50 and 1.07<z<1.15 and .08<abs(x-2.296)<.18:return False
-
-    def toilet(x,y,z,w,d,h):
-        if abs(y-3.33)<.003 and .421<z<.435:return False
-        if x<4.8 and z>.447 and y<3.3:return 'Lid'
-        if y>3.448 and .92<z<.98 and w<.15:return False
-
-    def vanity(x,y,z,w,d,h):
-        if y<3.04 and w<.76 and .295<z<.725:return 'Vanity'+str(int(z>.54))
-        if .51<z<.52 and w>.9:return False
-        if 1.07<z<1.13 and 3.42<y<3.56 and .14<abs(x-3.552)<.24:return False
-
     def entry(x,y,z,w,d,h):
         if .22<z<.236 and d>.92:return False
         slot=round((x-1.711)/.455)
@@ -168,9 +153,11 @@ def mechanisms():
             return 'Tall'+str(round((x+1.507)/.697))
         if -.83<x<-.80 and 3.034<y<3.05 and w>2:return False
 
-    split("Washroom   /   rain rose",mixer)
-    split("Washroom   /   vacuum head",toilet)
-    split("Washroom   /   floating vanity",vanity)
+    # Keep the working mirror and ring lamp on the cabin lining.
+    split("Washroom   /   floating vanity",lambda x,y,z,w,d,h:False if z<1.20 else None)
+    obj("Washroom   /   floating vanity").name="Washroom   /   illuminated vanity mirror"
+    for name in ("teak grate", "rain rose", "vacuum head", "rail, folded hand towel"):
+        bpy.data.objects.remove(obj("Washroom   /   "+name))
     split("Main access   /   perimeter",entry)
     split("Galley | Lower",galley)
     split("Salon | Aft arch",pantry)
@@ -178,7 +165,6 @@ def mechanisms():
     # Hooks, rail and towel had nothing to do aboard. The design scene keeps them.
     split("Engine room   /   acoustic door pocket",lambda x,y,z,w,d,h:False if y<0 and w<.14 and
         (1.6<z<1.76 and 5.15<x<5.28 and d<.1 or .9<z<.99 and 5.17<x<5.31 and h<.06) else None)
-    bpy.data.objects.remove(obj("Washroom   /   rail, folded hand towel"))
     split("Washroom   /   watertight",lambda x,y,z,w,d,h:False if abs(abs(x-3.31)-.64)<.055 and w<.051 else None)
     split("Aft pressure casing",lambda x,y,z,w,d,h:False if x<9.299 and abs(y)<.24 else None)
 
@@ -204,7 +190,7 @@ def cabinetry(steel,liner,trim,shadow):
         # Fixed compression strips underlap the moving fronts. The reveals
         # stay open on the face, but none looks through into the cabinet.
         low,high,front,stile = {
-            .687:(.202,.825,.0028,.043), .749:(.325,.719,.0018,.035),
+            .687:(.202,.825,.0028,.043),
             .455:(.619,2.015,.0069,.058) if top>1 else (.097,.377,.0043,.078),
             .701:(1.127,1.451,.0044,.049) if top>1 else (.129,.791,.0023,.057),
             .589:(.093,1.88,.0034,.066), .697:(1.568,1.841,.0018,.046),
@@ -212,8 +198,6 @@ def cabinetry(steel,liner,trim,shadow):
         line = .009-front
         for lo,hi in ((base,low),(high,top)):
             plate(centre,line,(lo+hi)*.5,span,.018,hi-lo,shadow)
-        if step==.749:
-            plate(centre,line,.522,span,.018,.034,shadow)
         for i in range(count+1):
             plate((i-.5)*step,line,(base+top)*.5,stile,.018,top-base,shadow)
             end=.702 if i==2 and count==8 else top
@@ -228,7 +212,7 @@ def cabinetry(steel,liner,trim,shadow):
             if step==.455 and top<1:
                 for side in (-1,1):
                     plate(i*step+side*.206,.27,.164,.034,.529,.037,steel)
-            if count==8 and 3<=i<=6 or step==.749 or step in (.701,.455) and top<1:continue
+            if count==8 and 3<=i<=6 or step in (.701,.455) and top<1:continue
             # Housings carry the load back to the carcase, with the bearing
             # itself just outside the rolled edge of each door.
             side=-1
@@ -258,7 +242,6 @@ def cabinetry(steel,liner,trim,shadow):
         board(0,depth-.006,h/2,w-.028,.012,h,liner)
 
     carcass(-5.039,2.592,.168,.854,.687,8,.602)
-    carcass(3.552,3.022,.268,.758,.749,1,.49)
     carcass(1.711,-2.885,.559,2.057,.455,3,.677,1,-1)
     carcass(1.711,-2.638,.05,.423,.455,3,.91,1,-1)
     carcass(.578,-3.054,.039,.893,.701,3,.655,0)
@@ -268,7 +251,6 @@ def cabinetry(steel,liner,trim,shadow):
     for i in range(3,7):
         for j,(z,h) in enumerate(((.221,.192),(.505,.133),(.701,.099))):
             drawer('Pan'+str(i)+str(j),-5.039+.687*i,2.588,z,.606,h)
-    for i in range(2):drawer('Vanity'+str(i),3.552,3.019,.34+.22*i,.698,.137)
     for i in range(3):
         drawer('Side'+str(i),.575,-3.054+.701*i,.16,.601,.491,0)
         x=1.711+.455*i
@@ -285,7 +267,6 @@ def cabinetry(steel,liner,trim,shadow):
     slab(None,(.364,2.844,1.924),(.046,.751,.074),shadow,0,.006)
     slab(None,(1.449,-3.295,1.063),(.072,.642,2.102),liner,0,.021)
     slab(None,(1.462,1.22,1.057),(.077,.143,2.105),liner,0,.019)
-    slab(None,(3.554,2.986,.761),(.81,.095,.048),shadow,1,.01)
     # The bench cushion rests on the plinth, and the lockers land on
     # the upper rail rather than hanging above it.
     slab(None,(2.166,-3.09,.439),(1.361,.897,.03),liner)
@@ -306,13 +287,6 @@ def cabinetry(steel,liner,trim,shadow):
         for z in (.832,1.283):
             slab(label,(.276,handle,z),(.054,.024,.024),trim,0,.011)
         slab(label,(.249,handle,1.0575),(.024,.024,.473),trim,2,.012)
-    # Set hinges behind the porcelain arc so the rear lip clears the seat.
-    for x in (4.598,4.696):
-        for side in (-1,1):
-            slab(None,(x+side*.026,3.398,.455),(.014,.024,.024),trim,0,.012)
-            slab(None,(x+side*.026,3.418,.425),(.011,.042,.062),steel,0,.009)
-        slab('Lid',(x,3.398,.455),(.037,.024,.024),trim,0,.012)
-        slab('Lid',(x,3.371,.46),(.03,.054,.013),trim,0,.005)
     # Sink cut-out must remain open where the basin drops below the counter.
     # The two bays beside the sink share a lowered shelf. Run it under the
     # bowl, with a return on each end and a matching recess for the spout.
@@ -322,6 +296,89 @@ def cabinetry(steel,liner,trim,shadow):
     slab(None,(-4.114,3.166,.778),(.612,.066,.167),shadow)
     for x in (-5.446,.13):
         slab(None,(x,2.898,.497),(.108,.584,.639),liner)
+
+
+def stores(steel,liner,trim,shadow,teal):
+    """A floor-mounted cassette below the suit mirror. +Y runs into the cabinet."""
+    centre=3.552
+    case=Piece("Utility   /   stores cassette",obj("Washroom   /   watertight").users_collection[0])
+    drawer=group("Stores drawer")
+
+    def press(piece,profile):
+        # Sweep the same return around the case, the door and the finger recess.
+        # A flat land needs its own normals to keep the radii out of the paint.
+        count=40
+        for step,(y,w,lo,hi,r,mat) in enumerate(profile):
+            first=len(piece.v)
+            for i,(u,s) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for j in range(10):
+                    a=(i+j/9)*pi/2
+                    piece.v.append((centre+u*(w/2-r)+r*cos(a),y,(hi+lo)/2+s*((hi-lo)/2-r)+r*sin(a)))
+            if not step:
+                piece.face(tuple(reversed(range(first,first+count))),mat,False)
+                continue
+            for i in range(count):
+                a=first+i
+                b=first+(i+1)%count
+                piece.face((a-count,b-count,b,a),mat,y!=profile[step-1][0])
+        piece.face(tuple(range(first,first+count)),mat,False)
+
+    # The liner closes the reveal behind the drawer. Its back sits against the
+    # oak lining. Leave the curved skirting and the floor return grille clear.
+    slab(case,(centre,3.232,.068),(1.015,.466,.086),shadow,2,.075,8)
+    press(case,[
+        (3.536,1.111,.119,1.011,.067,shadow),
+        (3.521,1.142,.110,1.020,.076,steel),
+        (2.972,1.142,.110,1.020,.076,teal),
+        (2.950,1.136,.113,1.017,.073,teal),
+        (2.937,1.120,.121,1.009,.065,teal),
+        (2.932,1.106,.128,1.002,.058,trim),
+        (2.932,1.076,.143,.987,.053,trim),
+        (2.936,1.066,.148,.982,.048,shadow),
+        (2.936,1.056,.163,.964,.052,shadow),
+        (2.940,1.046,.168,.959,.047,shadow),
+        (3.501,1.046,.168,.959,.047,shadow)])
+
+    # A single deep-drawn front. At the finger hold the skin curls back under
+    # itself so there is a real lip to pull on and a closed back to the cup.
+    press(drawer,[
+        (3.042,1.000,.193,.934,.044,steel),
+        (3.026,1.032,.175,.952,.050,steel),
+        (2.966,1.032,.175,.952,.050,teal),
+        (2.951,1.026,.178,.949,.047,teal),
+        (2.943,1.010,.186,.941,.039,liner),
+        (2.941,.994,.194,.933,.031,liner),
+        (2.941,.963,.210,.917,.026,liner),
+        (2.947,.938,.223,.905,.027,liner),
+        (2.947,.502,.775,.884,.046,liner),
+        (2.944,.491,.781,.879,.043,trim),
+        (2.941,.478,.787,.873,.040,trim),
+        (2.943,.465,.793,.867,.034,trim),
+        (2.948,.457,.797,.863,.030,trim),
+        (2.957,.457,.797,.863,.030,trim),
+        (2.964,.466,.792,.875,.032,steel),
+        (2.975,.476,.790,.899,.037,shadow),
+        (3.008,.476,.790,.899,.037,shadow),
+        (3.017,.468,.794,.895,.033,shadow),
+        (3.023,.449,.804,.885,.027,shadow)])
+
+    # A tray with continuously rolled side walls. The runners stay captive
+    # in their races even at full extension (370 mm toward the centreline).
+    slab(drawer,(centre,3.263,.226),(.946,.448,.021),steel,2,.017,5)
+    slab(drawer,(centre,3.256,.239),(.901,.421,.007),shadow,2,.018,5)
+    slab(drawer,(centre,3.479,.519),(.915,.016,.584),teal,1,.021,5)
+    for s in (-1,1):
+        def rail(member,u,y,z,w,d,h,mat):
+            slab(member,(centre+s*u,y,z),(w,d,h),mat,0,.008,4)
+        rail(drawer,.465,3.263,.519,.016,.448,.584,teal)
+        rail(drawer,.465,3.263,.810,.018,.449,.013,steel)
+        for z in (.317,.675):
+            rail(case,.517,3.272,z,.014,.450,.099,steel)
+            for side in (-1,1):
+                rail(case,.499,3.272,z+side*.038,.024,.450,.017,shadow)
+            rail(drawer,.488,3.265,z,.032,.435,.049,steel)
+            rail(drawer,.505,3.265,z,.006,.435,.056,trim)
+    case.finish()
 
 
 def doors(steel,enamel,trim,shadow,teal):
@@ -356,6 +413,25 @@ def doors(steel,enamel,trim,shadow,teal):
             plate(None,side*1.982*width,.019,z,.016,.098,top-base,shadow,.006)
         for h in (base-.008,top+.008):
             plate(None,0,0,h,4*width,.015,.015,steel,.006)
+
+    # Behind the ends of the steel track, close the 56 mm return between
+    # both fixed door pockets and the headliner. Stay aft of the leaf seals.
+    cap=Piece("Engineering   /   pocket header",obj("Engine room   /").users_collection[0])
+    for side in (-1,1):
+        slab(cap,(5.616,side*1.292,2.044),(.040,.736,.056),shadow,0,.003)
+    cap.finish()
+
+    # The outboard end of the stowage return meets the entry jamb, below
+    # the compression bed. Back the joint with the same 21 mm gasket.
+    end=Piece("Entry   /   stowage return",obj("Engine room   /").users_collection[0])
+    slab(end,(2.878,-3.117,1.056),(.021,.980,2.058),shadow,0,.008)
+    end.finish()
+
+    # The crown and tail castings have different pitches. Back their
+    # meeting edge from inside the thrust housing, behind the lamp bed.
+    bead=Piece("Engineering   /   transom bead",obj("Engine room   /").users_collection[0])
+    slab(bead,(12.683,0,1.047),(.026,4.79,.054),shadow,0,.009)
+    bead.finish()
 
     # Live engineering display on the axial pressure case, and the recess of the
     # plate that opens the drive circuit.
@@ -395,6 +471,7 @@ def prepare():
     liner=finish("Warm enamel");trim=finish("Brushed warm alloy")
     shadow=finish("Nitrile");teal=finish("Deep marine lacquer")
     cabinetry(steel,liner,trim,shadow)
+    stores(steel,liner,trim,shadow,teal)
     compressor_cradles(finish("Black anodic oxide"))
     doors(steel,enamel,trim,shadow,teal)
     # A continuous compression bed under the roof covers the radiused

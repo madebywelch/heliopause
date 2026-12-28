@@ -225,7 +225,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                     next=0;
                 }
-                return Swift?"Refill fresh water and pump out waste":"Refill fresh water and empty both waste tanks";
+                return BlackTank?"Refill fresh water and empty both waste tanks":"Refill fresh water and pump out grey water";
             }
             if(focus==RampFocus)
             {
@@ -328,7 +328,7 @@ namespace Heliopause
                 8 => "Raise speed limit",
                 9 => game.GearDown ? "Retract gear" : "Deploy gear",
                 11 => "Porch light",
-                _ when command=="Washroom" && Swift => "Utility lamps",
+                _ when command=="Washroom" && game.ObservedHull.UtilityRoom => "Utility lamps",
                 _ => command
             };
         }
@@ -1361,7 +1361,7 @@ namespace Heliopause
         string Title(int circuit) => Circuits[circuit] switch
         {
             "Galley" when Airy=>"WORKSHOP",
-            "Washroom" when Swift=>"UTILITY",
+            "Washroom" when game.ObservedHull.UtilityRoom=>"UTILITY",
             _=>CircuitTitles[circuit]
         };
 
@@ -1396,6 +1396,8 @@ namespace Heliopause
             Tab(p,SealTab,SealFocus,game.DoorsLocked?"UNLOCK":"SEAL + LOCK",!game.DoorsLocked);
         }
 
+        // A refit removes the toilet, but waste already aboard still needs pumping out.
+        bool BlackTank => !game.ObservedHull.UtilityRoom || game.systems.Water.Black>0;
         bool ServiceAvailable => game.systems.Water.Fresh<WaterState.FreshCapacity && game.systems.CanServiceWater;
 
         void AirAndWater(Panel p)
@@ -1427,7 +1429,7 @@ namespace Heliopause
             }
             Zone(41,Swift?"HELM":"CABIN",ShipAir.Room.Cabin);
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
-            Zone(-27,Swift?"UTILITY":"WASH",ShipAir.Room.WetRoom);
+            Zone(-27,game.ObservedHull.UtilityRoom?"UTILITY":"WASH",ShipAir.Room.WetRoom);
             if(game.ObservedRamp!=null || Airy || Swift) Zone(-61,Airy?"DRILL":Swift?"CABIN":"CARGO",ShipAir.Room.Cargo);
             if(Swift)
             {
@@ -1442,33 +1444,33 @@ namespace Heliopause
             }
 
             var water=game.systems.Water;
-            // Older Swift saves can contain waste left by the former toilet.
-            bool legacy=Swift && water.Black>0;
-            bool drawing=Swift && game.systems.IsOn("Basin tap");
-            p.Text(16,74,legacy?drawing?"SINK ON":"SINK OFF":"TANKS",16,Muted);
-            p.Text(Swift?166:175,74,"L / MAX",16,Muted,true);
+            bool utility=game.ObservedHull.UtilityRoom;
+            var sink=game.systems.UtilitySink;
+            string flow=sink.Rate>0?$"{sink.Rate} L/MIN":water.CanDraw?"OFF":"NO FLOW";
+            string heading=utility && BlackTank?(sink.Basin?"SINK ":"TAP ")+flow:"TANKS";
+            p.Text(16,74,heading,16,Muted,false,110);
+            p.Text(utility?166:175,74,"L / MAX",16,Muted,true);
             void Tank(float y,string label,double litres,int capacity,bool supply=false)
             {
                 float level=(float)(litres/capacity);
                 Color tint=(supply?level<.1f:level>.9f)?Gold:Cyan;
                 p.Text(16,y,label,17,White);
-                if(Swift) p.Text(166,y,$"{litres:0.00} / {capacity}",18,tint,true,133);
+                if(utility) p.Text(166,y,$"{litres:0.00} / {capacity}",18,tint,true,133);
                 else p.Text(175,y,$"{litres:0.0} / {capacity}",18,tint,true,112);
                 p.Bar(16,y-8,216,4,Grid);
                 if(level>0) p.Bar(16,y-8,216*level,4,tint);
             }
             Tank(44,"FRESH",water.Fresh,WaterState.FreshCapacity,true);
             Tank(6,"GREY",water.Grey,WaterState.GreyCapacity);
-            if(!Swift || legacy) Tank(-32,"BLACK",water.Black,WaterState.BlackCapacity);
+            if(BlackTank) Tank(-32,"BLACK",water.Black,WaterState.BlackCapacity);
             else
             {
-                p.Text(16,-35,"SINK",17,White);
-                p.Text(166,-35,drawing?$"{WaterState.BasinRate} L/MIN":water.CanDraw?"OFF":"NO FLOW",18,
-                    !water.CanDraw?Gold:drawing?Cyan:Muted,true,133);
+                p.Text(16,-35,sink.Basin?"SINK":"GALLEY TAP",17,White,false,100);
+                p.Text(166,-35,flow,18,!water.CanDraw?Gold:sink.Rate>0?Cyan:Muted,true,96);
             }
             if(ServiceAvailable) Tab(p,ServiceTab,ServiceFocus,"REFILL + PUMP OUT");
             else p.Text(124,-89,water.Fresh==WaterState.FreshCapacity?"TANKS SERVICED":
-                $"LAND WITHIN {CourierManifest.Reach} m OF DEPOT",15,Muted,true,216);
+                game.Crew?.Visiting==true?"SERVICE BY CAPTAIN":$"LAND WITHIN {CourierManifest.Reach} m OF DEPOT",15,Muted,true,216);
         }
 
         void Environment(Panel p)

@@ -34,7 +34,9 @@ POOLDOOR = dict(x=(1.24, 2.02), top=3.375, slide=-.84)                     # bes
 LANDING = dict(x=(1.18, 2.10), y=(3.56, 4.10), z=1.27)                     # the floor of the drill room is low before it, for head room
 SHOPDOOR = dict(y=(4.52, 5.32), top=3.375, slide=.86)
 WCDOOR = dict(x=(.76, 1.42), top=4.68)
-TOILET = dict(x=1.62, y=7.365, up=.03)                                     # middle of the bowl, which is that of the Kestrel. It backs on the front wall beside the door and looks aft
+# A short transverse pull keeps the whole 660 mm doorway and a standing pilot clear.
+STORE = dict(name="Stores drawer", front=1.612, back=1.864, y=(6.845, 7.704),
+             z=(F2 + .51, F2 + 1.05), travel=.176, ends=(6.797, 7.752), top=F2 + 1.108)
 BASIN = dict(x=(.74, 1.18), y=(6.765, 7.13), top=.86, bowl=(.96, 6.955), spout=.985)          # ahead of whoever comes in
 AIRSTAIR = dict(half=.40, top=F1, x=2.86, run=1.32)                        # hinged at the sill, folds up over the door
 LADDER = dict(y=3.86, half=.19, up=.86, rungs=(1.55, 1.85, 2.15, 2.45, 2.75, 3.03), drop=(.35, .65, .95, 1.25))

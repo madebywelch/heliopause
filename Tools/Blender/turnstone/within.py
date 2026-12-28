@@ -1,4 +1,4 @@
-"""The rooms. Lower floor: drill room (open to the air outside), crew lock, workshop. Up the steps: cab, galley, toilet. On top of
+"""The rooms. Lower floor: drill room (open to the air outside), crew lock, workshop. Up the steps: cab, galley, stores. On top of
 the workshop: the drill seat that looks down the string, and the bunk."""
 from math import atan2
 import facts as F
@@ -241,15 +241,46 @@ def oval(p, c, prof, mat, long=1.33, seg=56, closed=False):
     r = max(q for q, _ in prof); seg = kit.sides(r, seg); p.loft([[V((c[0] + cos(k * tau / seg) * q, c[1] + sin(k * tau / seg) * q * long, c[2] + h)) for k in range(seg)] for q, h in prof], mat, not closed, closed)
 
 
-def washroom():
-    """Toilet and basin, both with the shape of the Kestrel's and of the Dray's, so the same water fits them."""
-    T, B = F.TOILET, F.BASIN; x, y, u = T["x"], T["y"], F2 + T["up"]; c = (x, y, u); back = F.WC["y"][1] - .05; b, f, w = Bit("Toilet cistern", .006, 2), Bit("Toilet small", .003, 1), Bit("Toilet china", 0)
-    b.span(x - .19, 1.93, back - .095, back + .01, F2, F2 + .95, "cream"); b.span(x - .195, 1.93, back - .110, back + .01, F2 + .948, F2 + .975, "china")
-    oval(w, c, [(.080, .128), (.128, .156), (.155, .182), (.177, .221), (.201, .289), (.214, .361), (.212, .394), (.205, .404), (.198, .408), (.179, .404), (.172, .390), (.168, .340), (.148, .290), (.119, .266), (.085, .253), (.043, .249), (.010, .230)], "china")
-    s = Bit("Toilet foot", .035, 4); s.span(x - .125, x + .125, back - .40, back - .05, F2 - .02, F2 + .20, "china"); s.span(x - .150, x + .150, back - .30, back - .05, F2 + .20, F2 + .40, "china")
-    oval(w, c, [(.177, .407), (.200, .407), (.211, .418), (.213, .428), (.201, .440), (.182, .445), (.157, .441), (.150, .430), (.150, .418)], "cream", 1.292, closed=True)
-    oval(Bit("Toilet lid", 0, 1, "Toilet lid"), c, [(.150, .449), (.204, .450), (.210, .455), (.205, .467), (.187, .475), (.140, .478), (.064, .480)], "cream", 1.292)
-    for s_ in (-1, 1): f.cyl((x + s_ * .099 - .03, y + .279, u + .440), (x + s_ * .099 + .03, y + .279, u + .440), .013, "bright", 14); f.box((x + s_ * .099, y + .262, u + .430), (.040, .044, .018), "bright")
+def stores():
+    """The case follows the cabin skin. A rolled lip pulls the bin out to port."""
+    s = F.STORE
+    x, back = s["front"], s["back"]
+    y0, y1 = s["y"]
+    z0, z1 = s["z"]
+    a, b = s["ends"]
+    top = s["top"]
+    case = Bit("Stores case", .006, 3)
+    rail = Bit("Stores runners", .002, 2)
+    # The two cheeks, toe recess and a landing surface scribed into the hull.
+    for u, v in ((a, y0 - .010), (y1 + .010, b)):
+        case.span(x + .022, back + .03, u, v, F2, z1 + .012, "cream")
+    case.span(x + .074, back + .03, y0 - .010, y1 + .010, F2, F2 + .09, "dark2")
+    case.span(x + .033, back + .03, y0 - .010, y1 + .010, F2 + .09, z0 - .012, "teal2")
+    case.span(back + .009, back + .03, y0 - .010, y1 + .010, z0 - .012, z1 + .012, "dark2")
+    ledge = [(x + .050, a), (x, a + .05), (x, b - .05), (x + .050, b)]
+    ledge += [(house.half(y, top, F.SKIN) + .003, y) for y in np.linspace(b, a, 12)]
+    case.prism(ledge, "z", z1 + .012, top, "wood")
+    face = Bit("Stores front", .008, 3, s["name"])
+    pull = Bit("Stores pull", .002, 2, s["name"])
+    tray = Bit("Stores tray", .003, 2, s["name"])
+    # Recess the front under the pull. No part projects beyond the swept solid.
+    face.span(x + .014, x + .042, y0, y1, z0, z1 - .103, "teal2")
+    face.span(x + .042, x + .073, y0, y1, z1 - .13, z1, "dark2")
+    lip = [(x + .042, z1 - .004), (x + .009, z1 - .004), (x, z1 - .013),
+           (x, z1 - .039), (x + .005, z1 - .045), (x + .014, z1 - .045),
+           (x + .014, z1 - .025), (x + .042, z1 - .025)]
+    pull.prism(lip, "y", y0 + .012, y1 - .012, "bright")
+    tray.span(x + .043, back, y0 + .021, y1 - .021, z0 + .015, z0 + .029, "dark2")
+    tray.span(back - .014, back, y0 + .021, y1 - .021, z0 + .029, z1 - .158, "cream")
+    for y, d in ((y0, 1), (y1, -1)):
+        tray.span(x + .043, back - .014, y + d * .021, y + d * .035, z0 + .029, z1 - .158, "cream")
+        rail.span(x + .051, back + .003, y - d * .010, y + d * .009, z0 + .045, z0 + .096, "dark2")
+        pull.span(x + .056, back - .006, y + d * .010, y + d * .021, z0 + .048, z0 + .093, "bright")
+
+
+def basin():
+    B = F.BASIN
+    b, f, w = Bit("Toilet vanity", .006, 2), Bit("Toilet small", .003, 1), Bit("Toilet china", 0)
     # A slab of china with the basin sunk into it. The corners need points of their own, or they are cut off
     (x0, x1), (y0, y1), h = B["x"], B["y"], F2 + B["top"]; bx, by = B["bowl"]; n = kit.sides(.15, 44); ang = sorted([i * tau / n for i in range(n)] + [atan2(q - by, p - bx) % tau for p in (x0, x1) for q in (y0, y1)])
     def edge(t, z): d = cos(t), sin(t); q = min(((x1 if d[0] > 0 else x0) - bx) / d[0] if abs(d[0]) > 1e-6 else 9, ((y1 if d[1] > 0 else y0) - by) / d[1] if abs(d[1]) > 1e-6 else 9); return V((bx + d[0] * q, by + d[1] * q, z))
@@ -261,9 +292,11 @@ def washroom():
     b.span(wall_ - .01, x1 - .008, y1 - .022, y1 - .008, lo_, h - .046, "cream"); b.span(x1 - .022, x1 - .008, y0 - .01, y1 - .022, lo_, h - .046, "cream"); b.span(wall_ - .01, x1 - .008, y0 - .01, y1 - .008, lo_ - .012, lo_, "cream")
     f.tube([(bx, by, lo_ - .005), (bx, by, lo_ - .16), (bx, by - .05, lo_ - .21), (bx, y0 - .01, lo_ - .21)], .019, "bright", 12, 4); f.ring((bx, by, lo_ - .020), Z, .0185, .030, 0, .010, "bright", 20)
     q, top, r = y0 + .030, h + .175, .0115; f.lathe((bx, q, h), Z, [(.001, 0), (.026, 0), (.026, .006), (.014, .012), (.001, .012)], "bright", 24); f.tube([(bx, q, h + .008), (bx, q, top - .045), (bx, q + .013, top - .013), (bx, q + .045, top), (bx, by - .045, top), (bx, by - .013, top - .013), (bx, by, top - .045), (bx, by, F2 + B["spout"])], r, "bright", 14, 4); f.ring((bx, by, F2 + B["spout"]), Z, .009, .0145, 0, .012, "bright", 20)
-    b.span(wall_ - .005, wall_ + .016, 6.79, 7.15, F2 + 1.08, F2 + 1.74, "dark2"); Bit("Toilet mirror", 0).span(wall_ + .015, wall_ + .021, 6.80, 7.14, F2 + 1.092, F2 + 1.728, "mirror")          # beside the basin: WetMirror.cs looks to starboard
+    # Face the free strip of deck, above the controls. The pilot cannot stand over the basin.
+    b.span(wall_ - .005, wall_ + .016, 7.205, 7.705, F2 + 1.285, F2 + 1.855, "dark2")
+    Bit("Toilet mirror", 0).span(wall_ + .015, wall_ + .021, 7.217, 7.693, F2 + 1.297, F2 + 1.843, "mirror")
     shine("Toilet", (1.25, 7.30, 4.72), (0, 0, -1), .3, .3, 10); f.box((1.15, 7.30, house.top(7.3, 1.15, F.SKIN) - .02), (.26, .30, .07), "strip")
 
 
 def all_of():
-    shells(); doors(); drill_room(); lock(); shop(); cab(); loft(); washroom()
+    shells(); doors(); drill_room(); lock(); shop(); cab(); loft(); stores(); basin()

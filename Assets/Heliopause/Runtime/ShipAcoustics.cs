@@ -247,7 +247,7 @@ namespace Heliopause
             tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),p=>p.Tap):new(-1.2f,.8f,-1.17f),.6f));
             if(kestrel)
             {
-                basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),p=>p.Basin),.6f));
+                if(plant!=null) basin=Add(Loop("Basin tap","TapWater",plant.Basin,.6f));
                 plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),p=>p.Plate),2));
                 if(plant?.Crane is Vector3 hoist) crane=Add(Loop("Hold crane","CoolantPump",hoist,.7f));
             }

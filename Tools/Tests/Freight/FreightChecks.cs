@@ -390,13 +390,17 @@ namespace Heliopause
         {
             var cabin=game.systems;
             int credits=game.Freight.Credits;
+            var water=cabin.Water;
             cabin.Toggle("Basin tap");
             cabin.Toggle("Shower");
             cabin.Toggle("Flush");
-            cabin.Toggle("Flush");
+            Require(cabin.Plumbing==0 && cabin.Water.Black==water.Black,
+                "retired fittings do not draw from the freighter tanks");
+            cabin.Toggle("Tap");
             yield return new WaitForSeconds(.4f);
-            Require(cabin.Water.Valid && cabin.Water.Black==WaterState.FlushLitres && cabin.Water.Grey>0,
-                "one flush and two running fixtures draw from the same fresh tank");
+            Require(cabin.Water.Valid && cabin.IsOn("Tap") && cabin.Water.Black==water.Black &&
+                cabin.Water.Fresh<water.Fresh && cabin.Water.Grey>water.Grey,
+                "the galley outlet draws fresh water into the grey tank");
             var screen=game.avionics.transform.Find("MFD 2");
             var eye=game.eyes.transform.position;
             void Select(float x,float y) =>
@@ -407,7 +411,7 @@ namespace Heliopause
             Select(.124f,-.084f);
             yield return new WaitForSeconds(.25f);
             Require(cabin.Water.Valid && cabin.Water.Fresh==WaterState.FreshCapacity &&
-                !cabin.IsOn("Shower") && !cabin.IsOn("Basin tap") && game.Freight.Credits==credits,
+                !cabin.IsOn("Tap") && cabin.Water.Grey==0 && cabin.Water.Black==0 && game.Freight.Credits==credits,
                 "depot closes the outlets and services all three tanks without altering trade balance");
             Select(-.023f,.123f);
         }

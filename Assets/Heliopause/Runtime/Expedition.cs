@@ -945,7 +945,7 @@ namespace Heliopause
                         "Set down the fuel cell first" : Cells.Prompt;
                 }
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
-                    KestrelLounge.Aim(ray,out var cushion) && (Hull.Plan==null || cushion!=KestrelLounge.Fore || systems.IsOn("Toilet lid")))
+                    KestrelLounge.Aim(ray,out var cushion))
                 {
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;

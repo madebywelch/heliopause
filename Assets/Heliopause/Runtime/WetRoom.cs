@@ -11,7 +11,7 @@ namespace Heliopause
         const float FlushSeconds=2.4f;
         static readonly float[] Temperatures={18,33,39};
         static readonly string[] Settings={"COOL","WARM","HOT"};
-        // Touch plates work the water of the Kestrel. Only the old rig has knobs.
+        // Plan hulls use touch plates. Only the original rig has knobs.
         readonly Joint heat, valve, lid, button;
         readonly Material water;
         readonly Mesh streams;
@@ -148,20 +148,19 @@ namespace Heliopause
         sealed class Joint
         {
             readonly Transform mesh;
-            readonly Vector3 center,axis;
+            readonly Vector3 center;
             readonly Quaternion rotation;
             readonly Vector3 origin;
             readonly Bounds bounds;
             float lastAngle, lastDepth;
 
-            public Joint(Transform cabin,string name,Vector3 center,float padding,KestrelInterior interior=null,Vector3? axis=null)
+            public Joint(Transform cabin,string name,Vector3 center,float padding)
             {
                 mesh=cabin.Find(name);
                 this.center=center;
-                this.axis=axis??Vector3.right;
                 rotation=mesh.rotation;
                 origin=mesh.position;
-                bounds=interior?.Envelope(name)??mesh.GetComponent<MeshRenderer>().bounds;
+                bounds=mesh.GetComponent<MeshRenderer>().bounds;
                 bounds.Expand(2*padding);
             }
 
@@ -170,13 +169,13 @@ namespace Heliopause
                 if(lastAngle==angle && lastDepth==depth) return;
                 lastAngle=angle;
                 lastDepth=depth;
-                var q=Quaternion.AngleAxis(angle,axis);
+                var q=Quaternion.AngleAxis(angle,Vector3.right);
                 mesh.SetPositionAndRotation(center+q*(origin-center)-Vector3.right*depth,q*rotation);
             }
 
             public void Test(Ray ray,string action,ref string nearest,ref float range)
             {
-                var inverse=Quaternion.AngleAxis(-lastAngle,axis);
+                var inverse=Quaternion.AngleAxis(-lastAngle,Vector3.right);
                 var start=center+inverse*(ray.origin-center)+Vector3.right*lastDepth;
                 if(!bounds.IntersectRay(new Ray(start,inverse*ray.direction),out float hit) || hit<0 || hit>=range) return;
                 nearest=action;
@@ -184,16 +183,13 @@ namespace Heliopause
             }
         }
 
-        // The shower of the Kestrel alone, for a washroom of another ship. The frame
-        // carries this head to that one.
+        // Plan hulls reuse the original rainfall head in their own frame.
         internal static readonly Vector3 CutterRose=new(-2.912f,1.959f,-2.296f);
-        internal WetRoom(Transform frame,Shader shader,Transform suit) : this(frame,null,shader,suit,null,true) {}
+        internal WetRoom(Transform frame,Shader shader,Transform suit) : this(frame,null,shader,suit) {}
 
-        public WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit,KestrelInterior interior=null) :
-            this(ship,cabin,shader,suit,interior,interior!=null) {}
-
-        WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit,KestrelInterior interior,bool kestrel)
+        public WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit)
         {
+            bool kestrel=!cabin;
             this.ship=ship;
             this.suit=suit;
             BindSuit();
@@ -206,7 +202,6 @@ namespace Heliopause
             if(kestrel)
             {
                 rose=CutterRose;
-                if(cabin) lid=new Joint(cabin,"Lid",new(-3.398f,.455f,-4.647f),.005f,interior,Vector3.back);
             }
             else
             {
@@ -217,7 +212,6 @@ namespace Heliopause
                 lid=new Joint(cabin,"ToiletLid",new(-1.248f,.505f,-4.120f),.005f);
             }
             water=new Material(shader);
-            if(kestrel) water.SetVector("_Pool",new(-3.115f,-4.647f,1.33f,.285f));
             water.SetVectorArray(HitId,hits);
             water.SetVectorArray(NormalId,normals);
             streams=WaterMesh();
@@ -309,7 +303,7 @@ namespace Heliopause
             flush=Mathf.Max(flushing?.001f:0,flush-dt);
             heat?.Pose(heatAngle);
             valve?.Pose(flowAngle);
-            lid?.Pose((kestrel?-91:-94)*Mathf.SmoothStep(0,1,travel));
+            lid?.Pose(-94*Mathf.SmoothStep(0,1,travel));
             button?.Pose(0,.008f*Mathf.Clamp01(flush*6)*Mathf.Clamp01((FlushSeconds-flush)*12));
             // Let the last droplets finish their flight after the valve closes.
             if(running) tail=0;
@@ -384,7 +378,7 @@ namespace Heliopause
                     nozzle++;
                 }
             }
-            if(lid!=null) Bowl(vertices,uv,indices,kestrel);
+            if(lid!=null) Bowl(vertices,uv,indices,false);
             var mesh=new Mesh { name="Shower jets and flush" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0,uv);

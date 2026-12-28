@@ -32,9 +32,16 @@ def adapt(key, vertices, faces):
         return crop(vertices, faces[~vent[faces[:,0]]])
     reactor = name == "Reactor   /   shield and bus"
     if name == "Kestrel joinery":
-        # The drive display and stationary switch mounting are part of a
-        # shared batch. Its other solids are all forward of the engine room.
-        mask = vertices[:, 2] < -9
+        # Cradles run under the axial units. Retire them with the units.
+        # The overhead liner also spans the cut. Neither it nor the cradles
+        # belong to the display on the centreline of the pressure casing.
+        x,y,z = vertices[:,:3].T
+        cradle = (z < -6.2) & (abs(x) > 1) & (y < .9)
+        if cradle.any():
+            if np.any(cradle[faces].any(axis=1) != cradle[faces].all(axis=1)):
+                raise ValueError("A drive cradle shares an edge with the cabin")
+            return crop(vertices,faces[~cradle[faces[:,0]]])
+        mask = (z < -9) & (abs(x) < .4) & (y < 1.3)
         if not mask.any():
             return None
         if np.any(mask[faces].any(axis=1) != mask[faces].all(axis=1)):
@@ -51,7 +58,7 @@ def adapt(key, vertices, faces):
         x = x - np.where(abs(x) > 1.4, np.sign(x)*.258, 0)
     # Same rigid frame as Engineering.UseVessel in the interaction rig.
     moved[mask] = np.column_stack((-z-7.515, y+.04, x+AXIS, -nz, ny, nx))
-    return moved, faces
+    return crop(moved,faces) if name == "Kestrel joinery" else (moved,faces)
 
 
 def arch(d, z):

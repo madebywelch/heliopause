@@ -56,7 +56,8 @@ def solve(st):
     for n, (d, v) in {"Pool door": ((1, 0, 0), F.POOLDOOR["slide"]), "Shop door": ((0, 1, 0), F.SHOPDOOR["slide"])}.items(): M[n] = T(V(d) * v * s["rooms"].get(n, 0))
     q = F.STICK; M["Stick"] = about(q, (s["stick"][0], "X"), (s["stick"][1], "Y")); M["Throttle"] = about((-q[0], q[1], q[2]), (s["throttle"], "X"))
     M["Toilet door"] = about((F.WCDOOR["x"][1] + .017, F.WC["y"][1] + .038, 0), (-88 * s["rooms"].get("Toilet door", 0), "Z"))
-    b = F.TOILET; M["Toilet lid"] = about((b["x"], b["y"] + .283, F.F2 + b["up"] + .455), (-91 * s["rooms"].get("Toilet lid", 0), "X"))
+    drawer = F.STORE
+    M[drawer["name"]] = T((-drawer["travel"] * s["rooms"].get(drawer["name"], 0), 0, 0))
     return M
 
 

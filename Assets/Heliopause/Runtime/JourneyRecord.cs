@@ -364,7 +364,7 @@ namespace Heliopause
             var fittings=new byte[game.joinery.FittingCount];
             // Older saves end after the lockers and leave the blinds as they are.
             game.joinery.CaptureFittings(fittings);
-            if(Convert.TryFromBase64String(Fittings??"",fittings,out int count) && count>=Joinery.CutterFittings) game.joinery.FollowFittings(fittings,true);
+            if(Convert.TryFromBase64String(Fittings??"",fittings,out int count) && count>=Joinery.CutterFittings) game.joinery.RestoreFittings(fittings);
         }
     }
 

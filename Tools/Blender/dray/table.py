@@ -242,14 +242,8 @@ def build(s, batches, levels, rooms, inner):
 
 
 def washroom():
-    """Where the game lets water run, in its own frame: Washroom.cs. seat is the middle of the rim, yaw the way one sits, drain the grate of the basin and
-    fall how far the water drops to it, head the shower and floor what its water hits. The sheets are the faces that get wet, 3 mm before the drawn ones."""
-    v = lambda x, y, z: dict(x=round(x, 4) + 0.0, y=round(y, 4) + 0.0, z=round(z, 4) + 0.0); lean = lambda y: -1.42 + .078 * (y - 1.88) / 1.45
-    sheet = lambda low, across, up, floor=False: dict(low=v(*low), across=v(*across), up=v(*up), floor=floor); hull = lambda aft, fore, x0, y0, x1, y1: sheet((x0, y0, aft), (0, 0, fore - aft), (x1 - x0, y1 - y0, 0))
-    return dict(body="Cab", seat=v(TOILET["x"], CAB - DECK + TOILET["up"] + .445, TOILET["y"]), yaw=0, drain=v(SINK["bowl"][0], CAB - DECK + SINK["top"] - .125, SINK["bowl"][1]), fall=round(SINK["spout"][1] - SINK["top"] + .125, 3), head=v(SHOWER["x"], CAB - DECK + SHOWER["head"], SHOWER["y"]), floor=1.408,
-                sheets=[hull(9.06, 11.22, -1.255, 1.41, -1.42, 1.88), hull(9.06, 10.23, -1.42, 1.88, -1.342, 3.33), hull(10.85, 11.22, -1.42, 1.88, -1.342, 3.33), hull(10.23, 10.85, -1.42, 1.88, lean(2.40), 2.40), hull(10.23, 10.85, lean(3.15), 3.15, -1.342, 3.33),
-                        hull(10.29, 10.79, lean(2.52) - .045, 2.52, lean(3.00) - .045, 3.00),                       # the pane, down in its reveal
-                        sheet((-1.34, 1.41, 11.225), (1.068, 0, 0), (0, 1.92, 0)), sheet((-.272, 1.41, 9.70), (0, 0, .70), (0, 2.12, 0)), sheet((-.56, 1.41, 9.70), (.288, 0, 0), (0, 2.12, 0)), sheet((-.56, 1.41, 9.05), (0, 0, .65), (0, 2.12, 0)), sheet((-1.24, 1.409, 9.72), (.96, 0, 0), (0, 0, 1.5), True)])
+    """Keep the saved room key. Only the basin draws water here."""
+    return dict(body="Cab", drain=vec((*SINK["bowl"], CAB + SINK["top"] - .125)), fall=round(SINK["spout"][1] - SINK["top"] + .125, 3))
 
 
 def write(path, s, batches, levels, rooms, inner):

@@ -202,13 +202,12 @@ namespace Heliopause
             return (glass,solid);
         }
 
-        // Panes in doors and the shower. Their boxes cover frame and glass.
+        // Door boxes cover both frame and glass.
         bool Pane(in RaycastHit hit)
         {
             var box=hit.collider;
             switch(box.name)
             {
-                case "Shower screen": return true;
                 case "Bay0": case "Bay1":
                     var leaf=box.transform.InverseTransformPoint(hit.point);
                     return Mathf.Abs(leaf.x) is >.17f and <.66f && leaf.y is >1.39f and <1.78f;

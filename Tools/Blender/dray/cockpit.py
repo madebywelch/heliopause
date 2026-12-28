@@ -95,7 +95,9 @@ class CabRoom(Fitout):
         at = lambda u, v: lerp(lerp(q[0], q[1], u), lerp(q[3], q[2], u), v)
         w, h = (at(1, .5) - at(0, .5)).length, (at(.5, 1) - at(.5, 0)).length
         g = lambda u, v: at(u, v) - n * t
-        eu, ev = e / w, e / h
+        # The horizontal glazing beads lap only 37 mm onto each sheet. Return
+        # the reveal under the bead, even along the rake below the side panes.
+        eu, ev = e / w, min(e, .024) / h
         if not win:
             with k.on(tier=2, r=.004): k.loft([[g(eu, ev), g(1 - eu, ev), g(1 - eu, 1 - ev), g(eu, 1 - ev)], [g(*p) - n * .008 for p in ((eu, ev), (1 - eu, ev), (1 - eu, 1 - ev), (eu, 1 - ev))]], "trim")
             return

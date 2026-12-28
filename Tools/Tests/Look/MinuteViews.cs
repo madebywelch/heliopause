@@ -628,14 +628,20 @@ namespace Heliopause
             yield return Minute("legs",50,t=> { if(done<2 && t>=2+22*done) { done++; game.HelmAction("Gear"); } });
         }
 
-        // Tap, shower and toilet, each for some seconds, and the switches that start them.
+        // Listen at the outlets that are actually fitted.
         static IEnumerator InWashroom()
         {
             yield return Home();
-            Stand(game.Hull.Plan!=null ? new Vector3(-.75f,1.45f,10.3f) : new Vector3(-2.3f,.05f,-3.6f),200,0);
+            if(game.Hull.Deck==ShipType.Layout.Cutter) Stand(new Vector3(-2.02f,.05f,3.90f),-90,32);
+            else if(game.Hull==ShipType.Swift) Stand(new Vector3(.85f,.05f,-1.55f),90,32);
+            else if(game.Hull==ShipType.Turnstone) Stand(new Vector3(1.09f,1.29f,7.46f),-165,32);
+            else if(game.Hull==ShipType.Dray) Stand(new Vector3(-.88f,1.415f,10.45f),-29,43);
+            else Stand(new Vector3(-.75f,1.45f,10.3f),200,0);
             yield return Frames(90);
             Debug.Log($"LOOK minute wash in {game.AirRoom}, water {game.systems.Water}");
-            var acts=new (float at,string act)[]{ (2,"Basin tap"),(9,"Basin tap"),(12,"Shower"),(22,"Shower"),(26,"Flush") };
+            var outlet=game.Hull.Plumbing==ShipType.Pipes.Basin?"Basin tap":"Tap";
+            (float at,string act)[] acts=game.Hull.UtilityRoom ? new[]{ (2f,outlet),(9f,outlet) } :
+                new (float at,string act)[]{ (2,"Basin tap"),(9,"Basin tap"),(12,"Shower"),(22,"Shower"),(26,"Flush") };
             int done=0;
             yield return Minute("wash",40,t=> { if(done<acts.Length && t>=acts[done].at) game.systems.Toggle(acts[done++].act); });
         }

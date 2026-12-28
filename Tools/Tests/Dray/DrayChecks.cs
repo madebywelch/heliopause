@@ -184,6 +184,9 @@ namespace Heliopause
             Probe(Control.Engineering,plan.Door("Cell door").center,Vector3.forward,.12f);
             Probe(Control.WetRoom,plan.Door("Toilet door").center,Vector3.right,1.42f);
             Require(tested==doors.Length,"all five openings have a probe");
+            Require(Joinery.StoreSlot(plan)==34,"ship stores follow all 34 existing fittings, before the blind");
+            Require(plan.Washroom is { Shower:false } && plan.touchPlates.Single(p=>p.name=="Water").fields.SequenceEqual(new[]{"basin"}),
+                "the basin stands alone in the utility room");
 
             // The promise of the doors: a bare hold, and shirtsleeves in front.
             var bare=new ShipAir();
@@ -440,13 +443,13 @@ namespace Heliopause
             yield return Use(Panel("Cell door",1),"Close engineering door");
             yield return Until(()=>game.Bay.Door.Aperture==0,3,"the cell door shuts behind the pilot");
             yield return Walk(.15f,10.75f);
-            var washroom=Panel("Toilet door",0);
-            yield return Use(washroom,"Open washroom");
-            yield return Until(()=>game.joinery.WetAperture==1,3,"the toilet opens");
-            yield return Walk(-.86f,10.78f);
-            Require(game.AirRoom==Room.WetRoom,"the toilet is a room of its own");
+            var utility=Panel("Toilet door",0);
+            yield return Use(utility,"Open utility room");
+            yield return Until(()=>game.joinery.WetAperture==1,3,"the utility room opens");
+            yield return Walk(-.66f,10.74f);
+            Require(game.AirRoom==Room.WetRoom,"the utility room is isolated");
             yield return Walk(.15f,10.78f);
-            yield return Use(washroom,"Close washroom");
+            yield return Use(utility,"Close utility room");
             yield return Until(()=>game.joinery.WetAperture==0,3,"and closes again");
             yield return Walk(.05f,12.95f);
             yield return Use(KestrelHelm.Seat+Vector3.up*.8f,"Take the helm");

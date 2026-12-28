@@ -115,8 +115,9 @@ def rooms():
     box("Galley", -1.92, -1.31, 7.70, 8.70, F2, F2 + .91, room="Cab"); box("Table", 1.31, 1.93, 8.65, 9.15, F2 + .66, F2 + .74, room="Cab")
     w, (wx0, wx1) = F.WC, F.WCDOOR["x"]; x, (a, b) = w["x"], w["y"]
     box("Toilet wall", x[0] - .05, x[0], a, b, F2, 4.95, room="Toilet"); box("Toilet front", x[0] - .05, wx0, b - .05, b, F2, 4.95, room="Toilet"); box("Toilet front", wx1, 1.95, b - .05, b, F2, 4.95, room="Toilet"); box("Toilet front head", wx0, wx1, b - .05, b, F.WCDOOR["top"], 4.95, room="Toilet"); box("Toilet back", x[0] - .05, 1.95, a + .02, a + .06, F2, 4.95, room="Toilet")
-    # Toilet and basin. The game sits people down on whatever is called "Toilet bowl"
-    t, b_ = F.TOILET, F.BASIN; box("Toilet bowl", t["x"] - .20, t["x"] + .20, t["y"] - .272, w["y"][1] - .05, F2, F2 + t["up"] + .440, room="Toilet"); box("Toilet cistern", t["x"] - .19, 1.93, w["y"][1] - .16, w["y"][1] - .05, F2, F2 + .975, room="Toilet")
+    s, b_ = F.STORE, F.BASIN
+    box("Stores case", s["front"] + .045, 1.923, *s["ends"], F2, s["top"], room="Toilet")
+    box(s["name"], s["front"], s["back"], *s["y"], *s["z"], room="Toilet", body=s["name"])
     box("Sink", w["x"][0], b_["x"][1], w["y"][0] + .06, b_["y"][1], F2 + b_["top"] - .22, F2 + b_["top"] + .01, room="Toilet")
     # Loft: one crawls there, so it only needs what the bunk and the seat stand on
     box("Berth", .98, 1.84, 4.76, 6.64, F3, F3 + .28, room="Cab"); x, y = F.DRILLSEAT; box("Drill seat", x - .27, x + .27, y - .27, y + .31, F3 + .06, F3 + .70, body="Drill seat")
