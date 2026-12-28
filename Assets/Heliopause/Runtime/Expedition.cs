@@ -215,6 +215,7 @@ namespace Heliopause
             if(Application.isBatchMode || named && !preview || preview && nextDeparture!=Departure.Resume || !StandAtPort())
             {
                 var site=LandingSite.Find(seed);
+                Drill.Open(site);
                 Local.Park(site);
                 StopTurn(site.Pose);
                 Debug.Log(System.FormattableString.Invariant($"Vesper landing seed {seed} at {site.East:F2}, {site.North:F2} m"));
@@ -1212,6 +1213,7 @@ namespace Heliopause
             }
             if(action=="Gear")
             {
+                if(DrillLocked) { Deny("WELL   /   RECOVER THE DRILL FIRST"); return; }
                 if(GearBlocked)
                 {
                     Deny("NO LEG LEFT TO MOVE");
@@ -1348,6 +1350,11 @@ namespace Heliopause
         void Lift(bool pressed)
         {
             if(Local.Active || Local.Settling || Crew.RampBlocked && !Insists(pressed)) return;
+            if(DrillLocked)
+            {
+                if(pressed) Notify("WELL   /   RECOVER THE DRILL FIRST");
+                return;
+            }
             if(Mass.Lift<Orbit.GravityAt(Altitude))
             {
                 Notify("TOO HEAVY TO LIFT",1.5f);
@@ -1571,6 +1578,7 @@ namespace Heliopause
             bool live=Power.Live;
             Home.Exchange(dt);
             float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
+            if(Hull==ShipType.Turnstone) services+=Drill.Power(this,dt);
             Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
             if(live!=Power.Live)
             {

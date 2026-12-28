@@ -60,6 +60,124 @@ namespace Heliopause
             Require(failures==0,$"{failures} of the checks on foot failed");
         }
 
+
+
+        // Drive the actual host and guest decoders without sockets, a flight
+        // store, or a live crew. Let the hull pose come from the landed ship.
+        internal static void CrewWell(Expedition game)
+        {
+            var snapshot=game.Drill.Capture();
+            var pilot=new CrewPilot { Peer=1, Aboard=1, Name="Rowan", Ship=game.Hull.Id, Heard=true, Frame=game.WellFrame };
+            var home=new CrewPilot { Peer=0, Aboard=0, Name="Home", Ship=game.Hull.Id, Heard=true };
+            CrewWells Machine(bool host)
+            {
+                var crew=new CrewSession(game);
+                typeof(CrewSession).GetProperty("IsHost").SetValue(crew,host);
+                typeof(CrewSession).GetProperty("Me").SetValue(crew,host?home:pilot);
+                typeof(CrewSession).GetProperty("Pilots").SetValue(crew,new[]{home,pilot});
+                return new CrewWells(crew,game);
+            }
+            var host=Machine(true);
+            var guest=Machine(false);
+            static Verdict Hear(CrewWells side,int from,params byte[] payload)
+            {
+                using var r=new BinaryReader(new MemoryStream(payload));
+                return side.Receive(from,r);
+            }
+            host.Joined(1);
+            byte start=(byte)WellOrder.Start;
+            Require(Hear(host,1,start,0)==Verdict.Malformed && Hear(host,1,start)==Verdict.Ignored &&
+                !host.See(1).Attached,$"malformed and unseated wishes leave the well untouched");
+            pilot.Frame.Seated=true;
+            Require(Hear(host,1,start)==Verdict.Applied,$"a seated guest may start a drill on its own bed");
+            for(int i=0;i<100;i++) host.Tick(1,false);
+            var loaded=host.See(1);
+            var bytes=CrewWells.Encode(1,loaded);
+            Require(loaded.Grams>0 && Hear(guest,1,bytes)==Verdict.Malformed &&
+                Hear(guest,0,bytes)==Verdict.Applied && guest.See(1).Grams==loaded.Grams &&
+                loaded.Grams==game.Drill.Store.Used(loaded.Bed),$"only the host can deliver the load {loaded.Grams} g");
+            host.Left(1);
+            host.Joined(1);
+            var restored=host.See(1);
+            Require(!restored.Running && restored.Grams==loaded.Grams && restored.Valid,$"returning guest recovers the same load with pump stopped");
+            game.Drill.Open(default,snapshot);
+        }
+
+        internal static void Grips(Expedition game)
+        {
+            var ship=game.Model.Rig;
+            var drawing=TurnstonePlan.Load();
+            var motion=new WellMotion();
+            var model=game.Model.GetComponent<TurnstoneModel>();
+            float miss=0;
+            for(int i=0;i<=76;i++)
+            {
+                var drum=drawing.drums[i%2];
+                var state=new WellState { Phase=Pump.Stopped, Clock=WellState.Raise+i*WellState.Feed+.24f };
+                motion.Show(ship,model,state,0);
+                var pick=i==0 ? drum.head : drum.places[37-(i-1)/2];
+                var grip=ship.Works.At(drum.hand).TransformPoint(drum.grip);
+                miss=Mathf.Max(miss,(grip-ship.Works.At(drum.body).TransformPoint(pick)).magnitude);
+                state.Clock=WellState.Raise+i*WellState.Feed+1.86f;
+                motion.Show(ship,model,state,0);
+                grip=ship.Works.At(drum.hand).TransformPoint(drum.grip);
+                var axis=ship.Root.TransformPoint(drawing.pipe.well);
+                miss=Mathf.Max(miss,new Vector2(grip.x-axis.x,grip.z-axis.z).magnitude);
+            }
+            motion.Show(ship,model,default,0);
+            Require(miss<.008f,$"77 grips from slot to well, worst offset {miss*1000:0.0} mm");
+        }
+
+        internal static void Wells()
+        {
+            var well=new WellState();
+            var store=new PoolStore();
+            var bed=new Pool { Kind=Pool.Brine, East=44, North=-122 };
+            var oil=new Pool { Kind=Pool.Oil, East=12, North=-64, Seep=true };
+            bool Ask(WellOrder action,Pool pool) => well.Order(action,store,pool,true);
+            Require(well.Valid && !well.Order(WellOrder.Start,store,bed,false) &&
+                !Ask(WellOrder.Start,default) && !Ask(WellOrder.Resume,bed),$"dry land without a signal and unsupported hulls cannot start a well");
+            Require(Ask(WellOrder.Start,bed) && !Ask(WellOrder.Start,bed),$"the screws are set once");
+            well.Advance(store,true,false);
+            Require(well.Phase==Pump.Stopped && well.Grams==0 && !Ask(WellOrder.Resume,oil) && Ask(WellOrder.Resume,bed),
+                $"a power loss holds the rig, and only the same hole resumes");
+            int ticks=0;
+            while(well.Phase==Pump.Sinking && ticks++<1000) well.Advance(store,true,true);
+            Require(well.Phase==Pump.Drawing && well.Grams==0 && well.Valid && Math.Abs(well.Depth-bed.Depth)<.01f,
+                $"the bit reaches {well.Depth} m before the first gram");
+            while(well.Grams==0 && ticks++<1000) well.Advance(store,true,true);
+            Require(well.Grams==12500 && Ask(WellOrder.Rate,bed),$"first quarter second {well.Grams} g");
+            int before=well.Grams;
+            well.Advance(store,true,true);
+            Require(well.Grams-before is >6100 and <=6250 && Ask(WellOrder.Rate,bed),$"half flow {well.Grams-before} g");
+            while(well.Running && ticks++<4000) well.Advance(store,true,true);
+            Require(well.Phase==Pump.Full && well.Valid && well.Grams==WellState.Load && well.Volume==10000 &&
+                well.Grams==store.Used(bed),$"brine stops at {well.Kg} kg in {well.Volume} L after {ticks*WellState.Step} s");
+            var save=new WellRecord { First=oil, Beds=store.Capture(), Own=well };
+            var read=JsonUtility.FromJson<WellRecord>(JsonUtility.ToJson(save));
+            var again=new Drilling();
+            again.Open(default,read);
+            Require(read.Valid(ShipType.Turnstone) && !read.Valid(ShipType.Kestrel) && again.Own.Grams==well.Grams &&
+                again.Store.Used(bed)==well.Grams,$"both sides of the transfer survive a save");
+            read.Beds[0].Grams=-1;
+            Require(!read.Valid(ShipType.Turnstone),$"negative drawdown is rejected");
+            Require(Ask(WellOrder.Return,bed),$"the ship can return its load");
+            for(int t=0;t<1500 && well.Running;t++) well.Advance(store,true,true);
+            Require(well.Grams==0 && store.Used(bed)==0 && Ask(WellOrder.Pull,bed),$"return is lossless");
+            for(int t=0;t<400 && well.Running;t++) well.Advance(store,true,true);
+            Require(!well.Attached && well.Valid && Ask(WellOrder.Start,oil),$"after recovery both feet and tanks are free");
+            for(int t=0;t<4000 && well.Running;t++) well.Advance(store,true,true);
+            Require(well.Phase==Pump.Full && well.Valid && well.Grams==11620000 && well.Volume==WellState.Litres && well.Stock==71 &&
+                store.Move(bed,1000,ref well)==0,$"light oil reaches {well.Volume} L before the weight limit and will not mix with brine");
+            var first=default(WellState);
+            var second=default(WellState);
+            store.Restore(new[]{new Drawdown { Bed=bed, Grams=bed.Stock-2700 }});
+            store.Move(bed,1700,ref first);
+            store.Move(bed,1700,ref second);
+            Require(first.Grams==1700 && second.Grams==1000 && store.Used(bed)==bed.Stock &&
+                !second.Order(WellOrder.Start,store,bed,false),$"two crews share the last {first.Grams+second.Grams} g exactly");
+        }
+
         static void Table(TurnstoneModel ship)
         {
             var plan=ship.Rig.Plan;

@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    [Serializable]
+    internal struct WellRecord
+    {
+        public Pool First;
+        public Drawdown[] Beds;
+        public WellState Own;
+        [Serializable] internal struct Visitor { public string Pilot; public WellState Ship; }
+        public Visitor[] Guests;
+
+        internal readonly bool Valid(ShipType hull)
+        {
+            if(!Own.Valid || hull!=ShipType.Turnstone && (Own.Attached || Own.Grams>0)) return false;
+            if(First.Kind!=0 && (!First.Valid || !First.Seep)) return false;
+            if(Beds is { Length:>0 } && !new PoolStore().Restore(Beds)) return false;
+            if(Guests is not { Length:>0 }) return true;
+            var names=new HashSet<string>();
+            foreach(var row in Guests)
+                if(string.IsNullOrEmpty(row.Pilot) || row.Pilot.Length>20 || !row.Ship.Valid || !names.Add(row.Pilot)) return false;
+            return true;
+        }
+    }
+
+    internal sealed class Drilling
+    {
+        internal readonly Pools Finder=new();
+        internal readonly PoolStore Store=new();
+        internal readonly Dictionary<string,WellState> Visitors=new();
+        internal WellState Own;
+        float remainder;
+
+        internal void Open(in LandingSite landing,WellRecord saved=default)
+        {
+            Finder.First=saved.First.Kind!=0 ? saved.First : landing.World==0 ?
+                new Pool { Kind=Pool.Oil, East=(int)Math.Round(landing.East), North=(int)Math.Round(landing.North), Seep=true } : default;
+            Store.Restore(saved.Beds);
+            Visitors.Clear();
+            if(saved.Guests!=null) foreach(var row in saved.Guests) Visitors.Add(row.Pilot,row.Ship);
+            Own=saved.Own;
+            // The clock never drills while the game is closed. The pilot checks
+            // that the gear still stands on the same bed before resuming.
+            if(Own.Running) Own.Phase=Pump.Stopped;
+            remainder=0;
+        }
+
+        internal WellRecord Capture()
+        {
+            var saved=new WellRecord { First=Finder.First, Beds=Store.Capture(), Own=Own };
+            if(Visitors.Count>0)
+            {
+                saved.Guests=new WellRecord.Visitor[Visitors.Count];
+                int i=0;
+                foreach(var pair in Visitors)
+                    saved.Guests[i++]=new WellRecord.Visitor { Pilot=pair.Key, Ship=pair.Value };
+            }
+            return saved;
+        }
+
+        // The hole is under the drill, not under the ship's centre or the helm.
+        internal bool Locate(in CrewFrame ship,out Pool bed,out Vector3 offset)
+        {
+            bed=default;
+            offset=default;
+            if(ship.Orbit || ship.InTransfer || ship.Altitude>3000 || !CrewCoordinates.Valid(ship) ||
+                (uint)ship.World>=OceanWorld.WorldCount) return false;
+            var axis=Place.Of(ship).Offset(ship.Rotation*new Vector3(0,0,2.35f));
+            return Finder.Near(axis,out bed,out offset);
+        }
+
+        internal static bool Fixed(in CrewFrame ship) => ship.Landed && !ship.Afloat && !ship.Lost &&
+            ship.Gear && ship.Integrity>0 && ship.Velocity.sqrMagnitude<1 && (ship.Rotation*Vector3.up).y>.985f;
+
+        internal bool Over(in CrewFrame ship,out Pool bed) =>
+            Locate(ship,out bed,out var offset) && offset.sqrMagnitude<=bed.Radius*bed.Radius && Fixed(ship);
+
+        internal bool Ask(ref WellState well,in CrewFrame ship,WellOrder order)
+        {
+            bool ready=Over(ship,out var bed) && ship.Power>1;
+            return well.Order(order,Store,bed,ready);
+        }
+
+        internal void Run(ref WellState well,in CrewFrame ship,float dt,ref float pending)
+        {
+            if(!well.Running || !(dt>0 && float.IsFinite(dt))) { pending=0; return; }
+            pending+=Math.Min(1,dt);
+            if(pending<WellState.Step) return;
+            bool fixedDown=Over(ship,out var here) && here.Key==well.Bed.Key;
+            while(pending>=WellState.Step)
+            {
+                pending-=WellState.Step;
+                well.Advance(Store,fixedDown,ship.Power>1 || well.Phase==Pump.Lifting && ship.Power>0);
+            }
+        }
+
+        internal float Power(Expedition game,float dt)
+        {
+            if(!Own.Running || dt<=0) return 0;
+            float load=Own.KW;
+            if(game.Crew?.Active!=true || game.Crew.IsHost) Run(ref Own,game.WellFrame,dt,ref remainder);
+            return load;
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        internal readonly Drilling Drill=new();
+        internal CrewFrame WellFrame => new()
+        {
+            World=OceanWorld.World, Latitude=Latitude, Longitude=SurfaceAngle, Altitude=Altitude,
+            Rotation=Rotation, Landed=FreightLanded && !Jacking && damage.LegsIntact==4, Orbit=InOrbit,
+            Integrity=damage.Integrity, Power=PowerPercent, Velocity=PilotVelocity, Gear=GearDown
+        };
+        internal WellState Well => Crew?.Visiting==true ? Crew.Get<CrewWells>()?.See(Crew.Me.Aboard)??default : Drill.Own;
+        internal bool DrillLocked => Drill.Own.Attached || Crew?.Get<CrewWells>()?.Awaiting==true;
+
+        internal bool WellAction(WellOrder order)
+        {
+            if(Hull!=ShipType.Turnstone || Crew?.Visiting==true || Seat!=Station.Helm) return false;
+            return Crew?.Active==true && !Crew.IsHost ? Crew.Get<CrewWells>().Request(order) :
+                Drill.Ask(ref Drill.Own,WellFrame,order);
+        }
+    }
+}

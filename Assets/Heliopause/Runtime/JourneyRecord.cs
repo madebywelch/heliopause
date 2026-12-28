@@ -54,6 +54,7 @@ namespace Heliopause
         public float Heat, Integrity, Pressure;
         public ShipAir.State Air;
         public WaterState Tanks;
+        public WellRecord Wells;
         public float TrikeAir, DroverAir;
         public TrikeRecord Trike, Drover;
         public FuelCell[] Cells;
@@ -278,7 +279,7 @@ namespace Heliopause
             // A flight that cannot be read never costs the journey. It continues at its port.
             if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
             var hull=Hull;
-            if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
+            if(hull==null || Sounder!=(hull==ShipType.Sounder) || !Wells.Valid(hull)) return false;
             if(Version<1 || Version>Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&

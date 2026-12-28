@@ -564,14 +564,20 @@ Shader "Heliopause/Flora"
 
         // Unfold a shared mesh before wind or contact. The same geometry feeds
         // colour, shadows, depth and normals. Gallery specimens omit life data.
-        half Unfurl(inout Bud v, out Harm harm)
+        half2 Unfurl(inout Bud v, out Harm harm)
         {
             float4 life = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantLife);
             harm = Injury(life.y);
+            bool moss = _WorldVariant==2 && v.joint.w==3;
+            // The frost pose shares the unused branch weights and blade sag.
+            float3 fold = float3(v.joint.x,v.tissue.w,v.joint.y);
+            if (moss) { v.joint.xy = 0; v.tissue.w = 0; }
             if (!any(life)) return 0;
             float young = 1-smoothstep(.018,.16,life.x);
             float old = smoothstep(.80,.986,life.x+.073*(v.joint.z-.5));
-            float grazed = 1-life.z;
+            // Duskmantle has no grazers. Its biomass channel carries the thaw instead.
+            float ice = moss ? 1-life.z : 0;
+            float grazed = moss ? 0 : 1-life.z;
             float broad = life.y==2 ? 1 : 0;
             float dwarf = life.y==3 ? 1 : 0;
             float pale = life.y==1 ? 1 : 0;
@@ -593,6 +599,13 @@ Shader "Heliopause/Flora"
             sag += edge*(.26*old-.42*young-.12*dwarf);
             sag += min(.68,max(0,v.pos.y))*mobile*(.135*dwarf+.052*old);
             v.pos.y -= rooted*clamp(sag,-.12,min(.18,max(0,v.pos.y)*.52));
+            if (moss)
+            {
+                v.pos.y = .032+(v.pos.y-.032)*(1-.32*ice);
+                v.pos += ice*v.blade.y*fold;
+                v.pos.xz -= v.tissue.xz*(.52*ice*rooted);
+                v.blade.z *= 1-ice;
+            }
             v.blade.z *= 1+.18*broad-.13*dwarf-.12*old-.20*grazed;
 
             // Age travels from the margins inward. Dry and cold worlds
@@ -613,6 +626,7 @@ Shader "Heliopause/Flora"
             pigment = lerp(pigment,half3(.70,.68,.54),pale*(.42+.34*t+.11*rim));
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
+            pigment = lerp(pigment,half3(.55,.64,.68),ice*smoothstep(.55,.93,t));
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
             [branch] if (harm.dead>0)
             {
@@ -635,7 +649,7 @@ Shader "Heliopause/Flora"
                 v.pos += lamina*(rooted*.35*harm.lie);
             }
             v.color.rgb = lerp(wood,pigment,leaf);
-            return fading;
+            return half2(fading,ice);
         }
 
         // Resolutions trade whole blades. Each narrows onto its midrib in turn,
@@ -822,7 +836,7 @@ Shader "Heliopause/Flora"
                 float3 uv : TEXCOORD2;
                 float3 local : TEXCOORD3;
                 float seed : TEXCOORD4;
-                half fading : TEXCOORD5;
+                half2 condition : TEXCOORD5; // age fading, surface frost
                 float4 crown : TEXCOORD6; // outward normal, shelter
                 nointerpolation float blade : TEXCOORD7;
                 half4 tint : COLOR;
@@ -851,7 +865,7 @@ Shader "Heliopause/Flora"
                 UNITY_SETUP_INSTANCE_ID(v);
                 Plant o = (Plant)0;
                 Harm harm;
-                o.fading = Unfurl(v,harm);
+                o.condition = Unfurl(v,harm);
                 bool thin = Thin(v);
                 float hue;
                 float3 tilt;
@@ -947,7 +961,7 @@ Shader "Heliopause/Flora"
                 float3 albedo = i.tint.rgb;
                 float leaf = i.tint.a;
                 float d = distance(_WorldSpaceCameraPos,i.p);
-                float wet = saturate(_FloraDrift.z);
+                float wet = saturate(_FloraDrift.z)*(1-i.condition.y);
                 float bead = 0;
                 float relief;
                 // Once a pixel spans several veins, retain the blade's pigment
@@ -972,7 +986,7 @@ Shader "Heliopause/Flora"
                     // A few millimetres of grass show parallel veins and little else.
                     float u = abs(i.uv.x), vein = 3.5*u, spacing = fwidth(vein);
                     float ribs = (1-smoothstep(.02,.09+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
-                    albedo *= (.92+.22*u+.20*ribs)*(1-i.fading*.34*id);
+                    albedo *= (.92+.22*u+.20*ribs)*(1-i.condition.x*.34*id);
                     relief = .0002*ribs;
                 }
                 else if (leaf > .5)
@@ -988,7 +1002,7 @@ Shader "Heliopause/Flora"
                     float rim = smoothstep(.74,.99+aa,u);
                     float network = 1-smoothstep(.014,.054+fwidth(spots.b),spots.b);
                     float freckles = smoothstep(.56,.85,cells.g+.17*spots.r)*smoothstep(.5,.88,spots.a);
-                    float dryPatch = i.fading*smoothstep(.50,.86,cells.r+.29*spots.b+.17*rim);
+                    float dryPatch = i.condition.x*smoothstep(.50,.86,cells.r+.29*spots.b+.17*rim);
                     float marrow = .75*spine+.38*ribs+.19*network;
                     albedo *= .63 + .20*u + .4*cells.a + .25*spots.r;
                     albedo += (.45*marrow+.16*rim)*(albedo+.016)*float3(.92,.99,.55);
@@ -1039,7 +1053,7 @@ Shader "Heliopause/Flora"
                 // Seen from below, a leaf is lit by the sky behind it.
                 if (id>0) color += LeafGlow(albedo)*GroundLight()*(.62*saturate(.2-dot(n,up))*(1-shelter));
                 float smoothness = lerp(.21,.40,leaf)+wet*lerp(.19,.17,leaf);
-                smoothness = lerp(smoothness,.91,bead);
+                smoothness = lerp(lerp(smoothness,.91,bead),.24,i.condition.y);
                 float glint = saturate(dot(reflect(-v,n),up));
                 color += GroundLight()*float3(.17,.25,.34)*bead*glint*glint;
                 DielectricSurface surface = Dielectric(n,v,smoothness,lerp(.039,.021,wet));

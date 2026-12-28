@@ -24,8 +24,60 @@ namespace Heliopause
         public static IEnumerator Run(Expedition owner,string views,Func<string,Vector3,Vector3,float,IEnumerator> photograph,Func<int,IEnumerator> wait,Func<double> dusk)
         {
             (game,only,shot,frames)=(owner,views,photograph,wait);
+            if(only=="turnstone-well") { yield return Drill(); yield break; }
             if(only!="turnstone-checks") yield return Pictures(dusk);
             if(only=="turnstone" || only.Contains("turnstone-checks")) yield return TurnstoneChecks.Run();
+        }
+
+
+        static IEnumerator Drill()
+        {
+            TurnstoneChecks.Wells();
+            if(game.Hull!=ShipType.Turnstone) throw new InvalidOperationException("Use HELIOPAUSE_SHIP=Turnstone");
+            typeof(Expedition).GetMethod("SetStation",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return frames(36);
+            var display=game.avionics.transform.Find("MFD 1");
+            TurnstoneChecks.CrewWell(game);
+            TurnstoneChecks.Grips(game);
+            string Press(float x,float y)
+            {
+                var eye=game.eyes.transform.position;
+                var at=display.TransformPoint(new Vector3(x,y,0)*.001f);
+                return game.avionics.PointAt(eye,(at-eye).normalized,true,false);
+            }
+            var tab=Press(-171,123);
+            yield return frames(12);
+            if(Press(158,-126)!=null) throw new InvalidOperationException("A blank key accepted an order");
+            var hint=Press(-151,-126);
+            Debug.Log($"LOOK turnstone approach {game.Hull.Name} {tab} / {hint} settled {game.FreightLanded}, first {game.Drill.Finder.First.Kind}");
+            if(!game.DrillLocked) throw new InvalidOperationException("Helm did not engage the oil well");
+            game.HelmAction("Gear");
+            if(!game.GearDown) throw new InvalidOperationException("Gear folded while the drill was attached");
+            float initial=game.Mass.Kilograms;
+            for(int i=0;i<120 && game.Well.Phase!=Pump.Drawing;i++) game.Drill.Power(game,1);
+            for(int i=0;i<90;i++) game.Drill.Power(game,1);
+            yield return frames(30);
+            var stroke=game.Model.Rig.Works;
+            if(game.Well.Grams<=0 || game.Mass.Kilograms-initial<1000 || game.Power.Draw<200 ||
+                stroke["tower"]!=1 || stroke["well"]!=0 || stroke["screws"]!=0 || stroke["tank 1"]<=0)
+                throw new InvalidOperationException($"Drill under load {game.Well.Grams} g, {game.Power.Draw} kW, {stroke["tank 1"]} in glass");
+            Debug.Log($"LOOK turnstone PASS helm, interlock, drive, glass, power and payload {game.Well.Grams} g / {game.Power.Draw} kW");
+            using(var peer=new CrewShip(game))
+            {
+                peer.Show(new(60,0,0),Quaternion.identity,true,0,0,.016f);
+                if(stroke["tower"]!=1 || stroke["tank 1"]<=0) throw new InvalidOperationException("A visitor changed the owner's rig");
+                Debug.Log("LOOK turnstone PASS remote ship assembled without changing the working rig");
+            }
+            yield return shot("turnstone-well-readout",display.position-display.forward*.58f,display.position,31);
+            yield return shot("turnstone-well-pumping",new(16.6f,5.1f,17.4f),new(0,3.1f,.62f),47);
+            game.WellAction(WellOrder.Pull);
+            for(int i=0;i<120 && game.DrillLocked;i++) game.Drill.Power(game,1);
+            yield return frames(12);
+            if(game.DrillLocked || stroke["screws"]!=1 || stroke["tower"]!=0 ||
+                stroke["well"]!=1 || game.Well.Grams!=game.Drill.Store.Used(game.Drill.Finder.First))
+                throw new InvalidOperationException("Recovery left a screw down or lost liquid");
+            Debug.Log("LOOK turnstone PASS recovered with load aboard");
         }
 
         static IEnumerator Pictures(Func<double> dusk)

@@ -74,6 +74,11 @@ float3 PlantHold(float t, float3 up, float world, float stray)
 {
     float4 night = _WorldNight[(int)world];
     float low = dot(up,night.xyz), warmth = -35+80*t-night.w*sqrt(saturate(1-low*low)), wide = 80*stray;
+    if (world==2)
+    {
+        float mean = -35+80*t;
+        return float3(0,0,smoothstep(-7,-3,mean)*(1-smoothstep(15,18,mean)));
+    }
     return _WorldLiving[(int)world]*smoothstep(float3(2,0,-5)-wide,float3(8,5.5,1)+wide,warmth);
 }
 
@@ -104,7 +109,14 @@ float3 BiomeTint(float4 weights, float world, float2 bands, float3 hold)
         heath=float3(.52,.60,.63); meadow=float3(.41,.47,.50);
         wood=float3(.185,.232,.262); marsh=float3(.18,.283,.363);
     }
-    if (_WorldLiving[(int)world]>0)
+    if (world==2)
+    {
+        heath = lerp(heath,float3(.20,.085,.022),hold.z);
+        meadow = lerp(meadow,float3(.075,.080,.022),hold.z);
+        wood = lerp(wood,float3(.075,.080,.022),hold.z);
+        marsh = lerp(marsh,float3(.036,.068,.017),hold.z);
+    }
+    else if (_WorldLiving[(int)world]>0)
     {
         // What the cold has cleared shows its scree and grey silt.
         wood = lerp(meadow,wood,.5*(hold.x+hold.y));

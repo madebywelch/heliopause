@@ -78,6 +78,7 @@ namespace Heliopause
         {
             if(!Solo(game)) return;
             LifeLedger.Clear();
+            game.Drill.Open(LandingSite.Current);
             if((store??=Open())==null) return;
             owner=game;
             seed=sessionSeed;
@@ -204,6 +205,7 @@ namespace Heliopause
                 Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen, Life=LifeLedger.Save(), Now=game.CaptureFlight()
             };
+            if(game.Crew?.Active!=true || game.Crew.IsHost) state.Wells=game.Drill.Capture();
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
@@ -236,6 +238,7 @@ namespace Heliopause
         {
             bool here=flight.Present && !ashore;
             GroundLog.Restore(state.Ground);
+            Drill.Open(LandingSite.Current,state.Wells);
             if(!LifeLedger.Load(state.Life)) Debug.LogWarning("The herds of this journey could not be read. They live on as the seed has them.");
             if(here)
             {

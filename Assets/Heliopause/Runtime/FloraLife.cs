@@ -79,6 +79,13 @@ namespace Heliopause
             bool marked=species!=0 && tread.Any(world,seed,patch.x*(double)layer.side,patch.z*(double)layer.side,layer.side);
             patch.trodden=patch.cut=false;
             var plants=patch.plants;
+            float baseHeight=0,temperature=0;
+            if(world==2 && patch.count>0)
+            {
+                baseHeight=plants[0].ground;
+                double radius=OceanWorld.RadiusOf(world);
+                temperature=WorldClimate.Celsius(world,x/radius,z/radius,baseHeight,baseHeight,BinarySystem.Time);
+            }
             for(int i=0;i<patch.count;i++)
             {
                 ref var plant=ref plants[i];
@@ -88,6 +95,7 @@ namespace Heliopause
                 FloraEcology Live(in Specimen shoot,double when) => species==4
                     ? FloraEcology.Fungus(world,shoot.lineageSite,exposure,water,nutrients,when)
                     : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when);
+                if(world==2) plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
                 plant.ecology=Live(in plant,now);
                 plant.harm=default;
                 if(marked && !plant.shy)

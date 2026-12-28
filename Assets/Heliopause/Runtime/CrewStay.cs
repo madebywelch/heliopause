@@ -61,6 +61,7 @@ namespace Heliopause
         // After the host's world is there and before anybody hears of it.
         void Reclaim()
         {
+            game.Drill.Open(LandingSite.Host,IsHost ? coming?.Wells??default : default);
             if(!IsHost)
             {
                 coming=Saved(false) is { } data && data.Seed==seed ? data : null;
@@ -98,6 +99,7 @@ namespace Heliopause
                 own.Now.Pilot=game.CapturePilot();
                 if(IsHost) (own.Epoch,own.Weather)=(BinarySystem.Time,(float)WeatherTime);
             }
+            if(IsHost && Visiting) own.Wells=game.Drill.Capture();
             own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1 };
             if(!(now ? notes.Write(own) : notes.Queue(own))) game.CrewNotice(notes.Problem);
         }

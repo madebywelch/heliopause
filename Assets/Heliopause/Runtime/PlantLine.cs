@@ -45,6 +45,9 @@ namespace Heliopause
             _ => Rise(TurfEnd,TurfFull,warmth)
         };
 
+        // Rooting follows mean climate. A long Lumen night closes the plants in place.
+        internal static float Mantle(float mean) => Rise(-7,-3,mean)*(1-Rise(15,18,mean));
+
         static float Rise(float from,float to,float x)
         {
             float t=Mathf.InverseLerp(from,to,x);

@@ -234,17 +234,25 @@ namespace Heliopause
             var foot=LandingGear.Feet[1];
             place(new Vector3(foot.x+9,0,foot.z),270);
             yield return Settle(20);
-            // Under the starboard front leg of the ship that stands here.
-            Set(HomeKind.Pad,new Vector3(foot.x+1.4f,0,foot.z),0,true);
+            // A parked leg has not moved, but its ground just changed. No input
+            // or manual gear refresh should be needed to find or leave the steel.
             var gear=game.weather.GetComponentInChildren<LandingGear>(true);
-            gear?.Refresh();
+            Require(gear!=null,"the ship has landing gear");
+            Require(gear.Sole(1,out var bare),"the front starboard foot is down");
+            ushort under=Set(HomeKind.Pad,new Vector3(foot.x+1.4f,0,foot.z),0,true);
             yield return Settle(60);
-            yield return View("home-uses-leg",site,game.Home.Into(site,new Vector3(foot.x+5,foot.y+1.5f,foot.z+3.5f)),game.Home.Into(site,foot),46,false);
-            if(gear!=null && gear.Sole(1,out var sole))
-            {
-                var p=game.Home.Into(site,sole);
-                Debug.Log($"LOOK uses sole {p.y:F3} plates {site.Pads.Values.First().Face(site.Fittings.Values.First(),new Vector2(p.x,p.z)):F3}");
-            }
+            yield return View(only=="home-pad-contact"?only:"home-uses-leg",site,game.Home.Into(site,new Vector3(foot.x+5,foot.y+1.5f,foot.z+3.5f)),game.Home.Into(site,foot),46,false);
+            Require(gear.Sole(1,out var sole),"the foot stays down above the plate");
+            var local=game.Home.Into(site,sole);
+            float steel=site.Pads[under].Face(site.Fittings[under],new Vector2(local.x,local.z));
+            float gap=local.y-steel;
+            Debug.Log($"LOOK uses before {bare.y:F4} after {sole.y:F4} sole {local.y:F4} plates {steel:F4} gap {gap:F4}");
+            var up=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=under, Found=HomeKind.Pad },Free,out _);
+            Require(up==HomeRefusal.None,"the pad lifts away");
+            yield return Settle(50);
+            Require(gear.Sole(1,out var back) && Mathf.Abs(back.y-bare.y)<.008f,$"the foot follows the ground after removal, {back.y-bare.y:F4} m");
+            Require(Mathf.Abs(gap)<.01f,$"the foot rests on steel, {gap:F4} m");
+            if(only=="home-pad-contact") yield break;
             Clear();
             site=null;
             yield return frames(5);

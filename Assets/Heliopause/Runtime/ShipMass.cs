@@ -75,7 +75,8 @@ namespace Heliopause
 
                 // A rider's case stays assigned to the rider in the ledger.
                 // Only the manifest adds freight, never its visual duplicates.
-                float cargo=0;
+                float cargo=ship==ShipType.Turnstone ? Well.Kg : 0;
+                if(cargo>0) Weigh(cargo,null);
                 var manifest=Freight;
                 if(manifest!=null)
                     for(int i=0;i<manifest.Capacity;i++)

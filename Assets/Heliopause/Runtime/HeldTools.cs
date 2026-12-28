@@ -686,7 +686,7 @@ namespace Heliopause
                 string role=plant.Role switch {
                     FloraRole.Canopy=>"Canopy", FloraRole.Understory=>"Understory",
                     FloraRole.Groundcover=>"Ground cover", FloraRole.GrazerFood=>"Grazer food",
-                    _=>"Decomposer"
+                    FloraRole.PeatFormer=>"Peat former", _=>"Decomposer"
                 };
                 string variety=fungus?scan.Name+" / "+scan.Detail:scan.Detail;
                 Title(fungus?"FUNGUS":"FLORA",scan.Detailed>0?stage:"",variety,Cyan);

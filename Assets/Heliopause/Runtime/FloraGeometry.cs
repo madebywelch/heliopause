@@ -7,7 +7,7 @@ namespace Heliopause
 {
     // All sizes are metres. The three resolutions grow from the same spiral
     // and centreline so reducing detail does not relocate a branch or trunk.
-    public sealed class FloraGeometry
+    public sealed partial class FloraGeometry
     {
         const float Turn = 2.3999632f; // golden angle
         const float Wood = -.5f;
@@ -58,7 +58,7 @@ namespace Heliopause
             {
                 if (species == 1) plant.LensFern();
                 if (species == 2) plant.DewBells();
-                if (species == 3) plant.TidalRush();
+                if (species == 3) plant.Duskmantle();
             }
             else if (lineage.World == 3)
             {
@@ -81,7 +81,7 @@ namespace Heliopause
             plant.name = $"Flora {lineage.World}/{species}/{lineage.Variant} LOD{lod}";
             plant.collision = false;
             if (species == 0) plant.Canopy();
-            else plant.Clump();
+            else if (lineage.World!=2 || species!=3) plant.Clump();
             return plant;
         }
 
@@ -882,7 +882,6 @@ namespace Heliopause
             }
         }
 
-        void TidalRush() => Turf(54,24,11,variant==1?.27f:.38f,.0062f,.84f,new Color32(116,112,72,255));
 
         void QuillMoss() => Turf(54,24,11,variant==0?.24f:.30f,.0050f,.52f,new Color32(112,104,96,255));
 

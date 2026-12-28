@@ -44,6 +44,7 @@ namespace Heliopause
         internal bool Moving => folded != (game.GearDown ? 0 : 1);
         internal float Extension => 1 - Mathf.SmoothStep(0, 1, folded);
         bool settled, wasProbing, wasHovering;
+        int floorRevision;
         Vector3 lastPosition;
         Quaternion lastRotation;
 
@@ -198,13 +199,14 @@ namespace Heliopause
             bool home = landscape && landscape.gameObject.activeInHierarchy;
             var position = home ? landscape.position : game.Local.Position;
             var rotation = home ? landscape.rotation : game.Rotation;
-            bool moved = probe && (game.Hovering || wasHovering ||
+            bool moved = probe && (game.Hovering || wasHovering || floorRevision!=RobotYard.FloorRevision ||
                 !lastPosition.Equals(position) || !lastRotation.Equals(rotation));
             wasHovering = game.Hovering;
             bool pose = !settled || moving || probe != wasProbing || moved || sinking;
             if (moved || (probe && !wasProbing))
             {
                 Physics.SyncTransforms();
+                floorRevision = RobotYard.FloorRevision;
                 lastPosition = position;
                 lastRotation = rotation;
             }

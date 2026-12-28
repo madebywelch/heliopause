@@ -2,8 +2,8 @@ using System;
 
 namespace Heliopause
 {
-    // The four plant roles match the species indices in FloraLineage.
-    public enum FloraRole : byte { Canopy=0, Understory=1, Groundcover=2, GrazerFood=3, Decomposer=4 }
+    // The first four roles match Vesper species indices in FloraLineage.
+    public enum FloraRole : byte { Canopy=0, Understory=1, Groundcover=2, GrazerFood=3, Decomposer=4, PeatFormer=5 }
     public enum FloraStage : byte { Sprout, Juvenile, Mature, Senescent }
     // Numeric values also select the instanced forms in Flora.shader.
     public enum FloraMutation : byte { None=0, Pale=1, Broad=2, Dwarf=3 }
@@ -23,7 +23,7 @@ namespace Heliopause
             float detritus,double seconds=0)
         {
             if(line.Stiffness<=0) throw new ArgumentException("Uninitialized plant lineage.",nameof(line));
-            return new((FloraRole)line.Species,line.World,line.Seed,site,line.Width,line.Stiffness,
+            return new(line.World==2 && line.Species==3 ? FloraRole.PeatFormer : (FloraRole)line.Species,line.World,line.Seed,site,line.Width,line.Stiffness,
                 sunlight,moisture,detritus,seconds);
         }
 
@@ -67,6 +67,7 @@ namespace Heliopause
             // Light, water, mineral demand, browse yield, litter, lifetime.
             var (light,water,food,browse,shed,lifetime)=role switch
             {
+                FloraRole.PeatFormer => (.22f,.58f,.19f,0.00f,.80f, 1108800f),
                 FloraRole.Canopy     => (.80f,.62f,.56f,.40f,1.00f,21600f),
                 FloraRole.Understory => (.27f,.60f,.46f,.64f,.60f, 2400f),
                 FloraRole.Groundcover=> (.48f,.42f,.32f,.89f,.38f, 1200f),

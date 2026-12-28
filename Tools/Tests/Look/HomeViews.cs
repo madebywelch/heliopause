@@ -52,7 +52,7 @@ namespace Heliopause
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
             if(Wanted("home-mishaps")) yield return Mishaps();
-            if(Wanted("home-uses")) yield return Uses();
+            if(Wanted("home-uses") || only=="home-pad-contact") yield return Uses();
             if(only.Contains("home-owner")) yield return Owner();
             if(Wanted("home-frame")) yield return Steel();
             if(Wanted("home-mend")) yield return Mended();
@@ -658,7 +658,9 @@ namespace Heliopause
             Require(game.Pack.Open && game.Pack.Beside==store,"E opens the locker beside the pack");
             yield return hold("home-pack-locker");
             yield return Tap(Key.Tab);
-            place(new Vector3(8.6f,0,-4.1f),0);
+            var hatch=game.Hull.Side;
+            var nearby=hatch.Sill+hatch.Out*4.1f;
+            place(new Vector3(nearby.x,0,nearby.z),0);
             yield return Settle(20);
             yield return Tap(Key.Tab);
             yield return frames(10);

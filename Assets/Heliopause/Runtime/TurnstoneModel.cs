@@ -9,7 +9,7 @@ namespace Heliopause
     // behind glass, lamps and the choice of a level for every room. The game flies her like any hull
     // with a plan. Whoever drills calls Rig, Pipes, Hold and Flow.
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Only the names of the pages are shared.
-    sealed class TurnstoneModel : ChannelHull
+    sealed partial class TurnstoneModel : ChannelHull
     {
         internal const string Glass="Turnstone sight glass", Liquid="Turnstone liquid", Gauge="Turnstone gauge / liquid";
         internal enum Held { Nothing, Pipe, Head }
@@ -104,6 +104,16 @@ namespace Heliopause
                 var paint=part.Renderer.sharedMaterial;
                 if(!paint.HasFloat("_Relief")) continue;
                 bool outside=HullFinish.Site(part.Material) is HullFinish.Place.Gear or HullFinish.Place.Drive;
+                if(part.Material=="Turnstone screens / ceramic blackout")
+                {
+                    // The low sun can reflect straight into the pilot's eyes.
+                    // The printed instruments sit behind a matte finish.
+                    paint.SetFloat("_Smoothness",.23f);
+                    paint.SetFloat("_ClearCoatMask",0);
+                    paint.SetFloat("_Relief",0);
+                    paint.SetFloat("_Soil",0);
+                    continue;
+                }
                 // Drawn tube shows a faint grain along its length. Across it, it would look like a thread. A thin
                 // oxide keeps it a light grey where there is no sky to mirror.
                 if(part.Material=="Turnstone drill pipe  /  Gear  /  Satin titanium")
@@ -258,8 +268,10 @@ namespace Heliopause
 
         internal void Solidify() => Parts.Rig.Solidify(transform,default);
 
+        readonly WellMotion wellMotion=new();
         private protected override void Tend()
         {
+            wellMotion.Show(Parts.Rig,this,game.Well,Time.deltaTime);
             float up=game.Aloft ? 1 : 0, now=Rig["ladders"];
             if(now!=up) Rig.Send("ladders",up,Mathf.MoveTowards(now,up,.5f*Time.deltaTime));
             // The rails stand up for whoever is on the deck.

@@ -371,6 +371,7 @@ Shader "Heliopause/Wet Basalt"
                 float3 tips = lerp(float3(.193,.245,.092),float3(.53,.28,.073),Biome(_WorldVariant));
                 float blade = smoothstep(.26,.74,lightGrain+.54*grit.y+.22*split.g-.11);
                 float3 organic = lerp(roots,tips,blade);
+                if (_WorldVariant==2) organic = lerp(float3(.036,.068,.017),float3(.115,.085,.022),blade);
                 // Rust follows porous strata. Damp seams with trapped fines
                 // darken into the ledge beneath the grass and fungal colonies.
                 float pores = saturate(.42*cavities+.39*strata+.19*split.g);

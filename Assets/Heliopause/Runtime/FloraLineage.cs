@@ -15,11 +15,13 @@ namespace Heliopause
         {
             (0,0)=>"Tidewillow", (0,1)=>"Rainfern", (0,2)=>"Lantern Mat", (0,3)=>"Ribbon Sedge",
             (1,0)=>"Crown Spire", (1,1)=>"Shield Coral", (1,2)=>"Amber Cushion", (1,3)=>"Spear Reed",
-            (2,0)=>"Glass Mangrove", (2,1)=>"Lens Fern", (2,2)=>"Dew Bells", (2,3)=>"Tidal Rush",
+            (2,0)=>"Glass Mangrove", (2,1)=>"Lens Fern", (2,2)=>"Dew Bells", (2,3)=>"Duskmantle",
             (3,0)=>"Cairn Pine", (3,1)=>"Rimebrush", (3,2)=>"Frost Rosette", _=>"Quill Moss"
         };
 
-        public string Habitat => (World,Variant) switch
+        public string Habitat => World==2 && Species==3
+            ? Variant switch { 1=>"Dry hummocks", 2=>"Wet hollows", _=>"Damp lowlands" }
+            : (World,Variant) switch
         {
             (0,0)=>"Sheltered slopes", (0,1)=>"Exposed ridges", (0,2)=>"Wet hollows",
             (1,0)=>"Basin margins", (1,1)=>"Dry mineral beds", (1,2)=>"Drainage channels",
@@ -66,9 +68,9 @@ namespace Heliopause
             (2,2,0)=>("Peach Dew Bells","A pair of pendant flowers above a leaf fan"),
             (2,2,1)=>("Solitary Dew Bells","One hanging flower sheltered by short leaves"),
             (2,2,2)=>("Cascade Dew Bells","Three flowers on broad arching stems"),
-            (2,3,0)=>("Fluted Tidal Rush","A tuft of folded, keeled blades"),
-            (2,3,1)=>("Hook Tidal Rush","Low curled blades with thick margins"),
-            (2,3,2)=>("Stream Tidal Rush","Long blades radiating from a flared base"),
+            (2,3,0)=>("Olive Duskmantle","Folded leaves in low cushions"),
+            (2,3,1)=>("Rust Duskmantle","Copper tips on drier hummocks"),
+            (2,3,2)=>("Fen Duskmantle","Dark cushions in wet ground"),
             (3,0,0)=>("Slate Cairn Pine","Layered skirts of waxy needles"),
             (3,0,1)=>("Taper Cairn Pine","Short limbs sweeping down a narrow spire"),
             (3,0,2)=>("Silver Cairn Pine","Wide tiers of long silver needles"),

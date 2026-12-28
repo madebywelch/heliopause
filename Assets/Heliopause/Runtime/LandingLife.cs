@@ -42,7 +42,7 @@ namespace Heliopause
         // day, whatever the hour.
         static LandingSite NearLife(LandingSite chosen)
         {
-            if(!OceanWorld.HasLife(OceanWorld.World)) { Array.Clear(list,0,Listed); return chosen; }
+            if(!OceanWorld.HasFauna(OceanWorld.World)) { Array.Clear(list,0,Listed); return chosen; }
             LifeAtlas.Forget();
             LifeNiche.Founding=true;
             try { chosen=Beside(chosen); }

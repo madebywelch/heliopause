@@ -37,7 +37,7 @@ namespace Heliopause
             public Vector3 root;
             public Vector2 brush;
             public Quaternion rotation;
-            public float scale,adultScale,ground,water,humus,remaining;
+            public float scale,adultScale,ground,water,humus,remaining,thaw;
             public uint lineageSite;
             public FloraEcology ecology;
             public FloraHarm harm;
@@ -366,6 +366,7 @@ namespace Heliopause
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             Array.Clear(stems,0,stems.Length);
             Array.Clear(seedlings,0,seedlings.Length);
+            foreach(var layer in layers) layer.settled=layer.bare=0;
             world=World;
             seed=Seed(world);
             Array.Clear(bodies,0,bodies.Length);
@@ -1189,7 +1190,8 @@ namespace Heliopause
             var observer=game.weather.GroundObserver;
             target.east+=observer.x;
             target.north+=observer.y;
-            for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,draw);
+            if(world==2) Stream(3,camera,velocity,target.east,target.north,draw);
+            else for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,draw);
             Keep(game.EcologyTime);
             Shudder(game.EcologyTime);
             if(draw)

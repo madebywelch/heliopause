@@ -116,6 +116,16 @@ namespace Heliopause
         internal const string PlateName="Pad plate";
         // Plates that lie, of every home. What stands on one leaves no mark in the ground below.
         internal static readonly HashSet<Collider> Floors=new();
+        internal static int FloorRevision { get; private set; }
+
+        // A parked ship caches the ground until something moves. A plate
+        // arriving under a leg changes that ground even with the ship at rest.
+        internal static void SetFloor(Collider plate,bool laid)
+        {
+            if(plate.enabled==laid) return;
+            plate.enabled=laid;
+            FloorRevision++;
+        }
         static Mesh block;
         // Ships look for meshes below their shoes, so a plate is one, a hand deeper than it looks.
         static Mesh Block()
@@ -191,7 +201,14 @@ namespace Heliopause
             }
             if(Cords.Remove(id,out var laid)) laid.cord.Dispose();
             if(!Pads.Remove(id,out var pad)) return;
-            foreach(var box in pad.Plates) { owners.Remove(box); Floors.Remove(box); if(box) Object.Destroy(box.gameObject); }
+            foreach(var box in pad.Plates)
+            {
+                owners.Remove(box);
+                Floors.Remove(box);
+                if(!box) continue;
+                SetFloor(box,false);
+                Object.Destroy(box.gameObject);
+            }
             foreach(var box in pad.Stacks) { Piles.Remove(box); if(box) Object.Destroy(box.gameObject); }
             pad.Lines?.Dispose();
         }
@@ -294,7 +311,7 @@ namespace Heliopause
             {
                 bool there=(lies>>i&1)!=0;
                 var box=seen.Plates[i];
-                if(box.enabled!=there) box.enabled=there;
+                RobotYard.SetFloor(box,there);
                 if(!there) { seen.Snow[i].Depth=0; continue; }
                 var at=pad.Place(f,i);
                 if(box.transform.localPosition!=at || box.transform.localRotation!=turn) box.transform.SetLocalPositionAndRotation(at,turn);

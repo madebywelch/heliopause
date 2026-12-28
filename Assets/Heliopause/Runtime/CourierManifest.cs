@@ -299,8 +299,8 @@ namespace Heliopause
         // that keeps its terms, or the flight that carries it would not open.
         static bool Sold(int origin,int destination,FreightKind kind) => kind switch
         {
-            FreightKind.Medicinal=>OceanWorld.HasLife(origin),
-            FreightKind.Wildlife=>OceanWorld.HasLife(origin) && OceanWorld.HasLife(destination),
+            FreightKind.Medicinal=>origin==0, // Only Vesper grows the medicinal Lantern Mat.
+            FreightKind.Wildlife=>OceanWorld.HasFauna(origin) && OceanWorld.HasFauna(destination),
             _=>true
         };
 

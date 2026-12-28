@@ -18,12 +18,12 @@ namespace Heliopause
         public readonly BiomeBlend Region;
         public readonly ThermalZone Zone;
         readonly string regolith; // What airless ground is called
-        public string BiomeName => regolith ?? (!HasLife(World) ? Bare : null) ?? BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        public string BiomeName => regolith ?? (World==0 ? null : Bare) ?? BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
         // The ground alone, where nothing grows.
         string Bare => World switch
         {
             1 => Sand>.5f ? "Sand sea" : Rock>.55f ? "Stone desert" : Region.Marsh>.5f ? "Salt pan" : Zone.Heat>.5f ? "Sun flats" : "Gravel plain",
-            2 => Zone.Frost>.5f ? "Snowfield" : Rock>.55f ? "Bare rock" : Region.Marsh>.5f ? "Mud flats" : "Silt plain",
+            2 => Grass>.19f ? "Duskmantle fen" : Zone.Frost>.5f ? "Snowfield" : Rock>.55f ? "Bare rock" : Region.Marsh>.5f ? "Mud flats" : "Silt plain",
             _ => Rock>.55f ? "Frozen rock" : Region.Marsh>.5f ? "Ice flats" : "Frost plain"
         };
         public readonly float Richness, Wetland;
@@ -36,9 +36,10 @@ namespace Heliopause
 
         // Recruitment only fills vacant viable sites. Keep the existing seed
         // stream, landing clearances and maximum number of roots per cell.
-        internal float Abundance(int kind) => Crowding(kind)*PlantLine.Hold(kind,warmth);
+        internal float Abundance(int kind) => World==2 ? (kind==3 ? Ramp(.13f,.59f,Grass) : 0) :
+            Crowding(kind)*PlantLine.Hold(kind,warmth);
         // The turf that the cold leaves standing, whatever the soil.
-        internal float Turf => PlantLine.Hold(3,warmth);
+        internal float Turf => World==2 ? PlantLine.Mantle(Zone.Celsius) : PlantLine.Hold(3,warmth);
         // The same if no place were too cold for it.
         internal float Crowding(int kind)
         {
@@ -55,7 +56,7 @@ namespace Heliopause
             return Mathf.Lerp(sparse,1,Richness*recruitment);
         }
         // The last ones before the cold stay low.
-        internal float Stature(int kind) => PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*
+        internal float Stature(int kind) => World==2 ? 1.08f+.18f*Grass : PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*
             Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth));
         readonly bool arid;
         internal readonly int Variety;
@@ -153,13 +154,14 @@ namespace Heliopause
             }
             Fertile=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,foothold)*(1-high);
             warmth=PlantLine.Warmth(World,in Zone,p);
-            Grass=HasLife(World)?Fertile*PlantLine.Hold(3,warmth):0;
+            Grass=World==2 ? PlantLine.Mantle(Zone.Celsius)*Ramp(.14f,.40f,Moisture)*Ramp(.05f,.48f,Soil)*
+                (1-Rock)*Ramp(.73f,.94f,Up)*Ramp(.12f,.60f,foothold) : HasLife(World)?Fertile*PlantLine.Hold(3,warmth):0;
 
             // Shared spherical fields place fern thickets in sheltered groves
             // and open swathes of ground cover between them. Lumen favours
             // water-retaining lowlands while Vesper favours deeper forest.
             Wetland=Mathf.Max(Region.Marsh,World==2 ? (1-Ramp(3,18,height))*Moisture : 0);
-            Richness=arid || !HasLife(World)?0:Fertile*(1-Zone.Frost-Zone.Heat)*(1-Region.Heath)*
+            Richness=World!=0?0:Fertile*(1-Zone.Frost-Zone.Heat)*(1-Region.Heath)*
                 (1-Ramp(.22f,.58f,Wind))*Ramp(.40f,.64f,Moisture+.11f*Wetland);
             grove=Ramp(.26f,.70f,.46f*lee+.34f*fines+.20f*Region.Woodland);
 
@@ -169,6 +171,8 @@ namespace Heliopause
             float water=Moisture-baseline+.14f*(Soil-.68f)-.26f*(Wind-.23f);
             water+=.18f*(Region.Marsh-Region.Heath)+.08f*Region.Woodland;
             water-=.23f*Zone.Heat+.17f*Zone.Frost;
+            // Metre-scale bands of water retained between Lumen's hummocks.
+            if(World==2) water=Moisture-.58f+.42f*(Noise(p*.20f)-.5f);
             Variety=water<-.06f?1:water>.07f?2:0;
         }
 
@@ -191,6 +195,7 @@ namespace Heliopause
         public bool Suitable(int species)
         {
             if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && Elevation<95)) return false;
+            if(World==2) return species==3 && Grass>.19f;
             return species switch
             {
                 0 => Up>.92f && Elevation<49 && Clearance>.40f && Wind<.47f &&

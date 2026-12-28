@@ -16,7 +16,7 @@ namespace Heliopause
             // capture orbit.
             internal double Radius;
             internal float Summit = 150, Contact = 420, Parking = 145_000, Deep = 500_000, Ceiling;
-            internal bool Air = true, Sea = true, Life = true;
+            internal bool Air = true, Sea = true, Flora, Fauna;
             // Parent is the planet of a small airless moon, which is entered and
             // flown its own way. Host is the planet that any moon circles.
             internal int Parent = -1, Host = -1;
@@ -29,12 +29,12 @@ namespace Heliopause
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static readonly Body[] Bodies =
         {
-            new() { Radius = 2_000_000 }, // Vesper
-            new() { Radius = OchreRadius, Summit = 240, Life = false }, // Ochre, where sandstone outgrows the strata
-            new() { Radius = 2_600_000, Life = false }, // Lumen
-            new() { Radius = 1_100_000, Host = 2, Life = false }, // Rime
+            new() { Radius = 2_000_000, Flora = true, Fauna = true }, // Vesper
+            new() { Radius = OchreRadius, Summit = 240 }, // Ochre, where sandstone outgrows the strata
+            new() { Radius = 2_600_000, Flora = true }, // Lumen
+            new() { Radius = 1_100_000, Host = 2 }, // Rime
             new() { Radius = 400_000, Summit = 700, Contact = 970, Parking = 45_000, Deep = 120_000, Ceiling = 10_000, // Cinder
-                Air = false, Sea = false, Life = false, Parent = 0, Host = 0 }
+                Air = false, Sea = false, Parent = 0, Host = 0 }
         };
 
         public static int World { get; set; }
@@ -57,7 +57,8 @@ namespace Heliopause
         public static bool HasSea(int world) => Bodies[world].Sea;
         // Plants and animals belong to the world that made them. A world without its
         // own is bare: no field grows, no ground is painted green, nobody lives there.
-        public static bool HasLife(int world) => Bodies[world].Life;
+        public static bool HasFauna(int world) => Bodies[world].Fauna;
+        public static bool HasLife(int world) => Bodies[world].Flora || HasFauna(world);
         public static int Parent(int world) => Bodies[world].Parent;
         public static int Host(int world) => Bodies[world].Host;
         // The moon of a planet, or -1.

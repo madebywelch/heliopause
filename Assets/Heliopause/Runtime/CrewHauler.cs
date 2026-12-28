@@ -173,7 +173,7 @@ namespace Heliopause
                 }
                 if(deployment>.999f) deployment=1;
                 // The host sends its rails in the place of a stair's slope.
-                if(ladder!=null) ladder.Pose(Mathf.Clamp01(pitch),deployment,extension);
+                if(ladder!=null) ladder.Pose(float.IsFinite(pitch)?Mathf.Clamp01(pitch):0,deployment,extension);
                 else BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
@@ -203,16 +203,24 @@ namespace Heliopause
         sealed class ChannelPeer : PlanPeer
         {
             readonly GroupDetail detail;
+            readonly WellMotion wellMotion=new();
 
             internal ChannelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 detail=new(rig.Works.Plan.levels);
+                var drill=model.GetComponent<TurnstoneModel>();
+                var copies=drill ? new Dictionary<MeshRenderer,MeshRenderer>() : null;
                 var known=new Dictionary<MeshRenderer,KestrelModel.Part>();
                 foreach(var part in model.Parts) known.Add(part.Renderer,part);
                 foreach(var shown in model.Works.All)
                 {
                     var body=rig.Works.At(shown.Body);
                     MeshRenderer renderer;
+                    if(copies!=null && copies.TryGetValue(shown.Skin,out renderer))
+                    {
+                        detail.Add(shown.Level,shown.Path,body,renderer);
+                        continue;
+                    }
                     if(known.TryGetValue(shown.Skin,out var part))
                     {
                         renderer=Dress(part,body);
@@ -228,8 +236,16 @@ namespace Heliopause
                         renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
                     }
                     renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);
+                    copies?.Add(shown.Skin,renderer);
                     detail.Add(shown.Level,shown.Path,body,renderer);
                 }
+                if(drill) wellMotion.Remote=new TurnstoneModel.WellCopy(drill,rig,copies);
+            }
+
+            public override void Dispose()
+            {
+                wellMotion.Remote?.Dispose();
+                base.Dispose();
             }
 
             readonly float[] shafts={ 90,90,90,90 };
@@ -237,6 +253,8 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 Inner(frame);
+                if(model.Type==ShipType.Turnstone)
+                    wellMotion.Show(rig,null,owner.game.Crew.Get<CrewWells>()?.See(peer)??default,dt);
                 if(model.Type.Turning)
                     ShipJoints.Follow(rig.Works,shafts,frame.Engine && !frame.Landed ? Mathf.Clamp(frame.Translation.z,-1,1) : 0,frame.Orbit,dt);
                 var eyes=owner.game.eyes;

@@ -405,6 +405,16 @@ namespace Heliopause
 
         IEnumerator Bare()
         {
+            Note(PlantLine.Mantle(-7)==0 && PlantLine.Mantle(-3)==1 && PlantLine.Mantle(15)==1 &&
+                PlantLine.Mantle(18)==0 && Mathf.Abs(PlantLine.Mantle(-5)-.5f)<.001f,
+                "Duskmantle follows the mean climate at both limits of its range");
+            for(int variant=0;variant<3;variant++)
+            {
+                var line=FloraLineage.For(2,3,variant);
+                var plant=FloraEcology.At(in line,54,.8f,.75f,.5f);
+                Note(line.SpeciesName=="Duskmantle" && plant.Role==FloraRole.PeatFormer && plant.Forage==0,
+                    $"Lumen form {variant} is peat-forming moss");
+            }
             foreach(int w in new[]{1,2,3,0})
             foreach(var (name,sine,evening) in new[]{("noon",.9f,false),("low",.13f,true)})
             for(int k=0;k<(w==0?1:2);k++)
@@ -417,6 +427,13 @@ namespace Heliopause
                 float sun=Mathf.Atan2(game.Sun.Direction.x,game.Sun.Direction.z)*Mathf.Rad2Deg;
                 var place=Habitat.Sample(site.East,site.North,site.Deck,Vector3.up);
                 var flora=game.weather.GetComponent<FloraField>();
+                if(w!=0)
+                {
+                    Note(game.Fauna.Count==0 && game.Fauna.Rendered==0 && game.Fauna.Colonies.Count==0 &&
+                        !(game.Marine?.Count>0),$"{OceanWorld.Name(w)} is free of Vesper animals");
+                    Note(Enumerable.Range(0,5).All(i=>(w==2 && i==3) || flora.Count(i)==0),
+                        $"{OceanWorld.Name(w)} has no foreign vegetation");
+                }
                 Say(C($"{OceanWorld.Name(w)} {name} {k}: zone {place.Zone.Celsius:F1} now {game.Elements.Open:F1} biome {place.BiomeName} grass {place.Grass:F2} fertile {place.Fertile:F2} rain {game.weather.LocalAir.Rain:F2} severity {game.weather.LocalAir.Severity:F2} plants {(flora.Foraging?Enumerable.Range(0,5).Sum(i=>flora.Count(i)):-1)} animals {game.Fauna.Count} fish {game.Marine?.Count} towns {game.Fauna.Colonies.Count}"));
                 Face(sun+70,3); yield return Shot($"{OceanWorld.Name(w)}-{name}-{k}-side",40);
                 if(k==0) { Face(sun+200,14); yield return Shot($"{OceanWorld.Name(w)}-{name}-{k}-back",20); }

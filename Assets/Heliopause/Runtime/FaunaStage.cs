@@ -74,6 +74,7 @@ namespace Heliopause
 
         void Unstage()
         {
+            Distant=0;
             foreach(var b in troupes) if(idle.Count<Troupes) idle.Push(b);
             troupes.Clear();
             staged=double.NaN;

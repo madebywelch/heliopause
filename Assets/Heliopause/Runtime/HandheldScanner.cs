@@ -309,7 +309,7 @@ namespace Heliopause
                     Read(limit);
                     return;
                 }
-                if(OceanWorld.HasLife(OceanWorld.World) && game.Fauna.Colonies.Opening(east,north,out down))
+                if(OceanWorld.HasFauna(OceanWorld.World) && game.Fauna.Colonies.Opening(east,north,out down))
                 {
                     (Name,Detail)=("Stonepip burrow",down?"Stopped from within. They sleep":"Somebody is at home");
                     Read(limit);

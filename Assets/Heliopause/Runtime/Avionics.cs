@@ -116,7 +116,12 @@ namespace Heliopause
             bool dial=power && !game.Route.Active && !game.Route.Assisting;
             if(!held || click || !dial) dragging=false;
 
-            if(dial && screens[1].Hit(origin,direction,out var cursor))
+            if(Driller && power && screens[1].Hit(origin,direction,out var well) && WellPoint(well,click) is string action)
+            {
+                dragging=false;
+                return action;
+            }
+            if(dial && !(Driller && wellPage) && screens[1].Hit(origin,direction,out var cursor))
             {
                 var delta=cursor-Dial;
                 float angle=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
@@ -1071,6 +1076,7 @@ namespace Heliopause
 
         void Flight(Panel p)
         {
+            if(Driller && wellPage) { ShowWell(p); return; }
             bool flying=game.Local.Active;
             bool space=game.InOrbit;
             float rate=game.VerticalSpeed;
@@ -1089,7 +1095,8 @@ namespace Heliopause
                 space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
                 flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
                 game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
-            Header(p,"FLIGHT",state);
+            Header(p,Driller?"":"FLIGHT",state);
+            if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
             string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
             bool gearRisk=game.GearDown && game.damage.GearLoad>=GearCaution;
             var gearColor=gearRisk && game.damage.GearLoad>1?Red:

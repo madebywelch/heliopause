@@ -1,3 +1,10 @@
+0119
+- Turnstone can drill for oil on Vesper and lithium brine on Ochre
+- Open WELL at the helm to survey a site and control the drill
+- Liquid cargo adds weight and each well remembers how much you took
+- Landing feet settle on the steel plates your robots lay
+- Duskmantle moss grows in wet hollows on Lumen
+
 0118
 - Menus, maps and instruments now share the same colors
 - Amber highlights actions, cyan marks live readings and progress

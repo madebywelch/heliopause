@@ -488,14 +488,14 @@ namespace Heliopause
             ShellKind=3, ShellRows=1152,
             Table=TurnstonePlan.Load, Hangs=at=>at.AddComponent<TurnstoneModel>(), Coarser=new[]{"TurnstoneNear","TurnstoneMid","TurnstoneLow","TurnstoneFar","TurnstoneVeryFar"}, Catchment="TurnstoneMid",
             Displays=new[]{"scan 2","well 3","tanks 1"}, Panes=new(.58f,.80f,1.6f,.7f,-.38f,-.38f,.8f,1.2f,.6f), Machines=ShipAcoustics.Plant.Driller,
-            Carries=false, Floor=new(1.35f,.18f,5.3f), Stowage="No cargo yet",
+            Carries=false, Floor=new(1.35f,.18f,5.3f), Stowage="14,000 L   /   12 t",
             // Over the bench in the lock. Its hoses end at the ceiling.
             Printer=new(new(-.52f,.92f,6.58f),Quaternion.Euler(0,180,0)),
             // On the bulkhead of the workshop, between its window and the hull.
             Foam=new(new(-2.2f,1.25f,4.18f),Quaternion.LookRotation(Vector3.forward)),
             Radiance=new RoomImages.Image[]{ new("Cabin radiance",new(0,2.6f,8.2f),RoomImages.House,256,8), new("Lock radiance",new(-.2f,1.35f,5.4f),RoomImages.Shop,64,5),
                 new("Drill room radiance",new(1.3f,1.5f,2.9f),RoomImages.Well,128,12) },
-            Purpose="A driller. Her drill and her tanks do not work yet"
+            Purpose="Open WELL at the helm to find oil on Vesper or lithium brine on Ochre"
         };
 
         // Port and starboard, fore and aft. The numbers of SwiftPlan.json.

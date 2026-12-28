@@ -11,6 +11,72 @@ namespace Heliopause
     // is to see. One frame a minute, and a few of them in full size.
     public static partial class LookViews
     {
+        // A naturally seeded bank. Shoot across the mat at ankle height in daylight.
+        [LookView("lumen-moss")]
+        static IEnumerator LumenMoss(Vector3 spot,Vector3 light) => LumenBank(false);
+        [LookView("lumen-frost")]
+        static IEnumerator LumenFrost(Vector3 spot,Vector3 light) => LumenBank(true);
+        [LookView("lumen-swale")]
+        static IEnumerator LumenSwale(Vector3 spot,Vector3 light) => LumenBank(false,true);
+        static IEnumerator LumenBank(bool frozen,bool wet=false)
+        {
+            string label=frozen?"lumen-frost":wet?"lumen-swale":"lumen-moss";
+            OceanWorld.World=2;
+            if(!OceanWorld.HasLife(2) || OceanWorld.HasFauna(2))
+                throw new InvalidOperationException("Lumen should carry moss alone.");
+            Helmet(false);
+            Set("InOrbit",false);
+            game.StopTurn(Quaternion.identity);
+            double east=0,north=0;
+            bool Bank(double x,double z)
+            {
+                if(!Bare(x,z,out float height) || Grade(x,z)>8) return false;
+                var bed=Habitat.Sample(x,z,height,Vector3.up);
+                if(bed.Grass<.45f || bed.Moisture<.45f) return false;
+                if(wet && (bed.Grass<.72f || bed.Moisture<.61f)) return false;
+                float local=WorldClimate.Celsius(2,x/OceanWorld.Radius,z/OceanWorld.Radius,height,height,BinarySystem.Time);
+                var sun=SolarSystem.Surface(2,x/OceanWorld.Radius,z/OceanWorld.Radius,height,BinarySystem.Time);
+                if(sun.Visibility<.92f) return false;
+                return frozen ? local< -1.8f : local>1.5f;
+            }
+            yield return Settle(wet?36:2017,Bank,16,2.6f,(x,z)=>(east,north)=(x,z));
+            Set("Sun",SolarSystem.Observe(game));
+            var plants=game.weather.GetComponent<FloraField>();
+            game.Fauna.Tick(1f/30,false);
+            game.Marine?.Tick(1f/30,false);
+            if(game.Fauna.Count!=0 || game.Fauna.Rendered!=0 || game.Fauna.Colonies.Count!=0 || game.Marine?.Count>0)
+                throw new InvalidOperationException("Fauna survived the change to Lumen.");
+            if(!OceanWorld.TryFloor(east,north,out float y))
+                throw new InvalidOperationException("No ground beneath the Lumen bank.");
+            var ground=Place(east,north,y);
+            var bed=Habitat.Sample(east,north,y,Vector3.up);
+            float now=WorldClimate.Celsius(2,east/OceanWorld.Radius,north/OceanWorld.Radius,y,y,BinarySystem.Time);
+            Debug.Log(FormattableString.Invariant($"LOOK {label} mean {bed.Zone.Celsius:F2} C now {now:F2} C turf {bed.Grass:F2} moisture {bed.Moisture:F2}"));
+            var eye=ground+new Vector3(0,.38f,-.92f);
+            var aim=ground+Vector3.up*.07f;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
+            for(int i=0;i<30;i++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            yield return Still(label,eye,aim,Vector3.up,53);
+            var lens=game.eyes.GetComponent<CameraResponse>();
+            Debug.Log(FormattableString.Invariant($"LOOK {label} sun {game.Sun.Brightness:F2} visible {game.Sun.Visibility:F2} intensity {game.weather.daylight.intensity:F2} exposure {lens?.ExposureEV:F2} luminance {lens?.MeteredLuminance:F3}"));
+            yield return Still(label+"-bank",ground+new Vector3(0,.29f,-1),ground+new Vector3(0,.1f,1),Vector3.up,59);
+            yield return Still(label+"-close",ground+new Vector3(0,.21f,-.45f),aim,Vector3.up,46);
+            var side=Vector3.Cross(Vector3.up,game.Sun.Direction).normalized;
+            if(side.x>0) side=-side;
+            yield return Still(label+"-land",ground+Vector3.up*.75f,ground+side*4,Vector3.up,60);
+            yield return Still(label+"-ridge",ground+Vector3.up*.65f,ground+Vector3.forward*5,Vector3.up,53);
+            plants.Refresh(true);
+            Debug.Log($"LOOK {label} drawn {plants.Count(0)}, {plants.Count(1)}, {plants.Count(2)}, {plants.Count(3)}, {plants.Count(4)}");
+            if(plants.Count(0)+plants.Count(1)+plants.Count(2)+plants.Count(4)!=0 || plants.Count(3)==0)
+                throw new InvalidOperationException("Lumen should draw only the moss layer.");
+            game.enabled=true;
+        }
+
         [LookView("nature-sit")] static IEnumerator NatureVesper(Vector3 spot,Vector3 light) => Seated(0,LifeStation.Water,"nature-sit-vesper");
         [LookView("nature-sit-ochre")] static IEnumerator NatureOchre(Vector3 spot,Vector3 light) => Seated(1,LifeStation.Bask,"nature-sit-ochre");
         [LookView("nature-sit-lumen")] static IEnumerator NatureLumen(Vector3 spot,Vector3 light) => Seated(2,LifeStation.Feed,"nature-sit-lumen");
