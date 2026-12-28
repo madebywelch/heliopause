@@ -1,3 +1,10 @@
+0148
+- Solo pilots and hosts can build from crates in their packs
+- Builders use nearby stock first and leave spare steel on site
+- Watch robots weld and lift a whole door or window into place
+- Walk aboard a friend's Swift on a slope without catching the roof
+- Reach the Dray crew door control more easily from an angle
+
 0147
 - Extra steps reach uneven ground below a raised hatch
 - Visiting pilots can walk on those steps too

@@ -436,12 +436,20 @@ namespace Heliopause
 
         internal View Of(HomeSite site) => site!=null && views.TryGetValue(site,out var v)?v:null;
 
+        // Only a host or solo pilot owns both the ledger and the pack.
+        // Guest crates must first travel through the acknowledged stock transfer.
+        internal int BuildStock(HomeSite site,bool carry=true)
+        {
+            int kg=site==null?Ledger.Stock(game.FreightPeer):Ledger.Within(game.FreightPeer,site,this);
+            return carry && Host?kg+HomeLedger.Carried(game.Pack.Store):kg;
+        }
+
         // Every change goes through here, alone or in a crew.
         internal HomeRefusal Submit(HomeEdit edit)
         {
             edit.Peer=game.FreightPeer;
-            if(game.Crew?.Active==true) return game.Crew.Get<CrewHomes>().Request(edit);
-            return Ledger.Commit(edit,this,out _);
+            if(!Host) return game.Crew.Get<CrewHomes>().Request(edit);
+            return Ledger.Commit(edit,this,out _,game.Pack.Store);
         }
 
         // Runs on every machine, for its own edits and for those it hears of.
@@ -798,18 +806,23 @@ namespace Heliopause
             return false;
         }
 
+        // The far leaf is mirrored. Its glass only moves over, since a
+        // mirrored pane would show its back.
+        static Matrix4x4 Leaf(int i,float travel)
+        {
+            int side=i%2==0?1:-1;
+            return i<2?Matrix4x4.TRS(Vector3.right*(side*travel),Quaternion.identity,new Vector3(side,1,1)):
+                Matrix4x4.Translate(Vector3.right*(side*travel-(side<0?.6f:0)));
+        }
+
         void Slides(View v,Doorway d)
         {
             float travel=.5f*SmoothStep(0,1,d.Aperture);
             for(int i=0;i<4;i++)
             {
                 if(d.Pieces[i]<0) continue;
-                int s=i%2==0?1:-1;
                 var p=v.Pieces[d.Pieces[i]];
-                // The far leaf is the near one mirrored. Its glass only moves over,
-                // since a mirrored pane would show its back.
-                p.Pose=d.Pose*(i<2?Matrix4x4.TRS(Vector3.right*(s*travel),Quaternion.identity,new Vector3(s,1,1)):
-                    Matrix4x4.Translate(Vector3.right*(s*travel-(s<0?.6f:0))));
+                p.Pose=d.Pose*Leaf(i,travel);
                 v.Pieces[d.Pieces[i]]=p;
             }
             for(int i=0;i<2;i++)
@@ -1470,13 +1483,16 @@ namespace Heliopause
             bulbs.Clear();
             foreach(var v in order)
             {
-                // Seen from afar before anyone has come near.
-                if(!v.Root) Rebuild(v);
+                // A robot can finish after the usual rebuild in Tick. The
+                // room must take its panel on that very draw.
+                if(!v.Root || v.Stale && v.Closing.Count>0) Rebuild(v);
                 Pose(v);
                 var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
                 int room=RoomAt(v.Site,Quaternion.Inverse(v.Root.rotation)*(eye-v.Root.position));
-                foreach(var piece in v.Pieces)
+                int count=v.Pieces.Count+(v.Yard?.Skins.Count??0);
+                for(int j=0;j<count;j++)
                 {
+                    var piece=j<v.Pieces.Count?v.Pieces[j]:v.Yard.Skins[j-v.Pieces.Count];
                     if(piece.Bare && !v.Closing.Contains(piece.Key)) continue;
                     var centre=frame.MultiplyPoint3x4(piece.Centre);
                     float distance=(centre-eye).magnitude;
@@ -1529,7 +1545,7 @@ namespace Heliopause
         static Matrix4x4 Fold(HomeSite site,in Piece piece,(float start,float length) rise,bool skin)
         {
             float t=Clamp01((Time.time-rise.start)/rise.length);
-            if(t<=0) return Matrix4x4.TRS(piece.Centre,Quaternion.identity,Vector3.zero);
+            if(t<=0 && (Time.time<rise.start || !skin || HomeShape.Slot(piece.Key)==HomeShape.Floor)) return Matrix4x4.TRS(piece.Centre,Quaternion.identity,Vector3.zero);
             // Quick, then a short settle, like something heavy dropping home.
             float s=1-Pow(1-t,3);
             s+=.02f*Sin(t*PI)*Sin(t*9);
@@ -1544,10 +1560,16 @@ namespace Heliopause
                     :Matrix4x4.TRS(hinge,Quaternion.identity,new Vector3(1,1,Max(.02f,s)))*Matrix4x4.Translate(-hinge);
                 return fold*piece.Pose;
             }
-            float yaw=HomeShape.Slot(piece.Key)==HomeShape.West?90:0;
+            return Hinge(part,skin,s)*piece.Pose;
+        }
+
+        static Matrix4x4 Hinge(in HomePart part,bool skin,float raised)
+        {
+            var at=HomeShape.Centre(part.Key);
+            float yaw=HomeShape.Slot(part.Key)==HomeShape.West?90:0;
             float side=part.Is(HomePart.Flipped)!=skin?-1:1;
             var up=Quaternion.Euler(0,yaw,0);
-            return Matrix4x4.TRS(at,up*Quaternion.Euler(side*88*(1-s),0,0)*Quaternion.Inverse(up),Vector3.one)*Matrix4x4.Translate(-at)*piece.Pose;
+            return Matrix4x4.TRS(at,up*Quaternion.Euler(side*88*(1-raised),0,0)*Quaternion.Inverse(up),Vector3.one)*Matrix4x4.Translate(-at);
         }
 
         static void Push(Batch[] set,int index,in Matrix4x4 pose,in Piece piece)

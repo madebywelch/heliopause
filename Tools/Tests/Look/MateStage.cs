@@ -98,6 +98,8 @@ namespace Heliopause
                         var drives=(mine.Latitude,mine.Longitude,mine.Altitude,mine.Rotation,mine.Velocity,mine.World);
                         (f.Latitude,f.Longitude,f.Altitude,f.Rotation,f.Velocity,f.World)=drives;
                         f.Latitude+=apart/(OceanWorld.Radius+f.Altitude);
+                        // Face the two hatches so the hull never hides the mate.
+                        f.Rotation*=Quaternion.Euler(0,180,0);
                     }
                 }
                 else
@@ -113,7 +115,9 @@ namespace Heliopause
                 }
                 pilots[i].Aboard=i==Mate && apart!=0?Mate:0;
                 f.Deck=pilots[i].Aboard;
-                f.Epoch=mine.Epoch;
+                // The staged ship has no network delay. Timestamp each live pose
+                // on the playback clock, even when capture advances in fixed steps.
+                f.Epoch=i==Mate && apart!=0 ? Time.unscaledTimeAsDouble : mine.Epoch;
                 pilots[i].Frame=Sent(f);
             }
             display.Tick(pilots,pilots[0],dt);
@@ -143,26 +147,42 @@ namespace Heliopause
         public bool Crowded => game.Throng?.Ready(Throng.People)==true;
         public Vector3 Where { get { var v=View(Mate); return v==null?default:(Vector3)v.GetType().GetField("drawn",Hidden).GetValue(v); } }
         public Quaternion Turned { get { var v=View(Mate); return v==null?default:(Quaternion)v.GetType().GetField("heading",Hidden).GetValue(v); } }
+        // Culling leaves the last drawn feet in place. Measure this frame's
+        // target on the deck before deciding whether a whole suit is due.
+        public float Distance
+        {
+            get
+            {
+                var f=pilots[Mate].Frame;
+                if(!display.DeckPose(f.Deck,out var at,out var turn)) throw new InvalidOperationException("Mate has no deck");
+                return Vector3.Distance(game.eyes.transform.position,at+turn*f.Feet);
+            }
+        }
+        public bool Visible => Suit(Mate)?.Shown==true;
+
         public string State
         {
             get
             {
                 var f=pilots[Mate].Frame;
                 string who="";
-                for(int i=1;i<pilots.Length;i++) who+=$" {i}:{(Suit(i)!=null?"suit":"crowd")}";
-                return FormattableString.Invariant($"{(f.Gripping?"gripping":f.Hauling?"hauling":f.Floating?"adrift":f.Rail!=0?"on the line":"aboard")} line {f.Line:F1} m, {(game.eyes.transform.position-Where).magnitude:F1} m from the eye, crowd {(Crowded?"ready":"not ready")},{who}");
+                for(int i=1;i<pilots.Length;i++) who+=$" {i}:{(Suit(i)!=null?"suit":game.Throng?.Gait(i,out _)==true?"crowd":"culled")}";
+                return FormattableString.Invariant($"{(f.Gripping?"gripping":f.Hauling?"hauling":f.Floating?"adrift":f.Rail!=0?"on the line":"aboard")} line {f.Line:F1} m, {Distance:F1} m from the eye, crowd {(Crowded?"ready":"not ready")},{who}");
             }
         }
 
-        // Whoever is on a line wears a whole suit in every frame and from any distance.
+        // Only walkers can use the crowd. A floating pilot either wears a suit or is out of range.
         void Check()
         {
             var f=pilots[Mate].Frame;
             if(!f.Floating && f.Rail==0) return;
-            float far=(game.eyes.transform.position-Where).magnitude;
             var suit=Suit(Mate);
-            if(suit==null) { if(far<340) Trouble=$"frame {At}: somebody on a line went to the crowd at {far:F0} m"; return; }
             if(f.Floating && game.Throng?.Gait(Mate,out _)==true) Trouble=$"frame {At}: the crowd still walks somebody who floats";
+            if(suit==null)
+            {
+                if(Distance<=350) Trouble=$"frame {At}: no suit on a line at {Distance:F1} m";
+                return;
+            }
             if(suit.Shown && f.Rail!=0 && typeof(CrewSuit).GetField("line",Hidden).GetValue(suit) is not Lifeline { On:not Lifeline.Rail.None })
                 Trouble=$"frame {At}: no line on somebody clipped to one";
         }

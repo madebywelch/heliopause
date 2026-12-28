@@ -485,7 +485,11 @@ namespace Heliopause
             return true;
         }
 
-        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site)
+        internal static int Carried(ItemStore pack) => (pack?.Holds(Inventory.Tool.Kit)??0)*Items.KitKg;
+
+        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site) => Commit(edit,world,out site,null);
+
+        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack)
         {
             site=Find(edit.Site);
             if(edit.Site==0)
@@ -497,11 +501,14 @@ namespace Heliopause
             if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var change=new HomeChange { Action=edit.Action, Key=edit.Key, Fitting=edit.Fitting, Kind=edit.Kind,
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
+            // A run can roll back if the last affordable face leaves a roof unsupported.
+            // Reserve whole crates here and open them only once the work stands.
+            int carried=edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame?Carried(pack):0, left=carried;
             var no=edit.Action switch
             {
-                HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change):Set(site,One(edit,edit.Kind),world,ref change),
-                HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change):Set(site,One(edit,HomeKind.None),world,ref change),
-                HomeAction.Set=>Set(site,edit,world,ref change),
+                HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change,ref left):Set(site,One(edit,edit.Kind),world,ref change,ref left),
+                HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change):Set(site,One(edit,HomeKind.None),world,ref change,ref left),
+                HomeAction.Set=>Set(site,edit,world,ref change,ref left),
                 HomeAction.Move=>Move(site,edit,world),
                 HomeAction.Bundle=>Bundle(site,edit,world),
                 HomeAction.SetState=>SetState(site,edit,world,ref change),
@@ -511,11 +518,12 @@ namespace Heliopause
                 HomeAction.Cable=>Cable(site,edit,world,ref change),
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
-                HomeAction.Frame=>Order(site,edit,world),
+                HomeAction.Frame=>Order(site,edit,world,ref left),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
             };
             if(no!=HomeRefusal.None) return no;
+            for(int kg=left;kg<carried;kg+=Items.KitKg) pack.Take(Inventory.Tool.Kit);
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
             if(edit.Action is HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
@@ -550,10 +558,16 @@ namespace Heliopause
             return now.Kind==edit.Found && now.State==edit.FoundState;
         }
 
-        // From the home first, then from the asker's ship. A refund goes to the
+        // From the home, the asker's ship, then carried crates. A refund goes to the
         // owner's ship if it is near and otherwise stays with the home, whoever
         // took the part down.
         HomeRefusal Pay(HomeSite site,int peer,int kg,IHomeWorld world,bool last=false)
+        {
+            int carried=0;
+            return Pay(site,peer,kg,world,ref carried,last);
+        }
+
+        HomeRefusal Pay(HomeSite site,int peer,int kg,IHomeWorld world,ref int carried,bool last=false)
         {
             site.Plan(Vector3.zero,out double e,out double n);
             if(kg<=0) peer=site.Owner;
@@ -575,10 +589,12 @@ namespace Heliopause
                 foreach(var old in sites)
                     if(!old.Kept && old.Owner==peer && old.Anchor.World==site.Anchor.World && old.Local(e,n).magnitude<=Hose) near+=old.Stock;
             int aboard=ship?stores[peer]:0;
-            if(near+aboard<kg) return HomeRefusal.Stock;
-            int own=Math.Min(near,kg);
-            site.Stock-=own;
-            if(kg>own) stores[peer]-=kg-own;
+            int own=Math.Min(near,kg), shipped=Math.Min(aboard,kg-own), shortfall=kg-own-shipped;
+            if(shortfall>carried) return HomeRefusal.Stock;
+            int opened=(shortfall+Items.KitKg-1)/Items.KitKg*Items.KitKg;
+            carried-=opened;
+            site.Stock+=opened-shortfall-own;
+            if(shipped>0) stores[peer]-=shipped;
             return HomeRefusal.None;
         }
 
@@ -853,7 +869,7 @@ namespace Heliopause
             return stands;
         }
 
-        HomeRefusal Set(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
+        HomeRefusal Set(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref int carried)
         {
             Faces=0;
             change.Action=HomeAction.Set;
@@ -868,7 +884,7 @@ namespace Heliopause
             {
                 last+=(now.Kind!=HomeKind.None?1:0)-(was.Kind!=HomeKind.None?1:0);
                 int kg=(now.Kind==HomeKind.None?0:HomeShape.Kg(now))-(was.Kind==HomeKind.None?0:HomeShape.Kg(was));
-                if(Pay(site,edit.Peer,kg,world,last==0 && site.Fittings.Count==0)!=HomeRefusal.None) { if(Left==HomeRefusal.None) Left=HomeRefusal.Stock; break; }
+                if(Pay(site,edit.Peer,kg,world,ref carried,last==0 && site.Fittings.Count==0)!=HomeRefusal.None) { if(Left==HomeRefusal.None) Left=HomeRefusal.Stock; break; }
                 cleared|=now.Kind==HomeKind.None || was.Kind!=HomeKind.None && was.Kind!=now.Kind;
                 shape|=was.Kind!=now.Kind;
                 paid++;
@@ -1072,7 +1088,7 @@ namespace Heliopause
             return false;
         }
 
-        HomeRefusal Fit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
+        HomeRefusal Fit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref int carried)
         {
             bool work=edit.Kind is HomeKind.Charger or HomeKind.Pad;
             // Robots and a pad need no house. They may be the first thing that stands somewhere.
@@ -1094,7 +1110,7 @@ namespace Heliopause
                 if(socket<0) no=HomeRefusal.Sockets;
                 spot.State=HomeShape.Socket(0,socket);
             }
-            if(no==HomeRefusal.None) no=Pay(site,edit.Peer,HomeShape.Kg(edit.Kind),world);
+            if(no==HomeRefusal.None) no=Pay(site,edit.Peer,HomeShape.Kg(edit.Kind),world,ref carried);
             if(no!=HomeRefusal.None) return no;
             site.Fittings[id]=spot;
             if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;

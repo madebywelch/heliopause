@@ -18,7 +18,7 @@ namespace Heliopause
     {
         // One deliberate order for one face. The steel is paid out of the
         // caller's reach now, so leaving a ship nearby cannot buy another part.
-        HomeRefusal Order(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        HomeRefusal Order(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried)
         {
             if(edit.Revision!=site.Revision || !site.Parts.TryGetValue(edit.Key,out var frame) || !frame.Framed ||
                 frame.Kind!=edit.Found || frame.State!=edit.FoundState || edit.State>1) return HomeRefusal.Changed;
@@ -33,11 +33,11 @@ namespace Heliopause
             else
             {
                 if(working!=null) return HomeRefusal.Busy;
-                if(Within(edit.Peer,site,world)<kg) return HomeRefusal.Stock;
+                if(Within(edit.Peer,site,world)+carried<kg) return HomeRefusal.Stock;
             }
             var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);
             if(why!=HomeRefusal.None) return why;
-            why=Pay(site,edit.Peer,working==null?kg:-kg,world);
+            why=Pay(site,edit.Peer,working==null?kg:-kg,world,ref carried);
             if(why!=HomeRefusal.None) return why;
             var charger=site.Fittings[crew.Id];
             var u=crew.Units[i];

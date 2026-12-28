@@ -39,7 +39,7 @@ namespace Heliopause
         uint symbols, shown;
 
         // The control of one opening, the same field at each of its places.
-        internal TouchPlate(Transform frame,ShipPlan.Panel[] places,Sign sign,bool solid=true,float reach=Reach)
+        internal TouchPlate(Transform frame,ShipPlan.Panel[] places,Sign sign,bool solid=true,float reach=Reach,float width=.14f)
         {
             this.frame=frame;
             this.places=places;
@@ -51,7 +51,7 @@ namespace Heliopause
                 if(!solid) continue;
                 // A little larger than the plate, or it takes a steady hand from a walk.
                 pads[i]=faces[i].gameObject.AddComponent<BoxCollider>();
-                (pads[i].center,pads[i].size)=(new(0,0,-reach*.5f),new(.14f,.14f,reach));
+                (pads[i].center,pads[i].size)=(new(0,0,-reach*.5f),new(width,width,reach));
             }
             (states,sulks)=Ready(new[]{ sign });
             if(solid) all.Add(this);

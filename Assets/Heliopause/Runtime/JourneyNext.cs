@@ -27,7 +27,7 @@ namespace Heliopause
             }
             var next=!site.Has(HomeKind.Furnace)?HomeKind.Furnace:!site.Has(HomeKind.PowerPost)?HomeKind.PowerPost:HomeKind.None;
             if(next==HomeKind.None) return next;
-            int lacks=HomeShape.Kg(next)-Ledger.Within(game.FreightPeer,site,this);
+            int lacks=HomeShape.Kg(next)-BuildStock(site);
             line=lacks>0?$"{HomeShape.Name(next)} next. {lacks} kg of stock missing":
                 next==HomeKind.Furnace?"Furnace next. It melts your ore":"Power post next. It holds the cable of your ship";
             return next;
@@ -173,7 +173,7 @@ namespace Heliopause
             }
             bool bars=false, ore=false;
             foreach(var item in Goods.Held) { bars|=Stuff.IsMaterial(item); ore|=Stuff.IsOre(item); }
-            int stock=Home.Ledger.Stock(FreightPeer);
+            int stock=Home.BuildStock(null);
             if(ore && !stands && Pack.Store.Holds(Tool.Kit)>0 && Outside) Say(Clue.Crate,"Your building crate unfolds into a shelter. Your furnace goes inside.");
             else if(idle) Say(Clue.Graphite,"Iron alone does not melt. It needs a little graphite.");
             else if(bars) Say(Clue.Printer,"The printer in your ship makes tools of it. It hangs beside the entry.");

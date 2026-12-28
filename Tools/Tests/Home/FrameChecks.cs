@@ -10,7 +10,7 @@ namespace Heliopause
     // on one house, and what a look means. Failures come first.
     public static partial class HomeChecks
     {
-        static void Frames() => All(RunsOut,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
+        static void Frames() => All(RunsOut,PackBuilding,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
 
         const byte Steel=HomePart.Frame;
         static HomeRefusal Lay(HomeLedger ledger,IHomeWorld world,HomeSite site,IEnumerable<HomeWish> run,int peer=0) =>
@@ -78,6 +78,69 @@ namespace Heliopause
             string before=Text(site);
             var instead=Lay(ledger,hill,site,new[]{Clear(site,K(0,0,2,HomeShape.West)),Want(K(0,0,2,HomeShape.South),HomeKind.Window,0)});
             Check(site.Bearing.Count==site.Parts.Count && site.Parts.ContainsKey(K(0,0,3)) && (instead==HomeRefusal.None || Text(site)==before),"a wall is changed for one beside it, and whether it can be paid or not the roof stands");
+        }
+
+        static void PackBuilding()
+        {
+            const Inventory.Tool kit=Inventory.Tool.Kit;
+            var hill=new Hill();
+            var ledger=new HomeLedger();
+            ledger.Provision(0,29);
+            var pack=new ItemStore(ItemStore.Pack);
+            pack.Add(kit);
+            int untouched=pack.Revision;
+            var deck=new HomeEdit { Key=HomeShape.Origin, Kind=HomeKind.Deck, Anchor=Anchor() };
+            Check(ledger.Commit(deck,hill,out _,pack)==HomeRefusal.Stock && ledger.Sites.Count==0 && ledger.Stock(0)==29 &&
+                pack.Revision==untouched,"one kilogram short leaves both ship and crate alone");
+            hill.Far=deck.Key;
+            deck.State=Steel;
+            Check(ledger.Commit(deck,hill,out _,pack)==HomeRefusal.Reach && pack.Revision==untouched,"an unreachable frame opens no crate");
+            hill.Far=0;
+            hill.Near=false;
+            Check(ledger.Commit(deck,hill,out var site,pack)==HomeRefusal.None && pack.Empty && site.Stock==25 && site.StandingKg==5 &&
+                ledger.Stock(0)==29,"a frame beyond the hose keeps the other 25 kg at home");
+            pack.Add(kit);
+            untouched=pack.Revision;
+            var close=new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=new[]{Close(site,deck.Key)} };
+            var guest=close;
+            guest.Peer=1;
+            hill.Friends=false;
+            Check(ledger.Commit(guest,hill,out _)==HomeRefusal.Owner,"a stranger cannot close the frame");
+            hill.Friends=true;
+            Check(ledger.Commit(guest,hill,out _)==HomeRefusal.Stock && !ledger.Fetch(site,hill) && pack.Revision==untouched &&
+                site.Stock==25,"a guest request and an automatic plate pickup cannot spend the host's pack");
+            var order=new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision, Key=deck.Key, Found=deck.Kind, FoundState=Steel };
+            Check(ledger.Commit(order,hill,out _,pack)==HomeRefusal.Lane && pack.Revision==untouched && site.Stock==25,
+                "a deliberate frame order sees the pack but leaves it alone if no robot can get there");
+            Check(ledger.Commit(close,hill,out _,pack)==HomeRefusal.None && site.StandingKg==60 && site.Stock==0 && pack.Empty &&
+                ledger.Commit(close,hill,out _,pack)==HomeRefusal.Changed,"the rest of the first crate and one more close the deck only once");
+            hill.Near=true;
+            site.Stock=7;
+            ledger.Provision(0,3);
+            pack.Add(new ItemStack { Item=kit, Count=2, Charge=.5 });
+            var locker=new HomeEdit { Site=site.Id, Kind=HomeKind.Locker, Spot=new HomeFitting { Mount=HomeMount.Floor } };
+            Check(ledger.Commit(locker,hill,out _,pack)==HomeRefusal.None && site.Stock==25 && ledger.Stock(0)==0 &&
+                pack.Holds(kit)==1 && pack.Spent(kit)==.25,"a locker uses 7 kg at home, 3 aboard and 5 from one crate, leaving the other's charge alone");
+            Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,1,1,HomeKind.Locker)==HomeRefusal.None &&
+                Do(ledger,hill,site,HomeKind.None,deck.Key,0,HomeAction.Remove,1)==HomeRefusal.None && ledger.Sites.Count==0 &&
+                ledger.Stock(0)==100 && ledger.Stock(1)==0 && pack.Holds(kit)==1,"a helper returns the steel and change to the owner once");
+            ledger=new HomeLedger();
+            var room=new HomeEdit { Action=HomeAction.Set, Anchor=Anchor(), Run=Drawn(2,1) };
+            Check(ledger.Commit(room,hill,out site,pack)==HomeRefusal.None && ledger.Left==HomeRefusal.Stock && ledger.Faces==6 &&
+                site.StandingKg==30 && site.Stock==0 && pack.Empty,"one crate buys just the first six frames in a longer run");
+
+            ledger=Started(hill,out site);
+            ushort west=K(0,0,2,HomeShape.West);
+            Do(ledger,hill,site,HomeKind.Wall,west);
+            Do(ledger,hill,site,HomeKind.Roof,K(0,0,3));
+            hill.Near=false;
+            pack.Add(kit);
+            untouched=pack.Revision;
+            string before=Text(site);
+            var swap=new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=new[]{
+                Clear(site,west),Want(K(1,0),HomeKind.Deck,0),Want(K(0,0,2,HomeShape.South),HomeKind.Window,0)} };
+            Check(ledger.Commit(swap,hill,out _,pack)==HomeRefusal.Stock && Text(site)==before && site.Stock==0 &&
+                pack.Revision==untouched,"an affordable extra deck rolls back with its crate if the replacement wall cannot carry the roof");
         }
 
         static string Text(HomeSite site) => string.Join(" ",site.Parts.Values.OrderBy(p=>p.Key).Select(p=>$"{p.Key}:{p.Kind}:{p.State}"));

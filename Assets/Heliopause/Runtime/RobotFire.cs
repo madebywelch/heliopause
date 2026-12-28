@@ -12,7 +12,7 @@ namespace Heliopause
     {
         const int Beads=4, Most=48;
         const float Cold=9;
-        struct Seam { internal Transform Root; internal Renderer Strip; internal float Since,Length,Front,Pace; internal bool On; }
+        struct Seam { internal Transform Root; internal Renderer Strip; internal float Since,Length,Front,Pace; internal bool On,Panel; }
         struct Puff { internal Vector3 p,v; internal float age,life,size,load,seed,snow; }
 
         readonly Expedition game;
@@ -122,7 +122,7 @@ namespace Heliopause
         }
 
         // Points in the frame of the parent. Front is how much of the bead is drawn, pace how much more a second.
-        internal void Weld(bool lit,Vector3 from,Vector3 to,float front,float pace,float dt)
+        internal void Weld(bool lit,bool panel,Vector3 from,Vector3 to,float front,float pace,float dt)
         {
             Burning=lit;
             if(lit)
@@ -135,6 +135,7 @@ namespace Heliopause
                     // One that starts where the last began is the same bead, seen again after a while.
                     seam=(seam+1)%Beads;
                     seams[seam].On=true;
+                    seams[seam].Panel=panel;
                     seams[seam].Root.gameObject.SetActive(true);
                 }
                 ref var s=ref seams[seam];
@@ -164,7 +165,7 @@ namespace Heliopause
                 ref var s=ref seams[i];
                 if(!s.On) continue;
                 if(i!=seam || !lit) s.Since+=dt;
-                if(s.Since>Cold)
+                if(s.Since>Cold || s.Panel && !lit)
                 {
                     s.On=false;
                     s.Root.gameObject.SetActive(false);

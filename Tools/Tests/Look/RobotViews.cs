@@ -1147,7 +1147,16 @@ namespace Heliopause
             yield return View("home-frame-load",site,new Vector3(-4.6f,1.9f,-5.4f),new Vector3(-1.2f,.58f,-7.2f),52);
             yield return Hurry(30,()=>Step(RobotLeg.Sort.Weld) && Unit().Time>1.3f);
             Require(Step(RobotLeg.Sort.Weld) && site.Parts[window].Framed,"the skin stays open through the weld");
+            var yard=game.Home.Of(site).Yard;
+            Require(yard.Skins.Exists(p=>p.Key==window && p.Part==HomeParts.Part.Pane) && yard.Slabs.Count==2,
+                "the weld feeds both plates into a glazed panel");
             yield return View("home-frame-weld",site,new Vector3(-3.4f,1.9f,-4.1f),new Vector3(0,.65f,-3.1f),56);
+            // Stop on the last tick before the room takes over the skin.
+            for(int i=0;i<270 && Unit() is RobotUnit u && u.Leg<u.Legs.Count;i++) game.Home.Tick(1/30f);
+            var pose=yard.Skins.Single(p=>p.Key==window && p.Part==HomeParts.Part.Window).Pose;
+            Require(yard.Slabs.Count==0 && (pose.MultiplyPoint3x4(Vector3.zero)-HomeShape.Centre(window)).magnitude<.001f &&
+                Mathf.Abs(pose.MultiplyVector(Vector3.right).magnitude-1)<.001f && Mathf.Abs(pose.MultiplyVector(Vector3.up).magnitude-1)<.001f,
+                "full panel meets the hinge before release");
             yield return Hurry(9,()=>!site.Parts[window].Framed);
             Require(game.Home.Of(site).Closing.Contains(window) && pair.At.All(p=>p.y<-5.35f),"the tracks back clear of the swinging skin");
             // The usual detached view allows this short swing to finish.

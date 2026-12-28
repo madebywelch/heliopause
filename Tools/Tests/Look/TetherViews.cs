@@ -23,9 +23,9 @@ namespace Heliopause
         static IEnumerator Beside(string label,Vector3 eye,Vector3 target,float fov)
         {
             var tools=Get(game,"Tools");
-            Call(Get(tools,"hand"),"Pose",0,0f,1f,0f);
+            ((ToolGrip)Get(tools,"hand")).Pose(0,0,1);
             var left=Get(Get(tools,"cells"),"left");
-            if(left!=null) Call(Get(left,"Grip"),"Pose",0,0f,1f,0f);
+            if(left!=null) ((ToolGrip)Get(left,"Grip")).Pose(0,0,1);
             Helmet(true);
             Vector3 was=game.eyes.transform.position;
             var look=game.eyes.transform.rotation;
@@ -543,14 +543,18 @@ namespace Heliopause
             stage.Play("adrift");
             for(int i=0;i<3000 && !stage.Crowded;i++) yield return Frames(1);
             Expect(stage.Crowded,"the crowd can draw people");
+            void LookAtMate()
+            {
+                var to=(stage.Where+Vector3.up-game.eyes.transform.position).normalized;
+                Face(Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg,-Mathf.Asin(to.y)*Mathf.Rad2Deg);
+            }
             IEnumerator Watch(string mark,int before)
             {
                 stage.Play(mark,0,before);
                 stage.Playing=true;
                 while(stage.Now<stage.Mark(mark))
                 {
-                    var to=(stage.Where+Vector3.up-game.eyes.transform.position).normalized;
-                    Face(Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg,-Mathf.Asin(to.y)*Mathf.Rad2Deg);
+                    LookAtMate();
                     Press(); yield return Frames(1);
                 }
                 stage.Playing=false;
@@ -607,10 +611,29 @@ namespace Heliopause
             stage.Play("adrift",40,60);
             while(stage.Now<stage.Mark("adrift")) yield return Frames(1);
             stage.Playing=false;
+            IEnumerator FromHatch(string label)
+            {
+                LookAtMate();
+                Press(); yield return Frames(3);
+                yield return Still(label);
+            }
+            yield return FromHatch("mate-neighbour-from-the-doorway");
+            Log($"mate across the gap {stage.State}");
+            Expect(stage.Distance is >15 and <35 && stage.Visible,"mate at the neighbouring ship");
             var there=stage.Where+stage.Turned*Vector3.up;
-            yield return Beside("mate-on-another-ship",there+new Vector3(5,1.4f,6.5f),there+new Vector3(-2.2f,-.3f,-1.2f),54);
+            yield return Beside("mate-on-another-ship",there+new Vector3(-5,1.4f,-6.5f),there+new Vector3(2.2f,-.3f,1.2f),54);
+            // Back at the player's eye. Cross the person cutoff and come back.
+            foreach(float metres in new[]{343f,390f,343f})
+            {
+                stage.Play("adrift",metres);
+                Press(); yield return Frames(3);
+                Log($"mate ship {metres:F0} m {stage.State}");
+                Expect(metres<350 ? stage.Distance is >315 and <340 && stage.Visible :
+                    stage.Distance>350 && !stage.Visible,"mate leaves and returns in a suit");
+            }
+            yield return FromHatch("mate-returned-from-the-doorway");
             Expect(stage.Trouble.Length==0,"mate "+stage.Trouble);
-            if(stage.Trouble.Length==0) Log($"mate wore a whole suit in every frame on the line");
+            if(stage.Trouble.Length==0) Log($"mate wore a whole suit in every in-range frame on the line");
             UnityEngine.Object.Destroy(stage.gameObject);
         }
 

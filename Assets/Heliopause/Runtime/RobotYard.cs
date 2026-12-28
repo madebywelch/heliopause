@@ -111,6 +111,7 @@ namespace Heliopause
         readonly Dictionary<Collider,ushort> owners=new();
         // Where each was seen last, and how far that is from its place.
         internal readonly Dictionary<(ushort,int),(Vector2 at,Vector2 lag)> Seen=new();
+        internal readonly List<HomeField.Piece> Skins=new();
         internal readonly List<(Matrix4x4 at,uint snow)> Slabs=new(); // Plates, and what has fallen on them.
         internal readonly List<Matrix4x4> Beads=new();                // Welds that have cooled.
         bool hidden;
@@ -248,6 +249,7 @@ namespace Heliopause
         {
             if(hidden) return;
             hidden=true;
+            Skins.Clear();
             Slabs.Clear();
             Beads.Clear();
             foreach(var pair in Models.Values) foreach(var robot in pair) robot.Visible(false);
@@ -289,6 +291,8 @@ namespace Heliopause
                 }
                 yard.Drop(id);
             }
+            if(yard.Skins.Count>0) v.Lively=true;
+            yard.Skins.Clear();
             yard.Slabs.Clear();
             yard.Beads.Clear();
             foreach(var pair in site.Pads) if(site.Fittings.TryGetValue(pair.Key,out var f)) Plates(v,yard.Of(pair.Key),pair.Key,pair.Value,f,dt);
@@ -315,7 +319,9 @@ namespace Heliopause
         // arm turns. The last weld feeds both loads into the swinging panel.
         void FrameStock(View v,RobotUnit u,ref RobotState state)
         {
-            for(int j=0;j<u.Legs.Count;j++)
+            // Read the weld before the deliveries it consumes.
+            float feed=0;
+            for(int j=u.Legs.Count-1;j>=0;j--)
             {
                 var leg=u.Legs[j];
                 if(leg.Kind is not (RobotLeg.Sort.Take or RobotLeg.Sort.Lay or RobotLeg.Sort.Weld)) continue;
@@ -328,10 +334,54 @@ namespace Heliopause
                     state.End=new Vector3(leg.End.x,y,leg.End.y);
                     state.Turn=leg.Yaw;
                 }
+                if(weld && j<=u.Leg && HomeShape.Upright(u.Frame.Kind))
+                {
+                    if(state.Job==RobotJob.Weld)
+                    {
+                        // Weld the top rail, clear of the glass.
+                        var rim=Quaternion.Euler(0,leg.Yaw,0)*new Vector3(0,.06f,-.52f);
+                        state.Target+=rim;
+                        state.End+=rim;
+                        state.Panel=true;
+                    }
+                    feed=j<u.Leg?1:InverseLerp(RobotModel.Strike,RobotModel.Quench,u.Time/leg.Seconds);
+                    if(feed>0) Fabricate(v,u,leg,feed,y);
+                }
                 bool passed=j<u.Leg || j==u.Leg && u.Time>=leg.Seconds*(take?RobotModel.Lifted:RobotModel.Laid);
-                if(weld || take==passed) continue;
-                v.Yard.Slabs.Add((Matrix4x4.TRS(new Vector3(p.x,y,p.y),Quaternion.Euler(0,leg.Yaw,0),Vector3.one),SnowCoat.Loose(0)));
+                if(weld || take==passed || feed>=1) continue;
+                var turn=Quaternion.Euler(0,leg.Yaw,0);
+                var at=new Vector3(p.x,y,p.y)+turn*Vector3.right*(PadWork.Plate*.5f*feed);
+                v.Yard.Slabs.Add((Matrix4x4.TRS(at,turn,new Vector3(1-feed,1,1)),SnowCoat.Loose(0)));
             }
+        }
+
+        // The torch feeds the skin across the stack. Keep its outer edge
+        // short of the tracks until they back out of the swing.
+        void Fabricate(View v,RobotUnit u,in RobotLeg seam,float feed,float height)
+        {
+            var part=u.Frame;
+            var at=HomeShape.Centre(part.Key);
+            var retreat=u.Legs[^1];
+            float clear=u.Leg>=u.Legs.Count?1:u.Leg<u.Legs.Count-1?0:
+                RobotPlan.Along(u.Time,retreat.Seconds,RobotPlan.Withdraw,RobotPlan.Back,RobotPlan.Ease);
+            var stock=(seam.Target+seam.End)*.5f;
+            float reach=Vector2.Distance(stock,new Vector2(at.x,at.z))+PadWork.Plate*.5f;
+            float span=Lerp(reach/HomeShape.Clear,1,clear);
+            var shift=Quaternion.Euler(0,seam.Yaw,0)*Vector3.left*(PadWork.Plate*.5f*(1-feed));
+            shift.y=(height-PadWork.Thick-at.y)*(1-clear);
+            var pose=Matrix4x4.Translate(shift)*Hinge(part,true,0)*Matrix4x4.TRS(at,Quaternion.Euler(0,HomeShape.Yaw(part),0),new Vector3(feed,span,1));
+            v.Lively=true;
+            void Skin(Part kind,Matrix4x4 matrix)
+            {
+                var box=HomeParts.Of(kind,0).bounds;
+                v.Yard.Skins.Add(new Piece { Part=kind, Key=part.Key, Pose=matrix, Still=true,
+                    Centre=matrix.MultiplyPoint3x4(box.center), Radius=box.extents.magnitude,
+                    Shift=Dirt(part.Key*7+(int)kind,0,0), Room=new Vector4(0,0,0,1+(HomeParts.Clear(kind)?0:10*part.Colour)) });
+            }
+            Skin(HomeParts.Of(part.Kind),pose);
+            if(part.Kind==HomeKind.Window) Skin(Part.Pane,pose);
+            if(part.Kind==HomeKind.Door)
+                for(int i=0;i<4;i++) Skin(i<2?Part.Leaf:Part.LeafGlass,pose*Leaf(i,0));
         }
 
         // Plates that lie, those that wait beside the pad and the lines of light where some are still to come.

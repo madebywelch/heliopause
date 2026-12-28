@@ -39,7 +39,10 @@ namespace Heliopause
             plugLeaf.transform.SetParent(game.hatch,false);
             plugLeaf.transform.localPosition=door.transform.localPosition;
             plugLeaf.size=door.size;
-            panel=rig.Control(Door);
+            // The Dray's inner wall collider stands 45 mm ahead of the glass. Clear
+            // it at an angle without reaching across to the adjacent lamp plate.
+            panel=game.Hull==ShipType.Dray ?
+                new TouchPlate(rig.Root,rig.Plan.Door(Door).panels,Sign.Door,reach:.05f,width:.17f) : rig.Control(Door);
             if(rig.Plan.FoldingSteps)
             {
                 deck=rig.Solid(rig.Plan.stair.body,"Steps");

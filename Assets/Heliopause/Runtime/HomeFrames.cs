@@ -232,7 +232,7 @@ namespace Heliopause
             }
             if(Ledger.Find(closing.Id)!=closing) { StopClosing(); return; }
             if(Time.time<next || Busy) return;
-            int purse=Ledger.Within(game.FreightPeer,closing,Field), lot=Guest?Lot:1;
+            int purse=Field.BuildStock(closing), lot=Guest?Lot:1;
             lots.Clear();
             while(lots.Count<lot && Following(out var frame))
             {
@@ -254,7 +254,7 @@ namespace Heliopause
             }
             if(!dry) return;
             int n=closing.Waiting(out int kg);
-            game.CrewNotice($"{Max(1,kg-Ledger.Within(game.FreightPeer,closing,Field)):N0} kg short. {n} frame{(n==1?" waits":"s wait")}{(Distant(closing)?". Your ship is too far away":"")}");
+            game.CrewNotice($"{Max(1,kg-Field.BuildStock(closing)):N0} kg short. {n} frame{(n==1?" waits":"s wait")}{(Distant(closing)?". Your ship is too far away":"")}");
         }
         const float Deciding=.6f;
 
@@ -583,7 +583,7 @@ namespace Heliopause
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
             }
-            if(!Aimed) Stock=near!=null?Ledger.Within(game.FreightPeer,near,Field):Ledger.Stock(game.FreightPeer);
+            if(!Aimed) Stock=Field.BuildStock(near,Kind!=HomeKind.Pad);
         }
 
         string Waiting(HomeSite home,int n,int kg) => $"{n} frame{(n==1?" waits":"s wait")}    {kg:N0} kg to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";

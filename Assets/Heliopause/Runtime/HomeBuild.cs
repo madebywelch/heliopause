@@ -681,7 +681,7 @@ namespace Heliopause
         {
             Aimed=set && site!=null;
             if(!Aimed) { Why=HomeRefusal.None; Cost=0; return; }
-            Stock=Ledger.Within(game.FreightPeer,site,Field);
+            Stock=Field.BuildStock(site,Kind!=HomeKind.Pad);
             if(Drawing) { Measure(); return; }
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));

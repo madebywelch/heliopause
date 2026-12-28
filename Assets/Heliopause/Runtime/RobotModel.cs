@@ -544,7 +544,7 @@ namespace Heliopause
             float u=s.Share;
             bool burning=s.Job==RobotJob.Weld && u>=Strike && u<Quench && away<120;
             float pace=dt>0 && was.Job==RobotJob.Weld?Max(.05f,(u-was.Share)/dt/(Quench-Strike)):.33f;
-            fire.Weld(burning,s.Target,s.End,InverseLerp(Strike,Quench,u),pace,dt);
+            fire.Weld(burning,s.Panel,s.Target,s.End,InverseLerp(Strike,Quench,u),pace,dt);
             if(!game || !(dt>0)) return;
             float speed=(Abs(moved)+Abs(turned)*RobotKit.Side)/dt;
             fire.Push(body,away<42?s.Litres:0);

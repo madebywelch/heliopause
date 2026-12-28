@@ -191,7 +191,17 @@ namespace Heliopause
                 if(height<=Skin) return false;
             }
             var high=feet+Up*height;
-            if(Sweep(high,delta.normalized,delta.magnitude,out _)) return false;
+            if(Sweep(high,delta.normalized,delta.magnitude,out var overhead))
+            {
+                // A banked doorway can be lower at the far end of the stride.
+                // Keep the head below that plane and sweep the whole capsule again.
+                float down=Vector3.Dot(overhead.normal,-Up);
+                if(down<=0 || !game.steps.AtSill(feet)) return false;
+                height-=Skin+Mathf.Max(0,-Vector3.Dot(delta,overhead.normal))/down;
+                if(height<=Skin) return false;
+                high=feet+Up*height;
+                if(Sweep(high,delta.normalized,delta.magnitude,out _)) return false;
+            }
             high+=delta;
             if(!Sweep(high,-Up,height+.025f,out var support)) return false;
             // A step has a top to stand on just behind its edge. A wall that leans away has none.

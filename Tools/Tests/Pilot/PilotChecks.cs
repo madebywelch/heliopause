@@ -390,7 +390,7 @@ namespace Heliopause
             yield return Frames(60);
             yield return Shot("menu");
             if(ByPad) { yield return Reach("Free flight"); yield return Tap(Key.None,Btn.Cross); }
-            else yield return Click(Item("Free flight").center);
+            else yield return ChooseTitle("Free flight");
             Must(game.Boarding,"a new session starts");
             yield return Frames(20);
             yield return Shot("loading");
@@ -406,16 +406,69 @@ namespace Heliopause
         }
 
         // The title draws its own words, so the check knows them by their place.
-        Rect Item(string what)
+        static Rect Item(string what,out float height,out float scale)
         {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
-            float x=Mathf.Max(58,w*.063f);
-            var r=what switch { "Free flight"=>new Rect(x,h*.335f+78,322,78), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>throw new ArgumentException(what) };
-            return new Rect(r.x*scale,Screen.height-r.yMax*scale,r.width*scale,r.height*scale);
+            scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            height=Screen.height/scale;
+            float x=Mathf.Max(58,Screen.width/scale*.063f);
+            float offset=what switch { "Free flight"=>78, "Continue"=>-78, _=>throw new ArgumentException(what) };
+            return new Rect(x,height*.335f+offset,322,78);
         }
+
+        // A batch GameView receives device events, but GUI.Button needs an IMGUI mouse event.
+        sealed class TitleWindow : EditorWindow
+        {
+            public Vector2 Landed;
+            public Action Draw;
+            void OnGUI()
+            {
+                if(Event.current.type==EventType.MouseDown) Landed=Event.current.mousePosition;
+                Draw?.Invoke();
+            }
+        }
+
+        IEnumerator ChooseTitle(string item)
+        {
+            var hud=game.GetComponent<Instruments>();
+            var draw=typeof(Instruments).GetMethod("Menu",Any);
+            var window=ScriptableObject.CreateInstance<TitleWindow>();
+            try
+            {
+                window.position=new Rect(0,0,1300,860);
+                window.ShowUtility();
+                void Send(EventType type,Vector2 at) => window.SendEvent(new Event{type=type,button=0,clickCount=1,mousePosition=at});
+                Vector2 Probe(float v)
+                {
+                    Send(EventType.MouseDown,Vector2.one*v);
+                    Send(EventType.MouseUp,Vector2.one*v);
+                    return window.Landed;
+                }
+                yield return Frames(3);
+                Vector2 near=Probe(300),far=Probe(500);
+                Must(far.x>near.x && far.y>near.y,"the editor takes clicks");
+                var itemRect=Item(item,out float height,out _);
+                var at=itemRect.center;
+                var point=Vector2.one*300+(at-near)*200/(far-near);
+                var args=new object[]{itemRect.x,height};
+                window.Draw=()=>{ if(game.AtTitle && !game.Boarding) draw.Invoke(hud,args); };
+                yield return Frames(2);
+                Send(EventType.MouseDown,point);
+                yield return Frames(2);
+                Send(EventType.MouseUp,point);
+                yield return Frames(2);
+                Must((at-window.Landed).magnitude<2,$"clicked {item} at {at:F1}, landed at {window.Landed:F1}");
+            }
+            finally
+            {
+                window.Draw=null;
+                window.Close();
+            }
+        }
+
         IEnumerator Reach(string what)
         {
-            var goal=Item(what);
+            var r=Item(what,out _,out float scale);
+            var goal=new Rect(r.x*scale,Screen.height-r.yMax*scale,r.width*scale,r.height*scale);
             for(int i=0;i<24 && !goal.Contains(game.Hands.Point);i++)
             {
                 var way=goal.center-game.Hands.Point;
