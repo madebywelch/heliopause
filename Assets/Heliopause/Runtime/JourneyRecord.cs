@@ -18,7 +18,8 @@ namespace Heliopause
         // 11: what robots have laid. 12: ore boxes and new journey progress. 13: liquid freight.
         // Builds that know less must see a newer flight instead of a broken one.
         // 14: the terrain on which the ship, homes and ore surveys stand.
-        internal const int Schema=14, Sized=5;
+        // 15: overlapping frame orders. 16: those orders beside a completed pad.
+        internal const int Schema=14, LatestSchema=16, Sized=5;
         public int Terrain;
         public int Version;
         public uint Seed;
@@ -288,9 +289,9 @@ namespace Heliopause
 
         internal int SchemaForOrders()
         {
-            if(Version>15 || Version<1) return -1;
+            if(Version>LatestSchema || Version<1) return -1;
             if(Homes?.Sites==null) return Schema;
-            bool newer=false;
+            int schema=Schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
             {
@@ -300,14 +301,14 @@ namespace Heliopause
                 catch(FormatException) { return -1; }
                 if(bytes.Length==0) continue;
                 if(bytes[0]==1) continue;
-                if(bytes[0]!=2 || !Homes.Present || Homes.Stock is <0 or >1000000 ||
+                if(bytes[0] is not (2 or 3) || !Homes.Present || Homes.Stock is <0 or >1000000 ||
                     !HomeRecord.Read(s,0,out var site) || s.Chargers?.Length!=1) return -1;
                 var battery=s.Chargers[0];
                 if(!site.Crews.TryGetValue((ushort)battery.Id,out var pair) || battery.Id!=pair.Id ||
                     battery.Left!=pair.Units[0].Charge || battery.Right!=pair.Units[1].Charge) return -1;
-                newer=true;
+                schema=Math.Max(schema,bytes[0]==3?16:15);
             }
-            return newer?15:Schema;
+            return schema;
         }
 
         internal bool Valid()
@@ -317,7 +318,7 @@ namespace Heliopause
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder) || !Wells.Valid(hull)) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
-            if(Version<1 || Version>15 || SchemaForOrders()!=Math.Max(Version,Schema) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+            if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&

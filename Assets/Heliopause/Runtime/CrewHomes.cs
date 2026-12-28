@@ -314,13 +314,16 @@ namespace Heliopause
             w.Write(crew.Write());
         });
 
+        // The channel also checks the end, too late to undo a changed yard.
+        static bool End(BinaryReader r) => r.BaseStream.Position==r.BaseStream.Length;
+
         internal static bool Hears(HomeLedger ledger,BinaryReader r)
         {
             var site=ledger.Find(r.ReadByte());
             ushort id=0;
             PadWork pad=null;
             if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
-            if(!RobotCrew.Read(r,out var word) || pad!=null && word.Pad!=id) return false;
+            if(!RobotCrew.Read(r,out var word) || pad!=null && word.Pad!=id || !End(r)) return false;
             if(site==null) return true;
             if(!word.MatchesFrames(site)) return false;
             if(pad!=null && site.Pads.TryGetValue(id,out var known))
@@ -665,11 +668,13 @@ namespace Heliopause
                     pack.Revision++;
                     return true;
                 case Kind.Gone:
-                    if(Ledger.Find(r.ReadByte()) is HomeSite old) Ledger.Drop(old);
+                    byte removed=r.ReadByte();
+                    if(!End(r)) return false;
+                    if(Ledger.Find(removed) is HomeSite old) Ledger.Drop(old);
                     return true;
                 case Kind.Stock:
                     int peer=r.ReadInt32(), kg=r.ReadInt32();
-                    if(kg is <0 or >1000000) return false;
+                    if(kg is <0 or >1000000 || !End(r)) return false;
                     Ledger.Provision(peer,kg);
                     return true;
                 case Kind.Answer: return Answered(r);
@@ -711,6 +716,17 @@ namespace Heliopause
             return true;
         }
 
+        // Reuse the staging dictionaries across receipts, especially the short
+        // ones for a rack pickup. Never give this site to the live ledger.
+        readonly HomeSite incoming=new();
+
+        static void Copy<T>(Dictionary<ushort,T> from,Dictionary<ushort,T> to)
+        {
+            to.Clear();
+            if(from==null) return;
+            foreach(var entry in from) to.Add(entry.Key,entry.Value);
+        }
+
         bool Follow(BinaryReader r)
         {
             byte id=r.ReadByte();
@@ -722,23 +738,26 @@ namespace Heliopause
                 Spot=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
             var change=new HomeLedger.HomeChange { Action=(HomeAction)r.ReadByte(), Key=r.ReadUInt16(), Fitting=r.ReadUInt16(), Kind=(HomeKind)r.ReadByte(), State=r.ReadByte() };
             if(id==0 || kg<0 || !anchor.Valid || name.Length>HomeSite.NameLimit || cable.Lever>HomeLever.ToShip || cable.Carrier<-1 || cable.Ship<-1 || !(cable.Spot.sqrMagnitude<1e6f)) return false;
-            var site=Ledger.Find(id);
-            bool fresh=site==null;
+            var current=Ledger.Find(id);
+            bool fresh=current==null;
             if(fresh && !whole) return false;
-            if(fresh) site=new HomeSite { Id=id };
-            else if(whole)
+            bool reseated=!fresh && current.Anchor.Level!=anchor.Level;
+            bool racks=!whole && change.Action==HomeAction.Haul && change.Kind==HomeKind.Pad &&
+                current.Revision==revision && current.Anchor.Equals(anchor);
+            // The crew record refers to the new frames and fittings. Read it
+            // against those without touching the live crew or its paid orders.
+            var site=fresh ? new HomeSite() : incoming;
+            site.Id=id;
+            if(!fresh)
             {
-                site.Parts.Clear();
-                site.Fittings.Clear();
-                site.Pads.Clear();
+                Copy(current.Lockers,site.Lockers);
+                Copy(whole?null:current.Parts,site.Parts);
+                Copy(whole?null:current.Fittings,site.Fittings);
+                Copy(whole?null:current.Pads,site.Pads);
                 site.Crews.Clear();
                 site.Queued=null;
+                site.Delay=default;
             }
-            bool reseated=!fresh && site.Anchor.Level!=anchor.Level;
-            bool racks=!whole && change.Action==HomeAction.Haul && change.Kind==HomeKind.Pad &&
-                site.Revision==revision && site.Anchor.Equals(anchor);
-            (site.Owner,site.Revision,site.Stock,site.Anchor,site.Name)=(owner,revision,kg,anchor,name);
-            site.Cable=cable;
             var faces=new List<(HomePart was,HomePart now)>();
             for(int n=r.ReadUInt16();n>0;n--)
             {
@@ -761,9 +780,38 @@ namespace Heliopause
             }
             for(int n=r.ReadByte();n>0;n--) { racks=false; ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
             if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);
-            var air=r.ReadBytes(r.ReadUInt16());
-            if(!RobotCode.Read(site,r.ReadBytes(r.ReadUInt16()))) return false;
             if(site.Parts.Count>HomeShape.Parts || site.Fittings.Count>HomeShape.Fittings) return false;
+            int size=r.ReadUInt16();
+            if(size%HomeCode.RoomBytes!=0) return false;
+            var air=r.ReadBytes(size);
+            size=r.ReadUInt16();
+            var works=r.ReadBytes(size);
+            if(works.Length!=size || !End(r)) return false;
+            if(!whole && size>0 && works[0]!=1) return false;
+            if(!RobotCode.Read(site,works)) return false;
+
+            // Keep views, power and air bound to the same site. A rack receipt
+            // only names the crews that changed and preserves their local pace.
+            if(!fresh)
+            {
+                Copy(site.Parts,current.Parts);
+                Copy(site.Fittings,current.Fittings);
+                Copy(site.Lockers,current.Lockers);
+                Copy(site.Pads,current.Pads);
+                if(whole)
+                {
+                    Copy(site.Crews,current.Crews);
+                    (current.Queued,current.Delay)=(site.Queued,site.Delay);
+                }
+                else foreach(var (key,crew) in site.Crews)
+                {
+                    if(current.Crews.TryGetValue(key,out var had)) had.Take(crew);
+                    else current.Crews.Add(key,crew);
+                }
+                site=current;
+            }
+            (site.Owner,site.Revision,site.Stock,site.Anchor,site.Name)=(owner,revision,kg,anchor,name);
+            site.Cable=cable;
             if(racks && faces.Count==0 && air.Length==0)
             {
                 // No floors, rooms or cables to reconstruct on a pickup.

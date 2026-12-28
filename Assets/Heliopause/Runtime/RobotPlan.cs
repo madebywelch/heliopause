@@ -270,6 +270,16 @@ namespace Heliopause
             Legs.Clear();
         }
 
+        // Shove snaps to n / 50. Preserve that tick when float rounding
+        // puts it just short. Between ticks, recovery still truncates.
+        static sbyte SlipTick(float metres)
+        {
+            float scaled=Clamp(metres*50,-120,120);
+            int tick=RoundToInt(scaled);
+            // Mono may keep division wider than the stored float until this cast.
+            return (sbyte)(metres==(float)(tick/50f)?tick:scaled);
+        }
+
         internal void Write(System.IO.BinaryWriter w)
         {
             w.Write((byte)Task); w.Write((byte)(Half|Order<<1)); w.Write(Leg); w.Write(Task==RobotTask.Blade?Litres:Level);
@@ -277,12 +287,20 @@ namespace Heliopause
             w.Write((byte)((Laden?1:0)|(Held?2:0)|(Help?4:0)|(Charging?8:0)|(Rising?16:0)|(Cheer?32:0)));
             w.Write((short)RoundToInt(From.x*100)); w.Write((short)RoundToInt(From.y*100)); w.Write((short)RoundToInt(DeltaAngle(0,FromYaw)*100));
             w.Write((sbyte)Clamp(RoundToInt(Fallen),-120,120)); w.Write((byte)Clamp(Down*10,0,255)); w.Write(Falls);
-            w.Write((sbyte)Clamp(Slip.x*50,-120,120)); w.Write((sbyte)Clamp(Slip.y*50,-120,120));
+            w.Write(SlipTick(Slip.x)); w.Write(SlipTick(Slip.y));
             if(Task==RobotTask.Frame) { w.Write(Frame.Key); w.Write((byte)Frame.Kind); w.Write(Frame.State); }
             w.Write((byte)Way.Length);
             foreach(var p in Way) { w.Write((short)RoundToInt(p.x*100)); w.Write((short)RoundToInt(p.y*100)); }
         }
-        internal bool Read(System.IO.BinaryReader r)
+        // The clock truncates toward zero. Correct a decoded tick only
+        // when rounding to float would drop it on the very next receipt.
+        static float TimeAt(int n,bool strict)
+        {
+            float x=strict?n/100f:n*.01f;
+            return (int)(x*100)==n?x:BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(x)+1);
+        }
+
+        internal bool Read(System.IO.BinaryReader r,bool strict=false)
         {
             byte task=r.ReadByte(), place=r.ReadByte();
             if(task>(byte)RobotTask.Frame || place>15) return false;
@@ -292,16 +310,20 @@ namespace Heliopause
                 if(Level>25) return false;
                 (Litres,Level)=(Level,0);
             }
-            Time=r.ReadUInt16()*.01f;
-            Charge=Min(1,r.ReadByte()/250f);
-            byte flags=r.ReadByte();
+            ushort ticks=r.ReadUInt16();
+            Time=TimeAt(ticks,strict);
+            byte charge=r.ReadByte(), flags=r.ReadByte();
+            if(strict && (charge>250 || flags>63)) return false;
+            Charge=Min(1,charge/250f);
             (Laden,Held,Help,Charging,Rising,Cheer)=((flags&1)!=0,(flags&2)!=0,(flags&4)!=0,(flags&8)!=0,(flags&16)!=0,(flags&32)!=0);
             From=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
             FromYaw=r.ReadInt16()*.01f;
             Fallen=r.ReadSByte();
             Down=r.ReadByte()*.1f;
             Falls=r.ReadByte();
-            Slip=new Vector2(r.ReadSByte(),r.ReadSByte())*.02f;
+            int x=r.ReadSByte(), y=r.ReadSByte();
+            if(strict && (Abs(FromYaw)>180 || Abs(Fallen)>120 || Abs(x)>120 || Abs(y)>120)) return false;
+            Slip=new Vector2(x,y)/50;
             if(Task==RobotTask.Frame)
             {
                 Frame=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());

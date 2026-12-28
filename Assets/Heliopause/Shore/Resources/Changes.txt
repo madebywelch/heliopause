@@ -1,3 +1,12 @@
+0157
+- Give each builder a different wall beside a finished landing pad
+- Queue a third frame and the next free robot takes it
+- Recall one job without cancelling the other
+- Continue and rejoin keep the paid plates and reserved steel
+- The game keeps a backup when overlapping orders upgrade a save
+- Finish all jobs and save before returning to an older build
+- Use the same build as your crew when playing together
+
 0156
 - In solo play, press F4 on a planet to try any of five ships
 - Choose Turnstone, then WELL and DRILL at the helm to pump oil

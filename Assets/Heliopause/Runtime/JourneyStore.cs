@@ -28,6 +28,8 @@ namespace Heliopause
         bool reportFailure;
         JourneyRecord latest, writing, waiting;
         Task pending;
+        // Callers can reuse a record. Only a successful publish advances the disk format.
+        int committedVersion=JourneyRecord.Schema;
         bool newerVersion;
         internal bool Recovered { get; private set; }
         internal string Problem { get; private set; }
@@ -58,7 +60,7 @@ namespace Heliopause
                 if(bytes.Length!=size || !sha.ComputeHash(bytes).AsSpan().SequenceEqual(reader.ReadBytes(DigestSize)))
                     throw new InvalidDataException("Incomplete or damaged file");
                 var record=JsonUtility.FromJson<JourneyRecord>(Encoding.UTF8.GetString(bytes));
-                if(record!=null && (record.Hull==null || record.Version>15 || record.Terrain>ReliefMap.Current))
+                if(record!=null && (record.Hull==null || record.Version>JourneyRecord.LatestSchema || record.Terrain>ReliefMap.Current))
                 {
                     // Loading a stale backup would let the next autosave
                     // overwrite a flight made by a newer installation.
@@ -69,15 +71,18 @@ namespace Heliopause
                 record?.Resize();
                 record?.Unrack();
                 record?.Spread();
-                if(record!=null && (record.Version==15 || record.SchemaForOrders()==15) && !record.Valid())
-                {
-                    newerVersion=true;
-                    Problem="Invalid queued work";
-                    return null;
-                }
                 if(record==null || !record.Valid())
+                {
+                    if(record!=null && (record.Version>JourneyRecord.Schema || record.SchemaForOrders()>JourneyRecord.Schema))
+                    {
+                        newerVersion=true;
+                        Problem="Invalid queued work";
+                        return null;
+                    }
                     throw new InvalidDataException("Unsupported version or invalid flight state");
+                }
                 record.Version=Math.Max(record.Version,JourneyRecord.Schema); // Whatever is written next is written in full.
+                committedVersion=record.Version;
                 return record;
             }
             catch(FileNotFoundException) { return null; }
@@ -95,7 +100,8 @@ namespace Heliopause
             Finish();
             try
             {
-                Commit(Pack(record),Recovered || latest==null,Crossing(record));
+                var bytes=Pack(record);
+                Commit(bytes,Recovered || latest==null,record.Version);
                 return Settled(record,null);
             }
             catch(Exception error) when(FileError(error)) { return Settled(record,error); }
@@ -113,8 +119,8 @@ namespace Heliopause
                 var bytes=Pack(record);
                 bool fresh=Recovered || latest==null;
                 writing=record;
-                bool crossing=Crossing(record);
-                pending=Task.Run(()=>Commit(bytes,fresh,crossing));
+                int version=record.Version;
+                pending=Task.Run(()=>Commit(bytes,fresh,version));
             }
             catch(Exception error) when(FileError(error)) { return Settled(record,error); }
             return well;
@@ -170,11 +176,9 @@ namespace Heliopause
             return bytes;
         }
 
-        bool Crossing(JourneyRecord record) => (latest?.Version==15)!=(record.Version==15);
-
         // An older build tries the backup when a primary is damaged or missing.
         // Only a format boundary needs two copies of the paid checkpoint.
-        void Commit(byte[] bytes,bool alone,bool crossing)
+        void Commit(byte[] bytes,bool alone,int version)
         {
             using var sha=SHA256.Create();
             var digest=sha.ComputeHash(bytes);
@@ -193,16 +197,17 @@ namespace Heliopause
             }
             string backup=file+".bak";
             Stage(file);
-            if(!crossing)
+            if(version==committedVersion)
             {
                 Publish(file,alone?null:backup);
                 return;
             }
-            string history=latest?.Version==14?file+".before15":null;
+            string history=version>committedVersion?file+".before"+version:null;
             string Before(string suffix) => history!=null && !File.Exists(history+suffix)?history+suffix:null;
             Stage(backup);
             Publish(backup,Before(".bak"));
             Publish(file,Before(""));
+            committedVersion=version;
         }
     }
 }

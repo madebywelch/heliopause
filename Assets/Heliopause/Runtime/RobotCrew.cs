@@ -93,11 +93,11 @@ namespace Heliopause
             foreach(var u in Units) u.Write(w);
             return bytes.ToArray();
         }
-        internal static bool Read(BinaryReader r,out RobotCrew crew)
+        internal static bool Read(BinaryReader r,out RobotCrew crew,bool strict=false)
         {
             crew=new RobotCrew(r.ReadUInt16()) { Pad=r.ReadUInt16(), Source=r.ReadInt32() };
             if(crew.Id==0 || crew.Source<None) return false;
-            foreach(var u in crew.Units) if(!u.Read(r)) return false;
+            foreach(var u in crew.Units) if(!u.Read(r,strict)) return false;
             for(int i=0;i<Many;i++)
                 if(crew.Units[i].Task==RobotTask.Frame && !crew.CanFit(i,crew.Units[i].Frame.Key)) return false;
             return true;
@@ -138,13 +138,76 @@ namespace Heliopause
             return false;
         }
 
+        // The order record requires the entire yard. A missing progress
+        // record would make Yardwork rebuild a paid pad as an empty outline.
+        static bool Layout(HomeSite site,ushort charger,ushort id,PadWork pad)
+        {
+            int chargers=0, pads=0;
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind==HomeKind.Charger) chargers++;
+                if(f.Kind==HomeKind.Pad) pads++;
+            }
+            if(chargers!=1 || pads!=(pad==null?0:1) ||
+                !site.Fittings.TryGetValue(charger,out var bay) || bay.Kind!=HomeKind.Charger || bay.Id!=charger) return false;
+            if(pad==null) return true;
+            return site.Id!=0 && charger is >0 and <=HomeShape.Fittings && id is >0 and <=HomeShape.Fittings &&
+                site.Fittings.TryGetValue(id,out var spot) && spot.Kind==HomeKind.Pad && spot.Id==id &&
+                spot.State==pad.Shape && PadWork.Fits(pad.Shape,false,false) && pad.Full && pad.Sided &&
+                pad.Side<4 && (pad.Shape!=PadWork.Edge || pad.Side%2==0) && pad.Seams<1u<<20 &&
+                !pad.Grading && pad.Partner==0 && pad.Pile[0]==0 && pad.Pile[1]==0;
+        }
+
+        static bool Paid(HomeSite site,RobotCrew crew)
+        {
+            if(crew.Source<RobotCrew.None || !crew.MatchesFrames(site)) return false;
+            if(site.Queued is HomePart waiting && (!waiting.Framed ||
+                !site.Parts.TryGetValue(waiting.Key,out var part) || part.Kind!=waiting.Kind || part.State!=waiting.State))
+                return false;
+            for(int i=0;i<RobotCrew.Many;i++)
+            {
+                var u=crew.Units[i];
+                if(u.Way.Length>RobotWay.Most || u.Out && (u.Way.Length==0 || u.Charging)) return false;
+                if(u.Task==RobotTask.Frame)
+                {
+                    if(u.Cheer || !u.Frame.Framed || u.Frame.Key==site.Queued?.Key || !crew.CanFit(i,u.Frame.Key)) return false;
+                }
+                else if(u.Laden || u.Task is not (RobotTask.Parked or RobotTask.Home)) return false;
+            }
+            return true;
+        }
+
+        // Use the same check before paying and before saving. A finished pad
+        // still needs its plate record, even once its robots have parked.
+        internal static bool CanPair(HomeSite site,out ushort id,out PadWork pad)
+        {
+            id=0;
+            pad=null;
+            if(site.Crews.Count!=1 || site.Pads.Count>1) return false;
+            foreach(var entry in site.Pads)
+            {
+                (id,pad)=(entry.Key,entry.Value);
+                if(pad==null) return false;
+            }
+            foreach(var (key,crew) in site.Crews)
+                if(key!=crew.Id || crew.Pad!=0 || !Layout(site,key,id,pad) || pad!=null && !Paid(site,crew)) return false;
+            return true;
+        }
+
         internal static byte[] Write(HomeSite site,Dictionary<ushort,int> seen=null)
         {
             if(!Extended(site)) return Legacy(site,seen);
-            if(seen!=null || site.Crews.Count!=1 || site.Pads.Count!=0)
-                throw new InvalidDataException("Whole one-charger record required");
+            if(seen!=null || !CanPair(site,out ushort id,out var pad))
+                throw new InvalidDataException("Invalid whole-yard order record");
             using var bytes=new MemoryStream();
             using var w=new BinaryWriter(bytes);
+            if(pad!=null)
+            {
+                w.Write((byte)3);
+                var data=new byte[PadWork.Bytes];
+                pad.Write(data,id);
+                w.Write(data);
+            }
             w.Write((byte)2);
             w.Write(site.Id);
             w.Write(site.Queued.HasValue);
@@ -159,9 +222,22 @@ namespace Heliopause
             return bytes.ToArray();
         }
 
-        static bool Order(HomeSite site,BinaryReader r)
+        static bool Order(HomeSite site,BinaryReader r,bool combined)
         {
-            if(r.ReadByte()!=site.Id || site.Pads.Count!=0 || site.Crews.Count!=0) return false;
+            if(site.Pads.Count!=0 || site.Crews.Count!=0 || site.Queued.HasValue) return false;
+            ushort id=0;
+            PadWork pad=null;
+            if(combined)
+            {
+                var data=r.ReadBytes(PadWork.Bytes);
+                if(!PadWork.Read(data,out id,out pad) || !site.Fittings.TryGetValue(id,out var spot) ||
+                    !pad.Bind(spot) || r.ReadByte()!=2) return false;
+                // The legacy pad reader tolerates unused bits and clamps piles.
+                var canonical=new byte[PadWork.Bytes];
+                pad.Write(canonical,id);
+                if(!data.AsSpan().SequenceEqual(canonical)) return false;
+            }
+            if(r.ReadByte()!=site.Id) return false;
             int count=r.ReadByte();
             if(count>1) return false;
             HomePart? queued=null;
@@ -173,8 +249,8 @@ namespace Heliopause
                     HomeShape.Due(part)!=r.ReadUInt16()) return false;
                 queued=part;
             }
-            if(!RobotCrew.Read(r,out var c) || c.Pad!=0 || r.BaseStream.Position!=r.BaseStream.Length ||
-                !site.Fittings.TryGetValue(c.Id,out var charger) || charger.Kind!=HomeKind.Charger ||
+            if(!RobotCrew.Read(r,out var c,combined) || c.Pad!=0 || r.BaseStream.Position!=r.BaseStream.Length ||
+                !Layout(site,c.Id,id,pad) || !site.Fittings.TryGetValue(c.Id,out var charger) ||
                 !c.MatchesFrames(site) || count==0 && !Pair(c)) return false;
             for(int i=0;i<2;i++)
             {
@@ -183,7 +259,9 @@ namespace Heliopause
                 if(u.Task==RobotTask.Home) { if(u.Laden || u.Charging || u.Way.Length==0) return false; }
                 else if(u.Task!=RobotTask.Frame || u.Frame.Key==queued?.Key) return false;
                 RobotPlan.Compile(u,i,charger,default,null);
-                if(u.Leg>=u.Legs.Count || u.Time>u.Legs[u.Leg].Seconds+.01f) return false;
+                // Validate with the original decoded time at the edge of a leg.
+                float time=combined?u.Time:(int)(u.Time*100)*.01f;
+                if(u.Leg>=u.Legs.Count || time>u.Legs[u.Leg].Seconds+.01f) return false;
                 bool laden=false;
                 for(int j=0;j<u.Leg;j++)
                 {
@@ -196,10 +274,11 @@ namespace Heliopause
                 {
                     bool taking=now.Kind==RobotLeg.Sort.Take;
                     float edge=now.Seconds*(taking?RobotModel.Lifted:RobotModel.Laid);
-                    if(u.Time+.011f<edge && u.Laden==taking || u.Time>edge+.001f && u.Laden!=taking) return false;
+                    if(time+.011f<edge && u.Laden==taking || time>edge+.001f && u.Laden!=taking) return false;
                 }
                 else if(u.Laden!=laden) return false;
             }
+            if(combined) site.Pads.Add(id,pad);
             site.Crews.Add(c.Id,c);
             site.Queued=queued;
             site.Delay=HomeRefusal.Busy;
@@ -244,7 +323,7 @@ namespace Heliopause
             {
                 using var r=new BinaryReader(new MemoryStream(bytes,false));
                 int version=r.ReadByte();
-                if(version==2) return Order(site,r);
+                if(version is 2 or 3) return Order(site,r,version==3);
                 if(version!=1) return false;
                 for(int n=r.ReadByte();n>0;n--)
                 {

@@ -267,6 +267,15 @@ namespace Heliopause
 
         void Release(View v)
         {
+            // Continue can replace a site between Tick and Draw. Do not let
+            // a paused frame rebuild the old view with its disposed meshes.
+            order.Remove(v);
+            if(covered==v)
+            {
+                Shader.SetGlobalFloat("_HomeNear",0);
+                covered=null;
+            }
+            if(Here==v.Site) { Here=null; Gas=null; }
             foreach(var (socket,_,_) in v.Sockets) socket.Dispose();
             v.Cords?.Dispose();
             v.Cord?.Dispose();
@@ -685,7 +694,6 @@ namespace Heliopause
             {
                 Release(views[gone]);
                 views.Remove(gone);
-                if(covered?.Site==gone) covered=null;
             }
             order.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
             Here=null;

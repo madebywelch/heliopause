@@ -418,11 +418,11 @@ Draw the room first. On the Builder's **Robots** page, choose **2**. Set the cha
 
 Aim the Builder at an unfinished frame. Hold **Option** on Mac or **Alt** on Windows and press **E**. If you changed **Use**, press that key instead. On PlayStation, hold **Circle** and press **Square**. On Xbox, hold **B** and press **X**. Tapping the first button puts the tool away.
 
-**Try this before laying a pad.** At a home with one charger and no pads, send a robot to one frame, then aim at a different frame and repeat. While both robots are working, order a third frame. Look for **Queued** and the weight reserved. The next free robot takes the order once it can reach the frame. Even a finished pad limits the pair to one frame order at a time.
+**Give each robot a different frame.** This works at a home with one charger and either no pad or one finished pad. If the robots are paving, wait for them to return to the charger. Send one to a frame, then aim at a different frame and repeat. While both are working, order a third frame. **Queued** shows how much steel it has reserved. The next available robot takes the job once it can reach the frame.
 
 An order sets aside all the steel it needs up front. Each robot carries up to 30 kg per trip and backs clear before the wall rises. To recall an order and return the steel, aim at that unfinished frame and use the same buttons again. Hold **E** alone to close other frames by hand, including interior parts a robot cannot reach.
 
-Use the same build when playing together. To open the flight in a build from before 0154, let all orders finish and save again first.
+Use the same build when playing together. To go back to an older build, finish or recall all orders, wait for both robots to park, then save again. Two simultaneous orders beside a finished pad need build 0157 or later until the orders clear. The game keeps a backup when it upgrades your save.
 
 ### Lay a steel pad
 

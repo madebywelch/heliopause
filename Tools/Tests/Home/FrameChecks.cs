@@ -10,7 +10,7 @@ namespace Heliopause
     // on one house, and what a look means. Failures come first.
     public static partial class HomeChecks
     {
-        static void Frames() => All(RunsOut,PackBuilding,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
+        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
 
         const byte Steel=HomePart.Frame;
         static HomeRefusal Lay(HomeLedger ledger,IHomeWorld world,HomeSite site,IEnumerable<HomeWish> run,int peer=0) =>
@@ -42,6 +42,74 @@ namespace Heliopause
             return ledger;
         }
         static IEnumerable<ushort> Open(HomeSite site) => site.Parts.Values.Where(p=>p.Framed).Select(p=>p.Key).OrderBy(k=>HomeShape.Storey(k)*3+HomeShape.Slot(k)).ToArray();
+
+        // Clear routes on level ground. The ledger still chooses when to pay or queue.
+        sealed class BuilderYard : IHomeWorld
+        {
+            public bool Ground(int world,double east,double north,out float height) { height=20; return true; }
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public bool ShipNear(int peer,int world,double east,double north) => true;
+            public bool MayBuild(int peer,int owner) => peer==owner;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
+            public bool Celled(int slot) => false;
+            public HomeRefusal AtPort(int peer,int ship,HomeSite site) => HomeRefusal.Reach;
+            public bool Trodden(HomeSite site,in HomeFitting spot) => false;
+            public bool Present(int peer,HomeSite site) => true;
+            public bool CanReserve(HomeSite site) => true;
+            public HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
+            {
+                crew=site.Crews[1];
+                i=Array.FindIndex(crew.Units,u=>!u.Out);
+                way=new[]{new Vector2(i==0?-3:3,-4)};
+                return i<0?HomeRefusal.Busy:HomeRefusal.None;
+            }
+        }
+
+        public static void PaidPad()
+        {
+            var world=new BuilderYard();
+            var ledger=Room(new Hill(),out var site,1,1,1200,0);
+            var bay=new HomeFitting { Id=1, Kind=HomeKind.Charger, Mount=HomeMount.Ground };
+            var bed=new HomeFitting { Id=2, Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            bay.Set(new Vector3(0,0,-7),0);
+            bed.Set(new Vector3(10,0,0),0);
+            site.Fittings.Add(1,bay);
+            site.Fittings.Add(2,bed);
+            var crew=site.Crews[1]=new RobotCrew(1);
+            var pad=site.Pads[2]=new PadWork { Laid=1, Sided=true };
+            Check(!RobotCode.CanPair(site,out _,out _),"a partial pad cannot share its builders");
+            pad.Laid=pad.Mask;
+            crew.Pad=2;
+            Check(!RobotCode.CanPair(site,out _,out _),"the pad must release its crew before both robots can take frames");
+            crew.Pad=0;
+            ushort a=K(0,0,2,HomeShape.South), b=K(0,1,2,HomeShape.South);
+            var door=site.Parts.Values.Single(p=>p.Kind==HomeKind.Door).Key;
+            HomeRefusal Send(ushort key) => ledger.Commit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
+                Key=key, Found=site.Parts[key].Kind, FoundState=site.Parts[key].State },world,out _);
+            int stock=ledger.Stock(0);
+            Quiet(Send(a)==HomeRefusal.None && Send(b)==HomeRefusal.None && Send(door)==HomeRefusal.None,"two walls and a waiting door");
+            Check(Send(door)==HomeRefusal.Busy && ledger.Stock(0)==stock-100,"two walls and the queued door cost 100 kg once");
+            crew.Units[0].Charge=.75f;
+            var bytes=RobotCode.Write(site);
+            var guest=new HomeSite { Id=site.Id };
+            Quiet(HomeCode.Panels(guest,HomeCode.Panels(site)) && HomeCode.Fittings(guest,HomeCode.Fittings(site)),"guest yard");
+            Check(!RobotCode.Read(guest,bytes[..^1]) && guest.Pads.Count==0 && guest.Crews.Count==0 && guest.Queued==null,
+                "a truncated order leaves no partial pad, crew or reservation");
+            Quiet(RobotCode.Read(guest,bytes),"the intact order still loads");
+            var saved=HomeRecord.Capture(ledger,0);
+            var restored=new HomeLedger();
+            HomeRecord.Restore(saved,restored,0,world);
+            foreach(var yard in new[]{guest,restored.Sites.Single()})
+            {
+                var pair=yard.Crews[1];
+                Quiet(pair!=crew && yard.WorkingOn(a)==pair.Units[0] && yard.WorkingOn(b)==pair.Units[1] &&
+                    yard.Queued?.Key==door && yard.WorkingOn(door)==null && yard.Pads[2].Full && RobotCode.Write(yard).SequenceEqual(bytes),
+                    "the completed pad, both wall assignments and the waiting door stay together");
+            }
+            Check(restored.Stock(0)==stock-100 && restored.Sites.Single().Crews[1].Units[0].Charge==.75f,
+                "Continue preserves the charge and the paid orders beside all sixteen plates");
+        }
 
         static void RunsOut()
         {

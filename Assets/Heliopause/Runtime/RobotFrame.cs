@@ -48,7 +48,7 @@ namespace Heliopause
             }
             var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);
             if(why==HomeRefusal.Busy && working==null && site.Queued==null &&
-                site.Pads.Count==0 && site.Crews.Count==1)
+                RobotCode.CanPair(site,out _,out _))
             {
                 foreach(var c in site.Crews.Values)
                     if(c.Pad!=0 || c.Units[0].Task!=RobotTask.Frame || c.Units[1].Task!=RobotTask.Frame) return why;
@@ -58,7 +58,7 @@ namespace Heliopause
                 return paid;
             }
             if(why!=HomeRefusal.None) return why;
-            if(working==null && crew.Units[1-i].Out && !world.CanReserve(site))
+            if(working==null && !world.CanReserve(site))
                 return HomeRefusal.Busy;
             why=Pay(site,edit.Peer,working==null?kg:-kg,world,ref carried);
             if(why!=HomeRefusal.None) return why;
@@ -163,11 +163,28 @@ namespace Heliopause
     {
         public bool CanReserve(HomeSite site)
         {
-            // Bound both routes, even if a loaded robot later needs a detour.
-            const int room=2*RobotWay.Most*4+128;
-            return site.Crews.Count==1 && site.Pads.Count==0 &&
-                CrewHomes.Encode(site,default,null,null,true).Length+room<=16384 &&
-                JourneyStore.RoomForOrders(Journey.ForOrders(game),room);
+            var record=Journey.ForOrders(game); // Settles distant yards before measuring them.
+            // Each paid pair can still detour. Count only absent corners on
+            // existing jobs. Their pad, if any, is already in both snapshots.
+            const int allowance=128, room=2*RobotWay.Most*4+allowance;
+            int packet=room, save=room;
+            foreach(var home in Ledger.Sites)
+            {
+                if(home==site && home.Crews.Count==1) continue;
+                foreach(var crew in home.Crews.Values)
+                {
+                    if(crew.Idle && !home.Queued.HasValue) continue;
+                    int growth=0;
+                    foreach(var u in crew.Units)
+                        if(u.Out || home.Queued.HasValue) growth+=4*(RobotWay.Most-u.Way.Length);
+                    if(home==site) packet+=growth+(crew.Fitting?HomeCode.RoomBytes:0);
+                    // Allow for charge, clocks and newly closed rooms. Each
+                    // site's Works is padded to its own Base64 boundary.
+                    save+=3*((growth+allowance+2)/3);
+                }
+            }
+            return CrewHomes.Encode(site,default,null,null,true).Length+packet<=16384 &&
+                JourneyStore.RoomForOrders(record,save);
         }
 
         // A room can have an open frame high above the ground. The robot
@@ -203,7 +220,7 @@ namespace Heliopause
                 {
                     var u=c.Units[r];
                     if(u.Out || !u.Stands || u.Displaced || !c.CanFit(r,key)) continue;
-                    if(!c.Idle && (site.Crews.Count!=1 || site.Pads.Count!=0)) continue;
+                    if(!c.Idle && !RobotCode.CanPair(site,out _,out _)) continue;
                     if(u.Charging) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     if(u.Charge<RobotUnit.Ready) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     no=HomeRefusal.Lane;
