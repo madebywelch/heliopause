@@ -145,9 +145,12 @@ namespace Heliopause
             if(world!=World)
             {
                 world=World;
+                cutting=null;
                 Forget();
             }
+            TreePrompt=null;
             bool free=Free;
+            if(!free) cutting=null;
             if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
             blocked=false;
@@ -156,8 +159,9 @@ namespace Heliopause
                 var feet=game.Rotation*game.transform.position;
                 GroundLedger.Warm(game.Latitude*OceanWorld.Radius+feet.x,game.SurfaceAngle*OceanWorld.Radius+feet.z);
                 Settings(hands,dt);
-                Look(dt);
+                Look(dt,out var tree);
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
+                if(CutTree(tree,take,hands,dt)) take=false;
                 if(!take || blocked) { plane=bound=false; grading=null; }
                 if(!take && !give || blocked)
                 {
@@ -221,15 +225,68 @@ namespace Heliopause
         static bool Obstacle(Vector3 from,Vector3 to) =>
             Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !GroundBed.Terrain(hit.collider);
 
-        // Five lines instead of one, or a single facet would turn the nozzle.
-        void Look(float dt)
+        internal string TreePrompt { get; private set; }
+        bool treeStroke;
+        (int x,int z)? cutting;
+        float cutTime;
+        int cutFrame;
+
+        // A press belongs to one root until release. Sweeping a dig past a trunk
+        // cannot start a cut, and a falling tree cannot uncover a new dig.
+        bool CutTree(FloraTrunk tree,bool take,Hands hands,float dt)
         {
+            if(!take)
+            {
+                cutting=null;
+                if(hands!=null)
+                {
+                    treeStroke=false;
+                    if(tree) TreePrompt="Click and hold to fell this tree";
+                }
+                return false;
+            }
+            if(!treeStroke)
+            {
+                if(!tree || !hands.Down(Act.Dig)) return false;
+                treeStroke=true;
+                cutting=(tree.x,tree.z);
+                cutTime=0;
+            }
+            else if(!tree || cutting!=(tree.x,tree.z) || cutFrame!=Time.frameCount-1)
+            {
+                cutting=null;
+                return true;
+            }
+            cutFrame=Time.frameCount;
+            cutTime+=dt;
+            if(cutTime<1.5f) TreePrompt="Keep holding to fell this tree";
+            else
+            {
+                cutting=null;
+                var away=tree.transform.parent.InverseTransformDirection(tree.transform.position-game.eyes.transform.position);
+                away.y=0;
+                // Push low on the trunk so the butt slides clear of the site.
+                if(away.sqrMagnitude>.001f) tree.field.Fell(tree,away.normalized,5.5f,.45f);
+            }
+            return true;
+        }
+
+        static bool ClearTo(Vector3 from,Vector3 to,Collider tree) =>
+            !Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider==tree;
+
+        // Five lines instead of one, or a single facet would turn the nozzle.
+        void Look(float dt,out FloraTrunk tree)
+        {
+            tree=null;
             var eye=game.eyes.transform;
             // Bed and Lift need the terrain behind other colliders. The hand
             // needs an open sight line and an unblocked path from the tool.
             bool hitSomething=Physics.Raycast(eye.position,eye.forward,out var hit,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             blocked=hitSomething && !GroundBed.Terrain(hit.collider);
             var nozzle=game.Tools.Nozzle;
+            if(blocked && hit.distance<=3 && nozzle && hit.collider.TryGetComponent<FloraTrunk>(out var trunk) &&
+                trunk.field.CanCut(trunk) && ClearTo(eye.position,nozzle.position,hit.collider) && ClearTo(nozzle.position,hit.point,hit.collider))
+                tree=trunk;
             if(hitSomething && !blocked && nozzle)
                 blocked=Obstacle(eye.position,nozzle.position) || Obstacle(nozzle.position,hit.point);
             aimed=hitSomething && !blocked;

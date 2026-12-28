@@ -240,6 +240,11 @@ namespace Heliopause
         internal Vector2 Slip;           // Metres off its place, since something has pushed it.
         // Not sent: how fast its clock runs, how long it waits, and when it looks ahead again.
         internal float Pace, Waits, Since;
+        // Replan the temporary turn and next corner from Slip after a load.
+        internal float Steer;
+        internal Vector2? Corner;
+        internal string Obstacle;
+        internal bool Displaced => Slip!=Vector2.zero || Steer!=0;
         internal float Retry; // Seconds of the current hold before another search is due.
         internal BladePush Push; // The quote is recomputed after a load, never paid out of a save.
         internal readonly List<RobotLeg> Legs=new();
@@ -369,6 +374,14 @@ namespace Heliopause
             return leg.Push?.55f:laden?Laden:back?Back:Empty;
         }
         internal static Vector2 Course(float yaw) => new(Sin(yaw*Deg2Rad),Cos(yaw*Deg2Rad));
+        // Back up when that keeps the tracks closer to the scheduled heading.
+        internal static float RecoveryTurn(Vector2 move,float home)
+        {
+            if(move==Vector2.zero) return 0;
+            float angle=Bearing(move);
+            if(Vector2.Dot(move.normalized,Course(home))<-.001f) angle+=180;
+            return DeltaAngle(home,angle);
+        }
         internal static float Bearing(Vector2 way) => Repeat(Atan2(way.x,way.y)*Rad2Deg,360);
 
         sealed class Track

@@ -372,10 +372,10 @@ namespace Heliopause
                     position=next;
                     rotation=yaw;
                 }
-                if(Obstructed(position,rotation,out var normal))
+                var velocity=Root.forward*speed+skid;
+                if(Obstacle(position,rotation,out var normal,velocity))
                 {
                     blocked=true;
-                    var velocity=Root.forward*speed+skid;
                     if(CrewBlocked)
                     {
                         speed=0;
@@ -538,7 +538,9 @@ namespace Heliopause
             return found;
         }
 
-        bool Obstructed(Vector3 feet,Quaternion attitude,out Vector3 normal)
+        bool Obstructed(Vector3 feet,Quaternion attitude,out Vector3 normal) => Obstacle(feet,attitude,out normal,Vector3.zero);
+
+        bool Obstacle(Vector3 feet,Quaternion attitude,out Vector3 normal,Vector3 velocity)
         {
             normal=Vector3.zero;
             if(CrewInLane(feet,attitude))
@@ -560,6 +562,7 @@ namespace Heliopause
                 // lower for walking players and is disabled while riding.
                 if(!HullSweep.Inside(chassis,center-attitude*chassis.center,attitude,c,out normal,out _))
                     normal=(center-c.bounds.ClosestPoint(center)).normalized;
+                if(velocity!=Vector3.zero) game.Home?.Bump(c,center,attitude,shape.Half,velocity);
                 return true;
             }
             return Physics.CheckSphere(feet+up*shape.Head,shape.Helmet,

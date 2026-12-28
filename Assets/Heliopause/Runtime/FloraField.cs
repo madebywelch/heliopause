@@ -918,6 +918,8 @@ namespace Heliopause
             }
         }
 
+        internal bool CanCut(FloraTrunk tree) => !OnlyHullFellsTrees && !fallen.ContainsKey((world,seed,tree.x,tree.z));
+
         internal void Fell(FloraTrunk tree,Vector3 direction,float closing,float lever)
         {
             var key=(world,seed,tree.x,tree.z);

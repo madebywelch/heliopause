@@ -51,7 +51,7 @@ namespace Heliopause
             {
                 // The full order has already gone back, including its rack.
                 u.Begin(RobotTask.Home);
-                (u.From,u.FromYaw,u.Laden)=(crew.At[i]-u.Slip,crew.Yaw[i],false);
+                (u.From,u.FromYaw,u.Laden)=(crew.At[i]-u.Slip,crew.Yaw[i]-u.Steer,false);
             }
             u.Way=route;
             u.Charging=u.Held=false;
@@ -154,7 +154,7 @@ namespace Heliopause
                 for(int r=0;r<RobotCrew.Many;r++)
                 {
                     var u=c.Units[r];
-                    if(!u.Stands) continue;
+                    if(!u.Stands || u.Displaced) continue;
                     if(u.Charge<RobotUnit.Ready) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     no=HomeRefusal.Lane;
                     var lead=RobotPlan.Bay(bay,r,RobotPlan.Front);

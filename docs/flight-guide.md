@@ -431,7 +431,7 @@ You can save and resume with a plate in transit.
 
 **Leaving a job running.** Finish grading first. Leave steel at the site, clear the route and give the robots enough battery charge or a connection to a home battery bank. Once everyone has left the area, the robots can keep paving while you fly elsewhere or close the game. They cannot take steel or power from your departing ship. The robots keep working through storms. Come back to clear a blockage, help a stranded robot or run the blade.
 
-The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
+The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. Give it room to brace its arm and right itself. It drives back to the job or its charger when the way is clear. You can also look at a fallen robot and press **E** to help it up. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 
 The home panel shows what comes in on the left, what is stored in the middle and what goes out on the right, with one sentence below. The second page gives the reason for every source. The third shows the ship.
 
@@ -475,6 +475,7 @@ Hold **O** to locate each leak and see where to find a can. On foot, equip **Sea
 Take the **earth mover** with **7** and stand outside. Every pilot has one. The light on the ground shows what will go or come before you press.
 
 - **Take.** Hold the left mouse button. The ground loosens and streams into the nozzle while the surface sinks. Earth goes quickly, rock takes about three times as long and throws sparks. The best lumps of any ore go into your pack, the rest into the canister.
+- **Fell a tree.** Stand within 3 m and aim at the trunk. Hold the left mouse button or **R2** for a second and a half. Look away to cancel. The tree falls away from you, so leave room for the log. Wickwood on Lumen takes a ship to bring down.
 - **Give.** Hold the right mouse button. Earth grows out of the ground where you aim, with a slope at its edge that you can walk up. It sticks to walls as well. If you stand on it, it lifts you.
 - **Width.** The mouse wheel sets it from 0.4 to 3 m.
 - **Level.** Press **R**. Now the left button draws high spots down and fills low ones to the height where you started. On a slope it keeps that slope. Orange ground will go and blue ground will rise. **R** again goes back to digging.

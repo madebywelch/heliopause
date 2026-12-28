@@ -840,6 +840,7 @@ namespace Heliopause
             Weigh(dt);
             Ponder(dt);
             Cutter.Tick(k,calm);
+            if(Prompt.Length==0 && Cutter.TreePrompt!=null) Prompt=Cutter.TreePrompt;
             Foam.Tick(k,calm);
         }
 

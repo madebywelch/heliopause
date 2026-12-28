@@ -240,6 +240,7 @@ namespace Heliopause
         }
 
         static readonly Vector2[] Rim={new(.475f,0),new(.475f,.365f),new(.275f,.60f),new(-.275f,.60f),new(-.475f,.365f),new(-.475f,0)};
+        internal static Vector3 Brace(float fallen) => new(Sign(fallen)*1.18f,0,.62f);
         static Vector3 Rolled(float roll,Quaternion turn)
         {
             float side=Sign(roll), along=Rim[0].x, best=float.PositiveInfinity;
@@ -344,8 +345,8 @@ namespace Heliopause
                 }
                 case RobotJob.Rise:
                 {
-                    float side=s.Fallen<0?-1:1, out_=RobotPose.Ease(0,.22f,u)*(1-RobotPose.Ease(.80f,.94f,u));
-                    var hand=s.Position+Quaternion.Euler(0,s.Heading,0)*new Vector3(side*1.18f,0,.62f);
+                    float out_=RobotPose.Ease(0,.22f,u)*(1-RobotPose.Ease(.80f,.94f,u));
+                    var hand=s.Position+Quaternion.Euler(0,s.Heading,0)*Brace(s.Fallen);
                     return RobotPose.Lerp(RobotPose.Folded,Goal(hand),out_);
                 }
                 case RobotJob.Watch when !s.Laden:

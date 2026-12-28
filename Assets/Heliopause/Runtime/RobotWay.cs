@@ -26,7 +26,7 @@ namespace Heliopause
 
         // The stands may touch a fixed fitting. That allowance at either end
         // must never make a route through another robot look free.
-        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way,Vector2? beside=null)
+        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way,Vector2? beside=null,bool strict=false)
         {
             way.Clear();
             seen.Clear();
@@ -38,7 +38,7 @@ namespace Heliopause
             Free openCell=p=>
             {
                 if(beside is Vector2 peer && (p-peer).sqrMagnitude<room*room) return false;
-                return (p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f || free(p);
+                return !strict && ((p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f) || free(p);
             };
             if(!openCell(to)) return false;
             if(Clear(from,to,openCell)) { way.Add(to); return true; }

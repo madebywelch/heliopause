@@ -102,6 +102,19 @@ namespace Heliopause
             game.enabled=false;
             try
             {
+                var pushed=c.Units[0];
+                var dock=RobotPlan.Bay(bay,0);
+                pushed.Slip=Vector2.left*2.35f;
+                game.Home.Of(site).Yard.Seen.Remove((c.Id,0));
+                Fence(dock.x,dock.y,.4f,.4f);
+                Run("occupied socket",5);
+                Require(pushed.Help && !pushed.Charging && pushed.Slip.x< -2.3f,"no drift or charging through an obstruction");
+                Open();
+                Fence(dock.x-1.17f,dock.y+.92f,.16f,.28f);
+                Run("return around the fence",24,()=>!pushed.Displaced);
+                Require(!pushed.Help && (c.At[0]-dock).magnitude<.02f,"tracks back on the contacts");
+                Open();
+
                 Start(0,new(-.66f,-3),new(-.66f,-7.05f));
                 Start(1,new(.66f,-3),new(.66f,-7.05f));
                 Run("side by side into the charger",30,()=>c.Idle);
@@ -149,7 +162,8 @@ namespace Heliopause
                 var load=c.Units[1];
                 if(!load.Laden) Run("take steel",20,()=>load.Laden);
                 int plate=RobotPlan.Plate(load.Half,load.Order);
-                (load.Fallen,load.Falls,load.Help,load.Pace)=(90,2,true,0);
+                float battery=load.Charge;
+                (load.Fallen,load.Falls,load.Charge,load.Pace)=(90,2,0,0);
                 var at=c.At[1];
                 Start(0,at+new Vector2(-3,-1),at);
                 Run("detour",10,()=>c.Units[0].Way[0]!=at);
@@ -162,6 +176,8 @@ namespace Heliopause
                 pad=site.Pads.Values.Single();
                 Require(c.Units[1].Laden && !pad.Has(plate) && c.Units[0].Way[0]!=at,"paid rack and route survive Continue");
                 Run("return past the load",40,()=>!c.Units[0].Out);
+                Require(!c.Units[1].Stands && c.Units[1].Help,"no powered recovery on an empty battery");
+                c.Units[1].Charge=battery;
                 c.Raise(1,true);
                 Run("place the paid plate",60,()=>pad.Has(plate));
             }
@@ -2271,9 +2287,10 @@ namespace Heliopause
             yield return Hurry(5);
             Require(crew.Units[1].Stands,"it rights itself: "+Tell(site));
             typeof(HomeField).GetMethod("Topple",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{crew,1,Vector2.left,.35f});
-            yield return Hurry(8);
-            Require(crew.Units[1].Help,"the second time it calls for a hand");
-            yield return Hurry(1);
+            yield return Hurry(18,()=>crew.Units[1].Stands && !crew.Units[1].Displaced);
+            Require(crew.Units[1].Stands && !crew.Units[1].Displaced,"it also recovers from the second fall: "+Tell(site));
+            typeof(HomeField).GetMethod("Topple",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{crew,1,Vector2.right,.35f});
+            yield return Hurry(.5f);
             // Walks up, looks at it and presses E.
             var lies=new Vector3(crew.At[1].x,f.Position.y,crew.At[1].y);
             place(World(site,lies+new Vector3(0,.1f,-2)),0);

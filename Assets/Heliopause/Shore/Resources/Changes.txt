@@ -1,3 +1,11 @@
+0151
+- Nudge builders aside with a trike or a ship
+- A hard hit can tip a builder onto its side
+- Give it room to right itself and return to work, or press E to help
+- To fell a tree, aim the earth mover at its trunk within 3 m
+- Hold left click for 1.5 seconds. Look away to cancel
+- Wickwood on Lumen still takes a ship to knock down
+
 0150
 - Press M, then choose Find ore to learn how to scan a deposit
 - Aim within 1.5 m of a finished pad edge to snap a 6 x 6 m pad to it

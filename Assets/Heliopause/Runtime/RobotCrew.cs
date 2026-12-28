@@ -19,6 +19,7 @@ namespace Heliopause
         internal int Revision;                       // Rises with every word that the others need.
         internal readonly RobotUnit[] Units={ new(), new() };
         internal readonly Vector2[] At=new Vector2[Many];
+        internal readonly (Vector2 push,float speed,float depth)[] Hit=new (Vector2,float,float)[Many];
         internal readonly float[] Yaw=new float[Many];
         internal readonly HashSet<(int,int)> Trodden=new();
         internal float Left=9, Asked;                // Seconds since one set out, and since the source was looked for.
@@ -50,6 +51,12 @@ namespace Heliopause
 
         // Where a robot is by its timetable.
         internal void Stand(int i,in HomeFitting charger)
+        {
+            Scheduled(i,charger);
+            Yaw[i]+=Units[i].Steer;
+        }
+
+        void Scheduled(int i,in HomeFitting charger)
         {
             var u=Units[i];
             if(!u.Out) { At[i]=RobotPlan.Bay(charger,i)+u.Slip; Yaw[i]=charger.Yaw*HomeFitting.Turn; return; }
@@ -84,9 +91,15 @@ namespace Heliopause
             (Pad,Source)=(other.Pad,other.Source);
             for(int i=0;i<Many;i++)
             {
-                float pace=Units[i].Pace;
-                Units[i]=other.Units[i];
-                Units[i].Pace=pace;
+                var old=Units[i];
+                var next=Units[i]=other.Units[i];
+                next.Pace=old.Pace;
+                // Face along the travel seen in successive receipts.
+                if(old.Slip!=Vector2.zero && next.Slip!=Vector2.zero && old.Task==next.Task)
+                {
+                    var move=next.Slip-old.Slip;
+                    next.Steer=next.Stands && move!=Vector2.zero?RobotPlan.RecoveryTurn(move,Yaw[i]-old.Steer):old.Steer;
+                }
             }
         }
     }
@@ -169,7 +182,6 @@ namespace Heliopause
     internal sealed partial class HomeField
     {
         internal const float Blast=11, Rush=2;
-        readonly Dictionary<(int peer,int serial),float> rush=new();
         readonly List<(Vector3 at,float yaw,Vector2 half,float speed)> wheels=new();
         readonly List<Vector3> people=new();
 
@@ -180,19 +192,23 @@ namespace Heliopause
         }
 
         // Every pilot on foot or on a saddle, and every vehicle, in the axes of the home.
-        void Watchful(HomeSite site,float dt)
+        void Watchful(View v)
         {
+            var site=v.Site;
             people.Clear();
             wheels.Clear();
             if(game.Outside && Feet(game.FreightPeer,site,out var mine)) people.Add(mine);
-            void Wheel(int peer,int serial,VehicleSpec spec,Vector3 world,Quaternion turned,float speed)
+            void Wheel(VehicleSpec spec,Vector3 world,Quaternion turned,float speed)
             {
-                rush.TryGetValue((peer,serial),out float had);
-                rush[(peer,serial)]=had=Max(Abs(speed),had-5*dt);
+                Brush(v,world+turned*Vector3.up*spec.Shape.Lift,turned,spec.Shape.Half,turned*Vector3.forward*speed);
                 var way=Into(site,world+turned*Vector3.forward)-Into(site,world);
-                wheels.Add((Into(site,world+turned*new Vector3(spec.Shape.Center.x,0,spec.Shape.Center.z)),Atan2(way.x,way.z)*Rad2Deg,new Vector2(spec.Shape.Size.x,spec.Shape.Size.z)*.5f,had));
+                wheels.Add((Into(site,world+turned*new Vector3(spec.Shape.Center.x,0,spec.Shape.Center.z)),Atan2(way.x,way.z)*Rad2Deg,new Vector2(spec.Shape.Size.x,spec.Shape.Size.z)*.5f,speed));
             }
-            if(game.Crew?.Visiting!=true) foreach(var vehicle in game.Vehicles) if(vehicle.Available) Wheel(game.FreightPeer,vehicle.Serial,vehicle.Spec,vehicle.Root.position,vehicle.Root.rotation,vehicle.Speed);
+            if(game.Crew?.Visiting!=true)
+            {
+                if(!game.InOrbit) HullContact(v,game.Hull,Vector3.zero,Quaternion.identity,Quaternion.Inverse(game.Rotation)*game.Local.Velocity);
+                foreach(var vehicle in game.Vehicles) if(vehicle.Available) Wheel(vehicle.Spec,vehicle.Root.position,vehicle.Root.rotation,vehicle.Speed);
+            }
             if(game.Crew?.Active!=true) return;
             var trikes=game.Crew.Get<CrewTrikes>();
             foreach(var pilot in game.Crew.Pilots)
@@ -200,8 +216,9 @@ namespace Heliopause
                 if(pilot.Peer==game.FreightPeer) continue;
                 if(pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet)) people.Add(feet);
                 if(!game.Crew.DeckPose(pilot.Peer,out var deck,out var turn)) continue;
+                if(!pilot.Frame.Orbit) HullContact(v,pilot.Hull,deck,turn,turn*Quaternion.Inverse(pilot.Frame.Rotation)*pilot.Frame.Velocity);
                 for(int serial=0;serial<2;serial++)
-                    if(trikes?.TryPose(pilot.Peer,serial,out var pose)==true && !pose.Left) Wheel(pilot.Peer,serial,VehicleSpec.Of(pose.Kind),deck+turn*pose.Position,turn*pose.Rotation,pose.Speed);
+                    if(trikes?.TryPose(pilot.Peer,serial,out var pose)==true && !pose.Left) Wheel(VehicleSpec.Of(pose.Kind),deck+turn*pose.Position,turn*pose.Rotation,pose.Speed);
             }
         }
 
@@ -232,7 +249,7 @@ namespace Heliopause
             dt=Min(dt,.1f);
             if(site.Crews.Count>0)
             {
-                Watchful(site,dt);
+                Watchful(v);
                 Builders(v,dt,false);
             }
             foreach(var crew in site.Crews.Values) Remind(site,crew);
@@ -409,17 +426,32 @@ namespace Heliopause
             if(!u.Compiled) RobotPlan.Compile(u,i,charger,spot,pad);
             crew.Stand(i,charger);
             float ground=Host && !away?Floor(site,crew.At[i],charger.Position.y):0;
-            if(Host && !away && u.Stands) Shove(site,crew,i,ground);
-            if(u.Out && u.Charge<=0)
+            if(Host && !away && u.Stands && Shove(v,crew,i,ground)) return;
+            bool recovering=!u.Stands || u.Displaced;
+            if(u.Charging && recovering) { u.Charging=false; if(Host) crew.Revision++; }
+            if(u.Charge<=0 && (u.Out || recovering) && !(u.Rising && u.Falls==0))
             {
-                if(Host && !u.Help) { u.Help=true; crew.Revision++; }
+                if(!u.Stands && !u.Rising) u.Down=Min(2.2f,u.Down+dt);
+                if(Host && (!u.Help || u.Rising))
+                {
+                    if(u.Rising) (u.Rising,u.Down)=(false,2.2f);
+                    u.Help=true;
+                    crew.Revision++;
+                }
                 u.Pace=0;
                 return;
             }
             if(away && (u.Task==RobotTask.Blade || pad?.Grading==true)) return;
-            if(!u.Stands) { Lie(site,crew,i,ground,dt,away); return; }
+            if(recovering)
+            {
+                if(!away)
+                {
+                    if(!u.Stands) Lie(v,crew,i,ground,dt);
+                    else Rejoin(v,crew,charger,i,dt);
+                }
+                return;
+            }
             if(u.Falls>0 && (u.Down+=dt)>24) (u.Falls,u.Down)=(0,0);
-            u.Slip=Vector2.MoveTowards(u.Slip,Vector2.zero,dt*.2f*(u.Out?u.Pace:1));
             if(!u.Out)
             {
                 bool charging=crew.Source!=RobotCrew.None && u.Charge<(u.Charging?1:.985f);
@@ -723,19 +755,131 @@ namespace Heliopause
             return best;
         }
 
-        // Host. A vehicle at speed or the jets of a ship throw it over.
-        void Shove(HomeSite site,RobotCrew crew,int i,float ground)
+        // A driver can already have stopped or bounced off the builder by the time
+        // the yard ticks. Keep the strongest closing speed of the drive substeps.
+        internal void Bump(Collider other,Vector3 centre,Quaternion turn,Vector3 half,Vector3 velocity)
+        {
+            if(Host && Robotic(other,out var v,out var which) && v!=null && v.Site.Crews.TryGetValue(which.charger,out var crew))
+                Contact(v,crew,which.robot,other,centre,turn,half,velocity);
+        }
+
+        // A crew mate's vehicle has no local driver. Check its swept shape and
+        // the sections of each ship against the same box that the driver meets.
+        void Brush(View v,Vector3 centre,Quaternion turn,Vector3 half,Vector3 velocity)
+        {
+            if(!Host || v.Yard==null || velocity.sqrMagnitude<.0001f) return;
+            float reach=half.magnitude+1.25f;
+            foreach(var pair in v.Yard.Solid)
+            {
+                if(!v.Site.Crews.TryGetValue(pair.Key,out var crew)) continue;
+                for(int i=0;i<RobotCrew.Many;i++)
+                {
+                    var body=pair.Value[i];
+                    if(body && body.enabled && (body.transform.position-centre).sqrMagnitude<=reach*reach)
+                        Contact(v,crew,i,body,centre,turn,half,velocity);
+                }
+            }
+        }
+
+        BoxCollider bumper;
+        void Contact(View v,RobotCrew crew,int i,Collider body,Vector3 centre,Quaternion turn,Vector3 half,Vector3 velocity)
+        {
+            if(!crew.Units[i].Stands) return;
+            if(!bumper)
+            {
+                bumper=new GameObject("Builder clearance").AddComponent<BoxCollider>();
+                bumper.transform.SetParent(Root,false);
+                bumper.enabled=false;
+            }
+            bumper.size=half*2;
+            if(!HullSweep.Inside(bumper,centre,turn,body,out var outward,out float depth)) return;
+            float speed=-Vector3.Dot(velocity,outward);
+            var n=v.Root.InverseTransformDirection(-outward);
+            var push=new Vector2(n.x,n.z);
+            if(speed<0 || push.sqrMagnitude<.01f || speed<.01f && depth<.001f) return;
+            ref var hit=ref crew.Hit[i];
+            if(speed>hit.speed || speed==hit.speed && depth>hit.depth)
+                hit=(push.normalized,speed,depth/push.magnitude);
+        }
+
+        void HullContact(View v,ShipType ship,Vector3 deck,Quaternion turn,Vector3 velocity)
+        {
+            if(!Host || v.Yard==null || velocity.sqrMagnitude<.0001f) return;
+            void Sections(ReadOnlySpan<Bounds> parts)
+            {
+                foreach(var b in parts)
+                    if(b.extents.y>.03f) Brush(v,deck+turn*b.center,turn,b.extents,velocity);
+            }
+            Sections(ship==ShipType.Surveyor?HullSweep.Hull:ship.Form.Hull);
+            Sections(ship==ShipType.Surveyor?HullSweep.Fairings:ship.Form.Fairings);
+        }
+
+        // A push follows the ground. Stop short of a drop or a second solid,
+        // but let a builder already in contact move out of the first one.
+        float Clearance(View v,RobotCrew crew,int i,float ground,Vector2 push,float far)
+        {
+            if(v.Yard==null || !v.Yard.Solid.TryGetValue(crew.Id,out var pair) || pair[i] is not BoxCollider body) return 0;
+            var pose=body.transform.rotation;
+            var from=body.transform.position;
+            var slip=crew.Units[i].Slip;
+            float free=0;
+            while(free<far)
+            {
+                float d=Min(free+.08f,far);
+                var delta=Offset(slip+push*d)-slip;
+                var at=crew.At[i]+delta;
+                float y=Floor(v.Site,at,float.NaN);
+                if(!float.IsFinite(y) || y+v.Site.Anchor.Level<.2f || Abs(y-ground)>.18f) break;
+                var move=v.Root.TransformVector(new Vector3(delta.x,y-ground,delta.y));
+                int count=Physics.OverlapBoxNonAlloc(from+move+pose*body.center,body.size*.5f,around,pose,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(count==around.Length) break;
+                for(int k=0;k<count;k++)
+                {
+                    var other=around[k];
+                    if(other==body || other is MeshCollider && other.name=="Ocean island" || RobotYard.Floors.Contains(other)) continue;
+                    if(HullSweep.Inside(body,from+move,pose,other,out _,out float after) &&
+                        (!HullSweep.Inside(body,from,pose,other,out _,out float before) || after>=before)) return free;
+                }
+                free=d;
+            }
+            return free;
+        }
+
+        bool Shove(View v,RobotCrew crew,int i,float ground)
         {
             var u=crew.Units[i];
-            var at=crew.At[i];
-            foreach(var (wheel,yaw,half,speed) in wheels)
+            var (push,speed,depth)=crew.Hit[i];
+            crew.Hit[i]=default;
+            bool blast=push==Vector2.zero;
+            if(blast)
             {
-                var gap=at-new Vector2(wheel.x,wheel.z);
-                if(speed<Rush || wheel.y-ground is <-1.5f or >2 || Beside(crew,i,wheel,yaw,half)>.75f) continue;
-                Topple(crew,i,gap.normalized,.35f);
-                return;
+                if(u.Falls>=3 || !Blown(v.Site,crew.At[i],ground)) return false;
+                push=RobotPlan.Course(crew.Yaw[i]+90);
             }
-            if(u.Falls<3 && Blown(site,at,ground)) Topple(crew,i,RobotPlan.Course(crew.Yaw[i]+90),.15f);
+            bool tip=blast || speed>=Rush;
+            float far=blast?.15f:tip?.35f:Min(.35f,Max(depth+.025f,.04f+speed*.08f));
+            far=Clearance(v,crew,i,ground,push,far);
+            if(tip) Topple(crew,i,push,far);
+            else if(!Displace(crew,i,push*far)) return false;
+            return true;
+        }
+
+        // Check and apply the same offset, on the two centimetre grid of the crew record.
+        static Vector2 Offset(Vector2 p) =>
+            new Vector2(Clamp(RoundToInt(p.x*50),-120,120),Clamp(RoundToInt(p.y*50),-120,120))/50;
+
+        static bool Displace(RobotCrew crew,int i,Vector2 delta)
+        {
+            if(delta==Vector2.zero) return false;
+            var u=crew.Units[i];
+            var next=Offset(u.Slip+delta);
+            if(next==u.Slip) return false;
+            crew.At[i]+=next-u.Slip;
+            u.Slip=next;
+            (u.Corner,u.Obstacle)=(null,null);
+            (u.Pace,u.Charging)=(0,false);
+            crew.Revision++;
+            return true;
         }
 
         static void Topple(RobotCrew crew,int i,Vector2 push,float far)
@@ -745,27 +889,137 @@ namespace Heliopause
             u.Fallen=Vector2.Dot(push,RobotPlan.Course(crew.Yaw[i]+90))>=0?90:-90;
             (u.Down,u.Rising,u.Pace,u.Charging)=(0,false,0,false);
             u.Falls++;
-            u.Slip=Vector2.ClampMagnitude(u.Slip+push*far,1);
-            crew.Revision++;
+            if(!Displace(crew,i,push*far)) crew.Revision++;
         }
 
-        void Lie(HomeSite site,RobotCrew crew,int i,float ground,float dt,bool away)
+        // A recovery may start on a plate or on bare ground. Check both
+        // tracks, including the far end of each, before moving the arm or body.
+        string RecoveryBlock(View v,RobotCrew crew,int i,Vector2 at,float yaw,bool turning)
+        {
+            var site=v.Site;
+            float y=Floor(site,at,float.NaN);
+            if(!float.IsFinite(y) || y+site.Anchor.Level<.2f) return "No firm ground";
+            bool Supported(Vector2 offset)
+            {
+                float h=Floor(site,at+PadWork.Turned(offset,yaw),float.NaN);
+                return float.IsFinite(h) && h+site.Anchor.Level>=.2f && Abs(h-y)<=.3f;
+            }
+            for(int j=0;j<4;j++)
+                if(!Supported(new(j<2?-.4f:.4f,j%2==0?-.6f:.6f))) return "No firm ground";
+            var half=turning?Vector2.one*.9f:new Vector2(.48f,.76f);
+            var u=crew.Units[i];
+            if(!u.Stands)
+            {
+                var hand=RobotModel.Brace(u.Fallen);
+                if(!Supported(new(hand.x,hand.z))) return "No firm ground";
+                // Include the arm and the side it rolls through.
+                float extend=(Abs(hand.x)-half.x)*.5f;
+                at+=RobotPlan.Course(yaw+90)*(Sign(hand.x)*extend);
+                half.x+=extend;
+            }
+            foreach(var p in people)
+                if(Abs(p.y-y)<2 && RobotWay.Off(new(p.x,p.z),at,yaw,half)<.35f) return "Step clear";
+            foreach(var (wheel,angle,size,_) in wheels)
+                if(Abs(wheel.y-y)<2 && HomeShape.Crossed(at,yaw,half,new(wheel.x,wheel.z),angle,size)) return "Move the vehicle";
+            foreach(var other in site.Crews.Values)
+                for(int r=0;r<RobotCrew.Many;r++)
+                    if((other!=crew || r!=i) && HomeShape.Crossed(at,yaw,half,other.At[r],other.Yaw[r],new(.475f,.76f))) return "Waiting for another robot";
+            if(Solidly(v,new(at.x,y,at.y),yaw,new(half.x,.5f,half.y),true,out _,crew.Pad)) return "Path blocked";
+            return null;
+        }
+
+        static void Halt(RobotCrew crew,RobotUnit u,string reason,bool aligning=false)
+        {
+            bool help=reason!=null, held=aligning || help;
+            if(u.Held!=held || u.Help!=help) crew.Revision++;
+            (u.Held,u.Help,u.Obstacle,u.Pace)=(held,help,reason,0);
+        }
+
+        // Keep the paid leg and its clock intact. Slip is the actual offset
+        // sent to guests. Rejoin that leg (or the socket) under track power.
+        void Rejoin(View v,RobotCrew crew,in HomeFitting charger,int i,float dt)
         {
             var u=crew.Units[i];
-            u.Down+=dt;
-            if(u.Rising)
+            u.Pace=0;
+            if(!Host || !v.Awake || !v.Root) return;
+            if(u.Obstacle!=null && (u.Since-=dt)>0) return;
+            var at=crew.At[i];
+            var goal=at-u.Slip;
+            float home=crew.Yaw[i]-u.Steer;
+            if(u.Corner==null && u.Slip!=Vector2.zero)
             {
-                if(u.Down<RobotCrew.Rise(u)) return;
-                (u.Fallen,u.Rising,u.Down)=(0,false,0);
-                if(Host) crew.Revision++;
+                // Come back square to the contacts. Turning between two
+                // occupied bays can catch the other robot's tracks.
+                var target=goal;
+                var right=RobotPlan.Course(home+90);
+                float across=Vector2.Dot(u.Slip,right);
+                bool side=Abs(across)>.001f;
+                var socket=RobotPlan.Bay(charger,i);
+                var gate=RobotPlan.Bay(charger,i,RobotPlan.Front);
+                if(side && RobotWay.Gap(goal,socket,gate)<.02f && Abs(Vector2.Dot(gate-socket,right))<.01f)
+                {
+                    target=gate;
+                    if(Abs(across)<.45f && Vector2.Dot(target-at,RobotPlan.Course(home))>.02f)
+                    {
+                        target+=right*across;
+                        side=false;
+                    }
+                }
+                bool Free(Vector2 p)
+                {
+                    var off=p-goal;
+                    return Abs(off.x)<=2.4f && Abs(off.y)<=2.4f && RecoveryBlock(v,crew,i,p,home,side && p!=target && p!=at)==null;
+                }
+                var reason=RecoveryBlock(v,crew,i,at,crew.Yaw[i],false)??RecoveryBlock(v,crew,i,goal,home,false);
+                if(reason!=null || !ways.Find(at,target,Free,turns,strict:true))
+                {
+                    Halt(crew,u,reason??"Path blocked");
+                    u.Since=.5f;
+                    return;
+                }
+                u.Corner=turns[0];
+            }
+            Vector2 move=(u.Corner??goal)-at;
+            float steer=MoveTowardsAngle(u.Steer,RobotPlan.RecoveryTurn(move,home),RobotPlan.Spin*dt);
+            bool turn=Abs(DeltaAngle(u.Steer,steer))>.05f;
+            var next=turn?at:Vector2.MoveTowards(at,u.Corner??goal,RobotPlan.Laden*dt);
+            var blocked=RecoveryBlock(v,crew,i,next,home+steer,false);
+            if(blocked!=null)
+            {
+                Halt(crew,u,blocked);
+                u.Corner=null;
+                u.Since=.5f;
                 return;
             }
-            if(!Host || u.Help || u.Down<2.2f) return;
-            foreach(var (wheel,yaw,half,_) in wheels) if(Beside(crew,i,wheel,yaw,half)<.8f && Abs(wheel.y-ground)<2) return;
-            if(!away && Blown(site,crew.At[i],ground)) return;
-            // Twice in half a minute, and it waits for a hand.
-            if(u.Falls<2) crew.Raise(i,false);
-            else { u.Help=true; crew.Revision++; }
+            // The last centimetres round to zero on the wire. Hold the
+            // guest's leg until the tracks line up with it again.
+            Halt(crew,u,null,(next-goal).sqrMagnitude<.001f && steer!=0);
+            u.Charge=Max(0,u.Charge-RobotUnit.DriveKW*dt/3600/RobotUnit.Room);
+            (u.Steer,u.Slip)=(steer,next-goal);
+            if(next==u.Corner) u.Corner=null;
+            u.Since=0;
+            if(!turn || !u.Displaced) crew.Revision++;
+        }
+
+        void Lie(View v,RobotCrew crew,int i,float ground,float dt)
+        {
+            var u=crew.Units[i];
+            u.Corner=null;
+            if(!u.Rising) u.Down+=dt;
+            if(!v.Awake || !v.Root || !u.Rising && u.Down<2.2f) return;
+            if(Host)
+            {
+                if(u.Obstacle!=null && (u.Since-=dt)>0) return;
+                var reason=Blown(v.Site,crew.At[i],ground)?"Jet blast":RecoveryBlock(v,crew,i,crew.At[i],crew.Yaw[i],false);
+                Halt(crew,u,reason);
+                if(reason!=null) { u.Since=.5f; return; }
+                if(!u.Rising) { crew.Raise(i,false); return; }
+            }
+            if(!u.Rising || u.Held) return;
+            if(u.Falls!=0) u.Charge=Max(0,u.Charge-RobotUnit.ArmKW*dt/3600/RobotUnit.Room);
+            if((u.Down+=dt)<RobotCrew.Rise(u)) return;
+            (u.Fallen,u.Rising,u.Down,u.Since)=(0,false,0,0);
+            if(Host) crew.Revision++;
         }
 
         // The robot that a collider belongs to.
@@ -787,12 +1041,14 @@ namespace Heliopause
             if(!v.Site.Crews.TryGetValue(charger,out var crew)) return null;
             var u=crew.Units[robot];
             string charge=$"{100*u.Charge:0}%";
+            if(u.Obstacle!=null) return "Robot    "+u.Obstacle;
             if(!u.Stands)
             {
                 lift=!u.Rising;
                 return lift?"E   Set it on its tracks":"Robot    Gets up";
             }
-            if(u.Out && u.Charge<=0) return "Robot    Battery empty";
+            if((u.Out || u.Displaced) && u.Charge<=0) return "Robot    Battery empty";
+            if(u.Displaced) return $"Robot    {charge}    "+(u.Help?"Path blocked":u.Out?"Returning to work":"Returning to charger");
             if(u.Help) return !u.Out?$"Robot    {charge}    No power at the charger":"Robot    Something stands in its way";
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);

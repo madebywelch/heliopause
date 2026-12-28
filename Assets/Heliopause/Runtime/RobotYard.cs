@@ -530,7 +530,7 @@ namespace Heliopause
                 var jump=at-last.at;
                 float far=jump.magnitude;
                 if(far>RobotPlan.Empty*1.4f*dt+.03f && far<4) last.lag-=jump;
-                last.lag*=Exp(-2.5f*dt);
+                last.lag=u.Slip==Vector2.zero?last.lag*Exp(-2.5f*dt):Vector2.zero;
             }
             v.Yard.Seen[(crew.Id,i)]=(at,last.lag);
             at+=last.lag;
@@ -542,6 +542,7 @@ namespace Heliopause
                 if(u.Rising) (s.Job,s.Share)=(RobotJob.Rise,Clamp01(u.Down/RobotCrew.Rise(u)));
                 return s;
             }
+            if(u.Displaced) { if(!u.Help) s.Ring=RobotRing.Working; return s; }
             if(!u.Out) return s;
             var lies=spot;
             Vector3 Upon(Vector2 p) => new(p.x,pad!=null?pad.Face(lies,p):s.Position.y,p.y);
