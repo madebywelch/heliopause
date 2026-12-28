@@ -78,6 +78,7 @@ namespace Heliopause
             }
             owner=null;
             FreightOpen=false;
+            oreHelp=false;
             ClearOffers();
             aligning=false;
             clickWorld=-1;

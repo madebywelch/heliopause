@@ -448,7 +448,7 @@ namespace Heliopause
             ClosePicture();
             SetPointer(false);
             Greet();
-            if(done.Flight==Departure.Settle) Begin();
+            if(done.Flight is Departure.Solo or Departure.Settle) Begin();
             // Nobody was there to see it begin.
             if(!Application.isFocused && !Application.isEditor) SetPaused(true);
             Debug.Log(done.Report());

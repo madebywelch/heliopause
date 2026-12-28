@@ -110,7 +110,6 @@ namespace Heliopause
             double gap=now-site.Epoch;
             if(!(gap>=0) || !double.IsFinite(gap)) return;
             Wire(site);
-            double start=site.Weather;
             site.Power.Settle(site,now,Weather);
             double useful=Useful(site);
             if(v.Unsafe || v.Awake || v.Distance<Working || Attended(site) || useful==0 || Obstructed(site))
@@ -120,29 +119,14 @@ namespace Heliopause
                 v.Owed=Math.Min(useful,v.Owed+gap);
                 double left=Math.Min(workSeconds,v.Owed);
                 workSeconds-=left;
-                var at=HomePower.Spot(site);
-                var point=OceanWorld.PointOn(at.World,at.Latitude,at.Longitude);
+                v.Owed-=left;
                 people.Clear();
                 wheels.Clear();
-                while(left>1e-6)
+                for(;left>1e-6;left-=.1)
                 {
-                    double piece=Math.Min(2,left);
-                    // Offline time precedes the current clock. During live
-                    // travel the two clocks can advance at different rates.
-                    double sky=v.Owed>gap ? Weather-v.Owed+piece/2 : start+(Weather-start)*(1-(v.Owed-piece/2)/gap);
-                    if(sky<0) sky+=1<<17; // Journey.Sky wraps long absences.
-                    var front=new Squall.FrontReading(at.World,point,(float)sky,at.Height+HomeSources.Hub);
-                    if(!HomeSky.Severe(front))
-                    {
-                        for(double rest=piece;rest>1e-6;rest-=.1)
-                        {
-                            float dt=(float)Math.Min(.1,rest);
-                            Builders(v,dt,true);
-                            site.Power.ChargeBuilders(site,dt);
-                        }
-                    }
-                    v.Owed-=piece;
-                    left-=piece;
+                    float dt=(float)Math.Min(.1,left);
+                    Builders(v,dt,true);
+                    site.Power.ChargeBuilders(site,dt);
                 }
             }
             if(v.Owed<1e-6) v.Owed=0;

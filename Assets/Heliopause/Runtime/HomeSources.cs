@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    internal enum HomeReason : byte { None, Night, Eclipse, Shade, Flat, Clouds, LowSun, Calm, Lee, Storm, Crowded }
+    internal enum HomeReason : byte { None, Night, Eclipse, Shade, Flat, Clouds, LowSun, Calm, Lee, Storm, Crowded, PartialShade }
 
     // Where a panel or a rotor stands. Height above the sea of its ground.
     internal readonly struct HomeSpot
@@ -23,8 +23,6 @@ namespace Heliopause
         internal readonly SolarLight Star;
         internal readonly Vector3 Wind; // Level, east and north.
         internal readonly float Cover, Column, Density, Speed;
-        internal readonly bool Gale;
-        internal static bool Severe(in Squall.FrontReading front) => front.Severity>=.35f;
 
         internal HomeSky(in HomeSpot at,double epoch,float seconds)
         {
@@ -33,7 +31,6 @@ namespace Heliopause
             var front=new Squall.FrontReading(at.World,point,seconds,at.Height+HomeSources.Hub);
             Wind=new Vector3(front.Wind.x,0,front.Wind.z);
             Speed=Wind.magnitude;
-            Gale=Severe(front);
             Density=1.225f*front.Density;
             Column=Squall.DensityFor(at.World,at.Height);
             float overhead=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(front.CloudBase,front.CloudTop,at.Height));
@@ -50,7 +47,7 @@ namespace Heliopause
         internal const float Wake=15, Taken=.3f; // Metres that a rotor stirs the air, and the part it takes right beside it.
 
         // A cell that faces the sun, under the air and the cloud on the way.
-        internal static float Sun(in SolarLight star,float column,float cover,float speed,bool shaded,out HomeReason why)
+        internal static float Sun(in SolarLight star,float column,float cover,float speed,float shade,out HomeReason why)
         {
             float up=star.Direction.y;
             why=HomeReason.Night;
@@ -60,10 +57,11 @@ namespace Heliopause
             float diffuse=star.Flux*up*(.10f+.12f*cover);
             bool flat=speed>Stow;
             if(flat) beam*=up;
-            why=star.Visibility<.6f && up>.03f?HomeReason.Eclipse:shaded?HomeReason.Shade:flat?HomeReason.Flat:cover>.35f?HomeReason.Clouds:up<.2f?HomeReason.LowSun:HomeReason.None;
-            return Area*Yield*(beam*(shaded?0:1)+diffuse)*.001f;
+            why=star.Visibility<.6f && up>.03f?HomeReason.Eclipse:shade>=1?HomeReason.Shade:shade>0?HomeReason.PartialShade:
+                flat?HomeReason.Flat:cover>.35f?HomeReason.Clouds:up<.2f?HomeReason.LowSun:HomeReason.None;
+            return Area*Yield*(beam*(1-shade)+diffuse)*.001f;
         }
-        internal static float Sun(in HomeSky sky,bool shaded,out HomeReason why) => Sun(sky.Star,sky.Column,sky.Cover,sky.Speed,shaded,out why);
+        internal static float Sun(in HomeSky sky,float shade,out HomeReason why) => Sun(sky.Star,sky.Column,sky.Cover,sky.Speed,shade,out why);
 
         internal static float Rotor(float speed,float density) =>
             speed<Cut?0:Mathf.Min(Rated,.5f*density*Swept*Grip*speed*speed*speed*.001f);
@@ -96,6 +94,7 @@ namespace Heliopause
         internal static string Explain(HomeReason why,float speed) => why switch
         {
             HomeReason.Night=>"Night side", HomeReason.Eclipse=>"Eclipse", HomeReason.Shade=>"In shade", HomeReason.Clouds=>"Clouds", HomeReason.LowSun=>"Low sun",
+            HomeReason.PartialShade=>"Partly shaded",
             HomeReason.Flat=>$"Lying flat, {speed:0} m/s", HomeReason.Calm=>$"Calm, {speed:0} m/s", HomeReason.Lee=>$"Sheltered, {speed:0} m/s", HomeReason.Crowded=>"Too close to others",
             HomeReason.Storm=>$"Stopped for storm, {speed:0} m/s", _=>""
         };
@@ -111,7 +110,7 @@ namespace Heliopause
             {
                 float t=(i+.5f)*Ahead/Samples;
                 var sky=new HomeSky(at,epoch+t,seconds+t);
-                sum+=kind==HomeKind.Solar?Sun(sky,false,out _):Wind(sky,false,ref stopped,out _,room);
+                sum+=kind==HomeKind.Solar?Sun(sky,0,out _):Wind(sky,false,ref stopped,out _,room);
             }
             return sum/Samples;
         }
@@ -154,7 +153,7 @@ namespace Heliopause
             {
                 var f=site.Fittings[id];
                 bool hidden=(f.State&HomeFitting.Shade)!=0;
-                if(f.Kind==HomeKind.Solar) { sun+=HomeSources.Sun(sky,hidden,out _); continue; }
+                if(f.Kind==HomeKind.Solar) { sun+=HomeSources.Sun(sky,f.SolarShade,out _); continue; }
                 bool stopped=(f.State&HomeFitting.Stopped)!=0, was=stopped;
                 wind+=HomeSources.Wind(sky,hidden,ref stopped,out _,Room(id));
                 if(stopped==was) continue;

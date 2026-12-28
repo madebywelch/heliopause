@@ -1904,6 +1904,160 @@ namespace Heliopause
             var gear=game.weather.GetComponentInChildren<LandingGear>(true);
             Require(gear!=null,"the ship has landing gear");
             Require(gear.Sole(1,out var bare),"the front starboard foot is down");
+            float MeshGap(MeshFilter body,ushort id,out int samples)
+            {
+                float gap=float.PositiveInfinity;
+                var pad=site.Pads[id];
+                var f=site.Fittings[id];
+                samples=0;
+                game.Home.Locate(site,out var origin,out var facing);
+                var inverse=Quaternion.Inverse(facing);
+                foreach(var vertex in body.sharedMesh.vertices)
+                {
+                    var p=inverse*(body.transform.TransformPoint(vertex)-origin);
+                    var q=new Vector2(p.x,p.z);
+                    int k=PadWork.At(pad.In(f,q));
+                    if(k<0 || !pad.Has(k)) continue;
+                    samples++;
+                    gap=Mathf.Min(gap,p.y-pad.Face(f,q));
+                }
+                return gap;
+            }
+            void Shoe(int index,ushort id,string label)
+            {
+                var body=gear.Parts(index)[0].GetComponent<MeshFilter>();
+                float mesh=MeshGap(body,id,out int hits);
+                Require(gear.Sole(index,out var sole),"the shoe stays down "+index);
+                var p=game.Home.Into(site,sole);
+                var plate=site.Pads[id];
+                float gap=p.y-plate.Face(site.Fittings[id],new Vector2(p.x,p.z));
+                var solid=game.Home.Of(site).Yard.Pads[id].Floor;
+                Require(solid.enabled && solid.sharedMesh,"the laid steel keeps its collision surface");
+                Debug.Log($"LOOK 130 {label} shoe {index} samples {hits} logical {gap:F5} mesh {mesh:F5} dent {gear.Sunk(index):F5} lift {plate.Lift} altitude {game.Local.Position.y:F5} seated {game.Local.Seated}");
+                Require(hits>0 && mesh>=-.001f && mesh<.004f && gear.Sunk(index)==0,label+" tread rests on steel");
+            }
+            if(only=="home-pad-landing")
+            {
+                var station=typeof(Expedition).GetMethod("SetStation",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+                station.Invoke(game,new object[]{Expedition.Station.Helm});
+                game.IsolateDrive();
+                var localFlight=game.Local;
+                var turn=game.Rotation;
+                var foreId=Set(HomeKind.Pad,new Vector3(0,0,LandingGear.Feet[0].z),0,true);
+                var fore=site;
+                site=null;
+                var aftId=Set(HomeKind.Pad,new Vector3(0,0,LandingGear.Feet[2].z),0,true);
+                var aft=site;
+                localFlight.ManualEntry(game.Latitude,game.SurfaceAngle,localFlight.Position.y+.75f,Vector3.down);
+                game.StopTurn(turn);
+                game.weather.Simulate(game,.0001f);
+                game.Home.Tick(.0001f);
+                Physics.SyncTransforms();
+                yield return frames(360);
+                Debug.Log($"LOOK 130 landing active {localFlight.Active} seated {localFlight.Seated} weight {localFlight.StrutLoad:F4} speed {localFlight.Velocity:F4} intact {game.damage.LegsIntact}");
+                Require(!localFlight.Active && localFlight.Seated && localFlight.StrutLoad>.9f && game.damage.LegsIntact==4,"all four legs carry Swift");
+                for(int i=0;i<4;i++)
+                {
+                    site=i<2?fore:aft;
+                    Shoe(i,i<2?foreId:aftId,"landed");
+                }
+                yield return shot("home-pad-landing",foot+new Vector3(2,.45f,1.5f),foot,42);
+                yield break;
+            }
+            if(only=="home-pad-steps")
+            {
+                // Plate centre, seam, four-way corner and the outer edge.
+                var offsets=new[]{new Vector3(.75f,0,.75f),new Vector3(0,0,.75f),Vector3.zero,new Vector3(3,0,.75f)};
+                for(int i=0;i<4;i++)
+                {
+                    var f=LandingGear.Feet[i];
+                    site=null;
+                    Require(gear.Sole(i,out var start),"foot on soil");
+                    float low=game.Local.Position.y, peak=0;
+                    var id=Set(HomeKind.Pad,f+offsets[i],0,false);
+                    // Taller than Swift's 100 mm compression stop.
+                    if(i==2) site.Pads[id].Lift+=120;
+                    for(int k=0;k<PadWork.Plates;k++)
+                    {
+                        Ledger.Lay(site,id,k);
+                        if(i==0) yield return frames(3);
+                    }
+                    for(int frame=0;frame<120;frame++)
+                    {
+                        yield return null;
+                        peak=Mathf.Max(peak,game.Local.Position.y-low);
+                    }
+                    Debug.Log($"LOOK 130 peak shoe {i} {peak:F5}");
+                    Require(peak<.2f,"new steel does not launch the hull");
+                    Shoe(i,id,"as-laid");
+                    if(i==1)
+                    {
+                        yield return shot("home-pad-steps",f+new Vector3(1.35f,.35f,1.15f),f,38);
+                        HomeRecord.Restore(HomeRecord.Capture(Ledger,0),Ledger,0,game.Home);
+                        site=Ledger.Find(site.Id);
+                        yield return Settle(90);
+                        Shoe(i,id,"restored");
+                    }
+                    var removed=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Pad },Free,out _);
+                    Require(removed==HomeRefusal.None,"pad lifted");
+                    yield return Settle(120);
+                    Require(gear.Sole(i,out var backOnSoil) && Mathf.Abs(backOnSoil.y-start.y)<.008f,$"shoe {i} returns to soil {backOnSoil.y-start.y:F5}");
+                }
+                yield break;
+            }
+            if(only=="home-pad-cable")
+            {
+                var house=Powered(0);
+                var post=PostWay(house);
+                var port=game.Home.Into(house,Port.Contact);
+                Require(Stand(house,HomeKind.PowerPost,post,Mathf.Round(Mathf.Atan2(port.x-post.x,port.z-post.z)*Mathf.Rad2Deg/15)*15,out _,6),"a post within reach");
+                Fill(house,1);
+                place(Before(2),0);
+                yield return Settle(40);
+                void Connect()
+                {
+                    foreach(var ask in new[]{CableAsk.Take,CableAsk.Connect})
+                    {
+                        var no=Ledger.Commit(new HomeEdit {Action=HomeAction.Cable,Site=house.Id,Revision=house.Revision,Amount=(int)ask,State=(byte)HomeLever.FromShip},Free,out _);
+                        Require(no==HomeRefusal.None,$"cable {ask} {no}");
+                    }
+                }
+                Connect();
+                yield return Settle(45);
+                MeshFilter CableBody() => game.Home.Of(house).Root.Find("Ship cable").GetComponent<MeshFilter>();
+                var undisturbed=CableBody().sharedMesh.vertices;
+                var startCharge=house.Power.Stored;
+                var aim=Vector3.Lerp(World(house,HomeViews.At(house,HomeKind.PowerPost)),Port.Contact,.83f);
+                var id=Set(HomeKind.Pad,aim,15,true);
+                yield return Settle(60);
+                void CableGap(string label)
+                {
+                    Require(house.Cable.Plugged,"still connected");
+                    var mesh=CableBody();
+                    float gap=MeshGap(mesh,id,out int hits);
+                    Debug.Log($"LOOK 131 {label} cable samples {hits} gap {gap:F5} power {house.Power.Now.Ship:F2} stored {house.Power.Stored:F5}");
+                    Require(hits>0 && gap>=0 && gap<.008f && house.Power.Now.Ship>0 && house.Power.Stored>startCharge,label+" jacket clear and home charging");
+                }
+                CableGap("new pad");
+                yield return shot("home-pad-cable",aim+new Vector3(1.4f,1.4f,4),aim+Vector3.down*.8f,58);
+                Connect();
+                yield return Settle(30);
+                CableGap("reconnected");
+                HomeRecord.Restore(HomeRecord.Capture(Ledger,0),Ledger,0,game.Home);
+                house=Ledger.Find(house.Id);
+                site=Ledger.Find(site.Id);
+                game.Home.Recheck();
+                yield return Settle(55);
+                CableGap("restored");
+                var removed=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Pad },Free,out _);
+                Require(removed==HomeRefusal.None,"cable pad lifted");
+                yield return Settle(35);
+                var after=CableBody().sharedMesh.vertices;
+                Require(after.Length==undisturbed.Length && house.Cable.Plugged,"cable survives pad removal");
+                float error=after.Zip(undisturbed,(a,b)=>(a-b).magnitude).Max();
+                Require(error<.002f,$"jacket returns to soil within {error:F5} m");
+                yield break;
+            }
             ushort under=Set(HomeKind.Pad,new Vector3(foot.x+1.4f,0,foot.z),0,true);
             yield return Settle(60);
             yield return View(only=="home-pad-contact"?only:"home-uses-leg",site,game.Home.Into(site,new Vector3(foot.x+5,foot.y+1.5f,foot.z+3.5f)),game.Home.Into(site,foot),46,false);
@@ -1912,6 +2066,7 @@ namespace Heliopause
             float steel=site.Pads[under].Face(site.Fittings[under],new Vector2(local.x,local.z));
             float gap=local.y-steel;
             Debug.Log($"LOOK uses before {bare.y:F4} after {sole.y:F4} sole {local.y:F4} plates {steel:F4} gap {gap:F4}");
+            if(game.Hull==ShipType.Swift) Shoe(1,under,"contact");
             // Seams can hit a plate's side below the surface or miss both plates.
             game.Home.Locate(site,out var origin,out var facing);
             float Height(float x,float z)

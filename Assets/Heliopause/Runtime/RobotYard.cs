@@ -141,11 +141,11 @@ namespace Heliopause
             // Parked landing legs also have to notice a plate laid under them.
             if(solid.enabled || mask!=0) FloorRevision++;
             solid.enabled=false;
-            solid.sharedMesh=null;
+            // Keep the mesh bound while rebuilding. Clearing it can leave the enabled collider empty.
             if(mask==0) return;
             for(int i=0;i<Lower;i++)
             {
-                var at=pad.Out(f,new Vector2(i%Grid*PadWork.Plate-PadWork.Half,i/Grid*PadWork.Plate-PadWork.Half));
+                var at=pad.PlateGrid(f,i%Grid,i/Grid);
                 corners[i]=new Vector3(at.x,pad.Face(f,at),at.y)/MeshUnit;
                 corners[i+Lower]=corners[i]+Vector3.down*(.24f/MeshUnit);
             }
@@ -306,10 +306,6 @@ namespace Heliopause
                     var state=Pose(v,crew,charger,i,spot,pad,dt);
                     if(crew.Units[i].Task==RobotTask.Frame) FrameStock(v,crew.Units[i],ref state);
                     robots[i].Show(state,dt);
-                    // On its side the hull lies beside the track that it went over.
-                    var upright=Quaternion.Euler(0,state.Heading,0);
-                    float over=Sin(state.Fallen*Deg2Rad);
-                    yard.Solid[crew.Id][i].transform.SetLocalPositionAndRotation(state.Position+upright*new Vector3(.445f*over,.475f*Abs(over),0),upright*Quaternion.Euler(0,0,-state.Fallen));
                 }
                 Cable(v,crew,charger);
             }
@@ -547,7 +543,6 @@ namespace Heliopause
                 return s;
             }
             if(!u.Out) return s;
-            if(v.Sky.Gale) { s.Blade=true; return s; }
             var lies=spot;
             Vector3 Upon(Vector2 p) => new(p.x,pad!=null?pad.Face(lies,p):s.Position.y,p.y);
             var leg=u.Leg<u.Legs.Count?u.Legs[u.Leg]:default;
@@ -672,7 +667,7 @@ namespace Heliopause
 
         // The square that a hand is pulling, before anybody has let go of it.
         RobotYard.Light pulled;
-        (HomeSite site,Vector2 from,Vector2 to,float yaw,bool no) pulling;
+        (HomeSite site,Vector2 from,Vector2 to,float yaw,bool no,HomeFitting anchor,PadWork pad) pulling;
         int pulledAt;
         (PadSurvey survey,int revision) outlined;
         void PositionLight(Vector3 at,Quaternion facing)
@@ -694,18 +689,18 @@ namespace Heliopause
             pulled.Present();
         }
 
-        internal void Pull(HomeSite site,Vector2 from,Vector2 to,float yaw,bool no)
+        internal void Pull(HomeSite site,Vector2 from,Vector2 to,float yaw,bool no,HomeFitting anchor=default,PadWork pad=null)
         {
             Locate(site,out var at,out var facing);
             PositionLight(at,facing);
             outlined=default;
-            var now=(site,from,to,yaw,no);
+            var now=(site,from,to,yaw,no,anchor,pad);
             if(now.Equals(pulling)) return;
             pulling=now;
             pulled.Clear();
             var span=PadWork.Turned(to-from,-yaw);
             Vector2 At(float x,float z) => from+PadWork.Turned(new Vector2(Sign(span.x)*x,Sign(span.y)*z),yaw);
-            float Ground(Vector2 p) => Under(site,new Vector3(p.x,0,p.y),out float y)?y:0;
+            float Ground(Vector2 p) => pad!=null?pad.Face(anchor,p):Under(site,new Vector3(p.x,0,p.y),out float y)?y:0;
             float w=Abs(span.x), d=Abs(span.y);
             var tint=no?Amber:Lamplight;
             foreach(var (a,b) in new[]{(At(0,0),At(w,0)),(At(w,0),At(w,d)),(At(w,d),At(0,d)),(At(0,d),At(0,0))}) pulled.Line(a,b,.07f,.10f,tint*.55f,Ground);

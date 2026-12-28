@@ -82,9 +82,9 @@ namespace Heliopause
         // would sink through the hull. Push it out the shortest way, all of it at
         // once: a step down would miss the plate and snap to whatever lies below.
         readonly Collider[] touching=new Collider[32];
-        public void PushOut()
+        public void PushOut(bool buildersOnly=false)
         {
-            const float slack=.002f;
+            float slack=buildersOnly?0:.002f;
             for(int turn=0;turn<6;turn++)
             {
                 var low=body.position+Up*Radius;
@@ -95,11 +95,16 @@ namespace Heliopause
                 var way=Vector3.zero;
                 for(int i=0;i<count;i++)
                 {
-                    // A solar panel turns after the sun and pushes whoever stands in its way
-                    // aside or lifts them. It never presses anybody into the ground.
-                    bool sail=game.Home?.Sail(touching[i])==true;
-                    if(!sail && !Hull(touching[i])) continue;
-                    var out_=Escape((BoxCollider)touching[i],low,high,Radius);
+                    if(touching[i] is not BoxCollider box) continue;
+                    bool sail=!buildersOnly && game.Home?.Sail(box)==true;
+                    if(buildersOnly)
+                    {
+                        // Plate stacks also belong to the yard, but have no robot.
+                        if(!game.Home.Robotic(box,out var yard,out _) || yard==null) continue;
+                    }
+                    else if(!sail && !Hull(box)) continue;
+                    var out_=Escape(box,low,high,Radius);
+                    // A turning solar panel must never press anybody into the ground.
                     if(sail && Vector3.Dot(out_,Up)<0) out_=Vector3.ProjectOnPlane(out_,Up);
                     if(out_.magnitude>deepest) (deepest,way)=(out_.magnitude,out_);
                 }

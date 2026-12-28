@@ -292,28 +292,29 @@ namespace Heliopause
         const float ProbeLift = 1.25f;
         static float Reach => ProbeLift + UnloadedTravel + .22f;
 
-        internal static float Nearest(RaycastHit[] hits, int count)
+        internal static float Nearest(RaycastHit[] hits, int count, float steel=0)
         {
             float distance = float.PositiveInfinity;
             for (int i = 0; i < count; i++)
             {
                 var hit = hits[i];
-                if (hit.distance < distance && HullSweep.Firm(hit.collider))
-                    distance = hit.distance;
+                float level=hit.distance;
+                if(steel>0 && RobotYard.Floors.Contains(hit.collider)) level-=steel;
+                if (level < distance && HullSweep.Firm(hit.collider)) distance = level;
             }
             return distance;
         }
 
         static float Height(Vector3 point, ref RaycastHit[] hits) => Height(point,ref hits,Vector3.up);
 
-        internal static float Height(Vector3 point, ref RaycastHit[] hits, Vector3 up)
+        internal static float Height(Vector3 point, ref RaycastHit[] hits, Vector3 up,float steel=0)
         {
             var ray = new Ray(point + up*ProbeLift, -up);
             int count;
             while ((count = Physics.RaycastNonAlloc(ray, hits, Reach + AnkleHeight,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == hits.Length)
                 Array.Resize(ref hits, count*2);
-            return ProbeLift - Nearest(hits, count);
+            return ProbeLift - Nearest(hits, count,steel);
         }
 
         static float Sweep(Vector3 center, Vector3 axis, float radius, ref RaycastHit[] hits)

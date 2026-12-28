@@ -579,7 +579,7 @@ namespace Heliopause
                 else
                 {
                     Card=$"{panel}    {HomeShape.Due(target)} kg reserved";
-                    Note=view.Sky.Gale?"Robot sheltered until the storm passes":"Robot    "+worker.FrameWork;
+                    Note="Robot    "+worker.FrameWork;
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
             }

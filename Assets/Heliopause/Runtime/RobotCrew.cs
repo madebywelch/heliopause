@@ -416,7 +416,6 @@ namespace Heliopause
                 u.Pace=0;
                 return;
             }
-            if(!away && v.Sky.Gale && u.Out) { u.Pace=0; return; }
             if(away && (u.Task==RobotTask.Blade || pad?.Grading==true)) return;
             if(!u.Stands) { Lie(site,crew,i,ground,dt,away); return; }
             if(u.Falls>0 && (u.Down+=dt)>24) (u.Falls,u.Down)=(0,0);
@@ -429,7 +428,6 @@ namespace Heliopause
                 if(!Host) return;
                 bool help=crew.Source==RobotCrew.None && u.Charge<RobotUnit.Ready;
                 if(help!=u.Help) { u.Help=help; crew.Revision++; }
-                if(!away && v.Sky.Gale) return;
                 if(pad?.Grading==true) { Grade(v,crew,charger,i,spot,pad,dt); return; }
                 if(pad==null || pad.Full || pad.Pile[u.Half]==0 || Wanted(pad,u.Half)<0 || u.Charge<(crew.Source==RobotCrew.None?RobotUnit.Low*1.5f:RobotUnit.Ready) || crew.Left<2.6f) return;
                 // The other one is still rolling past the bay.
@@ -796,7 +794,6 @@ namespace Heliopause
             }
             if(u.Out && u.Charge<=0) return "Robot    Battery empty";
             if(u.Help) return !u.Out?$"Robot    {charge}    No power at the charger":"Robot    Something stands in its way";
-            if(v.Sky.Gale && u.Out) return $"Robot    {charge}    Sheltering from the storm";
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);
             if(u.Task==RobotTask.Frame) return $"Robot    {charge}    {HomeShape.Name(u.Frame.Kind)}    {u.FrameWork}";

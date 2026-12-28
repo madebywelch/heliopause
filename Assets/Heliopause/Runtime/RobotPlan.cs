@@ -60,6 +60,27 @@ namespace Heliopause
             return new(p.x*c+p.y*s,p.y*c-p.x*s);
         }
         internal Vector2 Out(in HomeFitting f,Vector2 plan) => new Vector2(f.Position.x,f.Position.z)+Turned(plan,Yaw(f));
+        static Vector2Int Stride(float yaw) =>
+            Vector2Int.RoundToInt(Turned(new Vector2(0,2*Half),yaw)/HomeFitting.Step);
+
+        static bool Adjacent(in HomeFitting anchor,in HomeFitting spot)
+        {
+            if(anchor.Yaw!=spot.Yaw || spot.State!=0) return false;
+            var step=Stride(anchor.Yaw*HomeFitting.Turn);
+            int x=spot.X-anchor.X,z=spot.Z-anchor.Z;
+            return (x,z)==(step.x,step.y) || (x,z)==(-step.x,-step.y) ||
+                (x,z)==(step.y,-step.x) || (x,z)==(-step.y,step.x);
+        }
+
+        // The 5 cm fitting grid rounds a diagonal 6 m step up by as much as
+        // 10 mm. Share the same integer quarter-steps on both sides of a joint.
+        internal Vector2 PlateGrid(in HomeFitting f,float column,float row)
+        {
+            float x=column-Row/2,z=row-Row/2;
+            if(Shape!=0) return Out(f,new Vector2(x,z)*Plate);
+            var stride=Stride(Yaw(f));
+            return new Vector2(f.X*Row+x*stride.y+z*stride.x,f.Z*Row+z*stride.y-x*stride.x)*(HomeFitting.Step/Row);
+        }
         internal Vector2 In(in HomeFitting f,Vector2 at) => Turned(at-new Vector2(f.Position.x,f.Position.z),-Yaw(f));
 
         // Height of the plates' face over a point of the home.
@@ -73,7 +94,7 @@ namespace Heliopause
         // Middle of the upper face of one plate.
         internal Vector3 Place(in HomeFitting f,int plate)
         {
-            var at=Out(f,Middle(plate));
+            var at=PlateGrid(f,plate%Row+.5f,plate/Row+.5f);
             return new(at.x,Face(f,at),at.y);
         }
         internal static Vector2 Middle(int plate) => new((plate%Row-1.5f)*Plate,(plate/Row-1.5f)*Plate);
@@ -106,7 +127,7 @@ namespace Heliopause
             return rise>Uneven && rise<=BladeLimit && new Vector2(high.x-low.x,high.z-low.z).sqrMagnitude>=16;
         }
 
-        internal static HomeRefusal Survey(HomeSite site,in HomeFitting spot,IHomeWorld world,out PadWork pad)
+        internal static HomeRefusal Survey(HomeSite site,in HomeFitting spot,IHomeWorld world,out PadWork pad,ushort edge=0)
         {
             pad=null;
             const int n=7;
@@ -119,7 +140,7 @@ namespace Heliopause
                 float x=i%n-3, z=i/n-3;
                 site.Plan(spot.Position+turn*new Vector3(x*span.x,0,z*span.y),out double e,out double north);
                 if(!world.Ground(site.Anchor.World,e,north,out y[i])) return HomeRefusal.Water;
-                if(y[i]<.25f) return HomeRefusal.Water;
+                if(!float.IsFinite(y[i]) || y[i]<.25f) return HomeRefusal.Water;
                 y[i]-=site.Anchor.Level+spot.Position.y;
                 sum+=y[i]; x1+=x*y[i]; z1+=z*y[i]; square+=x*x;
             }
@@ -131,6 +152,26 @@ namespace Heliopause
                 low=Min(low,off);
             }
             if(right*right+ahead*ahead>Slope*Slope || high-low>Uneven) return HomeRefusal.Steep;
+            // Keep the ordinary slope and roughness tests above. A finished
+            // neighbour also fixes the plane, so no bump may break through it
+            // and the ribs must still reach the ground at the lowest sample.
+            if(edge!=0)
+            {
+                // Two finished edges can meet at one free square. Verify the
+                // one the player saw, even if another one has a lower Id.
+                if(!site.Fittings.TryGetValue(edge,out var anchor) || !site.Pads.TryGetValue(edge,out var bed) ||
+                    !bed.Full || bed.Shape!=0 || bed.Grading || !Adjacent(anchor,spot)) return HomeRefusal.Changed;
+                float face=bed.Face(anchor,new(spot.Position.x,spot.Position.z));
+                int lift=RoundToInt((face-spot.Position.y)*1000);
+                if(lift<short.MinValue || lift>short.MaxValue) return HomeRefusal.Steep;
+                for(int i=0;i<y.Length;i++)
+                {
+                    float gap=lift*.001f+((i%n-3)*bed.LeanX+(i/n-3)*bed.LeanZ)*.0001f-y[i];
+                    if(gap<0 || gap>Uneven+Over) return HomeRefusal.Steep;
+                }
+                pad=new PadWork { Lift=(short)lift, LeanX=bed.LeanX, LeanZ=bed.LeanZ };
+                return HomeRefusal.None;
+            }
             pad=new PadWork { Shape=spot.State, Lift=(short)RoundToInt((mean+high+Over)*1000), LeanX=(short)RoundToInt(right*10000), LeanZ=(short)RoundToInt(ahead*10000) };
             return HomeRefusal.None;
         }
@@ -479,6 +520,35 @@ namespace Heliopause
     internal sealed partial class HomeSite
     {
         internal readonly Dictionary<ushort,PadWork> Pads=new();
+
+        // A point on the rim and the centre of a pulled square can both
+        // indicate the same edge. The returned Id belongs to the old pad.
+        internal bool PadEdge(Vector2 at,bool rim,out HomeFitting next)
+        {
+            next=default;
+            const float reach=2*PadWork.Half+PadWork.Plate;
+            float best=PadWork.Plate*PadWork.Plate;
+            foreach(var (id,pad) in Pads)
+            {
+                if(!pad.Full || pad.Shape!=0 || pad.Grading || !Fittings.TryGetValue(id,out var f)) continue;
+                var delta=at-new Vector2(f.Position.x,f.Position.z);
+                if(delta.sqrMagnitude>reach*reach) continue;
+                float yaw=f.Yaw*HomeFitting.Turn;
+                var p=PadWork.Turned(delta,-yaw);
+                var normal=Abs(p.x)>Abs(p.y)?new Vector2(Sign(p.x),0):new Vector2(0,Sign(p.y));
+                var target=normal*(2*PadWork.Half);
+                var near=rim?new Vector2(Clamp(p.x,-PadWork.Half,PadWork.Half),Clamp(p.y,-PadWork.Half,PadWork.Half)):target;
+                if(rim) near+=normal*(PadWork.Half-Vector2.Dot(normal,near));
+                float d=(p-near).sqrMagnitude;
+                if(d>best || d==best && next.Id!=0 && id>next.Id) continue;
+                best=d;
+                next=f;
+                var step=PadWork.Turned(target,yaw);
+                next.Set(f.Position+new Vector3(step.x,0,step.y),yaw);
+            }
+            return next.Id!=0;
+        }
+
         internal readonly Dictionary<ushort,RobotCrew> Crews=new();
         // Something of it stands, a house or only a pad in the open.
         internal bool Kept => Parts.Count>0 || Fittings.Count>0;
@@ -739,8 +809,7 @@ namespace Heliopause
             return false;
         }
 
-        internal HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world) => TestWork(site,spot,peer,world,null);
-        HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,PadWork stage)
+        HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,PadWork stage,ushort edge=0)
         {
             surveyed=null;
             if(spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
@@ -754,7 +823,7 @@ namespace Heliopause
             {
                 if(Overlapping(site,spot,stage is { Shape:PadWork.Edge,Grading:true })) return HomeRefusal.Room;
                 if(stage!=null) surveyed=stage;
-                else if(PadWork.Survey(site,spot,world,out surveyed) is var no && no!=HomeRefusal.None) return no;
+                else if(PadWork.Survey(site,spot,world,out surveyed,edge) is var no && no!=HomeRefusal.None) return no;
             }
             else
             {

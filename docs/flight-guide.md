@@ -398,7 +398,7 @@ With a single part in the hand, hold the button and look or walk along to lay a 
 
 Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one person for about two and a half hours. A folded shelter keeps the charge it had. For anything longer, use the page with the machines on the builder's wheel.
 
-- A **solar panel** follows the sun by itself. Cloud, shade and a low sun cost it power. The planets do not turn as you play, so the sun stays up or down for days. Above 30 m/s the panel lies flat.
+- A **solar panel** follows the sun by itself. Cloud and a low sun cost it power. Only the exposed part collects direct sunlight. The planets do not turn as you play, so the sun stays up or down for days. Above 30 m/s the panel lies flat.
 - A **wind turbine** starts at 3 m/s and gives its full 1.5 kW from about 12 m/s. It brakes above 25 m/s and starts again once the wind falls below 20.
 - Both can stand up to 40 m from a deck and lay their own cable. While you look for a place, the card shows the power there now and the average of the next 12 hours.
 - Turbines take the wind from each other. Give each one 15 m.
@@ -429,7 +429,7 @@ For a larger site, select **Pad** and tap **T** once for Kestrel or twice for Dr
 
 You can save and resume with a plate in transit.
 
-**Leaving a job running.** Finish grading first. Leave steel at the site, clear the route and give the robots enough battery charge or a connection to a home battery bank. Once everyone has left the area, the robots can keep paving while you fly elsewhere or close the game. They cannot take steel or power from your departing ship. Severe weather pauses the work. Come back to clear a blockage, help a stranded robot or run the blade.
+**Leaving a job running.** Finish grading first. Leave steel at the site, clear the route and give the robots enough battery charge or a connection to a home battery bank. Once everyone has left the area, the robots can keep paving while you fly elsewhere or close the game. They cannot take steel or power from your departing ship. The robots keep working through storms. Come back to clear a blockage, help a stranded robot or run the blade.
 
 The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 

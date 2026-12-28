@@ -12,6 +12,9 @@ namespace Heliopause
         bool stretching, spread;
         Vector2 first6;
         Vector3 cornerSeen;
+        byte firstYaw;
+        ushort edge;
+        bool beganAtEdge;
 
         bool Paving => Kind==HomeKind.Pad && !Kit && moveSite==null;
         bool Roboting => Kind==HomeKind.Charger && !Kit;
@@ -54,20 +57,39 @@ namespace Heliopause
             return Repeat(Round((look+turn)/HomeFitting.Turn)*HomeFitting.Turn,360);
         }
 
+        // A full drag can find a neighbour even when it started at the far corner.
+        // Keep the hand's original corner and heading so leaving the edge is reversible.
+        void PadCentre(Vector2 middle,float yaw)
+        {
+            spot=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            spot.Set(new Vector3(middle.x,cornerSeen.y,middle.y),yaw);
+            site.Plan(spot.Position,out double e,out double n);
+            if(Field.Ground(site.Anchor.World,e,n,out float level))
+                spot.Y=(short)RoundToInt((level-site.Anchor.Level)/HomeFitting.Step);
+        }
+
         void AimPad(Hands k,Ray ray)
         {
             choices.Clear();
             joining=already=hinders=onDeck=false;
             if(stretching && site!=null)
             {
-                // The plane of the first corner takes over where the look leaves the ground.
+                // Let go of the exact square last shown, even if the mouse moved on release.
+                if(!k.Held(Act.Place)) return;
                 Field.Locate(site,out var at,out var facing);
                 var back=Quaternion.Inverse(facing);
                 Vector3 from=back*(ray.origin-at), way=back*ray.direction;
                 if(way.y>-.02f) way.y=-.02f;
                 var p=from+way*Max(0,(cornerSeen.y-from.y)/way.y);
-                if(Earth(ray,out var ground)) p=back*(ground.point-at);
-                float yaw=spot.Yaw*HomeFitting.Turn;
+                if(Earth(ray,out var ground) || ground.collider && RobotYard.Floors.Contains(ground.collider))
+                    p=back*(ground.point-at);
+                if(beganAtEdge)
+                {
+                    var local=Quaternion.Inverse(spot.Rotation)*(p-spot.Position);
+                    if(Max(Abs(local.x),Abs(local.z))<=PadWork.Half+PadWork.Plate) return;
+                    beganAtEdge=false;
+                }
+                float yaw=firstYaw*HomeFitting.Turn;
                 var pull=PadWork.Turned(new Vector2(p.x,p.z)-first6,-yaw);
                 float side=Clamp(Max(Abs(pull.x),Abs(pull.y)),.3f,Whole6);
                 bool full=side>=Snap6;
@@ -76,23 +98,41 @@ namespace Heliopause
                 if(full) side=Whole6;
                 var span=new Vector2(pull.x<0?-side:side,pull.y<0?-side:side);
                 var middle=first6+PadWork.Turned(span/2,yaw);
-                site.Plan(new Vector3(middle.x,0,middle.y),out double e,out double n);
-                float y=Field.Ground(site.Anchor.World,e,n,out float level)?level-site.Anchor.Level:cornerSeen.y;
-                byte turned=spot.Yaw;
-                spot=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground, Yaw=turned };
-                spot.Set(new Vector3(middle.x,y,middle.y),yaw);
+                edge=0;
+                if(full && site.PadEdge(middle,false,out var next))
+                {
+                    edge=next.Id;
+                    middle=new(next.Position.x,next.Position.z);
+                    yaw=next.Yaw*HomeFitting.Turn;
+                }
+                PadCentre(middle,yaw);
                 pulledTo=first6+PadWork.Turned(span,yaw);
                 set=true;
                 return;
             }
             set=spread=false;
-            if(!Earth(ray,out var solid)) return;
-            site=Yard(solid.point);
+            edge=0;
+            bool earth=Earth(ray,out var solid);
+            if(earth) site=Yard(solid.point);
+            else if(survey==null && solid.collider && RobotYard.Floors.Contains(solid.collider) &&
+                Field.Struck(solid,out var view,out _,out var id) && view.Site.Pads.TryGetValue(id,out var pad) &&
+                pad.Full && pad.Shape==0 && Field.MayBuild(game.FreightPeer,view.Site.Owner)) site=view.Site;
+            else return;
             Field.Locate(site,out var origin,out var axes);
             cornerSeen=Quaternion.Inverse(axes)*(solid.point-origin);
             first6=new Vector2(cornerSeen.x,cornerSeen.z);
             spot=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
             spot.Set(cornerSeen,Facing(site));
+            firstYaw=spot.Yaw;
+            if(survey==null)
+            {
+                if(site.PadEdge(first6,true,out var next))
+                {
+                    edge=next.Id;
+                    PadCentre(new(next.Position.x,next.Position.z),next.Yaw*HomeFitting.Turn);
+                }
+                else if(!earth) return;
+            }
             key=0;
             set=true;
         }
@@ -138,7 +178,12 @@ namespace Heliopause
                 asked=0;
                 return;
             }
-            if(k.Down(Act.Place) && !stretching && Aimed && !spent && !Wheel.Open) { stretching=true; spread=false; }
+            if(k.Down(Act.Place) && !stretching && Aimed && !spent && !Wheel.Open)
+            {
+                stretching=true;
+                spread=beganAtEdge=edge!=0;
+                pulledTo=first6;
+            }
         }
 
         // A charger near enough to come for this pad, and how far that is.
@@ -154,6 +199,13 @@ namespace Heliopause
         void DrawPad()
         {
             bool no=Why!=HomeRefusal.None;
+            if(edge!=0 && site.Fittings.TryGetValue(edge,out var anchor) && site.Pads.TryGetValue(edge,out var pad))
+            {
+                var centre=new Vector2(spot.Position.x,spot.Position.z);
+                var half=PadWork.Turned(Vector2.one*PadWork.Half,spot.Yaw*HomeFitting.Turn);
+                Field.Pull(site,centre-half,centre+half,spot.Yaw*HomeFitting.Turn,no,anchor,pad);
+                return;
+            }
             if(stretching) { Field.Pull(site,first6,pulledTo,spot.Yaw*HomeFitting.Turn,no && spread); return; }
             // Only the corner that it would begin at, turned towards where the look goes on.
             float yaw=spot.Yaw*HomeFitting.Turn;
@@ -180,6 +232,7 @@ namespace Heliopause
             if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at the ground near a frame or pad";
             if(Paving)
             {
+                if(edge!=0 && !stretching) return Why==HomeRefusal.None?"Click to join this edge, or aim away to draw freely":HomeLedger.Explain(Why);
                 if(!stretching) return Served(site,spot,out _)?"Hold and pull the square out from this corner":"Hold and pull the square out. Robots come from a charger within 60 m";
                 if(!spread) return "Pull it out to 6 x 6 m";
                 if(Why==HomeRefusal.Steep) return "The ground is too uneven here";

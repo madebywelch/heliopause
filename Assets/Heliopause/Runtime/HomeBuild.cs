@@ -61,7 +61,7 @@ namespace Heliopause
         ushort picked, first;
         int openRevision;
         HomeKind openKind;
-        (HomeSite site,ushort key,HomeKind kind,int revision,bool flipped,HomeAnchor anchor,HomeFitting spot,int door) tested;
+        (HomeSite site,ushort key,HomeKind kind,int revision,bool flipped,HomeAnchor anchor,HomeFitting spot,int door,ushort edge) tested;
         int door, wind;
 
         internal HomeBuild(Expedition game) => this.game=game;
@@ -648,6 +648,7 @@ namespace Heliopause
             if(site==draft) edit.Anchor=draft.Anchor;
             if(site.Parts.TryGetValue(key,out var there)) (edit.Found,edit.FoundState)=(there.Kind,there.State);
             if(HomeShape.Fitted(edit.Kind)) edit.Spot=spot;
+            if(Paving) edit.Fitting=edge;
             if(moveSite!=null)
             {
                 edit.Action=HomeAction.Move;
@@ -685,14 +686,14 @@ namespace Heliopause
             if(Drawing) { Measure(); return; }
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
-            var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4);
+            var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);
             Cost=Kit || moveSite!=null?0:Kind==HomeKind.Pad?PadWork.Plates*Items.KitKg:HomeShape.Fitted(Kind)?HomeShape.Kg(Kind):HomeShape.Kg(now)-(site.Parts.TryGetValue(key,out var old)?HomeShape.Kg(old):0);
             if(!state.Equals(tested) || Time.time>asked)
             {
                 tested=state;
                 asked=Time.time+.3f;
                 var edit=Edit();
-                Why=HomeShape.Fitted(edit.Kind)?Ledger.TestFit(site,spot,edit.Peer,Field):
+                Why=HomeShape.Fitted(edit.Kind)?Ledger.TestFit(site,spot,edit.Peer,Field,edit.Fitting):
                     Kit?Ledger.TestBundle(site,edit,Field):Ledger.Test(site,edit,Field);
                 if(Why==HomeRefusal.None && edit.Kind==HomeKind.Steps && !Walkable()) Why=HomeRefusal.Steep;
                 if(Why==HomeRefusal.None && edit.Kind is HomeKind.Panel or HomeKind.PowerPost && moveSite==null && site.Has(edit.Kind)) Why=HomeRefusal.Single;
@@ -720,7 +721,7 @@ namespace Heliopause
             float seconds=game.weather.Airflow.Seconds;
             var sky=new HomeSky(at,BinarySystem.Time,seconds);
             bool stopped=sky.Speed>HomeSources.Shy;
-            nowKW=Kind==HomeKind.Solar?HomeSources.Sun(sky,false,out _):HomeSources.Wind(sky,false,ref stopped,out _);
+            nowKW=Kind==HomeKind.Solar?HomeSources.Sun(sky,0,out _):HomeSources.Wind(sky,false,ref stopped,out _);
             meanKW=HomeSources.Forecast(Kind,at,BinarySystem.Time,seconds);
             // Others nearby take part of the wind.
             float room=Kind==HomeKind.Turbine?HomeSources.Room(site,spot.Position,moveFitting):1;

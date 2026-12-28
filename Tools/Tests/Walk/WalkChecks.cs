@@ -60,7 +60,7 @@ namespace Heliopause
             yield return new WaitForSeconds(1);
             game.enabled=false;
             var settled=game.Rotation;
-            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,Walls,Slopes,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
+            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
             {
                 try { part(); }
                 catch(Exception error) { Check(false,part.Method.Name+" "+error); }
@@ -219,6 +219,101 @@ namespace Heliopause
             box.transform.position=(low+high)*.5f;
             box.transform.localScale=high-low;
             boxes.Add(box);
+        }
+
+        // A builder can still move between sweeps while it brakes or turns.
+        static void RobotContact()
+        {
+            var o=new Vector3(80,300,0);
+            var root=new GameObject("Yard").transform;
+            boxes.Add(root.gameObject);
+            var bank=GameObject.CreatePrimitive(PrimitiveType.Plane);
+            bank.name="Fractured basalt";
+            boxes.Add(bank);
+            var yard=new RobotYard(root);
+            var view=new HomeField.View{Yard=yard,Site=new HomeSite(),Root=root,Awake=true};
+            var nearby=(List<HomeField.View>)game.Home.Near;
+            nearby.Add(view);
+            int world=OceanWorld.World;
+            var held=new List<GroundChange>(GroundLedger.Current?.live ?? new());
+            try
+            {
+                var robot=yard.Robots(1,null)[0];
+                yard.Solid[1][1].enabled=false;
+                var box=(BoxCollider)robot.Own;
+                var hull=robot.Root.Find("Hull");
+                feet.Style=WalkStyle.New;
+                foreach(var (tilt,grade,dug) in new[]{(0,0,false),(2,0,false),(2,12,false),(2,-12,false),(0,0,true),(2,12,true)})
+                {
+                    game.StopTurn(Quaternion.Euler(0,0,tilt));
+                    var frame=Quaternion.Inverse(game.Rotation);
+                    root.SetPositionAndRotation(o,frame);
+                    bank.transform.SetPositionAndRotation(o,frame*Quaternion.Euler(-grade,0,0));
+                    float height=Mathf.Tan(grade*Mathf.Deg2Rad);
+                    if(dug)
+                    {
+                        var p=game.Rotation*o;
+                        GroundLedger.Show(world,new(){new GroundChange(GroundKind.Dig,game.Latitude*OceanWorld.Radius+p.x,
+                            game.Local.Position.y+p.y,game.SurfaceAngle*OceanWorld.Radius+p.z,default,.5f)});
+                    }
+                    foreach(bool crouch in new[]{false,true})
+                    foreach(int side in new[]{0,90,180,270})
+                    {
+                        motor.enabled=false;
+                        Physics.SyncTransforms();
+                        var state=new RobotState{Heading=side,Ring=RobotRing.Charging};
+                        void Show()
+                        {
+                            robot.Show(state,Tick);
+                            Physics.SyncTransforms();
+                        }
+                        for(int i=0;i<40;i++) Show();
+                        Put(root.TransformPoint(0,.08f-height*1.7f,-1.7f),0);
+                        float worst=1;
+                        float Walk(Vector3 input)
+                        {
+                            feet.Walk(input,false,false,crouch,Tick,true);
+                            float gap=float.PositiveInfinity;
+                            for(int k=0;k<=20;k++)
+                            {
+                                var p=body.position+body.up*Mathf.Lerp(motor.radius,motor.height-motor.radius,k/20f);
+                                gap=Mathf.Min(gap,Vector3.Distance(p,box.ClosestPoint(p))-motor.radius);
+                            }
+                            worst=Mathf.Min(worst,gap);
+                            return gap;
+                        }
+                        float parked=0;
+                        for(int i=0;i<75;i++) parked=Walk(Vector3.forward);
+                        state.Ring=RobotRing.Working;
+                        for(int i=0;i<3;i++)
+                        {
+                            state.Position-=new Vector3(0,height,1)*.025f;
+                            Show();
+                            Walk(Vector3.forward);
+                        }
+                        for(int i=0;i<18;i++) Walk(Vector3.forward);
+                        for(int i=0;i<6;i++)
+                        {
+                            state.Heading+=1.5f;
+                            Show();
+                            Walk(Vector3.forward);
+                        }
+                        var start=body.position;
+                        for(int i=0;i<24;i++) Walk(new Vector3(.9f,0,.3f));
+                        float slide=Vector3.Dot(body.position-start,root.right);
+                        bool fits=Vector3.Distance(box.transform.position,hull.position)<.001f && Quaternion.Angle(box.transform.rotation,hull.rotation)<.1f;
+                        Check(feet.GravityWalk==(tilt!=0) && feet.OnSoil==dug && fits && parked<.05f && worst>-.0005f && slide>.22f,
+                            $"robot tilt {tilt} grade {grade} dug {dug}/{feet.OnSoil} low {crouch} side {side} parked {parked:F4} closest {worst:F4} slide {slide:F3} fit {fits}");
+                    }
+                }
+            }
+            finally
+            {
+                GroundLedger.Show(world,held);
+                nearby.Remove(view);
+                yard.Dispose();
+                Clean();
+            }
         }
 
         static void Course()

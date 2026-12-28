@@ -147,7 +147,7 @@ namespace Heliopause
                 int number=sun?++solar:++rotor;
                 if(y<-52) { more++; continue; }
                 HomeReason why;
-                float kw=sun?HomeSources.Sun(near.Sky,hidden,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
+                float kw=sun?HomeSources.Sun(near.Sky,f.SolarShade,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
                 Row($"{(sun?"Solar":"Turbine")} {number}",kw,HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1)));
             }
             if(solar+rotor==0) { face.Text(-160,y,"No sun panel and no turbine yet",13,Soft,false,320); y-=21; }
@@ -369,7 +369,7 @@ namespace Heliopause
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
                 case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
-                case HomeKind.Solar: kw=HomeSources.Sun(view.Sky,hidden,out why); break;
+                case HomeKind.Solar: kw=HomeSources.Sun(view.Sky,f.SolarShade,out why); break;
                 case HomeKind.Turbine: kw=HomeSources.Wind(view.Sky,hidden,ref stopped,out why,power.Room(f.Id)); break;
                 case HomeKind.Press:
                     return $"{(power.Now.Press>.005?$"{HomePower.Pressing*power.Now.Press:0} kg an hour":view.Site.Stock>=HomeLedger.Heap?"Yard is full":"Waits for spare sun or wind")}    {view.Site.Stock:N0} kg of stock here";

@@ -39,7 +39,9 @@ namespace Heliopause
         }
 
         // Said once, when he sees the cabin for the first time.
-        void Begin() => Notify("The red rock ahead is iron, for your earth mover. Your map shows three unknown ores.",10);
+        void Begin() => Notify(Poor && Map.SurfacePinCount(0)>0
+            ? "The red rock ahead is iron. Press M and choose Find ore to follow another deposit."
+            : "Looking for ore? Press M and choose Find ore.",10);
     }
 
     public readonly partial struct LandingSite

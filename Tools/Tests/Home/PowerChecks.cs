@@ -35,8 +35,10 @@ namespace Heliopause
         static void Suns()
         {
             float At(float degrees,float cover=0,float column=1,float speed=0,bool shaded=false,float visible=1) =>
-                HomeSources.Sun(Star(degrees,visible),column,cover,speed,shaded,out _);
+                HomeSources.Sun(Star(degrees,visible),column,cover,speed,shaded?1:0,out _);
             Check(Mathf.Abs(Star(33).Direction.y-Mathf.Sin(33*Mathf.Deg2Rad))<1e-5f && At(33) is >.85f and <1.0f,$"a panel gives {At(33):F3} kW with the sun at 33 degrees in clear air");
+            float half=HomeSources.Sun(Star(33),1,0,0,.5f,out var why);
+            Check(why==HomeReason.PartialShade && Close(half,(At(33)+At(33,shaded:true))/2,.00001),"half a panel in shade keeps half its direct light and all its diffuse light");
             Check(At(-1)==0 && At(-40)==0 && At(40,0,1,0,false,0)==0,"nothing at night and nothing in a full eclipse");
             float last=0;
             foreach(int up in new[]{2,8,15,25,40,60,85}) { Quiet(At(up)>last,$"more light at {up} degrees"); last=At(up); }
@@ -262,8 +264,8 @@ namespace Heliopause
                         speed+=s.Speed;
                         count++;
                         if(s.Star.Direction.y<.3f) continue;
-                        clear+=HomeSources.Sun(s.Star,s.Column,0,0,false,out _);
-                        sky+=HomeSources.Sun(s.Star,s.Column,s.Cover,0,false,out _);
+                        clear+=HomeSources.Sun(s.Star,s.Column,0,0,0,out _);
+                        sky+=HomeSources.Sun(s.Star,s.Column,s.Cover,0,0,out _);
                     }
                 }
                 Debug.Log(FormattableString.Invariant($"WIND {OceanWorld.Name(world)} mean {sum/count:F3} kW, as planned {simple/count:F3} for {plan[world]:F2}, wind {speed/count:F1} m/s, stopped {100*idle/count:F0}%, cloud leaves {sky/Math.Max(1e-9,clear):F2} of the sun, density {1.225f*Squall.DensityFor(world,20):F3}"));

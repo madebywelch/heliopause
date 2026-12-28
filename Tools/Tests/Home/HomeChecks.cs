@@ -14,7 +14,8 @@ namespace Heliopause
             internal float Slope, Hump, Level=20, Drop;
             internal bool Near=true, Friends=true;
             internal ushort Tree, Far; // What stands in the way of this face, and what is out of reach.
-            internal HomeRefusal Way=HomeRefusal.Tree;
+            internal HomeRefusal Way=HomeRefusal.Tree, Paving;
+            public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad) => Paving;
             public bool Ground(int world,double east,double north,out float height)
             {
                 height=Level+(float)(east*Slope)+Hump*Mathf.Max(0,1-(float)(east*east+north*north))-(east>4.6?Drop:0);
@@ -72,7 +73,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,Power,Keeping,Frames,Sounds,StairProbe);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,Power,Keeping,Frames,Sounds,StairProbe,PadEdges);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }

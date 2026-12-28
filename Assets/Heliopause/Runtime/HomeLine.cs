@@ -239,8 +239,9 @@ namespace Heliopause
             float tight=held?SmoothStep(0,1,InverseLerp(HomeCable.Length-2,HomeCable.Length-.1f,length)):0;
             if(held) Tauten(v,to,length);
             float step=held?tight>0?.002f:.03f:.004f;
-            if(tight<.9f && v.Laid.plugged==site.Cable.Plugged && (v.Laid.from-from).sqrMagnitude<step*step && (v.Laid.to-to).sqrMagnitude<step*step) return;
-            v.Laid=(from,to,site.Cable.Plugged);
+            if(tight<.9f && v.Laid.floor==RobotYard.FloorRevision && v.Laid.plugged==site.Cable.Plugged &&
+                (v.Laid.from-from).sqrMagnitude<step*step && (v.Laid.to-to).sqrMagnitude<step*step) return;
+            v.Laid=(from,to,site.Cable.Plugged,RobotYard.FloorRevision);
             v.Way.Plan(site,from);
             float span=v.Way.To(to,corners);
             v.Line.Clear();
@@ -254,9 +255,58 @@ namespace Heliopause
         void Lay(View v,in HomeFitting post,Vector3 arrive,float slack,float tight,float shiver)
         {
             HomeCord.Haul(path,v.Line,post.Rotation*new Vector3(0,-.35f,1).normalized,arrive,Boot,slack,tight,shiver,p=>Rest(v.Site,p));
+            OverSteel(v.Site);
             v.Cord.Clear();
             v.Cord.Add(path,Boot);
             v.Cord.Present();
+        }
+
+        // The lead can cross another home's pad. Test whole spans, not just the
+        // rings of the tube: one end can lie off a plate while the span cuts it.
+        void OverSteel(HomeSite from)
+        {
+            foreach(var v in views.Values)
+            {
+                var site=v.Site;
+                if(!v.Awake || v.Yard==null || site.Pads.Count==0 || site.Anchor.World!=from.Anchor.World) continue;
+                var origin=site.Local(from.Anchor.East,from.Anchor.North);
+                float yaw=from.Anchor.Heading-site.Anchor.Heading, rise=site.Anchor.Level-from.Anchor.Level;
+                Vector2 At(Vector3 p) => origin+PadWork.Turned(new Vector2(p.x,p.z),yaw);
+                foreach(var (id,pad) in site.Pads)
+                {
+                    if(!v.Yard.Pads.TryGetValue(id,out var floor) || !site.Fittings.TryGetValue(id,out var f)) continue;
+                    int mask=floor.FloorState.mask;
+                    if(mask==0) continue;
+                    // Clear the whole rubber jacket and the raised heads of the fasteners.
+                    void Raise(int index,Vector2 p)
+                    {
+                        var ring=path[index];
+                        ring.y=Max(ring.y,rise+pad.Face(f,p)+Boot+.0025f);
+                        path[index]=ring;
+                    }
+                    var a=At(path[1]);
+                    var start=pad.In(f,a);
+                    for(int i=2;i<path.Count-1;i++)
+                    {
+                        var b=At(path[i]);
+                        var end=pad.In(f,b);
+                        var low=Vector2.Min(start,end)-Vector2.one*Boot;
+                        var high=Vector2.Max(start,end)+Vector2.one*Boot;
+                        if(low.x<=PadWork.Half && low.y<=PadWork.Half && high.x>=-PadWork.Half && high.y>=-PadWork.Half)
+                        {
+                            int Cell(float x) => Clamp(FloorToInt((x+PadWork.Half)/PadWork.Plate),0,PadWork.Row-1);
+                            for(int z=Cell(low.y);z<=Cell(high.y);z++)
+                            for(int x=Cell(low.x);x<=Cell(high.x);x++)
+                            {
+                                if((mask&1<<(z*PadWork.Row+x))==0) continue;
+                                Raise(i-1,a);
+                                Raise(i,b);
+                            }
+                        }
+                        (a,start)=(b,end);
+                    }
+                }
+            }
         }
 
         // The reel meets its stop, once for each time the cable runs out.

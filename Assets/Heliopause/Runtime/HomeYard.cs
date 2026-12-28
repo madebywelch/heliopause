@@ -147,6 +147,7 @@ namespace Heliopause
                 v.Looked=Time.time;
                 if(v.Awake || site.Cable.Plugged || v.Distance<Working || site.Crews.Count>0 && Attended(site)) v.Sky=new HomeSky(HomePower.Spot(site),BinarySystem.Time,(float)Weather);
             }
+            if(v.Awake) Probe(v,dt);
             if(!Host) return;
             double now=BinarySystem.Time;
             if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,Weather);
@@ -495,7 +496,6 @@ namespace Heliopause
                 if(shown) socket.Tick(dt);
             }
             Stoke(v,dt);
-            Probe(v,dt);
             // Up is the lattice's own up. North of the planet is turned into it.
             var heading=Quaternion.Euler(0,-site.Anchor.Heading,0);
             var sun=heading*v.Sky.Star.Direction;
@@ -562,27 +562,70 @@ namespace Heliopause
             if(changed) edition++;
         }
 
-        // One look at the sun and one into the wind for each part, every two
-        // seconds. The answer stays with the fitting for the time nobody is there.
+        // Stagger the work across frames. Only one generator is probed per yard step.
         void Probe(View v,float dt)
         {
             var makers=v.Site.Power.Makers;
-            if(!Host || makers.Count==0 || (v.Probed+=dt)<2f/makers.Count) return;
+            if(makers.Count==0 || (v.Probed+=dt)<2f/makers.Count) return;
             v.Probed=0;
             ushort id=makers[v.Probe=(v.Probe+1)%makers.Count];
             if(!v.Site.Fittings.TryGetValue(id,out var f)) return;
-            bool solar=f.Kind==HomeKind.Solar;
-            var way=Quaternion.Inverse(game.Rotation)*(solar?v.Sky.Star.Direction:-v.Sky.Wind.normalized);
-            bool blind=solar?v.Sky.Star.Direction.y<.02f:v.Sky.Speed<1;
-            if(blind) return;
-            var from=v.Root.TransformPoint(f.Position+Vector3.up*(solar?Pivot+.3f:HomeSources.Hub));
-            bool hidden=false;
-            int count=Physics.RaycastNonAlloc(from+way*(solar?.2f:1),way,sights,solar?60:10,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count && !hidden;i++) hidden=sights[i].transform!=game.transform;
+            var inverse=Quaternion.Inverse(game.Rotation);
+
+            if(f.Kind==HomeKind.Solar)
+            {
+                if(v.Sky.Star.Direction.y<.02f) return;
+                // Guests read individual panels locally. The host still owns the bus.
+                foreach(var m in v.Movers)
+                    if(m.Id==id && m.Solid is BoxCollider face)
+                    {
+                        f.SolarShade=Shadow(face,inverse*v.Sky.Star.Direction);
+                        v.Site.Fittings[id]=f;
+                        return;
+                    }
+                return;
+            }
+            if(!Host || v.Sky.Speed<1) return;
+            var way=inverse*-v.Sky.Wind.normalized;
+            var from=v.Root.TransformPoint(f.Position+Vector3.up*HomeSources.Hub);
+            bool hidden=Obscured(from+way,way,10,null);
             byte state=(byte)(f.State&~HomeFitting.Shade|(hidden?HomeFitting.Shade:0));
             if(state==f.State) return;
             f.State=state;
             v.Site.Fittings[id]=f;
+        }
+
+        bool Obscured(Vector3 from,Vector3 way,float reach,Collider self)
+        {
+            int count=Physics.RaycastNonAlloc(from,way,sights,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++) if(sights[i].collider!=self && sights[i].transform!=game.transform) return true;
+            return false;
+        }
+
+        float Shadow(BoxCollider face,Vector3 way)
+        {
+            const float reach=60;
+            var pose=face.transform.localToWorldMatrix;
+            var size=face.size;
+            var centre=pose.MultiplyPoint3x4(face.center+Vector3.forward*(size.z*.5f+.01f));
+            var across=pose.MultiplyVector(Vector3.right*size.x);
+            var up=pose.MultiplyVector(Vector3.up*size.y);
+            // One ray per cell, with distinct rows and columns so a shadow
+            // crossing an edge covers the face in sixteenths instead of quarters.
+            Span<Vector3> clear=stackalloc Vector3[16];
+            int n=0;
+            for(int i=0;i<clear.Length;i++)
+            {
+                float x=(i+.5f)/16-.5f, y=((i*5%16)+.5f)/16-.5f;
+                var point=centre+across*x+up*y;
+                if(!Obscured(point,way,reach,face)) clear[n++]=point;
+            }
+            if(n>0)
+            {
+                if(!grass) grass=game.weather.GetComponent<FloraField>();
+                if(grass) n=grass.Sunlit(clear[..n],way,reach);
+            }
+            return 1-(float)n/clear.Length;
         }
         readonly RaycastHit[] sights=new RaycastHit[6];
 

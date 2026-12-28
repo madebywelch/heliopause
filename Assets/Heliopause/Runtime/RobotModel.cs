@@ -178,6 +178,7 @@ namespace Heliopause
                 turned=DeltaAngle(was.Heading,s.Heading)*Deg2Rad;
             }
             Stand(s,moved,turned,away,dt);
+            if(Own) Own.transform.SetPositionAndRotation(body.position,body.rotation);
             for(int i=0;i<2;i++) belts[i].Pose(s.Fallen==0?moved-(2*i-1)*RobotKit.Side*turned:0,dt,away<60);
             Move(s,dt);
             Carry(s,close);

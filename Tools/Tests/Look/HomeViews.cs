@@ -79,7 +79,7 @@ namespace Heliopause
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
             if(Wanted("home-mishaps")) yield return Mishaps();
-            if(Wanted("home-uses") || only=="home-pad-contact") yield return Uses();
+            if(Wanted("home-uses") || only is "home-pad-contact" or "home-pad-steps" or "home-pad-cable" or "home-pad-landing") yield return Uses();
             if(only.Contains("home-owner")) yield return Owner();
             if(Wanted("home-frame")) yield return Steel();
             if(Wanted("home-mend")) yield return Mended();

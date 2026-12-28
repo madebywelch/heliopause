@@ -129,7 +129,7 @@ namespace Heliopause
 
             // A batch shares one indexed surface among all its instances.
             // Resolve only rays passing the local bounds. Leaves are two-sided.
-            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken)
+            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken,bool any=false)
             {
                 if(!mesh) return false;
                 if(points==null)
@@ -183,6 +183,7 @@ namespace Heliopause
                         if(v<0 || u+v>1) continue;
                         float distance=Vector3.Dot(ac,q)*scale/determinant;
                         if(distance<=0 || distance>=nearest) continue;
+                        if(any) return true;
                         nearest=distance;
                         hit=true;
                     }
@@ -1066,6 +1067,52 @@ namespace Heliopause
         {
             float t=Mathf.InverseLerp(from,to,value);
             return t*t*(3-2*t);
+        }
+
+        // Leaves have no colliders. Walk the nearby trees once for a whole
+        // panel, dropping each ray as soon as it touches a two-sided leaf.
+        internal int Sunlit(Span<Vector3> points,Vector3 way,float reach)
+        {
+            int n=points.Length;
+            if(!Rooted || n==0) return n;
+            var turn=game.Rotation;
+            var direction=turn*way;
+            var origin=turn*points[0];
+            for(int i=0;i<n;i++) points[i]=turn*points[i]-origin;
+            double x=game.Latitude*Radius+origin.x,z=game.SurfaceAngle*Radius+origin.z;
+            double y=game.Local.Position.y+origin.y;
+            var layer=layers[0];
+            foreach(var patch in layer.patches)
+            {
+                if(patch.count==0) continue;
+                var offset=From(patch,layer,x,y,z);
+                if(Beyond(offset,layer.side,reach+14)) continue;
+                var plants=patch.plants;
+                for(int i=0;i<patch.count;i++)
+                {
+                    ref var plant=ref plants[i];
+                    if(plant.scale<=0 || Fallen(patch,layer,plant.site)) continue;
+                    var root=offset+plant.root;
+                    float along=Mathf.Clamp(Vector3.Dot(direction,root),0,reach);
+                    float radius=19*plant.scale+3.1f; // Tree height plus a panel diagonal.
+                    if((root-direction*along).sqrMagnitude>radius*radius) continue;
+                    var local=Quaternion.Inverse(plant.solid!=0?Solid(in plant).transform.localRotation:plant.rotation);
+                    var beam=local*direction;
+                    // Use the same prewarmed crown whether the camera is close
+                    // or turned away. A newly streamed tree may have only one mesh.
+                    var batch=batches[3*plant.line+1];
+                    if(!batch.mesh && plant.drawn!=0) batch=batches[3*plant.line+plant.drawn-1];
+                    for(int j=n-1;j>=0;j--)
+                    {
+                        float far=reach;
+                        var ray=new Ray(local*(points[j]-root)/plant.scale,beam);
+                        if(!batch.Hit(ray,plant.scale,ref far,world==2?1-plant.thaw:-1,plant.plumes,true)) continue;
+                        points[j]=points[--n];
+                        if(n==0) return 0;
+                    }
+                }
+            }
+            return n;
         }
 
         // The caller clips this ray to the first opaque surface. Query the

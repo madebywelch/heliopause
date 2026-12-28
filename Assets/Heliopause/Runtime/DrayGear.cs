@@ -63,9 +63,11 @@ namespace Heliopause
             // Ground under each, from the ball, and the slope of its rim.
             var slope=Vector2.zero;
             bool whole=true;
+            // Swift's rubber tread extends 4 mm below the datum in swift/ship.py.
+            float tread=ship()==ShipType.Swift?.004f:0;
             for(int k=0;k<spots.Length;k++)
             {
-                levels[k]=LandingGear.Height(joint+right*spots[k].x+ahead*spots[k].y,ref hits,up);
+                levels[k]=LandingGear.Height(joint+right*spots[k].x+ahead*spots[k].y,ref hits,up,tread);
                 whole&=float.IsFinite(levels[k]);
                 if(k is >0 and <=Ring) slope+=spots[k]*(levels[k]*2/(Ring*spots[k].sqrMagnitude));
             }

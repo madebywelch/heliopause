@@ -1,3 +1,11 @@
+0150
+- Press M, then choose Find ore to learn how to scan a deposit
+- Aim within 1.5 m of a finished pad edge to snap a 6 x 6 m pad to it
+- Builder robots keep working through storms
+- You can no longer walk through builder robots
+- Solar panels produce less power when partly shaded
+- Swift landing feet and power cables stay above steel pads
+
 0149
 - Foam sticks to crate handles and fuel cells
 - Spray through gaps in the Drover's suspension or coat its arms

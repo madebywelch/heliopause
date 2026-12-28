@@ -49,6 +49,18 @@ namespace Heliopause
         internal short X, Y, Z;
         internal byte Yaw;
         internal HomeMount Mount;
+        // The save and the wire still carry one bit. Use the nearer endpoint
+        // until the first local measurement, then keep the measured fraction.
+        float partialShade;
+        internal float SolarShade
+        {
+            readonly get => partialShade>0?partialShade:(State&Shade)!=0?1:0;
+            set
+            {
+                partialShade=value<1?value:0;
+                State=(byte)(State&~Shade|(value>=.5f?Shade:0));
+            }
+        }
         internal readonly Vector3 Position => new(X*Step,Y*Step,Z*Step);
         internal readonly Quaternion Rotation => Quaternion.Euler(0,Yaw*Turn,0);
         internal void Set(Vector3 p,float yaw)

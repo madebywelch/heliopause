@@ -790,6 +790,9 @@ namespace Heliopause
                 beaching>0 || Water>.05f ? VerticalSpeed*dt : (VerticalSpeed - .5f * gravity * dt) * dt;
             var before = body.position;
             var flags = soft ? soil.Move(step,dy,supported,gravity,dt) : gravityWalk ? gravityMotor.Move(step,dy,offset) : motor.Move(step+up*dy);
+            // A turning builder can enter the capsule between sweeps. Dug ground
+            // also sweeps above a 60 cm step, almost the full height of the tracks.
+            if(own && game.Home?.Near.Count>0) gravityMotor.PushOut(buildersOnly:true);
             // CharacterController climbs steps automatically but can launch
             // off the descending sill in low gravity. Follow walkable drops
             // only within its step height, leaving genuine falls ballistic.

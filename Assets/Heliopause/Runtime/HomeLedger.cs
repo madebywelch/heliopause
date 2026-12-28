@@ -1043,10 +1043,10 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world)
+        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
-            if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world);
+            if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
             {
@@ -1101,7 +1101,7 @@ namespace Heliopause
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
             spot.Id=id;
-            var no=TestFit(site,spot,edit.Peer,world);
+            var no=TestFit(site,spot,edit.Peer,world,edit.Fitting);
             // One panel speaks for the home.
             if(no==HomeRefusal.None && edit.Kind is HomeKind.Panel or HomeKind.PowerPost && site.Has(edit.Kind)) no=HomeRefusal.Single;
             if(no==HomeRefusal.None && edit.Kind==HomeKind.Dock)

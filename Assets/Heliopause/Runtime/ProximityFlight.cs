@@ -42,7 +42,7 @@ namespace Heliopause
         Vector3 slope,waterVelocity;
         float minimumDepth;
         float elevation;
-        int dugSeen;
+        int dugSeen, floorRevision;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
         public Vector3 HoldNormal { get; private set; }=Vector3.up;
         public Vector3 HoldJets { get; private set; }
@@ -945,7 +945,9 @@ namespace Heliopause
                 {
                     // Freight rolling aboard, a lost leg or a hole dug beside
                     // it disturbs a ship that has already come to rest.
-                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=hull.SupportChanged(game) || dug || game.Jacking;
+                    bool plates=Sprung && floorRevision!=RobotYard.FloorRevision;
+                    floorRevision=RobotYard.FloorRevision;
+                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=plates || hull.SupportChanged(game) || dug || game.Jacking;
                     if(woke) (dug,bedFirm)=(false,true);
                     if(shifted || Mathf.Abs(mass.Kilograms-seatedMass)>3) Seated=false;
                     if(shifted || Sprung && !Seated)
@@ -953,6 +955,9 @@ namespace Heliopause
                         Physics.SyncTransforms();
                         Surface(game);
                         hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
+                        // New steel can start above a strut's travel stop. Seat the hull
+                        // before applying spring pressure or the buried shoe launches it.
+                        if(plates) altitudeMetres=System.Math.Max(altitudeMetres,hull.Floor(game,elevation,groundNormal));
                         // One that leans on boulders lies as still as one on its side.
                         if(woke) Prone=hull.Prone;
                         if(!Sprung && !HullRest && !Bedded && hull.Wedged(prior,out var held))

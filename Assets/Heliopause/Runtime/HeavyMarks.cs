@@ -63,18 +63,19 @@ namespace Heliopause
 
         // Physics rays, not the drawn relief. The answer is the height of a
         // point above the untouched ground.
-        bool Beneath(Vector3 point,Vector3 up,out float gap,out RaycastHit ground)
+        bool Beneath(Vector3 point,Vector3 up,out float gap,out RaycastHit ground,out bool steel)
         {
             const float lift=.8f;
             gap=lift;
             ground=default;
+            steel=false;
             int count=Physics.RaycastNonAlloc(point+up*lift,-up,under,2*lift,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float nearest=float.PositiveInfinity;
             for(int i=0;i<count;i++)
             {
                 ref var hit=ref under[i];
                 // Steel plates lie on it.
-                if(RobotYard.Floors.Contains(hit.collider)) { ground=default; return false; }
+                if(RobotYard.Floors.Contains(hit.collider)) { steel=true; return false; }
                 // Asking a collider for its name allocates, so remember the last one.
                 if(hit.distance>=nearest || hit.collider!=soil && !GroundBed.Terrain(hit.collider)) continue;
                 soil=hit.collider;
@@ -139,7 +140,7 @@ namespace Heliopause
             internal const float Limit=.092f;
             const float Rate=.11f, Stretch=.9f, Scratch=.012f;
             readonly float[] gaps=new float[8];
-            int mark=-1;
+            int mark=-1, floorRevision;
             double east,north,restEast,restNorth;
             float clear,fall,worked,review,restLevel,restLoad;
             Vector3 lean;
@@ -184,8 +185,9 @@ namespace Heliopause
                 // A parked ship asks every frame and gets the same answer.
                 var tilt=game.Rotation*(sole.Rotation*Vector3.one);
                 float level=p.y+game.Local.Position.y;
-                if((alive || mark<0 && Time.time<review) && !Moving && Math.Abs(x0-restEast)+Math.Abs(z0-restNorth)+Mathf.Abs(level-restLevel)<.0005 &&
+                if(floorRevision==RobotYard.FloorRevision && (alive || mark<0 && Time.time<review) && !Moving && Math.Abs(x0-restEast)+Math.Abs(z0-restNorth)+Mathf.Abs(level-restLevel)<.0005 &&
                     (tilt-lean).sqrMagnitude<1e-7f && Mathf.Abs(kilograms-restLoad)<1) return Depth;
+                floorRevision=RobotYard.FloorRevision;
                 (restEast,restNorth,restLevel,restLoad,lean)=(x0,z0,level,kilograms,tilt);
 
                 var inverse=Quaternion.Inverse(game.Rotation);
@@ -197,7 +199,12 @@ namespace Heliopause
                     float x=(i%4/1.5f-1)*sole.Half.x, z=i<4?sole.Half.y:-sole.Half.y;
                     // Stay inside cut corners.
                     if(sole.Corner>0) (x,z)=(x*.86f,z*.86f);
-                    if(!land.Beneath(sole.Position+sole.Rotation*new Vector3(x,0,z),up,out gaps[i],out var hit)) gaps[i]=.4f;
+                    if(!land.Beneath(sole.Position+sole.Rotation*new Vector3(x,0,z),up,out gaps[i],out var hit,out bool steel))
+                    {
+                        // A rigid shoe cannot sink into soil on one side through steel on the other.
+                        if(steel) return Lift(game,1);
+                        gaps[i]=.4f;
+                    }
                     else if(gaps[i]<near) (near,ground)=(gaps[i],hit);
                 }
                 if(near>.05f) return Lift(game,near);
