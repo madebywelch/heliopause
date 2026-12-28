@@ -127,7 +127,7 @@ namespace Heliopause
                 if(near==0) return false;
                 // A leg refitted under a leaning wreck starts far below the
                 // ground. Jack the hull up before trusting the gas to hold it.
-                if(!Active && near>JackedStroke) return false;
+                if((!Active || toppling) && near>JackedStroke) return false;
             }
             int steps=Mathf.CeilToInt(dt/StrutStep);
             float step=dt/steps, carried=0, stroke=liftStroke, touch=ContactSpeed;

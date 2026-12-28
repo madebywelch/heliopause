@@ -299,16 +299,25 @@ namespace Heliopause
             var matter=soil.Matter;
             float reach=2.5f+1.15f*Mathf.Pow(rest.volume,1/3f);
             float length=Mathf.Max(0,2*(rest.half-rest.width));
-            var centre=rest.centre+rest.axis*(.5f*length);
+            // The stroke ends where the hull lies deepest, so the hole keeps the slope of the way in.
+            var axis=Vector2.Dot(rest.axis,Deepest(game.Rotation)-rest.centre)<0 ? -rest.axis : rest.axis;
+            var centre=rest.centre+axis*(.5f*length);
             // Everything the hull pushed out stands round it, less the part that
             // was pressed into the pores of the soil.
             float swell=GroundStroke.Heap(rest.volume*matter.spoil,rest.width,length,reach,true);
             Wreck.Lie(east,altitudeMetres,north,game.Rotation);
             ImpactField.Lay(OceanWorld.World,new GroundStroke(GroundStroke.Op.Press,OceanWorld.World,
-                east+centre.x,ImpactField.Wrap(north+centre.y),rest.depth,rest.width,rest.axis,length,1,swell,reach));
+                east+centre.x,ImpactField.Wrap(north+centre.y),rest.depth,rest.width,axis,length,1,swell,reach));
             if(rest.peak<2) Funnel(rest,matter);
             Hold(game.Rotation,rest);
             game.weather.Crash.Settle(game,rest.volume);
+        }
+
+        static Vector2 Deepest(Quaternion pose)
+        {
+            var low=Vector3.positiveInfinity;
+            foreach(var s in HullForm.Current.skin) if(pose*s.point is var p && p.y<low.y) low=p;
+            return new(low.x,low.z);
         }
 
         // A hull that has gone right under leaves the way it took half open, down
@@ -493,48 +502,168 @@ namespace Heliopause
             return best;
         }
 
-        // The drives pull the hull back along the hole it made, in one movement
-        // that starts at a creep and grows. The ground lets go the later the deeper
-        // the hull lies, and all of it follows in small steps of one stroke.
+        // The drives pull against the ground, and it holds. The strain grows until
+        // something in the soil shears. She leaps a little and sinks back, each time
+        // a little further out, and with the last heave the ground lets go of her.
+        // Working the stick to and fro loosens it sooner. In the end she comes out in
+        // one long pull along the hole that she made, and the soil follows.
         void Extract(Expedition game,Vector3 input,float dt,ShipMass mass)
         {
             Clearance=0;
             bool pulling=game.Powered && input.y>=0 && (input.y>0 || input.z>0 || game.Holding);
             pull=pulling ? (game.Boosting ? 1.7f : 1)*Mathf.Lerp(.3f,1,game.EngineSpool)*mass.AccelerationScale : 0;
+            // The legs push as well, as long as they find ground.
+            int bearing=game.Jacking ? Bearing(game) : 0;
+            pull=Mathf.Max(pull,.2f*bearing);
+            pulling|=bearing>0;
+            if(pulling && !loosened) { loose=-1; Loosen(game); }
+            Work(game,pulling,dt);
             if(pulling)
             {
                 loose=-1;
-                if(!loosened) Loosen(game);
-                give=Mathf.Min(1,give+dt*pull/(1.2f+3.4f*grip));
-                Breakout=Mathf.MoveTowards(Breakout,.04f+(1.6f+6.5f*(1-Buried))*give*give*give,dt*pull*(.4f+5.5f*give));
+                // A heavy ship works longer at it, but nobody waits for ever.
+                float effort=game.EngineSpool>.55f || bearing>0 ? Mathf.Clamp(pull,.78f,1.7f) : pull;
+                if(give<1)
+                {
+                    strain+=dt*effort*(1+.9f*worked)*heaves/Mathf.Lerp(.9f,5.6f,Stubborn);
+                    if(strain>=1) Heave(game);
+                    give=Mathf.Min(1,(heaved+Mathf.Clamp01(strain))/heaves);
+                }
+                else
+                {
+                    pulled+=dt;
+                    float time=Mathf.Lerp(.9f,3.7f,Stubborn);
+                    Breakout+=dt*Mathf.Sqrt(effort)*2*way/(time*time);
+                    // Whatever the hull may still lean on, it does not hold her longer.
+                    Breakout=Mathf.Min(Breakout,(2.4f+3*Mathf.Max(0,pulled-time))*way/time);
+                }
             }
-            // Eased off. It stays where it is, and the soil settles against it again.
-            else Breakout=Mathf.MoveTowards(Breakout,0,dt*(2+3*Breakout));
-            var move=wayOut*(Breakout*dt);
+            // Eased off. She sinks back, and the soil settles against her again.
+            else
+            {
+                strain=Mathf.MoveTowards(strain,0,dt*.8f);
+                Breakout=Mathf.MoveTowards(Breakout,0,dt*(2+3*Breakout));
+            }
+            float before=slid;
+            if(give<1)
+            {
+                // Hanging in the soil like on a stiff, wet spring.
+                float goal=(pulling ? 1 : .45f)*rested+leap+.05f*strain*(pulling ? 1 : 0);
+                leap*=Mathf.Exp(-dt*2.6f);
+                for(float left=dt;left>0;left-=1f/120)
+                {
+                    float step=Mathf.Min(left,1f/120);
+                    slide+=((goal-slid)*62-slide*8.5f)*step;
+                    slid+=slide*step;
+                }
+                Breakout=0;
+            }
+            else slid+=Breakout*dt;
+            var move=wayOut*(slid-before);
             east+=move.x;
             north+=move.z;
             altitudeMetres+=move.y;
-            Velocity=wayOut*Breakout;
+            Velocity=move/dt;
             // Cameras outside ride on this, and the ground goes in steps.
-            SurfaceRise=Mathf.Lerp(SurfaceRise,Mathf.Max(0,CurrentSurface(0,0)),1-Mathf.Exp(-6*dt));
-            game.weather.Crash.Shed(game,Breakout,dt);
+            SurfaceRise=Mathf.Lerp(SurfaceRise,Mathf.Max(0,CurrentSurface(0,0)),1-Mathf.Exp(-3*dt));
+            game.weather.Crash.Shed(game,Mathf.Abs(slid-before)/dt,dt);
             // Measured in one frame and laid in the next, so that no frame pays for both.
             Sag();
             slumped+=dt;
-            bool rests=!pulling && Breakout<=0;
-            if(slumped>=.25f || rests) Slump(game);
+            bool rests=!pulling && Breakout<=0 && Mathf.Abs(slide)<.02f && leap<.01f && lean.sqrMagnitude<.0004f;
+            if(slumped>=.2f || rests) Slump(game);
             if(rests)
             {
                 // Clear of the ground there is nothing left to lie in.
-                if(Buried<=.002f) { Release(false); return; }
+                if(Buried<=.002f) { ComeFree(game,false); return; }
                 Active=lifting=false;
+                give=heaved/(float)heaves;
+                strain=slide=0;
                 Sag();
                 Pack(game.Rotation);
                 return;
             }
+            // On her legs alone she comes no further than they reach. They carry her from here.
+            // The soil runs in below her first, as when somebody has dug her out.
+            if(give>=1 && game.EngineSpool<.3f)
+            {
+                next=null;
+                if(whole>0) ImpactField.Lay(OceanWorld.World,rift.Vacate(OceanWorld.World));
+                whole=give=pull=strain=Breakout=loose=0;
+                Velocity=Vector3.zero;
+                Active=lifting=false;
+                return;
+            }
             // Keep pulling until the hull can swing level over the hole.
             drawn=Buried>.002f ? 0 : drawn+Breakout*dt;
-            if(drawn>=4) Release(true);
+            if(drawn>=3 || pulled>6) ComeFree(game,true);
+        }
+
+        // How hard the ground holds, from a scrape to a hull that went in to the wings.
+        float Stubborn => Mathf.Clamp01(1.5f*grip+.045f*sunken-.06f);
+
+        // Something in the ground has sheared.
+        void Heave(Expedition game)
+        {
+            strain=0;
+            heaved++;
+            float share=heaved/(float)heaves,hard=Mathf.Lerp(.5f,1,Stubborn);
+            rested+=hard*(.12f+.16f*share);
+            leap=hard*(.30f+.50f*share)*(1+.35f*worked);
+            slide+=1.8f*hard*share;
+            // She does not come evenly on both sides.
+            leanRate+=new Vector3(-3+2*Jolt(1),5*Jolt(2),9*Jolt(3))*(hard*(.6f+.6f*share));
+            if(heaved<heaves) { game.weather.Crash.Heave(game,share*hard); return; }
+            // It gives.
+            pulled=0;
+            Breakout=.6f*hard+.4f*Mathf.Max(0,slide);
+            slide=leap=0;
+            way=Mathf.Clamp(sunken/Mathf.Max(.35f,wayOut.y)-slid,2,30);
+            game.weather.Crash.Burst(game,hard);
+        }
+        float Jolt(int k) => 2*Rubble.Chance(OceanWorld.World,Crashes*31+heaved,900+k)-1;
+
+        // The hull leans with the stick as far as the soil lets it, and shivers
+        // under the load of the engines.
+        void Work(Expedition game,bool pulling,float dt)
+        {
+            float free=Mathf.Lerp(.55f,1.6f,give)*(pulling ? 1 : .3f);
+            var stick=pulling && give<1 ? new Vector3(game.Torque.y,game.Torque.x,-game.RollTorque) : Vector3.zero;
+            // Only moving it to and fro counts, not holding it over.
+            worked=Mathf.Clamp01(worked*Mathf.Exp(-dt*1.3f)+5*dt*(stick-lastStick).magnitude);
+            lastStick=Vector3.Lerp(lastStick,stick,1-Mathf.Exp(-dt*6));
+            var goal=free*Vector3.Scale(new(2.6f,1.8f,3.2f),lastStick);
+            for(float left=dt;left>0;left-=1f/120)
+            {
+                float step=Mathf.Min(left,1f/120);
+                leanRate+=((goal-lean)*70-leanRate*7)*step;
+                lean+=leanRate*step;
+            }
+            lean=Vector3.ClampMagnitude(lean,7);
+            // The engines shake her, more the closer the ground is to giving way.
+            float shiver=pulling ? (give<1 ? .035f+.10f*strain*strain : .05f)*Mathf.Clamp01(game.EngineSpool) : 0;
+            tremble+=dt*11;
+            var shake=shiver*new Vector3(Mathf.PerlinNoise(tremble,3)-.5f,Mathf.PerlinNoise(tremble,7)-.5f,1.6f*(Mathf.PerlinNoise(tremble,11)-.5f))*2;
+            // Out of the hole her bow comes up by itself.
+            if(give>=1)
+            {
+                var level=Quaternion.FromToRotation(seat*Vector3.up,Vector3.up);
+                level.ToAngleAxis(out float angle,out var axis);
+                rising=Mathf.MoveTowards(rising,1,dt*.35f);
+                if(angle>1) seat=Quaternion.AngleAxis(Mathf.Min(angle,rising*rising*9*dt),axis)*seat;
+            }
+            game.StopTurn(seat*Quaternion.Euler(lean+shake));
+        }
+
+        // Legs whose soles press on the ground from above.
+        internal bool LegsBear(Expedition game) => Embedded && Bearing(game)>1;
+        int Bearing(Expedition game)
+        {
+            if((game.Rotation*Vector3.up).y<.45f || Buried>.35f) return 0;
+            int found=0;
+            for(int i=0;i<4;i++)
+                if(game.damage.LegIntact(i) && SoilOver(game.Rotation,LandingGear.Feet[i]+Vector3.up*LandingGear.Raised(i))>-.05f) found++;
+            return found;
         }
 
         void Sag()
@@ -547,7 +676,7 @@ namespace Heliopause
             next=null;
         }
 
-        void Release(bool rising)
+        void ComeFree(Expedition game,bool rising)
         {
             next=null;
             if(whole>0) ImpactField.Lay(OceanWorld.World,rift.Vacate(OceanWorld.World));
@@ -555,12 +684,31 @@ namespace Heliopause
             whole=give=pull=0;
             BrokeLoose=true;
             lifting=rising;
+            Velocity=wayOut*Mathf.Min(Breakout,6);
+            Breakout=0;
+            if(!rising) { Velocity=Vector3.ClampMagnitude(Velocity,.4f); Active=toppling=true; return; }
+            // The last soil lets go on one side first. She swings, and the pilot has to catch her.
+            float hard=Mathf.Lerp(.35f,1,Stubborn);
+            var over=Vector3.Cross(game.Rotation*Vector3.up,Vector3.up);
+            AngularVelocity=hard*(.36f*Vector3.ClampMagnitude(over,1)+game.Rotation*new Vector3(-.06f,.20f*Jolt(5),.34f*Mathf.Sign(Jolt(6))));
+            Tumbling=true;
+            game.weather.Crash.Loose(game,hard);
         }
 
         // How hard the frame is worked while the ground still holds.
-        internal float Straining => Embedded && Active ? Mathf.Clamp01(1.2f*pull)*(1-.7f*give) : 0;
+        internal float Straining => Jacked && !Embedded ? .3f : Embedded && Active ? Mathf.Clamp01(1.2f*pull)*(give<1 ? .35f+.65f*strain : .3f) : 0;
         internal float Given => give;
+        internal float Holds => Stubborn;
+        internal float Leaping => Mathf.Max(0,leap);
         float give, pull, grip, slumped, whole, standing;
+        // The fight with the ground: metres out along the hole and their rate, where
+        // she rests between two heaves, the strain on the soil, and what the stick has done.
+        float slid, slide, rested, leap, strain, worked, pulled, way, sunken, tremble, rising;
+        int heaves=1, heaved;
+        Quaternion seat;
+        Vector3 lean, leanRate, lastStick;
+        // The outline of the hull in the ground, for what breaks off round it.
+        internal bool Rupture(out GroundStroke hole) { hole=rift; return Embedded && loosened && whole>0; }
         GroundStroke rift;
         GroundStroke? next;
 
@@ -572,8 +720,14 @@ namespace Heliopause
             loosened=true;
             Wreck.Clear();
             grip=Buried;
+            sunken=BurialDepth;
             slumped=0;
             whole=0;
+            seat=game.Rotation;
+            lean=leanRate=lastStick=Vector3.zero;
+            slid=slide=rested=leap=strain=worked=pulled=rising=Breakout=0;
+            heaves=Stubborn>.42f ? 3 : Stubborn>.12f ? 2 : 1;
+            heaved=Mathf.Min(heaves-1,Mathf.FloorToInt(give*heaves));
             if(ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out rift))
             {
                 standing=rift.enter;
@@ -603,6 +757,7 @@ namespace Heliopause
         void Pack(Quaternion pose)
         {
             loosened=false;
+            seat=pose;
             // She lies higher now, so what tools cleared away here counts anew.
             dugSeen=0;
             Wreck.Lie(east,altitudeMetres,north,pose);
@@ -611,8 +766,9 @@ namespace Heliopause
 
         internal bool TakeRelease()
         {
-            bool loose=BrokeLoose;
-            BrokeLoose=false;
+            // The autopilot levels her once the swing is over and nobody steers.
+            bool loose=BrokeLoose && !Tumbling;
+            BrokeLoose&=!loose;
             return loose;
         }
 
@@ -622,6 +778,13 @@ namespace Heliopause
         {
             var p=pose*point;
             return CurrentSurface(p.x,p.z)-p.y;
+        }
+
+        // The same for the eye. Ground that has just given way is seen on its way down.
+        internal float SoilSeen(Quaternion pose,Vector3 point)
+        {
+            var p=pose*point;
+            return CurrentSurface(p.x,p.z)+Mathf.Max(0,IslandStream.Late(east+p.x,north+p.z))-p.y;
         }
 
         // A crew that cannot open a hatch digs. The slope starts at the sill and
@@ -655,7 +818,7 @@ namespace Heliopause
             Embedded=Ploughing=BrokeLoose=toppling=crashing=loosened=carried=false;
             loose=-1;
             folds=0;
-            Buried=BurialDepth=SurfaceRise=Breakout=give=pull=0;
+            Buried=BurialDepth=SurfaceRise=Breakout=give=pull=strain=leap=0;
         }
     }
 }

@@ -1,3 +1,9 @@
+0091
+- Pulling a buried ship free is a fight now. Rock her with Q and E
+- Slabs and earth fly, fall by local gravity and slide off her back
+- L runs the legs out under a ship on her belly and stands her up
+- She leaves a torn hole behind, a ramp down to where she lay
+
 0090
 - The reading lamp at the Dray's bunk is dark when it is off
 - Every lamp and its glass follow the same switch, also without power

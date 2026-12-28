@@ -137,6 +137,7 @@ namespace Heliopause
             dug.Turned += (east, north) => OnImpact(World, east, north, Spacing * .5f);
             FloorProbe = Probe;
             RockProbe = Overlaps;
+            LateProbe = Lagging;
             RockSurvey = Rocks;
             CoastProbe = Coastline;
             ImpactField.Changed += OnCrash;
@@ -197,6 +198,17 @@ namespace Heliopause
             for (int i = 0; i < Stride; i++)
                 coasts[slot + j * AtlasSize + i] = (half2)(float2)cell.coast[j * Stride + i];
             atlasDirty = true;
+        }
+
+        // Metres by which the ground is still seen above where it already lies.
+        internal static float Late(double east, double north) => LateProbe?.Invoke(east, north) ?? 0;
+        static System.Func<double, double, float> LateProbe;
+        float Lagging(double east, double north)
+        {
+            var cell = Find(east, north, out int x, out int z);
+            if (cell?.before == null || cell.cuts == null || cell.Lag is not (> 0 and float lag)) return 0;
+            float u = (float)(east - x * (double)Side), v = (float)(north - z * (double)Side);
+            return lag * (ImpactPatch.Delta(cell.before, u, v) - ImpactPatch.Delta(cell.cuts, u, v));
         }
 
         bool Probe(double east, double north, out float ground)
@@ -768,6 +780,7 @@ namespace Heliopause
             dug.Dispose();
             if (FloorProbe == Probe) FloorProbe = null;
             if (RockProbe == Overlaps) RockProbe = null;
+            if (LateProbe == Lagging) LateProbe = null;
             if (RockSurvey == Rocks) RockSurvey = null;
             if (CoastProbe == Coastline) CoastProbe = null;
             Shader.SetGlobalTexture(FloorAtlas, null);

@@ -50,6 +50,9 @@ namespace Heliopause
         bool lifting,settling;
         public bool Lifting => lifting;
         internal bool Settling => settling;
+        // The legs carry weight on their way in or out, and so they take their time.
+        internal bool Jacked { get; private set; }
+        internal float JackPace => Jacked ? .15f : .45f;
         float liftStroke;
         internal float LiftPressure => Mathf.SmoothStep(0,1,liftStroke);
         Vector3 groundNormal=Vector3.up;
@@ -876,8 +879,10 @@ namespace Heliopause
             WaterImpact=Mathf.MoveTowards(WaterImpact,0,dt*.25f);
             ResetTrim();
             if(folds>0) Fold(game,dt);
+            Jacked=game.Jacking && (Embedded ? Bearing(game)>1 : hull.Borne(game));
             if(Embedded)
             {
+                if(Jacked && loose<0) Active=true;
                 if(Active) Extract(game,input,dt,load??game.Mass);
                 else
                 {
@@ -921,7 +926,7 @@ namespace Heliopause
                 {
                     // Freight rolling aboard, a lost leg or a hole dug beside
                     // it disturbs a ship that has already come to rest.
-                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=hull.SupportChanged(game) || dug;
+                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=hull.SupportChanged(game) || dug || game.Jacking;
                     if(shifted || Mathf.Abs(mass.Kilograms-seatedMass)>3) Seated=false;
                     if(shifted || Sprung && !Seated)
                     {
@@ -944,6 +949,15 @@ namespace Heliopause
                         Velocity=Vector3.zero;
                         return;
                     }
+                    // A leg gets under a ship on her side. She turns over it as her weight
+                    // says, comes down on what she finds there and is lifted again.
+                    if(HullRest && Jacked)
+                    {
+                        ClearContact();
+                        Active=Tumbling=toppling=true;
+                        Velocity=Vector3.zero;
+                        return;
+                    }
                     if(Ride(game,default,0,dt,prior,mass,default,default)) { crashing=false; return; }
                     // A wreck settles on what is left. Ease it both ways, as a
                     // step here would jolt everyone aboard. Only rock or soil
@@ -954,6 +968,7 @@ namespace Heliopause
                     altitudeMetres+=System.Math.Abs(gap)<.0002 ? gap :
                         System.Math.Min(gap*(1-Mathf.Exp(-5*dt)),.5*dt);
                     altitudeMetres=System.Math.Max(altitudeMetres,Mathf.Min(rest,hull.Keel(game,elevation)));
+                    Clearance=Mathf.Max(0,(float)(altitudeMetres-rest));
                 }
                 return;
             }
@@ -1105,7 +1120,7 @@ namespace Heliopause
                 // Sideways travel can put a crest below the hull even on
                 // departure. Correct clearance without reversing upward motion.
                 float penetration=Mathf.Max(0,(float)(floor-altitudeMetres));
-                altitudeMetres=toppling && penetration>.02f ? altitudeMetres+Mathf.Min(penetration,2.5f*dt) : System.Math.Max(altitudeMetres,floor);
+                altitudeMetres=toppling && penetration>.02f ? altitudeMetres+Mathf.Min(penetration,(game.GearDown && !powered ? 1 : 2.5f)*dt) : System.Math.Max(altitudeMetres,floor);
                 // During spool-up the feet still carry the ship. Tiny
                 // downward spring velocities must not cancel a lift request.
                 bool loading=lifting && (liftStroke<1 || game.Starting) && Clearance<LandingGear.UnloadedTravel;

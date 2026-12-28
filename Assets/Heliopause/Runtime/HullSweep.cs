@@ -99,7 +99,8 @@ namespace Heliopause
 
         static int Supports(Expedition game)
         {
-            if(!game.GearDown) return 0;
+            // On their way in or out the legs carry as far as they reach.
+            if(!game.GearDown && !game.Jacking) return 0;
             int mask=0;
             for(int i=0;i<4;i++)
                 if(game.damage.LegIntact(i)) mask|=1<<i;
@@ -175,6 +176,13 @@ namespace Heliopause
         // clear of the ground and of a trunk that it has already met.
         internal float Belly(Vector3 up,float elevation) => Mathf.Max(support.Belly(up),
             timberLevel-elevation-Vector3.Dot(up,timberPoint));
+        // The shoes hold her up now, not the belly.
+        internal bool Borne(Expedition game)
+        {
+            if(!fitted) return false;
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            return support.Height(up,sampledMask,out _)>support.Belly(up)+.01f;
+        }
         internal float Keel(Expedition game,float elevation) =>
             elevation+Belly(Quaternion.Inverse(game.Rotation)*Vector3.up,elevation);
 
@@ -294,7 +302,9 @@ namespace Heliopause
             {
                 if((sampledMask&(1<<i))==0) continue;
                 var foot=LandingGear.Feet[i];
-                float bare=support.pad[i]=Level(foot);
+                // A shoe that is not down yet meets the ground so much later.
+                float short_=game.Jacking ? LandingGear.Raised(i)*Mathf.Max(0,vertical.y) : 0;
+                float bare=support.pad[i]=Level(foot)-short_;
                 if(shoes) tread[i]=float.NegativeInfinity;
                 else support.pad[i]=Mathf.Max(bare,tread[i]-elevation);
                 support.onRock|=support.pad[i]>bare+.1f;
@@ -303,7 +313,7 @@ namespace Heliopause
                 if(sampledPosition.y-elevation>3 && !OnStone(foot)) continue;
                 // Keep the swept shoe limits in the original collider frame.
                 float travel=LandingGear.GroundLimit(foot+Vector3.up*LandingGear.AnkleHeight,ref hits,out _);
-                float contact=sampledPosition.y-elevation+Vector3.Dot(vertical,foot)-foot.y-travel*vertical.y;
+                float contact=sampledPosition.y-elevation+Vector3.Dot(vertical,foot)-foot.y-travel*vertical.y-short_;
                 support.pad[i]=Mathf.Max(support.pad[i],contact);
                 tread[i]=contact+elevation;
                 support.onRock|=contact>bare+.1f;

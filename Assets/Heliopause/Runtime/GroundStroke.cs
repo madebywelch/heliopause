@@ -47,17 +47,21 @@ namespace Heliopause
         // Shape of the pit that a hull leaves: depth at the near end, and what
         // stays on the banks when the rest has run back into the hole.
         const float Shallow = 191 / 255f, Kept = .8f;
+        // The same since hulls are torn out along the way they came: a ramp down to the
+        // deep end with steeper walls and a ragged rim. Older saves keep the round one.
+        const float Torn = 190 / 255f, Ramped = .20f, Widen = .5f;
 
         internal float Extent => length + (op == Op.Scar ? ScarReach * radius : radius + reach + (Opening ? depth : 0));
         internal bool Opening => op == Op.Press && enter < 1;
         // Nobody digs with this taper, so such a pit is known to come from a hull.
-        bool Left => op == Op.Pit && enter == Shallow;
+        bool Left => op == Op.Pit && (enter == Shallow || enter == Torn);
+        bool Ragged => op == Op.Press || op == Op.Pit && enter == Torn;
         // Half width and banks as the tool itself made them.
-        internal float Girth => Left ? radius - depth : radius;
+        internal float Girth => Left ? radius - (Ragged ? Widen : 1) * depth : radius;
         internal float Thrown => Left ? swell / Kept : swell;
         // Share of the depth at the near end. A pit no longer than it is wide has
         // none of it, or its floor would break off in a step.
-        internal float Taper => op != Op.Press && !Left ? enter : 1 - (1 - Shallow) * Mathf.Min(1, .5f * length / Girth);
+        internal float Taper => op != Op.Press && !Left ? enter : 1 - (1 - (Ragged ? Ramped : Shallow)) * Mathf.Min(1, .5f * length / Girth);
 
         internal GroundStroke(Op op, int world, double east, double north, float depth, float radius,
             Vector2 axis, float length, float enter = 1, float swell = 0, float reach = 0, uint? time = null) :
@@ -154,21 +158,22 @@ namespace Heliopause
             for (int i = 0; i < 18; i++)
             {
                 float middle = .5f * (low + high);
-                if (Net(radius + middle, middle, Kept * swell, false) > before - held) low = middle;
+                if (Net(radius + Widen * middle, middle, Kept * swell, false) > before - held) low = middle;
                 else high = middle;
             }
-            return new GroundStroke(op, world, east, north, high, radius, axis, length, 1, swell, reach, time);
+            // It never gets deeper than the hull was.
+            return new GroundStroke(op, world, east, north, Mathf.Min(high, depth), radius, axis, length, 1, swell, reach, time);
         }
 
         // Cubic metres that run back into the hole on the way from the heap to the pit.
-        internal float Loose => Net(radius, 0, swell, true) - Net(radius + depth, depth, Kept * swell, false);
+        internal float Loose => Net(radius, 0, swell, true) - Net(radius + Widen * depth, depth, Kept * swell, false);
 
         // On the way out, with this share of the heap still standing.
         internal GroundStroke Slump(int world, float share) =>
             new(op, world, east, north, depth, radius, axis, length, Mathf.Min(share, 254 / 255f), swell, reach, time);
 
         internal GroundStroke Vacate(int world) =>
-            new(Op.Pit, world, east, north, depth, radius + depth, axis, length, Shallow, Kept * swell, reach);
+            new(Op.Pit, world, east, north, depth, radius + Widen * depth, axis, length, Torn, Kept * swell, reach);
 
         // Volume above the old surface less the hole below it.
         float Net(float radius, float depth, float swell, bool press)
@@ -287,7 +292,7 @@ namespace Heliopause
             if (op != Op.Press) { Add(d, along, rough, radius, depth, swell, Mathf.Lerp(1, Taper, t), 1, false, ref offset, ref intensity); return; }
             float turned = 0;
             Add(d, along, rough, radius, 0, swell, 1, enter, true, ref offset, ref turned);
-            if (Opening) Add(d, along, rough, radius + depth, depth, Kept * swell, Mathf.Lerp(1, Taper, t), 1 - enter, false, ref offset, ref turned);
+            if (Opening) Add(d, along, rough, radius + Widen * depth, depth, Kept * swell, Mathf.Lerp(1, Taper, t), 1 - enter, false, ref offset, ref turned);
             intensity = Mathf.Max(intensity, turned);
         }
 
@@ -295,8 +300,9 @@ namespace Heliopause
         {
             float span = Span(radius, share);
             if (d >= span + reach) return;
-            float edge = d / span * (1 + .07f * rough), hole = Hole(edge, press), bank = Banked(edge, d - span, press);
-            offset += weight * share * (swell * bank * (1 + .3f * along) * (1 + .42f * rough) - depth * hole);
+            bool torn = Ragged && !press;
+            float edge = d / span * (1 + (torn ? .13f : .07f) * rough), hole = Hole(edge, press), bank = Banked(edge, d - span, press);
+            offset += weight * share * (swell * bank * (1 + .3f * along) * (1 + (torn ? .7f : .42f) * rough) - depth * hole);
             float turned = Mathf.Clamp01(Mathf.Max(hole, 1.6f * bank) * Mathf.Min(1, 1.3f * Mathf.Sqrt(share)));
             intensity = op == Op.Press ? intensity + weight * turned : Mathf.Max(intensity, turned);
         }

@@ -6,6 +6,7 @@ Shader "Heliopause/Packed soil"
     Properties
     {
         _Tint ("Soil, linear", Vector) = (.108,.071,.043,1)
+        _Slip ("Way of the hull through the soil, in its own axes", Vector) = (0,0,0,0)
         _Pressed ("Against glass 1, on the hull -1, on one of another class -2", Float) = 0
     }
     SubShader
@@ -20,7 +21,7 @@ Shader "Heliopause/Packed soil"
         #include "../../Shaders/MarineSky.hlsl"
         #include "../ShipVolume.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Tint;
+        float4 _Tint, _Slip;
         float _Pressed;
         CBUFFER_END
         float _EyeAboard;
@@ -35,7 +36,7 @@ Shader "Heliopause/Packed soil"
             o.world = TransformObjectToWorld(i.p.xyz);
             o.clip = TransformWorldToHClip(o.world);
             o.n = TransformObjectToWorldNormal(i.n);
-            o.local = _Pressed!=0 ? i.p.xyz : i.p.xyz*.4+GetObjectToWorldMatrix()._m03_m13_m23*.07;
+            o.local = _Pressed!=0 ? i.p.xyz+_Slip.xyz : i.p.xyz*.4+GetObjectToWorldMatrix()._m03_m13_m23*.07;
             o.depth = i.depth.x;
             return o;
         }

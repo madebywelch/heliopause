@@ -1180,7 +1180,7 @@ namespace Heliopause
             }
             else if(gearRisk)
             {
-                cue=game.GearBlocked || game.PilotSpeed>=Expedition.GearStowSpeed ? "GEAR LOAD   /   REDUCE SPEED" :
+                cue=game.Local.Clearance<1.8f || game.PilotSpeed>=Expedition.GearStowSpeed ? "GEAR LOAD   /   REDUCE SPEED" :
                     $"GEAR LOAD {game.damage.GearLoad*100:0}%   /   L   RETRACT";
                 color=gearColor;
             }
@@ -1192,7 +1192,7 @@ namespace Heliopause
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
             else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
             else if(!engine) { cue="I   START ENGINE"; color=Gold; }
-            else if(game.Local.Embedded) { cue=game.Local.Breakout>0?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
+            else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?
@@ -1243,7 +1243,7 @@ namespace Heliopause
             else if(space) { cue="J   WARP    /    W   GO    /    X   BRAKE"; color=Cyan; }
             else if(game.Local.Aground) { cue="AGROUND    /    S   BACK OFF    /    SPACE   LIFT"; color=Gold; }
             else if(game.Afloat) cue=game.Holding?"HOLDING POSITION    /    SPACE   LIFT":"W A S D   MOVE    /    X   HOLD    /    SPACE   LIFT";
-            else if(!flying) cue="SPACE   LIFT    /    H   HOVER";
+            else if(!flying) cue=game.Jacking ? game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING" : game.GearDown ? "SPACE   LIFT    /    H   HOVER" : "SPACE   LIFT    /    L   STAND UP ON THE LEGS";
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue="GEAR LOADED    /    HOLD C TO SET DOWN";
             else if(approach && contact>limit)
             {
@@ -1253,7 +1253,7 @@ namespace Heliopause
             else if(approach && !game.GearDown && !game.WaterSite)
             {
                 cue=game.GearTooFast?$"SLOW TO {Expedition.GearDeploySpeed:0} M/S TO DEPLOY GEAR":
-                    game.GearBlocked?"SPACE   LIFT TO DEPLOY GEAR":"L   DEPLOY LANDING GEAR";
+                    game.GearBlocked?"NO LEG LEFT TO LAND ON":"L   DEPLOY LANDING GEAR";
                 color=Gold;
             }
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }

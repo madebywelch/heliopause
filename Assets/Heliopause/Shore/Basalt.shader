@@ -632,7 +632,48 @@ Shader "Heliopause/Wet Basalt"
             ENDHLSL
         }
 
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        // The shadow falls from the ground as it is seen, on its way as well. The stock
+        // pass drew it where it will come to rest, and the two surfaces shaded each other
+        // in stairs for as long as a hull was being pulled out.
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma target 4.5
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/CloudShadow.hlsl"
+            #include "SeaState.hlsl"
+            #include "Regional.hlsl"
+            #include "ShipVolume.hlsl"
+            #include "ContactSurface.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection, _LightPosition;
+
+            float4 Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3) : SV_POSITION
+            {
+                float lag = Dug(ground) ? 0 : GroundLag(broken.w);
+                position.y += broken.z*lag;
+                normal -= float3(broken.x,0,broken.y)*(lag*normal.y);
+                float3 p = ContactSurface(position.xyz,weather,ground);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 way = normalize(_LightPosition-p);
+                #else
+                float3 way = _LightDirection;
+                #endif
+                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,TransformObjectToWorldNormal(normal),way)));
+            }
+
+            half4 Frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
         UsePass "Universal Render Pipeline/Lit/DepthOnly"
 
         Pass

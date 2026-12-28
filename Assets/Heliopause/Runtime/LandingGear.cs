@@ -34,6 +34,14 @@ namespace Heliopause
         bool sinking;
         internal float Sunk(int i) => shoes[i].Depth;
         float folded;
+        // Metres that each shoe is still above its lowered place while the legs run
+        // out against the ground or take the ship down. Ship axes, along the struts.
+        static readonly float[] raised=new float[4];
+        // The same for every sixteenth of the way in, as the linkage of this class has it.
+        const int Notches=16;
+        readonly float[] reach=new float[4*(Notches+1)];
+        internal static float Raised(int i) => raised[i];
+        internal bool Moving => folded != (game.GearDown ? 0 : 1);
         internal float Extension => 1 - Mathf.SmoothStep(0, 1, folded);
         bool settled, wasProbing, wasHovering;
         Vector3 lastPosition;
@@ -96,9 +104,22 @@ namespace Heliopause
             {
                 struts[i]=type.Gear.Build(model,i);
                 legs[i]=new Leg { foot=struts[i].Parts[0] };
-                struts[i].Pose(0,0,Vector3.up);
+                for(int k=Notches;k>=0;k--)
+                {
+                    struts[i].Pose(0,k/(float)Notches,Vector3.up);
+                    reach[i*(Notches+1)+k]=struts[i].Parts[0].position.y;
+                }
+                raised[i]=0;
             }
             settled=false;
+        }
+
+        // Metres that the shoe hangs higher than when it is down.
+        float Rise(int i,float fold)
+        {
+            float at=Mathf.Clamp01(fold)*Notches;
+            int k=Mathf.Min((int)at,Notches-1), first=i*(Notches+1);
+            return Mathf.Max(0,Mathf.Lerp(reach[first+k],reach[first+k+1],at-k)-reach[first]);
         }
 
         void OnDestroy()
@@ -164,7 +185,8 @@ namespace Heliopause
             if (legs == null || !game || Time.deltaTime <= 0) return;
             float goal = game.GearDown ? 0 : 1;
             bool moving = folded != goal;
-            folded = Mathf.MoveTowards(folded, goal, Time.deltaTime * .72f);
+            // Under the weight of the ship the rams take their time.
+            folded = Mathf.MoveTowards(folded, goal, Time.deltaTime * (game.Jacking ? game.Local.JackPace : .72f));
             float fold = 1 - Extension;
             bool probe = fold < .5f && !game.WaterSite && !game.InOrbit && game.Local.Clearance < 3;
             // Weather moves the site after the physics step, including the rebound
@@ -187,6 +209,7 @@ namespace Heliopause
             wasProbing = probe;
             settled = folded == goal;
             sinking = false;
+            if(struts!=null) for(int i=0;i<4;i++) raised[i]=Rise(i,fold);
             for (int i = 0; i < legs.Length; i++)
             {
                 var leg = legs[i];
@@ -206,7 +229,9 @@ namespace Heliopause
                 if(struts!=null)
                 {
                     var normal=Vector3.up;
-                    float limit=probe ? type.Gear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
+                    // Lying on her belly she has the ground above the place where the shoe will be.
+                    float limit=game.Jacking ? raised[i]-game.Local.SoilOver(game.Rotation,Feet[i])/Mathf.Max(.2f,(game.Rotation*Vector3.up).y) :
+                        probe ? type.Gear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
                     leg.Compress(limit);
                     if(probe) normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-leg.travel)/.10f));
                     float sunk=leg.travel<UnloadedTravel && fold==0

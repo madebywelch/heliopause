@@ -38,6 +38,12 @@ namespace Heliopause
         bool shaken;
         int warmed;
         BuriedPanes panes;
+        Crust crust;
+        internal int SlabCount => crust?.Count ?? 0;
+        // Cracks round a hull that is being pulled: how far they have run and how wide
+        // they gape, in metres. Then seconds for which earth still streams off her.
+        float cracked, gaping, streaming, torn, jet;
+        GroundStroke split;
 
         // Earth on the deck of this ship and of the nearest wreck of somebody else.
         HullLoad own, other;
@@ -57,6 +63,7 @@ namespace Heliopause
                 0 => new Color(.146f,.112f,.078f),
                 1 => new Color(.34f,.165f,.075f),
                 2 => new Color(.150f,.118f,.082f),
+                4 => new Color(.40f,.385f,.36f),
                 _ => new Color(.62f,.68f,.74f)
             };
             loose=Color.Lerp(loose,new Color(.47f,.225f,.072f),OceanWorld.SandAt(world,east,north).loose);
@@ -88,6 +95,7 @@ namespace Heliopause
             draw.maxParticleSize=1.4f;
             go.layer=LayerMask.NameToLayer("TransparentFX");
             soil=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
+            crust=new Crust();
             clod=new Mesh { name="Clod" };
             System.Collections.Generic.List<Vector3> points=new(), normals=new();
             var indices=new System.Collections.Generic.List<int>();
@@ -215,19 +223,139 @@ namespace Heliopause
             Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
             Colour(OceanWorld.World,0);
             trickle=Mathf.Max(trickle,.4f+.4f*Mathf.Min(1,speed));
-            trauma=Mathf.Max(trauma,.16f+.16f*flight.Straining+.05f*Mathf.Min(3,speed));
-            carry+=dt*(6+20*Mathf.Min(1,speed));
+            trauma=Mathf.Max(trauma,.12f+.22f*flight.Straining+.05f*Mathf.Min(3,speed));
+            // It smokes out of the seam in short jets while she strains, now here and now
+            // there, and all round her once she moves.
+            jet-=dt;
+            if(jet<=0 && flight.Straining>.2f)
+            {
+                jet=.06f+.22f*Unit()*(1.3f-flight.Straining);
+                if(Seam(out var from,out var away)) Spurt(from,away,.35f+.65f*flight.Straining);
+            }
+            carry+=dt*(4+26*Mathf.Min(1.5f,speed));
             for(;carry>=1;carry--)
             {
-                var skin=HullForm.Current.skin;
-                var p=game.Rotation*skin[random.Next(skin.Length)].point+
-                    Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y);
-                if(!OceanWorld.TryGround(east+p.x,north+p.z,out float top) || p.y+height>top+6 || p.y+height<top-1) continue;
-                if(clodCount<Clods) clods[clodCount++]=new Parcel { p=p,v=flight.Velocity*.6f+UnityEngine.Random.insideUnitSphere,
-                    size=.08f+.4f*Mathf.Pow(Unit(),3),seed=Unit(),life=60 };
-                if(dustCount<Puffs && Unit()<.4f) dust[dustCount++]=new Parcel { p=p,v=flight.Velocity*.3f,
-                    life=5+6*Unit(),size=1.6f+2*Unit(),seed=Unit(),load=.5f };
+                if(!Seam(out var p,out var way)) continue;
+                if(clodCount<Clods) clods[clodCount++]=new Parcel { p=p,v=flight.Velocity*.5f+Hop(.25f+.5f*Unit())*(Vector3.up+.7f*way+.4f*UnityEngine.Random.insideUnitSphere),
+                    size=.06f+.36f*Mathf.Pow(Unit(),3),seed=Unit(),life=60 };
+                if(Unit()<.3f) Puff(p,flight.Velocity*.3f+.4f*way,4+4*Unit(),1.2f+1.6f*Unit(),.42f);
             }
+        }
+
+        // Speed that throws something so many metres high in a gravity like Vesper's. The
+        // same blow throws it higher on a small world.
+        static float Hop(float metres) => Mathf.Sqrt(3.94f*metres*Mathf.Pow(Orbit.GravityAt(0),.65f));
+
+        // A place where the ground meets the skin of the hull, and the way out from there.
+        bool Seam(out Vector3 at,out Vector3 away)
+        {
+            var flight=game.Local;
+            var ship=Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y);
+            var skin=HullForm.Current.skin;
+            for(int i=0;i<24;i++)
+            {
+                var s=skin[random.Next(skin.Length)];
+                at=game.Rotation*s.point+ship;
+                away=game.Rotation*s.normal;
+                if(!OceanWorld.TryFloor(east+at.x,north+at.z,out float top) || Mathf.Abs((float)(at.y+height-top))>.8f) continue;
+                at.y=top-(float)height;
+                away.y=0;
+                away=away.sqrMagnitude>.01f ? away.normalized : Vector3.right;
+                at+=.35f*away;
+                return true;
+            }
+            at=away=default;
+            return false;
+        }
+
+        void Puff(Vector3 at,Vector3 speed,float life,float size,float load)
+        {
+            if(dustCount<Puffs) dust[dustCount++]=new Parcel { p=at,v=speed,life=life,size=size,seed=Unit(),load=load };
+        }
+
+        // Dust under pressure, with some grit in it.
+        void Spurt(Vector3 at,Vector3 away,float force)
+        {
+            var way=(1.2f*Vector3.up+(.4f+.8f*Unit())*away+.3f*UnityEngine.Random.insideUnitSphere).normalized;
+            for(int i=0;i<6;i++)
+                Puff(at+.1f*i*way,way*(Hop(2.2f*force)*(.35f+.20f*i))+.25f*UnityEngine.Random.insideUnitSphere,1.6f+1.6f*Unit(),.5f+.34f*i,(1.1f-.13f*i)*(.5f+.5f*force));
+            for(int i=0;i<3 && clodCount<Clods;i++)
+                clods[clodCount++]=new Parcel { p=at,v=Hop(1.3f*force)*(.5f+.6f*Unit())*(way+.35f*UnityEngine.Random.insideUnitSphere),size=.03f+.10f*Unit(),seed=Unit(),life=60 };
+        }
+
+        // One heave: the crust jumps all round her, and she shakes to the frame.
+        internal void Heave(Expedition owner,float hard)
+        {
+            for(int i=0;i<(int)(5+9*hard);i++) if(Seam(out var from,out var away)) Spurt(from,away,.5f+.6f*hard);
+            for(int i=0;i<(int)(12+22*hard) && clodCount<Clods;i++)
+                if(Seam(out var from,out var away)) clods[clodCount++]=new Parcel { p=from+away*(1.6f*Unit()),v=Hop(.3f+1.1f*hard*Unit())*(Vector3.up+.5f*away*Unit()),
+                    size=.07f+.34f*Unit()*Unit(),seed=Unit(),life=60 };
+            trauma=Mathf.Max(trauma,.38f+.22f*hard);
+            throwing=Mathf.Max(throwing,.3f+.25f*hard);
+            game.sounds.Collision(null,HullForm.Current.skin[random.Next(HullForm.Current.skin.Length)].point,2.6f+2.2f*hard,false);
+        }
+
+        // The ground lets go. The crust goes up in slabs and everything loose with it.
+        internal void Burst(Expedition owner,float hard)
+        {
+            crust.Burst(game,hard);
+            for(int i=0;i<(int)(10+16*hard);i++) if(Seam(out var from,out var away)) Spurt(from,away,.9f+.7f*hard);
+            for(int i=0;i<(int)(30+70*hard) && clodCount<Clods;i++)
+                if(Seam(out var from,out var away)) clods[clodCount++]=new Parcel { p=from+away*(2.4f*Unit()),v=Hop(.5f+2.6f*hard*Unit())*(Vector3.up+.7f*away*Unit()+.2f*UnityEngine.Random.insideUnitSphere),
+                    size=.08f+.55f*Mathf.Pow(Unit(),3),seed=Unit(),life=60 };
+            trauma=Mathf.Max(trauma,.55f+.3f*hard);
+            throwing=Mathf.Max(throwing,.5f+.35f*hard);
+            game.sounds.Collision(null,Vector3.zero,6+4*hard,false);
+        }
+
+        // Clear of it. What clings to her runs off for some seconds.
+        internal void Loose(Expedition owner,float hard)
+        {
+            streaming=2.5f+2.5f*hard;
+            trauma=Mathf.Max(trauma,.35f+.25f*hard);
+        }
+
+        void Stream(float dt)
+        {
+            if(streaming<=0) return;
+            streaming-=dt;
+            var flight=game.Local;
+            var ship=Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y);
+            var skin=HullForm.Current.skin;
+            float amount=Mathf.Clamp01(streaming/3);
+            for(torn+=dt*70*amount;torn>=1;torn--)
+            {
+                var s=skin[random.Next(skin.Length)];
+                var at=game.Rotation*s.point;
+                // From what was below the ground, off the lower edges.
+                if(!split.Valid || (game.Rotation*s.normal).y>.3f || at.y>1) continue;
+                if(clodCount<Clods) clods[clodCount++]=new Parcel { p=at+ship,v=flight.Velocity+.35f*UnityEngine.Random.insideUnitSphere,size=.03f+.22f*Mathf.Pow(Unit(),3),seed=Unit(),life=60 };
+                if(Unit()<.22f) Puff(at+ship,flight.Velocity*.8f+Vector3.down*.4f,1.6f+1.6f*Unit(),.5f+.8f*Unit(),.34f);
+            }
+        }
+
+        static readonly int Rupture=Shader.PropertyToID("_Rupture"), RuptureReach=Shader.PropertyToID("_RuptureReach");
+
+        // The cracks run on with the pull. They stay in the ground that is left standing.
+        void Tear(float dt)
+        {
+            var flight=game.Local;
+            bool held=flight.Rupture(out var hole);
+            if(held)
+            {
+                if(!split.Valid || split.east!=hole.east || split.north!=hole.north) { cracked=gaping=0; crust.Lay(game,hole,flight.Holds); }
+                split=hole;
+                float give=flight.Given;
+                cracked=Mathf.Max(cracked,Mathf.Lerp(1.2f,3+1.6f*hole.radius,Mathf.Sqrt(give))*Mathf.SmoothStep(0,1,give*9+flight.Straining));
+                gaping=Crust.Runs(hole.world,hole.east,hole.north) ? 0 : Mathf.Max(gaping,Mathf.Lerp(.035f,.13f,give));
+            }
+            bool shown=split.Valid && split.world==OceanWorld.World && !game.InOrbit;
+            if(!held && !flight.InGround && gaping>0) gaping=Mathf.Max(.0f,gaping-dt*.004f);
+            if(!shown || gaping<=0) { Shader.SetGlobalVector(RuptureReach,Vector4.zero); return; }
+            double dx=split.east-game.Latitude*OceanWorld.Radius, dz=ImpactField.Wrap(split.north-game.SurfaceAngle*OceanWorld.Radius);
+            if(dx*dx+dz*dz>4e6) { Shader.SetGlobalVector(RuptureReach,Vector4.zero); return; }
+            Shader.SetGlobalVector(Rupture,new Vector4((float)dx,(float)dz,Mathf.Atan2(split.axis.y,split.axis.x),split.length));
+            Shader.SetGlobalVector(RuptureReach,new Vector4(split.radius,cracked,gaping,split.seed));
         }
 
         // Crumbs that a crew brings down with its hands, at a point of the ship.
@@ -332,7 +460,11 @@ namespace Heliopause
             if(game.InOrbit) { own?.Drop(); other?.Drop(); }
             else Carry(ref own,HullForm.Current,Vector3.zero,Quaternion.identity,flight.Velocity,flight.Opening,dt);
             Sound(dt);
+            Tear(dt);
+            crust.Tick(game,flight.Given,flight.Leaping,dt);
+            Stream(dt);
             var g=Vector3.down*Orbit.GravityAt(0);
+            bool open=!OceanWorld.HasAir(OceanWorld.World);
             float air=Mathf.Max(.03f,Squall.DensityAt(0));
             var wind=game.weather.Airflow.Wind*.55f;
             for(int i=dustCount-1;i>=0;i--)
@@ -340,6 +472,16 @@ namespace Heliopause
                 ref var puff=ref dust[i];
                 puff.age+=dt;
                 if(puff.age>=puff.life) { puff=dust[--dustCount]; continue; }
+                if(open)
+                {
+                    // Without air nothing holds dust up. Each grain flies its own arc, the
+                    // sheet of them thins out on the way, and it is over where it lands.
+                    if(puff.life>7) puff.life=4+3*puff.seed;
+                    puff.v+=g*dt;
+                    puff.p+=puff.v*dt;
+                    if(puff.v.y<0 && OceanWorld.TryFloor(east+puff.p.x,north+puff.p.z,out float bare) && puff.p.y+height<bare+.2f) puff.age=Mathf.Max(puff.age,puff.life-.25f);
+                    continue;
+                }
                 // Fine soil gives up its speed to the air, then only sinks.
                 float slow=1-Mathf.Exp(-dt*1.5f*air);
                 puff.v+=slow*(wind+g*(.22f/air)-puff.v);
@@ -430,6 +572,7 @@ namespace Heliopause
                 }
                 cloud.SetParticles(particles,dustCount);
             }
+            crust.Draw(game,soil);
             if(clodCount==0 || !SystemInfo.supportsInstancing) return; // A host without a screen.
             for(int i=0;i<clodCount;i++)
             {
@@ -457,7 +600,7 @@ namespace Heliopause
                 if(volume>.004f && !voice.isPlaying) voice.Play();
                 else if(volume<=.004f && voice.isPlaying) voice.Stop();
             }
-            Set(rumble,level*Mathf.Clamp01(throwing+.28f*trickle*(flight.Breakout>0?1:.4f)),.8f+.35f*throwing);
+            Set(rumble,level*Mathf.Clamp01(throwing+.28f*trickle*(flight.Opening?1:.4f)+.16f*flight.Straining),.8f+.35f*throwing);
             Set(grind,level*(.55f*throwing+.24f*trickle),.62f+.5f*throwing);
         }
 
@@ -504,7 +647,7 @@ namespace Heliopause
             heldPosition=eye.localPosition;
             heldRotation=eye.localRotation;
             bool seen=game.Seat!=Expedition.Station.Riding && !game.Outside;
-            float t=Time.time*23, force=trauma*trauma*(game.Exterior ? .25f : seen ? 1 : .3f);
+            float t=Time.time*23, force=trauma*trauma*(game.Exterior ? .30f : seen ? 1 : .3f);
             float N(float lane) => 2*Mathf.PerlinNoise(t,lane)-1;
             if(!game.Exterior && seen) eye.position+=sway+eye.rotation*new Vector3(N(1),N(5),N(9))*(.05f*force);
             eye.localRotation*=Quaternion.Euler(2.6f*force*N(13),2.0f*force*N(17),3.2f*force*N(21));
@@ -522,6 +665,8 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Shake;
             RenderPipelineManager.endCameraRendering-=Still;
             panes?.Dispose();
+            crust?.Dispose();
+            Shader.SetGlobalVector(RuptureReach,Vector4.zero);
             own?.Dispose();
             other?.Dispose();
             if(!cloud) return;
@@ -547,6 +692,7 @@ namespace Heliopause
         Mesh mesh;
         Material soil;
         bool dirty=true, listening;
+        Vector3 slipped;
 
         void Touched(int world,double x,double z,float radius) => dirty=true;
 
@@ -586,7 +732,7 @@ namespace Heliopause
             bool buried=false;
             foreach(var (at,out_) in glass)
             {
-                float over=game.Local.SoilOver(game.Rotation,at);
+                float over=game.Local.SoilSeen(game.Rotation,at);
                 buried|=over>-.3f;
                 points.Add(at);
                 normals.Add(-out_);
@@ -618,7 +764,7 @@ namespace Heliopause
             // The last scoop clears the window.
             if(game.DiggingOut) return;
             // The new ground is published over the next few frames.
-            if(!dirty && flight.Breakout==0 && Time.frameCount%30!=0) return;
+            if(!dirty && !flight.Opening && Time.frameCount%30!=0) return;
             dirty=false;
             if(!sheet)
             {
@@ -631,6 +777,10 @@ namespace Heliopause
                 draw.sharedMaterial=soil;
                 draw.shadowCastingMode=ShadowCastingMode.Off;
             }
+            // The earth stays where it is while she works her way through it.
+            if(!flight.Opening) slipped=flight.Position;
+            var way=flight.Position-slipped;
+            soil.SetVector("_Slip",Quaternion.Inverse(game.Rotation)*Vector3.ClampMagnitude(way,60));
             soil.SetVector("_Tint",CrashPlume.Tint(OceanWorld.World,flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,0));
             points.Clear();
             normals.Clear();
@@ -654,8 +804,8 @@ namespace Heliopause
                 for(int i=0;i<=Across;i++)
                 {
                     var p=pane.center+pane.rotation*new Vector3((i/(float)Across-.5f)*pane.size.x,(j/(float)Up-.5f)*pane.size.y,half);
-                    float over=flight.SoilOver(pose,p);
-                    if(k==panes) over=Mathf.Max(over,flight.SoilOver(pose,p+out_));
+                    float over=flight.SoilSeen(pose,p);
+                    if(k==panes) over=Mathf.Max(over,flight.SoilSeen(pose,p+out_));
                     buried|=over>-.3f;
                     points.Add(p);
                     normals.Add(-out_);

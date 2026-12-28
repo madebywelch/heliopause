@@ -263,6 +263,13 @@ namespace Heliopause
                 carriage.Strike(latches.Next(),1);
             if(direction!=0 || now==0 || now==1) gearMotion=direction;
             if(!carriage.clip) return;
+            // With the ship on them the rams groan along at half their pace.
+            if(direction!=0 && game.Jacking)
+            {
+                float heavy=game.Local.Jacked ? .52f : .85f;
+                carriage.pitch=Mathf.MoveTowards(carriage.pitch,heavy,Time.deltaTime);
+                if(!carriage.isPlaying && Listening) { carriage.Play(); carriage.time=.25f*carriage.clip.length; }
+            }
             var centre=Vector3.zero;
             for(int i=0;i<LandingGear.Feet.Length;i++)
                 if(game.damage.LegIntact(i)) centre+=LandingGear.Feet[i];

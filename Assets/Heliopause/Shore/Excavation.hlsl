@@ -5,6 +5,10 @@
 // A mark can cross a streaming seam and the ship can turn over it.
 int _ImpactCount;
 float4 _Impact[16], _Furrow[16];
+// What the pull on a buried hull tears open. The end of its outline from the ship, the
+// bearing of its axis and the length back along it. Then half its width, how far the
+// cracks have run, how wide they gape in metres and a seed. No width, no cracks.
+float4 _Rupture, _RuptureReach;
 float4 _Spoil[16]; // operation plus share of rock, height and reach of the banks, share of the depth at the near end
 
 struct Excavation
@@ -22,6 +26,8 @@ float SpoilBank(float e, bool press)
 {
     return (press ? 1.35-.35*smoothstep(0,1,e*4) : .72+.28*smoothstep(0,1,e*7))*(1-smoothstep(0,1,e));
 }
+
+float2 Kinked(float2 x) { return abs(frac(x)-.5)*4-1; }
 
 // Mirror GroundStroke.Sample, where the heap and the pit of a hull on its way out
 // are two strokes. The physical grid and its height atlas have already
@@ -88,6 +94,39 @@ Excavation FindExcavation(float2 xz)
         hit.rock = rock;
         hit.track = float2(along,dot(p,float2(-axis.y,axis.x)));
         hit.seed = furrow.w;
+    }
+    [branch] if (_RuptureReach.z>0)
+    {
+        float2 p = xz-_Rupture.xy;
+        float2 axis = float2(cos(_Rupture.z),sin(_Rupture.z));
+        float2 o = p+axis*clamp(-dot(p,axis),0,_Rupture.w);
+        float d = length(o)-_RuptureReach.x, front = _RuptureReach.y;
+        if (d<front*1.25 && d>-2)
+        {
+            // They run out from the hull in kinked lines, each to its own length, and
+            // fork on the way. Rings between them part the crust into slabs.
+            // Broken lines, not bent ones: straight runs with a corner between them.
+            float2 bent = o+.42*Kinked(.21*p.yx+.13*p.xy+_RuptureReach.w)+.13*Kinked(.62*p.xy-.41*p.yx)+.04*Kinked(1.9*p.yx+1.1*p.xy);
+            float way = atan2(bent.y,bent.x)*.15915494*15+_RuptureReach.w*7;
+            float line_ = 1e3;
+            [unroll] for (int fork=0; fork<2; ++fork)
+            {
+                float turn = way*(1+fork)+fork*(.31+.05*d), spoke = floor(turn);
+                float chance = frac(sin(fmod(spoke+30,15*(1+fork))*12.9898+fork*4.1)*43758.5453);
+                float run = front*(.35+.85*chance)*(fork ? .75 : 1), begins = fork ? .25*front : -2;
+                if (d>run || d<begins) continue;
+                float apart = abs(frac(turn)-.25-.5*chance)*(max(0,d)+_RuptureReach.x)*6.2831853/(15*(1+fork));
+                line_ = min(line_,apart/max(.02,(1-smoothstep(.35,1,d/run))));
+            }
+            float sector = frac(sin(floor(way*1.4+.7*floor(.40*d+.16*Kinked(way*.9).x))*78.233)*43758.5453);
+            float ring = abs(frac(.40*d+.16*Kinked(way*.9).x+.10*Kinked(.33*p+.21*p.yx).y)-.5)/.40;
+            if (sector>.42) line_ = min(line_,ring*(1.1+1.2*sector)/max(.02,1-smoothstep(.25,.62,d/front)));
+            float gape = _RuptureReach.z*(1-.6*saturate(d/front));
+            // None in the hole itself, whose walls have run down since.
+            float open = (1-smoothstep(.25*gape,gape,line_))*smoothstep(-2,-.3,d)*smoothstep(-1.1,-.35,hit.delta);
+            hit.split = max(hit.split,open);
+            hit.exposure = max(hit.exposure,.55*open);
+        }
     }
     return hit;
 }

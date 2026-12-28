@@ -384,7 +384,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Z | | Cruise at the present speed. W or Shift on top sets a new one, S or X ends it |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
-| L | | Stow or deploy gear when clear of the surface |
+| L | | Stow or deploy gear. On her belly the legs push the ship up, folded under her they let her down |
 | G | | Open or close the stern ramp |
 | R | Connect or disconnect a vehicle's service line in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |
@@ -466,7 +466,7 @@ Cutting the engines leaves gravity and air resistance acting on the ship. A nose
 
 A hard ground strike cuts thrust. The engines stay on and **Space** or **H** brings the lift back. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way. A hard crash drives the ship into soil, sand or snow and leaves it there. A ship that hits a cliff falls out of it.
 
-To leave a buried ship, look at the hatch and press **E**. If earth holds it shut, the first press digs and the next squeezes you out through the gap. Press **E** beside the wreck to climb in again the same way. If the frame has failed, press **F** at the hatch to brace it. Then start the engines and hold **Space** until the hull has pulled free and levels out. A line at the helm says what to press. There is no need to rock the ship. She creeps at first and comes faster as the ground gives way, later when she lies deeper. **Shift** pulls harder. If you let go she stays where she is, and you can go on from there. Earth on her deck rides up with her and pours off, and the banks run down into the hole.
+To leave a buried ship, look at the hatch and press **E**. If earth holds it shut, the first press digs and the next squeezes you out through the gap. Press **E** beside the wreck to climb in again the same way. If the frame has failed, press **F** at the hatch to brace it. Then start the engines and hold **Space** until the hull has pulled free and levels out. A line at the helm says what to press. She strains, heaves and sinks back, up to three times when she lies deep, until the ground lets go. Rock her with **Q** and **E** or the stick to shorten that. She swings as she comes loose, so be ready to steady her. A ship that lies shallow can also stand up by herself: press **L** and the legs push. **Shift** pulls harder. If you let go she stays where she is, and you can go on from there. Earth on her deck rides up with her and pours off, and the banks run down into the hole.
 
 You can climb all over the ship, however it lies. Boots hold on slopes up to 60 degrees, and you slide down anything steeper. Face an edge up to 2.3 m above you and press **Space** to pull yourself up.
 

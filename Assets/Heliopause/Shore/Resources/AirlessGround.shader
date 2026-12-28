@@ -185,6 +185,9 @@ Shader "Heliopause/Airless Ground"
                     // The mesh holds the bowl of a crash. Read its facets.
                     n = normalize(lerp(n,i.grid>.5 ? n : facet,saturate(scar.exposure*3)));
                     albedo = lerp(albedo,float3(.27,.26,.245)*(.8+.4*Field(float3(xz*2.3,3))),.75*scar.exposure);
+                    // Cracks that open round a hull on its way out show the dark below.
+                    albedo *= 1-.9*scar.split;
+                    sun *= 1-.7*scar.split;
                 }
 
                 // Wrapped with the origin, so the grain stays put on the ground.
@@ -271,7 +274,38 @@ Shader "Heliopause/Airless Ground"
             ENDHLSL
         }
 
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        // The shadow falls from the ground as it is seen, on its way as well. The stock
+        // pass drew it where it will come to rest, and the two surfaces shaded each other
+        // in stairs for as long as a hull was being pulled out.
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection, _LightPosition;
+
+            float4 Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3) : SV_POSITION
+            {
+                float3 p = Settle(position.xyz,normal,weather,ground,broken);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 way = normalize(_LightPosition-p);
+                #else
+                float3 way = _LightDirection;
+                #endif
+                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,TransformObjectToWorldNormal(normal),way)));
+            }
+
+            half4 Frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
         UsePass "Universal Render Pipeline/Lit/DepthOnly"
 
         Pass

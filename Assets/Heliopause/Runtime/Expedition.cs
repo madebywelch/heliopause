@@ -75,7 +75,16 @@ namespace Heliopause
         // near the automatic stow point cannot immediately reverse the motors.
         public const float GearStowSpeed=90, GearDeploySpeed=70;
         public bool GearTooFast => PilotSpeed>GearDeploySpeed;
-        public bool GearBlocked => !InOrbit && !Afloat && Local.Clearance<(GearDown?1.8f:.45f);
+        // Only a ship without a single whole leg has nothing to move.
+        public bool GearBlocked => damage.LegsIntact==0;
+        // The legs run out under the lying ship, or fold and let her down.
+        internal bool Jacking { get; private set; }
+        void Jack()
+        {
+            if(!Jacking) return;
+            var legs=damage.skin.GetComponent<LandingGear>();
+            if(!legs || !legs.Moving && !(GearDown && Local.LegsBear(this)) || InOrbit || Afloat || Local.Clearance>4) Jacking=false;
+        }
         public float Bank {get;private set;}
         public Quaternion Rotation => Quaternion.Euler(Attitude.y,Attitude.x,Bank)*Local.SeaRotation;
         public readonly HelmPointer pointer=new();
@@ -1152,7 +1161,7 @@ namespace Heliopause
             {
                 if(GearBlocked)
                 {
-                    Notify(GearDown?"GEAR LOADED":"LIFT TO DEPLOY GEAR");
+                    Notify("NO LEG LEFT TO MOVE");
                     return;
                 }
                 if(!GearDown && GearTooFast)
@@ -1161,6 +1170,7 @@ namespace Heliopause
                     return;
                 }
                 GearDown=!GearDown;
+                Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
                 return;
             }
             if(action=="Warp")
@@ -1445,6 +1455,7 @@ namespace Heliopause
                     Translation=new(side*free,liftJets,input.z*free);
                 }
                 bool active=Hovering;
+                Jack();
                 Local.Tick(this,input,dt,before,mass);
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Local.TakeRelease())
