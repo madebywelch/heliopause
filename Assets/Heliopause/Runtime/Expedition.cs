@@ -1363,7 +1363,7 @@ namespace Heliopause
             bool resting=!InOrbit && (!Hovering || Local.Settling);
             bool trim=Holding && !InOrbit && !steering && mouseAim.sqrMagnitude<.001f;
             if(Local.Tumbling) Leveling=Holding=false;
-            if(!Local.Tumbling && ((resting && !Local.HullRest && !Local.Sprung) || Leveling || trim))
+            if(!Local.Tumbling && ((resting && !Local.HullRest && !Local.Bedded && !Local.Sprung) || Leveling || trim))
             {
                 var normal=resting ? Local.GroundNormal : Leveling ? Vector3.up : Local.HoldNormal;
                 var rest=(Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,Attitude.x,0)).eulerAngles;

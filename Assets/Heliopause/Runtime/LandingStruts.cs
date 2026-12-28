@@ -27,11 +27,11 @@ namespace Heliopause
         // Share of the weight on the struts. The lift jets hold the remainder.
         internal float StrutLoad { get; private set; }
         // The deck has stopped moving, so a ramp can be fitted to the ground.
-        internal bool Settled => !Sprung || Seated;
+        internal bool Settled => Sprung ? Seated : Bedded || HullRest || Active || Offshore || Embedded;
         // Loaded shoes lock out the drives. The ship hops, it never taxies.
         internal float DriveShare => Sprung ? Unweighted(StrutLoad) : 1;
         static float Unweighted(float load) => 1-Mathf.Clamp01(2*load);
-        const float SetDownDelay=1.5f;
+        const float SetDownDelay=.4f;
         Vector3 sway;
         // Seconds at rest, seconds left alone, and the jets' share given up.
         float seatedMass,calm,idle,relief;
@@ -132,7 +132,8 @@ namespace Heliopause
             int steps=Mathf.CeilToInt(dt/StrutStep);
             float step=dt/steps, carried=0, stroke=liftStroke, touch=ContactSpeed;
             float density=Squall.DensityAt(Position.y);
-            float jets=Active && limit>0 ? 1-Mathf.Exp(-4.8f*step) : 0;
+            bool letDown=idle>SetDownDelay || idle>.1f && input.y<0;
+            float jets=Active && limit>0 ? (letDown ? .2f : 1)*(1-Mathf.Exp(-4.8f*step)) : 0;
             var lean=Spin(Quaternion.identity,LandingGear.Feet[1]-centre,Vector3.up*(JetLean*gravity*step));
             bool planted=Sprung, touching=Sprung, arrived=false, belly=false;
             var rotation=prior;
@@ -179,7 +180,8 @@ namespace Heliopause
                         float free=Unweighted(force/gravity);
                         command.x*=free;
                         command.z*=free;
-                        if(command.y<0) command.y*=.35f;
+                        if(letDown) command.y=-1;
+                        else if(command.y<0) command.y*=.35f;
                     }
                     var thrust=Thrust(rotation,command,limit,game.Holding,v,Vector3.down*gravity,
                         Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting,mass.Lift);
@@ -254,13 +256,15 @@ namespace Heliopause
                     AngularVelocity=Vector3.ClampMagnitude(free-helm,.24f);
                     return true;
                 }
-                // A pilot who leans on a leg, or holds a hover, keeps part of
-                // the weight on the jets. Left alone on all four shoes, the
-                // jets hand the rest over and finish the landing.
+                // A pilot who steers, or holds a hover, keeps part of the weight on
+                // the jets. Left alone on any shoe, or with C held, the jets hand
+                // the rest over and finish the landing.
                 bool descending=!lifting && input.y<=0 && !(game.Holding && limit>0);
                 bool steady=helm.sqrMagnitude<.0001f;
-                idle=descending && steady && shoes==4 && v.sqrMagnitude<.04f ? idle+dt : 0;
-                relief=idle>SetDownDelay ? Mathf.Min(1,relief+dt) : Mathf.Max(0,relief-3*dt);
+                // They let her down at the pace of any descent, however far the ground
+                // falls away below the other shoes, and let go where she stands.
+                idle=descending && steady && input.x==0 && input.z==0 && shoes>0 && v.sqrMagnitude<4 ? idle+dt : 0;
+                relief=letDown && idle>0 && v.sqrMagnitude<.09f ? Mathf.Min(1,relief+2.5f*dt) : Mathf.Max(0,relief-3*dt);
                 // Hand over from flight only when the ship stands by itself.
                 bool still=v.sqrMagnitude<.01f && sway.sqrMagnitude<.0004f && steady;
                 calm=still && descending && (StrutLoad>.85f || belly) ? calm+dt : 0;

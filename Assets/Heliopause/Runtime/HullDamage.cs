@@ -260,6 +260,15 @@ namespace Heliopause
                 ImpactSound(point,speed,true);
             }
         }
+        // Set down on her skin. It is scored at a walking pace and dented above that,
+        // and more of the same in the same place adds nothing.
+        internal void Scrape(Vector3 point,Vector3 inward,float speed)
+        {
+            if(!(speed>=.7f) || !float.IsFinite(speed) || Debris || !(inward.sqrMagnitude>.0001f)) return;
+            foreach(var old in strikes) if(old.Speed>=speed-.5f && (old.Point-point).sqrMagnitude<.5f) return;
+            Strike(new StrikeRecord { Point=point,Normal=inward.normalized,Speed=speed,Direct=true });
+        }
+
         void BreakLeg(int i,Vector3 normal,bool airborne=false)
         {
             if(broken[i]) return;

@@ -1191,7 +1191,7 @@ namespace Heliopause
             }
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
             else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
-            else if(!engine) { cue="I   START ENGINE"; color=Gold; }
+            else if(!engine) { cue=(Prone?"ON HER BELLY    /    ":"")+"I   START ENGINE"; color=Gold; }
             else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
             else if(game.Route.Assisting)
             {
@@ -1224,7 +1224,7 @@ namespace Heliopause
                     $"HDG {Bearing(cargoAim):000}°    /    NOSE DOWN {dive:0}°    /    THRUST";
                 color=Gold;
             }
-            else if(game.ThrustCut) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
+            else if(game.ThrustCut && flying) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
             else if(game.UpsideDown) { cue="UPSIDE DOWN    /    R   LEVEL"; color=Gold; }
             else if(game.LimitReached) { cue="AT SPEED LIMIT    /    WHEEL UP TO GO FASTER"; color=Gold; }
             else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
@@ -1243,8 +1243,9 @@ namespace Heliopause
             else if(space) { cue="J   WARP    /    W   GO    /    X   BRAKE"; color=Cyan; }
             else if(game.Local.Aground) { cue="AGROUND    /    S   BACK OFF    /    SPACE   LIFT"; color=Gold; }
             else if(game.Afloat) cue=game.Holding?"HOLDING POSITION    /    SPACE   LIFT":"W A S D   MOVE    /    X   HOLD    /    SPACE   LIFT";
-            else if(!flying) cue=game.Jacking ? game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING" : game.GearDown ? "SPACE   LIFT    /    H   HOVER" : "SPACE   LIFT    /    L   STAND UP ON THE LEGS";
-            else if(flying && game.Local.Sprung && !game.Local.Lifting) cue="GEAR LOADED    /    HOLD C TO SET DOWN";
+            else if(!flying) cue=game.Jacking ? game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING" :
+                (Prone?"ON HER BELLY    /    ":"")+(game.GearDown ? "SPACE   LIFT    /    H   HOVER" : "SPACE   LIFT    /    L   STAND UP");
+            else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED    /    HOLD C TO SET DOWN":"SETTING DOWN    /    SPACE   LIFT";
             else if(approach && contact>limit)
             {
                 cue=Mathf.Abs(game.Bank)>20?"R   LEVEL WINGS":"H   BRAKE LATERAL DRIFT";
@@ -1263,6 +1264,8 @@ namespace Heliopause
             p.Bar(-235,-107,470,1.5f,Grid);
             p.Text(0,-135,cue,18,color,true,465);
         }
+
+        bool Prone => !game.InOrbit && !game.Hovering && !game.Afloat && game.Local.Prone;
 
         static string LeakAlert(HullDamage.Opening opening)
         {

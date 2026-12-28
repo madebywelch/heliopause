@@ -60,7 +60,7 @@ namespace Heliopause
         public void Lift()
         {
             if(settling || Active) return;
-            Seated=false;
+            Seated=Bedded=Prone=false;
             liftStroke=0;
             HoldNormal=GroundNormal;
             lifting=Active=true;
@@ -920,6 +920,8 @@ namespace Heliopause
             if(!lifting || !Offshore) DriftVelocity=Vector3.zero;
             var mass=load??game.Mass;
             hull.Carry(mass);
+            bool woke=false;
+            if(Bedded) Bedded=Undisturbed(game,mass,out woke);
             if(!Active)
             {
                 if(!game.InOrbit)
@@ -927,6 +929,7 @@ namespace Heliopause
                     // Freight rolling aboard, a lost leg or a hole dug beside
                     // it disturbs a ship that has already come to rest.
                     bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=hull.SupportChanged(game) || dug || game.Jacking;
+                    if(woke) (dug,bedFirm)=(false,true);
                     if(shifted || Mathf.Abs(mass.Kilograms-seatedMass)>3) Seated=false;
                     if(shifted || Sprung && !Seated)
                     {
@@ -934,7 +937,8 @@ namespace Heliopause
                         Surface(game);
                         hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
                         // One that leans on boulders lies as still as one on its side.
-                        if(!Sprung && !HullRest && hull.Wedged(prior,out var held))
+                        if(woke) Prone=hull.Prone;
+                        if(!Sprung && !HullRest && !Bedded && hull.Wedged(prior,out var held))
                         {
                             HullRest=true;
                             game.StopTurn(held*Quaternion.Inverse(SeaRotation));
@@ -958,13 +962,23 @@ namespace Heliopause
                         Velocity=Vector3.zero;
                         return;
                     }
-                    if(Ride(game,default,0,dt,prior,mass,default,default)) { crashing=false; return; }
+                    if(Bedded && dug && Mathf.Abs(Position.y-hull.Floor(game,elevation,groundNormal))>.03f)
+                    {
+                        Bedded=false;
+                        bedTime=bedCalm=0;
+                    }
+                    if(!Bedded && Ride(game,default,0,dt,prior,mass,default,default)) { crashing=Prone=false; return; }
                     // A wreck settles on what is left. Ease it both ways, as a
                     // step here would jolt everyone aboard. Only rock or soil
                     // against the bare hull may push it up at once.
                     Velocity=Vector3.zero;
                     float rest=hull.Floor(game,elevation,groundNormal);
                     double gap=rest-altitudeMetres;
+                    Bed(game,mass,prior,(float)gap,dt);
+                    // Once she lies firm nothing moves her but the next change below her.
+                    // Rocks that are still to appear around a ship just loaded are none.
+                    if(Bedded && bedFirm) { Clearance=0; return; }
+                    bedFirm=Bedded && System.Math.Abs(gap)<.0002;
                     altitudeMetres+=System.Math.Abs(gap)<.0002 ? gap :
                         System.Math.Min(gap*(1-Mathf.Exp(-5*dt)),.5*dt);
                     altitudeMetres=System.Math.Max(altitudeMetres,Mathf.Min(rest,hull.Keel(game,elevation)));
@@ -1008,6 +1022,11 @@ namespace Heliopause
             if(!powered || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
                 lifting=false;
             if(lifting && input.y==0) input.y=1;
+            // Whoever touches the ground and asks for nothing else is let down on it. A
+            // hull that the jets kept hovering on its own skin trembled there for ever.
+            bool asked=lifting || game.Holding || input.y>0 || input.y==0 && input!=Vector3.zero;
+            touch=Clearance>1 ? 0 : Mathf.Max(0,touch-dt);
+            bool yielding=touch>0 && !asked;
             // Near the ground the hull stands in the boundary layer. The full free
             // stream would push a ship on its struts along faster than its shoes hold.
             var lee=Offshore ? wind : wind*Mathf.SmoothStep(.15f,1,Clearance/3);
@@ -1025,7 +1044,7 @@ namespace Heliopause
             for(float left=dt;left>0;left-=1f/90)
             {
                 float step=Mathf.Min(left,1f/90);
-                var thrust=Thrust(game.Rotation,input,limit,game.Holding,v,gravity,h,air,step,correction,
+                var thrust=Thrust(game.Rotation,input,yielding ? 0 : limit,game.Holding,v,gravity,h,air,step,correction,
                     game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
                 if(lifting)
@@ -1092,7 +1111,7 @@ namespace Heliopause
                 hull.GroundContact(game,groundNormal,elevation,out point,out normal,out section);
             // Pressed into steep ground the hull keeps a speed that it cannot fly. What
             // counts there is whether it still gets anywhere.
-            bool stuck=(input.y<0 || !powered) && move.sqrMagnitude<.16f*dt*dt && Quaternion.Angle(prior,game.Rotation)<7*dt;
+            bool stuck=(input.y<0 || !powered || yielding) && move.sqrMagnitude<.16f*dt*dt && Quaternion.Angle(prior,game.Rotation)<7*dt;
             if(sag>0)
             {
                 floor=Mathf.Max(floor-sag,Mathf.Min(floor,hull.Keel(game,elevation)));
@@ -1128,7 +1147,7 @@ namespace Heliopause
                 else if(!(lifting && v.y>0))
                 {
                     lifting=false;
-                    SolidContact(game,point,normal,section,ref v,dt,penetration,stuck);
+                    SolidContact(game,point,normal,section,ref v,dt,penetration,stuck,asked);
                 }
             }
             else
@@ -1187,7 +1206,8 @@ namespace Heliopause
 
         void ClearContact()
         {
-            Tumbling=HullRest=false;
+            Tumbling=HullRest=Bedded=Prone=false;
+            touch=0;
             AngularVelocity=Vector3.zero;
             Unload();
             quietTime=crushDelay=scrapeDelay=0;
@@ -1346,16 +1366,38 @@ namespace Heliopause
             ImpactField.Strike(x,z,slip,normal,depth,impulse,gear,scrape);
         }
 
-        void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt,float penetration,bool stuck)
+        void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt,float penetration,bool stuck,bool asked)
         {
             float approach=-Vector3.Dot(v,normal);
+            // On her way up already.
+            if(asked && approach<=0) return;
+            bool first=touch<=0;
+            touch=1;
             bool supported=normal.y>.88f;
             bool upright=Vector3.Dot(game.Rotation*Vector3.up,normal)>.82f;
-            // A controlled touchdown inside the suspension's stroke needs no
-            // bounce. The same descent with lateral momentum starts a skid.
-            bool landing=!Tumbling && supported && upright && game.GearDown && game.damage.LegsIntact>=3 &&
-                approach>=0 && approach<=HullDamage.GearLimit && Vector3.ProjectOnPlane(v,normal).sqrMagnitude<1;
-            if(!landing)
+            // Set down gently on whatever is lowest, feet, belly or the stump of a leg,
+            // she needs no bounce. Lie leaves the rest of the way to her weight.
+            // What is left of a harder blow ends the same way.
+            var slide=Vector3.ProjectOnPlane(v,normal);
+            bool gentle=supported && upright && approach>=0 && (Tumbling ? !asked && approach<1 && slide.sqrMagnitude<1 && AngularVelocity.sqrMagnitude<.04f :
+                approach<=HullDamage.GearLimit && slide.sqrMagnitude<36);
+            if(gentle)
+            {
+                if(first)
+                {
+                    var bearing=hull.GroundBearing??point;
+                    Contacts.Add(game,"Ground",game.Rotation*bearing,approach);
+                    if(section==0) game.damage.Scrape(bearing,Quaternion.Inverse(game.Rotation)*normal,approach);
+                }
+                ContactSpeed=approach;
+                if(asked || slide.sqrMagnitude>=1)
+                {
+                    // Her skin drags over the ground until she stands still.
+                    v=Vector3.MoveTowards(slide,Vector3.zero,.5f*Orbit.GravityAt(Position.y)*dt);
+                    return;
+                }
+            }
+            else
             {
                 HardLanding|=approach>HullDamage.GearLimit;
                 Tumbling=true;
@@ -1368,18 +1410,67 @@ namespace Heliopause
                 // A slope that is too steep to stand on can still hold a ship that lies on it.
                 if(quietTime<(supported?.35f:1.5f)) return;
             }
-            else ContactSpeed=approach;
             // Only lock a wreck on its side or roof. An upright vessel must
             // still settle onto the keel and surviving struts. Freezing the
             // first quiet pose leaves it balanced on one engine or one toe.
             Lie(ref v,!upright || !supported);
         }
 
+        // How a ship lies that its legs do not carry. She settles for a moment and then
+        // keeps still, since every look at the ground finds a slightly better place.
+        internal bool Bedded { get; private set; }
+        // The hull itself bears on the ground.
+        internal bool Prone { get; private set; }
+        const float SettleTime=3;
+        // Seconds since the last touch while the ground is still close.
+        float touch,bedTime,bedCalm,bedStall,bedLow,bedMass;
+        int bedLegs=-1;
+        bool bedFirm;
+        Vector3 bedUp;
+
+        // Freight, a lost leg or legs that come out move her once more. One that was
+        // found lying here takes the state she is found in.
+        bool Undisturbed(Expedition game,in ShipMass mass,out bool woke)
+        {
+            int legs=HullSweep.Supports(game);
+            woke=bedLegs<0;
+            if(woke) (bedLegs,bedMass)=(legs,mass.Kilograms);
+            if(legs==bedLegs && Mathf.Abs(mass.Kilograms-bedMass)<=3 && !game.Jacking) return true;
+            bedTime=bedCalm=0;
+            bedFirm=false;
+            return false;
+        }
+
+        void Bed(Expedition game,in ShipMass mass,Quaternion pose,float gap,float dt)
+        {
+            if(Bedded || HullRest) return;
+            // The ground below her is measured anew at every angle, so she would rock
+            // between two of them for ever. She has come to rest when her weight gets
+            // no lower, or when she hardly turns, in radians per second.
+            var up=pose*Vector3.up;
+            float perch=hull.Perch;
+            bool lower=bedTime==0 || perch<bedLow-.002f;
+            if(lower) bedLow=perch;
+            bedStall=lower ? 0 : bedStall+dt;
+            bedCalm=(up-bedUp).magnitude<.007f*dt && Mathf.Abs(gap)<.01f ? bedCalm+dt : 0;
+            bedUp=up;
+            bedTime+=dt;
+            Prone=hull.Prone;
+            // The legs are still at work under her.
+            if(game.Jacking) bedTime=bedCalm=bedStall=0;
+            if(bedCalm<.25f && bedStall<.35f && bedTime<SettleTime) return;
+            Bedded=true;
+            (bedLegs,bedMass)=(HullSweep.Supports(game),mass.Kilograms);
+            game.StopTurn(game.Rotation*Quaternion.Inverse(SeaRotation));
+        }
+
         void Lie(ref Vector3 v,bool locked)
         {
             ClearContact();
             ResetTrim();
-            HullRest=locked;
+            HullRest=Prone=locked;
+            bedTime=bedCalm=0;
+            bedFirm=false;
             Active=crashing=false;
             v=Vector3.zero;
         }

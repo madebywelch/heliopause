@@ -105,18 +105,20 @@ namespace Heliopause
             if(closing<=6)
             {
                 double now=Time.timeAsDouble;
+                if(now-lastLoaded>.10+Time.deltaTime) loadStart=now;
+                lastLoaded=now;
                 if(!bearing)
                 {
                     initialBend=Lean(now);
                     var brush=parent.InverseTransformDirection(-normal);
                     bend=Vector3.Cross(Vector3.up,brush)*(1.4f*closing);
                     lastBrush=now;
-                    return false;
+                    // Nor does a stem hold a ship that leans on it with all her weight.
+                    // One did, and she hung beside it and never came down.
+                    if(now-loadStart<.9) return false;
                 }
                 // A slender crown cannot support sustained landing loads.
-                if(now-lastLoaded>.10+Time.deltaTime) loadStart=now;
-                lastLoaded=now;
-                if(now-loadStart<.45) return false;
+                else if(now-loadStart<.45) return false;
             }
             var push=parent.InverseTransformDirection(bearing ? transform.position : -normal);
             var slide=parent.InverseTransformDirection(motion);

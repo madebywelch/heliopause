@@ -93,7 +93,7 @@ namespace Heliopause
                 var path=Course.Path;
                 double radius=OceanWorld.RadiusOf(Course.World);
                 return new Mooring { World=Course.World, East=path.Latitude*radius, North=path.Angle*radius, Deck=(float)Course.Height,
-                    Pose=Course.Pose, Buried=Lies!=Rest.Landed };
+                    Pose=Course.Pose, Buried=Lies!=Rest.Landed || !Gear };
             }
         }
     }
@@ -211,7 +211,7 @@ namespace Heliopause
                 flight.State=(int)FlightRecord.Rest.Afloat;
                 (flight.Depth,flight.List,flight.Rolling)=(Local.WaveHeight-Local.Position.y,Local.Heel,Local.Active);
             }
-            else if(!Hovering) flight.State=(int)(FreightLanded && !Local.HullRest ? FlightRecord.Rest.Landed : FlightRecord.Rest.Wreck);
+            else if(!Hovering) flight.State=(int)(FreightLanded && !Local.HullRest && !Local.Bedded ? FlightRecord.Rest.Landed : FlightRecord.Rest.Wreck);
             else flight.Tumbling=Local.Tumbling || Local.Ploughing;
             return flight;
         }
@@ -296,7 +296,7 @@ namespace Heliopause
             if(flight.Lies is FlightRecord.Rest.Landed or FlightRecord.Rest.Wreck or FlightRecord.Rest.Buried)
             {
                 SetDown(flight.Mark);
-                Local.Lie(flight.Lies==FlightRecord.Rest.Wreck);
+                Local.Lie(flight.Lies==FlightRecord.Rest.Wreck,(Rotation*Vector3.up).y>.82f);
                 return;
             }
             var path=course.Path;

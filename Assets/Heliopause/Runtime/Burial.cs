@@ -106,7 +106,8 @@ namespace Heliopause
                 soil.Furrow(east,north,default,true);
                 Ploughing=crashing=false;
             }
-            if(crashing && (Offshore || Clearance>30 && v.y>0 && game.Powered)) crashing=false;
+            // A pilot who has caught the ship again lands her. That is no part of the crash.
+            if(crashing && (Offshore || game.Powered && (Clearance>30 && v.y>0 || Clearance>2 && v.sqrMagnitude<64))) crashing=false;
             if(!Ploughing || !soil.Started)
             {
                 Ploughing=false;

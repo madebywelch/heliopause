@@ -97,7 +97,7 @@ namespace Heliopause
         Quaternion sampledPose;
         Vector3 sampledPosition;
 
-        static int Supports(Expedition game)
+        internal static int Supports(Expedition game)
         {
             // On their way in or out the legs carry as far as they reach.
             if(!game.GearDown && !game.Jacking) return 0;
@@ -138,6 +138,18 @@ namespace Heliopause
         // How high the load has come to lie, in metres, and the pose it lies in.
         float lain=float.PositiveInfinity;
         Quaternion lainPose;
+        // The hull itself bears on the ground, whatever its legs do.
+        internal bool Prone => fitted && support.Height(Quaternion.Inverse(sampledPose)*Vector3.up,sampledMask,out _)<
+            support.Belly(Quaternion.Inverse(sampledPose)*Vector3.up)+.01f;
+        // Height of her weight as she lies, in metres. The springs count too.
+        internal float Perch
+        {
+            get
+            {
+                support.Height(Quaternion.Inverse(sampledPose)*Vector3.up,sampledMask,out float energy);
+                return energy/(4*support.load)+terrainElevation;
+            }
+        }
         internal void Stir() => lain=float.PositiveInfinity;
 
         // A ship that leans over on boulders finds the next one only when it gets
@@ -147,8 +159,7 @@ namespace Heliopause
         {
             held=lainPose;
             if(!support.onRock) return false;
-            support.Height(Quaternion.Inverse(pose)*Vector3.up,sampledMask,out float energy);
-            float height=energy/(4*support.load)+terrainElevation;
+            float height=Perch;
             if(height>=lain+.01f) return true;
             lain=Mathf.Min(lain,height);
             lainPose=pose;
@@ -196,6 +207,11 @@ namespace Heliopause
             return matter[c]=c.name switch { "Ocean island" => Matter.Ground, "Fractured basalt" => Matter.Rock, _ => Matter.Other };
         }
 
+        // A trunk that lies on the ground bears a hull as a boulder does. Known only to
+        // the sweep, it stopped her a metre up and she hung there with C held.
+        bool Log(Collider c) => Of(c)==Matter.Other && c.TryGetComponent<FloraTrunk>(out var trunk) &&
+            (terrainPose*trunk.transform.up).y<.7f;
+
         bool RockNear(Vector3 center,Vector3 half,Quaternion orientation)
         {
             int count;
@@ -203,11 +219,20 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==contacts.Length)
                 System.Array.Resize(ref contacts,2*count);
             for(int i=0;i<count;i++)
-                if(Of(contacts[i])==Matter.Rock) return true;
+                if(Of(contacts[i])==Matter.Rock || Log(contacts[i])) return true;
             return false;
         }
 
-        void FindCrest(double east,double north,float elevation)
+        // Loose ground makes a bed for a hull that lies on it, in metres.
+        static float Bedding(double east,double north)
+        {
+            int world=OceanWorld.World;
+            if(!OceanWorld.TryLand(east,north,out float deck,out var normal)) return 0;
+            float soft=world==3 ? .10f : GroundMatter.Sandy(world,east,north) ? .08f : .03f;
+            return soft*Mathf.Clamp01(1-GroundMatter.Bedrock(world,east,north,deck,normal));
+        }
+
+        void FindCrest(double east,double north,float elevation,float sunk)
         {
             // Translate the trial footprint into the still-live collider frame.
             // Use the terrain datum, independent of how far the ship descended.
@@ -229,12 +254,13 @@ namespace Heliopause
                     var hit=hits[i];
                     float fall=lift-above+hit.distance;
                     if(hit.distance<=0 || fall>=nearest || hit.collider is not MeshCollider mesh) continue;
-                    // Timber already has its own impulse response.
-                    if(Of(mesh)!=(rocks ? Matter.Rock : Matter.Ground)) continue;
+                    // Standing timber already has its own impulse response.
+                    bool log=rocks && Log(mesh);
+                    if(!log && Of(mesh)!=(rocks ? Matter.Rock : Matter.Ground)) continue;
                     nearest=fall;
                     crest.Point=Quaternion.Inverse(turn)*(hit.point-start-down*fall);
                     crest.Level=lift-fall+(sampledPose*crest.Point).y;
-                    crest.Normal=terrainPose*hit.normal;
+                    crest.Normal=log ? Vector3.up : terrainPose*hit.normal;
                 }
             }
             float ground=float.PositiveInfinity;
@@ -242,6 +268,7 @@ namespace Heliopause
             var strips=Kestrel.Active ? KestrelHull.Underside : underside;
             foreach(var strip in strips)
                 Cast(strip,lift,lift+2+Mathf.Max(0,elevation-sampledPosition.y),false,ref ground,ref keel);
+            keel.Level-=sunk;
             if(float.IsFinite(ground)) support.crests.Add(keel);
             // The published ground has no boulders in it, so the stations do not know
             // them. Each part of the hull keeps the one below it, or the ship would
@@ -318,11 +345,12 @@ namespace Heliopause
                 tread[i]=contact+elevation;
                 support.onRock|=contact>bare+.1f;
             }
+            float sunk=Bedding(east,north);
             for(int i=0;i<LandingSupport.Stations.Length;i++)
-                support.grade[i]=Level(LandingSupport.Stations[i]);
+                support.grade[i]=Level(LandingSupport.Stations[i])-sunk;
             if(!float.IsFinite(support.grade[0])) support.grade[0]=0;
             support.crests.Clear();
-            if(vertical.y>.74f) FindCrest(east,north,elevation);
+            if(vertical.y>.74f) FindCrest(east,north,elevation,sunk);
         }
 
         public void FitLandingPlane(Expedition game,Quaternion prior,float elevation,ref Vector3 normal,bool level=true)
@@ -519,6 +547,7 @@ namespace Heliopause
                 var kind=Of(c);
                 // A shoe also stands on the edge of one.
                 if(kind==Matter.Rock) return bearing && up>(id>0 ? .12f : .74f);
+                if(Log(c)) return bearing;
                 if(kind!=Matter.Ground || up>.74f) return kind==Matter.Ground;
                 // A steep cut in yielding soil remains part of the support
                 // solve. Treating it as a second rigid wall launches skids.

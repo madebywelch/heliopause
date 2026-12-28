@@ -879,7 +879,7 @@ namespace Heliopause
             public Vector3 Slide; // along the skin, in ship axes
             public int Ground;    // what it struck, see HullWound.Ground
             internal bool Valid => Point.sqrMagnitude<10000 && Normal.sqrMagnitude is >.99f and <1.01f &&
-                Speed>2 && float.IsFinite(Speed) && Slide.sqrMagnitude<100000 && Ground is >=0 and <=HullWound.Ground.Limit;
+                Speed>=.5f && float.IsFinite(Speed) && Slide.sqrMagnitude<100000 && Ground is >=0 and <=HullWound.Ground.Limit;
         }
 
         // A place where the load-bearing frame gave way. It stays bent under

@@ -224,7 +224,18 @@ namespace Heliopause
                     extension=!Hoisted ? 0 : (swing!=null ? High-Low : Folded-Low)/Span;
                     Fallback=pathBlocked=false;
                 }
-                else if(Hoisted) FitHoist();
+                else if(Hoisted)
+                {
+                    FitHoist();
+                    // On her belly the sill is one step above the ground, and the stair
+                    // has no room below it. It stays up, and the hatch opens without it.
+                    if(pathBlocked && game.Local.Prone)
+                    {
+                        parked=true;
+                        extension=hoist.Plan.stair.stowed-HoistLow;
+                        Fallback=pathBlocked=false;
+                    }
+                }
                 else if(Kestrel) FitKestrel();
                 else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.

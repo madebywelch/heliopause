@@ -209,7 +209,15 @@ namespace Heliopause
         internal Vector2 Heel => heel;
 
         // A hull that lay on its side or its roof stays there. It is not righted.
-        internal void Lie(bool rest) => HullRest=rest;
+        // Upright on her belly she only waits for the next change below her. Any
+        // other way she lies there for good.
+        internal void Lie(bool rest,bool upright)
+        {
+            HullRest=rest && !upright;
+            Bedded=rest && upright;
+            Prone=rest;
+            bedLegs=-1;
+        }
 
         // Afloat, as deep in the water as it was. The sea has moved on since.
         internal void Moor(Expedition game,float depth,Vector2 list,bool rolling)
