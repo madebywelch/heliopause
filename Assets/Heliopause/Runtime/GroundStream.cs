@@ -1,0 +1,358 @@
+using System;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object=UnityEngine.Object;
+using Random=UnityEngine.Random;
+
+namespace Heliopause
+{
+    // What flies between the ground and the nozzle, what the hose sounds like, and
+    // the short way that the surface still has to go to where the record has it.
+    // All of it is a picture. Nothing here decides or remembers anything.
+    sealed class GroundStream : IDisposable
+    {
+        const int Most=1000, Puffs=90, Flashes=90;
+
+        struct Grain
+        {
+            internal Vector3 a, b;      // Ground end and the pull beside it, in the scene
+            internal float age, life, size, seed, swirl;
+            internal bool rock, back;
+        }
+
+        struct Puff { internal Vector3 p, v; internal float age, life, size, seed, load; }
+
+        readonly Expedition game;
+        readonly Grain[] grains=new Grain[Most];
+        readonly Puff[] puffs=new Puff[Puffs];
+        readonly Matrix4x4[] soils=new Matrix4x4[Most], rocks=new Matrix4x4[Most];
+        readonly ParticleSystem.Particle[] drawn=new ParticleSystem.Particle[Puffs];
+        int count, clouds;
+        float due, dusty, fly, click, work;
+        Material soil, rock, powder, ember;
+        Mesh clod;
+        ParticleSystem haze, sparks;
+        Light glow;
+        AudioSource hum, rush;
+        readonly AudioSource[] stones=new AudioSource[3];
+        AudioClip[] knocks;
+        int stone;
+
+        // The step that the surface is on.
+        (Vector3 from,Vector3 to,GroundChange stroke,bool set) next, now;
+        double3 nextFrom, nextTo, nowFrom, nowTo;
+        int swaps;
+        float began, pace=.1f;
+
+        internal int Count => count;
+        internal Color Earth { get; private set; }=new(.146f,.112f,.078f);
+
+        internal GroundStream(Expedition game) => this.game=game;
+
+        // Made with the flight and not with the first press, which would hold up its frame.
+        internal void Ready()
+        {
+            if(soil) return;
+            soil=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
+            rock=new Material(soil) { enableInstancing=true };
+            powder=new Material(Resources.Load<Shader>("JetDust"));
+            ember=new Material(Resources.Load<Shader>("Spark"));
+            clod=new Mesh { name="Loose earth" };
+            System.Collections.Generic.List<Vector3> points=new(), normals=new();
+            var indices=new System.Collections.Generic.List<int>();
+            Rubble.Lump(points,normals,indices,Vector3.zero,Quaternion.identity,new Vector3(.5f,.38f,.45f),0,11);
+            clod.SetVertices(points);
+            clod.SetNormals(normals);
+            clod.SetTriangles(indices,0);
+            ParticleSystem Make(string name,Material material)
+            {
+                var go=new GameObject(name) { layer=LayerMask.NameToLayer("TransparentFX") };
+                go.transform.SetParent(game.weather.transform,false);
+                var made=go.AddComponent<ParticleSystem>();
+                made.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                var emission=made.emission;
+                emission.enabled=false;
+                var main=made.main;
+                main.playOnAwake=false;
+                main.simulationSpace=ParticleSystemSimulationSpace.World;
+                var draw=go.GetComponent<ParticleSystemRenderer>();
+                draw.sharedMaterial=material;
+                draw.shadowCastingMode=ShadowCastingMode.Off;
+                return made;
+            }
+            haze=Make("Dust at the nozzle",powder);
+            var cloud=haze.main;
+            cloud.maxParticles=Puffs;
+            cloud.simulationSpeed=0;
+            haze.GetComponent<ParticleSystemRenderer>().sortMode=ParticleSystemSortMode.Distance;
+            sparks=Make("Sparks at the rock",ember);
+            var hot=sparks.main;
+            hot.maxParticles=Flashes;
+            hot.gravityModifier=.7f;
+            var streak=sparks.GetComponent<ParticleSystemRenderer>();
+            streak.renderMode=ParticleSystemRenderMode.Stretch;
+            streak.velocityScale=.03f;
+            streak.lengthScale=1;
+            glow=new GameObject("Glow of the rock").AddComponent<Light>();
+            glow.type=LightType.Point;
+            glow.range=3.2f;
+            glow.color=new Color(1,.52f,.2f);
+            glow.enabled=false;
+            Voices();
+        }
+
+        void Voices()
+        {
+            var go=new GameObject("Earth mover");
+            go.transform.SetParent(game.weather.transform,false);
+            AudioSource Voice(AudioClip clip)
+            {
+                var source=go.AddComponent<AudioSource>();
+                source.clip=clip;
+                source.loop=clip;
+                source.playOnAwake=false;
+                source.spatialBlend=0;
+                source.volume=0;
+                return source;
+            }
+            // A motor two octaves under the voice, and air with grit in it.
+            hum=Voice(CrashPlume.Synthesize("Earth mover motor",2,(_,t) =>
+                .30f*Mathf.Sin(2*Mathf.PI*92*t)+.16f*Mathf.Sin(2*Mathf.PI*184*t+.6f*Mathf.Sin(2*Mathf.PI*3*t))+.07f*Mathf.Sin(2*Mathf.PI*276.5f*t)));
+            float slow=0, body=0, grit=0;
+            rush=Voice(CrashPlume.Synthesize("Earth in the hose",4,(white,t) =>
+            {
+                slow+=.16f*(white-slow);
+                body+=.05f*(slow-body);
+                grit=Mathf.Abs(white)>.985f?white:grit*.72f;
+                return (1.5f*(slow-body)+.16f*grit)*(.8f+.2f*Mathf.Sin(t*9.4f)*Mathf.Sin(t*3.1f));
+            }));
+            knocks=new AudioClip[4];
+            for(int i=0;i<knocks.Length;i++)
+            {
+                float tone=900+430*i;
+                const int rate=24000;
+                var data=new float[rate/14];
+                for(int n=0;n<data.Length;n++)
+                {
+                    float t=n/(float)rate;
+                    data[n]=.5f*Mathf.Exp(-t*150)*(Mathf.Sin(2*Mathf.PI*tone*t)+.6f*Mathf.Sin(2*Mathf.PI*tone*1.73f*t))*Mathf.Min(1,n/12f);
+                }
+                knocks[i]=AudioClip.Create("Stone in the canister "+i,data.Length,1,rate,false);
+                knocks[i].SetData(data,0);
+            }
+            for(int i=0;i<stones.Length;i++) stones[i]=Voice(null);
+        }
+
+        static Vector3 Any() => Random.insideUnitSphere;
+
+        // The surface has been told to go on. It will be there with the next mesh.
+        internal void Moved(double3 from,double3 to,in GroundChange stroke)
+        {
+            if(!next.set) nextFrom=from;
+            nextTo=to;
+            next.stroke=stroke;
+            next.set=true;
+        }
+
+        internal void Tick(GroundTool tool,GroundTool.Work doing,float dt)
+        {
+            bool busy=doing!=GroundTool.Work.None;
+            if(!busy && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }
+            Ready();
+            work=Mathf.MoveTowards(work,busy?1:0,dt*(busy?4:3));
+            Surface(tool);
+            var nozzle=game.Tools.Nozzle;
+            var eye=game.eyes.transform;
+            var mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f;
+            var way=nozzle?nozzle.forward:eye.forward;
+            if(busy) Feed(tool,doing,mouth,dt);
+            Fly(mouth,way,dt);
+            Drift(dt);
+            Sound(tool,doing,dt);
+            Draw();
+        }
+
+        void Still()
+        {
+            if(hum && hum.isPlaying) hum.Stop();
+            if(rush && rush.isPlaying) rush.Stop();
+            if(glow && glow.enabled) glow.enabled=false;
+            Shader.SetGlobalVector(StepId,Vector4.zero);
+        }
+
+        void Feed(GroundTool tool,GroundTool.Work doing,Vector3 mouth,float dt)
+        {
+            bool give=doing==GroundTool.Work.Give;
+            float hard=give?0:tool.Hard;
+            double x=game.Latitude*OceanWorld.Radius, z=game.SurfaceAngle*OceanWorld.Radius;
+            Earth=CrashPlume.Tint(OceanWorld.World,x,z,0);
+            soil.SetVector("_Tint",CrashPlume.Lit(Earth));
+            rock.SetVector("_Tint",CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,x,z,.8f)));
+            var pale=Color.Lerp(Earth,Color.white,.10f)*2.1f;
+            powder.SetVector("_Powder",new Vector4(pale.r,pale.g,pale.b,.8f));
+            float wide=doing==GroundTool.Work.Bore?1:tool.Brush;
+            var at=tool.Contact;
+            var out_=(mouth-at).normalized;
+            var side=Vector3.Cross(out_,Mathf.Abs(out_.y)<.9f?Vector3.up:Vector3.right).normalized;
+            var over=Vector3.Cross(side,out_);
+            due+=dt*Mathf.Lerp(1050,640,hard)*(.45f+.55f*wide);
+            for(;due>=1;due--)
+            {
+                if(count==Most) { due=0; break; }
+                float turn=Random.value*2*Mathf.PI, r=wide*Mathf.Sqrt(Random.value)*.8f;
+                var from=at+(side*Mathf.Cos(turn)+over*Mathf.Sin(turn))*r;
+                float seed=Random.value;
+                bool stoneLike=Random.value<Mathf.Lerp(.10f,.85f,hard);
+                grains[count++]=new Grain { a=from, b=from+out_*(.25f+.45f*Random.value)+Any()*(.22f*wide+.06f), seed=seed, rock=stoneLike, back=give,
+                    // Mostly crumbs, and now and then a clod.
+                    size=(.012f+.085f*seed*seed*seed*seed*seed+.018f*Random.value)*(.8f+.45f*wide), life=Random.Range(.34f,.70f)*(1+.06f*(mouth-at).magnitude), swirl=Random.Range(-1f,1f) };
+            }
+            // Without air nothing hangs in front of the nozzle.
+            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*Mathf.Lerp(26,20,hard);
+            for(;dusty>=1;dusty--)
+            {
+                if(clouds==Puffs) { dusty=0; break; }
+                puffs[clouds++]=new Puff { p=at+Any()*(wide*.6f), v=out_*(give?.2f:1.5f*(.4f+Random.value))+Any()*.4f, life=Random.Range(.7f,1.5f), size=Random.Range(.35f,.8f)*(.5f+.6f*wide), seed=Random.value, load=Random.Range(.35f,.8f) };
+            }
+            if(hard<.3f) return;
+            fly+=dt*46*hard;
+            for(;fly>=1;fly--)
+                sparks.Emit(new ParticleSystem.EmitParams { position=at+Any()*(wide*.5f)+out_*.05f, velocity=out_*Random.Range(.5f,2.4f)+Any()*2.2f,
+                    startLifetime=Random.Range(.14f,.5f), startSize=Random.Range(.004f,.011f), startColor=new Color(1,Random.Range(.45f,.7f),.24f) },1);
+        }
+
+        void Fly(Vector3 mouth,Vector3 way,float dt)
+        {
+            for(int i=count-1;i>=0;i--)
+            {
+                ref var g=ref grains[i];
+                g.age+=dt;
+                if(g.age>=g.life) grains[i]=grains[--count];
+            }
+            int s=0, r=0;
+            var side=Vector3.Cross(way,Vector3.up).normalized;
+            for(int i=0;i<count;i++)
+            {
+                ref var g=ref grains[i];
+                float t=g.age/g.life;
+                // Slow off the ground, fast into the nozzle, and the other way round.
+                t=g.back?1-t*(1.35f-.35f*t):Mathf.Pow(t,1.7f);
+                float u=1-t;
+                var c=mouth+way*.42f+side*(g.swirl*.05f);
+                var p=g.a*(u*u*u)+g.b*(3*u*u*t)+c*(3*u*t*t)+mouth*(t*t*t);
+                float size=g.size*Mathf.Lerp(1,.45f,t*t)*Mathf.Min(1,g.back?4*(1-g.age/g.life):8*g.age/g.life);
+                var pose=Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700,g.seed*521,g.age*430*g.swirl),new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1)*size);
+                if(g.rock) rocks[r++]=pose; else soils[s++]=pose;
+            }
+            (soilCount,rockCount)=(s,r);
+        }
+        int soilCount, rockCount;
+
+        void Drift(float dt)
+        {
+            for(int i=clouds-1;i>=0;i--)
+            {
+                ref var puff=ref puffs[i];
+                puff.age+=dt;
+                if(puff.age>=puff.life) { puffs[i]=puffs[--clouds]; continue; }
+                puff.p+=puff.v*dt;
+                puff.v*=1-1.6f*dt;
+            }
+        }
+
+        void Draw()
+        {
+            if(clouds==0) { if(haze.isPlaying) haze.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); }
+            else
+            {
+                if(!haze.isPlaying) haze.Play(false);
+                for(int i=0;i<clouds;i++)
+                {
+                    ref var puff=ref puffs[i];
+                    float t=puff.age/puff.life;
+                    drawn[i]=new ParticleSystem.Particle { position=puff.p, rotation=puff.seed*360+puff.age*30*(puff.seed-.5f), startSize=puff.size*(.5f+.9f*t),
+                        startLifetime=puff.life, remainingLifetime=puff.life-puff.age,
+                        startColor=new Color(puff.seed,t,puff.load,puff.load*Mathf.SmoothStep(0,1,t*6)*(1-t)) };
+                }
+                haze.SetParticles(drawn,clouds);
+            }
+            if(!SystemInfo.supportsInstancing) return;
+            var bounds=new Bounds(game.eyes.transform.position,Vector3.one*40);
+            if(soilCount>0) Graphics.RenderMeshInstanced(new RenderParams(soil) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,soils,soilCount);
+            if(rockCount>0) Graphics.RenderMeshInstanced(new RenderParams(rock) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,rocks,rockCount);
+        }
+
+        void Sound(GroundTool tool,GroundTool.Work doing,float dt)
+        {
+            float loud=game.Settings.cues*work;
+            float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?tool.Hard:0;
+            if(work>0)
+            {
+                if(!hum.isPlaying) { hum.Play(); rush.Play(); }
+                hum.volume=.055f*loud;
+                // It rises a little while the canister fills, never into a whine.
+                hum.pitch=Mathf.Lerp(.62f,1+.22f*tool.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
+                rush.volume=.075f*loud;
+                rush.pitch=(doing==GroundTool.Work.Give?.86f:1)*(.94f+.1f*Mathf.PerlinNoise1D(Time.time*1.3f));
+            }
+            else if(hum.isPlaying) { hum.Stop(); rush.Stop(); }
+            bool lit=hard>.3f && doing!=GroundTool.Work.None;
+            if(glow.enabled!=lit) glow.enabled=lit;
+            if(lit)
+            {
+                glow.transform.position=tool.Contact+(game.eyes.transform.position-tool.Contact).normalized*.6f;
+                glow.intensity=hard*(.16f+.12f*Mathf.PerlinNoise1D(Time.time*13));
+            }
+            if(doing==GroundTool.Work.None) return;
+            click-=dt*Mathf.Lerp(5,13,hard);
+            if(click>0) return;
+            click=Random.Range(.4f,1.9f);
+            var source=stones[stone++%stones.Length];
+            source.pitch=Random.Range(.7f,1.25f);
+            source.PlayOneShot(knocks[Random.Range(0,knocks.Length)],Random.Range(.03f,.09f)*loud);
+        }
+
+        static readonly int HeadId=Shader.PropertyToID("_DigHead"), StepId=Shader.PropertyToID("_DigStep"), KindId=Shader.PropertyToID("_DigKind");
+
+        // A new mesh comes some ten times a second. In between the shader lets the
+        // surface run from where it was to where the mesh has it.
+        void Surface(GroundTool tool)
+        {
+            if(DugGround.Swaps!=swaps)
+            {
+                swaps=DugGround.Swaps;
+                float since=Time.time-began;
+                began=Time.time;
+                if(since<.6f) pace=Mathf.Lerp(pace,Mathf.Clamp(since,.03f,.25f),.4f);
+                now=next;
+                (nowFrom,nowTo)=(nextFrom,nextTo);
+                next.set=false;
+            }
+            float left=now.set?1-Mathf.Clamp01((Time.time-began)/(pace*1.1f)):0;
+            if(left<=0) { now.set=false; Shader.SetGlobalVector(StepId,Vector4.zero); return; }
+            var c=now.stroke;
+            var to=tool.Seen(nowTo);
+            var step=tool.Seen(nowFrom)-to;
+            Shader.SetGlobalVector(HeadId,new Vector4(to.x,to.y,to.z,c.Kind==GroundKind.Fill && c.Form!=GroundForm.Lump?c.Crest:c.Radius));
+            Shader.SetGlobalVector(StepId,new Vector4(step.x*left,step.y*left,step.z*left,1));
+            Shader.SetGlobalVector(KindId,new Vector4(c.Kind==GroundKind.Fill?1:0,(int)c.Form,0,0));
+        }
+
+        public void Dispose()
+        {
+            foreach(var o in new Object[] { soil,rock,powder,ember,clod }) if(o) Object.Destroy(o);
+            if(haze) Object.Destroy(haze.gameObject);
+            if(sparks) Object.Destroy(sparks.gameObject);
+            if(glow) Object.Destroy(glow.gameObject);
+            if(hum)
+            {
+                Object.Destroy(hum.clip);
+                Object.Destroy(rush.clip);
+                foreach(var knock in knocks) Object.Destroy(knock);
+                Object.Destroy(hum.gameObject);
+            }
+            Shader.SetGlobalVector(StepId,Vector4.zero);
+        }
+    }
+}

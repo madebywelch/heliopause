@@ -217,7 +217,7 @@ Shader "Heliopause/Wet Basalt"
                     scene.scar = scar;
                     scene.tread = tread;
                     sandColor = DuneSurface(dune,seaUV,arcX,arcY,scene,p,i.normal,screenUV)*OpenSky(i.ground);
-                    if (dune.share>=1) return half4(sandColor,1);
+                    if (dune.share>=1) return half4(DigLight(sandColor,p,dist),1);
                 }
 
                 // Keep the mineral coordinates fixed. Scaling a position by
@@ -627,7 +627,7 @@ Shader "Heliopause/Wet Basalt"
                 float seaFog = dist*_MarineFog.w;
                 float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
                 lit = ExteriorAir(lit,p,dist,fog,blend);
-                return half4(lerp(lit,sandColor,island*dune.share),1);
+                return half4(DigLight(lerp(lit,sandColor,island*dune.share),p,dist),1);
             }
             ENDHLSL
         }

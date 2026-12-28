@@ -1,27 +1,45 @@
 using System;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // A first cutter to feel the ground with, not the final tool. Hold G to
-    // cut where you look and X to pour the spoil back.
-    sealed class GroundTool : IDisposable
+    // The earth mover. It takes ground up where the pilot aims, lays it down
+    // again, or draws a place level. The hand is on one stroke at a time, which
+    // grows with every step of the ground and becomes one record when it is done.
+    sealed partial class GroundTool : IDisposable
     {
-        const float Cutter=.8f, Range=4.2f, Join=2.2f, Scoop=.6f;
-        internal const float Full=40, Deepest=100;
+        internal const float Range=6, Full=40, Deepest=100, Least=.2f, Most=1.5f;
+        // Longest stroke, and how long one stays in hand.
+        const float Stretch=2.4f, Patience=1.6f;
+        internal enum Work { None, Take, Give, Bore, Level }
         readonly Expedition game;
-        readonly AudioSource voice, slide;
-        readonly AudioClip[] rock=new AudioClip[3], soil=new AudioClip[3];
-        Light lamp, spot;
-        double3? last;
-        float next, quiet, hopper;
-        // A wish that has not been answered yet. The next one can wait for it.
-        bool asking;
+        readonly GroundStream stream;
+        readonly RaycastHit[] hits=new RaycastHit[12];
+        Light spot;
+        float quiet, hopper, seen, spun;
+        // What has gone through the hose for the stroke in hand, and for those
+        // that the owner of the ground has not answered yet.
+        float moved;
+        readonly Queue<(float volume,GroundChange change)> owed=new();
+        readonly List<(GroundChange change,float since)> asked=new();
+        readonly List<GroundChange> shown=new();
+        readonly Track dig=new(), fill=new();
+        int world=-1;
+
         internal float Hopper => hopper;
-        // Empty hands on open ground.
-        internal bool Free => game.Outside && !game.InOrbit && game.Seat==Expedition.Station.Walking && game.Pack.Held==Inventory.Tool.None;
+        // The canister, as it looks right now.
+        internal float Level => Mathf.Clamp01(seen/Full);
+        internal double2 Place => new(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+        internal bool Levels { get; private set; }
+        internal float Brush { get; private set; }=.8f;
+        internal Work Doing { get; private set; }
+        internal bool Lit => spot && spot.enabled;
+        // Out in the hand, on open ground.
+        internal bool Ready => game.Pack.Held==Inventory.Tool.Mover && game.Outside && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
+        internal bool Free => Ready && !game.Paused && game.Walk?.Floating!=true;
 
         internal static uint Clock(Expedition game) => (uint)Math.Max(0,game.EcologyTime);
 
@@ -29,30 +47,14 @@ namespace Heliopause
         {
             this.game=game;
             GroundJudge.Veto=Veto;
-            AudioSource Voice(string name)
-            {
-                var source=new GameObject(name).AddComponent<AudioSource>();
-                source.playOnAwake=false;
-                source.spatialBlend=1;
-                source.minDistance=2;
-                source.maxDistance=60;
-                return source;
-            }
-            voice=Voice("Cutter");
-            slide=Voice("Sliding earth");
-            for(int i=0;i<3;i++)
-            {
-                rock[i]=Resources.Load<AudioClip>("Footsteps/Rock"+(i+1));
-                soil[i]=Resources.Load<AudioClip>("Footsteps/ScuffLoose"+(i+1));
-            }
+            stream=new GroundStream(game);
         }
 
         public void Dispose()
         {
-            if(voice) UnityEngine.Object.Destroy(voice.gameObject);
-            if(slide) UnityEngine.Object.Destroy(slide.gameObject);
-            if(lamp) UnityEngine.Object.Destroy(lamp.gameObject);
+            stream.Dispose();
             if(spot) UnityEngine.Object.Destroy(spot.gameObject);
+            Shader.SetGlobalVector(MarkTint,Vector4.zero);
             GroundJudge.Veto=null;
             GroundJudge.Reset();
         }
@@ -62,20 +64,22 @@ namespace Heliopause
         // Lag has moved the pilot on by a step or two since he aimed.
         internal static bool Allowed(in GroundChange wish,double3 eye,float hopper,int? world=null)
         {
-            const float slack=1.5f;
+            const float slack=2.5f;
             double turn=2*Math.PI*RadiusOf(world??World), far=wish.X+wish.Run.x-eye.x, away=Math.IEEERemainder(wish.Z+wish.Run.z-eye.z,turn);
             double near=wish.X-eye.x, beside=Math.IEEERemainder(wish.Z-eye.z,turn);
             double Length(double x,double y,double z) => Math.Sqrt(x*x+y*y+z*z);
-            float run=math.length(wish.Run);
-            if(Length(near,wish.Y-eye.y,beside)>Range+slack || Length(far,wish.Y+wish.Run.y-eye.y,away)>Range+Join+slack) return false;
-            return wish.Kind==GroundKind.Dig ? !wish.Level && wish.Radius<=Cutter+.01f && run<=Join+.02f :
-                run<.01f && GroundJudge.Volume(wish.Radius,0)<=Math.Min(Scoop*1.05f,hopper*1.02f);
+            if(Length(near,wish.Y-eye.y,beside)>Range+Stretch+slack || Length(far,wish.Y+wish.Run.y-eye.y,away)>Range+Stretch+slack ||
+                math.length(wish.Run)>2*Stretch) return false;
+            if(wish.Kind==GroundKind.Dig) return !wish.Level && wish.Radius<=Most+.01f;
+            return hopper>.01f && (!wish.Fine ? GroundJudge.Volume(wish.Radius,wish.Run)<=hopper*1.05f :
+                wish.Form==GroundForm.Lump ? wish.Radius<=Most+.01f : wish.Crest<=Most+.06f && wish.Radius<=Skirt/math.tan(GroundField.Heap)+.01f);
         }
 
         // Earth must not land on a pilot, a ship or a freight terminal, and
         // nobody digs the ground away from under a terminal.
         string Veto(int world,GroundChange change)
         {
+            // A mound can climb along its line, a slope of the plane as well.
             if(LandingSite.Freight is FreightRoute depots)
             {
                 // The bank of a deep cut slides from further away than its girth.
@@ -85,22 +89,27 @@ namespace Heliopause
                     if(depots.Clear(change.X+change.Run.x*.25*i,change.Z+change.Run.z*.25*i,wide)) return "Freight terminals stay clear";
             }
             if(change.Kind==GroundKind.Dig)
-                return IntactHeight(change.X,change.Z)-change.Y-Mathf.Min(0,change.Run.y)>Deepest?"The cutter goes no deeper than 100 m":null;
+                return IntactHeight(change.X,change.Z)-change.Y-Mathf.Min(0,change.Run.y)>Deepest?"The tool goes no deeper than 100 m":null;
             float tan=math.tan(GroundField.Heap);
             float Rise(double x,double y,double z)
             {
                 var q=new float2((float)(x-change.X),(float)Math.IEEERemainder(z-change.Z,2*Math.PI*Radius));
                 float run=math.lengthsq(change.Run.xz), t=run>0?math.saturate(math.dot(q,change.Run.xz)/run):0;
-                float down=math.length(q-change.Run.xz*t);
-                return down>change.Radius?float.MinValue:change.Y-down*tan-(float)y;
+                float down=math.length(q-change.Run.xz*t), top=change.Y+(change.Fine?t*change.Run.y:0);
+                if(change.Fine && change.Form==GroundForm.Lump)
+                    return down>change.Radius?float.MinValue:top+math.sqrt(change.Radius*change.Radius-down*down)-(float)y;
+                // The crest of a mound from the tool is round or flat.
+                float fall=!change.Fine?down*tan:tan*(change.Form==GroundForm.Pad?math.max(0,down-change.Crest):
+                    math.sqrt(down*down+change.Crest*change.Crest)-change.Crest);
+                return fall>change.Radius*tan?float.MinValue:top-fall-(float)y;
             }
             bool Near(double x,double z) => Math.Abs(x-change.X)<40 && Math.Abs(Math.IEEERemainder(z-change.Z,2*Math.PI*Radius))<40;
             string Around(double x,double y,double z,Quaternion pose,Vector3 feet,bool outside,ShipType ship,float ramp,float slope)
             {
                 if(!Near(x,z)) return null;
                 var p=pose*feet;
-                // A heap that starts over his head lies on a roof.
-                if(outside && Rise(x+p.x,y+p.y,z+p.z)>.35f && change.Y-change.Radius*tan<y+p.y+1.8) return "Step back to pour here";
+                // A heap that starts over his head lies on a roof. The tool lifts him.
+                if(outside && !change.Fine && Rise(x+p.x,y+p.y,z+p.z)>.35f && change.Y-change.Radius*tan<y+p.y+1.8) return "Step back to pour here";
                 foreach(var station in Kestrel.Active ? ship.Form.Stations : LandingSupport.Stations)
                 {
                     p=pose*station;
@@ -135,64 +144,6 @@ namespace Heliopause
             return null;
         }
 
-        internal void Tick(Hands hands,float dt)
-        {
-            GroundJudge.Tick();
-            bool free=Free;
-            Lamp(free);
-            if(free)
-            {
-                var feet=game.Rotation*game.transform.position;
-                GroundLedger.Warm(game.Latitude*Radius+feet.x,game.SurfaceAngle*Radius+feet.z);
-            }
-            bool cut=free && hands?.Held(Act.Dig)==true, pour=free && hands?.Held(Act.Pour)==true && !cut;
-            if(!cut) last=null;
-            var eye=game.eyes.transform;
-            RaycastHit hit=default;
-            bool found=(cut || pour) && Physics.Raycast(eye.position,eye.forward,out hit,14,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
-                GroundBed.Terrain(hit.collider), reach=found && hit.distance<=Range;
-            Aim(found,reach,eye,hit.distance);
-            if(!cut && !pour || asking || Time.time<next) return;
-            next=Time.time+.5f;
-            if(!reach)
-            {
-                Hint(found?"Out of reach":"Aim at the ground");
-                return;
-            }
-            var p=game.Rotation*(hit.point+eye.forward*(cut?.12f:0));
-            double x=game.Latitude*Radius+p.x, z=game.SurfaceAngle*Radius+p.z, y=game.Local.Position.y+(double)p.y;
-            bool guest=GroundLog.Guest;
-            GroundChange wish;
-            if(cut)
-            {
-                // Join up with the last bite, so a sweep of the hand is one groove.
-                var here=new double3(x,y,z);
-                var run=last is double3 old && math.distance(old,here)<Join?(float3)(old-here):float3.zero;
-                last=here;
-                wish=new GroundChange(GroundKind.Dig,x,y,z,run,Cutter,Clock(game));
-            }
-            else if(hopper<=.02f)
-            {
-                Hint("Hopper empty");
-                return;
-            }
-            else wish=GroundJudge.Heap(x,y,z,Mathf.Min(hopper,Scoop),0,0,Clock(game));
-            if(guest)
-            {
-                // The answer comes from the host. The tool is heard at once.
-                GroundLedger.Submit(wish);
-                Play(cut?voice:slide,cut?rock:soil,hit.point,.6f,cut?.55f:.8f);
-                return;
-            }
-            asking=true;
-            var at=hit.point;
-            GroundJudge.Ask(World,wish,got=>
-            {
-                asking=false;
-                Told(got,Bank(ref hopper,got),wish.Kind,at);
-            });
-        }
-
         // Firm ground takes up more room once it is broken. Spoil already does.
         internal static float Bank(ref float hopper,in GroundJudge.Yield got) =>
             hopper=Mathf.Clamp(hopper+(got.soil+got.rock+got.ore)*GroundJudge.Bulk+got.spoil-got.poured,0,Full);
@@ -201,95 +152,28 @@ namespace Heliopause
         internal void Receipt(in GroundJudge.Yield got,float held,GroundKind kind)
         {
             hopper=held;
-            if(got.Volume+got.poured<=0) Told(got,held,kind,game.eyes.transform.position+game.eyes.transform.forward*2);
-            else if(got.ore>.01f) Find(got);
+            Answer(got,kind);
         }
 
-        void Told(in GroundJudge.Yield got,float held,GroundKind kind,Vector3 point)
+        void Answer(in GroundJudge.Yield got,GroundKind kind)
         {
-            if(got.refusal!=null) { Hint(got.refusal); return; }
-            if(kind==GroundKind.Fill)
+            if(!got.crumb)
             {
-                if(got.poured>0) Play(slide,soil,point,.7f,.8f);
-                else Hint("No room to pour here");
-                return;
+                // Answers come in the order of the questions. When nothing came of
+                // one, nobody else will ever hear of it.
+                if(owed.Count>0 && owed.Dequeue() is var one && got.Volume+got.poured<=0) GroundLedger.Drop(World,one.change);
             }
-            if(got.Volume<=0)
-            {
-                // The blade runs free. Say so, or the tool seems to be broken.
-                Play(voice,rock,point,.25f,1.7f);
-                Hint("Nothing left to cut here. Move the tool");
-                return;
-            }
-            bool hard=got.rock+got.ore>got.soil+got.spoil;
-            Play(voice,hard?rock:soil,point,hard?.8f:.65f,hard?.62f:.55f);
-            // A bank that lets go is heard after the bite that undercut it.
-            if(got.soil+got.spoil>.5f) Play(slide,soil,point,Mathf.Clamp01(.3f+.2f*got.soil),.42f,.25f);
-            if(got.ore>.01f) Find(got);
-            else if(held>=Full) Hint("Hopper full. X pours it out");
+            if(!string.IsNullOrEmpty(got.refusal)) Hint(got.refusal);
+            else if(got.ore>.01f) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
         }
-
-        void Find(in GroundJudge.Yield got) =>
-            Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
 
         void Hint(string text)
         {
             if(text.Length==0 || Time.time<quiet) return;
-            quiet=Time.time+2.5f;
+            quiet=Time.time+3;
             Said?.Invoke(text);
         }
 
         internal event Action<string> Said;
-
-        // A narrow beam shows how wide the cutter bites and whether it reaches.
-        void Aim(bool on,bool reach,Transform eye,float distance)
-        {
-            if(!spot)
-            {
-                if(!on) return;
-                spot=new GameObject("Cutter beam").AddComponent<Light>();
-                spot.type=LightType.Spot;
-                spot.transform.SetParent(eye,false);
-            }
-            if(spot.enabled!=on) spot.enabled=on;
-            if(!on) return;
-            spot.range=distance+4;
-            spot.spotAngle=2*Mathf.Atan2(Cutter,Mathf.Max(.8f,distance))*Mathf.Rad2Deg;
-            spot.innerSpotAngle=spot.spotAngle*.92f;
-            spot.intensity=6*distance*distance;
-            spot.color=reach?new Color(.55f,.85f,1):new Color(1,.16f,.08f);
-        }
-
-        void Play(AudioSource source,AudioClip[] set,Vector3 point,float volume,float pitch,float delay=0)
-        {
-            source.transform.position=point;
-            source.clip=set[UnityEngine.Random.Range(0,set.Length)];
-            if(!source.clip) return;
-            source.pitch=pitch*UnityEngine.Random.Range(.92f,1.08f);
-            source.volume=volume*game.Settings.cues;
-            source.PlayDelayed(delay);
-        }
-
-        // The work light comes on by itself where the sky no longer reaches.
-        void Lamp(bool free)
-        {
-            var eye=game.eyes.transform;
-            var p=game.Rotation*eye.position;
-            bool dark=free && GroundLedger.Cover(game.Latitude*Radius+p.x,game.Local.Position.y+p.y,game.SurfaceAngle*Radius+p.z)>.8f;
-            if(!lamp)
-            {
-                if(!dark) return;
-                lamp=new GameObject("Work light").AddComponent<Light>();
-                lamp.type=LightType.Spot;
-                lamp.range=22;
-                lamp.spotAngle=112;
-                lamp.innerSpotAngle=30;
-                lamp.intensity=26;
-                lamp.color=new Color(1,.93f,.82f);
-                lamp.transform.SetParent(eye,false);
-                lamp.transform.localPosition=new Vector3(.16f,.12f,.1f);
-            }
-            if(lamp.enabled!=dark) lamp.enabled=dark;
-        }
     }
 }

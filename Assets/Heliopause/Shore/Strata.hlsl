@@ -30,7 +30,7 @@ float Raised(float4 ground)
 // How much of a pixel has been cut or poured rather than left alone.
 float CutShare(float4 ground)
 {
-    return !Dug(ground) ? 0 : saturate(max(smoothstep(.02,.09,abs(ground.x)),ground.w));
+    return !Dug(ground) ? 0 : saturate(max(smoothstep(.01,.035,abs(ground.x)),ground.w));
 }
 
 // Broken rock has flat faces. Take them from the triangle itself, since a

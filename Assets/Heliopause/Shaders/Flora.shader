@@ -12,6 +12,7 @@ Shader "Heliopause/Flora"
         #include "MarineSky.hlsl"
         #include "../Shore/ShipVolume.hlsl"
         #include "HomeCover.hlsl"
+        #include "../Shore/Digging.hlsl"
         float4 _TrunkWind, _BoughWind, _FloraDrift;
         float4 _FloraWind, _FloraUp, _FloraEast, _FloraNorth;
         float4 _JetMouth8[8], _JetDirection8[8];
@@ -1064,7 +1065,7 @@ Shader "Heliopause/Flora"
                 #endif
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
                 float extinction = d*_MarineFog.w*.71;
-                return half4(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),1);
+                return half4(DigLight(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),i.p,d),1);
             }
             ENDHLSL
         }

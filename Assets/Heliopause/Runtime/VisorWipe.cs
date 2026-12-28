@@ -42,7 +42,7 @@ namespace Heliopause
         internal void Tick(bool spare,Tool held,float dt)
         {
             var visor=game.Visor;
-            bool free=spare && !game.Feet.Climbing && !game.Pack.Scoped && held is not (Tool.Builder or Tool.Kit);
+            bool free=spare && !game.Feet.Climbing && !game.Pack.Scoped && held is not (Tool.Builder or Tool.Kit or Tool.Mover);
             if(arm==null)
             {
                 visor.Wiping=free && visor.Drenched && visor.Dry>0 && Time.time-last>Apart;

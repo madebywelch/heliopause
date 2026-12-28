@@ -462,6 +462,8 @@ namespace Heliopause
             float walk = outside ? 2.65f : 1.76f, sprint = fast ? outside ? GroundSprint : DeckSprint : walk;
             // 24 kg on one arm still walks. It does not sprint.
             if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) sprint *= .72f;
+            // The earth mover opens the way no faster than this, and leans on whoever holds it.
+            if (outside && game.Cutter is { Doing: GroundTool.Work.Bore } mover) walk = sprint = Mathf.Min(walk,mover.Pace);
             // With no key held this is what the legs could do. A current is measured against it.
             float speed = old || input==Vector3.zero ? sprint : Legs.Pace(input,walk,sprint);
             Vector3 travelDirection = body.TransformDirection(input);

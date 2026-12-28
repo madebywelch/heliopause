@@ -132,7 +132,7 @@ Shader "Heliopause/Dune skin"
                 DuneSample dune = ReadDunes(at,dx,dy);
                 scene.scar = ExcavatedStone(float3(at.x,i.local.y,at.y),dist/max(1,_ScreenParams.y),1-dune.cover,false,dune.cover);
                 scene.form = max(scene.scar.a,moved);
-                return half4(DuneSurface(dune,at,dx,dy,scene,i.p,normalize(float3(-dune.slope.x,1,-dune.slope.y)),screenUV),1);
+                return half4(DigLight(DuneSurface(dune,at,dx,dy,scene,i.p,normalize(float3(-dune.slope.x,1,-dune.slope.y)),screenUV),i.p,dist),1);
             }
             ENDHLSL
         }

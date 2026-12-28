@@ -1,3 +1,9 @@
+0081
+- Earth mover on key 7: left button takes ground, right gives it back
+- A light shows what will go. The mouse wheel sets the width
+- R levels: flat ground for a house, or a ramp for the trike
+- Hold left and walk at a wall or down: a mine you can walk in
+
 0080
 - Sealing foam: hold left click or R2 on a hole until the hiss dies
 - Foam dries, cracks and falls off, and leaves a welded plate for good

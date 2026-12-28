@@ -35,7 +35,7 @@ namespace Heliopause
         // Vertical view with the button held. Only the monocular goes further.
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);

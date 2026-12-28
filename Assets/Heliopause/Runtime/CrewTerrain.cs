@@ -248,9 +248,9 @@ namespace Heliopause
             if(!GroundTool.Allowed(c,place,cursor.hopper,world)) return Verdict.Ignored;
             var kind=c.Kind;
             // The load is spent on the way, so two quick pours cannot share it.
-            float load=kind==GroundKind.Fill?GroundJudge.Volume(c.Radius,0):0;
+            float load=kind==GroundKind.Fill && !c.Fine?GroundJudge.Volume(c.Radius,0):0;
             cursor.hopper-=load;
-            GroundJudge.Ask(world,new GroundChange(kind,c.X,c.Y,c.Z,c.Run,c.Radius,GroundTool.Clock(game),false,c.Added,world),got=>
+            GroundJudge.Ask(world,new GroundChange(c,GroundTool.Clock(game)),got=>
             {
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);
@@ -264,7 +264,7 @@ namespace Heliopause
             using var bytes=new MemoryStream(Receipt);
             using var w=new BinaryWriter(bytes);
             w.Write((byte)(GroundChange.Version|Slip));
-            w.Write((byte)kind);
+            w.Write((byte)((int)kind|(got.crumb?16:0)));
             w.Write((byte)got.best);
             w.Write((byte)Mathf.RoundToInt(255*Mathf.Clamp01(got.grade)));
             w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(hopper*100),0,65535));
@@ -278,8 +278,9 @@ namespace Heliopause
 
         bool Read(BinaryReader r,int words)
         {
-            var kind=(GroundKind)r.ReadByte();
-            var got=new GroundJudge.Yield { best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
+            byte head=r.ReadByte();
+            var kind=(GroundKind)(head&15);
+            var got=new GroundJudge.Yield { crumb=(head&16)!=0, best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
             float held=r.ReadUInt16()*.01f, moved=r.ReadUInt16()*.01f;
             got.ore=r.ReadUInt16()*.001f;
             byte refused=r.ReadByte();

@@ -1,5 +1,6 @@
 #ifndef HELIOPAUSE_CONTACT_SURFACE
 #define HELIOPAUSE_CONTACT_SURFACE
+#include "Digging.hlsl"
 
 // TEXCOORD2 of dug ground: metres below the untouched surface, thickness of
 // the loose layer, three plus the hidden share of the sky, and spoil. A mesh
@@ -61,7 +62,7 @@ float3 ContactSurface(float3 position, float4 weather, float4 ground)
             }
         }
     }
-    return world;
+    return Dug(ground) ? world+DigStep(world) : world;
 }
 
 // The deep portions of a streamed cell extend under the waves.

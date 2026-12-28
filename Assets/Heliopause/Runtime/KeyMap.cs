@@ -36,7 +36,7 @@ namespace Heliopause
             new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
             new(Place.Foot,"foot.mount","Ride a vehicle, repair at the hatch",Key.F),
-            new(Place.Foot,"foot.hose","Charger and air, builder: color",Key.R),
+            new(Place.Foot,"foot.hose","Charger and air, builder: color, earth mover: level",Key.R),
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
             new(Place.Foot,"foot.parts","Builder: all parts",Key.Q),
             new(Place.Foot,"foot.next","Builder: next place",Key.T),

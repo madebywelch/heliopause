@@ -174,7 +174,7 @@ namespace Heliopause
         {
             Expedition.Station.Helm=>point && !game.Exterior ? Ctx.Aim : Ctx.Flight,
             Expedition.Station.Riding=>point ? Ctx.Dash : Ctx.Trike,
-            Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : game.Craning ? Ctx.Crane : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
+            Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : game.Craning ? Ctx.Crane : game.Cutter?.Ready==true ? Ctx.Earth : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
             _=>Ctx.Seat
         };
 

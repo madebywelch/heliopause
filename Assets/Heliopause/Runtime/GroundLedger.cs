@@ -63,6 +63,9 @@ namespace Heliopause
         {
             internal readonly List<GroundChange> log=new();
             internal readonly List<GroundOp> ops=new();
+            // What hands are working on right now, at the end of the list and in
+            // no log. Everybody else hears of it when it is done.
+            internal readonly List<GroundChange> live=new();
             internal readonly List<float> born=new();
             internal readonly Dictionary<int3,Block> blocks=new();
             internal readonly Dictionary<(int x,int z),List<(int y,Block block)>> columns=new();
@@ -140,10 +143,27 @@ namespace Heliopause
         internal static void Apply(int planet,in GroundChange change,bool settled=false)
         {
             var world=Make(planet);
+            if(world.live.Count==0) { Enter(planet,world,change,settled); return; }
+            // A stroke that this pilot can see already has only to be written down.
+            for(int i=0;i<world.live.Count;i++)
+            {
+                if(!world.live[i].Same(change)) continue;
+                if(i==0) { Keep(world,change); return; }
+                Lift(world,i,false);
+                break;
+            }
+            var held=Lift(planet);
+            Enter(planet,world,change,settled);
+            Show(planet,held);
+        }
+
+        static void Enter(int planet,World world,in GroundChange change,bool settled,bool live=false)
+        {
             int id=world.ops.Count;
             world.changes++;
             var op=Shape(planet,world,change,id);
-            world.log.Add(change);
+            op.live=live;
+            if(live) world.live.Add(change); else world.log.Add(change);
             world.ops.Add(op);
             world.born.Add(settled || op.side<=0?float.NegativeInfinity:Time.time);
             foreach(var key in Blocks(op)) Enter(world,id,key);
@@ -157,11 +177,11 @@ namespace Heliopause
                 world.index.Add((i,j));
                 Refresh(world,i,j);
             }
-            if(op.kind==GroundKind.Fill) Remember(world,id,op);
+            if(op.kind==GroundKind.Fill && !live) Remember(world,id,op);
             var woken=new HashSet<int3>();
             Uncover(planet,world,op,woken);
             if(!float.IsNegativeInfinity(world.born[id])) world.sliding.Add((id,woken));
-            world.news.Add((op.x,op.z,reach,false,false));
+            if(!live) world.news.Add((op.x,op.z,reach,false,false));
         }
 
         // A hull has moved the land that pits, tunnels and heaps were cut from.
@@ -173,6 +193,13 @@ namespace Heliopause
         internal static void Struck(int planet,double x,double z,float reach,bool fresh,bool step=false)
         {
             if(For(planet) is not World world || float.IsInfinity(reach)) return;
+            var held=Lift(planet);
+            Strike(planet,world,x,z,reach,fresh,step);
+            Show(planet,held);
+        }
+
+        static void Strike(int planet,World world,double x,double z,float reach,bool fresh,bool step)
+        {
             bool Beside(double cx,double cz,float half) => Math.Abs(cx-x)<reach+half &&
                 Math.Abs(Math.IEEERemainder(cz-z,2*Math.PI*RadiusOf(planet)))<reach+half;
             if(fresh)
@@ -331,7 +358,8 @@ namespace Heliopause
         static GroundOp Shape(int planet,World world,in GroundChange change,int id)
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
-                kind=change.Kind, level=change.Level, settle=1 };
+                kind=change.Kind, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest };
+            if(op.fine) { Bounds(ref op); return op; }
             if(op.kind==GroundKind.Fill)
             {
                 // The clods and the blunt tip stay inside this margin.
@@ -391,6 +419,26 @@ namespace Heliopause
                     Slump(ref op,math.max(deep,foot-op.radius),crest,GroundField.Heap);
                 }
             }
+        }
+
+        // Everything that the terrain tool can touch with a stroke.
+        static void Bounds(ref GroundOp op)
+        {
+            float wide=op.radius+.16f, low=wide, high=wide;
+            if(op.kind==GroundKind.Dig)
+            {
+                if(op.form==GroundForm.Passage) (low,high)=(.12f,GroundField.Tall*op.radius+.16f);
+                if(op.form==GroundForm.Plane) (wide,low,high)=(op.radius+GroundField.Over*GroundField.Lean+.1f,.1f,GroundField.Over+.1f);
+            }
+            else if(op.form!=GroundForm.Lump)
+            {
+                // A round crest lies outside the cone through its top.
+                wide=.3f+(op.form==GroundForm.Pad?op.radius+op.crest:math.sqrt(op.radius*(op.radius+2*op.crest)));
+                low=op.radius*math.tan(GroundField.Heap)+GroundField.Bury+.1f;
+                high=.2f;
+            }
+            op.low=math.min(0,op.run)-new float3(wide,low,wide);
+            op.high=math.max(0,op.run)+new float3(wide,high,wide);
         }
 
         static void Slump(ref GroundOp op,float from,float top,float angle)
@@ -720,6 +768,9 @@ namespace Heliopause
                     var block=world.blocks[key];
                     if(block.work==null)
                     {
+                        // A stroke that is still in somebody's hand cannot be thinned.
+                        if(block.fresh.Count<Batch) { done.Add(key); continue; }
+                        if(block.fresh[Batch-1]>=world.log.Count) continue;
                         if(running>=Busy || Time.time-world.born[block.fresh[Batch-1]]<=Slide) continue;
                         Begin(pair.Key.world,world,key,block);
                     }

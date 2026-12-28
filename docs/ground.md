@@ -37,12 +37,20 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | `DugGround` | Which chunks exist, at what size, and when they appear |
 | `Strata`, `Ore`, `Lode`, `Lodes.hlsl`, `Outcrop.hlsl` | Bodies of ore, soil depth, black sand and placers. Mirrored for the picture |
 | `Strata.hlsl` | Soil and rock in a cut wall |
-| `GroundTool` | First cutter, and the rules for what one tool may do |
+| `GroundTool`, `GroundHand` | The earth mover: the rules for what one pair of hands may do, and what they do with it frame by frame |
+| `GroundLive` | Strokes that a hand is still working on |
+| `GroundStream`, `Digging.hlsl`, `MoverRig` | Grains, dust, sparks and sound, the light on the ground, the canister and its lamps |
 | `CrewTerrain` | The host orders and sends, guests ask |
 
 **Soil and rock.** The loose layer is 0.2 to 2 m thick, deeper in hollows and thin on slopes. A dune is sand for 12 m down. Rock stands and breaks along one bedding plane and two joint sets. A bank of earth slides to 50° within two seconds and poured spoil rests at 35°. The slump is part of the shape of the stroke, not a simulation, so it needs no messages and is the same everywhere. Earth over a tunnel stays up while rock carries it and falls in where the bore reaches the soil. A bore in rock moves nothing but itself, however deep it lies.
 
 **The same for everybody.** Everything that is kept follows from the order of the list and from the shape that each stroke comes to rest in: its bounds, the opened squares, the short lists. The clock decides nothing. A guest who gets the whole list in one frame ends up on the same ground, to the last bit, as the host who lived through it.
+
+**The earth mover.** The hand is on one stroke at a time. It grows with every new mesh, some ten to twenty times a second, and stands at the end of the ground's list as a live stroke that no log knows (`GroundLive`). A stroke is written down once the hand has left its line, after 2.4 m, after 1.6 s, or when the button comes up. `GroundJudge` then measures it against the ground without any live stroke, and it becomes one record of the usual 26 bytes. The shape is the same before and after, so nothing moves at that moment. A straight sweep costs a record every 2.4 m. A guest shows himself his own live strokes, asks the host at the same moment, and keeps them until the record comes back.
+
+Three bits in the first byte of a record mark these strokes: `Fine`, and a `GroundForm` of round, passage or plane for a cut, round, pad or lump for a fill. A fill keeps the width of its crest in the free upper bits of the girth. Older saves have zeros there and read as before. The walls that this tool leaves are bound, so no bank slides after it, and neighbouring strokes melt into each other over 16 cm.
+
+Between two meshes the vertex shader (`DigStep`) lets the face run from where it was to where it is, so the ground sinks evenly at any frame rate.
 
 **Crowded places.** Every 4 m block keeps its own list. After each 24 new strokes a worker finds out which of them still shape a surface there. The others are dropped from that block, and half metre cells that lie well inside the air are marked as open. So an answer costs what the surface nearby costs, not what the past costs. This replaces the baked voxels of the first plan. It loses no sharp edge, and only specks of about 10 cm go with it.
 
@@ -142,7 +150,7 @@ A guest's wish and the strokes of a guest's own hull use the same message. The h
 
 ## Try it
 
-On foot with empty hands: hold **G** to cut where you look, **X** to pour the spoil back. A blue beam shows how wide the cutter bites. It turns red where it does not reach, and a line of text says why nothing happens.
+Take the earth mover with **7**. The [flight guide](flight-guide.md#dig-the-ground) has the controls.
 
 ```sh
 HELIOPAUSE_LOOK_VIEWS=dig bash Tools/Tests/Look/render.sh "$PWD" /tmp/ground
@@ -171,14 +179,14 @@ The first digs a pit, a ramp and a tunnel through a vein beside the landing site
 
 1. Sand that runs back to its angle of rest, under tools, boots and engine wash.
 2. Save and send crowded places as their short lists instead of their history.
-3. A cutter as a belt tool, with a power limit for each kind of rock, and ore as freight.
+3. A power limit for each kind of rock, and ore as freight.
 4. Mean height change for each 4 m square, sent with the region, so that quarries and dams show from the air.
 5. Water: a table under the ground, and pits that fill.
 6. Roof stability: measure the free span once per stroke and drop what cannot hold as a second record. The search for loose pieces is the start of it.
 
 ## For the owner to decide
 
-Settled for now: no digging on freight terminals, 100 m deep, no roof falls on a player, pits stay dry, a full hopper does not stop the cutter, and the tool is marked as an experiment.
+Settled for now: no digging on freight terminals, 100 m deep, no roof falls on a player, pits stay dry, a full hopper does not stop the cutter.
 
 | Question | Recommendation |
 |---|---|
@@ -188,4 +196,3 @@ Settled for now: no digging on freight terminals, 100 m deep, no roof falls on a
 | Can a roof fall on a player? | Not yet. First as a warning sound and dust, later as a real risk for wide roofs in poor rock |
 | How common is ore? | Two or three showings in a square kilometre, as `Ore.cs` has them |
 | Should pits below the water table flood? | Yes, with the water work |
-| Do G and X go into the next release? | Yes, marked as an experiment. Real digging finds problems that pictures do not |

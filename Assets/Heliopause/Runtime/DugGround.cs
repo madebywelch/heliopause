@@ -136,6 +136,8 @@ namespace Heliopause
         internal static double Latency;
         double started;
         internal static bool Idle { get; private set; }=true;
+        // The last change is not drawn yet, so another one would only wait.
+        internal static bool Busy { get; private set; }
         // Everything that the record holds can be seen and stood on.
         internal static bool Laid => Idle && GroundLedger.Current is not { dirty: { Count: >0 } };
 
@@ -196,6 +198,7 @@ namespace Heliopause
                 Advance(east,north);
                 waiting=batch.Count>0 || queue.Count>0 || readings.Count>0;
             }
+            Busy=waiting;
             Idle=!waiting && (world==null || world.dirty.Count==0 && world.sliding.Count==0) && GroundJudge.Idle;
             double spent=clock.Elapsed.TotalMilliseconds;
             Peak=Math.Max(Peak,spent);
@@ -238,7 +241,7 @@ namespace Heliopause
             GroundLedger.Settle(world);
             // A stale column always comes with dirty chunks. One that is still left
             // lies out of range and waits until the pilot has moved.
-            if(!moved && world.dirty.Count==0) return;
+            if(!moved && world.dirty.Count==0 && world.news.Count==0) return;
             moved=false;
             started=Time.realtimeSinceStartupAsDouble;
             bool Near(int i,int k)

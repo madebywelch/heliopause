@@ -6,6 +6,11 @@ namespace Heliopause
 {
     public enum GroundKind : byte { Dig, Fill }
 
+    // What the terrain tool makes with one stroke. A cut is round, a passage to
+    // walk in, or a plane that takes what stands above it. A fill is a mound with
+    // a round top, one with a flat top, or a lump that sits on a wall.
+    public enum GroundForm : byte { Round, Passage, Plane, Pad=1, Lump=2 }
+
     // The only thing that is stored or sent when somebody changes the ground:
     // 26 bytes for a stroke from A to B. Centimetres in integers are the same
     // on every machine. Shape, layers and ore follow from seed and place.
@@ -16,13 +21,21 @@ namespace Heliopause
         public const float MaxRadius=16.5f, MaxRun=64, MaxHeight=20000;
         public readonly GroundKind Kind;
         public readonly bool Level;
+        // Made by the terrain tool, which binds the wall that it leaves. No bank
+        // slides after it, and the faces are smooth.
+        public readonly bool Fine;
+        public readonly GroundForm Form;
         public readonly Matter Added;
         public readonly int East, North, Height;
         public readonly short RunEast, RunUp, RunNorth;
         public readonly ushort Girth;
         public readonly uint Time;
 
-        public float Radius => Girth*.01f;
+        // The low bits hold centimetres. A fill of the terrain tool keeps the width
+        // of its crest in decimetres above them, which older records leave empty.
+        const int Low=2047;
+        public float Radius => (Girth&Low)*.01f;
+        public float Crest => (Girth>>11)*.1f;
         public double X => East*.01;
         public double Z => North*.01;
         public float Y => Height*.01f;
@@ -43,6 +56,8 @@ namespace Heliopause
             double half=Math.PI*OceanWorld.RadiusOf(world??OceanWorld.World);
             Kind=kind;
             Level=level;
+            Fine=false;
+            Form=default;
             Added=added;
             East=Centi(east,half);
             North=Centi(Math.IEEERemainder(north,2*half),half+.01);
@@ -55,11 +70,29 @@ namespace Heliopause
             Time=time;
         }
 
+        // A stroke of the terrain tool.
+        internal GroundChange(GroundKind kind,GroundForm form,double3 at,float3 run,float radius,float crest,uint time,int? world=null)
+            : this(kind,at.x,at.y,at.z,run,radius,time,false,kind==GroundKind.Fill?Matter.Spoil:Matter.Air,world)
+        {
+            Fine=true;
+            Form=form;
+            if(Girth>0) Girth=(ushort)(Girth|math.clamp((int)math.round(crest*10),0,31)<<11);
+        }
+
+        // The same stroke at another time. The owner of the ground dates it.
+        internal GroundChange(in GroundChange o,uint time)
+        {
+            this=o;
+            Time=time;
+        }
+
         GroundChange(BinaryReader r)
         {
             byte head=r.ReadByte();
             Kind=(GroundKind)(head&15);
             Level=(head&16)!=0;
+            Fine=(head&32)!=0;
+            Form=(GroundForm)(head>>6);
             East=r.ReadInt32();
             North=r.ReadInt32();
             Height=r.ReadInt32();
@@ -73,7 +106,7 @@ namespace Heliopause
 
         public void Write(BinaryWriter w)
         {
-            w.Write((byte)((int)Kind|(Level?16:0)));
+            w.Write((byte)((int)Kind|(Level?16:0)|(Fine?32:0)|(int)Form<<6));
             w.Write(East);
             w.Write(North);
             w.Write(Height);
@@ -98,11 +131,13 @@ namespace Heliopause
         // The record does not say where it belongs. Whoever keeps it does.
         internal bool On(int world) => Valid && Math.Abs(X)<=Math.PI*OceanWorld.RadiusOf(world)*.5 && Math.Abs(Z)<=Math.PI*OceanWorld.RadiusOf(world)+.01;
 
-        public bool Valid => Kind<=GroundKind.Fill && Girth is >=5 and <=(int)(MaxRadius*100) && Math.Abs(Y)<=MaxHeight &&
+        public bool Valid => Kind<=GroundKind.Fill && (Girth&Low) is >=5 and <=(int)(MaxRadius*100) &&
+            (Fine ? Form<=GroundForm.Plane && !Level : Form==0 && Girth<=Low) && Math.Abs(Y)<=MaxHeight &&
             math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Widest*.5 &&
             Math.Abs(Z)<=Math.PI*OceanWorld.Widest+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
 
-        public bool Equals(GroundChange o) => Kind==o.Kind && Level==o.Level && Added==o.Added && East==o.East && North==o.North &&
+        internal bool Same(in GroundChange o) => Equals(new GroundChange(o,Time));
+        public bool Equals(GroundChange o) => Kind==o.Kind && Level==o.Level && Fine==o.Fine && Form==o.Form && Added==o.Added && East==o.East && North==o.North &&
             Height==o.Height && RunEast==o.RunEast && RunUp==o.RunUp && RunNorth==o.RunNorth && Girth==o.Girth && Time==o.Time;
         public override bool Equals(object o) => o is GroundChange change && Equals(change);
         public override int GetHashCode() => HashCode.Combine(East,North,Height,Girth,Time);

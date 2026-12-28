@@ -52,6 +52,7 @@ namespace Heliopause
             ("W / S   Push","{R2} {L2}   Push"), ("W / S   Drive     A / D   Steer","{R2} {L2}   Drive     {LS}   Steer"),
             ("W A S D","{LS}"),
             ("Hold X to fold","Hold {L2} to fold"),
+            ("Left button takes, right button gives, R levels, the wheel sets the width.","{R2} takes, {L2} gives, {R3} levels, {Left} {Right} set the width."),
         };
 
         // Longest first, because "Right-click" begins like nothing else but holds "click".
@@ -158,7 +159,7 @@ namespace Heliopause
                 if(name=="Enter" && (rest.StartsWith(" a ",StringComparison.Ordinal) || rest.StartsWith(" the ",StringComparison.Ordinal))) return false;
                 length=name.Length;
                 sign=key!=Key.None ? For(key,rest) : name[0] is 'R' or 'r' ? Best(Context==Ctx.Map?Act.Edit:Act.Inspect) :
-                    Best((Context & (Ctx.Build|Ctx.Kit))!=0?Act.Place:Act.Click);
+                    Best((Context & (Ctx.Build|Ctx.Kit))!=0?Act.Place:(Context & Ctx.Earth)!=0?Act.Dig:Act.Click);
                 return sign!=null;
             }
             char c=text[at];

@@ -30,6 +30,9 @@ namespace Heliopause
         float lift,clearance=1;
         bool hauling;
         readonly CellHands cells;
+        MoverRig mover;
+        // Where the earth goes in and out, while the earth mover is in hand.
+        internal Transform Nozzle => Current==Tool.Mover && mount.gameObject.activeSelf?mover?.Mouth:null;
         readonly VisorWipe wipe;
         static readonly Vector3 ScreenCenter=new(0,.124f,-.034f);
         static readonly Color White=new(.87f,.96f,1),Cyan=new(.22f,.93f,.83f),
@@ -86,6 +89,7 @@ namespace Heliopause
                 root.gameObject.SetActive(false);
                 drawings[i]=Draw(tool);
             }
+            mover=new MoverRig(game,items[(int)Tool.Mover],finishes[Alloy],finishes[Rubber]);
             ink=new Material(game.avionics.Graphics);
             Panel Face(Tool tool,Vector3 center,string name)
             {
@@ -115,6 +119,7 @@ namespace Heliopause
         public void Dispose()
         {
             wipe.Dispose();
+            mover.Dispose();
             hand.Dispose();
             cells.Dispose();
             display.Dispose();
@@ -186,6 +191,7 @@ namespace Heliopause
             Tool.Builder=>Quaternion.Euler(-14,118,8),
             Tool.Foam=>Quaternion.Euler(-14,122,4),
             Tool.Kit=>Quaternion.Euler(-14,32,-8),
+            Tool.Mover=>Quaternion.Euler(-14,118,6),
             _=>Quaternion.Euler(-19,30,-23)
         };
 
@@ -373,6 +379,7 @@ namespace Heliopause
                 wipe.Drop();
                 if(wipe.Side>0) desired=Current;
             }
+            if(desired!=Tool.Mover && Current==Tool.Mover) cells.Left().Lent=false;
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
@@ -397,6 +404,7 @@ namespace Heliopause
             if(mount.gameObject.activeSelf!=used) mount.gameObject.SetActive(used);
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
+            if(Current==Tool.Mover) { Move(dt); return; }
             // The wheel of parts is in front, and the hand makes room for it.
             lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt/.19f);
             float raised=SmoothStep(0,1,lift);
@@ -492,6 +500,37 @@ namespace Heliopause
             block.SetFloat("_Seed",2);
             r.SetPropertyBlock(block);
             return mesh;
+        }
+
+        // Two hands and eight kilograms. It hangs lower than the instruments, leans
+        // into its work and shivers a little while earth runs through it.
+        float strain, recoil;
+        void Move(float dt)
+        {
+            lift=MoveTowards(lift,1,dt/.34f);
+            float raised=SmoothStep(0,1,lift);
+            var doing=game.Cutter.Doing;
+            strain=MoveTowards(strain,doing==GroundTool.Work.None?0:1,dt*5);
+            recoil=Lerp(recoil,doing switch { GroundTool.Work.None=>0, GroundTool.Work.Give=>-1, _=>1 },1-Exp(-7*dt));
+            var cam=game.eyes;
+            float half=Tan(cam.fieldOfView*Deg2Rad*.5f), span=Min(half/.5f,half*cam.aspect/.86f), scale=.92f*Min(1,.82f*span+.1f);
+            float sway=SmoothStep(0,1,game.Feet.Gait), phase=game.Feet.StridePhase*PI, breath=game.Visor.Lungs.Swell-.5f, give=game.Settings.Motion;
+            float shiver=strain*give*(.0011f+.0014f*game.Cutter.Hard);
+            var grip=new Vector3(Min(.235f,.205f*span),half*(-.44f-.75f*(1-raised)+.011f*breath+.014f*sway*Sin(2*phase)),.40f+.016f*recoil);
+            grip+=new Vector3(PerlinNoise1D(Time.time*31)-.5f,PerlinNoise1D(Time.time*37+9)-.5f,PerlinNoise1D(Time.time*29+4)-.5f)*(2*shiver);
+            var heave=game.Feet.Heave;
+            grip+=new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);
+            var turn=Quaternion.Euler(-7+34*(1-raised)+1.6f*recoil+6*give*heave.z,-9-24*(1-raised)-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x+7*(1-raised));
+            clearance=Retract(cam.transform,grip,turn,new Vector3(.05f,.05f,.17f),new Vector3(0,-.10f,-.17f),scale,dt);
+            float close=Max(.62f,clearance);
+            mount.localPosition=grip*close;
+            mount.localScale=Vector3.one*(scale*close);
+            mount.localRotation=turn;
+            hand.Pose((int)Tool.Mover,raised,scale);
+            var left=cells.Left();
+            left.Lent=true;
+            left.Bring(game.transform,mount.TransformPoint(MoverRig.Fore),mount.rotation*MoverRig.Hold,raised,.35f,scale*close);
+            mover.Tick(game.Cutter,dt);
         }
 
         // The builder's own small screen: the part, its weight and the stock.
@@ -702,6 +741,7 @@ namespace Heliopause
                     case Tool.Builder: Driver(); break;
                     case Tool.Kit: Bundle(); break;
                     case Tool.Foam: Sprayer(); break;
+                    case Tool.Mover: Mover(); break;
                 }
                 mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -866,6 +906,88 @@ namespace Heliopause
                     Body(Rubber,new(s*40,116,0),8,30,52,4,2.4f);
                     for(int i=0;i<4;i++) Body(Alloy,new(s*44,98+i*13,0),2.4f,3,22,1,.8f);
                 }
+            }
+
+            // A pump in a cast frame. The canister stands beside it, its hose runs
+            // to the barrel, and the wide mouth is worn bright by what went through.
+            void Mover()
+            {
+                void Tube(int mat,float z,float d,float length,float bevel) => Body(mat,new(0,122,z),d,d,length,d*.5f,bevel);
+                Body(Alloy,new(0,72,6),48,46,34,10,4,Vertical);
+                Body(Pale,new(6,124,34),92,88,78,22,9);
+                Body(Alloy,new(6,124,-8),84,80,14,20,3);
+                Body(Pale,new(6,117,-34),88,70,40,18,7);
+                // The motor sits bare behind the shell, between its fins.
+                void Motor(int mat,float z,float d,float length,float bevel) => Body(mat,new(6,124,z),d,d,length,d*.5f,bevel);
+                Motor(Alloy,-66,70,46,5);
+                for(int i=0;i<6;i++) Motor(Rubber,-52-i*7,82,3.4f,1.2f);
+                Motor(Steel,-94,60,8,2.4f);
+                Motor(Rubber,-101,46,8,3);
+                for(int i=0;i<3;i++)
+                {
+                    var q=Quaternion.Euler(0,0,120*i);
+                    Body(Steel,new Vector3(6,124,-99)+q*Vector3.up*23,6,6,5,3,1);
+                }
+                // A bar to lift it by, and the feed line of the lamps.
+                for(int i=0;i<2;i++) Body(Steel,new(6,178,58-i*78),8,34,8,4,1.4f);
+                Body(Steel,new(6,194,19),9,9,92,4.5f,2);
+                Body(Rubber,new(6,194,19),15,15,54,7.5f,2.4f);
+                for(int i=0;i<9;i++) Body(Rubber,new(50,150-i*2.2f,60+i*17),7,7,19,3.5f,1.4f,Quaternion.Euler(-7,0,0));
+                Body(Alloy,new(6,124,78),98,92,12,24,4);
+                Body(AmberSeal,new(6,124,68),95,91,4,23,1.5f);
+                // Ribs that cool the motor.
+                for(int i=0;i<4;i++) Body(Alloy,new(6,168,12+i*13),60,8,5,2.4f,1.6f);
+                for(int s=-1;s<=1;s+=2)
+                for(int i=0;i<4;i++) Body(Rubber,new(6+s*46,112+i*9,36),3,4,44,1.4f,.9f);
+                for(int s=-1;s<=1;s+=2)
+                for(int h=-1;h<=1;h+=2) Body(Steel,new(6+s*38,124+h*34,85),9,9,5,4.5f,1.2f);
+                Tube(Alloy,104,84,44,6);
+                Tube(Rubber,150,74,56,5);
+                for(int i=0;i<5;i++) Tube(Rubber,130+i*10,80,5,2);
+                Tube(Alloy,196,82,40,4);
+                Tube(Steel,218,88,5,1.6f);
+                // The mouth opens in steps, a rolled lip at the end.
+                for(int i=0;i<6;i++) Tube(i==5?Steel:Alloy,226+i*11,90+i*9,14,3);
+                Tube(AmberSeal,232,95,4,1.4f);
+                Tube(Rubber,291,146,10,4);
+                Tube(Steel,298,140,5,2);
+                for(int i=0;i<6;i++)
+                {
+                    var q=Quaternion.Euler(0,0,60*i+30);
+                    Body(Alloy,new Vector3(0,122,256)+q*Vector3.up*59,9,10,62,3,2,q);
+                }
+                // The second handle, under the barrel.
+                Body(Alloy,new(0,84,176),30,26,40,8,3);
+                Body(Rubber,new(0,34,176),33,41,96,14,4,Vertical);
+                Body(Alloy,new(0,-17,176),36,45,8,13,2,Vertical);
+                // Cradle and caps of the canister on the left.
+                Body(Alloy,new(-58,120,-10),34,30,66,8,3);
+                void Cap(int mat,float y,float d,float length,float bevel) => Body(mat,new(-104,y,-14),d,d,length,d*.5f,bevel,Vertical);
+                Cap(Alloy,52,96,16,4);
+                Cap(Rubber,62,92,6,2);
+                Cap(Rubber,198,92,6,2);
+                Cap(Alloy,208,96,16,4);
+                Cap(Steel,219,46,10,3);
+                Cap(AmberSeal,214,72,3,1);
+                for(int i=0;i<4;i++)
+                {
+                    var q=Quaternion.Euler(0,90*i+45,0);
+                    Body(Steel,new Vector3(-104,130,-14)+q*Vector3.forward*46,5,5,146,2.4f,1,Vertical);
+                }
+                // The hose leaves the foot of the canister and climbs to the barrel.
+                Vector3 a=new(-104,42,-14),b=new(-112,-34,60),c=new(-88,40,186),d=new(-34,112,196);
+                const int turns=34;
+                for(int i=0;i<=turns;i++)
+                {
+                    float t=i/(float)turns,u=1-t;
+                    var p=a*(u*u*u)+b*(3*u*u*t)+c*(3*u*t*t)+d*(t*t*t);
+                    var way=(b-a)*(u*u)+(c-b)*(2*u*t)+(d-c)*(t*t);
+                    Body(Rubber,p,i%2==0?36:31,i%2==0?36:31,11,i%2==0?18:15.5f,2.4f,Quaternion.LookRotation(way));
+                }
+                Body(Steel,a+Vector3.up*3,42,42,8,21,2,Vertical);
+                Body(Steel,d,42,42,10,21,2,Quaternion.LookRotation(d-c));
+                // Scuffed bumper where it is set down.
+                Body(Rubber,new(6,76,-52),74,16,70,7,4);
             }
 
             // Six panels, folded flat under two straps.

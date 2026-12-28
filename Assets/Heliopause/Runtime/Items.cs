@@ -36,7 +36,8 @@ namespace Heliopause
             new("Handheld life detector","Hold right click to identify plants and animals. Hold still for more range.","64 m   /   Automatic sweep",1,1.4f),
             new("Builder","Draws whole rooms in steel and closes them. Hold Q for all parts.","Draws from the stock within 60 m",1,2.6f),
             new("Shelter kit","A whole room in eight seconds. Hold X to fold it again.","3 × 3 m   /   Air and lamp in the door",4,KitKg),
-            new("Sealing foam","Hold left click on a hole until the hiss dies. It dries in ten minutes and leaves a weld.","About six holes   /   Refills aboard and at home",1,2.1f)
+            new("Sealing foam","Hold left click on a hole until the hiss dies. It dries in ten minutes and leaves a weld.","About six holes   /   Refills aboard and at home",1,2.1f),
+            new("Earth mover","Left button takes, right button gives, R levels, the wheel sets the width.","0.4 to 3 m wide   /   Holds 40 m³",1,7.4f)
         };
 
         internal static int Count => table.Length;

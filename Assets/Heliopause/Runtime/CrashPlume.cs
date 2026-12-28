@@ -64,7 +64,7 @@ namespace Heliopause
         }
 
         // Lumps and heaps are lit without the bounce of the ground around them.
-        static Color Lit(Color tint) => Color.Lerp(tint,Color.white*tint.grayscale,.25f)*1.4f;
+        internal static Color Lit(Color tint) => Color.Lerp(tint,Color.white*tint.grayscale,.25f)*1.4f;
 
         void Ready()
         {

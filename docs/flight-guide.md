@@ -331,11 +331,18 @@ At any freight terminal, open **M**, choose **Freight** and buy 250 kg of buildi
 
 ### Dig the ground
 
-The ground cutter is an experiment and may change. Stand outside with empty hands. Hold **G** to cut where you look and **X** to pour the spoil back. A blue beam shows how wide the cutter bites. It turns red out of reach, and a line of text says why nothing happens.
+Take the **earth mover** with **7** and stand outside. Every pilot has one. The light on the ground shows what will go or come before you press.
 
-- Rock stands. A bank of soil or sand slides down to its angle of rest. A roof does not fall on you.
-- The hopper holds 40 m³. Once it is full you can go on cutting, but the rest is lost.
-- The cutter works down to 100 m. It refuses the clearing of a freight terminal and the date line, and earth never lands on a pilot, a ship or its open ramp.
+- **Take.** Hold the left mouse button. The ground loosens and streams into the nozzle while the surface sinks. Earth goes quickly, rock takes about three times as long and throws sparks. A line of text names any ore that comes along.
+- **Give.** Hold the right mouse button. Earth grows out of the ground where you aim, with a slope at its edge that you can walk up. It sticks to walls as well. If you stand on it, it lifts you.
+- **Width.** The mouse wheel sets it from 0.4 to 3 m.
+- **Level.** Press **R**. Now the left button draws high spots down and fills low ones to the height where you started. On a slope it keeps that slope. Orange ground will go and blue ground will rise. **R** again goes back to digging.
+- **Mines.** Aim at a wall or down at the ground, hold the left button and walk forward. The tool opens a passage 2 m wide and 2.5 m high with an even floor. Look down and it leads down, look up and it climbs, never steeper than you can walk. You walk only as fast as it cuts.
+- The canister and the ring of lamps at the nozzle show how much earth you carry. It holds 40 m³. When it is full the tool still digs, and what does not fit is lost.
+- A lamp on the tool comes on in the dark.
+
+- The tool binds the walls that it leaves, so they stand. A roof does not fall on you.
+- The tool works down to 100 m. It refuses the clearing of a freight terminal and the date line, and earth never lands on a ship or its open ramp.
 - A parked ship settles or falls when you take the ground from under it.
 - Pits and heaps stay in your save. In a crew the host decides every cut, so all of you stand on the same ground.
 
@@ -382,7 +389,8 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | F4 | Test menu: local weather, more building stock and three ways to walk | Test menu: local weather and more building stock |
 | U | Take a picture and show its number | Take a picture and show its number |
 | Y | Show what is new in this build | Show what is new in this build |
-| Hold G | Experiment: with empty hands, cut the ground where you look. X pours the spoil back | |
+| Hold left or right button | With the earth mover: take earth, give earth. The wheel sets the width | |
+| R | With the earth mover: level, or dig again | |
 | Tab | Inventory | Life scan |
 | M | Open or close the star map | Open or close the star map and freight board |
 | K | Mark the spot you stand on | Mark the ground below the ship |
@@ -413,6 +421,8 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | **Touchpad** | Map | Map | Map | Map |
 | **Create** | Take a picture | Take a picture | Take a picture | Take a picture |
 | **Options** | Pause | Pause | Pause | Pause |
+
+With the earth mover, **R2** takes and **L2** gives, **left** and **right** set the width, and pressing the right stick switches between digging and levelling. The outside camera, the hull scan and the charger move to the list under **down**. Everything else is as on foot.
 
 - **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, life scan, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
 - **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
@@ -455,7 +465,7 @@ To leave a buried ship, look at the hatch and press **E**. If earth holds it shu
 
 You can climb all over the ship, however it lies. Boots hold on slopes up to 60 degrees, and you slide down anything steeper. Face an edge up to 2.3 m above you and press **Space** to pull yourself up.
 
-You can also dig the ship out with the [ground cutter](#dig-the-ground). The less soil lies against the hull, the more easily it pulls free. Once its sides are clear, it settles on the floor of your pit.
+You can also dig the ship out with the [earth mover](#dig-the-ground). The less soil lies against the hull, the more easily it pulls free. Once its sides are clear, it settles on the floor of your pit.
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 

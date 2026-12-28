@@ -1,0 +1,628 @@
+using System;
+using System.Collections.Generic;
+using Unity.Mathematics;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    // What the hands do with the earth mover, frame by frame.
+    sealed partial class GroundTool
+    {
+        // A mound stands on ground that lies no deeper than this below its crest.
+        const float Skirt=4;
+        // Half width of a passage, and how far in front of the boots it is cut.
+        const float Way=1, Ahead=2.3f;
+
+        // One stroke in the making. It leads from the first point to the last,
+        // and closes when the hand has left that line.
+        sealed class Track
+        {
+            internal GroundKind kind;
+            internal GroundForm form;
+            internal float radius, crest, since;
+            internal float foot;        // Of a mound, below its crest
+            internal double3 from, good, now, pushed;
+            internal bool on;
+            readonly List<double3> path=new();
+
+            internal void Start(GroundKind kind,GroundForm form,float radius,float crest,double3 at)
+            {
+                (this.kind,this.form,this.radius,this.crest)=(kind,form,radius,crest);
+                on=true;
+                From(at);
+            }
+
+            internal void From(double3 at)
+            {
+                from=good=now=at;
+                pushed=double.MaxValue;
+                foot=0;
+                since=Time.time;
+                path.Clear();
+            }
+
+            internal bool Is(GroundKind kind,GroundForm form,float radius) => on && this.kind==kind && this.form==form && Mathf.Abs(this.radius-radius)<.01f;
+            internal float Length => (float)math.distance(from,now);
+
+            // Whether everything since the first point still lies on one line.
+            internal bool Straight(float slack)
+            {
+                var way=now-from;
+                double whole=math.lengthsq(way);
+                foreach(var p in path)
+                {
+                    var q=p-from;
+                    if(math.lengthsq(q-way*(whole>1e-8?math.saturate(math.dot(q,way)/whole):0))>slack*slack) return false;
+                }
+                path.Add(now);
+                return true;
+            }
+
+            internal GroundChange Record(double3 to,uint time) => new(kind,form,from,(float3)(to-from),
+                kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,crest,time);
+        }
+
+        double3 Planet(Vector3 p)
+        {
+            var r=game.Rotation*p;
+            return new double3(game.Latitude*OceanWorld.Radius+r.x,game.Local.Position.y+(double)r.y,game.SurfaceAngle*OceanWorld.Radius+r.z);
+        }
+
+        internal Vector3 Seen(double3 p) => Scene(p);
+        Vector3 Scene(double3 p) => Quaternion.Inverse(game.Rotation)*new Vector3((float)(p.x-game.Latitude*OceanWorld.Radius),
+            (float)(p.y-game.Local.Position.y),(float)Math.IEEERemainder(p.z-game.SurfaceAngle*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius));
+
+        // The nearest ground along a line. Hulls, crates and pilots are none.
+        bool Cast(Vector3 from,Vector3 way,float reach,out RaycastHit hit)
+        {
+            int n=Physics.RaycastNonAlloc(from,way,hits,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
+            for(int i=0;i<n;i++)
+                if((best<0 || hits[i].distance<hits[best].distance) && GroundBed.Terrain(hits[i].collider)) best=i;
+            hit=best<0?default:hits[best];
+            return best>=0;
+        }
+
+        // Ground height under a place, or nothing within reach of the brush.
+        bool Bed(double3 at,float above,float below,out double y)
+        {
+            bool found=Cast(Scene(at+new double3(0,above,0)),Quaternion.Inverse(game.Rotation)*Vector3.down,above+below,out var hit);
+            y=found?Planet(hit.point).y:0;
+            return found;
+        }
+
+        bool aimed, bound, plane, forced;
+        Vector3 aim;                // Where the sight line meets the ground, in the scene
+        double3 spotAt;             // The same place on the planet
+        float3 up;                  // The way out of the ground there
+        float distance, rowing, grade, rest;
+        double3 level;              // A point of the plane that is being drawn
+        float3 tilt;                // and its normal
+        float hard;                 // Share of rock under the nozzle
+        float push;
+
+        internal Vector3 Contact => aim;
+        internal float Hard => hard;
+
+        static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
+        internal void Tick(Hands hands,float dt)
+        {
+            using var _=Cost.Auto();
+            GroundJudge.Tick();
+            stream.Ready();
+            if(world!=World)
+            {
+                world=World;
+                Forget();
+            }
+            bool free=Free;
+            if(!free) { Close(dig); Close(fill); }
+            Doing=Work.None;
+            if(free)
+            {
+                var feet=game.Rotation*game.transform.position;
+                GroundLedger.Warm(game.Latitude*OceanWorld.Radius+feet.x,game.SurfaceAngle*OceanWorld.Radius+feet.z);
+                Settings(hands,dt);
+                Look(dt);
+                bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
+                if(!take) { plane=bound=false; }
+                if(!take && !give) { Close(dig); Close(fill); }
+                else if(give) Give(dt);
+                else if(Levels) Even(dt);
+                else if(Rowing(hands,dt)) Bore(dt);
+                else Take(dt);
+                if(Doing==Work.None && (take || give) && !aimed) Hint("Too far away");
+            }
+            Hand();
+            Lift(dt);
+            float held=Held;
+            seen=Mathf.Lerp(seen,Mathf.Clamp(held,0,Full),1-Mathf.Exp(-6*dt));
+            Mark(free,hands);
+            Lamp(free);
+            stream.Tick(this,free?Doing:Work.None,dt);
+        }
+
+        // With what is still on its way through the hose.
+        float Held
+        {
+            get
+            {
+                float sum=hopper+moved;
+                foreach(var one in owed) sum+=one.volume;
+                return sum;
+            }
+        }
+
+        void Forget()
+        {
+            dig.on=fill.on=false;
+            asked.Clear();
+            owed.Clear();
+            shown.Clear();
+            moved=0;
+        }
+
+        void Settings(Hands hands,float dt)
+        {
+            if(hands==null) return;
+            float wheel=Hands.Scroll;
+            spun=Mathf.Abs(wheel)<.01f?Mathf.MoveTowards(spun,0,dt*2):spun+Mathf.Clamp(wheel,-1,1);
+            int step=(hands.Down(Act.Wider)?1:0)-(hands.Down(Act.Narrower)?1:0);
+            if(Mathf.Abs(spun)>=.9f) { step+=spun>0?1:-1; spun=0; }
+            if(step!=0) Brush=Mathf.Round(Mathf.Clamp(Brush+.1f*step,Least,Most)*10)*.1f;
+            if(!hands.Down(Act.Even)) return;
+            Levels=!Levels;
+            Close(dig);
+            Close(fill);
+            game.SwitchSound(Levels);
+        }
+
+        // Five lines instead of one, or a single facet would turn the nozzle.
+        void Look(float dt)
+        {
+            var eye=game.eyes.transform;
+            aimed=Cast(eye.position,eye.forward,Range,out var hit);
+            if(!aimed) return;
+            var sum=hit.normal;
+            float wide=Mathf.Clamp(Brush*.6f,.15f,.7f);
+            for(int i=0;i<4;i++)
+            {
+                var off=(i<2?eye.right:eye.up)*((i&1)==0?wide:-wide);
+                if(Cast(eye.position+off,eye.forward,hit.distance+2*Brush,out var side) && side.distance>hit.distance-2*Brush) sum+=side.normal;
+            }
+            var way=(float3)(game.Rotation*sum.normalized);
+            var place=Planet(hit.point);
+            up=math.normalizesafe(math.distance(place,spotAt)>Brush+.6f?way:math.lerp(up,way,1-Mathf.Exp(-11*dt)),new float3(0,1,0));
+            spotAt=place;
+            aim=hit.point;
+            distance=hit.distance;
+            hard=Mathf.MoveTowards(hard,GroundLedger.Rock(World,place.x,place.y-.1,place.z)?1:0,dt*4);
+        }
+
+        // Bring the middle of the brush over the place that the pilot aims at and
+        // press it on. A stroke that moves on digs less deep.
+        static void Press(ref double3 now,double3 at,float3 outward,float reach,float speed,float most,float wide,float dt)
+        {
+            var off=(float3)(now-at);
+            float along=math.dot(off,outward);
+            var aside=off-outward*along;
+            float depth=math.clamp(reach-along,0,most);
+            depth=math.clamp(depth+speed*dt-depth*math.min(1,math.length(aside)/(1.2f*wide)),0,most);
+            now=at+outward*(reach-depth)+aside*Mathf.Exp(-22*dt);
+        }
+
+        // Metres that the ground gives way in a second. Rock takes longer.
+        float Speed(float radius) => Mathf.Lerp(.95f,.34f,hard)*Mathf.Sqrt(.8f/radius);
+
+        void Take(float dt)
+        {
+            Close(fill);
+            if(!aimed) { Close(dig); return; }
+            Doing=Work.Take;
+            var start=spotAt+up*Brush;
+            if(!dig.Is(GroundKind.Dig,GroundForm.Round,Brush) || math.distance(dig.now,start)>2*Brush+.8f)
+            {
+                Close(dig);
+                dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,start);
+            }
+            float speed=Speed(Brush);
+            Press(ref dig.now,spotAt,up,Brush,speed,.45f*Brush+.12f,Brush,dt);
+            moved+=2.2f*Brush*Brush*speed*dt*GroundJudge.Bulk;
+            Follow(dig,.03f+.05f*Brush);
+        }
+
+        void Give(float dt)
+        {
+            Close(dig);
+            if(!aimed) { Close(fill); return; }
+            float held=Held;
+            if(held<=.01f)
+            {
+                Close(fill);
+                Hint("The canister is empty");
+                return;
+            }
+            Doing=Work.Give;
+            bool mound=up.y>.5f;
+            // A mound rises over its whole foot, so a large one grows slowly.
+            float foot=fill.foot/math.tan(GroundField.Heap), broad=mound?math.max(.35f,foot*(foot+2*Brush)):Brush*Brush;
+            float flow=3+2*Brush, speed=Mathf.Clamp(flow/(math.PI*broad),.05f,1.1f);
+            var way=mound?new float3(0,-1,0):-up;
+            float reach=mound?0:Brush;
+            var form=mound?GroundForm.Round:GroundForm.Lump;
+            var start=spotAt+way*reach;
+            if(!fill.on || fill.kind!=GroundKind.Fill || fill.form!=form || math.distance(fill.now,start)>2*Brush+.8f)
+            {
+                Close(fill);
+                fill.Start(GroundKind.Fill,form,Brush,Brush,start);
+            }
+            var before=fill.now;
+            Press(ref fill.now,spotAt,way,reach,speed,.35f*Brush+.12f,Brush,dt);
+            // The pilot is lifted, unless something is over his head or in the way.
+            if(Crushed(mound)) { fill.now=before; return; }
+            moved-=Mathf.Min(held,Mathf.Min(flow,math.PI*broad*speed)*dt);
+            if(!mound) { Follow(fill,.03f+.05f*Brush); return; }
+            Rise(fill);
+        }
+
+        // A mound that grows in one place stays one mound with a higher crest.
+        void Rise(Track t)
+        {
+            if(math.distance(t.now.xz,t.from.xz)<.3f*t.crest)
+            {
+                double y=math.max(t.now.y,t.from.y);
+                t.now=new double3(t.from.x,y,t.from.z);
+                t.from=t.good=t.now;
+            }
+            Follow(t,.05f+.05f*t.crest);
+        }
+
+        bool Crushed(bool mound)
+        {
+            var feet=Planet(game.transform.position);
+            double2 off=fill.now.xz-feet.xz;
+            if(math.length(off)>Brush+(mound?1.2f:.45f) || fill.now.y<feet.y-1 || fill.now.y-(mound?0:Brush)>feet.y+1.9) return false;
+            if(!mound) return true;
+            var eye=game.eyes.transform;
+            return Physics.SphereCast(eye.position-game.transform.up*.2f,.2f,game.transform.up,out _,.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
+        // ---------------------------------------------------------- a passage
+
+        // Somebody who walks at a wall, or down into the ground, wants to go on.
+        bool Rowing(Hands hands,float dt)
+        {
+            bool ahead=hands.Walk.z>.35f;
+            float down=-Mathf.Asin(Mathf.Clamp((game.Rotation*game.eyes.transform.forward).y,-1,1))*Mathf.Rad2Deg;
+            bool wall=aimed && up.y<.55f && distance<4.6f, slope=aimed && down>13;
+            rowing=ahead && (wall || slope || bound)?.7f:rowing-dt;
+            // Level as long as he looks about level, and never steeper than he can walk.
+            grade=Mathf.MoveTowards(grade,Mathf.Tan(Mathf.Sign(down)*Mathf.Clamp(Mathf.Abs(down)-13,0,29)*Mathf.Deg2Rad),dt*1.6f);
+            if(rowing>0 && (bound || wall || slope)) return true;
+            bound=false;
+            return false;
+        }
+
+        float3 Heading()
+        {
+            var way=(float3)(game.Rotation*game.eyes.transform.forward);
+            way.y=0;
+            return math.normalizesafe(way,new float3(0,0,1));
+        }
+
+        // Metres of passage in a second, and how fast the pilot follows.
+        float Opening => Mathf.Lerp(2.6f,1.45f,hard);
+        internal float Pace => Opening*.82f;
+
+        void Bore(float dt)
+        {
+            Close(fill);
+            Doing=Work.Bore;
+            var feet=Planet(game.transform.position);
+            var way=Heading();
+            float along=(float)math.dot(dig.now-feet,way);
+            if(!bound || !dig.Is(GroundKind.Dig,GroundForm.Passage,Way) || math.distance(dig.now,feet)>4.5)
+            {
+                Close(dig);
+                bound=true;
+                grade=0;
+                // Its round end just touches the wall, with the floor at his boots.
+                bool wall=aimed && up.y<.55f;
+                float gap=wall?math.length((float3)(spotAt-feet)*new float3(1,0,1)):0;
+                along=wall?Mathf.Clamp(gap-Way+.02f,.1f,Ahead):.6f;
+                dig.Start(GroundKind.Dig,GroundForm.Passage,Way,0,feet+way*along+new double3(0,wall?0:.02,0));
+            }
+            float speed=Opening, step=Mathf.Clamp(Ahead-along,0,speed*dt);
+            var middle=feet+way*along;
+            var aside=(float3)(dig.now-middle);
+            aside=new float3(aside.x,0,aside.z);
+            aside-=way*math.dot(aside,way);
+            dig.now+=way*step-aside*(1-Mathf.Exp(-3*dt*(step>0?1:0)));
+            dig.now.y-=grade*step;
+            if(step<=0 && rowing<.5f) Doing=Work.None;
+            moved+=4.4f*step*(aimed && distance<5?1:0)*GroundJudge.Bulk;
+            Follow(dig,.05f);
+        }
+
+        // ------------------------------------------------------------- level
+
+        double Plane(double3 at) => level.y-(tilt.x*(at.x-level.x)+tilt.z*(at.z-level.z))/tilt.y;
+
+        void Even(float dt)
+        {
+            if(!aimed && !plane) { Close(dig); Close(fill); return; }
+            if(!plane)
+            {
+                plane=true;
+                level=spotAt;
+                // About level counts as level. A slope is kept as a slope.
+                tilt=up.y>.99f || up.y<.75f?new float3(0,1,0):up;
+            }
+            // The brush goes along the plane, not along the bumps on it.
+            var eye=Planet(game.eyes.transform.position);
+            var way=(float3)(game.Rotation*game.eyes.transform.forward);
+            double3 at=spotAt;
+            float slope=math.dot(way,tilt);
+            float far=slope<-.05f?(float)(math.dot(level-eye,(double3)tilt)/slope):-1;
+            if(far is >.3f and <Range+1) at=eye+(double3)way*far;
+            else if(!aimed) { Close(dig); Close(fill); return; }
+            at.y=Plane(at);
+            Doing=Work.Level;
+            aim=Scene(at);
+            float high=0, low=0;
+            for(int i=0;i<13;i++)
+            {
+                math.sincos(i*math.PI/6*(i>6?2:1)*1.0f,out float s,out float c);
+                float r=i==0?0:Brush*(i>6?.95f:.55f);
+                var p=at+new double3(c*r,0,s*r);
+                p.y=Plane(p);
+                if(!Bed(p,2.8f,3,out double y)) continue;
+                high=math.max(high,(float)(y-p.y));
+                low=math.min(low,(float)(y-p.y));
+            }
+            Shave(at,high,dt);
+            Pack(at,low,dt);
+        }
+
+        void Shave(double3 at,float high,float dt)
+        {
+            if(high<.025f && !dig.on) return;
+            if(!dig.Is(GroundKind.Dig,GroundForm.Plane,Brush))
+            {
+                Close(dig);
+                dig.Start(GroundKind.Dig,GroundForm.Plane,Brush,0,at+new double3(0,high,0));
+            }
+            float above=(float)(dig.now.y-Plane(dig.now)), depth=math.clamp(high-above,0,.35f), speed=Speed(Brush);
+            float moves=(float)math.distance(at.xz,dig.now.xz);
+            depth=math.clamp(depth+speed*dt-depth*math.min(1,moves/(1.2f*Brush)),0,.35f);
+            above=math.max(0,high-depth);
+            dig.now=at+new double3(0,above,0);
+            if(high>.03f) moved+=1.6f*Brush*Brush*speed*dt;
+            Follow(dig,.05f);
+            if(high<.025f && math.distance(dig.now.xz,dig.from.xz)>1.5*Brush) Close(dig);
+        }
+
+        void Pack(double3 at,float low,float dt)
+        {
+            float held=Held;
+            if(low>-.03f && !fill.on || held<=.01f) { Close(fill); return; }
+            if(!fill.Is(GroundKind.Fill,GroundForm.Pad,fill.radius) || Mathf.Abs(fill.crest-Brush)>.01f)
+            {
+                Close(fill);
+                fill.Start(GroundKind.Fill,GroundForm.Pad,Brush,Brush,at+new double3(0,low,0));
+            }
+            float below=(float)(fill.now.y-Plane(fill.now)), speed=.9f*Mathf.Sqrt(.8f/Brush);
+            float rise=math.clamp(below-low,0,.3f), moves=(float)math.distance(at.xz,fill.now.xz);
+            rise=math.clamp(rise+speed*dt-rise*math.min(1,moves/(1.2f*Brush)),0,.3f);
+            below=math.min(0,low+rise);
+            fill.now=at+new double3(0,below,0);
+            if(low<-.04f) moved-=Mathf.Min(held,1.8f*Brush*Brush*speed*dt);
+            Follow(fill,.05f);
+            if(low>-.03f && math.distance(fill.now.xz,fill.from.xz)>1.5*Brush) Close(fill);
+        }
+
+        // ----------------------------------------------------------- strokes
+
+        void Follow(Track t,float slack)
+        {
+            if(t.Straight(slack) && t.Length<Stretch && Time.time-t.since<Patience) { t.good=t.now; return; }
+            var now=t.now;
+            if(math.distance(t.good,t.from)<1e-3 && t.kind==GroundKind.Dig) t.good=now;
+            t.now=t.good;
+            var end=t.good;
+            Hand(t);
+            t.on=true;
+            t.From(end);
+            t.now=t.good=now;
+        }
+
+        void Close(Track t)
+        {
+            if(!t.on) return;
+            Hand(t);
+        }
+
+        // How far a mound has to reach down to stand on the ground around it.
+        void Root(Track t)
+        {
+            if(t.kind!=GroundKind.Fill || t.form==GroundForm.Lump) return;
+            float tan=math.tan(GroundField.Heap), deepest=.05f;
+            var crest=t.now;
+            for(int i=0;i<8;i++)
+            {
+                math.sincos(i*math.PI/4,out float s,out float c);
+                for(float r=t.crest*.6f;r<9;r+=.45f)
+                {
+                    var p=crest+new double3(c*r,0,s*r);
+                    float face=tan*(t.form==GroundForm.Pad?math.max(0,r-t.crest):math.sqrt(r*r+t.crest*t.crest)-t.crest);
+                    if(!Bed(p,.6f,Skirt,out double y)) { deepest=Skirt; break; }
+                    float gap=(float)(crest.y-y);
+                    deepest=math.max(deepest,math.min(gap,face+.1f));
+                    if(gap<=face || face>Skirt) break;
+                }
+            }
+            // The same foot along the whole stroke, below the lower of its ends.
+            deepest+=math.max(0,(float)math.abs(t.now.y-t.from.y));
+            t.foot=math.max(t.foot,math.min(Skirt,deepest));
+        }
+
+        // The stroke is done. Its owner writes it down and says what it gave.
+        void Hand(Track t)
+        {
+            if(math.distance(t.now,t.pushed)>1e-4) Root(t);
+            var change=t.Record(t.now,Clock(game));
+            t.on=false;
+            if(!change.On(World)) { moved=0; return; }
+            asked.Add((change,Time.time));
+            owed.Enqueue((moved,change));
+            moved=0;
+            Send();
+            if(GroundLog.Guest) { GroundLedger.Submit(change); return; }
+            var kind=change.Kind;
+            GroundJudge.Ask(World,change,got=>
+            {
+                Bank(ref hopper,got);
+                Answer(got,kind);
+            });
+        }
+
+        // Show the ground what the hand has done, as often as it can follow.
+        void Hand()
+        {
+            push+=Time.deltaTime;
+            if(!dig.on && !fill.on && asked.Count==0) return;
+            for(int i=asked.Count-1;i>=0;i--)
+                if(GroundLog.Guest && Time.time-asked[i].since>4) GroundLedger.Drop(World,asked[i].change);
+            if(DugGround.Busy && push<.3f) return;
+            bool stale=dig.on && math.distance(dig.now,dig.pushed)>.008 || fill.on && math.distance(fill.now,fill.pushed)>.008;
+            if(!stale) return;
+            if(fill.on && math.distance(fill.now,fill.pushed)>.008) Root(fill);
+            Send();
+        }
+
+        void Send()
+        {
+            push=0;
+            // What has become a record, or came to nothing, is no longer ours.
+            asked.RemoveAll(one => shown.Exists(s => s.Same(one.change)) && !GroundLedger.Shows(World,one.change));
+            shown.Clear();
+            foreach(var one in asked) shown.Add(one.change);
+            for(int i=0;i<2;i++)
+            {
+                var track=i==0?dig:fill;
+                if(!track.on) continue;
+                var change=track.Record(track.now,0);
+                if(!change.On(World)) continue;
+                var before=track.pushed.x<1e300?track.pushed:track.now;
+                if(Veto(World,change) is string reason)
+                {
+                    Hint(reason);
+                    track.now=track.good=track.pushed.x<1e300?track.pushed:track.from;
+                    continue;
+                }
+                shown.Add(change);
+                if(math.distance(before,track.now)>1e-4) stream.Moved(before,track.now,change);
+                track.pushed=track.now;
+            }
+            GroundLedger.Show(World,shown);
+        }
+
+        // ------------------------------------------------- the pilot himself
+
+        // Ground that comes up under his boots takes him along.
+        void Lift(float dt)
+        {
+            if(!game.Outside || !Inventory.OnFoot(game) || game.Paused || game.Walk?.Floating==true || GroundLedger.Count+GroundLedger.Shown(World)==0) return;
+            var body=game.transform;
+            if(!Cast(body.position+body.up*1.1f,-body.up,1.1f,out var hit)) return;
+            float under=1.1f-hit.distance;
+            if(under<.03f || Vector3.Dot(hit.normal,body.up)<.4f) return;
+            motor=motor?motor:game.GetComponent<CharacterController>();
+            var rise=body.up*Mathf.Min(under,Mathf.Max(3*dt,under*.35f));
+            if(motor.enabled) motor.Move(rise); else body.position+=rise;
+        }
+        CharacterController motor;
+
+        // ------------------------------------------------------------- light
+
+        static readonly int MarkAt=Shader.PropertyToID("_DigMark"), MarkUp=Shader.PropertyToID("_DigMarkUp"),
+            MarkWay=Shader.PropertyToID("_DigMarkWay"), MarkTint=Shader.PropertyToID("_DigMarkTint");
+        static readonly Color taking=new(1,.80f,.46f), giving=new(.42f,.86f,1), even=new(.62f,1,.66f);
+        internal Color Tint => Levels?even:Doing==Work.Give?giving:taking;
+        float shine;
+
+        // A thin light on the ground shows what will go or come. The ground's own
+        // shader draws it, so it lies on every bump.
+        void Mark(bool free,Hands hands)
+        {
+            bool on=free && (aimed || plane);
+            shine=Mathf.MoveTowards(shine,on?Doing==Work.None?1:.55f:0,Time.deltaTime*6);
+            var tint=Tint;
+            Shader.SetGlobalVector(MarkTint,new Vector4(tint.r,tint.g,tint.b,shine));
+            if(!on) return;
+            var above=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            bool wall=up.y<.55f && distance<4.6f;
+            bool passage=!Levels && (bound || hands?.Walk.z>.35f && wall);
+            var way=Quaternion.Inverse(game.Rotation)*(Vector3)Heading();
+            if(passage)
+            {
+                var feet=game.transform.position;
+                if(bound) feet+=above*(float)(dig.now.y-Planet(feet).y);
+                Shader.SetGlobalVector(MarkAt,new Vector4(feet.x,feet.y,feet.z,Way));
+                Shader.SetGlobalVector(MarkWay,new Vector4(way.x,way.y,way.z,bound?(float)math.dot(dig.now-Planet(feet),Heading())+.5f*Way:.3f));
+            }
+            else
+            {
+                Shader.SetGlobalVector(MarkAt,new Vector4(aim.x,aim.y,aim.z,Brush));
+                var normal=Quaternion.Inverse(game.Rotation)*(Vector3)(plane?tilt:up.y>.99f || up.y<.75f?new float3(0,1,0):up);
+                Shader.SetGlobalVector(MarkWay,new Vector4(normal.x,normal.y,normal.z,0));
+            }
+            Shader.SetGlobalVector(MarkUp,new Vector4(above.x,above.y,above.z,passage?1:Levels?2:0));
+        }
+
+        float dark, asking;
+        Light bounce;
+
+        // The lamp on the tool comes on by itself where the sky no longer reaches,
+        // and at night.
+        void Lamp(bool free)
+        {
+            bool afoot=game.Outside && !game.InOrbit && game.Seat==Expedition.Station.Walking;
+            if(Time.time>asking)
+            {
+                asking=Time.time+.25f;
+                var p=Planet(game.eyes.transform.position);
+                bool cave=afoot && GroundLedger.Cover(p.x,(float)p.y,p.z)>.8f;
+                bool night=free && Shader.GetGlobalVector("_MainLightPosition").y<.02f;
+                dark=cave || night?1:0;
+            }
+            rest=Mathf.MoveTowards(rest,afoot?dark:0,Time.deltaTime*3);
+            if(!spot)
+            {
+                if(rest<=0) return;
+                spot=new GameObject("Work light").AddComponent<Light>();
+                spot.type=LightType.Spot;
+                spot.range=28;
+                spot.spotAngle=138;
+                spot.innerSpotAngle=26;
+                spot.color=new Color(1,.93f,.82f);
+                // What the walls throw back, so that nothing beside the beam is lost.
+                bounce=new GameObject("Light from the walls").AddComponent<Light>();
+                bounce.type=LightType.Point;
+                bounce.range=9;
+                bounce.color=new Color(1,.88f,.72f);
+                bounce.transform.SetParent(spot.transform,false);
+                bounce.transform.localPosition=new Vector3(-.25f,.35f,-.45f);
+            }
+            if(spot.enabled!=rest>0) spot.enabled=bounce.enabled=rest>0;
+            if(!spot.enabled) return;
+            var eye=game.eyes.transform;
+            var nozzle=free?game.Tools.Nozzle:null;
+            spot.transform.SetPositionAndRotation(nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:eye.TransformPoint(.16f,.12f,.1f),eye.rotation);
+            // Close to a wall it dims, or the wall would burn out.
+            float near=free && aimed?Mathf.Clamp01((distance-.7f)/2.6f):1;
+            spot.intensity=Mathf.Lerp(spot.intensity,30*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
+            bounce.intensity=.9f*rest;
+        }
+    }
+}

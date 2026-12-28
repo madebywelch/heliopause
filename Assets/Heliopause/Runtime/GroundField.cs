@@ -17,6 +17,10 @@ namespace Heliopause
         public float side, loose, top;
         public GroundKind kind;
         public bool level;
+        // Of the terrain tool, and whether the hand is still on it.
+        public bool fine, live;
+        public GroundForm form;
+        public float crest;
 
         // The bank by itself, and then everything that the stroke can touch.
         public readonly void Bank(out float3 least,out float3 most)
@@ -72,6 +76,7 @@ namespace Heliopause
         public int3 origin, size;                   // Of the blocks
         public int x, z, side, scarX, scarZ, scarSide;
         public bool rest;                           // Ask for the shape after every bank has come to rest
+        public bool bare;                           // Leave out what a hand is still working on
 
         internal struct Column
         {
@@ -236,8 +241,43 @@ namespace Heliopause
             return clamp((along-w)/run,from,to);
         }
 
+        // Height of a passage by its half width, the slope of the bank that a plane
+        // leaves, and how far up a plane reaches.
+        internal const float Tall=2.5f, Lean=.45f, Over=3;
+        // How far two strokes of the terrain tool run into each other. No ridge
+        // is left between them, and the lip of a hole is round.
+        const float Melt=.16f, Swell=.2f;
+
+        // The nearest part of a stroke in the plan, and the height above its line.
+        static float Beside(float3 p,in GroundOp op,out float up,out float even)
+        {
+            float flat=lengthsq(op.run.xz), t=flat>1e-4f?saturate(dot(p.xz,op.run.xz)/flat):0;
+            up=p.y-t*op.run.y;
+            even=flat>1e-4f?rsqrt(1+op.run.y*op.run.y/flat):1;
+            return length(p.xz-op.run.xz*t);
+        }
+
+        static float Carve(float3 p,in GroundOp op,double east,float y,double north,bool solid,ref Grain grain)
+        {
+            if(op.form==GroundForm.Round)
+            {
+                float square=lengthsq(op.run);
+                float ball=length(p-op.run*(square>1e-6f?saturate(dot(p,op.run)/square):0))-op.radius;
+                if(ball>.5f) return ball;
+                return ball+(solid?min(.022f,.05f*op.radius)*grain.Facets(east,y,north):min(.05f,.08f*op.radius)*grain.Clods(east,y,north,out _));
+            }
+            float aside=Beside(p,op,out float up,out float even), floor=-up*even;
+            if(op.form==GroundForm.Plane)
+                return max(max((aside-op.radius-max(0,up)*Lean)*.912f,up-Over),floor);
+            float spring=(Tall-1)*op.radius;
+            float wall=(up>spring?length(float2(aside,up-spring)):aside)-op.radius;
+            if(wall<.5f) wall+=solid?.030f*grain.Facets(east,y,north):.07f*grain.Clods(east,y,north,out _);
+            return max(wall,floor);
+        }
+
         internal static float Cut(float3 p,in GroundOp op,double east,float y,double north,in Column c,bool spoil,ref Grain grain)
         {
+            if(op.fine) return Carve(p,op,east,y,north,y<c.head && !spoil,ref grain);
             float square=lengthsq(op.run);
             float t=square>1e-6f?saturate(dot(p,op.run)/square):0;
             var q=p-op.run*t;
@@ -283,6 +323,19 @@ namespace Heliopause
         internal static float Pile(float3 p,in GroundOp op,double east,float y,double north)
         {
             sincos(Heap,out float sine,out float cosine);
+            if(op.fine)
+            {
+                float rough=Clods(east/.5,y/.5f,north/.5,.035f);
+                if(op.form==GroundForm.Lump)
+                {
+                    float square=lengthsq(op.run);
+                    return length(p-op.run*(square>1e-6f?saturate(dot(p,op.run)/square):0))-op.radius+rough;
+                }
+                float aside=Beside(p,op,out float up,out float even);
+                float face=op.form==GroundForm.Pad ? max(up*even,max(0,aside-op.crest)*sine+up*cosine+rough*saturate((aside-op.crest)*4)) :
+                    (sqrt(aside*aside+op.crest*op.crest)-op.crest)*sine+up*cosine+rough;
+                return max(face,-up-op.radius*(sine/cosine)-Bury);
+            }
             var q=p-op.run*Foot(p,op,-op.run.y,sine,cosine,0,1);
             float slope=sqrt(lengthsq(q.xz)+Blunt*op.radius*op.radius)*sine+q.y*cosine;
             return max(slope+Clods(east/.6,y/.6f,north/.6,.16f)+Clods(east/.23,y/.23f,north/.23,.05f),
@@ -341,6 +394,7 @@ namespace Heliopause
             for(int i=at;i<end;i++)
             {
                 var op=ops[ids[i]];
+                if(op.live && bare) continue;
                 if(rest) op.settle=1;
                 var p=float3((float)(east-op.x),y-op.y,(float)(north-op.z));
                 float bound=Box(p,op);
@@ -348,6 +402,14 @@ namespace Heliopause
                 {
                     float d=bound>.6f?bound:Pile(p,op,east,y,north);
                     s.touch=min(s.touch,d);
+                    if(op.fine && d<Swell)
+                    {
+                        // Poured earth runs out into the ground without a step.
+                        float near=max(0,Swell-abs(d-s.distance))/Swell, now=min(d,s.distance)-near*near*Swell*.25f*saturate(1-d/Swell);
+                        s.spoil|=now<=0 && s.distance>0;
+                        s.distance=now;
+                        continue;
+                    }
                     if(d>=s.distance) continue;
                     s.spoil|=d<=0 && s.distance>0;
                     s.distance=d;
@@ -355,6 +417,13 @@ namespace Heliopause
                 }
                 float cut=bound>.6f?bound:Cut(p,op,east,y,north,c,s.spoil,ref grain);
                 s.touch=min(s.touch,cut);
+                if(op.fine && cut<Melt)
+                {
+                    float near=max(0,Melt-abs(s.distance+cut))/Melt;
+                    if(-cut>s.distance) s.spoil&=cut>=0;
+                    s.distance=max(s.distance,-cut)+near*near*Melt*.25f*saturate(1-cut/Melt);
+                    continue;
+                }
                 if(-cut>s.distance)
                 {
                     s.distance=-cut;

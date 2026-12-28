@@ -22,6 +22,7 @@ namespace Heliopause
             internal float soil, rock, spoil, ore, grade, poured;
             internal Matter best;
             internal string refusal;
+            internal bool crumb;        // A piece that fell after the stroke
             internal float Volume => soil+rock+spoil+ore;
         }
 
@@ -134,13 +135,15 @@ namespace Heliopause
             foreach(var c in left) if(!c.crumb) c.done(new Yield { refusal="" });
         }
 
-        static GroundField Read(double x,double z)
+        static GroundField Read(double x,double z,bool bare=true)
         {
             plot=GroundLedger.At(current.world,GroundLedger.For(current.world),(int)Math.Floor(x/GroundLedger.Chunk),(int)Math.Floor(z/GroundLedger.Chunk));
             plot.readers++;
             var field=plot.field;
             // A bank that is still sliding already belongs to whoever undercut it.
             field.rest=true;
+            // Nor does what somebody has yet to finish count, this stroke itself above all.
+            field.bare=bare;
             return field;
         }
 
@@ -160,7 +163,7 @@ namespace Heliopause
             // The count of metres starts again at the date line, and no lattice of
             // blocks fits on both sides of it. A stroke across would lie on two.
             string reason=Math.PI*Radius-Math.Abs(c.wish.Z)<Seam?"The ground cannot be surveyed at the date line":
-                c.wish.Kind==GroundKind.Dig?Veto?.Invoke(c.world,c.wish):null;
+                c.wish.Kind==GroundKind.Dig || c.wish.Fine?Veto?.Invoke(c.world,c.wish):null;
             if(reason!=null)
             {
                 current=null;
@@ -171,7 +174,7 @@ namespace Heliopause
             double x=c.wish.X+c.wish.Run.x*.5, z=c.wish.Z+c.wish.Run.z*.5;
             var field=Read(x,z);
             stage=0;
-            if(c.wish.Kind==GroundKind.Fill)
+            if(c.wish.Kind==GroundKind.Fill && !c.wish.Fine)
             {
                 // More earth on a heap raises that heap, not a second beside it.
                 var (x0,z0)=GroundLedger.Axis(c.world,c.wish);
@@ -204,22 +207,24 @@ namespace Heliopause
                 if(tally[i]>tally[(int)got.best]) got.best=(Matter)i;
             }
             got.grade=got.ore>0?tally[Kinds]/got.ore:0;
+            got.poured=c.wish.Kind==GroundKind.Fill?tally[(int)Matter.Air]:0;
+            got.crumb=c.crumb;
             count.Dispose();
             // A stroke through empty air is not worth a record for ever.
-            if(got.Volume<=0 || !GroundLedger.Submit(c.world,c.wish))
+            if(got.Volume+got.poured<=(c.wish.Fine?.002f:0) || !GroundLedger.Submit(c.world,c.wish))
             {
                 current=null;
                 if(!c.crumb) c.done(default);
                 return;
             }
-            if(c.crumb || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { current=null; c.done(got); return; }
+            if(c.crumb || c.wish.Kind==GroundKind.Fill || c.wish.Fine && c.wish.Form!=GroundForm.Round || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { current=null; c.done(got); return; }
             // Neither is a shard hanging in the air worth looking at.
             stage=2;
             var op=GroundLedger.Shape(c.world,c.wish);
             var low=op.low-1.1f;
             var extent=op.high+1.1f-low;
-            float step=math.max(.125f,math.pow(extent.x*extent.y*extent.z/60000,1/3f));
-            sift=new Sift { field=Read(op.x+op.run.x*.5,op.z+op.run.z*.5), x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step,
+            float step=math.max(.125f,math.pow(extent.x*extent.y*extent.z/(c.wish.Fine?26000:60000),1/3f));
+            sift=new Sift { field=Read(op.x+op.run.x*.5,op.z+op.run.z*.5,false), x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step,
                 size=(int3)math.ceil(extent/step), crumbs=new NativeArray<float4>(2*Crumbs,Allocator.Persistent) };
             handle=sift.Schedule();
             c.done(got);
@@ -234,8 +239,9 @@ namespace Heliopause
             {
                 float4 a=sift.crumbs[2*i], b=sift.crumbs[2*i+1];
                 if(a.w<=0) continue;
-                waiting.AddFirst(new Case { world=c.world, done=c.done, crumb=true, wish=new GroundChange(GroundKind.Dig,
-                    sift.x+a.x,sift.y+a.y,sift.z+a.z,b.xyz-a.xyz,a.w,c.wish.Time) });
+                waiting.AddFirst(new Case { world=c.world, done=c.done, crumb=true, wish=c.wish.Fine ?
+                    new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(sift.x+a.x,sift.y+a.y,sift.z+a.z),b.xyz-a.xyz,a.w,0,c.wish.Time) :
+                    new GroundChange(GroundKind.Dig,sift.x+a.x,sift.y+a.y,sift.z+a.z,b.xyz-a.xyz,a.w,c.wish.Time) });
             }
             sift.Dispose();
             current=null;
@@ -301,6 +307,11 @@ namespace Heliopause
                         float py=y+(j+.5f)*step;
                         var p=new float3((float)(px-op.x),py-op.y,(float)(pz-op.z));
                         if(GroundField.Box(p,op)>0) continue;
+                        if(op.kind==GroundKind.Fill)
+                        {
+                            if(GroundField.Pile(p,op,px,py,pz)<0 && field.Evaluate(px,py,pz,c).distance>=0) tally[(int)Matter.Air]+=unit;
+                            continue;
+                        }
                         var grain=new GroundField.Grain();
                         float firm=GroundField.Cut(p,op,px,py,pz,c,false,ref grain), loose=GroundField.Cut(p,op,px,py,pz,c,true,ref grain);
                         if(math.min(firm,loose)>=0) continue;

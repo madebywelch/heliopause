@@ -93,7 +93,8 @@ Shader "Heliopause/Packed soil"
                 uint count = GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(count)
                     Light lamp = GetAdditionalPerObjectLight(lightIndex,i.world);
-                    light += lamp.color*(lamp.distanceAttenuation*.32*saturate(.25+.75*dot(n,lamp.direction)));
+                    // A clod that flies past a lamp would burn out.
+                    light += lamp.color*(min(lamp.distanceAttenuation,_Pressed==0 ? .9 : 1e4)*.32*saturate(.25+.75*dot(n,lamp.direction)));
                 LIGHT_LOOP_END
                 #endif
                 return half4(soil*light,1);

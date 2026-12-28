@@ -10,7 +10,7 @@ namespace Heliopause
         Ctx shownLayout;
         static readonly (Ctx on,string name)[] Layouts=
         {
-            (Ctx.Foot,"On foot"), (Ctx.Flight,"Flight"), (Ctx.Aim,"Screens"), (Ctx.Trike,"Vehicles"), (Ctx.Space,"In space"), (Ctx.Build,"Builder"), (Ctx.Crane,"Crane"), (Ctx.Map,"Map")
+            (Ctx.Foot,"On foot"), (Ctx.Flight,"Flight"), (Ctx.Aim,"Screens"), (Ctx.Trike,"Vehicles"), (Ctx.Space,"In space"), (Ctx.Build,"Builder"), (Ctx.Earth,"Earth mover"), (Ctx.Crane,"Crane"), (Ctx.Map,"Map")
         };
         static readonly Btn[] LeftHand={ Btn.L2, Btn.L1, Btn.Up, Btn.Left, Btn.Right, Btn.Down, Btn.LS, Btn.L3, Btn.Create },
             RightHand={ Btn.R2, Btn.R1, Btn.Triangle, Btn.Circle, Btn.Cross, Btn.Square, Btn.RS, Btn.R3, Btn.Touch };
@@ -59,7 +59,7 @@ namespace Heliopause
             if(shownLayout==Ctx.None) shownLayout=game.Seat switch
             {
                 Expedition.Station.Helm=>Ctx.Flight, Expedition.Station.Riding=>Ctx.Trike,
-                _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Held is Inventory.Tool.Builder?Ctx.Build:Ctx.Foot
+                _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Held switch { Inventory.Tool.Builder=>Ctx.Build, Inventory.Tool.Mover=>Ctx.Earth, _=>Ctx.Foot }
             };
             if(index==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+8,3,r.height-16,amber); }
             Text(12,r.y,"What the buttons do",16,frost,330);

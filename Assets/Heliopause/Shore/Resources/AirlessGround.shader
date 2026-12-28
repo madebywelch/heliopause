@@ -266,7 +266,7 @@ Shader "Heliopause/Airless Ground"
                         color += albedo*lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*saturate(dot(worldNormal,lamp.direction)));
                     LIGHT_LOOP_END
                 #endif
-                return half4(color,coverage);
+                return half4(i.grid>.5 ? color : DigLight(color,i.pos,dist),coverage);
             }
             ENDHLSL
         }

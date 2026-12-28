@@ -19,7 +19,7 @@ namespace Heliopause
         Steer, RollLeft, RollRight, Rise, Sink, Boost, Brake, Hover, Cruise, Leave, Gear, Engine, Warp, Level, Time, Pulse, LimitUp, LimitDown, Ramp,
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal,
-        Dig, Pour,
+        Dig, Pour, Even, Wider, Narrower,
         Grab
     }
 
@@ -36,8 +36,8 @@ namespace Heliopause
     public enum Ctx
     {
         None=0, Foot=1, Build=2, Kit=4, Flight=8, Aim=16, Trike=32, Dash=64, Seat=128, Map=256, Card=512, Typing=1024,
-        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144,
-        Feet=Foot|Build|Kit, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space|Crane, Listed=Feet|Flight|Trike|Seat|Space,
+        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144, Earth=524288,
+        Feet=Foot|Build|Kit|Earth, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space|Crane, Listed=Feet|Flight|Trike|Seat|Space,
         Focus=Menu|Title|Pack|Panel, Any=World|Map|Card|Typing|Focus|Lost|Entry
     }
 
@@ -93,25 +93,29 @@ namespace Heliopause
             new(Act.Run,Ctx.Feet,Btn.L3,"Run"),
             new(Act.Jump,Ctx.Feet,Btn.Cross,"Jump, swim up"),
             new(Act.Jump,Ctx.Seat,Btn.Cross,"Jump"),
-            new(Act.Crouch,Ctx.Foot,Btn.Circle,"Crouch, sink"),
-            new(Act.Use,Ctx.Foot|Ctx.Kit|Ctx.Seat,Btn.Square,"Use"),
+            new(Act.Crouch,Ctx.Foot|Ctx.Earth,Btn.Circle,"Crouch, sink"),
+            new(Act.Use,Ctx.Foot|Ctx.Kit|Ctx.Seat|Ctx.Earth,Btn.Square,"Use"),
             new(Act.Use,Ctx.Build,Btn.Square,"Use. Hold to close the frames"),
             new(Act.Use,Ctx.Seat,Btn.Circle,"Stand up"),
-            new(Act.Mount,Ctx.Foot|Ctx.Seat,Btn.Triangle,"Ride, repair",0,g=>!g.Toppled),
+            new(Act.Mount,Ctx.Foot|Ctx.Seat|Ctx.Earth,Btn.Triangle,"Ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Build|Ctx.Kit,Btn.Triangle,"Move a part, ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Feet,Btn.Triangle,"Right a vehicle",.5f,g=>g.Toppled),
             new(Act.Click,Ctx.Foot,Btn.R2,"Use what you aim at"),
             new(Act.Inspect,Ctx.Foot|Ctx.Seat,Btn.L2,"Look closely"),
-            new(Act.PrevTool,Ctx.Foot|Ctx.Kit,Btn.L1,"Previous tool"),
-            new(Act.NextTool,Ctx.Foot|Ctx.Kit,Btn.R1,"Next tool"),
-            new(Act.Pack,Ctx.Foot|Ctx.Space,Btn.Up,"Inventory"),
+            new(Act.PrevTool,Ctx.Foot|Ctx.Kit|Ctx.Earth,Btn.L1,"Previous tool"),
+            new(Act.NextTool,Ctx.Foot|Ctx.Kit|Ctx.Earth,Btn.R1,"Next tool"),
+            new(Act.Pack,Ctx.Foot|Ctx.Space|Ctx.Earth,Btn.Up,"Inventory"),
             new(Act.TurnLeft,Ctx.Foot,Btn.Left,"Turn the case",0,g=>g.Stowing),
             new(Act.TurnRight,Ctx.Foot,Btn.Right,"Turn the case",0,g=>g.Stowing),
             new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch",0,g=>!g.Stowing),
             new(Act.View,Ctx.Foot|Ctx.Seat,Btn.R3,"Outside camera"),
-            new(Act.Dig,Ctx.Foot,Btn.R2,"Cut the ground",Quick,g=>g.Cutter?.Free==true),
-            new(Act.Pour,Ctx.Foot,Btn.Square,"Pour the spoil back",Quick,g=>g.Cutter?.Free==true && g.Cutter.Hopper>.02f),
+            // Earth mover
+            new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),
+            new(Act.Pour,Ctx.Earth,Btn.L2,"Give earth"),
+            new(Act.Even,Ctx.Earth,Btn.R3,"Level, or dig again"),
+            new(Act.Narrower,Ctx.Earth,Btn.Left,"Narrower"),
+            new(Act.Wider,Ctx.Earth,Btn.Right,"Wider"),
             // Builder and shelter kit
             new(Act.Place,Ctx.Build|Ctx.Kit,Btn.R2,"Set. Hold to draw a room"),
             new(Act.TakeDown,Ctx.Build|Ctx.Kit,Btn.L2,"Hold to take down"),
@@ -187,9 +191,11 @@ namespace Heliopause
             new(Act.Ramp,Ctx.Flight,Btn.List,"Stern ramp",0,g=>g.CargoRamp!=null && !g.Crew.Visiting),
             new(Act.Time,Ctx.Flight,Btn.List,"Time 30×",0,g=>g.InOrbit),
             new(Act.Pulse,Ctx.Flight,Btn.List,"Life scan"),
-            new(Act.Survey,Ctx.Flight|Ctx.Seat|Ctx.Trike|Ctx.Build|Ctx.Kit,Btn.List,"Hull scan"),
-            new(Act.SendOff,Ctx.Foot|Ctx.Space,Btn.List,"Send the ship on without you",0,g=>g.InOrbit && g.Outside && !g.Walk.Left && !g.Crew.Visiting),
-            new(Act.Refill,Ctx.Foot|Ctx.Space,Btn.List,"Refill the suit from a bottle",0,g=>g.Pack.Reserve>0 && g.Air<99),
+            new(Act.Survey,Ctx.Flight|Ctx.Seat|Ctx.Trike|Ctx.Build|Ctx.Kit|Ctx.Earth,Btn.List,"Hull scan"),
+            new(Act.Service,Ctx.Earth,Btn.List,"Charger and air, winch"),
+            new(Act.View,Ctx.Earth,Btn.List,"Outside camera"),
+            new(Act.SendOff,Ctx.Foot|Ctx.Space|Ctx.Earth,Btn.List,"Send the ship on without you",0,g=>g.InOrbit && g.Outside && !g.Walk.Left && !g.Crew.Visiting),
+            new(Act.Refill,Ctx.Foot|Ctx.Space|Ctx.Earth,Btn.List,"Refill the suit from a bottle",0,g=>g.Pack.Reserve>0 && g.Air<99),
             new(Act.Pack,Ctx.Build|Ctx.Kit,Btn.List,"Inventory"),
             new(Act.Steps,Ctx.Foot|Ctx.Flight,Btn.List,"Boarding steps",0,g=>!g.Outside && !g.Flying),
             new(Act.Mark,Ctx.Listed,Btn.List,"Mark this spot"),
@@ -229,7 +235,7 @@ namespace Heliopause
             (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.Drive,new[]{Key.W}),
             (Act.Reverse,new[]{Key.S}), (Act.TrikeBrake,new[]{Key.Space}), (Act.Dismount,new[]{Key.F}), (Act.Power,new[]{Key.I}),
             (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}),
-            (Act.Dig,new[]{Key.G}), (Act.Pour,new[]{Key.X}), (Act.Grab,new[]{Key.F}),
+            (Act.Even,new[]{Key.R}), (Act.Wider,new[]{Key.RightBracket}), (Act.Narrower,new[]{Key.LeftBracket}), (Act.Grab,new[]{Key.F}),
             (Act.Ramp,new[]{Key.G}), (Act.Reel,new[]{Key.F}), (Act.SendOff,new[]{Key.Z}), (Act.Still,new[]{Key.LeftShift,Key.RightShift})
         };
         internal static readonly int Acts=Enum.GetValues(typeof(Act)).Length;
@@ -251,7 +257,7 @@ namespace Heliopause
 
         static ButtonControl MouseButton(Act act) => Mouse.current is not Mouse mouse ? null : act switch
         {
-            Act.Click or Act.Place or Act.Grab=>mouse.leftButton, Act.Inspect or Act.Edit=>mouse.rightButton, _=>null
+            Act.Click or Act.Place or Act.Grab or Act.Dig=>mouse.leftButton, Act.Inspect or Act.Edit or Act.Pour=>mouse.rightButton, _=>null
         };
 
         static bool Shift => Board is Keyboard k && KeyMap.Shift(k);

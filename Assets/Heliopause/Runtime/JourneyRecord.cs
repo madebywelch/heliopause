@@ -26,6 +26,8 @@ namespace Heliopause
         public Inventory.Tool[] Slots;
         public double Reserve;
         public ItemStack[] Pack, Stores;
+        // The last tool of the list that this pilot has been handed.
+        public int Issued;
         public HomeRecord Homes;
         public int Selected;
         public double Suit, Oxygen;
@@ -534,6 +536,7 @@ namespace Heliopause
 
         internal void Capture(JourneyRecord state)
         {
+            state.Issued=Items.Count-1;
             state.Pack=(ItemStack[])Store.Slots.Clone();
             state.Selected=Math.Min(Selected,SlotCount-1);
         }
@@ -552,12 +555,15 @@ namespace Heliopause
                     if(state.Slots[i]==Tool.Cartridge) Store.Slots[i].Charge=state.Reserve;
                 }
                 // The new tools take their own keys if those are still free.
-                foreach(var item in new[]{Tool.Builder,Tool.Kit})
+                foreach(var item in new[]{Tool.Builder,Tool.Kit,Tool.Mover})
                     if(Store.Slots[(int)item-1].Empty) Store.Slots[(int)item-1]=ItemStack.Of(item);
                     else Store.Add(item);
             }
             // Journeys from before the foam get their can.
             if(string.IsNullOrEmpty(state.Foam) && Store.Holds(Tool.Foam)==0) Store.Add(Tool.Foam);
+            // A tool that came with a later build is handed out once. The foam was
+            // the last one before anybody counted.
+            for(int i=Math.Max(state.Issued,(int)Tool.Foam)+1;i<Items.Count;i++) if(Store.Holds((Tool)i)==0) Store.Add((Tool)i);
             Selected=state.Selected;
             CountStored();
         }

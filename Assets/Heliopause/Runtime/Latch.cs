@@ -38,7 +38,7 @@ namespace Heliopause
                 zoomFrame=UnityEngine.Time.frameCount;
                 bool moved=zoomedAt!=Seat;
                 zoomedAt=Seat;
-                return zoomed=closer.Read(Hands.Held(Act.Inspect),Settings.zoomToggle && Seat!=Station.Helm && !Exterior,moved);
+                return zoomed=closer.Read(Hands.Held(Act.Inspect) && Cutter?.Ready!=true,Settings.zoomToggle && Seat!=Station.Helm && !Exterior,moved);
             }
         }
     }
