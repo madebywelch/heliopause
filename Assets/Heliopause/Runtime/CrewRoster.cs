@@ -287,6 +287,7 @@ namespace Heliopause
                 if(Me.InvitedBy>=0) Invited(Me.InvitedBy);
                 else Status="";
             }
+            heard=true;
             return true;
         }
         bool invited;

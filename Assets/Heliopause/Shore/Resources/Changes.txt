@@ -1,3 +1,9 @@
+0087
+- Quit anywhere: you wake where you were, in orbit, air, sea or bunk
+- Your ship flies on along its orbit while you are away
+- Doors, ramp, lamps and tools are as you left them, without a sound
+- Hosts can continue a session, guests come back to their ship
+
 0086
 - The ship cable pulls tight and holds you at its end, no jumping back
 - Let go of the plug and it stays there. E at the post winds it in

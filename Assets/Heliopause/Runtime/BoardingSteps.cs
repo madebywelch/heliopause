@@ -103,6 +103,12 @@ namespace Heliopause
             game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
             Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
+        internal void Settle(float deployment,bool stowed,float incline,float reach)
+        {
+            (Deployment,manualStow,pitch,extension)=(deployment,stowed,incline,reach);
+            Pose();
+        }
+
         public bool Toggle()
         {
             if(!Grounded || Overturned || game.Lost || game.SideHatchOpen || game.Outside || pathBlocked ||

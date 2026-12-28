@@ -921,7 +921,7 @@ namespace Heliopause
                     jamb.Half=new Vector3(w,h,full.Half.z);
                     v.Blocks.Add(jamb);
                 }
-                if(!before.TryGetValue(part.Key,out var door)) door=new Doorway { Key=part.Key, Open=part.Is(HomePart.Open) };
+                if(!before.TryGetValue(part.Key,out var door)) door=new Doorway { Key=part.Key, Open=part.Is(HomePart.Open), Aperture=part.Is(HomePart.Open) ? 1 : 0 };
                 door.Pose=Matrix4x4.TRS(at,turn,Vector3.one);
                 door.Inner=HomeShape.Beside(part.Key,flipped?1:0,out var a) && site.Cells.TryGetValue(a,out var ra)?ra.Id:HomeAir.Outdoors;
                 door.Outer=HomeShape.Beside(part.Key,flipped?0:1,out var b) && site.Cells.TryGetValue(b,out var rb)?rb.Id:HomeAir.Outdoors;

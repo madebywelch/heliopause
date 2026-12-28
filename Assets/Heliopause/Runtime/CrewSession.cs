@@ -198,6 +198,7 @@ namespace Heliopause
             self.Frame=game.DepartWithCrew(seed,dock,epoch,(float)(epoch+lead),berths);
             self.Frame.Deck=number;
             self.Heard=true;
+            Reclaim();
             sky.Start(epoch,Time.unscaledTimeAsDouble);
             weatherLead=IsHost ? game.weather.Airflow.Seconds-epoch : lead;
             Me=self;
@@ -260,14 +261,7 @@ namespace Heliopause
             CrewParty.Apply(Pilots,sender,action,target);
             if(action==CrewAction.Board)
             {
-                // Suppress the old ship-relative pose until the first sample
-                // in the destination cabin arrives.
-                ref var body=ref Find(sender).Frame;
-                body.Deck=target;
-                body.Feet=Expedition.Aisle(Find(target).Frame.Feet,Find(target).Hull);
-                body.Facing=Quaternion.identity;
-                body.Seated=body.Outside=body.Crouched=body.Grounded=false;
-                body.Walking=Vector3.zero;
+                Settle(Find(sender),Find(target));
             }
             if(action==CrewAction.Invite && target==0) Invited(sender);
             if(sender==0 || action==CrewAction.Accept || action==CrewAction.Decline) Status="";
@@ -384,6 +378,7 @@ namespace Heliopause
             Array.Resize(ref roster,roster.Length+1);
             roster[roster.Length-1]=pilot;
             Pilots=roster;
+            Rouse(pilot);
             arriving.Add(pilot.Peer);
             Survey();
             foreach(var member in members.Values) member.Near.Due=double.NegativeInfinity;
@@ -553,6 +548,7 @@ namespace Heliopause
             var pilot=Find(peer);
             absent.Remove(peer);
             if(pilot==null) return;
+            slept[peer]=(pilot.Leader,pilot.Aboard);
             CrewParty.Depart(Pilots,peer);
             Departed(peer);
             Pilots=Array.FindAll(Pilots,p=>p!=pilot);
@@ -580,13 +576,15 @@ namespace Heliopause
             member.Meter.Report(SlotName) : "";
         internal double Trip(int peer) => members.TryGetValue(peer,out var member) ? member.Trip : 0;
 
+        // Checks give their copy a fixed one here.
+        static uint FreshSeed() => unchecked((uint)Guid.NewGuid().GetHashCode());
+
         void Process(CrewEvent e)
         {
             switch(e.Kind)
             {
                 case CrewEventKind.Listening:
-                    seed=unchecked((uint)Guid.NewGuid().GetHashCode());
-                    Begin(0,0,0,0,null);
+                    Open();
                     break;
                 case CrewEventKind.Connected:
                     if(IsHost) waiting[e.Link]=new Admission { Deadline=Time.unscaledTime+JoinTimeout };
@@ -724,7 +722,9 @@ namespace Heliopause
                     if(pilots.TryGetValue(late,out int number)) Release(late,number);
                     Refuse(late,CrewRefusal.Timeout);
                 }
+                Return();
                 SyncRide();
+                Remember();
                 link?.Push();
                 spent=CrewTransport.Now-begun;
             }
@@ -792,6 +792,7 @@ namespace Heliopause
         void Fail(string reason)
         {
             bool connected=Active;
+            Keep(true);
             Dispose();
             Status=reason;
             if(connected) game.EndCrew(reason);
@@ -801,6 +802,7 @@ namespace Heliopause
         public void Disconnect()
         {
             bool connected=Active;
+            Keep(true);
             if(connected) Farewell();
             Dispose();
             if(connected) game.EndCrew("You left the crew.");
@@ -827,6 +829,10 @@ namespace Heliopause
             entries.Clear();
             interest.Clear();
             absent.Clear();
+            slept.Clear();
+            own=coming=null;
+            looked=null;
+            continuing=heard=false;
             lostAt=-1;
             calls=0;
             calling=false;

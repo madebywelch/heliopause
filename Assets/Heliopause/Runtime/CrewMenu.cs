@@ -178,6 +178,19 @@ namespace Heliopause
                 crew.CloseMenu();
             }
             if(pending) Text(182,521,joinFlight?"Connecting…":"Opening session…",17,water,294,true);
+            else if(!joinFlight && crew.CanContinue)
+            {
+                if(Button(new Rect(182,514,142,46),"New session"))
+                {
+                    GUI.FocusControl(null);
+                    crew.Host();
+                }
+                else if(Button(new Rect(334,514,142,46),"Continue",true) || submit)
+                {
+                    GUI.FocusControl(null);
+                    crew.Continue();
+                }
+            }
             else if(Button(new Rect(182,514,294,46),joinFlight?"Join flight":"Start hosting",true) || submit)
             {
                 GUI.FocusControl(null);

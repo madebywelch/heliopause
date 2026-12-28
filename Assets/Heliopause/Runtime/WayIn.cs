@@ -216,6 +216,7 @@ namespace Heliopause
                 SceneManager.LoadScene(gameObject.scene.buildIndex);
                 return;
             }
+            Journey.ComeAshore();
             eyes.enabled=false;
             AudioListener.pause=true;
             view.Volume=Settings.volume;
@@ -352,14 +353,29 @@ namespace Heliopause
             const int turn=4;
             bool turning=way.Frames<=turn && !cut;
             // The same pose that the pilot's first look around starts from.
-            transform.rotation=Quaternion.Euler(0,yaw,0);
-            eyes.transform.localRotation=Quaternion.Euler(pitch,turning ? 90*way.Frames : 0,0);
+            // Whoever lies, drives, falls or floats is posed by what holds them.
+            bool held=Seat is Station.Berth or Station.Riding || Walk.Floating || Fall.Active;
+            if(!held)
+            {
+                transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
+                eyes.transform.localRotation=Quaternion.Euler(pitch,turning ? 90*way.Frames : 0,0);
+            }
             eyes.fieldOfView=ViewAngle;
+            Hasten();
+            // The body finds its stance on the deck or the ground before it is seen.
+            // The floor of a home may come later, so nobody is moved.
+            if(!held && way.Flight==Departure.Resume && Seat==Station.Walking && GroundLaid)
+            {
+                var place=transform.position;
+                Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Calm(Time.deltaTime),false);
+                Feet.Stay(place);
+            }
             Simulate(null,Time.deltaTime);
+            if(held && turning) eyes.transform.rotation*=Quaternion.Euler(0,90*way.Frames,0);
             if(cut) { if(!view || view.Blacked) Arrive(); return; }
             // A crew lands beside its host and a saved order clears its own
             // ground, so the site can need more work than the title has done.
-            weather.LayGround(Time.realtimeSinceStartupAsDouble+.006);
+            if(!Groundless) weather.LayGround(Time.realtimeSinceStartupAsDouble+.006);
             ground=weather.Ground;
             quiet=GroundLaid && !Plants.Growing ? quiet+1 : 0;
             if(!GroundLaid) foreach(var step in new[]{WayIn.Step.Ground,WayIn.Step.Plants}) way[step].Reopen();
@@ -373,8 +389,9 @@ namespace Heliopause
             // A test run without a window draws nothing, so nothing has to settle.
             // A window behind others may stop drawing on the way. Once the site
             // stands, an image that never comes to rest cannot keep the player out.
-            const float rest=6;
-            if(way.Finished(WayIn.Step.Sky) && way.Resting<rest && (way.Resting+=dt)>=rest)
+            // In an orbit the clouds below pass by too fast to ever come to rest.
+            float rest=Groundless ? 1 : 6;
+            if(way.Finished(WayIn.Step.Sky) && way.Resting<rest && (way.Resting+=dt)>=rest && !Groundless)
                 Debug.LogWarning(FormattableString.Invariant($"The first image did not settle. Clouds {weather.Sky}, exposure {!iris || iris.Settled}, helmet {!dome || dome.Ready}"));
             bool blind=way.Resting>=rest || way.Frames>30 && iris && iris.Images==0;
             var sky=weather.Sky;
@@ -390,7 +407,7 @@ namespace Heliopause
             bool even=way.Steady>=calm || way.Settling>2.5f;
             bool eye=!iris || iris.Settled || blind, mirrors=!dome || dome.Ready || blind;
             way.Count(WayIn.Step.Cabin,Mathf.Min(calm,way.Steady)+(eye?calm:0)+(mirrors?calm:0),3*calm,
-                even && eye && mirrors && way.Finished(WayIn.Step.Cabin));
+                Arrived && even && eye && mirrors && way.Finished(WayIn.Step.Cabin));
             if(!way.Complete) return;
             if(view) view.Cut(); else Arrive();
         }
@@ -400,6 +417,9 @@ namespace Heliopause
         {
             var done=way;
             way=null;
+            ahead=0;
+            hasten=Time.timeScale=1;
+            Quieten();
             done.Close();
             appeared=Time.time;
             if(done.Flight==Departure.Solo) Journey.Start(this,siteSeed);
@@ -407,6 +427,7 @@ namespace Heliopause
             Latecomers.Clear();
             ClosePicture();
             SetPointer(false);
+            Greet();
             // Nobody was there to see it begin.
             if(!Application.isFocused && !Application.isEditor) SetPaused(true);
             Debug.Log(done.Report());

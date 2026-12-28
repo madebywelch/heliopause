@@ -14,17 +14,23 @@ namespace Heliopause
         static Mooring port;
         static bool landed;
         static float elapsed;
+        // After a loss the flight continues at its last landing.
+        static bool ashore;
+        // The saved flight, carried on to the last time that somebody asked.
+        static JourneyRecord saved;
+        static FlightRecord carried;
 
-        static JourneyStore Open()
+        // Null where nothing may be saved.
+        static string Root
         {
-            string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
-            if(string.IsNullOrEmpty(root))
+            get
             {
-                if(Application.isBatchMode) return null;
-                root=Application.persistentDataPath;
+                string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
+                if(string.IsNullOrEmpty(root)) return Application.isBatchMode ? null : Application.persistentDataPath;
+                return Path.IsPathRooted(root) ? root : null;
             }
-            return Path.IsPathRooted(root)?new JourneyStore(root):null;
         }
+        static JourneyStore Open() => Root is string root ? new JourneyStore(root) : null;
 
         static JourneyRecord Latest => (store??=Open())?.Latest;
         public static bool Available => Latest!=null;
@@ -32,8 +38,28 @@ namespace Heliopause
         public static ShipType SavedShip => Latest?.Hull;
         public static int Credits => Latest?.Credits??0;
         public static uint Seed => Latest?.Seed??0;
+        // The last dry landing.
         internal static Mooring Port => Latest.Port;
-        internal static double Epoch => Latest.Epoch;
+        internal static void ComeAshore() => ashore=true;
+
+        // The world has run on since the pilot left. The ship went on along its
+        // orbit and everything aboard stayed as it was.
+        static FlightRecord Carry()
+        {
+            var data=Latest;
+            if(saved!=data) (saved,carried)=(data,data.Now);
+            return carried=carried.Present ? carried.At(FlightRecord.Now) : default;
+        }
+
+        // The place where the flight will go on, for the ground behind the menu.
+        internal static void Stand(Expedition game)
+        {
+            var data=Latest;
+            var flight=Carry();
+            if(flight.Present && !ashore) { game.Stand(flight); return; }
+            BinarySystem.Reset(data.Epoch+flight.Away);
+            game.SetDown(data.Port);
+        }
         public static string Summary
         {
             get
@@ -41,7 +67,7 @@ namespace Heliopause
                 var data=Latest;
                 if(data==null) return store?.Problem??"";
                 string vessel=store.Recovered?"Recovered":data.Hull.Name;
-                return $"{vessel}   ·   {OceanWorld.Name(data.Port.World)}   ·   {data.Credits:N0} cr";
+                return $"{vessel}   ·   {OceanWorld.Name(data.Now.Present ? data.Now.Course.World : data.Port.World)}   ·   {data.Credits:N0} cr";
             }
         }
 
@@ -70,11 +96,13 @@ namespace Heliopause
             var data=Latest;
             if(data==null || !Solo(game) || game==owner || data.Hull!=game.Hull ||
                 !game.Manifest.Restore(data.Cargo,data.Credits,data.Focus)) return false;
-            game.RestoreJourney(data);
+            var flight=Carry();
+            game.RestoreJourney(data,flight,ashore);
+            ashore=false;
             owner=game;
             seed=data.Seed;
             port=data.Port;
-            landed=true;
+            landed=game.FreightLanded;
             elapsed=0;
             return true;
         }
@@ -128,8 +156,8 @@ namespace Heliopause
         {
             if(game!=owner || !Solo(game)) return;
             elapsed=0;
-            // Retain the last dry landing while in transit or adrift. The
-            // cargo, payment, wear and equipment always come from this frame.
+            // Retain the last dry landing for a ship that is lost. Everything else
+            // always comes from this frame.
             landed=game.FreightLanded;
             if(landed)
             {
@@ -174,7 +202,7 @@ namespace Heliopause
                 TrikeAir=game.Trike?.Air??TrikeTether.Capacity, DroverAir=game.Drover?.Air??TrikeTether.Capacity,
                 Trike=TrikeRecord.Capture(game.Trike), Drover=TrikeRecord.Capture(game.Drover),
                 Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
-                Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen, Life=LifeLedger.Save()
+                Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen, Life=LifeLedger.Save(), Now=game.CaptureFlight()
             };
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
@@ -191,20 +219,41 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         const double LeastWaking=60;
-        internal void RestoreJourney(JourneyRecord state)
+
+        // The weather runs on too. Its clock is a single number of 24 bits, and waves
+        // stutter once it counts in months, so a long absence starts it anew.
+        static float Sky(float left,double away)
         {
+            const double turn=1<<17;
+            double now=left+away;
+            return (float)(away>600 && now>turn ? now%turn : now);
+        }
+
+        internal void RestoreJourney(JourneyRecord state,FlightRecord flight=default,bool ashore=false)
+        {
+            bool here=flight.Present && !ashore;
             GroundLog.Restore(state.Ground);
-            var site=LandingSite.Recover(state.Port);
-            BinarySystem.Reset(state.Epoch);
             if(!LifeLedger.Load(state.Life)) Debug.LogWarning("The herds of this journey could not be read. They live on as the seed has them.");
-            Local.Park(site);
-            StopTurn(site.World==state.Port.World && site.East==state.Port.East && site.North==state.Port.North
-                ? state.Port.Buried ? state.Port.Pose : Quaternion.FromToRotation(state.Port.Pose*Vector3.up,site.Normal)*state.Port.Pose : site.Pose);
-            if(state.Port.Buried) Local.Restore(state.Port.Pose);
-            Sun=SolarSystem.Observe(this);
+            if(here)
+            {
+                Stand(flight);
+                if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);
+            }
+            else
+            {
+                BinarySystem.Reset(state.Epoch+flight.Away);
+                InOrbit=false;
+                SetDown(state.Port);
+                if(state.Port.Buried) Local.Restore(state.Port.Pose);
+            }
             Guidance.Tick(this,0);
-            if(state.Plotted || FreightRoute.ForWorld(Manifest,state.Target)!=null) Route.Select(state.Target);
-            Route.Track(Latitude,SurfaceAngle,Altitude);
+            if(here) Rejoin(flight);
+            else
+            {
+                if(state.Plotted || FreightRoute.ForWorld(Manifest,state.Target)!=null) Route.Select(state.Target);
+                Route.Track(Latitude,SurfaceAngle,Altitude);
+            }
+            Sun=SolarSystem.Observe(this);
             Map.RestorePins(state.SurfacePins);
             // A surveyed pickup can be on another planet than the last safe
             // port. Restore that waypoint or the pilot's explicit diversion.
@@ -215,10 +264,14 @@ namespace Heliopause
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             HomeRecord.Restore(state.Homes,Home.Ledger,FreightPeer,Home);
+            // Homes slept as well. Their clocks stay as far behind as they were.
+            float sky=Sky(state.Weather,flight.Away);
+            foreach(var site in Home.Ledger.Sites)
+                if(!double.IsNaN(site.Epoch)) site.Clock(site.Epoch+flight.Away,System.Math.Max(0,site.Weather+sky-state.Weather));
             // The doors are shut, but a ship that was open to space has to fill first. The
             // last save before somebody suffocates would suffocate them every time.
             suitSeconds=System.Math.Max(state.Suit,LeastWaking);
-            weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
+            weather.Airflow.Seek(sky,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
             Foam.Restore(state.Foam);
             weather.GetComponent<FloraField>()?.Restore(state);
@@ -238,7 +291,15 @@ namespace Heliopause
                 Atmosphere.Reset(state.Pressure,(float)state.Oxygen);
                 RefreshAir();
             }
+            ahead=Lead;
+            welcome=null;
+            if(here) Reopen(flight);
             state.Vessel.Restore(this);
+            if(here)
+            {
+                Restart(flight);
+                Wake(flight.Pilot);
+            }
             // Replace the title camera's landscape before the first rendered frame.
             weather.Simulate(this,.0001f);
         }

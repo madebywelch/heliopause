@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Kept with a flight in a crew. Aboard is the pilot in whose ship they were, or -1 in their own.
+    [Serializable]
+    internal struct StayRecord
+    {
+        public bool Present;
+        public int Aboard;
+    }
+
+    // Nobody loses their place by leaving. Each machine keeps the flight of its own
+    // pilot, apart from the solo flight, and knows the session again by its seed. The
+    // host keeps the clock and the ground as well, so the same session can go on later.
+    public sealed partial class CrewSession
+    {
+        const float Keeping=20;
+        // The last state of the own ship. While its pilot visits another it is parked.
+        JourneyRecord own;
+        // The flight to go on with as soon as the crew is there.
+        JourneyRecord coming;
+        FlightRecord flight;
+        JourneyStore notes;
+        bool continuing,heard;
+        float noted;
+        // Host. In whose party and whose ship a pilot was who has left.
+        readonly Dictionary<int,(int leader,int aboard)> slept=new();
+
+        JourneyStore Notes(bool host) => Journey.Shelf(Shelf+(host ? "Host" : "Guest"));
+        JourneyRecord Saved(bool host) => (notes=Notes(host))?.Latest is { Stay: { Present:true }, Now: { Present:true } } data && data.Hull==game.Hull ? data : null;
+
+        // Asked by the menu in every frame, so look at the disk only once for each ship.
+        ShipType looked;
+        bool found;
+        internal bool CanContinue
+        {
+            get
+            {
+                if(looked==game.Hull) return found;
+                looked=game.Hull;
+                return found=Saved(true)!=null;
+            }
+        }
+        internal void Continue() { continuing=true; Connect(true); }
+
+        // The session that this host left, or a new one.
+        void Open()
+        {
+            coming=continuing ? Saved(true) : null;
+            continuing=false;
+            notes=Notes(true);
+            if(coming==null) { seed=FreshSeed(); Begin(0,0,0,0,null); return; }
+            seed=coming.Seed;
+            flight=coming.Now.At(FlightRecord.Now);
+            Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null);
+        }
+
+        // After the host's world is there and before anybody hears of it.
+        void Reclaim()
+        {
+            if(!IsHost)
+            {
+                coming=Saved(false) is { } data && data.Seed==seed ? data : null;
+                return;
+            }
+            if(coming==null) return;
+            GroundLog.Restore(coming.Ground);
+            LifeLedger.Load(coming.Life);
+            game.SeekSky(coming.Weather,flight.Away);
+        }
+
+        // The first pose has to be the landing that the host gave. Everything after
+        // that is the pilot's own.
+        void Return()
+        {
+            if(coming==null || !IsHost && !heard) return;
+            var data=coming;
+            coming=null;
+            if(!IsHost) flight=data.Now.Until(BinarySystem.Time);
+            own=data;
+            game.RestoreCrew(data,flight,data.Stay.Aboard<0);
+            SyncRide();
+            if(Visiting && data.Stay.Aboard==Me.Aboard) game.Wake(flight.Pilot);
+        }
+
+        internal void Keep(bool now=false)
+        {
+            if(!Active || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return;
+            noted=Time.unscaledTime;
+            if(!Visiting) own=Journey.CrewPortrait(game,seed,IsHost);
+            else if(own==null) return;
+            else
+            {
+                own=own.Copy();
+                own.Now.Pilot=game.CapturePilot();
+                if(IsHost) (own.Epoch,own.Weather)=(BinarySystem.Time,(float)WeatherTime);
+            }
+            own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1 };
+            if(!(now ? notes.Write(own) : notes.Queue(own))) game.CrewNotice(notes.Problem);
+        }
+
+        void Remember()
+        {
+            if(notes!=null && !notes.Poll()) game.CrewNotice(notes.Problem);
+            if(Time.unscaledTime-noted>Keeping) Keep();
+        }
+
+        // Host. Somebody who slept aboard another ship wakes up there, wherever it is now.
+        void Rouse(CrewPilot pilot)
+        {
+            if(!slept.Remove(pilot.Peer,out var was)) return;
+            if(was.leader!=pilot.Peer && Find(was.leader) is { } leader && leader.Leader==leader.Peer) pilot.Leader=was.leader;
+            if(was.aboard==pilot.Peer || Find(was.aboard) is not { } deck || deck.Leader!=pilot.Leader || deck.Aboard!=deck.Peer || !Berths(pilot,deck)) return;
+            pilot.Aboard=was.aboard;
+            Settle(pilot,deck);
+        }
+
+        // Suppress the old ship-relative pose until the first sample
+        // in the destination cabin arrives.
+        static void Settle(CrewPilot pilot,CrewPilot deck)
+        {
+            ref var body=ref pilot.Frame;
+            body.Deck=deck.Peer;
+            body.Feet=Expedition.Aisle(deck.Frame.Feet,deck.Hull);
+            body.Facing=Quaternion.identity;
+            body.Seated=body.Outside=body.Crouched=body.Grounded=false;
+            body.Walking=Vector3.zero;
+        }
+    }
+
+    public static partial class Journey
+    {
+        // Another store beside the solo flight. None where that has none.
+        internal static JourneyStore Shelf(string name) => Root is string root ? new JourneyStore(System.IO.Path.Combine(root,"Crew",name)) : null;
+
+        // The ship and its pilot. Freight, cells, vehicles and homes belong to the
+        // session, and only the host keeps the ground.
+        internal static JourneyRecord CrewPortrait(Expedition game,uint session,bool host)
+        {
+            var state=Portrait(game);
+            var site=LandingSite.Current;
+            state.Seed=session;
+            state.Port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
+            (state.Cargo,state.Focus,state.Cells,state.Homes,state.Trodden)=(Array.Empty<Shipment>(),0,null,null,null);
+            state.Trike=state.Drover=default;
+            if(!host) state.Ground=state.Life=null;
+            return state;
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        internal void SeekSky(float left,double away) =>
+            weather.Airflow.Seek(Sky(left,away),Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
+
+        // The crew's clock, sky and ground run already. This is only the own ship.
+        internal void RestoreCrew(JourneyRecord state,FlightRecord flight,bool wake)
+        {
+            Stand(flight);
+            if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);
+            Rejoin(flight);
+            Sun=SolarSystem.Observe(this);
+            Power.Restore(state);
+            Pack.Restore(state);
+            Stores.Clear();
+            if(state.Stores?.Length>0) Stores.Load(state.Stores);
+            suitSeconds=System.Math.Max(state.Suit,LeastWaking);
+            damage.Restore(state);
+            EnsureVehicles();
+            if(state.Air.Present)
+            {
+                RestoreAir(state.Air);
+                systems.RestoreWater(state.Tanks);
+            }
+            ahead=Lead;
+            welcome=null;
+            Reopen(flight);
+            state.Vessel.Restore(this);
+            Restart(flight);
+            if(wake) Wake(flight.Pilot);
+            weather.Simulate(this,.0001f);
+        }
+    }
+}

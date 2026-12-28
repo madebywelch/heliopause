@@ -12,8 +12,9 @@ namespace Heliopause
         // 2: up to 24 named places on a world. 3: a ship after the Sounder, or one
         // in the ground. 4: a case left on the ground. All of them on worlds of
         // one size. 5: every world has a size of its own. 6: cases stand anywhere in
-        // the ship. Builds that know less must see a newer flight instead of a broken one.
-        internal const int Schema=6;
+        // the ship. 7: the flight itself, as it was when the pilot left. Builds that
+        // know less must see a newer flight instead of a broken one.
+        internal const int Schema=7, Sized=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -64,6 +65,11 @@ namespace Heliopause
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What a pilot left open, lit and lowered. Only hulls with a plan write it.
         public VesselRecord Vessel;
+        // Where the ship is and goes on to, and where its pilot sleeps. Saves before
+        // schema 6 have none and continue at the port.
+        public FlightRecord Now;
+        // Only in the flights of a crew, which have files of their own.
+        public StayRecord Stay;
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship!=0?ShipType.Find(Ship):Sounder?ShipType.Sounder:ShipType.Kestrel;
@@ -77,8 +83,8 @@ namespace Heliopause
         // the ship or a home keeps its distance and bearing from it.
         internal void Resize()
         {
-            if(Version is <1 or >=5) return;
-            Version=5;
+            if(Version is <1 or >=Sized) return;
+            Version=Sized;
             const double Former=1_700_000, Coast=100_000, Near=50_000;
             static bool Within(double east,double north,double reach) => Math.Abs(east)<reach && Math.Abs(north)<reach;
             static double Scale(int world,double east,double north) =>
@@ -245,6 +251,8 @@ namespace Heliopause
 
         internal bool Valid()
         {
+            // A flight that cannot be read never costs the journey. It continues at its port.
+            if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
             if(Version<1 || Version>Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
@@ -707,8 +715,7 @@ namespace Heliopause
             {
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),p.Key);
                 bytes[i+2]=(byte)p.Kind;
-                // Nobody left a door open behind them.
-                bytes[i+3]=(byte)(p.State&~HomePart.Open);
+                bytes[i+3]=(byte)p.State;
                 i+=PanelBytes;
             }
             return bytes;

@@ -20,7 +20,7 @@ namespace Heliopause
         internal bool PlaceSelected => Shown==Goal.Place && !lifePage;
         Vector3 ReturnPoint => Ramp.Walkable?Ramp.Tip:Hold.Hinge;
         internal Vector3 NavTarget => FreightSelected?delivery.Value:ReturnPoint;
-        public bool Headlamp {get;private set;}
+        public bool Headlamp {get;internal set;}
 
         void OnDash(Hands k,float dt)
         {

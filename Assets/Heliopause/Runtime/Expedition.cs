@@ -429,7 +429,11 @@ namespace Heliopause
         }
 
         // Quitting removes ship, trike and plants in any order. Save before that.
-        void OnApplicationQuit() => Journey.Save(this);
+        void OnApplicationQuit()
+        {
+            Journey.Save(this);
+            Crew?.Keep(true);
+        }
 
         void Update()
         {
@@ -682,6 +686,8 @@ namespace Heliopause
         void Simulate(Hands k,float dt)
         {
             if(Seat==Station.Window && Crew.SeatBusy(windowSeat)) SetStation(Station.Walking);
+            // Only machinery runs ahead behind the loading view. The world does not.
+            float calm=Calm(dt);
             Fall.Read();
             if(!Crew.Visiting)
             {
@@ -693,29 +699,29 @@ namespace Heliopause
                     bool crossed = Model ? Hull.Entry.Crossed(transform.position,boarding) : boarding ? x < 1.1f : x > 2.65f;
                     if ((doorsLocked || crossed && !Fall.Active) && !HatchBlocked) RequestHatch(false);
                 }
-                TickSpaceDoor(dt);
+                TickSpaceDoor(calm);
                 slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
                 MoveHatch();
                 CargoRamp?.Tick(this,dt,RampRequested);
-                TickTrike(k,dt);
+                TickTrike(k,calm);
                 if(Seat==Station.Walking && !ChangingSeat && !Walk.Floating && !Fall.Active) Feet.Ride(CargoRamp);
-                Flight(k,dt);
+                Flight(k,calm);
             }
-            else Blow(dt);
+            else Blow(calm);
             if(k==null) Walk.Rest();
-            Walk.Tick(dt);
-            damage.DriftGear(dt);
-            TickCastoffs(dt);
-            LifeSupport(dt);
+            Walk.Tick(calm);
+            damage.DriftGear(calm);
+            TickCastoffs(calm);
+            LifeSupport(calm);
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
-            weather.Simulate(this,dt);
-            Fall.Tick(dt);
-            Exposure.Tick(this,dt);
-            Waters.Tick(dt);
+            weather.Simulate(this,calm);
+            Fall.Tick(calm);
+            Exposure.Tick(this,calm);
+            Waters.Tick(calm);
             Visor.Tick(this,dt);
             suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn,Visor.Soaked.Height,weather.Snow?.Suit ?? 0);
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
-            Warning.Tick(dt);
+            Warning.Tick(calm);
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
             Joints?.Tick(this,dt);
@@ -730,15 +736,15 @@ namespace Heliopause
                 eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t));
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
-            if(digging>0) Dig(dt);
-            if(Passing) Pass(dt);
-            Marine.Tick(dt);
-            Fauna.Tick(dt);
-            Home.Tick(dt);
-            TickFreight(dt);
+            if(digging>0) Dig(calm);
+            if(Passing) Pass(calm);
+            Marine.Tick(calm);
+            Fauna.Tick(calm);
+            Home.Tick(calm);
+            TickFreight(calm);
             Pack.Tick(this,dt);
-            Cutter.Tick(k,dt);
-            Foam.Tick(k,dt);
+            Cutter.Tick(k,calm);
+            Foam.Tick(k,calm);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
@@ -1394,7 +1400,8 @@ namespace Heliopause
             Debris.Before(this);
             if(Route.Active)
             {
-                Path=Route.Advance(Path,dt,epoch);
+                // A warp left half way waits for its pilot to see it again.
+                Path=Route.Advance(Path,Boarding ? .00001f : dt,epoch);
                 if(Route.Active) StopTurn(Route.Orientation);
                 else EndTransfer();
             }
@@ -1494,7 +1501,7 @@ namespace Heliopause
             // circuits on recovery, leaving propulsion for the pilot to restart.
             bool live=Power.Live;
             Home.Exchange(dt);
-            float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active?6400:0)+BoostKW*surge;
+            float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
             Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
             if(live!=Power.Live)
             {
@@ -1665,7 +1672,8 @@ namespace Heliopause
             double pace=open?RefillTime/OpenRefill:HomeRoom!=null?Home.Here.Power.Share:1;
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             // Water squeezes the suit, and the regulator pays for it in gas.
-            double demand=OnSuit?dt*(Exposure.SuitDrain+Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
+            // Nobody breathes behind the loading view.
+            double demand=OnSuit && !Boarding?dt*(Exposure.SuitDrain+Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
             demand=Tethered(dt,demand);
             if(OnSuit)
             {

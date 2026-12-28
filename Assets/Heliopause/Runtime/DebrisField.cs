@@ -397,6 +397,33 @@ namespace Heliopause
             return true;
         }
 
+        // How fast the rocks beside the ship go round their world, if it goes with them.
+        internal double3? Stream(Expedition game)
+        {
+            var rock=near;
+            if(anchor>=0 && Here(game) is { Giants: >0 } belt) rock=Giant(belt,anchor,game.Path.Epoch);
+            else if(Traffic is not { } rest || NearestRadius<=0 || (game.Path.LocalVelocity-rest).sqrMagnitude>20*20) return null;
+            return math.cross(rock.position,rock.velocity)/math.lengthsq(rock.position);
+        }
+
+        internal void Capture(ref FlightRecord flight)
+        {
+            if(!Anchored) return;
+            (flight.Moored,flight.Rock,flight.Seat,flight.Stance)=(true,anchor,seat,stance.normalized);
+        }
+
+        // Back on the rock, wherever that has gone.
+        internal void Restore(Expedition game,in FlightRecord flight)
+        {
+            anchor=-1;
+            if(!flight.Moored || Here(game) is not { Giants: >0 } belt) return;
+            anchor=flight.Rock%belt.Giants;
+            contact=seat=flight.Seat;
+            arrival=stance=flight.Stance;
+            landed=double.NegativeInfinity;
+            Ride(game);
+        }
+
         static bool Clear(in Rock rock,Vector3 at,Quaternion pose)
         {
             static bool Over(in Rock rock,Vector3 at,Quaternion pose,ReadOnlySpan<Bounds> hull)

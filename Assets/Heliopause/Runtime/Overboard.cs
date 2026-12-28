@@ -85,6 +85,19 @@ namespace Heliopause
 
         internal void End() => State=Phase.Aboard;
 
+        internal PilotRecord.Fall Capture() => !Active ? default :
+            new() { Present=true, Afoot=Afoot, East=at.East, North=at.North, Height=at.Height, Speed=at.Speed, Yaw=yaw, Pitch=pitch };
+
+        internal void Resume(in PilotRecord.Fall saved)
+        {
+            Part(Vector3.zero);
+            at=new Falling { East=saved.East, North=saved.North, Height=saved.Height, Speed=saved.Speed };
+            (yaw,pitch,before)=(saved.Yaw,saved.Pitch,at.Speed);
+            if(!saved.Afoot) game.Feet.Leave();
+            State=saved.Afoot ? Phase.Afoot : Phase.Falling;
+            Place();
+        }
+
         void Turn(Vector3 way)
         {
             yaw=Atan2(way.x,way.z)*Rad2Deg;
@@ -125,6 +138,8 @@ namespace Heliopause
         internal void Tick(float dt)
         {
             if(!Active || !(dt>0) || !float.IsFinite(dt)) return;
+            // A fall goes on when its pilot sees it again.
+            if(game.Boarding && Loose) { Place(); return; }
             if(game.InOrbit || world!=OceanWorld.World || game.Seat!=Expedition.Station.Walking) { game.Rescue(); return; }
             // It has come down beside them, and the ship's own frame stands still again.
             if(Afoot && !game.Hovering) { Place(); End(); return; }

@@ -17,6 +17,9 @@ namespace Heliopause
         bool rising;
         float elapsed;
         public bool Moving { get; private set; }
+        internal bool Rising => rising;
+        // Where the sleeper gets up.
+        internal Vector3 Way => exit;
 
         public Berth(Expedition game, CharacterController motor)
         {
@@ -79,6 +82,17 @@ namespace Heliopause
             game.Feet.Recline();
             game.transform.SetPositionAndRotation(reclined, Supine);
             return true;
+        }
+
+        // Already lying there, as someone who slept through the whole absence.
+        internal void Sleep(Vector3 way)
+        {
+            exit = way;
+            Moving = rising = false;
+            motor.enabled = false;
+            game.Feet.Recline();
+            game.transform.SetPositionAndRotation(reclined, Supine);
+            if (game.suit) game.suit.gameObject.SetActive(true);
         }
 
         public bool WantsUp(Hands k) => !Moving && (k.Down(Act.Use) || k.Down(Act.Mount) || k.Down(Act.Stir) || k.Down(Act.Jump));

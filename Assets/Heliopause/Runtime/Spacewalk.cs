@@ -154,6 +154,7 @@ namespace Heliopause
                 if(lost) game.Rescue();
                 return;
             }
+            if(game.Boarding && Floating) { Pose(); return; }
             Line.Ship=game.ObservedHull;
             hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,game.steps.Deployment);
             switch(State)
@@ -296,6 +297,24 @@ namespace Heliopause
         }
 
         internal void Shove(Vector3 velocity) => speed=velocity;
+
+        // Somebody on the way in through the door counts as still outside it.
+        internal PilotRecord.Line Capture() => !Floating ? default :
+            new() { Present=true, Left=Left, Rail=(int)Line.On, At=at, Speed=speed, Yaw=yaw, Pitch=pitch,
+                Frame=frame.normalized, Wear=wear.normalized };
+
+        // Out there on the line as they were, after the doors stand open again.
+        internal void Resume(in PilotRecord.Line saved)
+        {
+            Line.Ship=game.ObservedHull;
+            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,game.steps.Deployment);
+            Begin(saved.Speed);
+            if(saved.Rail==0) Line.Unclip(); else Line.Trail((Rail)saved.Rail,hull,saved.At);
+            Left=saved.Left;
+            (at,frame,wear,yaw,pitch,neck)=(saved.At,saved.Frame,saved.Wear,saved.Yaw,saved.Pitch,1);
+            slip=Vector3.zero;
+            Pose();
+        }
 
         // The hook comes off on purpose and the ship goes on. From here the hull is
         // only something that moves away.

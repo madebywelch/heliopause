@@ -126,7 +126,11 @@ Veil resin has the highest margin on this route. The price covers the whole case
 
 ### Continue a flight
 
-Solo progress saves after cargo transactions, at dry landings, every 20 seconds in flight and on normal exit. **Continue** restores your ship at the last dry landing with your current freight, balance, equipment, room air, water levels, power and damage. Quitting halfway through a crossing returns you to the last port. Choose **New session** and confirm replacement to start over. LAN flights keep a separate balance.
+Solo progress saves after cargo transactions, at dry landings, every 20 seconds in flight and on normal exit. **Continue** puts you back where you were: in the same seat, bunk or room, on foot, at the wheel of a vehicle or on the line outside, with the same doors open and the same freight, balance, equipment, air, power and damage.
+
+Your ship stays where you left it, and the world goes on without you. In orbit the ship flies on along its path, so you wake up farther round, under another sun and other weather. In the air it waits for you in a hover, wherever and however fast you were flying. On the ground and on the water it stays put. A crossing goes on to its destination. If your orbit would have ended in the air or on the ground, you come back about two minutes before that, with a message. Climb. Nothing aboard is used up while you are away.
+
+A ship that is lost still comes back at its last dry landing. Flights from before build 0072 continue there once as well. Choose **New session** and confirm replacement to start over. LAN flights keep a separate balance.
 
 ## Fly to daylight
 
@@ -519,7 +523,7 @@ The homes in a session are the host's. Those from the host's solo flight stand i
 
 Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, changes to the ground, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, vehicles, equipment, compartments and freight terminals. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
 
-Rejoin a running session from the same installation and host address to get your pilot number and inventory back. Ending the host session ends this shared world. Solo saves stay separate.
+Rejoin a running session from the same installation and host address to get your pilot number and inventory back. You come back to your own ship where you left it, or into the ship of the crewmate you were visiting. A host who quits can choose **Continue** under **Host** to open the same session again, with its ground and its clock. Guests who join again find their ships in it. Freight, vehicles and fuel cells of a session start anew then. Solo saves stay separate.
 
 ## Install and update on Mac
 

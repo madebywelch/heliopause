@@ -274,6 +274,20 @@ namespace Heliopause
             rig.Right.RestArms(balance);
         }
 
+        // Back to where they were, without the speed of a fall.
+        internal void Stay(Vector3 place)
+        {
+            bool walks=motor.enabled;
+            motor.enabled=false;
+            body.position=place;
+            motor.enabled=walks;
+            VerticalSpeed=airTime=0;
+            momentum=Vector3.zero;
+        }
+
+        // On their knees at once, where there may be no room to stand.
+        internal void Kneel(bool low) => Resize(low ? 1 : 0);
+
         // Test the full rounded top of the capsule, including the skin margin.
         float Headroom(float height)
         {

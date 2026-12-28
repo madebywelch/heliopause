@@ -33,7 +33,7 @@ namespace Heliopause
         // The picture behind the menu is up. Without one the menu shows a still.
         internal bool Pictured => view && view.Drawing;
         internal TitleView Picture => view;
-        bool GroundLaid => ground.all>0 && ground.ready==ground.all;
+        bool GroundLaid => Groundless || ground.all>0 && ground.ready==ground.all;
         bool SiteGrown => GroundLaid && quiet>=4 && patches>=Patches && Fauna.Rigged;
         // Nothing of the site moves or is drawn any more.
         internal bool SiteStands => AtTitle && (spent || SiteGrown && rehearsed>=Rehearsals);
@@ -82,7 +82,7 @@ namespace Heliopause
                 (view.Music,view.Volume)=(Settings.music,Settings.volume);
                 // What cannot be cut into small steps happens before the first
                 // picture: the voices, and the first ground and plants.
-                view.Waiting=!hurry && (ground.ready<3 || sounds && !sounds.Prepared);
+                view.Waiting=!hurry && (!GroundLaid && ground.ready<3 || sounds && !sounds.Prepared);
                 if(!hurry && view.Idle<.3f && view.Shown>0) return;
             }
             if(!hurry && SiteStands && PreviewShip!=Fleet.Active)
@@ -124,15 +124,12 @@ namespace Heliopause
         internal bool PlantsTurn => !AtTitle || GroundLaid || (Time.frameCount&1)==1;
         FloraField Plants => plants ? plants : plants=weather.GetComponent<FloraField>();
 
-        // The saved flight's own port, or false without one for this ship.
+        // Where the saved flight goes on, or false without one for this ship.
         bool StandAtPort()
         {
             if(!Journey.Available || Journey.SavedShip!=Hull) return false;
-            var site=LandingSite.Recover(Journey.Port);
             siteSeed=Journey.Seed;
-            BinarySystem.Reset(Journey.Epoch);
-            Local.Park(site);
-            StopTurn(site.Pose);
+            Journey.Stand(this);
             Sun=SolarSystem.Observe(this);
             Forget();
             return atPort=true;
@@ -143,6 +140,7 @@ namespace Heliopause
         {
             ImpactField.Reset();
             OceanWorld.World=0;
+            InOrbit=false;
             BinarySystem.Reset();
             var site=LandingSite.Find(seed);
             siteSeed=seed;

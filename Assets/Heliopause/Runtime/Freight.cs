@@ -122,7 +122,11 @@ namespace Heliopause
         {
             if(!Journey.Available || !PrepareFlight(Departure.Resume,Journey.SavedShip,Journey.Seed)) return;
             BeginSession();
-            if(Journey.Resume(this)) return;
+            if(Journey.Resume(this))
+            {
+                Greet();
+                return;
+            }
             OpenTitle();
             JourneyError="Could not restore the last flight";
         }

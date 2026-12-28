@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0086";
+        public const string BuildNumber="0087";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -348,7 +348,7 @@ namespace Heliopause
             else if (!panels && !game.damage.CanSeal && !game.damage.Debris && !game.Outside)
                 Strip($"{game.damage.StrongestLeak.Fault}    /    Seal it by hand with foam",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
-            else if (!helm && game.Settings.hud && game.Message.Length>0) Strip(game.Message,30,w);
+            else if ((!helm || game.Greeted) && game.Settings.hud && game.Message.Length>0) Strip(game.Message,30,w);
             else if (!panels && !game.Outside && !game.OpenAir && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
                 Strip("Cabin oxygen low    /    Turn on ventilation",30,w);
         }

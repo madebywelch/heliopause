@@ -145,8 +145,12 @@ namespace Heliopause
                 if(k.Down(Act.Click)) SetPointer(false);
             }
             if(k!=null && ride.CanDrive && k.Down(Act.Dismount) && !ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
-            ride.Soak(dt);
-            ride.Tick(k,dt);
+            // Behind the loading view the ground may still be on its way.
+            if(!Boarding || GroundLaid)
+            {
+                ride.Soak(dt);
+                ride.Tick(k,dt);
+            }
             if(ride.Riding)
             {
                 if(!ride.Loose) Footprints.Roll(this,0,ride.Gear,dt);
