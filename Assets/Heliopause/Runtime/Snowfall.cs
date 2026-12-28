@@ -29,11 +29,13 @@ namespace Heliopause
         int drawn=-1, blown=-1;
         Vector3 flow=Vector3.down, was;
         SnowLoad hull, drives, suit;
+        SnowLoad oldHull, oldDrives;
         // Snow that has fallen since the ship came to stand here.
         float under;
         int planet=-1;
         double lastEast, lastNorth;
-        bool known, met;
+        bool known;
+        double? parkedSince;
         float warmed, floor, look;
 
         internal readonly Shader Paint=Resources.Load<Shader>("HullSurface");
@@ -67,8 +69,13 @@ namespace Heliopause
             {
                 (planet,known)=(World,false);
                 // Whoever wakes up on the ground elsewhere was parked there.
-                met=!game.FreightLanded;
-                Lying=Wet=look=0;
+                parkedSince=game.FreightLanded ? local.Seconds-dt : null;
+                if(parkedSince.HasValue)
+                {
+                    hull=drives=default;
+                    oldHull.Depth=oldDrives.Depth=1;
+                }
+                Lying=Wet=look=under=0;
             }
             (lastEast,lastNorth)=(east,north);
             field.Tick(east/Radius,north/Radius,local.Seconds,dt);
@@ -103,16 +110,28 @@ namespace Heliopause
             float celsius=aloft ? -40 : Air.Celsius;
             // Bare metal loses its snow to the vacuum in a few minutes.
             float heat=aloft ? .02f : EntryHeat.Heating(wind,air.Density)*8;
+            float driveHeat=heat+.25f*game.EngineSpool+.75f*game.Output;
             bool parked=game.FreightLanded;
-            // A ship found standing in the snow has stood in it all along.
-            if(!met && known)
+            // Add only the old snow. The ship has already caught every
+            // flake since arrival while its surroundings were loading.
+            if(!parked) parkedSince=null;
+            if(parkedSince is double at && known && field.Parked(game.Latitude,game.SurfaceAngle,at) is float depth)
             {
-                met=true;
-                if(parked) hull.Depth=drives.Depth=Mathf.Min(1,Lying);
-                under=parked ? Lying : 0;
+                parkedSince=null;
+                float coat=Mathf.Min(1,depth);
+                hull.Depth+=coat*oldHull.Depth;
+                drives.Depth+=coat*oldDrives.Depth;
+                under+=depth;
+            }
+            else if(parkedSince.HasValue)
+            {
+                // Wind and heat take a fraction of whatever was there.
+                // Track the surviving share until we know the initial depth.
+                oldHull.Advance(dt,0,wind,celsius,heat);
+                oldDrives.Advance(dt,0,wind,celsius,driveHeat);
             }
             hull.Advance(dt,Air.Fall,wind,celsius,heat);
-            drives.Advance(dt,Air.Fall,wind,celsius,heat+.25f*game.EngineSpool+.75f*game.Output);
+            drives.Advance(dt,Air.Fall,wind,celsius,driveHeat);
             under=parked ? Mathf.Min(SnowCover.Deep,under+SnowCover.Gain*Air.Fall*dt) : 0;
             bool open=game.Outside && !aloft;
             // Shoulders catch more than a slope of plating and shed it at a run.

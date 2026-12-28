@@ -278,7 +278,34 @@ Shader "Heliopause/Wet Basalt"
                     float collar = tide.thickness/(.03+.10*knot.a);
                     tide.foam.lace = max(tide.foam.lace,.58*exp(-collar*collar)*saturate(5*tide.reach)*(1-heaped));
                 }
-                float turf = smoothstep(.078,.48,i.cover.x*(1+.52*pocket));
+                // The 1.61 m gravel map carries both the stone faces and the
+                // hollows between them. Measure how far a face stands above
+                // its surrounding 10 cm of soil before laying turf across it.
+                float bank = Highland(_WorldVariant) ? ground*island*smoothstep(.78,.96,n.y)
+                    *(1-smoothstep(14,44,dist))*(1-saturate(tread.packing+scar.a+cutShare)) : 0;
+                float proud = 0;
+                float2 facets = 0;
+                [branch] if (bank>0)
+                {
+                    float2 uv = local.xz*.62;
+                    float bed = SAMPLE_TEXTURE2D_LOD(_Height,sampler_BaseMap,uv,6).r;
+                    float faceHeight = cavities;
+                    // Across 8 mm, not a screen quad: compression blocks in the
+                    // height map would otherwise catch the sun at boot height.
+                    float resolve = 1-smoothstep(.004,.012,max(length(arcX),length(arcY)));
+                    [branch] if (resolve>0)
+                    {
+                        float2 stepUV = float2(.004*.62,0);
+                        float east = SAMPLE_TEXTURE2D_LOD(_Height,sampler_BaseMap,uv+stepUV,1).r;
+                        float west = SAMPLE_TEXTURE2D_LOD(_Height,sampler_BaseMap,uv-stepUV,1).r;
+                        float north = SAMPLE_TEXTURE2D_LOD(_Height,sampler_BaseMap,uv+stepUV.yx,1).r;
+                        float south = SAMPLE_TEXTURE2D_LOD(_Height,sampler_BaseMap,uv-stepUV.yx,1).r;
+                        faceHeight = lerp(cavities,.25*(east+west+north+south),resolve);
+                        facets = normalize(float3(west-east,south-north,.008/.062)).xy*resolve;
+                    }
+                    proud = faceHeight-bed;
+                }
+                float turf = smoothstep(.078,.48,i.cover.x*(1+.52*pocket+bank*(1.7*(split.g-.5)-2.8*proud)));
                 float soil = ground*smoothstep(.36,.65,n.y)
                            * smoothstep(.11,.69,i.cover.w-.32*i.cover.y+.67*pocket);
                 // A boot crushes the turf and bares the packed soil below it.
@@ -304,6 +331,8 @@ Shader "Heliopause/Wet Basalt"
                 Beach shore = (Beach)0;
                 [branch] if (beach>0) shore = BeachAt(local.xz,footprint);
                 gravel = lerp(gravel,shore.gravel,beach);
+                bank *= (1-beach)*(1-turf);
+                float exposed = bank*smoothstep(.012,.19,proud+.12*(gravel-.5)+.20*(split.a-.5));
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
                     litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach);
@@ -330,7 +359,10 @@ Shader "Heliopause/Wet Basalt"
                 perturb *= 1-.64*blanket;
                 perturb.xz += grit*(.35*soil+.47*turf) + (block.ra-.5)*joint*fissures*.48;
                 perturb *= (1-.45*tread.packing)*(1-.82*beach);
-                perturb.xz -= (tread.slope+litter.slope*w.y)/(.80-.48*distant);
+                // Stones poking through the fines shed the loose grains.
+                float chip = (1-litter.stone)*(.30*bank+.70*exposed);
+                perturb.xz = lerp(perturb.xz,facets,chip);
+                perturb.xz -= (tread.slope+litter.slope*w.y*(1-.80*chip))/(.80-.48*distant);
                 perturb.xz -= tide.fine.yz;
                 n = normalize(lerp(n + perturb*(.80-.48*distant),float3(water.x,1,water.y),pool));
                 // A sheet of water fills the grain it runs over. It creeps over
@@ -438,6 +470,11 @@ Shader "Heliopause/Wet Basalt"
                         gloss = lerp(gloss,.12,meadow);
                     }
                 }
+                // Keep mineral faces distinct from the dark, wet loam.
+                float hard = max(exposed,bank*litter.stone)*(1-pool);
+                float3 basalt = lerp(float3(.092,.099,.104),float3(.235,.198,.154),oxidation);
+                albedo = lerp(albedo*(1-.38*bank*smoothstep(.015,.14,-proud)),basalt*shade*(.70+.57*cavities),hard);
+                gloss = lerp(gloss,.26,hard);
                 albedo = lerp(albedo,BeachSand[(int)_WorldVariant]*float3(1.05,1.25,.85)*(.6+.8*rockTone),.85*silt);
                 albedo = lerp(albedo,shore.sand,beach*(1-.55*turned));
                 float crust = beach*tide.crust*smoothstep(.30,.62,.55*shore.gravel+.45*gritBand.r+.35*(.4-split.b));
@@ -553,7 +590,7 @@ Shader "Heliopause/Wet Basalt"
                     // Freshly torn ground has swallowed the old snow. New snow
                     // settles on its shelves and slides off its steep walls.
                     float depth = lying
-                        *lerp(1,SnowSky(p,1,InterleavedGradientNoise(i.positionCS.xy,0),true),_Snow.z)
+                        *lerp(1,SnowSky(p,true),_Snow.z)
                         *lerp(1,.11*smoothstep(.60,.94,normalize(i.normal).y),max(scar.a,cutShare));
                     float3 dx = ddx(local), dy = ddy(local);
                     float pixel = max(length(dx),length(dy));
@@ -568,6 +605,8 @@ Shader "Heliopause/Wet Basalt"
                     n = normalize(lerp(n,bed,snow));
                     // Old crust shows between the drifts as a duller, bluer white.
                     float crust = saturate(.55*mineral.a+.45*gritBand.g);
+                    [branch] if (Highland(_WorldVariant) && snow>0)
+                        crust = lerp(crust,WindCrust(seaUV,dist/max(1,_ScaledScreenParams.y)),smoothstep(2,30,dist));
                     albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
                     gloss *= 1-snow;
                     pool *= 1-snow;

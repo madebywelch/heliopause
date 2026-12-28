@@ -100,12 +100,14 @@ namespace Heliopause
         readonly Vector4[] ring=new Vector4[Rings], globe=new Vector4[WorldCount];
         int version;
         double seconds;
-        readonly float[] shown=new float[Air];
+        readonly float[] shown=new float[Air], arrival=new float[Rings];
         static readonly int RingMaps=Shader.PropertyToID("_SnowRings"), GlobeMap=Shader.PropertyToID("_SnowGlobe"),
-            RingId=Shader.PropertyToID("_SnowRing"), NearId=Shader.PropertyToID("_SnowNear"), FarId=Shader.PropertyToID("_SnowFar");
+            RingId=Shader.PropertyToID("_SnowRing"), ArrivalId=Shader.PropertyToID("_SnowArrival"),
+            NearId=Shader.PropertyToID("_SnowNear"), FarId=Shader.PropertyToID("_SnowFar");
 
         internal SnowField()
         {
+            Array.Fill(arrival,1f);
             for(int i=0;i<Rings;i++) rings[i]=new Sheet(Side,Side,i,2*Minute);
             for(int i=0;i<Air;i++) globes[i]=new Sheet(Wide,Tall,0,8*Minute);
             if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -266,6 +268,12 @@ namespace Heliopause
                 s.Ready=true;
                 return;
             }
+            // A distant arrival can replace the globe under the whole camera
+            // in one frame. Keep the coarser snow visible through that change.
+            // Ordinary four-cell shifts already blend through the ring edges.
+            if(!s.Globe && s.Known && (s.World!=s.NewWorld ||
+                Around(s.NewU-s.U,1<<(Finest-s.Level))>=Side/2 || Math.Abs(s.NewV-s.V)>=Side/2))
+                arrival[s.Level]=0;
             (s.Now,s.Next,s.After,s.Ahead)=(s.After,s.Ahead,s.Now,s.Next);
             (s.World,s.U,s.V,s.Slot,s.Lead,s.Known,s.Ready)=(s.NewWorld,s.NewU,s.NewV,s.NewSlot,s.Sky.Lead,true,false);
             Upload(s);
@@ -303,7 +311,8 @@ namespace Heliopause
                 y+=Math.Clamp(dy,-margin*turn,margin*turn);
                 x-=Math.Round(x);
                 ring[i]=there ? new Vector4((float)x,(float)y,(float)((Side/2-1.5-margin)*turn),s.Share(seconds)) : Vector4.zero;
-                if(there && i<2) (most,water)=(Mathf.Max(most,s.Most),Mathf.Max(water,s.Water));
+                if(there) arrival[i]=Mathf.Min(1,arrival[i]+Mathf.Min(dt,.05f)/1.6f);
+                if(there && i<2 && arrival[i]>=1) (most,water)=(Mathf.Max(most,s.Most),Mathf.Max(water,s.Water));
                 // Until the near maps are drawn nobody may rule out that something lies.
                 else if(i<2) most=water=1;
             }
@@ -313,14 +322,31 @@ namespace Heliopause
                 globe[i]=new Vector4(shown[i],globes[i].Share(seconds),0,0);
             }
             Shader.SetGlobalVectorArray(RingId,ring);
+            Shader.SetGlobalFloatArray(ArrivalId,arrival);
             Shader.SetGlobalVectorArray(FarId,globe);
             Shader.SetGlobalVector(NearId,new Vector4(HasAir(World) ? World : -1,most,water,0));
         }
 
         internal bool Ready => rings[0].Known && rings[0].World==World;
 
+        // Old snow on a parked ship is sampled once. Wait for the four fine
+        // cells at the ship, even if the observer has already walked away.
+        internal float? Parked(double latitude,double longitude,double at)
+        {
+            var s=rings[0];
+            if(!Ready || seconds/s.Step<s.Slot || seconds/s.Step>s.Slot+1 ||
+                Math.Abs(s.Lead-Math.Round(BinarySystem.Time-seconds))>600) return null;
+            var (u,v)=First(s,latitude,longitude);
+            if(Around(u-s.U,1<<Finest)>=Side/2-1 || Math.Abs(v-s.V)>=Side/2-1) return null;
+            float height=Height(latitude*Radius,longitude*Radius);
+            return Sample(latitude,longitude,Warmer(latitude,longitude,height,Vector3.up,0,0),at).depth;
+        }
+
         // As the shaders blend the maps, for spots that have their own warmth.
-        internal (float depth,float wet) Lie(double latitude,double longitude,float warmer)
+        internal (float depth,float wet) Lie(double latitude,double longitude,float warmer) =>
+            Sample(latitude,longitude,warmer,null);
+
+        (float depth,float wet) Sample(double latitude,double longitude,float warmer,double? fineAt)
         {
             if(!HasAir(World)) return default;
             double x=longitude/(2*Math.PI), y=latitude/(2*Math.PI);
@@ -330,7 +356,7 @@ namespace Heliopause
             {
                 double u=x/s.Turn-.5, v=y/s.Turn-.5;
                 int a=(int)Math.Floor(u), b=(int)Math.Floor(v);
-                float p=(float)(u-a), q=(float)(v-b), way=s.Share(seconds);
+                float p=(float)(u-a), q=(float)(v-b), way=s.Share(fineAt ?? seconds);
                 for(int k=0;k<4;k++)
                 {
                     int row=b+(k>>1);
@@ -341,12 +367,17 @@ namespace Heliopause
                     wet+=w*Mathf.Lerp(s.Now[i].Wet,s.Next[i].Wet,way);
                 }
             }
+            if(fineAt.HasValue)
+            {
+                Add(rings[0],1);
+                return (depth,wet);
+            }
             for(int i=0;i<Rings && left>.004f;i++)
             {
                 var r=ring[i];
                 double dx=Math.Abs(x-r.x), m=Math.Max(Math.Min(dx,1-dx),Math.Abs(y-r.y));
                 if(m>=r.z) continue;
-                float share=left*(1-SnowReading.Rise(.72f,1,(float)(m/r.z)));
+                float share=left*arrival[i]*(1-SnowReading.Rise(.72f,1,(float)(m/r.z)));
                 Add(rings[i],share);
                 left-=share;
             }

@@ -1,6 +1,6 @@
 """Checks the Swift's moving parts, her solids and her paint on the files the game loads. From the repository root:
 
-blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/check.py [-- --res DIR] [moves legs walk seals aft flicker]
+blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/check.py [-- --res DIR] [moves legs yokes walk seals aft bell jamb flicker]
 """
 import argparse
 import json
@@ -78,6 +78,46 @@ def moves(D):
     say(not bad, f"nothing runs into anything on its way, {count} poses", "".join(f"\n     {a} and {b} near {WHERE[a, b]}: {c}" for (a, b), c in bad.items()))
 
 
+def yokes(res):
+    """Every outboard bearing must carry its engine on the actual axis, with an open path for intake and exhaust."""
+    for level in ("Swift", "SwiftNear", "SwiftMid"):
+        parts = seams.read(res / f"{level}.bytes")
+        frame = seams.Ship(parts, only=lambda q: q["path"] == "Swift/Belly")
+        # Only the yokes reach farther out than the pods. Weld the shade splits before
+        # following those pieces back to the pressure shell, clear of the inner lining.
+        points, index = np.unique(frame.P, axis=0, return_inverse=True)
+        tri = index.ravel()[frame.I]
+        islands = seams.merge(tri.ravel(), np.roll(tri, 1, 1).ravel(), len(points))
+        arms = np.isin(islands[tri[:, 0]], islands[np.abs(points[:, 0]) > W.POD["x"] + W.POD["r"]])
+        contacts = set()
+        for i, j in frame.tree.overlap(seams.Ship(parts, only=lambda q: q["path"] == "Swift/Shell").tree):
+            if arms[i]:
+                x, y, z = points[tri[i]].mean(0)
+                contacts.add((x > 0, y > 0, z + G > W.ARCH["z"]))
+        cabin = seams.Ship(parts, only=lambda q: q["path"].endswith(" inside"))
+        say(len(contacts) == 8, level + " upper and lower supports meet the shell at all four pods")
+        say(not any(arms[i] for i, j in frame.tree.overlap(cabin.tree)), level + " no yoke inside the lining")
+        for n in M.ENGINES:
+            side = 1 if n.endswith("starboard") else -1
+            x = V((side, 0, 0))
+            p = V(M.BODIES["Engine " + n]["joints"][0]["pivot"]) - V((0, 0, G))
+            rotor = seams.Ship(parts, only=lambda q: q["parent"] == "Engine " + n)
+            at = p + x * (W.POD["r"] + .4)
+            hub = frame.tree.ray_cast(at + V((0, 0, .102)), -x, .4)[0]
+            pin = rotor.tree.ray_cast(at, -x, .4)[0]
+            say(hub is not None and pin is not None and abs(hub.x - pin.x) < .04, level + " outboard bearing and pin " + n)
+            channel = M.CHANNELS["engine " + n]
+            blocked = set()
+            for angle in np.linspace(channel["min"], channel["max"], 24):
+                axis = Matrix.Rotation(np.radians(angle), 3, "X") @ V((0, 1, 0))
+                for a in np.linspace(0, 2*np.pi, 32, endpoint=False):
+                    edge = p + (x * np.cos(a) + x.cross(axis) * np.sin(a)) * (W.POD["r"] * .66)
+                    for sign in (1, -1):
+                        d = sign * axis
+                        if frame.tree.ray_cast(edge + d * .50, d, .75)[0] is not None: blocked.add(float(angle))
+            say(not blocked, level + " clear intake and jet " + n, sorted(blocked))
+
+
 def legs(D):
     """How high she has to be before a leg may swing, and whether the feet pass the steps and the engines."""
     for n in M.ENGINES:
@@ -129,6 +169,39 @@ def walk(plan):
 
 
 OPENINGS = []
+
+
+def jamb(res):
+    """Look along the upper boarding door jamb from the porch towards the helm."""
+    eye = V((1.13, -.88, 1.79))
+    for level in ("Swift", "SwiftNear", "SwiftMid"):
+        parts = seams.read(res / f"{level}.bytes")
+        mesh = seams.Ship(parts)
+        gaps = 0
+        for x in np.linspace(1.61, 1.85, 121):
+            for z in np.linspace(1.74, 2.02, 141):
+                ray = V((x, 1.15, z)) - eye
+                face = mesh.tree.ray_cast(eye, ray.normalized())[2]
+                if face is None or parts[mesh.who[face]]["path"] == "Swift/Shell": gaps += 1
+        say(not gaps, level + " jamb screens the outer skin", f"{gaps} exposed lines")
+
+
+def bell(res):
+    """From the exhaust axis every radial ray must hit the liner before the support frame."""
+    for level in ("Swift", "SwiftNear", "SwiftMid"):
+        shell = [q for q in seams.read(res / f"{level}.bytes") if q["path"] in ("Swift/Bell", "Swift/Shell")]
+        mesh = seams.Ship(shell)
+        b = W.BELL
+        axis = V((0, b["y"], b["z"] - G))
+        hit = mesh.tree.ray_cast(axis - V((0, 1, 0)), V((0, 1, 0)))
+        say(hit[0] is not None and hit[3] > 1.08, level + " throat continues through the stern plate", str(hit[3]))
+        walls = set()
+        for y in np.linspace(.12, .44, 65):
+            at = axis - V((0, y, 0))
+            for a in np.linspace(0, 2*np.pi, 180, endpoint=False):
+                face = mesh.tree.ray_cast(at, V((np.cos(a), 0, np.sin(a))), b["r"])[2]
+                walls.add(shell[mesh.who[face]]["finish"].split("/")[-1].strip() if face is not None else "gap")
+        say(walls == {"Thermal oxide"}, level + " bell bore clear of supports", str(sorted(walls)))
 
 
 def aft(res):
@@ -201,7 +274,7 @@ def seals(D, plan):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("what", nargs="*"); a.add_argument("--res", type=Path, default=HERE.parents[2] / "Assets/Heliopause/Models/Resources"); a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []); W.set_level(.0004); W.build(); M.build(); plan = json.loads((a.res / "SwiftPlan.json").read_text()); D = load(a.res)
-    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("aft", lambda: aft(a.res)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
+    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("yokes", lambda: yokes(a.res)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("aft", lambda: aft(a.res)), ("bell", lambda: bell(a.res)), ("jamb", lambda: jamb(a.res)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
         if not a.what or name in a.what: run()
     print("ALL GOOD" if not FAILED else f"{len(FAILED)} FAILED", flush=True)
 

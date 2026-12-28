@@ -26,38 +26,39 @@ static const float3 SnowTint = float3(.65,.695,.74);
 
 // One under open sky, zero beneath the ship. On open ground eddies carry flakes
 // in under the hull, further the higher it hangs. No room gets that allowance.
-float SnowSky(float3 p, float rise, float swirl, bool ground)
+float SnowSky(float3 p, bool ground)
 {
     if (_SnowToRoof._44 < .5) return 1;
     float3 q = mul(_SnowToRoof,float4(p,1)).xyz;
     // The picture ends at the hull, the soft edge on the ground beyond it.
     if (any(abs(q.xy-.5) >= (ground ? .57 : .492))) return 1;
-    // Steep plating crosses much depth within one cell of the picture.
-    float slack = .014+.05*(1-rise);
+    const float slack = .014;
     float2 size;
     _SnowRoof.GetDimensions(size.x,size.y);
     float open = 0;
     [branch] if (ground)
     {
-        // Look around first. A soft edge that began only at the outline of the
-        // hull would end there in a line.
-        float gap = 0, found = 0, turn = 6.283*swirl;
-        [unroll] for (int j=0; j<8; ++j)
+        // Anchor the taps to the roof. Rotating them per pixel puts dots in
+        // both the cover and the normal derived from its height. A tap fades
+        // to zero before it leaves the footprint, even across a cell edge.
+        float2 stride = float2(52,38)/2.5;
+        float2 cell = q.xy*size/stride, centre = floor(cell)+.5;
+        float total = 0, blocked = 0, gap = 0;
+        [unroll] for (int j=-2; j<=2; ++j)
+        [unroll] for (int k=-2; k<=2; ++k)
         {
-            float a = turn+j*2.4;
-            float2 at = q.xy*size+float2(52,38)*sqrt((j+.5)/8)*float2(cos(a),sin(a));
+            float2 tap = centre+float2(j,k), delta = (tap-cell)/2.5;
+            float weight = saturate(1-dot(delta,delta));
+            weight *= weight;
+            float2 at = tap*stride;
             float below = any(at<0) || any(at>=size) ? 0 : max(0,q.z-LOAD_TEXTURE2D(_SnowRoof,int2(at)).r-slack);
-            gap += below;
-            found += step(1e-5,below);
+            total += weight;
+            blocked += weight*step(1e-5,below);
+            gap += weight*below;
         }
-        if (found<.5) return 1;
-        float2 reach = float2(52,38)*clamp(3.5*gap/found,.12,1);
-        [unroll] for (int k=0; k<16; ++k)
-        {
-            float a = turn+k*2.4;
-            float2 at = q.xy*size+reach*sqrt((k+.5)/16)*float2(cos(a),sin(a));
-            open += .0625*(any(at<0) || any(at>=size) ? 1 : step(q.z,LOAD_TEXTURE2D(_SnowRoof,int2(at)).r+slack));
-        }
+        // A low hull has a narrower transition than a high one.
+        float reach = clamp(3.5*gap/max(blocked,1e-5),.12,1);
+        open = saturate(.5+(.5-blocked/total)/reach);
         float2 rim = abs(q.xy-.5);
         open = lerp(open,1,smoothstep(.52,.568,max(rim.x,rim.y)));
         // The stern ramp is let down on snow that already lies there.
@@ -236,7 +237,7 @@ void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s,
     {
         // A wall or a slope asks for the sky a step in front of it, as in SnowLee.
         float sky = own ? 1 : 0;
-        [branch] if (!own && (lies || hoar>.01)) sky = SnowSky(p+.35*(1-smoothstep(.75,.95,rise))*n,1,0,false);
+        [branch] if (!own && (lies || hoar>.01)) sky = SnowSky(p+.35*(1-smoothstep(.75,.95,rise))*n,false);
         skin = SnowLies(lies ? depth*sky : 0,stuck,p,n,up,way,pixel);
         // Fine needles: a breath of white that never closes.
         float thin = hoar*sky*smoothstep(.30,.72,skin.grain+.25*hoar)*.42*(1-skin.cover);

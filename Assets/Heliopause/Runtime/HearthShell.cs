@@ -281,20 +281,83 @@ namespace Heliopause
                 bed.Face(positions[a],positions[b],positions[b+n],false);
                 bed.Face(positions[a],positions[b+n],positions[a+n],false);
             }
-            for(int k=0;k<17;k++)
+            // Keep the two draws per shelf. The trails and plugs downstream
+            // of this vent must not move when the cap tessellation changes.
+            Span<Vector3> roots=stackalloc Vector3[17];
+            int detailed=0;
+            for(int k=0;k<roots.Length;k++)
             {
-                var axis=Spoke(k*2.399963f+index);
-                float width=.018f+.043f*Draw();
-                var centre=p+axis*(.24f-.58f*width)-Vector3.up*(.021f+Draw()*.36f);
-                int a=Point(centre+Vector3.up*width*.58f,new Color(.45f,.39f,.26f),2,.07f);
-                int underside=Point(centre-Vector3.up*.014f,new Color(.32f,.41f,.32f),2,1);
-                for(int j=0;j<8;j++) Point(centre+Spoke(j*(2*PI/8))*width,new Color(.38f,.35f,.23f),2,.44f);
-                for(int j=0;j<8;j++)
+                float angle=k*2.399963f+index;
+                var axis=Spoke(angle);
+                float width=.018f+.032f*Draw(),depth=.021f+.36f*Draw();
+                float top=Min(p.y-.028f,Surface(p+axis*.237f)-.035f);
+                var root=p+axis*.166f;
+                root.y=Clamp(p.y-depth,top-.355f,top);
+                // Offset neighbouring shelves in height where their fans
+                // would meet. Always stay in the warm half metre of wall.
+                for(int step=0;step<9;step++)
                 {
-                    Tri(a,a+2+j,a+2+(j+1)%8);
-                    if(positions[a].y>p.y-.16f)
-                        bed.Face(positions[a],positions[a+2+j],positions[a+2+(j+1)%8],true);
-                    Tri(underside,a+2+(j+1)%8,a+2+j);
+                    bool clear=true;
+                    for(int j=0;j<k;j++)
+                    {
+                        var d=roots[j]-root;
+                        if(Abs(d.y)<.044f && d.x*d.x+d.z*d.z<.106f*.106f) { clear=false; break; }
+                    }
+                    if(clear) break;
+                    root.y=top-step*.046f;
+                }
+                roots[k]=root;
+                // Give up to eight exposed perches a longer strip. At six
+                // triangles per step, even a full vent stays within 1,308.
+                bool perch=root.y+.33f*width>p.y-.16f;
+                int sides=perch && detailed++<8?16:10;
+                Nightlamp(perch?bed:null,p,axis,root.y,width,angle+phase,sides);
+            }
+        }
+
+        // One fan grows from the wall. Its base is buried beyond the widest
+        // point of the throat. The upper skin rolls over the edge and returns
+        // underneath as a much brighter pore layer.
+        void Nightlamp(GlintBed bed,Vector3 vent,Vector3 outwards,float y,float width,float seed,int sides)
+        {
+            var side=Vector3.Cross(Vector3.up,outwards);
+            var back=vent+outwards*.258f;
+            back.y=y;
+            int crown=Point(back+Vector3.up*(.235f*width),new Color(.272f,.196f,.110f,.5f),2,0);
+            int basePoint=Point(back-Vector3.up*(.20f*width),new Color(.244f,.298f,.227f,.5f),2,1);
+            for(int j=0;j<=sides;j++)
+            {
+                // Spend the shorter arcs on the exposed, tightly curved end.
+                float u=j/(float)sides,t=u*2-1;
+                float a=t*(1.03f+.47f*t*t);
+                float x=Sin(a),arch=Cos(a),fold=Sin(3*a+seed);
+                float reach=(.041f+1.23f*width)*arch*(1+.033f*fold+.010f*Sin(6*a+seed));
+                var root=back+side*(x*width);
+                var tip=root-outwards*reach;
+                tip.y+=width*(.057f*fold+.12f*x*Sin(seed)-.092f);
+                float thickness=width*(.55f+.45f*arch);
+                float tone=.93f+.07f*Sin(5*a+seed);
+                void Row(float across,float height,float tissue,float r,float g,float b)
+                {
+                    var p=Vector3.LerpUnclamped(root,tip,across);
+                    p.y+=height*thickness;
+                    Point(p,new Color(r*tone,g*tone,b*tone,u),2,tissue);
+                }
+                Row(.76f,.332f,.151f,.608f,.473f,.291f);
+                Row(1,.087f,.38f,.833f,.789f,.639f);
+                Row(.917f,-.093f,.64f,.605f,.671f,.493f);
+                if(j==0) continue;
+                int v=positions.Count-6;
+                Tri(crown,v+3,v);
+                Quad(v,v+3,v+4,v+1);
+                Quad(v+1,v+4,v+5,v+2);
+                Tri(v+2,v+5,basePoint);
+                // Eight actual, upward-facing triangles on the exposed
+                // shoulder. Never seat a Glint on the roll or in the wall.
+                if(bed!=null && j>sides/2-2 && j<=sides/2+2)
+                {
+                    bed.Face(positions[v],positions[v+3],positions[v+4],true);
+                    bed.Face(positions[v+4],positions[v+1],positions[v],true);
                 }
             }
         }

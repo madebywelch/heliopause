@@ -93,7 +93,7 @@ def write(out, low, high, levels):
     eng = {n: ((1 if n.endswith("starboard") else -1) * W.POD["x"], W.ARCH["y"][n[0] == "a"], W.ARCH["z"]) for n in M.ENGINES}; b0 = W.BELL; warm, cool = dict(r=1, g=.86, b=.66), dict(r=1, g=.84, b=.64)
     plan = dict(
         format="SwiftPlan 1", frame="X starboard, Y up from her floor, Z ahead. Metres, kilograms, degrees. Every mesh lies as in the state drawn, and the matrix of its body moves it from there",
-        ship=dict(id=6, name="Swift", role="Van", size=dict(x=4.37, y=3.56, z=9.42), groundY=-G, bow=4.47, stern=-4.95, dryKg=kg, belly=[r4(.54 - G), r4(.98 - G)]), measured=dict(low=pt(low), high=pt(high)),
+        ship=dict(id=6, name="Swift", role="Van", size=dict(x=2 * W.YOKE_X, y=3.56, z=9.42), groundY=-G, bow=4.47, stern=-4.95, dryKg=kg, belly=[r4(.54 - G), r4(.98 - G)]), measured=dict(low=pt(low), high=pt(high)),
         mass=[dict(name=n, kg=k, position=pt((0, y, z))) for n, k, y, z in MASS],
         balance=dict(centreEmpty=pt((0, y0, z0)), foreShareEmpty=round(fore, 3), inertiaEmpty=inertia()), legs=legs,
         main=[outlet("Stern bell", "", (0, b0["y"] - b0["long"] * .52, b0["z"]), (0, -1, 0), b0["r"], BELL_KN)],

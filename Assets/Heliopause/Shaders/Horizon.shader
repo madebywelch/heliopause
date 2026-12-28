@@ -14,7 +14,7 @@ Shader "Heliopause/Horizon"
             #pragma multi_compile_fragment _ _AIRLESS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Observer.hlsl"
-            float _SkyCapture;
+            float _SkyCapture, _RimeLight;
             TEXTURE2D(_CloudMarch);
 
             struct Varyings { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -376,6 +376,17 @@ Shader "Heliopause/Horizon"
                 float mask = 1-smoothstep(1-disc.edge,1+disc.edge,disc.radial);
                 float altitude = max(0,disc.radial-1)*Radius;
                 float3 atmosphere = OrbitalAir(lit*mask,direction,disc.n,disc.z,altitude,world);
+                [branch] if (world==3 && _RimeLight>0)
+                {
+                    // Refracted light reaches the ice nearest the shadow edge first.
+                    float3 axis = SolarDirection(world);
+                    float edge = length(cross(_Transit[3].xyz-disc.n,axis))/_WorldShape[3].w;
+                    float facing = saturate(dot(disc.n,axis));
+                    float shadow = 1-saturate(Insolation(disc.n,world)/max(.001,_Sun[3].w));
+                    float3 copper = lerp(float3(.56,.054,.018),float3(1,.245,.070),saturate(edge));
+                    float reflected = .051*facing + 1.7*dot(atmosphere,float3(.21,.72,.07));
+                    atmosphere = lerp(atmosphere,copper*reflected,_RimeLight*shadow*mask);
+                }
                 return float4(atmosphere,max(mask,exp2(-altitude/4700)));
             }
 

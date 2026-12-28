@@ -108,23 +108,13 @@ float BankCover(float3 layer, float storm, float3 shift, float filterWidth, Cycl
     return lerp(cover,clamp(cover,_TestFront.y,_TestFront.z),cyclone.test);
 }
 
-// Mean cover of heaps too small to tell apart. Weather gathers in bands along the
-// wind and in swirls, thick here and thin there: few heaps are as even as their
-// mean. The map of the march is resolved to every band. A pixel that spans
-// more metres than a band is wide takes the mean of it.
-float MeanCover(float3 normal, float3 layer, float storm, Cyclone cyclone, float world, float see)
+// Average over the unresolved heaps in BankCover. The storm already carries
+// the local bands and swirls. A second pattern here moved whole banks when
+// the same ground passed from the fine map to the coarse one.
+float MeanCover(float storm, Cyclone cyclone)
 {
     float mean = smoothstep(.17,.85,.5+.46*(storm-.5));
     mean = (1-cyclone.eye)*max(mean,.98*smoothstep(.16,.71,cyclone.band));
-    float3 wind = _Trade[(int)world].xyz, drawn = layer+(Field(layer/310000)-.5)*160000*cross(normal,wind);
-    drawn -= wind*(dot(drawn,wind)*.72);
-    float4 f = .5, seen = 1-smoothstep(float4(24000,8200,3300,1340),float4(83000,29000,11500,4700),see);
-    [branch] if (seen.x>0) f.x = Field(drawn/118000);
-    [branch] if (seen.y>0) f.y = Field(drawn/41000+7);
-    [branch] if (seen.z>0) f.z = Field(RotateBand(drawn)/16500);
-    [branch] if (seen.w>0) f.w = Field(drawn/6700+3);
-    float streak = .62+dot((f-.5)*seen,float4(.42,.27,.19,.12));
-    mean = lerp(smoothstep(.62-.52*mean,1.06-.52*mean,streak),mean,max(cyclone.reach,smoothstep(.75,1,mean)));
     return lerp(mean,clamp(mean,_TestFront.y,_TestFront.z),cyclone.test);
 }
 

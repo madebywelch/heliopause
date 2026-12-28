@@ -1,3 +1,13 @@
+0155
+- Swift has a new stern, lift pod mounts and cockpit window frame
+- Pilots grip Swift's controls with bare hands or gloves
+- Cloud tops stay together as you climb through them over Vesper
+- Distant ridges stand out more clearly through the haze
+- Patches of grass give way to exposed soil on Vesper
+- Snow stays in place as the ground loads around a landed ship
+- Turnstone's cabin window trim stays behind the utility wall
+- Dray hold lamps follow the hull after a second impact
+
 0154
 - Aim at a frame and press Option+E on Mac or Alt+E on Windows
 - At homes with one charger and no pads, send each bot to a frame

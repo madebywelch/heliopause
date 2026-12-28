@@ -117,13 +117,13 @@ float2 Crags(float2 arc, float height, float2 slope, float footprint)
 }
 
 // The painted planet has no mesh to ask. Give it the same ground.
-float Land(float3 n, float3 q, float mass, float world, float footprint, out float3 district, out Upland u)
+float Land(float3 n, float3 q, float mass, float world, float footprint, out float3 district, out Upland u, float2 span = 0)
 {
     district = 0;
     [branch] if (Highland(world))
     {
         [branch] if (_WorldVariant!=world || _SphereOrigin.w<=0) u = UplandGlobe(n,footprint);
-        else u = ReadUpland(UplandArc(n),n,footprint);
+        else u = ReadUpland(UplandArc(n),n,footprint,span);
         return u.height;
     }
     u = (Upland)0;

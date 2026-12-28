@@ -83,6 +83,12 @@ namespace Heliopause
         internal static bool Paired => sticks!=null;
         static ShipRig sticks;
 
+        const float ChannelHeight=.155f;
+        // Swift's handles lean aft from 20 mm below the bearing (swift/ship.py).
+        // Relative to the hand marker, centre the glove 2 mm aft around the ridges.
+        internal static readonly Quaternion SwiftLean=Quaternion.FromToRotation(Vector3.up,new Vector3(0,1,-.12f));
+        internal static readonly Vector3 SwiftOffset=SwiftLean*new Vector3(0,.145f,-.002f)-Vector3.up*(ChannelHeight+.020f);
+
         static Transform Grip(ShipRig rig,string name,float height=.095f)
         {
             var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==name,name);
@@ -112,7 +118,7 @@ namespace Heliopause
             if(model.Works)
             {
                 sticks=model.Rig;
-                (Stick,ThrottleGrip)=(Grip(sticks,"Throttle",.155f),Grip(sticks,"Stick",.155f));
+                (Stick,ThrottleGrip)=(Grip(sticks,"Throttle",ChannelHeight),Grip(sticks,"Stick",ChannelHeight));
                 return;
             }
             sticks=model.Rig;

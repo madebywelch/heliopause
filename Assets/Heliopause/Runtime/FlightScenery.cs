@@ -21,6 +21,7 @@ namespace Heliopause
         static readonly int Rock = Shader.PropertyToID("_RockMinerals");
         static readonly int SunObserver = Shader.PropertyToID("_SunObserver");
         static readonly int LocalSun = Shader.PropertyToID("_LocalSun");
+        static readonly int RimeLight = Shader.PropertyToID("_RimeLight");
         static readonly int GroundLight = Shader.PropertyToID("_GroundLight");
         static readonly int Primary = Shader.PropertyToID("_PlanetDeparture");
         static readonly int Discs = Shader.PropertyToID("_WorldDiscs");
@@ -73,6 +74,17 @@ namespace Heliopause
             return (float)(2*size*size*(Math.Sin(phase)+(Math.PI-phase)*Math.Cos(phase))/Math.PI);
         }
 
+        // A bright crescent hides the faint red light bent through Lumen's air.
+        // Fade it in over the last third of a radius to enter the full shadow.
+        internal static float UmbralLight(int blocker,Vector4 body,float radius,Vector3 axis)
+        {
+            if(blocker!=OceanWorld.Host(PackIce.Rime)) return 0;
+            Vector3 offset=body;
+            if(Vector3.Dot(offset,axis)<=0) return 0;
+            float margin=radius-Vector3.Cross(offset,axis).magnitude-offset.magnitude*body.w;
+            return Mathf.SmoothStep(0,1,Mathf.InverseLerp(2f/3,1,margin));
+        }
+
         public static void Illuminate(SolarLight observer, float coverage, Color ground)
         {
             static Vector4 Vector(Vector3 axis,float w) => new(axis.x,axis.y,axis.z,w);
@@ -84,6 +96,8 @@ namespace Heliopause
                 var delta=BinarySystem.Transit(i,epoch,out int blocker,out _)/OceanWorld.RadiusOf(i);
                 shape[i].w=(float)(OceanWorld.RadiusOf(blocker)/OceanWorld.RadiusOf(i));
                 transit[i]=new Vector4((float)delta.x,(float)delta.y,(float)delta.z,Mathf.Sin(light.AngularRadius));
+                if(i==PackIce.Rime)
+                    Shader.SetGlobalFloat(RimeLight,UmbralLight(blocker,transit[i],shape[i].w,light.PlanetDirection));
             }
             Bodies();
             float shine=Reflected(OceanWorld.PlanetCount,epoch,out var planet);

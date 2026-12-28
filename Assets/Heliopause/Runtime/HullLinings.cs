@@ -143,6 +143,7 @@ namespace Heliopause
             internal int[] faces;
             internal VertexAttributeDescriptor[] layout;
             internal Mesh bent;
+            internal bool lens,moved;
         }
 
         sealed class Cut
@@ -169,8 +170,10 @@ namespace Heliopause
         {
             this.cabin=cabin;
             walls=cabin.Type.Walls;
+            string glass=cabin.Type.Name+" lamp / ";
             foreach(var part in cabin.Parts)
-                if(cabin.Type.Skin.Indoors(part)) sheets.Add(new Sheet { part=part,filter=part.Renderer.GetComponent<MeshFilter>(),rest=part.Bounds });
+                if(cabin.Type.Skin.Indoors(part)) sheets.Add(new Sheet { part=part,filter=part.Renderer.GetComponent<MeshFilter>(),
+                    rest=part.Bounds,lens=part.Material.StartsWith(glass,StringComparison.Ordinal) });
         }
 
         internal bool Working => dirty || work!=null || ready.Count>0;
@@ -218,7 +221,7 @@ namespace Heliopause
         {
             dirty=false;
             Pave();
-            var jobs=sheets.FindAll(s=>s.filter && (s.bent || Array.Exists(buckles,b=>b.Near(s.rest))));
+            var jobs=sheets.FindAll(s=>s.filter && (s.moved || Array.Exists(buckles,b=>b.Near(s.rest))));
             if(jobs.Count==0) return;
             var unread=jobs.FindAll(s=>s.corners==null);
             if(unread.Count>0)
@@ -241,13 +244,14 @@ namespace Heliopause
 
         static void Read(Sheet sheet,Mesh.MeshData data)
         {
+            sheet.corners=data.GetVertexData<Corner>(0).ToArray();
+            if(sheet.lens) return;
             if(data.GetVertexAttributeFormat(VertexAttribute.TexCoord0)==VertexAttributeFormat.UNorm8) sheet.batch=data.GetVertexData<Color32>(1).ToArray();
             else sheet.grain=data.GetVertexData<Vector2>(1).ToArray();
             if(data.HasVertexAttribute(VertexAttribute.TexCoord5)) sheet.used=data.GetVertexData<Color32>(2).ToArray();
             using var list=new NativeArray<int>(data.GetSubMesh(0).indexCount,Allocator.Persistent);
             data.GetIndices(list,0);
             sheet.faces=list.ToArray();
-            sheet.corners=data.GetVertexData<Corner>(0).ToArray();
         }
 
         Cut Build(Sheet sheet,HullBuckle[] all)
@@ -259,7 +263,7 @@ namespace Heliopause
             var grain=sheet.grain==null ? null : new List<Vector2>(sheet.grain);
             var batch=sheet.batch==null ? null : new List<Color32>(sheet.batch);
             var used=sheet.used==null ? null : new List<Color32>(sheet.used);
-            var faces=new List<int>(sheet.faces.Length+1024);
+            var faces=sheet.lens ? null : new List<int>(sheet.faces.Length+1024);
             var middles=new Dictionary<(int,int),int>();
             int hot=0;
 
@@ -293,7 +297,7 @@ namespace Heliopause
                 Refine(a,m,c,level+1);
                 Refine(m,b,c,level+1);
             }
-            for(int i=0;i<sheet.faces.Length;i+=3)
+            for(int i=0;!sheet.lens && i<sheet.faces.Length;i+=3)
             {
                 int a=sheet.faces[i],b=sheet.faces[i+1],c=sheet.faces[i+2];
                 var box=new Bounds(corners[a].p,Vector3.zero);
@@ -302,7 +306,7 @@ namespace Heliopause
                 if(Array.Exists(near,w=>w.Near(box))) { Refine(a,b,c); hot++; }
                 else { faces.Add(a); faces.Add(b); faces.Add(c); }
             }
-            if(hot==0) return cut;
+            if(!sheet.lens && hot==0) return cut;
             bool moved=false;
             for(int i=0;i<corners.Count;i++)
             {
@@ -328,6 +332,27 @@ namespace Heliopause
         {
             var sheet=cut.sheet;
             if(!sheet.filter) return;
+            sheet.moved=cut.corners!=null;
+            // VesselLighting may split a lens into a private mesh between blows.
+            // Move its original vertices in place so every switch keeps its faces.
+            if(sheet.lens)
+            {
+                var mesh=sheet.filter.sharedMesh;
+                if(sheet.moved)
+                {
+                    if(mesh==sheet.part.Mesh) mesh=sheet.filter.sharedMesh=sheet.bent=Object.Instantiate(mesh);
+                    mesh.SetVertexBufferData(cut.corners,0,0,cut.corners.Count);
+                    mesh.bounds=cut.bounds;
+                }
+                else if(mesh==sheet.bent) sheet.filter.sharedMesh=sheet.part.Mesh;
+                else if(mesh!=sheet.part.Mesh)
+                {
+                    mesh.SetVertexBufferData(sheet.corners,0,0,sheet.corners.Length);
+                    mesh.bounds=sheet.rest;
+                }
+                if(sheet.bent && sheet.filter.sharedMesh!=sheet.bent) { Object.Destroy(sheet.bent); sheet.bent=null; }
+                return;
+            }
             var prior=sheet.bent;
             sheet.bent=null;
             if(cut.corners==null) sheet.filter.sharedMesh=sheet.part.Mesh;
@@ -399,9 +424,9 @@ namespace Heliopause
             if(deck) Object.Destroy(deck.gameObject);
             foreach(var sheet in sheets)
             {
-                if(!sheet.bent) continue;
-                if(sheet.filter) sheet.filter.sharedMesh=sheet.part.Mesh;
-                Object.Destroy(sheet.bent);
+                if(!sheet.moved) continue;
+                if(sheet.filter) Show(new Cut { sheet=sheet });
+                else if(sheet.bent) Object.Destroy(sheet.bent);
             }
         }
     }

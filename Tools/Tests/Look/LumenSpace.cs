@@ -68,6 +68,15 @@ namespace Heliopause
                     if(dark) throw new InvalidOperationException("Glints out on the tundra after dark.");
                     continue;
                 }
+                // The vent wall begins just beyond 21.6 cm. A Glint whose
+                // feet are behind that wall disappears when it settles.
+                if(dark)
+                    for(uint sample=1;sample<=2048;sample++)
+                    {
+                        var (point,normal)=site.Perch(sample,true);
+                        if(!(point.x*point.x+point.z*point.z<.216f*.216f && point.y<0 && point.y>-.5f && normal.y>.5f))
+                            throw new InvalidOperationException($"Nightlamp perch {sample} leaves vent {site.key} at {point}.");
+                    }
                 site.boot=new Vector3(.34f,.06f,0);
                 site.near=site.boot.sqrMagnitude;
                 var alarm=Startle(site,now);

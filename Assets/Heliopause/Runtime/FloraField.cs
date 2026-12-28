@@ -714,6 +714,7 @@ namespace Heliopause
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
             bool lichen=world==2 && species==2;
+            bool meadow=Meadow(species);
             int n=layer.rows;
             float spacing=layer.side/(float)n;
             double x=i*(double)layer.side,z=j*(double)layer.side;
@@ -763,6 +764,16 @@ namespace Heliopause
                 if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
                 else if(world==2 && species==0) scale=Wickwood.Stature(habitat.Zone.Celsius);
                 else scale*=habitat.Stature(species)*(1-.55f*poison);
+                if(meadow)
+                {
+                    // Sedge spreads through damp pockets. A few short tillers
+                    // precede the closed stand. Both scales follow the sphere
+                    // across patch seams and survive every camera or origin shift.
+                    float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
+                        +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
+                    if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) continue;
+                    scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+                }
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
                 if(cushion)
                 {

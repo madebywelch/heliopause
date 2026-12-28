@@ -1315,7 +1315,7 @@ Shader "Heliopause/Flora"
                 {
                     // It weighs on whatever faces up, less inside a crown and in wind.
                     float load = i.lying*(1-.7*shelter)*(1-.35*_SnowUp.w)
-                        *lerp(1,SnowSky(i.p,1,0,false),_Snow.z);
+                        *lerp(1,SnowSky(i.p,false),_Snow.z);
                     float lump = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,i.local*3.1,log2(max(1,footprint*200))).g;
                     // On a dense closed crown, snow bridges the gaps between
                     // buds. It lies on the shoulder rather than each leaf.

@@ -16,6 +16,7 @@ namespace Heliopause
         // Fingers part of the way from one shape to another. A cast has one shape.
         internal Glove.Shape Open, Shut;
         internal float Closed;
+        internal Quaternion[] Knuckles;
         internal bool Working { get; private set; }
         MeshFilter cast;
         Mesh known;
@@ -584,6 +585,8 @@ namespace Heliopause
             if(shape<1 && !held) { closed=0; }
             man.Close(open,shut,closed,l.Bends);
             if(shape<1 && held) { man.Close(Glove.Shape.Relaxed,open,shape,l.Bends); }
+            if(held && held.Knuckles is {} turns)
+                for(int k=0;k<ManModel.Digits;k++) l.Bends[3*k]=turns[k]*l.Bends[3*k];
             for(int k=0;k<ManModel.Digits;k++)
             {
                 var chain=Quaternion.identity;

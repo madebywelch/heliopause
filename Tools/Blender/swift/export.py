@@ -66,6 +66,15 @@ def gather(level):
                     if level > 1: parts.append((g, *q)); continue
                     for y in (-3.1, -2.42, -.45, .45, 1.9, 2.6): a_, r_ = slim.cleave(*q, (0, 1, 0), y + .003); j_, q2 = slim.cleave(*r_, (0, 1, 0), y - .003); parts.append(("seam", *j_)); parts.append((g, *a_)); q = q2
                     parts.append((g, *q))
+                if level == 1:
+                    # Reduce the liner and its hairline joints as a single surface.
+                    # Simplifying each paint separately opens slits at the jamb.
+                    paints = ("liner", "cloth", "seam")
+                    points = np.concatenate([p for _, p, _ in parts])
+                    normals = np.concatenate([q for _, _, q in parts])
+                    ids = np.concatenate([np.full(len(p), paints.index(g)) for g, p, _ in parts])
+                    points, normals, ids = slim.simplify_painted(points, normals, ids, slack * .6, turn)
+                    parts = [(g, points[ids == i], normals[ids == i]) for i, g in enumerate(paints)]
             for g, p, q in parts:
                 if not len(p): continue
                 while g in alike: g = alike[g]
@@ -87,7 +96,7 @@ def gather(level):
                     r = room(md)
                     if n not in ("Lining", "Window frame", "Floor", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge"): k_ = slim.islands(p); r = np.array([str(room(md[k_ == i].mean(0)[None])[0]) for i in range(k_.max() + 1)], object)[k_]         # one thing stands in one room
                     paths = np.array([f"Swift/{q_} inside" for q_ in r], object)
-                elif n in ("Well", "Well roof", "Belly eyes", "Lamps", "Machines", "Legs", "Steps"): paths = np.full(len(p), "Swift/Belly", object)
+                elif n in ("Well", "Well roof", "Belly eyes", "Lamps", "Machines", "Yoke", "Legs", "Steps"): paths = np.full(len(p), "Swift/Belly", object)
                 else: paths = np.full(len(p), "Swift/Trim", object)
                 fine = np.zeros(len(p), bool)
                 if level < 2 and not skin and not inner: k_ = slim.islands(p); big = np.array([np.ptp(p[k_ == i].reshape(-1, 3), 0).max() for i in range(k_.max() + 1)]); fine = big[k_] < .12              # too small to throw a shadow anybody sees
@@ -96,7 +105,7 @@ def gather(level):
                     if whole and not skin:                           # what is thinner than the error stays as it is drawn
                         k_ = slim.islands(a_); thin = np.array([np.sort(np.ptp(a_[k_ == i].reshape(-1, 3), 0))[1] < 2.2 * slack for i in range(k_.max() + 1)])[k_]
                         if thin.any(): out.setdefault((w, "thin", bb, g), []).append((a_[thin], b__[thin])); a_, b__ = a_[~thin], b__[~thin]
-                    if len(a_) and (skin or level) and (n != "Window frame" or level > 1): a_, b__ = slim.simplify(a_, b__, slack * (.6 if skin else .5), turn, slim.PRUNE | slim.PERMISSIVE if whole else 0)
+                    if len(a_) and (skin or level) and (n != "Window frame" or level > 1) and not (level == 1 and n == "Lining"): a_, b__ = slim.simplify(a_, b__, slack * (.6 if skin else .5), turn, slim.PRUNE | slim.PERMISSIVE if whole else 0)
                     if len(a_): out.setdefault((w, "canopy" if n == "Canopy" and not whole else "fine" if small else "main", bb, g), []).append((a_, b__))
     return out
 

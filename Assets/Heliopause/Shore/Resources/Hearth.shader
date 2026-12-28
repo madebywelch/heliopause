@@ -27,7 +27,7 @@ Shader "Heliopause/Hearth"
             float3 n : TEXCOORD1;
             float3 local : TEXCOORD2;
             float2 part : TEXCOORD3;
-            half3 hue : COLOR;
+            half4 hue : COLOR;
         };
 
         Heap Lay(Straw v)
@@ -45,7 +45,7 @@ Shader "Heliopause/Hearth"
             o.n=TransformObjectToWorldNormal(v.n);
             o.local=v.p;
             o.part=v.part;
-            o.hue=v.hue.rgb;
+            o.hue=v.hue;
             return o;
         }
 
@@ -153,12 +153,26 @@ Shader "Heliopause/Hearth"
                 float straw=roof || i.part.x>12.5?StrawGrain(i.local,i.part,d):.5;
                 float grain=lerp(.5,crumbs,1-smoothstep(8,22,d));
                 float rise=(.009*grain+.003*straw)*(1-.87*snow)*(cap?.08:1);
+                // On a cap alpha spans the fan, and part.y follows its skin
+                // from the crown round the curled lip to the underside.
+                float veins=0,dew=0;
+                if(cap && d<3)
+                {
+                    float2 fan=float2(i.hue.a,i.part.y);
+                    float2 pore=fan*float2(83,73)+i.local.xz*34;
+                    float fine=(1-smoothstep(.6,1.8,length(fwidth(pore))))*(1-smoothstep(1,3,d));
+                    dew=(Grain(pore)-.5)*fine;
+                    float angle=(fan.x-.5)*(139+14*sin(fan.y*4))+3*Grain(6*fan+i.local.xz)+.7*dew;
+                    veins=pow(saturate(.5+.5*sin(angle)),4)*fine;
+                    rise+=.00018*dew+veins*lerp(.00004,.00038,smoothstep(.39,.62,fan.y));
+                }
                 float3 dx=ddx(i.p),dy=ddy(i.p);
                 float3 u=cross(dy,n),v=cross(n,dx);
                 float det=dot(dx,u);
                 n=SafeNormalize(n-(ddx(rise)*u+ddy(rise)*v)*sign(det)/max(1e-9,abs(det)));
 
-                float3 albedo=i.hue*(.52+.44*grain+.52*straw)*lerp(1,.57,wet);
+                float3 albedo=i.hue.rgb*(.52+.44*grain+.52*straw)*lerp(1,.57,wet);
+                if(cap) albedo*=1+.29*dew-.07*veins;
                 if(i.part.x>12.5)
                     albedo*=.36+.68*Grain(i.local.xz*2.13)+.48*Grain(i.local.xz*.86);
                 albedo=lerp(albedo,float3(.72,.78,.83)*(.93+.14*grain),snow);
@@ -167,11 +181,12 @@ Shader "Heliopause/Hearth"
                     float wound=distance(i.local,_Wound.xyz)/_Wound.w+.26*crumbs;
                     albedo=lerp(float3(.014,.007,.005),albedo,smoothstep(.65,1.12,wound));
                 }
-                float open=collar?lerp(1,.24,i.part.y):cap?.48:1;
+                float open=collar?lerp(1,.24,i.part.y):cap?.82:1;
                 float3 view=GetWorldSpaceNormalizeViewDir(i.p);
                 float2 uv=GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(uv,false);
                 float smoothness=lerp(.14,collar?.48:.52,wet)*(1-.56*snow);
+                if(cap) smoothness+=wet*(.19+.13*dew);
                 HideSurface skin=PrepareHide(albedo,n,view,smoothness,.025,cap?.23:.04,0);
                 float3 color=albedo*HideAmbient(n,up,GroundBounce(up))*open*ao.indirectAmbientOcclusion;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p,false),i.p,half4(1,1,1,1),true,false);
@@ -189,8 +204,16 @@ Shader "Heliopause/Hearth"
                 // Luminous pore tissue lights the wet inner wall and, more
                 // weakly, the straw and snow immediately around each vent.
                 float pores=Grain(i.local.xz*10+i.local.y*6);
-                float shine=cap?lerp(.37,1.42,i.part.y):collar?(.018+.16*smoothstep(.12,.76,i.part.y))*(.41+1.2*pores):
+                float shine=cap?lerp(.16,1.21,smoothstep(.05,.72,i.part.y)):collar?(.018+.16*smoothstep(.12,.76,i.part.y))*(.41+1.2*pores):
                     roof?.044*exp2(-6*max(0,vent-.32))*(.33+.88*grain):0;
+                if(cap)
+                {
+                    float margin=1-smoothstep(0,.13,abs(i.part.y-.39));
+                    shine*=max(.1,1+.34*dew-(.12+.27*i.part.y)*veins+.33*margin);
+                    color+=albedo*GroundLight()*open*.23*(1-.69*i.part.y);
+                    color+=HideMirror(reflect(-view,n),skin.roughness,GroundBounce(up))*
+                        (.025+.46*Pow4(saturate(1-skin.nv)))*wet*open;
+                }
                 color+=float3(.07,1,.58)*(.92*shine*_HearthState.y*warmth);
                 if(_MarineFog.w<=0) return half4(color,1);
                 float3 lit=BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);

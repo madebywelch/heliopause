@@ -40,7 +40,7 @@ float4 FrontAt(uint3 id, float size)
     if (texel>600)
     {
         // Whole heaps fall inside this texel. Give it their mean cover.
-        cover = MeanCover(normal,layer,front.w,cyclone,world,0);
+        cover = MeanCover(front.w,cyclone);
     }
     float vigour = Clusters(layer,front.w,texel,cyclone,world)*smoothstep(.10,.5,cover);
     // The forecast lights a clear test site with an open sky. Keep towers that

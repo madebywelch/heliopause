@@ -137,21 +137,45 @@ Shader "Heliopause/Highland"
                 float2 crags = Crags(arc,u.height,u.slope,footprint);
                 float3 up = normalize(float3(-u.slope.x,1,-u.slope.y));
                 float3 rock = UplandRock(p,footprint,arc,up,u,true);
+                // The survey's cut is positive on ribs and negative in gullies.
+                // Expose pale broken rock on steep shoulders between the contact
+                // mesh and the planet. Leave valley soil and snow alone.
+                float face = smoothstep(400,750,dist)*(1-smoothstep(10,30,footprint))
+                    *smoothstep(35,150,u.rise)*(1-smoothstep(.67,.90,up.y))*(1-smoothstep(.15,.42,rock.g));
+                [branch] if (face>0)
+                {
+                    float3 q = Domain(p,_WorldVariant);
+                    float joint = Field(RotateBand(q)*.014)-.5;
+                    float split = (Field(q*.041)-.5)*(1-smoothstep(4,12,footprint));
+                    float rib = smoothstep(-.12,.33,u.cut+.58*joint+.28*split);
+                    rock *= 1-.39*face*smoothstep(.04,.52,-u.cut);
+                    rock = lerp(rock,float3(.178,.169,.151)*(.94+.55*joint+.43*split),.65*face*rib);
+                }
                 // Texels round off the far ridges. Give the light their true relief.
                 float2 relief = u.slope*(1+.6*smoothstep(3,20,footprint))+.16*crags;
                 float3 normal = TransformObjectToWorldDir(normalize(float3(-relief.x,1,-relief.y)));
                 float4 scar = ExcavatedStone(float3(arc.x,u.height,arc.y),footprint,-1,false,0);
                 rock = HighlandLight(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),CloudBeam(i.world),u);
-                // Sea mist is shallow. A summit stands clear of it.
-                float low = eye/160, rise = max(0,u.height)/160-low;
-                rise += abs(rise)<.002 ? .004 : 0;
-                float mist = (exp(-low)-exp(-low-rise))/rise;
+                // Integrate both layers to the actual ridge height. The dry air
+                // follows Squall.DensityFor on Vesper, even above a valley
+                // when almost no air remains at the ship.
+                float2 layer = float2(160,9600);
+                float2 low = min(eye,max(0,u.height))/layer;
+                float2 rise = max(.001,abs(eye-max(0,u.height))/layer);
+                float2 mean = exp(-low)*(1-exp(-rise))/rise;
                 float extinction = dist*_MarineFog.w;
                 // The square that suits a bank of fog would wipe out a range at ten
                 // kilometres. Let it grow evenly from there.
-                float fog = 1-exp(-min(36,extinction*extinction/(1+.6*extinction))*mist);
-                rock = lerp(rock,HazeRadiance(PlanetVector(ray)),fog);
-                rock = ExteriorAir(rock,i.world,dist,fog,1);
+                float fog = 1-exp(-min(36,extinction*extinction/(1+.6*extinction))*mean.x);
+                float3 horizon = HazeRadiance(PlanetVector(ray));
+                rock = ExteriorAir(lerp(rock,horizon,fog),i.world,dist,fog,1);
+
+                // Short paths scatter mostly blue skylight. Multiple scattering
+                // in deep air tends back to the weather's own horizon colour.
+                float air = 1-exp(-mean.y*max(0,dist-400)/58000);
+                float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
+                float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));
+                rock = lerp(rock,sky,air);
                 #if _CLOUD_MARCH
                     // The sky marched this ray through the whole deck. Take the
                     // part of it that lies on this side of the ground.
@@ -159,12 +183,9 @@ Shader "Heliopause/Highland"
                     float part = saturate((min(span.y,_CloudLayer.y)-max(span.x,_CloudLayer.x))/max(1,_CloudLayer.y-_CloudLayer.x));
                     [branch] if (part>0)
                     {
-                        // The same four taps as the sky, so the march's pattern cancels.
-                        float2 texel = rcp(_ScreenParams.xy), uv = i.pos.xy*texel;
-                        float4 cloud = .25*(SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv+texel,0)
-                            +SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv-texel,0)
-                            +SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv+float2(texel.x,-texel.y),0)
-                            +SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv+float2(-texel.x,texel.y),0));
+                        // Match the horizon at the actual render resolution.
+                        float2 uv = i.pos.xy/_ScaledScreenParams.xy;
+                        float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv,0);
                         float clear = pow(saturate(cloud.a),part);
                         rock = rock*clear+cloud.rgb*((1-clear)/max(1e-3,1-cloud.a));
                     }

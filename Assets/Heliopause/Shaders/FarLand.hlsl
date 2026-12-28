@@ -90,7 +90,16 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     bool highland = Highland(world);
     Upland upland = (Upland)0;
     float dunes = 0, ground;
-    [branch] if (highland) ground = Land(n,q,mass,world,see,district,upland)+.13;
+    float2 span = 0;
+    [branch] if (highland)
+    {
+        // The area-equivalent width used to pick a map underestimates the
+        // distance along the view. Resolve that axis in the slope frame.
+        float3 north = normalize(float3(0,-n.z,n.y)+1e-6);
+        float2 along = float2(dot(view,cross(n,north)),dot(view,north));
+        span = along*(see*sqrt(max(.14,facing))/facing)*smoothstep(130,360,see);
+        ground = Land(n,q,mass,world,see,district,upland,span)+.13;
+    }
     else
     {
         DunePoint at = (DunePoint)0;
@@ -104,6 +113,9 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     // the tone of their country before a pixel is as wide as they are.
     // A whole world is told by its climates and its weather.
     float loose = spread*lerp(1,1.7,smoothstep(90,500,see))*lerp(1,2.6,smoothstep(700,5000,see));
+    // Combine subpixel relief with the height change across the pixel.
+    float rise = dot(span,upland.slope);
+    loose = sqrt(loose*loose+rise*rise/12);
     float land = Above(ground/loose);
     float strata = Field(RotateBand(q)*.00027);
     float detail = Field(RotateBand(RotateBand(q))*.000037+strata*.22);

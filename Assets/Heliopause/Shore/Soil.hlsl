@@ -134,7 +134,7 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     float footprint = dist*1.25/max(1,_ScreenParams.y);
     if (dist>26) return o;
 
-    // Rounded crumbs with dark gaps between them, from clods down to sand.
+    // Rounded crumbs, from clods down to sand.
     // Each size is turned and pushed aside by the last to hide its lattice.
     float grain = 0;
     float2 slope = 0, turned = xz, push = 0;
@@ -143,15 +143,15 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     float size = .027, weight = .8;
     [loop] for (int k=0; k<4; ++k)
     {
-        // The widest size is soft lumps. With gaps of its own it draws a maze.
         float seen = 1-smoothstep(k==0 ? .05 : .16,k==0 ? .22 : .5,footprint/size);
         turned = mul(turn,turned);
         back = mul(turn,back);
         float3 n = Crumb(turned/size+.34*push+k*17.3);
         push = n.zy;
-        float side = k>0 && n.x<.5 ? -1 : 1;
-        grain += (k>0 ? abs(2*n.x-1)-.42 : .8*(n.x-.5))*weight*seen;
-        slope += side*mul(n.yz,back)*seen*(k==0 ? .20 : .30);
+        // Folding the fine noise at .5 draws connected grooves. Keep its
+        // mean and contrast with a continuous slope through the midtones.
+        grain += (k>0 ? 1.1*n.x-.61 : .8*(n.x-.5))*weight*seen;
+        slope += mul(n.yz,back)*seen*(k==0 ? .20 : .30);
         size *= .42;
         weight *= .95;
     }

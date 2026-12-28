@@ -129,10 +129,14 @@ def skins():
     def glazing(p, r):
         m = (p + r) * .5
         return min(abs(fn(*m)) for fn in (can, side, rear, chin)) < abs(join(*m))
+    def lining(x, y, z):
+        # At the starboard jamb the washroom liner crosses the reveal. Seat it behind the liner.
+        hidden = (x > 1.2) & (y > F.WC["y"][0]) & (y < F.WC["y"][1])
+        return house.inside(x, y, z, F.SKIN - np.where(hidden, .005, 0))
     # The inner reveal overlaps the glass so the outer trim stays outside on steep facets.
     for a, b_, n in ((0, .020, "House return"), (.020, F.SKIN + .008, "Cab return")):
         s.rim(b_, "dark2", "Hull", n, glazing, fns=(can, side, rear, chin), start=a, level=a == 0,
-              lining=(lambda x, y, z: house.inside(x, y, z, F.SKIN)) if a else None)
+              lining=lining if a else None)
     k = house.surf(.018); k.cut(lambda *q: join(*q) - .02)
     for fn in (can, side, rear, chin): k.cut(lambda *p, fn=fn: -(fn(*p) + .02))
     k.emit("black", "Hull", "House backing")

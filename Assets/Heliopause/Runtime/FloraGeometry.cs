@@ -452,9 +452,9 @@ namespace Heliopause
         // the margins into a cup, negative roll lets the lobes fall away.
         void Blade(Shoot path, Vector3 side, float width, float roll, float twist,
             Color baseColor, Color tip, float bend, int steps, bool ridge, Vector3 joint = default,
-            bool veins = false, Vector3 attachment = default, int pairs = 0)
+            bool veins = false, Vector3 attachment = default, int pairs = 0, int? bud = null)
         {
-            float blade = pairs+.06f+.88f*Repeat(.618034f*blades++,1);
+            float blade = pairs+.06f+.88f*Repeat(.618034f*(bud ?? blades++),1);
             width *= lineage.Width;
             bend /= lineage.Stiffness;
             twist *= lineage.Curl;
@@ -570,13 +570,18 @@ namespace Heliopause
                 Stem(path,radius,radius*.18f,sides,sections,false,branch);
                 return;
             }
-            var a = path.At(0);
             var side = Cross(path.Axis(0),Abs(path.Axis(0).y)>.7f ? right : up).normalized;
-            int j = points.Count;
-            Vertex(a-side*radius,bark,0,0,0,branch.At(0),-side*radius,blade:Wood);
-            Vertex(a+side*radius,bark,1,0,0,branch.At(0),side*radius,blade:Wood);
+            for (int i = 0; i < sections; i++)
+            {
+                float t = (float)i/sections;
+                var edge = side*(radius*(1-t));
+                int j = points.Count;
+                Vertex(path.At(t)-edge,bark,0,t,0,branch.At(t),-edge,blade:Wood);
+                Vertex(path.At(t)+edge,bark,1,t,0,branch.At(t),edge,blade:Wood);
+                if (i > 0) Tri(j,j-1,j+1);
+                Tri(j,j+1,j+2);
+            }
             Vertex(path.At(1),bark,.5f,1,0,branch.At(1),blade:Wood);
-            Tri(j,j+1,j+2);
         }
 
         // Narrow skirts shed frost. The outermost needles tilt down and
@@ -608,28 +613,30 @@ namespace Heliopause
             }
         }
 
-        // Salt wind prunes one side of the crown. Paired secondary branches
-        // support curtains of split fronds below each horizontal tier.
+        // Exposed ridges carry a flag of growth to leeward. Sheltered trees
+        // spread sideways beneath the rising leader, opening windows between forks.
         void Tidewillow(int trunkSteps)
         {
-            int count = 8 + variant + lineage.Population, sections = Pick(8,3,1);
+            int count = 8 + variant + lineage.Population, sections = Pick(8,3,2);
             for (int i = 0; i < count; i++)
             {
                 float q = i/(count-1f), k = Sample(i+51);
                 float a = Whorl(i) + .77f*k;
-                var direction = (Ray(a) + right*(variant == 1 ? 1.84f : .78f)).normalized;
+                var direction = (Ray(a) + right*(variant == 1 ? 1.84f : .32f)).normalized;
+                float heading = Atan2(direction.z,direction.x);
                 float baseHeight = variant == 0 ? .58f : variant == 1 ? .49f : .36f;
                 float t = Mathf.Lerp(baseHeight,.995f,Pow(q,.79f));
-                float reach = (variant == 1 ? 1.87f : 2.02f) * lineage.Spread * (.77f+.26f*k) * (1-.45f*q*q*q);
-                var branch = new Shoot(Axis.Join(t,trunkSteps), direction*reach + up*((.18f+.66f*k)*lineage.Stiffness),
-                    up*(.27f+.15f*k)+Ray(a-1.2f)*.16f);
+                float reach = (variant == 1 ? 2.28f : 2.85f)*lineage.Spread*(.67f+.58f*k)*(1-.60f*q*q);
+                float lift = (.81f*k+.78f*q-.36f)*lineage.Stiffness;
+                var branch = new Shoot(Axis.Join(t,trunkSteps),direction*reach+up*lift,
+                    up*(.25f+.18f*k)+Ray(a-1.2f)*.26f);
                 var hinge = new Bough(Sample(91+i));
                 float radius = Min(.099f,.035f+(1-t)*.235f);
-                Curtain(branch,hinge,a,i,1,sections,radius);
+                Curtain(branch,hinge,heading,i,1,sections,radius);
                 if (i%3 == 2 || i == count-1) continue;
-                float attach = .44f+.24f*k, b = a + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
-                var fork = new Shoot(branch.Join(attach,sections),Ray(b)*((.88f+.34f*k)*lineage.Spread)+up*(.39f-k),
-                    up*.24f-Ray(a)*.073f);
+                float attach = .35f+.24f*k, b = heading + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
+                var fork = new Shoot(branch.Join(attach,sections),Ray(b)*(.66f*reach)+up*(.37f-.97f*k),
+                    up*.24f-direction*.12f);
                 Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f);
             }
         }
@@ -637,31 +644,35 @@ namespace Heliopause
         void Curtain(Shoot path, Bough branch, float a, int id, float size, int sections, float radius)
         {
             Limb(path,branch,radius,sections);
-            int leaves = Pick(20,14,6);
-            for (int i = 0; i < leaves; i++)
+            // Keep the same buds and fade order across detail levels. At distance
+            // the end pair becomes one fan and a second hanging frond, leaving
+            // two triangles for the elbow without increasing the branch budget.
+            for (int i = 0; i < 20; i++)
             {
-                float s = i/(leaves-1f), t = Mathf.Lerp(.24f,1,s);
-                float k = Sample(id*27+i);
-                if (lod == 2) t = .44f+.55f*s;
-                float b = a+(i%2==0 ? 1 : -1)*(1.61f-.67f*s+.42f*k);
-                float drop = .27f + .53f*k + (variant == 2 ? .63f : 0);
+                int pair = i/2;
+                if (lod == 1 && pair is 0 or 3 or 7) continue;
+                if (lod == 2 && pair is not (1 or 4) && i != 18+(id&1)) continue;
+                float s = i/19f, k = Sample(id*27+i);
+                float t = .32f+.35f*s+(pair>=3 ? .15f : 0)+(pair>=6 ? .16f : 0)+.02f*k;
+                float b = a+(i%2==0 ? 1 : -1)*(1.64f-1.16f*s+.57f*k);
+                float drop = .15f + .92f*k + (variant == 2 ? .63f : 0);
                 var frond = new Shoot(path.Join(t,sections),
-                    (Ray(b)*(.74f+.51f*k) + right*.19f - up*(drop/lineage.Stiffness))*(size*lineage.Length),
-                    (up*(.35f+.21f*s) + Ray(b+.53f)*.19f)*size);
-                Blade(frond,Ray(b+PI*.5f),Pick(158,196,300)*.001f*size,-.27f,1.74f*k-.91f,
-                    shade,light*(.80f+.30f*k),.17f*size,Pick(9,3,2),lod==0,branch.At(t),pairs:Pick(17,8,5));
+                    (Ray(b)*(.58f+.82f*k) + right*.19f - up*(drop/lineage.Stiffness))*(size*lineage.Length),
+                    (up*(.28f+.27f*s) + Ray(b+.53f)*.19f)*size);
+                Blade(frond,Ray(b+PI*.5f),Pick(158,196,392)*.001f*size,-.27f,1.74f*k-.91f,
+                    shade,light*(.80f+.30f*k),.17f*size,Pick(9,3,2),lod==0,branch.At(t),pairs:Pick(17,8,5),bud:id*25+i);
             }
-            int trails = Pick(5,2,1);
-            for (int i = 0; i < trails; i++)
+            for (int i = 0; i < 5; i += lod == 0 ? 1 : 3)
             {
                 float k = Sample(519+id*7+i);
-                float t = .77f+.21f*i/trails;
-                float b = a + i*2.5f/trails - 1.13f;
+                float t = .77f+.042f*i;
+                float b = a + i*.5f - 1.13f;
                 float length = (.91f+.86f*k)*(variant==2 ? 1.38f : 1)*lineage.Length;
-                var drape = new Shoot(path.Join(t,sections),
-                    (down*length + Ray(b)*.51f)*size,Ray(b+.56f)*(.19f*size*lineage.Curl));
-                Blade(drape,Ray(b+PI*.5f),Pick(58,105,168)*.001f*size,0,1.83f,shade,light,
-                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(20,1,1));
+                var root = path.Join(t,sections);
+                var drape = new Shoot(root,down*Min(length*size,root.y-.2f) + Ray(b)*(.51f*size),
+                    Ray(b+.56f)*(.19f*size*lineage.Curl));
+                Blade(drape,Ray(b+PI*.5f),Pick(58,105,138)*.001f*size,0,1.83f,shade,light,
+                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(20,1,1),bud:id*25+20+i);
             }
         }
 

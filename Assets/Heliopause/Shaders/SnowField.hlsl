@@ -11,6 +11,7 @@
 TEXTURE2D_ARRAY(_SnowRings);
 TEXTURE2D_ARRAY(_SnowGlobe);
 float4 _SnowRing[SNOW_RINGS]; // middle in turns of longitude and latitude, half its width, way to the next moment
+float _SnowArrival[SNOW_RINGS]; // share of the local map after a jump across the globe
 float4 _SnowNear;             // world of the rings, the most that lies in the near ones, most water in them
 float4 _SnowFar[WORLDS];      // whether the globe is known, way to the next moment
 
@@ -20,9 +21,27 @@ struct SnowMap
     float wet;    // water left in the ground by rain and thaw
 };
 
+// Metal's fast inverse trig can shift the finest snow map by a third of
+// a cell. Fold into the first octant and rotate by pi/8 so |t| <= .415.
+// The first omitted atan term is then below 2e-8 radians.
+float SnowAngle(float y, float x)
+{
+    float a = abs(x), b = abs(y);
+    float major = max(a,b), minor = min(a,b);
+    if (major==0) return 0; // longitude on the polar axis
+    const float slope = .41421356237; // tan(pi/8)
+    float t = (minor-major*slope)/(major+minor*slope);
+    float q = -t*t;
+    float series = 1 + q*(1./3 + q*(1./5 + q*(1./7 + q*(1./9 + q*(1./11 + q*(1./13 + q/15))))));
+    float turn = .0625 + t*series*(.5/PI);
+    if (b>a) turn = .25-turn;
+    if (x<0) turn = .5-turn;
+    return y<0 ? -turn : turn;
+}
+
 float2 SnowTurn(float3 up)
 {
-    return float2(atan2(up.z,up.y),asin(clamp(up.x,-1,1)))*(.5/PI);
+    return float2(SnowAngle(up.z,up.y),SnowAngle(up.x,length(up.yz)));
 }
 
 float SnowRange(float2 turn, int k)
@@ -52,7 +71,7 @@ SnowMap ReadSnow(float3 up, float world)
         {
             float m = SnowRange(turn,k);
             if (m>=_SnowRing[k].z) continue;
-            float share = left*(1-smoothstep(.72,1,m/_SnowRing[k].z)), way = _SnowRing[k].w;
+            float share = left*_SnowArrival[k]*(1-smoothstep(.72,1,m/_SnowRing[k].z)), way = _SnowRing[k].w;
             // A ring has 2^(15-k) cells once round the world and wraps in its picture.
             float2 uv = turn*(exp2(15-k)/SNOW_SIDE);
             s.depth += share*lerp(SAMPLE_TEXTURE2D_ARRAY_LOD(_SnowRings,sampler_WeatherVolume,uv,k,0),

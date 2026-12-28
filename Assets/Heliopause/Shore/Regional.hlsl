@@ -303,6 +303,21 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     return lerp(rock,color,fade);
 }
 
+// Old snow packs into ribs along the prevailing wind. Use whole repeats
+// across the 4096 m relief lattice so neither gusts nor a map wrap move them.
+float WindCrust(float2 xz, float footprint)
+{
+    [branch] if (footprint>=4) return .5;
+    float2 at = (_UplandPhase[0].xy*4+xz)/4096;
+    float2 wind = _CloudTrade.xz;
+    float2 uv = float2(dot(at,round(17*wind)),dot(at,round(68*float2(-wind.y,wind.x))));
+    float4 bank = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(uv,.45),log2(max(1,footprint*.8)));
+    float2 ripple = uv*4+.18*(bank.ag-.5);
+    float4 crest = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(ripple,bank.g*.4),log2(max(1,footprint*3.2)));
+    float tone = .62*(bank.r-.5)+.72*(crest.g-.52)+.56*(crest.a-.5);
+    return .5+clamp(tone,-.5,.5)*(1-smoothstep(1,4,footprint));
+}
+
 float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained)
 {
     float3 q = Domain(p,_WorldVariant);
@@ -313,7 +328,7 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,u.height,footprint,normal);
     [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold,s.height,true),near*(1-wood));
-    [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,u.height,normal,.7*kind.z,.5,footprint);
+    [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,u.height,normal,.7*kind.z,WindCrust(xz,footprint),footprint);
     return rock;
 }
 

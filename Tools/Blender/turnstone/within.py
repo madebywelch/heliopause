@@ -28,10 +28,18 @@ def shells():
     # Frames on the inside of each opening: they cover the joint between lining and reveal
     fr = Bit("Inner frames", .003, 1)
     def frame_(a, fn, w=.055, mat="dark2"):
-        a.cut(lambda *p: -fn(*p))
+        wall = F.WC["y"][1]
+        if fn is side:
+            # Run the washroom lining into the partition, past the glass cut at 7.78 m.
+            a.cut(lambda X, Y, Z: -lo(side(X, Y, Z), hi(-X, F.WC["y"][0] - Y, Y - wall + .02)))
+        else: a.cut(lambda *p: -fn(*p))
         for L in a.loops():
             P, N, closed = L
             if not closed: continue
+            # Bury the starboard frame ends in the partition instead of wrapping into the washroom.
+            if fn is side and P[:, 0].min() > 0 and P[:, 1].min() < wall < P[:, 1].max():
+                fr.band(L, fn, .004 - w, .004, -.020, .012, mat, .0036, keep=lambda p: p[:, 1] > wall - .008)
+                continue
             T = np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9); B = np.cross(T, N); k = 1 if np.median(fn(*(P + B * .05).T)) < np.median(fn(*(P - B * .05).T)) else -1
             fr.trim(L, w, .012, mat, .0, k * (w / 2 - .004))
     g = F.LANDING; gx, gy = g["x"], g["y"]; step = lambda X, Y: rect(X, Y, sum(gx) / 2, sum(gy) / 2 + .2, (gx[1] - gx[0]) / 2, (gy[1] - gy[0]) / 2 + .2, .01)

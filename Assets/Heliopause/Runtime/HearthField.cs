@@ -67,6 +67,7 @@ namespace Heliopause
             internal MeshCollider bud;
             internal MeshCollider collider;
             internal MaterialPropertyBlock props;
+            Light[] lamps;
             internal Vector3 root;
             internal Quaternion inverse;
             internal float distance,snow,heat=1,hour,temperature,glow;
@@ -81,8 +82,38 @@ namespace Heliopause
                 for(int i=0;i<3;i++) vents[i]=shell.Vent(i);
             }
 
+            // One weak spill per throat, shared by all of the shelves. A
+            // passing boot or a keeper can pick up their colour in the dark.
+            internal void LightVents(float energy)
+            {
+                if(energy<=0)
+                {
+                    if(lamps!=null)
+                        foreach(var lamp in lamps) if(lamp && lamp.enabled) lamp.enabled=false;
+                    return;
+                }
+                lamps??=new Light[vents.Length];
+                for(int k=0;k<lamps.Length;k++)
+                {
+                    if(!lamps[k])
+                    {
+                        var light=new GameObject("Nightlamp glow") { hideFlags=HideFlags.HideAndDontSave }.AddComponent<Light>();
+                        light.type=LightType.Point;
+                        light.range=.46f;
+                        light.color=new Color(.20f,1,.77f);
+                        light.shadows=LightShadows.None;
+                        light.transform.SetParent(collider.transform,false);
+                        light.transform.localPosition=vents[k]-Vector3.up*.10f;
+                        lamps[k]=light;
+                    }
+                    if(!lamps[k].enabled) lamps[k].enabled=true;
+                    lamps[k].intensity=.024f*energy;
+                }
+            }
+
             internal void Drop()
             {
+                LightVents(0);
                 if(bud) bud.enabled=false;
                 if(collider)
                 {
@@ -237,6 +268,7 @@ namespace Heliopause
                 h.Check(now);
                 if(h.distance>690)
                 {
+                    h.LightVents(0);
                     if(h.collider) h.collider.enabled=false;
                     if(h.bud) h.bud.enabled=false;
                     continue;
@@ -264,6 +296,7 @@ namespace Heliopause
                 else if(h.collider) h.collider.enabled=false;
                 if(h.bud) h.bud.enabled=h.collider.enabled;
 
+                h.LightVents(draw && h.distance<9?h.glow*h.heat*(1-SmoothStep(0,1,InverseLerp(6,9,h.distance))):0);
                 if(draw) DrawHome(h,now);
                 if(h.heat<=0) continue;
                 if(h.distance<10)

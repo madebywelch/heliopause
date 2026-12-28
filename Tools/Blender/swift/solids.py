@@ -87,6 +87,12 @@ def outside():
     P = W.POD
     for k, e in enumerate(("fore", "aft")):
         for s, t in ((1, "starboard"), (-1, "port")): x, y = s * P["x"], W.ARCH["y"][k]; capsule(f"Engine {e} {t}", (x, y - .54, W.ARCH["z"]), (x, y + .54, W.ARCH["z"]), P["r"], body=f"Engine {e} {t}")
+        for s in (1, -1):
+            y, z = W.ARCH["y"][k], W.ARCH["z"]
+            capsule("Pod yoke", (s * 2.20, y - .76, z + .62), (s * 2.20, y + .095, z - .13), .17)
+            capsule("Pod yoke", (s * 2.20, y - .135, z + .10), (s * 2.20, y + .57, z - .59), .145)
+            box("Pod yoke", s * 1.67, s * 2.20, y - .88, y - .51, z + .55, z + .80)
+            box("Pod yoke", s * 1.51, s * 2.19, y + .51, y + .69, z - .57, z - .41)
     for leg in W.LEGS:
         n = f"{leg[1]} {'starboard' if leg[0] > 0 else 'port'}"; Q, B, _, _ = W.leg_at(leg, 0); capsule("Leg " + n, tuple(Q), tuple(B), .07, body="Leg " + n); x, y = B.x, B.y; h = W.FOOT * .707; box("Foot " + n, x - h, x + h, y - h, y + h, 0, .08, body="Foot " + n); box("Foot " + n, x - .16, x + .16, y - .16, y + .16, .07, .13, body="Foot " + n)
     (x1, z1, d1, w1), (x2, z2, d2, w2) = W.STEPS
@@ -94,6 +100,7 @@ def outside():
     a, b = (2.62, 0.0), (1.86, W.FLOOR); l = hypot(a[0] - b[0], b[1] - a[1]); t = degrees(atan2(b[1] - a[1], a[0] - b[0])); c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); r = radians(t)
     SOLIDS.append(dict(name="Stair slope", shape="box", center=(c[0] - .05 * np.sin(r), 0, c[1] - .05 * np.cos(r)), size=(l, 1.0, .10), turn=(t, (0, 1, 0)), use="step", body="Steps", room=""))
     y, z, L = W.BELL["y"], W.BELL["z"], W.BELL["long"]; box("Stern bell", -.36, .36, y - L * .52, y, z - .36, z + .36); box("Rain lip", 1.70, 2.03, W.LIP["y"][0] + .1, W.LIP["y"][1] - .1, W.LIP["z"], W.LIP["z"] + .06)
+    box("Drive shields", -.54, .54, y - .31, y + .1, z - .61, z + .61)
     y = W.EYE["y"]; b = W.belly(0, y); box("Ore eye", -.17, .17, y - .17, y + .17, b - .12, b + .03)
 
 
@@ -107,7 +114,12 @@ def flight():
     P = W.POD
     for k in (0, 1):
         for s in (1, -1): x, y = s * P["x"], W.ARCH["y"][k]; box("Engine", x - P["r"], x + P["r"], y - .56, y + .56, W.ARCH["z"] - .42, W.ARCH["z"] + .42, "sweep", into=SWEEP)
+        for s in (1, -1):
+            y, z = W.ARCH["y"][k], W.ARCH["z"]
+            box("Pod yoke", s * 1.64, s * W.YOKE_X, y - .91, y + .15, z - .18, z + .86, "sweep", into=SWEEP)
+            box("Pod yoke", s * 1.39, s * W.YOKE_X, y - .11, y + .75, z - .61, z + .18, "sweep", into=SWEEP)
     y, z, L, r = W.BELL["y"], W.BELL["z"], W.BELL["long"], W.BELL["r"]; box("Stern bell", -r, r, y - L * .52, y + .1, z - r, z + r, "sweep", into=SWEEP)
+    box("Drive shields", -.65, .65, y - .33, y + .1, z - .66, z + .66, "sweep", into=SWEEP)
 
 
 def build():

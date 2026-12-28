@@ -48,15 +48,22 @@ float UplandStand(float2 arc, int level)
     return UplandTap(UplandUV(arc,level));
 }
 
-Upland UplandAt(float2 arc, int level)
+Upland UplandAt(float2 arc, int level, float2 span)
 {
     Upland o;
     float3 uv = UplandUV(arc,level);
     const float d = 1.0/UPLAND_SIZE;
     float texel = 4*float(1u<<uint(level));
     o.height = UplandTap(uv);
-    o.slope = float2(UplandTap(uv+float3(d,0,0))-UplandTap(uv-float3(d,0,0)),
-        UplandTap(uv+float3(0,d,0))-UplandTap(uv-float3(0,d,0)))/(2*texel);
+    float2 plus = float2(UplandTap(uv+float3(d,0,0)),UplandTap(uv+float3(0,d,0)));
+    float2 minus = float2(UplandTap(uv-float3(d,0,0)),UplandTap(uv-float3(0,d,0)));
+    o.slope = (plus-minus)/(2*texel);
+    // Reuse the slope samples to average the height along a grazing pixel.
+    // A box spans variance length squared / 12. Keep the centre in the mix
+    // even when the footprint reaches beyond both neighbours.
+    float2 size = span/texel;
+    float2 weight = size*size;
+    o.height += dot(.5*(plus+minus)-o.height,weight)/max(12,1.25*(weight.x+weight.y));
     float4 c = SAMPLE_TEXTURE2D_ARRAY_LOD(_UplandCover,sampler_LinearRepeat,uv.xy,uv.z,0);
     o.rise = 4000*c.x*c.x;
     o.flow = c.y;
@@ -103,7 +110,7 @@ float UplandHeight(float2 arc, float footprint)
 
 // arc is metres east and north along the ship's own latitude and longitude, n
 // the direction from the centre of the planet.
-Upland ReadUpland(float2 arc, float3 n, float footprint)
+Upland ReadUpland(float2 arc, float3 n, float footprint, float2 span = 0)
 {
     float want = clamp(log2(max(4,footprint)*.25),0,UPLAND_LEVELS);
     // A logical test need not short circuit on the GPU. The globe is not a
@@ -116,7 +123,7 @@ Upland ReadUpland(float2 arc, float3 n, float footprint)
     [branch] if (want>=UPLAND_LEVELS || edge<2*texel) o = UplandGlobe(n,footprint);
     else
     {
-        o = UplandAt(arc,level);
+        o = UplandAt(arc,level,span);
         // Fade out by size and before the edge, so no level shows its border.
         float t = max(UplandBlend(want-level),1-saturate((edge-2*texel)/(80*texel)));
         [branch] if (t>0)
@@ -124,7 +131,7 @@ Upland ReadUpland(float2 arc, float3 n, float footprint)
             int next = min(level+1,UPLAND_LEVELS-1);
             Upland coarse;
             [branch] if (next==level || UplandEdge(arc,next)<0) coarse = UplandGlobe(n,footprint);
-            else coarse = UplandAt(arc,next);
+            else coarse = UplandAt(arc,next,span);
             o = UplandMix(o,coarse,t);
         }
     }

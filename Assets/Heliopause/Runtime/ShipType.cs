@@ -516,7 +516,7 @@ namespace Heliopause
         public static readonly ShipType Swift=new()
         {
             Id=6, Name="Swift", Role="Runabout", Model="Swift", Plan="SwiftPlan",
-            Size=new(4.37f,3.56f,9.42f), DryKg=5650, Drag=.32f, CargoArm=.05f, CargoInertia=.5f,
+            Size=new(4.74f,3.56f,9.42f), DryKg=5650, Drag=.32f, CargoArm=.05f, CargoInertia=.5f,
             Balance=-.20f, Heart=.51f, Inertia=new(8.3f,9.1f,2.3f),
             Drive=.46f, Tone=1.32f, Agility=1.3f, LiftKN=30, Waterplane=new(3.1f,7.8f),
             Deck=Layout.Van, Entry=new(1,1.80f,0,1.0f,1.35f,2.3f),

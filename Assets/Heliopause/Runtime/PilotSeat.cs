@@ -130,6 +130,12 @@ namespace Heliopause
         {
             // Half the thickness of the cuff ring.
             const float Rest=.052f;
+            // Open the bare hand around Swift's 47 mm rubber grip. First joint of
+            // each finger, index through little finger, then the opposing thumb.
+            static readonly Quaternion[] SwiftKnuckles={
+                Quaternion.Euler(0,12,0), Quaternion.Euler(0,16.5f,0), Quaternion.Euler(0,9.5f,0),
+                Quaternion.Euler(0,11,0), Quaternion.Euler(0,-12.5f,0)
+            };
             readonly int side;
             readonly Transform shoulder, elbow, wrist, grip;
             readonly Renderer open;
@@ -144,13 +150,9 @@ namespace Heliopause
                 elbow=shoulder.Find(hand+"Forearm pivot");
                 wrist=elbow.Find(hand+"Glove pivot");
                 open=wrist.GetComponentInChildren<MeshRenderer>(true);
-                if(!mesh)
-                {
-                    grip=body.Find(hand+" grip");
-                    return;
-                }
-                grip=ToolGrip.Attach(hand+" grip",body,mesh,open.sharedMaterials).transform;
-                grip.localScale=new Vector3(side*1.10f,1,1.04f);
+                grip=mesh ? ToolGrip.Attach(hand+" grip",body,mesh,open.sharedMaterials).transform : body.Find(hand+" grip");
+                if(Fleet.Active==ShipType.Swift) grip.GetComponent<HeldHand>().Knuckles=SwiftKnuckles;
+                if(mesh) grip.localScale=new Vector3(side*1.10f,1,1.04f);
             }
 
             public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit)
@@ -158,6 +160,8 @@ namespace Heliopause
                 if(grip.gameObject.activeSelf!=(bool)control) grip.gameObject.SetActive(control);
                 if(open.enabled==(bool)control) open.enabled=!control;
                 bool padded=lounge && Table==null && outfit!=Outfit.None;
+                bool swift=control && Fleet.Active==ShipType.Swift;
+                bool suited=swift && outfit!=Outfit.None;
                 Vector3 cuff;
                 if(control)
                 {
@@ -167,8 +171,18 @@ namespace Heliopause
                     bool stick=side<0 || KestrelHelm.Paired;
                     // Distant replica meshes use their exported rest positions.
                     var turn=externalDeck?Quaternion.identity:bearing.localRotation;
-                    grip.localPosition=bearing.localPosition-KestrelHelm.Seat+turn*control.localPosition;
-                    grip.localRotation=stick ? turn*Quaternion.Euler(9,0,0) : Quaternion.Euler(6,0,90);
+                    var origin=externalDeck && swift ? Vector3.zero : bearing.localPosition;
+                    var point=control.localPosition;
+                    if(swift)
+                    {
+                        // When bare, only the hidden glove's cuff locates the wrist.
+                        // Shift it 16.32 mm outwards, keeping the hand itself at unit scale.
+                        var scale=suited ? new Vector3(side*1.38f,1,1.18f) : new Vector3(side*1.48f,1,1);
+                        if(grip.localScale!=scale) grip.localScale=scale;
+                        point+=KestrelHelm.SwiftOffset;
+                    }
+                    grip.localPosition=origin-KestrelHelm.Seat+turn*point;
+                    grip.localRotation=swift ? turn*KestrelHelm.SwiftLean : stick ? turn*Quaternion.Euler(9,0,0) : Quaternion.Euler(6,0,90);
                     // Roll the wrist up as the stick bends toward the armrest.
                     var offset=grip.localRotation*Vector3.Scale(grip.localScale,ToolGrip.Cuff);
                     float clear=.802f-grip.localPosition.y;
@@ -194,7 +208,14 @@ namespace Heliopause
                 var local=body.InverseTransformPoint(cuff);
                 var joint=lounge ? new Vector3(side*.273f,.788f,.034f) :
                     new Vector3(side*.332f,.818f,Mathf.Clamp(local.z-.268f,-.099f,-.05f));
-                if(padded) joint=new Vector3(side*.286f,.830f,.034f);
+                // Rest the sleeve on the pad. As the wrist dips, lift the elbow to
+                // keep the middle of the forearm above the front edge.
+                if(suited)
+                {
+                    float height=outfit switch { Outfit.Cabin=>.832f, Outfit.Cold=>.860f, _=>.847f };
+                    joint=new Vector3(side*.332f,height+Mathf.Max(0,height-local.y),local.z-.245f);
+                }
+                else if(padded) joint=new Vector3(side*.286f,.830f,.034f);
                 else if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+Rest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
                 Reach(body,shoulder,elbow,body.TransformPoint(joint));
                 Reach(body,elbow,wrist,cuff);

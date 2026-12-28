@@ -36,7 +36,7 @@ FarAir FarWeather(float3 n, float3 layer, float world, float see, float coarse)
     // As coarse as the map that the march reads from so high up.
     float4 front = Front(layer,a.humidity,Circulation(n,layer,world),max(see,880),a.cyclone,world);
     a.storm = front.w;
-    a.cover = MeanCover(n,layer,a.storm,a.cyclone,world,see);
+    a.cover = MeanCover(a.storm,a.cyclone);
     a.wet = .36+.30*(.5-sin(asin(1-2*saturate(a.cover))/3));
     a.vigour = Clusters(layer,a.storm,2200,a.cyclone,world)*smoothstep(.10,.5,a.cover);
     // The ice of a hurricane as the map holds it, and from far off the gaps that its

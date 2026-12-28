@@ -19,6 +19,7 @@ HULL = [(-4.47, 2.02, .60, .60, .60, 2.0, 2.0), (-4.42, 2.01, .92, .87, .78, 2.4
 ARCH = dict(y=(2.52, -3.03), z=1.05, r=.66, x=1.28)
 AFT_CASE = ARCH["x"] - .062
 POD = dict(r=.415, x=1.77, fore=.50, aft=.50, bell=.10)              # from the pivot to the lip and to the end of the nozzle
+YOKE_X = 2.37                                                        # outboard face of the pivot bush
 DOOR = dict(y=0.0, z=2.085, hy=.65, hz=1.085, slide=1.40, out=.135)
 LIP = dict(y=(-2.10, .82), z=3.225, out=.20)
 FORE, AFT, STERN = (1.10, 1.16), (-1.16, -1.10), (-3.84, -3.78)      # bulkheads
@@ -141,6 +142,7 @@ def frame_inset():
 
 
 def panes(roof=0.0):
+    close = kit.SLACK[0] < .004
     t = Bit("Trims", .003, 2)
     for fn, w, h in ((can, .085, .028), (quarter, .06, .022), (galley, .055, .020), (berth, .055, .020), (sky_, .06, .022)):
         q = hull.surf(); outside = -fn(*q.P.T); q.cut(lambda *p: outside)
@@ -151,7 +153,7 @@ def panes(roof=0.0):
             inner = hull.surf(SKIN + frame_inset()); inner.cut(lambda *p: outside)
             q.N = q.P - inner.P
             q.rim(1., "dark2", "Hull", "Reveal", lambda a, b: abs(fn(*((a + b) / 2))) < .01)
-        if fn in (sky_, quarter):
+        if fn in (sky_, quarter) or (fn is can and close):
             # The quarterlights meet the lining square, unlike the lofted hatch.
             # Capture the edge of the reveal with the same inboard retaining bead.
             if fn is quarter:
@@ -159,10 +161,30 @@ def panes(roof=0.0):
                 inner.cut(lambda *p: -fn(*p))
             bead = Bit("Small things", 0)
             for points, normals, closed in inner.loops():
-                bead.trim((points, -normals, closed), .028, .007, "rubber", step=.015)
+                bead.trim((points, -normals, closed), .028, .007, "rubber", step=.032 if fn is can else .015)
+            if fn is can:
+                # Clamp the other side of the seal against the existing 55 mm return.
+                # Use the same stations as the opening, including the turn under the nose.
+                land = hull.surf(SKIN + frame_inset())
+                land.cut(lambda *p: outside - .032)
+                for points, normals, closed in land.loops():
+                    bead.trim((points, -normals, closed), .034, .014, "leaf", step=.032)
         g = hull.surf(.030); g.cut(lambda *p: fn(*p) + .015); g.emit("glass", "Roof window" if fn is sky_ else "Hull", "Canopy" if fn in (can, quarter) else "Glass")
         if fn is sky_: f_ = hull.surf(.004); f_.cut(lambda *p: fn(*p) - .004); f_.cut(lambda *p: .052 - fn(*p)); f_.emit("dark2", "Roof window", "Sash"); f_.rim(.045, "dark2", "Roof window", "Sash edge"); f_.P -= f_.N * .045; f_.emit("dark2", "Roof window", "Sash back", True)
-    m = hull.surf(.004); m.cut(lambda X, Y, Z: lo(can(X, Y, Z) + .03, .026 - np.abs(X), Y - 1.5)); m.emit("dark2", "Hull", "Post"); m.rim(.075, "dark2", "Hull", "Post edge"); m.P -= m.N * .075; m.emit("dark2", "Hull", "Post back", True)
+    # Keep the 52 mm sightline. A narrower inside clamp bears on the rubber
+    # shoulder of the post and follows it through the bend over the nose.
+    m = hull.surf(.004)
+    m.cut(lambda X, Y, Z: lo(can(X, Y, Z) + .03, .026 - np.abs(X), Y - 1.5))
+    m.emit("dark2", "Hull", "Post")
+    depth = .063 if close else .075
+    m.rim(depth, "dark2", "Hull", "Post edge")
+    m.P -= m.N * depth
+    if close:
+        m.emit("rubber", "Hull", "Post back", True)
+        m.P[:, 0] *= .018 / .026
+        m.rim(.012, "dark2", "Hull", "Post edge")
+        m.P -= m.N * .012
+    m.emit("leaf" if close else "dark2", "Hull", "Post back", True)
     # The roof window over the bunk is also the second way out: two hinges and a catch one pulls from inside
     for y in (-2.98, -2.46): o = V((-.72 - .40, y, hull.top(y, -1.12))); d = facing(*o); t.cyl(o + d * .022 - Y * .06, o + d * .022 + Y * .06, .016, "bright", 16)
     yh = -2.72; o = V((-1.12, yh, hull.top(yh, -1.12))) + facing(-1.12, yh, hull.top(yh, -1.12)) * .022; a = V((-1.12, -2.46, hull.top(-2.46, -1.12))); c = V((-1.12, -2.98, hull.top(-2.98, -1.12))); body("Roof window").matrix_local = Matrix.Translation(o) @ Matrix.Rotation(radians(ROOF_SWING) * roof, 4, (a - c).normalized()) @ Matrix.Translation(-o)
@@ -195,11 +217,16 @@ def skins(slid=1.0, roof=0.0):
         else: a.rim(deep + lap, "arch", "Hull", "Well")
         if by: c.P[:, 2] = np.minimum(c.P[:, 2], FLOOR - .015)
         c.emit("arch", "Hull", "Well roof")
-    # Tuck the bottom of the reveal 3 mm under the threshold, clear of the deck.
+    # The cabin lining and the shell use the same door cut in Y and Z.
+    # Meet the inner frame at each station. A fixed extrusion falls short
+    # where the shoulder curves away under the upper corners of the door.
     def reveal(p, n):
-        if p[0] > .8 and abs(p[1]) < DOOR["hy"] and p[2] < FLOOR + .020:
-            return n + np.array((0., 0., .003 / (SKIN + .01)))
+        x, y, z = p
+        if x > .8 and abs(y) <= DOOR["hy"] + .001:
+            landing = hull.half(y, z, SKIN + frame_inset()) - .002
+            return np.array((x - landing, 0., max(0., FLOOR + .003 - z))) / (SKIN + .01)
         return n
+    h.cut(lambda X, Y, Z: np.maximum(Y - BELL["y"] - .12, np.hypot(X, Z - BELL["z"]) - .236))
     h.emit("hull", "Hull", "Hull plate"); at_arch = lambda p, q: abs(arch(*((p + q) / 2))) < .004; at_well = lambda p, q: any(abs(mid(w[0], p, q)) < .004 for w in WELLS); h.rim(SKIN + .01, "dark2", "Hull", "Reveal", lambda p, q: any(abs(mid(fn, p, q)) < .006 for fn in (door, quarter, galley, berth)), way=reveal, fns=OPEN)
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)
     for L in rings[door]: t.trim(L, .060, .016, "orange2"); t.trim(L, .016, .018, "rubber", .004, inset=-.026)
@@ -237,11 +264,62 @@ def collar(b, l, at, inner):
     b.loft([out(at - .004), out(at + .004), into(at + .004), into(at - .004)], "black", closed=True)
 
 
+def yoke(s, y, engine):
+    """Support both ends of the pod shaft. The two castings pass either side of the swept jet."""
+    x = X * s
+    o = V((0, y, ARCH["z"]))
+    cradle = Bit("Yoke", .010, 2)
+    bearing = Bit("Yoke", 0)
+    # The pod turns with its journal and the end nut inside the fixed bush.
+    pin = Bit("Trunnion", 0, 1, engine)
+    local = -x * POD["x"]
+    pin.lathe(local, x, [(.105, 2.14), (.126, 2.176), (.121, 2.20),
+                         (.077, 2.20), (.077, 2.327), (.063, 2.33)], "dark2", 44)
+    pin.lathe(local, x, [(.071, 2.32), (.071, 2.357), (.063, 2.364)], "bright", 6)
+    bearing.ring(o, x, .085, .111, 2.218, YOKE_X, "bright", 48)
+    bearing.lathe(o, x, [(.108, 2.217), (.159, 2.217), (.181, 2.241), (.181, 2.322),
+                         (.165, 2.344), (.128, 2.344), (.124, 2.331), (.108, 2.331)], "dark2", 52, True)
+
+    # Each row runs from the inside to the outside face. Flanges either side of a recessed web
+    # carry bending loads round the elbow. The root stops short of the lining and the bunk.
+    def arm(rows, mat, fit_side=False):
+        loops = []
+        for a, b, w in rows:
+            a, b = V(a), V(b)
+            loop = []
+            for t, u in ((0, -.75), (.15, -1), (.81, -1), (1, -.79), (1, -.56),
+                         (.80, -.42), (.80, .42), (1, .56), (1, .79), (.81, 1), (.15, 1), (0, .75)):
+                r, f, z = a.lerp(b, t)
+                f, z = f + u * w, z + u * w
+                if fit_side and not loops:
+                    r = max(1.645, hull.half(y + f, ARCH["z"] + z) - .030)
+                loop.append(o + x * r + Y * f + Z * z)
+            loops.append(loop)
+        cradle.loft(loops, mat)
+
+    arm([((0, -.60, .62), (0, -.99 if y > 0 else -.79, .805), .123),
+         ((1.94, -.586, .567), (1.98, -.855, .769), .125),
+         ((2.115, -.514, .45), (2.265, -.797, .664), .136),
+         ((2.214, -.381, .173), (2.335, -.652, .327), .143),
+         ((2.222, -.140, .043), (2.338, -.188, .097), .105),
+         ((2.224, -.093, .028), (2.330, -.099, .039), .074)], "cream", fit_side=True)
+    # The aft floor extends farther outboard. Land below it, while the nose root sits above the leg pin.
+    depth = .065 if y > 0 else .195
+    arm([((1.355, .702, -depth), (1.355, .774, -depth - .113), .054),
+         ((1.51, .557, -.413), (1.51, .706, -.527), .053),
+         ((1.74, .536, -.501), (1.74, .658, -.571), .036),
+         ((2.047, .514, -.486), (2.110, .664, -.556), .044),
+         ((2.211, .350, -.355), (2.328, .522, -.521), .062),
+         ((2.224, .067, -.259), (2.331, .122, -.350), .070),
+         ((2.224, .022, -.108), (2.337, .048, -.110), .065)], "bare")
+
+
 def engines():
     c = Bit("Shafts", .006, 2); r, F, A_ = POD["r"], POD["fore"], POD["aft"] - POD["bell"]; l = pod_loft()
     for k, y in enumerate(ARCH["y"]):
         for s in (1, -1):
             n = f"Engine {('fore', 'aft')[k]} {'starboard' if s > 0 else 'port'}"; fan = "Fan" + n[6:]; q = l.surf(); q.cut(lambda X, Y, Z: lo(Y + A_ - .004, F - .004 - Y))
+            yoke(s, y, n)
             for g in strip(q, (F - .17, -A_ + .15), w=.004): g.emit("pod", n, "Pod skin"); g.rim(.012, "dark2", n, "Pod edge")
             [band(l, j, n) for j in (F - .17, -A_ + .15)]; p, f, b_ = Bit("Engine rings", .005, 2, n), Bit("Engine small", .002, 1, n), Bit("Fan", .002, 1, fan)
             p.lathe((0, F, 0), Y, [(r * .66, -.05), (r * .815, -.035), (r * .795, .018), (r * .72, .032), (r * .655, .004), (r * .635, -.08), (r * .63, -.30), (r * .66, -.30)], "bright", 72, True); p.lathe((0, F - .30, 0), Y, [(.002, -.012), (r * .66, -.012), (r * .66, .0), (.002, .0)], "black", 72); collar(p, l, F - .020, r * .70); collar(p, l, -A_ + .022, r * .60); p.lathe((0, -A_ + .10, 0), Y, [(.002, 0), (r * .60, 0), (r * .60, .010), (.002, .010)], "throat", 72); b_.lathe((0, F - .20, 0), Y, [(.088, -.10), (.086, .0), (.070, .07), (.036, .12), (.002, .135)], "orange2", 48)
@@ -253,11 +331,55 @@ def engines():
             for i in range(9): a = i * tau / 9; u = V((cos(a), 0, sin(a))); f.beam(u * r * .28 - Y * (A_ - .02), u * r * .62 - Y * (A_ - .02), .006, .07, "bell", Y)
             p.lathe((-s * (r * .97), 0, 0), X * -s, [(.03, -.05), (.115, -.05), (.115, .02), (.095, .032), (.03, .032)], "dark2", 40)
             body(n).location = (s * POD["x"], y, ARCH["z"]); body(fan).location = body(n).location; c.lathe((s * ARCH["x"], y, ARCH["z"]), X * s, [(.02, -.02), (.20, -.02), (.20, .018), (.15, .034), (.085, .04), (.085, .16), (.02, .16)], "bright", 48); [c.cyl((s * (ARCH["x"] + .016), y + .175 * cos(a), ARCH["z"] + .175 * sin(a)), (s * (ARCH["x"] + .032), y + .175 * cos(a), ARCH["z"] + .175 * sin(a)), .011, "dark2", 6) for a in np.arange(0, tau, tau / 10)]
-    # One bell in the stern for the long way between worlds
-    c = Bit("Stern bell", .005, 2); o = V((0, BELL["y"], BELL["z"])); k = BELL["r"] / .505; f_ = BELL["long"]; c.lathe(o, -Y, [(.22, -.03), (.560, -.03), (.560, .014), (.548, .026), (.47, .034), (.36, .050), (.34, .004), (.22, .004)], "dark2", 84, True); [c.cyl(o + V((.515 * cos(a), -.020, .515 * sin(a))), o + V((.515 * cos(a), -.044, .515 * sin(a))), .013, "bright", 6) for a in np.arange(0, tau, tau / 16)]
-    c.lathe(o, -Y, [(a * k, b * f_) for a, b in ((.02, -.02), (.26, -.02), (.30, .05), (.36, .14), (.44, .27), (.49, .41), (.505, .52), (.488, .52), (.470, .41), (.42, .28), (.32, .14), (.18, .05), (.02, .04))], "bell", 96)
-    for q, w in ((.17, .392), (.29, .462)): c.lathe(o, -Y, [((w - .03) * k, q * f_ - .013), ((w + .012) * k, q * f_ - .013), ((w + .012) * k, q * f_ + .013), ((w - .03) * k, q * f_ + .013)], "bell", 84, True)
-    for a in (radians(35), radians(145), radians(270)): u = V((cos(a), 0, sin(a))); c.cyl(o + u * .44 - Y * .02, o + u * .375 - Y * .27, .018, "bright", 14); c.cyl(o + u * .45 - Y * .01, o + u * .42 - Y * .13, .028, "dark2", 14)
+    stern_bell()
+
+
+def stern_bell():
+    """Distances along the drive are positive aft from the skin. The lip stays on the flight plan's exit plane."""
+    o = V((0, BELL["y"], BELL["z"]))
+    end, r = BELL["long"] * .52, BELL["r"]
+    c = Bit("Stern bell", .004, 2)
+    # Carbon lining runs through the end plate to the chamber. The flared wall and its folded rim
+    # are hollow all the way to this liner. Keep the hot face free of the outer collar.
+    c.lathe(o, -Y, [(.202, -.145), (.212, .025), (.17, .049), (.137, .012), (.134, -.108)], "throat", 64)
+    c.lathe(o, -Y, [(.184, -.028), (.246, -.028), (.295, .072), (.345, .152),
+                    (.394, .25), (.429, .36), (r, end - .025), (r, end), (r - .022, end),
+                    (.408, .365), (.37, .25), (.313, .146), (.219, .06), (.178, .042)], "bell", 96, True)
+    c.ring(o, -Y, r - .009, r + .009, end - .041, end - .003, "blade", 96)
+    c.lathe(o, -Y, [(.35, .177), (.411, .177), (.432, .20), (.432, .251),
+                    (.418, .265), (.392, .265)], "blade", 84, True)
+
+    # Annular seat wraps over the cut edge of the hull. Four tapered webs take the collar load
+    # through that seat to the shield frame on the aft bulkhead, clear of the reactor cylinder.
+    c.lathe(o, -Y, [(.221, -.072), (.83, -.135), (.83, -.034), (.786, .021), (.708, .045),
+                    (.64, .045), (.588, .018), (.235, .018)], "dark2", 96, True)
+    c.ring(o, -Y, .593, .623, .008, .035, "blade", 84)
+    for angle in (36, 144, 216, 324):
+        a = radians(angle)
+        u, v = V((cos(a), 0, sin(a))), V((-sin(a), 0, cos(a)))
+        def web(profile, half, mat):
+            c.loft([[o + u * radius - Y * depth + v * w for radius, depth in profile] for w in (-half, half)], mat)
+        web([(.484, -.57), (.588, -.57), (.701, -.06), (.564, -.06)], .05, "dark2")
+        web([(.546, .006), (.725, .006), (.725, .072), (.466, .246), (.415, .246), (.415, .178)], .049, "bare")
+        web([(.702, .052), (.732, .069), (.475, .265), (.424, .265), (.424, .238)], .078, "blade")
+
+    # Two rolled shields protect the enamel above and below. The open sides expose the webs
+    # and leave a continuous air gap between the shields and the expanding bell.
+    for top in (pi / 2, -pi / 2):
+        def shield(profile, mat):
+            loops = []
+            for t in np.linspace(-1, 1, fine(27, 8)):
+                section = []
+                for radius, depth in profile:
+                    a = top + t * radians(63 - 53 * depth)
+                    section.append(o + V((radius * cos(a), -depth, radius * sin(a))))
+                loops.append(section)
+            c.loft(loops, mat)
+        shield([(.812, -.036), (.788, .058), (.686, .249), (.628, .32),
+                (.574, .32), (.624, .236), (.722, .044), (.735, -.036)], "dark2")
+        shield([(.807, .008), (.804, .059), (.698, .254), (.659, .298),
+                (.636, .289), (.67, .246), (.766, .045), (.769, .008)], "cream")
+        shield([(.648, .285), (.634, .328), (.572, .328), (.566, .31), (.60, .294)], "blade")
 
 
 def lamps():
@@ -418,6 +540,20 @@ def pressure_door(axis, at, c, half, label):
         hanger.box(point(c + side * .19, LEAF_TOP + .008, at_leaf), point(.060, .022, .008), "bare")
 
 
+def screen_mount(t, r, u, n, w, h):
+    """The flat display sits in a rubber seat inside a bevelled cast shell."""
+    bezel = Bit("Small things", 0)
+    def outline(offset, depth):
+        radius = .001 + offset
+        return [t + n * depth + r * (i * (w - .001) + radius * cos(a)) + u * (j * (h - .001) + radius * sin(a))
+                for k, (i, j) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1)))
+                for a in np.linspace(k * pi / 2, (k + 1) * pi / 2, 5)]
+    bezel.loft([outline(d, z) for d, z in ((.003, -.016), (.008, -.011), (.008, .002), (.006, .004),
+                                           (.004, .004), (.003, .003), (.003, -.003))], "leaf")
+    bezel.loft([outline(d, z) for d, z in ((0, -.004), (.0035, -.004), (.0035, .002), (.001, .002), (0, .001))],
+               "rubber", closed=True)
+
+
 def chair(x, pilot):
     b, q, k = Bit("Furniture", .008, 3), Bit("Soft", 0), Bit("Small things", .003, 2); y, z = SEAT["y"], SEAT["z"]; R = Matrix.Rotation(radians(12), 3, "X"); back = lambda *a: V((x, y - .275, z + .04)) + R @ V(a)
     b.lathe((x, y, FLOOR - .002), Z, [(.02, -.03), (.10, -.03), (.10, 0), (.215, 0), (.215, .016), (.18, .030), (.075, .045), (.062, .10), (.062, z - FLOOR - .165), (.02, z - FLOOR - .165)], "dark2", 48); b.box((x, y, z - .155), (.36, .38, .05), "dark2"); b.box((x, y, z - .115), (.50, .50, .045), "dark2")
@@ -430,11 +566,14 @@ def chair(x, pilot):
         if pilot:                                                    # a real stick for each hand and a small screen before it
             o = V((a, y + STICK["y"], z + .22)); d = V(STICK["d"]).normalized(); k.lathe(o, d, [(.02, 0), (.034, 0), (.030, .012), (.022, .030), (.016, .040)], "rubber", 28); Bit("Grips", .003, 2, "Stick" if s > 0 else "Throttle").lathe(o, d, [(.010, .03), (.014, .05), (.022, .060), (.0235, .080), (.0205, .098), (.0235, .116), (.0205, .134), (.0235, .152), (.0215, .166), (.0235, .180), (.0215, .194), (.012, .201), (.002, .202)], "rubber", 32)
             t = V((a + s * .02, y + .78, z + .325)); eye = V((x, y + .10, 2.30)); n = V((0, eye.y - t.y, eye.z - t.z)).normalized(); u = (Z - n * n.z).normalized(); r = u.cross(n); Rs = Matrix((r, u, n)).transposed(); b.beam((a, y + .34, z + .203), (a, y + .47, z + .203), .030, .024, "dark2")
-            k.tube([V((a + s * .015, y + .43, z + .200)), V((a + s * .030, y + .62, z + .165)), V((a + s * .025, y + .78, z + .20)), t - n * .055 - u * .02, t - n * .012], .0125, "dark2", 16, 8); b.box(t - n * .020, (.07, .07, .022), "dark2", Rs); b.box(t - n * .008, (.225, .150, .014), "dark2", Rs)
+            k.tube([V((a + s * .015, y + .43, z + .200)), V((a + s * .030, y + .62, z + .165)), V((a + s * .025, y + .78, z + .20)), t - n * .055 - u * .02, t - n * .012], .0125, "dark2", 16, 8); b.box(t - n * .020, (.07, .07, .022), "dark2", Rs)
+            w, h = .105, .0677
+            if kit.SLACK[0] < .004: screen_mount(t, r, u, n, w, h)
+            else: b.box(t - n * .008, (.225, .150, .014), "dark2", Rs)
             if s < 0:                                                # what the pilot switches, at his left hand and in his view: two rows of four, one glass beside the screen
                 c = t - X * (.1125 + .012 + .157); b.beam(t - n * .020 - X * .05, c - n * .020 + X * .10, .030, .014, "dark2", n); b.box(c - n * .008, (.322, .204, .014), "dark2", Rs); b.beam(c - n * .02 - X * .10, V((-hull.half(c.y, c.z - .05, SKIN) + .004, c.y + .03, c.z - .05)), .034, .024, "dark2", n)
                 plate(c + u * .049, n, u, ["gear", "engines", "drive", "head lamps"]); plate(c - u * .049, n, u, ["reactor", "lamps cab", "fan", "heat"])
-            w, h = .105, .0677; k.add([t + r * i * w + u * j * h + n * .0006 for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], "screen"); SCREENS.append(dict(name="Screen " + ("port" if s < 0 else "starboard"), page="flight" if s < 0 else "ground", center=tuple(t + n * .0008), right=tuple(r), up=tuple(u), width=2 * w, height=2 * h))
+            k.add([t + r * i * w + u * j * h + n * .0006 for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], "screen"); SCREENS.append(dict(name="Screen " + ("port" if s < 0 else "starboard"), page="flight" if s < 0 else "ground", center=tuple(t + n * .0008), right=tuple(r), up=tuple(u), width=2 * w, height=2 * h))
 
 
 def chest(b, x0, x1, y0, y1, z0, z1, ys, zs, mat="cab"):

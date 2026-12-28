@@ -914,6 +914,29 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        void BeginWarp()
+        {
+            // A world can be eclipsed, or the lane blocked from this side of orbit.
+            var route=game.Route;
+            for(int target=0;target<OceanWorld.WorldCount;target++)
+            {
+                if(target==OceanWorld.World || !route.Select(target)) continue;
+                for(int i=0;i<24;i++)
+                {
+                    var path=new Orbit(i*Math.PI/12);
+                    route.Observe(path,game.Attitude);
+                    if(!route.Clear) continue;
+                    typeof(Expedition).GetProperty("Path").SetValue(game,path);
+                    game.StopTurn(Quaternion.LookRotation(route.Target));
+                    route.Observe(path,game.Attitude);
+                    if(!route.Begin(path,game.Rotation))
+                        throw new InvalidOperationException("Warp refused to "+route.Destination);
+                    return;
+                }
+            }
+            throw new InvalidOperationException("No open warp lane from "+game.Route.Origin);
+        }
+
         // From orbit into a warp with the planet behind, then down through the
         // heights where the far clouds change over to the near ones. With shots
         // the same way again, slowly, for a picture of single live frames.
@@ -952,23 +975,8 @@ namespace Heliopause
             yield return For(4,t=>game.StopTurn(turn*Quaternion.Euler(0,60*t,0)));
             yield return Series("turn",1,0);
             Leg("warp");
-            // A lane that is open now, from wherever in the orbit it starts.
-            var lane=new Transfer();
-            lane.Select(1);
-            var path=game.Path;
-            for(int i=0;i<24;i++)
-            {
-                lane.Observe(new Orbit(i*Math.PI/12),Vector2.zero);
-                if(lane.Clear && !lane.WaitRequired) { path=new Orbit(i*Math.PI/12); break; }
-            }
-            typeof(Expedition).GetProperty("Path").SetValue(game,path);
-            game.Route.Select(1);
-            for(int i=0;i<3;i++) yield return null;
-            game.StopTurn(Quaternion.LookRotation(game.Route.Target));
-            yield return null;
-            yield return null;
             yield return Tap(Key.V);
-            if(!game.Route.Begin(game.Path,game.Rotation)) throw new InvalidOperationException("Warp refused");
+            BeginWarp();
             Leg("warp away");
             yield return Series("warp",14,.15f);
             yield return For(8);
@@ -1115,10 +1123,20 @@ namespace Heliopause
                     yield return For(1);
                     yield return Tap(Key.M);
                 }
-                game.HelmAction("Jump");
-                yield return For(14);
-                Debug.Log($"PERF warp {game.Route.Active} on course {game.Route.Assisting}");
-                if(game.Route.Active) game.HelmAction("Jump");
+                // One transfer per hull covers the field shared by all worlds.
+                if(world==0)
+                {
+                    BeginWarp();
+                    yield return For(2);
+                    var field=FindAnyObjectByType<WarpField>();
+                    if(!game.Route.Active || !field || field.Intensity<=0)
+                        throw new InvalidOperationException("No warp field to "+game.Route.Destination);
+                    Debug.Log($"PERF warp {game.Route.Active} {game.Route.Origin} to {game.Route.Destination} intensity {field.Intensity:F2}");
+                    game.HelmAction("Jump");
+                    if(game.Route.Active) throw new InvalidOperationException("Failed to drop out of warp");
+                    game.Route.ClearDestination();
+                    game.Route.LeaveOrbit();
+                }
                 home.SetValue(game,false);
             }
         }
