@@ -138,9 +138,18 @@ namespace Heliopause
             Box(-1.5f,1.5f,1.3f,3.1f,9.6f,10.7f)
         };
 
+        // The drill room: both sides, the well below the drill and, above the slats, the gap
+        // between the decks.
+        internal override Bounds[] Yards => yards;
+        static readonly Bounds[] yards={ Box(-2.63f,2.63f,.06f,2.36f,.16f,4.14f) };
+
         // The slats close the roof between the two decks once the tower is down.
         internal override Bounds[] Roofs => roofs;
-        static readonly Bounds[] roofs={ Box(-1.4f,1.4f,2.2f,2.3f,.15f,4.75f) };
+        // The shoulders of lock, workshop and cab lean, and under the bays of the drill
+        // room there is no floor. Without these the ground stood in all of them.
+        static readonly Bounds[] roofs={
+            Box(-1.4f,1.4f,2.2f,2.3f,.15f,4.75f), Box(-2.55f,2.55f,2.12f,2.22f,4.14f,6.75f), Box(-1.9f,1.9f,2.9f,3.3f,4.7f,9.5f), Box(-2.55f,2.55f,.04f,.18f,.16f,4.14f)
+        };
 
         internal override bool Encloses(string name)
         {

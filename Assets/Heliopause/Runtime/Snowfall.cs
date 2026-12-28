@@ -184,7 +184,7 @@ namespace Heliopause
                 flakes=new Material(Resources.Load<Shader>("Snowfall")){name="Snowfall"};
             for(int k=0;k<3;k++) wander[k]+=velocity[k]*(double)dt;
             // One speck out of sight builds the pipeline behind the title.
-            if(!falling && Time.frameCount>600) return;
+            if((!falling || game.Below) && Time.frameCount>600) return;
             var at=game.InOrbit ? Vector3.zero : Quaternion.Inverse(inverse)*eye;
             double x=wander[0]-(game.Latitude*Radius+at.x), y=wander[1]-(game.Local.Position.y+at.y),
                 z=wander[2]-(game.SurfaceAngle*Radius+at.z);

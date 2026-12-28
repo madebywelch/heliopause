@@ -38,6 +38,7 @@ namespace Heliopause
         bool shaken;
         int warmed;
         BuriedPanes panes;
+        DoorEarth doors;
         Crust crust;
         internal int SlabCount => crust?.Count ?? 0;
         // Cracks round a hull that is being pulled: how far they have run and how wide
@@ -539,6 +540,8 @@ namespace Heliopause
         {
             panes??=new BuriedPanes();
             panes.Tick(owner);
+            doors??=new DoorEarth();
+            doors.Tick(owner,Time.deltaTime);
         }
 
         // Draw one invisible clod, sheet and puff as the game starts, or the
@@ -680,6 +683,7 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Shake;
             RenderPipelineManager.endCameraRendering-=Still;
             panes?.Dispose();
+            doors?.Dispose();
             crust?.Dispose();
             Shader.SetGlobalVector(RuptureReach,Vector4.zero);
             own?.Dispose();
@@ -712,7 +716,8 @@ namespace Heliopause
         void Touched(int world,double x,double z,float radius) => dirty=true;
 
         // A ship with a table of her own parts has no list of panes. There the outer
-        // faces of the drawn glass carry the sheet.
+        // faces of the drawn glass carry the sheet. A pane in a door goes with its leaf,
+        // and DoorEarth stands behind it. One between two rooms has no earth before it.
         readonly System.Collections.Generic.List<(Vector3 at,Vector3 out_)> glass=new();
         readonly System.Collections.Generic.List<int> faces=new();
         void Against(Expedition game)
@@ -721,16 +726,17 @@ namespace Heliopause
             {
                 var seat=game.Hull.Deck.Helm+Vector3.up;
                 var known=new System.Collections.Generic.Dictionary<Vector3,int>();
+                var doors=ShipPlan.Load(Fleet.Active.Plan).openings;
                 foreach(var part in game.Model.Parts)
                 {
-                    if(part.Material!="K / silica laminate") continue;
+                    if(part.Material!="K / silica laminate" || Array.Exists(doors,d=>d.body==part.Parent)) continue;
                     Vector3[] p=part.Mesh.vertices, n=part.Mesh.normals;
                     var corner=part.Mesh.triangles;
                     for(int i=0;i<corner.Length;i+=3)
                     {
                         var middle=(p[corner[i]]+p[corner[i+1]]+p[corner[i+2]])/3;
                         var face=(n[corner[i]]+n[corner[i+1]]+n[corner[i+2]]).normalized;
-                        if(Vector3.Dot(face,(middle-seat).normalized)<.2f) continue;
+                        if(Vector3.Dot(face,(middle-seat).normalized)<.2f || HullForm.Current.Room(middle+.35f*face)) continue;
                         for(int k=0;k<3;k++)
                         {
                             var at=p[corner[i+k]];
@@ -802,15 +808,12 @@ namespace Heliopause
             depths.Clear();
             indices.Clear();
             var pose=game.Rotation;
-            // The boarding recess has no glass. Its window looks out through the open
-            // end, where the earth stands as it does against a pane.
             bool drawn=Fleet.Active.Plan!=null;
             if(drawn) Against(game);
             int panes=drawn ? 0 : KestrelHull.Glass.Length;
-            bool recess=!drawn && !game.Outside && !game.SideHatchOpen;
-            for(int k=0;k<(recess ? panes+1 : panes);k++)
+            for(int k=0;k<panes;k++)
             {
-                var pane=k<panes ? KestrelHull.Glass[k] : (center:new Vector3(4.3f,.92f,KestrelWalk.Entrance),size:new Vector3(1.9f,2.5f,0),rotation:Quaternion.LookRotation(Vector3.right));
+                var pane=KestrelHull.Glass[k];
                 var out_=pane.rotation*Vector3.forward;
                 float half=.5f*pane.size.z+.09f;
                 int first=points.Count;
@@ -820,7 +823,6 @@ namespace Heliopause
                 {
                     var p=pane.center+pane.rotation*new Vector3((i/(float)Across-.5f)*pane.size.x,(j/(float)Up-.5f)*pane.size.y,half);
                     float over=flight.SoilSeen(pose,p);
-                    if(k==panes) over=Mathf.Max(over,flight.SoilSeen(pose,p+out_));
                     buried|=over>-.3f;
                     points.Add(p);
                     normals.Add(-out_);

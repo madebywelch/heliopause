@@ -234,6 +234,13 @@ namespace Heliopause
             Box(-.8f,.8f,.3f,3.5f,7.7f,9.6f), Box(-1.4f,1.4f,1.415f,3.535f,13,14.9f), Box(-.8f,.8f,1.55f,3.25f,14.9f,16)
         };
 
+        // The aisle over the steps, the nose of the cab and the depth of the crew door,
+        // which no level solid closes. Neither rain nor ground stands in them.
+        internal override Bounds[] Roofs => roofs;
+        static readonly Bounds[] roofs={
+            Box(-1,1,.25f,3.6f,8.05f,8.85f), Box(-1,1,.8f,3.6f,8.85f,9.65f), Box(-.8f,.8f,1,3.2f,14.9f,15.9f), Box(-2.5f,-2.2f,0,2.2f,5.9f,7.1f)
+        };
+
         internal override bool Encloses(string name)
         {
             foreach(string part in new[]{ "Hold deck","Hold wall","Hold ceiling","Lock deck","Lock wall","Stern header",

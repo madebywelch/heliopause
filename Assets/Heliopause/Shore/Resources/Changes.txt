@@ -1,3 +1,8 @@
+0107
+- Doors of a buried ship open onto a wall of earth, sand or snow
+- Some of it falls in, and you can dig your way out through it
+- No more slabs of earth or drifting sand inside a crashed ship
+
 0106
 - The menu appears about ten seconds sooner after a new build
 - Going through the ships in the menu no longer freezes

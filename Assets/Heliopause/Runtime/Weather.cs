@@ -200,7 +200,7 @@ namespace Heliopause
                 Squall.Flow(OceanWorld.World)*(float)game.EcologyTime : Airflow.Drift);
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
-            bool roofed = onFoot && GroundLedger.Cover(east + observer.x, height + observer.y, north + observer.z) > 0;
+            bool roofed = game.Below || onFoot && GroundLedger.Cover(east + observer.x, height + observer.y, north + observer.z) > 0;
             Rain(game, relativeWind, inverse, roofed ? 0 : air.Rain, dt);
 
             float flash = air.Flash*game.Settings.Flash;

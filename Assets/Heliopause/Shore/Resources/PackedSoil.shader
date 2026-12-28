@@ -7,7 +7,7 @@ Shader "Heliopause/Packed soil"
     {
         _Tint ("Soil, linear", Vector) = (.108,.071,.043,1)
         _Slip ("Way of the hull through the soil, in its own axes", Vector) = (0,0,0,0)
-        _Pressed ("Against glass 1, on the hull -1, on one of another class -2", Float) = 0
+        _Pressed ("In a doorway 2, against glass 1, on the hull -1, on one of another class -2", Float) = 0
     }
     SubShader
     {
@@ -46,7 +46,7 @@ Shader "Heliopause/Packed soil"
             float4 grit = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*.83);
             grit = .55*grit+.45*SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.zxy*3.7+.2*grit.arg);
             // The line against the pane is as ragged as the clods that made it.
-            if (_Pressed>.5) clip(i.depth+.34*(grit.g-.5)+.12*(grit.a-.5));
+            if (_Pressed>.5 && _Pressed<1.5) clip(i.depth+.34*(grit.g-.5)+.12*(grit.a-.5));
             // On the deck it ends at the plates, and thins out into crumbs.
             // From a room it ends further out, or it comes through a ceiling of thin sheet.
             if (_Pressed<-.5) clip(min(_Pressed<-1.5 ? 1 : HullDistance(i.local)-.15*_EyeAboard,i.depth+.32*(grit.g-.62)));
@@ -77,8 +77,31 @@ Shader "Heliopause/Packed soil"
                     n = normalize(n+1.5*(heap.gbr-.5));
                     soil *= .62+.76*heap.a;
                 }
+                if (_Pressed>1.5)
+                {
+                    // An arm's length away it is lumps in fine crumbs, with stones and
+                    // darker hollows, and paler where it has dried near the surface.
+                    float4 lumps = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.zxy*.31);
+                    float4 crumbs = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.yzx*9.1+.13*grit.rgb);
+                    float4 grains = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.xzy*34+.3*crumbs.gbr);
+                    n = normalize((front ? i.n : -i.n)+.75*(grit.arg-.5)+.55*(lumps.gbr-.5)+.8*(crumbs.rga-.5)+.6*(grains.gar-.5));
+                    soil = _Tint.rgb*(.58+.55*lumps.r+.50*(grit.r-.5)+.65*(crumbs.g-.5)+.45*(grains.b-.5));
+                    soil *= 1-.5*smoothstep(.52,.30,grit.b);
+                    float stone = smoothstep(.66,.70,.6*crumbs.b+.4*grit.a);
+                    soil = lerp(soil,dot(_Tint.rgb,.45).xxx+.05*crumbs.r,.55*stone);
+                    soil *= lerp(1,1.18,exp2(-3*max(0,i.depth)));
+                    // Packed snow has no stones and hardly a dark hollow. Light runs on inside it.
+                    float snow = smoothstep(.45,.6,_Tint.b);
+                    soil = lerp(soil,1.12*_Tint.rgb*(.86+.20*lumps.r+.42*(crumbs.g-.5)+.30*(grains.b-.5)+.24*(grit.b-.5)),snow);
+                    n = normalize(lerp(n,front ? i.n : -i.n,.30*snow));
+                }
                 float3 light;
-                if (_Pressed>.5)
+                if (_Pressed>1.5)
+                {
+                    // The lamps of the room do most of it. Daylight comes down a hand's breadth.
+                    light = GroundLight()*.42*exp2(-3.5*max(0,i.depth))*saturate(.55+.45*n.y)+lerp(float3(.42,.34,.25),float3(.46,.46,.47),smoothstep(.45,.6,_Tint.b));
+                }
+                else if (_Pressed>.5)
                 {
                     // Only the cabin lights reach the soil behind the glass,
                     // with a little of the sky just under the surface.
@@ -97,7 +120,7 @@ Shader "Heliopause/Packed soil"
                 LIGHT_LOOP_BEGIN(count)
                     Light lamp = GetAdditionalPerObjectLight(lightIndex,i.world);
                     // A clod that flies past a lamp would burn out.
-                    light += lamp.color*(min(lamp.distanceAttenuation,_Pressed==0 ? .9 : 1e4)*.32*saturate(.25+.75*dot(n,lamp.direction)));
+                    light += lamp.color*(min(lamp.distanceAttenuation,_Pressed==0 ? .9 : 1e4)*(_Pressed>1.5 ? .5 : .32)*saturate(.25+.75*dot(n,lamp.direction)));
                 LIGHT_LOOP_END
                 #endif
                 return half4(soil*light,1);

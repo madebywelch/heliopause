@@ -27,6 +27,10 @@ namespace Heliopause
             }
         }
 
+        // The eyes of somebody aboard are below the level of the ground, where no rain
+        // and no snow falls past an open door.
+        internal bool Below => !Outside && !Exterior && Local.Embedded && Local.SoilOver(Rotation,eyes.transform.position)>0;
+
         // What the pilot of a buried ship can do, for as long as the ground holds her.
         internal string Stuck
         {
@@ -56,9 +60,12 @@ namespace Heliopause
                     HatchCrowded ? "E   Squeeze in through the gap" : "E   Climb aboard";
                 return true;
             }
-            // Earth that came in through the doorway may lie before the door.
+            // Earth that came in through the doorway may lie before the door, and it
+            // stands in the frame when the door is open.
+            var frame=steps.HatchBounds;
+            frame.Expand(new Vector3(.8f,.1f,.1f));
             if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && seal.Raycast(ray,out _,2.45f))) return false;
+                hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && (seal.Raycast(ray,out _,2.45f) || frame.Contains(hit.point)))) return false;
             if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
             focus=cover>Passable ? Use.Dig : Use.ClimbOut;
             Prompt=cover>Passable ? $"E   Dig     {cover:0.0} m of {Cover} holds the hatch shut" :
