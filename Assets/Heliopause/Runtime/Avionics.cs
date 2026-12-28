@@ -1306,8 +1306,7 @@ namespace Heliopause
 
         // The room behind the inner door is the open drill room and no hold.
         bool Airy => game.ObservedHull.Air.Airy;
-        // A hull with a plan has a store room on this circuit, and the driller a workshop on that one.
-        string Title(int circuit) => Circuits[circuit] switch { "Washroom" when Airy=>"STORE ROOM", "Galley" when Airy=>"WORKSHOP", _=>CircuitTitles[circuit] };
+        string Title(int circuit) => Circuits[circuit] switch { "Galley" when Airy=>"WORKSHOP", _=>CircuitTitles[circuit] };
 
         void Doors(Panel p)
         {

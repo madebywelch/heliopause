@@ -83,7 +83,7 @@ namespace Heliopause
             string state=On(act) ? "ON" : "OFF";
             return act switch
             {
-                Room=>(game.Hull.Plan!=null ? "Cell lamps    " : "Cabin lamps    ")+(On(act) ? "FULL" : game.systems.IsOn("Night") ? "NIGHT" : "OFF"),
+                Room=>(game.Hull.Air.Airy ? "Cab lamps    " : game.Hull.Plan!=null ? "Cell lamps    " : "Cabin lamps    ")+(On(act) ? "FULL" : game.systems.IsOn("Night") ? "NIGHT" : "OFF"),
                 "Drive"=>"Drive circuit    "+(On(act) ? "CLOSED" : "OPEN"),
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
                 "Gear"=>game.GearDown ? "Raise the legs" : "Lower the legs", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
@@ -92,7 +92,7 @@ namespace Heliopause
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state,
                 "Deck"=>(game.Hull.Plan!=null ? "Lock lamps    " : "Floor lamps    ")+state, "Porch"=>"Porch lamps    "+state,
                 "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cabin lamps    "+state, "Chart"=>"Table lamp    "+state, "Reading"=>"Reading lamp    "+state,
-                "Washroom"=>"Washroom lamps    "+state, "Galley"=>"Galley lamps    "+state, "Ventilation"=>"Fan    "+state,
+                "Washroom"=>"Washroom lamps    "+state, "Galley"=>(game.Hull.Air.Airy ? "Workshop lamps    " : "Galley lamps    ")+state, "Ventilation"=>"Fan    "+state,
                 "Heater"=>"Heating    "+state, "Instruments"=>"Screens    "+state, "Basin heater"=>"Warm water    "+state, _=>null
             };
         }

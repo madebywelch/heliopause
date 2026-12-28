@@ -63,7 +63,7 @@ for n, s in SIDES: p = (s * F.POD["x"], F.BELL["pivot"], F.POD["z"]); body("Bell
 for e in F.LIFT: body("Lift " + e["name"], turn("lift engines", X, (e["x"], e["y"], e["top"] + .10), -8, 8, -8, 8))
 # Below nought the stair hangs lower than on level ground, for a slope
 S = F.AIRSTAIR; f = degrees(atan2(S["top"] - .10, S["run"])) + 90; channel("stair", -.1, 1, 0, 3); body("Stair", turn("stair", Y, (S["x"], F.OUTER["y"], S["top"] - .04), .1 * f, -f, -.1, 1))
-O = F.OUTER; channel("crew door", 0, 1, 0, 1.6); body("Crew door", slide("crew door", X, 0, O["out"], 0, .25), slide("crew door", Y, 0, O["slide"], .25, 1))
+O = F.OUTER; channel("crew door", 0, 1, 0, 1.6); body("Crew door", slide("crew door", X, 0, O["out"], 0, .25), slide("crew door", Z, 0, O["rise"], 0, .25), slide("crew door", Y, 0, O["slide"], .25, 1))
 B = F.BOOM; l = sqrt(sum(c * c for c in B["axis"])); a = tuple(c / l for c in B["axis"]); channel("scanner", 0, 1, 0, 5); body("Boom middle", slide("scanner", a, 0, B["out"] / 2)); body("Boom", slide("scanner", a, 0, B["out"]))
 # Under the hands of the pilot
 q = F.STICK; channel("stick pitch", -14, 14, 0, .2, "degrees"); channel("stick roll", -16, 16, 0, .2, "degrees"); channel("throttle", -12, 0, 0, .2, "degrees")
@@ -71,6 +71,7 @@ body("Stick", turn("stick pitch", X, q, -14, 14, -14, 14), turn("stick roll", Y,
 channel("drill seat", 0, 1, 0, 3); body("Drill seat", slide("drill seat", X, F.SEATREST["x"], 0), turn("drill seat", Z, (*F.DRILLSEAT, 0), F.SEATREST["turn"], 0))
 for n, v, q in (("Pool door", X, F.POOLDOOR["slide"]), ("Shop door", Y, F.SHOPDOOR["slide"])): channel(n.lower(), 0, 1, 0, 1.1); body(n, slide(n.lower(), v, 0, q))
 channel("toilet door", 0, 1, 0, 1.1); body("Toilet door", turn("toilet door", Z, (F.WCDOOR["x"][1] + .017, F.WC["y"][1] + .038, 0), 0, -88))
+B = F.TOILET; channel("toilet lid", 0, 1, 0, .56); body("Toilet lid", turn("toilet lid", (-1, 0, 0), (B["x"], B["y"] + .283, F.F2 + B["up"] + .455), 0, 91))
 T = F.TANKS; h0, h1 = T["z"][0] + .14, T["z"][1] - .14
 for i in (1, 2): channel(f"tank {i}", 0, 1, 0, 120); body(f"Tank {i} level", squeeze(f"tank {i}", Z, (0, 0, h0), .001, 1)); body(f"Tank {i} mark", slide(f"tank {i}", Z, 0, h1 - h0))
 
@@ -126,4 +127,4 @@ def names(st):
     g = lambda k: (st[k + " starboard"], st[k + " port"])
     return dict(tower=st["tower"], ql=st["drive"], well=st["well"], jaws=st["jaws"], hatch=st["belly doors"], arm=g("arm"), reach=g("reach"), lift=g("lift"), chute=st["chute"], slats=st["slats"], shutter=st["shutters"], bar=g("bar"), flap=g("hose lid"), ladder=st["ladders"], rail=st["rails"],
                 thump=st["thumper"], seat=st["drill seat"], gear=tuple(st["leg " + n] for n in LEGS), screw=st["screws"], stair=st["stair"], door=st["crew door"], bell=(st["bell pitch"], st["bell yaw"]), nozzle=st["lift engines"], stick=(st["stick pitch"], st["stick roll"]), throttle=st["throttle"], boom=st["scanner"], spin=g("drum"),
-                rooms={n: st[n.lower()] for n in ("Pool door", "Shop door", "Toilet door")}, tilt={i: ((st["tilt X " + n], "X"), (st["tilt Y " + n], "Y")) for i, n in enumerate(LEGS)})
+                rooms={n: st[n.lower()] for n in ("Pool door", "Shop door", "Toilet door", "Toilet lid")}, tilt={i: ((st["tilt X " + n], "X"), (st["tilt Y " + n], "Y")) for i, n in enumerate(LEGS)})

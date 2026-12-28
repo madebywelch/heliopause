@@ -22,7 +22,7 @@ OUTDIR = HERE.parents[2] / "Assets/Heliopause/Models/Resources"
 LEVELS = [("Turnstone", .0004, .010, {}, False), ("TurnstoneNear", .002, .03, {}, False), ("TurnstoneMid", .006, .05, NEAR, False), ("TurnstoneLow", .013, .07, LOW, True), ("TurnstoneFar", .050, .10, AFAR, True), ("TurnstoneVeryFar", .085, .10, FAR_AWAY, True)]
 GROUND = F.F1                                                                                      # the lower floor is Y 0 in the game
 FLIP = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], "f4")
-INSIDE = ("Workshop", "Lock", "Cab", "Loft", "Toilet", "Stair well", "Stair frame", "Bulkhead", "Forward bulkhead", "Lower", "Ceiling", "Sloped", "Inner frames", "Window glass", "Drill room", "Aft bulkhead", "Door rails")
+INSIDE = ("Workshop", "Lock", "Cab", "Loft", "Toilet", "Stair well", "Stair frame", "Bulkhead", "Forward bulkhead", "Lower", "Ceiling", "Sloped", "Inner frames", "Window glass", "Drill room", "Aft bulkhead", "Door rails", "Landing")
 WELL = ("Drum", "Tower foot", "Rack teeth", "Ram tubes", "Arm masts", "Riser", "Well", "Drive hose", "Bay")
 ROOMS = ("Well", "Lock", "Shop", "Cab", "Toilet")
 SOLID = {n: n for n in ("Crew door", "Hose flap starboard", "Hose flap port", "Tower", "Drive", "Well", "Chute", "Boom", "Bell starboard", "Bell port", "Stair", "Shutter starboard", "Shutter port", "Slats", "Hatch fore", "Hatch aft", "Rail starboard", "Rail port", "Rail aft starboard", "Rail aft port", "Pipe", "String")}
@@ -58,7 +58,7 @@ def gather(level):
             if whole: continue
             P, N = slim.backing(P, N, rims); M = np.full(len(P), "black")
         if n.endswith((" edge", " return")) or n == "Plate edge": N = slim.soften(P)
-        skin = n in SKINS or n.endswith((" edge", " return", " backing")); inner = n.startswith(INSIDE) or n == "Door inside" or b in ("Pool door", "Shop door", "Toilet door", "Drill seat")
+        skin = n in SKINS or n.endswith((" edge", " return", " backing")); inner = n.startswith(INSIDE) or n == "Door inside" or b in ("Pool door", "Shop door", "Toilet door", "Toilet lid", "Drill seat")
         mid = P.mean(1)
         if b != "Hull": where = np.full(len(P), b); 
         elif inner: where = np.array(ROOMS)[room(mid)] if n not in ("Toilet wall", "Toilet front", "Toilet back") else np.full(len(P), "Cab")
@@ -97,7 +97,7 @@ def gather(level):
     return out
 
 
-SKINS = {"Hull plate", "House plate", "Engine skin", "Cab lining", "Lower wall", "Drill room wall", "Canopy glass", "Side glass", "Chin glass", "Porthole glass", "Canopy post", "Flap skin", "Flap inside", "Door skin", "Door inside", "Service gap", "Service hatch",
+SKINS = {"Hull plate", "House plate", "Engine skin", "Cab lining", "Lower wall", "Drill room wall", "Canopy glass", "Side glass", "Chin glass", "Porthole glass", "Canopy post", "Cab post", "Landing", "Flap skin", "Flap inside", "Door skin", "Door inside", "Service gap", "Service hatch",
          "Aft bulkhead", "Bulkhead", "Forward bulkhead", "Lock wall", "Drill room floor", "Lower floor", "Cab floor", "Loft floor", "Drill room ceiling", "Ceiling edge", "Ceiling front", "Stair frame", "Toilet wall", "Toilet front", "Toilet back", "Drum deck", "Hose locker", "Door leaf"}
 
 

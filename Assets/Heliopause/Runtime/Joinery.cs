@@ -160,7 +160,9 @@ namespace Heliopause
             moving.AddRange(blinds);
             parts=moving.ToArray();
             toilet=rig;
-            panel=rig.Control(leaf);
+            // The drill ship's washroom wall already follows the visible panel.
+            // A full-depth pad blocks the only space to stand between the bowl and sink.
+            panel=rig.Works!=null ? new TouchPlate(rig.Root,opening.panels,Sign.Door,reach:TouchPlate.Proud*2) : rig.Control(leaf);
             panel.Show(0);
             IndexParts();
         }

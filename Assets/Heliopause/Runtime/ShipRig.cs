@@ -57,7 +57,7 @@ namespace Heliopause
         }
 
         internal string Under(string name) => bodies[name].body.parent;
-        internal Transform Body(string name) => name=="" ? Root :
+        internal Transform Body(string name) => string.IsNullOrEmpty(name) ? Root :
             bodies.TryGetValue(name,out var found) ? found.at : throw new InvalidOperationException("Ship plan has no body "+name);
 
         // Hangs a part where it belongs. Coarser levels leave some bodies out,

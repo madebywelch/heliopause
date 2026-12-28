@@ -127,8 +127,23 @@ namespace Heliopause
         [Serializable] public sealed class Rack { public Vector3[] pegs; }
         public Rack suits;
         public Slings slings;
+        // Toilet, basin and shower, see Washroom. seat is the middle of the rim and yaw
+        // the way one sits on it, 0 ahead. The water of the basin falls from its spout to
+        // the drain. Without a head there is no shower, and no sheets that its spray wets.
+        [Serializable] public sealed class Sheet { public Vector3 low,across,up; public bool floor; }
+        [Serializable] public sealed class Wash
+        {
+            public string body;
+            public Vector3 seat,drain,head;
+            public float yaw,fall,floor;
+            public Sheet[] sheets;
+            internal bool Shower => head!=Vector3.zero;
+        }
 
         public Body[] bodies;
+        [SerializeField] Wash washroom;
+        // The reader makes an empty one where the file has none.
+        internal Wash Washroom => washroom is { fall:>0 } ? washroom : null;
         public Plate[] touchPlates;
         public Touch[] touch;
         public Solid[] colliders,sweep,underside;

@@ -52,11 +52,11 @@ namespace Heliopause
                 (Grille,Extract,Tap,Basin,Plate,Bow,Crane,this.rooms)=(grille,extract,tap,basin,plate,bow,crane,rooms);
 
             // Planks and corrugated sheet ring longer than the freighter's padded panels.
-            internal static readonly Plant Hauler=new(new(0,2.76f,6.2f),new(-1,3.3f,10.5f),new(-1.1f,2.35f,11.7f),DrayWashroom.Drain,
+            internal static readonly Plant Hauler=new(new(0,2.76f,6.2f),new(-1,3.3f,10.5f),new(-1.1f,2.35f,11.7f),new(-1.165f,2.135f,11.01f),
                 new(0,2.85f,-2),new(0,2.9f,16.3f),new(.95f,2.4f,3.9f),
                 new Lining[]{ new(12,.30f,.66f,.005f),new(27,.34f,.46f,.006f),new(2.4f,.10f,.84f,.003f),new(33,.14f,.64f,.007f),new(158,.085f,.72f,.017f) });
             // The drill room is steel all round, but its roof and floor have gaps.
-            internal static readonly Plant Driller=new(new(-.9f,2.05f,5.1f),new(1.3f,3.5f,7.2f),new(-1.6f,2.3f,8.3f),new(1,2.1f,6.9f),
+            internal static readonly Plant Driller=new(new(-.9f,2.05f,5.1f),new(1.3f,3.5f,7.2f),new(-1.6f,2.3f,8.3f),new(.96f,2.015f,6.955f),
                 new(0,2.3f,2.2f),new(0,2.6f,10.9f),null,
                 new Lining[]{ new(18,.30f,.66f,.005f),new(22,.34f,.46f,.006f),new(2.1f,.10f,.84f,.003f),new(9.6f,.18f,.60f,.005f),new(30,.30f,.72f,.007f) });
             // Three small rooms, wood and cloth. Nothing hums in the sleeping cabin.

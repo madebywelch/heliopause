@@ -43,6 +43,7 @@ FINISH = {
     "hide": _f("Turnstone cabin seats / Cognac", "7a4522", 0, .52, col2="8c5128"),
     "wool": _f("Turnstone cabin blanket / Wool", "7c3819", 0, .90, col2="9c5230"),
     "sheet": _f("Turnstone cabin sheets / Linen", "d9d2be", 0, .90, col2="ece6d6"),
+    "china": _f("Turnstone basin / Vitreous china", "d8d1c1", 0, .30),
     "mirror": _f("Kestrel  /  Silvered glass", "f2f3f4", 1.0, .041),                      # the loader keeps the stock shader for this one name
     "screen": _f("Turnstone screens / ceramic blackout", "07090a", 0, .18),
     # Light and glass
@@ -64,14 +65,14 @@ FINISH = {
 OUT = dict(hull="teal", belly="frames", house="white", pod="white", door="white", cream="white", teal2="teal", dark2="frames", orange2="orange", bright="steel", cast="cast", chrome="chrome", pipe="pipe",
            rubber="rubber", hoseblack="rubber", black="void", deckgrip="tread", tread="wet floor", mark="mark", markdark="ink", bell="bell", liner="liner", liner2="wet wall", red="lamp red", green="lamp green", amber="lamp amber",
            canopy="glass", pane="glass", gauge="sight glass", brine="gauge", empty="void", strip="strip sight", gaugeface="cream", floorsoft="floor", wood="wood", fabric="hide", ore="cast", bone="cream", rust="orange",
-           hide="hide", blanket="wool", mirror="mirror")
+           hide="hide", blanket="wool", mirror="mirror", china="china")
 OUT.update({"flow": "liquid", "teal glow": "tell-tale", "scr red": "lamp red", "scr base": "screen", "scr ink": "tell-tale", "scr teal": "tell-tale", "lamp head": "lamp head", "lamp tower": "lamp tower", "lamp site": "lamp site"})
 IN = dict(OUT, cream="cream", teal2="cupboard", dark2="trim", orange2="hand", bright="rail", chrome="rail", black="screen", gaugeface="sheet")
 
 # From here on some finishes look alike: from 8 m, 22 m, 70 m, and 150 m
 # The strip behind the glass is thinner than a pixel from 8 m on and would break into bright dashes. The liquid is lit without it
 NEAR = dict({"strip sight": None}, cast="frames", ink="void", rail="steel", trim="frames", hand="orange", sheet="cream", screen="void", mirror="rail", hide="wool")
-LOW = dict(NEAR, **{"mark": "white", "tread": "frames", "void": "frames", "rubber": "frames", "wet floor": "frames", "floor": "frames", "cupboard": "teal", "cream": "white", "wool": "orange", "wood": "liner", "chrome": "steel", "tell-tale": "gauge", "lamp tower": "lamp site", "lamp amber": "lamp red", "lamp green": "gauge",
+LOW = dict(NEAR, **{"mark": "white", "tread": "frames", "void": "frames", "rubber": "frames", "wet floor": "frames", "floor": "frames", "cupboard": "teal", "cream": "white", "china": "white", "wool": "orange", "wood": "liner", "chrome": "steel", "tell-tale": "gauge", "lamp tower": "lamp site", "lamp amber": "lamp red", "lamp green": "gauge",
                     "strip Well": "lamp site", "strip Lock": "strip Cab", "strip Shop": "strip Cab", "strip Toilet": "strip Cab"})
 AFAR = dict(NEAR, **{"pipe": "steel", "rubber": "frames", "void": "frames", "tread": "frames", "chrome": "steel", "glass": "dark glass", "sight glass": None, "tell-tale": "gauge",
                      "liner": "white", "wet wall": "frames", "wet floor": "frames", "lamp tower": "lamp head", "lamp site": "lamp head", "strip Well": "lamp head"})

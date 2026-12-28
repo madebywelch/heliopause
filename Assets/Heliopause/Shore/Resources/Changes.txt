@@ -1,3 +1,9 @@
+0117
+- Turnstone has a working basin, toilet and washroom mirror
+- Operate lights and doors from glass controls inside Turnstone
+- New frames seal gaps along the bow, the ceiling and the drill room
+- More room to stand up after using the toilet
+
 0116
 - Start in Swift, a small ship with a wraparound flight deck
 - Board on folding steps or climb out through the roof

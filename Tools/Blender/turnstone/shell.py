@@ -137,16 +137,20 @@ class Patch:
         for a in nxt:
             if a in done: continue
             r = [a]; done.add(a)
-            while True:
-                n = [b for b in nxt[r[-1]] if b not in done]
-                if not n: break
-                r.append(n[0]); done.add(n[0])
+            for _ in range(2):                  # an open edge is found somewhere in its middle, so it is followed both ways
+                while True:
+                    n = [b for b in nxt[r[-1]] if b not in done]
+                    if not n: break
+                    r.append(n[0]); done.add(n[0])
+                if r[0] in nxt[r[-1]]: break
+                r.reverse()
             if len(r) > 8: out.append((s.P[r], s.N[r], r[0] in nxt[r[-1]]))
         return out
 
-    def rim(s, depth, mat, body, name="Rim", pick=None, way=None, fns=None):
+    def rim(s, depth, mat, body, name="Rim", pick=None, fns=None, start=0.0, steep=.62, level=False):
         """The thickness of the skin at its borders. With fns, the functions that cut the openings, the reveal runs straight in
-        along each opening and reaches the lining, however steep the skin is there."""
+        along each opening and reaches the lining, however steep the skin is there. start leaves out what lies before that depth: what one
+        sees from a room belongs to the room. level: depth counts straight into the skin, as start does. Its face looks into the opening."""
         e = [(a, b) for a, b in s.border() if pick is None or pick(s.P[a], s.P[b])]
         if not e: return
         if fns:
@@ -155,24 +159,26 @@ class Patch:
                 m = near == k
                 if not m.any(): continue
                 q, d = p[m], 2e-3; g = np.stack([np.asarray(fn(*(q + d * np.eye(3)[c]).T), float) - fn(*(q - d * np.eye(3)[c]).T) for c in range(3)], 1); g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
-                w = n[m] - g * (g * n[m]).sum(1, keepdims=True); w /= np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9); W[i[m]] = w / np.maximum((w * n[m]).sum(1, keepdims=True), .62) ** 2.3
+                w = n[m] - g * (g * n[m]).sum(1, keepdims=True); w /= np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9); W[i[m]] = w / np.maximum((w * n[m]).sum(1, keepdims=True), steep(p[m]) if callable(steep) else steep) ** 2.3
             s_N, s.N = s.N, W
-        P, F = [], []
+        P, F = [], []; straight = (W * s_N).sum(1) if fns else np.ones(len(s.P)); straight = np.maximum(straight, .2)
         for a, b in e:
-            o = len(P); d = depth; u, v = (s.N[a], s.N[b]) if way is None else (way(s.P[a], s.N[a]), way(s.P[b], s.N[b])); P += [s.P[a], s.P[b], s.P[b] - v * d, s.P[a] - u * d]; F.append((o, o + 1, o + 2, o + 3))
+            o = len(P); u, v = s.N[a], s.N[b]; (a0, a1), (b0, b1) = ((start / straight[i], depth / (straight[i] if level else 1)) for i in (a, b)); P += [s.P[a] - u * a0, s.P[b] - v * b0, s.P[b] - v * max(b0, b1), s.P[a] - u * max(a0, a1)]; F.append((o, o + 1, o + 2, o + 3))
         if fns: s.N = s_N
+        if s.wound() > 0: F = [f[::-1] for f in F]
         me = bpy.data.meshes.new(name); me.from_pydata(np.array(P).tolist(), [], F); me.materials.append(kit.MAT[mat]); me.shade_flat()
         return put(me, name, body)
+
+    def wound(s):
+        """Positive when the corners of the faces run round the normals counterclockwise."""
+        return sum(float(np.dot(np.cross(s.P[f[1]] - s.P[f[0]], s.P[f[2]] - s.P[f[0]]), s.N[f[0]])) for f in s.F[:: max(1, len(s.F) // 60)])
 
     def emit(s, mat, body, name="Skin", back=False):
         used = np.unique([i for f in s.F for i in f]) if s.F else []
         if not len(used): return None
         r = np.full(len(s.P), -1); r[used] = np.arange(len(used)); F = [tuple(int(r[i]) for i in f) for f in s.F]
         P, N = s.P[used], s.N[used]
-        a, b, c = P[F[0][0]], P[F[0][1]], P[F[0][2]]
-        k = 0
-        for f in F[:: max(1, len(F) // 60)]: k += np.dot(np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]]), N[f[0]])
-        if (k < 0) != back: F = [f[::-1] for f in F]
+        if (s.wound() < 0) != back: F = [f[::-1] for f in F]
         me = bpy.data.meshes.new(name); me.from_pydata(P.tolist(), [], F); me.materials.append(kit.MAT[mat]); me.shade_smooth()
         me.normals_split_custom_set_from_vertices((N if not back else -N).tolist())
         return put(me, name, body)
@@ -240,6 +246,23 @@ class Bit(Part):
         M /= np.linalg.norm(M, axis=1, keepdims=True); T = np.roll(Q, -1, 0) - np.roll(Q, 1, 0); T /= np.linalg.norm(T, axis=1, keepdims=True); B = np.cross(T, M)
         c = min(w, h) * .3
         s.loft([[V(q + b * x + m * y) for x, y in ((-w / 2 + inset, lift - .02), (w / 2 + inset, lift - .02), (w / 2 + inset, lift + h - c), (w / 2 - c + inset, lift + h), (-w / 2 + c + inset, lift + h), (-w / 2 + inset, lift + h - c))] for q, b, m in zip(Q, B, M)], mat, closed=True)
+
+
+    def band(s, loop, fn, a, b, lo, hi, mat, c=0.0, keep=None, step=.035):
+        """A strip along a cut, open or closed. It lies from a to b into the opening that fn describes, and from lo to hi out of the skin."""
+        P, N, closed = loop
+        if keep is not None and not (k := np.asarray(keep(P))).all():
+            if closed: i = int(np.argmin(k)); P, N, k = np.roll(P, -i, 0), np.roll(N, -i, 0), np.roll(k, -i, 0)
+            ends = np.flatnonzero(np.diff(np.r_[False, k, False]))
+            for i, j in zip(ends[::2], ends[1::2]):
+                if j - i > 3: s.band((P[i:j], N[i:j], False), fn, a, b, lo, hi, mat, c, None, step)
+            return
+        q = np.vstack([P, P[:1]]) if closed else P; M = np.vstack([N, N[:1]]) if closed else N; t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; n = max(12, int(t[-1] / step)); u = np.linspace(0, t[-1], n, endpoint=not closed)
+        Q = np.stack([np.interp(u, t, q[:, k]) for k in range(3)], 1); M = np.stack([np.interp(u, t, M[:, k]) for k in range(3)], 1); M /= np.linalg.norm(M, axis=1, keepdims=True)
+        T = np.roll(Q, -1, 0) - np.roll(Q, 1, 0) if closed else np.gradient(Q, axis=0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9); B = np.cross(T, M); B /= np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-9)
+        if np.median(fn(*(Q + B * .02).T)) < np.median(fn(*(Q - B * .02).T)): B = -B
+        form = ((a, lo), (b, lo), (b, hi - c), (b - c, hi), (a + c, hi), (a, hi - c)) if c else ((a, lo), (b, lo), (b, hi), (a, hi))
+        s.loft([[V(p + e * x + m * y) for x, y in form] for p, e, m in zip(Q, B, M)], mat, closed=closed)
 
 
 def finish_all():

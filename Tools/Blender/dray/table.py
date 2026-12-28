@@ -224,6 +224,7 @@ def build(s, batches, levels, rooms, inner):
         hoist=dict(bridge="Hoist bridge", trolley="Hoist trolley", hook="Hoist hook", chain="Hoist chain", seatAtRest=vec(rooms.places["hoist"]["seat"]), runways=[dict(aft=vec(a), fore=vec(b)) for a, b in rooms.places["hoist"]["beams"]],
                    reachAft=round(CRANE["run"][0] + CRANE["hook"], 3), reachFore=round(CRANE["run"][1] + CRANE["hook"], 3), reachPort=CRANE["cross"][0], reachStarboard=CRANE["cross"][1], drop=HOIST["drop"], linkStep=HOIST["pitch"], maxKg=1000),
         touch=[dict(name=t["name"], label=t["label"], room=t["room"], kind=t["kind"], body=t["body"], grip=vec(t["grip"])) for t in rooms.touches],
+        washroom=washroom(),
         touchPlates=[dict(name=q["name"], room=q["room"], body=q["body"], center=vec(q["p"]), normal=way(q["n"]), up=way(q["v"]), fields=q["fields"]) for q in rooms.plates],
         screens=[dict(name=q["name"], page=q["page"], room=q["room"], body=q["body"], center=vec(q["p"]), right=way(q["u"]), up=way(q["v"]), normal=way(q["n"]), width=round(q["w"], 4), height=round(q["h"], 4)) for q in rooms.screens],
         ramp=dict(slope=RAMP["slope"], width=round(2 * RAMP["clear"], 3), hinge=vec((0, RAMP["y"], RAMP["z"])), toe=vec((0, RAMP["y"] - (sum(RAMP["l"]) + RAMP["toe"]) * cos(radians(RAMP["slope"])), 0)), reachesGroundFrom=-7, reachesGroundTo=7, schedule=[dict(t=round(i / 20, 2), inner=round(90 - a, 2), outer=round(180 - a + b, 2), bridge=ramp_bridge(a)) for i in range(21) for a, b in [ramp_pose(i / 20)]]),
@@ -237,6 +238,17 @@ def build(s, batches, levels, rooms, inner):
         levels=[dict(asset=a, triangles=t, batches=n, fromMetres=d) for (a, t, n), d in zip(levels, (0, 30, 110, 400))],
         joined=[dict(body=a, into=b) for a, b in sorted(JOIN.items())],
         roomLevels=[dict(asset=a, triangles=t, batches=n, fromMetres=d) for (a, t, n), d in zip(inner, (0, 12, 60))])
+
+
+def washroom():
+    """Where the game lets water run, in its own frame: Washroom.cs. seat is the middle of the rim, yaw the way one sits, drain the grate of the basin and
+    fall how far the water drops to it, head the shower and floor what its water hits. The sheets are the faces that get wet, 3 mm before the drawn ones."""
+    v = lambda x, y, z: dict(x=round(x, 4) + 0.0, y=round(y, 4) + 0.0, z=round(z, 4) + 0.0); lean = lambda y: -1.42 + .078 * (y - 1.88) / 1.45
+    sheet = lambda low, across, up, floor=False: dict(low=v(*low), across=v(*across), up=v(*up), floor=floor); hull = lambda aft, fore, x0, y0, x1, y1: sheet((x0, y0, aft), (0, 0, fore - aft), (x1 - x0, y1 - y0, 0))
+    return dict(body="Cab", seat=v(TOILET["x"], CAB - DECK + TOILET["up"] + .445, TOILET["y"]), yaw=0, drain=v(SINK["bowl"][0], CAB - DECK + SINK["top"] - .125, SINK["bowl"][1]), fall=round(SINK["spout"][1] - SINK["top"] + .125, 3), head=v(SHOWER["x"], CAB - DECK + SHOWER["head"], SHOWER["y"]), floor=1.408,
+                sheets=[hull(9.06, 11.22, -1.255, 1.41, -1.42, 1.88), hull(9.06, 10.23, -1.42, 1.88, -1.342, 3.33), hull(10.85, 11.22, -1.42, 1.88, -1.342, 3.33), hull(10.23, 10.85, -1.42, 1.88, lean(2.40), 2.40), hull(10.23, 10.85, lean(3.15), 3.15, -1.342, 3.33),
+                        hull(10.29, 10.79, lean(2.52) - .045, 2.52, lean(3.00) - .045, 3.00),                       # the pane, down in its reveal
+                        sheet((-1.34, 1.41, 11.225), (1.068, 0, 0), (0, 1.92, 0)), sheet((-.272, 1.41, 9.70), (0, 0, .70), (0, 2.12, 0)), sheet((-.56, 1.41, 9.70), (.288, 0, 0), (0, 2.12, 0)), sheet((-.56, 1.41, 9.05), (0, 0, .65), (0, 2.12, 0)), sheet((-1.24, 1.409, 9.72), (.96, 0, 0), (0, 0, 1.5), True)])
 
 
 def write(path, s, batches, levels, rooms, inner):

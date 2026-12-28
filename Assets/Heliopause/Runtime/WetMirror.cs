@@ -25,8 +25,10 @@ namespace Heliopause
             internal Room(float reach,float door,float aft,float fore,float back,float front,float low,float high) =>
                 (Reach,Door,Aft,Fore,Back,Front,Low,High)=(reach,door,aft,fore,back,front,low,high);
         }
-        static readonly Room cutter=new(7.25f,-1.15f,-3.96f,-2.66f,-5.4f,-1.45f,-.06f,2.6f), hauler=new(3.1f,-.236f,10.42f,11.17f,9,11.3f,1.3f,3.7f);
-        static Room Seen => Fleet.Active.Plan!=null ? hauler : cutter;
+        static readonly Room cutter=new(7.25f,-1.15f,-3.96f,-2.66f,-5.4f,-1.45f,-.06f,2.6f), hauler=new(3.1f,-.236f,10.42f,11.17f,9,11.3f,1.3f,3.7f),
+            // The door of the driller lies beside the glass, so all that can show stands within the reach.
+            driller=new(1.3f,3,0,0,6.7f,9.4f,1.2f,3.9f);
+        static Room Seen => Fleet.Active==ShipType.Turnstone ? driller : Fleet.Active.Plan!=null ? hauler : cutter;
         static float Reach => Seen.Reach;
         static readonly int ShoalId=Shader.PropertyToID("_MarineVisible");
 
@@ -231,7 +233,8 @@ namespace Heliopause
             if(!request.destination.Create()) throw new InvalidOperationException("Could not allocate mirror target");
             hatch=game.steps.HatchBounds;
             // The hauler's glass looks at the windows over bench and bunk.
-            if(game.Hull.Plan!=null) hatch=new(new(0,2.77f,11.3f),new(0,.5f,2.4f));
+            // The driller's sees no window, and its pane stays behind the lining.
+            if(game.Hull.Plan!=null) hatch=game.Hull.Air.Airy ? new(new(0,2.3f,7.3f),Vector3.zero) : new(new(0,2.77f,11.3f),new(0,.5f,2.4f));
             hatch.SetMinMax(new(disc.max.x+Reach-.05f,hatch.min.y-.3f,hatch.min.z-.3f),
                 new(disc.max.x+Reach-.05f,hatch.max.y+.3f,hatch.max.z+.3f));
             daylight=new Material(shader){name="Daylight"};

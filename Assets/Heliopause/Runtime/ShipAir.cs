@@ -153,9 +153,9 @@ namespace Heliopause
         // the air. The bunk lies over the lock.
         internal static readonly Door[] DrillerDoors={
             new(Control.Hatch,Room.Engineering,leaf:"Crew door"),
-            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(1.09f,1.28f,7.84f),"Toilet door","store room"),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(1.09f,1.28f,7.84f),"Toilet door","washroom"),
             new(Control.Engineering,Room.Cabin,Room.Engineering,new(.3f,0,4.92f),"Shop door","workshop door"),
-            new(Control.Cargo,Room.Engineering,Room.Cargo,new(1.35f,0,4.14f),"Pool door","drill room door"),
+            new(Control.Cargo,Room.Engineering,Room.Cargo,new(1.64f,0,4.14f),"Pool door","drill room door"),
             new(Control.Ramp,Room.Cargo)
         };
         internal static readonly Zone[] DrillerPlan={

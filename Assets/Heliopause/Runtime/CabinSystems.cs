@@ -290,7 +290,6 @@ namespace Heliopause
                 WetMirror.Install(game);
                 Board.Fit(KestrelPlates.All,_=>root);
             }
-            // The plumbing of a hull with a plan has no switches yet.
             else if(game.Model)
             {
                 var rig=game.Model.Rig;
@@ -303,11 +302,11 @@ namespace Heliopause
                     Bind(basin.transform.Find("Jet").GetComponent<Renderer>(),0);
                     Bind(basin.transform.Find("Ripples").GetComponent<Renderer>(),1);
                 }
-                if(game.Hull.Plumbing==ShipType.Pipes.WetCell)
+                if(game.Hull.Plumbing==ShipType.Pipes.WetCell) Panel=new DrayPanel(game,rig);
+                if(rig.Plan.Washroom is { } room)
                 {
-                    Panel=new DrayPanel(game,rig);
-                    wet=new DrayWashroom(rig,wetShader,game.suit);
-                    Basin(rig.Body("Cab"),DrayWashroom.Drain,DrayWashroom.Fall);
+                    wet=new Washroom(rig,room,wetShader,game.suit);
+                    Basin(rig.Body(room.body),room.drain,room.fall);
                     WetMirror.Install(game);
                 }
                 else if(game.Hull.Plumbing==ShipType.Pipes.Basin)
@@ -315,7 +314,7 @@ namespace Heliopause
                     wet=new VanWashroom(rig,wetShader);
                     Basin(rig.Root,VanWashroom.Drain,VanWashroom.Fall);
                 }
-                if(game.Model.Rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,name=>string.IsNullOrEmpty(name) ? game.Model.Rig.Root : game.Model.Rig.Body(name));
+                if(rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,rig.Body);
             }
             else
             {

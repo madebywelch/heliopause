@@ -48,7 +48,7 @@ def solve(st):
     for k, n in ((1, "Bell starboard"), (-1, "Bell port")): M[n] = about((k * F.POD["x"], F.BELL["pivot"], F.POD["z"]), (s["bell"][0], "X"), (s["bell"][1], "Z"))
     for e in F.LIFT: M["Lift " + e["name"]] = about((e["x"], e["y"], e["top"] + .10), (s["nozzle"], "X"))
     A = F.AIRSTAIR; f = degrees(atan2(A["top"] - .10, A["run"])) + 90; M["Stair"] = about((A["x"], F.OUTER["y"], A["top"] - .04), (-f * s["stair"], "Y"))
-    q = s["door"]; o = F.OUTER; M["Crew door"] = T((o["out"] * min(1, q * 4), o["slide"] * max(0, (q - .25) / .75), 0))
+    q = s["door"]; o = F.OUTER; M["Crew door"] = T((o["out"] * min(1, q * 4), o["slide"] * max(0, (q - .25) / .75), o["rise"] * min(1, q * 4)))
     M["Boom middle"] = T(V(F.BOOM["axis"]).normalized() * F.BOOM["out"] * .5 * s["boom"])
     M["Boom"] = T(V(F.BOOM["axis"]).normalized() * F.BOOM["out"] * s["boom"])
     # seat: 0 stands aside and faces the steps, 1 is at work. It slides on its bar first, then turns
@@ -56,6 +56,7 @@ def solve(st):
     for n, (d, v) in {"Pool door": ((1, 0, 0), F.POOLDOOR["slide"]), "Shop door": ((0, 1, 0), F.SHOPDOOR["slide"])}.items(): M[n] = T(V(d) * v * s["rooms"].get(n, 0))
     q = F.STICK; M["Stick"] = about(q, (s["stick"][0], "X"), (s["stick"][1], "Y")); M["Throttle"] = about((-q[0], q[1], q[2]), (s["throttle"], "X"))
     M["Toilet door"] = about((F.WCDOOR["x"][1] + .017, F.WC["y"][1] + .038, 0), (-88 * s["rooms"].get("Toilet door", 0), "Z"))
+    b = F.TOILET; M["Toilet lid"] = about((b["x"], b["y"] + .283, F.F2 + b["up"] + .455), (-91 * s["rooms"].get("Toilet lid", 0), "X"))
     return M
 
 

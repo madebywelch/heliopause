@@ -97,7 +97,7 @@ namespace Heliopause
         internal override bool Glass(KestrelModel.Part part) => Clear(part) && Bow(part);
         internal override bool Lining(KestrelModel.Part part) => false;
         internal override bool Within(KestrelModel.Part part) => part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or
-            "Turnstone/Toilet" or "Turnstone/Shop door" or "Turnstone/Pool door" or "Turnstone/Toilet door" or "Turnstone/Drill seat" or "Turnstone/Stick" or "Turnstone/Throttle";
+            "Turnstone/Toilet" or "Turnstone/Shop door" or "Turnstone/Pool door" or "Turnstone/Toilet door" or "Turnstone/Toilet lid" or "Turnstone/Drill seat" or "Turnstone/Stick" or "Turnstone/Throttle";
         internal override bool Indoors(KestrelModel.Part part) => part.Parent=="" && !Clear(part) && part.Material is not (TurnstoneModel.Glass or TurnstoneModel.Liquid) &&
             part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or "Turnstone/Toilet" or "Turnstone/Well";
         internal override bool Lookout(KestrelModel.Part part) => part.Path=="Turnstone/Cab";

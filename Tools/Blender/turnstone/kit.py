@@ -1,6 +1,6 @@
 """Geometry kit. Metres, +X starboard, +Y forward, +Z up, parked ground at Z = 0. slim.py makes it draw coarser."""
 from math import acos, ceil, cos, sin, pi, tau, radians
-import bpy, bmesh
+import bpy
 from mathutils import Vector as V, Matrix
 
 X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
@@ -48,6 +48,16 @@ class Part:
         if not seen(pts): return
         if mat not in self.mats:
             self.mats.append(mat)
+        # Every solid turns its faces out. Its volume says whether they do, also where it is bent or mirrored
+        edges = {}
+        for f in faces:
+            for a, b in zip(f, f[1:] + f[:1]): edges[(a, b)] = edges.get((a, b), 0) + 1
+        if all(edges.get((b, a), 0) == n for (a, b), n in edges.items()):
+            x, y, z = pts[0]; q = [(p[0] - x, p[1] - y, p[2] - z) for p in pts]; vol = 0.0
+            for f in faces:
+                a = q[f[0]]
+                for i, j in zip(f[1:], f[2:]): b, c = q[i], q[j]; vol += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+            if vol < 0: faces = [tuple(reversed(f)) for f in faces]
         k, o = self.mats.index(mat), len(self.v)
         self.v += pts
         self.f += [tuple(o + i for i in f) for f in faces]
@@ -131,12 +141,6 @@ class Part:
         for m in self.mats:
             me.materials.append(MAT[m])
         me.polygons.foreach_set("material_index", self.m)
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        solid = [f for f in bm.faces if all(len(e.link_faces) == 2 for e in f.edges)]
-        bmesh.ops.recalc_face_normals(bm, faces=solid)
-        bm.to_mesh(me)
-        bm.free()
         me.shade_smooth()
         me.set_sharp_from_angle(angle=radians(crease()[1]))
         o = bpy.data.objects.new(self.name, me)

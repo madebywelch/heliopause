@@ -4,7 +4,7 @@ from math import atan2, ceil, cos, degrees, hypot, pi, radians, sin, sqrt
 
 YW = 2.35                                   # the well: middle of the four feet and close to the centre of mass
 F1, FP, F2, F3 = 1.22, 1.40, 2.50, 3.50     # lower floor, drill room floor (the waist lifts it one step), cab floor, loft floor
-CEIL, DECK = 3.34, 3.46                     # ceiling of the lower rooms, deck above them
+CEIL, DECK = 3.40, 3.46                     # ceiling of the lower rooms, deck above them. Under the doors of the lower rooms 2.15 m stay free, so there is no room for more than a plate between the two
 AFTDECK = 2.90
 SKIN = .13                                  # hull skin to room lining
 
@@ -21,6 +21,7 @@ POOL = dict(half=.74, belly=1.23)                                          # squ
 NOTCH = dict(half=.85, top=3.04, x=1.92, flare=.36, sweep=1.95)                                   # the open sides: the hull is cut away outside x, so the drill shows from both sides
 SHUTTER = dict(x=1.862, y=(1.44, 3.26), z=(1.41, 3.09))
 HATCH = dict(x=1.30, y=(.18, 4.62))                                        # opening in the deck above it
+SLOPE = ((4.10, 3.44), (4.60, 3.60))                                       # roof from the front of the hatch up to the window of the loft
 SLATS = dict(y=(3.30, 4.07), z=3.505, x=1.24)                              # roof over the front of that opening, rolls up against the tower
 LOCK = dict(x=(.33, 2.51), y=(4.18, 6.66))
 SHOP = dict(x=(-2.51, .27), y=(4.18, 6.66))
@@ -28,14 +29,18 @@ STAIRS = dict(x=(-1.86, -1.02), y=5.70, run=.25, n=6)
 LOFT = dict(x=(-.98, 1.95), y=(4.75, 6.70))
 STEPS = dict(x=(-.62, .24), y=(5.98, 6.70), n=4)
 WC = dict(x=(.72, 1.95), y=(6.70, 7.84))
-OUTER = dict(y=5.05, z=2.24, hy=.50, hz=.99, out=.17, slide=1.14)         # crew door, plug type: out, then ahead
-POOLDOOR = dict(x=(.95, 1.75), top=3.24, slide=-.86)
-SHOPDOOR = dict(y=(4.52, 5.32), top=3.22, slide=.86)
-WCDOOR = dict(x=(.76, 1.42), top=4.52)
+OUTER = dict(y=5.05, z=2.3035, hy=.50, hz=1.0715, out=.21, rise=.05, slide=1.14)         # crew door, plug type: out and up, then ahead. Its head lies in the shoulder of the hull, so it has to rise to come free
+POOLDOOR = dict(x=(1.24, 2.02), top=3.375, slide=-.84)                     # beside the hatch, where the ceiling is high. Its leaf hangs in the lock
+LANDING = dict(x=(1.18, 2.10), y=(3.56, 4.10), z=1.27)                     # the floor of the drill room is low before it, for head room
+SHOPDOOR = dict(y=(4.52, 5.32), top=3.375, slide=.86)
+WCDOOR = dict(x=(.76, 1.42), top=4.68)
+TOILET = dict(x=1.62, y=7.365, up=.03)                                     # middle of the bowl, which is that of the Kestrel. It backs on the front wall beside the door and looks aft
+BASIN = dict(x=(.74, 1.18), y=(6.765, 7.13), top=.86, bowl=(.96, 6.955), spout=.985)          # ahead of whoever comes in
 AIRSTAIR = dict(half=.40, top=F1, x=2.86, run=1.32)                        # hinged at the sill, folds up over the door
 LADDER = dict(y=3.86, half=.19, up=.86, rungs=(1.55, 1.85, 2.15, 2.45, 2.75, 3.03), drop=(.35, .65, .95, 1.25))
 LOCKER = dict(y=-.95, z=1.62, hy=.80, hz=.50, back=1.58, couple=1.32)      # hose locker in each side, a hand's height above the ground
 SEAT, EYE = (0.0, 9.30), (0.0, 9.45, F2 + 1.24)
+SCREENS = dict(side=(10.30, F2 + .92), middle=(10.33, F2 + .90), lean=(-.86, .51))   # middles of the three pages, and the way they face: to the eye, in the lower part of the view ahead
 STICK = (.60, 9.40, F2 + .612)                                             # foot of the right one. The left one is its mirror
 DRILLSEAT, DRILLEYE = (0.0, 5.62), (0.0, 5.50, F3 + 1.17)                  # at work. At rest the seat stands aside and faces the steps
 SEATREST = dict(x=.47, turn=-65.0)
@@ -60,6 +65,8 @@ BELLY = dict(z=1.205, slide=.80)
 
 # Legs lean outward. hip and foot are (x, z), y is the same for both. The aft hips are lower: they must not stand before the intakes
 LEGS = [dict(name=f"{'Fore' if y > 0 else 'Aft'} {'starboard' if s > 0 else 'port'}", s=s, y=y, hip=(4.55, 3.30) if y > 0 else (4.612, 2.92)) for y in (7.25, -2.75) for s in (1, -1)]
+# Inboard end of the spar: x, sweep, half span and half height.
+SHOULDER = {"fore": (2.46, .37, .78, .46), "aft": (2.53, -.18, .806, .419)}
 LEG = dict(foot=(5.04, .24), up=.80, reach=.35, pad=.80, tilt=14.0, screw=.45, rod=1.75, barrel=1.38)       # rod: length of the piston, barrel: height of its lower end
 THUMPER = dict(r=.51, lift=.34)                                            # weight on the fore starboard foot that knocks on the ground
 
@@ -146,7 +153,7 @@ if __name__ == "__main__":
         b = balance(s)
         print(f"{s:12} {b['kg']/1000:5.1f} t  y {b['y']:+.2f}  z {b['z']:.2f}  fore feet {b['fore']*100:.0f} %  tips at {b['tip']:.0f} deg  main engines lean {b['lean']:.1f} of {BELL['swing']:.0f} deg  fore lift {b['lift fore']*100:.0f} %  spare at 1 g x{b['spare']:.2f}")
     print("pipes", PIPES, "and a head:", round(STRING, 1), "m", round(PIPES * PIPE["l"] * PIPE["kg"]), "kg; depth under the feet", round(STRING - SIT, 1))
-    print("string seen from the drill seat down to z", round(spot((4.10, 3.36)), 2))
+    print("string seen from the drill seat down to z", round(spot(SLOPE[0]), 2))
     for g, w in ((1.8, "Vesper"), (1.45, "Ochre"), (1.92, "Lumen"), (.8, "Rime")): print(w, "weight empty", round(balance()["kg"] * g / 1000), "kN, full", round(balance("full")["kg"] * g / 1000), "kN")
     print("arm at the gate", [round(q, 3) for q in turn(*slot(1))], "inner ring", [round(q, 3) for q in turn(*slot(1, 1))], "at the well", [round(q, 3) for q in turn(0, YW)])
     print("tank volume", round(2 * (pi * TANKS["r"] ** 2 * (TANKS["z"][1] - TANKS["z"][0]) + .9), 1))

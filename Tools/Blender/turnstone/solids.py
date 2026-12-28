@@ -50,7 +50,7 @@ def hull():
     # Sides of the lower rooms. The opening of the crew door is one metre wide
     side = lambda n, a, b, s, z0, z1, x=2.51: box(n, *(sorted((s * x, s * 2.64))), a, b, z0, z1)
     low = foot(H, 5)
-    side("Side", 4.10, dy[0], 1, low, 3.42); side("Side", dy[1], 7.0, 1, low, 3.42); side("Side", dy[0], dy[1], 1, low, F1 + .03); side("Side", dy[0], dy[1], 1, o["z"] + o["hz"], 3.42); side("Side", 4.10, 7.0, -1, low, 3.42)
+    side("Side", 4.10, dy[0], 1, low, 3.42); side("Side", dy[1], 7.0, 1, low, 3.42); side("Side", dy[0], dy[1], 1, low, F1 + .012); side("Side", dy[0], dy[1], 1, o["z"] + o["hz"], 3.42); side("Side", 4.10, 7.0, -1, low, 3.42)
     # Drill room: closed fore and aft of the opening in each side
     n = F.NOTCH; ya, yb = F.YW - n["half"], F.YW + n["half"]
     for s, t in ((1, "starboard"), (-1, "port")):
@@ -76,9 +76,10 @@ def hull():
 
 def floors():
     p = F.POOL["half"]; w = F.NOTCH["x"]
-    for x, a, b in ((2.45, .12, 1.10), (w, 1.10, F.YW - p), (w, F.YW + p, 3.60), (2.45, 3.60, 4.14)): box("Drill room floor", -x, x, a, b, 1.26, FP, "floor", room="Well")          # the opening in each side is wider at its foot
+    for x, a, b in ((2.45, .12, 1.10), (w, 1.10, F.YW - p), (w, F.YW + p, F.LANDING["y"][0])): box("Drill room floor", -x, x, a, b, 1.26, FP, "floor", room="Well")          # the opening in each side is wider at its foot
+    g = F.LANDING; (x0, x1), y = g["x"], g["y"][0]; box("Drill room floor", -2.45, x0, y, 4.14, 1.26, FP, "floor", room="Well"); box("Drill room floor", x1, 2.45, y, 4.14, 1.26, FP, "floor", room="Well"); box("Drill room floor before the door", x0 - .02, x1 + .02, y - .02, 4.182, 1.10, g["z"], "floor", room="Well")
     both("Drill room side floor", p, w, F.YW - p, F.YW + p, 1.26, FP, use="floor", room="Well")
-    box("Lower floor", -2.45, 2.52, 4.14, 7.0, 1.06, F1, "floor"); box("Crew door sill", 2.40, 2.66, 4.56, 5.54, 1.06, F1 + .03, "floor")
+    box("Lower floor", -2.45, 2.52, 4.14, 7.0, 1.06, F1, "floor"); box("Crew door sill", 2.40, 2.66, 4.56, 5.54, 1.06, F1 + .012, "floor")
     box("Cab floor", -1.95, 1.95, 6.95, 10.95, 2.40, F2, "floor", room="Cab"); box("Cab floor beside the steps", -.98, 1.95, 6.68, 6.95, 2.40, F2, "floor", room="Cab")
     s = F.STEPS; box("Loft floor", s["x"][1], 1.92, 4.72, 6.70, CE, F3, "floor", room="Cab"); box("Loft floor", -.98, s["x"][1], 4.72, s["y"][0], CE, F3, "floor", room="Cab"); box("Loft floor", -.98, s["x"][0], s["y"][0], 6.70, CE, F3, "floor", room="Cab")
     box("Ceiling", -1.95, -.98, 4.66, 4.82, CE, CE + .12)                                                                      # over the workshop. From there on it is open for the steps
@@ -97,24 +98,26 @@ def floors():
 def rooms():
     d, L, S = F.POOLDOOR, F.LOCK, F.STAIRS
     # Bulkhead between the drill room and the lower rooms, with its door and its window
-    box("Bulkhead", d["x"][1], 2.52, 4.10, 4.18, F1, 3.4); box("Bulkhead", -2.52, d["x"][0], 4.10, 4.18, F1, 3.4); box("Bulkhead head", *d["x"], 4.10, 4.18, d["top"], 3.4)
+    box("Bulkhead", d["x"][1], 2.52, 4.10, 4.18, F1, CE); box("Bulkhead", -2.52, d["x"][0], 4.10, 4.18, F1, CE); box("Bulkhead head", *d["x"], 4.10, 4.18, d["top"], CE + .02)
     box("Aft bulkhead", -2.52, 2.52, .12, .20, FP - .05, 3.44)
     q = F.SHOPDOOR; box("Lock wall", .27, .33, 4.16, q["y"][0], F1, CE); box("Lock wall", .27, .33, q["y"][1], 6.68, F1, CE); box("Lock wall head", .27, .33, *q["y"], q["top"], CE)
     box("Forward bulkhead", S["x"][1] + .04, 2.52, 6.66, 6.72, F1, F2 - .04); box("Forward bulkhead", -2.52, S["x"][0] - .04, 6.66, 6.72, F1, F3); box("Forward bulkhead head", F.STEPS["x"][1] + .02, 1.95, 6.66, 6.72, F2, F3 - .01); box("Forward bulkhead head", S["x"][1] + .04, F.STEPS["x"][0], 6.66, 6.72, F2, F3 - .01)
     box("Stair well side", S["x"][0] - .06, S["x"][0] - .02, 6.70, 6.97, F1, 3.5); box("Stair well side", S["x"][1] + .02, S["x"][1] + .06, 6.70, 6.97, F1, F2); box("Stair rail", S["x"][1], S["x"][1] + .04, S["y"] - .02, 6.68, F1, 3.3)
     box("Loft rail", S["x"][1] + .04, S["x"][1] + .08, 4.80, 6.62, F3, F3 + .80, room="Cab"); box("Loft step rail", F.STEPS["x"][1] + .04, F.STEPS["x"][1] + .08, 6.10, 6.60, F3, F3 + .64, room="Cab")
     # Leaves of the doors, on their bodies
-    box("Pool door", d["x"][0] - .03, d["x"][1] + .03, 4.04, 4.09, FP + .012, d["top"] + .02, body="Pool door"); box("Shop door", .343, .389, q["y"][0] - .03, q["y"][1] + .03, F1 + .01, q["top"] + .02, body="Shop door")
-    w = F.WCDOOR["x"]; box("Toilet door", w[0] - .015, w[1] + .015, F.WC["y"][1] + .004, F.WC["y"][1] + .036, F2 + .01, F.WCDOOR["top"], body="Toilet door")
+    box("Pool door", d["x"][0] - .03, d["x"][1] + .03, 4.187, 4.237, F.LANDING["z"] - .02, d["top"] + .02, body="Pool door"); box("Shop door", .343, .389, q["y"][0] - .03, q["y"][1] + .03, F1 + .01, q["top"] + .02, body="Shop door")
+    w = F.WCDOOR["x"]; box("Toilet door", w[0] - .015, w[1] + .015, F.WC["y"][1] + .004, F.WC["y"][1] + .036, F2 + .01, F.WCDOOR["top"] + .015, body="Toilet door")
     o = F.OUTER; box("Crew door", 2.55, 2.66, o["y"] - o["hy"] + .015, o["y"] + o["hy"] - .015, o["z"] - o["hz"] + .015, o["z"] + o["hz"] - .015, body="Crew door")
     # Lock and workshop
     box("Workbench", -.95, .27, 6.04, 6.66, F1, F1 + .92, room="Shop"); box("Spares", -1.16, -.29, 4.18, 4.47, F1, F1 + .55, room="Shop")
     # Cab
-    box("Helm", -.27, .27, 8.97, 9.60, F2, F2 + .46, room="Cab"); box("Helm back", -.26, .26, 8.92, 9.12, F2 + .4, F2 + 1.30, room="Cab"); both("Side console", .48, .86, 8.98, 10.03, F2, F2 + .605, room="Cab"); both("Dash", .28, .86, 9.99, 10.64, F2, F2 + .72, room="Cab"); box("Well screen", -.18, .18, 9.97, 10.26, F2 + .30, F2 + .55, room="Cab")
+    box("Helm", -.27, .27, 8.97, 9.60, F2, F2 + .46, room="Cab"); box("Helm back", -.26, .26, 8.92, 9.12, F2 + .4, F2 + 1.30, room="Cab"); both("Side console", .48, .86, 8.98, 10.03, F2, F2 + .605, room="Cab"); both("Dash", .28, .86, 9.99, 10.64, F2, F2 + .72, room="Cab"); box("Screens", -.78, .78, 10.24, 10.42, F2 + .76, F2 + 1.02, room="Cab")
     box("Galley", -1.92, -1.31, 7.70, 8.70, F2, F2 + .91, room="Cab"); box("Table", 1.31, 1.93, 8.65, 9.15, F2 + .66, F2 + .74, room="Cab")
     w, (wx0, wx1) = F.WC, F.WCDOOR["x"]; x, (a, b) = w["x"], w["y"]
     box("Toilet wall", x[0] - .05, x[0], a, b, F2, 4.95, room="Toilet"); box("Toilet front", x[0] - .05, wx0, b - .05, b, F2, 4.95, room="Toilet"); box("Toilet front", wx1, 1.95, b - .05, b, F2, 4.95, room="Toilet"); box("Toilet front head", wx0, wx1, b - .05, b, F.WCDOOR["top"], 4.95, room="Toilet"); box("Toilet back", x[0] - .05, 1.95, a + .02, a + .06, F2, 4.95, room="Toilet")
-    
+    # Toilet and basin. The game sits people down on whatever is called "Toilet bowl"
+    t, b_ = F.TOILET, F.BASIN; box("Toilet bowl", t["x"] - .20, t["x"] + .20, t["y"] - .272, w["y"][1] - .05, F2, F2 + t["up"] + .440, room="Toilet"); box("Toilet cistern", t["x"] - .19, 1.93, w["y"][1] - .16, w["y"][1] - .05, F2, F2 + .975, room="Toilet")
+    box("Sink", w["x"][0], b_["x"][1], w["y"][0] + .06, b_["y"][1], F2 + b_["top"] - .22, F2 + b_["top"] + .01, room="Toilet")
     # Loft: one crawls there, so it only needs what the bunk and the seat stand on
     box("Berth", .98, 1.84, 4.76, 6.64, F3, F3 + .28, room="Cab"); x, y = F.DRILLSEAT; box("Drill seat", x - .27, x + .27, y - .27, y + .31, F3 + .06, F3 + .70, body="Drill seat")
 
@@ -143,6 +146,11 @@ def deck():
         for e in (1, -1): box("Ladder hoop " + t, *sorted((s * 2.10, s * 2.38)), y + e * .32 - .02, y + e * .32 + .02, 3.40, 4.20)
 
 
+def shoulder(s, y):
+    x, sweep, w, h = F.SHOULDER["fore" if y > 0 else "aft"]
+    return (*sorted((s * x, s * (x + .34))), y + sweep - w, y + sweep + w, 2.35 - h, 2.35 + h)
+
+
 def outside():
     G = F.LEG; fx, fz = G["foot"]
     for L in F.LEGS:
@@ -153,13 +161,14 @@ def outside():
         for turn in (45, -45): SOLIDS.append(dict(name=f"Foot {n}", shape="box", center=(A[0], y, .055), size=(2 * r, 2 * q, .11), turn=(turn, (0, 0, 1)), use="floor", body=n + " foot", room=""))
         capsule("Ankle " + n, (A[0], y, -.1), (A[0], y, .5), .22, body=n + " foot")
         for i in range(4): w = i * pi / 2 + pi / 4; p = (A[0] + .64 * cos(w), y + .64 * sin(w)); capsule(f"Screw {i + 1} {n}", (*p, .0), (*p, .80), .095, body=n + " foot")
+        box("Leg beam socket " + n, *shoulder(s, y))
         a, b = (2.50, 4.47); box("Leg beam " + n, *sorted((s * a, s * b)), y - .39, y + .39, 2.10, 2.60)
     for e in F.LIFT:
         x, y, s = e["x"], e["y"], e["s"]
         if y > 0: capsule("Lift engine " + e["name"], (x, y, 1.40), (x, y, 3.05), .50)
         else: box("Lift engine " + e["name"], x - .44, x + .44, y - .44, y + .44, e["exit"], 2.84)
     P = F.POD; r = P["r"]; y0, y1 = P["y"]
-    both("Engine", P["x"] - r * .96, P["x"] + r * .96, y0 + .3, y1 - .5, P["z"] - r * .84, P["z"] + r * .88); both("Engine lip", P["x"] - r * .7, P["x"] + r * .7, y1 - .5, y1, P["z"] - r * .7, P["z"] + r * .7); both("Pylon", 2.18, 3.92, -7.5, -5.0, 2.80, 3.20)
+    both("Engine", P["x"] - r * .96, P["x"] + r * .96, y0 + .3, y1 - .5, P["z"] - r * .84, P["z"] + r * .88); both("Engine lip", P["x"] - r * .7, P["x"] + r * .7, y1 - .5, y1, P["z"] - r * .7, P["z"] + r * .7); both("Pylon", 2.24, 3.90, -7.5, -5.0, 2.74, 3.29)
     both("Bell", P["x"] - .6, P["x"] + .6, F.BELL["mouth"], y0 + .3, P["z"] - .6, P["z"] + .6)
 
 
@@ -181,8 +190,10 @@ P, T = F.POD, F.TANKS
 for s in (1, -1):
     x = s * P["x"]; r = P["r"]
     for a, b, k in ((-9.6, -8.9, .86), (-8.9, -5.4, 1), (-5.4, -3.9, .88)): swept("Engine", x - r * k, x + r * k, a, b, P["z"] - r * k * .95, P["z"] + r * k)
-    swept("Bell", x - .62, x + .62, -10.3, -9.6, P["z"] - .62, P["z"] + .62); swept("Pylon", *sorted((s * 2.18, s * 3.92)), -7.5, -5.0, 2.80, 3.20)
-    for y in (7.25, -2.75): swept("Leg beam", *sorted((s * 2.5, s * 4.85)), y - .39, y + .39, 2.0, 3.35 if y > 0 else 2.98)
+    swept("Bell", x - .62, x + .62, -10.3, -9.6, P["z"] - .62, P["z"] + .62); swept("Pylon", *sorted((s * 2.24, s * 3.90)), -7.5, -5.0, 2.74, 3.29)
+    for y in (7.25, -2.75):
+        swept("Leg beam socket", *shoulder(s, y))
+        swept("Leg beam", *sorted((s * 2.5, s * 4.85)), y - .39, y + .39, 2.0, 3.35 if y > 0 else 2.98)
     swept("Fore lift engine", *sorted((s * 2.83, s * 3.87)), 6.88, 7.92, 1.58, 2.80); swept("Aft lift engine", *sorted((s * 4.0, s * 4.9)), -5.5, -4.6, 2.16, 2.84)
     UNDER.append(dict(name="Lift engine underside", shape="box", center=(s * 3.35, 7.4, 1.605), size=(.7, .7, .05), turn=(0, (1, 0, 0)), use="underside", body="", room=""))
 swept("Tanks", -1.2, 1.2, -6.4, -1.44, 2.9, 5.7); swept("Separator", -.82, .82, -9.5, -6.7, 2.9, 4.9); swept("Pumps", -1.45, 1.45, -1.1, 0, 2.9, 4.4); swept("Drums", -1.26, 1.26, .2, 1.36, 3.4, 5.5); swept("Tower", -1.0, 1.0, 1.36, 3.3, 3.4, 4.95); swept("Scanner", -.68, .68, -11.1, -9.4, 2.85, 3.6)

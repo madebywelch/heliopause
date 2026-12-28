@@ -521,7 +521,9 @@ namespace Heliopause
 
         IEnumerator SavedFlight(ShipType saved)
         {
-            game.OpenTitle();
+            // Continue restores into a new scene, never the current owner of the flight.
+            UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
+            yield return NextTitle();
             yield return NoPicker(saved);
             yield return Cancel(saved==ShipType.Swift ? WayIn.Step.Flight : WayIn.Step.Ship,saved);
             Require(new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest?.Ship==saved.Id,
@@ -533,8 +535,7 @@ namespace Heliopause
             Require(game.JourneyError==null && Journey.SavedShip==saved,"continue restored the saved ship");
             // A lost ship comes back the same way, where it last stood safely.
             var port=Journey.Port;
-            typeof(Expedition).GetProperty("OnSuit").SetValue(game,true);
-            typeof(Expedition).GetField("suitSeconds",Instance).SetValue(game,0.0);
+            game.CrashKilled();
             yield return null;
             Require(game.Lost,"the pilot is lost");
             Tap(UnityEngine.InputSystem.Key.Enter);

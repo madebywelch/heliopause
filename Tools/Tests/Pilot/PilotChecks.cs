@@ -566,7 +566,7 @@ namespace Heliopause
             if(Driller)
             {
                 yield return Way(-.7f,8.3f,-.9f,7.3f,-1.44f,7.18f,-1.44f,5.2f,-.6f,4.95f);
-                yield return Inner(new(.27f,1.15f,4.34f));
+                yield return Inner(new(.27f,1.15f,4.40f));
                 yield return Way(-.3f,4.92f,1,4.92f,Step1.x,Step1.y);
                 yield break;
             }
@@ -588,24 +588,24 @@ namespace Heliopause
             yield return Walk(1.35f,5.5f);
             yield return Aim(new Vector3(.9f,1.2f,4));
             yield return Shot("lock");
-            yield return Walk(1.35f,4.95f);
-            yield return Use(new(2,1.15f,4.18f),"Open drill room door");
+            yield return Walk(1.55f,4.95f);
+            yield return Use(new(2.2f,1.15f,4.18f),"Open drill room door");
             yield return Until(() => game.Bay.CargoDoor.Aperture==1,4,"the drill room opens");
-            yield return Way(1.35f,4.6f,1.35f,3.68f);
+            yield return Way(1.64f,4.6f,1.55f,3.78f);
             Note(game.AirRoom==ShipAir.Room.Cargo && !game.Outside,"the pilot stands in the drill room");
             yield return Aim(new Vector3(-.4f,1.2f,1.5f));
             yield return Shot("drill-room");
-            yield return Way(0,3.68f,-1,3.68f,-1.53f,3.6f,-1.53f,2.8f);
+            yield return Way(1,3.6f,0,3.68f,-1,3.68f,-1.53f,3.6f,-1.53f,2.8f);
             yield return Aim(new Vector3(0,1.1f,2.4f));
             yield return Shot("well");
-            yield return Way(-1.535f,1.55f,-1.535f,.95f,-1.535f,1.55f,-1.53f,2.8f,-1.53f,3.6f,-1,3.68f,0,3.68f,1.35f,3.66f,1.54f,3.3f,1.535f,1.55f,1.535f,.95f);
+            yield return Way(-1.535f,1.55f,-1.535f,.95f,-1.535f,1.55f,-1.53f,2.8f,-1.53f,3.6f,-1,3.68f,0,3.68f,1,3.66f,1.54f,3.3f,1.535f,1.55f,1.535f,.95f);
             yield return Aim(new Vector3(.4f,1.1f,3.2f));
             yield return Shot("drums");
-            yield return Way(1.535f,1.55f,1.54f,3.3f,1.35f,3.68f,1.35f,4.6f,1.35f,5.1f);
-            yield return Use(new(2,1.15f,4.18f),"Close drill room door");
+            yield return Way(1.535f,1.55f,1.54f,3.3f,1.2f,3.6f,1.55f,3.78f,1.64f,4.6f,1.55f,5.1f);
+            yield return Use(new(2.2f,1.15f,4.18f),"Close drill room door");
             yield return Until(() => game.Bay.CargoDoor.Aperture==0,4,"and shuts");
             yield return Walk(1.1f,5);
-            yield return Inner(new(.33f,1.15f,4.34f));
+            yield return Inner(new(.33f,1.15f,4.40f));
             yield return Way(1,4.92f,-.3f,4.92f,-.9f,5);
             yield return Aim(new Vector3(-1.2f,1,6.4f));
             yield return Shot("workshop");
@@ -613,13 +613,13 @@ namespace Heliopause
             yield return Aim(new Vector3(0,2,10.4f));
             yield return Shot("cab");
             yield return Walk(.05f,7.95f);
-            yield return Use(new(.67f,2.45f,7.62f),"Open store room");
-            yield return Until(() => game.joinery.WetAperture==1,4,"the store room opens");
-            yield return Way(.25f,8.45f,1.08f,8.45f,1.09f,7.9f,1.05f,7.4f);
-            Note(game.AirRoom==ShipAir.Room.WetRoom,"the pilot stands in the store room");
-            yield return Shot("store-room");
+            yield return Use(new(.67f,2.45f,7.62f),"Open washroom");
+            yield return Until(() => game.joinery.WetAperture==1,4,"the washroom opens");
+            yield return Way(.25f,8.45f,1.08f,8.45f,1.09f,7.9f,1.09f,7.47f);
+            Note(game.AirRoom==ShipAir.Room.WetRoom,"the pilot stands in the washroom");
+            yield return Shot("washroom");
             yield return Way(1.09f,7.9f,1.08f,8.45f,.25f,8.45f,.05f,7.95f);
-            yield return Use(new(.67f,2.45f,7.62f),"Close store room");
+            yield return Use(new(.67f,2.45f,7.62f),"Close washroom");
             yield return Until(() => game.joinery.WetAperture==0,4,"and shuts again");
             yield return Walk(-.19f,7.35f);
             yield return Use(new(0,2.68f,5.7f),"Sit at the drill window");
@@ -795,8 +795,8 @@ namespace Heliopause
             yield return Until(() => game.Seat==Expedition.Station.Walking,3,"and stands up again");
             yield return Wait(.6f);
             yield return Walk(.15f,10.75f);
-            yield return Use(new(-.52f,2.6f,10.8f),"Open store room");
-            yield return Until(() => game.joinery.WetAperture==1,4,"the store room opens");
+            yield return Use(new(-.52f,2.6f,10.8f),"Open washroom");
+            yield return Until(() => game.joinery.WetAperture==1,4,"the washroom opens");
             yield return Walk(-.86f,10.78f);
             yield return Shot("store");
             yield return Aim(new Vector3(-1.352f,2.778f,10.54f));
@@ -807,7 +807,7 @@ namespace Heliopause
             Note(game.joinery.Shade!=shade,"the blind moves");
             yield return Shot("blind");
             yield return Walk(.15f,10.78f);
-            yield return Use(new(-.45f,2.57f,10.3f),"Close store room");
+            yield return Use(new(-.45f,2.57f,10.3f),"Close washroom");
             yield return Walk(.05f,12.9f);
             yield return Shot("cab");
             yield return Walk(.1f,9.9f);
@@ -917,7 +917,7 @@ namespace Heliopause
                 if(game.transform.position.y<1)
                 {
                     yield return Walk(1.1f,5);
-                    yield return Inner(new(.33f,1.15f,4.34f));
+                    yield return Inner(new(.33f,1.15f,4.40f));
                     yield return Way(1,4.92f,-.3f,4.92f,-.9f,5,-1.44f,5.2f,-1.44f,7.18f,-.9f,7.3f);
                 }
                 yield return Walk(-.55f,8.35f);
@@ -1383,13 +1383,13 @@ namespace Heliopause
             }
             else if(Driller)
             {
-                yield return Walk(1.35f,5.05f);
-                yield return Use(new(2,1.15f,4.18f),"Open drill room door");
+                yield return Walk(1.55f,5.05f);
+                yield return Use(new(2.2f,1.15f,4.18f),"Open drill room door");
                 yield return Until(() => game.Bay.CargoDoor.Aperture==1,6,"the drill room opens beside it");
-                yield return Way(1.35f,4.6f,1.35f,3.68f);
+                yield return Way(1.64f,4.6f,1.55f,3.78f);
                 yield return Shot("drill-room-in-flight");
                 Note(!game.Outside && !game.Lost,"the pilot stands in the open drill room in flight");
-                yield return Way(1.35f,4.6f,1.35f,5.1f);
+                yield return Way(1.64f,4.6f,1.55f,5.1f);
                 Note(game.HatchAperture==1 && game.Bay.CargoDoor.Open,"both doors of the lock stand open in the air");
             }
             yield return Helm();
@@ -1647,11 +1647,11 @@ namespace Heliopause
             Measure("struck from port");
             yield return Aim(new Vector3(1.35f,.1f,4.6f));
             yield return Shot("lock-floor");
-            yield return Walk(1.35f,4.95f);
+            yield return Walk(1.55f,4.95f);
             yield return Aim(new Vector3(1.35f,.1f,6.2f));
             yield return Shot("lock-back");
             yield return Walk(1.1f,5);
-            yield return Inner(new(.33f,1.15f,4.34f));
+            yield return Inner(new(.33f,1.15f,4.40f));
             yield return Way(1,4.92f,-.3f,4.92f,-.6f,4.95f);
             yield return Aim(new Vector3(-2.4f,1,5.6f));
             yield return Shot("workshop-wall");
@@ -1661,12 +1661,12 @@ namespace Heliopause
             yield return Aim(new Vector3(-1.4f,3,5.2f));
             yield return Shot("loft");
             yield return ToHatch();
-            yield return Use(new(2,1.15f,4.18f),"Open drill room door");
+            yield return Use(new(2.2f,1.15f,4.18f),"Open drill room door");
             yield return Until(() => game.Bay.CargoDoor.Aperture==1,4,"the drill room opens");
-            yield return Way(1.35f,4.6f,1.35f,3.68f);
+            yield return Way(1.64f,4.6f,1.55f,3.78f);
             yield return Aim(new Vector3(0,.6f,2.4f));
             yield return Shot("drill-room");
-            yield return Way(1.35f,4.6f,Step1.x,Step1.y);
+            yield return Way(1.64f,4.6f,Step1.x,Step1.y);
             yield return Aim(Leaf(true));
             Say($"at the crew door: '{game.Prompt}'");
             bool climb=game.steps.Fallback;
@@ -1907,16 +1907,16 @@ namespace Heliopause
                 if(!Hosting)
                 {
                     yield return Walk(1.1f,5);
-                    yield return Use(new(.33f,1.15f,4.34f),"Open workshop door");
+                    yield return Use(new(.33f,1.15f,4.40f),"Open workshop door");
                     yield return Wait(3);
                     yield return Way(1,4.92f,-.3f,4.92f,-.9f,5,-1.44f,5.2f,-1.44f,7.18f,-.9f,7.3f,-.7f,8.3f);
                     yield return Shot("her-cab");
                     yield return Way(-.9f,7.3f,-1.44f,7.18f,-1.44f,5.2f,-.6f,4.95f,-.3f,4.92f,1,4.92f,1.35f,5.05f);
-                    yield return Use(new(2,1.15f,4.18f),"Open drill room door");
+                    yield return Use(new(2.2f,1.15f,4.18f),"Open drill room door");
                     yield return Wait(3);
-                    yield return Way(1.35f,4.6f,1.35f,3.68f);
+                    yield return Way(1.64f,4.6f,1.55f,3.78f);
                     yield return Shot("her-drill-room");
-                    yield return Way(1.35f,4.6f,1.35f,5.2f);
+                    yield return Way(1.64f,4.6f,1.55f,5.2f);
                 }
                 // Where the air outside is thinner, this one shuts the door to the workshop.
                 yield return Clock(() => game.Bay.CargoDoor.Open,90,"both see her drill room open");

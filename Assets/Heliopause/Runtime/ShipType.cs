@@ -91,9 +91,9 @@ namespace Heliopause
                 // Both doors are in view.
                 Spawn=new(1.35f,.06f,5.45f), Facing=205, Beside=new(1.35f,.06f,4.7f),
                 Helm=new(0,1.28f,9.3f), Eye=new(0,1.24f,.15f), HelmExit=new(0,1.295f,8.55f),
-                // The seat at the window over the drill, which faces aft.
-                LoungeAft=new(0,2.1255f,5.62f), LoungeFore=Vector3.positiveInfinity,
-                LoungeYaw=180, LoungeExits=new Vector3[]{ new(-.19f,1.295f,7.35f),new(-.7f,1.295f,8.2f) },
+                // The seat at the window over the drill, and the toilet. Both face aft.
+                LoungeAft=new(0,2.1255f,5.62f), LoungeFore=new(1.62f,1.28f-KestrelLounge.Drop,7.34f),
+                LoungeYaw=180, LoungeExits=new Vector3[]{ new(-.19f,1.295f,7.35f),new(-.7f,1.295f,8.2f),new(1.07f,1.30f,7.49f) },
                 BerthApproach=new(-.19f,1.295f,7.15f),
                 Pillow=new(1.41f,2.92f,6.30f), Foot=new(1.445f,2.687f,4.80f), Edge=new(.98f,3.34f,5.75f), Window=113, Aisle=-1,
                 Overhead=3.6f, Aft=7.4f

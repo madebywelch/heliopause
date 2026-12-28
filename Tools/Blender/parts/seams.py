@@ -315,7 +315,7 @@ OPEN = {"Dray": dict(open={"Hold door": 1.30, "Cell door": 1.12, "Toilet door": 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("ship", nargs="?", default=""); a.add_argument("--files", nargs="*"); a.add_argument("--res", type=Path, default=RES); a.add_argument("--only", choices=("seams", "joints")); a.add_argument("--show", type=int, default=60); a.add_argument("--open", action="store_true", help="with the doors between the rooms open"); a.add_argument("--lines", type=float, default=1.0); a.add_argument("--look", action="append", default=[], help="name:x,y,z of an eye in the frame of the game, with what a picture showed")
     a.add_argument("--plan", help="file with the rooms, when it is not SHIPPlan.json"); a.add_argument("--skin", help="what counts as outer skin: a pattern for path and finish. A ship with a file for her rooms needs none, everything else of hers is skin")
-    a.add_argument("--allow", type=Path, default=None, help="JSON list of openings that are meant: name, lo, hi")
+    a.add_argument("--allow", type=Path, default=None, help="JSON list of what is meant. An opening has name, ends, lo and hi. A body whose pieces hang on others has name and body, a pattern")
     a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     files = [Path(f) if Path(f).exists() else a.res / f for f in a.files or (f"{a.ship}.bytes", f"{a.ship}Inside.bytes")]; parts = [dict(q, file=f.name) for f in files if f.exists() for q in read(f)]; rng = np.random.default_rng(7); names, bodies, pose, stood = [], None, None, []
     p = a.res / (a.plan or f"{a.ship}Plan.json"); mods = rig(a.ship) if a.ship else None
@@ -333,7 +333,7 @@ def main():
         if a.open and mods and a.ship in OPEN:
             up = np.array((0, 0, mods[0].DECK)); M = mods[1].solve(mods[2].rig(plan), **OPEN[a.ship]); parts = [dict(q, v=(q["v"] + up) @ np.array(M[q["parent"]])[:3, :3].T + np.array(M[q["parent"]])[:3, 3] - up) if q["parent"] in M else q for q in parts]
         ship = Ship(parts); print(f"{a.ship or files[0].name}: {len(ship.I)} triangles, {ship.area.sum():.0f} square metres of skin", flush=True)
-        t = time.time(); air = Air(ship, rng); print(f"    {air.n.prod() / 1e6:.0f} million cells, {time.time() - t:.0f} s", flush=True); got = seams(ship, air, names, a.lines, stood); meant = lambda q: next((o["name"] for o in allow if set(o.get("ends", q["ends"])) == set(q["ends"]) and (np.array(o["lo"]) <= q["at"]).all() and (q["at"] <= np.array(o["hi"])).all()), None)
+        t = time.time(); air = Air(ship, rng); print(f"    {air.n.prod() / 1e6:.0f} million cells, {time.time() - t:.0f} s", flush=True); got = seams(ship, air, names, a.lines, stood); meant = lambda q: next((o["name"] for o in allow if "body" not in o and set(o.get("ends", q["ends"])) == set(q["ends"]) and (np.array(o["lo"]) <= q["at"]).all() and (q["at"] <= np.array(o["hi"])).all()), None)
         moves = {b for b in ship.body if b not in ("", "Cab")}; reveal = lambda q: q["width"] <= REVEAL and q["ends"] == ("hollow", "room") and any(t.split("/")[0] in moves for t in q["sides"])
         for q in got: q["meant"] = "the joint round a door" if reveal(q) else meant(q)
         for title, ends in (("from the open air into a room", ("air", "room")), ("from the open air into a hollow", ("air", "hollow")), ("from a room into a hollow behind its lining", ("hollow", "room")), ("from room to room", ("room", "room"))):
@@ -359,6 +359,7 @@ def main():
         deck = getattr(mods[0], "DECK", 0) if mods else 0
         flat = [dict(q, v=q["v"] + (0, 0, deck)) for q in parts]; air = 0
         for b in sorted({q["parent"] for q in parts}):
+            if any(re.fullmatch(o["body"], b) for o in allow if "body" in o): continue      # its pieces are held by another body, and the list says by which
             for big, at, what in hangs(Ship(flat, None, lambda q: q["parent"] == b), rng): air += 1; at[2] = round(at[2] - deck, 2); print(f"   {big} m at {at} belongs to {b or 'the frame'} and does not touch it: {what}") if air <= a.show else None
         report(not air, f"every piece touches the body it belongs to: {air} do not")
         if mods:

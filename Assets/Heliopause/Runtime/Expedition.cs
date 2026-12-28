@@ -924,7 +924,7 @@ namespace Heliopause
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;
                     focus=Use.Desk;
-                    Prompt=Hull.Air.Airy ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
+                    Prompt=Hull.Air.Airy && cushion==KestrelLounge.Aft ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")

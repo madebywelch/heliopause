@@ -170,5 +170,57 @@
     1.45
    ]
   }
+ ],
+ "Turnstone": [
+  {
+   "name": "the ring between a lift nozzle and its can, so that the nozzle can swing",
+   "ends": [
+    "air",
+    "hollow"
+   ],
+   "lo": [
+    2.7,
+    6.8,
+    0.9
+   ],
+   "hi": [
+    4.0,
+    8.0,
+    1.9
+   ]
+  },
+  {
+   "name": "the ring between a lift nozzle and its can, so that the nozzle can swing",
+   "ends": [
+    "air",
+    "hollow"
+   ],
+   "lo": [
+    -4.0,
+    6.8,
+    0.9
+   ],
+   "hi": [
+    -2.7,
+    8.0,
+    1.9
+   ]
+  },
+  {
+   "name": "four screws, each runs in its own nut on the foot",
+   "body": "(Fore|Aft) (port|starboard) screws"
+  },
+  {
+   "name": "two hands of one arm, each slides in a sleeve of its own",
+   "body": "Arm hand (port|starboard)"
+  },
+  {
+   "name": "two straps on the pins of chute and bracket",
+   "body": "Chute link [12]"
+  },
+  {
+   "name": "the liquid and its mark stand in a glass on both sides of the tank",
+   "body": "Tank [12] (level|mark)"
+  }
  ]
 }
