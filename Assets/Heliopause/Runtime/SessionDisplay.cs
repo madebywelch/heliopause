@@ -314,7 +314,7 @@ namespace Heliopause
             bool suit=game.OnSuit;
             bool outside=game.Outside;
             var room=game.AirRoom;
-            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":outside?game.Home.Indoors?(game.Home.Here?.Name is {Length:>0} home?home:"Inside"):"Outside":game.Bleeding?"Letting air out":room==ShipAir.Room.Cargo && game.ObservedHull.Air.Airy?"Open to the outside":game.Atmosphere.Exposed(room) ?
+            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":outside?game.Home.Indoors?(game.Home.Here?.Name is {Length:>0} home?home:"Inside"):game.InOrbit?"Outside":"Outside "+game.Settings.Heat(game.Elements.Felt*1.8f+32):game.Bleeding?"Letting air out":room==ShipAir.Room.Cargo && game.ObservedHull.Air.Airy?"Open to the outside":game.Atmosphere.Exposed(room) ?
                 game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
                 game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
                 !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";

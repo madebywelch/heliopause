@@ -249,7 +249,7 @@ namespace Heliopause
             // The destination need not be the world underfoot.
             double Radius = OceanWorld.RadiusOf(world), Circumference = 2 * Math.PI * Radius;
             double epoch = BinarySystem.Time;
-            var sun = math.normalize(SolarSystem.Centre(epoch) - BinarySystem.Centre(world, epoch));
+            var sun = WorldClimate.Reception(world, epoch);
             int cx = (int)(.48 * Radius * Math.Asin(sun.x)), cz = (int)(Radius * Math.Atan2(sun.z, sun.y));
             int tested = 0;
             bool shaded = false;

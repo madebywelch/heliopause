@@ -491,12 +491,14 @@ namespace Heliopause
             var berth=Berth;
             bool stitch=false;
             crumb-=dt;
+            // Ten minutes on a mild day, half of that in the heat and twice as long in the cold.
+            float pace=game.InOrbit?1:Mathf.Clamp(1+(game.Elements.Open-12)/60,.5f,2);
             turnOf++;
             Steady();
             for(int i=clumps.Count-1;i>=0;i--)
             {
                 var c=clumps[i];
-                c.Age+=dt;
+                c.Age+=dt*pace;
                 if(c.Seal.Any && c.Seal.Hole.Hatch && c.Ship==FoamClump.Mine && Deck==FoamClump.Mine && waitFrames==0 && game.HatchAperture>.02f) Break(c);
                 if(c.Age>=FoamClump.Dry && c.Foamy)
                 {

@@ -21,6 +21,7 @@ Shader "Heliopause/System Chart"
 
             #define STAR 5
             float4 _Bodies[STAR], _RingLimit[STAR+1], _RingX[STAR+1], _RingY[STAR+1], _RingW[STAR+1];
+            float _RingTail[STAR+1]; // Angle of the path behind each world, in radians
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing;
@@ -48,12 +49,13 @@ Shader "Heliopause/System Chart"
 
             // Intersect the visual ray with a circular orbit in its own plane.
             // The implicit conic gradient measures width in display pixels.
+            // Phase 0 is where the world stands, and it moves toward larger ones.
             float Path(float3 q,float3 ray,int i)
             {
                 // The projected conic degenerates into a line edge-on. Its
                 // bounding sphere still clips that line to the two endpoints.
                 float4 limit=_RingLimit[i];
-                if(limit.w<=0) return 0; // Shares the ring round the star
+                if(limit.w<=0) return 0;
                 float3 off=cross(ray,limit.xyz);
                 if(dot(off,off)>(limit.w+1)*(limit.w+1)) return 0;
                 float4 a=_RingX[i], b=_RingY[i], c=_RingW[i];
@@ -62,7 +64,10 @@ Shader "Heliopause/System Chart"
                 float width=.5*_Lens.z*abs(x*x+y*y-w*w)/max(1e-8,length(grad));
                 float depth=c.w+(a.w*x+b.w*y)*sign(w)/max(1e-6,abs(w));
                 float nearSide=saturate((c.w-depth)*.006+.5);
-                return (1-smoothstep(.12,1.12,width))*(.18+.50*nearSide);
+                float behind=frac(-atan2(y*sign(w),x*sign(w))*.15915494)*6.2831853;
+                float tail=saturate(1-behind/_RingTail[i]);
+                return (1-smoothstep(.12,1.12,width))*(.13+.24*nearSide)+
+                    (1-smoothstep(.35+.9*tail,1.45+1.1*tail,width))*tail*(.35+1.05*tail);
             }
 
             float3 Space(float3 dir)
@@ -108,6 +113,7 @@ Shader "Heliopause/System Chart"
                 float3 land=RegionalPalette(q,TerrainPalette(mass,h,relief,id),h,id);
                 float3 sea=_SeaMineral[(int)id].rgb*lerp(float3(.004,.058,.158),float3(.006,.097,.074),Biome(id));
                 sea*=.72+.55*relief+.46*smoothstep(-31,2,h);
+                sea=lerp(sea,IceTint*(.8+.4*relief),.92*SeaIce(id,ClimateLatitude(n,id)));
                 float beach=lerp(3,26,smoothstep(5800,41000,footprint));
                 float coast=smoothstep(-beach,beach,h);
                 float3 albedo=lerp(sea,land,coast);
@@ -127,7 +133,7 @@ Shader "Heliopause/System Chart"
                 float slant=pow(saturate(1-facing),2.8);
                 float3 rim=lerp(air,float3(.89,.94,1),slant*.62);
                 // Preserve the terminator but retain chart relief on the night side.
-                if(_Globe>=0) lit+=albedo*.07*(1-smoothstep(-.22,.15,day));
+                lit+=albedo*(_Globe>=0?.07:.05)*(1-smoothstep(-.22,.15,day));
                 float3 color=pow(saturate(lit),.67)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
                 return _Globe>=0?Graticule(color,n,facing,footprint):color;
             }
@@ -185,7 +191,7 @@ Shader "Heliopause/System Chart"
                     float4 body=_PlotStar;
                     if(i<STAR) body=_Bodies[i];
                     float3 tint=i==home?Mint:i==target?Gold:float3(.39,.67,.92);
-                    if(_Globe<0) color+=tint*Path(q,ray,i)*(i==STAR?.30:.43);
+                    if(_Globe<0 && i<STAR) color+=tint*Path(q,ray,i);
 
                     float distanceToCenter=dot(ray,body.xyz);
                     float3 delta=distanceToCenter*ray-body.xyz;

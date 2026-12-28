@@ -216,25 +216,57 @@ namespace Heliopause
         // The approach curves only inside 3.8 capture radii of its destination,
         // 8,000 km at Vesper and 10,200 at Lumen, and the companions of both
         // stay farther out. Test the remaining line segment against the other
-        // worlds and the star.
+        // worlds. The lane goes round the star and round most worlds by itself, see Bow.
+        // Too close to either end of it there is no room for that.
         static int Blocking(int origin,int target,double3 start,double epoch)
         {
             var ray=BinarySystem.Centre(target,epoch)-start;
-            double distance2=math.lengthsq(ray);
-            if(distance2<=0) return target;
-            bool Intersects(double3 body,double radius)
-            {
-                double3 offset=body-start;
-                double along=math.saturate(math.dot(offset,ray)/distance2);
-                return math.lengthsq(offset-ray*along)<radius*radius;
-            }
-            // Ochre and Lumen part at 4.6 km/s, for at most 35 seconds.
-            const double margin=300000;
+            double range=math.length(ray);
+            if(range<=0) return target;
+            var along=ray/range;
+            double lead=range-3.8*CaptureKm(target)*1000;
             for(int body=0;body<OceanWorld.WorldCount;body++)
-                if(body!=origin && body!=target &&
-                    Intersects(BinarySystem.Centre(body,epoch),OceanWorld.RadiusOf(body)+Squall.TopFor(body)+margin))
-                    return body;
-            return Intersects(SolarSystem.Centre(epoch),SolarSystem.Radius+margin) ? Ephemeris.Star : Nothing;
+            {
+                if(body==origin || body==target) continue;
+                var offset=BinarySystem.Centre(body,epoch)-start;
+                double foot=math.dot(offset,along),berth=Berth(body);
+                if(math.lengthsq(offset-along*math.clamp(foot,0,range))<berth*berth && .95*math.min(foot,lead-foot)<=berth) return body;
+            }
+            return Nothing;
+        }
+
+        // Planets on different rings stand behind the star every few days, and a moon
+        // can stand before its planet. The lane then leaves its straight line over the
+        // poles of that body and joins it again. Bow is how far it stands off after so
+        // many metres of a straight stretch, and how fast that grows with every metre.
+        // It asks where the body is now, so it needs no room for the way of a world.
+        static double Berth(int body) => body==Ephemeris.Star ? 22_000_000 : OceanWorld.RadiusOf(body)+Squall.TopFor(body)+250000;
+        readonly double[] side=new double[Ephemeris.Bodies]; // North or south, chosen at departure so that it cannot flip
+        double3 Bow(int body,double3 start,double3 along,double at,double lead,double3 centre,out double3 slope)
+        {
+            slope=default;
+            double berth=Berth(body),foot=math.dot(centre-start,along);
+            if(.95*math.min(foot,lead-foot)<=berth) return default;
+            var miss=start+along*foot-centre;
+            double wide=math.lengthsq(miss);
+            if(wide>=berth*berth) return default;
+            var away=math.normalize(BinarySystem.Pole-along*math.dot(BinarySystem.Pole,along))*(side[body]<0?-1:1);
+            double over=math.dot(miss,away),height=math.sqrt(over*over+berth*berth-wide)-over;
+            double reach=math.min(8*berth,.95*(at<foot?foot:lead-foot));
+            double s=(at-foot)/reach,w=1-s*s;
+            if(w<=0) return default;
+            slope=away*(-6*height*s*w*w/reach);
+            return away*(height*w*w*w);
+        }
+        void TakeSides(Orbit path)
+        {
+            var start=path.BarycentricPosition;
+            var along=math.normalize(BinarySystem.Centre(arrival.World,path.Epoch)-start);
+            for(int body=0;body<side.Length;body++)
+            {
+                var offset=BinarySystem.Centre(body,path.Epoch)-start;
+                side[body]=math.dot(along*math.dot(offset,along)-offset,BinarySystem.Pole);
+            }
         }
 
         static bool Unobstructed(int world,int target,float altitude,float sine,float range)
@@ -369,6 +401,9 @@ namespace Heliopause
                 radial=noon*math.cos(.42)-math.cross(BinarySystem.Pole,noon)*math.sin(.42);
                 return true;
             }
+            // Over a world whose noon kills, come down on the morning side.
+            var gentle=WorldClimate.Reception(world,epoch);
+            if(math.dot(gentle,sun)<.99) { radial=gentle; return true; }
             var home=world==origin?primaryRadial:math.normalize(BinarySystem.Separation(world,origin,epoch));
             double alignment=math.dot(home,sun);
             var lateral=PlaneNormal(sun,home);
@@ -439,9 +474,10 @@ namespace Heliopause
             var aligned=Quaternion.FromToRotation(orientation*Vector3.forward,Course)*orientation;
             initialRoll=Vector3.SignedAngle(Orientation*Vector3.up,aligned*Vector3.up,Course);
             Orientation=aligned;
-            // On a long crossing extend the warp field in cruise, keeping
-            // its burn inside the same battery reserve as a local crossing.
-            duration=Mathf.Min(travel,31000)/LaneKm;
+            // A far world is farther away, but not by a coffee break. The longest
+            // burn stays inside the battery reserve.
+            duration=travel<31000 ? travel/LaneKm : Mathf.Lerp(30,58,Mathf.InverseLerp(80000,530000,travel));
+            TakeSides(path);
             // A local recapture may start only a few kilometres above the
             // shell. Limit launch acceleration to fit that first turn.
             if(OrbitalHop)
@@ -449,7 +485,7 @@ namespace Heliopause
             else if(destination==path.World)
                 duration=Mathf.Max(duration,.7f*Mathf.Sqrt(travel*1000/(float)(path.Altitude-ProximityFlight.OrbitHeightOf(destination))));
             // The crossing to a satellite is short. Keep it long enough to see.
-            else duration=Mathf.Max(duration,14);
+            else duration=Mathf.Max(duration,15);
             Active=true;
             return true;
         }
@@ -563,7 +599,17 @@ namespace Heliopause
             var (progress,rate)=Timing(path,length,length);
             double along=progress*length;
             double heading=0,radialSpeed=-1,sideSpeed=0;
-            if(along<=lead) range-=along;
+            double3 bow=default,lean=default;
+            if(along<=lead)
+            {
+                for(int body=0;body<Ephemeris.Bodies;body++)
+                {
+                    if(body==path.World || body==arrival.World) continue;
+                    bow+=Bow(body,offset,-inbound,along,lead,BinarySystem.Separation(arrival.World,body,path.Epoch),out var slope);
+                    lean+=slope;
+                }
+                range-=along;
+            }
             else if(along<lead+turn)
             {
                 double a=(along-lead)/rho;
@@ -598,10 +644,11 @@ namespace Heliopause
                 sideSpeed*=math.length(tangent)/math.length(point);
                 tangent=math.normalize(tangent);
             }
-            offset=range*radial;
-            var course=radial*radialSpeed+tangent*sideSpeed;
+            offset=range*radial+bow;
+            var course=math.normalize(radial*radialSpeed+tangent*sideSpeed+lean);
             var up=radial*sideSpeed-tangent*radialSpeed;
-            RenderCourse(path,progress,companion+offset,offset,course,up,length,rate*length);
+            up=math.normalize(up-course*math.dot(up,course));
+            RenderCourse(path,progress,companion+offset,offset,course,up,length,rate*length*math.sqrt(1+math.lengthsq(lean)));
         }
 
         void RenderCourse(Orbit path,double fraction,double3 ship,double3 offset,double3 course,double3 up,double length,double speed)

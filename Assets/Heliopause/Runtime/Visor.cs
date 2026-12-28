@@ -56,7 +56,7 @@ namespace Heliopause
             if(climate<=0)
             {
                 climate=1;
-                warmth=Outside(game);
+                warmth=game.Elements.Felt;
             }
             bool carrying=game.Freight?.CarriedBy(game.FreightPeer)!=null;
             bool walking=game.Seat==Expedition.Station.Walking;
@@ -144,15 +144,6 @@ namespace Heliopause
 
         internal void Sweep(float angle) => front=angle;
 
-        // Thermal zones are a relative index. Map them to the air in Celsius.
-        static float Outside(Expedition game)
-        {
-            if(game.InOrbit) return -20;
-            double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
-            float ground=Max(0,OceanWorld.Height(east,north));
-            float index=Habitat.Sample(east,north,ground,Vector3.up).Zone.Temperature;
-            return Lerp(-35,45,index)-.0065f*Max(0,game.Altitude-ground);
-        }
 
         // The boots of a rider rest on treads above the road.
         const float RideHeight=.31f;

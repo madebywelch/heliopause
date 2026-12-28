@@ -10,7 +10,11 @@ namespace Heliopause
     {
         public readonly Vector3 Direction, PlanetDirection;
         public readonly double Distance;
-        public readonly float Irradiance, Visibility, AngularRadius;
+        // Irradiance is the power that falls, one at Vesper. Brightness is the same
+        // light as an eye sees it that has got used to it: Ochre glares and Rime
+        // is dim, but both can be looked at. Heat and panels take the first,
+        // everything that is drawn takes the second.
+        public readonly float Irradiance, Brightness, Visibility, AngularRadius;
         public float Flux => SolarSystem.ReferenceFlux*Irradiance*Visibility;
         public bool Fatal => Distance<=SolarSystem.Radius && Irradiance>0;
 
@@ -27,21 +31,26 @@ namespace Heliopause
             double range=Math.Max(distance,SolarSystem.Radius);
             double scale=SolarSystem.Distance/range;
             Irradiance=(float)(scale*scale);
+            Brightness=(float)Math.Pow(scale,scale>1?.8:1.15);
             AngularRadius=(float)Math.Asin(SolarSystem.Radius/range);
         }
     }
 
-    // The star, two hundred times heavier than all worlds together, holds
-    // them on one ring around it.
+    // The star is eighty times heavier than all worlds together. Ochre circles
+    // it close by, Vesper with Cinder in the middle and Lumen with Rime far out.
     public static class SolarSystem
     {
-        // Every world stays within a tenth of this distance.
+        // Where Vesper circles, and the measure of light for all others.
         public const double Distance=200_000_000, Radius=1_934_000;
+        // Mean over the century of the table. Real distances breathe by 5%.
+        public static double MeanDistance(int world) => BinarySystem.Distance(Ephemeris.Star,world);
         public const double Mu=2.0e15;
         public const float ReferenceFlux=1361;
-        // Mean length of a day. No world spins, so one turn round the star
-        // carries the light once round each globe.
-        public const double Period=394720;
+        // Mean length of a day on Vesper in seconds. No world spins, so one turn
+        // round the star carries the light once round each globe.
+        public const double Period=395_800;
+        // Of any world. A moon has the day of its planet.
+        public static double DayOf(int world) => world switch { 1=>180_400, 2 or 3=>1_110_500, _=>Period };
 
         public static double3 Centre(double epoch) => Ephemeris.Places(epoch)[Ephemeris.Star];
 

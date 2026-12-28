@@ -12,9 +12,11 @@ namespace Heliopause
         // 2: up to 24 named places on a world. 3: a ship after the Sounder, or one
         // in the ground. 4: a case left on the ground. All of them on worlds of
         // one size. 5: every world has a size of its own. 6: cases stand anywhere in
-        // the ship. 7: the flight itself, as it was when the pilot left. Builds that
-        // know less must see a newer flight instead of a broken one.
-        internal const int Schema=8, Sized=5;
+        // the ship. 7: the flight itself, as it was when the pilot left. 8: what
+        // a furnace holds and what the pilot has learned. 9: every planet has a ring of its own round the star, and
+        // orders are paid for the new distances. Builds that know less must see a
+        // newer flight instead of a broken one.
+        internal const int Schema=9, Sized=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -84,7 +86,7 @@ namespace Heliopause
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
-        // Before schema 5 every world measured 1,700 km. The land is laid out in
+        // An older flight in the worlds of today. Before schema 5 every world measured 1,700 km. The land is laid out in
         // metres from the first landing, so around it the coasts still lie where
         // they were. Farther out they are others, and climate and daylight go
         // with latitude and longitude, so keep those there. Whatever stood near
@@ -153,7 +155,6 @@ namespace Heliopause
                 Settle(job.Origin,ref job.PickupEast,ref job.PickupNorth,job.PickupApron?FreightRoute.Apron:0);
                 Settle(job.Destination,ref job.DropEast,ref job.DropNorth,FreightRoute.Apron);
                 job.PickupApron=true;
-                CourierManifest.Reprice(job);
                 homes.Keep(job.Origin,job.PickupEast,job.PickupNorth,12);
                 homes.Keep(job.Destination,job.DropEast,job.DropNorth,12);
             }
@@ -228,6 +229,17 @@ namespace Heliopause
             }
         }
 
+        // Before schema 9 the planets shared one ring. Everything stays on its world,
+        // but the worlds moved apart, and an order at the old fee is not accepted.
+        // It asks nothing but the distances, so it can stand after any other step.
+        internal void Spread()
+        {
+            if(Version is <1 or >=9) return;
+            Version=9;
+            if(Cargo!=null) foreach(var job in Cargo) if(job!=null) CourierManifest.Reprice(job);
+            if(Now.Present && Now.Course.Valid) Now.Course.Spread();
+        }
+
         // What was a shore can be open sea now. Then try farther and farther along
         // the parallel, and a little toward the equator, for the next island.
         static bool Settled(int world,ref double east,ref double north)
@@ -253,8 +265,8 @@ namespace Heliopause
             var then=Star(0);
             var now=Star(world);
             double turn=math.atan2(math.dot(BinarySystem.Pole,math.cross(now,then)),math.dot(now,then));
-            epoch+=turn/(2*Math.PI)*SolarSystem.Period;
-            return epoch<0?epoch+SolarSystem.Period:epoch;
+            epoch+=turn/(2*Math.PI)*SolarSystem.DayOf(world);
+            return epoch<0?epoch+SolarSystem.DayOf(world):epoch;
         }
 
         internal bool Valid()

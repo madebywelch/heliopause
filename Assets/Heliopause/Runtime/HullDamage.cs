@@ -68,7 +68,7 @@ namespace Heliopause
         internal const float WaterLimit=7, GearLimit=3, ShearSpeed=6;
         public const float SolarLimit=5*SolarSystem.ReferenceFlux;
         public static float SolarHeat(float flux) =>
-            Mathf.InverseLerp(3*SolarSystem.ReferenceFlux,7*SolarSystem.ReferenceFlux,flux);
+            Mathf.InverseLerp(3.6f*SolarSystem.ReferenceFlux,7*SolarSystem.ReferenceFlux,flux);
         LandingGear gear;
         Expedition game;
         void Awake()

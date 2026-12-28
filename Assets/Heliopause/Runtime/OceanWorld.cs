@@ -108,7 +108,7 @@ namespace Heliopause
             ("LUMEN", 0, 0x4c769aebu, 1.298e13, 1.32f, new(.527f,.84f,.18f,7.3f),
                 new(.69f,1.38f,1.29f,1), new(1.28f,1.15f,.96f,1), new(.58f,.29f)),
             ("RIME", 1, 0x5269c2d4u, 9.68e11, .88f, new(.47f,1.22f,.72f,14.6f),
-                new(.58f,.96f,1.65f,1), new(.72f,1.05f,1.49f,1), new(.66f,.14f)),
+                new(.58f,.96f,1.65f,1), new(.72f,1.05f,1.49f,1), new(.15f,.07f)), // The ice lies on the swell
             // 0.35 m/s² at the surface. Its ground is AirlessTerrain.
             ("CINDER", 0, 0x43696e64u, 5.60e10, 1, new(0,1,0,11),
                 Vector4.one, Vector4.one, Vector2.zero)

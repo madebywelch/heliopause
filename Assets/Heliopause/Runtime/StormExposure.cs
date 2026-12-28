@@ -103,7 +103,9 @@ namespace Heliopause
             SuitDose=OceanWorld.World==OchreStorms.World ?
                 Mathf.Clamp01(SuitDose+dt*(Acid>0 ? Acid/30 : outside ? -.0125f : -.05f)) : 0;
             float force=exposed ? Mathf.InverseLerp(12*12,42*42,wind.sqrMagnitude) : 0;
-            SuitDrain=Acid*(2+10*SuitDose)+local.Severity*(3*force+(wet?2.8f*local.Rain:0));
+            // Heating or cooling the suit costs air.
+            SuitDrain=Acid*(2+10*SuitDose)+local.Severity*(3*force+(wet?2.8f*local.Rain:0))+
+                game.Elements.Drain;
             if(!exposed) gust=Vector3.zero;
             else
             {

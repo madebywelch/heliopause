@@ -1,3 +1,11 @@
+0103
+- Ochre circles close to the sun, Lumen and Rime far out in the cold
+- Ochre's noon knocks you out. Shade, tunnels and homes help
+- Rime is frozen everywhere. The outside temperature is shown
+- Map: planets on rings, moons round them. Hold T to look ahead
+- Map: the wheel takes you in to a planet, its moon, and out again
+- Warps bend round the sun, moons and planets in the way
+
 0102
 - Skids dig in: legs and belly plough furrows and bring you to a stop
 - Hold C in a skid to press her down, it works after a hard touch too

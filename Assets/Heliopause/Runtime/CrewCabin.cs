@@ -361,7 +361,10 @@ namespace Heliopause
             OrbitalHop=Active && target==frame.World && frame.Altitude<=OceanWorld.Shape(frame.World).Deep;
             if(!Active) { arrival=null; return; }
             if(arrival==null || arrival.World!=target)
+            {
                 arrival=Insertion(Orbit.Radial(frame.ArrivalLatitude,frame.ArrivalLongitude),target);
+                TakeSides(path);
+            }
             clock=frame.TransferTime;
             duration=frame.TransferDuration;
             // Reuse the pilot's curved transit path without integrating it.

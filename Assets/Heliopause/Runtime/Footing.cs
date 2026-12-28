@@ -488,6 +488,9 @@ namespace Heliopause
             // The earth mover opens the way no faster than this, and leans on whoever holds it.
             if (outside && game.Cutter is { Doing: GroundTool.Work.Bore } mover) walk = sprint = Mathf.Min(walk,mover.Pace);
             // With no key held this is what the legs could do. A current is measured against it.
+            // Heat stroke or frost in the legs.
+            walk *= game.Elements.Vigour;
+            sprint *= game.Elements.Vigour;
             float speed = old || input==Vector3.zero ? sprint : Legs.Pace(input,walk,sprint);
             Vector3 travelDirection = body.TransformDirection(input);
             // In orbit the deck's own field reaches the treads outside the doors.

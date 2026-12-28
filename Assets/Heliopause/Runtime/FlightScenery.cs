@@ -35,16 +35,21 @@ namespace Heliopause
         static readonly double3x3 Turn = new(.36,.48,-.80, -.80,.60,0, .48,.64,.60);
         static readonly int Shape = Shader.PropertyToID("_WorldShape"), Rise = Shader.PropertyToID("_GroundRise");
         static readonly int PlanetLight = Shader.PropertyToID("_PlanetLight"), PlanetTint = Shader.PropertyToID("_PlanetTint");
-        static readonly Vector4[] shape = new Vector4[Count];
+        static readonly Vector4[] shape = new Vector4[Count], climate = new Vector4[Count];
         static readonly float[] order = new float[Count];
+        internal static Vector4[] Transits => transit;
         internal static int Nearest => (int)order[Count-1];
 
         // Surveys, the chart and the title draw worlds before a flight does.
         static void Bodies()
         {
             for(int i=0;i<Count;i++)
+            {
                 shape[i]=new((float)OceanWorld.RadiusOf(i),OceanWorld.HasAir(i)?1:0,OceanWorld.HasSea(i)?1:0,
                     shape[i].w>0?shape[i].w:1);
+                climate[i]=WorldClimate.Poles(i);
+            }
+            Shader.SetGlobalVectorArray("_WorldClimate",climate);
             Shader.SetGlobalVectorArray(Shape,shape);
             Shader.SetGlobalFloat(Rise,OceanWorld.Rise);
             Shader.SetGlobalInteger("_AirlessSeed",unchecked((int)OceanWorld.Seed(OceanWorld.PlanetCount)));
@@ -71,7 +76,7 @@ namespace Heliopause
             for(int i=0;i<Count;i++)
             {
                 var light=SolarSystem.AtWorld(i,epoch);
-                sun[i]=Vector(light.PlanetDirection,light.Irradiance);
+                sun[i]=Vector(light.PlanetDirection,light.Brightness);
                 var delta=BinarySystem.Transit(i,epoch,out int blocker,out _)/OceanWorld.RadiusOf(i);
                 shape[i].w=(float)(OceanWorld.RadiusOf(blocker)/OceanWorld.RadiusOf(i));
                 transit[i]=new Vector4((float)delta.x,(float)delta.y,(float)delta.z,Mathf.Sin(light.AngularRadius));
@@ -83,7 +88,7 @@ namespace Heliopause
             Shader.SetGlobalVectorArray("_Sun",sun);
             Shader.SetGlobalVectorArray("_Transit",transit);
             Shader.SetGlobalVector(SunObserver,Vector(observer.PlanetDirection,Mathf.Sin(observer.AngularRadius)));
-            Shader.SetGlobalVector(LocalSun,new Vector4(observer.Direction.y,observer.Irradiance,observer.Visibility,coverage));
+            Shader.SetGlobalVector(LocalSun,new Vector4(observer.Direction.y,observer.Brightness,observer.Visibility,coverage));
             Shader.SetGlobalVector(GroundLight,ground);
         }
 
@@ -151,6 +156,7 @@ namespace Heliopause
             Bodies();
             int world=OceanWorld.World;
             Shader.SetGlobalFloat(WorldId,world);
+            Shader.SetGlobalFloat("_SeaIce",WorldClimate.SeaIce(world,latitude,longitude));
             for(int i=0;i<Count;i++)
             {
                 domain[i]=OceanWorld.Domain(i);

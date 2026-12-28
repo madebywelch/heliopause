@@ -35,20 +35,14 @@ namespace Heliopause
             return t*t*(3-2*t);
         }
 
-        // Match Habitat, whose zones paint the ground, and Visor, which breathes
-        // this air. Climbing cools it by a degree in 150 m.
-        internal static float Temperature(int world,double east,double north,float ground,float altitude)
-        {
-            double radius=RadiusOf(world);
-            var p=PointOn(world,east/radius,north/radius);
-            var domain=Domain(world);
-            var zone=new ThermalZone(world,p.x/(float)radius,Noise(RotateBand(p*domain.w+(Vector3)domain)*.00063f),ground);
-            return Mathf.Lerp(-35,45,zone.Temperature)-.0065f*Mathf.Max(0,altitude-Mathf.Max(0,ground));
-        }
+        // Seconds is the clock of the weather, epoch that of the sky. Without one it
+        // is now.
+        internal static float Temperature(int world,double east,double north,float ground,float altitude,double? epoch=null) =>
+            WorldClimate.Celsius(world,east/RadiusOf(world),north/RadiusOf(world),ground,altitude,epoch??BinarySystem.Time);
 
-        internal SnowReading(int world,double east,double north,float ground,float altitude,float seconds,in Squall.FrontReading front)
+        internal SnowReading(int world,double east,double north,float ground,float altitude,float seconds,in Squall.FrontReading front,double? epoch=null)
         {
-            Celsius=Temperature(world,east,north,ground,altitude);
+            Celsius=Temperature(world,east,north,ground,altitude,epoch);
             Frozen=1-Rise(.3f,2.8f,Celsius);
             float below=1-Rise(front.CloudBase,front.CloudBase+540,altitude);
             Flurry=.17f*Rise(.03f,.18f,Overhead(front,world,east,north,seconds))*below*(1-front.Hazard.Hurricane);
@@ -88,12 +82,12 @@ namespace Heliopause
         // keeps it. The shaders melt it where a slope or a valley is warmer.
         internal float Depth { get; private set; }
 
-        internal static float Fell(int world,double east,double north,long slot)
+        internal static float Fell(int world,double east,double north,long slot,double? epoch=null)
         {
             var point=Point(east/Radius,north/Radius);
             float seconds=slot*Span;
             var front=new Squall.FrontReading(world,point,seconds,0);
-            var air=new SnowReading(world,east,north,0,0,seconds,front);
+            var air=new SnowReading(world,east,north,0,0,seconds,front,epoch);
             // Showers in mild air feed the snow on the hills around. Thin cloud
             // there drops nothing that arrives.
             return Mathf.Clamp01(front.Rain+air.Flurry*(1-front.Rain)*(1-SnowReading.Rise(2,9,air.Celsius)));
@@ -112,12 +106,15 @@ namespace Heliopause
             // A fast ship finishes one square before it takes up the next.
             if(known is >0 and <Slots && planet==world && Math.Abs(x-east)+Math.Abs(z-north)<2000) (x,z)=(east,north);
             long now=(long)Math.Floor(seconds/Span);
+            // The sky runs ahead of the weather by as much for everybody.
+            double lead=Math.Round(BinarySystem.Time-seconds);
+            float Then(long s) => Fell(planet,x,z,s,lead+s*Span);
             bool whole=known==Slots && planet==world && x==east && z==north && now>=latest && now-latest<Slots;
             if(!whole && (now!=latest || planet!=world || x!=east || z!=north)) known=0;
             // The hour is a ring that moves with the clock. Only new moments are read.
-            if(whole) for(long s=latest+1;s<=now;s++) fell[Ring(s)]=Fell(planet,x,z,s);
+            if(whole) for(long s=latest+1;s<=now;s++) fell[Ring(s)]=Then(s);
             (world,east,north,latest)=(planet,x,z,now);
-            for(;known<Slots && work>0;known++,work--) fell[Ring(now-known)]=Fell(planet,x,z,now-known);
+            for(;known<Slots && work>0;known++,work--) fell[Ring(now-known)]=Then(now-known);
             if(known<Slots) return false;
             double sum=0;
             for(int i=0;i<Slots;i++) sum+=fell[Ring(now-i)]*Weight(seconds-(now-i)*(double)Span);

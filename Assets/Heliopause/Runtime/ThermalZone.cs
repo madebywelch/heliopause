@@ -3,22 +3,22 @@ namespace Heliopause
 {
     public readonly struct ThermalZone
     {
-        public readonly float Temperature, Frost, Heat;
+        // The index of WorldClimate from 0 to 1, and the same in degrees without an end.
+        public readonly float Temperature, Frost, Heat, Celsius;
 
         public ThermalZone(int world,float latitude,float field,float elevation)
-        {
-            float baseTemperature = world switch
-            {
-                0 => 0.59f,
-                1 => 0.72f,
-                2 => 0.64f,
-                3 => 0.47f,
-                _ => 0.59f
-            };
+            : this(WorldClimate.Base(world),latitude,field,elevation) { }
 
-            Temperature = Clamp01(baseTemperature + 0.88f * (field - 0.5f)
+        // Match ThermalBands in Geology.hlsl.
+        internal ThermalZone(float mean,float latitude,float field,float elevation)
+        {
+            // Under a mean below the index there is ice everywhere, and no sea or bare
+            // ground beside it to warm the land. So a frozen moon stays frozen.
+            float index = mean + Clamp01(1f + 4f * mean) * 0.88f * (field - 0.5f)
                 - 0.62f * Math.Abs(latitude)
-                - 0.002f * Math.Max(0f, elevation));
+                - 0.002f * Math.Max(0f, elevation);
+            Celsius = WorldClimate.Coldest + (WorldClimate.Warmest - WorldClimate.Coldest) * index;
+            Temperature = Clamp01(index);
             Frost = 1f - SmoothStep(0.18f, 0.38f, Temperature);
             Heat = SmoothStep(0.70f, 0.88f, Temperature);
         }

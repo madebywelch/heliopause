@@ -14,22 +14,24 @@ namespace Heliopause
         public static double Time { get; private set; }
         public static double Mu(int world) => OceanWorld.Mu(world);
 
-        // Mean separations over the century of the table. The real ones breathe
-        // by about a tenth, which fees and safe orbits must not follow. The
-        // last row is the star's.
+        // Mean separations over the century of the table. Planets on different
+        // rings pass one another and stand behind the star in turn, which fees
+        // and safe orbits must not follow. The last row is the star's.
         [NoAutoStaticsCleanup]
         static readonly double[,] Mean=
         {
-            { 0, 139e6, 180e6, 180e6, 10.7e6 },
-            { 139e6, 0, 292e6, 293e6, 139e6 },
-            { 180e6, 292e6, 0, 15.4e6, 180e6 },
-            { 180e6, 293e6, 15.4e6, 0, 180e6 },
-            { 10.7e6, 139e6, 180e6, 180e6, 0 },
-            { SolarSystem.Distance, SolarSystem.Distance, SolarSystem.Distance, SolarSystem.Distance, SolarSystem.Distance }
+            { 0, 218e6, 423e6, 423e6, 10.8e6 },
+            { 218e6, 0, 407e6, 407e6, 218e6 },
+            { 423e6, 407e6, 0, 16e6, 423e6 },
+            { 423e6, 407e6, 16e6, 0, 423e6 },
+            { 10.8e6, 218e6, 423e6, 423e6, 0 },
+            { 200e6, 118.25e6, 398.5e6, 398.5e6, 200e6 }
         };
         public static double Distance(int a,int b) => Mean[a,b];
+        // Mean time of one turn of a moon round its planet in seconds.
+        public static double Month(int world) => world switch { 3=>107_200, 4=>82_900, _=>0 };
 
-        // Axis of the ring round the star. Both close pairs circle against it,
+        // Axis of the ring round the star. Both moons circle against it,
         // within a dozen degrees. A ship at a moon lives longest on the plane of
         // the ring and against its moon, which is the sense of this axis.
         [NoAutoStaticsCleanup]

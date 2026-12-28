@@ -131,11 +131,13 @@ namespace Heliopause
         internal static HomeSpot Spot(HomeSite site) => new(site.Anchor.World,site.Anchor.East,site.Anchor.North,Mathf.Max(0,site.Anchor.Level));
 
         // Someone is near and nobody is in. Lamps burn as they were left and the
-        // air is held. Once everybody has gone the home sleeps and uses nothing.
+        // air is held, and kept warm or cool. Once everybody has gone the home sleeps and uses nothing.
         internal static Load Idle(HomeSite site)
         {
             var load=new Load { Press=site.Stock<HomeLedger.Heap?site.Power.Presses*PressKW:0, Heat=Furnaces.Load(site) };
-            foreach(var g in site.Air.Rooms) if(g.Units>0) load.Air+=UnitKW*g.Units+CellKW*g.Cells;
+            var at=Spot(site);
+            float hold=1+WorldClimate.Keep(WorldClimate.Celsius(at.World,at.Latitude,at.Longitude,at.Height,at.Height,BinarySystem.Time));
+            foreach(var g in site.Air.Rooms) if(g.Units>0) load.Air+=(UnitKW*g.Units+CellKW*g.Cells)*hold;
             foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind==HomeKind.Panel?PanelKW:0;
             foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) load.Lights+=LampKW;
             return load;

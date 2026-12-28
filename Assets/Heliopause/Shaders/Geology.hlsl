@@ -14,7 +14,7 @@ float3 Domain(float3 p, float world)
 // Warm and cold, wet and dry over hundreds of kilometres, so that a world has
 // deserts, forests and ice of its own that can be told apart from orbit. The
 // last part is how far they replace the local mix: not at all where the first
-// ships land. Match Climate in Habitat.cs.
+// ships land. Match Region in WorldClimate.cs.
 float3 Climate(float3 q, float world)
 {
     float4 domain = _TerrainDomain[(int)world];
@@ -41,13 +41,13 @@ float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
     return float4(heath,max(0,1-marsh-heath-forest),forest,marsh);
 }
 
-// Match ThermalZone and Habitat on the planet sphere, across all LODs.
+// Match ThermalZone and WorldClimate on the planet sphere, across all LODs.
 float2 ThermalBands(float3 q, float h, float world, float3 climate)
 {
     float4 domain = _TerrainDomain[(int)world];
-    float latitude = abs(q.x-domain.x)/(domain.w*_WorldShape[(int)world].x);
-    float baseTemp = world==0 ? .59 : world==1 ? .72 : world==2 ? .64 : .47;
-    float t = baseTemp+.88*(Field(RotateBand(q)*.00063)-.5)*(1-.66*climate.z)+.80*climate.x-.62*latitude-.002*max(0,h);
+    float latitude = ClimateLatitude((q-domain.xyz)/(domain.w*_WorldShape[(int)world].x)+float3(0,1,0),world);
+    float baseTemp = _WorldClimate[(int)world].x;
+    float t = baseTemp+saturate(1+4*baseTemp)*(.88*(Field(RotateBand(q)*.00063)-.5)*(1-.66*climate.z)+.80*climate.x)-.62*latitude-.002*max(0,h);
     return float2(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t));
 }
 

@@ -59,9 +59,9 @@ float3 FarPlants(float3 q, float h, float spread, float detail, float world, flo
     w.y = max(0,1-w.w-w.x-w.z);
     // As in ThermalBands.
     float4 domain = _TerrainDomain[(int)world];
-    float latitude = abs(q.x-domain.x)/(domain.w*Radius);
-    float baseTemp = world==0 ? .59 : world==1 ? .72 : world==2 ? .64 : .47;
-    float t = baseTemp+.88*field.z*calm.y+.80*climate.x-.62*latitude-.002*max(0,h), stray = .88*gone.z*calm.y;
+    float latitude = ClimateLatitude((q-domain.xyz)/(domain.w*Radius)+float3(0,1,0),world);
+    float baseTemp = _WorldClimate[(int)world].x;
+    float land = saturate(1+4*baseTemp), t = baseTemp+land*(.88*field.z*calm.y+.80*climate.x)-.62*latitude-.002*max(0,h), stray = land*.88*gone.z*calm.y;
     // Snow lies in drifts and hollows. Far off the bare ground between dims it.
     float2 bands = float2((1-Soft(.18,.38,t,stray))*lerp(1,.62,smoothstep(90,600,see)),Soft(.70,.88,t,stray));
     float3 tint = BiomeTint(w,world,bands)*(.58+.71*detail);
@@ -97,6 +97,9 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     float3 water = lerp(lerp(float3(.006,.020,.041),float3(.022,.095,.112),shallow*shallow),
                         lerp(float3(.004,.055,.050),float3(.026,.205,.150),shallow*shallow),Biome(world));
     water *= (.90+.31*detail)*_SeaMineral[(int)world].rgb;
+    // Leads of open water run through the pack where currents pull it apart.
+    float ice = SeaIce(world,ClimateLatitude(n,world))*(.80+.16*smoothstep(.2,.6,strata));
+    water = lerp(water,IceTint*(.86+.3*detail),ice);
 
     float3 rock = 0;
     [branch] if (land>.004)
@@ -106,7 +109,7 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
         float swell = .8*min(loose,42), dry = .5*(ground+sqrt(ground*ground+swell*swell));
         rock = RegionalPalette(q,TerrainPalette(mass,dry,detail,world),dry,world,district)*(.56+.35*detail);
         rock = FarPlants(q,dry,spread,detail,world,see,rock);
-        rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(n.x)+(strata-.5)*.11)*(1-Biome(world)));
+        rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(n,world)+(strata-.5)*.11)*(1-Biome(world)));
     }
 
     float illumination = Insolation(n,world);
@@ -122,7 +125,7 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     float slopes = exp(-(1-c2)/(c2*rough))/(rough*c2*c2);
     float mirror = .02+.98*pow(1-saturate(dot(middle,view)),5);
     float glint = min(6,mirror*slopes/(4*facing))*.62*smoothstep(-.01,.10,up);
-    color += (1-land)*(1-.8*shade)*glint*tint*illumination;
+    color += (1-land)*(1-.95*ice)*(1-.8*shade)*glint*tint*illumination;
     // A wide sea also gives back a little of the sky at its rim.
     color += (1-land)*pow(1-facing,5)*.10*SkyIllumination(up)*lerp(float3(.34,.49,.71),float3(.51,.34,.22),dust);
     // All the air of a world lies before its ground and softens every contrast.

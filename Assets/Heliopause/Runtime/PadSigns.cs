@@ -24,7 +24,8 @@ namespace Heliopause
         // Sentences that speak of the mouse, or of holding a key, say it their own way.
         static readonly (string keys,string pad)[] Phrases=
         {
-            ("Double-click a world to focus     /     Drag to rotate     /     Scroll to zoom","{Cross} World, twice to go there     /     {RS} Turn     /     {L2} {R2} Zoom"),
+            ("Double-click a world to go there     /     Drag to turn     /     Hold T to look ahead","{Cross} World, twice to go there     /     {RS} Turn     /     Hold {Right} to look ahead"),
+            ("Double-click the planet or its moon     /     Hold T to look ahead","{Cross} Planet or moon, twice to go there     /     Hold {Right} to look ahead"),
             ("Drag to turn     /     Scroll to zoom","{RS} Turn     /     {L2} {R2} Zoom"),
             ("Type a name     /     Enter to save","Type a name or keep this one     /     {Square} Save"),
             ("Hold W to go and let go to stop. The mouse wheel sets top speed. Space rises, C descends and Shift boosts.",

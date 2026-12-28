@@ -39,6 +39,7 @@ namespace Heliopause
         internal FoamYard Foam {get;private set;}
         public StormExposure Exposure {get;}=new();
         internal Visor Visor {get;}=new();
+        internal Elements Elements {get;}=new();
         Waters waters;
         internal Waters Waters => waters??=new Waters(this);
         public Footing Feet {get; private set;}
@@ -757,6 +758,7 @@ namespace Heliopause
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
             weather.Simulate(this,calm);
             Fall.Tick(calm);
+            Elements.Tick(this,calm);
             Exposure.Tick(this,calm);
             Waters.Tick(calm);
             Visor.Tick(this,dt);
@@ -1522,7 +1524,8 @@ namespace Heliopause
             Debris.After(this);
             Belt();
             Sun=SolarSystem.Observe(this);
-            damage.SolarExposure(Sun,elapsed);
+            // The warp field bends the light of the star around the hull with it.
+            if(!Route.Active) damage.SolarExposure(Sun,elapsed);
             if(damage.Integrity<=0 && EngineOn) IsolateDrive();
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
@@ -1741,6 +1744,12 @@ namespace Heliopause
                     suitSeconds=spare;
                     Notify("Spare air open",3);
                     SwitchSound(true);
+                }
+                if(suitSeconds<=0 && !InOrbit && Exposure.SuitDrain>0)
+                {
+                    suitSeconds=LeastWaking;
+                    Elements.Faint(this);
+                    return;
                 }
             }
             else if(RefillingSuit)

@@ -58,7 +58,7 @@ namespace Heliopause
             var eye=camera.transform.position;
             var pose=Quaternion.Inverse(game.Rotation);
             var light=pose*game.Sun.Direction;
-            float sun=Mathf.Clamp01(game.Sun.Irradiance*game.Sun.Visibility);
+            float sun=Mathf.Clamp01(game.Sun.Brightness*game.Sun.Visibility);
             skin.SetVector("_SeaEye",eye);
             skin.SetVector("_SeaLight",new Vector4(light.x,light.y,light.z,sun));
             skin.SetVector("_SeaUp",pose*Vector3.up);

@@ -7,11 +7,14 @@ using UnityEngine;
 namespace Heliopause
 {
     // Writes and proves the table that Ephemeris reads. The start below is the
-    // whole design of the system: Vesper with its moon in the middle, Lumen
-    // paired with Rime on one side and Ochre on the other, all on one ring 200,000
-    // km from the star. Runs of these exact digits kept every body in place for
-    // 400,000 years. A change of a few metres or of any gravity parameter makes
-    // another system, whose life has to be found again before it is used.
+    // whole design of the system: Ochre 118,000 km from the star, Vesper with
+    // its moon Cinder at 200,000 and Lumen with its moon Rime at 398,000, a day of
+    // 50, 110 and 308 hours. Both moons circle against the way round the star. At
+    // 20,000 s every world has the star where it stood in 0071, so old flights go
+    // on in the same light. Runs of 6,000 years kept every body in place, with
+    // distances from the star within 5% of these. A change of a few metres or of any gravity
+    // parameter makes another system, whose life has to be found again before
+    // it is used.
     public static class EphemerisTable
     {
         const string Path="Assets/Heliopause/Shore/Resources/Ephemeris.bytes";
@@ -21,22 +24,25 @@ namespace Heliopause
         // origin, which places the star.
         static readonly double[] Start=
         {
-            -150862268.38001412,-108565596.64780548,-69598103.277613834,-7.9044268788364134,1711.3583730831824,-2641.8965630246989, // Vesper
-            -115379869.67633326,-152566503.57202876,56197765.129633732,-1615.1703124369774,226.13176813994266,-2708.394535122306, // Ochre
-            -90287245.240880057,19308338.691643123,-176686192.51986435,1867.1227577733659,2343.9419851189623,-736.84155414197664, // Lumen
-            -87325176.101619765,13637433.2381192,-162215023.82775044,2571.5944289145832,2974.8859622319842,-731.28140604652447, // Rime
-            -144236410.60792404,-103925491.72406954,-62670329.88876912,151.78189423545598,2220.3645257972303,-3289.952421638829 // Cinder
+            -150094735.72526595,-109490347.87209548,-68658584.49685071,-14.099448072751855,1718.130819140771,-2631.719080796893, // Vesper
+            -40357875.05022276,-87129532.80497228,70504539.6493696,-2834.1666955916303,-889.9585180468177,-2851.1868726085318, // Ochre
+            -129658547.85469711,96686218.92182396,-363785409.3524705,1466.5605238302685,1593.7153898283657,-94.38517501436453, // Lumen
+            -126696478.71543682,91015313.46830004,-349314240.6603566,2171.032194971486,2224.6593669413874,-88.82502691891236, // Rime
+            -143468877.95317587,-104850242.94835953,-61730811.10800599,145.58687304154054,2227.136971854819,-3279.7749394110233 // Cinder
         };
 
-        // The same start carried to entry 12,037, 99.99 years on, by another
-        // program with another method, a Bulirsch-Stoer extrapolation.
+        // The same start carried ten years on by another program with half the
+        // step. Worlds this close to one another forget where they came from
+        // after some thirty years, so later rounding decides which of the many
+        // possible skies this is. The table settles it for everybody.
+        const int Proven=1203;
         static readonly double[] Later=
         {
-            -138969415.42303517,-49976002.570555083,-134229441.07173795,
-            -148008862.79824206,-128598402.79816681,-28177513.648352928,
-            -28089117.41820278,82621970.702232137,-177650084.30792227,
-            -38664006.419689082,70286474.126623258,-173293131.46735081,
-            -143070505.7297959,-49192058.851552173,-143262231.18578663
+            -341892.40346300084,-111727513.38672626,168616535.48990405,
+            67651708.96698488,2817917.6361545254,96964178.71752928,
+            -145673429.39110592,76633402.75468706,-358300546.61292714,
+            -156184058.473796,73687948.82823405,-371050065.2197602,
+            -8127868.323486232,-120571841.01628922,166060759.14359707
         };
 
         [MenuItem("Heliopause/Rebuild ephemeris")]
@@ -122,7 +128,7 @@ namespace Heliopause
             double planets=0,moon=0,drift=0,first=Energy(Ephemeris.Entry(0));
             for(int i=0;i<5;i++)
             {
-                double gap=math.distance(BinarySystem.Centre(i,(Century-1)*Ephemeris.Span),new(Later[i*3],Later[i*3+1],Later[i*3+2]));
+                double gap=math.distance(BinarySystem.Centre(i,Proven*Ephemeris.Span),new(Later[i*3],Later[i*3+1],Later[i*3+2]));
                 if(i==OceanWorld.PlanetCount) moon=gap; else planets=Math.Max(planets,gap);
             }
             for(int k=0;k<Century;k+=37) drift=Math.Max(drift,Math.Abs(Energy(Ephemeris.Entry(k))/first-1));
@@ -161,10 +167,10 @@ namespace Heliopause
             check(math.all(asked==BinarySystem.Centre(0,edge+50)),"A stretch filled ahead of time differs from one filled on demand");
             BinarySystem.Reset(clock);
             Debug.Log(FormattableString.Invariant(
-                $"Ephemeris: stretches meet to {seam:E1} m, {jump:E1} m across a boundary. After 100 years {planets:F0} m from another integrator, {moon:F0} m for the moon. Energy holds to {drift:E1}, forces to {force:E1} m/s², speeds to {speed:E1} m/s, centre of mass to {balance:E1} m"));
+                $"Ephemeris: stretches meet to {seam:E1} m, {jump:E1} m across a boundary. After 10 years {planets:F0} m from another integrator, {moon:F0} m for the moon. Energy holds to {drift:E1}, forces to {force:E1} m/s², speeds to {speed:E1} m/s, centre of mass to {balance:E1} m"));
             check(seam<.001,"The table does not follow from the gravity in the catalogue. Rebuild the ephemeris");
             check(jump<.001,"The sky jumps between two entries of the table");
-            check(planets<100 && moon<5000,"The century does not agree with the independent integration");
+            check(planets<100 && moon<5000,"Ten years do not agree with the independent integration");
             check(drift<1e-10 && balance<.001,"The system gains energy or drifts away");
             check(force<1e-6 && speed<1e-4,"A world is not carried by the gravity of the others");
         }

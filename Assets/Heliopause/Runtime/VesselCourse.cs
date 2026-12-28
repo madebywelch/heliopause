@@ -91,6 +91,22 @@ namespace Heliopause
             return next;
         }
 
+        // Out of the days when all planets shared one ring. Place and speed count from
+        // the world, so an orbit is still the same one. A lane of those days leads
+        // nowhere, so the ship has arrived. Whoever drifted between the worlds is taken
+        // into the usual orbit over the same place, on the same heading.
+        internal void Spread()
+        {
+            if(Way==Motion.Crossing) this=After(Duration-Clock,out _);
+            if(Way==Motion.Moored || math.length(Position)<BinarySystem.Reach(World)) return;
+            var up=math.normalize(Position);
+            double r=OceanWorld.RadiusOf(World)+ProximityFlight.OrbitHeightOf(World);
+            var level=math.normalizesafe(Velocity-up*math.dot(Velocity,up),math.cross(up,new double3(1,0,0)));
+            (Kind,Turn)=((int)Motion.Coasting,default);
+            (Position,Velocity)=(up*r,level*Math.Sqrt(BinarySystem.Mu(World)/r));
+            Pose=Quaternion.LookRotation(Path.LocalVelocity);
+        }
+
         // The horizon turns with the vessel, and the hull keeps its place in the horizon.
         void Revolve(double seconds)
         {
@@ -198,6 +214,7 @@ namespace Heliopause
             if(path==null || course.Way!=VesselCourse.Motion.Crossing) return;
             arrival=course.GoalPath;
             (clock,duration,initialRoll,OrbitalHop,Active)=(course.Clock,course.Duration,course.Roll,course.Hop,true);
+            TakeSides(path);
             Position(path);
         }
     }

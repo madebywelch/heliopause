@@ -112,6 +112,32 @@ Shader "Heliopause/Breakers"
                 return o;
             }
 
+            // Pancakes of ice that the swell has ground round against each other, with
+            // raised rims and dark water between them.
+            float _SeaIce;
+            float Floes(float2 p, float pixel, float share, out float raised)
+            {
+                raised = .5;
+                float2 g = p/2.6, cell = floor(g);
+                g += .16*sin(cell.yx*2.1+p.yx*.55);
+                cell = floor(g);
+                float first = 9, second = 9, tone = 0;
+                [unroll] for (int k=0; k<9; ++k)
+                {
+                    float2 at = cell+float2(k%3-1,k/3-1);
+                    uint2 id = (uint2)(int2)at;
+                    float4 seed = HashCell(id.x*1597334677u+id.y*2798796415u+uint4(3u,59u,67u,113u));
+                    float d = length(at+.5+.62*(seed.xy-.5)-g)-.20*seed.z;
+                    if (d<first) { second = first; first = d; tone = seed.w; }
+                    else second = min(second,d);
+                }
+                float gap = second-first, soft = clamp(pixel/2.6,.02,.6);
+                float open = lerp(.62,.07,share);
+                float floe = smoothstep(open-soft,open+soft,gap);
+                raised = .30+.45*tone+.5*(1-smoothstep(open,open+.13,gap))*(1-smoothstep(.1,.5,pixel));
+                return lerp(floe,.86*share,smoothstep(.5,2.2,pixel))*saturate(share*3);
+            }
+
             half4 Frag(Vertex i) : SV_Target
             {
                 float dist = distance(_WorldSpaceCameraPos,i.pos);
@@ -280,6 +306,15 @@ Shader "Heliopause/Breakers"
                         water=lerp(water,body.rgb,through);
                         glass*=1-max(through.r,max(through.g,through.b));
                     }
+                }
+                [branch] if (_SeaIce>.004)
+                {
+                    float raised;
+                    float floe = Floes(place,footprint,_SeaIce,raised)*smoothstep(.03,.25,depth)*(1-.85*churn);
+                    float3 level = normalize(float3(-.35*wave.y,1,-.35*wave.z));
+                    float3 lit = GroundLight()*.60+.47*incident*saturate(dot(level,sun));
+                    water = lerp(water,IceTint*(.80+.42*raised)*lit,floe);
+                    glass *= 1-floe;
                 }
                 float occlusion = (1-smoothstep(.015,1.1,contactDistance))*smoothstep(-4,0,i.pos.y);
                 water *= 1-.40*occlusion;

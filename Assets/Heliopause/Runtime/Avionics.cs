@@ -587,12 +587,15 @@ namespace Heliopause
                 elevation>=0 && sun.Visibility<.5f);
         }
 
+        // What the thermometer on the hull shows.
+        string Air() => "OUT "+game.Settings.Heat(game.Elements.Open*1.8f+32);
+
         (string label,Color tint) SurfaceLight()
         {
             var light=Daylight(OceanWorld.World,game.Latitude,game.SurfaceAngle,BinarySystem.Time);
             if(light.eclipse) return ("ECLIPSE",Gold);
-            if(light.elevation<0) return ($"TO DAY {light.heading:000}°   {SpaceRange(light.metres*.001)}",Gold);
-            return ($"DAYLIGHT   SUN +{light.elevation:0}°",Cyan);
+            if(light.elevation<0) return ($"{Air()[4..]}  TO DAY {light.heading:000}° {SpaceRange(light.metres*.001)}",Gold);
+            return ($"{Air()}   SUN +{light.elevation:0}°",Cyan);
         }
 
         void Tab(Panel p,Rect area,int index,string label,bool lit=true,float inset=0)
@@ -1107,8 +1110,9 @@ namespace Heliopause
                 float net=game.Power.NetKW;
                 Readout(p,-71,net<0?"BATTERY CHARGING":net>0?"BATTERY DRAIN":"NET POWER",PowerRate(net),Cyan);
                 p.Bar(-235,-107,470,1.5f,Grid);
-                if(HullDamage.SolarHeat(game.Sun.Flux)>0)
-                    p.Text(0,-135,"SOLAR HEAT   /   J   EXIT WARP",18,game.Sun.Flux>HullDamage.SolarLimit?Red:Gold,true,465);
+                // The field keeps the heat of the star off. Whoever leaves it here burns.
+                if(game.Sun.Flux>HullDamage.SolarLimit)
+                    p.Text(0,-135,"PASSING THE STAR   /   STAY IN WARP",18,Gold,true,465);
                 else p.Text(0,-135,"AUTO CAPTURE   /   J   EXIT WARP",18,White,true,465);
                 return;
             }

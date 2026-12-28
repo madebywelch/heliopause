@@ -17,9 +17,12 @@ namespace Heliopause
         Expedition game;
         UniversalAdditionalCameraData cameraData;
         ColorAdjustments grade;
+        VolumeProfile volume;
         MotionBlur blur;
+        DepthOfField swim; // Sight that fails in heat or cold
         Meter meter;
         Submersion water;
+        Shimmer shimmer;
         float baseline, target, previousFov;
         Vector3 previousPosition;
         Quaternion previousRotation;
@@ -47,6 +50,7 @@ namespace Heliopause
             // One undefined pixel from any material would otherwise bloom white.
             lens.cameraData.stopNaN = true;
             lens.grade = grade;
+            lens.volume = volume.profile;
             lens.target = lens.baseline = grade.postExposure.value;
             if (!volume.profile.TryGet(out lens.blur))
             {
@@ -72,6 +76,8 @@ namespace Heliopause
             Shader.SetGlobalFloat("_DiveFloor",0);
             water?.Release();
             water=null;
+            shimmer?.Release();
+            shimmer=null;
             if (grade) grade.postExposure.value = baseline;
             if (blur) blur.intensity.value = 0;
             tracking = false;
@@ -110,6 +116,15 @@ namespace Heliopause
                 water??=new Submersion();
                 cameraData.scriptableRenderer.EnqueuePass(water);
             }
+            // The air boils over ground that the sun has baked.
+            float baked=game.InOrbit || game.Lost ? 0 : Mathf.InverseLerp(42,95,game.Elements.Open)*
+                Mathf.InverseLerp(700,80,game.Altitude)*(1-game.weather.LocalAir.Rain)*(game.Waters.Eye>0?0:1);
+            if(baked>.02f && OceanWorld.HasAir(OceanWorld.World))
+            {
+                shimmer??=new Shimmer();
+                shimmer.Set(baked,Quaternion.Inverse(game.Rotation)*Vector3.up);
+                cameraData.scriptableRenderer.EnqueuePass(shimmer);
+            }
             game.Visor.Draw(game,cameraData.scriptableRenderer);
             if (meter == null || pending || game.Halted) return;
             double now = Time.realtimeSinceStartupAsDouble;
@@ -129,6 +144,17 @@ namespace Heliopause
             if (cut) discard = true;
             bool still = cut || game.Halted || game.Lost || game.ChangingSeat || game.pointer.Free ||
                 Mathf.Abs(fov-previousFov) > .05f || dt <= 0 || dt > .15f;
+            float haze = game.Lost || game.Paused || game.Exterior ? 0 : game.Elements.Haze;
+            if (haze > 0 && !swim && !volume.TryGet(out swim)) swim = volume.Add<DepthOfField>();
+            if (swim)
+            {
+                float focus = 1-haze*(.75f+.25f*Mathf.Sin(Time.time*1.3f));
+                swim.active = haze > 0;
+                swim.mode.Override(haze > 0 ? DepthOfFieldMode.Gaussian : DepthOfFieldMode.Off);
+                swim.gaussianStart.Override(Mathf.Lerp(0,14,focus*focus));
+                swim.gaussianEnd.Override(Mathf.Lerp(.4f,40,focus*focus));
+                swim.gaussianMaxRadius.Override(1.5f);
+            }
             blur.intensity.value = still ? 0 : game.Settings.blur*.004f * Mathf.SmoothStep(0,1,Mathf.InverseLerp(65,210,angle/dt));
             previousPosition = transform.position;
             previousRotation = transform.rotation;
@@ -196,6 +222,42 @@ namespace Heliopause
                 var source=resources.activeColorTexture;
                 var desc=graph.GetTextureDesc(source);
                 desc.name="Submerged observer";
+                desc.clearBuffer=false;
+                desc.msaaSamples=MSAASamples.None;
+                desc.bindTextureMS=false;
+                var target=graph.CreateTexture(desc);
+                var blit=new RenderGraphUtils.BlitMaterialParameters(source,target,material,0);
+                using(var builder=graph.AddBlitPass(blit,passName:desc.name,returnBuilder:true))
+                    builder.UseTexture(resources.cameraDepthTexture,AccessFlags.Read);
+                resources.cameraColor=target;
+            }
+        }
+
+        sealed class Shimmer : ScriptableRenderPass
+        {
+            readonly Material material=CoreUtils.CreateEngineMaterial(Resources.Load<Shader>("HeatShimmer"));
+
+            public Shimmer()
+            {
+                renderPassEvent=RenderPassEvent.AfterRenderingTransparents+1;
+                ConfigureInput(ScriptableRenderPassInput.Depth);
+            }
+
+            public void Set(float strength,Vector3 up)
+            {
+                material.SetVector("_Shimmer",new Vector4(strength,Mathf.Repeat(Time.time,600)));
+                material.SetVector("_ShimmerUp",up);
+            }
+
+            public void Release() => CoreUtils.Destroy(material);
+
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame)
+            {
+                var resources=frame.Get<UniversalResourceData>();
+                if(resources.isActiveTargetBackBuffer || !resources.cameraDepthTexture.IsValid()) return;
+                var source=resources.activeColorTexture;
+                var desc=graph.GetTextureDesc(source);
+                desc.name="Heat shimmer";
                 desc.clearBuffer=false;
                 desc.msaaSamples=MSAASamples.None;
                 desc.bindTextureMS=false;

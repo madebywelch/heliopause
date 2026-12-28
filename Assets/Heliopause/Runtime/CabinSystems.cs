@@ -405,10 +405,12 @@ namespace Heliopause
                 if(!water.CanDraw) CloseOutlets();
             }
             bool exposed=game.Atmosphere.Exposed(ShipAir.Room.Cabin) || game.Atmosphere.Leaking(ShipAir.Room.Cabin);
+            // An open hatch lets the weather in. A shut hull only leans toward it.
+            float air=Mathf.Clamp(game.Elements.Open,-40,55);
             float loss=exposed?.07f:IsOn("Ventilation")?.014f:.009f;
             float heatKW=heating ? HeaterKW : 0;
             foreach(var hob in hotplates) if(hob.enabled) heatKW+=.22f*HobKW;
-            celsius+=game.Calm(Time.deltaTime)*(.27f*heatKW+loss*((exposed?-2:11)-celsius));
+            celsius+=game.Calm(Time.deltaTime)*(.27f*heatKW+loss*((exposed?air:12+.3f*(air-12))-celsius));
             Thermostat();
         }
 

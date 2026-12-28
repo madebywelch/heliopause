@@ -308,7 +308,9 @@ namespace Heliopause
                 (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.76f,air.Storm)));
             Color shade = Color.Lerp(new Color(.046f,.070f,.126f),Color.white,skylight);
             shade = Color.Lerp(shade,new Color(.92f,.49f,.32f),twilight*.82f);
-            shade *= (1-.19f*air.Coverage*overhead)*(1+.45f*white);
+            // The sky is as bright as the star makes it. Match SkyPower.
+            float power = Mathf.Lerp(1,Mathf.Pow(Mathf.Min(star.Brightness,4),.75f),sunset);
+            shade *= power*(1-.19f*air.Coverage*overhead)*(1+.45f*white);
             // Open sky on the plateau reflects warm light into the shade.
             shade *= Color.Lerp(Color.white,new Color(1.42f,1.34f,1.14f),fair);
             float acid=air.Hazard.Acid;
@@ -321,23 +323,27 @@ namespace Heliopause
             haze = Color.Lerp(haze,new Color32(232,172,104,255),twilight*.71f);
             haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),fair*.85f);
             haze=Color.Lerp(haze,new Color(.60f,.635f,.675f)*Mathf.Lerp(.16f,1,skylight),.9f*white);
+            float glow = Mathf.Pow(power,1/2.2f); // These colours are not linear yet.
+            haze *= glow;
             RenderSettings.fogColor = haze;
             Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
             Color sky = Color.Lerp(new Color32(39,50,73,255),ambientDay,skylight);
             sky=Color.Lerp(sky,new Color(.72f,.80f,.93f),fair*.85f);
             Color drift = Color.Lerp(new Color(.62f,.66f,.72f),new Color(.66f,.55f,.52f),twilight);
             VesselLighting.Ambient(inverse*Vector3.up,
-                Color.Lerp(Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f),drift*1.06f,white*skylight),
-                Color.Lerp(new Color32(23,29,44,255),Color.Lerp(Color.Lerp(equator,new Color(.59f,.62f,.69f),fair),drift,white),skylight),
-                Color.Lerp(new Color32(11,13,20,255),Color.Lerp(Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),drift*.82f,white),skylight),space,
-                PlanetShine(star.Direction.y,star.Irradiance,dust)*space,altitude);
+                glow*Color.Lerp(Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f),drift*1.06f,white*skylight),
+                glow*Color.Lerp(new Color32(23,29,44,255),Color.Lerp(Color.Lerp(equator,new Color(.59f,.62f,.69f),fair),drift,white),skylight),
+                glow*Color.Lerp(new Color32(11,13,20,255),Color.Lerp(Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),drift*.82f,white),skylight),space,
+                PlanetShine(star.Direction.y,star.Brightness,dust)*space,altitude);
             // The live cube already darkens with the sky it shows.
             RenderSettings.reflectionIntensity = radiance?.Ready==true ? 1 : reflection*Mathf.Lerp(.16f,1,skylight);
             Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
                 new Color32(255,248,225,255),space);
             clearSun=Color.Lerp(clearSun,new Color(1,.878f,.72f),fair*.9f);
+            // A far star is pale. Its light on the snow of Rime has no gold in it.
+            clearSun=Color.Lerp(clearSun,new Color(.90f,.955f,1),Mathf.Clamp01(1.5f*(1-star.Brightness))*(1-dust*.5f));
             daylight.color = Color.Lerp(clearSun,new Color32(255,134,68,255),warmth);
-            float sunlight = star.Irradiance*star.Visibility*(1-.68f*beamCoverage)*(1-.6f*white);
+            float sunlight = star.Brightness*star.Visibility*(1-.68f*beamCoverage)*(1-.6f*white);
             float strength = Mathf.Lerp(.73f,1.66f,Mathf.Lerp(clearBeam,1,space));
             daylight.intensity = Mathf.Min(10,strength*sunlight*(1+1.19f*fair)) + air.Flash*game.Settings.Flash*3;
             // Express the incoming light in ship space, including bank and pitch.
@@ -373,11 +379,11 @@ namespace Heliopause
         // Sunlight that the land and the clouds below throw back into orbit, as linear
         // radiance. Averaged over what is in sight from there, so it fades towards the
         // night side and does not end where the sun sets under the ship.
-        static Color PlanetShine(float elevation,float irradiance,float dust)
+        static Color PlanetShine(float elevation,float brightness,float dust)
         {
             const float sight=.34f;
             float lit=elevation>sight ? elevation : elevation<-sight ? 0 : (elevation+sight)*(elevation+sight)/(4*sight);
-            return Color.Lerp(new Color(.24f,.30f,.41f),new Color(.40f,.29f,.20f),dust)*(1.66f*irradiance*lit);
+            return Color.Lerp(new Color(.24f,.30f,.41f),new Color(.40f,.29f,.20f),dust)*(1.66f*brightness*lit);
         }
 
         // Boarding another airframe keeps the player's walking rig but

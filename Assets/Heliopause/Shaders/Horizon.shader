@@ -211,7 +211,7 @@ Shader "Heliopause/Horizon"
                         rock = lerp(rock,BiomeTint(region,world,bands)*(.58+.71*detail),.76*coverage);
                         rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands));
                     }
-                    rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(normal.x)+relief*.11)*(1-Biome(world)));
+                    rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(normal,world)+relief*.11)*(1-Biome(world)));
                 }
                 float3 color = lerp(water,rock,land);
                 color += float3(.014,.026,.034)*surf*(.32+.44*plume)*nearSea;
@@ -238,6 +238,12 @@ Shader "Heliopause/Horizon"
                 weight *= (1-smoothstep(5,16,pixel))*(1-land);
                 [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
                     color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,Arrival(p,height,world)),weight);
+                [branch] if (_WorldClimate[(int)world].x-.62*ClimateLatitude(normal,world)<.10)
+                {
+                    float leads = lerp(smoothstep(.22,.36,Field(q*.0125)),.94,smoothstep(12,70,footprint));
+                    float3 lit = lerp(lighting,TerrainLight(elevation,(1-.68*shade)/(1-.68*_LocalSun.w)),1-distant);
+                    color = lerp(color,IceTint*(.88+.24*detail)*lit,SeaIce(world,ClimateLatitude(normal,world))*leads*(1-land));
+                }
                 return color;
             }
 

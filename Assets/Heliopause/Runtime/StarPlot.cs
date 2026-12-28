@@ -5,27 +5,51 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // A perspective camera in chart units. The ring round the star and its
-    // three stations are to scale. The globes are enlarged for legibility, and
-    // so is the path of the lighter partner of a pair, which would otherwise
-    // run inside the larger globe.
+    // A perspective camera in chart units, looking down on the rings at a slant.
+    // The star stands in the middle, and the rings of the planets are to scale.
+    // Worlds are enlarged so that they can be seen, and so are the rings of the
+    // moons, which would run inside the larger globes. Coming closer to a planet
+    // with a moon takes both back to their true proportions.
+    // The chart is drawn at any time to come, but only from circles.
     sealed class StarPlot : IDisposable
     {
         const int Count=OceanWorld.WorldCount;
-        const float Eye=835, Separation=300, Radius=49, SystemScale=(float)(Separation/SolarSystem.Distance);
-        // In proportion to one another. A satellite would be a speck.
-        static float Size(int world)=>OceanWorld.Parent(world)>=0?15:Radius*(float)(OceanWorld.RadiusOf(world)/2_000_000);
-        // Rime and Lumen fall round each other. Lumen is thirteen times heavier.
-        static int Host(int world)=>world==3?2:OceanWorld.Parent(world);
-        static float Lane(int world)=>Size(world)+Size(Host(world))+16;
+        const float Eye=835, Away=2600, Outer=405, Radius=49, StarSize=27;
+        static readonly float SystemScale=(float)(Outer/SolarSystem.MeanDistance(2));
+        // Hours of the path behind a planet and behind a moon.
+        const double Wake=24*3600, MoonWake=6*3600;
+        const float PairLane=56, PairZoom=5.2f, PairSeconds=.75f;
+        // The planet whose moon and ring are in the picture together.
+        public int Family {get;private set;}=-1;
+        int group=-1;       // The last family, while the camera is still on its way out
+        float near, pairScale=1;
+        float Near { get { float t=Mathf.Clamp01(near); return t*t*(3-2*t); } }
+        public bool Moving => near>0 && near<1;
+        public static int Group(int world)=>world<0?-1:OceanWorld.Host(world)>=0?OceanWorld.Host(world):OceanWorld.Moon(world)>=0?world:-1;
+        bool Grown(int world)=>near>0 && Group(world)==group;
+        // Of the chart alone, where all are too large, and at their true size beside the ring.
+        static float Drawn(int world)=>Mathf.Max(8,24*(float)(OceanWorld.RadiusOf(world)/2_000_000));
+        static double Gap(int world)=>BinarySystem.Distance(world,OceanWorld.Host(world));
+        float Size(int world)=>Grown(world)
+            ? Mathf.Lerp(Drawn(world),PairLane*(float)(OceanWorld.RadiusOf(world)/Gap(OceanWorld.Moon(group))),Near) : Drawn(world);
+        float Lane(int world)
+        {
+            float wide=Drawn(world)+Drawn(OceanWorld.Host(world))+14;
+            return Grown(world)?Mathf.Lerp(wide,PairLane,Near):wide;
+        }
+        // Seconds that the chart runs ahead of the game.
+        public double Ahead {get;private set;}
         readonly Vector4[] bodies=new Vector4[Count], limits=new Vector4[Count+1];
         readonly Vector4[] rowX=new Vector4[Count+1],rowY=new Vector4[Count+1],rowW=new Vector4[Count+1];
         readonly Rect[] tags=new Rect[Count];
         readonly int[] side=new int[Count];
         public Rect Area {get;private set;}
         public int FocusedWorld {get;private set;}=-1;
+        readonly float[] tails=new float[Count+1];
+        readonly Vector4[] lights=new Vector4[Count], shadows=new Vector4[Count];
         float systemZoom=1, globeZoom=1;
-        public float Zoom=>FocusedWorld<0?systemZoom:globeZoom;
+        public float Zoom=>FocusedWorld>=0?globeZoom:
+            Mathf.Exp(Mathf.Lerp(Mathf.Log(systemZoom),Mathf.Log(PairZoom*pairScale),Near));
         public int Hover {get; private set;}=-1;
         public Vector2 Centre(int world)=>Project(bodies[world]);
         public Rect Tag(int world)=>tags[world];
@@ -33,8 +57,17 @@ namespace Heliopause
         Vector2 angles,pan,start,last;
         Vector4 sun;
         Vector2 globeAngles;
-        Vector2 OpticalAxis=>FocusedWorld<0?Area.center+pan:Area.center;
-        float Focal=>Zoom*Eye*(FocusedWorld<0?1:Area.height*.39f/Radius);
+        Vector2 OpticalAxis
+        {
+            get
+            {
+                if(FocusedWorld>=0) return Area.center;
+                if(near<=0) return Area.center+pan;
+                var host=bodies[group];
+                return Area.center+Vector2.Lerp(pan,-(Vector2)host*(Focal/host.z),Near);
+            }
+        }
+        float Focal=>FocusedWorld<0?Zoom*Away:Zoom*Eye*Area.height*.39f/Radius;
         int picked=-1,pivot=-1;
         int beaconSide;
         bool dragging;
@@ -57,7 +90,10 @@ namespace Heliopause
 
         public void Reset()
         {
-            angles=new(14,6);
+            angles=new(-57,24);
+            Family=group=-1;
+            near=0;
+            Ahead=0;
             pan=Vector2.zero;
             FocusedWorld=-1;
             systemZoom=1;
@@ -77,6 +113,50 @@ namespace Heliopause
             dragging=false;
             picked=Hover=-1;
             Calculate();
+        }
+
+        // Move the camera in until a planet, its moon and the ring fill the picture.
+        public void Enter(int planet)
+        {
+            FocusedWorld=-1;
+            if(group!=planet) near=0;
+            Family=group=planet;
+            pairScale=1;
+            dragging=false;
+            picked=Hover=-1;
+        }
+
+        // One step out: globe, planet with its moon, whole system.
+        public void Back()
+        {
+            int from=FocusedWorld;
+            dragging=false;
+            picked=Hover=-1;
+            if(from<0) { Family=-1; return; }
+            FocusedWorld=-1;
+            Family=Group(from);
+            pairScale=1;
+            if(Family>=0) (group,near)=(Family,1);
+            Calculate();
+        }
+
+        // Nothing is left to zoom out of.
+        public bool Widest=>FocusedWorld>=0?globeZoom<=.61f:Family>=0 && pairScale<=1.01f;
+        // Nearer than the picture of the system or of the pair should come.
+        public bool Closest=>FocusedWorld<0 && (Family>=0?pairScale>=2:systemZoom>=3);
+        // The world that the wheel is on. The picture slides away under a cursor that
+        // rests, so the next notch still means the same one.
+        Vector2 notched;
+        public int Sought(Vector2 cursor)=>pivot>=0 && Family<0 && (cursor-notched).sqrMagnitude<=16?pivot:Hit(cursor);
+
+        // The camera on its way, and the clock of the chart. It runs ahead while the
+        // key is held and falls back to the present when it is let go.
+        public void Tick(float dt,bool run)
+        {
+            near=Mathf.MoveTowards(near,Family>=0?1:0,dt/PairSeconds);
+            if(near<=0) group=Family;
+            Ahead=run && FocusedWorld<0 ? Ahead+dt*Mathf.Lerp(5,16,(float)Ahead/120000)*3600 :
+                Ahead<60 ? 0 : Ahead*Math.Exp(-6*dt);
         }
 
         // Bring a point to the centre without touching the zoom.
@@ -112,43 +192,45 @@ namespace Heliopause
             double epoch=BinarySystem.Time;
             var place=Ephemeris.Places(epoch);
             var star=place[Ephemeris.Star];
-            // Follow the stations round the star, so that the chart always
-            // opens on the same picture.
-            var z=V(math.normalize(math.cross(place[1]-star,place[2]-star)));
-            var y=V(math.normalize(math.normalize(place[1]-star)+math.normalize(place[2]-star)));
+            // The axes of the chart stand still, so that a world is seen to move.
+            var z=V(BinarySystem.Pole);
+            var y=Vector3.Cross(z,Vector3.right).normalized;
             var x=Vector3.Cross(y,z);
-            var rotation=Quaternion.Euler(angles.x,angles.y,0);
+            var rotation=Quaternion.Euler(angles.x,0,0)*Quaternion.Euler(0,0,angles.y);
             Vector3 Basis(Vector3 axis)=>x*axis.x+y*axis.y+z*axis.z;
-            right=Basis(rotation*Vector3.right);
-            up=Basis(rotation*Vector3.up);
-            toward=Basis(rotation*Vector3.forward);
+            var back=Quaternion.Inverse(rotation);
+            right=Basis(back*Vector3.right);
+            up=Basis(back*Vector3.up);
+            toward=Basis(back*Vector3.forward);
 
-            // The middle of the picture lies between the star and Vesper.
-            var starCentre=new Vector3(0,0,Eye)-Axis(y)*178;
-            sun=new(starCentre.x,starCentre.y,starCentre.z,39);
-            for(int i=0;i<Count;i++)
+            var starCentre=new Vector3(0,0,Away);
+            sun=new(0,0,Away,StarSize);
+            // Planets first, because their moons are placed beside them.
+            for(int pass=0;pass<2;pass++) for(int i=0;i<Count;i++)
             {
-                int host=Host(i);
-                if(host<0)
-                {
-                    var at=starCentre+Axis(V((place[i]-star)*SystemScale));
-                    bodies[i]=new(at.x,at.y,at.z,Size(i));
-                    limits[i]=default;
-                    continue;
-                }
-                var from=(Vector3)bodies[host];
-                var apart=place[i]-place[host];
-                var moving=BinarySystem.Velocity(i,epoch)-BinarySystem.Velocity(host,epoch);
-                var reach=Axis(V(math.normalize(apart)))*Lane(i);
-                var ahead=Axis(V(math.normalize(moving-apart*(math.dot(moving,apart)/math.lengthsq(apart)))))*Lane(i);
-                var partner=from+reach;
-                bodies[i]=new(partner.x,partner.y,partner.z,Size(i));
-                Ring(i,from,reach,ahead);
+                int host=OceanWorld.Host(i);
+                if(host<0!=(pass==0)) continue;
+                int about=host<0?Ephemeris.Star:host;
+                var apart=place[i]-place[about];
+                var turn=math.normalize(math.cross(apart,Ephemeris.Speed(i,epoch)-Ephemeris.Speed(about,epoch)));
+                double period=host<0?SolarSystem.DayOf(i):BinarySystem.Month(i);
+                math.sincos(2*Math.PI*(Ahead/period%1),out double sin,out double cos);
+                apart=apart*cos+math.cross(turn,apart)*sin;
+                centres[i]=host<0?apart:centres[host]+apart;
+                var from=host<0?starCentre:(Vector3)bodies[host];
+                float reach=host<0?(float)math.length(apart)*SystemScale:Lane(i);
+                var arm=Axis(V(math.normalize(apart)))*reach;
+                var at=from+arm;
+                bodies[i]=new(at.x,at.y,at.z,Size(i));
+                Ring(i,from,arm,Axis(V(math.normalize(math.cross(turn,apart))))*reach);
+                tails[i]=(float)(2*Math.PI*Math.Min(.8,(host<0?Wake:MoonWake)/period));
+                var light=-math.normalize(centres[i]);
+                lights[i]=new((float)light.x,(float)light.y,(float)light.z,1);
             }
-            var radial=(Vector3)bodies[0]-starCentre;
-            Ring(Count,starCentre,radial,Vector3.Cross(Axis(z),radial));
             PlaceTags();
         }
+        // From the star, in metres.
+        readonly double3[] centres=new double3[Count];
 
         // Inverse homography of the orbital plane. Its three rows turn a
         // camera ray back into (cos phase, sin phase, 1) up to a common scale.
@@ -158,7 +240,7 @@ namespace Heliopause
             var v=Vector3.Cross(root,a);
             var w=Vector3.Cross(a,b);
             limits[i]=new(root.x,root.y,root.z,a.magnitude);
-            var norm=1/(Eye*limits[i].w);
+            var norm=1/(Away*limits[i].w);
             rowX[i]=new(u.x*norm,u.y*norm,u.z*norm,a.z);
             rowY[i]=new(v.x*norm,v.y*norm,v.z*norm,b.z);
             rowW[i]=new(w.x*norm,w.y*norm,w.z*norm,root.z);
@@ -201,18 +283,24 @@ namespace Heliopause
                 float reach=Extent(bodies[i])+14;
                 tags[i]=default;
                 if(!Area.Contains(p)) continue;
-                for(int trial=0;trial<4;trial++)
+                // Every world in the picture has its name. A last trial takes the
+                // place below, whatever it covers.
+                for(int trial=0;trial<9;trial++)
                 {
-                    int anchor=(side[i]+trial)%4;
+                    int anchor=trial==8?0:(side[i]+trial)%8;
                     var center=p+(anchor switch
                     {
                         0=>Vector2.up*(reach+14),
                         1=>Vector2.down*(reach+14),
                         2=>Vector2.right*(reach+48),
-                        _=>Vector2.left*(reach+48)
+                        3=>Vector2.left*(reach+48),
+                        4=>new Vector2(44+.7f*reach,14+.7f*reach),
+                        5=>new Vector2(-44-.7f*reach,14+.7f*reach),
+                        6=>new Vector2(44+.7f*reach,-14-.7f*reach),
+                        _=>new Vector2(-44-.7f*reach,-14-.7f*reach)
                     });
                     var rect=new Rect(Mathf.Round(center.x)-48,Mathf.Round(center.y)-14,96,28);
-                    if(!Fits(rect,i,trial==0?6:12,i)) continue;
+                    if(trial<8 && !Fits(rect,i,trial==0?2:6,i)) continue;
                     tags[i]=rect;
                     side[i]=anchor;
                     break;
@@ -270,15 +358,21 @@ namespace Heliopause
         {
             if(FocusedWorld>=0 && Area.Contains(pointer) && wheel!=0)
                 globeZoom=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.22f),.6f,40);
-            else if(Area.Contains(pointer) && wheel!=0)
+            else if(Area.Contains(pointer) && wheel!=0 && Family>=0)
+            {
+                pairScale=Mathf.Clamp(pairScale*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,2);
+                PlaceTags();
+            }
+            else if(Area.Contains(pointer) && wheel!=0 && near<=0)
             {
                 // Track the old lens first. Reading the focus through a new
                 // focal length makes the surface drift away on each tick.
                 float old=Zoom;
-                int hit=Hit(pointer);
+                int hit=Sought(pointer);
+                notched=pointer;
                 if(hit>=0 && wheel>0) pivot=hit;
                 var focus=pivot>=0?Centre(pivot):pointer;
-                systemZoom=Mathf.Clamp(Zoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,6);
+                systemZoom=Mathf.Clamp(Zoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,8);
                 if(Zoom==1)
                 {
                     pivot=-1;
@@ -331,9 +425,9 @@ namespace Heliopause
             }
             delta*=.28f/Mathf.Sqrt(Zoom);
             var focus=pivot>=0?Centre(pivot):default;
-            angles=new(Mathf.Repeat(angles.x-delta.y+180,360)-180,Mathf.Repeat(angles.y-delta.x+180,360)-180);
+            angles=new(Mathf.Clamp(angles.x+delta.y,-88,88),Mathf.Repeat(angles.y+delta.x+180,360)-180);
             Calculate();
-            if(pivot<0) return;
+            if(pivot<0 || near>0) return;
             pan+=focus-Centre(pivot);
             PlaceTags();
         }
@@ -355,9 +449,9 @@ namespace Heliopause
             float Local(int world)=>bodies[world].w/(float)OceanWorld.RadiusOf(world);
             float local=Local(home);
             // Out to the partner of a pair the chart is stretched.
-            int mate=home switch { 0=>4, 2=>3, 3=>2, 4=>0, _=>-1 };
-            float gap=mate<0?0:(float)BinarySystem.Distance(home,mate);
-            float stretch=mate<0?0:Lane(Math.Max(home,mate))/gap;
+            int moon=OceanWorld.Host(home)>=0?home:OceanWorld.Moon(home);
+            float gap=moon<0?0:(float)Gap(moon);
+            float stretch=moon<0?0:Lane(moon)/gap;
             if(!game.Route.Active || game.Route.OrbitalHop)
             {
                 float altitude=(float)(math.length(offset)-OceanWorld.RadiusOf(home));
@@ -481,6 +575,15 @@ namespace Heliopause
             material.SetVectorArray("_RingX",rowX);
             material.SetVectorArray("_RingY",rowY);
             material.SetVectorArray("_RingW",rowW);
+            material.SetFloatArray("_RingTail",tails);
+            // Every world in full light, from where the star stands on the chart.
+            if(FocusedWorld>=0)
+            {
+                Vector3 light=SolarSystem.AtWorld(FocusedWorld,BinarySystem.Time).PlanetDirection;
+                lights[FocusedWorld]=new(light.x,light.y,light.z,1);
+            }
+            material.SetVectorArray("_Sun",lights);
+            material.SetVectorArray("_Transit",FocusedWorld>=0?FlightScenery.Transits:shadows);
             material.SetVector("_PlotStar",sun);
             material.SetVector("_PlotRight",right);
             material.SetVector("_PlotUp",up);

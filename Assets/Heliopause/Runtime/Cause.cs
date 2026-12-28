@@ -33,7 +33,9 @@ namespace Heliopause
 
     public static partial class OceanWorld
     {
-        // The same rain and temperature that choose the plants in Habitat.
+        // The rain that chooses the plants in Habitat, and the warmth of the age in
+        // which the ores were laid down. Today's climate must not move them.
+        static float Ancient(int world) => world switch { 0 => .59f, 1 => .72f, 2 => .64f, _ => .47f };
         internal static Cause Causes(int world,double east,double north)
         {
             var domain=Domain(world);
@@ -42,7 +44,7 @@ namespace Heliopause
             var r=RotateBand(q);
             float height=IntactHeight(world,east,north,120);
             float rain=.68f*Noise(r*.00145f)+.32f*Noise(q*.0067f);
-            var zone=new ThermalZone(world,p.x/(float)RadiusOf(world),Noise(r*.00063f),height);
+            var zone=new ThermalZone(Ancient(world),p.x/(float)RadiusOf(world),Noise(r*.00063f),height);
             return new Cause(District(q,r,RotateBand(r)),rain,zone.Temperature,height);
         }
     }

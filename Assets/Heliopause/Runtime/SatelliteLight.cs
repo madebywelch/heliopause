@@ -61,7 +61,7 @@ namespace Heliopause
             float shine=FlightScenery.Reflected(OceanWorld.World,BinarySystem.Time,out var axis);
             var overhead=Tangent(game,axis);
             float planet=shine*Mathf.Clamp01(overhead.y+.15f);
-            float sun=star.Irradiance*star.Visibility;
+            float sun=star.Brightness*star.Visibility;
             // Once the star is down its lamp is free. The planet takes it, so
             // night has a light with a direction and shadows of its own.
             float dark=game.InOrbit ? 0 : Mathf.InverseLerp(-.012f,-.06f,star.Direction.y);

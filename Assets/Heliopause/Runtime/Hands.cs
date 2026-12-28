@@ -86,6 +86,7 @@ namespace Heliopause
             new(Act.ZoomOut,Ctx.Map,Btn.L2,"Farther"),
             new(Act.PrevWorld,Ctx.Map,Btn.L1,"Previous world"),
             new(Act.NextWorld,Ctx.Map,Btn.R1,"Next world"),
+            new(Act.Time,Ctx.Map,Btn.Right,"Hold to run the map ahead"),
             new(Act.Equip,Ctx.Pack,Btn.Cross,"Use"),
             new(Act.Lift,Ctx.Pack,Btn.Square,"Pick up, put down"),
             new(Act.Send,Ctx.Pack,Btn.Triangle,"Send the stack across"),

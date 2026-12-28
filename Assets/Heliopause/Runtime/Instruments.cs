@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0102";
+        public const string BuildNumber="0103";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -125,8 +125,8 @@ namespace Heliopause
             if(game.Walk?.Floating==true) return "Hold F to haul yourself back to the doorway. The reel brings you in when the air runs low. In fast air the line can break at 22 kN.";
             if(game.Outside) return game.OnSuit && game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
                 "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
-            if(game.Route.Active && HullDamage.SolarHeat(game.Sun.Flux)>0)
-                return "High solar flux. Press J at the helm to drop out of warp, then steer away from the star.";
+            if(game.Route.Active && game.Sun.Flux>HullDamage.SolarLimit)
+                return "The warp field keeps the heat of the star off the hull. Stay in warp until you are past it.";
             if(game.Sun.Flux>HullDamage.SolarLimit) return "Stellar heat is damaging the hull. Fly away from the star now.";
             if(HullDamage.SolarHeat(game.Sun.Flux)>0) return "High solar flux. Steer away from the star before the hull overheats.";
             if(game.GearDown && game.damage.GearLoad>=Avionics.GearCaution)
@@ -290,6 +290,12 @@ namespace Heliopause
                 return;
             }
             if(game.damage.Surveying) { DrawDamageSurvey(w,h); return; }
+            // The dark comes and goes with the pulse before it stays.
+            if (game.Elements.Haze>0)
+            {
+                float haze=game.Elements.Haze,beat=.5f+.5f*Mathf.Sin(Time.time*5.2f);
+                Fill(0,0,w,h,new Color(game.Elements.Hot?.05f:0,0,game.Elements.Hot?0:.02f,haze*haze*(.30f+.32f*beat)));
+            }
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");

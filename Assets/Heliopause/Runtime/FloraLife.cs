@@ -71,7 +71,8 @@ namespace Heliopause
             float rain=game.weather.LocalAir.Rain;
             float keep=.14f*(bed?.cover??0)+.05f*(ferns?.cover??0);
             var sun=game.Sun;
-            float light=Mathf.Clamp01(sun.Irradiance*sun.Visibility)*(1-.60f*rain)*
+            // What grows here is made for the light of its own world.
+            float light=Mathf.Clamp01(sun.Irradiance/WorldClimate.MeanLight(world)*sun.Visibility)*(1-.60f*rain)*
                 (1-.52f*(canopy?.cover??0))*(1-.20f*(ferns?.cover??0));
             double now=game.EcologyTime;
             float cover=0,litter=0;

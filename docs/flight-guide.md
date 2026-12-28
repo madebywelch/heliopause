@@ -136,7 +136,7 @@ A ship that is lost still comes back at its last dry landing. Flights from befor
 
 1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
 2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W**, or press **Z** to cruise at the speed you have. The ship keeps flying while you walk around.
-3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. The tighter curves of Ochre and Rime hold it to 18.8 and 16.1 km/s. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
+3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. The tighter curves of Ochre and Rime hold it to 18.8 and 16.1 km/s. Check **TO DAY** as you fly. When it changes to **SUN**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
 Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means another world is blocking the sun.
 
@@ -150,13 +150,27 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 | Rime | 2,200 km | 0.80 m/s² | 1.9 km |
 | Cinder | 800 km | 0.35 m/s² | 1.2 km |
 
-All worlds circle one star, about 200,000 km out. Vesper and its moon Cinder fly in the middle, Ochre 139,000 km to one side, Lumen and Rime 180,000 km to the other. Rime and Lumen circle each other so closely that Lumen fills 20 degrees of Rime’s sky. A day lasts 110 hours everywhere. On a new journey the moon covers the star over the first landing after a little more than an hour, for ten minutes.
+Every planet has its own ring round the star. The nearer the star, the hotter the world.
+
+| World | From the star | A day | Open ground at the equator, day and night |
+| --- | --- | --- | --- |
+| Ochre | 118,000 km | 50 hours | 143 °C and -7 °C |
+| Vesper | 200,000 km | 110 hours | 22 °C and 7 °C |
+| Cinder, moon of Vesper | 200,000 km | 110 hours | 108 °C and -178 °C, no air |
+| Lumen | 398,000 km | 308 hours | 12 °C and 1 °C |
+| Rime, moon of Lumen | 398,000 km | 308 hours | -18 °C and -62 °C |
+
+No world spins. Once round the star is a day. Cinder circles Vesper in 23 hours and Rime circles Lumen in 30, so close that Lumen fills 20 degrees of Rime’s sky. Ochre has a large hot sun and Rime a small pale one. On a new journey the moon covers the star over the first landing after a little more than an hour, for ten minutes.
+
+**Heat and cold.** The day on Ochre is more than a suit can take. The suit warns you once, and its cooling costs air. After some minutes in the open your sight swims and your legs get slow, and at last you pass out and wake up aboard. Get into the shade, into a tunnel, into water, into the ship or into a home with power, or come back at night. The bitter cold of Rime works the same way, only slower. The ground needs hours to warm and to cool, and high ground is colder. The oxygen display shows the temperature outside, and Navigation shows it as **OUT**.
 
 You jump over half as high again on Rime as on Vesper and take longer to come down. The map lists the size and gravity of each world.
 
 Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map before your eyes, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
 
-Double-click a planet or its name along the bottom to inspect it. Drag to turn the globe, scroll to zoom and hover over a location for coordinates and a weather forecast. **Esc** returns to the system view, or closes the map when it opened on the planet you are standing on. **M** always closes it. Inspecting a world keeps your current course.
+The map shows the star in the middle, every planet on its ring and every moon on a small ring round its planet, all where they are at this moment. The bright trail behind a planet is the way it came in the last day, behind a moon the last six hours. Hold **T** to run the map ahead. The game itself does not move, and the map returns to the present when you let go. Click a world for its distance to the sun, its day, the temperature by day and night and the planet a moon belongs to.
+
+Double-click a planet or its name along the bottom to go there. A planet with a moon is first shown together with the moon and its ring, true to scale. Double-click either of them to go on. Drag to turn the globe, scroll to zoom and hover over a location for coordinates and a weather forecast. **Esc** or the mouse wheel takes the same steps back, and **Esc** closes the map when it opened on the planet you are standing on. **M** always closes it. Inspecting a world keeps your current course.
 
 ### Name your places
 
@@ -179,7 +193,7 @@ Your ship has no destination until you choose one. In orbit or open space, hold 
 2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one. Without **Option**, bring the dot in the middle of the view onto a world and click to select it, then confirm. Hold either **Option** or **Alt** key to click any other world, its label or the helm panels.
 3. Warp requires a clear path, instruments, ignition and 6% battery reserve. The helm says **STERN OPEN** or **HATCH OPEN** once and then goes. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
 4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
-5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. When a larger world covers the star, a smaller one can lie in its shadow for hours and you arrive in the dark. If the planet below blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears. If another world stands in the way, the helm names it. Warp there first and go on from its other side.
+5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. When a larger world covers the star, a smaller one can lie in its shadow for hours and you arrive in the dark. If the planet below blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears. The lane bends round the star, a moon or a planet that stands in the way. Only close to its two ends there is no room for that. The helm then names the world that blocks it. Warp there first and go on from its other side.
 
 Hands off, you coast. In vacuum gravity is in control, with the engine on or off. Use **X** or **H** to brake and hold or **S** for reverse thrust. If **W** does nothing, you are already above the speed limit. Roll the wheel up. **T** carries the ship along a stable coasting orbit at 30× speed. The worlds and the daylight keep their own time.
 
@@ -456,7 +470,7 @@ With the earth mover, **R2** takes and **L2** gives, **left** and **right** set 
 - **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the air jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with air, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
 - **The wheel of parts.** Hold **L1** with the builder in hand, push the right stick towards a part and let go of **L1**. **R1** turns the page. A short **L1** goes back to the part before.
 - **Menus.** Directions or left stick move, **Cross** chooses, **Circle** goes back. Left and right move a slider. In the inventory **Square** picks up and puts down and **Triangle** sends across.
-- **Map.** The left stick moves the pointer, the right stick turns the globe, **R2** and **L2** zoom, **R1** and **L1** go through the worlds. **Cross** chooses, twice on a world to go closer. **Square** names the place under the pointer and **Triangle** marks where you stand. Every place gets a name by itself. Only a name of your own needs the keyboard.
+- **Map.** The left stick moves the pointer, the right stick turns the globe, **R2** and **L2** zoom, **R1** and **L1** go through the worlds. **Cross** chooses, twice on a world to go closer. **Circle** goes back one step. Hold **right** to run the map ahead. **Square** names the place under the pointer and **Triangle** marks where you stand. Every place gets a name by itself. Only a name of your own needs the keyboard.
 - A cruise ignores a light touch of the left stick, and a warp approach a light touch of either.
 - If the controller goes away in solo flight, the game pauses. Behind another window the game does not listen to it.
 
@@ -480,7 +494,7 @@ Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD
 
 Cold, wet conditions coat the hull and engine jackets with frost. Running engines warm the jackets first. Heat on atmospheric entry thaws the plating.
 
-Below about 1 °C the clouds drop snow instead of rain, with sleet up to 3 °C. Broken cloud brings flurries and a squall brings a blizzard with less than 100 m of sight. Climbing a hill or flying higher can turn rain into snow. Snow gathers on the hull, the trike and your suit. In heavy snow a parked ship is patchy after two minutes and white after about five. Flight, running engines and a closed hold clear it. The ground under a parked ship stays bare. To try it, land somewhere cold, press **F4** and choose **Snow** or **Squall**.
+On Rime and near the poles of milder worlds the sea carries pack ice. It does not bear you. Below about 1 °C the clouds drop snow instead of rain, with sleet up to 3 °C. Broken cloud brings flurries and a squall brings a blizzard with less than 100 m of sight. Climbing a hill or flying higher can turn rain into snow. Snow gathers on the hull, the trike and your suit. In heavy snow a parked ship is patchy after two minutes and white after about five. Flight, running engines and a closed hold clear it. The ground under a parked ship stays bare. To try it, land somewhere cold, press **F4** and choose **Snow** or **Squall**.
 
 Check **M** for payload on the freight board. The vehicles, their tanks, every fuel cell aboard and freight add to ship mass. A reservation weighs nothing until you collect the case and bring it aboard. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
 

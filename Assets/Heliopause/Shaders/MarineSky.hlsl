@@ -5,6 +5,7 @@ float _WorldVariant, _SheetFlash, _OchreAcid;
 // Radius in metres, air, sea, and the radius of the world whose shadow is
 // nearest over the radius of this one.
 float4 _WorldShape[WORLDS];
+float4 _WorldClimate[WORLDS]; // mean warmth as the index of WorldClimate.cs, axis of its cold poles
 float4 _Weather[WORLDS], _Aerosols; // advected coordinates in metres, column humidity
 float4 _MarineFog;           // matching streamed terrain extinction and color
 float4 _AirMass;             // xy wind in east/north metres per second, time, local air density
@@ -13,9 +14,9 @@ TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 // Direction to the emitter in the shared planet frame. The eye sees a
 // different angular diameter as it moves away from the binary.
 float4 _SunObserver; // unit direction, sine of angular radius
-float4 _Sun[WORLDS]; // direction and relative irradiance at each centre
+float4 _Sun[WORLDS]; // direction and relative brightness at each centre
 float4 _Transit[WORLDS]; // companion vector in planet radii, solar angular sine
-float4 _LocalSun; // elevation sine, relative irradiance, visible disc fraction, cloud cover
+float4 _LocalSun; // elevation sine, relative brightness, visible disc fraction, cloud cover
 float4 _GroundLight; // linear colour multiplier, diffuse fraction
 
 // Biomes share pigments and adaptations. Orbital and climate lookups use the body ID.
@@ -25,6 +26,23 @@ float3 SolarDirection(float world)
 {
     float3 axis = _Sun[(int)world].xyz;
     return dot(axis,axis) > .5 ? axis : float3(.774,.53,.346);
+}
+
+// Sine of the latitude that counts for warmth, from the warm belt to a cold pole.
+float ClimateLatitude(float3 normal, float world) { return abs(dot(normal,_WorldClimate[(int)world].yzw)); }
+
+// Share of the sea that is frozen over: all of Rime, and the high latitudes of
+// milder worlds. Match SeaIce in WorldClimate.cs.
+static const float3 IceTint = float3(.46,.545,.61);
+float SeaIce(float world, float latitude)
+{
+    return 1-smoothstep(-.02,.10,_WorldClimate[(int)world].x-.62*latitude);
+}
+
+// Daylight that the air scatters, in proportion to the star over this world.
+float SkyPower()
+{
+    return _LocalSun.y>0 ? lerp(1,pow(min(_LocalSun.y,4),.75),smoothstep(-.18,.10,_LocalSun.x)) : 1;
 }
 
 // The moonless side retains a small amount of blue skylight so that
@@ -176,9 +194,11 @@ float3 MarineSky(float3 ray, float roughness)
     // it stays blue.
     float3 cast = GroundLight();
     sky *= lerp(cast,dot(cast,float3(.33,.34,.33))*float3(.84,1,1.06),low*(1-smoothstep(.05,.45,elevationSun))*(1-cover));
+    float power = SkyPower();
+    sky *= power;
     float3 fair = lerp(float3(.034,.148,.41)*GroundLight(),HazeRadiance(direction)*1.06,exp2(-7.5*elevation));
     sky = lerp(sky,fair,clearing*(1-.52*dust));
-    sky += twilight*dusk*horizon*scatter*(lerp(.61,2.6,low)-.41*cover);
+    sky += power*twilight*dusk*horizon*scatter*(lerp(.61,2.6,low)-.41*cover);
     float light = lerp(.25*pow(cosine,14),.42*pow(cosine,64),clearing) + .54*pow(cosine,lerp(710,32,roughness));
     sky += lerp(float3(1,1,1),float3(1.05,.82,.55),clearing)*SolarTint(elevationSun,dust)*light*(1-.91*cover)*_LocalSun.z;
     return sky + _SheetFlash*float3(.24,.33,.51)*(.49+veil);
