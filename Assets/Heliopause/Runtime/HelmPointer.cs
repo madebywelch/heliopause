@@ -421,19 +421,22 @@ namespace Heliopause
             return true;
         }
 
-        // Preserve single-pixel adjustments over a switch. A quick sweep
-        // crosses the same fraction of a Retina or 1080p instrument panel.
-        public static float Gain(float speed,float width,float height)
-        {
-            float scale=Mathf.Max(1,Mathf.Max(width/1920,height/1080));
-            return Mathf.SmoothStep(1,4.25f*scale,Mathf.InverseLerp(95,740,speed));
-        }
+        // How fast the player has set the view to turn, in degrees for each count.
+        internal float Look=.26f;
+
+        // Pixels for each count of the mouse: a little over half of what the
+        // same hand moves the view by. It must not depend on the speed of a
+        // single frame, or the cursor jerks with every uneven frame. The system
+        // already lets quick movements reach further.
+        public static float Gain(float look,float fov,float height) =>
+            .6f*look*Mathf.Deg2Rad*.5f*height/Mathf.Tan(Mathf.Clamp(fov,5,120)*Mathf.Deg2Rad*.5f);
 
         internal static bool Option(Hands k) => k?.Pointing==true && k.Held(Act.Pointer);
 
         // Marks are what a stick finds its way to. The mouse needs none.
-        bool Move(bool free,Hands k,Rect bounds,Vector2 start)
+        bool Move(bool free,Hands k,Camera camera,Vector2 start)
         {
+            var bounds=camera.pixelRect;
             bool changed=free!=Free;
             Free=free;
             Pan=Vector2.zero;
@@ -441,9 +444,8 @@ namespace Heliopause
             else if(k.OnPad) Steer(k,bounds);
             else
             {
-                var delta=Hands.Swing;
-                float speed=delta.magnitude/Mathf.Max(Time.unscaledDeltaTime,.001f);
-                if(float.IsFinite(speed)) cursor+=delta*Gain(speed,bounds.width,bounds.height);
+                // The map brings its own narrow view, and the hand should not notice.
+                cursor+=Hands.Swing*Gain(Look,MapFocused?savedFov:camera.fieldOfView,bounds.height);
                 cursor.x=Mathf.Clamp(cursor.x,bounds.xMin,bounds.xMax-1);
                 cursor.y=Mathf.Clamp(cursor.y,bounds.yMin,bounds.yMax-1);
             }
@@ -479,7 +481,7 @@ namespace Heliopause
             }
             marks.Clear();
             if(free) offer(camera,marks);
-            Move(free,k,bounds,start);
+            Move(free,k,camera,start);
             return camera.ScreenPointToRay(cursor);
         }
 
@@ -510,7 +512,7 @@ namespace Heliopause
                 if(DestinationTag.width>0) marks.Add(DestinationTag.center);
                 for(int i=0;i<sky.Length;i++) if(Sky(i).Seen) marks.Add(Sky(i).Point);
             }
-            bool changed=Move(free,k,bounds,bounds.center);
+            bool changed=Move(free,k,camera,bounds.center);
             var ray=camera.ScreenPointToRay(cursor);
             if(!free) Selected=false;
             Project(game);

@@ -535,6 +535,7 @@ namespace Heliopause
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,Zooming),1-Mathf.Exp(-16*dt));
                 // The wheel of parts takes the mouse and the stick while it is open.
                 float reach=Build.Wheel.Open?0:eyes.fieldOfView/normal;
+                pointer.Look=Settings.look;
                 var look=(Hands.Swing*Settings.look + k.Gaze(Settings,dt))*reach;
                 float rise=k.Glance(Settings,dt).y*reach;
                 if(Exterior)

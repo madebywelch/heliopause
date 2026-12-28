@@ -2109,17 +2109,7 @@ namespace Heliopause
                 var remaining=point-e.pointer.Cursor;
                 float pixels=remaining.magnitude;
                 if(pixels<=1) break;
-                // Invert this frame's monotone acceleration curve. Read the
-                // actual cursor again because the next frame can take longer.
-                float low=0,high=pixels;
-                for(int i=0;i<16;i++)
-                {
-                    float raw=(low+high)*.5f;
-                    float speed=raw/Mathf.Max(Time.unscaledDeltaTime,.001f);
-                    if(raw*HelmPointer.Gain(speed,bounds.width,bounds.height)>pixels) high=raw;
-                    else low=raw;
-                }
-                InputSystem.QueueStateEvent(mouse,new MouseState{delta=remaining.normalized*high});
+                InputSystem.QueueStateEvent(mouse,new MouseState{delta=remaining/HelmPointer.Gain(e.pointer.Look,e.eyes.fieldOfView,bounds.height)});
                 InputSystem.Update();
                 yield return null;
             }
@@ -6637,9 +6627,9 @@ namespace Heliopause
             var screen=e.avionics.transform.Find("MFD 2");
             var screenPoint=(Vector2)e.eyes.WorldToScreenPoint(screen.TransformPoint(-.115f,.010f,0));
             var priorCabin=e.systems.IsOn("Cabin");
-            Check(HelmPointer.Gain(60,3840,2160)==1 &&
-                HelmPointer.Gain(1000,1920,1080)==4.25f && HelmPointer.Gain(1000,3840,2160)==8.5f,
-                "fast pointer travel scales with resolution while fine movement stays precise");
+            Check(Mathf.Abs(HelmPointer.Gain(.26f,64,2160)-2*HelmPointer.Gain(.26f,64,1080))<.001f &&
+                Mathf.Abs(HelmPointer.Gain(.52f,64,1080)-2*HelmPointer.Gain(.26f,64,1080))<.001f,
+                "the pointer follows the look setting and the size of the screen");
             yield return AimPointer(e,mouse,screenPoint);
             InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
             InputSystem.Update();

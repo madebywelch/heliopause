@@ -1,3 +1,8 @@
+0072
+- The small cursor with Option follows your hand evenly
+- It moves at your own look speed, slow or fast
+- The Dray stutters less when you first see her
+
 0071
 - Four planets of different size and gravity. On Rime you jump high
 - New moon Cinder: no air, craters, and a belt of rocks to land on
