@@ -256,7 +256,7 @@ namespace Heliopause
             for (int i = 0; i < count; i++)
             {
                 var hit = hits[i];
-                if (hit.distance < distance && hit.collider is MeshCollider)
+                if (hit.distance < distance && HullSweep.Firm(hit.collider))
                     distance = hit.distance;
             }
             return distance;

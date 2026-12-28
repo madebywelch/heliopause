@@ -208,7 +208,7 @@ namespace Heliopause
         bool KestrelHits(Vector3 center,Vector3 half,Quaternion pose)
         {
             int n=Physics.OverlapBoxNonAlloc(center,half,contacts,pose,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<n;i++) if(contacts[i] is MeshCollider) return true;
+            for(int i=0;i<n;i++) if(HullSweep.Firm(contacts[i])) return true;
             return n==contacts.Length;
         }
 

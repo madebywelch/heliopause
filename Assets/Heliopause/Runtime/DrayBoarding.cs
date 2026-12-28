@@ -164,7 +164,7 @@ namespace Heliopause
             int count=Physics.RaycastNonAlloc(foot+new Vector3(.12f*Out,.26f,0),Vector3.down,hits,3,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(hits[i].collider is MeshCollider) ground=Mathf.Max(ground,hits[i].point.y);
+                if(HullSweep.Firm(hits[i].collider)) ground=Mathf.Max(ground,hits[i].point.y);
             return Mathf.Abs(foot.y-ground);
         }
 

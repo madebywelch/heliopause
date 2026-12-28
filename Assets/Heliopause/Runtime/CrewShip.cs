@@ -243,7 +243,7 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 ref var h=ref hits[i];
-                if(h.distance>=closest || h.collider is not MeshCollider ||
+                if(h.distance>=closest || !HullSweep.Firm(h.collider) ||
                     h.collider.TryGetComponent<FloraTrunk>(out _)) continue;
                 closest=h.distance;
                 floor=root.InverseTransformPoint(h.point).y;

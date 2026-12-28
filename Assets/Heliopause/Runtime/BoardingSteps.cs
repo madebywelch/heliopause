@@ -134,7 +134,7 @@ namespace Heliopause
             int count=Physics.OverlapBoxNonAlloc(center,new Vector3(length*.5f,halfHeight,.603f),
                 contacts,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(contacts[i] is MeshCollider) return true;
+                if(HullSweep.Firm(contacts[i])) return true;
             return count==contacts.Length;
         }
 
@@ -146,7 +146,7 @@ namespace Heliopause
             int count=Physics.RaycastNonAlloc(tip+new Vector3(.08f,.26f,0),Vector3.down,hits,3,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(hits[i].collider is MeshCollider)
+                if(HullSweep.Firm(hits[i].collider))
                     ground=Mathf.Max(ground,hits[i].point.y);
             return Mathf.Abs(tip.y-ground);
         }

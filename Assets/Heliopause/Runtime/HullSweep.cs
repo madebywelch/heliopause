@@ -304,7 +304,7 @@ namespace Heliopause
             Collider first=null;
             float nearest=float.PositiveInfinity;
             for(int i=0;i<count;i++)
-                if(hits[i].distance<nearest && hits[i].collider is MeshCollider) (nearest,first)=(hits[i].distance,hits[i].collider);
+                if(hits[i].distance<nearest && Firm(hits[i].collider)) (nearest,first)=(hits[i].distance,hits[i].collider);
             return first && Of(first)==Matter.Rock;
         }
 
@@ -495,6 +495,11 @@ namespace Heliopause
 
         PaneSweep[] cheeks;
 
+        // What stops or carries a ship is the skin of the world. Hard foam is a skin as well,
+        // but it sticks to her or gets crushed. Aboard it lay in her own way: she hit it again
+        // in every frame of a flight, 80 m up, until nothing of her was left.
+        internal static bool Firm(Collider c) => c is MeshCollider && !FoamClump.Shells.Contains(c.GetEntityId());
+
         bool NearMesh(Vector3 center,Vector3 half,Quaternion orientation)
         {
             int count;
@@ -502,7 +507,7 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==contacts.Length)
                 System.Array.Resize(ref contacts,2*count);
             for(int i=0;i<count;i++)
-                if(contacts[i] is MeshCollider) return true;
+                if(Firm(contacts[i])) return true;
             return false;
         }
 
@@ -637,7 +642,7 @@ namespace Heliopause
                         for(int j=0;j<n;j++)
                         {
                             var hit=hits[j];
-                            if(hit.collider is not MeshCollider || hit.distance<=0) continue;
+                            if(!Firm(hit.collider) || hit.distance<=0) continue;
                             float fraction=Mathf.Clamp01((hit.distance-.018f)/travel);
                             float when=t+fraction/steps;
                             var arm=Quaternion.Inverse(mid)*(hit.point-offset-translation*when);
@@ -656,7 +661,7 @@ namespace Heliopause
                         System.Array.Resize(ref contacts,2*count);
                     for(int j=0;j<count;j++)
                     {
-                        if(contacts[j] is not MeshCollider mesh) continue;
+                        if(contacts[j] is not MeshCollider mesh || !Firm(mesh)) continue;
                         probe.size=size;
                         if(!Inside(probe,start+delta,endPose,mesh,out var outwards,out float depth) || depth<.0001f || Grade(mesh,outwards,start+delta,id)) continue;
                         // The ground is a skin that is open below. A box that is deep in it

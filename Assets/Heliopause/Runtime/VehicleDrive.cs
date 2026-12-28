@@ -496,7 +496,7 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var c=solids[i];
-                if(c==chassis || c.transform==game.transform || Road(c) || Ramp?.SupportsWheels(c)==true || Fold(c)) continue;
+                if(c==chassis || c.transform==game.transform || Road(c) || Ramp?.SupportsWheels(c)==true || Fold(c) || FoamClump.Shells.Contains(c.GetEntityId())) continue;
                 // Match the query height to the chassis proxy, which sits
                 // lower for walking players and is disabled while riding.
                 if(!HullSweep.Inside(chassis,center-attitude*chassis.center,attitude,c,out normal,out _))

@@ -146,7 +146,7 @@ namespace Heliopause
             int count=Physics.RaycastNonAlloc(rig.Root.TransformPoint(tip+Vector3.up*.2f),-rig.Root.up,surfaces,.5f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(surfaces[i].collider is MeshCollider && Vector3.Dot(rig.Root.up,surfaces[i].normal)>.74f) return true;
+                if(HullSweep.Firm(surfaces[i].collider) && Vector3.Dot(rig.Root.up,surfaces[i].normal)>.74f) return true;
             return false;
         }
 

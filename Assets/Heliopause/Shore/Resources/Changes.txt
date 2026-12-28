@@ -1,3 +1,8 @@
+0101
+- Your ship no longer crashes into the foam inside her
+- No more dead engine and stutter in the air with foam aboard
+- Foam no longer stops trikes, ramps, stairs or landing legs
+
 0100
 - Foam sticks to doors and cases, tears when they move, never hangs
 - Hold E at the new foam socket to fill your can, in every ship

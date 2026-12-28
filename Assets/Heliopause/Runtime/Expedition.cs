@@ -1675,7 +1675,7 @@ namespace Heliopause
                     for(int i=0;i<count;i++)
                     {
                         var hit=viewHits[i];
-                        if(hit.collider is MeshCollider) distance=Mathf.Min(distance,hit.distance);
+                        if(HullSweep.Firm(hit.collider)) distance=Mathf.Min(distance,hit.distance);
                     }
                 }
                 eyes.transform.SetPositionAndRotation(center+direction*distance,view);

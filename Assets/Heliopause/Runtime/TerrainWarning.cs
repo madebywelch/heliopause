@@ -114,7 +114,7 @@ namespace Heliopause
                 for(int j=0;j<n;j++)
                 {
                     var hit=hits[j];
-                    if(hit.collider is not MeshCollider || hit.distance<=0 || hit.distance>=first) continue;
+                    if(!HullSweep.Firm(hit.collider) || hit.distance<=0 || hit.distance>=first) continue;
                     float closing=-Vector3.Dot(direction,hit.normal)*distance/elapsed;
                     if(closing>HullDamage.GearLimit) first=hit.distance;
                 }

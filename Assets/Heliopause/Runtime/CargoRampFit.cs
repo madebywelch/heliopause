@@ -40,7 +40,7 @@ namespace Heliopause
             int count=Physics.OverlapBoxNonAlloc(Root.TransformPoint(center),half,terrain,
                 Root.rotation*rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(!terrain[i].transform.IsChildOf(Root) && (soil || !GroundBed.Terrain(terrain[i]))) return true;
+                if(!FoamClump.Shells.Contains(terrain[i].GetEntityId()) && !terrain[i].transform.IsChildOf(Root) && (soil || !GroundBed.Terrain(terrain[i]))) return true;
             return count==terrain.Length;
         }
 
@@ -51,7 +51,7 @@ namespace Heliopause
             var ray=new Ray(Root.TransformPoint(tip+Vector3.up*.12f),-Root.up);
             int count=Physics.RaycastNonAlloc(ray,surfaces,.33f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(surfaces[i].collider is MeshCollider && Vector3.Dot(Root.up,surfaces[i].normal)>.74f) return true;
+                if(HullSweep.Firm(surfaces[i].collider) && Vector3.Dot(Root.up,surfaces[i].normal)>.74f) return true;
             return false;
         }
 
