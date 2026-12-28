@@ -382,7 +382,7 @@ For your first pad, choose **Free flight** or gather **720 kg of building stock*
 
 To survey a larger site first, tap **T** with Pad selected. Tap once for Kestrel or twice for Dray. Click to mark the full footprint or drag in 3 m steps. The estimate costs no stock. Use **R** on the earth mover to level the ground, cutting amber areas and filling blue ones. Tap **T** again after Dray to return to the 6 m construction tool.
 
-To order two sections together, point inside the survey stakes and click a green **6 × 12 m strip**. The pair lays 32 plates in sequence using **960 kg** of stock. You can save during construction and continue from the last plate.
+Release the mouse to pin the survey. Point inside the stakes and click a green section to order it. A **6 × 12 m strip** takes 32 plates and **960 kg** of stock. A **3 × 6 m edge** takes 240 kg and a **3 × 3 m corner** takes 120 kg. The stakes stay in place while you order more sections. Press **T** to clear them. You can save while the robots work and resume with a plate in transit.
 
 The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 
@@ -572,13 +572,17 @@ The limit is 15.9 kPa of oxygen, as on a pass at 2,400 m on Earth. Coming down a
 
 ### Suits and closets
 
-Every ship has a **suit closet**: in the lock of the Dray and of the Turnstone, beside the side door of the Kestrel and the Sounder. Look at it and its door rolls up. **E** on a suit puts it on and hangs up the one you wear. **E** on an empty hanger takes your suit off. **F** opens the shelf behind the suits. What no longer fits into your pockets lies there and comes back when you put the larger suit on again.
+On **Swift**, look for the open suit rail at the foot of the bunk. On Dray and Turnstone the closet is in the airlock. On Kestrel and Sounder it sits beside the side door. Look at a closed closet to raise its shutter.
+
+Aim at a suit and press **E** to put it on immediately. Your old suit takes its place. Press **E** on an empty hanger to take your suit off. In an enclosed closet, press **F** to open the shelf for spare gear.
+
+On Swift, extra gear stays in dimmed pack slots when you change into a smaller suit. To recover gear left on the rail by an older save, put on a larger suit. If anything remains, free up space, aim at the rail and press **F**.
 
 | | Air | Good from / to | Places | |
 |---|---|---|---|---|
-| **Cabin suit** | 4 minutes | -5 to 38 °C | 4 + 4 | Thin and quick, on in three seconds. Its hood lies rolled in the collar and folds out by itself |
+| **Cabin suit** | 4 minutes | -5 to 38 °C | 4 + 4 | Lightweight. Its hood lies rolled in the collar and folds out by itself |
 | **Field suit** | 10 minutes | -25 to 50 °C | 8 + 20 | The one you start in |
-| **Deep cold suit** | 20 minutes | -130 to 45 °C | 8 + 24 | Heavy and slow, eight seconds to put on. The Kestrel, the Dray and the Turnstone carry one |
+| **Deep cold suit** | 20 minutes | -130 to 45 °C | 8 + 24 | Slows your movement. Swift, Kestrel, Dray and Turnstone carry one |
 
 - Outside its range a suit heats or cools itself with your air, and the display shows how much faster it goes. Far outside you get cold or hot all the same.
 - **Without a suit** you walk a little faster and nearly without a sound, with two things in your hands. Where there is no air at all you have about 12 seconds, and about a minute where the air is only bad. Cold and heat take longer. Your view closes in and your breath gets short before the end. A door that leads out into such a place says so once. The second press opens it.

@@ -14,6 +14,9 @@ namespace Heliopause
         readonly Dictionary<int,byte[]> last=new();
         int told=-1;
         byte serial;
+        int keeper=-1;
+        Inventory.Tool requested;
+        internal bool Waiting => keeper>=0;
 
         internal CrewClosets(CrewSession crew,Expedition game):base(crew,game) {}
 
@@ -46,8 +49,11 @@ namespace Heliopause
             foreach(var pair in last) if(pair.Key!=peer) Replay(pair.Key,pair.Value,peer);
         }
 
-        internal void Ask(SuitCloset closet,int place,ItemStack wanted,ItemStack given)
+        internal bool Ask(SuitCloset closet,int place,ItemStack wanted,ItemStack given)
         {
+            if(Waiting) return false;
+            keeper=closet.Site!=null?0:closet.Ship;
+            requested=wanted.Item;
             serial++;
             Send(Pack(w=>
             {
@@ -57,6 +63,7 @@ namespace Heliopause
                 w.Write((byte)place); w.Write((byte)wanted.Item);
                 CrewGear.State.Write(w,given);
             }));
+            return true;
         }
 
         internal override Verdict Receive(int source,BinaryReader r)
@@ -109,8 +116,10 @@ namespace Heliopause
                     byte number=r.ReadByte();
                     bool ok=r.ReadBoolean();
                     var stack=CrewGear.State.Stack(r);
-                    if(!stack.Valid) return Verdict.Malformed;
-                    if(to!=crew.LocalPeer || number!=serial) return Verdict.Ignored;
+                    if(!stack.Valid || !stack.Empty && !Outfits.Is(stack.Item)) return Verdict.Malformed;
+                    if(!Waiting || source!=keeper || to!=crew.LocalPeer || number!=serial) return Verdict.Ignored;
+                    if(ok && stack.Item!=requested) return Verdict.Malformed;
+                    keeper=-1;
                     game.Granted(ok,stack);
                     return Verdict.Applied;
                 }
@@ -118,6 +127,11 @@ namespace Heliopause
             }
         }
 
-        internal override void Left(int peer) { ships.Remove(peer); last.Remove(peer); }
+        internal override void Left(int peer)
+        {
+            ships.Remove(peer);
+            last.Remove(peer);
+            if(keeper==peer) keeper=-1;
+        }
     }
 }

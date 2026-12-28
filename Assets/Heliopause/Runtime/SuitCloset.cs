@@ -202,9 +202,6 @@ namespace Heliopause
                 if(outfit==Outfit.None) { if(figures[i]) figures[i].gameObject.SetActive(false); drawn[i]=outfit; continue; }
                 if(!figures[i])
                 {
-                    // Halfway through a change its sleeves are off the arms, and a copy would keep them there.
-                    game.Suits.Slide(game.suit,true,0);
-                    game.Suits.Slide(game.suit,false,0);
                     var f=figures[i]=Object.Instantiate(game.suit,pegs[i],false);
                     f.name="Hanging suit";
                     // It hangs by the shoulders, with the boots a hand above the tray.
@@ -272,6 +269,7 @@ namespace Heliopause
     {
         readonly List<SuitCloset> all=new();
         SuitCloset own, friend;
+        internal bool OpenRail => own?.OpenRail==true;
         float look;
 
         // Metres in the frame of the ship, at the back of the closet on its floor.

@@ -434,6 +434,7 @@ namespace Heliopause
             Lookout?.Prepare();
             Tools?.Tick(Time.deltaTime);
             SeeCrane(Time.deltaTime);
+            Feet?.FitCollar();
             if(!AtTitle) Walk?.Draw(Time.deltaTime);
             Debris.Draw(this);
         }
@@ -666,9 +667,9 @@ namespace Heliopause
             {
                 if(Seat==Station.Walking) { if(!Passing) Feet.Face(ref yaw,ref pitch); }
                 else if(Seat!=Station.Berth) transform.rotation=Quaternion.Euler(0,yaw,0);
-                if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior && !Dressing);
+                if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
-                Walk.Depart(Seat==Station.Walking && !ChangingSeat && !Dressing && k.Down(Act.Jump));
+                Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
                 Fall.Depart();
             }
             if(k.Down(Act.SendOff)) SendOn();
@@ -788,7 +789,6 @@ namespace Heliopause
             Joints?.Tick(this,dt);
             Skylight?.Tick(dt);
             UpdateView(dt);
-            TickChange(dt);
             closets.Follow(this,dt);
             closets.Tick(dt);
             Shiver();

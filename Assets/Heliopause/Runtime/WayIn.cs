@@ -379,6 +379,16 @@ namespace Heliopause
             }
             Simulate(null,Time.deltaTime);
             if(held && turning) eyes.transform.rotation*=Quaternion.Euler(0,90*way.Frames,0);
+            // The first outside view can stall on Metal. Draw the glass once under cover.
+            // From inside it only casts a shadow, so the colour pass stays cold.
+            if(turning && way.Frames==turn && TitleView.Covers && BubbleHelmet.Worn.Count!=0)
+            {
+                var glass=BubbleHelmet.Worn[0].Dome;
+                var mesh=glass.GetComponent<MeshFilter>().sharedMesh;
+                var offset=eyes.transform.position+eyes.transform.forward*.7f-glass.bounds.center;
+                Graphics.RenderMesh(new RenderParams(glass.sharedMaterial){ camera=eyes },
+                    mesh,0,Matrix4x4.Translate(offset)*glass.localToWorldMatrix);
+            }
             if(cut) { if(!view || view.Blacked) Arrive(); return; }
             // A crew lands beside its host and a saved order clears its own
             // ground, so the site can need more work than the title has done.

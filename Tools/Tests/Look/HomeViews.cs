@@ -51,7 +51,8 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,photograph,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
-            if(only is not ("home-robots" or "home-survey" or "home-strip")) Ledger.Provision(0,50000);
+            if(only is not ("home-robots" or "home-survey" or "home-strip" or "home-edge")) Ledger.Provision(0,50000);
+            if(only=="home-edge") yield return EdgePad();
             if(only=="home-strip") yield return Strip();
             if(only=="home-survey") yield return SurveyPad();
             if(Wanted("home-play")) yield return Play();

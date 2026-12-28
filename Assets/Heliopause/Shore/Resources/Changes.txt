@@ -1,3 +1,13 @@
+0123
+- Change suits instantly at the rail or in a closet
+- Recover gear from an older save at Swift's suit rail with F
+- Look down in the deep cold suit without seeing inside the collar
+- Keep your planted boot in place as you turn
+- Cross steep breaks in the slope without a wheel snagging below it
+- Warm the visor before the first exterior vehicle view
+- Order 3 x 6 m pad edges and 3 x 3 m corners from your robots
+- Each edge costs 240 kg of stock and each corner costs 120 kg
+
 0122
 - Pin a survey and click a green 6 x 12 m strip to order two sections
 - Both robots lay 32 plates from 960 kg of building stock

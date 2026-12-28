@@ -147,15 +147,17 @@ namespace Heliopause
         {
             var site=v.Site;
             if(!Under(site,new Vector3(at.x,0,at.y),out float y) || y+site.Anchor.Level<.2f) return false;
-            foreach(var pair in site.Pads)
+            foreach(var crew in site.Crews.Values)
             {
-                if(!site.Fittings.TryGetValue(pair.Key,out var f)) continue;
-                var pad=pair.Value;
+                if(!site.Pads.TryGetValue(crew.Pad,out var pad) || pad.Full || !site.Fittings.TryGetValue(crew.Pad,out var f)) continue;
                 var p=pad.In(f,at);
-                // Not through the work, and not through the stacks or the place before them.
-                if(!pad.Full && Abs(p.x)<PadWork.Half+.8f && Abs(p.y)<PadWork.Half+.8f) return false;
-                if(!pad.Full) for(int half=0;half<2;half++)
-                    if(RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide || (p-RobotPlan.Stand(half)).magnitude<1.5f) return false;
+                // An unstaffed outline has no stacks to avoid. Keep away from
+                // active lanes, but leave the crew a route to its own stands.
+                var halfSize=PadWork.Span(f.State);
+                if(Abs(p.x)<halfSize.x+.8f && Abs(p.y)<halfSize.y+.8f) return false;
+                for(int half=0;half<2;half++)
+                    if(pad.Pile[half]>0 && RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide ||
+                        crew.Id!=charger && (p-RobotPlan.Stand(half)).sqrMagnitude<1.5f*1.5f) return false;
             }
             foreach(var f in site.Fittings.Values)
             {
@@ -191,14 +193,15 @@ namespace Heliopause
         {
             if(site.Anchor.World!=OceanWorld.World) return HomeRefusal.None;
             Locate(site,out var at,out var facing);
+            var half=PadWork.Span(spot.State);
             for(int i=0;i<9;i++)
             {
-                site.Plan(spot.Position+spot.Rotation*new Vector3((i%3-1)*2,0,(i/3-1)*2),out double e,out double n);
+                site.Plan(spot.Position+spot.Rotation*new Vector3((i%3-1)*half.x*2/3,0,(i/3-1)*half.y*2/3),out double e,out double n);
                 if(OceanWorld.OverlapsRock(e,n,1.3f)) return HomeRefusal.Rock;
                 if(LandingSite.Freight?.Clear(e,n,1)==true) return HomeRefusal.Room;
             }
             var middle=at+facing*(spot.Position+Vector3.up*(pad.Lift*.001f+.62f));
-            int count=Physics.OverlapBoxNonAlloc(middle,new Vector3(PadWork.Half-.05f,.45f,PadWork.Half-.05f),hits,facing*pad.Pose(spot),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            int count=Physics.OverlapBoxNonAlloc(middle,new Vector3(half.x-.05f,.45f,half.y-.05f),hits,facing*pad.Pose(spot),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
             {
                 var other=hits[i];

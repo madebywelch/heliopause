@@ -737,7 +737,7 @@ namespace Heliopause
                 if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??"")) || !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
                 Convert.FromBase64String(saved.Air??"");
                 Convert.FromBase64String(saved.Power??"");
-                RobotCode.Read(site,Convert.FromBase64String(saved.Works??""));
+                if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
             }
             catch(FormatException) { return false; }
             if(saved.Lockers!=null)
@@ -814,7 +814,7 @@ namespace Heliopause
             f=new HomeFitting { Id=BinaryPrimitives.ReadUInt16LittleEndian(from), Kind=(HomeKind)from[2], State=from[3],
                 X=BinaryPrimitives.ReadInt16LittleEndian(from[4..]), Y=BinaryPrimitives.ReadInt16LittleEndian(from[6..]),
                 Z=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), Yaw=from[10], Mount=(HomeMount)from[11] };
-            return HomeShape.Fitted(f.Kind) && f.Yaw<24 && f.Mount<=HomeMount.Ground;
+            return HomeShape.Fitted(f.Kind) && f.Yaw<24 && f.Mount<=HomeMount.Ground && (f.Kind!=HomeKind.Pad || f.State<=PadWork.Corner);
         }
 
         internal static bool Fittings(HomeSite site,ReadOnlySpan<byte> bytes)

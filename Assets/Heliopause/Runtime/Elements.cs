@@ -48,16 +48,16 @@ namespace Heliopause
         {
             if(!(dt>0) || game.AtTitle || game.Lost) return;
             if((next-=dt)<=0) { next=.5f; Look(game); }
-            float beyond=Outfits.Beyond(game.Clad,Felt), push;
-            bool bare=game.Clad==Outfit.None;
-            Strain=bare ? 0 : Work(game.Clad,Felt);
+            float beyond=Outfits.Beyond(game.Outfit,Felt), push;
+            bool bare=game.Outfit==Outfit.None;
+            Strain=bare ? 0 : Work(game.Outfit,Felt);
             push=bare ? Mathf.Abs(beyond)/Endurance : Mathf.Max(0,Strain-Limit)*Rate;
             if(push>0) Warmth=Mathf.Clamp(Warmth+Mathf.Sign(beyond)*push*dt,-1,1);
             else Warmth=Mathf.MoveTowards(Warmth,0,dt*Relief*(1-Strain/Limit));
             if(push<=0 && Body<=.02f) warned=failing=false;
             // Halfway into a suit is no time to complain.
             hush-=dt;
-            if(push>0 && !game.Dressing && hush<=0) Warn(game,bare,beyond>0);
+            if(push>0 && hush<=0) Warn(game,bare,beyond>0);
             if(Body>=1) game.Faint(Hot?"The heat was too much.":"The cold was too much.");
         }
 

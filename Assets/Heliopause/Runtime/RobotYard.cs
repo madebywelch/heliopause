@@ -354,8 +354,8 @@ namespace Heliopause
                 box.transform.SetLocalPositionAndRotation(new Vector3(at.x,seen.Base[half]+tall/2,at.y),Quaternion.Euler(0,f.Yaw*HomeFitting.Turn,0));
             }
             if(look) seen.Checked=Time.time;
-            int drawn=lies<<2|pad.Side;
-            if(lies==ushort.MaxValue) { seen.Lines?.Dispose(); seen.Lines=null; seen.Drawn=drawn; return; }
+            int drawn=lies<<4|pad.Shape<<2|pad.Side;
+            if(lies==pad.Mask) { seen.Lines?.Dispose(); seen.Lines=null; seen.Drawn=drawn; return; }
             float level=0;
             if(look) for(int i=0;i<9;i++) { var p=pad.Out(f,new Vector2((i%3-1)*2.5f,(i/3-1)*2.5f)); if(Under(v.Site,new Vector3(p.x,0,p.y),out float h)) level+=h*(i+1); }
             bool moved=look && Abs(level-seen.Level)>.03f;
@@ -371,10 +371,11 @@ namespace Heliopause
                     for(int across=0;across<2;across++)
                     {
                         // Only where on neither side a plate lies, or round the outside where the one within is missing.
-                        bool Free(int l) => l is <0 or >=PadWork.Row || (lies>>(across==0?l*PadWork.Row+step:step*PadWork.Row+l)&1)==0;
-                        if(!Free(line-1) || !Free(line)) continue;
+                        int Bit(int l) => l is <0 or >=PadWork.Row?0:pad.Mask&1<<(across==0?l*PadWork.Row+step:step*PadWork.Row+l);
+                        int left=Bit(line-1),right=Bit(line);
+                        if((left|right)==0 || (lies&(left|right))!=0) continue;
                         float a=line*PadWork.Plate-PadWork.Half, b=step*PadWork.Plate-PadWork.Half;
-                        bool edge=line is 0 or PadWork.Row;
+                        bool edge=left==0 || right==0;
                         seen.Lines.Line(pad.Out(f,across==0?new(b,a):new(a,b)),pad.Out(f,across==0?new(b+PadWork.Plate,a):new(a,b+PadWork.Plate)),
                             edge?.07f:.035f,edge?.10f:0,Lamplight*(edge?.55f:.14f),Ground);
                     }

@@ -145,6 +145,7 @@ namespace Heliopause
                     }
                 (OceanWorld.World,haul)=(home,default);
                 Ashore();
+                Descent();
                 Rates();
                 Rough();
                 foreach(var load in new[]{(0f,0f),(37f,37f)})
@@ -514,6 +515,31 @@ namespace Heliopause
                 Note(!rover.Loose && dry is >0 and <2,$"rolled {side:F0} deg into the sea it stands ashore after {t:F1} s, {dry:F1} m above the water");
             }
             foreach(var c in ground) c.enabled=true;
+        }
+
+        // The front wheels cross from 45 to 50 degrees on different frames.
+        // A vertical slope cutoff used to treat the first wheel as airborne,
+        // then block the other and tip the stationary frame into the ground.
+        static void Descent()
+        {
+            float Slope(float x,float z) => 22-z-.18f*Mathf.Max(0,z-.25f*x);
+            Field(Slope,12,-6,12,.125f);
+            foreach(int hz in new[]{30,53,90})
+            {
+                Begin(Slope,0,-2);
+                float sunk=0;
+                Go(6,W,()=>
+                {
+                    for(int i=0;i<rover.Spec.Wheels.Length;i++)
+                    {
+                        var w=rover.Spec.Wheels[i];
+                        var at=field.transform.InverseTransformPoint(rover.Root.TransformPoint(w.X,Springs[i].lift,w.Z));
+                        sunk=Mathf.Max(sunk,Slope(at.x,at.z)-at.y);
+                    }
+                    return rover.Loose || Spot.z>6;
+                },1f/hz);
+                Note(!rover.Loose && Spot.z>6 && sunk<.12f,$"{hz} Hz down the grade: z {Spot.z:F2}, deepest tread {sunk:F3} m, tipped {rover.Loose}");
+            }
         }
 
         static void Rates()

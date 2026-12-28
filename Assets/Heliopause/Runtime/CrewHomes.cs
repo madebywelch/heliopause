@@ -161,11 +161,12 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Strip || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Section || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
             if(HomeShape.Fitted(e.Kind) && e.Action is HomeAction.Place or HomeAction.Move && !fits) return false;
             // A separate request makes older hosts refuse a strip instead of quietly placing half of it.
-            if(e.Action==HomeAction.Strip && (!fits || e.Kind!=HomeKind.Pad || e.Spot.Kind!=e.Kind || e.Amount!=0)) return false;
+            if(e.Action is HomeAction.Strip or HomeAction.Section && (!fits || e.Kind!=HomeKind.Pad || e.Spot.Kind!=e.Kind ||
+                e.Amount!=0 || e.Spot.State>(e.Action==HomeAction.Strip?0:PadWork.Corner))) return false;
             if(e.Site==0) { e.Anchor=Anchor(r); if(!e.Anchor.Valid) return false; }
             if(e.Action==HomeAction.Name)
             {
@@ -304,7 +305,12 @@ namespace Heliopause
             if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
             if(!RobotCrew.Read(r,out var word) || pad!=null && word.Pad!=id) return false;
             if(site==null) return true;
-            if(pad!=null && site.Pads.TryGetValue(id,out var known)) { pad.Told=known.Told; site.Pads[id]=pad; }
+            if(pad!=null && site.Pads.TryGetValue(id,out var known))
+            {
+                if(!site.Fittings.TryGetValue(id,out var f) || !pad.Bind(f)) return false;
+                pad.Told=known.Told;
+                site.Pads[id]=pad;
+            }
             if(site.Crews.TryGetValue(word.Id,out var had)) had.Take(word);
             return true;
         }

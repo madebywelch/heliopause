@@ -21,7 +21,22 @@ namespace Heliopause
         internal bool Told;      // Said once that crates are missing. Not saved.
         internal readonly byte[] Pile=new byte[2]; // Plates that lie ready, left and right.
 
-        internal bool Full => Laid==ushort.MaxValue;
+        // The fitting carries the footprint. The robot timetable and the 17-byte
+        // progress record keep their original addresses, even for the centre lanes.
+        internal const byte Edge=1, Corner=2;
+        internal byte Shape;
+        internal ushort Mask => Shape switch { Edge=>0x6666, Corner=>0x0660, _=>ushort.MaxValue };
+        internal int Capacity => Shape switch { Edge=>8, Corner=>4, _=>Plates };
+        internal bool Needs(int plate) => (Mask&~Laid&1<<plate)!=0;
+        internal bool Full => Laid==Mask;
+        internal bool Bind(in HomeFitting f)
+        {
+            Shape=f.State;
+            return Shape<=Corner && (Laid&~Mask)==0 && (Shape!=Edge || Side%2==0) &&
+                Pile[0]<=Capacity/2 && Pile[1]<=Capacity/2;
+        }
+
+        internal static Vector2 Span(byte shape) => new(shape==0?Half:Half/2,shape==Corner?Half/2:Half);
         internal int Count { get { int n=0; for(int bits=Laid;bits!=0;bits&=bits-1) n++; return n; } }
         internal bool Has(int plate) => (Laid>>plate&1)!=0;
 
@@ -63,16 +78,17 @@ namespace Heliopause
             Span<float> y=stackalloc float[n*n];
             float sum=0, x1=0, z1=0, square=0;
             var turn=spot.Rotation;
+            var span=Span(spot.State)/Half;
             for(int i=0;i<y.Length;i++)
             {
                 float x=i%n-3, z=i/n-3;
-                site.Plan(spot.Position+turn*new Vector3(x,0,z),out double e,out double north);
+                site.Plan(spot.Position+turn*new Vector3(x*span.x,0,z*span.y),out double e,out double north);
                 if(!world.Ground(site.Anchor.World,e,north,out y[i])) return HomeRefusal.Water;
                 if(y[i]<.25f) return HomeRefusal.Water;
                 y[i]-=site.Anchor.Level+spot.Position.y;
                 sum+=y[i]; x1+=x*y[i]; z1+=z*y[i]; square+=x*x;
             }
-            float mean=sum/y.Length, right=x1/square, ahead=z1/square, high=float.NegativeInfinity, low=float.PositiveInfinity;
+            float mean=sum/y.Length, right=spot.State==0?x1/square:0, ahead=spot.State==0?z1/square:0, high=float.NegativeInfinity, low=float.PositiveInfinity;
             for(int i=0;i<y.Length;i++)
             {
                 float off=y[i]-mean-right*(i%n-3)-ahead*(i/n-3);
@@ -80,7 +96,7 @@ namespace Heliopause
                 low=Min(low,off);
             }
             if(right*right+ahead*ahead>Slope*Slope || high-low>Uneven) return HomeRefusal.Steep;
-            pad=new PadWork { Lift=(short)RoundToInt((mean+high+Over)*1000), LeanX=(short)RoundToInt(right*10000), LeanZ=(short)RoundToInt(ahead*10000) };
+            pad=new PadWork { Shape=spot.State, Lift=(short)RoundToInt((mean+high+Over)*1000), LeanX=(short)RoundToInt(right*10000), LeanZ=(short)RoundToInt(ahead*10000) };
             return HomeRefusal.None;
         }
 
@@ -332,8 +348,9 @@ namespace Heliopause
         {
             if(seam<0 || (pad.Seams>>seam&1)!=0) return false;
             int row=seam/5, column=seam%5;
+            if(pad.Shape!=0 && column!=2) return false;
             for(int c=Max(0,column-1);c<=Min(PadWork.Row-1,column);c++)
-                for(int r=Max(0,row-1);r<=row;r++)
+                for(int r=Max(pad.Shape==PadWork.Corner?1:0,row-1);r<=row;r++)
                     if(!pad.Has(r*PadWork.Row+c)) return false;
             return true;
         }
@@ -391,7 +408,7 @@ namespace Heliopause
             foreach(var owner in Crews.Values)
             {
                 if(owner.Pad==0 || owner.Pad>=crew.Pad || !Pads.TryGetValue(owner.Pad,out var earlier)) continue;
-                available-=PadWork.Plates-earlier.Count;
+                available-=earlier.Capacity-earlier.Count;
                 foreach(var u in owner.Units) if(u.Laden) available++;
             }
             return Max(0,available);
@@ -410,7 +427,7 @@ namespace Heliopause
         {
             foreach(var f in Fittings.Values)
             {
-                if(f.Kind==HomeKind.Pad && !Pads.ContainsKey(f.Id)) Pads[f.Id]=PadWork.Survey(this,f,world,out var pad)==HomeRefusal.None?pad:new PadWork { Lift=80 };
+                if(f.Kind==HomeKind.Pad && !Pads.ContainsKey(f.Id)) Pads[f.Id]=PadWork.Survey(this,f,world,out var pad)==HomeRefusal.None?pad:new PadWork { Shape=f.State, Lift=80 };
                 if(f.Kind==HomeKind.Charger && !Crews.ContainsKey(f.Id)) Crews[f.Id]=new RobotCrew(f.Id);
             }
             Prune(Pads,HomeKind.Pad);
@@ -428,23 +445,23 @@ namespace Heliopause
     {
         PadWork surveyed;
 
-        // One order books two ordinary 6 m work sites. The second has neither
-        // stock nor a crew until the first is clear. Both survive a saved flight.
+        // A strip books two regular sections together. An edge, a corner or
+        // one remaining square books a single bed on the same grid.
         HomeRefusal Strip(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
         {
             if(edit.Kind!=HomeKind.Pad || edit.Spot.Kind!=HomeKind.Pad || edit.Amount!=0 ||
                 edit.Spot.Mount!=HomeMount.Ground || edit.Spot.Yaw>=24) return HomeRefusal.Changed;
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
-            if(site.Fittings.Count+2>HomeShape.Fittings) return HomeRefusal.Full;
+            bool pair=edit.Action==HomeAction.Strip;
+            if(edit.Spot.State>(pair?0:PadWork.Corner)) return HomeRefusal.Changed;
+            if(site.Fittings.Count+(pair?2:1)>HomeShape.Fittings) return HomeRefusal.Full;
             var first=edit.Spot;
-            first.Kind=HomeKind.Pad;
-            first.State=0;
             first.Id=1;
             while(site.Fittings.ContainsKey(first.Id)) first.Id++;
             var second=first;
             do second.Id++; while(site.Fittings.ContainsKey(second.Id));
             second.Set(first.Position+first.Rotation*Vector3.forward*(2*PadWork.Half),first.Yaw*HomeFitting.Turn);
-            if((second.Position-first.Position).sqrMagnitude>37 || HomeShape.Meets(first,second)) return HomeRefusal.Changed;
+            if(pair && ((second.Position-first.Position).sqrMagnitude>37 || HomeShape.Meets(first,second))) return HomeRefusal.Changed;
 
             // Sample a single horizontal bed, on the host. A high corner at the
             // far end must not leave the first stage floating or make a step.
@@ -453,9 +470,10 @@ namespace Heliopause
             {
                 var center=f.Position;
                 var rotation=f.Rotation;
+                var step=PadWork.Span(f.State)/PadWork.Half;
                 for(int x=-3;x<=3;x++) for(int z=-3;z<=3;z++)
                 {
-                    site.Plan(center+rotation*new Vector3(x,0,z),out double east,out double north);
+                    site.Plan(center+rotation*new Vector3(x*step.x,0,z*step.y),out double east,out double north);
                     if(!world.Ground(site.Anchor.World,east,north,out float y) || !float.IsFinite(y) || y<.25f) return false;
                     if(x==0 && z==0) f.Y=(short)RoundToInt((y-site.Anchor.Level)/HomeFitting.Step);
                     low=Min(low,y);
@@ -463,20 +481,26 @@ namespace Heliopause
                 }
                 return true;
             }
-            if(!world.Reaches(edit.Peer,site,first.Position) || !world.Reaches(edit.Peer,site,second.Position)) return HomeRefusal.Reach;
-            if(!Dry(ref first) || !Dry(ref second)) return HomeRefusal.Water;
+            if(!world.Reaches(edit.Peer,site,first.Position) || pair && !world.Reaches(edit.Peer,site,second.Position)) return HomeRefusal.Reach;
+            if(!Dry(ref first) || pair && !Dry(ref second)) return HomeRefusal.Water;
             if(high-low>PadWork.Uneven) return HomeRefusal.Steep;
-            PadWork Level(HomeFitting f) => new() { Lift=(short)RoundToInt((high-site.Anchor.Level+PadWork.Over-f.Position.y)*1000) };
+            PadWork Level(HomeFitting f) => new() { Shape=f.State, Lift=(short)RoundToInt((high-site.Anchor.Level+PadWork.Over-f.Position.y)*1000) };
             var near=Level(first);
-            var far=Level(second);
+            var far=pair?Level(second):null;
             var no=TestWork(site,first,edit.Peer,world,near);
             if(no!=HomeRefusal.None) return no;
-            no=TestWork(site,second,edit.Peer,world,far);
-            if(no!=HomeRefusal.None) return no;
+            if(pair)
+            {
+                no=TestWork(site,second,edit.Peer,world,far);
+                if(no!=HomeRefusal.None) return no;
+            }
             site.Fittings.Add(first.Id,first);
-            site.Fittings.Add(second.Id,second);
             site.Pads.Add(first.Id,near);
-            site.Pads.Add(second.Id,far);
+            if(pair)
+            {
+                site.Fittings.Add(second.Id,second);
+                site.Pads.Add(second.Id,far);
+            }
             change.Action=HomeAction.Place;
             change.Fitting=first.Id;
             return HomeRefusal.None;
@@ -495,7 +519,7 @@ namespace Heliopause
                 foreach(var id in other.Pads.Keys)
                 {
                     if(!other.Fittings.TryGetValue(id,out var f)) continue;
-                    if(HomeShape.Crossed(p,yaw,Vector2.one*PadWork.Half,new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,Vector2.one*PadWork.Half)) return true;
+                    if(HomeShape.Crossed(p,yaw,PadWork.Span(spot.State),new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,PadWork.Span(f.State))) return true;
                 }
             }
             return false;
@@ -530,7 +554,7 @@ namespace Heliopause
             }
             foreach(var other in site.Fittings.Values)
                 if(other.Id!=spot.Id && HomeShape.Meets(spot,other)) return HomeRefusal.Room;
-            var bulk=HomeShape.Bulk(spot.Kind);
+            var bulk=HomeShape.Bulk(spot);
             foreach(var part in site.Parts.Values)
             {
                 if(HomeShape.Slot(part.Key)!=HomeShape.Floor) continue;
@@ -552,7 +576,7 @@ namespace Heliopause
                 foreach(var f in other.Fittings.Values)
                 {
                     if(f.Kind is not (HomeKind.Pad or HomeKind.Charger)) continue;
-                    var bulk=HomeShape.Bulk(f.Kind);
+                    var bulk=HomeShape.Bulk(f);
                     if(site.Anchor.Level+floor.y-other.Anchor.Level-f.Position.y<bulk.y+.35f &&
                         HomeShape.Crossed(new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z),p,site.Anchor.Heading-other.Anchor.Heading,Vector2.one*1.5f)) return true;
                 }
@@ -571,7 +595,7 @@ namespace Heliopause
             foreach(var crew in site.Crews.Values)
             {
                 if(!site.Pads.TryGetValue(crew.Pad,out var pad)) continue;
-                int plates=PadWork.Plates-pad.Count;
+                int plates=pad.Capacity-pad.Count;
                 foreach(var u in crew.Units) if(u.Laden) plates--;
                 kg+=plates*(int)PadWork.PlateKg;
             }
@@ -588,7 +612,7 @@ namespace Heliopause
 
         internal void Lay(HomeSite site,ushort id,int plate)
         {
-            if(!site.Pads.TryGetValue(id,out var pad) || pad.Has(plate)) return;
+            if(!site.Pads.TryGetValue(id,out var pad) || (uint)plate>=PadWork.Plates || !pad.Needs(plate)) return;
             pad.Laid|=(ushort)(1<<plate);
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.Lay, Fitting=id, Kind=HomeKind.Pad, Key=(ushort)plate });

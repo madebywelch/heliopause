@@ -72,17 +72,81 @@ namespace Heliopause
             return Lerp(Lerp(height[i,j],height[i+1,j],x-i),Lerp(height[i,j+1],height[i+1,j+1],x-i),z-j)-Site.Anchor.Level;
         }
 
-        Vector2Int strip=new(-1,-1);
-        internal bool Selected => strip.x>=0;
-        internal Vector3 Start => new(strip.x*6+3,0,strip.y*12+3);
+        RectInt strip;
+        internal bool Selected => strip.width>0;
+        internal bool Booked { get; private set; }
+        internal bool Pair => strip.height==12;
+        internal string Size => $"{strip.width} x {strip.height} m";
+        internal int SectionPlates => strip.width*strip.height*4/9;
+        internal Vector3 Start => new(strip.center.x,0,strip.y+Min(strip.height,6)/2f);
 
+        // Long runs use paired 6 m sections. The last 3 m use two central
+        // lanes. A short end turns those lanes across the site.
         internal void Select(Vector3 p)
         {
-            var next=Valid && p.x>=0 && p.z>=0 && p.x<Width/6*6 && p.z<Length/12*12?
-                new Vector2Int(FloorToInt(p.x/6),FloorToInt(p.z/12)):new Vector2Int(-1,-1);
-            if(strip==next) return;
+            RectInt next=default;
+            if(Valid && p.x>=0 && p.z>=0 && p.x<Width && p.z<Length)
+            {
+                int x=(int)p.x/6*6, z=(int)p.z/6*6, width=Min(6,Width-x);
+                if(width==6 && z/12*12+12<=Length) next=new RectInt(x,z/12*12,6,12);
+                else next=new RectInt(x,z,width,Min(6,Length-z));
+            }
+            if(strip.Equals(next)) return;
             strip=next;
+            Booked=false;
             Revision++;
+        }
+
+        // Read reservations from the ledger so a guest sees another pilot's
+        // order and taking one up makes the section available again.
+        internal void Check(HomeField field)
+        {
+            bool occupied=false;
+            Site.Plan(Start,out double e,out double n);
+            foreach(var v in field.Near)
+            {
+                if(!v.Awake || v.Site.Pads.Count==0) continue;
+                var local=v.Site.Local(e,n);
+                foreach(var id in v.Site.Pads.Keys)
+                {
+                    var f=v.Site.Fittings[id];
+                    if(RobotWay.Off(local,new Vector2(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,PadWork.Span(f.State))<=0)
+                    {
+                        occupied=true;
+                        break;
+                    }
+                }
+                if(occupied) break;
+            }
+            if(Booked==occupied) return;
+            Booked=occupied;
+            Revision++;
+        }
+
+        // Snap one origin and repeat the same grid stride for neighbouring
+        // orders. Rounding each centre on its own can overlap a paid section.
+        internal HomeFitting Section(HomeSite home)
+        {
+            Site.Plan(new Vector3(3,0,3),out double east,out double north);
+            var origin=home.Local(east,north);
+            var fitting=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            fitting.Set(new Vector3(origin.x,0,origin.y),Site.Anchor.Heading-home.Anchor.Heading);
+            var turn=fitting.Rotation;
+            Vector3 Step(float distance)
+            {
+                var shift=new HomeFitting();
+                shift.Set(turn*Vector3.forward*distance,0);
+                return shift.Position;
+            }
+            Vector3 Offset(float center)
+            {
+                int full=FloorToInt(center/6);
+                return center-full*6<2?Step(6)*(full-1)+Step(4.5f):Step(6)*full;
+            }
+            var at=fitting.Position+Quaternion.Euler(0,90,0)*Offset(Start.x)+Offset(Start.z);
+            fitting.State=SectionPlates switch { 4=>PadWork.Corner,8=>PadWork.Edge,_=>(byte)0 };
+            fitting.Set(at,fitting.Yaw*HomeFitting.Turn+(strip.height==3 && strip.width==6?90:0));
+            return fitting;
         }
 
         internal void Trace(RobotYard.Light lines)
@@ -94,10 +158,10 @@ namespace Heliopause
                 Color tint=!Valid || diff>.04f?HomeField.Amber:diff<-.04f?new Color(.14f,.74f,1):HomeField.Lamplight;
                 if(Selected)
                 {
-                    int a=strip.x*4,b=strip.y*8;
-                    if(x>=a && z>=b && i<=a+4 && j<=b+8 && (x==i && (x==a || x==a+4) || z==j && (z==b || z==b+8)))
+                    int a=strip.x*2,b=strip.y*2,c=strip.xMax*2,d=strip.yMax*2;
+                    if(x>=a && z>=b && i<=c && j<=d && (x==i && (x==a || x==c) || z==j && (z==b || z==d)))
                     {
-                        tint=new Color(.06f,1,.45f);
+                        tint=Booked?new Color(.16f,.24f,.35f):new Color(.06f,1,.45f);
                         outer=true;
                     }
                 }
@@ -117,11 +181,10 @@ namespace Heliopause
         bool dragging;
         internal bool DrawingSurvey => Active && Paving && survey!=null;
         internal PadSurvey Grade { get; private set; }
-        const int StripKg=2*PadWork.Plates*Items.KitKg;
-        internal string SurveySize => survey.Selected?"6 x 12 m":$"{survey.Width} x {survey.Length} m";
-        internal int SurveyKg => survey.Selected?StripKg:survey.Kg;
+        internal string SurveySize => survey.Selected?survey.Size:$"{survey.Width} x {survey.Length} m";
+        internal int SurveyKg => survey.Selected?survey.SectionPlates*Items.KitKg:survey.Kg;
 
-        // The second click names a highlighted 6 x 12 m strip inside the
+        // The second click names a highlighted section inside the
         // stakes. Nothing is ordered by the click that set the first corner.
         void OrderStrip()
         {
@@ -129,19 +192,16 @@ namespace Heliopause
             Field.Locate(survey.Site,out var at,out var facing);
             var home=Yard(at+facing*start);
             if(home==draft) home.Anchor=survey.Site.Anchor;
-            var local=Field.Into(home,at+facing*start);
-            home.Plan(local,out double e,out double n);
+            var fitting=survey.Section(home);
+            home.Plan(fitting.Position,out double e,out double n);
             if(!Field.Ground(home.Anchor.World,e,n,out float y)) { Refuse(HomeRefusal.Water); return; }
-            local.y=y-home.Anchor.Level;
-            var fitting=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
-            fitting.Set(local,survey.Site.Anchor.Heading-home.Anchor.Heading);
-            var edit=new HomeEdit { Action=HomeAction.Strip, Kind=HomeKind.Pad, Peer=game.FreightPeer, Site=home.Id,
+            fitting.Y=(short)RoundToInt((y-home.Anchor.Level)/HomeFitting.Step);
+            var edit=new HomeEdit { Action=survey.Pair?HomeAction.Strip:HomeAction.Section, Kind=HomeKind.Pad, Peer=game.FreightPeer, Site=home.Id,
                 Anchor=home.Anchor, Revision=home.Revision, Spot=fitting };
             var no=Send(edit);
             if(no!=HomeRefusal.None) return;
             if(home==draft) draft=null;
-            if(!Guest) game.CrewNotice(Served(home,fitting,out _)?"Two sections queued. Each takes 16 crates":"Two sections marked. Set the robots nearby");
-            Grade=survey=null;
+            if(!Guest) game.CrewNotice(Served(home,fitting,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set the robots nearby");
             spent=true;
         }
 
@@ -196,22 +256,26 @@ namespace Heliopause
                     }
                 }
                 survey.Measure(Field,false);
-                survey.Select(!dragging && !Wheel.Open && Earth(ray,out var ground)?Field.Into(survey.Site,ground.point):-Vector3.one);
-                if(survey.Selected && !spent && !Busy && k.Down(Act.Place))
+                // A temporary crate stack can already stand over the next
+                // section. Its footprint is clear once the crew moves on.
+                bool ground=Earth(ray,out var under) || under.collider && Field.Robotic(under.collider,out var robot,out _) && robot==null;
+                survey.Select(!dragging && !Wheel.Open && ground?Field.Into(survey.Site,under.point):-Vector3.one);
+                if(survey.Selected)
                 {
-                    OrderStrip();
-                    if(survey==null) { Card=Note=Keys=""; return true; }
+                    survey.Check(Field);
+                    if(!survey.Booked && !spent && !Busy && k.Down(Act.Place)) OrderStrip();
                 }
             }
-            Card=survey.Selected?$"Landing strip    {SurveySize}    {2*PadWork.Plates} plates    {SurveyKg:N0} kg":
+            Card=survey.Selected?$"Landing strip    {SurveySize}    {survey.SectionPlates} plates    {SurveyKg:N0} kg":
                 $"{survey.Name} survey    {SurveySize}    {survey.Plates} plates    {SurveyKg:N0} kg";
             Note=Grade==null?"Click a corner to mark the full size, or drag right and ahead in 3 m steps":
                 !survey.Valid?"Water or missing ground inside the outline. Clear it and choose dry land.":
                 survey.Selected?$"{survey.Name} survey    {survey.Width} x {survey.Length} m    Earth mover    R level":
                 $"Amber cut {survey.Cut:F1} m³     Blue fill {survey.Fill:F1} m³     Level {survey.Level:F2} m";
             Keys=Grade==null?$"T {(survey.Width==15?"Dray survey":"6 m pad")}     Wheel turn     Hold Q parts":
-                dragging?"Let go to pin the survey":survey.Selected?"Click to order the green strip in two stages     T clear survey":
-                (survey.Valid?"Earth mover    R level    "+(survey.Length>=12?"Aim inside to order a strip     ":""):"")+"T clear survey";
+                dragging?"Let go to pin the survey":survey.Booked?"Already marked. Aim at another section     T clear survey":
+                survey.Selected?"Click to order this section     T clear survey":
+                (survey.Valid?"Earth mover    R level    Aim inside to order a section     ":"")+"T clear survey";
             return true;
         }
 

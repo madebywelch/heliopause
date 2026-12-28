@@ -361,6 +361,13 @@ namespace Heliopause
         }
 
         // Half width, height and half depth of what a fitting keeps clear.
+        internal static Vector3 Bulk(in HomeFitting f)
+        {
+            if(f.Kind!=HomeKind.Pad) return Bulk(f.Kind);
+            var half=PadWork.Span(f.State);
+            return new Vector3(half.x,.2f,half.y);
+        }
+
         internal static Vector3 Bulk(HomeKind kind) => kind switch
         {
             HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
@@ -385,7 +392,7 @@ namespace Heliopause
             if(kind==HomeKind.Steps || Slot(key)==Floor || Host(f,out var host) && host==key) return HomeRefusal.None;
             var at=Centre(key);
             var p=f.Position;
-            var bulk=Bulk(f.Kind);
+            var bulk=Bulk(f);
             float low=Low(f);
             float turn=Slot(key)==West?90:0, yaw=f.Yaw*HomeFitting.Turn;
             bool Meets(float wide,float deep,float high) => low<at.y+high && low+bulk.y>at.y+.05f &&
@@ -398,7 +405,7 @@ namespace Heliopause
         internal static bool Meets(in HomeFitting a,in HomeFitting b)
         {
             var p=a.Position; var q=b.Position;
-            var m=Bulk(a.Kind); var n=Bulk(b.Kind);
+            var m=Bulk(a); var n=Bulk(b);
             float lowA=Low(a), lowB=Low(b);
             if(lowA>=lowB+n.y || lowB>=lowA+m.y) return false;
             return Crossed(new(p.x,p.z),a.Yaw*HomeFitting.Turn,new(m.x,m.z),new(q.x,q.z),b.Yaw*HomeFitting.Turn,new(n.x,n.z));

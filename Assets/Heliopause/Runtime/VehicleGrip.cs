@@ -48,15 +48,18 @@ namespace Heliopause
                 var tread=spec.Tread;
                 float weight=v.Weight(out _), cling=weight+(v.Frame.Springs.Free?0:tread.Cling);
                 Vector3 origin=v.Root.position, over=v.Root.up;
-                float lean=Mathf.Max(.3f,Vector3.Dot(over,up));
+                float lean=Mathf.Max(LeastSupport,Vector3.Dot(over,up));
                 int missing=0;
                 float Low(int i,float pull) => Mathf.Max(ground[i],drop[i]-(fall[i]+pull*step)*step);
                 for(int i=0;i<count;i++)
                 {
                     var q=p+yaw*new Vector3(spec.Wheels[i].X,0,spec.Wheels[i].Z);
-                    if(v.Support(q,up,look,out var at,true,tread.Drop)) ground[i]=Vector3.Dot(at-q,up);
+                    if(v.Support(q,up,look,out var at,out bool steep,true,tread.Drop)) ground[i]=Vector3.Dot(at-q,up);
                     else
                     {
+                        // A wheel can hang over a hole. Against a rock face it
+                        // must keep its last support until the vehicle can move.
+                        if(steep) return false;
                         ground[i]=-look-tread.Drop;
                         missing++;
                     }
@@ -86,7 +89,7 @@ namespace Heliopause
                 var wing=Vector3.right*(spec.Track*.5f);
                 var left=At(level[0],level[2],-wing);
                 var right=At(level[1],level[3],wing);
-                if(!Plane(At(level[0],level[1],fore),At(level[2],level[3],-fore),right-left,up,out seat,out rotation)) return false;
+                if(!v.Plane(At(level[0],level[1],fore),At(level[2],level[3],-fore),right-left,up,out seat,out rotation)) return false;
                 var normal=rotation*Vector3.up;
                 for(int i=0;i<count;i++)
                 {

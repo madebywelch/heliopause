@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using UnityEditor;
 using Unity.Collections;
 using UnityEngine;
@@ -11,7 +12,9 @@ namespace Heliopause
     // light, all of him from every side, at work in every seat, and what he sees
     // of himself. "body" takes all, or name some: body-face, body-whole, body-walk,
     // body-eyes, body-helm, body-trike, body-rover, body-mirror, body-crew, body-suit.
-    // Run body-lap alone aboard Kestrel for seated suit contact checks.
+    // Run body-lap alone aboard Kestrel for seated suit contact checks,
+    // body-turn beside Swift for planted boots during a walking turn,
+    // body-fit aboard Dray for the collar, or body-swap to check the rail.
     public static partial class LookViews
     {
         static void Strip(Transform figure,Outfit outfit)
@@ -90,6 +93,166 @@ namespace Heliopause
             else Debug.Log(line);
         }
 
+        static void CheckSwap()
+        {
+            static void Check(bool ok,string message)
+            {
+                if(!ok) throw new InvalidOperationException("Suit exchange: "+message);
+            }
+            var store=game.Closet;
+            var bag=game.Pack.Store;
+            var turn=game.eyes.transform.rotation;
+            game.SpendAir(123);
+            double field=game.CrewSuitSeconds;
+            const double cold=814.25;
+            store.Slots[2].Charge=cold;
+            void Worn(Outfit outfit,double air)
+            {
+                Check(game.Outfit==outfit && game.CrewSuitSeconds==air && !game.Dressing,"wrong suit or air on the same input");
+                Check(game.eyes.transform.rotation==turn,"camera turned");
+                foreach(var suit in new[]{Outfit.Field,Outfit.Cold,Outfit.Cabin})
+                {
+                    int count=suit==outfit?1:0;
+                    foreach(var slot in store.Slots) if(slot.Item==Outfits.Item(suit)) count+=slot.Count;
+                    foreach(var slot in bag.Slots) if(slot.Item==Outfits.Item(suit)) count+=slot.Count;
+                    Check(count==1,$"{count} copies of {suit}");
+                }
+                var before=game.Pack.CaptureGear(game);
+                using var wire=new MemoryStream();
+                before.Write(new BinaryWriter(wire));
+                wire.Position=0;
+                Check(before.Valid && CrewGear.State.Read(new BinaryReader(wire),out var after) && before.Same(after),"gear did not round trip");
+            }
+            Check(!game.ChangeInto(store,-1) && !game.ChangeInto(bag,bag.Slots.Length-1,true),"invalid choice accepted");
+            Worn(Outfit.Field,field);
+            for(int i=0;i<3;i++)
+            {
+                Check(game.ChangeInto(store,2) && store.Slots[2].Charge==field,"lost field tank");
+                Worn(Outfit.Cold,cold);
+                Check(game.ChangeInto(store,2) && store.Slots[2].Charge==cold,"lost cold tank");
+                Worn(Outfit.Field,field);
+            }
+            Check(game.ChangeInto(store,0),"cabin suit refused");
+            Worn(Outfit.Cabin,Outfits.Of(Outfit.Cabin).Tank);
+            Check(game.ChangeInto(store,0) && game.ChangeInto(store,1),"free hanger refused");
+            Worn(Outfit.None,Outfits.Of(Outfit.None).Tank);
+            Check(game.ChangeInto(store,1),"failed to take field suit back");
+            Worn(Outfit.Field,field);
+            int slot=bag.Room(Inventory.Tool.ColdSuit,Inventory.BeltSize);
+            Check(Items.Move(store,2,store.Revision,bag,slot,bag.Revision),"failed to pack a suit");
+            game.Unpack(slot);
+            Worn(Outfit.Cold,cold);
+            var save=Journey.Portrait(game);
+            Check(save.Worn==1+(int)Outfit.Cold && save.Suit==cold && save.Closet[2].Empty &&
+                save.Pack[slot].Item==Inventory.Tool.FieldSuit && save.Pack[slot].Charge==field,"inconsistent save");
+            game.Unpack(slot);
+            Worn(Outfit.Field,field);
+
+            // An isolated remote rail. Exercise the real replica reader without
+            // opening a socket. Only the keeper can complete one outstanding trade.
+            using var channel=new CrewClosets(game.Crew,game);
+            Check(Items.Move(bag,slot,bag.Revision,store,2,store.Revision),"return cold suit to rail");
+            var rail=new SuitCloset(game,game.transform,default,0,store,false,.8f) { Ship=4 };
+            var wanted=store.Slots[2];
+            var offered=ItemStack.Of(Inventory.Tool.FieldSuit);
+            offered.Charge=field;
+            bool Ask() => channel.Ask(rail,2,wanted,offered);
+            Verdict Reply(int peer,byte serial,bool ok)
+            {
+                using var wire=new MemoryStream();
+                var w=new BinaryWriter(wire);
+                w.Write((byte)2); // Answer
+                w.Write(game.Crew.LocalPeer);
+                w.Write(serial);
+                w.Write(ok);
+                CrewGear.State.Write(w,ok?wanted:default);
+                wire.Position=0;
+                return channel.Receive(peer,new BinaryReader(wire));
+            }
+            Check(Ask() && !Ask() && Reply(3,1,true)==Verdict.Ignored && Reply(4,2,true)==Verdict.Ignored && channel.Waiting,"foreign or stale answer accepted");
+            Check(Reply(4,1,false)==Verdict.Applied && !channel.Waiting,"keeper refusal");
+            Worn(Outfit.Field,field);
+            Check(Ask(),"second request");
+            channel.Left(4);
+            Check(!channel.Waiting && Reply(4,2,true)==Verdict.Ignored,"late answer after departure");
+            Check(Ask(),"third request");
+            store.Slots[2]=offered;
+            Check(Reply(4,3,true)==Verdict.Applied && !channel.Waiting,"keeper acceptance");
+            Worn(Outfit.Cold,cold);
+            Check(Reply(4,3,true)==Verdict.Ignored,"duplicate answer accepted");
+            UnityEngine.Object.Destroy(rail.Root.gameObject);
+            Debug.Log("SWAP PASS rail, empty hanger, bag, charges, counts, save, gear packets, owner, refusal, departure, replay");
+        }
+
+        static IEnumerator RailGear()
+        {
+            static void Check(bool ok,string what)
+            {
+                if(!ok) throw new InvalidOperationException("Swift rail: "+what);
+            }
+            Check(game.Hull==ShipType.Swift,"use Swift");
+            Board(new(-.2f,.05f,-2.75f),0,0);
+            yield return Frames(38);
+            var peg=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
+            var bag=game.Pack.Store;
+            var rail=game.Closet;
+            const Inventory.Tool bottle=Inventory.Tool.Cartridge;
+            const Inventory.Tool scope=Inventory.Tool.Monocular;
+            var folder=Path.Combine(Application.temporaryCachePath,"swift-rail-"+Guid.NewGuid().ToString("N"));
+            var disk=new JourneyStore(folder);
+            JourneyRecord SaveGear()
+            {
+                var record=Journey.Portrait(game);
+                record.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
+                record.Poor=true;
+                return record;
+            }
+            // A full field pack goes down to eight pockets in the cabin suit. Older
+            // saves kept the other twenty behind the rail, with no record of their origin.
+            var old=SaveGear();
+            old.Worn=1+(int)Outfit.Cabin;
+            old.Suit=Outfits.Of(Outfit.Cabin).Tank;
+            old.Closet[0]=ItemStack.Of(Inventory.Tool.FieldSuit);
+            Array.Clear(old.Pack,0,old.Pack.Length);
+            for(int i=0;i<8;i++) old.Pack[i<4?i:i+4]=ItemStack.Of(scope);
+            for(int i=0;i<20;i++) old.Closet[i+3]=ItemStack.Of(bottle);
+            old.Closet[23]=ItemStack.Of(Inventory.Tool.Kit,2);
+            old.Closet[23].Charge=.125;
+            Check(disk.Write(old),disk.Problem);
+            var read=new JourneyStore(folder).Latest;
+            Check(read!=null,"cannot open old closet");
+            game.RestoreJourney(read);
+            Board(new(-.2f,.05f,-2.75f),0,0);
+            yield return Frames(38);
+            Look(peg);
+            yield return Frames(10);
+            Check(game.Outfit==Outfit.Cabin && bag.Used==8 && rail.Holds(bottle)==20,"wrong start");
+            Debug.Log($"RAIL restored cabin {bag.Used} carried, {rail.Holds(bottle)} stored, prompt {game.Prompt}");
+            yield return Tap(Key.E);
+            Debug.Log($"RAIL field {bag.Used} carried, {rail.Holds(bottle)} stored, prompt {game.Prompt}");
+            Check(game.Outfit==Outfit.Field && bag.Holds(bottle)==20 && bag.Holds(scope)==8 && rail.Holds(bottle)==0,"gear stranded after Continue");
+            Check(game.Prompt.Contains("Recover gear"),"missing recovery prompt");
+            yield return Tap(Key.F);
+            Check(rail.Slots[23].Count==2 && !game.Pack.Open,"full pack changed stored gear");
+            int at=game.Stores.Free(scope);
+            Check(at>=0 && Items.Move(bag,0,bag.Revision,game.Stores,at,game.Stores.Revision),"cannot free a pocket");
+            var aimed=(SuitCloset)Get(game,"aimed");
+            aimed.Ship=4;
+            Call(game,"OpenShelf");
+            aimed.Ship=-1;
+            Check(rail.Slots[23].Count==2 && !game.Pack.Open,"guest took private gear");
+            yield return Tap(Key.F);
+            yield return Tap(Key.F);
+            Check(rail.Slots[23].Empty && bag.Slots[0].Count==2 && bag.Slots[0].Charge==.125 && !game.Prompt.Contains("Recover gear"),"remaining stack lost or duplicated");
+            yield return Tap(Key.E);
+            Check(game.Outfit==Outfit.Cabin && bag.Used==28 && rail.Used==2,"open rail accepted gear");
+            Check(disk.Write(SaveGear()),disk.Problem);
+            game.RestoreJourney(new JourneyStore(folder).Latest);
+            Check(bag.Holds(bottle)==20 && bag.Holds(scope)==7 && bag.Holds(Inventory.Tool.Kit)==2 && rail.Used==2,"second save lost gear");
+            Directory.Delete(folder,true);
+            Debug.Log("RAIL PASS Swift, full pack, legacy gear and restart");
+        }
+
         static IEnumerator Bodies(float sunward)
         {
             bool Pick(string name) => Only=="body" || Array.IndexOf(Only.Split(','),name)>=0;
@@ -101,6 +264,180 @@ namespace Heliopause
             yield return Frames(60);
             Vector3 Of(float right,float up,float ahead) => body.position+body.right*right+Vector3.up*up+body.forward*ahead;
 
+            if(Only=="body-rail")
+            {
+                yield return RailGear();
+                yield break;
+            }
+            if(Only=="body-fit")
+            {
+                // Looking straight down on the Dray vehicle deck. Standing and
+                // crouching, the opening at the neck must stay below the frame.
+                const float yaw=34.985f;
+                var mark=new Vector3(.176f,.04f,1.269f);
+                Board(mark,yaw,85);
+                yield return Frames(38);
+                foreach(var (worn,label) in new[]{(Outfit.Cold,"cold"),(Outfit.Field,"field"),(Outfit.Cabin,"cabin")})
+                {
+                    game.Wear(worn);
+                    foreach(var (key,name) in new[]{(Key.None,"stand"),(Key.LeftCtrl,"crouch")})
+                    {
+                        if(key==Key.None) Press(); else Press(key);
+                        yield return Frames(24);
+                        foreach(int down in new[]{62,85})
+                        {
+                            Face(yaw,down);
+                            yield return Frames(6);
+                            Save($"body-fit-{label}-{name}-{down}");
+                            Debug.Log($"FIT {name} {worn} {down} eye {game.eyes.transform.position:F3} view {game.eyes.fieldOfView:F2} near {game.eyes.nearClipPlane:F3} suit {game.suit.position:F3} pitch {game.eyes.transform.eulerAngles.x:F2}");
+                        }
+                    }
+                    game.Settings.viewFoot=85;
+                    yield return Frames(28);
+                    Save($"body-fit-{label}-wide-low");
+                    game.Settings.viewFoot=64;
+                    Press();
+                    yield return Frames(30);
+                }
+                game.Wear(Outfit.Cold);
+                game.Settings.viewFoot=85;
+                yield return Frames(30);
+                Save("body-fit-wide");
+                Press(Key.W);
+                yield return Frames(18);
+                Save("body-fit-step");
+                Press(Key.W,Key.LeftCtrl);
+                yield return Frames(16);
+                Save("body-fit-low");
+                Press();
+                yield return Frames(25);
+                Place(start,sunward+200);
+                yield return Frames(30);
+                Face(sunward+200,85);
+                Press(Key.Space);
+                yield return Frames(6);
+                Press();
+                Save("body-fit-jump");
+                yield return Frames(60);
+                Helmet(true);
+                yield return Photograph("body-fit-outside",Of(1.3f,1.6f,1),Of(0,1.22f,.1f),38,true);
+                yield break;
+            }
+            if(Only=="body-swap")
+            {
+                if(game.Hull==ShipType.Swift)
+                {
+                    Board(new(-.2f,.05f,-2.75f),0,0);
+                    yield return Frames(38);
+                    var peg=ShipPlan.Load(game.Hull.Plan).suits.pegs[1]-Vector3.up*.68f;
+                    foreach(var next in new[]{Outfit.Cold,Outfit.Field})
+                    {
+                        Look(peg);
+                        yield return Frames(10);
+                        Press(Key.E);
+                        yield return Frames(1);
+                        Press();
+                        if(game.Outfit!=next || game.Dressing)
+                            throw new InvalidOperationException($"Swift E expected {next}, wearing {game.Outfit} at {game.Prompt}.");
+                        yield return Frames(2);
+                        Save("body-swap-"+next);
+                    }
+                }
+                else
+                {
+                    Board(new(.176f,.04f,1.269f),34.985f,85);
+                    yield return Frames(38);
+                }
+                CheckSwap();
+                yield return Frames(2);
+                Save("body-swap");
+                yield break;
+            }
+            if(Only=="body-cold-mirror")
+            {
+                if(!UnityEngine.Object.FindAnyObjectByType<WetMirror>()) throw new InvalidOperationException("Use Kestrel for the mirror.");
+                game.Wear(Outfit.Cold);
+                Washroom(true);
+                yield return Frames(60);
+                StandFacing(new(-2.35f,.05f,-3.55f),Vanity);
+                yield return Frames(40);
+                Save("body-cold-mirror");
+                Washroom(false);
+                yield break;
+            }
+            if(Only=="body-turn")
+            {
+                // A level pad beside the ship. Turn steadily through a walk at full weight.
+                game.Wear(Outfit.Field);
+                var pad=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                var centre=Ground(start)+Vector3.up;
+                pad.SetPositionAndRotation(centre-Vector3.up*.1f,Quaternion.identity);
+                pad.localScale=new Vector3(15,.2f,15);
+                Physics.SyncTransforms();
+                var feet=game.Feet;
+                foreach(int rate in new[]{30,60,120})
+                {
+                    Time.captureDeltaTime=1f/rate;
+                    Press();
+                    Place(start,sunward);
+                    yield return Frames(rate);
+                    Press(Key.W);
+                    float maxSlide=0,maxTurn=0,maxHeight=0,swing=0;
+                    int samples=0,steps=0;
+                    int last=-1;
+                    Vector3 anchor=default,toe=default;
+                    for(int i=0;i<rate*3;i++)
+                    {
+                        Face(sunward+(rate==60?-60f:60f)*i/rate,78);
+                        yield return Frames(1);
+                        int foot=(int)feet.StridePhase;
+                        float part=feet.StridePhase-foot;
+                        if(i<rate/2 || !feet.Grounded || feet.Gait<.99f) { last=-1; continue; }
+                        // The opposite boot must have left the ground. Exclude the heel roll
+                        // at the end of a stride from the measurement of the loaded one.
+                        if(feet.TryLeg(foot!=0,out _,out var free)) swing=Mathf.Max(swing,free.y-centre.y);
+                        if(part>.38f) { last=-1; continue; }
+                        if(!feet.TryLeg(foot==0,out _,out var sole)) throw new InvalidOperationException("No visible pressure suit");
+                        var ahead=feet.Toe(foot==0);
+                        if(last!=foot)
+                        {
+                            (anchor,toe,last)=(sole,ahead,foot);
+                            steps++;
+                        }
+                        else
+                        {
+                            float shift=Vector3.ProjectOnPlane(sole-anchor,Vector3.up).magnitude;
+                            maxSlide=Mathf.Max(maxSlide,shift);
+                            maxTurn=Mathf.Max(maxTurn,Vector3.Angle(ahead,toe));
+                            samples++;
+                        }
+                        maxHeight=Mathf.Max(maxHeight,Mathf.Abs(sole.y-centre.y));
+                        if(rate==30 && steps==3)
+                        {
+                            Save("body-turn-eyes-"+i);
+                            var camera=anchor+Vector3.up*.24f+Vector3.Cross(Vector3.up,toe)*(foot==0?-.95f:.95f);
+                            yield return Still("body-turn-boot-"+i,camera,anchor+Vector3.up*.19f,Vector3.up,36);
+                        }
+                    }
+                    Press();
+                    string line=$"PLANT {rate} Hz: {samples} samples on {steps} steps, {maxSlide*1000:F2} mm slide, {maxTurn:F2} degrees twist, "+
+                        $"{maxHeight*1000:F2} mm floor gap, {swing*1000:F1} mm swing";
+                    if(samples<10 || steps<4 || maxSlide>.003f || maxTurn>.5f || maxHeight>.002f || swing<.07f) Debug.LogError(line);
+                    else Debug.Log(line);
+                }
+                Time.captureDeltaTime=1f/30;
+                UnityEngine.Object.Destroy(pad.gameObject);
+                yield return Frames(1);
+                Place(start,sunward+38);
+                yield return Frames(36);
+                Press(Key.W);
+                for(int i=0;i<30;i++) { Face(sunward+38+2*i,78); yield return Frames(1); }
+                Press();
+                Save("body-turn-ground");
+                Helmet(true);
+                yield return Still("body-turn-outside",Of(2,.65f,.3f),Of(0,.72f,0),body.up,48);
+                yield break;
+            }
             if(Only=="body-lap")
             {
                 if(Fleet.Active!=ShipType.Kestrel) throw new InvalidOperationException("Run body-lap on Kestrel, away from a dining table.");

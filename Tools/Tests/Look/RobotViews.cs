@@ -33,7 +33,7 @@ namespace Heliopause
             var line=new System.Text.StringBuilder();
             foreach(var crew in site.Crews.Values)
             {
-                line.Append(site.Pads.TryGetValue(crew.Pad,out var pad)?$"pad {pad.Count}/16 piles {pad.Pile[0]}+{pad.Pile[1]} seams {Convert.ToString(pad.Seams,2).Count(c=>c=='1')}  source {crew.Source}":$"no pad  source {crew.Source}");
+                line.Append(site.Pads.TryGetValue(crew.Pad,out var pad)?$"pad {pad.Count}/{pad.Capacity} piles {pad.Pile[0]}+{pad.Pile[1]} seams {Convert.ToString(pad.Seams,2).Count(c=>c=='1')}  source {crew.Source}":$"no pad  source {crew.Source}");
                 for(int i=0;i<2;i++)
                 {
                     var u=crew.Units[i];
@@ -154,6 +154,162 @@ namespace Heliopause
             Require(custom.Width==9 && custom.Length==12 && custom.Plates==48 && custom.Kg==1440,"dragging measures in 3 m bays");
             yield return Tap(Key.T);
             Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==steel && b.Grade==null,"clearing both surveys leaves stock intact");
+        }
+
+        static void SurveyLayout()
+        {
+            // The same survey can be drawn against any heading of an existing home.
+            var home=new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World } };
+            foreach(var (width,length,count) in new[] { (15,30,200),(18,39,312),(9,9,36) })
+            {
+                bool clear=true;
+                for(int yaw=0;yaw<360;yaw+=15)
+                {
+                    var plan=new PadSurvey { Width=width, Length=length, Valid=true };
+                    plan.Site.Anchor=new HomeAnchor { World=OceanWorld.World, Heading=yaw };
+                    var all=new System.Collections.Generic.List<HomeFitting>();
+                    int parts=0;
+                    for(int x=1;x<width;x+=3) for(int z=1;z<length;z+=3)
+                    {
+                        plan.Select(new Vector3(x,0,z));
+                        var f=plan.Section(home);
+                        if(all.Contains(f)) continue;
+                        parts+=plan.SectionPlates;
+                        all.Add(f);
+                        if(!plan.Pair) continue;
+                        f.Set(f.Position+f.Rotation*Vector3.forward*6,f.Yaw*HomeFitting.Turn);
+                        all.Add(f);
+                    }
+                    clear&=parts==count;
+                    for(int i=1;i<all.Count;i++) for(int j=0;j<i;j++)
+                        clear&=!HomeShape.Meets(all[i],all[j]);
+                }
+                Require(clear,$"{width} x {length} m maps to {count} plates at all 24 headings without overlap");
+            }
+        }
+
+        static IEnumerator EdgePad()
+        {
+            Clear();
+            SurveyLayout();
+            BinarySystem.Reset(dusk()-900);
+            yield return frames(10);
+            var draft=new HomeSite { Anchor=Find(4,4,.15f,0,0,20,42) };
+            Vector3 On(float x,float z)
+            {
+                var p=new Vector3(x,0,z);
+                draft.Plan(p,out double e,out double n);
+                if(game.Home.Ground(OceanWorld.World,e,n,out float y)) p.y=y-draft.Anchor.Level;
+                return World(draft,p);
+            }
+            place(On(0,-3),0);
+            yield return Settle(30);
+            yield return Tap(Key.Digit4);
+            yield return Take(HomeKind.Charger);
+            yield return Aim(On(4.5f,-4));
+            Require(game.Build.Ready,$"charger alongside the site, {game.Build.Why}");
+            yield return Click();
+            var site=Yard;
+            int initial=Ledger.Stock(0);
+            Require(initial==960,"the starter has 960 kg after paying for its pair");
+            yield return Take(HomeKind.Pad);
+            yield return Aim(On(0,0));
+            yield return Tap(Key.T);
+            yield return Push();
+            var b=game.Build;
+            var grade=b.Grade;
+            Require(grade?.Valid==true,"survey pinned on dry land");
+            var mark=World(grade.Site,new Vector3(9,0,9));
+            for(int i=0;i<5;i++) { Look(mark); yield return Push(); }
+            Pointer(false);
+            yield return frames(4);
+            Require(grade.Width==9 && grade.Length==9,$"9 x 9 m site, got {grade.Width} x {grade.Length}");
+            IEnumerator Order(float x,float z,int cost,int parts)
+            {
+                yield return Aim(World(grade.Site,new Vector3(x,0,z)));
+                Debug.Log($"LOOK edge selection {b.Card} {b.Keys}");
+                Require(b.SurveyKg==cost && b.Card.Contains($"{cost/30} plates"),$"the tool shows the selected {cost} kg section");
+                if(parts==2)
+                {
+                    var hud=game.GetComponent<Instruments>();
+                    hud.enabled=true;
+                    yield return hold("home-edge-order");
+                    hud.enabled=false;
+                }
+                yield return Click();
+                yield return frames(3);
+                Require(site.Pads.Count==parts && b.Grade==grade,$"section {parts} joins the same stakes, {b.Last}");
+            }
+            yield return Order(3,3,480,1);
+            Require(grade.Booked && b.Keys.Contains("Already marked"),"the cursor identifies a booked section");
+            yield return Click();
+            Require(site.Pads.Count==1 && b.Last==HomeRefusal.None,"clicking a booked section issues no duplicate order");
+            yield return Order(7.5f,2,240,2);
+            yield return Order(7.5f,7.5f,120,3);
+            yield return Order(2,7.5f,240,4);
+            var ids=site.Pads.Keys.OrderBy(id=>id).ToArray();
+            Require(site.Pads.Values.Sum(p=>p.Capacity)==36 && site.Pads[ids[2]].Capacity==4,"four reservations cover 36 positions");
+            var request=new HomeEdit { Action=HomeAction.Section, Kind=HomeKind.Pad, Spot=site.Fittings[ids[1]], Site=site.Id };
+            using(var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(CrewHomes.Encode(request))))
+            {
+                reader.ReadByte();
+                Require(CrewHomes.Decode(reader,out var heard) && heard.Spot.State==PadWork.Edge && Ledger.Commit(heard,Free,out _)==HomeRefusal.Room,"the host rejects an edge duplicate");
+            }
+            request.Spot.State=99;
+            Require(Ledger.Commit(request,Free,out _)==HomeRefusal.Changed && site.Pads.Count==4,"invalid section rejected before any debit");
+            yield return Tap(Key.T);
+            yield return Tap(Key.Digit4);
+            place(On(-5,3),70);
+            yield return frames(5);
+            RobotCrew Pair() => site.Crews.Values.First();
+            int Laid() => site.Pads.Values.Sum(p=>p.Count);
+            int Paid() => Laid()+Pair().Units.Count(u=>u.Laden);
+            yield return Hurry(420,()=>Pair().Pad==ids[1] && Pair().Units.Any(u=>u.Laden));
+            Debug.Log($"LOOK edge first transfer {Laid()} {Tell(site)}");
+            Require(site.Pads[ids[0]].Full && Pair().Pad==ids[1] && Pair().Units.Any(u=>u.Laden),"the edge receives a real plate on the robot");
+            int paid=Paid();
+            var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
+            var corrupt=saved.Sites.Single();
+            var bytes=Convert.FromBase64String(corrupt.Works);
+            for(int k=0;k<bytes[1];k++)
+            {
+                int at=2+k*PadWork.Bytes;
+                if((bytes[at]|bytes[at+1]<<8)==ids[1]) bytes[at+2]|=1;
+            }
+            corrupt.Works=Convert.ToBase64String(bytes);
+            Require(!HomeRecord.Read(corrupt,0,out _),"invalid edge progress cannot erase paid plates on Continue");
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Yard;
+            Require(paid==Paid() && Pair().Pad==ids[1] && site.Pads[ids[1]].Capacity==8 && site.Pads[ids[2]].Capacity==4 && Ledger.Stock(0)+site.Stock+Paid()*Items.KitKg==initial,"Continue restores paid plates and both smaller footprints");
+            var guest=new HomeLedger();
+            var copy=new HomeSite { Id=site.Id,Anchor=site.Anchor };
+            Require(HomeCode.Fittings(copy,HomeCode.Fittings(site)) && RobotCode.Read(copy,RobotCode.Write(site)) && copy.Pads[ids[1]].Capacity==8 && copy.Pads[ids[2]].Capacity==4,"guest snapshot has the same edge and corner");
+            guest.Adopt(copy,Free);
+            yield return Hurry(55,()=>Laid()>=17);
+            var packet=CrewHomes.Robots(site,Pair());
+            bool Receive(byte[] bytes)
+            {
+                using var wire=new System.IO.BinaryReader(new System.IO.MemoryStream(bytes));
+                wire.ReadByte();
+                return CrewHomes.Hears(guest,wire);
+            }
+            Require(Laid()>=17 && Receive(packet) && copy.Pads[ids[1]].Laid==site.Pads[ids[1]].Laid && copy.Pads[ids[1]].Capacity==8,"live progress keeps the edge narrow");
+            var before=copy.Pads[ids[1]].Laid;
+            packet[5]|=1; // First column, outside a narrow section.
+            Require(!Receive(packet) && copy.Pads[ids[1]].Laid==before,"an out-of-bounds plate cannot enter the guest copy");
+            yield return Hurry(720,()=>Laid()==32 && Pair().Idle);
+            Debug.Log($"LOOK edge shortage {Laid()} {Tell(site)}");
+            Require(Laid()==32 && site.Pads[ids[1]].Count==8 && site.Pads[ids[2]].Count==4 && site.Pads[ids[3]].Count==4 && Pair().Idle,"the final edge pauses with four unpaid plates missing");
+            Require(Ledger.Stock(0)+site.Stock==0 && Paid()==32,"32 crates consumed, no duplicate debit");
+            HomeRefusal Lift(ushort id) => Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Fitting=id, Found=HomeKind.Pad },Free,out _);
+            Require(Lift(ids[2])==HomeRefusal.None && Ledger.Stock(0)+site.Stock==120,"taking up the corner returns only its four plates");
+            yield return Hurry(300,()=>site.Pads.Values.All(p=>p.Full) && Pair().Idle);
+            Require(Laid()==32 && site.Pads.Values.All(p=>p.Full) && Pair().Idle && Ledger.Stock(0)+site.Stock==0,"returned corner plates finish the last rotated edge");
+            var actual=site.Pads.SelectMany(p=>Enumerable.Range(0,16).Where(p.Value.Has).Select(i=>p.Value.Place(site.Fittings[p.Key],i))).ToArray();
+            Require(actual.All(a=>actual.Count(b=>(a-b).sqrMagnitude<1.48f*1.48f)==1),"each paid plate has its own position");
+            yield return View("home-edge",grade.Site,new Vector3(14,10,-7),new Vector3(4,0,4),50,false);
+            foreach(var id in ids.Where(id=>id!=ids[2])) Require(Lift(id)==HomeRefusal.None,"the remaining section lifts");
+            Require(Ledger.Stock(0)+site.Stock==initial,"all paid steel returned exactly once");
         }
 
         static IEnumerator Strip()

@@ -464,13 +464,24 @@ namespace Heliopause
             return Plane(nose,rear,right-left,up,out seat,out rotation);
         }
 
-        static bool Plane(Vector3 nose,Vector3 rear,Vector3 axle,Vector3 up,out Vector3 seat,out Quaternion rotation)
+        // A tyre part way down a steep hill can meet the next triangle almost
+        // square on. Rejecting that face as air drops the hub through the road.
+        // Follow a change of up to 20 degrees from the axle plane, within the
+        // slope the suspension can project onto. Feet still need level ground.
+        const float LeastSupport=.3f;
+        bool Bears(Vector3 normal,Vector3 up,bool wheel)
+        {
+            float grade=Vector3.Dot(normal,up);
+            return grade>=.66f || wheel && grade>=LeastSupport && Vector3.Dot(normal,Root.up)>=.94f;
+        }
+
+        bool Plane(Vector3 nose,Vector3 rear,Vector3 axle,Vector3 up,out Vector3 seat,out Quaternion rotation)
         {
             seat=(rear+nose)*.5f;
             var heading=nose-rear;
             var normal=Vector3.Cross(heading,axle).normalized;
             rotation=Quaternion.LookRotation(heading,normal);
-            return Vector3.Dot(normal,up)>=.66f;
+            return Bears(normal,up,true);
         }
 
         // The planet, or plates that lie on it. Everything else that carries a wheel is a ship.
@@ -494,9 +505,13 @@ namespace Heliopause
             return y<0 && OceanWorld.DryPit(game.Latitude*OceanWorld.Radius+p.x,game.SurfaceAngle*OceanWorld.Radius+p.z) ? 0 : y;
         }
 
-        bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,bool wheel=false,float deeper=0)
+        bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,bool wheel=false) =>
+            Support(p,up,reach,out contact,out _,wheel,0);
+
+        bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,out bool steep,bool wheel,float deeper)
         {
             contact=default;
+            steep=false;
             float over=Mathf.Min(reach,ceiling), nearest=over+reach+deeper;
             int count=Physics.RaycastNonAlloc(p+up*over,-up,hits,nearest,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
@@ -505,13 +520,15 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var hit=hits[i];
-                if(hit.distance>=nearest || Vector3.Dot(hit.normal,up)<.66f) continue;
+                if(hit.distance>=nearest) continue;
                 bool sill=Ramp!=null && hit.transform==Ramp.Root && Mathf.Abs(hit.point.y-Hold.Deck)<.002f;
                 bool tread=Ramp?.IsTread(hit)==true;
                 if(!sill && !tread && !Road(hit.collider)) continue;
                 // A nearby hillside below an airborne ship is never the
                 // next tread. Stop at the unsupported edge of the ramp.
-                if(Earth(hit.collider) && Aloft) continue;
+                bool earth=Earth(hit.collider);
+                if(earth && Aloft) continue;
+                if(!Bears(hit.normal,up,wheel && earth)) { steep=true; continue; }
                 contact=hit.point;
                 footing=hit.collider;
                 if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up,Spec.Radius);

@@ -211,31 +211,6 @@ namespace Heliopause
                 if(part.name==BubbleHelmet.Face) part.GetComponent<MeshFilter>().sharedMesh=null;
         }
 
-        // A sleeve on its way over the hand. 0 is where it belongs, 1 is off.
-        readonly Dictionary<Transform,Vector3> seated=new();
-        internal void Slide(Transform figure,bool left,float off)
-        {
-            string hand=left?"Left":"Right";
-            var arm=figure.Find("Spine/"+hand+"Arm pivot");
-            if(!arm) return;
-            var elbow=arm.Find(hand+"Forearm pivot");
-            var wrist=elbow.Find(hand+"Glove pivot");
-            var way=elbow.TransformDirection(wrist.localPosition.normalized);
-            foreach(var part in arm.GetComponentsInChildren<MeshRenderer>(true))
-            {
-                bool upper=part.name==hand+"Arm", lower=part.name==hand+"Forearm";
-                if(!upper && !lower && part.name!=hand+"Glove") continue;
-                var t=part.transform;
-                if(!seated.TryGetValue(t,out var home)) seated[t]=home=t.localPosition;
-                // The upper part gathers first and goes last.
-                float mine=upper?Mathf.Clamp01(off*1.5f-.5f):Mathf.Clamp01(off*1.2f);
-                t.localPosition=mine==0?home:home+t.parent.InverseTransformVector(way*((upper?.20f:.34f)*mine));
-                bool gone=mine>=(upper?.65f:.92f);
-                if(part.forceRenderingOff!=gone) part.forceRenderingOff=gone;
-            }
-            PilotBody.Bare(figure,left,off>0);
-        }
-
         // Hands closed on a tool, a stick or a case are casts of the same glove.
         internal void Hands(Transform root,Outfit outfit)
         {

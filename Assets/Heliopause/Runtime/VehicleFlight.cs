@@ -259,7 +259,7 @@ namespace Heliopause
             var half=Spec.Shape.Half;
             float reach=Mathf.Abs(Vector3.Dot(way,attitude*Vector3.forward))*half.z+Mathf.Abs(Vector3.Dot(way,attitude*Vector3.right))*half.x+.05f;
             if(!Physics.Raycast(at+attitude*Vector3.up*Spec.Shape.Lift,way,out var wall,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                !Earth(wall.collider) || Vector3.Dot(wall.normal,vertical)>=.66f) return false;
+                !Earth(wall.collider) || Bears(wall.normal,vertical,true)) return false;
             normal=wall.normal;
             return true;
         }
@@ -278,7 +278,7 @@ namespace Heliopause
                 var arm=Root.rotation*new Vector3(w.X,-Frame.Springs.height,w.Z-Frame.Springs.balance);
                 if(Vector3.Dot(velocity+Vector3.Cross(spin,arm),ground.normal)>0) continue;
                 any=true;
-                steep|=Vector3.Dot(ground.normal,vertical)<.66f;
+                steep|=!Bears(ground.normal,vertical,Earth(ground.collider));
             }
             // A roll bar or a bumper that comes first.
             if(!any && Root.up is var up && Vector3.Dot(up,vertical)<.75f)

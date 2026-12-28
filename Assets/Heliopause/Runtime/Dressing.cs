@@ -26,17 +26,15 @@ namespace Heliopause
         internal float Distress => Max(1-Breath,.85f*Abs(Warmth));
         // What a suit pays in air for the weather, the cold and the heat, on top of the breath.
         internal float SuitLoad => Exposure.SuitDrain;
-        // What keeps the weather off him at this moment.
-        internal Outfit Clad => Bare?Outfit.None:outfit;
 
         // RefreshAir has just said whether this breath has to come from a suit.
         void Breathe()
         {
             bool was=Choking;
-            Choking=Bare && OnSuit;
+            Choking=outfit==Outfit.None && OnSuit;
             if(!Choking) return;
             OnSuit=false;
-            if(!was && !Dressing) Notify("No air",2.5f);
+            if(!was) Notify("No air",2.5f);
         }
 
         void TickBody(float dt)
@@ -105,12 +103,6 @@ namespace Heliopause
             swoon=0;
             bool inside=!Outside;
             Mounted?.ReleaseRider();
-            // Nobody wakes up between two suits.
-            if(change!=null)
-            {
-                if(change.Done<2 && (!change.Away || change.Given.HasValue)) Trade(change);
-                StopChange();
-            }
             Breath=1;
             Elements.Revive();
             if(!inside && !InOrbit && Home.Refuge(transform.position.magnitude,out var feet,out float heading))
@@ -154,7 +146,6 @@ namespace Heliopause
             RefreshAir();
         }
 
-        // Puts it on at once, without the motion.
         internal void Wear(Outfit next)
         {
             if(!Outfits.Known(next)) next=Outfit.Field;
@@ -168,137 +159,44 @@ namespace Heliopause
             Suits.Hands(eyes.transform,next);
         }
 
-        // The suit on the hanger, or from the bag, against the one he wears. Both stay whole.
-        sealed class Change
-        {
-            internal ItemStore From;
-            internal int Place;
-            internal Outfit Old, New;
-            internal float Time, Seconds, Turn, Pitch, Waited;
-            internal int Done;
-            internal bool Bagged;
-            // Asked of whoever keeps that closet, and what he said.
-            internal bool Away;
-            internal ItemStack? Given;
-        }
-        Change change;
-        internal bool Dressing => change!=null;
-        // Between two suits there is a moment without either.
-        bool Bare => outfit==Outfit.None || change!=null && change.Time>.22f && change.Time<Lerp(change.Turn,1,.8f);
+        // Only the owner of a remote rail can confirm the exchange. Until that
+        // answer, the current suit is still worn and continues to protect the player.
+        internal bool Dressing => Crew?.Active==true && Crew.Get<CrewClosets>()?.Waiting==true;
 
         internal bool ChangeInto(ItemStore from,int place,bool bagged=false,SuitCloset closet=null)
         {
-            if(Dressing || !Inventory.OnFoot(this) || Pack.Open || (uint)place>=(uint)from.Slots.Length || !Feet.Grounded) return false;
-            var next=Outfits.Worn(from.Slots[place].Item);
-            if(next==Outfit.None && (outfit==Outfit.None || !from.Slots[place].Empty)) return false;
+            if(!Inventory.OnFoot(this) || Pack.Open || from==null || (uint)place>=(uint)from.Slots.Length || !Feet.Grounded) return false;
+            var next=from.Slots[place];
+            if(!next.Valid || (next.Empty ? bagged || outfit==Outfit.None : !Outfits.Is(next.Item))) return false;
             if(Freight?.CarriedBy(FreightPeer)!=null || Cells?.Held!=null || Home?.Carried!=null || Craning) { Notify("Set that down first",2); return false; }
-            Pack.Stow();
-            change=new Change { From=from, Place=place, Old=outfit, New=next, Bagged=bagged, Pitch=pitch,
-                Seconds=next==Outfit.None?2.5f:Outfits.Of(next).Seconds,
-                // The share of the time that goes into getting out of the old one.
-                Turn=outfit==Outfit.None?0:next==Outfit.None?1:.40f };
-            // In a friend's ship, or as a guest in a home, somebody else keeps the closet.
-            change.Away=closet!=null && (closet.Ship>=0 || closet.Site!=null && Crew?.Active==true && !Crew.IsHost);
-            if(change.Away) Crew.Get<CrewClosets>().Ask(closet,place,from.Slots[place],Hand());
+            ItemStack worn=outfit==Outfit.None?default:new ItemStack { Item=Outfits.Item(outfit), Count=1, Charge=System.Math.Clamp(suitSeconds,0,SuitCapacity) };
+            if(closet!=null && (closet.Ship>=0 || closet.Site!=null && Crew?.Active==true && !Crew.IsHost))
+                return Crew?.Active==true && Crew.Get<CrewClosets>()?.Ask(closet,place,next,worn)==true;
+
+            from.Slots[place]=worn;
+            from.Revision++;
+            PutOn(next,bagged?null:from);
             return true;
         }
 
-        // The suit he wears, as a thing.
-        ItemStack Hand() => outfit==Outfit.None?default:new ItemStack { Item=Outfits.Item(outfit), Count=1, Charge=System.Math.Clamp(suitSeconds,0,SuitCapacity) };
-
-        // The keeper of the closet has answered. Somebody else may have been faster.
         internal void Granted(bool given,in ItemStack stack)
         {
-            if(change?.Away!=true || change.Done>=2) return;
-            if(given) { change.Given=stack; return; }
-            StopChange();
-            Notify("Somebody has just taken it",2.5f);
-        }
-
-        void StopChange()
-        {
-            pitch=change.Pitch;
-            change=null;
-            Feet.Handle(default,default,0);
-            Suits?.Slide(suit,true,0);
-            Suits?.Slide(suit,false,0);
-            Wear(outfit);
+            if(given) PutOn(stack,null);
+            else Notify("Somebody has just taken it",2.5f);
         }
 
         internal void Unpack(int slot) => ChangeInto(Pack.Store,slot,true);
 
-        void TickChange(float dt)
+        void PutOn(in ItemStack next,ItemStore shelf)
         {
-            var c=change;
-            if(c==null) return;
-            if(Lost || Seat!=Station.Walking || ChangingSeat || Walk.Floating || Fall.Loose) { if(c.Done<2 && (!c.Away || c.Given.HasValue)) Trade(c); StopChange(); return; }
-            float next=c.Time+dt/c.Seconds;
-            // Halfway he waits for the answer from the other machine, but not for ever.
-            if(c.Away && !c.Given.HasValue && next>=c.Turn)
-            {
-                next=c.Turn-.0001f;
-                c.Waited+=dt;
-                if(c.Waited>4) { StopChange(); return; }
-            }
-            c.Time=Clamp01(next);
-            float off=c.Turn>0?Clamp01(c.Time/c.Turn):1, on=c.Turn<1?Clamp01((c.Time-c.Turn)/(1-c.Turn)):0;
-            if(c.Done==0 && c.Turn>0 && off>.06f) { c.Done=1; sounds.Suit.Latch(false); sounds.Suit.Rustle(1); }
-            if(c.Done<2 && off>=1) { Trade(c); sounds.Suit.Rustle(.9f); }
-            if(c.Done==2 && on>.36f) { c.Done=3; sounds.Suit.Rustle(.95f); }
-            if(c.Done==3 && on>.62f) { c.Done=4; sounds.Suit.Rustle(1.1f); }
-            if(c.Done==4 && on>.90f) { c.Done=5; sounds.Suit.Latch(true); }
-            // The eyes go down to the arms and come up again.
-            float look=SmoothStep(0,1,InverseLerp(0,.12f,c.Time))*(1-SmoothStep(0,1,InverseLerp(.88f,1,c.Time)));
-            pitch=Lerp(c.Pitch,34,look);
-            Arms(c,off,on,look);
-            if(c.Time<1) return;
-            change=null;
-            Feet.Handle(default,default,0);
-            Suits?.Slide(suit,true,0);
-            Suits?.Slide(suit,false,0);
-            Suits?.Dress(suit,outfit);
-            if(!Crew.Visiting) Journey.Save(this,true);
-        }
-
-        void Arms(Change c,float off,float on,float weight)
-        {
-            // One arm stretches out and the other hand draws the sleeve along it.
-            float left, right;
-            if(off<1) (left,right)=(InverseLerp(.14f,.52f,off),InverseLerp(.50f,.88f,off));
-            else (left,right)=(InverseLerp(.10f,.44f,on),InverseLerp(.42f,.76f,on));
-            bool first=off<1?off<.51f:on<.43f;
-            float sleeve=first?left:right, side=first?-1:1;
-            float along=off<1?sleeve:1-sleeve; // 0 at the elbow, 1 at the hand
-            var reach=new Vector3(side*.10f,1.20f,.46f);
-            var elbow=new Vector3(side*.23f,1.10f,.20f);
-            var grip=Vector3.Lerp(elbow,reach,Lerp(.25f,.9f,along))+new Vector3(-side*.045f,.055f,.02f);
-            // Last, both hands close the ring at the neck.
-            float ring=on>0?SmoothStep(0,1,InverseLerp(.74f,.84f,on)):1-SmoothStep(0,1,InverseLerp(.04f,.14f,off));
-            var a=Vector3.Lerp(reach,new Vector3(side*.13f,1.38f,.20f),ring);
-            var b=Vector3.Lerp(grip,new Vector3(-side*.13f,1.38f,.20f),ring);
-            Feet.Handle(first?a:b,first?b:a,weight);
-            if(Suits==null) return;
-            // The old sleeves leave over the hand, and the new ones come from there.
-            Suits.Slide(suit,true,off<1?left:1-left);
-            Suits.Slide(suit,false,off<1?right:1-right);
-        }
-
-        // The one moment in which both suits change places. Before and after it a save is whole.
-        void Trade(Change c)
-        {
-            c.Done=2;
-            var given=c.Given??c.From.Slots[c.Place];
-            if(!c.Away)
-            {
-                c.From.Slots[c.Place]=Hand();
-                c.From.Revision++;
-            }
-            outfit=c.New;
-            suitSeconds=c.New==Outfit.None?SuitCapacity:given.Charge;
-            Pack.Fit(c.New);
-            TurnOut(c.Bagged || c.Away?null:c.From);
-            Wear(c.New);
+            Pack.Stow();
+            suitSeconds=next.Charge;
+            Wear(Outfits.Worn(next.Item));
+            TurnOut(shelf);
             closets.Hung();
+            RefreshAir();
+            sounds?.Suit.Latch(!next.Empty);
+            Journey.Save(this,true);
         }
 
         // What the new suit has no pocket for goes on the shelf of the closet. What was put
@@ -307,6 +205,9 @@ namespace Heliopause
         void TurnOut(ItemStore shelf)
         {
             var pack=Pack.Store;
+            // A rail has no shelf. Extra gear stays visible in closed pack slots,
+            // as when changing away from the ship.
+            bool rail=shelf==Closet && closets.OpenRail;
             bool Move(ItemStore a,int i,ItemStore b,int j) => Items.Move(a,i,a.Revision,b,j,b.Revision);
             for(int i=0;i<Inventory.SlotCount;i++)
             {
@@ -316,17 +217,36 @@ namespace Heliopause
                 for(int k=i<Inventory.BeltSize?0:Inventory.BeltSize;k<Inventory.SlotCount && at<0;k++)
                     if(pack.Slots[k].Empty && pack.Takes(k,item)) at=k;
                 if(at>=0) { Move(pack,i,pack,at); continue; }
-                if(shelf==null) continue;
+                if(shelf==null || rail) continue;
                 at=shelf.Room(item,shelf.Hangers);
                 if(at>=0 && Move(pack,i,shelf,at)) aside.Add((shelf,at,item,i));
             }
             if(shelf==null) return;
+            if(rail) { RecoverGear(); return; }
             for(int n=aside.Count-1;n>=0;n--)
             {
                 var (from,at,item,slot)=aside[n];
                 if(from!=shelf) continue;
                 if(from.Slots[at].Item!=item) { aside.RemoveAt(n); continue; }
                 if(pack.Slots[slot].Empty && pack.Takes(slot,item) && Move(from,at,pack,slot)) aside.RemoveAt(n);
+            }
+            Pack.Fit(outfit);
+        }
+
+        // Older journeys put loose gear beyond the rail's three hooks. Only take
+        // whole stacks into free pockets, preserving the rest for a later visit.
+        bool RailGear => System.Array.FindIndex(Closet.Slots,Closet.Hangers,s=>!s.Empty)>=0;
+
+        void RecoverGear()
+        {
+            var pack=Pack.Store;
+            for(int i=Closet.Hangers;i<Closet.Slots.Length;i++)
+            {
+                var item=Closet.Slots[i].Item;
+                if(item==Tool.None || Outfits.Is(item) && pack.Fits(item)<2) continue;
+                int at=pack.Free(item,Inventory.BeltSize);
+                if(at<0 || !Items.Move(Closet,i,Closet.Revision,pack,at,pack.Revision)) continue;
+                if(Outfits.Is(item)) Pack.Fit(outfit); // A packed suit takes two places.
             }
             Pack.Fit(outfit);
         }
@@ -377,7 +297,8 @@ namespace Heliopause
             var there=Outfits.Worn(aimed.Store.Slots[hanger].Item);
             Prompt=there!=Outfit.None ? $"E   Put on the {Outfits.Of(there).Name}" : outfit!=Outfit.None ? $"E   Hang up the {Outfits.Of(outfit).Name}" : "";
             // What lies on the shelf of a friend is his.
-            if(aimed.Ship<0 && !aimed.OpenRail) Prompt+=(Prompt.Length>0?"      ":"")+"F   Shelf";
+            if(aimed.Ship<0 && (!aimed.OpenRail || RailGear))
+                Prompt+=(Prompt.Length>0?"      ":"")+(aimed.OpenRail?"F   Recover gear":"F   Shelf");
             return true;
         }
 
@@ -388,8 +309,13 @@ namespace Heliopause
 
         void OpenShelf()
         {
-            if(aimed==null || Dressing || aimed.Ship>=0 || aimed.OpenRail) return;
-            aimed.Open(this);
+            if(aimed==null || Dressing || aimed.Ship>=0) return;
+            if(!aimed.OpenRail) { aimed.Open(this); return; }
+            if(!RailGear) return;
+            int before=Closet.Revision;
+            RecoverGear();
+            if(Closet.Revision!=before) Journey.Save(this,true);
+            if(RailGear) Notify("Free more space in your pack");
         }
     }
 

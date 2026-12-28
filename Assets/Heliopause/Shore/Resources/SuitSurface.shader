@@ -18,6 +18,7 @@ Shader "Heliopause/Suit"
         #include "../../Shaders/Crowd.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4x4 _Rest; // object space to the wearer's rest pose, in metres
+            float4 _ChestEye; // first-person eye in world space, collar setback in metres
             half4 _BaseColor;
             half _Smoothness, _Metallic, _Kind;
         CBUFFER_END
@@ -108,7 +109,7 @@ Shader "Heliopause/Suit"
         }
         #endif
 
-        Fit Dress(Cloth v)
+        Fit Dressed(Cloth v,bool shadow)
         {
             Fit o;
             float3 p=v.p.xyz;
@@ -153,9 +154,18 @@ Shader "Heliopause/Suit"
                 float3x3 rest=(float3x3)_Rest;
                 o.p-=TURN(rest[1]*(press/max(1.e-8,dot(rest[1],rest[1]))));
             }
+            #if !CROWD
+                // Keep the full jacket in reflections and shadows. Only the wearer
+                // needs to see over the rim. Ease into the regular fit at the belt.
+                float3 eye=GetCameraPositionWS()-_ChestEye.xyz;
+                if(!shadow && _ChestEye.w>0 && dot(eye,eye)<.000025)
+                    o.p-=UNITY_MATRIX_V[1].xyz*(_ChestEye.w*smoothstep(.88,1.30,o.rest.y));
+            #endif
             o.positionCS=TransformWorldToHClip(o.p);
             return o;
         }
+
+        Fit Dress(Cloth v) { return Dressed(v,false); }
 
         half4 Depth(Fit i) : SV_Target
         {
@@ -545,7 +555,7 @@ Shader "Heliopause/Suit"
             float4x4 _DomeWearer; // world to the rest pose of the ring
             Fit Plan(Cloth v)
             {
-                Fit o=Dress(v);
+                Fit o=Dressed(v,true);
                 o.rest=mul(_DomeWearer,float4(o.p,1)).xyz;
                 o.restN=mul((float3x3)_DomeWearer,o.n);
                 float up=saturate((o.rest.y-.6)/1.2);
@@ -579,7 +589,7 @@ Shader "Heliopause/Suit"
             float3 _LightDirection, _LightPosition;
             Fit Shadow(Cloth v)
             {
-                Fit o=Dress(v);
+                Fit o=Dressed(v,true);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 light=normalize(_LightPosition-o.p);
                 #else

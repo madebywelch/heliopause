@@ -21,19 +21,17 @@ namespace Heliopause
             internal readonly int Belt, Pack;
             // Against the field suit.
             internal readonly float Pace, Jump, Loud;
-            // To put it on, in seconds.
-            internal readonly float Seconds;
 
-            internal Info(string name,double tank,float low,float high,int belt,int pack,float pace,float jump,float loud,float seconds) =>
-                (Name,Tank,Low,High,Belt,Pack,Pace,Jump,Loud,Seconds)=(name,tank,low,high,belt,pack,pace,jump,loud,seconds);
+            internal Info(string name,double tank,float low,float high,int belt,int pack,float pace,float jump,float loud) =>
+                (Name,Tank,Low,High,Belt,Pack,Pace,Jump,Loud)=(name,tank,low,high,belt,pack,pace,jump,loud);
         }
 
         // The tank of nobody is the tank he puts on next, so it only has to be a number.
         static readonly Info[] table={
-            new("undergarments",600,10,32,2,0,1.08f,1.05f,.40f,2.5f),
-            new("cabin suit",240,0,38,4,4,1.04f,1,.70f,3),
-            new("field suit",600,-10,50,8,20,1,1,1,5),
-            new("deep cold suit",1200,-130,45,8,24,.80f,.72f,1.18f,8)
+            new("undergarments",600,10,32,2,0,1.08f,1.05f,.40f),
+            new("cabin suit",240,0,38,4,4,1.04f,1,.70f),
+            new("field suit",600,-10,50,8,20,1,1,1),
+            new("deep cold suit",1200,-130,45,8,24,.80f,.72f,1.18f)
         };
 
         internal static bool Known(Outfit outfit) => (int)outfit<Count;

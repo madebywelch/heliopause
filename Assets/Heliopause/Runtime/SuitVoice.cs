@@ -216,16 +216,6 @@ namespace Heliopause
             if(fabric.clip) fabric.Play();
         }
 
-        // Cloth drawn over an arm or a shoulder.
-        internal void Rustle(float pitch)
-        {
-            if(game.Exterior || owner.Playing>=VesselAudio.Voices) return;
-            fabric.clip=cloth.Next();
-            fabric.volume=.24f*game.Settings.steps;
-            fabric.pitch=pitch*.86f;
-            if(fabric.clip) fabric.Play();
-        }
-
         internal void Stop()
         {
             foreach(var voice in mouth) if(voice) voice.Stop();

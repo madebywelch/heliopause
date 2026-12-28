@@ -117,7 +117,9 @@ namespace Heliopause
                 for(int n=r.ReadByte();n>0;n--)
                 {
                     if(!PadWork.Read(r.ReadBytes(PadWork.Bytes),out var id,out var pad)) return false;
-                    if(site.Fittings.TryGetValue(id,out var f) && f.Kind==HomeKind.Pad) site.Pads[id]=pad;
+                    if(!site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.Pad) continue;
+                    if(!pad.Bind(f)) return false;
+                    site.Pads[id]=pad;
                 }
                 for(int n=r.ReadByte();n>0;n--)
                 {
@@ -220,7 +222,7 @@ namespace Heliopause
             if(pad.Pile[0]+pad.Pile[1]>0) { pad.Told=false; return; }
             if(pad.Told || pad.Count==0 || !crew.Idle || !MayBuild(game.FreightPeer,site.Owner)) return;
             pad.Told=true;
-            int n=PadWork.Plates-pad.Count;
+            int n=pad.Capacity-pad.Count;
             game.CrewNotice($"The robots wait for {n} more crate{(n==1?"":"s")}");
         }
 
@@ -278,7 +280,7 @@ namespace Heliopause
             Span<int> need=stackalloc int[2];
             for(int half=0;half<2;half++)
                 for(int order=0;order<RobotPlan.Orders;order++)
-                    if(!pad.Has(RobotPlan.Plate(half,order)) && !OnRack(crew,half,order)) need[half]++;
+                    if(pad.Needs(RobotPlan.Plate(half,order)) && !OnRack(crew,half,order)) need[half]++;
             int ready=Min(site.ForCrew(crew,Ledger.Plates(site,this)),need[0]+need[1]);
             int left=Min(need[0],ready-Min(need[1],ready/2)), right=ready-left;
             if(pad.Pile[0]!=left || pad.Pile[1]!=right) { (pad.Pile[0],pad.Pile[1])=((byte)left,(byte)right); crew.Revision++; }
@@ -300,6 +302,7 @@ namespace Heliopause
                 byte chosen=0;
                 for(byte side=0;side<4;side++)
                 {
+                    if(pad.Shape==PadWork.Edge && side%2!=0) continue;
                     pad.Side=side;
                     float cost=(pad.Out(spot,new Vector2(0,RobotPlan.Apron))-from).magnitude;
                     for(int half=0;half<2;half++)
@@ -323,7 +326,7 @@ namespace Heliopause
             foreach(var f in site.Fittings.Values)
             {
                 if(f.Mount!=HomeMount.Ground) continue;
-                var bulk=HomeShape.Bulk(f.Kind);
+                var bulk=HomeShape.Bulk(f);
                 if(RobotWay.Off(at,new Vector2(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,new Vector2(bulk.x,bulk.z))<(f.Kind==HomeKind.Pad?.1f:.9f)) return false;
             }
             foreach(var part in site.Parts.Values)
@@ -338,7 +341,7 @@ namespace Heliopause
 
         static int Wanted(PadWork pad,int half)
         {
-            for(int order=0;order<RobotPlan.Orders;order++) if(!pad.Has(RobotPlan.Plate(half,order))) return order;
+            for(int order=0;order<RobotPlan.Orders;order++) if(pad.Needs(RobotPlan.Plate(half,order))) return order;
             return -1;
         }
 
@@ -618,7 +621,7 @@ namespace Heliopause
         }
 
         static string Short(HomeSite site,RobotCrew crew) => crew.Pad!=0 && site.Pads.TryGetValue(crew.Pad,out var pad) && !pad.Full && pad.Pile[0]+pad.Pile[1]==0?
-            $"Waits for {PadWork.Plates-pad.Count} crates":"Ready";
+            $"Waits for {pad.Capacity-pad.Count} crates":"Ready";
 
         internal string About(View v,in HomeFitting f)
         {
@@ -628,9 +631,9 @@ namespace Heliopause
                 if(pad.Full) return null;
                 bool served=false;
                 foreach(var c in site.Crews.Values) served|=c.Pad==f.Id;
-                int lacking=PadWork.Plates-pad.Count-pad.Pile[0]-pad.Pile[1];
+                int lacking=pad.Capacity-pad.Count-pad.Pile[0]-pad.Pile[1];
                 foreach(var c in site.Crews.Values) if(c.Pad==f.Id) foreach(var u in c.Units) if(u.Laden) lacking--;
-                return $"{pad.Count} of {PadWork.Plates} plates{(!served?"    No robots here yet":lacking>0?$"    {lacking} crates missing":"")}";
+                return $"{pad.Count} of {pad.Capacity} plates{(!served?"    No robots here yet":lacking>0?$"    {lacking} crates missing":"")}";
             }
             if(f.Kind!=HomeKind.Charger || !site.Crews.TryGetValue(f.Id,out var crew)) return null;
             string from=crew.Source==RobotCrew.None?"No power. Needs a home with power or a ship within 60 m":crew.Source==RobotCrew.Home?"Power from the home":"Power from the ship";
