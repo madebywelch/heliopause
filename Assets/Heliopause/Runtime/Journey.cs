@@ -82,6 +82,7 @@ namespace Heliopause
         {
             if(!Solo(game)) return;
             LifeLedger.Clear();
+            game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
             if((store??=Open())==null) { game.Equip(poor); return; }
             Keep();

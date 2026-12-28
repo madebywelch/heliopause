@@ -327,9 +327,6 @@ namespace Heliopause
             }
             else
             {
-                if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
-                    wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader,game.suit);
-                else Debug.LogError("Missing washroom fixtures. Rebuild the scene with Shipyard.",this);
                 RegisterFixtures();
             }
             Apply();
@@ -492,11 +489,6 @@ namespace Heliopause
             if(!Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 return choice;
             if(game.Model) return distance-obstacle.distance<.026f ? choice : null;
-            // The walking envelope extends just past the closed lid.
-            if(choice=="Toilet lid" && obstacle.collider.name=="Toilet" && distance-obstacle.distance<.12f)
-                return choice;
-            if(choice is "Shower" or "Shower temperature" && obstacle.collider.name=="Riser" &&
-                distance-obstacle.distance<.08f) return choice;
             return null;
         }
 

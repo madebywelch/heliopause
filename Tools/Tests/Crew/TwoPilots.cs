@@ -62,7 +62,7 @@ namespace Heliopause
         {
             if(installed || Role is not ("host" or "guest")) return;
             installed=true;
-            if(IsHost && !LandedTest) SaveFlight();
+            if(IsHost && !LandedTest && !PlantRun) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -1399,11 +1399,12 @@ namespace Heliopause
             crew=game.Crew;
             Verify(game && crew!=null && game.AtTitle && !crew.Active,"fresh session at title");
             // The suits, the vented hold and the bottles below need air that nobody can breathe.
-            FoulAir.Set(game,true);
+            if(!PlantRun) FoulAir.Set(game,true);
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
             keys=InputSystem.AddDevice<Keyboard>();
             InputSystem.AddDevice<Mouse>();
+            if(PlantRun) { yield return PlantReturn(); yield break; }
             if(Slinging) { yield return PairOfSlings(); yield break; }
             if(LandedTest)
             {

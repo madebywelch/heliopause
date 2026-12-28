@@ -940,13 +940,13 @@ namespace Heliopause
             float angle=RestAngle(direction,axis,initial,scale,length,ref root);
             float duration=Mathf.Max(.22f,2*run/Mathf.Max(.01f,slide));
             var fall=new TreeFall(axis,initial,angle,root-original,duration,spin,1.5f*g/length){Scale=scale};
-            fall.Start();
-            fallen.Add(key,fall);
-            layers[0].At((int)Math.Floor(tree.x/(double)TreeRows),(int)Math.Floor(tree.z/(double)TreeRows)).cut=true;
-            game.Crew?.Get<CrewPlants>()?.Fell(world,seed,tree.x,tree.z,fall);
-            tree.shape.enabled=false;
-            crowns[Slot(tree.z)*span+Slot(tree.x)]=1;
-            changed=true;
+            if(game.Crew?.Get<CrewPlants>() is { } crew) crew.Fell(world,seed,tree.x,tree.z,fall);
+            else
+            {
+                var cut=new CrewPlants.Change {planet=world,seed=seed,x=tree.x,z=tree.z,log=fall,
+                    time=Math.Max(double.Epsilon,game.EcologyTime)};
+                if(cut.Valid()) ApplyFall(cut,game.EcologyTime);
+            }
         }
 
         void Tree(ref Specimen plant,Patch patch,int n,ref Vector3 root,Vector3 camera,ref Quaternion turn)
@@ -957,7 +957,6 @@ namespace Heliopause
             {
                 upright=false;
                 falling=fall.Pose(ref root,ref turn);
-                if(world==2 && falling && plant.frozen) ShedClump(ref plant,patch);
             }
             float separation=Mathf.Min((root-camera).sqrMagnitude,root.sqrMagnitude);
             if(separation>52*52) { Retire(ref plant); return; }

@@ -68,7 +68,10 @@ def shells():
     b = Bit("Sloped ceiling", .004, 1); x = F.HATCH["x"]; rise = lambda y: np.interp(y, (4.14, 4.70), (CE + .005, 3.545)); b.slab([(-x, 4.12, rise(4.14)), (x, 4.12, rise(4.14)), (x, 4.14, rise(4.14)), (x, 4.70, rise(4.70)), (-x, 4.70, rise(4.70)), (-x, 4.14, rise(4.14))], .012, "liner")
     # Bulkheads
     wall("y", .12, .20, (-2.6, 2.6), (FP - .05, 3.44), [ins], ("dark2", "liner2"), name="Aft bulkhead")
-    win = lambda X, Y, Z: -rect(X, Z, -1.10, 2.44, .78, .52, .10); pd = F.POOLDOOR; dr = lambda X, Y, Z: -rect(X, Z, sum(pd["x"]) / 2, (g["z"] + pd["top"]) / 2, (pd["x"][1] - pd["x"][0]) / 2, (pd["top"] - g["z"]) / 2, .13)
+    win = lambda X, Y, Z: -rect(X, Z, -1.10, 2.44, .78, .52, .10)
+    # Bury the liner return 2 mm in the tread. The landing and its door seal stay at their design height.
+    pd, sill = F.POOLDOOR, g["z"] - .002
+    dr = lambda X, Y, Z: -rect(X, Z, sum(pd["x"]) / 2, (sill + pd["top"]) / 2, (pd["x"][1] - pd["x"][0]) / 2, (pd["top"] - sill) / 2, .13)
     slope = lambda X, Y, Z: CE + .012 - Z
     q = wall("y", 4.10, 4.18, (-2.6, 2.6), (F1 - .02, 3.46), [ins, slope, dr, win], ("liner2", "liner"), name="Bulkhead")
     for L in q.loops(): b.trim(L, .06, .02, "orange2")

@@ -16,12 +16,13 @@ namespace Heliopause
         float next;
         bool dark;
 
-        internal DrayScreens(Expedition game,ShipRig rig,Font typeface,Material ink)
+        internal DrayScreens(Expedition game,KestrelModel vessel,Font typeface,Material ink)
         {
             this.game=game;
             this.typeface=typeface;
             this.ink=ink;
-            screens=Array.ConvertAll(game.Hull.Boards,entry=>
+            var rig=vessel.Rig;
+            screens=Array.ConvertAll(vessel.Type.Boards,entry=>
             {
                 var glass=rig.Plan.Find(rig.Plan.screens,s=>s.name==entry.screen,entry.screen);
                 var mount=new GameObject(entry.screen).transform;
@@ -104,10 +105,14 @@ namespace Heliopause
         {
             Title(p,half,"STERN");
             var gate=game.ObservedRamp;
-            string ramp=gate==null || gate.Safe ? "SHUT" : gate.Open ? "DOWN" : $"{100*gate.Progress:0}%";
-            Row(p,half,half.y-52,"RAMP",ramp,gate?.Safe==false ? Gold : Teal);
-            Row(p,half,half.y-76,"SLOPE",gate==null || gate.Safe ? "-" : $"{gate.SlopeDegrees:0}",White);
+            float progress=gate?.Progress??game.ObserverShip.RampProgress;
+            float slope=gate?.SlopeDegrees??game.ObserverShip.RampSlope;
+            string ramp=progress==0 ? "SHUT" : progress==1 ? "DOWN" : $"{100*progress:0}%";
+            Row(p,half,half.y-52,"RAMP",ramp,progress>0 ? Gold : Teal);
+            Row(p,half,half.y-76,"SLOPE",progress==0 ? "-" : $"{slope:0}",White);
             Row(p,half,half.y-100,"HOLD KPA",$"{game.Atmosphere.Pressure(ShipAir.Room.Cargo):0}",White);
+            // The crane load and local garage belong to the parked ship.
+            if(game.Crew?.Visiting==true) return;
             var crane=game.Cargo.Crane;
             Row(p,half,half.y-124,"CRANE",crane==null ? "-" : crane.Moving ? "MOVING" : crane.Load>0 ? "LOADED" : "FREE",White);
             for(int i=0;i<game.Vehicles.Count;i++)
@@ -122,7 +127,7 @@ namespace Heliopause
             Title(p,half,"DOORS");
             void Leaf(int row,string name,bool shut) => Row(p,half,half.y-52-24*row,name,shut ? "SHUT" : "OPEN",shut ? Teal : Gold);
             Leaf(0,"CREW",game.HatchAperture==0);
-            Leaf(1,"HOLD",game.Bay.CargoDoor?.Progress is null or 0);
+            Leaf(1,"HOLD",game.Crew?.Visiting==true ? game.ObserverShip.CargoDoorProgress==0 : game.Bay.CargoDoor?.Progress is null or 0);
             Leaf(2,"CELL",game.Bay.Door.Progress==0);
             Row(p,half,half.y-134,"LEGS",game.GearDown ? "DOWN" : "UP",White);
             Row(p,half,half.y-158,"LOCK KPA",$"{game.Atmosphere.Pressure(ShipAir.Room.Engineering):0}",White);
@@ -130,6 +135,15 @@ namespace Heliopause
             Row(p,half,half.y-216,"HULL",$"{game.damage.Integrity:0}%",game.damage.Integrity<100 ? Gold : Teal);
         }
 
-        public void Dispose() { foreach(var (panel,_,_) in screens) panel.Dispose(); }
+        public void Dispose()
+        {
+            foreach(var (panel,_,_) in screens)
+            {
+                panel.Dispose();
+                if(!panel.Mount) continue;
+                panel.Mount.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(panel.Mount.gameObject);
+            }
+        }
     }
 }

@@ -7,11 +7,12 @@ namespace Heliopause
     public sealed partial class Avionics
     {
         OreEye ore;
-        internal OreEye Ore => ore;
+        internal OreEye Ore => game.ObservedHull.OreEye ? ore??=new OreEye() : null;
+        bool Wide => game.Crew?.Visiting==true ? game.ObservedHull.OreEye : wide;
 
         void Finds(Panel p,Vector2 c,float heading)
         {
-            if(ore==null) return;
+            if(Ore==null) return;
             float reach=OreEye.Reach(game);
             double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
             ore.Look(east,north,reach);
@@ -30,7 +31,7 @@ namespace Heliopause
         // The nearest of them in words, or how far it has looked in vain.
         bool FindsLine(Panel p,float y)
         {
-            if(ore==null || !wide) return false;
+            if(Ore==null || !Wide) return false;
             float reach=OreEye.Reach(game);
             double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
             OreEye.Find? nearest=null;

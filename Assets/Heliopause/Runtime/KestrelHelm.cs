@@ -18,22 +18,23 @@ namespace Heliopause
         // Match the viewer-facing surfaces in Tools/Blender/Kestrel/Game/helm.py.
         // An arc centred on the eye keeps all three rows in easy pointer reach.
         public static void PanelPose(int i, out Vector3 screenPosition, out Quaternion screenRotation,
-            out Vector3 keysPosition, out Quaternion keysRotation, out float scale)
+            out Vector3 keysPosition, out Quaternion keysRotation, out float scale, ShipType hull=null)
         {
-            if(Fleet.Active.Plan is string plan)
+            hull??=Fleet.Active;
+            if(hull.Plan is string plan)
             {
                 // Each bezel is smaller than Kestrel's and has room for its own keys.
                 // The whole page has to fit, whichever way the glass is longer.
                 var table=ShipPlan.Load(plan).screens;
                 // A small ship has less glass than there are pages. What has none stays out of sight.
-                if(Fleet.Active.Displays[i] is not string name)
+                if(hull.Displays[i] is not string name)
                 {
                     (screenPosition,keysPosition,screenRotation,keysRotation,scale)=(Vector3.down*500,Vector3.down*500,Quaternion.identity,Quaternion.identity,.01f);
                     return;
                 }
                 var bezel=System.Array.Find(table,s=>s.name==name);
                 var glass=bezel.center+bezel.normal*.004f;
-                bool strip=Fleet.Active.Strips;
+                bool strip=hull.Strips;
                 scale=Mathf.Min(bezel.width/.49f,bezel.height/(strip ? .448f : .31f));
                 screenPosition=strip ? glass+bezel.up*(.055f*scale) : glass;
                 keysPosition=strip ? glass-bezel.up*(.1753f*scale) : Vector3.down*500;
@@ -41,7 +42,8 @@ namespace Heliopause
                 return;
             }
             var turn=Quaternion.Euler(0,(i-1)*19.8f,0);
-            var pivot=Seat+Vector3.forward*Eye.z;
+            var layout=hull.Deck??ShipType.Kestrel.Deck;
+            var pivot=layout.Helm+Vector3.forward*layout.Eye.z;
             screenPosition=pivot+turn*new Vector3(0,1.037f,1.051f);
             screenRotation=turn*Quaternion.Euler(18,0,0);
             keysPosition=pivot+turn*new Vector3(0,.895f,.995f);
@@ -90,6 +92,21 @@ namespace Heliopause
             return grip;
         }
 
+        internal static void PrepareGlass(KestrelModel model)
+        {
+            // The model draws what its screens could show. Live ones replace it.
+            foreach(var part in model.Parts)
+            {
+                if(part.Path=="Dray/Screens") part.Idle=true;
+                if(!part.Material.EndsWith("screens / ceramic blackout",System.StringComparison.Ordinal)) continue;
+                // A display is matt. As glaze it would mirror the seat over the figures.
+                var glass=part.Renderer.sharedMaterial;
+                glass.SetFloat("_Relief",0);
+                glass.SetFloat("_Smoothness",.42f);
+                glass.SetFloat("_ClearCoatMask",0);
+            }
+        }
+
         public static void Mount(KestrelModel model)
         {
             if(model.Works)
@@ -103,17 +120,7 @@ namespace Heliopause
             {
                 Stick=Grip(sticks,"Throttle");
                 ThrottleGrip=Grip(sticks,"Stick");
-                // The model draws what its screens could show. Live ones replace it.
-                foreach(var part in model.Parts)
-                {
-                    if(part.Path=="Dray/Screens") part.Idle=true;
-                    if(!part.Material.EndsWith("screens / ceramic blackout",System.StringComparison.Ordinal)) continue;
-                    // A display is matt. As glaze it would mirror the seat over the figures.
-                    var glass=part.Renderer.sharedMaterial;
-                    glass.SetFloat("_Relief",0);
-                    glass.SetFloat("_Smoothness",.42f);
-                    glass.SetFloat("_ClearCoatMask",0);
-                }
+                PrepareGlass(model);
                 return;
             }
             Stick=Attach(model,"Bridge | Stick",new(-.351f,.705f,.277f),new(-.351f,.798f,.298f));

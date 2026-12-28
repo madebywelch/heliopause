@@ -184,8 +184,7 @@ namespace Heliopause
             Block("Wet room partition",new(-.61f,1.1f,-2.61f),new(.12f,2.2f,.58f));
             Block("Shower jamb",new(-.61f,1.1f,-4.19f),new(.12f,2.2f,.32f));
             Block("Shower wall",new(-1.13f,1.10f,-2.284f),new(1.04f,2.2f,.082f));
-            Block("Toilet",new(-1.28f,.27f,-3.907f),new(.50f,.54f,.47f));
-            Block("Riser",new(-1.555f,1.04f,-2.71f),new(.14f,2,.33f));
+            Block("Stores case",new(-1.18f,.571f,-4.018f),new(.612f,.954f,.36f));
             Block("Galley",new(-1.25f,.46f,-.586f),new(.86f,.93f,3.228f));
             Block("Berth",new(1.17f,.32f,-.082f),new(.96f,.64f,2.17f));
             Block("Berth pillow",new(1.159f,.690f,.708f),new(.66f,.140f,.435f));

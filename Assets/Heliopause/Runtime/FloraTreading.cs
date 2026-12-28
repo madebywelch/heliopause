@@ -307,8 +307,8 @@ namespace Heliopause
             if(world!=World || seed!=Seed(world) || !forest) return;
             var p=game.Rotation*sole;
             var way=game.Rotation*forward;
-            if(world==2) BrushPlumes(p,way);
             if(remote) return;
+            if(world==2) BrushPlumes(p,way);
             Press(game.Latitude*Radius+p.x,game.SurfaceAngle*Radius+p.z,.15f,.42f*Orbit.GravityAt(height)/9.81f,FloraTread.Way(way.x,way.z));
         }
 
@@ -316,6 +316,7 @@ namespace Heliopause
 
         internal void Capture(JourneyRecord state)
         {
+            if(game.Crew?.Active!=true || game.Crew.IsHost) state.PlantDamage=CaptureDamage();
             var records=new List<byte[]>();
             tread.Write(records,FloraTread.Tick(game.EcologyTime),SavedBytes);
             state.Trodden=records.ConvertAll(Convert.ToBase64String).ToArray();
@@ -323,6 +324,7 @@ namespace Heliopause
 
         internal void Restore(JourneyRecord state)
         {
+            RestoreDamage(state.PlantDamage);
             tread.Clear();
             var buffer=new byte[64*1024];
             foreach(var text in state.Trodden??Array.Empty<string>())

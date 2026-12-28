@@ -90,12 +90,12 @@ def build(work, logs):
     return app / 'Contents/MacOS' / info['CFBundleExecutable'], port
 
 
-def launch(player, work, logs, role, port, name=None, seen=True, **extra):
+def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **extra):
     name = name or role
     temp = work / name
     temp.mkdir()
     env = dict(os.environ, TMPDIR=str(temp), CREW_RUN=str(work), CREW_ROLE=role, CREW_PORT=str(port),
-               HELIOPAUSE_SAVE_ROOT=str(temp / 'saves'), **extra)
+               HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
     return subprocess.Popen([player, *unseen, '-job-worker-count', '2', '-screen-width', '1024',
@@ -105,6 +105,19 @@ def launch(player, work, logs, role, port, name=None, seen=True, **extra):
 
 def pair(player, port, work, logs):
     deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
+    host_saves = None
+    if os.getenv('CREW_PLANTS') == 'resume':
+        # The first process exits before the host starts. Only its game saves
+        # cross that boundary. The guest always gets a different directory.
+        writer = launch(player, work, logs, 'host', port, name='writer', HELIOPAUSE_SHIP='Sounder', CREW_PLANTS='save')
+        try:
+            if writer.wait(timeout=deadline-time.monotonic()) != 0 or 'CREW DONE host' not in (logs / 'writer.log').read_text(errors='replace'):
+                raise RuntimeError('The first host failed to save plant damage. See writer.log')
+        finally:
+            if writer.poll() is None:
+                writer.kill()
+                writer.wait()
+        host_saves = work / 'writer' / 'saves'
     spoilt = os.environ.get('CREW_LINK')
     link = badlink.BadLink(('127.0.0.1', port), **badlink.settings(spoilt)) if spoilt else None
 
@@ -119,11 +132,13 @@ def pair(player, port, work, logs):
     def start(role):
         matched = role == 'host' or os.getenv('CREW_MATCHED') == '1'
         return launch(player, work, logs, role, link.port if link and role == 'guest' else port,
+                      saves=host_saves if role == 'host' else None,
                       HELIOPAUSE_SHIP='Sounder' if matched else 'Kestrel')
 
     host = start('host')
     guest = None
     dropped = False
+    interrupt = os.getenv('CREW_PLANTS') == 'resume'
     try:
         while time.monotonic() < deadline:
             if host.poll() is not None and not dropped:
@@ -134,6 +149,9 @@ def pair(player, port, work, logs):
                 if dropped and guest.returncode == 0 and 'CREW DONE' in (logs / 'guest.log').read_text(errors='replace'):
                     return
                 raise RuntimeError(f'Guest exited with status {guest.returncode}, host dropped={dropped}. {stage("guest")}')
+            if interrupt and (work / 'guest.interrupt').exists() and (work / 'host.interrupt').exists():
+                link.away(1.5)
+                interrupt = False
             if not dropped and (work / 'guest.drop').exists() and (work / 'host.drop').exists():
                 host.kill()
                 if host.wait(timeout=10) != -signal.SIGKILL:
@@ -638,10 +656,10 @@ if __name__ == '__main__':
     # The two-player variants are the whole game. crowd is four players on bad
     # links. soak is fuzzing, sockets and many simulated pilots.
     pairs = {'pair': {}, 'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
-             'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}}
+             'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
     if set(wanted) - {*pairs, 'crowd', 'soak', 'ten', 'slings'}:
-        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [crowd] [ten] [slings] [soak]')
+        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [crowd] [ten] [slings] [soak]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -667,6 +685,9 @@ if __name__ == '__main__':
                         os.environ.update(before)
                     if kind == 'landed':
                         print('PASS Guest joins a host who continued on the ground')
+                        continue
+                    if kind == 'plants':
+                        print('PASS Two worlds of tree and plume damage after restart, late join, live play and rejoin')
                         continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
                 elif kind == 'crowd':

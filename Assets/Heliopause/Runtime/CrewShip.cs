@@ -23,6 +23,9 @@ namespace Heliopause
         readonly MaterialPropertyBlock block=new();
         readonly List<(Renderer renderer,int slot)> throats=new();
         readonly HullPeer kestrel;
+        readonly Transform surveyorTray;
+        readonly (Transform leaf,Vector3 slide)[] surveyorPanels;
+        readonly Vector3 surveyorOrigin;
         internal BoardingLadder Ladder => kestrel?.Ladder;
         internal CargoRamp Stern => kestrel?.ramp as CargoRamp;
         internal BoxCollider Stair => kestrel?.stair;
@@ -54,10 +57,20 @@ namespace Heliopause
             var source=game.damage.skin.transform;
             var proxy=Resources.Load<GameObject>("HullLOD");
             foreach(Transform part in source) Copy(part,proxy);
-            // Only the permanent surfaces visible through the glazing.
+            // The room can be seen past the entry. Its leaves and tray are
+            // independent of the pilot's own cabin, even if open at first sight.
             var interior=Resources.Load<GameObject>("CabinLOD");
-            foreach(string key in new[]{"Deck","FlightDeck","PilotSeat","WindowDesk","Engineering"})
+            foreach(string key in new[]{"Deck","FlightDeck","PilotSeat","WindowDesk","Engineering","Head"})
                 Copy(game.avionics.transform.Find(key),interior,true);
+            var room=game.avionics.transform;
+            surveyorOrigin=game.damage.transform.InverseTransformPoint(room.position);
+            surveyorTray=Copy(room.Find(Joinery.StoreBody),null,true).transform;
+            surveyorPanels=new (Transform,Vector3)[3];
+            for(int i=0;i<surveyorPanels.Length;i++)
+            {
+                var name="WetPanel"+i;
+                surveyorPanels[i]=(Copy(room.Find(name),null,true).transform,Joinery.SurveyorPanel(name));
+            }
             bind=root.Find("Gear").localRotation;
             hatch=root.Find("Hatch");
             ramp=root.Find("Boarding ramp");

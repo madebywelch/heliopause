@@ -284,6 +284,14 @@ def flicker():
         if o.type != "MESH" or not len(o.data.polygons) or b in ("Pipe", "Drill head", "Well hose stowed"): continue
         p, _, f = slim.corners(o, dg); a = np.array(m.get(b, Matrix())); p = (p @ a[:3, :3].T) + a[:3, 3]; P.append(p); who += [o.name.split(".")[0]] * len(p); paint += list(f)
     P = np.concatenate(P); n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); area = np.linalg.norm(n, axis=1); n /= np.maximum(area[:, None], 1e-12); tree = BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), np.arange(len(P) * 3).reshape(-1, 3).tolist()); g = np.random.default_rng(5); bad = {}
+    # Random rays can miss the narrow sill where the landing crosses the bulkhead.
+    sill = {}
+    for x in np.linspace(*F.POOLDOOR["x"], 5)[1:-1]:
+        for y in np.linspace(F.POOLROOM["y"][1], F.LOCK["y"][0], 5)[1:-1]:
+            near = tree.find_nearest_range(V((x, y, F.LANDING["z"])), .0005)
+            inks = {str(paint[i]) for _, _, i, _ in near}
+            if inks != {"tread"}: sill[round(float(x), 3), round(float(y), 3)] = sorted(inks)
+    say(not sill, "only tread shows at the drill door sill", sill or "")
     for i in g.choice(len(P), 260000, p=area / area.sum()):
         u, v = g.random(2); u, v = (1 - u, 1 - v) if u + v > 1 else (u, v); q = P[i, 0] + (P[i, 1] - P[i, 0]) * u + (P[i, 2] - P[i, 0]) * v; at, d, left = V(q + n[i] * .0005), V(-n[i]), .001
         look = [V(n[i])] + [V(w).normalized() for w in n[i] + g.normal(size=(7, 3)) * .7 if w @ n[i] > .2]

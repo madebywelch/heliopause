@@ -35,6 +35,15 @@ namespace Heliopause
             if(!wood.Near(frame,frame) || plant.Near(frame,frame) ||
                 FloraField.Regrow(3,.28f,.8f,30) is not (>.28f and <1) || FloraField.Regrow(2,.28f,.8f,200)!=1)
                 throw new InvalidOperationException("Plant world boundary or deterministic regrowth");
+            var mask=new CrewPlants.Change {kind=1,planet=2,seed=wood.seed,x=wood.x,z=wood.z,time=5,mask=0x81};
+            if(!Read(mask) || cuts[1].mask!=0x81 || cuts[1].kind!=1 ||
+                !mask.Near(frame,frame) || Read(mask,true))
+                throw new InvalidOperationException("Lumen plume packet round trip");
+            mask.planet=1;
+            if(Read(mask)) throw new InvalidOperationException("Plumes outside Lumen");
+            mask.planet=2;
+            mask.mask=0;
+            if(Read(mask)) throw new InvalidOperationException("Empty plume mask");
             plant.site=484;
             if(Read(plant)) throw new InvalidOperationException("Invalid lattice address");
             plant.site=1;
@@ -43,6 +52,48 @@ namespace Heliopause
             plant.time=1;
             wood.log.Scale=float.PositiveInfinity;
             if(Read(plant)) throw new InvalidOperationException("Non-finite log size");
+        }
+
+        void CheckPlantHistory(FloraField field)
+        {
+            const int limit=FloraField.MaxLogs;
+            uint seed=OceanWorld.Seed(2);
+            Verify(field.CaptureDamage()==null,"a fresh world contains no old impacts");
+            for(int i=0;i<=limit;i++)
+            {
+                var cut=new CrewPlants.Change {planet=2,seed=seed,x=i,z=-47,time=20,
+                    log=new TreeFall(Vector3.right,Quaternion.identity,1.21f,new Vector3(0,-.2f,3),.7f,2,1){Scale=1.18f}};
+                field.ApplyFall(cut,20);
+                var mask=new CrewPlants.Change {kind=1,planet=2,seed=seed,x=i,z=-47,mask=1};
+                field.ApplyStrip(ref mask);
+                mask.mask=4;
+                if(!field.ApplyStrip(ref mask) || mask.mask!=5 || field.ApplyStrip(ref mask))
+                    throw new InvalidOperationException("Non-idempotent plume union");
+            }
+            string full=field.CaptureDamage();
+            Verify(field.FullDamageForTest(seed) && full.Length==143368,"oldest roots evicted, archive bounded");
+            crew.Keep(true);
+            var flight=Journey.Shelf(Role+".Host")?.Latest;
+            Verify(flight?.PlantDamage==full,"maximum archive fits a full host flight on disk");
+            field.RestoreDamage(null);
+            byte[] bytes=Convert.FromBase64String(full);
+            string Alter(int index,byte value)
+            {
+                var copy=(byte[])bytes.Clone();
+                copy[index]=value;
+                return Convert.ToBase64String(copy);
+            }
+            // Invalid final masks and duplicate locations must not leave a parsed prefix.
+            var duplicate=(byte[])bytes.Clone();
+            Array.Copy(bytes,5,duplicate,5+82,82);
+            foreach(string bad in new[]{full+"AAAA",full[..^4],Alter(0,99),Alter(2,5),Alter(5,1),
+                Alter(bytes.Length-1,0),Convert.ToBase64String(duplicate),"bad!"})
+                Verify(field.RejectDamageForTest(bad),"invalid plant section discarded atomically");
+            field.RestoreDamage(Alter(7,(byte)(bytes[7]^1)));
+            Verify(field.Felled==limit-1,"terrain seed mismatch omitted without losing matching records");
+            field.RestoreDamage(full);
+            Verify(field.FullDamageForTest(seed) && field.CaptureDamage()==full,"maximum damage round trips in order");
+            field.RestoreDamage(null);
         }
 
         IEnumerator CheckPlants()
@@ -70,6 +121,13 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
+        internal bool FullDamageForTest(uint terrain) =>
+            Timber.Count==MaxLogs && Felled==MaxLogs && Timber.Peek().x==1 && !fallen.ContainsKey((2,terrain,0,-47)) &&
+            shedRoots.Count==MaxLogs && stripped.Count==MaxLogs && !stripped.ContainsKey((terrain,0,-47)) &&
+            stripped.TryGetValue((terrain,MaxLogs,-47),out var mask) && mask==5;
+
+        internal bool RejectDamageForTest(string data) => !LoadDamage(data) && Felled==0 && stripped.Count==0;
+
         // A rocky dock may have no colliders in the 52 m physics ring.
         // Exercise the same wire path using a loaded distant root instead.
         internal bool CutDistantTreeForCrewTest()

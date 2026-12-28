@@ -83,6 +83,12 @@ namespace Heliopause
         internal bool Hand { get; private set; }
         internal string Guide => cut && fill?"Cut amber diamonds, fill blue crosses":cut?"Cut amber diamonds":"Fill blue crosses";
         HomeSite measured;
+        Vector3 near,far;
+        // Strip rejects a distant request at the first centre's height
+        // before sampling. TestWork also checks each measured centre.
+        internal bool InReach(HomeField field,int peer) =>
+            HomeLedger.ReachesBed(field,peer,measured,Pair,near,far) &&
+            (!Pair || near.y==far.y || field.Reaches(peer,measured,new Vector3(far.x,near.y,far.z)));
         int checkedAt=-1;
         internal bool Pair => strip.height==12;
         internal string Size => $"{strip.width} x {strip.height} m";
@@ -134,6 +140,7 @@ namespace Heliopause
             if(Booked && !Hand) { Surface=HomeRefusal.Room; return; }
             Surface=HomeLedger.MeasureBed(home,field,Pair,ref first,ref second,out var bottom,out var top);
             if(Surface==HomeRefusal.Water) return;
+            (near,far)=(first.Position,second.Position);
             Rise=top.y-bottom.y;
             if(Surface!=HomeRefusal.Steep) return;
             Blade=!Booked && PadWork.CanPush(first,bottom,top) &&
@@ -298,7 +305,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
-            bool canGrade=false, blocked=false;
+            bool canGrade=false, blocked=false, distant=false;
             if(Grade!=null)
             {
                 site=null;
@@ -330,13 +337,19 @@ namespace Heliopause
                 {
                     var home=SurveyYard(survey);
                     survey.Check(Field,home);
+                    // The pilot can move while the same bed stays selected.
+                    distant=!survey.Booked && survey.Surface!=HomeRefusal.Water && !survey.InReach(Field,game.FreightPeer);
                     if(survey.Blade)
                     {
                         var target=survey.Section(home);
                         blocked=!home.BladeRoom(target,survey.Pair);
                         canGrade=!blocked && HomeLedger.HasBlade(home,target,survey.Pair);
                     }
-                    if(!survey.Booked && !spent && !Busy && k.Down(Act.Place)) OrderStrip(home,canGrade && k.Held(Act.Run));
+                    if(!survey.Booked && !spent && !Busy && k.Down(Act.Place))
+                    {
+                        if(distant) Refuse(HomeRefusal.Reach);
+                        else OrderStrip(home,canGrade && k.Held(Act.Run));
+                    }
                 }
             }
             Card=survey.Selected?$"Landing strip    {SurveySize}    {survey.SectionPlates} plates    {SurveyKg:N0} kg":
@@ -351,6 +364,7 @@ namespace Heliopause
                 dragging?"Let go to pin the survey":
                 survey.Selected && survey.Hand && survey.Surface==HomeRefusal.Steep?"Finish with the earth mover    R level    Hold left button on a mark":
                 survey.Booked?"Already marked. Aim at another section     T clear survey":
+                distant?"Move closer to the middle of this section     T clear survey":
                 canGrade?"Shift + click    Grade and pave      Earth mover    R level":
                 blocked?"No blade clearance beside the adjoining pad    Earth mover    R level":
                 survey.Blade?"Set robots nearby for grading     Earth mover    R level     T clear":

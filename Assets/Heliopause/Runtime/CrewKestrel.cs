@@ -28,6 +28,13 @@ namespace Heliopause
                     (slings??=new LoadSlings(root,bay,false)).Show(game,manifest,dt,false);
                 else if(slings!=null) { slings.Dispose(); slings=null; }
             }
+            else if(cabinVisible)
+            {
+                float stroke=game.Crew.Get<CrewSystems>()?.SurveyorDrawer(peer)??0;
+                surveyorTray.localPosition=surveyorOrigin+Joinery.SurveyorSlide*Mathf.SmoothStep(0,1,stroke);
+                float open=Mathf.SmoothStep(0,1,frame.WetProgress);
+                foreach(var (leaf,slide) in surveyorPanels) leaf.localPosition=surveyorOrigin+slide*open;
+            }
             (coat??=new SnowCoat(root)).Tick(game,false,0,dt);
         }
 

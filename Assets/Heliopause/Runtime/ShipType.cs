@@ -244,7 +244,7 @@ namespace Heliopause
         internal Vector2 Waterplane {get;private set;}=new(6.38f,18.3f);
 
         public Layout Deck {get;private set;}
-        internal bool UtilityRoom => Deck==Layout.Cutter || Plumbing==Pipes.Basin;
+        internal bool UtilityRoom => this==Surveyor || Deck==Layout.Cutter || Plumbing==Pipes.Basin;
         internal Doorway Entry {get;private set;}
         internal Exit Side {get;private set;}=new(BoardingSteps.SafetyRail,new(4.05f,1.08f,-4.10f),new(1.62f,.05f,-4.10f),new(4.5f,.05f,KestrelWalk.Entrance),Vector3.right);
         internal Exit Aft {get;private set;}=new(CargoRamp.SafetyRail,new(0,1.25f,-18.15f),new(0,.05f,-16.1f),CargoRamp.Hinge,Vector3.back);

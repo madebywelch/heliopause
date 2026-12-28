@@ -1000,6 +1000,19 @@ namespace Heliopause
                     Yard.Pads.All(p=>p.Value.Grading && p.Value.Partner!=p.Key && Yard.Pads[p.Value.Partner].Partner==p.Key),
                     $"linked strip booked at {x} result {b.Last}");
             }
+            Stand(At(-6,-5)+Vector3.up*.04f);
+            yield return Settle(14);
+            yield return Aim(At(0,7));
+            var first=grade.Section(site);
+            Require(grade.Pair && game.Home.Reaches(0,site,first.Position) &&
+                !game.Home.Reaches(0,site,HomeLedger.Following(first).Position) && b.Keys.Contains("Move closer"),
+                "a visible strip needs both ends in reach");
+            yield return Click();
+            Require(b.Last==HomeRefusal.Reach && Yard.Pads.Count==0 && Free(),"no order or charge out of reach");
+            Stand(At(-3,2)+Vector3.up*.04f);
+            yield return Settle(14);
+            yield return Aim(At(0,7));
+            Require(b.Keys.Contains("Shift + click"),"moving nearer restores the grading prompt");
             yield return Order(0);
             yield return Order(6);
             var remove=new HomeEdit { Action=HomeAction.Remove,Site=Yard.Id,Found=HomeKind.Pad,Fitting=Yard.Pads.Keys.Max(),Revision=Yard.Revision };

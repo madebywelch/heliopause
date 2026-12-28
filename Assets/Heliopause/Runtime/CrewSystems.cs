@@ -42,11 +42,25 @@ namespace Heliopause
                 return stream.ToArray();
             }
 
-            internal void Apply(Expedition game,bool entering,bool powerChanged)
+            // Surveyor has no shared model. Guests see their own deck. Only
+            // the stores drawer has a counterpart in both fitting lists.
+            byte[] translated;
+            internal byte[] ForDeck(ShipType owner,ShipType deck)
+            {
+                bool toCutter=owner==ShipType.Surveyor && deck.Deck==ShipType.Layout.Cutter;
+                bool toSurveyor=deck==ShipType.Surveyor && owner?.Deck==ShipType.Layout.Cutter;
+                if(!toCutter && !toSurveyor || Fittings.Length<=Joinery.SurveyorStore) return Fittings;
+                translated??=new byte[Fittings.Length];
+                if(toCutter) translated[0]=Fittings[Joinery.SurveyorStore];
+                else translated[Joinery.SurveyorStore]=Fittings[0];
+                return translated;
+            }
+
+            internal void Apply(Expedition game,bool entering,bool powerChanged,ShipType owner=null)
             {
                 game.systems.FollowSwitches(Switches,Celsius,entering || powerChanged);
                 game.Bay.FollowIsolator((Flags&1)!=0,entering);
-                game.joinery.FollowFittings(Fittings,entering);
+                game.joinery.FollowFittings(ForDeck(owner,game.Hull),entering);
             }
         }
 
@@ -110,7 +124,7 @@ namespace Heliopause
                 parked.Capture(game);
             }
             if(!ships.TryGetValue(captain,out var state)) return;
-            state.Apply(game,changed || following!=captain,powerChanged);
+            state.Apply(game,changed || following!=captain,powerChanged,Pilot(captain)?.Hull);
             following=captain;
         }
 
@@ -132,6 +146,13 @@ namespace Heliopause
             return true;
         }
 
+        internal float SurveyorDrawer(int peer)
+        {
+            var owner=Pilot(peer)?.Hull;
+            int slot=owner==ShipType.Surveyor ? Joinery.SurveyorStore : owner?.Deck==ShipType.Layout.Cutter ? 0 : -1;
+            return TryStroke(peer,slot,out float stroke) ? stroke : 0;
+        }
+
         internal bool TryFitting(int peer,string key,out Vector3 position,out Quaternion rotation)
         {
             position=default;
@@ -143,7 +164,7 @@ namespace Heliopause
                 Engineering.LeverPose(ship,(state.Flags&1)!=0?30:-30,out position,out rotation);
                 return true;
             }
-            return game.joinery.FittingPose(key,state.Fittings,out position,out rotation);
+            return game.joinery.FittingPose(key,state.ForDeck(Pilot(peer)?.Hull,ShipType.Kestrel),out position,out rotation);
         }
     }
 }

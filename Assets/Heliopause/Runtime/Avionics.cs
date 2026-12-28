@@ -56,17 +56,40 @@ namespace Heliopause
             typeface=UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/TextMesh Pro/Fonts/LiberationSans.ttf");
         }
 #endif
-        Panel Mount(string id,Vector3 p,Quaternion q)
+        Panel Mount(string id)
         {
             var t=new GameObject(id).transform;
             t.SetParent(transform,false);
-            t.SetPositionAndRotation(p,q);
             return new Panel(t,typeface,ink);
         }
 
         void Start()
         {
             ink=new Material(graphics);
+            for(int i=0;i<3;i++)
+            {
+                screens[i]=Mount("MFD "+i);
+                keys[i]=Mount("Controls "+i);
+            }
+            chart=new TerrainChart();
+            // The map stands far out, where the finds of the eye have room on it.
+            wide=game.Hull.OreEye;
+            UseVessel(game.Crew?.Visiting==true ? game.Crew.Deck : game.Model);
+            Draw();
+        }
+
+        // The glass, pointer hit tests and controller marks share these transforms.
+        // Changing decks must never move the pilot's seat or bind a different stick.
+        internal void UseVessel(KestrelModel model)
+        {
+            if(chart==null) return;
+            var hull=model ? model.Type : game.Hull;
+            static void Place(Panel panel,Vector3 at,Quaternion rotation,float scale,bool fitted)
+            {
+                panel.Mount.SetPositionAndRotation(at,rotation);
+                panel.Mount.localScale=Vector3.one*scale;
+                panel.Mount.gameObject.SetActive(fitted);
+            }
             Vector3 pivot=new(0,0,2.05f);
             var screen=Quaternion.Euler(18,0,0);
             var rail=Quaternion.Euler(40,0,0);
@@ -78,16 +101,16 @@ namespace Heliopause
                 var look=turn*screen;
                 var pitch=turn*rail;
                 float scale=.66f;
-                if(Kestrel.Active) KestrelHelm.PanelPose(i,out face,out look,out strip,out pitch,out scale);
-                screens[i]=Mount("MFD "+i,face,look);
-                keys[i]=Mount("Controls "+i,strip,pitch);
-                screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*scale;
+                if(model) KestrelHelm.PanelPose(i,out face,out look,out strip,out pitch,out scale,hull);
+                bool fitted=hull.Displays==null || hull.Displays[i]!=null;
+                Place(screens[i],face,look,scale,fitted);
+                Place(keys[i],strip,pitch,scale,fitted && hull.Strips);
             }
-            chart=new TerrainChart();
-            // The map stands far out, where the finds of the eye have room on it.
-            if(game.Hull.OreEye) (ore,wide)=(new OreEye(),true);
-            if(game.Hull.Boards.Length>0 && game.Model.Rig is ShipRig rig) board=new(game,rig,typeface,ink);
-            Draw();
+            board?.Dispose();
+            board=null;
+            focus=-1;
+            dragging=false;
+            next=0;
         }
 
         DrayScreens board;
@@ -100,7 +123,7 @@ namespace Heliopause
             if(ink) Destroy(ink);
         }
 
-        bool ScreensOn => game.Power.Live && game.systems.IsOn("Instruments");
+        bool ScreensOn => isActiveAndEnabled && game.Power.Live && game.systems.IsOn("Instruments");
         internal Transform MapMount => ScreensOn ? screens[0]?.Mount : null;
         internal Transform InspectionMount => ScreensOn ? screens[game.pointer.AirFocused?1:0]?.Mount : null;
 
@@ -115,7 +138,7 @@ namespace Heliopause
         {
             int previous=focus;
             focus=-1;
-            if(chart==null || game.PowerPercent<=0) { dragging=false; return null; }
+            if(chart==null || !isActiveAndEnabled || game.Crew?.Visiting==true || game.PowerPercent<=0) { dragging=false; return null; }
             bool power=game.systems.IsOn("Instruments");
             bool air=game.pointer.AirFocused;
             bool dial=power && !air && !game.Route.Active && !game.Route.Assisting;
@@ -382,6 +405,11 @@ namespace Heliopause
                 focus=-1;
             }
             if(game.Halted) return;
+            if(board==null && game.ObservedHull.Boards.Length>0)
+            {
+                var vessel=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
+                if(vessel && vessel.Rig!=null) board=new(game,vessel,typeface,ink);
+            }
             board?.Tick();
             // Paint the same frame as the spoken cue, including when alerts
             // are muted or the pilot has zoomed in on another navigation tab.
@@ -429,6 +457,7 @@ namespace Heliopause
             {
                 screens[i].Present();
                 var panel=keys[i];
+                if(!panel.Mount.gameObject.activeSelf) continue;
                 for(int j=0;j<6 && game.PowerPercent>0;j++)
                 {
                     int n=i*6+j;
@@ -798,7 +827,7 @@ namespace Heliopause
         void WeatherMap(Panel p)
         {
             var c=WeatherCentre;
-            chart.Draw(p,c,game,wide,true);
+            chart.Draw(p,c,game,Wide,true);
             var air=game.weather.Airflow;
             float heading=TerrainChart.Heading(game);
             // Leave the rim clear for the rotating north indicator.
@@ -917,7 +946,7 @@ namespace Heliopause
             bool pinned=game.Map.TrySurfacePin(OceanWorld.World,out double pinLat,out double pinLon);
             var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
             var flat=freight?approach:pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
-            chart.Draw(p,c,game,wide);
+            chart.Draw(p,c,game,Wide);
             Finds(p,c,heading);
             p.Circle(c,48,1.5f,Muted);
             p.Circle(c,95,1.5f,Muted);

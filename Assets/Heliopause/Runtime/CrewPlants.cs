@@ -14,6 +14,7 @@ namespace Heliopause
         internal struct Change
         {
             internal int planet,x,z,kind,site;
+            internal byte mask;
             internal uint seed;
             internal double time;
             internal TreeFall log;
@@ -22,13 +23,14 @@ namespace Heliopause
             internal (int,uint,int,int) Key => (planet,seed,x,z);
 
             internal static double SpacingFor(int kind) =>
-                kind==0?TreeSide/(double)TreeRows:kind==2?BedSide:GrassSide;
+                kind<=1?TreeSide/(double)TreeRows:kind==2?BedSide:GrassSide;
 
             internal bool Valid()
             {
-                if(!(time is >=0 and <=1e10) || kind is not (0 or 2 or 3)) return false;
+                if(!(time is >=0 and <=1e10) || (uint)kind>3) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
+                if(kind==1) return planet==2 && mask!=0;
                 if(kind!=0) return (uint)site<(kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f;
                 return log!=null && log.axis.sqrMagnitude is >.99f and <1.01f &&
@@ -58,6 +60,7 @@ namespace Heliopause
                 writer.Write(x);
                 writer.Write(z);
                 writer.Write(time);
+                if(kind==1) { writer.Write(mask); return; }
                 if(kind!=0)
                 {
                     writer.Write((ushort)site);
@@ -82,6 +85,7 @@ namespace Heliopause
                         new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),r.ReadSingle(),
                         new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
                         r.ReadSingle(),r.ReadSingle(),r.ReadSingle()){Scale=r.ReadSingle()};
+                else if(c.kind==1) c.mask=r.ReadByte();
                 else
                 {
                     c.site=r.ReadUInt16();
@@ -92,39 +96,68 @@ namespace Heliopause
             }
         }
 
-        const int Batch=48, MaxLogs=1024;
-        readonly Queue<Change> logs=new();
+        const int Batch=48;
         readonly Queue<Change> predicted=new();
         readonly Dictionary<(int,uint,int,int),Change> confirmed=new();
         readonly List<Change> outgoing=new();
         readonly Change[] incoming=new Change[Batch];
         readonly FloraField field;
-        int sample;
+        int sample,received;
+        Change[] replay;
 
         internal CrewPlants(CrewSession crew,Expedition game):base(crew,game)
         {
             field=game.weather.GetComponent<FloraField>();
+            foreach(var log in field.Timber) confirmed.Add(log.Key,log);
         }
 
         internal void Fell(int planet,uint seed,int x,int z,TreeFall log)
         {
-            var cut=new Change {planet=planet,seed=seed,x=x,z=z,log=log,time=game.EcologyTime};
-            if(!cut.Valid()) return;
+            var cut=new Change {planet=planet,seed=seed,x=x,z=z,log=log,time=Math.Max(double.Epsilon,game.EcologyTime)};
+            if(!cut.Valid() || confirmed.ContainsKey(cut.Key)) return;
             if(crew.IsHost) Remember(cut);
-            else predicted.Enqueue(cut);
+            else
+            {
+                field.ApplyFall(cut,game.EcologyTime,true);
+                predicted.Enqueue(cut);
+            }
+            outgoing.Add(cut);
+        }
+
+        internal void Strip(uint seed,int x,int z,byte mask)
+        {
+            var cut=new Change {kind=1,planet=2,seed=seed,x=x,z=z,mask=mask,time=game.EcologyTime};
+            if(!cut.Valid() || crew.IsHost && !field.ApplyStrip(ref cut)) return;
             outgoing.Add(cut);
         }
 
         void Remember(in Change cut)
         {
-            if(logs.Count>=MaxLogs)
-            {
-                var first=logs.Dequeue();
-                confirmed.Remove(first.Key);
-                field.Forget(first);
-            }
-            logs.Enqueue(cut);
+            if(field.Timber.Count==MaxLogs) confirmed.Remove(field.Timber.Peek().Key);
+            field.ApplyFall(cut,game.EcologyTime);
             confirmed.Add(cut.Key,cut);
+        }
+
+        // A socket may return without leaving the world. Keep the old
+        // colliders until the entire replacement has made it over the wire.
+        void ReplaceHistory()
+        {
+            field.ClearHistory();
+            confirmed.Clear();
+            foreach(var change in replay)
+            {
+                if(change.seed!=Seed(change.planet)) continue;
+                if(change.kind==0)
+                {
+                    if(!confirmed.ContainsKey(change.Key)) Remember(change);
+                }
+                else
+                {
+                    var mask=change;
+                    field.ApplyStrip(ref mask);
+                }
+            }
+            replay=null;
         }
 
         void SendChanges(List<Change> entries,int target)
@@ -142,7 +175,11 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
-            var snapshot=new List<Change>(logs);
+            var snapshot=new List<Change>(field.Timber);
+            field.CollectPlumes(snapshot);
+            // Zero cannot be a batch. Follow it with the little-endian count
+            // of durable entries. Browse and live events queue behind them.
+            Send(new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)},peer);
             field.CollectBrowse(snapshot,true);
             SendChanges(snapshot,peer);
         }
@@ -183,6 +220,16 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
+            if(!crew.IsHost && reader.BaseStream.Length==3)
+            {
+                if(reader.ReadByte()!=0) return Verdict.Malformed;
+                int total=reader.ReadUInt16();
+                if(total>2*MaxLogs) return Verdict.Malformed;
+                received=0;
+                replay=new Change[total];
+                if(total==0) ReplaceHistory();
+                return Verdict.Applied;
+            }
             int count=Decode(reader,incoming);
             if(count==0) return Verdict.Malformed;
             var pilot=Pilot(source);
@@ -192,11 +239,18 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var change=incoming[i];
+                if(replay!=null)
+                {
+                    if(change.kind>1) return Verdict.Malformed;
+                    replay[received++]=change;
+                    if(received==replay.Length) ReplaceHistory();
+                    continue;
+                }
                 if(change.seed!=Seed(change.planet)) continue;
                 if(crew.IsHost)
                 {
                     if(!change.Near(vessel.Frame,pilot.Frame) || change.time>now+3 || change.time<now-15) continue;
-                    if(change.kind!=0 && Authority(source,CrewWildlife.AuthorityRadius)!=source) continue;
+                    if(change.kind>=2 && Authority(source,CrewWildlife.AuthorityRadius)!=source) continue;
                 }
                 if(change.kind==0)
                 {
@@ -206,7 +260,10 @@ namespace Heliopause
                         continue;
                     }
                     Remember(change);
-                    field.ApplyFall(change,now);
+                }
+                else if(change.kind==1)
+                {
+                    if(!field.ApplyStrip(ref change)) continue;
                 }
                 else if(!field.ApplyBrowse(change,now)) continue;
                 if(crew.IsHost) outgoing.Add(change);
@@ -217,9 +274,15 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
-        internal void ApplyFall(in CrewPlants.Change c,double now)
+        internal void ApplyFall(in CrewPlants.Change c,double now,bool prediction=false)
         {
-            c.log.Start(now-c.time);
+            if(!prediction)
+            {
+                if(Timber.Count==MaxLogs) Forget(Timber.Dequeue());
+                Timber.Enqueue(c);
+            }
+            // Time zero denotes a settled log restored from a previous visit.
+            c.log.Start(c.time==0 ? 60 : now-c.time);
             fallen[c.Key]=c.log;
             RefreshTree(c);
         }
@@ -235,12 +298,17 @@ namespace Heliopause
             int i=(int)Math.Floor(c.x/(double)TreeRows),j=(int)Math.Floor(c.z/(double)TreeRows);
             var patch=layers[0].At(i,j);
             if(patch.x!=i || patch.z!=j) return;
-            patch.cut=true;
             int site=c.x-i*TreeRows+(c.z-j*TreeRows)*TreeRows;
             for(int n=0;n<patch.count;n++)
             {
                 ref var tree=ref patch.plants[n];
                 if(tree.site!=site) continue;
+                if(c.kind==1)
+                {
+                    FollowPlumes(ref tree,patch,c.time);
+                    return;
+                }
+                patch.cut=true;
                 if(fallen.TryGetValue(c.Key,out var log))
                 {
                     tree.scale=log.Scale;

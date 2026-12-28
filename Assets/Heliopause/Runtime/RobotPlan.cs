@@ -639,6 +639,11 @@ namespace Heliopause
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.Strip, Kind=HomeKind.Pad, Fitting=spot.Id });
         }
 
+        // The survey sight extends beyond arm's reach. Both ends of
+        // a linked order must be in reach of the same pilot.
+        internal static bool ReachesBed(IHomeWorld world,int peer,HomeSite site,bool pair,Vector3 first,Vector3 second) =>
+            world.Reaches(peer,site,first) && (!pair || world.Reaches(peer,site,second));
+
         // A strip books two regular sections together. An edge, a corner or
         // one remaining square books a single bed on the same grid.
         HomeRefusal Strip(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
@@ -656,7 +661,7 @@ namespace Heliopause
             do second.Id++; while(site.Fittings.ContainsKey(second.Id));
             if(pair && ((second.Position-first.Position).sqrMagnitude>37 || HomeShape.Meets(first,second))) return HomeRefusal.Changed;
 
-            if(!world.Reaches(edit.Peer,site,first.Position) || pair && !world.Reaches(edit.Peer,site,second.Position)) return HomeRefusal.Reach;
+            if(!ReachesBed(world,edit.Peer,site,pair,first.Position,second.Position)) return HomeRefusal.Reach;
             var bed=MeasureBed(site,world,pair,ref first,ref second,out var bottom,out var top);
             if(edit.State==1)
             {

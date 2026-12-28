@@ -31,6 +31,7 @@ namespace Heliopause
             if(others.TryGetValue(type,out var known)) return known.model;
             var model=KestrelModel.Load(game.Model.transform.parent,type);
             model.gameObject.SetActive(false);
+            if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
             foreach(var part in model.Parts)
                 if(!Swapped(part,model)) part.Renderer.enabled=false;
             others[type]=(model,KestrelDrives.BuildPorts(model,model.transform));
@@ -73,10 +74,11 @@ namespace Heliopause
             {
                 foreach(var part in game.Model.Parts)
                     if(Swapped(part,other)) Hide(part.Renderer);
-                Hide(game.weather.exhaust.transform.Find("Ceramic control ports").GetComponent<MeshRenderer>());
+                if(KestrelDrives.Ports(game,game.Model) is MeshRenderer ports) Hide(ports);
                 other.gameObject.SetActive(true);
             }
             if(homeWalk) homeWalk.gameObject.SetActive(!other);
+            if(game.avionics) game.avionics.UseVessel(Deck);
             if(!disposing)
             {
                 game.weather.exhaust.UseVessel(Deck.Type,visited?others[Deck.Type].ports:null);
@@ -290,7 +292,7 @@ namespace Heliopause
                 var model=display.Vessel(Pilot.Hull);
                 ship??=new CrewShip(game,model);
                 var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
-                ship.Simplify(display.crowd,Peer,position,rotation,model.Type,motion.Gear);
+                if(model) ship.Simplify(display.crowd,Peer,position,rotation,model.Type,motion.Gear);
                 ship.Show(position,rotation,motion.Gear,motion.Door,motion.Drive,dt,motion.Lights,
                     motion.Ramp,motion.RampPitch,motion.RampExtension,damage?.LostGear??0,motion.RampBlocked);
                 ship.Aft(Peer,motion,Peer==game.Crew.LocalPeer?game.Manifest:Pilot.Mirror,dt,damage);

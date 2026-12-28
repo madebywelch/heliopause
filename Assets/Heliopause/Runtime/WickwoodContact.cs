@@ -52,8 +52,8 @@ namespace Heliopause
             return stem;
         }
 
-        // The local heel and nearby crew heel strikes already use the same
-        // footprint path. Only a few metres around a real contact need work.
+        // The pilot making contact sees the exact frozen stem. Other pilots
+        // receive its mask, even if their local weather has moved on.
         void BrushPlumes(Vector3 sole,Vector3 heading)
         {
             double x=game.Latitude*Radius+sole.x,z=game.SurfaceAngle*Radius+sole.z;
@@ -106,9 +106,37 @@ namespace Heliopause
         {
             if((mask&~plant.plumes)==0) return;
             plant.plumes|=(byte)mask;
-            stripped[WickSite(patch,plant.site)]=plant.plumes;
-            Broken++;
+            var (terrain,xSite,zSite)=WickSite(patch,plant.site);
+            if(game.Crew?.Get<CrewPlants>() is { } crew) crew.Strip(terrain,xSite,zSite,(byte)mask);
+            else
+            {
+                var cut=new CrewPlants.Change {kind=1,planet=2,seed=terrain,x=xSite,z=zSite,mask=(byte)mask};
+                ApplyStrip(ref cut);
+            }
+            BreakAt(in plant,patch,mask,at,way);
+        }
 
+        // A nearby crew member can hear a fresh break. Never ring a second
+        // time for the pilot who made it, or for a save or a late arrival.
+        void FollowPlumes(ref Specimen plant,Patch patch,double when)
+        {
+            byte prior=plant.plumes;
+            plant.plumes=Plumes(patch,plant.site);
+            int lost=plant.plumes&~prior;
+            if(lost==0 || when<=0 || game.EcologyTime-when>1) return;
+            ref readonly var line=ref lines[plant.line];
+            for(int stem=0;stem<FloraGeometry.WickCount(line.Variant);stem++)
+            {
+                if((lost&(1<<stem))==0) continue;
+                var at=plant.rotation*FloraGeometry.WickAxis(in line,stem,.54f)*plant.scale;
+                BreakAt(in plant,patch,lost,at,FloraTread.Way(at.x,at.z));
+                break;
+            }
+        }
+
+        void BreakAt(in Specimen plant,Patch patch,int mask,Vector3 at,byte way)
+        {
+            Broken++;
             double x=patch.x*(double)TreeSide+plant.root.x+at.x,z=patch.z*(double)TreeSide+plant.root.z+at.z;
             float level=plant.root.y+at.y;
             var point=Quaternion.Inverse(game.Rotation)*new Vector3((float)(x-game.Latitude*Radius),

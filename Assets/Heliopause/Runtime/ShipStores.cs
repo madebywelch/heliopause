@@ -26,6 +26,26 @@ namespace Heliopause
         BoxCollider bin;
         bool presentStores;
 
+        // Surveyor is the scene rig. Its first 27 fittings are serialized,
+        // so append the replacement for the vacuum unit after the old leaves.
+        internal const int SurveyorStore=27;
+        internal static Vector3 SurveyorSlide => Vector3.forward*.280f;
+
+        void BindSurveyorStores()
+        {
+            var tray=transform.Find(StoreBody).GetComponent<MeshRenderer>();
+            bin=tray.gameObject.AddComponent<BoxCollider>();
+            bin.center=tray.localBounds.center;
+            bin.size=tray.localBounds.size;
+            stores=new Part
+            {
+                shape=bin, origin=tray.transform.position, orientation=tray.transform.rotation,
+                closed=bin.bounds, title="ship stores", slide=SurveyorSlide
+            };
+            System.Array.Resize(ref parts,parts.Length+1);
+            parts[^1]=stores;
+        }
+
         // A drawer is an access point, never a second save of its contents.
         // Resume with its front flush so no pilot wakes inside the tray.
         internal void RestoreFittings(byte[] state)
@@ -50,6 +70,9 @@ namespace Heliopause
                 var nearest=new Vector3(Mathf.Clamp(feet.x,low.x,high.x),feet.y,Mathf.Clamp(feet.z,low.z,high.z));
                 return (feet-nearest).sqrMagnitude<radius*radius;
             }
+            if(hull==ShipType.Surveyor && hull.Air.At(feet)==ShipAir.Room.WetRoom &&
+                InCase(new(-1.49f,.094f,-4.20f),new(-.87f,1.055f,-3.789f)))
+                return new(-1.18f,.105f,-3.10f);
             if(hull==ShipType.Turnstone && hull.Air.At(feet)!=ShipAir.Room.WetRoom) return feet;
             if(hull==ShipType.Turnstone && InCase(new(1.612f,1.28f,6.797f),new(1.923f,2.388f,7.752f)))
                 return new(1.09f,1.29f,7.46f);

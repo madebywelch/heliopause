@@ -93,6 +93,7 @@ namespace Heliopause
             if (Kestrel.Active) return;
             Physics.SyncTransforms();
             parts = Array.ConvertAll(leaves,Bind);
+            BindSurveyorStores();
             IndexParts();
         }
 
@@ -320,6 +321,9 @@ namespace Heliopause
             }
         }
 
+        internal static Vector3 SurveyorPanel(string name) =>
+            Vector3.forward*(name=="WetPanel0" ? 1f : name=="WetPanel1" ? .61f : .22f);
+
         static Part Bind(BoxCollider shape)
         {
             string name = shape.name;
@@ -332,8 +336,8 @@ namespace Heliopause
             if (name.StartsWith("WetPanel",StringComparison.Ordinal))
             {
                 part.bathroom=true;
-                part.slide=Vector3.forward*(name=="WetPanel0" ? 1f : name=="WetPanel1" ? .61f : .22f);
-                part.title="wet room";
+                part.slide=SurveyorPanel(name);
+                part.title="utility room";
             }
             else if (name.StartsWith("Stern",StringComparison.Ordinal))
             {

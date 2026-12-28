@@ -70,6 +70,7 @@ namespace Heliopause
         public float Erosion;
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
+        public string PlantDamage;
         // Everything that has moved the ground, on every world, in its order, and how deep the hull went
         // through it. Older saves have neither.
         public string Ground;
@@ -221,6 +222,7 @@ namespace Heliopause
             if(Cells!=null) foreach(var cell in Cells)
                 if(cell?.Place==CellPlace.Ground) cell.Place=CellPlace.Lost;
             Trodden=null;
+            PlantDamage=null;
             Life=null; // The herds of other squares
         }
 

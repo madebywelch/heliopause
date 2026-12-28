@@ -243,10 +243,87 @@ namespace Heliopause
                 if(!field.WickState(bank,out _,out _,out byte kept) || kept!=lost)
                     throw new InvalidOperationException("Broken fronds grew back when reloaded.");
                 Log($"Wickwood frost damaged mask {lost}, repeated {again}, reloaded {kept}");
+                WickJourney(field,bank,kept,x,z,site.Ground);
             }
             else yield return WickCollision(field,tree,x,z,site.Ground);
             game.weather.DebugPanel.Clear();
             game.enabled=true;
+        }
+
+        static void WickJourney(FloraField field,FloraTrunk bank,byte lost,double x,double z,float ground)
+        {
+            int signals=field.Broken;
+            int logs=field.Felled;
+            var foot=bank.transform.localPosition;
+            var pose=bank.transform.localRotation;
+            var scale=bank.transform.localScale;
+            var neighbours=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
+                .Where(t=>t.field==field && t!=bank && t.shape.enabled).ToArray();
+            var state=new JourneyRecord { Version=JourneyRecord.Schema,Terrain=ReliefMap.Revision };
+            field.Capture(state);
+            var saved=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
+            if(string.IsNullOrEmpty(saved.PlantDamage) || saved.PlantDamage!=state.PlantDamage)
+                throw new InvalidOperationException("Wickwood damage lost in the journey record.");
+
+            // An already loaded stem must update before a growth pass or a
+            // trip out of sight gets the chance to fix a stale mask.
+            void Check(string label,byte expected,int? fallen=null)
+            {
+                if(!field.WickState(bank,out _,out bool frozen,out byte mask) || !frozen || mask!=expected)
+                    throw new InvalidOperationException($"Frozen Wickwood after {label} expected mask {expected}, got {mask}.");
+                if(!bank.shape.enabled || (fallen.HasValue && field.Felled!=fallen.Value) ||
+                    Vector3.Distance(bank.transform.localPosition,foot)>.002f ||
+                    Quaternion.Angle(bank.transform.localRotation,pose)>.1f || bank.transform.localScale!=scale)
+                    throw new InvalidOperationException($"Wickwood root, pose or fall count changed after {label}.");
+                foreach(var other in neighbours)
+                    if(!field.WickState(other,out _,out _,out byte adjacent) || adjacent!=0 || !other.shape.enabled)
+                        throw new InvalidOperationException($"Wickwood damage reached {other.x},{other.z} after {label}.");
+                field.Capture(state);
+                if(expected!=0 && state.PlantDamage!=saved.PlantDamage ||
+                    expected==0 && fallen==0 && !string.IsNullOrEmpty(state.PlantDamage))
+                    throw new InvalidOperationException($"Wickwood ledger changed on a second save after {label}.");
+                Log($"Wickwood journey {label} cell {bank.x},{bank.z} mask {mask} logs {field.Felled} neighbours {neighbours.Length}");
+            }
+
+            field.Restore(JsonUtility.FromJson<JourneyRecord>("{}"));
+            Check("legacy",0,0);
+            field.Restore(saved);
+            Check("round trip",lost,logs);
+
+            // A damaged last record cannot leave partially restored stems.
+            var bytes=Convert.FromBase64String(saved.PlantDamage);
+            var truncated=Convert.ToBase64String(bytes,0,bytes.Length-1);
+            bool warned=false;
+            void Notice(string text,string stack,LogType type) => warned|=type==LogType.Warning;
+            Application.logMessageReceived+=Notice;
+            try { field.Restore(new JourneyRecord { Version=JourneyRecord.Schema,PlantDamage=truncated }); }
+            finally { Application.logMessageReceived-=Notice; }
+            if(!warned) throw new InvalidOperationException("No warning for truncated Wickwood damage.");
+            Check("truncated",0,0);
+
+            // Change the terrain profile only during decoding. The same
+            // lattice address on a different Lumen inherits no damage.
+            uint seed=OceanWorld.Seed(2);
+            try
+            {
+                OceanWorld.SetPreviewSeed(2,seed^1u);
+                field.Restore(saved);
+            }
+            finally { OceanWorld.SetPreviewSeed(2,seed); }
+            Check("other seed",0);
+            field.Restore(saved);
+            Check("recovered",lost,logs);
+            if(field.Broken!=signals) throw new InvalidOperationException("Loading damage rang a plume twice.");
+            var remote=new CrewPlants.Change {kind=1,planet=2,seed=seed,x=bank.x,z=bank.z,
+                time=game.EcologyTime,mask=(byte)(lost==1?2:1)};
+            if(!field.ApplyStrip(ref remote) || field.ApplyStrip(ref remote) || field.Broken!=signals+1 ||
+                !field.WickState(bank,out _,out _,out byte shared) || shared!=remote.mask)
+                throw new InvalidOperationException("A live crew break should ring only once.");
+            Log($"Wickwood crew break merged mask {shared}, one fresh signal and no replay signals");
+            field.Restore(saved);
+            var returned=WickReturn(field,bank,x,z,ground);
+            if(!field.WickState(returned,out _,out _,out byte kept) || kept!=lost)
+                throw new InvalidOperationException("Restored Wickwood damage did not survive streaming.");
         }
 
         // Find half an hour of real cloud before a clear front. Compare
@@ -308,6 +385,22 @@ namespace Heliopause
             if(Quaternion.Angle(log.transform.localRotation,pose)>.1f)
                 throw new InvalidOperationException("A felled Wickwood grew back when reloaded.");
             Log($"Wickwood log retains tilt {Quaternion.Angle(upright,pose):F1} degrees after a 1200 m return trip");
+            var rest=log.transform.localPosition;
+            var scale=log.transform.localScale;
+            bool solid=log.shape.enabled;
+            var state=new JourneyRecord();
+            field.Capture(state);
+            field.Restore(new JourneyRecord());
+            field.Refresh(true);
+            if(field.Felled!=0 || Quaternion.Angle(log.transform.localRotation,upright)>.1f || !log.shape.enabled)
+                throw new InvalidOperationException("Fresh flight inherited a fallen tree.");
+            field.Restore(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state)));
+            field.Refresh(true);
+            float distance=Vector3.Distance(rest,log.transform.localPosition);
+            if(field.Felled!=before+1 || distance>.002f || Quaternion.Angle(log.transform.localRotation,pose)>.1f ||
+                log.transform.localScale!=scale || log.shape.enabled!=solid)
+                throw new InvalidOperationException($"Restored log moved {distance:F4} m or changed pose or collision state.");
+            Log($"Wickwood bow save recovered root within {distance:F5} m, scale {scale.y:F3}, collider {solid}");
             game.damage.Service();
             for(int i=0;i<12;i++) { game.weather.Simulate(game,1f/30); yield return Frames(1); }
             var middle=log.transform.position+1.45f*log.transform.localScale.y*log.transform.up;

@@ -76,6 +76,7 @@ namespace Heliopause
         void Reclaim()
         {
             game.Drill.Open(LandingSite.Host,IsHost ? coming?.Wells??default : default);
+            game.weather.GetComponent<FloraField>()?.RestoreDamage(IsHost ? coming?.PlantDamage : null);
             if(!IsHost || coming==null) return;
             GroundLog.Restore(coming.Ground);
             LifeLedger.Load(coming.Life);
@@ -108,7 +109,11 @@ namespace Heliopause
                 own.Now.Pilot=game.CapturePilot();
                 if(IsHost) (own.Epoch,own.Weather)=(BinarySystem.Time,(float)WeatherTime);
             }
-            if(IsHost && Visiting) own.Wells=game.Drill.Capture();
+            if(IsHost && Visiting)
+            {
+                own.Wells=game.Drill.Capture();
+                own.PlantDamage=game.weather.GetComponent<FloraField>()?.CaptureDamage();
+            }
             own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1 };
             if(!(now ? notes.Write(own) : notes.Queue(own))) game.CrewNotice(notes.Problem);
         }
@@ -157,7 +162,7 @@ namespace Heliopause
             state.Port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
             (state.Cargo,state.Focus,state.Cells,state.Homes,state.Trodden)=(Array.Empty<Shipment>(),0,null,null,null);
             state.Trike=state.Drover=default;
-            if(!host) state.Ground=state.Life=null;
+            if(!host) state.Ground=state.Life=state.PlantDamage=null;
             return state;
         }
     }

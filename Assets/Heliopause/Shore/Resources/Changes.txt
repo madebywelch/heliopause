@@ -1,3 +1,13 @@
+0138
+- Return to a fallen tree after saving and restarting
+- Break a frozen Wickwood frond and check the same stem later
+- Join a friend on this build and compare the damage
+- Board another ship and check the screens sit on its console
+- Return to your own helm and try the controls again
+- Cross the Turnstone drill threshold without flickering tread
+- Check the new reach hint on a long landing strip
+- Move closer to both halves before sending the builders
+
 0137
 - Find a working drawer in place of the old washroom fittings
 - On Kestrel and Sounder, look under the utility room mirror

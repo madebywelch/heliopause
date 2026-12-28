@@ -977,9 +977,9 @@ def overhead_storage():
             screw((-1.531, y, 0.182 + side * 0.466), X, 0.006)
 
 
-def wet_room():
+def utility_room():
     group("Head")
-    # Three telescoping panels stack inside the fixed thermostat pocket.
+    # Three telescoping panels stack inside the fixed pocket.
     box((-1.128, 1.148, -2.284), (1.044, 2.287, 0.082), "Bone", 0.039, 3)
     box((-0.609, 1.103, -2.611), (0.079, 2.172, 0.582), "Bone", 0.028, 3)
     box((-0.612, 1.105, -4.227), (0.105, 2.166, 0.404), "Bone", 0.029, 3)
@@ -1028,11 +1028,9 @@ def wet_room():
     box((-0.737, 2.111, -3.359), (0.168, 0.071, 1.462), "Trim", 0.011)
     box((-0.601, 2.179, -3.349), (0.128, 0.196, 2.18), "Bone", 0.049, 3)
     box((-0.616, 0.044, -3.356), (0.13, 0.052, 2.18), "Steel", 0.015)
-    box((-1.116, 0.061, -3.368), (0.919, 0.045, 2.12), "Bone", 0.019, 2)
+    box((-1.116, 0.06625, -3.368), (0.919, 0.0555, 2.12), "Bone", 0.019, 2)
     cyl((-1.08, 2.279, -3.34), 0.116, 0.04, "Bone", Y, 36, 0.01)
     light(-1.08, 2.24, -3.34, 0.078)
-    label((-0.548, 1.528, -2.665), "WET ROOM", Z, Y, 0.039, "DarkSteel")
-    box((-0.558, 1.533, -2.665), (0.018, 0.092, 0.319), "Bone", 0.008, 2)
     # The bright witness stripe lines up across the jamb only when fully closed.
     box((-0.576, 0.858, -4.074), (0.05, 0.084, 0.096), "DarkSteel", 0.019, 3)
     box((-0.549, 0.858, -4.066), (0.008, 0.011, 0.062), "Orange", 0.002)
@@ -1052,405 +1050,48 @@ def wet_room():
     box((-0.849, 1.092, -2.653), (0.036, 1.979, 0.622), "Trim", 0.015, 2)
     box((-0.849, 1.092, -2.953), (0.042, 1.983, 0.021), "Rubber", 0.009, 2)
     box((-0.715, 1.093, -2.339), (0.276, 1.969, 0.027), "Trim", 0.012)
-    shower()
-    shower_tray()
-    marine_toilet()
+    stores()
 
 
-def shower():
-    """Twin service lines feed the thermostatic valve and overhead rain head."""
-    group("Head")
-    mixer = V((-1.553, 1.173, -2.719))
+def stores():
+    """Deck-mounted locker, with a 280 mm pull toward the partition pocket."""
+    x = -1.18
+    # An elastomer foot lands on the deck at .094. Leave clearance for
+    # the full stack of sliding leaves along the starboard side of the case.
+    box((x, .10125, -4.012), (.584, .0145, .354), "Rubber", .006, 2)
+    box((x, .129, -4.012), (.612, .041, .376), "DarkSteel", .015, 3)
+    box((x, .362, -4.018), (.600, .425, .352), "Bone", .031, 4)
+    box((x, .587, -4.012), (.612, .025, .368), "Trim", .010, 3)
+    box((x, .808, -4.184), (.570, .417, .024), "DarkSteel", .006)
+    for sign in (-1, 1):
+        wall = x + sign * .295
+        box((wall, .808, -4.017), (.020, .417, .358), "Trim", .007, 2)
+        for height in (.668, .924):
+            # Stationary runners keep 44 mm of overlap at full travel.
+            box((x + sign * .281, height, -4.002), (.008, .039, .332), "DarkSteel", .003)
+            for lip in (-1, 1):
+                box((x + sign * .2735, height + lip * .016, -4.002), (.007, .007, .332), "Steel", .002)
+        for height in (.212, .514):
+            screw((x + sign * .248, height, -3.842), Z, .008)
+    box((x, 1.032, -4.001), (.617, .031, .402), "Bone", .014, 4)
+    box((x, 1.050, -4.001), (.570, .005, .352), "Rubber", .002, 2)
+    for sign in (-1, 1):
+        for z in (-4.141, -3.861):
+            screw((x + sign * .245, 1.0525, z), Y, .006)
 
-    # Removable ceiling liner, vent grille and stern maintenance panel.
-    box((-1.168, 2.296, -3.31), (0.915, 0.036, 1.969), "Bone", 0.017, 3)
-    box((-1.16, 1.156, -4.322), (0.914, 2.18, 0.033), "Trim", 0.014, 2)
-    box((-1.150, 1.602, -4.296), (0.77, 1.224, 0.029), "Bone", 0.013, 2)
-    for side in [-1, 1]:
-        for h in [1.027, 2.179]:
-            screw((-1.15 + side * 0.346, h, -4.28), Z, 0.008)
-    box((-1.148, 1.924, -4.272), (0.40, 0.235, 0.02), "Steel", 0.009, 3)
-    box((-1.148, 1.924, -4.261), (0.378, 0.211, 0.009), "Black", 0.004)
-    for j in range(10):
-        box((-1.148, 1.835 + 0.0195 * j, -4.254), (0.365, 0.010, 0.016), "Trim", 0.003, 2, rx(19))
-    # The riser and its drop-ear elbows bolt through a continuous wall liner.
-    box((-1.635, 1.130, -3.31), (0.033, 2.145, 1.954), "Bone", 0.014, 3)
-    box((-1.613, 1.075, -2.719), (0.029, 1.985, 0.532), "Trim", 0.012, 2)
-    box((-1.597, 1.079, -2.719), (0.015, 1.961, 0.51), "Ivory", 0.007)
-    for side in [-1, 1]:
-        for y in [0.154, 1.975]:
-            screw((-1.588, y, -2.719 + side * 0.228), X, 0.0075)
-    for offset, colour in [(-0.116, "Orange"), (0.116, "Navy")]:
-        z = mixer.z + offset
-        p = V((-1.56, 0.083, z))
-        cyl(p + Y * 0.006, 0.046, 0.02, "Steel", Y, 28)
-        cyl(p + Y * 0.036, 0.033, 0.049, "DarkSteel", Y, 24, 0.005)
-        bar(p + Y * 0.036, p + Y * 1.024, 0.014, "Steel", 20)
-        for height in [0.078, 0.918, 0.974]:
-            cyl(p + Y * height, 0.022, 0.035, "Steel", Y, 8, 0.002)
-            cyl(p + Y * (height + 0.019), 0.019, 0.007, colour, Y, 18)
-        for height in [0.318, 0.727]:
-            q = p + Y * height
-            box(q - X * 0.033, (0.064, 0.047, 0.072), "DarkSteel", 0.013, 2)
-            cyl(q, 0.021, 0.022, "Trim", Y, 16)
-            screw(q - X * 0.007 + Z * 0.029, X, 0.004)
-
-    box(mixer - X * 0.024, (0.095, 0.265, 0.478), "Steel", 0.038, 4)
-    box(mixer + X * 0.023, (0.016, 0.253, 0.461), "Rubber", 0.007, 3)
-    box(mixer + X * 0.031, (0.008, 0.240, 0.447), "Bone", 0.004, 3)
-    for dx in [-1, 1]:
-        for dy in [-1, 1]:
-            screw(mixer + V((0.036, dy * 0.097, dx * 0.198)), X, 0.006)
-    # Detents mirror WetRoom.Tick. Only the temperature selector has a
-    # centre position. Keep all legends outside the moving hand grip.
-    for offset, name, legend in [(-0.116, "ShowerHeat", "TEMP"), (0.116, "ShowerValve", "FLOW")]:
-        c = mixer + Z * offset
-        is_temp = name == "ShowerHeat"
-        label(c + V((0.036, -0.089, 0)), legend, Z, Y, 0.024, "Black")
-        stops = [(-70, "64"), (0, "91"), (70, "102")] if is_temp else [(-70, "OFF"), (70, "ON")]
-        if is_temp:
-            label(c + V((0.036, -0.089, 0.057)), "°F", Z, Y, 0.019, "Black")
-        for angle, word in stops:
-            direction = rx(angle) @ Y
-            label(c + X * 0.036 + direction * 0.090, word, Z, Y, 0.020, "Black")
-            box(c + X * 0.036 + direction * 0.063, (0.003, 0.013, 0.005),
-                "Black", 0.0014, 2, rx(angle))
-        for side in (-1, 1):
-            colour = ("Navy" if side < 0 else "Orange") if is_temp else "Black"
-            start = 5 if is_temp else 0
-            arc = [c + X * 0.035 + (rx(side * (start + j * (64 - start) / 20)) @ Y) * 0.064
-                   for j in range(21)]
-            pipe(arc, 0.0022 if is_temp else 0.0013, colour, 8)
-        # Static spindle, rotary seal and a knurled sleeve. The tapered
-        # paddle gives a clear direction even when the index is in shadow.
-        cyl(c + X * 0.039, 0.052, 0.010, "Rubber", X, 48, 0.002)
-        cyl(c + X * 0.045, 0.039, 0.009, "Steel", X, 40)
-        group(name)
-        cyl(c + X * 0.052, 0.042, 0.009, "Black", X, 40)
-        cyl(c + X * 0.063, 0.046, 0.021, "Steel", X, 48, 0.003)
-        for j in range(32):
-            angle = j * pi / 16
-            tooth = c + X * 0.063 + (Y * cos(angle) + Z * sin(angle)) * 0.045
-            bar(tooth - X * 0.007, tooth + X * 0.007, 0.0018, "DarkSteel", 6)
-        cyl(c + X * 0.074, 0.042, 0.007, "Rubber", X, 48, 0.001)
-        lathe(c, [(0.041, 0.076), (0.041, 0.079), (0.040, 0.081),
-                  (0.037, 0.082), (0, 0.082)], "Trim", 48, X)
-        pointer = rx(0 if is_temp else -70)
-        paddle = [rim(c + pointer @ (Y * y + X * x), pointer @ Z, X, w, d, 0.003)
-                  for y, x, w, d in [(-0.033, 0.084, 0.018, 0.009), (-0.027, 0.087, 0.023, 0.016),
-                                     (0.020, 0.088, 0.022, 0.017), (0.036, 0.087, 0.016, 0.016),
-                                     (0.042, 0.086, 0.009, 0.012)]]
-        contours([row[::-1] for row in paddle], "Rubber")
-        box(c + X * 0.096 + (pointer @ Y) * 0.024, (0.003, 0.024, 0.005),
-            "Orange", 0.0014, 2, pointer)
-        group("Head")
-
-    # Separate upper union, twin saddles and a housed swivel support the arm.
-    y0 = 1.290
-    x, z = -1.554, -2.719
-    cyl((x, y0 + 0.019, z), 0.038, 0.055, "Steel", Y, 12, 0.004)
-    cyl((x, y0 + 0.053, z), 0.028, 0.023, "DarkSteel", Y)
-    bar((x, y0 + 0.048, z), (x, 1.955, z), 0.0175, "Steel", 22)
-    for height in [1.478, 1.858]:
-        p = V((x, height, z))
-        cyl(p - X * 0.034, 0.046, 0.009, "DarkSteel", X, 32)
-        bar(p - X * 0.039, p, 0.019, "Steel", 14)
-        cyl(p, 0.027, 0.055, "Steel", Y, 24, 0.005)
-        for d in [-1, 1]:
-            screw(p - X * 0.028 + Z * 0.034 * d, X, 0.005)
-    outlet = V((-1.165, 2.01, -3.076))
-    start = V((x, 1.951, z))
-    across = V((outlet.x - x, 0, outlet.z - z)).normalized()
-    arc = [
-        start + across * 0.099 * (1 - cos(a)) + Y * 0.099 * sin(a) for a in [i * pi / 20 for i in range(11)]
-    ]
-    arc += [
-        outlet + Y * 0.04 - across * 0.061,
-        outlet + Y * 0.036 - across * 0.028,
-        outlet + Y * 0.016 - across * 0.008,
-        outlet,
-    ]
-    pipe(arc, 0.0175, "Steel", 20)
-    cyl(start, 0.023, 0.032, "DarkSteel")
-    cyl(outlet + Y * 0.009, 0.035, 0.045, "DarkSteel", Y, 24, 0.008)
-    lathe(
-        outlet,
-        [
-            (0, 0.01),
-            (0.028, 0.01),
-            (0.044, 0),
-            (0.110, -0.017),
-            (0.116, -0.023),
-            (0.116, -0.037),
-            (0.111, -0.042),
-            (0, -0.042),
-        ],
-        "Steel",
-        56,
-    )
-    ring(outlet - Y * 0.034, 0.115, 0.002, "Rubber", Y, 56)
-    cyl(outlet - Y * 0.043, 0.106, 0.006, "Rubber", Y, 48)
-    # WetRoom.cs places one independently phased stream beneath each nozzle.
-    for r, count in [(0.029, 6), (0.059, 12), (0.090, 18)]:
-        for j in range(count):
-            a = j * 2 * pi / count
-            p = outlet + V((r * cos(a), -0.048, r * sin(a)))
-            cyl(p, 0.0043, 0.006, "Trim", Y, 10)
-            cyl(p - Y * 0.003, 0.0022, 0.001, "Black", Y, 8, 0)
-    screw(outlet - Y * 0.047, -Y, 0.01)
-
-
-def shower_tray():
-    group("Head")
-    tray = V((-1.165, 0.0835, -3.076))
-    box(tray + Y * 0.002, (0.702, 0.017, 0.907), "Steel", 0.008, 3)
-    box(tray + Y * 0.010, (0.664, 0.012, 0.878), "Rubber", 0.005, 2)
-    # Soft tread on either side of a removable stainless drain grate.
-    for row in range(20):
-        z = -0.406 + row * 0.04275
-        for s in [-1, 1]:
-            box(tray + V((0.193 * s, 0.018, z)), (0.257, 0.009, 0.024), "DarkSteel", 0.004, 2)
-    box(tray + Y * 0.017, (0.102, 0.007, 0.821), "Steel", 0.003)
-    for j in range(24):
-        box(tray + V((0, 0.021, -0.369 + j * 0.032)), (0.076, 0.002, 0.014), "Black", 0.0008)
-    for s in [-1, 1]:
-        screw(tray + V((0, 0.021, s * 0.393)), Y, 0.006)
-    box((-1.594, 0.126, -3.349), (0.068, 0.088, 1.958), "Trim", 0.024, 3)
-    bath_linen()
-
-
-def bath_linen():
-    """A continuous folded bath sheet on a bent tube with gasketed wall sockets."""
-    origin = V((-1.538, 1.651, -3.407))
-    path = []
-    for side in (-1, 1):
-        mount = origin + side * Z * 0.245
-        cyl(mount - X * 0.079, 0.039, 0.006, "Rubber", X, 32)
-        lathe(mount, [(0.038, -0.076), (0.038, -0.071), (0.036, -0.069),
-                      (0.023, -0.069), (0.020, -0.066), (0.018, -0.054),
-                      (0.016, -0.052), (0.012, -0.052)], "Steel", 32, X)
-        ring(mount - X * 0.056, 0.0185, 0.0011, "DarkSteel", X, 32)
-        for dy in (-0.029, 0.029):
-            screw(mount + dy * Y - X * 0.069, X, 0.004)
-        elbow = [mount - X * 0.061]
-        for step in range(13):
-            a = step * pi / 24
-            elbow.append(mount - 0.032 * (X * (1 - sin(a)) + side * Z * (1 - cos(a))))
-        path.extend(elbow if side < 0 else reversed(elbow))
-    pipe(path, 0.012, "Steel", 20)
-
-    # Sample along the warp, over the bar and down to the longer front hem.
-    # Offset both surfaces radially through the bend to keep the loft intact.
-    fall = [0, 0.025, 0.064, 0.107, 0.162, 0.224, 0.282, 0.335, 0.367]
-    back = fall + [0.388, 0.396]
-    front = fall + [0.412, 0.447, 0.464, 0.468, 0.478, 0.480, 0.486, 0.497, 0.522, 0.527, 0.534]
-    path = [(-1, 0, d) for d in reversed(back)]
-    path += [(-cos(i * pi / 16), sin(i * pi / 16), 0) for i in range(1, 16)]
-    path += [(1, 0, d) for d in front]
-    rows = []
-    for j in range(57):
-        u = j / 56
-        row = []
-        for face in (1, -1):
-            for sign, rise, d in (path if face == 1 else reversed(path)):
-                t = d / 0.534
-                curl = 2 * u - 1
-                # Broad slack at one corner and a diagonal tension crease
-                # beneath the opposite selvage. Gravity straightens the centre.
-                pleat = (0.014 * sin(12 * u - 1.2 * t) + 0.006 * sin(23 * u + 2 * t)
-                         - 0.017 * math.exp(-((u - 0.29 + 0.12 * t) / 0.067)**2)
-                         + 0.018 * curl**6 + 0.0025 * sin(40 * u + 4 * t) * curl**2)
-                hem = d >= (0.527 if sign > 0 else 0.388)
-                loft = 0.0026 + (0.0011 if hem else 0) + 0.0007 * curl**16
-                if 0.464 <= d <= 0.497:
-                    loft -= 0.0008
-                r = 0.01468 + 0.0007 * curl**16 + face * loft
-                x = sign * (r + 0.007 * t) + pleat * (1 - math.exp(-6 * t))
-                y = rise * r - d + t * (0.013 * curl + 0.007 * sin(8 * u + 0.8) + 0.017 * curl**8)
-                z = 0.194 * curl * (1 - 0.065 * t) + 0.008 * t * sin(4 * u + 2 * t)
-                row.append(origin + V((x, y, z)))
-        rows.append(row)
-    # Follow the hem on both sides, sharing vertices at each colour change.
-    bands = {}
-    for i, (_, _, d) in enumerate(path):
-        if d in (0.464, 0.478, 0.486):
-            bands[i] = bands[2 * len(path) - 2 - i] = "Wool"
-    contours(rows, "Navy", bands=bands)
-
-
-def marine_toilet():
-    group("Head")
-    origin = V((-1.248, 0.0835, -3.894))
-
-    def ceramic(profile, material):
-        # Compress the circular section across the shoulders. Correct both
-        # position and normal for the elongated seat and bowl.
-        start = len(verts)
-        lathe(origin, profile, material, 64)
-        for i in range(start, len(verts)):
-            x, z, y = verts[i]
-            verts[i] = (origin.x + (x - origin.x) * 0.853, z, y)
-            a, b, c = norms[i]
-            norms[i] = tuple(V((a / 0.853, b, c)).normalized())
-
-    # Vacuum unit, wall fixings and seat supports.
-    box((-1.248, 0.532, -4.268), (0.493, 0.886, 0.152), "Bone", 0.047, 4)
-    box((-1.248, 0.654, -4.199), (0.451, 0.568, 0.029), "Trim", 0.013, 2)
-    box((-1.248, 0.653, -4.181), (0.431, 0.547, 0.023), "Ivory", 0.011, 2)
-    for side in [-1, 1]:
-        for height in [0.424, 0.886]:
-            screw((-1.248 + side * 0.191, height, -4.169), Z, 0.007)
-    for y in [0.195, 0.302]:
-        cyl((-1.248, y, -4.136), 0.065, 0.22, "Steel", Z, 32, 0.011)
-        cyl((-1.248, y, -4.136), 0.071, 0.06, "Rubber", Z, 32, 0.009)
-    ceramic([(0, 0), (0.175, 0), (0.185, 0.011), (0.185, 0.036), (0.171, 0.047), (0, 0.047)], "Steel")
-    ceramic(
-        [
-            (0, 0.042),
-            (0.166, 0.042),
-            (0.166, 0.053),
-            (0.147, 0.075),
-            (0.140, 0.148),
-            (0.158, 0.194),
-            (0.200, 0.245),
-            (0.217, 0.305),
-            (0.218, 0.338),
-            (0.216, 0.354),
-            (0.209, 0.361),
-            (0.168, 0.361),
-            (0.160, 0.354),
-            (0.159, 0.325),
-            (0.142, 0.302),
-            (0.100, 0.244),
-            (0.065, 0.217),
-            (0.054, 0.209),
-            (0, 0.209),
-        ],
-        "Ivory",
-    )
-    ceramic([(0.053, 0.209), (0.060, 0.214), (0.059, 0.223), (0.048, 0.229), (0, 0.229)], "DarkSteel")
-    ceramic([(0.056, 0.220), (0.048, 0.225), (0.048, 0.231), (0, 0.231)], "Black")
-    ceramic([(0.216, 0.323), (0.220, 0.324), (0.220, 0.332), (0.216, 0.333)], "Trim")
-    ceramic([(0.158, 0.342), (0.148, 0.341), (0.148, 0.348), (0.160, 0.351)], "Steel")
-    ceramic(
-        [
-            (0.175, 0.359),
-            (0.205, 0.359),
-            (0.211, 0.365),
-            (0.211, 0.371),
-            (0.200, 0.376),
-            (0.164, 0.376),
-            (0.155, 0.372),
-            (0.155, 0.363),
-            (0.175, 0.359),
-        ],
-        "Rubber",
-    )
-    ceramic(
-        [
-            (0.166, 0.374),
-            (0.202, 0.374),
-            (0.211, 0.380),
-            (0.213, 0.390),
-            (0.209, 0.397),
-            (0.199, 0.402),
-            (0.154, 0.402),
-            (0.147, 0.398),
-            (0.143, 0.390),
-            (0.144, 0.382),
-            (0.152, 0.375),
-            (0.166, 0.374),
-        ],
-        "Bone",
-    )
-    for side in [-1, 1]:
-        for dz in [-0.087, 0.087]:
-            p = origin + V((side * 0.153, 0.008, dz))
-            cyl(p, 0.021, 0.012, "DarkSteel", Y, 18)
-            screw(p + Y * 0.007, Y, 0.009)
-
-    # Hinge axis and bumper stops. ToiletLid travels through 94 degrees.
-    axis = V((-1.248, 0.505, -4.120))
-    for side in [-1, 1]:
-        p = axis + X * 0.094 * side
-        box(p - Y * 0.061, (0.054, 0.116, 0.038), "Steel", 0.014, 2)
-        cyl(p, 0.019, 0.067, "Steel", X, 20, 0.004)
-        screw(p + X * side * 0.034, X * side, 0.011)
-    cyl(axis, 0.007, 0.226, "Steel", X, 18)
-    group("ToiletLid")
-    ceramic(
-        [
-            (0, 0.407),
-            (0.195, 0.407),
-            (0.205, 0.410),
-            (0.211, 0.416),
-            (0.211, 0.427),
-            (0.204, 0.434),
-            (0.176, 0.439),
-            (0.108, 0.442),
-            (0, 0.443),
-        ],
-        "Ivory",
-    )
-    ceramic([(0.202, 0.412), (0.211, 0.413), (0.212, 0.416), (0.210, 0.420)], "DarkSteel")
-    lathe(
-        axis,
-        [
-            (0.010, -0.057),
-            (0.015, -0.057),
-            (0.016, -0.052),
-            (0.016, 0.052),
-            (0.015, 0.057),
-            (0.010, 0.057),
-            (0.010, -0.057),
-        ],
-        "Rubber",
-        32,
-        X,
-    )
-    box(axis + Z * 0.041, (0.076, 0.019, 0.062), "Bone", 0.009, 3)
-    box(origin + V((0, 0.423, 0.206)), (0.089, 0.017, 0.032), "Steel", 0.007, 3)
-    box(origin + V((0, 0.424, 0.220)), (0.072, 0.009, 0.009), "Rubber", 0.004)
-    group("Head")
-    # Accessible wall pushbutton. A protected lead connects to the vacuum unit.
-    p = V((-1.557, 0.92, -3.885))
-    box(p - X * 0.030, (0.077, 0.214, 0.21), "Steel", 0.026, 3)
-    box(p + X * 0.008, (0.011, 0.19, 0.19), "DarkSteel", 0.005, 2)
-    for s in [-1, 1]:
-        for t in [-1, 1]:
-            screw(p + V((0.014, s * 0.073, t * 0.073)), X, 0.005)
-    label(p + V((0.014, 0.063, 0)), "FLUSH", Z, Y, 0.018)
-    lathe(
-        p,
-        [(0.042, 0.013), (0.055, 0.013), (0.056, 0.018), (0.056, 0.029), (0.042, 0.029), (0.042, 0.013)],
-        "Black",
-        40,
-        X,
-    )
-    ring(p + X * 0.029, 0.052, 0.006, "Steel", X, 40)
-    group("FlushButton")
-    cyl(p + X * 0.035, 0.040, 0.024, "Orange", X, 36, 0.006)
-    ring(p + X * 0.047, 0.030, 0.0015, "Ivory", X, 32)
-    for j in [-1, 0, 1]:
-        box(p + V((0.047, j * 0.009, 0)), (0.002, 0.003, 0.03), "Ivory", 0.001)
-    group("Head")
-    pipe(
-        [
-            p - Y * 0.108,
-            p - Y * 0.244,
-            p + V((0, -0.266, -0.014)),
-            p + V((0, -0.274, -0.034)),
-            p + V((0, -0.274, -0.295)),
-            p + V((0.02, -0.274, -0.325)),
-            p + V((0.083, -0.274, -0.330)),
-        ],
-        0.012,
-        "DarkSteel",
-    )
-    cyl(p - Y * 0.119, 0.019, 0.033, "Steel", Y, 12)
-    for z in [-3.997, -4.102]:
-        box((-1.581, 0.647, z), (0.079, 0.042, 0.018), "Steel", 0.007, 2)
-        screw((-1.541, 0.647, z), X, 0.006)
+    group("Stores drawer")
+    pull_panel(V((x, .808, -3.817)), Z, .597, .402, .032)
+    box((x, .632, -3.995), (.537, .019, .324), "DarkSteel", .005, 2)
+    box((x, .644, -3.988), (.500, .005, .292), "Rubber", .002)
+    box((x, .795, -4.150), (.509, .307, .014), "Navy", .005, 2)
+    for sign in (-1, 1):
+        side = x + sign * .2615
+        box((side, .795, -3.995), (.014, .307, .324), "Navy", .006, 2)
+        box((side, .953, -3.995), (.019, .009, .324), "Trim", .004, 2)
+        for height in (.668, .924):
+            box((x + sign * .2725, height, -3.995), (.008, .022, .324), "Steel", .003)
+            for z in (-4.121, -3.869):
+                screw((x + sign * .2545, height, z), -X * sign, .005)
 
 
 def aft_lockers():
@@ -2145,7 +1786,7 @@ def main():
     reading_bulb()
     galley()
     overhead_storage()
-    wet_room()
+    utility_room()
     aft_lockers()
     engineering()
     instruments()
