@@ -35,6 +35,15 @@ namespace Heliopause
             if(!wood.Near(frame,frame) || plant.Near(frame,frame) ||
                 FloraField.Regrow(3,.28f,.8f,30) is not (>.28f and <1) || FloraField.Regrow(2,.28f,.8f,200)!=1)
                 throw new InvalidOperationException("Plant world boundary or deterministic regrowth");
+            var fruit=new CrewPlants.Change{planet=2,seed=wood.seed,kind=CrewPlants.Change.Cushion,site=63,
+                x=-2,z=43,time=5,clipped=.28f,renewal=.6f};
+            if(!Read(fruit) || cuts[1].kind!=CrewPlants.Change.Cushion || cuts[1].site!=63 || cuts[1].clipped!=.28f)
+                throw new InvalidOperationException("Lost Stovecushion browse");
+            fruit.site=64;
+            if(Read(fruit)) throw new InvalidOperationException("Cushion outside its patch");
+            fruit.site=0;
+            fruit.planet=0;
+            if(Read(fruit)) throw new InvalidOperationException("Cushion on Vesper");
             var mask=new CrewPlants.Change {kind=1,planet=2,seed=wood.seed,x=wood.x,z=wood.z,time=5,mask=0x81};
             if(!Read(mask) || cuts[1].mask!=0x81 || cuts[1].kind!=1 ||
                 !mask.Near(frame,frame) || Read(mask,true))

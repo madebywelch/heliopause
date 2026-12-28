@@ -2658,7 +2658,7 @@ namespace Heliopause
                         throw new InvalidOperationException($"Invalid family {a.Herd} for {a.Name} {a.Id}");
                 }
                 bool dependent=a.Age is FaunaAge.Juvenile or FaunaAge.Adolescent;
-                if((uint)a.Species>8 || kin!=a.FamilySize || kin>FaunaPopulation.MaxFamily ||
+                if((uint)a.Species>=FaunaKinds.Count || kin!=a.FamilySize || kin>FaunaPopulation.MaxFamily ||
                     !(a.AgeYears>=0 && a.AgeYears<a.LifespanYears && a.Maturity is >=0 and <=1 && a.Vitality is >0 and <=1) ||
                     a.Predator!=(a.Role==FaunaRole.Hunter) || a.Predator && kin>4 ||
                     (a.Predator || dependent) && a.Sentinel || !a.Predator && dependent!=(a.Role==FaunaRole.Dependent))

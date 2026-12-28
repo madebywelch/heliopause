@@ -45,7 +45,7 @@ namespace Heliopause
         }
 
         // Crews can stand on two worlds. Read the calendar of the one in question.
-        readonly struct Elsewhere : IDisposable
+        internal readonly struct Elsewhere : IDisposable
         {
             readonly int here;
             internal Elsewhere(int world) { here=OceanWorld.World; OceanWorld.World=world; }
@@ -97,12 +97,14 @@ namespace Heliopause
         // The year in which this life began, and the calf that will follow it.
         static bool Date(ref Record r)
         {
+            // Do not ask a remote site's calendar to replace the local atlas.
+            bool local=r.world==OceanWorld.World;
             using var _=new Elsewhere(r.world);
             var p=r.body.pose;
             int year=(int)Math.Floor(LifeClock.Year(p.Herd,r.stamp));
             r.born=year-(ushort)(year-p.Generation);
             if(r.born<0) return false;
-            var line=LifeLedger.Compose(p.Herd,p.Species,p.Seat,r.born,r.stamp,r.cause);
+            var line=LifeLedger.Compose(p.Herd,p.Species,p.Seat,r.born,r.stamp,r.cause,local);
             r.wait=(byte)Math.Clamp(line.next-r.born,1,255);
             // Whoever saw it knows the place. The host may never have been there.
             if(line.site!=LifeLedger.Nowhere) r.site=line.site;
@@ -250,7 +252,7 @@ namespace Heliopause
                 {
                     if(!LifeLedger.Read(reader,out var line)) return Verdict.Malformed;
                     // A guest may only ask for time, never for a death.
-                    if(source!=0 && (line.cause!=LifeCause.Age || line.time<LifeClock.Now || line.time>LifeClock.Now+1.5*LifeClock.YearSeconds)) return Verdict.Malformed;
+                    if(source!=0 && (line.cause!=LifeCause.Age || line.time<LifeClock.Now || line.time>LifeClock.Now+1.5*LifeClock.YearSpan(line.world))) return Verdict.Malformed;
                     lines.Add(line);
                 }
                 if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
@@ -349,7 +351,7 @@ namespace Heliopause
 
             p.Scuffs=Array.Empty<Vector2>();
             return Valid(r.Id) && update<=1 && r.stamp is >=0 and <=1e10 &&
-                p.Species<FaunaKinds.Count && p.Rank<FaunaPopulation.MaxFamily && LifeLedger.Valid(r.Line) && (ushort)r.born==p.Generation && r.cause is LifeCause.Hunter or LifeCause.People &&
+                p.Species<FaunaKinds.Count && LifeNiche.Native(p.Species,r.world) && p.Rank<FaunaPopulation.MaxFamily && LifeLedger.Valid(r.Line) && (ushort)r.born==p.Generation && r.cause is LifeCause.Hunter or LifeCause.People &&
                 Place.Valid(r.world,p.East,p.North,101000) &&
                 p.Scale is >=.1f and <=2 && p.AgeYears is >=0 and <=100 &&
                 p.LifespanYears is >=1 and <=100 && p.Maturity is >=0 and <=1 &&

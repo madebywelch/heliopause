@@ -14,7 +14,7 @@ namespace Heliopause
         void Tend(float dt,bool draw)
         {
             if(HasKeepers(World) && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<630)
-                (Hearths??=new HearthField(game)).Tick(dt,draw);
+                (Hearths??=new HearthField(game)).Tick(dt,draw,flora);
             else if(Hearths!=null)
             {
                 Hearths.Dispose();
@@ -200,6 +200,8 @@ namespace Heliopause
         {
             for(int i=0;i<Active;i++) { homes[i].Drop(); homes[i]=null; }
             Active=Count=0;
+            glints?.Dispose();
+            glints=null;
             seenX=double.NaN;
             paths.Clear();
         }
@@ -213,7 +215,7 @@ namespace Heliopause
             if(thatch) Object.Destroy(thatch);
         }
 
-        internal void Tick(float dt,bool draw)
+        internal void Tick(float dt,bool draw,FloraField moss=null)
         {
             Count=0;
             east=game.Latitude*Radius;
@@ -276,14 +278,16 @@ namespace Heliopause
                     }
                 if(h.distance<205) Family(i,h,now,dt,draw);
             }
+            if(draw) DrawGlints(now,moss);
             if(soundFlow>0) sound.Hiss(game,source,soundFlow,dt);
             else sound.Quiet();
         }
 
+        Material Thatch => thatch ? thatch : thatch=new Material(Resources.Load<Shader>("Hearth")) {hideFlags=HideFlags.HideAndDontSave};
+
         void DrawHome(Home h,double now)
         {
             int level=h.distance<65?0:h.distance<215?1:2;
-            if(!thatch) thatch=new Material(Resources.Load<Shader>("Hearth")) {hideFlags=HideFlags.HideAndDontSave};
             var p=h.props??=new MaterialPropertyBlock();
             var s=h.site;
             var a=Vector4.zero;
@@ -298,7 +302,7 @@ namespace Heliopause
             var cut=h.wound.At;
             p.SetVector("_Wound",new Vector4(cut.x,cut.y,cut.z,h.wound.Hole(now)));
             var pose=Matrix4x4.TRS(h.root,h.inverse,Vector3.one);
-            var render=new RenderParams(thatch) { layer=FloraField.Scenery, matProps=p, receiveShadows=true,
+            var render=new RenderParams(Thatch) { layer=FloraField.Scenery, matProps=p, receiveShadows=true,
                 shadowCastingMode=level==0?ShadowCastingMode.On:ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off };
             if(h.heat<=0)
             {
@@ -346,7 +350,7 @@ namespace Heliopause
                 ref var f=ref captain.Frame;
                 if(f.World!=2 || f.Orbit || f.InTransfer || f.Lost) continue;
                 var delta=new Vector3((float)(f.Latitude*Radius-h.site.East),(float)f.Altitude-h.site.Height,
-                    (float)(f.Longitude*Radius-h.site.North))-p;
+                    (float)CrewMortality.LongitudeDelta(f.World,f.Longitude*Radius-h.site.North))-p;
                 if(pilot.Frame.Outside) d=Min(d,(delta+f.Rotation*pilot.Frame.Feet).sqrMagnitude);
                 if(f.Output>.01f || f.Velocity.sqrMagnitude>1) d=Min(d,delta.sqrMagnitude*.25f);
             }

@@ -31,7 +31,7 @@ namespace Heliopause
         {
             new() { Radius = 2_000_000, Flora = true, Fauna = true }, // Vesper
             new() { Radius = OchreRadius, Summit = 240 }, // Ochre, where sandstone outgrows the strata
-            new() { Radius = 2_600_000, Flora = true }, // Lumen
+            new() { Radius = 2_600_000, Flora = true, Fauna = true }, // Lumen
             new() { Radius = 1_100_000, Host = 2 }, // Rime
             new() { Radius = 400_000, Summit = 700, Contact = 970, Parking = 45_000, Deep = 120_000, Ceiling = 10_000, // Cinder
                 Air = false, Sea = false, Parent = 0, Host = 0 }
@@ -58,6 +58,7 @@ namespace Heliopause
         // Plants and animals belong to the world that made them. A world without its
         // own is bare: no field grows, no ground is painted green, nobody lives there.
         internal static bool HasHerds(int world) => Bodies[world].Fauna;
+        internal static bool HasSeaLife(int world) => world==0;
         internal static bool HasKeepers(int world) => world==2;
         public static bool HasFauna(int world) => HasHerds(world) || HasKeepers(world);
         public static bool HasLife(int world) => Bodies[world].Flora || HasFauna(world);

@@ -50,7 +50,8 @@ namespace Heliopause
             new() {Foot=new(.57f,.45f,.22f,22,.45f),Look=120,Leave=50,Sprint=6.4f,Sight=(152,55)},
             new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=40,Leave=14,Sprint=4,Sight=(150,50)},
             new() {Foot=new(.88f,.20f,.22f,25,.20f),Look=25,Leave=12,Sprint=5.6f,Space=4,Sight=(137,45),Ear=2},
-            new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=60,Leave=30,Sprint=5,Sight=(115,40)}
+            new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=60,Leave=30,Sprint=5,Sight=(115,40)},
+            new() {Foot=new(.93f,.16f,.22f,22,.18f),Look=55,Leave=22,Sprint=3.8f,Walk=.90f,File=4.2f,Space=5.4f,Sight=(148,49),Ear=.9f}
         };
         internal static FaunaTemper Of(int species) => All[species];
     }
@@ -111,7 +112,7 @@ namespace Heliopause
             new(Drag,2,60,2,species:Stalker),
             new(FaunaAct.Stand,20,120,1,species:Grazers,ages:~Calf),
             new(Limp,3,60,2,species:Reed,ages:Grown,sexes:1,seasons:Birth),
-            new(Ring,4,240,2,species:Frost),
+            new(Ring,4,240,2,species:Frost|1<<FaunaKinds.Lowmane),
             new(Freeze,20,360,2,species:Reed,ages:Calf,seasons:Birth)
         };
         static readonly int[] at=Index();

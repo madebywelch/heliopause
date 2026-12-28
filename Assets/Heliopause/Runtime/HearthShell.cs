@@ -248,6 +248,10 @@ namespace Heliopause
             }
         }
 
+        // The collar and the living caps are not on the smooth walking surface.
+        // Sample the actual wet triangles as we lay them, without a mesh readback.
+        internal readonly GlintBed[] lips=new GlintBed[3];
+
         void Chimney(int index,bool near)
         {
             var p=Vent(index);
@@ -270,6 +274,13 @@ namespace Heliopause
             int bottom=Point(p-Vector3.up*.50f,Color.black,1);
             for(int i=0;i<n;i++) Tri(bottom,start+4*n+i,start+4*n+(i+1)%n);
             if(!near) return;
+            var bed=lips[index]=new GlintBed();
+            for(int i=0;i<n;i++)
+            {
+                int a=start+n+i,b=start+n+(i+1)%n;
+                bed.Face(positions[a],positions[b],positions[b+n],false);
+                bed.Face(positions[a],positions[b+n],positions[a+n],false);
+            }
             for(int k=0;k<17;k++)
             {
                 var axis=Spoke(k*2.399963f+index);
@@ -281,6 +292,8 @@ namespace Heliopause
                 for(int j=0;j<8;j++)
                 {
                     Tri(a,a+2+j,a+2+(j+1)%8);
+                    if(positions[a].y>p.y-.16f)
+                        bed.Face(positions[a],positions[a+2+j],positions[a+2+(j+1)%8],true);
                     Tri(underside,a+2+(j+1)%8,a+2+j);
                 }
             }

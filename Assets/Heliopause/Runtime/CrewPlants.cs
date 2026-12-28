@@ -13,6 +13,8 @@ namespace Heliopause
     {
         internal struct Change
         {
+            // Kind one is already a Wickwood fracture on the wire.
+            internal const int Cushion=4;
             internal int planet,x,z,kind,site;
             internal byte mask;
             internal uint seed;
@@ -23,15 +25,15 @@ namespace Heliopause
             internal (int,uint,int,int) Key => (planet,seed,x,z);
 
             internal static double SpacingFor(int kind) =>
-                kind<=1?TreeSide/(double)TreeRows:kind==2?BedSide:GrassSide;
+                kind<=1?TreeSide/(double)TreeRows:kind==Cushion?ShrubSide:kind==2?BedSide:GrassSide;
 
             internal bool Valid()
             {
-                if(!(time is >=0 and <=1e10) || (uint)kind>3) return false;
+                if(!(time is >=0 and <=1e10) || (uint)kind>Cushion || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind==1) return planet==2 && mask!=0;
-                if(kind!=0) return (uint)site<(kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
+                if(kind!=0) return (uint)site<(kind==Cushion?ShrubRows*ShrubRows:kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f;
                 return log!=null && log.axis.sqrMagnitude is >.99f and <1.01f &&
                     Math.Abs(log.axis.y)<.001f && Quaternion.Dot(log.initial,log.initial) is >.99f and <1.01f &&
@@ -334,20 +336,21 @@ namespace Heliopause
                 if(!replay) p.changed=false;
                 if(Regrow(p.root.kind,p.clipped,p.renewal,game.EcologyTime-p.clippedAt,p.planet)>=1) continue;
                 entries.Add(new CrewPlants.Change {planet=p.planet,seed=p.terrain,
-                    x=p.root.x,z=p.root.z,kind=p.root.kind,site=p.root.site,time=p.clippedAt,
+                    x=p.root.x,z=p.root.z,kind=p.root.kind==1?CrewPlants.Change.Cushion:p.root.kind,site=p.root.site,time=p.clippedAt,
                     clipped=p.clipped,renewal=p.renewal});
             }
         }
 
         internal bool ApplyBrowse(in CrewPlants.Change c,double now)
         {
-            float remaining=Regrow(c.kind,c.clipped,c.renewal,now-c.time,c.planet);
+            int kind=c.kind==CrewPlants.Change.Cushion?1:c.kind;
+            float remaining=Regrow(kind,c.clipped,c.renewal,now-c.time,c.planet);
             if(remaining>=1) return false;
             int slot=0;
             for(;slot<occupied;slot++)
             {
                 ref var p=ref plots[slot];
-                if(!p.Here(c.planet,c.seed) || p.root.kind!=c.kind || p.root.site!=c.site ||
+                if(!p.Here(c.planet,c.seed) || p.root.kind!=kind || p.root.site!=c.site ||
                     p.root.x!=c.x || p.root.z!=c.z) continue;
                 if(p.clipped>0 && (c.time<p.clippedAt || c.time==p.clippedAt && c.clipped>=p.clipped))
                     return false;
@@ -355,13 +358,13 @@ namespace Heliopause
             }
             if(slot==plots.Length) return false;
             if(slot==occupied) occupied++;
-            var layer=layers[c.kind];
-            RootOffset(c.planet,c.kind,c.x,c.z,c.site,layer.rows,layer.side/(float)layer.rows,
+            var layer=layers[kind];
+            RootOffset(c.planet,kind,c.x,c.z,c.site,layer.rows,layer.side/(float)layer.rows,
                 out _,out float u,out float v);
             ref var plot=ref plots[slot];
             plot=new Browse {planet=c.planet,terrain=c.seed,remaining=remaining,clipped=c.clipped,
                 clippedAt=c.time,renewal=c.renewal,radius=1.05f,
-                root=new Forage.Root {kind=c.kind,x=c.x,z=c.z,site=c.site,index=-1,
+                root=new Forage.Root {kind=kind,x=c.x,z=c.z,site=c.site,index=-1,
                     east=c.x*(double)layer.side+u,north=c.z*(double)layer.side+v}};
             if(!plot.Here(world,seed)) return true;
             var patch=layer.At(c.x,c.z);
@@ -372,7 +375,7 @@ namespace Heliopause
                 if(plant.site!=c.site) continue;
                 plot.root.index=i;
                 plant.remaining=remaining;
-                Resize(ref plant,c.kind);
+                Resize(ref plant,kind);
                 break;
             }
             return true;

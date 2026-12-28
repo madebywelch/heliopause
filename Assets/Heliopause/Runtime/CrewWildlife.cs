@@ -55,7 +55,7 @@ namespace Heliopause
             static string Meal(int world,int code) => code switch
             {
                 0 => null,
-                1 or 2 => FloraLineage.For(world,code+1,0).SpeciesName,
+                1 or 2 => FloraLineage.For(world,world==2?3-code:code+1,0).SpeciesName,
                 _ => new FaunaContact { Species=code-3 }.Name
             };
 
@@ -109,7 +109,7 @@ namespace Heliopause
                 p.Herd=frame.Herds[herd]; p.Species=r.ReadByte();
                 byte seat=p.Seat=r.ReadByte(); byte rank=r.ReadByte();
                 ushort generation=r.ReadUInt16();
-                if(p.Species>=FaunaKinds.Count || seat>=FaunaPopulation.Seats(p.Species) || rank>=FaunaPopulation.MaxFamily) return false;
+                if(p.Species>=FaunaKinds.Count || !LifeNiche.Native(p.Species,world) || seat>=FaunaPopulation.Seats(p.Species) || rank>=FaunaPopulation.MaxFamily) return false;
                 bool other=!FaunaPopulation.Profile(ref p,age) || p.Generation!=generation;
                 strange|=other;
                 p.Rank=rank;
@@ -178,6 +178,7 @@ namespace Heliopause
             count=0;
             if((uint)world>=OceanWorld.WorldCount || full>1 || !(age is >=0 and <=1e10) || frame.Count>samples.Length ||
                 !(Math.Abs(frame.East)<=1e9 && Math.Abs(frame.North)<=1e9 && frame.Ground is >=-100 and <=2000)) return Verdict.Malformed;
+            using var calendar=new CrewMortality.Elsewhere(world);
             frame.Herds=new uint[frame.Count];
             for(int i=0;i<frame.Count;i++) frame.Herds[i]=r.ReadUInt32();
             count=r.ReadByte();
@@ -208,7 +209,7 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(OceanWorld.HasKeepers(reader.ReadByte()))
+            if(reader.ReadByte()==HearthField.AlarmTag)
             {
                 var local=OceanWorld.HasKeepers(OceanWorld.World) && source==Authority(crew.LocalPeer,AuthorityRadius);
                 return HearthField.ReadAlarms(reader,local?game.Fauna?.Hearths:null,game.EcologyTime);
@@ -278,13 +279,11 @@ namespace Heliopause
                     break;
                 }
             if(!audience) return;
-            if(OceanWorld.HasKeepers(OceanWorld.World))
+            if(OceanWorld.HasKeepers(OceanWorld.World) && game.Fauna.Hearths is { Active:>0 } field)
             {
-                if(game.Fauna.Hearths is not { Active:>0 } field) return;
                 using var sample=new MemoryStream(64);
                 using var alarms=new BinaryWriter(sample);
                 if(field.WriteAlarms(alarms,whole,game.EcologyTime)) Send(sample.ToArray());
-                return;
             }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);

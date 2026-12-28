@@ -43,6 +43,12 @@ namespace Heliopause
             g.Canopy=Canopy(in h,east,north);
             g.Fringe=h.Fringe;
             g.Temperature=h.Zone.Temperature;
+            if(World==2)
+            {
+                g.Mean=h.Zone.Celsius;
+                g.Lichen=h.Abundance(2);
+                g.Cushion=h.Abundance(1);
+            }
             g.Frost=h.Zone.Frost;
             g.Heat=h.Zone.Heat;
             g.Wind=h.Wind;

@@ -380,12 +380,17 @@ namespace Heliopause
         // at hand they close up, horns out and calves within.
         void Close(Band band,float dt)
         {
-            if(animals[band.lead].pose.Species!=FaunaKinds.Frostback) return;
-            bool threat=false;
+            int species=animals[band.lead].pose.Species;
+            bool lowmane=species==FaunaKinds.Lowmane;
+            if(!lowmane && species!=FaunaKinds.Frostback) return;
+            // Cold alone never closes the circle. A short lull does not
+            // send the calves out into the storm either.
+            bool shelter=lowmane && game.weather.LocalAir.Storm>=(band.ring>0?.61f:.72f);
+            bool threat=shelter;
             for(int i=band.first;i>=0;i=links[i])
             {
                 ref var a=ref animals[i];
-                if(a.pose.Alert==Vector2.zero || a.shipward || a.menace==0) continue;
+                if(a.pose.Alert==Vector2.zero || a.shipward || a.menace==0 || lowmane && a.menace!=2) continue;
                 threat=true;
                 (band.menaceEast,band.menaceNorth)=(a.menaceEast,a.menaceNorth);
             }
@@ -405,8 +410,18 @@ namespace Heliopause
                 (band.ringEast,band.ringNorth,band.ringing)=(x/near,z/near,0);
             }
             // One that sits and waits outlasts them. In the end they go.
-            else if((band.ringing+=dt)>200) { (band.ring,band.spent)=(0,90); return; }
+            else if(!shelter && (band.ringing+=dt)>200) { (band.ring,band.spent)=(0,90); return; }
             else if(!threat) { band.ring-=dt; return; }
+            if(shelter)
+            {
+                var wind=game.weather.LocalAir.SurfaceWind;
+                var upwind=new Vector2(-wind.x,-wind.z).normalized;
+                if(upwind==Vector2.zero) upwind=Vector2.up;
+                band.menaceEast=band.ringEast+upwind.x*50;
+                band.menaceNorth=band.ringNorth+upwind.y*50;
+                band.ring=12;
+                return;
+            }
             // A person who will not be told gets a charge of nobody and a herd that leaves.
             if(DistanceSq(band.menaceEast-band.ringEast,band.menaceNorth-band.ringNorth)<8*8) { band.ring=0; return; }
             band.ring=90;
@@ -431,17 +446,34 @@ namespace Heliopause
             if(!mind.placed)
             {
                 int before=0,size=0;
-                float mine=Angle(in p);
+                float mine=Angle(in p),total=0;
                 for(int j=band.first;j>=0;j=links[j])
                 {
                     ref readonly var other=ref animals[j].pose;
                     if(other.Maturity>=1!=grown) continue;
                     size++;
                     float angle=Angle(in other);
+                    total+=angle;
                     if(j!=index && (angle<mine || angle==mine && other.Rank<p.Rank)) before++;
                 }
-                float radius=grown?Max(2.3f,size*2.75f/Tau):size<2?0:Max(.75f,size*1.15f/Tau);
-                var at=Turned(front,Tau*before/size)*radius;
+                // A Lowmane is 2.6 metres nose to tail. Leave a lane
+                // between the two ranks, including for the older calves.
+                float radius=p.Species==FaunaKinds.Lowmane?
+                    grown?Max(4.25f,size*2.95f/Tau):size<2?0:1.44f:
+                    grown?Max(2.3f,size*2.75f/Tau):size<2?0:Max(.75f,size*1.15f/Tau);
+                float azimuth=Tau*before/size;
+                if(p.Species==FaunaKinds.Lowmane)
+                {
+                    // Rotate the rank as a whole to minimize the sum of
+                    // squared turns. Otherwise the last one through can be
+                    // stranded between a calf and a closing shoulder.
+                    azimuth+=(total-PI*(size-1))/size;
+                    // Let each keep a little of its approach angle. The
+                    // boldest shoulders stand farther out against the wind.
+                    azimuth+=Clamp(mine-azimuth,-.10f,.10f);
+                    if(grown) radius+=.54f*(p.Boldness-.5f);
+                }
+                var at=Turned(front,azimuth)*radius;
                 (mind.x,mind.z)=(band.ringEast+at.x,band.ringNorth+at.y);
                 mind.placed=true;
             }
@@ -449,10 +481,12 @@ namespace Heliopause
             var outward=To(in p,band.ringEast,band.ringNorth)*-1;
             p.Focus=To(in p,band.menaceEast,band.menaceNorth);
             // Not all of them were warned beforehand, so some come from farther off and in haste.
-            if(to.magnitude>.6f+(grown?.4f:.12f)*Max(0,mind.age-2) && mind.age<9)
+            bool lowmane=p.Species==FaunaKinds.Lowmane;
+            float tolerance=lowmane?.28f:.6f+(grown?.4f:.12f)*Max(0,mind.age-2);
+            if(to.magnitude>tolerance && mind.age<(lowmane?20:9))
             {
                 m.Goal=to;
-                m.Pace=Min(6,1.3f+2.6f*to.magnitude)/p.Scale;
+                m.Pace=(lowmane?Min(3.8f,.4f+1.7f*to.magnitude):Min(6,1.3f+2.6f*to.magnitude))/p.Scale;
                 m.Dash=to.magnitude>1.2f;
                 a.shown=FaunaAct.Walk;
                 m.Alarm=.5f;

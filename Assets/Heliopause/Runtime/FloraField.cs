@@ -46,7 +46,7 @@ namespace Heliopause
             {
                 // A hard dome cannot be trampled. The spare fraction of
                 // the injury word carries the thickness of its snow cap.
-                if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,fruit+1);
+                if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);
                 float amount=kind==0 ? thaw+2*plumes+(frozen?512:0) :
                     ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
                 return new(ecology.Age,mutation,amount,ecology.Growth);
@@ -234,7 +234,7 @@ namespace Heliopause
             }
         }
 
-        internal const int TreeSide=64,TreeRows=7,BedSide=16,BedRows=11,GrassSide=8,GrassRows=22;
+        internal const int TreeSide=64,TreeRows=7,ShrubSide=32,ShrubRows=8,BedSide=16,BedRows=11,GrassSide=8,GrassRows=22;
         // Give each sedge its own horizon. E[r²] over 19..41 m matches the
         // previous 27.2..34 m, keeping the average number of drawn roots.
         // The existing 13 x 13 patch window reaches at least 48 m on each side.
@@ -242,7 +242,7 @@ namespace Heliopause
         bool Meadow(int species) => species==3 && Highland(world);
 
         readonly Layer[] layers={
-            new(0,TreeSide,TreeRows,35,100),new(1,32,8,18,50),new(2,BedSide,BedRows,12,30),new(3,GrassSide,GrassRows,8,17),
+            new(0,TreeSide,TreeRows,35,100),new(1,ShrubSide,ShrubRows,18,50),new(2,BedSide,BedRows,12,30),new(3,GrassSide,GrassRows,8,17),
             new(4,8,4,6,14)
         };
         const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
@@ -618,7 +618,7 @@ namespace Heliopause
                 patch.plants[patch.count]=default;
             }
             if(species==0 && prior!=patch.count) Record(patch,true);
-            if(species is 2 or 3 && prior!=patch.count) RestoreBrowse(patch,species);
+            if((species is 2 or 3 || world==2 && species==1) && prior!=patch.count) RestoreBrowse(patch,species);
             Measure(patch);
         }
 
@@ -801,7 +801,7 @@ namespace Heliopause
                 var start=WorldClimate.DayAt(2,(x+layer.side*.5)/Radius,(z+layer.side*.5)/Radius,0,0);
                 patch.dawn=start.Sunrise/start.Length;
             }
-            if(species is 2 or 3) RestoreBrowse(patch,species);
+            if(species is 2 or 3 || world==2 && species==1) RestoreBrowse(patch,species);
             Nourish(patch,species);
             Measure(patch);
         }
@@ -1126,7 +1126,7 @@ namespace Heliopause
                             selected=plant.line;
                             ecology=plant.ecology;
                             remaining=plant.remaining;
-                            ripeness=ecology.Role==FloraRole.Cushion && plant.fruit<8
+                            ripeness=ecology.Role==FloraRole.Cushion && plant.remaining>=.9f && plant.fruit<8
                                 ? (plant.fruit-Mathf.Floor(plant.fruit))/.75f : -1;
                         }
                     }

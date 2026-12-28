@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: LowmaneSkin
+  m_Shader: {fileID: 4800000, guid: 17d8dd7ee8034acfba5b935cad7e44b4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Form:
+        m_Texture: {fileID: 2800000, guid: ea8c89e5971b445d89885f80344c010c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Hide:
+        m_Texture: {fileID: 2800000, guid: 96d72f017067497db3e78437e53d5bfe, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Cover: 0
+    - _Fleece: 1
+    m_Colors:
+    - _Band: {r: 0.054, g: 0.031, b: 0.018, a: 1}
+    - _Bark: {r: 0.046, g: 0.034, b: 0.026, a: 1}
+    - _Fawn: {r: 0.93, g: 1.16, b: 0.71, a: 0.51}
+    - _Hair: {r: 0.088, g: 0.051, b: 1, a: 0.54}
+    - _Horn: {r: 0.315, g: 0.226, b: 0.145, a: 1}
+    - _IrisA: {r: 0.316, g: 0.158, b: 0.038, a: 1}
+    - _IrisB: {r: 0.179, g: 0.125, b: 0.069, a: 1}
+    - _Lay: {r: 0.893, g: 0.695, b: 0, a: 0}
+    - _Muzzle: {r: 1.379, g: 1.433, b: 0.311, a: 0}
+    - _Pupil: {r: 0.4, g: 0.096, b: 0.1, a: 0}
+    - _Ribs: {r: 0.004, g: 0.351, b: 0.675, a: 0.96}
+    - _Root: {r: 0.021, g: 0.013, b: 0.01, a: 1}
+    - _Silver: {r: 1.035, g: 1.286, b: 1.226, a: 1.51}
+    - _Tip: {r: 0.202, g: 0.141, b: 0.089, a: 1}
+    - _Web: {r: 0.468, g: 0.241, b: 0.153, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

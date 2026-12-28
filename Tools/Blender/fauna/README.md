@@ -24,6 +24,7 @@ Work in sketches. They skip the remesh and write no game files. The views are `s
 | `sailback.py` | Ochre. A low, sprawling, scaled browser with a sail on long spines and a fat tail |
 | `tidecrown.py` | Lumen. A six-legged wader with bare stilts, a drooping nose and a crown |
 | `frostback.py` | Rime. A humped, heavy grazer under a skirt of guard hair, with plough horns |
+| `lowmane.py` | Lumen. A cold-rim grazer with a broad brow plate and a long coat in six moving sections |
 | `riftstalker.py` | Every world. A low hunter with a heavy forehand, tusks and claws |
 | `ledgehorn.py` | Vesper's mountains and Rime's ridges. A hump-shouldered climber on split, soft-soled hooves under ringed horns |
 | `stonepip.py` | Every world. A round burrower that stands up to watch, sculpted at four times life size |

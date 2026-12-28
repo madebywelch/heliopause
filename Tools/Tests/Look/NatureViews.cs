@@ -71,7 +71,15 @@ namespace Heliopause
         [LookView("lumen-scan")]
         static IEnumerator KeeperScan(Vector3 spot,Vector3 light) => HearthStudy(true);
 
-        static IEnumerator HearthStudy(bool scanner)
+        [LookView("lumen-glints")]
+        static IEnumerator GlintStudy(Vector3 spot,Vector3 light)
+        {
+            yield return HearthStudy(false,true);
+            yield return LumenBank(false,true,true);
+            yield return LumenBank(true,false,true);
+        }
+
+        static IEnumerator HearthStudy(bool scanner,bool glints=false)
         {
             deadline+=2400;
             Helmet(false);
@@ -121,6 +129,19 @@ namespace Heliopause
             yield return Picture("lumen-hearth",root+new Vector3(7,2.35f,-10),root+Vector3.up,51,145);
             var family=game.Fauna.Hearths;
             if(family==null || family.Count==0) throw new InvalidOperationException("No workers on the trails");
+            if(glints)
+            {
+                var lip=root+new HearthShell(site).Vent(0);
+                yield return Picture("lumen-rim",lip+new Vector3(.12f,.29f,-.44f),lip+new Vector3(0,.08f,-.24f),39);
+                family.Springs.CheckGlints(false,BinarySystem.Time);
+                var day=WorldClimate.DayAt(2,e/OceanWorld.Radius,n/OceanWorld.Radius,site.Height,0);
+                BinarySystem.Reset((222-site.Hour(0))*day.Length/308);
+                yield return Picture("lumen-cap",lip+new Vector3(.05f,.21f,-.09f),lip+new Vector3(.06f,-.08f,.15f),25,82);
+                family.Springs.CheckGlints(true,BinarySystem.Time);
+                BinarySystem.Reset();
+                game.enabled=true;
+                yield break;
+            }
             if(scanner)
             {
                 yield return ScanHearth(family,root+new HearthShell(site).Vent(0));
@@ -388,11 +409,11 @@ namespace Heliopause
         static IEnumerator LumenFrost(Vector3 spot,Vector3 light) => LumenBank(true);
         [LookView("lumen-swale")]
         static IEnumerator LumenSwale(Vector3 spot,Vector3 light) => LumenBank(false,true);
-        static IEnumerator LumenBank(bool frozen,bool wet=false)
+        static IEnumerator LumenBank(bool frozen,bool wet=false,bool glints=false)
         {
             string label=frozen?"lumen-frost":wet?"lumen-swale":"lumen-moss";
             OceanWorld.World=2;
-            if(!OceanWorld.HasLife(2) || !OceanWorld.HasKeepers(2) || OceanWorld.HasHerds(2))
+            if(!OceanWorld.HasLife(2) || !OceanWorld.HasKeepers(2) || !OceanWorld.HasHerds(2) || OceanWorld.HasSeaLife(2))
                 throw new InvalidOperationException("Lumen should carry its own fauna.");
             Helmet(false);
             Set("InOrbit",false);
@@ -414,7 +435,9 @@ namespace Heliopause
             var plants=game.weather.GetComponent<FloraField>();
             game.Fauna.Tick(1f/30,false);
             game.Marine?.Tick(1f/30,false);
-            if(game.Fauna.Count!=0 || game.Fauna.Rendered!=0 || game.Fauna.Colonies.Count!=0 || game.Marine?.Count>0)
+            for(int i=0;i<game.Fauna.Count;i++) if(game.Fauna[i].Species!=FaunaKinds.Lowmane)
+                throw new InvalidOperationException("A Vesper herd crossed to Lumen.");
+            if(game.Fauna.Colonies.Count!=0 || game.Marine?.Count>0)
                 throw new InvalidOperationException("Fauna survived the change to Lumen.");
             if(!OceanWorld.TryFloor(east,north,out float y))
                 throw new InvalidOperationException("No ground beneath the Lumen bank.");
@@ -430,6 +453,38 @@ namespace Heliopause
                 game.weather.Simulate(game,1f/60);
                 plants.Refresh(false);
                 yield return Frames(1);
+            }
+            if(glints)
+            {
+                game.Fauna.Tick(1f/60);
+                var springs=game.Fauna.Hearths.Springs;
+                if(frozen)
+                {
+                    if(plants.Count(3)==0 || springs.FirstMoss!=null)
+                        throw new InvalidOperationException("Expected frozen moss without Glints.");
+                    Save("lumen-glint-frost");
+                    game.enabled=true;
+                    yield break;
+                }
+                var patch=springs.FirstMoss??throw new InvalidOperationException("No Glints on thawed wet moss.");
+                var macro=patch+new Vector3(.022f,.34f,-.054f);
+                game.eyes.transform.SetPositionAndRotation(macro,Quaternion.LookRotation(patch+Vector3.up*.11f-macro));
+                game.eyes.fieldOfView=30;
+                for(int i=0;i<24;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    game.Fauna.Tick(1f/60);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                Save("lumen-glint-moss");
+                BinarySystem.Reset(WorldClimate.DayAt(2,east/OceanWorld.Radius,north/OceanWorld.Radius,y,0).Length*.5);
+                Set("Sun",SolarSystem.Observe(game));
+                game.Fauna.Tick(1f/60);
+                if(springs.FirstMoss!=null) throw new InvalidOperationException("Glints still on the moss at night.");
+                BinarySystem.Reset();
+                game.enabled=true;
+                yield break;
             }
             yield return Still(label,eye,aim,Vector3.up,53);
             var lens=game.eyes.GetComponent<CameraResponse>();
@@ -635,6 +690,153 @@ namespace Heliopause
             yield return Read("clear",vent+Vector3.up*2,vent+Vector3.up*5+Vector3.right,null,"FIELDID");
             if(failures.Count!=0) throw new InvalidOperationException(string.Join(", ",failures));
             game.Pack.Use(game,2);
+        }
+
+        [LookView("lumen-lowmane")]
+        static IEnumerator LumenLowmane(Vector3 spot,Vector3 light)
+        {
+            RunChecks.LowmaneRig();
+            Helmet(false);
+            game.enabled=false;
+            Time.timeScale=1;
+            Time.captureDeltaTime=1f/30;
+            OceanWorld.World=2;
+            Set("InOrbit",false);
+            BinarySystem.Reset();
+            RunChecks.LowmaneCalendar();
+            const uint key=RunChecks.RimFamily;
+            LifeAtlas.Forget();
+            LifeAtlas.Survey(LifeAtlas.DemeOf(key));
+            var h=LifeAtlas.Home(key);
+            if(h==null) throw new InvalidOperationException("Missing natural herd.");
+            var bed=h.summer.At(HerdHome.Bed);
+            var plants=game.weather.GetComponent<FloraField>();
+            var field=game.Fauna;
+            double lat=bed.East/OceanWorld.Radius,lon=bed.North/OceanWorld.Radius;
+            double start=0;
+            HerdPlan plan=default;
+            for(double t=0;t<SolarSystem.DayOf(2);t+=180)
+            {
+                LifeScript.Where(h,t,out plan);
+                if(plan.Act==FaunaAct.Graze && plan.ActLeft>350 && plan.ActAge>100 &&
+                    plan.Site==HerdHome.FeedA && SolarSystem.Surface(2,lat,lon,bed.Height,t).Direction.y>.42f)
+                {
+                    start=t;
+                    break;
+                }
+            }
+            if(start==0) throw new InvalidOperationException("No daylight feeding interval.");
+            BinarySystem.Reset(start);
+            double shipE=plan.East+22,shipN=plan.North-27;
+            float deck=OceanWorld.IntactHeight(shipE,shipN);
+            deck=LandingSite.Survey(2,(int)shipE,(int)shipN,deck,out var land,out _)?
+                land.Deck:deck-LandingGear.Feet[0].y;
+            game.Local.ManualEntry(shipE/OceanWorld.Radius,shipN/OceanWorld.Radius,deck,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            if(!game.weather.DebugPanel.Set(game,WeatherPreset.Clear)) throw new InvalidOperationException("Clear declined");
+            LifeAtlas.Tick(plan.East,plan.North,1e9f);
+            Vector3 At(double x,double z,float up) => Place(x,z,(OceanWorld.TryFloor(x,z,out float y)?y:OceanWorld.IntactHeight(x,z))+up);
+            var eye=game.eyes.transform;
+            void Look(float height)
+            {
+                var from=At(plan.East+12,plan.North+17,height);
+                eye.SetPositionAndRotation(from,Quaternion.LookRotation(At(plan.East,plan.North,1)-from));
+                game.eyes.fieldOfView=54;
+            }
+            Vector3 Centre()
+            {
+                var sum=Vector3.zero;
+                for(int j=0;j<field.Count;j++) sum+=field[j].Position;
+                return sum/Math.Max(1,field.Count);
+            }
+            void Watch()
+            {
+                var root=Centre();
+                var from=root+new Vector3(-1,12,-3);
+                eye.SetPositionAndRotation(from,Quaternion.LookRotation(root-from));
+                game.eyes.fieldOfView=61;
+            }
+            void CheckRing()
+            {
+                if(field.Count!=10) throw new InvalidOperationException("Missing a family member.");
+                var centre=Centre();
+                int young=0;
+                for(int i=0;i<field.Count;i++)
+                {
+                    var q=field[i];
+                    var rel=q.Position-centre;
+                    rel.y=0;
+                    bool calf=q.Age==FaunaAge.Juvenile || q.Age==FaunaAge.Adolescent;
+                    if(calf) young++;
+                    if(q.Act!=FaunaAct.Ring || (calf ? rel.magnitude>2 : rel.magnitude<3) ||
+                        Vector3.Dot(q.Forward,rel.normalized)<.85f)
+                        throw new InvalidOperationException($"Exposed seat {q.Seat}, {q.Age}, {q.Act} at {rel.magnitude:F1} m.");
+                    for(int j=0;j<i;j++)
+                        if((q.Position-field[j].Position).sqrMagnitude<1.8f*1.8f)
+                            throw new InvalidOperationException("Crowded ring.");
+                }
+                if(young!=2) throw new InvalidOperationException("Missing young.");
+            }
+            int bites=0;
+            void Tick(bool draw)
+            {
+                BinarySystem.Advance(.05);
+                if(draw)
+                {
+                    Set("Sun",SolarSystem.Observe(game));
+                    game.weather.Simulate(game,.05f);
+                    plants.Refresh(false);
+                }
+                field.Tick(.05f,draw);
+                for(int j=0;j<field.Count;j++)
+                {
+                    var q=field[j];
+                    if(q.Species!=FaunaKinds.Lowmane) throw new InvalidOperationException("Non native grazer");
+                    if(q.Feeding && q.Graze>.8f && plants.HasForage(in q)) bites++;
+                }
+            }
+            for(int i=0;i<160 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+            {
+                Look(2.25f);
+                Tick(true);
+                yield return Frames(1);
+            }
+            Save("lowmane-clear");
+            for(int i=0;i<1100;i++)
+            {
+                bool draw=i%50==0;
+                Tick(draw);
+                if(draw) yield return Frames(1);
+            }
+            if(field.Count==0) throw new InvalidOperationException("Herd did not materialize");
+            Physics.SyncTransforms();
+            var detector=new LifeDetector();
+            detector.Sweep(game,field,LifeDetector.SweepSeconds,0,eye.position,true);
+            if(bites==0 || plants.CompletedMeals==0) throw new InvalidOperationException("No successful grazing.");
+            if(detector.Count!=10 || Enumerable.Range(0,10).Any(i=>detector[i].Name!="LOWMANE"))
+                throw new InvalidOperationException($"Detector picked up {detector.Count} animals.");
+            if(!game.weather.DebugPanel.Set(game,WeatherPreset.Squall)) throw new InvalidOperationException("Storm declined");
+            for(int i=0;i<560;i++)
+            {
+                bool draw=i<30 || i%10==0 || i>544;
+                if(draw) Watch();
+                Tick(draw);
+                if(draw) yield return Frames(1);
+            }
+            CheckRing();
+            if(!game.weather.DebugPanel.Set(game,WeatherPreset.Clear)) throw new InvalidOperationException("Clear declined");
+            for(int i=0;i<580;i++)
+            {
+                bool draw=i<50 || i%15==0 || i>564;
+                if(i==164) Save("lowmane-ring");
+                if(draw) Watch();
+                Tick(draw);
+                if(draw) yield return Frames(1);
+            }
+            for(int i=0;i<field.Count;i++)
+                if(field[i].Act==FaunaAct.Ring) throw new InvalidOperationException("Ring held after fair weather.");
+            Debug.Log($"LOOK Lowmane ten scanner fixes, {plants.CompletedMeals} meals, closed and released a storm ring.");
+            game.enabled=true;
         }
     }
 }

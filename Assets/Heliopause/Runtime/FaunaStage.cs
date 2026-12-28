@@ -527,7 +527,7 @@ namespace Heliopause
             b.epoch=LifeLedger.Epoch;
             for(int s=0;s<b.home.seats && Count<Capacity;s++)
             {
-                if(present[s] || !lives[s].Lives || (year-lives[s].Birth)*LifeClock.YearSeconds>120) continue;
+                if(present[s] || !lives[s].Lives || (year-lives[s].Birth)*LifeClock.Duration>120) continue;
                 // A calf stands up beside its mother.
                 var p=new FaunaContact{Herd=b.Key,Species=b.home.species,Seat=(byte)s};
                 if(!FaunaPopulation.Profile(ref p,now,lives,living)) continue;
@@ -553,7 +553,7 @@ namespace Heliopause
             for(int s=0;s<b.home.seats && CarcassCount<remains.Length;s++)
             {
                 var life=FaunaPopulation.Occupant(b.Key,b.home.species,s,year);
-                double since=(year-life.End)*LifeClock.YearSeconds,then=now-since;
+                double since=(year-life.End)*LifeClock.Duration,then=now-since;
                 if(life.Lives || !(since is >0 and <1500) || life.End<=life.Birth || life.Cause is LifeCause.None or LifeCause.People ||
                     then<0 || LifeLedger.Dead(b.Key,s,life.Generation)) continue;
                 LifeScript.Stand(b.home,s,then,out double e,out double n,out float heading,out _);

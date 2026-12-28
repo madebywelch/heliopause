@@ -42,7 +42,7 @@ namespace Heliopause
     // Who lives where, and whether a visitor who comes back finds them again.
     public static partial class RunChecks
     {
-        static readonly string[] Names={"Reedhart","Sailback","Tidecrown","Frostback","Riftstalker","Ledgehorn","Stonepip","Ferndiver","Galekite"};
+        static readonly string[] Names={"Reedhart","Sailback","Tidecrown","Frostback","Riftstalker","Ledgehorn","Stonepip","Ferndiver","Galekite","Lowmane"};
 
         // Seed a survey anywhere between the polar circles.
         static uint Somewhere(Random random) =>
@@ -100,6 +100,10 @@ namespace Heliopause
                     if(g.Slope>(place?15:45)) return "on a steep";
                     if(place && g.Moisture>.62f) return "on wet ground";
                     if(g.Water<0) return "in the sea";
+                    break;
+                case Lowmane:
+                    if(world!=2 || g.Mean is < -7.1f or >.1f || g.Water<0) return "off the cold rim";
+                    if(site==LifeStation.Feed && Math.Max(g.Cushion,g.Lichen)<=0) return "no forage";
                     break;
                 case Tidecrown:
                     if(world!=2) return "off Lumen";
@@ -270,7 +274,7 @@ namespace Heliopause
                 Span<int> last=stackalloc int[FaunaPopulation.MaxFamily];
                 for(int species=0;species<Count;species++)
                 {
-                    if(species is Stonepip or Galekite) continue;
+                    if(species is Stonepip or Galekite or Lowmane) continue; // Vesper's short birth season
                     int seats=FaunaPopulation.Seats(species),low=seats,births=0,early=0,herds=species==Riftstalker?1:2,first=species switch {Riftstalker=>64,Ferndiver=>16,Ledgehorn=>9,_=>1};
                     double sum=0;
                     int count=0,hunted=0,dead=0;

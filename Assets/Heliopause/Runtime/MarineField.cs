@@ -288,7 +288,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
-            if(game.InOrbit || game.Route.Active || game.Altitude>270 || game.Lost || !HasSea(World) || !HasHerds(World))
+            if(game.InOrbit || game.Route.Active || game.Altitude>270 || game.Lost || !HasSea(World) || !HasSeaLife(World))
             {
                 Count=Rendered=search=0;
                 world=-1;

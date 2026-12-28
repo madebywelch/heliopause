@@ -129,6 +129,8 @@ namespace Heliopause
             internal bool Taut;
             internal float Tautened=-9, Wound=-1;
             internal RobotYard Yard; // Robots and pads.
+            internal double Owed; // Unattended seconds yet to be worked through.
+            internal bool Unsafe; // Ground changed or an obstacle remained on departure.
         }
 
         // Copies of one part. The values that differ between them reach the
@@ -590,7 +592,7 @@ namespace Heliopause
             {
                 if(v.Site.Anchor.World!=world) continue;
                 var p=v.Site.Local(x,z);
-                if(new Vector2(p.x-v.Middle.x,p.y-v.Middle.z).magnitude<v.Reach+radius+4) { v.Stale=true; v.Site.Unsettled=true; }
+                if(new Vector2(p.x-v.Middle.x,p.y-v.Middle.z).magnitude<v.Reach+radius+4) { v.Stale=true; v.Site.Unsettled=true; v.Unsafe=true; }
             }
         }
 
@@ -622,6 +624,8 @@ namespace Heliopause
 
         internal void Tick(float dt)
         {
+            // A long absence at several yards shares one catch-up budget.
+            workSeconds=30;
             bool here=!game.InOrbit && game.Altitude<OceanWorld.LocalRange;
             var feet=game.transform.position;
             var eye=game.eyes.transform.position;
@@ -646,6 +650,7 @@ namespace Heliopause
                 bool wake=v.Distance<Solid;
                 if(wake!=v.Awake)
                 {
+                    if(!wake && Host) Depart(v);
                     v.Awake=wake;
                     if(wake) { v.Stale=true; v.Site.Unsettled=true; }
                     if(v.Shell) v.Shell.enabled=wake;

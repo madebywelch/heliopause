@@ -145,14 +145,22 @@ namespace Heliopause
             if(Time.time-v.Looked>.25f)
             {
                 v.Looked=Time.time;
-                if(v.Awake || site.Cable.Plugged || v.Distance<Working) v.Sky=new HomeSky(HomePower.Spot(site),BinarySystem.Time,(float)Weather);
+                if(v.Awake || site.Cable.Plugged || v.Distance<Working || site.Crews.Count>0 && Attended(site)) v.Sky=new HomeSky(HomePower.Spot(site),BinarySystem.Time,(float)Weather);
             }
             if(!Host) return;
             double now=BinarySystem.Time;
             if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,Weather);
             bool near=v.Distance<Working || site.Cable.Plugged || Attended(site);
-            if(!near) { v.Dormant=true; return; }
             double gap=now-site.Epoch;
+            if(!near)
+            {
+                if(!v.Dormant) Depart(v);
+                v.Dormant=true;
+                if(site.Crews.Count>0 && (gap>=2 || v.Owed>0)) Sleep(v,now);
+                return;
+            }
+            v.Owed=0;
+            if(v.Awake && !site.Unsettled) v.Unsafe=false;
             if(gap<=0) return;
             Wire(site);
             if(v.Dormant || gap>90)
@@ -187,9 +195,13 @@ namespace Heliopause
                 double now=BinarySystem.Time;
                 if(double.IsNaN(site.Epoch) || now<site.Epoch) { site.Clock(now,Weather); continue; }
                 if(site.Cable.Plugged || Of(site) is { Dormant:false }) continue;
-                Wire(site);
-                site.Power.Settle(site,now,Weather);
-                HomeLedger.Yield(site);
+                if(Of(site) is View v && site.Crews.Count>0) Sleep(v,now);
+                else
+                {
+                    Wire(site);
+                    site.Power.Settle(site,now,Weather);
+                    HomeLedger.Yield(site);
+                }
             }
         }
 
@@ -216,7 +228,8 @@ namespace Heliopause
         {
             if(game.Crew?.Active!=true) return false;
             foreach(var pilot in game.Crew.Pilots)
-                if(pilot.Peer!=game.FreightPeer && Nearby(pilot,site,Working)) return true;
+                if(pilot.Peer!=game.FreightPeer && (Nearby(pilot,site,Working) ||
+                    pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet) && feet.sqrMagnitude<Working*Working)) return true;
             return false;
         }
         internal bool Nearby(CrewPilot pilot,HomeSite site,float range) => game.Crew.Pilot(pilot.Aboard) is CrewPilot deck && !deck.Frame.Orbit &&

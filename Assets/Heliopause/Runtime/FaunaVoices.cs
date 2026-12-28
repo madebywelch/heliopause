@@ -116,7 +116,7 @@ namespace Heliopause
         static string Species(int index) => index switch
         {
             0=>"Reedhart",1=>"Sailback",2=>"Tidecrown",3=>"Frostback",
-            FaunaKinds.Ledgehorn=>"Ledgehorn",FaunaKinds.Stonepip=>"Stonepip",FaunaKinds.Ferndiver=>"Ferndiver",FaunaKinds.Galekite=>"Galekite",
+            FaunaKinds.Ledgehorn=>"Ledgehorn",FaunaKinds.Stonepip=>"Stonepip",FaunaKinds.Ferndiver=>"Ferndiver",FaunaKinds.Galekite=>"Galekite",FaunaKinds.Lowmane=>"Lowmane",
             Marine=>"Glassfin",Marine+1=>"Veilray",Marine+2=>"Ridgewhale",_=>null
         };
 
@@ -263,7 +263,7 @@ namespace Heliopause
                 treadId=walkerPose.Id;
                 treadTracked=true;
                 // A frostback is half as heavy again as the other grazers.
-                float mass=walkerPose.Scale*(walkerPose.Species==3?1.3f:1);
+                float mass=walkerPose.Scale*(walkerPose.Species is FaunaKinds.Frostback or FaunaKinds.Lowmane?1.3f:1);
                 strideGain=walkerPose.Predator ? Mathf.Lerp(.05f,.30f,Mathf.Clamp01(walkerPose.Speed/9))
                     : Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7))*Mathf.Clamp(mass,.7f,1.3f);
                 feet.volume=game.Settings.nature*game.sounds.Others*strideGain*Path(nearest,FootReach);

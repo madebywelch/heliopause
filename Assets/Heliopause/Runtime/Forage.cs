@@ -33,7 +33,7 @@ namespace Heliopause
         };
 
         // Project the model's nose about its neck pivot at full grazing pitch.
-        public static float Reach(int species) => FaunaPopulation.BodyPlan(species)==0?1.30f:1.04f;
+        public static float Reach(int species) => species==FaunaKinds.Lowmane?1.24f:FaunaPopulation.BodyPlan(species)==0?1.30f:1.04f;
         internal string PlantName => target.name;
 
         internal bool TryGoal(FloraField flora,FaunaField fauna,int index,float dt,out Vector2 plant,
@@ -267,7 +267,7 @@ namespace Heliopause
             plot.renewal=plant.ecology.Regrowth;
             // The change per frame on Lumen is below float precision.
             // Count from the bite itself, including in single-player games.
-            if(game.Crew?.Active==true || world==2 && root.kind==2)
+            if(game.Crew?.Active==true || world==2 && root.kind is 1 or 2)
             {
                 plot.clipped=plot.remaining;
                 plot.clippedAt=game.EcologyTime;
@@ -282,7 +282,9 @@ namespace Heliopause
         internal static float Regrow(int kind,float clipped,float renewal,double elapsed,int planet=0)
         {
             // A hand-sized lobe grows back only a few millimetres a year.
-            float seconds=planet==2 && kind==2?40*Raintripe.Year:kind==3?70:108;
+            // The cushion keeps its dome. Another cohort ripens each local day.
+            float seconds=planet==2 && kind==1?(float)SolarSystem.DayOf(2):
+                planet==2 && kind==2?40*Raintripe.Year:kind==3?70:108;
             return Mathf.Min(1,clipped+(float)Math.Max(0,elapsed)*(.55f+.8f*renewal)/seconds);
         }
 
@@ -312,12 +314,13 @@ namespace Heliopause
             if(p.Predator) return false;
             float reach=Forage.Reach(p.Species)*p.Scale;
             int preferred=Forage.Favorite(p.Species);
-            float minSize=(p.BodyPlan==1?.77f:.53f)*p.Scale;
+            bool lowmane=p.Species==FaunaKinds.Lowmane;
+            float minSize=(lowmane?.055f:p.BodyPlan==1?.77f:.53f)*p.Scale;
             for(int pass=0;pass<2;pass++)
             {
-                int kind=pass==0?preferred:preferred==3?2:3;
+                int kind=pass==0?preferred:lowmane?1:preferred==3?2:3;
                 var layer=layers[kind];
-                float range=wideSearch?14:kind==3?3.8f:5.6f;
+                float range=wideSearch?14:kind==1?8:kind==3?3.8f:5.6f;
                 float visible=layer.far*.92f;
                 double dx=p.East-browseX,dz=p.North-browseZ;
                 if(dx*dx+dz*dz>(visible+range)*(visible+range)) continue;
@@ -345,6 +348,7 @@ namespace Heliopause
                         var line=lines[plant.line];
                         float size=plant.scale*line.Length;
                         // A higher grazing jaw needs a taller plant.
+                        if(kind==1 && plant.fruit>=8) continue;
                         if(size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any || plant.shy) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
                         float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size-(.32f+3*density)*plant.ecology.Forage;
@@ -371,7 +375,8 @@ namespace Heliopause
         {
             if(!Foraging || p.FeedingOn==null) return false;
             double e=p.East+p.Plant.x,n=p.North+p.Plant.y;
-            for(int kind=2;kind<=3;kind++)
+            int first=p.Species==FaunaKinds.Lowmane?1:2;
+            for(int kind=first;kind<=first+1;kind++)
             {
                 var layer=layers[kind];
                 int x=(int)Math.Floor(e/layer.side),z=(int)Math.Floor(n/layer.side);

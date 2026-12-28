@@ -10,8 +10,8 @@ namespace Heliopause
     // Where the herds live: maps from above, and visits to a few of them.
     public static partial class LookViews
     {
-        static readonly Color[] Hues={new(1,.86f,.2f),new(1,.45f,.1f),new(.3f,.95f,1),new(.95f,.95f,1),new(1,.1f,.25f),new(1,.35f,.85f),new(.75f,.6f,.4f),new(.55f,1,.3f),new(.6f,.5f,1)};
-        static readonly string[] Kinds={"REEDHART","SAILBACK","TIDECROWN","FROSTBACK","RIFTSTALKER","LEDGEHORN","STONEPIP","FERNDIVER","GALEKITE"};
+        static readonly Color[] Hues={new(1,.86f,.2f),new(1,.45f,.1f),new(.3f,.95f,1),new(.95f,.95f,1),new(1,.1f,.25f),new(1,.35f,.85f),new(.75f,.6f,.4f),new(.55f,1,.3f),new(.6f,.5f,1),new(.96f,.75f,.55f)};
+        static readonly string[] Kinds={"REEDHART","SAILBACK","TIDECROWN","FROSTBACK","RIFTSTALKER","LEDGEHORN","STONEPIP","FERNDIVER","GALEKITE","LOWMANE"};
         // Three by five dots a letter, from A, row by row.
         static readonly int[] Letters={0x2bed,0x6bae,0x3923,0x6b6e,0x79a7,0x79a4,0x396b,0x5bed,0x7497,0x126a,0x5bad,0x4927,0x5fed,0x6b6d,0x2b6a,0x6ba4,0x2b73,0x6bad,0x388e,0x7492,0x5b6f,0x5b6a,0x5bfd,0x5aad,0x5a92,0x72a7};
 
@@ -41,7 +41,7 @@ namespace Heliopause
                         foreach(var h in LifeAtlas.Herds(deme)) { kinds|=1<<h.species; if(h.species!=7) herds++; }
                     }
                     int count=0;
-                    for(int b=0;b<9;b++) count+=kinds>>b&1;
+                    for(int b=0;b<FaunaKinds.Count;b++) count+=kinds>>b&1;
                     if(count*4+herds>most) (most,west,south)=(count*4+herds,e,n);
                 }
                 var map=new Color[Size*Size];
@@ -78,7 +78,7 @@ namespace Heliopause
                     int steps=(int)(Math.Max(Math.Abs(f-e),Math.Abs(m-n))/scale)+1;
                     for(int i=0;i<=steps;i++) Dot(e+(f-e)*i/steps,n+(m-n)*i/steps,r,c);
                 }
-                var seen=new int[9];
+                var seen=new int[FaunaKinds.Count];
                 var sites=new LifeSite[8];
                 for(int j=0;j<Squares;j++) for(int i=0;i<Squares;i++)
                 {
@@ -121,7 +121,7 @@ namespace Heliopause
                     }
                 }
                 int row=0;
-                for(int s=0;s<9;s++)
+                for(int s=0;s<seen.Length;s++)
                 {
                     if(seen[s]==0) continue;
                     int y=34+row++*28;

@@ -52,7 +52,7 @@ namespace Heliopause
             0=>"REEDHART",1=>"SAILBACK",2=>"TIDECROWN",3=>"FROSTBACK",
             FaunaPopulation.Riftstalker=>"RIFTSTALKER",
             FaunaKinds.Ledgehorn=>"LEDGEHORN",FaunaKinds.Stonepip=>"STONEPIP",
-            FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",
+            FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.

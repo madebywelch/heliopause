@@ -344,11 +344,21 @@ Press **Tab** to open the pack. Drag items between the storage slots and the num
 
 - A line of pale or stained rock is the tip of a larger body. Loose stones of the same rock lie downhill from it, so walk up the trail. Metals change toward the middle of a copper field: silver and gold at the rim, then zinc and lead, then copper. A crash or a hole cuts into the same bodies and shows what lies below. Large hills of ore keep level places between their blocks where you can land. The [earth mover](#dig-the-ground) breaks it out.
 - Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
-- All plants and animals live on Vesper. Ochre, Lumen, Rime and Cinder are bare: rock, sand, silt, mud and ice.
+- Vesper and Lumen support life. Ochre, Rime and Cinder have bare terrain.
 - Where Vesper gets colder the trees go first, then the ferns, then the grass. Where the ground stays frozen there is only rock and snow.
 - **Brook Lantern Mats** in Vesper's wet hollows feel your steps. They fold up, slide into the ground and shut a lid. Stand still for a minute and they come up again. They also go down before sunset and stay down for the night. Aim the scanner at a lid to learn who lives below.
 - **Stonepips** are in their burrows before the sun is gone, the lookouts last, and stop the holes with earth. Dig near a town and all of them run.
 - Plants progress from sprout to juvenile, mature and senescent. Check their role and need for light, water and minerals. Fungi need water and litter. Look for pale, dwarf or broad forms. Revisit a grazed patch to watch its remaining forage recover.
+
+### Finding life on Lumen
+
+Fly low along the edge of the snow and use **LIFE** at the helm. The sweep reaches 200 m. Get within 64 m to identify a contact. On foot, equip the life detector with **3** and hold right click to inspect a plant or animal.
+
+- **Lowmanes** graze in family herds on cold, gently sloping ground. Look for Raintripe on rock and Stovecushion berries. During a storm the adults can close ranks around the calves. Watch them spread out again when the weather clears.
+- **Hearthkeepers** work around vent openings on milder ground. Aim the detector at a worker or at the hearth itself. Look for clumps of Wickwood with several stems growing from one root.
+- **Glints** are only 3 mm long. Crouch beside wet, thawed Duskmantle by day. At night look along the glassy Nightlamp caps at warm vents. Watch for steel-blue specks jumping away from your boots. They are too small for individual scanner contacts.
+
+### Weather and tracks
 
 Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away. The ship is heavy too. Its landing shoes and the toe of Sounder’s ramp press into sand, mud and snow, less into soil and turf, and only scratch bare rock. The marks stay behind when you leave and fade like your own.
 
@@ -412,6 +422,8 @@ For a larger site, select **Pad** and tap **T** once for Kestrel or twice for Dr
 - **Stop a job.** Press **T** to clear the pinned survey. The crew keeps working. To cancel grading, aim the Builder at the ordered section and hold **X**. Either half of a linked strip cancels the whole grading job.
 
 You can save and resume with a plate in transit.
+
+**Leaving a job running.** Finish grading first. Leave steel at the site, clear the route and give the robots enough battery charge or a connection to a home battery bank. Once everyone has left the area, the robots can keep paving while you fly elsewhere or close the game. They cannot take steel or power from your departing ship. Severe weather pauses the work. Come back to clear a blockage, help a stranded robot or run the blade.
 
 The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 

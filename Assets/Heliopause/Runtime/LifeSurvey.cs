@@ -32,6 +32,7 @@ namespace Heliopause
             Frostback => new(20,60,130,850,15),
             Ledgehorn => new(14,60,130,900,55),
             Ferndiver => new(6,28,65,0,25),
+            Lowmane => new(15,24,76,0,18),
             _ => new(5,60,150,0,24)
         };
 
@@ -61,6 +62,11 @@ namespace Heliopause
             (originEast,originNorth)=Corner(d.key);
             cell=Breadth/Inner;
             shore.Clear(); pools.Clear(); centres.Clear();
+            if(World==2)
+            {
+                foreach(var _ in RimHerd(d)) yield return 0;
+                yield break;
+            }
             for(int k=0;k<Nodes;k++)
             {
                 var (e,n)=Spot(k);
@@ -711,6 +717,7 @@ namespace Heliopause
             {
                 if(species==Sailback && shade[Node(east,north)]>Thin) return false;
                 LifeLand.Sample(east,north,out var g);
+                if(species==Lowmane) return LifeNiche.Allowed(species,World,in g);
                 return g.Water>low && g.Water<high && g.Slope<climb && g.Canopy<wood && g.Frost>cold && LifeNiche.Of(species).Temperature.Holds(g.Temperature);
             }
         }

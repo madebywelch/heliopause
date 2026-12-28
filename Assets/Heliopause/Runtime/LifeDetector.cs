@@ -45,6 +45,7 @@ namespace Heliopause
             FaunaAct.Parallel=>"SIZING UP A RIVAL",FaunaAct.Clash=>"FIGHTING A RIVAL",FaunaAct.Shove=>"SHOVING",
             FaunaAct.Court=>"COURTING",FaunaAct.Guard=>"GUARDING A MATE",FaunaAct.Mark=>"MARKING ITS GROUND",
             FaunaAct.Call=>"CALLING",FaunaAct.Ambush=>"LYING IN WAIT",FaunaAct.Drag=>"DRAGGING A KILL",
+            FaunaAct.Stand when animal.Species==FaunaKinds.Lowmane && animal.Focus==Vector2.zero=>"COOLING IN THE WIND",
             FaunaAct.Stand=>"STANDING BY THE DEAD",FaunaAct.Limp=>"LAME",FaunaAct.Ring=>"HOLDING THE RING",
             FaunaAct.Freeze=>"HIDING",_=>null
         };
@@ -157,6 +158,7 @@ namespace Heliopause
         internal Profile Describe(in FaunaContact animal)
         {
             if(animal.Predator) return new Profile(animal,"HUNTS GRAZERS");
+            if(animal.Species==FaunaKinds.Lowmane) return new Profile(animal,"RAINTRIPE AND STOVECUSHION");
             int world=OceanWorld.World,kind=Forage.Favorite(animal.Species);
             string diet=favorites[world,kind]??=
                 "FAVORS "+FloraLineage.For(world,kind,0).SpeciesName.ToUpperInvariant();

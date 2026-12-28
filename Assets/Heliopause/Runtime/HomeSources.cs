@@ -23,6 +23,8 @@ namespace Heliopause
         internal readonly SolarLight Star;
         internal readonly Vector3 Wind; // Level, east and north.
         internal readonly float Cover, Column, Density, Speed;
+        internal readonly bool Gale;
+        internal static bool Severe(in Squall.FrontReading front) => front.Severity>=.35f;
 
         internal HomeSky(in HomeSpot at,double epoch,float seconds)
         {
@@ -31,6 +33,7 @@ namespace Heliopause
             var front=new Squall.FrontReading(at.World,point,seconds,at.Height+HomeSources.Hub);
             Wind=new Vector3(front.Wind.x,0,front.Wind.z);
             Speed=Wind.magnitude;
+            Gale=Severe(front);
             Density=1.225f*front.Density;
             Column=Squall.DensityFor(at.World,at.Height);
             float overhead=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(front.CloudBase,front.CloudTop,at.Height));

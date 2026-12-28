@@ -667,10 +667,42 @@ namespace Heliopause
             public string Panels, Fittings, Air;
             // Clocks of the planets and the weather, and the charge of every store.
             public double Epoch, Weather;
+            // Last unattended builder settlement in UTC. Zero before this was recorded.
+            public double BuilderTime;
+            public ChargerRecord[] Chargers;
             public string Power;
             // Pads, how far they are, and what the robots are doing. Flights before 11 have none.
             public string Works;
             public LockerRecord[] Lockers;
+        }
+
+        // Works also travels on the wire, where a charge is only a byte.
+        // Keep the remainder here, or repeated Continue can refill a battery.
+        [Serializable]
+        internal struct ChargerRecord
+        {
+            public int Id;
+            public float Left, Right;
+            internal static ChargerRecord[] Capture(HomeSite site)
+            {
+                if(site.Crews.Count==0) return null;
+                var pairs=new ChargerRecord[site.Crews.Count];
+                int i=0;
+                foreach(var crew in site.Crews.Values)
+                    pairs[i++]=new ChargerRecord { Id=crew.Id, Left=crew.Units[0].Charge, Right=crew.Units[1].Charge };
+                return pairs;
+            }
+
+            internal readonly void Restore(HomeSite site)
+            {
+                if(Id is <=0 or >ushort.MaxValue || !site.Crews.TryGetValue((ushort)Id,out var crew)) return;
+                static void RestoreOne(RobotUnit u,float charge)
+                {
+                    if(charge is >=0 and <=1 && Mathf.RoundToInt(charge*250)==Mathf.RoundToInt(u.Charge*250)) u.Charge=charge;
+                }
+                RestoreOne(crew.Units[0],Left);
+                RestoreOne(crew.Units[1],Right);
+            }
         }
 
         [Serializable]
@@ -682,7 +714,7 @@ namespace Heliopause
             public MakerRecord Fire;
         }
 
-        internal static HomeRecord Capture(HomeLedger ledger,int peer)
+        internal static HomeRecord Capture(HomeLedger ledger,int peer,HomeField field=null)
         {
             var record=new HomeRecord { Present=true, Stock=ledger.Stock(peer) };
             var sites=new List<SiteRecord>();
@@ -695,6 +727,7 @@ namespace Heliopause
                     Panels=Convert.ToBase64String(HomeCode.Panels(site)), Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
                     Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
+                    BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
                     Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray() });
             }
             sites.AddRange(ledger.Unread);
@@ -723,6 +756,7 @@ namespace Heliopause
                 ledger.Adopt(site,world);
                 HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));
                 HomeCode.Power(site,Convert.FromBase64String(saved.Power??""),saved.Epoch,saved.Weather);
+                if(world is HomeField field && site.Crews.Count>0) field.RestoreBuilders(site,saved.BuilderTime);
             }
         }
 
@@ -744,6 +778,7 @@ namespace Heliopause
                 Convert.FromBase64String(saved.Air??"");
                 Convert.FromBase64String(saved.Power??"");
                 if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
+                if(saved.Chargers?.Length==site.Crews.Count) foreach(var pair in saved.Chargers) pair.Restore(site);
             }
             catch(FormatException) { return false; }
             if(saved.Lockers!=null)

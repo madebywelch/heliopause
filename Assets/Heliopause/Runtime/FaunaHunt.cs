@@ -64,6 +64,7 @@ namespace Heliopause
             if(p.Species==FaunaKinds.Ledgehorn) return 1.2f; // A shelf has no room to spare
             float size=.5f*(p.Scale+other.Scale);
             if(p.Partner==other.Id || other.Partner==p.Id) return size*(p.Maturity<1 || other.Maturity<1?.35f:1.5f);
+            if(p.Species==FaunaKinds.Lowmane && (p.Act==FaunaAct.Ring || other.Act==FaunaAct.Ring)) return size*1.75f;
             if(p.Act==FaunaAct.Ring || other.Act==FaunaAct.Ring) return size*(p.Maturity<1 || other.Maturity<1?.8f:1.5f);
             // The one that leads must be able to get out from among the others.
             if(p.Act==FaunaAct.Walk && p.Rank==0) return size*1.15f;

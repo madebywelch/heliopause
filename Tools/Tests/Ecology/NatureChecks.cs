@@ -159,15 +159,18 @@ namespace Heliopause
         internal static bool Bench(int world,LifeStation station,int seed,out HerdHome home,out double start,out double e,out double n)
         {
             var random=new Random(seed);
-            for(int tries=0;tries<900;tries++)
+            // A random square on the equator almost never contains
+            // a cold-rim herd. Start at the surveyed lichen bank instead.
+            bool lumen=world==2;
+            for(int tries=0;tries<(lumen?1:900);tries++)
             {
-                uint deme=LifeAtlas.DemeAt((random.NextDouble()-.5)*160000,(random.NextDouble()-.5)*160000);
+                uint deme=lumen?LifeAtlas.DemeOf(RimFamily):LifeAtlas.DemeAt((random.NextDouble()-.5)*160000,(random.NextDouble()-.5)*160000);
                 LifeAtlas.Survey(deme);
                 foreach(var h in LifeAtlas.Herds(deme))
                 {
-                    if(h.species!=world) continue;
-                    double from=random.NextDouble()*LifeClock.YearSeconds;
-                    for(double t=from;t<from+3*LifeClock.YearSeconds;t+=30)
+                    if(h.species!=(lumen?Lowmane:world)) continue;
+                    double from=lumen?0:random.NextDouble()*LifeClock.YearSeconds;
+                    for(double t=from;t<from+3*LifeClock.YearSeconds;t+=lumen?15:30)
                     {
                         if(!LifeScript.Where(h,t+170,out var plan) || plan.Station!=station || plan.Moving || plan.ActAge>20 || plan.ActLeft<120) continue;
                         if(SolarSystem.Surface(world,plan.East/LifeLand.Radius(world),plan.North/LifeLand.Radius(world),5,t+600).Direction.y<.3f) continue;

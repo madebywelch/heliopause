@@ -38,6 +38,9 @@ namespace Heliopause
                 throw new InvalidOperationException("lost calf, feeding or guardian data");
             if(bytes>CrewWildlife.Bytes) throw new InvalidOperationException($"an animal takes {bytes} bytes");
             // Every act and phase survives, with its age and what it attends to.
+            var stray=sample;
+            stray.pose.Species=FaunaKinds.Lowmane;
+            if(Decode(stray) || verdict!=Verdict.Malformed) throw new InvalidOperationException("accepted a Lowmane on Vesper");
             var doing=sample;
             (doing.pose.Feeding,doing.pose.FeedingOn)=(false,null);
             foreach(FaunaAct act in Enum.GetValues(typeof(FaunaAct)))
@@ -66,7 +69,7 @@ namespace Heliopause
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream);
-            w.Write((byte)2);
+            w.Write(HearthField.AlarmTag);
             w.Write(OceanWorld.Seed(2));
             w.Write(21d);
             w.Write(17u);

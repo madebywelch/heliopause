@@ -320,7 +320,10 @@ namespace Heliopause
         static bool Sold(int origin,int destination,FreightKind kind) => kind switch
         {
             FreightKind.Medicinal=>origin==0, // Only Vesper grows the medicinal Lantern Mat.
-            FreightKind.Wildlife=>OceanWorld.HasHerds(origin) && OceanWorld.HasHerds(destination),
+            // The original freight code is the origin index. Both
+            // nurseries must support that species, even on a populated world.
+            FreightKind.Wildlife=>(uint)origin<OceanWorld.WorldCount && (uint)destination<OceanWorld.WorldCount &&
+                LifeNiche.Native(origin,origin) && LifeNiche.Native(origin,destination),
             _=>true
         };
 

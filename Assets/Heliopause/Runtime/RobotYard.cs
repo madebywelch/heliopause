@@ -473,6 +473,7 @@ namespace Heliopause
                 return s;
             }
             if(!u.Out) return s;
+            if(v.Sky.Gale) { s.Blade=true; return s; }
             var lies=spot;
             Vector3 Upon(Vector2 p) => new(p.x,pad!=null?pad.Face(lies,p):s.Position.y,p.y);
             var leg=u.Leg<u.Legs.Count?u.Legs[u.Leg]:default;

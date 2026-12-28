@@ -173,7 +173,8 @@ namespace Heliopause
             Visit(band,ref lead,dt);
             // A herd that was held up walks on until it has caught up with the script.
             band.march=band.scripted && band.pool==Pool.None && !lead.pose.Predator && lead.mind.act!=FaunaAct.Limp && (band.plan.Moving ||
-                To(in lead.pose,band.plan.East,band.plan.North).sqrMagnitude>(band.march?16*16:34*34));
+                To(in lead.pose,band.plan.East,band.plan.North).sqrMagnitude>(lead.pose.Species==FaunaKinds.Lowmane?
+                    band.march?9*9:18*18:band.march?16*16:34*34));
             if(band.pool is Pool.Halt or Pool.First) (band.x,band.z)=(band.siteEast,band.siteNorth);
             for(int i=band.first;i>=0;i=links[i]) (animals[i].homeX,animals[i].homeZ)=(band.x,band.z);
 
@@ -514,6 +515,12 @@ namespace Heliopause
             bool grown=p.Age is FaunaAge.Adult or FaunaAge.Elder;
             float habit=band.scripted && !band.march && (mind.slotted?mind.slotAct:band.plan.Act)==act?.22f:0;
             bool waiting=band.pool is Pool.Halt or Pool.First;
+            if(p.Species==FaunaKinds.Lowmane && !band.march)
+            {
+                if(station==LifeStation.Lookout) return act==FaunaAct.Stand?1.6f:act==FaunaAct.Watch?.9f:0;
+                if(station==LifeStation.Bed && act==FaunaAct.Lie && !near.sentinel && Bedded(in a)) return 1.35f;
+                if(station==LifeStation.Feed && act==FaunaAct.Graze && m.hungry) return 1.08f+habit;
+            }
             switch(act)
             {
                 case FaunaAct.Free: return .16f+habit;
@@ -653,7 +660,8 @@ namespace Heliopause
                 case FaunaAct.Lie: case FaunaAct.Freeze:
                     if(mind.act==FaunaAct.Lie && m.Rest==0 && mind.age<12 && herd.Part(ref m,index,walk)) break;
                     a.down=true;
-                    if(mind.act==FaunaAct.Lie && mind.weary<=0) mind.done=true;
+                    if(mind.act==FaunaAct.Lie && mind.weary<=0 &&
+                        !(p.Species==FaunaKinds.Lowmane && Station(band)==LifeStation.Bed)) mind.done=true;
                     break;
                 case FaunaAct.Play: Play(index,ref a,dt); break;
                 case FaunaAct.Mark:
@@ -673,6 +681,15 @@ namespace Heliopause
                     if(mind.age>2.6f) mind.done=true;
                     break;
                 case FaunaAct.Stand:
+                    if(p.Species==FaunaKinds.Lowmane && Station(band)==LifeStation.Lookout)
+                    {
+                        var wind=game.weather.LocalAir.SurfaceWind;
+                        var side=new Vector2(wind.z,-wind.x).normalized;
+                        p.Focus=Vector2.zero;
+                        if(mind.slotted && !Arrive(ref a,mind.slotEast,mind.slotNorth,walk,1.1f)) a.shown=FaunaAct.Walk;
+                        else m.Facing=Vector2.Dot(p.Direction,side)>0?side:-side;
+                        break;
+                    }
                     var body=To(in p,band.lostEast,band.lostNorth);
                     m.Facing=body.normalized;
                     p.Focus=body;
@@ -723,6 +740,19 @@ namespace Heliopause
                     a.food=m.hungry && a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope);
                     if(herd.Feed(ref m,this,index,in p,home,a.food,a.plant,walk,dt) || a.food) break;
                     if(!m.hungry) { mind.done=true; break; }
+                    // On the cold rim there is no grass to stand in for
+                    // a missing patch of lichen. Seek another living plant.
+                    if(p.Species==FaunaKinds.Lowmane)
+                    {
+                        if((mind.timer-=dt)<=0)
+                        {
+                            mind.timer=2+3*Chance(ref mind);
+                            mind.placed=TryPasture(index,out var food);
+                            if(mind.placed) (mind.x,mind.z)=(p.East+food.x,p.North+food.y);
+                        }
+                        if(mind.placed && !Arrive(ref a,mind.x,mind.z,walk,2)) a.shown=FaunaAct.Walk;
+                        break;
+                    }
                     // Beyond the plants that stand in full it crops the turf.
                     // Within them it looks about for a while before it settles for less.
                     if(flora && flora.Resident(p.East,p.North) && (mind.spent+=dt)<5) break;

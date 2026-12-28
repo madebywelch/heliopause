@@ -12,7 +12,7 @@ namespace Heliopause
 
     internal static class FaunaKinds
     {
-        public const int Reedhart=0,Sailback=1,Tidecrown=2,Frostback=3,Riftstalker=4,Ledgehorn=5,Stonepip=6,Ferndiver=7,Galekite=8,Count=9;
+        public const int Reedhart=0,Sailback=1,Tidecrown=2,Frostback=3,Riftstalker=4,Ledgehorn=5,Stonepip=6,Ferndiver=7,Galekite=8,Lowmane=9,Count=10;
     }
 
     // Metres, degrees and shares of 0 to 1. Water is height above the waterline
@@ -21,6 +21,7 @@ namespace Heliopause
     internal struct LifeGround
     {
         public float Height,Life,Water,Slope,Relief,Bedrock,Soil,Cracks,Moisture,Grass,Fed,Canopy,Fringe,Temperature,Frost,Heat,Wind,Sand,Stream,Trail,Steep;
+        public float Mean,Lichen,Cushion;
     }
 
     internal struct LifeSite

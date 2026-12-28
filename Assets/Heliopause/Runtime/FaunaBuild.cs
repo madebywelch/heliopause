@@ -42,6 +42,7 @@ namespace Heliopause
 
         // Resting: how far each girdle sinks, when it goes, and where feet end up.
         public float KneelBy=.652f, SitBy=.660f;
+        public float TuckOut=13; // Degrees the folded hind legs splay away from the belly
         public Vector2 Kneel=new(0,.62f), Sit=new(.34f,1);
         public float[] Folded={.50f,-.05f,-.42f};
         public Fold[] Tucked={new(10,-60,86,108,112),new(22,-66,84,106,110),new(-24,19,-76,-58,-54)};
@@ -56,6 +57,7 @@ namespace Heliopause
         // Limbs. Wrist and hock fold as the leg shortens and as it swings.
         public float Buckle=150, Hock=230;
         public Vector2 Wrist=new(58,96), Shank=new(16,34);
+        public float Touchdown=-7; // Pitch just before the foot lands. Wide soles meet the ground flat.
         // Turn of the pastern and the toes for each degree the heel lifts.
         public float Ankle=.74f, Toe=1;
         public float Vault=1;  // Rise and fall of the body over its legs
@@ -95,12 +97,14 @@ namespace Heliopause
             Stonepip(ref all[FaunaKinds.Stonepip]);
             Ferndiver(ref all[FaunaKinds.Ferndiver]);
             Galekite(ref all[FaunaKinds.Galekite]);
+            Lowmane(ref all[FaunaKinds.Lowmane]);
             return all;
         }
         static partial void Ledgehorn(ref FaunaBuild b);
         static partial void Stonepip(ref FaunaBuild b);
         static partial void Ferndiver(ref FaunaBuild b);
         static partial void Galekite(ref FaunaBuild b);
+        static partial void Lowmane(ref FaunaBuild b);
 
         static FaunaBuild[] Walkers() => new FaunaBuild[] {
             new() {Name="Reedhart",Feet=new Vector3[]{new(.147f,0,.64f),new(.236f,0,.105f),new(.16f,0,-.66f)}},

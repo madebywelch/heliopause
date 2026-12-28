@@ -149,7 +149,8 @@ namespace Heliopause
         {
             if(Matching is not JourneyRecord data) return;
             var state=data.Copy();
-            state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
+            game.Home.Settle();
+            state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer,game.Home);
             state.Homes.Stock=HomeRecord.Racks(state.Homes.Stock,HomeRecord.Kits(game.Pack.Store.Slots));
             // The clocks of the session run apart from those of the flight.
             for(int i=0;i<state.Homes.Sites.Length;i++) (state.Homes.Sites[i].Epoch,state.Homes.Sites[i].Weather)=(data.Epoch,data.Weather);
@@ -226,7 +227,7 @@ namespace Heliopause
             state.Worn=1+(int)game.Outfit;
             state.Poor=game.Poor;
             state.Clues=game.clues;
-            state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
+            state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer,game.Home);
             game.damage.Capture(state);
             state.Foam=game.Foam.Capture();
             state.Vessel=VesselRecord.Capture(game);

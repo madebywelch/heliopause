@@ -47,4 +47,65 @@ namespace Heliopause
                 throw new InvalidOperationException("Lumen roots occupy another growing site.");
         }
     }
+
+    internal sealed partial class HearthField
+    {
+        internal Glints Springs => glints??throw new InvalidOperationException("Missing Lumen Glints.");
+    }
+
+    internal sealed partial class Glints
+    {
+        internal void CheckGlints(bool dark,double now)
+        {
+            int individuals=0,below=0,high=0,away=0;
+            float flight=Mathf.Sqrt(8/Orbit.GravityAt(0));
+            var calm=new Alarm{when=double.NegativeInfinity};
+            for(int i=0;i<count;i++)
+            {
+                var site=sites[i];
+                if(!site.vent)
+                {
+                    if(dark) throw new InvalidOperationException("Glints out on the tundra after dark.");
+                    continue;
+                }
+                site.boot=new Vector3(.34f,.06f,0);
+                site.near=site.boot.sqrMagnitude;
+                var alarm=Startle(site,now);
+                if(alarm.when!=now) throw new InvalidOperationException("No reaction to a foot at the lip.");
+                for(int j=0;j<Group;j++)
+                {
+                    uint id=Individual(site,j,now,out _);
+                    var drift=Quaternion.AngleAxis(j*31,Vector3.up)*Vector3.right*.038f;
+                    var start=Leap(site,calm,id,now,flight,drift).pos;
+                    var last=start;
+                    individuals++;
+                    if(start.y<0) below++;
+                    for(int frame=1;frame<=360;frame++)
+                    {
+                        double at=now+frame/60d;
+                        var p=Leap(site,alarm,id,at,flight,drift).pos;
+                        if(!(p.sqrMagnitude<=.25f) || (p-last).magnitude>.04f)
+                            throw new InvalidOperationException($"Glint {id} at {frame} moved from {last} to {p}.");
+                        if(frame==30 && p.y>start.y+.10f) high++;
+                        if(frame==82 && (p-site.boot).sqrMagnitude>(start-site.boot).sqrMagnitude) away++;
+                        last=p;
+                    }
+                    if(!last.Equals(Leap(site,calm,id,now+6,flight,drift).pos))
+                        throw new InvalidOperationException("Late observers see the wrong Glint.");
+                }
+            }
+            Debug.Log($"LOOK Glints {individuals} on vents, {below} below the rim, {high} airborne, {away} landed farther away");
+            if(individuals<50 || high<individuals/2 || away<individuals/2 || dark!=(below>individuals/2))
+                throw new InvalidOperationException("Glints failed to gather or scatter.");
+        }
+
+        internal Vector3? FirstMoss
+        {
+            get
+            {
+                for(int i=0;i<count;i++) if(!sites[i].vent) return sites[i].root;
+                return null;
+            }
+        }
+    }
 }

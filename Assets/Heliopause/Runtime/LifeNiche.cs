@@ -39,7 +39,7 @@ namespace Heliopause
             public float Crowd;     // Animals for each square kilometre of good ground
             public int Seats,Herds; // Animals in a herd, herds in a deme
         }
-        // All nine are Vesper's, and two of them have no country there. A new kind for
+        // The first nine are Vesper's, and two of them have no country there. A new kind for
         // another world gets a row with the bit of that world.
         const int Nowhere=0,Vesper=1;
         internal const float Open=.20f; // More canopy than this is a wood
@@ -77,6 +77,10 @@ namespace Heliopause
             },
             new() { // Galekite, by its cliff
                 Worlds=Vesper,Slope=From(45,50),Relief=From(14,20),Water=From(8,14),Seats=0,Herds=1
+            },
+            new() { // Lowmane lives at the cold fringe of Lumen's lichen and cushion banks.
+                Worlds=1<<2,Slope=Upto(9,17),Water=From(1,2),Sand=Upto(0,.01f),Canopy=Upto(.1f,.25f),
+                Crowd=.3f,Seats=10,Herds=1
             }
         };
 
@@ -92,17 +96,18 @@ namespace Heliopause
         internal static bool Native(int species,int world) => (Table[species].Worlds>>world&1)!=0;
         // A herd needs a body to be seen in.
         internal static bool Embodied(int species) => FaunaBuild.All[species]!=null || Unseen;
-        internal static bool Unseen; // The checks place all nine
+        internal static bool Unseen; // The checks place each species
 
         // Vesper raises goats on its high ground.
         static bool Local(int species,int world,in LifeGround g) => (species switch
         {
+            Lowmane => g.Mean is >=-7 and <=0 && g.Wind<.94f,
             Frostback => !Founding || g.Frost>.70f,
             Ledgehorn => world!=0 || g.Life>40,
             Sailback => g.Soil>.22f || g.Cracks>.46f,
             Ferndiver => g.Canopy>.55f || g.Fringe>.5f,
             _ => true
-        }) && (g.Fed>.15f || species is Riftstalker or Galekite); // Who eats plants needs some
+        }) && (g.Fed>.15f || species is Riftstalker or Galekite or Lowmane); // Who eats plants needs some
 
         // The limits that nothing crosses, on what the point itself can tell.
         public static bool Allowed(int species,int world,in LifeGround g)

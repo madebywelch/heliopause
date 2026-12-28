@@ -10,7 +10,7 @@ namespace Heliopause
     // each animal does the same a few seconds behind the one before, with its own
     // place wherever the herd stops. Any moment costs the same to ask for, and
     // two players who ask get one answer.
-    internal static class LifeScript
+    internal static partial class LifeScript
     {
         // A stretch of time in which the herd stands at one place or walks one line.
         internal struct Span
@@ -23,14 +23,14 @@ namespace Heliopause
             public ushort site;
             public LifeStation station;
             public FaunaAct act;
-            public bool walks;
+            public bool walks,settled,staying;
             public double Length => end-start;
         }
 
         // Pace of the middle of the herd, seconds between two animals in the file,
         // and the quickest that any animal in the script may move.
         internal static float Pace(int species) => species switch {Reedhart=>1.0f,Sailback=>.95f,Tidecrown=>1.0f,Frostback=>.92f,Riftstalker=>1.35f,Ledgehorn=>.95f,Ferndiver=>.7f,_=>.8f};
-        internal static float Walk(int species) => species switch {Sailback=>1.62f,Frostback=>1.55f,Riftstalker=>1.9f,Ferndiver=>1.2f,_=>1.45f};
+        internal static float Walk(int species) => species switch {Sailback=>1.62f,Frostback=>1.55f,Riftstalker=>1.9f,Ferndiver=>1.2f,Lowmane=>.9f,_=>1.45f};
         const float Trek=.9f,Halt=150,Stage=270; // Seasonal pace, and a rest to graze after each stage
         static float File(int species) => species switch {Sailback=>4.8f,Ferndiver=>4.2f,_=>3.7f};
 
@@ -242,6 +242,7 @@ namespace Heliopause
         // The stretch of the script around a moment.
         internal static Span At(HerdHome h,double now)
         {
+            if(h.species==Lowmane) return RimRound(h,now);
             double year=LifeClock.Year(h.key,now),zero=Math.Floor(year);
             // Seconds since the herd's year opened. Whole rounds fit into a year.
             double time=(year-zero)*Year,shift=now-time;
@@ -345,7 +346,7 @@ namespace Heliopause
             if(mother<0) return 0;
             double year=LifeClock.Year(h.key,now),age=year-c.birth[seat];
             // A mother near her end is left a few minutes before it.
-            return age<0?0:(1-Smooth((float)((age-.8)/.2)))*Smooth((float)((c.parting[seat]-year)*Year/240));
+            return age<0?0:(1-Smooth((float)((age-.8)/.2)))*Smooth((float)((c.parting[seat]-year)*LifeClock.Duration/240));
         }
 
         // Which calf goes with which mother changes a few times a year.
@@ -388,7 +389,7 @@ namespace Heliopause
         static void Post(HerdHome h,int seat,double now,out double east,out double north,out float heading,out FaunaAct act)
         {
             bool bull=Bull(h,seat);
-            int place=(seat*5+(int)(h.key%7))%h.seats;
+            int place=(seat*(h.species==Lowmane?7:5)+(int)(h.key%7))%h.seats;
             float lag=bull?100+18*(seat-h.seats+3):place*File(h.species);
             double then=now-lag;
             var s=Recall(h,then);
@@ -408,13 +409,14 @@ namespace Heliopause
             float r=s.room*Sqrt((place+.5f)/h.seats),a=place*2.399963f+6.2832f*(s.visit*(1f/4294967296f));
             // Two keep the rim and look out.
             bool guard=place>=h.seats-2 && h.seats>6;
-            float pace=.62f*(Walk(h.species)-.1f),ramp=Min((float)s.Length*.45f,Max(6,1.5f*r/pace)),reach=Smooth((float)(then-s.start)/ramp)*Smooth((float)(s.end-then)/ramp);
+            float pace=.62f*(Walk(h.species)-.1f),ramp=Min((float)s.Length*.45f,Max(6,1.5f*r/pace));
+            float reach=(s.settled?1:Smooth((float)(then-s.start)/ramp))*(s.staying?1:Smooth((float)(s.end-then)/ramp));
             r*=Min(1,ramp*pace/(1.5f*Max(.1f,r)));
             east+=r*reach*Sin(a);
             north+=r*reach*Cos(a);
             float age=(float)(then-s.start),left=(float)(s.end-then);
-            if(age<ramp && r>.8f) { heading=a; act=FaunaAct.Walk; return; }
-            if(left<ramp && r>.8f) { heading=a+PI; act=FaunaAct.Walk; return; }
+            if(!s.settled && age<ramp && r>.8f) { heading=a; act=FaunaAct.Walk; return; }
+            if(!s.staying && left<ramp && r>.8f) { heading=a+PI; act=FaunaAct.Walk; return; }
             // Each changes its mind on its own beat.
             float beat=41+17*LifeHash.Unit(h.key,222,(uint)seat);
             float whim=LifeHash.Unit(s.visit,223,(uint)seat,(uint)(int)(age/beat));
@@ -496,7 +498,7 @@ namespace Heliopause
                 var life=FaunaPopulation.Occupant(h.key,h.species,s,year);
                 if(life.Lives && life.Cause==LifeCause.Hunter) Offer(LifeEventKind.Hunt,life.End-40/Year,40,0,s,true);
                 if(hunts) continue;
-                double birth=life.Lives && (year-life.Birth)*Year<120?life.Birth:FaunaPopulation.Arrival(h.key,h.species,s,year);
+                double birth=life.Lives && (year-life.Birth)*LifeClock.Duration<120?life.Birth:FaunaPopulation.Arrival(h.key,h.species,s,year);
                 if(LifeClock.At(h.key,birth)>=found.Start) continue;
                 FaunaPopulation.Mother(h.key,h.species,s,(int)Math.Floor(birth),out _,out int cow,out _);
                 Offer(LifeEventKind.Birth,birth,120,cow,s,true);

@@ -7,6 +7,9 @@ namespace Heliopause
     // cannot reconstruct a scare which started out of sight.
     internal sealed partial class HearthField
     {
+        // Herd frames begin with a world number. Keepers share Lumen with grazers.
+        internal const byte AlarmTag=byte.MaxValue;
+
         // A full sample also names quiet sites, so an observer can clear
         // a previous alarm without replaying an arrival, sound or drop.
         internal bool WriteAlarms(BinaryWriter w,bool whole,double now)
@@ -25,7 +28,7 @@ namespace Heliopause
                 if(!whole && mask==0) continue;
                 if(!wrote)
                 {
-                    w.Write((byte)2);
+                    w.Write(AlarmTag);
                     w.Write(seed);
                     w.Write(now);
                     wrote=true;

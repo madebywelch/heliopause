@@ -42,7 +42,8 @@ namespace Heliopause
         // day, whatever the hour.
         static LandingSite NearLife(LandingSite chosen)
         {
-            if(!OceanWorld.HasHerds(OceanWorld.World)) { Array.Clear(list,0,Listed); return chosen; }
+            // The founding survey reconstructs Vesper's original clearings.
+            if(OceanWorld.World!=0) { Array.Clear(list,0,Listed); return chosen; }
             LifeAtlas.Forget();
             LifeNiche.Founding=true;
             try { chosen=Beside(chosen); }

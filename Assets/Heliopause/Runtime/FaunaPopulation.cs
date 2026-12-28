@@ -35,7 +35,8 @@ namespace Heliopause
         static readonly Kin[] Kinds=
         {
             new(15,13,9,2,3),new(28,25,3,2,1,clutch:true,waves:false),new(18,16,15,2,5),new(22,19,13,2,3,rests:true),
-            new(12,10,2,2,0,litter:2,clutch:true,waves:false),new(14,12,9,2,3),new(3,2,4,2,2),new(11,10,1,1,1,clutch:true,waves:false),new(16,12,4,2,4)
+            new(12,10,2,2,0,litter:2,clutch:true,waves:false),new(14,12,9,2,3),new(3,2,4,2,2),new(11,10,1,1,1,clutch:true,waves:false),new(16,12,4,2,4),
+            new(11,10,8,0,2,waves:false)
         };
         internal static ref readonly Kin Of(int species) => ref Kinds[species];
         public static int Seats(int species) => Kinds[species].Seats;
@@ -55,6 +56,7 @@ namespace Heliopause
         // when the herd has reached the nursery or nearly so.
         static double Birth(uint herd,int seat,int year)
         {
+            if(OceanWorld.World==2) return LowmaneYear.Birth(herd,year);
             float u=LifeHash.Unit(herd,101,(uint)seat,(uint)year);
             double after=u<.8f?630+u*750:260+(u-.8f)*1850;
             return year+LifeClock.Opening(LifeSeason.Birth)+after/LifeClock.YearSeconds;
@@ -104,7 +106,12 @@ namespace Heliopause
             float Roll(uint use) => LifeHash.Unit(herd,use,(uint)seat,(uint)born);
             var life=new Life{Year=born,Birth=Birth(herd,seat,born)};
             float fate=Roll(111);
-            if(kin.Passing(seat))
+            if(species==Lowmane)
+            {
+                life.End=opened+tenure+LifeClock.Opening(LifeSeason.Birth)-.01;
+                life.Cause=LifeCause.Age;
+            }
+            else if(kin.Passing(seat))
             {
                 // The one chick of a pair stays until the next one hatches.
                 bool pair=kin.Cows==1,grown=pair || tenure>1 || Roll(112)>.86f;
@@ -265,7 +272,7 @@ namespace Heliopause
             p.Boldness=Trait(145);
             p.Rank=Rank(p.Species,p.Seat,LifeClock.Year(p.Herd,now),lives);
             p.FamilySize=size;
-            p.Sentinel=!p.Predator && p.Rank==1 && (now-p.Born)/LifeClock.YearSeconds>.2*p.LifespanYears;
+            p.Sentinel=!p.Predator && p.Rank==1 && (now-p.Born)/LifeClock.Duration>.2*p.LifespanYears;
             Grow(ref p,now);
             return true;
         }
@@ -285,7 +292,7 @@ namespace Heliopause
 
         internal static bool Grow(ref FaunaContact p,double now)
         {
-            p.AgeYears=(float)Math.Max(0,(now-p.Born)/LifeClock.YearSeconds);
+            p.AgeYears=(float)Math.Max(0,(now-p.Born)/LifeClock.Duration);
             float fraction=p.AgeYears/p.LifespanYears;
             float maturity=Clamp01(fraction/.18f);
             p.Age=fraction>=.76f?FaunaAge.Elder:maturity>=1?FaunaAge.Adult:

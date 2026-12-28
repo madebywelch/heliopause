@@ -399,7 +399,7 @@ namespace Heliopause
             skull=17*(t<1.5f?Swell(t,.12f,.45f,.8f):0)*Sin(Undulate*t);
         }
 
-        static float Roller(float u,float duty,float run,out float swing)
+        float Roller(float u,float duty,float run,out float swing)
         {
             // Flat landing with the toe a little up, heel off late in stance,
             // then the toe trails and the hoof levels for the next step.
@@ -408,9 +408,9 @@ namespace Heliopause
             if(u<duty)
             {
                 float s=u/duty;
-                return -7*(1-Rise(0,.13f,s))+off*Rise(.70f,1,s)*Rise(.62f,1,s);
+                return build.Touchdown*(1-Rise(0,.13f,s))+off*Rise(.70f,1,s)*Rise(.62f,1,s);
             }
-            return swing<.3f?Lerp(off,trail,Rise(-.12f,.3f,swing)):Lerp(trail,-7,Rise(.3f,1,swing));
+            return swing<.3f?Lerp(off,trail,Rise(-.12f,.3f,swing)):Lerp(trail,build.Touchdown,Rise(.3f,1,swing));
         }
 
         static Quaternion Arc(Vector3 from,Vector3 to) => Quaternion.FromToRotation(from,to);
@@ -499,7 +499,7 @@ namespace Heliopause
                 float t=Max(tuck,slack);
                 // The upper limbs of a fallen body hang down across the lower. A
                 // sprawling limb on the ground side is pushed in against the belly.
-                var body=frame*Bank(slack>0?fall.x*(leg.side*fall.x<0?21:build.Sprawls?-38:3):leg.side*(hind?13:leg.row==1?5:-2)*tuck);
+                var body=frame*Bank(slack>0?fall.x*(leg.side*fall.x<0?21:build.Sprawls?-38:3):leg.side*(hind?build.TuckOut:leg.row==1?5:-2)*tuck);
                 upper=Quaternion.Slerp(upper,body*Pitch(rest.upper),t);
                 fore=Quaternion.Slerp(fore,body*Pitch(rest.fore),t);
                 cannon=Quaternion.Slerp(cannon,body*Pitch(rest.cannon),t);

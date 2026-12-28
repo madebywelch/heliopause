@@ -224,34 +224,40 @@ namespace Heliopause
         {
             var site=v.Site;
             if(site.Crews.Count+site.Pads.Count==0) { v.Yard?.Dispose(); v.Yard=null; return; }
-            if(!(v.Distance<Working || Host && Attended(site) || v.Awake)) return;
+            if(!(v.Distance<Working || Host && Attended(site) || v.Awake) || Host && !v.Awake && v.Unsafe) return;
             dt=Min(dt,.1f);
             if(site.Crews.Count>0)
             {
-                int stock=site.Stock;
                 Watchful(site,dt);
-                if(Host)
-                {
-                    // A later charger can pick up an earlier section. Settle all
-                    // assignments before anybody counts or takes the shared steel.
-                    foreach(var crew in site.Crews.Values)
-                        if(site.Fittings.TryGetValue(crew.Id,out var bay)) Assign(v,crew,bay,dt);
-                    Ledger.Unload(site,this);
-                    int plates=Ledger.Plates(site,this);
-                    foreach(var crew in site.Crews.Values)
-                        if(Job(site,crew,out _) is { Grading:false } pad) Stack(site,crew,pad,plates);
-                }
-                foreach(var crew in site.Crews.Values)
-                {
-                    if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
-                    Bill(site,crew,dt);
-                    crew.Left+=dt;
-                    for(int i=0;i<RobotCrew.Many;i++) Work(v,crew,charger,i,dt);
-                }
-                if(Host && site.Stock!=stock && game.Crew?.Active==true) game.Crew.Get<CrewHomes>().Racked(site);
+                Builders(v,dt,false);
             }
             foreach(var crew in site.Crews.Values) Remind(site,crew);
             if(v.Awake && v.Root) Show(v,dt);
+        }
+
+        void Builders(View v,float dt,bool away)
+        {
+            var site=v.Site;
+            int stock=site.Stock;
+            if(Host)
+            {
+                // A later charger can pick up an earlier section. Settle all
+                // assignments before anybody counts or takes the shared steel.
+                foreach(var crew in site.Crews.Values)
+                    if(site.Fittings.TryGetValue(crew.Id,out var bay)) Assign(v,crew,bay,dt,away);
+                if(!away) Ledger.Unload(site,this);
+                int plates=away?site.Stock/(int)PadWork.PlateKg:Ledger.Plates(site,this);
+                foreach(var crew in site.Crews.Values)
+                    if(Job(site,crew,out _) is { Grading:false } pad) Stack(site,crew,pad,plates);
+            }
+            foreach(var crew in site.Crews.Values)
+            {
+                if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
+                if(!away) Bill(site,crew,dt);
+                crew.Left+=dt;
+                for(int i=0;i<RobotCrew.Many;i++) Work(v,crew,charger,i,dt,away);
+            }
+            if(Host && site.Stock!=stock && game.Crew?.Active==true) game.Crew.Get<CrewHomes>().Racked(site);
         }
 
         // Once, when the last crate is used up.
@@ -272,10 +278,13 @@ namespace Heliopause
             game.Power.Give(crew.Drawing*RobotUnit.FillKW*dt/3600);
         }
 
-        int Supply(HomeSite site,in HomeFitting charger)
+        int Supply(HomeSite site,in HomeFitting charger,bool away)
         {
             var power=site.Power;
-            if(site.Parts.Count>0 && site.Span(charger.Position)<=HomeLedger.Hose && !power.Dark && (power.Stored>.3 || power.Now.Sun+power.Now.Wind>.5)) return RobotCrew.Home;
+            if(site.Parts.Count>0 && !power.Dark && (away?power.BankReady:power.Stored>.3 || power.Now.Sun+power.Now.Wind>.5) &&
+                (site.Find(HomeKind.PowerPost,out var post) && (post.Position-charger.Position).magnitude<HomeLedger.Hose ||
+                 site.Lead(charger.Position,out _)<=HomeLedger.Hose)) return RobotCrew.Home;
+            if(away) return RobotCrew.None;
             site.Plan(charger.Position,out double e,out double n);
             if(ShipNear(site.Owner,site.Anchor.World,e,n)) return site.Owner;
             if(game.Crew?.Active==true) foreach(var pilot in game.Crew.Pilots) if(ShipNear(pilot.Peer,site.Anchor.World,e,n)) return pilot.Peer;
@@ -283,13 +292,13 @@ namespace Heliopause
         }
 
         // Which pad is next and where the current comes from.
-        void Assign(View v,RobotCrew crew,in HomeFitting charger,float dt)
+        void Assign(View v,RobotCrew crew,in HomeFitting charger,float dt,bool away)
         {
             var site=v.Site;
-            if((crew.Asked-=dt)<=0)
+            if((crew.Asked-=dt)<=0 || away && crew.Source>=0)
             {
                 crew.Asked=.5f;
-                int source=Supply(site,charger);
+                int source=Supply(site,charger,away);
                 if(source!=crew.Source) { crew.Source=source; crew.Revision++; }
             }
             var pad=Job(site,crew,out var spot);
@@ -298,7 +307,7 @@ namespace Heliopause
                 ushort next=0;
                 foreach(var pair in site.Pads)
                 {
-                    if(pair.Value.Full || next!=0 && pair.Key>next || !site.Fittings.TryGetValue(pair.Key,out var f) || (f.Position-charger.Position).magnitude>HomeLedger.Hose) continue;
+                    if(pair.Value.Full || away && pair.Value.Grading || next!=0 && pair.Key>next || !site.Fittings.TryGetValue(pair.Key,out var f) || (f.Position-charger.Position).magnitude>HomeLedger.Hose) continue;
                     if(site.Available(crew,f)) next=pair.Key;
                 }
                 if(next!=crew.Pad)
@@ -309,7 +318,7 @@ namespace Heliopause
                     {
                         Approach(v,crew,charger,spot,pad);
                         // The stacks press the grass down that they stand on.
-                        for(int i=0;i<18;i++) Flatten(site,crew,pad.Out(spot,RobotPlan.Stack(i/9)+new Vector2(i%3-1,i/3%3-1)*.6f),pad.Yaw(spot));
+                        if(!away) for(int i=0;i<18;i++) Flatten(site,crew,pad.Out(spot,RobotPlan.Stack(i/9)+new Vector2(i%3-1,i/3%3-1)*.6f),pad.Yaw(spot));
                     }
                     crew.Revision++;
                 }
@@ -388,26 +397,35 @@ namespace Heliopause
             return -1;
         }
 
-        void Work(View v,RobotCrew crew,in HomeFitting charger,int i,float dt)
+        void Work(View v,RobotCrew crew,in HomeFitting charger,int i,float dt,bool away)
         {
             var site=v.Site;
             var u=crew.Units[i];
             var pad=Job(site,crew,out var spot);
             if(!u.Compiled) RobotPlan.Compile(u,i,charger,spot,pad);
             crew.Stand(i,charger);
-            float ground=Host?Floor(site,crew.At[i],charger.Position.y):0;
-            if(Host && u.Stands) Shove(site,crew,i,ground);
-            if(!u.Stands) { Lie(site,crew,i,ground,dt); return; }
+            float ground=Host && !away?Floor(site,crew.At[i],charger.Position.y):0;
+            if(Host && !away && u.Stands) Shove(site,crew,i,ground);
+            if(u.Out && u.Charge<=0)
+            {
+                if(Host && !u.Help) { u.Help=true; crew.Revision++; }
+                u.Pace=0;
+                return;
+            }
+            if(!away && v.Sky.Gale && u.Out) { u.Pace=0; return; }
+            if(away && (u.Task==RobotTask.Blade || pad?.Grading==true)) return;
+            if(!u.Stands) { Lie(site,crew,i,ground,dt,away); return; }
             if(u.Falls>0 && (u.Down+=dt)>24) (u.Falls,u.Down)=(0,0);
             u.Slip=Vector2.MoveTowards(u.Slip,Vector2.zero,dt*.2f*(u.Out?u.Pace:1));
             if(!u.Out)
             {
                 bool charging=crew.Source!=RobotCrew.None && u.Charge<(u.Charging?1:.985f);
                 if(Host && charging!=u.Charging) { u.Charging=charging; crew.Revision++; }
-                if(u.Charging) u.Charge=Min(1,u.Charge+RobotUnit.FillKW*dt/3600/RobotUnit.Room);
+                if(u.Charging && !away) u.Charge=Min(1,u.Charge+RobotUnit.FillKW*dt/3600/RobotUnit.Room);
                 if(!Host) return;
                 bool help=crew.Source==RobotCrew.None && u.Charge<RobotUnit.Ready;
                 if(help!=u.Help) { u.Help=help; crew.Revision++; }
+                if(!away && v.Sky.Gale) return;
                 if(pad?.Grading==true) { Grade(v,crew,charger,i,spot,pad,dt); return; }
                 if(pad==null || pad.Full || pad.Pile[u.Half]==0 || Wanted(pad,u.Half)<0 || u.Charge<(crew.Source==RobotCrew.None?RobotUnit.Low*1.5f:RobotUnit.Ready) || crew.Left<2.6f) return;
                 // The other one is still rolling past the bay.
@@ -453,7 +471,7 @@ namespace Heliopause
             }
             u.Waits=gated || u.Held?u.Waits+dt:0;
             u.Pace=MoveTowards(u.Pace,gated || u.Held?0:1,dt*3);
-            if(Host && leg.Kind==RobotLeg.Sort.Move)
+            if(Host && !away && leg.Kind==RobotLeg.Sort.Move)
             {
                 Flatten(site,crew,crew.At[i],crew.Yaw[i]);
                 if(leg.Push && u.Litres>0 && !u.Held)
@@ -675,7 +693,7 @@ namespace Heliopause
             crew.Revision++;
         }
 
-        void Lie(HomeSite site,RobotCrew crew,int i,float ground,float dt)
+        void Lie(HomeSite site,RobotCrew crew,int i,float ground,float dt,bool away)
         {
             var u=crew.Units[i];
             u.Down+=dt;
@@ -688,7 +706,7 @@ namespace Heliopause
             }
             if(!Host || u.Help || u.Down<2.2f) return;
             foreach(var (wheel,yaw,half,_) in wheels) if(Beside(crew,i,wheel,yaw,half)<.8f && Abs(wheel.y-ground)<2) return;
-            if(Blown(site,crew.At[i],ground)) return;
+            if(!away && Blown(site,crew.At[i],ground)) return;
             // Twice in half a minute, and it waits for a hand.
             if(u.Falls<2) crew.Raise(i,false);
             else { u.Help=true; crew.Revision++; }
@@ -718,7 +736,9 @@ namespace Heliopause
                 lift=!u.Rising;
                 return lift?"E   Set it on its tracks":"Robot    Gets up";
             }
+            if(u.Out && u.Charge<=0) return "Robot    Battery empty";
             if(u.Help) return !u.Out?$"Robot    {charge}    No power at the charger":"Robot    Something stands in its way";
+            if(v.Sky.Gale && u.Out) return $"Robot    {charge}    Sheltering from the storm";
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);
             return $"Robot    {charge}    "+(u.Task==RobotTask.Home?"On its way back":u.Task==RobotTask.Blade?"Levelling the pad":u.Laden?"Brings a plate":"At work");

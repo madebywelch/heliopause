@@ -19,6 +19,7 @@ Shader "Heliopause/Fauna rig"
         _Root ("Long hair, root", Vector) = (.030,.023,.018,1)
         _Tip ("Long hair, tip", Vector) = (.36,.27,.165,1)
         _Band ("Long hair, bands", Vector) = (.11,.075,.045,1)
+        [ToggleUI] _Fleece ("Long wool with sun-bleached tips", Float) = 0
         _Hair ("Rise on alarm, sway, share of coat shading, hang", Vector) = (1.15,0,0,0)
         _Horn ("Horn, pale", Vector) = (.46,.38,.26,1)
         _Bark ("Horn, dark", Vector) = (.045,.036,.030,1)
@@ -39,7 +40,7 @@ Shader "Heliopause/Fauna rig"
         StructuredBuffer<float4> _FaunaBones; // Three rows for each bone
         CBUFFER_START(UnityPerMaterial)
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
-            float _Cover;
+            float _Cover,_Fleece;
         CBUFFER_END
 
         struct Skin
@@ -102,7 +103,7 @@ Shader "Heliopause/Fauna rig"
                 // skin has turned to, and lay it on the ground when it gets there.
                 float3 modelled=mul((float3x3)m,float3(0,-1,0));
                 p+=(float3(0,-1,0)-modelled)*(v.part.y*v.part.y*v.part.w*_Hair.w);
-                p.y=max(p.y,min(.006+.022*v.part.z,p.y+.3));
+                p.y=max(p.y,min(.006+.022*v.part.z,p.y+.3+.1*_Fleece));
             }
             o.p=TransformObjectToWorld(p);
             o.positionCS=TransformWorldToHClip(o.p);
@@ -121,10 +122,19 @@ Shader "Heliopause/Fauna rig"
         float2 Comb(Surface i)
         {
             if(i.part.x<1.5 || i.part.x>2.5 || _Hair.z<=0) return float2(.5,0);
-            float s=(i.uv.y*.5+.5)*11, gap=abs(frac(s)-.5)*2;
+            float s=(i.uv.y*.5+.5)*(_Fleece>0?5:11), gap=abs(frac(s)-.5)*2;
             float tone=frac(sin(floor(s)*12.9898+i.part.z*78.233)*43758.5453);
             // Too fine to see apart: leave the ribbon whole.
             float fine=saturate(fwidth(s)*1.6-.4);
+            if(_Fleece>0)
+            {
+                // Fan apart farther down the lock. Fade the parting before
+                // the strands fall below one pixel, leaving a tapered tip.
+                float f=smoothstep(.08,.95,i.part.y);
+                float edge=abs(i.uv.y)+.09*sin(7*i.part.y+13*i.part.z);
+                clip(min(1.08-.32*f-edge,lerp(1.1,.54,f)-gap)+fine);
+                return float2(lerp(tone,.5,fine),gap*(1-fine));
+            }
             clip(min(lerp(.58,1,tone)-i.part.y,lerp(1.25,.42,i.part.y)-gap)+fine);
             return float2(tone,gap*(1-fine));
         }
@@ -189,14 +199,28 @@ Shader "Heliopause/Fauna rig"
                 return c;
             }
 
-            Coat Quill(float4 part,float pale,float2 strand,float seed)
+            Coat Quill(float4 part,float pale,float2 strand,float seed,float height,float young)
             {
                 Coat c=(Coat)0;
                 // Dark at the root, banded, bleached at the point. Hanks that
                 // grow where the coat is light are lighter all along.
-                float band=smoothstep(-.25,.25,sin(part.y*13+part.z*4));
-                c.albedo=lerp(_Root.rgb,lerp(_Tip.rgb,_Band.rgb,band),smoothstep(.10,.30,part.y));
-                c.albedo=lerp(c.albedo,_Tip.rgb,.85*pale);
+                if(_Fleece>0)
+                {
+                    // Only the exposed ends bleach. Vary the length of the
+                    // exposed part by strand so there is no line across a lock.
+                    float sun=smoothstep(.49+.18*strand.x-.25*pale,1,part.y);
+                    float ridge=smoothstep(.59,1.3,height+.13*pale);
+                    float3 pigment=lerp(_Root.rgb,_Band.rgb,saturate(part.y+.63*pale+ridge));
+                    pigment=lerp(pigment,_Tip.rgb,ridge*(.42+.38*pale+.2*young));
+                    c.albedo=lerp(pigment,_Tip.rgb,sun*(.26+.36*pale+.18*part.z));
+                    c.albedo*=1+.35*young;
+                }
+                else
+                {
+                    float band=smoothstep(-.25,.25,sin(part.y*13+part.z*4));
+                    c.albedo=lerp(_Root.rgb,lerp(_Tip.rgb,_Band.rgb,band),smoothstep(.10,.30,part.y));
+                    c.albedo=lerp(c.albedo,_Tip.rgb,.85*pale);
+                }
                 c.albedo=lerp(c.albedo,float3(.022,.017,.014),step(part.w,.02));
                 c.albedo*=lerp(.75+.5*frac(part.z*7+seed),1,.7*_Hair.z)*_Dye.rgb;
                 c.smoothness=.46;
@@ -206,7 +230,7 @@ Shader "Heliopause/Fauna rig"
                 c.smoothness-=.16*_Hair.z;
                 c.wrap=.22*_Hair.z;
                 c.f0=lerp(c.f0,.022,_Hair.z);
-                c.shade=lerp(lerp(.45,.58,_Hair.z),1,part.y)*(1-.35*strand.y*strand.y);
+                c.shade=lerp(lerp(.45,_Fleece>0?.82:.58,_Hair.z),1,part.y)*(1-.35*strand.y*strand.y);
                 return c;
             }
 
@@ -321,7 +345,7 @@ Shader "Heliopause/Fauna rig"
                     n=SafeNormalize(n-(tx*rise.x+ty*rise.y)*sign(denom)/max(abs(denom),1.e-9));
                 }
                 else if(i.part.x<1.5) c=Globe(i.part.yz,n,v,dx,dy,seeds.y);
-                else if(i.part.x<2.5) c=Quill(i.part,i.uv.x,Comb(i),seeds.x);
+                else if(i.part.x<2.5) c=Quill(i.part,i.uv.x,Comb(i),seeds.x,i.local.y,life.x);
                 else if(i.part.x>3.5) c=Horn(i.part,i.local);
                 else
                 {

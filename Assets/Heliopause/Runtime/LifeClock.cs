@@ -12,14 +12,22 @@ namespace Heliopause
         const double Epoch=64+.09;
 
         public static double Now => BinarySystem.Time;
+        internal static double YearSpan(int world) => world==2?Raintripe.Year:YearSeconds;
+        internal static double Duration => YearSpan(OceanWorld.World);
 
         // Worlds stand at different seasons. Herds of one world share theirs
         // to within two minutes, so neighbours do not all set off together.
-        internal static double Lead(uint herd) => Epoch+OceanWorld.World/6d+LifeHash.Unit(herd,71)*(120/YearSeconds);
-        public static double Year(uint herd,double now) => now/YearSeconds+Lead(herd);
-        internal static double At(uint herd,double year) => (year-Lead(herd))*YearSeconds;
+        internal static double Lead(uint herd) => OceanWorld.World==2?64+.85*LifeHash.Unit(herd,71):Epoch+OceanWorld.World/6d+LifeHash.Unit(herd,71)*(120/YearSeconds);
+        public static double Year(uint herd,double now) => now/Duration+Lead(herd);
+        internal static double At(uint herd,double year) => (year-Lead(herd))*Duration;
 
-        public static LifeSeason Season(uint herd,double now,out float through) => SeasonOf(Year(herd,now),out through);
+        public static LifeSeason Season(uint herd,double now,out float through)
+        {
+            if(OceanWorld.World!=2) return SeasonOf(Year(herd,now),out through);
+            // The long day drives Lumen's herds. There is no seasonal migration.
+            through=0;
+            return LifeSeason.Plenty;
+        }
         internal static LifeSeason SeasonOf(double year,out float through)
         {
             double x=6*(year-Math.Floor(year));
