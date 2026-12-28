@@ -34,7 +34,7 @@ namespace Heliopause
             void LateUpdate() { if(!game.enabled) { game.Home.Draw(); game.Board.Draw(); game.Cells.Draw(0); } }
         }
 
-        static bool Wanted(string label) => only=="home" && label.StartsWith("home") || only=="power" && label.StartsWith("power") || Array.IndexOf(only.Split(','),label)>=0;
+        static bool Wanted(string label) => only=="home" && label.StartsWith("home") || label.StartsWith("home-robots-") && only.Contains("home-robots") || label.StartsWith("home-mishap-") && only.Contains("home-mishaps") || label.StartsWith("home-uses-") && only.Contains("home-uses") || only=="power" && label.StartsWith("power") || Array.IndexOf(only.Split(','),label)>=0;
         static HomeLedger Ledger => game.Home.Ledger;
 
         static void Require(bool ok,string what)
@@ -50,6 +50,10 @@ namespace Heliopause
             game.gameObject.AddComponent<Painter>();
             Ledger.Provision(0,50000);
             if(Wanted("home-play")) yield return Play();
+            if(Wanted("home-robots")) yield return Robots();
+            if(Wanted("home-mishaps")) yield return Mishaps();
+            if(Wanted("home-uses")) yield return Uses();
+            if(only.Contains("home-owner")) yield return Owner();
             if(Wanted("home-frame")) yield return Steel();
             if(Wanted("home-mend")) yield return Mended();
             if(Wanted("home-count")) yield return Count();

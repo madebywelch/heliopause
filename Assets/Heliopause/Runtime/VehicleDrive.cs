@@ -434,11 +434,14 @@ namespace Heliopause
             return Vector3.Dot(normal,up)>=.66f;
         }
 
+        // The planet, or plates that lie on it. Everything else that carries a wheel is a ship.
+        bool Earth(Collider c) => c==island || RobotYard.Floors.Contains(c);
+
         // Use the published triangles, never the terrain forecast. A
         // basalt outcrop, crate or tree cannot become an invisible road.
         bool Road(Collider c)
         {
-            if(c==island || c==deck) return true;
+            if(Earth(c) || c==deck) return true;
             if(c is MeshCollider && c.name=="Ocean island") { island=c; return true; }
             if(c is BoxCollider && c.name is "Cargo deck" or "Hold deck") { deck=c; return true; }
             return false;
@@ -469,7 +472,7 @@ namespace Heliopause
                 if(!sill && !tread && !Road(hit.collider)) continue;
                 // A nearby hillside below an airborne ship is never the
                 // next tread. Stop at the unsupported edge of the ramp.
-                if(hit.collider==island && Aloft) continue;
+                if(Earth(hit.collider) && Aloft) continue;
                 contact=hit.point;
                 footing=hit.collider;
                 if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up,Spec.Radius);

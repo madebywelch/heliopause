@@ -1,0 +1,515 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    // A platform of sixteen plates and how far it has come. The fitting says where
+    // its middle is. This says how the ground lets it lie, and what is done.
+    internal sealed class PadWork
+    {
+        internal const int Plates=16, Row=4;
+        internal const float Plate=1.5f, Thick=.08f, Half=3, PlateKg=Items.KitKg;
+        internal ushort Laid;    // A bit for each plate, row by row from the side the robots come from.
+        internal uint Seams;     // A bit for each place that is welded, five in a row.
+        internal short Lift;     // Millimetres from the fitting up to the face of the plates.
+        internal short LeanX, LeanZ; // Rise to the right and ahead, in parts of ten thousand.
+        internal byte Side;      // Quarter turns to the side that the robots come from.
+        internal bool Sided;     // Chosen for good, since a plate has been laid.
+        internal bool Told;      // Said once that crates are missing. Not saved.
+        internal readonly byte[] Pile=new byte[2]; // Plates that lie ready, left and right.
+
+        internal bool Full => Laid==ushort.MaxValue;
+        internal int Count { get { int n=0; for(int bits=Laid;bits!=0;bits&=bits-1) n++; return n; } }
+        internal bool Has(int plate) => (Laid>>plate&1)!=0;
+
+        internal float Yaw(in HomeFitting f) => f.Yaw*HomeFitting.Turn+Side*90;
+        // From the plan of the pad, where the robots come from below, to the axes of the home.
+        internal static Vector2 Turned(Vector2 p,float yaw)
+        {
+            float a=yaw*Deg2Rad, c=Cos(a), s=Sin(a);
+            return new(p.x*c+p.y*s,p.y*c-p.x*s);
+        }
+        internal Vector2 Out(in HomeFitting f,Vector2 plan) => new Vector2(f.Position.x,f.Position.z)+Turned(plan,Yaw(f));
+        internal Vector2 In(in HomeFitting f,Vector2 at) => Turned(at-new Vector2(f.Position.x,f.Position.z),-Yaw(f));
+
+        // Height of the plates' face over a point of the home.
+        internal float Face(in HomeFitting f,Vector2 at)
+        {
+            var p=Turned(at-new Vector2(f.Position.x,f.Position.z),-f.Yaw*HomeFitting.Turn);
+            return f.Position.y+Lift*.001f+(p.x*LeanX+p.y*LeanZ)*.0001f;
+        }
+        internal Quaternion Pose(in HomeFitting f) =>
+            f.Rotation*Quaternion.FromToRotation(Vector3.up,new Vector3(-LeanX*.0001f,1,-LeanZ*.0001f).normalized);
+        // Middle of the upper face of one plate.
+        internal Vector3 Place(in HomeFitting f,int plate)
+        {
+            var at=Out(f,Middle(plate));
+            return new(at.x,Face(f,at),at.y);
+        }
+        internal static Vector2 Middle(int plate) => new((plate%Row-1.5f)*Plate,(plate/Row-1.5f)*Plate);
+        internal static int At(Vector2 plan) => Abs(plan.x)>=Half || Abs(plan.y)>=Half?-1:
+            FloorToInt((plan.y+Half)/Plate)*Row+FloorToInt((plan.x+Half)/Plate);
+
+        // The ground under it as one plane, a finger's breadth over the highest bump. The
+        // ribs of the plates reach down into the sand.
+        internal const float Slope=.13f, Uneven=.28f, Over=.045f;
+        internal static HomeRefusal Survey(HomeSite site,in HomeFitting spot,IHomeWorld world,out PadWork pad)
+        {
+            pad=null;
+            const int n=7;
+            Span<float> y=stackalloc float[n*n];
+            float sum=0, x1=0, z1=0, square=0;
+            var turn=spot.Rotation;
+            for(int i=0;i<y.Length;i++)
+            {
+                float x=i%n-3, z=i/n-3;
+                site.Plan(spot.Position+turn*new Vector3(x,0,z),out double e,out double north);
+                if(!world.Ground(site.Anchor.World,e,north,out y[i])) return HomeRefusal.Water;
+                if(y[i]<.25f) return HomeRefusal.Water;
+                y[i]-=site.Anchor.Level+spot.Position.y;
+                sum+=y[i]; x1+=x*y[i]; z1+=z*y[i]; square+=x*x;
+            }
+            float mean=sum/y.Length, right=x1/square, ahead=z1/square, high=float.NegativeInfinity, low=float.PositiveInfinity;
+            for(int i=0;i<y.Length;i++)
+            {
+                float off=y[i]-mean-right*(i%n-3)-ahead*(i/n-3);
+                high=Max(high,off);
+                low=Min(low,off);
+            }
+            if(right*right+ahead*ahead>Slope*Slope || high-low>Uneven) return HomeRefusal.Steep;
+            pad=new PadWork { Lift=(short)RoundToInt((mean+high+Over)*1000), LeanX=(short)RoundToInt(right*10000), LeanZ=(short)RoundToInt(ahead*10000) };
+            return HomeRefusal.None;
+        }
+
+        internal const int Bytes=17;
+        internal void Write(Span<byte> to,ushort id)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(to,id);
+            BinaryPrimitives.WriteUInt16LittleEndian(to[2..],Laid);
+            BinaryPrimitives.WriteUInt32LittleEndian(to[4..],Seams);
+            BinaryPrimitives.WriteInt16LittleEndian(to[8..],Lift);
+            BinaryPrimitives.WriteInt16LittleEndian(to[10..],LeanX);
+            BinaryPrimitives.WriteInt16LittleEndian(to[12..],LeanZ);
+            to[14]=(byte)(Side|(Sided?4:0));
+            (to[15],to[16])=(Pile[0],Pile[1]);
+        }
+        internal static bool Read(ReadOnlySpan<byte> from,out ushort id,out PadWork pad)
+        {
+            id=BinaryPrimitives.ReadUInt16LittleEndian(from);
+            pad=new PadWork { Laid=BinaryPrimitives.ReadUInt16LittleEndian(from[2..]), Seams=BinaryPrimitives.ReadUInt32LittleEndian(from[4..])&0xfffff,
+                Lift=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), LeanX=BinaryPrimitives.ReadInt16LittleEndian(from[10..]),
+                LeanZ=BinaryPrimitives.ReadInt16LittleEndian(from[12..]), Side=(byte)(from[14]&3), Sided=(from[14]&4)!=0 };
+            (pad.Pile[0],pad.Pile[1])=((byte)Math.Min(8,(int)from[15]),(byte)Math.Min(8,(int)from[16]));
+            return id!=0 && from[14]<8;
+        }
+    }
+
+    internal enum RobotTask : byte { Parked, Out, Plate, Home }
+
+    // One stretch of a robot's work, in the axes of the home.
+    internal struct RobotLeg
+    {
+        internal enum Sort : byte { Move, Turn, Take, Lay, Weld, Watch, Shake }
+        internal Sort Kind;
+        internal Vector2 From, To;       // Of the middle of its tracks.
+        internal float Yaw, Next;        // Heading at the start and at the end.
+        internal float Seconds;
+        internal Vector2 Target, End;    // Plate or bead.
+        internal sbyte Plate, Seam;
+        internal bool Gate, Leaves;      // Enters the lane between the two, and is out of it again.
+    }
+
+    // What one robot does and since when. Everything that is seen of it follows
+    // from this and from the clock, the same on every machine.
+    internal sealed class RobotUnit
+    {
+        internal const float Room=1.2f, DriveKW=1.6f, ArmKW=3.2f, TorchKW=6, FillKW=9, Low=.10f, Ready=.35f; // kWh and shares of it.
+        internal RobotTask Task;
+        internal byte Half, Order, Leg, Level;
+        internal float Time, Charge=1;
+        internal Vector2 From;           // Where the task began.
+        internal float FromYaw;
+        internal Vector2[] Way=Array.Empty<Vector2>();
+        internal bool Laden, Held, Help, Charging, Rising, Cheer;
+        internal float Fallen, Down;     // Degrees, and seconds since it fell or began to rise.
+        internal byte Falls;
+        internal Vector2 Slip;           // Metres off its place, since something has pushed it.
+        // Not sent: how fast its clock runs, how long it waits, and when it looks ahead again.
+        internal float Pace, Waits, Since;
+        internal readonly List<RobotLeg> Legs=new();
+        internal bool Compiled;
+
+        internal bool Out => Task!=RobotTask.Parked;
+        internal bool Stands => Fallen==0;
+        internal void Begin(RobotTask task)
+        {
+            (Task,Leg,Time,Compiled,Waits,Help,Cheer)=(task,0,0,false,0,false,false);
+            // Or it would be seen for one frame where its last task began.
+            Legs.Clear();
+        }
+
+        internal void Write(System.IO.BinaryWriter w)
+        {
+            w.Write((byte)Task); w.Write((byte)(Half|Order<<1)); w.Write(Leg); w.Write(Level);
+            w.Write((ushort)Clamp(Time*100,0,65535)); w.Write((byte)RoundToInt(Clamp01(Charge)*250));
+            w.Write((byte)((Laden?1:0)|(Held?2:0)|(Help?4:0)|(Charging?8:0)|(Rising?16:0)|(Cheer?32:0)));
+            w.Write((short)RoundToInt(From.x*100)); w.Write((short)RoundToInt(From.y*100)); w.Write((short)RoundToInt(DeltaAngle(0,FromYaw)*100));
+            w.Write((sbyte)Clamp(RoundToInt(Fallen),-120,120)); w.Write((byte)Clamp(Down*10,0,255)); w.Write(Falls);
+            w.Write((sbyte)Clamp(Slip.x*50,-120,120)); w.Write((sbyte)Clamp(Slip.y*50,-120,120));
+            w.Write((byte)Way.Length);
+            foreach(var p in Way) { w.Write((short)RoundToInt(p.x*100)); w.Write((short)RoundToInt(p.y*100)); }
+        }
+        internal bool Read(System.IO.BinaryReader r)
+        {
+            byte task=r.ReadByte(), place=r.ReadByte();
+            if(task>(byte)RobotTask.Home || place>15) return false;
+            (Task,Half,Order,Leg,Level)=((RobotTask)task,(byte)(place&1),(byte)(place>>1),r.ReadByte(),r.ReadByte());
+            Time=r.ReadUInt16()*.01f;
+            Charge=Min(1,r.ReadByte()/250f);
+            byte flags=r.ReadByte();
+            (Laden,Held,Help,Charging,Rising,Cheer)=((flags&1)!=0,(flags&2)!=0,(flags&4)!=0,(flags&8)!=0,(flags&16)!=0,(flags&32)!=0);
+            From=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
+            FromYaw=r.ReadInt16()*.01f;
+            Fallen=r.ReadSByte();
+            Down=r.ReadByte()*.1f;
+            Falls=r.ReadByte();
+            Slip=new Vector2(r.ReadSByte(),r.ReadSByte())*.02f;
+            int n=r.ReadByte();
+            if(n>RobotWay.Most) return false;
+            Way=new Vector2[n];
+            for(int i=0;i<n;i++) Way[i]=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
+            Compiled=false;
+            return true;
+        }
+    }
+
+    // The timetable. Two robots, each with one half of the pad and a stack of its
+    // own, and only one at a time in the two lanes in the middle.
+    internal static class RobotPlan
+    {
+        internal const float Laden=1.2f, Empty=1.6f, Back=1.35f, Spin=84, Ease=.5f, Soft=.4f;
+        internal const float Take=5.6f, Lay=6.2f, Weld=3.9f, Look=3.4f;
+        internal const float Outer=2.25f, Inner=.75f, Apron=-4.9f; // Lanes and the line where they turn.
+        internal const float Front=1.95f;                         // How far a robot rolls straight out of its bay.
+        internal const int Orders=8;
+
+        internal static int Hand(int half) => half==0?-1:1;
+        internal static Vector2 Stack(int half) => new(Hand(half)*(Outer+RobotModel.Ahead),Apron);
+        internal static Vector2 Stand(int half) => new(Hand(half)*Outer,Apron);
+        internal static float Facing(int half) => half==0?270:90;
+        // The left one begins outside and the right one in the middle, so that they are never in each other's way.
+        internal static bool Inside(int half,int order) => order%2==1!=(half==1);
+        internal static int Plate(int half,int order) => order/2*PadWork.Row+(half==0?Inside(half,order)?1:0:Inside(half,order)?2:3);
+
+        internal static Vector2 Bay(in HomeFitting charger,int robot,float ahead=.05f) =>
+            new Vector2(charger.Position.x,charger.Position.z)+PadWork.Turned(new((robot==0?-1:1)*.66f,ahead),charger.Yaw*HomeFitting.Turn);
+
+        internal static float Seconds(float way,float speed,float ease)
+        {
+            way=Abs(way);
+            return way<.004f?0:way<speed*ease?2*Sqrt(way*ease/speed):way/speed+ease;
+        }
+        // Share of the way after so many seconds, eased in and out.
+        internal static float Along(float t,float seconds,float way,float speed,float ease)
+        {
+            way=Abs(way);
+            if(seconds<=0) return 1;
+            t=Clamp(t,0,seconds);
+            float up=way<speed*ease?seconds/2:ease, top=way/(seconds-up);
+            float d=t<up?.5f*top*t*t/up:t>seconds-up?way-.5f*top*(seconds-t)*(seconds-t)/up:top*(t-up/2);
+            return way<=0?1:Clamp01(d/way);
+        }
+
+        internal static float Speed(in RobotLeg leg,bool laden)
+        {
+            var way=leg.To-leg.From;
+            bool back=Vector2.Dot(way,Course(leg.Yaw))<0;
+            return laden?Laden:back?Back:Empty;
+        }
+        internal static Vector2 Course(float yaw) => new(Sin(yaw*Deg2Rad),Cos(yaw*Deg2Rad));
+        internal static float Bearing(Vector2 way) => Repeat(Atan2(way.x,way.y)*Rad2Deg,360);
+
+        sealed class Track
+        {
+            internal List<RobotLeg> Legs;
+            internal Vector2 At;
+            internal float Yaw;
+            internal bool Laden;
+            internal void Move(Vector2 to,bool gate=false,bool leaves=false)
+            {
+                var leg=new RobotLeg { Kind=RobotLeg.Sort.Move, From=At, To=to, Yaw=Yaw, Next=Yaw, Plate=-1, Seam=-1, Gate=gate, Leaves=leaves };
+                leg.Seconds=Seconds((to-At).magnitude,Speed(leg,Laden),Ease);
+                if(leg.Seconds>0 || gate || leaves) Legs.Add(leg);
+                At=to;
+            }
+            internal void Turn(float yaw)
+            {
+                float by=DeltaAngle(Yaw,yaw);
+                if(Abs(by)<.5f) { Yaw=yaw; return; }
+                Legs.Add(new RobotLeg { Kind=RobotLeg.Sort.Turn, From=At, To=At, Yaw=Yaw, Next=Yaw+by, Seconds=Seconds(by,Spin,Soft), Plate=-1, Seam=-1 });
+                Yaw=yaw;
+            }
+            internal void Do(RobotLeg.Sort kind,float seconds,Vector2 target,Vector2 end=default,int plate=-1,int seam=-1) =>
+                Legs.Add(new RobotLeg { Kind=kind, From=At, To=At, Yaw=Yaw, Next=Yaw, Seconds=seconds, Target=target, End=end, Plate=(sbyte)plate, Seam=(sbyte)seam });
+        }
+
+        // The stretches of the task that a robot is at.
+        internal static void Compile(RobotUnit u,int robot,in HomeFitting charger,in HomeFitting spot,PadWork pad)
+        {
+            u.Legs.Clear();
+            u.Compiled=true;
+            if(u.Task==RobotTask.Parked) return;
+            var t=new Track { Legs=u.Legs, At=u.From, Yaw=u.FromYaw };
+            if(u.Task==RobotTask.Plate)
+            {
+                if(pad==null) return;
+                Trip(t,u.Half,u.Order,spot,pad);
+                return;
+            }
+            if(u.Cheer)
+            {
+                // The last one looks at what they have made and shakes the dust off.
+                if(pad!=null) t.Do(RobotLeg.Sort.Watch,Look,pad.Out(spot,new Vector2(0,-1)));
+                t.Do(RobotLeg.Sort.Shake,RobotModel.ShakeTime,default);
+            }
+            foreach(var p in u.Way)
+            {
+                if((p-t.At).sqrMagnitude<.0025f) continue;
+                t.Turn(Bearing(p-t.At));
+                t.Move(p);
+            }
+            if(u.Task==RobotTask.Out) { if(pad!=null) t.Turn(Repeat(Facing(u.Half)+pad.Yaw(spot),360)); return; }
+            // Tail first into the bay.
+            t.Turn(charger.Yaw*HomeFitting.Turn);
+            t.Move(Bay(charger,robot));
+        }
+
+        static void Trip(Track t,int half,int order,HomeFitting f,PadWork pad)
+        {
+            float yaw=pad.Yaw(f);
+            bool inside=Inside(half,order);
+            int s=Hand(half), plate=Plate(half,order), row=order/2;
+            float lane=s*(inside?Inner:Outer);
+            var middle=PadWork.Middle(plate);
+            var stand=new Vector2(middle.x,middle.y-RobotModel.Ahead);
+            var home=pad.Out(f,Stand(half));
+            (t.At,t.Yaw)=(home,Repeat(Facing(half)+yaw,360));
+            float facing=t.Yaw;
+            t.Do(RobotLeg.Sort.Take,Take,pad.Out(f,Stack(half)),default,plate);
+            t.Laden=true;
+            if(inside) t.Move(pad.Out(f,new(lane,Apron)),gate:true);
+            t.Turn(yaw);
+            t.Move(pad.Out(f,stand));
+            t.Do(RobotLeg.Sort.Lay,Lay,pad.Out(f,middle),default,plate);
+            t.Laden=false;
+            // The corners on this side, as far as the plates round them lie.
+            foreach(int side in new[]{s,-s})
+            {
+                int column=RoundToInt((lane+side*PadWork.Plate/2+PadWork.Half)/PadWork.Plate), seam=row*5+column;
+                // Round the outside nothing joins that the torch could reach from here.
+                if(column is 0 or PadWork.Row) continue;
+                Bead(seam,out var a,out var b);
+                t.Do(RobotLeg.Sort.Weld,Weld,pad.Out(f,a),pad.Out(f,b),-1,seam);
+            }
+            t.Move(pad.Out(f,new(lane,Apron)));
+            t.Turn(facing);
+            if(inside) t.Move(home,leaves:true);
+        }
+
+        // Where a bead begins and ends on the plan of the pad.
+        internal static void Bead(int seam,out Vector2 a,out Vector2 b)
+        {
+            float x=seam%5*PadWork.Plate-PadWork.Half, z=seam/5*PadWork.Plate-PadWork.Half;
+            (a,b)=(new(x,z+.24f),new(x,seam<5?z+.03f:z-.05f));
+        }
+
+        // Whether the plates lie that a bead would join.
+        internal static bool Joins(PadWork pad,int seam)
+        {
+            if(seam<0 || (pad.Seams>>seam&1)!=0) return false;
+            int row=seam/5, column=seam%5;
+            for(int c=Max(0,column-1);c<=Min(PadWork.Row-1,column);c++)
+                for(int r=Max(0,row-1);r<=row;r++)
+                    if(!pad.Has(r*PadWork.Row+c)) return false;
+            return true;
+        }
+
+        // Minutes for what is left of a pad, as two robots do it from where they stand.
+        internal static float Minutes(PadWork pad,float way)
+        {
+            var u=new RobotUnit { Task=RobotTask.Plate };
+            var f=new HomeFitting();
+            float longest=0;
+            var trial=new PadWork();
+            for(int half=0;half<2;half++)
+            {
+                float sum=0;
+                for(int order=0;order<Orders;order++)
+                {
+                    if(pad?.Has(Plate(half,order))==true) continue;
+                    (u.Half,u.Order)=((byte)half,(byte)order);
+                    Compile(u,half,f,f,trial);
+                    foreach(var leg in u.Legs) if(leg.Kind!=RobotLeg.Sort.Weld) sum+=leg.Seconds;
+                    sum+=Weld*1.5f;
+                }
+                longest=Max(longest,sum);
+            }
+            return longest<=0?0:(longest+8+way/Empty)/60;
+        }
+    }
+
+    internal sealed partial class HomeSite
+    {
+        internal readonly Dictionary<ushort,PadWork> Pads=new();
+        internal readonly Dictionary<ushort,RobotCrew> Crews=new();
+        // Something of it stands, a house or only a pad in the open.
+        internal bool Kept => Parts.Count>0 || Fittings.Count>0;
+        // Something stands that needs a house. Robots and their pads do without.
+        internal bool Leaning { get { foreach(var f in Fittings.Values) if(f.Kind is not (HomeKind.Charger or HomeKind.Pad)) return true; return false; } }
+
+        // Metres from the nearest deck or yard part.
+        internal float Span(Vector3 from)
+        {
+            float best=Lead(from,out _);
+            foreach(var f in Fittings.Values) best=Min(best,new Vector2(f.Position.x-from.x,f.Position.z-from.z).magnitude);
+            return best;
+        }
+
+        // What the fittings of this build need beside them, also in a save that somebody has cut short.
+        internal void Yardwork(IHomeWorld world)
+        {
+            foreach(var f in Fittings.Values)
+            {
+                if(f.Kind==HomeKind.Pad && !Pads.ContainsKey(f.Id)) Pads[f.Id]=PadWork.Survey(this,f,world,out var pad)==HomeRefusal.None?pad:new PadWork { Lift=80 };
+                if(f.Kind==HomeKind.Charger && !Crews.ContainsKey(f.Id)) Crews[f.Id]=new RobotCrew(f.Id);
+            }
+            Prune(Pads,HomeKind.Pad);
+            Prune(Crews,HomeKind.Charger);
+        }
+        void Prune<T>(Dictionary<ushort,T> of,HomeKind kind)
+        {
+            List<ushort> gone=null;
+            foreach(var id in of.Keys) if(!Fittings.TryGetValue(id,out var f) || f.Kind!=kind) (gone??=new()).Add(id);
+            if(gone!=null) foreach(var id in gone) of.Remove(id);
+        }
+    }
+
+    internal sealed partial class HomeLedger
+    {
+        PadWork surveyed;
+
+        internal HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world)
+        {
+            surveyed=null;
+            if(spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
+            if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
+            if(site.Kept && site.Span(spot.Position)>Hose) return HomeRefusal.Far;
+            site.Plan(spot.Position,out double e,out double n);
+            if(!world.Ground(site.Anchor.World,e,n,out float y) || Mathf.Abs(y-site.Anchor.Level-spot.Position.y)>.3f) return HomeRefusal.Loose;
+            if(y<.25f) return HomeRefusal.Water;
+            bool pad=spot.Kind==HomeKind.Pad;
+            if(pad)
+            {
+                var no=PadWork.Survey(site,spot,world,out surveyed);
+                if(no!=HomeRefusal.None) return no;
+            }
+            else
+            {
+                // Both robots stand on it, so the ground has to be about level.
+                for(int i=0;i<4;i++)
+                {
+                    site.Plan(spot.Position+spot.Rotation*new Vector3(i<2?-1.1f:1.1f,0,i%2==0?-1:1),out e,out n);
+                    if(!world.Ground(site.Anchor.World,e,n,out float corner) || Mathf.Abs(corner-y)>.3f) return HomeRefusal.Steep;
+                }
+                if(world.Standing(site,spot) is var stands && stands!=HomeRefusal.None) return stands;
+            }
+            foreach(var other in site.Fittings.Values)
+                if(other.Id!=spot.Id && HomeShape.Meets(spot,other)) return HomeRefusal.Room;
+            var bulk=HomeShape.Bulk(spot.Kind);
+            foreach(var part in site.Parts.Values)
+            {
+                if(HomeShape.Slot(part.Key)!=HomeShape.Floor) continue;
+                var at=HomeShape.Centre(part.Key);
+                if(at.y-spot.Position.y<bulk.y+.35f && HomeShape.Crossed(new(spot.Position.x,spot.Position.z),spot.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z),new(at.x,at.z),0,Vector2.one*1.5f)) return HomeRefusal.Room;
+            }
+            return pad?world.Paves(site,spot,surveyed):world.Trodden(site,spot)?HomeRefusal.Occupied:HomeRefusal.None;
+        }
+
+        // A new floor over plates or a charger, whichever home they belong to. High above plates is fine.
+        bool Paved(HomeSite site,Vector3 floor)
+        {
+            site.Plan(floor,out double e,out double n);
+            foreach(var other in sites)
+            {
+                if(other.Anchor.World!=site.Anchor.World || other.Pads.Count+other.Crews.Count==0) continue;
+                var p=other.Local(e,n);
+                if(p.sqrMagnitude>150*150) continue;
+                foreach(var f in other.Fittings.Values)
+                {
+                    if(f.Kind is not (HomeKind.Pad or HomeKind.Charger)) continue;
+                    var bulk=HomeShape.Bulk(f.Kind);
+                    if(site.Anchor.Level+floor.y-other.Anchor.Level-f.Position.y<bulk.y+.35f &&
+                        HomeShape.Crossed(new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z),p,site.Anchor.Heading-other.Anchor.Heading,Vector2.one*1.5f)) return true;
+                }
+            }
+            return false;
+        }
+
+        // Crates within reach of the owner's pads, in whole plates.
+        internal int Plates(HomeSite site,IHomeWorld world) => (int)(Within(site.Owner,site,world)/PadWork.PlateKg);
+
+        // The plates of a pad in the works lie on the ground, so they stay when the ship leaves.
+        // What is left over without a house goes back aboard.
+        internal void Unload(HomeSite site,IHomeWorld world)
+        {
+            int kg=0;
+            foreach(var crew in site.Crews.Values)
+            {
+                if(!site.Pads.TryGetValue(crew.Pad,out var pad)) continue;
+                int plates=PadWork.Plates-pad.Count;
+                foreach(var u in crew.Units) if(u.Laden) plates--;
+                kg+=plates*(int)PadWork.PlateKg;
+            }
+            site.Plan(Vector3.zero,out double e,out double n);
+            if(kg==site.Stock || kg<site.Stock && site.Parts.Count>0 || !stores.TryGetValue(site.Owner,out int aboard) || !world.ShipNear(site.Owner,site.Anchor.World,e,n)) return;
+            int moved=Min(kg-site.Stock,aboard);
+            stores[site.Owner]=aboard-moved;
+            site.Stock+=moved;
+        }
+
+        // One crate leaves the real stock with every plate that a robot lifts.
+        internal bool Fetch(HomeSite site,IHomeWorld world) => Pay(site,site.Owner,(int)PadWork.PlateKg,world)==HomeRefusal.None;
+        internal void Bring(HomeSite site,IHomeWorld world,int plates) { if(plates>0) Pay(site,site.Owner,-plates*(int)PadWork.PlateKg,world); }
+
+        internal void Lay(HomeSite site,ushort id,int plate)
+        {
+            if(!site.Pads.TryGetValue(id,out var pad) || pad.Has(plate)) return;
+            pad.Laid|=(ushort)(1<<plate);
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Lay, Fitting=id, Kind=HomeKind.Pad, Key=(ushort)plate });
+        }
+
+        // Hands on both handles of one that cannot get up by itself.
+        HomeRefusal Lift(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        {
+            if(!site.Crews.TryGetValue(edit.Fitting,out var crew) || edit.Key>1) return HomeRefusal.Changed;
+            var u=crew.Units[edit.Key];
+            if(u.Stands || u.Rising) return HomeRefusal.Changed;
+            if(!world.Reaches(edit.Peer,site,new Vector3(crew.At[edit.Key].x,site.Fittings[edit.Fitting].Position.y,crew.At[edit.Key].y))) return HomeRefusal.Reach;
+            crew.Raise(edit.Key,true);
+            return HomeRefusal.None;
+        }
+
+        // What comes back with a pad or a charger that is taken up, in plates.
+        static int Returned(HomeSite site,in HomeFitting fitting)
+        {
+            int plates=site.Pads.TryGetValue(fitting.Id,out var pad)?pad.Count:0;
+            foreach(var crew in site.Crews.Values)
+                if(crew.Id==fitting.Id || crew.Pad==fitting.Id) plates+=crew.Empty();
+            return plates;
+        }
+    }
+}

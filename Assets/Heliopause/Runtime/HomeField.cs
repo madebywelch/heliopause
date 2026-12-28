@@ -42,7 +42,14 @@ namespace Heliopause
         }
 
         internal static bool Overgrown(int world,double east,double north,int species) =>
-            Ledger!=null && Ledger.Sites.Count>0 && Occupied(world,east,north,species switch { 0=>.25f, 1=>1.1f, _=>.1f });
+            Ledger!=null && Ledger.Sites.Count>0 && (Occupied(world,east,north,species switch { 0=>.25f, 1=>1.1f, _=>.1f }) || species==1 && Driven(world,east,north));
+
+        // Robots turn here with a plate on the rack. Grass lies down under them, a fern would stand through it.
+        static bool Driven(int world,double east,double north)
+        {
+            foreach(var site in Ledger.Sites) if(site.Anchor.World==world && site.Pads.Count>0 && site.Driven(east,north)) return true;
+            return false;
+        }
     }
 
     // Draws the homes near the player, makes them solid and runs their doors,
@@ -121,6 +128,7 @@ namespace Heliopause
             internal (Vector3 at,Vector3 way) Tip;
             internal bool Taut;
             internal float Tautened=-9, Wound=-1;
+            internal RobotYard Yard; // Robots and pads.
         }
 
         // Copies of one part. The values that differ between them reach the
@@ -250,6 +258,7 @@ namespace Heliopause
             HomeParts.Dispose();
             PowerPort.Dispose();
             HomeCord.Shed();
+            pulled?.Dispose();
             if(stroke) Object.Destroy(stroke);
         }
 
@@ -258,6 +267,7 @@ namespace Heliopause
             foreach(var (socket,_,_) in v.Sockets) socket.Dispose();
             v.Cords?.Dispose();
             v.Cord?.Dispose();
+            v.Yard?.Dispose();
             foreach(var m in v.Movers) sails.Remove(m.Solid);
             v.Bake?.Wait();
             if(v.Hull) Object.Destroy(v.Hull);
@@ -435,6 +445,8 @@ namespace Heliopause
             // again, since nobody leaves one open behind them.
             bool door=change.Action==HomeAction.SetState && change.Fitting==0 && change.Faces==null;
             if(!door) Touch();
+            // A plate more of a pad, or a robot on its tracks again. The house has nothing to do with it.
+            if(change.Action is HomeAction.Lay or HomeAction.Lift) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
             if(change.Action==HomeAction.Cable) Plugged(site,change);
             if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
             // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.
@@ -636,7 +648,7 @@ namespace Heliopause
                 }
                 bool drawn=v.Distance<Far;
                 if(v.Root && v.Root.gameObject.activeSelf!=drawn) v.Root.gameObject.SetActive(drawn);
-                if(!wake) { v.Asleep+=dt; Run(v,dt); continue; }
+                if(!wake) { v.Asleep+=dt; Run(v,dt); Robots(v,dt); v.Yard?.Hide(); continue; }
                 // A guest is told the level. Only the ledger's owner may change it.
                 if(v.Site.Unsettled && !(Host && Manned(v.Site)))
                 {
@@ -650,6 +662,7 @@ namespace Heliopause
                 Run(v,dt);
                 Breathe(v,dt);
                 Turn(v,dt);
+                Robots(v,dt);
             }
             if(gone!=null)
             {
@@ -670,6 +683,7 @@ namespace Heliopause
                     Gas=v.Site.Air.At(room);
                     break;
                 }
+            Unpulled();
             Land();
             Swish(dt);
             Hark(dt);
@@ -975,6 +989,12 @@ namespace Heliopause
             v.Lights.Clear();
             foreach(var f in site.Fittings.Values)
             {
+                if(first || f.Kind is HomeKind.Pad or HomeKind.Charger)
+                {
+                    if(first) { bounds=new Bounds(f.Position,Vector3.zero); first=false; }
+                    bounds.Encapsulate(f.Position);
+                }
+                if(f.Kind==HomeKind.Pad) continue;
                 var at=f.Position;
                 var turn=Turn(f);
                 float dim=Dim(site,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out var cell)?cell:(ushort)0,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out _));
@@ -1010,10 +1030,11 @@ namespace Heliopause
                 HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
-                HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.66f,.44f), _=>default
+                HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.66f,.44f), HomeKind.Charger=>new(.98f,.26f,.10f), _=>default
             };
             if(bulk==default) return false;
             block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,f.Kind==HomeKind.Closet?0:-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
+            if(f.Kind==HomeKind.Charger) block.Centre=f.Position+f.Rotation*new Vector3(0,bulk.y,-.96f);
             return true;
         }
 
@@ -1310,6 +1331,7 @@ namespace Heliopause
                 if(hit.collider!=v.Shell)
                 {
                     foreach(var m in v.Movers) if(hit.collider==m.Solid) fitting=m.Id;
+                    if(v.Yard?.Of(hit.collider) is ushort plate) fitting=plate;
                     foreach(var d in v.Doors) if(hit.collider==d.Leaves[0] || hit.collider==d.Leaves[1]) key=d.Key;
                     return true;
                 }

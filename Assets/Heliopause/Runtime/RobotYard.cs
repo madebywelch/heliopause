@@ -1,0 +1,541 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static UnityEngine.Mathf;
+using Object=UnityEngine.Object;
+using Part=Heliopause.HomeParts.Part;
+
+namespace Heliopause
+{
+    // What is seen and what is solid of the robots and pads of one home.
+    internal sealed class RobotYard : IDisposable
+    {
+        internal sealed class Pad
+        {
+            internal readonly Collider[] Plates=new Collider[PadWork.Plates];
+            internal readonly BoxCollider[] Stacks=new BoxCollider[2];
+            internal readonly float[] Lying=new float[2]; // Plates on each stack as they are seen.
+            internal readonly float[] Base=new float[2];
+            internal readonly SnowLoad[] Snow=new SnowLoad[PadWork.Plates+2]; // Since each plate lies there, the two stacks last.
+            internal bool Met;
+            internal Light Lines;
+            internal int Drawn=-1;
+            internal float Checked=-9, Level;
+        }
+
+        // Thin lines of light that follow the ground.
+        internal sealed class Light : IDisposable
+        {
+            static Material glow;
+            readonly GameObject body;
+            readonly Mesh mesh;
+            readonly List<Vector3> points=new();
+            readonly List<Vector2> across=new();
+            readonly List<Color> tints=new();
+            readonly List<int> faces=new();
+            const float Curtain=.42f;
+            internal Transform At => body.transform;
+
+            internal Light(string name,Transform parent)
+            {
+                body=new GameObject(name);
+                body.transform.SetParent(parent,false);
+                mesh=new Mesh { name=name };
+                mesh.MarkDynamic();
+                body.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var skin=body.AddComponent<MeshRenderer>();
+                if(!glow) glow=new Material(Resources.Load<Shader>("Spark")) { name="Pad of light" };
+                skin.sharedMaterial=glow;
+                skin.shadowCastingMode=ShadowCastingMode.Off;
+                skin.receiveShadows=false;
+            }
+
+            internal bool Lost => !body;
+            internal bool Visible { set { if(body && body.activeSelf!=value) body.SetActive(value); } }
+            internal void Clear() { points.Clear(); across.Clear(); tints.Clear(); faces.Clear(); }
+
+            // Flat on the ground, and a low edge that stands up, so that it is seen from the side too.
+            // Round the outside a faint curtain stands on it, as high as the grass that would hide it.
+            internal void Line(Vector2 a,Vector2 b,float wide,float tall,Color tint,Func<Vector2,float> ground)
+            {
+                float length=(b-a).magnitude;
+                if(length<.02f) return;
+                int n=Max(1,CeilToInt(length/.25f));
+                var side=new Vector2(b.y-a.y,a.x-b.x)/length*(wide/2);
+                for(int fin=0;fin<(tall>0?3:1);fin++)
+                {
+                    int first=points.Count;
+                    for(int i=0;i<=n;i++)
+                    {
+                        var p=Vector2.Lerp(a,b,i/(float)n);
+                        float y=ground(p)+.03f;
+                        if(fin==0) { points.Add(new(p.x-side.x,y,p.y-side.y)); points.Add(new(p.x+side.x,y,p.y+side.y)); }
+                        else if(fin==1) { points.Add(new(p.x,y-tall*.4f,p.y)); points.Add(new(p.x,y+tall*.6f,p.y)); }
+                        else { points.Add(new(p.x,y,p.y)); points.Add(new(p.x,y+Curtain,p.y)); }
+                        across.Add(fin==2?new(.16f,.5f):new(.86f,0)); across.Add(new(fin==2?.16f:.86f,1));
+                        tints.Add(tint); tints.Add(tint);
+                        if(i==0) continue;
+                        int k=first+2*i;
+                        faces.AddRange(new[]{k-2,k-1,k,k,k-1,k+1});
+                    }
+                }
+            }
+
+            internal void Present()
+            {
+                mesh.Clear();
+                mesh.SetVertices(points);
+                mesh.SetUVs(0,across);
+                mesh.SetColors(tints);
+                mesh.SetTriangles(faces,0);
+            }
+
+            public void Dispose()
+            {
+                if(body) Object.Destroy(body);
+                if(mesh) Object.Destroy(mesh);
+            }
+        }
+
+        readonly Transform root;
+        internal readonly Dictionary<ushort,RobotModel[]> Models=new();
+        internal readonly Dictionary<ushort,Collider[]> Solid=new();
+        internal readonly Dictionary<ushort,Pad> Pads=new();
+        internal readonly Dictionary<ushort,(HomeCord cord,int source,Vector3 from,Vector3 end)> Cords=new();
+        internal readonly HashSet<Collider> Piles=new();
+        readonly Dictionary<Collider,ushort> owners=new();
+        // Where each was seen last, and how far that is from its place.
+        internal readonly Dictionary<(ushort,int),(Vector2 at,Vector2 lag)> Seen=new();
+        internal readonly List<(Matrix4x4 at,uint snow)> Slabs=new(); // Plates, and what has fallen on them.
+        internal readonly List<Matrix4x4> Beads=new();                // Welds that have cooled.
+        bool hidden;
+
+        internal RobotYard(Transform root) => this.root=root;
+
+        internal const string PlateName="Pad plate";
+        // Plates that lie, of every home. What stands on one leaves no mark in the ground below.
+        internal static readonly HashSet<Collider> Floors=new();
+        static Mesh block;
+        // Ships look for meshes below their shoes, so a plate is one, a hand deeper than it looks.
+        static Mesh Block()
+        {
+            if(block) return block;
+            const float h=PadWork.Plate/2, d=-.24f;
+            block=new Mesh { name=PlateName, vertices=new Vector3[]{new(-h,0,-h),new(-h,0,h),new(h,0,h),new(h,0,-h),new(-h,d,-h),new(-h,d,h),new(h,d,h),new(h,d,-h)},
+                triangles=new[]{0,1,2,0,2,3, 4,6,5,4,7,6, 0,4,5,0,5,1, 1,5,6,1,6,2, 2,6,7,2,7,3, 3,7,4,3,4,0} };
+            block.RecalculateBounds();
+            return block;
+        }
+
+        internal ushort? Of(Collider solid) => owners.TryGetValue(solid,out var id)?id:null;
+
+        BoxCollider Box(string name,Vector3 size)
+        {
+            var body=new GameObject(name);
+            body.transform.SetParent(root,false);
+            var box=body.AddComponent<BoxCollider>();
+            box.size=size;
+            return box;
+        }
+
+        internal RobotModel[] Robots(ushort charger,Expedition game)
+        {
+            if(Models.TryGetValue(charger,out var pair)) return pair;
+            pair=new RobotModel[RobotCrew.Many];
+            var solid=new Collider[RobotCrew.Many];
+            for(int i=0;i<pair.Length;i++)
+            {
+                var box=Box("Robot body",new Vector3(RobotModel.Size.x,RobotModel.Size.y-.06f,RobotModel.Size.z));
+                box.center=new Vector3(0,RobotModel.Size.y/2+.03f,.02f);
+                solid[i]=box;
+                pair[i]=RobotModel.Build(root,game);
+                pair[i].Own=box;
+            }
+            Solid[charger]=solid;
+            return Models[charger]=pair;
+        }
+
+        internal Pad Of(ushort id)
+        {
+            if(Pads.TryGetValue(id,out var pad)) return pad;
+            pad=new Pad();
+            for(int i=0;i<pad.Plates.Length;i++)
+            {
+                var body=new GameObject(PlateName);
+                body.transform.SetParent(root,false);
+                var solid=body.AddComponent<MeshCollider>();
+                solid.sharedMesh=Block();
+                solid.enabled=false;
+                pad.Plates[i]=solid;
+                owners[solid]=id;
+                Floors.Add(solid);
+            }
+            for(int i=0;i<2;i++)
+            {
+                pad.Stacks[i]=Box("Plates in a stack",new Vector3(PadWork.Plate,1,PadWork.Plate));
+                pad.Stacks[i].enabled=false;
+                Piles.Add(pad.Stacks[i]);
+            }
+            return Pads[id]=pad;
+        }
+
+        internal void Drop(ushort id)
+        {
+            if(Models.Remove(id,out var pair))
+            {
+                foreach(var robot in pair) robot.Dispose();
+                foreach(var box in Solid[id]) if(box) Object.Destroy(box.gameObject);
+                Solid.Remove(id);
+                for(int i=0;i<RobotCrew.Many;i++) Seen.Remove((id,i));
+            }
+            if(Cords.Remove(id,out var laid)) laid.cord.Dispose();
+            if(!Pads.Remove(id,out var pad)) return;
+            foreach(var box in pad.Plates) { owners.Remove(box); Floors.Remove(box); if(box) Object.Destroy(box.gameObject); }
+            foreach(var box in pad.Stacks) { Piles.Remove(box); if(box) Object.Destroy(box.gameObject); }
+            pad.Lines?.Dispose();
+        }
+
+        internal void Hide()
+        {
+            if(hidden) return;
+            hidden=true;
+            Slabs.Clear();
+            Beads.Clear();
+            foreach(var pair in Models.Values) foreach(var robot in pair) robot.Visible(false);
+        }
+        internal void Unhide()
+        {
+            if(!hidden) return;
+            hidden=false;
+            foreach(var pair in Models.Values) foreach(var robot in pair) robot.Visible(true);
+        }
+
+        public void Dispose()
+        {
+            foreach(var id in new List<ushort>(Models.Keys)) Drop(id);
+            foreach(var id in new List<ushort>(Pads.Keys)) Drop(id);
+            foreach(var id in new List<ushort>(Cords.Keys)) Drop(id);
+        }
+    }
+
+    internal sealed partial class HomeField
+    {
+        internal static readonly Color Lamplight=new(1,.83f,.60f), Amber=new(1,.36f,.07f);
+        readonly List<ushort> absent=new();
+
+        void Show(View v,float dt)
+        {
+            var site=v.Site;
+            var yard=v.Yard??=new RobotYard(v.Root);
+            yard.Unhide();
+            absent.Clear();
+            foreach(var id in yard.Models.Keys) if(!site.Crews.ContainsKey(id)) absent.Add(id);
+            foreach(var id in yard.Pads.Keys) if(!site.Pads.ContainsKey(id)) absent.Add(id);
+            foreach(var id in absent) yard.Drop(id);
+            yard.Slabs.Clear();
+            yard.Beads.Clear();
+            foreach(var pair in site.Pads) if(site.Fittings.TryGetValue(pair.Key,out var f)) Plates(v,yard.Of(pair.Key),pair.Key,pair.Value,f,dt);
+            foreach(var crew in site.Crews.Values)
+            {
+                if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
+                var robots=yard.Robots(crew.Id,game);
+                var pad=Job(site,crew,out var spot);
+                for(int i=0;i<RobotCrew.Many;i++)
+                {
+                    var state=Pose(v,crew,charger,i,spot,pad,dt);
+                    robots[i].Show(state,dt);
+                    // On its side the hull lies beside the track that it went over.
+                    var upright=Quaternion.Euler(0,state.Heading,0);
+                    float over=Sin(state.Fallen*Deg2Rad);
+                    yard.Solid[crew.Id][i].transform.SetLocalPositionAndRotation(state.Position+upright*new Vector3(.445f*over,.475f*Abs(over),0),upright*Quaternion.Euler(0,0,-state.Fallen));
+                }
+                Cable(v,crew,charger);
+            }
+        }
+
+        // Plates that lie, those that wait beside the pad and the lines of light where some are still to come.
+        void Plates(View v,RobotYard.Pad seen,ushort id,PadWork pad,in HomeFitting f,float dt)
+        {
+            int lies=pad.Laid;
+            Span<int> pile=stackalloc int[2] { pad.Pile[0], pad.Pile[1] };
+            foreach(var crew in v.Site.Crews.Values)
+            {
+                if(crew.Pad!=id) continue;
+                foreach(var u in crew.Units)
+                {
+                    if(u.Task!=RobotTask.Plate || u.Leg>=u.Legs.Count) continue;
+                    var leg=u.Legs[u.Leg];
+                    float share=leg.Seconds>0?u.Time/leg.Seconds:1;
+                    if(leg.Kind==RobotLeg.Sort.Take) pile[u.Half]=share<RobotModel.Lifted?u.Level:Min(pile[u.Half],u.Level-1);
+                    if(leg.Kind==RobotLeg.Sort.Lay && share>=RobotModel.Laid) lies|=1<<leg.Plate;
+                }
+            }
+            var turn=pad.Pose(f);
+            var sky=game.weather.Snow;
+            // Plates that lay here before anybody came have lain in the snow all along.
+            if(!seen.Met && sky!=null) { seen.Met=true; for(int i=0;i<PadWork.Plates;i++) if((lies>>i&1)!=0) seen.Snow[i].Depth=Min(1,sky.On(Max(0,v.Site.Anchor.Level))); }
+            uint Coat(ref SnowLoad load)
+            {
+                if(sky!=null && dt>0) load.Advance(dt,sky.Air.Fall,game.weather.Airflow.Wind.magnitude*.5f,sky.Air.Celsius,0);
+                return SnowCoat.Loose(load.Depth);
+            }
+            for(int i=0;i<PadWork.Plates;i++)
+            {
+                bool there=(lies>>i&1)!=0;
+                var box=seen.Plates[i];
+                if(box.enabled!=there) box.enabled=there;
+                if(!there) { seen.Snow[i].Depth=0; continue; }
+                var at=pad.Place(f,i);
+                if(box.transform.localPosition!=at || box.transform.localRotation!=turn) box.transform.SetLocalPositionAndRotation(at,turn);
+                // A quarter turn from one to the next, or the same marks and the same snow would lie on each.
+                v.Yard.Slabs.Add((Matrix4x4.TRS(at,turn*Quaternion.Euler(0,90*(i*7+i/4),0),Vector3.one),Coat(ref seen.Snow[i])));
+            }
+            for(int seam=0;seam<20;seam++)
+            {
+                if((pad.Seams>>seam&1)==0) continue;
+                RobotPlan.Bead(seam,out var a,out var b);
+                (a,b)=(pad.Out(f,a),pad.Out(f,b));
+                Vector3 from=new(a.x,pad.Face(f,a),a.y), way=new Vector3(b.x,pad.Face(f,b),b.y)-from;
+                v.Yard.Beads.Add(Matrix4x4.TRS(from,Quaternion.LookRotation(way,Vector3.up),new Vector3(1,1,way.magnitude)));
+            }
+            bool look=Time.time-seen.Checked>2;
+            for(int half=0;half<2;half++)
+            {
+                var at=pad.Out(f,RobotPlan.Stack(half));
+                if(look || seen.Base[half]==0) seen.Base[half]=Foot(v.Site,at,pad.Yaw(f),f.Position.y);
+                ref var load=ref seen.Snow[PadWork.Plates+half];
+                if(pile[half]<seen.Lying[half]) load.Depth=0;
+                uint coat=Coat(ref load);
+                float lying=seen.Lying[half]=pile[half]<seen.Lying[half]?pile[half]:MoveTowards(seen.Lying[half],pile[half],dt*7);
+                for(int k=0;k<CeilToInt(lying-.001f);k++)
+                {
+                    // Each comes down on the one before.
+                    float fall=Clamp01(k+1-lying);
+                    var by=Askew(half,k);
+                    v.Yard.Slabs.Add((Matrix4x4.TRS(new Vector3(at.x+by.x,seen.Base[half]+PadWork.Thick*(k+1)+.35f*fall*fall,at.y+by.y),Quaternion.Euler(0,f.Yaw*HomeFitting.Turn,0),Vector3.one),k+1>=lying?coat:SnowCoat.Loose(0)));
+                }
+                var box=seen.Stacks[half];
+                if(box.enabled!=pile[half]>0)
+                {
+                    box.enabled=pile[half]>0;
+                    if(box.enabled) Mow(v.Site,pad.Out(f,new Vector2(0,-1)),7);
+                }
+                if(pile[half]==0) continue;
+                float tall=pile[half]*PadWork.Thick;
+                box.size=new Vector3(PadWork.Plate,tall,PadWork.Plate);
+                box.transform.SetLocalPositionAndRotation(new Vector3(at.x,seen.Base[half]+tall/2,at.y),Quaternion.Euler(0,f.Yaw*HomeFitting.Turn,0));
+            }
+            if(look) seen.Checked=Time.time;
+            int drawn=lies<<2|pad.Side;
+            if(lies==ushort.MaxValue) { seen.Lines?.Dispose(); seen.Lines=null; seen.Drawn=drawn; return; }
+            float level=0;
+            if(look) for(int i=0;i<9;i++) { var p=pad.Out(f,new Vector2((i%3-1)*2.5f,(i/3-1)*2.5f)); if(Under(v.Site,new Vector3(p.x,0,p.y),out float h)) level+=h*(i+1); }
+            bool moved=look && Abs(level-seen.Level)>.03f;
+            if(moved) seen.Level=level;
+            if(seen.Lines!=null && seen.Drawn==drawn && !moved) return;
+            seen.Lines??=new RobotYard.Light("Outline of a pad",v.Root);
+            seen.Drawn=drawn;
+            seen.Lines.Clear();
+            var fitting=f;
+            float Ground(Vector2 p) => Under(v.Site,new Vector3(p.x,0,p.y),out float y)?y:fitting.Position.y;
+            for(int line=0;line<=PadWork.Row;line++)
+                for(int step=0;step<PadWork.Row;step++)
+                    for(int across=0;across<2;across++)
+                    {
+                        // Only where on neither side a plate lies, or round the outside where the one within is missing.
+                        bool Free(int l) => l is <0 or >=PadWork.Row || (lies>>(across==0?l*PadWork.Row+step:step*PadWork.Row+l)&1)==0;
+                        if(!Free(line-1) || !Free(line)) continue;
+                        float a=line*PadWork.Plate-PadWork.Half, b=step*PadWork.Plate-PadWork.Half;
+                        bool edge=line is 0 or PadWork.Row;
+                        seen.Lines.Line(pad.Out(f,across==0?new(b,a):new(a,b)),pad.Out(f,across==0?new(b+PadWork.Plate,a):new(a,b+PadWork.Plate)),
+                            edge?.07f:.035f,edge?.10f:0,Lamplight*(edge?.55f:.14f),Ground);
+                    }
+            seen.Lines.Present();
+        }
+
+        // Nobody piles plates to the millimetre, and so one sees that they are single ones.
+        static Vector2 Askew(int half,int k) => new Vector2(Sin(k*2.4f+half*1.7f),Cos(k*3.9f+half))*.014f;
+
+        // Where the lowest plate of a stack rests, on the highest ground under it.
+        float Foot(HomeSite site,Vector2 at,float yaw,float otherwise)
+        {
+            float high=float.NegativeInfinity, sum=0;
+            for(int i=0;i<5;i++)
+            {
+                var p=at+PadWork.Turned(i==4?default:new Vector2(i%2==0?-.6f:.6f,i<2?-.6f:.6f),yaw);
+                float y=Floor(site,p,otherwise);
+                high=Max(high,y);
+                sum+=y/5;
+            }
+            return Lerp(sum,high,.6f)+.01f;
+        }
+
+        RobotState Pose(View v,RobotCrew crew,in HomeFitting charger,int i,in HomeFitting spot,PadWork pad,float dt)
+        {
+            var site=v.Site;
+            var u=crew.Units[i];
+            crew.Stand(i,charger);
+            // A word from the host may move it by a hand's width. It rolls there and does not jump.
+            var at=crew.At[i];
+            if(v.Yard.Seen.TryGetValue((crew.Id,i),out var last))
+            {
+                var jump=at-last.at;
+                float far=jump.magnitude;
+                if(far>RobotPlan.Empty*1.4f*dt+.03f && far<4) last.lag-=jump;
+                last.lag*=Exp(-2.5f*dt);
+            }
+            v.Yard.Seen[(crew.Id,i)]=(at,last.lag);
+            at+=last.lag;
+            var s=new RobotState { Position=new Vector3(at.x,Floor(site,at,charger.Position.y),at.y), Heading=crew.Yaw[i], Laden=u.Laden, Fallen=u.Fallen, Lamp=game.Sun.Direction.y<.08f && (u.Out || !u.Stands) };
+            s.Ring=u.Help || !u.Stands && !u.Rising?RobotRing.Help:!u.Out?u.Charging?RobotRing.Charging:RobotRing.Resting:RobotRing.Working;
+            if(!u.Stands)
+            {
+                if(!u.Rising) s.Fallen*=Over(u.Down);
+                if(u.Rising) (s.Job,s.Share)=(RobotJob.Rise,Clamp01(u.Down/RobotCrew.Rise(u)));
+                return s;
+            }
+            if(!u.Out) return s;
+            var lies=spot;
+            Vector3 Upon(Vector2 p) => new(p.x,pad!=null?pad.Face(lies,p):s.Position.y,p.y);
+            var leg=u.Leg<u.Legs.Count?u.Legs[u.Leg]:default;
+            bool rolls=u.Leg>=u.Legs.Count || leg.Kind is RobotLeg.Sort.Move or RobotLeg.Sort.Turn;
+            if(rolls)
+            {
+                if(u.Waits<.7f && u.Pace>.02f || u.Leg>=u.Legs.Count) return s;
+                // It looks at whom it waits for.
+                (s.Job,s.Share)=(RobotJob.Watch,Clamp01(u.Waits/4));
+                var other=crew.At[1-i];
+                s.Target=new Vector3(other.x,s.Position.y+.5f,other.y);
+                if(!u.Held) return s;
+                float near=9;
+                foreach(var p in people)
+                {
+                    float d=new Vector2(p.x-at.x,p.z-at.y).sqrMagnitude;
+                    if(d<near) (near,s.Target)=(d,p+Vector3.up*1.5f);
+                }
+                return s;
+            }
+            s.Share=leg.Seconds>0?Clamp01(u.Time/leg.Seconds):1;
+            switch(leg.Kind)
+            {
+                case RobotLeg.Sort.Take:
+                    s.Job=RobotJob.Take;
+                    s.Turn=spot.Yaw*HomeFitting.Turn;
+                    float foot=v.Yard.Pads.TryGetValue(crew.Pad,out var seen)?seen.Base[u.Half]:s.Position.y;
+                    var by=Askew(u.Half,u.Level-1);
+                    s.Target=new Vector3(leg.Target.x+by.x,foot+PadWork.Thick*u.Level,leg.Target.y+by.y);
+                    break;
+                case RobotLeg.Sort.Lay: (s.Job,s.Target,s.Turn)=(RobotJob.Lay,Upon(leg.Target),spot.Yaw*HomeFitting.Turn); break;
+                case RobotLeg.Sort.Weld: (s.Job,s.Target,s.End)=(RobotJob.Weld,Upon(leg.Target),Upon(leg.End)); break;
+                case RobotLeg.Sort.Watch: (s.Job,s.Target)=(RobotJob.Watch,Upon(leg.Target)); break;
+                default: s.Job=RobotJob.Shake; break;
+            }
+            return s;
+        }
+
+        // Half a second from its tracks to its side, and it bounces once.
+        static float Over(float t) => t<.5f?t*t*4:1-.07f*Sin(PI*Clamp01((t-.5f)/.26f));
+
+        // From the charger to the power post, to the nearest deck, or into the port of a ship.
+        void Cable(View v,RobotCrew crew,in HomeFitting charger)
+        {
+            var site=v.Site;
+            Vector3 end=default, way=Vector3.up;
+            bool some=false;
+            if(crew.Source==RobotCrew.Home)
+            {
+                if(site.Find(HomeKind.PowerPost,out var post) && (post.Position-charger.Position).magnitude<HomeLedger.Hose)
+                    (end,way,some)=(post.Position+Vector3.up*.05f,(charger.Position-post.Position).normalized,true);
+                else if(site.Lead(charger.Position,out var edge)<=HomeLedger.Hose)
+                {
+                    way=new Vector3(charger.Position.x-edge.x,0,charger.Position.z-edge.z).normalized;
+                    (end,some)=(edge+Vector3.down*.15f+way*.05f,true);
+                }
+                if(some && end.y<charger.Position.y+.4f && way.y!=0) { way.y=0; way=way.normalized; end+=way*.24f; }
+            }
+            else if(crew.Source>=0 && Ported(crew.Source))
+            {
+                var port=Socket(crew.Source);
+                some=Aboard(crew.Source,site,port.Contact,out end) && Aboard(crew.Source,site,port.Contact+port.Facing*Vector3.forward,out var beyond) && (way=(beyond-end).normalized)!=default;
+            }
+            if(v.Yard.Cords.TryGetValue(crew.Id,out var laid) && (laid.source!=crew.Source || !some || laid.from!=charger.Position || (laid.end-end).sqrMagnitude>.04f || laid.cord.Lost))
+            {
+                laid.cord.Dispose();
+                v.Yard.Cords.Remove(crew.Id);
+                laid=default;
+            }
+            if(!some || laid.cord!=null) return;
+            var tail=charger.Position+charger.Rotation*new Vector3(0,.15f,-1.08f);
+            var line=new List<Vector3>();
+            HomeCord.Route(line,tail,charger.Rotation*Vector3.back,end,way,.014f,.35f,p=>Rest(site,p));
+            var cord=new HomeCord("Robot charger cable",v.Root);
+            cord.Add(line,.014f);
+            cord.Present();
+            v.Yard.Cords[crew.Id]=(cord,crew.Source,charger.Position,end);
+        }
+
+        // Nothing grows under a plate.
+        static void Mow(HomeSite site,ushort id,int plate)
+        {
+            if(!site.Pads.TryGetValue(id,out var pad) || !site.Fittings.TryGetValue(id,out var f) || (uint)plate>=PadWork.Plates) return;
+            Mow(site,pad.Out(f,PadWork.Middle(plate)),1.9f);
+        }
+        static void Mow(HomeSite site,Vector2 at,float reach)
+        {
+            site.Plan(new Vector3(at.x,0,at.y),out double e,out double n);
+            Homes.Clear(site.Anchor.World,e,n,reach);
+        }
+
+        readonly Material[][] plain=new Material[3][];
+        // Drawn with everything else of the homes, also while the game stands still.
+        void Slabs(View v,in Matrix4x4 frame,Vector3 eye)
+        {
+            if(v.Yard==null) return;
+            foreach(var (slab,snow) in v.Yard.Slabs)
+            {
+                var pose=frame*slab;
+                float far=((Vector3)pose.GetColumn(3)-eye).magnitude;
+                int level=far<9?0:far<34?1:2;
+                var mesh=RobotModel.PlateMesh(level);
+                plain[level]??=RobotModel.PlateCoats(level);
+                var coats=plain[level];
+                // Not as instances: the finish of a home would take the place of this coat.
+                for(int i=0;i<coats.Length;i++)
+                    Graphics.RenderMesh(new RenderParams(coats[i]) { shadowCastingMode=far<90?ShadowCastingMode.On:ShadowCastingMode.Off, receiveShadows=true, layer=Sightlines.Landscape, rendererShaderUserValue=snow },mesh,i,pose);
+            }
+            foreach(var bead in v.Yard.Beads)
+            {
+                var pose=frame*bead;
+                if(((Vector3)pose.GetColumn(3)-eye).sqrMagnitude<14*14) Graphics.RenderMesh(new RenderParams(RobotKit.Coat(9)) { receiveShadows=true, layer=Sightlines.Landscape },RobotKit.Bead,0,pose);
+            }
+        }
+
+        // The square that a hand is pulling, before anybody has let go of it.
+        RobotYard.Light pulled;
+        (HomeSite site,Vector2 from,Vector2 to,float yaw,bool no) pulling;
+        int pulledAt;
+        internal void Pull(HomeSite site,Vector2 from,Vector2 to,float yaw,bool no)
+        {
+            pulledAt=Time.frameCount;
+            if(pulled==null || pulled.Lost) { pulled?.Dispose(); pulled=new RobotYard.Light("Square of light",Root); pulling=default; }
+            Locate(site,out var at,out var facing);
+            pulled.At.SetLocalPositionAndRotation(at,facing);
+            pulled.Visible=true;
+            var now=(site,from,to,yaw,no);
+            if(now.Equals(pulling)) return;
+            pulling=now;
+            pulled.Clear();
+            var span=PadWork.Turned(to-from,-yaw);
+            Vector2 At(float x,float z) => from+PadWork.Turned(new Vector2(Sign(span.x)*x,Sign(span.y)*z),yaw);
+            float Ground(Vector2 p) => Under(site,new Vector3(p.x,0,p.y),out float y)?y:0;
+            float w=Abs(span.x), d=Abs(span.y);
+            var tint=no?Amber:Lamplight;
+            foreach(var (a,b) in new[]{(At(0,0),At(w,0)),(At(w,0),At(w,d)),(At(w,d),At(0,d)),(At(0,d),At(0,0))}) pulled.Line(a,b,.07f,.10f,tint*.55f,Ground);
+            for(float x=PadWork.Plate;x<w-.1f;x+=PadWork.Plate) pulled.Line(At(x,0),At(x,d),.035f,0,tint*.14f,Ground);
+            for(float z=PadWork.Plate;z<d-.1f;z+=PadWork.Plate) pulled.Line(At(0,z),At(w,z),.035f,0,tint*.14f,Ground);
+            pulled.Present();
+        }
+        internal void Unpulled() { if(pulled!=null && Time.frameCount>pulledAt+1) pulled.Visible=false; }
+    }
+}

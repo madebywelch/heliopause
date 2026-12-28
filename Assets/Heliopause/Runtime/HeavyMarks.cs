@@ -73,6 +73,8 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 ref var hit=ref under[i];
+                // Steel plates lie on it.
+                if(RobotYard.Floors.Contains(hit.collider)) { ground=default; return false; }
                 // Asking a collider for its name allocates, so remember the last one.
                 if(hit.distance>=nearest || hit.collider!=soil && !GroundBed.Terrain(hit.collider)) continue;
                 soil=hit.collider;

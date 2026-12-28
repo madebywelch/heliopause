@@ -28,6 +28,9 @@ namespace Heliopause
                 case Part.FrameDoor: Door(); break;
                 case Part.FrameRoof: Roof(); break;
                 case Part.Closet: Closet(); break;
+                case Part.Charger: Charger(); break;
+                case Part.Slab: Slab(); break;
+                case Part.Robot: Robot(); break;
                 default: Rim(); break;
             }
         }
@@ -51,6 +54,105 @@ namespace Heliopause
             // Clockwise as Unity sees it from outside.
             bool turned=Vector3.Dot(Vector3.Cross(b-a,c-a),normal)<0;
             Triangles.AddRange(turned?new[]{i,i+2,i+1,i,i+3,i+2}:new[]{i,i+1,i+2,i,i+2,i+3});
+        }
+
+        // A body with round upright corners and a small bevel along its top, standing on Foot.
+        void Body(Vector3 foot,float wide,float tall,float deep,float round,int finish)
+        {
+            int n=level==0?5:level==1?2:1;
+            float bevel=level==2?0:Mathf.Min(round*.5f,14);
+            var ring=new List<(Vector2 at,Vector2 way)>();
+            for(int c=0;c<4;c++)
+            {
+                var middle=new Vector2((c is 0 or 3?1:-1)*(wide/2-round),(c<2?1:-1)*(deep/2-round));
+                for(int k=0;k<=n;k++)
+                {
+                    float a=(c*90+k*90f/n)*Mathf.Deg2Rad;
+                    var way=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
+                    ring.Add((middle+way*round,way));
+                }
+            }
+            int first=Points.Count, m=ring.Count;
+            void Row(float y,float inside,float rise)
+            {
+                foreach(var (at,way) in ring)
+                {
+                    Points.Add((foot+new Vector3(at.x-way.x*inside,y,at.y-way.y*inside))*.001f);
+                    Normals.Add(new Vector3(way.x,rise,way.y).normalized);
+                    Numbers.Add(new Vector2(0,finish));
+                }
+            }
+            Row(0,0,0); Row(tall-bevel,0,0);
+            int rows=2;
+            if(bevel>0) { Row(tall-bevel*.3f,bevel*.3f,1); Row(tall,bevel,4); rows=4; }
+            for(int r=0;r+1<rows;r++)
+                for(int i=0;i<m;i++)
+                {
+                    int a=first+r*m+i, b=first+r*m+(i+1)%m;
+                    Triangles.AddRange(new[]{a,a+m,b,b,a+m,b+m});
+                }
+            int top=Points.Count;
+            foreach(var (at,way) in ring)
+            {
+                Points.Add((foot+new Vector3(at.x-way.x*bevel,tall,at.y-way.y*bevel))*.001f);
+                Normals.Add(Vector3.up);
+                Numbers.Add(new Vector2(0,finish));
+            }
+            for(int i=1;i+1<m;i++) Triangles.AddRange(new[]{top,top+i+1,top+i});
+        }
+
+        // Two posts on one beam, each with a dark glass and two sprung contacts at the
+        // height of a robot's tail.
+        void Charger()
+        {
+            const int gasket=0, cassette=2, core=5, screen=12;
+            const float back=-960;
+            Body(new Vector3(0,0,back),1960,70,250,40,core);
+            foreach(int s in new[]{-1,1})
+            {
+                var foot=new Vector3(s*660,60,back);
+                Body(foot,460,430,170,46,cassette);
+                Body(foot+new Vector3(0,430,0),380,16,120,30,gasket);
+                // The front looks at the tail of the robot.
+                float z=back+85;
+                Bar(new Vector3(s*660-160,408,z+2),new Vector3(s*660+160,408,z+2),Vector3.up,92,9,screen);
+                foreach(int c in new[]{-1,1})
+                {
+                    var at=new Vector3(s*660+c*105,262,z);
+                    Bar(at,at+Vector3.forward*36,Vector3.right,86,62,gasket);
+                    Bar(at+Vector3.forward*30,at+Vector3.forward*58,Vector3.right,58,26,Bolt);
+                }
+                foreach(int x in new[]{-1,1}) foreach(int y in new[]{0,1}) Head(new Vector3(s*660+x*200,130+y*300,z),Vector3.forward,7,5);
+            }
+            // The cable goes in at the back.
+            Body(new Vector3(0,60,back),240,150,150,34,cassette);
+            Bar(new Vector3(0,150,back-60),new Vector3(0,150,back-120),Vector3.right,56,56,gasket);
+        }
+
+        // For the wheel and the preview. The real one is drawn by RobotModel.
+        void Robot()
+        {
+            const int belt=0, coat=3;
+            foreach(int s in new[]{-1,1}) Body(new Vector3(s*365,0,0),190,330,1300,90,belt);
+            Body(new Vector3(0,180,0),900,170,1240,60,coat);
+            Body(new Vector3(0,350,0),540,160,1200,60,coat);
+            Bar(new Vector3(-490,125,760),new Vector3(490,125,760),Vector3.up,190,40,coat);
+            Body(new Vector3(0,510,385),250,90,250,110,Zinc);
+            Bar(new Vector3(0,600,385),new Vector3(0,1000,300),Vector3.right,110,90,coat);
+            Bar(new Vector3(0,1000,300),new Vector3(0,640,760),Vector3.right,90,80,coat);
+        }
+
+        // One plate, its face at zero, open below with a fold all round.
+        void Slab()
+        {
+            const float half=747, thick=80;
+            Bar(new Vector3(0,-6,-half),new Vector3(0,-6,half),Vector3.right,2*half,12,7);
+            foreach(int s in new[]{-1,1})
+            {
+                Bar(new Vector3(s*(half-4),-6-thick/2,-half),new Vector3(s*(half-4),-6-thick/2,half),Vector3.up,thick-12,8,Zinc);
+                Bar(new Vector3(-half,-6-thick/2,s*(half-4)),new Vector3(half,-6-thick/2,s*(half-4)),Vector3.up,thick-12,8,Zinc);
+            }
+            if(level==0) foreach(int x in new[]{-1,1}) foreach(int z in new[]{-1,1}) Head(new Vector3(x*(half-95),0,z*(half-95)),Vector3.up,24,4);
         }
 
         // A bar from one end to the other, so wide along the first way and so thick across it.

@@ -180,7 +180,7 @@ namespace Heliopause
             if(sketched==Time.frameCount) return null;
             sketched=Time.frameCount;
             HomeParts.Load();
-            if(kind is HomeWheel.Room or HomeKind.Steps)
+            if(kind is HomeWheel.Room or HomeKind.Steps or HomeKind.Pad or HomeKind.Charger)
             {
                 var (whole,used)=HomeParts.Sketch(kind);
                 sketching[kind]=Draw(whole,used,kind==HomeKind.Steps?Quaternion.Euler(-16,236,0):Quaternion.Euler(-24,38,0),SketchWidth,SketchHeight,false);
@@ -568,8 +568,8 @@ namespace Heliopause
             Reading=HomeWheel.Name(build.Kind);
             p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
             p.Bar(-47,14,94,.5f,Grid);
-            p.Text(-47,-1,sized?$"{build.Whole:0} kg":room?"":$"{(build.Aimed?build.Cost:HomeShape.Kg(build.Kind))} kg",9,sized && build.Whole>build.Stock?Amber:tint);
-            p.Text(33,-1,build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
+            p.Text(-47,-1,sized?$"{build.Whole:0} kg":room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":$"{(build.Aimed?build.Cost:HomeShape.Kg(build.Kind))} kg",9,sized && build.Whole>build.Stock?Amber:tint);
+            p.Text(33,-1,build.Kind==HomeKind.Pad?no?"NO":"":build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
             p.Text(-47,-17,"STOCK",6.4f,Cyan);
             p.Text(-14,-18,$"{build.Stock:0} kg",9,build.Cost>build.Stock?Amber:White);
             p.Bar(-47,-25,94,2,Grid);

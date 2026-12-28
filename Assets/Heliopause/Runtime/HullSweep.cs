@@ -197,14 +197,14 @@ namespace Heliopause
         internal float Keel(Expedition game,float elevation) =>
             elevation+Belly(Quaternion.Inverse(game.Rotation)*Vector3.up,elevation);
 
-        enum Matter : byte { Other, Ground, Rock }
+        enum Matter : byte { Other, Ground, Rock, Plate }
         // Reading a name makes garbage, so ask every collider once.
         readonly System.Collections.Generic.Dictionary<Collider,Matter> matter=new();
         Matter Of(Collider c)
         {
             if(matter.TryGetValue(c,out var kind)) return kind;
             if(matter.Count>=256) matter.Clear();
-            return matter[c]=c.name switch { "Ocean island" => Matter.Ground, "Fractured basalt" => Matter.Rock, _ => Matter.Other };
+            return matter[c]=c.name switch { "Ocean island" => Matter.Ground, "Fractured basalt" => Matter.Rock, RobotYard.PlateName => Matter.Plate, _ => Matter.Other };
         }
 
         // A trunk that lies on the ground bears a hull as a boulder does. Known only to
@@ -256,7 +256,7 @@ namespace Heliopause
                     if(hit.distance<=0 || fall>=nearest || hit.collider is not MeshCollider mesh) continue;
                     // Standing timber already has its own impulse response.
                     bool log=rocks && Log(mesh);
-                    if(!log && Of(mesh)!=(rocks ? Matter.Rock : Matter.Ground)) continue;
+                    if(!log && (rocks ? Of(mesh)!=Matter.Rock : Of(mesh) is not (Matter.Ground or Matter.Plate))) continue;
                     nearest=fall;
                     crest.Point=Quaternion.Inverse(turn)*(hit.point-start-down*fall);
                     crest.Level=lift-fall+(sampledPose*crest.Point).y;
@@ -553,6 +553,8 @@ namespace Heliopause
                 // Soil and the stones in it give way to a hull that is about to
                 // plough. GroundPlough resists it instead of a rigid face.
                 if(game.Local.Ploughing && c.name is ("Ocean island" or "Fractured basalt")) return true;
+                // Plates on the ground carry her like the ground, their low edges too.
+                if(Of(c)==Matter.Plate) return true;
                 float up=(prior*n).y;
                 var kind=Of(c);
                 // A hull that has sunk in meets the ground with its bow. The face it reports

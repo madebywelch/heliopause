@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -56,6 +56,7 @@ namespace Heliopause
             internal string Name;
             internal float Level, At;
             internal int Stock, Owner;
+            internal readonly Dictionary<ushort,int> Crews=new();
         }
 
         readonly Dictionary<byte,Told> told=new();
@@ -67,6 +68,7 @@ namespace Heliopause
 
         readonly Dictionary<byte,HomeLink> links=new();
         const float Every=1, Report=.5f, Range=2000;
+        readonly HashSet<(byte site,int peer)> nigh=new();
         readonly Dictionary<(byte site,int peer),(float at,byte[] record)> flows=new();
         float waiting;
         HomeLedger Ledger => game.Home.Ledger;
@@ -159,7 +161,7 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Set || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Lift || Math.Abs((long)e.Amount)>100000) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
             if(HomeShape.Fitted(e.Kind) && e.Action is HomeAction.Place or HomeAction.Move && !fits) return false;
             if(e.Site==0) { e.Anchor=Anchor(r); if(!e.Anchor.Valid) return false; }
@@ -215,6 +217,9 @@ namespace Heliopause
             var air=whole?HomeCode.Air(site):Array.Empty<byte>();
             w.Write((ushort)air.Length);
             w.Write(air);
+            var works=RobotCode.Write(site);
+            w.Write((ushort)works.Length);
+            w.Write(works);
         });
 
         internal override void Tick(float dt,bool publish)
@@ -233,7 +238,20 @@ namespace Heliopause
                     dirty.TryGetValue(site.Id,out var change);
                     Send(Encode(site,change,last.Parts,last.Fittings,!known));
                     Learn(last,site);
+                    foreach(var robots in site.Crews.Values) last.Crews[robots.Id]=robots.Revision;
                 }
+                // A robot has begun something else, or has to wait. In between everybody
+                // follows the same timetable, so nothing is sent.
+                foreach(var pilot in crew.Pilots)
+                {
+                    if(site.Crews.Count==0 || pilot.Peer==crew.LocalPeer) continue;
+                    if(!game.Home.Nearby(pilot,site,Range)) { nigh.Remove((site.Id,pilot.Peer)); continue; }
+                    // Whoever comes near hears where all of them are.
+                    bool new_=nigh.Add((site.Id,pilot.Peer));
+                    foreach(var robots in site.Crews.Values)
+                        if(new_ || !last.Crews.TryGetValue(robots.Id,out int told) || told!=robots.Revision) Send(Robots(site,robots),pilot.Peer);
+                }
+                foreach(var robots in site.Crews.Values) last.Crews[robots.Id]=robots.Revision;
                 foreach(var pair in site.Lockers)
                 {
                     if(last.Lockers.TryGetValue(pair.Key,out int seen) && seen==pair.Value.Revision) continue;
@@ -259,6 +277,34 @@ namespace Heliopause
                 stock[pilot.Peer]=kg;
                 Send(Holding(pilot.Peer,kg));
             }
+        }
+
+        internal static byte[] Robots(HomeSite site,RobotCrew crew) => Pack(w=>
+        {
+            w.Write((byte)Kind.Robots);
+            w.Write(site.Id);
+            bool pad=crew.Pad!=0 && site.Pads.ContainsKey(crew.Pad);
+            w.Write(pad);
+            if(pad)
+            {
+                var bytes=new byte[PadWork.Bytes];
+                site.Pads[crew.Pad].Write(bytes,crew.Pad);
+                w.Write(bytes);
+            }
+            w.Write(crew.Write());
+        });
+
+        bool Hears(BinaryReader r)
+        {
+            var site=Ledger.Find(r.ReadByte());
+            ushort id=0;
+            PadWork pad=null;
+            if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
+            if(!RobotCrew.Read(r,out var word)) return false;
+            if(site==null) return true;
+            if(pad!=null && site.Pads.TryGetValue(id,out var known)) { pad.Told=known.Told; site.Pads[id]=pad; }
+            if(site.Crews.TryGetValue(word.Id,out var had)) had.Take(word);
+            return true;
         }
 
         static byte[] Holding(int peer,int kg) => Pack(w=> { w.Write((byte)Kind.Stock); w.Write(peer); w.Write(kg); });
@@ -321,7 +367,7 @@ namespace Heliopause
             if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);
             guests.Remove(peer);
             Ledger.Depart(peer,crew.LocalPeer);
-            foreach(var site in Ledger.Sites) flows.Remove((site.Id,peer));
+            foreach(var site in Ledger.Sites) { flows.Remove((site.Id,peer)); nigh.Remove((site.Id,peer)); }
         }
 
         internal HomeLink Of(HomeSite site)
@@ -602,6 +648,7 @@ namespace Heliopause
                 case Kind.Locker: return Fill(r);
                 case Kind.Power: return Hear(r);
                 case Kind.Fire: return Glow(r);
+                case Kind.Robots: return Hears(r);
                 case Kind.Site: return Follow(r);
                 default: return false;
             }
@@ -676,6 +723,7 @@ namespace Heliopause
             for(int n=r.ReadByte();n>0;n--) { ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
             if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);
             var air=r.ReadBytes(r.ReadUInt16());
+            if(!RobotCode.Read(site,r.ReadBytes(r.ReadUInt16()))) return false;
             if(site.Parts.Count>HomeShape.Parts || site.Fittings.Count>HomeShape.Fittings) return false;
             Ledger.Adopt(site,game.Home);
             HomeCode.Air(site,air);

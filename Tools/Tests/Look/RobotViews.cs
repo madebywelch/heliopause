@@ -1,0 +1,387 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // Two robots lay a pad beside the ship, asked for with real keys and watched
+    // from first crate to last plate. home-robots takes the pictures, home-robots-mishaps
+    // stands in their way, throws one over and takes the crates away.
+    public static partial class HomeViews
+    {
+        static HomeSite Yard => Ledger.Sites.First(s=>s.Crews.Count>0 || s.Pads.Count>0);
+
+        // Runs the homes alone, thirty steps a second, much faster than the clock.
+        static IEnumerator Hurry(float seconds,Func<bool> until=null)
+        {
+            for(int i=0;i<seconds*30;i++)
+            {
+                game.Home.Tick(1/30f);
+                if(until?.Invoke()==true) break;
+                if(i%60==59) yield return frames(1);
+            }
+            yield return frames(2);
+        }
+
+        static Vector3 Flat(Vector3 p) => new(p.x,0,p.z);
+        static string Tell(HomeSite site)
+        {
+            var line=new System.Text.StringBuilder();
+            foreach(var crew in site.Crews.Values)
+            {
+                line.Append(site.Pads.TryGetValue(crew.Pad,out var pad)?$"pad {pad.Count}/16 piles {pad.Pile[0]}+{pad.Pile[1]} seams {Convert.ToString(pad.Seams,2).Count(c=>c=='1')}  source {crew.Source}":$"no pad  source {crew.Source}");
+                for(int i=0;i<2;i++)
+                {
+                    var u=crew.Units[i];
+                    line.Append(FormattableString.Invariant($" | {i}: {u.Task} half {u.Half} n{u.Order} leg {u.Leg}/{u.Legs.Count} {(u.Leg<u.Legs.Count?u.Legs[u.Leg].Kind.ToString():"-")} t{u.Time:F1} at {crew.At[i].x:F1},{crew.At[i].y:F1} yaw {crew.Yaw[i]:F0} {(u.Held?"HELD ":"")}{(u.Help?"HELP ":"")}{(u.Laden?"laden ":"")}{(u.Charging?"charging ":"")}{100*u.Charge:F0}% wait {u.Waits:F1} fallen {u.Fallen:F0}"));
+                }
+            }
+            return line.ToString();
+        }
+
+        static IEnumerator Robots()
+        {
+            Clear();
+            BinarySystem.Reset(dusk()-900);
+            yield return frames(10);
+            Ledger.Provision(0,1200);
+            var anchor=Find(4,4,.6f,0,0,24,50);
+            var draft=new HomeSite { Anchor=anchor };
+            var middle=new Vector3(4.5f,0,4.5f);
+            place(World(draft,middle+new Vector3(0,0,-11)),0);
+            game.Pack.Reset();
+            yield return Settle(30);
+            yield return Tap(Key.Digit4);
+            Require(game.Pack.Held==Tool.Builder,"4 takes the builder");
+            yield return Take(HomeKind.Charger);
+            Vector3 On(Vector3 local)
+            {
+                draft.Plan(local,out double e,out double n);
+                return World(draft,new Vector3(local.x,game.Home.Ground(OceanWorld.World,e,n,out float y)?y-anchor.Level:0,local.z));
+            }
+            yield return Aim(On(middle+new Vector3(4.6f,0,-7.2f)));
+            yield return frames(12);
+            Debug.Log($"LOOK robots card '{game.Build.Card}' note '{game.Build.Note}' why {game.Build.Why} stock {game.Build.Stock}");
+            Require(game.Build.Ready,$"the charger fits on open ground without a house, {game.Build.Why}");
+            if(Wanted("home-robots-ghost")) { game.Build.Draw(); yield return hold("home-robots-ghost"); }
+            yield return Click();
+            yield return frames(6);
+            Require(Ledger.Sites.Count==1 && Yard.Crews.Count==1 && Ledger.Stock(0)==1200-HomeShape.Kg(HomeKind.Charger),$"a click sets robots and charger for {HomeShape.Kg(HomeKind.Charger)} kg, {Ledger.Stock(0)} left");
+            var site=Yard;
+            Debug.Log("LOOK robots "+Tell(site));
+            yield return Take(HomeKind.Pad);
+            yield return Aim(On(middle+new Vector3(-3,0,-3)));
+            yield return frames(12);
+            Debug.Log($"LOOK robots card '{game.Build.Card}' note '{game.Build.Note}' why {game.Build.Why}");
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return hold("home-robots-corner");
+            yield return Push();
+            for(int i=1;i<=30;i++) { Look(On(Vector3.Lerp(middle+new Vector3(-3,0,-3),middle+new Vector3(3,0,3),i/30f*.6f))); yield return Push(); }
+            Debug.Log($"LOOK robots pulling '{game.Build.Card}' '{game.Build.Note}' why {game.Build.Why}");
+            yield return hold("home-robots-pull");
+            for(int i=18;i<=30;i++) { Look(On(Vector3.Lerp(middle+new Vector3(-3,0,-3),middle+new Vector3(3,0,3),i/30f))); yield return Push(); }
+            yield return frames(3);
+            yield return Push();
+            Debug.Log($"LOOK robots pulled '{game.Build.Card}' '{game.Build.Note}' why {game.Build.Why}");
+            yield return hold("home-robots-pulled");
+            Pointer(false);
+            yield return frames(3);
+            hud.enabled=false;
+            Require(site.Pads.Count==1,$"letting go leaves a pad, {game.Build.Last}");
+            var id=site.Pads.Keys.First();
+            var spot=site.Fittings[id];
+            PadWork pad() => site.Pads[id];
+            yield return Tap(Key.Digit4);
+            place(World(site,spot.Position+new Vector3(-7.5f,0,-2)),70);
+            yield return frames(5);
+            float began=0, last=-1;
+            int count=0, picture=0;
+            float[] when={3,9,20,33,52,75,110,150,200};
+            for(int second=0;second<600 && !(pad().Full && site.Crews.Values.First().Idle);second++)
+            {
+                yield return Hurry(1);
+                began++;
+                if(pad().Count!=count) { count=pad().Count; Debug.Log($"LOOK robots {began} s, plate {count}, {began-last:F0} s after the last, stock {Ledger.Stock(0)}+{site.Stock}"); last=began; }
+                if(second%10==0) Debug.Log($"LOOK robots {began} s  {Tell(site)}");
+                if(picture<when.Length && began>=when[picture])
+                {
+                    picture++;
+                    yield return View($"home-robots-{picture}",site,spot.Position+spot.Rotation*new Vector3(-6.5f,0,-7.5f),spot.Position+new Vector3(0,.3f,-1.5f),50);
+                }
+            }
+            Debug.Log($"LOOK robots done after {began} s  {Tell(site)}  stock {Ledger.Stock(0)}+{site.Stock}");
+            Require(pad().Full,"the pad is whole");
+            yield return View("home-robots-whole",site,spot.Position+spot.Rotation*new Vector3(-5.5f,0,-6.5f),spot.Position,52);
+            yield return View("home-robots-plates",site,spot.Position+spot.Rotation*new Vector3(-2.5f,0,-4.3f),spot.Position,60);
+            yield return View("home-robots-charging",site,site.Fittings[site.Crews.Keys.First()].Position+new Vector3(-3,0,3.4f),site.Fittings[site.Crews.Keys.First()].Position+Vector3.up*.3f,50);
+            Stand(World(site,spot.Position+Vector3.up*(pad().Lift*.001f+.05f)));
+            yield return Settle(20);
+            var feet=game.Home.Into(site,game.transform.position);
+            Require(Mathf.Abs(feet.y-pad().Face(spot,new Vector2(feet.x,feet.z)))<.05f,$"boots stand on the plates, {feet.y-pad().Face(spot,new Vector2(feet.x,feet.z)):F3} m off");
+            // The same home out of the save.
+            var saved=HomeRecord.Capture(Ledger,0);
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Yard;
+            Require(site.Pads.Values.First().Full && site.Crews.Count==1,"pad and robots come back out of the save");
+            yield return Settle(10);
+            int before=Ledger.Stock(0)+site.Stock;
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Pad },Free,out _);
+            Require(no==HomeRefusal.None && Ledger.Stock(0)+(Ledger.Sites.Count>0?Ledger.Sites[0].Stock:0)==before+480,$"taken up it gives 16 crates back, {no} {before} to {Ledger.Stock(0)}");
+        }
+
+        // Ship, trike and boots on finished plates, a home with power beside it, the wheel, snow
+        // and a save from the middle of the work.
+        static IEnumerator Uses()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,20000);
+            HomeSite site=null;
+            ushort Set(HomeKind kind,Vector3 world,float yaw,bool done)
+            {
+                var offset=game.Rotation*world;
+                var anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+offset.x, North=game.SurfaceAngle*OceanWorld.Radius+offset.z, Heading=0 };
+                game.Home.Ground(OceanWorld.World,anchor.East,anchor.North,out anchor.Level);
+                var f=new HomeFitting { Kind=kind, Mount=HomeMount.Ground };
+                if(site!=null)
+                {
+                    var p=site.Local(anchor.East,anchor.North);
+                    f.Set(new Vector3(p.x,anchor.Level-site.Anchor.Level,p.y),yaw);
+                }
+                var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site?.Id??0, Revision=site?.Revision??0, Kind=kind, Spot=f, Anchor=anchor },Free,out var made);
+                Require(no==HomeRefusal.None,$"{kind} stands, {no}");
+                site=made;
+                ushort id=site.Fittings.Keys.Max();
+                if(done) for(int i=0;i<16;i++) Ledger.Lay(site,id,i);
+                return id;
+            }
+            var foot=LandingGear.Feet[1];
+            place(new Vector3(foot.x+9,0,foot.z),270);
+            yield return Settle(20);
+            // Under the starboard front leg of the ship that stands here.
+            Set(HomeKind.Pad,new Vector3(foot.x+1.4f,0,foot.z),0,true);
+            var gear=game.weather.GetComponentInChildren<LandingGear>(true);
+            gear?.Refresh();
+            yield return Settle(60);
+            yield return View("home-uses-leg",site,game.Home.Into(site,new Vector3(foot.x+5,foot.y+1.5f,foot.z+3.5f)),game.Home.Into(site,foot),46,false);
+            if(gear!=null && gear.Sole(1,out var sole))
+            {
+                var p=game.Home.Into(site,sole);
+                Debug.Log($"LOOK uses sole {p.y:F3} plates {site.Pads.Values.First().Face(site.Fittings.Values.First(),new Vector2(p.x,p.z)):F3}");
+            }
+            Clear();
+            site=null;
+            yield return frames(5);
+            var home=Find(4,4,.6f,0,0,24,50);
+            Must(ref site,home,HomeKind.Deck,K(0,0));
+            Fit(site,HomeKind.Battery,new Vector3(0,0,0),0,HomeMount.Floor);
+            site.Power.Set(site.Fittings.Values.First().Id,true,9);
+            Vector3 At(float x,float z)
+            {
+                site.Plan(new Vector3(x,0,z),out double e,out double n);
+                return World(site,new Vector3(x,game.Home.Ground(OceanWorld.World,e,n,out float y)?y-site.Anchor.Level:0,z));
+            }
+            place(At(1,13),180);
+            yield return Settle(20);
+            float power=site.Power.Percent;
+            ushort charger=Set(HomeKind.Charger,At(-3.4f,5),90,false);
+            ushort pad=Set(HomeKind.Pad,At(5,6),0,false);
+            yield return Hurry(2);
+            Require(site.Crews[charger].Source==RobotCrew.Home,"the charger draws from the home");
+            yield return View("home-uses-charger",site,new Vector3(-6.2f,0,2.2f),new Vector3(-3.8f,.4f,5),50);
+            yield return Hurry(65);
+            // In the middle of it the flight is saved and read again.
+            Debug.Log("LOOK uses before "+Tell(site));
+            int before=site.Pads[pad].Count;
+            float x0=site.Crews[charger].At[0].x;
+            var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Ledger.Sites.First(s=>s.Pads.Count>0);
+            yield return frames(3);
+            Debug.Log("LOOK uses after "+Tell(site));
+            Require(site.Pads[pad].Count==before && Mathf.Abs(site.Crews[charger].At[0].x-x0)<.6f,"after Continue they are where they were");
+            // The same as a guest hears it.
+            var copy=new HomeSite { Id=site.Id };
+            foreach(var f in site.Fittings) copy.Fittings[f.Key]=f.Value;
+            var ask=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Pad, Anchor=site.Anchor, Spot=site.Fittings[pad] };
+            using(var r=new System.IO.BinaryReader(new System.IO.MemoryStream(CrewHomes.Encode(ask))))
+            {
+                r.ReadByte();
+                Require(CrewHomes.Decode(r,out var heard) && heard.Kind==HomeKind.Pad && heard.Site==0 && heard.Spot.Equals(ask.Spot),"a host reads a guest's wish for a pad");
+            }
+            Require(RobotCode.Read(copy,RobotCode.Write(site)) && copy.Pads[pad].Laid==site.Pads[pad].Laid && copy.Crews[charger].Units[0].Task==site.Crews[charger].Units[0].Task,"a guest reads the same");
+            for(int i=0;i<4;i++)
+            {
+                yield return Hurry(20,()=>site.Crews[charger].Units.Any(u=>u.Leg<u.Legs.Count && u.Legs[u.Leg].Kind==RobotLeg.Sort.Weld && u.Time>1.5f));
+                int who=Array.FindIndex(site.Crews[charger].Units,u=>u.Leg<u.Legs.Count && u.Legs[u.Leg].Kind==RobotLeg.Sort.Weld);
+                if(who>=0)
+                {
+                    var bead=site.Crews[charger].Units[who].Legs[site.Crews[charger].Units[who].Leg].Target;
+                    var from=bead+(bead-site.Crews[charger].At[who]).normalized*1.6f+new Vector2(1.6f,0);
+                    var f=site.Fittings[pad];
+                    yield return View($"home-uses-weld-{i}",site,new Vector3(from.x,f.Position.y+1.25f,from.y),new Vector3(bead.x,f.Position.y+.25f,bead.y),52,false);
+                }
+                yield return Hurry(3);
+            }
+            yield return Hurry(300,()=>site.Pads[pad].Full);
+            yield return Hurry(2);
+            yield return View("home-uses-watch",site,new Vector3(1,0,1.5f),new Vector3(5,.3f,6),58);
+            yield return Hurry(60,()=>site.Crews[charger].Idle);
+            var bike=game.Vehicles.Count>0?game.Vehicles[0]:null;
+            if(bike!=null)
+            {
+                var f=site.Fittings[pad];
+                var middle=World(site,new Vector3(f.Position.x,site.Pads[pad].Face(f,new Vector2(f.Position.x,f.Position.z))+.05f,f.Position.z));
+                Debug.Log("LOOK uses trike stands "+bike.Place(middle,Quaternion.Euler(0,40,0)));
+                yield return Settle(40);
+                Debug.Log($"LOOK uses trike {game.Home.Into(site,bike.Root.position).y-site.Pads[pad].Face(f,new Vector2(f.Position.x,f.Position.z)):F3} m over the plates");
+                yield return View("home-uses-trike",site,new Vector3(1.5f,0,1.8f),new Vector3(5,.4f,6),50);
+            }
+            if(bike!=null)
+            {
+                var c=site.Crews[charger];
+                // As near as its own hull lets it come.
+                for(float d=3;d>1;d-=.05f)
+                {
+                    var b=RobotPlan.Bay(site.Fittings[charger],0,d);
+                    if(!bike.Place(World(site,new Vector3(b.x,site.Fittings[charger].Position.y+.4f,b.y)),Quaternion.Euler(0,40,0))) { Debug.Log($"LOOK uses trike touches at {d:F2}"); break; }
+                }
+                typeof(Vehicle).GetField("speed",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(bike,5f);
+                game.Home.Tick(1/30f);
+                Debug.Log($"LOOK uses trike available {bike.Available} speed {bike.Speed} at {game.Home.Into(site,bike.Root.position)} "+Tell(site));
+                Require(!c.Units[0].Stands,"a trike at speed throws one over");
+                bike.Place(World(site,new Vector3(5,.6f,6)),Quaternion.identity);
+                yield return Hurry(12);
+                Require(c.Units[0].Stands,"and it gets up by itself");
+            }
+            game.weather.DebugPanel.Set(game,WeatherPreset.Rain);
+            yield return Settle(260);
+            yield return View("home-uses-rain",site,new Vector3(1.5f,0,1.8f),new Vector3(5,.2f,6),50);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            BinarySystem.Reset(Dark());
+            Ledger.Provision(0,20000);
+            Set(HomeKind.Pad,At(-1,15),30,false);
+            yield return Settle(20);
+            yield return Hurry(55);
+            {
+                var f=site.Fittings[site.Crews[charger].Pad];
+                yield return View("home-uses-night",site,Vector3.up*(f.Position.y+1.6f)+Flat(f.Position+f.Rotation*new Vector3(-6,0,-7)),f.Position,54,false);
+                yield return Hurry(5);
+                yield return View("home-uses-night-2",site,Vector3.up*(f.Position.y+1.6f)+Flat(f.Position+f.Rotation*new Vector3(5,0,-7.5f)),f.Position,54,false);
+            }
+            BinarySystem.Reset(0);
+            game.Pack.Reset();
+            place(At(1,24),180);
+            yield return Settle(30);
+            yield return Tap(Key.Digit4);
+            yield return Settle(20);
+            press(new[]{Key.Q});
+            yield return frames(1);
+            Debug.Log($"LOOK uses wheel open {game.Build.Choosing} held {game.Pack.Held}");
+            HomeWheel.Find(HomeKind.Pad,out int page,out _);
+            for(int i=0;i<8 && game.Build.Wheel.Page!=page;i++) yield return Click();
+            yield return frames(30);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return frames(60);
+            yield return hold("home-uses-wheel");
+            hud.enabled=false;
+            press(Array.Empty<Key>());
+            yield return frames(3);
+        }
+
+        static IEnumerator Mishaps()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,240+10*30);
+            var anchor=Find(4,4,.6f,0,0,24,50);
+            var middle=new Vector3(4.5f,0,4.5f);
+            HomeSite site=null;
+            void Set(HomeKind kind,Vector3 at,float yaw)
+            {
+                var draft=site??new HomeSite { Anchor=anchor };
+                draft.Plan(at,out double e,out double n);
+                game.Home.Ground(OceanWorld.World,e,n,out float y);
+                var f=new HomeFitting { Kind=kind, Mount=HomeMount.Ground };
+                f.Set(new Vector3(at.x,y-anchor.Level,at.z),yaw);
+                var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site?.Id??0, Revision=site?.Revision??0, Kind=kind, Spot=f, Anchor=anchor },Free,out var made);
+                Require(no==HomeRefusal.None,$"{kind} stands, {no}");
+                site=made;
+            }
+            place(World(new HomeSite { Anchor=anchor },middle+new Vector3(-12,0,0)),90);
+            yield return Settle(10);
+            Set(HomeKind.Charger,middle+new Vector3(9,0,-4),270);
+            Set(HomeKind.Pad,middle,0);
+            var crew=site.Crews.Values.First();
+            var pad=site.Pads.Values.First();
+            var f=site.Fittings[crew.Pad!=0?crew.Pad:site.Pads.Keys.First()];
+            yield return Hurry(200,()=>crew.Units[0].Laden && crew.Units[0].Legs[crew.Units[0].Leg].Kind==RobotLeg.Sort.Move);
+            Debug.Log("LOOK mishaps "+Tell(site));
+            // A pilot steps in front of it.
+            var u=crew.Units[0];
+            var leg=u.Legs[u.Leg];
+            var ahead=leg.To+(leg.To-leg.From).normalized*.6f;
+            place(World(site,new Vector3(ahead.x,f.Position.y,ahead.y)),0);
+            yield return Hurry(6);
+            Require(u.Held && u.Pace==0,"it stops for a pilot in its way: "+Tell(site));
+            float gap=(crew.At[0]-new Vector2(game.Home.Into(site,game.transform.position).x,game.Home.Into(site,game.transform.position).z)).magnitude;
+            Debug.Log($"LOOK mishaps stopped {gap:F2} m before him");
+            yield return View("home-mishap-waits",site,new Vector3(ahead.x-3.5f,0,ahead.y-3),new Vector3(ahead.x,f.Position.y+.6f,ahead.y),50);
+            place(World(site,middle+new Vector3(-12,0,0)),90);
+            yield return Hurry(3);
+            Require(!u.Held,"and goes on when he is gone");
+            typeof(HomeField).GetMethod("Topple",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{crew,1,Vector2.right,.35f});
+            yield return Hurry(1);
+            yield return View("home-mishap-over",site,new Vector3(crew.At[1].x-3,0,crew.At[1].y-3),new Vector3(crew.At[1].x,f.Position.y+.3f,crew.At[1].y),45);
+            yield return Hurry(4);
+            yield return View("home-mishap-rises",site,new Vector3(crew.At[1].x-3,0,crew.At[1].y-3),new Vector3(crew.At[1].x,f.Position.y+.3f,crew.At[1].y),45);
+            yield return Hurry(5);
+            Require(crew.Units[1].Stands,"it rights itself: "+Tell(site));
+            typeof(HomeField).GetMethod("Topple",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{crew,1,Vector2.left,.35f});
+            yield return Hurry(8);
+            Require(crew.Units[1].Help,"the second time it calls for a hand");
+            yield return Hurry(1);
+            // Walks up, looks at it and presses E.
+            var lies=new Vector3(crew.At[1].x,f.Position.y,crew.At[1].y);
+            place(World(site,lies+new Vector3(0,.1f,-2)),0);
+            game.Pack.Stow();
+            yield return Settle(15);
+            var solid=game.Home.Of(site).Yard.Solid[crew.Id][1];
+            yield return Aim(solid.bounds.center);
+            yield return frames(3);
+            Debug.Log($"LOOK mishaps prompt '{game.Prompt}'");
+            yield return Tap(Key.E);
+            Require(crew.Units[1].Rising || crew.Units[1].Stands,$"E sets it up, {game.Prompt}");
+            yield return Hurry(4);
+            Require(crew.Units[1].Stands,"and it stands again");
+            place(World(site,middle+new Vector3(-12,0,0)),90);
+            for(int i=0;i<40 && !crew.Idle;i++) { yield return Hurry(10); Debug.Log("LOOK mishaps "+Tell(site)); }
+            Require(pad.Count==10 && crew.Idle && !crew.Units[0].Help,$"ten crates make ten plates, then they park: {Tell(site)}");
+            yield return View("home-mishap-short",site,middle+new Vector3(-6,0,-8),middle,55);
+            Ledger.Provision(0,600);
+            for(int i=0;i<40 && !(pad.Full && crew.Idle);i++) yield return Hurry(10);
+            Require(pad.Full,"new crates bring them out again");
+            // Taken up under their tracks.
+            Set(HomeKind.Pad,middle+new Vector3(0,0,14),0);
+            ushort second=site.Pads.Keys.Max();
+            yield return Hurry(200,()=>crew.Units.Any(o=>o.Laden) && site.Pads[second].Count>2);
+            int laid=site.Pads[second].Count, held=crew.Units.Count(o=>o.Laden), had=Ledger.Stock(0)+site.Stock;
+            var up=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=second, Found=HomeKind.Pad },Free,out _);
+            Require(up==HomeRefusal.None && Ledger.Stock(0)+site.Stock==had+30*(laid+held),$"{laid} plates and {held} on the racks come back, {up} {had} to {Ledger.Stock(0)+site.Stock}");
+            yield return Hurry(60,()=>crew.Idle);
+            Require(crew.Idle && !crew.Units.Any(o=>o.Laden || o.Help),"and the robots drive home: "+Tell(site));
+            had=Ledger.Stock(0)+site.Stock;
+            up=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=crew.Id, Found=HomeKind.Charger },Free,out _);
+            yield return frames(3);
+            Require(up==HomeRefusal.None && Ledger.Stock(0)+site.Stock==had+240 && game.Home.Of(site).Yard.Models.Count==0,"robots and charger give their weight back");
+            Debug.Log("LOOK mishaps "+Tell(site));
+        }
+    }
+}
+#endif

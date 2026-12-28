@@ -545,6 +545,11 @@ namespace Heliopause
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
                 wait>0?Waiting(near,wait,kg):"";
+            if((Paving || Roboting) && moveSite==null && shut==0)
+            {
+                Card=CardOf(spot);
+                Note=NoteOf();
+            }
             Keys=Hints(view,struck,fixture,wait>0);
             if(!Aimed) Stock=near!=null?Ledger.Within(game.FreightPeer,near,Field):Ledger.Stock(game.FreightPeer);
         }
@@ -576,14 +581,15 @@ namespace Heliopause
             if(Kit) return (Aimed?"Click unfold     ":"")+"Wheel turn     Hold X fold up";
             if(moveSite!=null) return (Aimed?"Click set down     ":"")+"Wheel turn     F leave it";
             if(rectangle) return "Let go to set it     Z cancel";
-            var line=new System.Text.StringBuilder(!Aimed?"":Drawing?"Hold click to draw":"Click set");
+            if(stretching) return spread?"Let go to set it":"Pull on";
+            var line=new System.Text.StringBuilder(!Aimed?"":Drawing || Paving?"Hold click to draw":"Click set");
             void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
             if(waiting) Add("Hold E close");
             Add("Hold Q parts");
             if(past!=null) Add("Z take back");
             if(choices.Count>1 && !Drawing) Add("T next place");
             // Few enough to be read. What is looked at has keys of its own.
-            if(view!=null && (fixture!=0 || view.Site.Parts.ContainsKey(struck))) { Add("C copy"); Add("F move"); Add("Hold X take down"); }
+            if(view!=null && (fixture!=0 || view.Site.Parts.ContainsKey(struck))) { Add("C copy"); if(!Pads(view,fixture)) Add("F move"); Add(Pads(view,fixture)?"Hold X take up":"Hold X take down"); }
             else
             {
                 if(HomeShape.Painted(Kind) || Drawing) Add("R colour");

@@ -3606,6 +3606,20 @@ namespace Heliopause
             {
                 deadline+=2400;
                 yield return Bodies(sunward);
+                yield break;
+            }
+            // Robots on sand in low sun, without anything else of a home.
+            if(Only.StartsWith("robo-",StringComparison.Ordinal) || Only=="robo")
+            {
+                Helmet(false);
+                deadline+=2400;
+                var camp=Vector3.zero;
+                float way=0;
+                yield return Dunes(-44000,40000,.15f,22,(at,heading)=>(camp,way)=(at,heading));
+                yield return Camp(new Vector3(34,0,30),way);
+                var low=-RenderSettings.sun.transform.forward;
+                yield return RobotLooks.Run(game,Only,game.transform.position,Mathf.Atan2(low.x,low.z)*Mathf.Rad2Deg,Frames,Save,
+                    seconds=>BinarySystem.Reset(BinarySystem.Time+seconds));
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3655,6 +3669,7 @@ namespace Heliopause
             if(Only.StartsWith("home",StringComparison.Ordinal) || Only.StartsWith("power",StringComparison.Ordinal))
             {
                 Helmet(false);
+                (HomeViews.screen,HomeViews.keepsake,HomeViews.folder)=(GameViewTarget,Save,Folder);
                 yield return HomeViews.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Settle,Frames,Press,Face,Place,
                     seconds=>BinarySystem.Reset(BinarySystem.Time+seconds),DuskEpoch);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");

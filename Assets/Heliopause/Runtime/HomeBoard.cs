@@ -271,6 +271,8 @@ namespace Heliopause
         internal HomeBoard Board { get; private set; }
         HomeField.View homeView;
         ushort homeKey, homeFitting;
+        (ushort charger,int robot) robot; // The one that the eye rests on, and whether it lies on its side.
+        bool tipped;
         const float HomeReach=2.45f;
 
         void StartHome()
@@ -294,6 +296,13 @@ namespace Heliopause
             HomeField.View view=null;
             ushort key=0, fitting=0;
             if(solid && Home.Struck(hit,out var found,out key,out fitting)) view=found;
+            tipped=false;
+            if(solid && Home.Robotic(hit.collider,out var crew,out robot) && crew!=null)
+            {
+                Prompt=Home.About(crew,robot.charger,robot.robot,out tipped) ?? "";
+                if(tipped) { homeView=crew; focus=Use.Home; }
+                return true;
+            }
             if(Build.Small(ray,reach,ref view,ref fitting)) key=0;
             if(Home.AimPlug(ray,reach,out var lying))
             {
@@ -332,7 +341,7 @@ namespace Heliopause
             else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind))
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
             // What has no switch still says how it is doing.
-            if(prompt==null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var dumb) && Status(view,dumb) is string state)
+            if(prompt==null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var dumb) && (Status(view,dumb) ?? Home.About(view,dumb)) is string state)
             {
                 Prompt=HomeShape.Name(dumb.Kind)+"    "+state;
                 return true;
@@ -446,6 +455,7 @@ namespace Heliopause
         void HandleHome()
         {
             if(homeView==null) return;
+            if(tipped) { Home.Right(homeView,robot.charger,robot.robot); return; }
             if(atPlug || portShip>=0) { HandlePost(homeView.Site); return; }
             var site=homeView.Site;
             var edit=new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision, Key=homeKey, Fitting=homeFitting };

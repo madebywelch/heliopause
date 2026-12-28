@@ -25,9 +25,13 @@ namespace Heliopause
             // Its likeness, for the wheel and the place it is to stand on.
             Furnace,
             // For the wheel and the preview. SuitCloset draws the real one.
-            Closet
+            Closet,
+            // The post that two robots back up to, and one plate of a pad.
+            Charger, Slab,
+            // Its outline alone, for the preview.
+            Robot
         }
-        internal const int Count=(int)Part.Closet+1, Sculpted=(int)Part.Hatch+1, Levels=3;
+        internal const int Count=(int)Part.Robot+1, Sculpted=(int)Part.Hatch+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         const int Glow=10, Glass=11, Finishes=14;
         internal static readonly Color Warm=new(1,.81f,.58f);
@@ -63,7 +67,7 @@ namespace Heliopause
             HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
             HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
-            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Closet=>Part.Closet,
+            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Pad=>Part.Slab,
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
@@ -172,18 +176,29 @@ namespace Heliopause
         static void Forge(Part part,int level)
         {
             var steel=new HomeSteel(part,level);
+            var used=new System.Collections.Generic.List<int>();
+            foreach(var n in steel.Numbers) if(!used.Contains((int)n.y)) used.Add((int)n.y);
             Mesh Cast(string name,bool numbered)
             {
                 var mesh=new Mesh { name=name };
                 mesh.SetVertices(steel.Points);
                 mesh.SetNormals(steel.Normals);
-                if(numbered) mesh.SetUVs(0,steel.Numbers);
-                mesh.SetTriangles(steel.Triangles,0);
+                if(numbered) { mesh.SetUVs(0,steel.Numbers); mesh.SetTriangles(steel.Triangles,0); }
+                else
+                {
+                    mesh.subMeshCount=used.Count;
+                    for(int k=0;k<used.Count;k++)
+                    {
+                        var own=new System.Collections.Generic.List<int>();
+                        for(int i=0;i<steel.Triangles.Count;i+=3) if((int)steel.Numbers[steel.Triangles[i]].y==used[k]) own.AddRange(steel.Triangles.GetRange(i,3));
+                        mesh.SetTriangles(own,k);
+                    }
+                }
                 mesh.UploadMeshData(numbered);
                 return mesh;
             }
             models[(int)part*Levels+level]=Cast($"Home {part} {level}",true);
-            if(level==1) drawings[(int)part]=(Cast($"Home {part} drawing",false),new[]{finishes[HomeSteel.Zinc]});
+            if(level==1) drawings[(int)part]=(Cast($"Home {part} drawing",false),used.ConvertAll(n=>finishes[n]).ToArray());
             // Thin bars throw their own shadow from the coarsest level.
             if(level==Levels-1) casters[(int)part]=Cast($"Home {part} shadow",true);
         }
@@ -214,6 +229,13 @@ namespace Heliopause
                 var run=new Vector3(0,-HomeField.Riser,HomeField.Going)*5;
                 Put(Part.Stringer,Vector3.down*.03f,Quaternion.LookRotation(run),run.magnitude);
                 for(int i=1;i<=5;i++) Put(Part.Step,run*(i/5f),Quaternion.identity);
+            }
+            else if(kind==HomeKind.Pad)
+                for(int i=0;i<PadWork.Plates;i++) { var at=PadWork.Middle(i); Put(Part.Slab,new Vector3(at.x,0,at.y)*1.05f,Quaternion.identity); }
+            else if(kind==HomeKind.Charger)
+            {
+                Put(Part.Charger,Vector3.zero,Quaternion.identity);
+                foreach(int s in new[]{-1,1}) Put(Part.Robot,new Vector3(s*.66f,0,.05f),Quaternion.identity);
             }
             else
             {

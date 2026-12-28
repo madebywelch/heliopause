@@ -11,7 +11,8 @@ namespace Heliopause
         Lamp=32, Locker, AirUnit, Panel,
         Solar=40, Turbine, Battery, PowerPost, Dock, Press,
         Bunk=48, Table, Chair, Shelf, Closet,
-        Furnace=56
+        Furnace=56,
+        Charger=60, Pad
     }
     internal enum HomeMount : byte { Floor, Wall, Ceiling, Ground }
 
@@ -89,7 +90,7 @@ namespace Heliopause
         internal static bool Doorway(HomeKind kind) => kind is HomeKind.Door or HomeKind.FieldDoor;
         internal static bool Fabric(HomeKind kind) => kind is >=HomeKind.FieldFloor and <=HomeKind.FieldDoor;
         internal static bool Painted(HomeKind kind) => kind is HomeKind.Wall or HomeKind.Window or HomeKind.Door or HomeKind.Roof;
-        internal static bool Fitted(HomeKind kind) => kind is >=HomeKind.Lamp and <=HomeKind.Panel or >=HomeKind.Solar and <=HomeKind.Press or >=HomeKind.Bunk and <=HomeKind.Closet or HomeKind.Furnace;
+        internal static bool Fitted(HomeKind kind) => kind is >=HomeKind.Lamp and <=HomeKind.Panel or >=HomeKind.Solar and <=HomeKind.Press or >=HomeKind.Bunk and <=HomeKind.Closet or HomeKind.Furnace or HomeKind.Charger or HomeKind.Pad;
         // What has slots behind its door.
         internal static bool Opens(HomeKind kind) => kind is HomeKind.Locker or HomeKind.Furnace;
         // What has places for things in it.
@@ -119,7 +120,8 @@ namespace Heliopause
             HomeKind.FieldFloor=>6, HomeKind.FieldWall=>4, HomeKind.FieldRoof=>4, HomeKind.FieldDoor=>8,
             HomeKind.Lamp=>3, HomeKind.Locker=>15, HomeKind.AirUnit=>30, HomeKind.Panel=>5,
             HomeKind.Solar=>40, HomeKind.Turbine=>70, HomeKind.Battery=>95, HomeKind.PowerPost=>60, HomeKind.Dock=>20,
-            HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110, _=>0
+            HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110,
+            HomeKind.Charger=>240, _=>0 // With both robots. A pad is paid plate by plate.
         };
 
         internal static string Name(HomeKind kind) => kind switch
@@ -130,7 +132,8 @@ namespace Heliopause
             HomeKind.Locker=>"Locker", HomeKind.AirUnit=>"Air unit", HomeKind.Panel=>"Home panel",
             HomeKind.Solar=>"Solar panel", HomeKind.Turbine=>"Wind turbine", HomeKind.Battery=>"Battery",
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",
-            HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", _=>""
+            HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace",
+            HomeKind.Charger=>"Robots", HomeKind.Pad=>"Pad", _=>""
         };
         internal static string Colour(int paint) => paint switch { 1=>"Rust", 2=>"Slate", 3=>"Moss", _=>"Sand" };
 
@@ -365,7 +368,7 @@ namespace Heliopause
             HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.45f,1.05f,.27f),
             HomeKind.PowerPost=>new(.3f,1.35f,.3f), HomeKind.Dock=>new(.45f,1.3f,.24f),
             HomeKind.Press=>new(.62f,1.65f,.45f), HomeKind.Bunk=>new(1.01f,.75f,.44f), HomeKind.Table=>new(.61f,.9f,.36f), HomeKind.Chair=>new(.28f,.95f,.31f),
-            HomeKind.Shelf=>new(.55f,.66f,.26f), HomeKind.Closet=>new(.72f,2.06f,.36f), HomeKind.Furnace=>new(.5f,1.55f,.46f), _=>new(.2f,.2f,.2f)
+            HomeKind.Shelf=>new(.55f,.66f,.26f), HomeKind.Closet=>new(.72f,2.06f,.36f), HomeKind.Furnace=>new(.5f,1.55f,.46f), HomeKind.Charger=>new(1.3f,.9f,1.2f), HomeKind.Pad=>new(3,.2f,3), _=>new(.2f,.2f,.2f)
         };
 
         // Where that begins. Wall and ceiling plates are placed by their middle, a shelf by its lower board.
@@ -373,7 +376,7 @@ namespace Heliopause
             (f.Mount is not (HomeMount.Wall or HomeMount.Ceiling)?0:f.Kind==HomeKind.Shelf?.06f:Bulk(f.Kind).y/2);
 
         // What stands in the way of a boot. Lamps, panels and shelves hang above it.
-        internal static bool Stands(HomeKind kind) => kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Shelf);
+        internal static bool Stands(HomeKind kind) => kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Shelf or HomeKind.Pad);
 
         // A fitting that a wall would cut, or that would stand in a doorway. The
         // wall that carries it does not count.

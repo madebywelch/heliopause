@@ -8,9 +8,9 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed
+        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set }
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -88,9 +88,11 @@ namespace Heliopause
         bool Trodden(HomeSite site,in HomeFitting spot);
         // This pilot is at the home, near enough to say no.
         bool Present(int peer,HomeSite site);
+        // Trees, rocks, ships and whatever else is solid over a pad.
+        HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad) => HomeRefusal.None;
     }
 
-    internal sealed class HomeSite
+    internal sealed partial class HomeSite
     {
         internal const int NameLimit=24;
         internal byte Id;
@@ -124,6 +126,7 @@ namespace Heliopause
                 int kg=0;
                 foreach(var p in Parts.Values) kg+=HomeShape.Kg(p);
                 foreach(var f in Fittings.Values) kg+=HomeShape.Kg(f.Kind);
+                foreach(var pad in Pads.Values) kg+=pad.Count*(int)PadWork.PlateKg;
                 return kg;
             }
         }
@@ -156,7 +159,8 @@ namespace Heliopause
         {
             double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
             if(Math.Abs(x)>140 || Math.Abs(z)>140) return false;
-            return Gap(Local(east,north),margin)<=margin;
+            var p=Local(east,north);
+            return Gap(p,margin)<=margin || Paved(p)<=margin || Piled(p)<=margin;
         }
 
         // Metres to the nearest floor in plan, as far as the margin reaches.
@@ -173,13 +177,53 @@ namespace Heliopause
             return gap;
         }
 
+        // Metres to the nearest plate that lies.
+        float Paved(Vector2 p)
+        {
+            float gap=float.PositiveInfinity;
+            foreach(var pair in Pads)
+            {
+                if(pair.Value.Laid==0 || !Fittings.TryGetValue(pair.Key,out var f)) continue;
+                var q=pair.Value.In(f,p);
+                if(q.sqrMagnitude>20*20) continue;
+                for(int i=0;i<PadWork.Plates;i++)
+                    if(pair.Value.Has(i)) { var m=PadWork.Middle(i); gap=Mathf.Min(gap,Mathf.Max(Mathf.Abs(q.x-m.x),Mathf.Abs(q.y-m.y))-PadWork.Plate/2); }
+            }
+            return gap;
+        }
+
+        internal bool Driven(double east,double north)
+        {
+            var p=Local(east,north);
+            foreach(var pair in Pads)
+            {
+                if(!pair.Value.Sided && pair.Value.Pile[0]+pair.Value.Pile[1]==0 || !Fittings.TryGetValue(pair.Key,out var f)) continue;
+                var q=pair.Value.In(f,p);
+                if(Mathf.Abs(q.x)<RobotPlan.Outer+1.8f && q.y>RobotPlan.Apron-1.8f && q.y<PadWork.Half+1) return true;
+            }
+            return false;
+        }
+
+        // Metres to the nearest place where the plates of a pad lay ready. Nothing grew under them.
+        float Piled(Vector2 p)
+        {
+            float gap=float.PositiveInfinity;
+            foreach(var pair in Pads)
+            {
+                if(!pair.Value.Sided && pair.Value.Pile[0]+pair.Value.Pile[1]==0 || !Fittings.TryGetValue(pair.Key,out var f)) continue;
+                var q=pair.Value.In(f,p);
+                for(int half=0;half<2;half++) { var m=RobotPlan.Stack(half); gap=Mathf.Min(gap,Mathf.Max(Mathf.Abs(q.x-m.x),Mathf.Abs(q.y-m.y))-PadWork.Plate/2); }
+            }
+            return gap;
+        }
+
         // The same for a body that walks, with what stands in the yard.
         internal float Clearance(double east,double north,float margin)
         {
             double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
             if(Math.Abs(x)>140 || Math.Abs(z)>140) return float.PositiveInfinity;
             var p=Local(east,north);
-            float gap=Gap(p,margin);
+            float gap=Mathf.Min(Gap(p,margin),Paved(p));
             foreach(var f in Fittings.Values)
                 if(f.Mount==HomeMount.Ground && HomeShape.Stands(f.Kind))
                     gap=Mathf.Min(gap,new Vector2(p.x-f.Position.x,p.y-f.Position.z).magnitude-(f.Kind==HomeKind.Solar?1.25f:.5f));
@@ -317,6 +361,7 @@ namespace Heliopause
             sites.RemoveAll(s=>s.Id==site.Id);
             sites.Add(site);
             Bear(site,world);
+            site.Yardwork(world);
             Settle(site);
         }
         internal void Drop(HomeSite site) => sites.Remove(site);
@@ -377,6 +422,8 @@ namespace Heliopause
                         site.Anchor.Level=l;
                         moved=true;
                     }
+            // Plates lie on the ground and do not rise with the house.
+            if(moved) foreach(var pad in site.Pads.Values) pad.Lift=(short)Mathf.Clamp(pad.Lift+(level-site.Anchor.Level)*1000,-32000,32000);
             Bear(site,world);
             return moved;
         }
@@ -437,7 +484,7 @@ namespace Heliopause
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
-            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
+            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var change=new HomeChange { Action=edit.Action, Key=edit.Key, Fitting=edit.Fitting, Kind=edit.Kind,
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             var no=edit.Action switch
@@ -453,6 +500,7 @@ namespace Heliopause
                 HomeAction.Fold=>Fold(site,edit,world,ref change),
                 HomeAction.Cable=>Cable(site,edit,world,ref change),
                 HomeAction.Repair=>Repair(site,edit,world),
+                HomeAction.Lift=>Lift(site,edit,world),
                 _=>HomeRefusal.Changed
             };
             if(no!=HomeRefusal.None) return no;
@@ -464,8 +512,8 @@ namespace Heliopause
                 foreach(var part in Kit(edit.Key,edit.Amount&3,edit.Amount>>2&3))
                     if(part.Kind==HomeKind.FieldDoor) site.Power.Set(part.Key,false,Math.Max(0,HomePower.Reserve-(edit.Amount>>4)*.01));
             Changed?.Invoke(site,change);
-            // Nothing is left of a home whose last panel and last kilogram are gone.
-            if(!site.Standing && site.Stock==0) sites.Remove(site);
+            // Nothing is left of a home whose last part and last kilogram are gone.
+            if(!site.Kept && site.Stock==0) sites.Remove(site);
             return HomeRefusal.None;
         }
 
@@ -475,7 +523,7 @@ namespace Heliopause
             for(int i=sites.Count-1;i>=0;i--)
             {
                 var old=sites[i];
-                if(old.Standing || old.Owner!=peer || old.Anchor.World!=site.Anchor.World ||
+                if(old.Kept || old.Owner!=peer || old.Anchor.World!=site.Anchor.World ||
                     old.Local(site.Anchor.East,site.Anchor.North).magnitude>Hose) continue;
                 site.Stock+=old.Stock;
                 sites.RemoveAt(i);
@@ -513,7 +561,7 @@ namespace Heliopause
             // The first deck may use what an earlier home left lying here.
             if(site.Revision==0)
                 foreach(var old in sites)
-                    if(!old.Standing && old.Owner==peer && old.Anchor.World==site.Anchor.World && old.Local(e,n).magnitude<=Hose) near+=old.Stock;
+                    if(!old.Kept && old.Owner==peer && old.Anchor.World==site.Anchor.World && old.Local(e,n).magnitude<=Hose) near+=old.Stock;
             int aboard=ship?stores[peer]:0;
             if(near+aboard<kg) return HomeRefusal.Stock;
             int own=Math.Min(near,kg);
@@ -528,7 +576,7 @@ namespace Heliopause
             int kg=site.Stock;
             if(site.Revision==0)
                 foreach(var old in sites)
-                    if(!old.Standing && old.Owner==peer && old.Anchor.World==site.Anchor.World && old.Local(e,n).magnitude<=Hose) kg+=old.Stock;
+                    if(!old.Kept && old.Owner==peer && old.Anchor.World==site.Anchor.World && old.Local(e,n).magnitude<=Hose) kg+=old.Stock;
             return kg+(world.ShipNear(peer,site.Anchor.World,e,n)?Stock(peer):0);
         }
 
@@ -556,7 +604,7 @@ namespace Heliopause
                 var inside=world.Blocked(site,now.Key,now.Kind);
                 return inside is HomeRefusal.Occupied or HomeRefusal.Tree?HomeRefusal.None:inside;
             }
-            if(HomeShape.Slot(now.Key)==HomeShape.Floor && Over(site,at)) return HomeRefusal.Room;
+            if(HomeShape.Slot(now.Key)==HomeShape.Floor && (Over(site,at) || Paved(site,at))) return HomeRefusal.Room;
             if(HomeShape.Level(now.Kind))
             {
                 if(Beside(site,now.Key) is var foreign && foreign!=HomeRefusal.None) return foreign;
@@ -605,7 +653,7 @@ namespace Heliopause
         {
             foreach(var f in site.Fittings.Values)
             {
-                if(f.Mount!=HomeMount.Ground && !HomeShape.Skyward(f.Kind)) continue;
+                if(f.Mount!=HomeMount.Ground && !HomeShape.Skyward(f.Kind) || f.Kind is HomeKind.Pad or HomeKind.Charger) continue;
                 var p=f.Position-floor;
                 var bulk=HomeShape.Bulk(f.Kind);
                 if(Mathf.Abs(p.x)<1.5f+bulk.x && Mathf.Abs(p.z)<1.5f+bulk.z && (p.y<-.1f || f.Mount==HomeMount.Ground)) return true;
@@ -708,7 +756,7 @@ namespace Heliopause
             void Put(in HomePart part) { if(part.Kind==HomeKind.None) site.Parts.Remove(part.Key); else site.Parts[part.Key]=part; }
             void Hold() => HomeShape.Support(site.Parts,key=>Stands(site,key,world),probe);
             // What stands on the ground nearby still belongs to a home.
-            bool Falls() => Fell(site) || site.Parts.Count==0 && site.Fittings.Count>0;
+            bool Falls() => Fell(site) || site.Parts.Count==0 && site.Leaning;
             foreach(var (_,now) in waiting) Put(now);
             Hold();
             if(!Falls())
@@ -842,6 +890,8 @@ namespace Heliopause
             if(edit.Fitting!=0)
             {
                 if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting)) return HomeRefusal.Changed;
+                // Plates that lie are taken up, not shifted, and robots move from their bays.
+                if(fitting.Kind==HomeKind.Pad || site.Crews.TryGetValue(edit.Fitting,out var crew) && !crew.Idle) return HomeRefusal.Busy;
                 var spot=edit.Spot;
                 (spot.Id,spot.Kind,spot.State)=(fitting.Id,fitting.Kind,fitting.State);
                 var bad=TestFit(site,spot,edit.Peer,world);
@@ -937,7 +987,7 @@ namespace Heliopause
                 if(Hung(site,part.Key)) return HomeRefusal.Bearing;
                 if(Celled(site,site.Parts[part.Key],world)) return HomeRefusal.Cell;
             }
-            if(site.Parts.Count==6 && site.Fittings.Count>0) return HomeRefusal.Bearing;
+            if(site.Parts.Count==6 && site.Leaning) return HomeRefusal.Bearing;
             Span<HomePart> kept=stackalloc HomePart[6];
             for(int i=0;i<6;i++) { kept[i]=site.Parts[kit[i].Key]; site.Parts.Remove(kit[i].Key); }
             HomeShape.Support(site.Parts,k=>Grounded(site,k,world,true),probe);
@@ -963,6 +1013,7 @@ namespace Heliopause
         internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
+            if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
             {
@@ -1006,7 +1057,10 @@ namespace Heliopause
 
         HomeRefusal Fit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
         {
-            if(edit.Site==0) return HomeRefusal.Loose;
+            bool work=edit.Kind is HomeKind.Charger or HomeKind.Pad;
+            // Robots and a pad need no house. They may be the first thing that stands somewhere.
+            if(edit.Site==0 && !work) return HomeRefusal.Loose;
+            if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             if(site.Fittings.Count>=HomeShape.Fittings) return HomeRefusal.Full;
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
@@ -1027,6 +1081,8 @@ namespace Heliopause
             if(no!=HomeRefusal.None) return no;
             site.Fittings[id]=spot;
             if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;
+            if(edit.Kind==HomeKind.Pad) site.Pads[id]=surveyed;
+            if(edit.Kind==HomeKind.Charger) site.Crews[id]=new RobotCrew(id);
             change.Fitting=id;
             return HomeRefusal.None;
         }
@@ -1039,11 +1095,14 @@ namespace Heliopause
             if(site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
+            int plates=Returned(site,fitting);
             site.Fittings.Remove(edit.Fitting);
             site.Lockers.Remove(edit.Fitting);
             site.Furnaces.Remove(edit.Fitting);
+            site.Pads.Remove(edit.Fitting);
+            site.Crews.Remove(edit.Fitting);
             change.Kind=fitting.Kind;
-            Pay(site,edit.Peer,-HomeShape.Kg(fitting.Kind),world,!site.Standing && site.Fittings.Count==0);
+            Pay(site,edit.Peer,-HomeShape.Kg(fitting.Kind)-plates*(int)PadWork.PlateKg,world,!site.Standing && site.Fittings.Count==0);
             return HomeRefusal.None;
         }
 
@@ -1210,7 +1269,8 @@ namespace Heliopause
             HomeRefusal.Single=>"This home has one already", HomeRefusal.Sockets=>"No more sockets in this home", HomeRefusal.Cable=>"You hold a cable already",
             HomeRefusal.Port=>"This ship is already connected", HomeRefusal.Plugged=>"Stow the ship cable first",
             HomeRefusal.Doorway=>"In the way of the door", HomeRefusal.Absent=>"Only while its owner is here",
-            HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first", _=>""
+            HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first",
+            HomeRefusal.Busy=>"Wait until the robots are back", _=>""
         };
     }
 }

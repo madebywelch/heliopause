@@ -33,7 +33,7 @@ namespace Heliopause
                 Physics.SyncTransforms();
                 var up=OnDeck(Root.position)?Vector3.up:GravityUp;
                 foreach(var wheel in Spec.Wheels)
-                    if(Support(Root.TransformPoint(wheel.X,0,wheel.Z),up,.38f,out _,true) && footing!=island) return true;
+                    if(Support(Root.TransformPoint(wheel.X,0,wheel.Z),up,.38f,out _,true) && !Earth(footing)) return true;
                 return false;
             }
         }

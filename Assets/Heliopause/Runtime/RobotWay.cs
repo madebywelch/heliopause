@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    // The way of a robot over open ground, round whatever stands there. The one
+    // who runs the home looks for it once and tells the others its few corners.
+    internal sealed class RobotWay
+    {
+        internal const int Most=14;          // Corners of one way.
+        const float Step=.5f, Margin=9;
+        const int Limit=5200;                // Places looked at before it gives up.
+        internal const float Wide=.62f;      // Half of what it keeps clear to each side.
+
+        internal delegate bool Free(Vector2 at);
+
+        readonly Dictionary<long,(float cost,long from,bool done)> seen=new();
+        readonly Dictionary<long,bool> known=new();
+        readonly SortedSet<(float rank,long key)> open=new();
+
+        static long Key(int x,int z) => (long)x<<32^(uint)z;
+        static (int x,int z) Place(long key) => ((int)(key>>32),(int)key);
+
+        // False if there is none. Both ends count as free, since it stands at one of them already.
+        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way)
+        {
+            way.Clear();
+            seen.Clear();
+            known.Clear();
+            open.Clear();
+            if(Clear(from,to,free,from,to)) { way.Add(to); return true; }
+            Vector2 low=Vector2.Min(from,to)-Vector2.one*Margin, high=Vector2.Max(from,to)+Vector2.one*Margin;
+            (int x,int z) Cell(Vector2 p) => (RoundToInt((p.x-from.x)/Step),RoundToInt((p.y-from.y)/Step));
+            Vector2 At((int x,int z) c) => from+new Vector2(c.x,c.z)*Step;
+            var goal=Cell(to);
+            long start=Key(0,0), end=Key(goal.x,goal.z), best=0;
+            bool Good(long key)
+            {
+                if(known.TryGetValue(key,out bool good)) return good;
+                var p=At(Place(key));
+                good=(p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f || free(p);
+                return known[key]=good;
+            }
+            float Left(long key) => (At(Place(key))-to).magnitude;
+            seen[start]=(0,start,false);
+            open.Add((Left(start),start));
+            for(int n=0;n<Limit && open.Count>0;n++)
+            {
+                var first=open.Min;
+                open.Remove(first);
+                long here=first.key;
+                var (cost,back,_)=seen[here];
+                seen[here]=(cost,back,true);
+                if(here==end) { best=here; break; }
+                var (x,z)=Place(here);
+                for(int i=0;i<8;i++)
+                {
+                    int dx=i is 0 or 1 or 7?1:i is 3 or 4 or 5?-1:0, dz=i is 1 or 2 or 3?1:i is 5 or 6 or 7?-1:0;
+                    long next=Key(x+dx,z+dz);
+                    var p=At((x+dx,z+dz));
+                    if(p.x<low.x || p.y<low.y || p.x>high.x || p.y>high.y || !Good(next)) continue;
+                    if(dx!=0 && dz!=0 && (!Good(Key(x+dx,z)) || !Good(Key(x,z+dz)))) continue;
+                    float sum=cost+Step*(dx!=0 && dz!=0?1.41421f:1);
+                    if(seen.TryGetValue(next,out var had))
+                    {
+                        if(had.done || had.cost<=sum) continue;
+                        open.Remove((had.cost+Left(next),next));
+                    }
+                    seen[next]=(sum,here,false);
+                    open.Add((sum+Left(next),next));
+                }
+            }
+            if(best==0 && end!=start) return false;
+            var points=new List<Vector2> { to };
+            for(long key=end;key!=start;key=seen[key].from) points.Add(At(Place(key)));
+            points.Add(from);
+            points.Reverse();
+            // Straight on as far as nothing stands in between.
+            for(int i=0;i<points.Count-1;)
+            {
+                int j=points.Count-1;
+                while(j>i+1 && !Clear(points[i],points[j],free,from,to)) j--;
+                way.Add(points[j]);
+                i=j;
+            }
+            return way.Count<=Most;
+        }
+
+        bool Clear(Vector2 a,Vector2 b,Free free,Vector2 from,Vector2 to)
+        {
+            int n=Max(1,CeilToInt((b-a).magnitude/(Step*.8f)));
+            for(int i=0;i<=n;i++)
+            {
+                var p=Vector2.Lerp(a,b,i/(float)n);
+                if((p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f) continue;
+                if(!free(p)) return false;
+            }
+            return true;
+        }
+
+        // Metres from a point to a stretch.
+        internal static float Gap(Vector2 p,Vector2 a,Vector2 b)
+        {
+            var way=b-a;
+            float t=way.sqrMagnitude<1e-6f?0:Clamp01(Vector2.Dot(p-a,way)/way.sqrMagnitude);
+            return (a+way*t-p).magnitude;
+        }
+        // From a point to the edge of a turned square, less than zero inside.
+        internal static float Off(Vector2 p,Vector2 middle,float yaw,Vector2 half)
+        {
+            var q=PadWork.Turned(p-middle,-yaw);
+            var d=new Vector2(Abs(q.x)-half.x,Abs(q.y)-half.y);
+            return Vector2.Max(d,Vector2.zero).magnitude+Min(0,Max(d.x,d.y));
+        }
+    }
+
+    // What the ground of a home has in a robot's way.
+    internal sealed partial class HomeField
+    {
+        readonly RobotWay ways=new();
+        readonly List<Vector2> turns=new();
+        readonly Collider[] around=new Collider[16];
+
+        // Something solid from knee height up, within reach of the sides of a robot. Pilots and
+        // robots move, so they are waited for and nobody plans round them.
+        internal bool Solidly(View v,Vector3 local,float yaw,Vector3 half,bool moving,out Collider what)
+        {
+            what=null;
+            if(!v.Awake || !v.Root) return false;
+            int count=Physics.OverlapBoxNonAlloc(v.Root.TransformPoint(local+Vector3.up*(.30f+half.y)),half,around,v.Root.rotation*Quaternion.Euler(0,yaw,0),
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var other=around[i];
+                if(GroundBed.Terrain(other) || other.transform==game.transform || Robotic(other,out _,out _)) continue;
+                if(!moving && other.attachedRigidbody && !other.attachedRigidbody.isKinematic) continue;
+                what=other;
+                return true;
+            }
+            return false;
+        }
+
+        // Whether a robot could stand here on its way. Works without a picture of the place too.
+        bool Passes(View v,Vector2 at,ushort charger)
+        {
+            var site=v.Site;
+            if(!Under(site,new Vector3(at.x,0,at.y),out float y) || y+site.Anchor.Level<.2f) return false;
+            foreach(var pair in site.Pads)
+            {
+                if(!site.Fittings.TryGetValue(pair.Key,out var f)) continue;
+                var pad=pair.Value;
+                var p=pad.In(f,at);
+                // Not through the work, and not through the stacks or the place before them.
+                if(!pad.Full && Abs(p.x)<PadWork.Half+.8f && Abs(p.y)<PadWork.Half+.8f) return false;
+                if(!pad.Full) for(int half=0;half<2;half++)
+                    if(RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide || (p-RobotPlan.Stand(half)).magnitude<1.5f) return false;
+            }
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Mount!=HomeMount.Ground || f.Kind==HomeKind.Pad) continue;
+                var bulk=f.Kind==HomeKind.Charger?new Vector2(1.2f,1):f.Kind==HomeKind.Solar?new Vector2(.4f,.4f):new Vector2(HomeShape.Bulk(f.Kind).x,HomeShape.Bulk(f.Kind).z);
+                if(RobotWay.Off(at,new Vector2(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,bulk)<RobotWay.Wide) return false;
+            }
+            foreach(var part in site.Parts.Values)
+            {
+                if(HomeShape.Slot(part.Key)!=HomeShape.Floor) continue;
+                var c=HomeShape.Centre(part.Key);
+                if(c.y-y<1.6f && RobotWay.Off(at,new Vector2(c.x,c.z),0,Vector2.one*1.5f)<RobotWay.Wide) return false;
+            }
+            if(!v.Awake) return true;
+            site.Plan(new Vector3(at.x,0,at.y),out double e,out double n);
+            return !OceanWorld.OverlapsRock(e,n,.5f) && !Solidly(v,new Vector3(at.x,y,at.y),0,new Vector3(RobotWay.Wide,.45f,RobotWay.Wide),false,out _);
+        }
+
+        // Corners from here to there. Straight on if nothing better is found, since it stops
+        // before whatever is in the way and calls for help.
+        internal Vector2[] Route(View v,ushort charger,Vector2 from,Vector2? through,Vector2 to)
+        {
+            var way=new List<Vector2>();
+            if(through is Vector2 gate) { way.Add(gate); from=gate; }
+            if(ways.Find(from,to,at=>Passes(v,at,charger),turns)) way.AddRange(turns);
+            else way.Add(to);
+            if(way.Count>RobotWay.Most) way.RemoveRange(1,way.Count-RobotWay.Most);
+            return way.ToArray();
+        }
+
+        // Room for a pad: nothing solid over it, no rock in it and no hull or leg of a ship.
+        public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad)
+        {
+            if(site.Anchor.World!=OceanWorld.World) return HomeRefusal.None;
+            Locate(site,out var at,out var facing);
+            for(int i=0;i<9;i++)
+            {
+                site.Plan(spot.Position+spot.Rotation*new Vector3((i%3-1)*2,0,(i/3-1)*2),out double e,out double n);
+                if(OceanWorld.OverlapsRock(e,n,1.3f)) return HomeRefusal.Rock;
+                if(LandingSite.Freight?.Clear(e,n,1)==true) return HomeRefusal.Room;
+            }
+            var middle=at+facing*(spot.Position+Vector3.up*(pad.Lift*.001f+.62f));
+            int count=Physics.OverlapBoxNonAlloc(middle,new Vector3(PadWork.Half-.05f,.45f,PadWork.Half-.05f),hits,facing*pad.Pose(spot),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var other=hits[i];
+                if(other.transform==game.transform || GroundBed.Terrain(other) || Robotic(other,out _,out _)) continue;
+                if(other.TryGetComponent<FloraTrunk>(out _)) return HomeRefusal.Tree;
+                if(other.name=="Fractured basalt") return HomeRefusal.Rock;
+                return other.transform.IsChildOf(game.weather.transform)?HomeRefusal.Ship:HomeRefusal.Room;
+            }
+            return HomeRefusal.None;
+        }
+    }
+}

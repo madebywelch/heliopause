@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // Every part of a home on three pages of eight. A part never changes its
+    // Every part of a home on pages of eight. A part never changes its
     // place, so a hand learns it: hold, push towards the part, let go. A flick that is
     // faster than the picture works as well.
     internal sealed class HomeWheel
@@ -18,7 +18,8 @@ namespace Heliopause
         {
             ("Shell",new[]{ Room, HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof, HomeKind.Steps, HomeKind.None }),
             ("Machines",new[]{ HomeKind.AirUnit, HomeKind.Battery, HomeKind.Solar, HomeKind.Turbine, HomeKind.PowerPost, HomeKind.Dock, HomeKind.Press, HomeKind.Panel }),
-            ("Living",new[]{ HomeKind.Lamp, HomeKind.Locker, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf, HomeKind.Furnace, HomeKind.Closet })
+            ("Living",new[]{ HomeKind.Lamp, HomeKind.Locker, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf, HomeKind.Furnace, HomeKind.Closet }),
+            ("Robots",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None })
         };
 
         const float Show=.09f, Far=90, Least=42, Settled=.28f;
@@ -40,7 +41,7 @@ namespace Heliopause
             page=place=0;
             return false;
         }
-        internal static string Name(HomeKind kind) => kind==Room?"Room":HomeShape.Name(kind);
+        internal static string Name(HomeKind kind) => kind==Room?"Room":kind==HomeKind.Pad?"Pad 6 x 6 m":HomeShape.Name(kind);
 
         internal void Close() { Open=false; Seen=0; Place=-1; }
 
@@ -175,14 +176,14 @@ namespace Heliopause
                     GUI.color=Color.white;
                 }
                 Text(at.x-75,at.y+12,HomeWheel.Name(parts[i]),17,chosen?Color.white:Ivory,150,true);
-                Text(at.x-75,at.y+33,parts[i]==HomeWheel.Room?"Draw it":$"{HomeShape.Kg(parts[i])} kg",13,chosen?Brass:SteelText,150,true);
+                Text(at.x-75,at.y+33,parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates} crates":$"{HomeShape.Kg(parts[i])} kg",13,chosen?Brass:SteelText,150,true);
             }
             // The hub names the page, and a short line shows where the hand pushes.
             Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
             Text(middle.x-80,middle.y-25,HomeWheel.Pages[wheel.Page].name,21,Ivory,160,true);
             for(int i=0;i<HomeWheel.Pages.Length;i++)
             {
-                float x=middle.x+(i-1)*17;
+                float x=middle.x+(i-(HomeWheel.Pages.Length-1)*.5f)*17;
                 float size=i==wheel.Page?8:6;
                 Plate(new Rect(x-size/2,middle.y+22-size/2,size,size),i==wheel.Page?Brass:new Color(.36f,.35f,.31f),size/2);
             }

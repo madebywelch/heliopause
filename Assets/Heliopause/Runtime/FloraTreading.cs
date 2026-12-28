@@ -294,6 +294,13 @@ namespace Heliopause
             return true;
         }
 
+        // The belts of a robot, 95 kg on two broad strips. The leaves go down once and are not ground to bits.
+        internal void Belt(double x,double z,float heading)
+        {
+            if(world!=World || seed!=Seed(world) || !forest) return;
+            Press(x,z,.5f,.62f*Orbit.GravityAt(height)/9.81f,FloraTread.Way(Mathf.Sin(heading*Mathf.Deg2Rad),Mathf.Cos(heading*Mathf.Deg2Rad)));
+        }
+
         // A suited astronaut brings two fifths of a tyre's pressure.
         internal void Tread(Vector3 sole,Vector3 forward)
         {

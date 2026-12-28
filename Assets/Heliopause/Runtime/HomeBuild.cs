@@ -84,6 +84,7 @@ namespace Heliopause
             Card=Note="";
             Undoing=0;
             Wheel.Close();
+            stretching=spread=false;
             SetDown();
             StopDrawing();
             StopClosing();
@@ -152,7 +153,9 @@ namespace Heliopause
             if(notch!=0) Spin(notch,option);
             // What the hand lets go of is the room that the last card has shown.
             bool letting=rectangle && !k.Held(Act.Place);
-            if(rectangle) { if(!letting) Stretch(ray,hit && GroundBed.Terrain(solid.collider)?solid.point:null); }
+            if(Paving) AimPad(k,ray);
+            else if(Roboting) AimCharger(ray,hit,solid);
+            else if(rectangle) { if(!letting) Stretch(ray,hit && GroundBed.Terrain(solid.collider)?solid.point:null); }
             else if(Drawing)
             {
                 ushort none=0;
@@ -161,7 +164,7 @@ namespace Heliopause
             }
             else Aim(k,ray,hit,solid,view,struck,stop,option);
             if(!letting) Judge();
-            Press(k);
+            if(Paving) PressPad(k); else Press(k);
             Closing(k,view,struck);
             Describe(view,struck,fixture);
         }
@@ -170,6 +173,7 @@ namespace Heliopause
         {
             SetDown();
             if(kind==Kind) return;
+            stretching=spread=false;
             StopDrawing();
             former=Kind;
             Kind=kind;
@@ -191,8 +195,8 @@ namespace Heliopause
 
         void Spin(int notch,bool option)
         {
-            if(rectangle) return;
-            if(site==draft && draft!=null)
+            if(rectangle || stretching) return;
+            if(site==draft && draft!=null && !HomeShape.Fitted(Kind))
             {
                 if(option) lift=Clamp(lift+notch*.25f,0,2.75f);
                 else heading=Repeat(heading+notch*5,360);
@@ -275,7 +279,7 @@ namespace Heliopause
             if(!Kit && k.Down(Act.Mount))
             {
                 if(moveSite!=null) SetDown();
-                else if(some)
+                else if(some && !(fixture!=0 && fitting.Kind==HomeKind.Pad))
                 {
                     before=Kind;
                     StopDrawing();
@@ -288,7 +292,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
-            bool held=k.Held(Act.TakeDown) && some && !rectangle;
+            bool held=k.Held(Act.TakeDown) && some && !rectangle && !stretching;
             if(!held) { Undoing=0; if(!k.Held(Act.TakeDown)) removing=false; return; }
             if(removing) return;
             Undoing=Min(1,Undoing+dt/Lifting);
@@ -670,7 +674,7 @@ namespace Heliopause
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4);
-            Cost=Kit || moveSite!=null?0:HomeShape.Fitted(Kind)?HomeShape.Kg(Kind):HomeShape.Kg(now)-(site.Parts.TryGetValue(key,out var old)?HomeShape.Kg(old):0);
+            Cost=Kit || moveSite!=null?0:Kind==HomeKind.Pad?PadWork.Plates*Items.KitKg:HomeShape.Fitted(Kind)?HomeShape.Kg(Kind):HomeShape.Kg(now)-(site.Parts.TryGetValue(key,out var old)?HomeShape.Kg(old):0);
             if(!state.Equals(tested) || Time.time>asked)
             {
                 tested=state;
@@ -681,9 +685,9 @@ namespace Heliopause
                 if(Why==HomeRefusal.None && edit.Kind==HomeKind.Steps && !Walkable()) Why=HomeRefusal.Steep;
                 if(Why==HomeRefusal.None && edit.Kind is HomeKind.Panel or HomeKind.PowerPost && moveSite==null && site.Has(edit.Kind)) Why=HomeRefusal.Single;
                 if(Why==HomeRefusal.None && edit.Kind==HomeKind.Dock && moveSite==null && site.FreeSocket(2)<0) Why=HomeRefusal.Sockets;
-                if(Why==HomeRefusal.None && Cost>Stock) Why=HomeRefusal.Stock;
+                if(Why==HomeRefusal.None && Cost>Stock && Kind!=HomeKind.Pad) Why=HomeRefusal.Stock;
             }
-            if(site==draft) Survey();
+            if(site==draft && !HomeShape.Fitted(Kind)) Survey(); else counted=0;
             Forecast();
         }
 
@@ -828,6 +832,7 @@ namespace Heliopause
             bool shown=Active && Aimed && site!=null && !Wheel.Open && shut==0 && InHand(game);
             if(!shown || !HomeShape.Yard(Kind) || Kit) Lay(false);
             if(!shown) return;
+            if(Paving) { DrawPad(); return; }
             Field.Locate(site,out var at,out var facing);
             var frame=Matrix4x4.TRS(at,facing,Vector3.one);
             bool no=Why!=HomeRefusal.None;
@@ -855,6 +860,7 @@ namespace Heliopause
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
                 Field.Preview(HomeParts.Of(Kind),pose,no);
+                if(Kind==HomeKind.Charger) DrawCharger(frame,no);
                 if(Kind==HomeKind.Solar) Field.Preview(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35),no);
                 if(Kind==HomeKind.Press) Field.Preview(Part.Ram,frame*Matrix4x4.TRS(spot.Position+spot.Rotation*new Vector3(.17f,.84f,0),spot.Rotation,Vector3.one),no);
                 if(Kind==HomeKind.Turbine) Field.Preview(Part.Rotor,frame*Matrix4x4.TRS(spot.Position+Vector3.up*(HomeSources.Hub-1.25f),spot.Rotation,Vector3.one),no);

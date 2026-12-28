@@ -1,3 +1,10 @@
+0111
+- Two robots on tracks lay a steel pad of 6 x 6 m in about 4 minutes
+- Builder, hold Q, page Robots: set them down, then pull a square out
+- They fetch each plate, lay it, weld the corners and make way
+- Trike and ship stand on the pad, snow settles on it, X takes it up
+- Knock one over and it gets up. Glows red? Look at it and press E
+
 0110
 - Ochre, Lumen and Rime are bare. Vesper's life stays on Vesper
 - On Vesper trees, ferns and grass thin out one by one in the cold

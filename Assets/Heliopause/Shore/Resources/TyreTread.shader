@@ -95,6 +95,12 @@ Shader "Heliopause/Tyre tread"
             // Negative under rubber.
             float Tread(float2 p, float h)
             {
+                // A robot's belt leaves one bar across for each shoe. RobotModel.Bars is its half width.
+                if(abs(h-.0925)<.0015)
+                {
+                    const float shoe = .05969026;
+                    return max(abs(p.x)-h,abs(p.y-shoe*round(p.y/shoe))-.012);
+                }
                 p.y += p.x<0 ? .029845 : 0;
                 p.x = abs(p.x);
                 float a = .34*h, b = .42*h, d = .73*h, e = .78*h;

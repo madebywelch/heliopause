@@ -235,6 +235,7 @@ namespace Heliopause
                 if(!suit) load.Air+=HomePower.BreathKW;
                 if(filling) load.Air+=HomePower.SuitKW;
             }
+            foreach(var crew in site.Crews.Values) if(crew.Source==RobotCrew.Home) load.Lights+=crew.Drawing*RobotUnit.FillKW;
             if(Here==site) Person(Gas,game.OnSuit,game.DrinkingAir);
             if(game.Crew?.Active!=true) return load;
             var gear=game.Crew.Get<CrewGear>();
@@ -643,6 +644,7 @@ namespace Heliopause
                     var face=HomeParts.Of(Part.SolarFace,0).bounds;
                     faces[panels++]=(frame*pose*Matrix4x4.TRS(face.center,Quaternion.identity,new Vector3(face.size.x,face.size.y,1))).inverse;
                 }
+                Slabs(v,frame,eye);
                 Vector3 at=v.Tip.at, way=v.Tip.way;
                 var facing=v.Wound>=0?Quaternion.LookRotation(way==default?Vector3.forward:way):default;
                 if(v.Distance<Solid && (v.Wound>=0 && way!=default || !v.Site.Cable.Free && End(v.Site,out at,out way,out facing)))

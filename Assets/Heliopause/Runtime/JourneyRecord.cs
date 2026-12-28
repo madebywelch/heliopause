@@ -14,9 +14,9 @@ namespace Heliopause
         // one size. 5: every world has a size of its own. 6: cases stand anywhere in
         // the ship. 7: the flight itself, as it was when the pilot left. 8: what a furnace
         // holds and what the pilot has learned. 9: every planet has a ring of its own round the
-        // star, and orders are paid for the new distances. 10: the suit he wears and the closet. Builds that know less must see a
-        // newer flight instead of a broken one.
-        internal const int Schema=10, Sized=5;
+        // star, and orders are paid for the new distances. 10: the suit he wears and the closet.
+        // 11: what robots have laid. Builds that know less must see a newer flight instead of a broken one.
+        internal const int Schema=11, Sized=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -648,6 +648,8 @@ namespace Heliopause
             // Clocks of the planets and the weather, and the charge of every store.
             public double Epoch, Weather;
             public string Power;
+            // Pads, how far they are, and what the robots are doing. Flights before 11 have none.
+            public string Works;
             public LockerRecord[] Lockers;
         }
 
@@ -672,7 +674,8 @@ namespace Heliopause
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site)), Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
-                    Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)), Lockers=lockers.ToArray() });
+                    Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
+                    Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray() });
             }
             sites.AddRange(ledger.Unread);
             record.Sites=sites.ToArray();
@@ -720,6 +723,7 @@ namespace Heliopause
                 if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??"")) || !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
                 Convert.FromBase64String(saved.Air??"");
                 Convert.FromBase64String(saved.Power??"");
+                RobotCode.Read(site,Convert.FromBase64String(saved.Works??""));
             }
             catch(FormatException) { return false; }
             if(saved.Lockers!=null)
@@ -731,7 +735,7 @@ namespace Heliopause
                     else if(site.Fittings[(ushort)locker.Id].Kind==HomeKind.Furnace) Furnaces.Of(site,(ushort)locker.Id).Restore(locker.Fire);
                     else site.Stock+=HomeLedger.Unpack(store);
                 }
-            return site.Parts.Count>0 || site.Stock>0;
+            return site.Kept || site.Stock>0;
         }
     }
 
