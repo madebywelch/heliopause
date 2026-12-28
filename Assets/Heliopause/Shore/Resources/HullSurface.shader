@@ -210,6 +210,16 @@ Shader "Heliopause/Hull surface"
                 float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeShift);
                 rest.xz+=home.xz;
                 #endif
+                // Instanced home parts have no impact scours, plating or thruster deposits.
+                // Isolate their room occlusion from the ship finish in Vulkan variants.
+                #if defined(UNITY_INSTANCING_ENABLED)
+                SurfaceData s=Finish(rest,normal,i.uv,open,(Wear)0,i.used,true);
+                half room=Room(i.world,i.local);
+                bool behind=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.12;
+                // A closed room has no sky to mirror either.
+                s.occlusion*=1-.8*room;
+                s.emission=homeGlow;
+                #else
                 // The underside stays dry even when we flip its normal for lighting.
                 half room=Room(i.world,i.local);
                 bool behind=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.12;
@@ -234,12 +244,6 @@ Shader "Heliopause/Hull surface"
                     s.smoothness=.3;
                 }
                 #endif
-                #if defined(UNITY_INSTANCING_ENABLED)
-                // A closed room has no sky to mirror either.
-                s.occlusion*=1-.8*room;
-                s.emission=homeGlow;
-                #endif
-
                 // WetHull takes screen derivatives, before any per-pixel selection.
                 [branch] if(_Field>0)
                 {
@@ -248,6 +252,7 @@ Shader "Heliopause/Hull surface"
                     if(!sheltered) s=wet;
                 }
 
+                #endif
                 InputData d=(InputData)0;
                 d.positionWS=i.world;
                 #if defined(UNITY_INSTANCING_ENABLED)
@@ -262,7 +267,7 @@ Shader "Heliopause/Hull surface"
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
-                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),sheltered,s,d.normalWS);
+                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
                 d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
                 d.normalizedScreenSpaceUV=screen;
