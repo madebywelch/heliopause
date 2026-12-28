@@ -43,7 +43,7 @@ namespace Heliopause
         (Vector3 from,Vector3 to,GroundChange stroke,bool set) next, now;
         double3 nextFrom, nextTo, nowFrom, nowTo;
         int swaps;
-        float began, pace=.1f;
+        float began, advance, pace=.1f;
 
         internal int Count => count;
         internal Color Earth { get; private set; }=new(.146f,.112f,.078f);
@@ -347,14 +347,19 @@ namespace Heliopause
                 began=Time.time;
                 if(since<.6f) pace=Mathf.Lerp(pace,Mathf.Clamp(since,.03f,.25f),.4f);
                 now=next;
+                // Sample halfway through the first frame. Keep that offset fixed
+                // so a shorter second frame cannot pull the surface backwards.
+                advance=now.stroke.Form==GroundForm.Round?.5f*Mathf.Min(Time.deltaTime,pace):0;
                 (nowFrom,nowTo)=(nextFrom,nextTo);
                 next.set=false;
             }
-            float left=now.set?1-Mathf.Clamp01((Time.time-began)/(pace*1.1f)):0;
-            if(left<=0) { now.set=false; Shader.SetGlobalVector(StepId,Vector4.zero); return; }
             var c=now.stroke;
+            float left=now.set?1-Mathf.Clamp01((Time.time-began+advance)/(pace*1.1f)):0;
+            if(left<=0) { now.set=false; Shader.SetGlobalVector(StepId,Vector4.zero); return; }
             var to=tool.Seen(nowTo);
             var step=tool.Seen(nowFrom)-to;
+            // Rewinding more than one near mesh cell pulls the untouched rim with it.
+            if(c.Form==GroundForm.Round) step=Vector3.ClampMagnitude(step,GroundLedger.Chunk/64f);
             Shader.SetGlobalVector(HeadId,new Vector4(to.x,to.y,to.z,c.Kind==GroundKind.Fill && c.Form!=GroundForm.Lump?c.Crest:c.Radius));
             Shader.SetGlobalVector(StepId,new Vector4(step.x*left,step.y*left,step.z*left,1));
             Shader.SetGlobalVector(KindId,new Vector4(c.Kind==GroundKind.Fill?1:0,(int)c.Form,0,0));

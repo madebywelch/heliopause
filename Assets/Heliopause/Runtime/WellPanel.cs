@@ -7,6 +7,7 @@ namespace Heliopause
         const int WellFocus=300;
         static readonly Rect WellTab=new(-237,104,126,38);
         bool wellPage;
+        bool GuestRig => game.Crew is { Active:true,IsHost:false };
         bool Driller => game.ObservedHull==ShipType.Turnstone;
         static Rect WellKey(int i) => new(-234+i*158,-146,151,40);
 
@@ -31,7 +32,12 @@ namespace Heliopause
             if(state.Phase is Pump.Dry or Pump.Full && state.Grams>0 && state.Used>0) return ("PUMP BACK",WellOrder.Return);
             if(state.Phase==Pump.Stopped) return ("RESUME",WellOrder.Resume);
             if(!state.Attached && game.PowerPercent>1 && game.Drill.Over(game.WellFrame,out var bed) &&
-                bed.Depth<=WellState.Reach && (state.Kind==0 || state.Kind==bed.Kind)) return ("DRILL",WellOrder.Start);
+                bed.Depth<=WellState.Reach && (state.Kind==0 || state.Kind==bed.Kind))
+            {
+                // A stowed guest has no drawdown for the bed under the ship.
+                if(GuestRig && state.Room(bed.Kind)==0) return ("ASK HOST",WellOrder.Start);
+                if(state.TankAllows(bed,game.Drill.Store)) return ("DRILL",WellOrder.Start);
+            }
             return default;
         }
 
@@ -51,6 +57,8 @@ namespace Heliopause
                 if(click) { game.SwitchSound(game.WellAction(order)); next=0; }
                 return order switch
                 {
+                    WellOrder.Start when game.Well.Room(game.Well.Kind)==0=>GuestRig ?
+                        "Ask the host to drill if this bed can take liquid back" : "Drill here to pump liquid back",
                     WellOrder.Start=>"Set the foot screws, drill and pump",
                     WellOrder.Halt=>"Pause the rig",
                     WellOrder.Resume=>"Continue drilling or pumping",
@@ -105,7 +113,7 @@ namespace Heliopause
             if(state.Grams>0) p.Bar(7,33,219*state.Volume/WellState.Litres,5,Cyan);
             p.Text(7,9,$"{state.Kg:0} / 12000 KG",17,White);
             p.Bar(7,-4,219,5,Grid);
-            if(state.Grams>0) p.Bar(7,-4,219*state.Grams/WellState.Load,5,Cyan);
+            if(state.Grams>0) p.Bar(7,-4,219f*state.Grams/WellState.Load,5,Cyan);
             float flow=state.Phase==Pump.Drawing && state.Front==1 ? state.Rate*.001f : 0;
             p.Text(7,-29,$"{flow:0.0} KG/S     {state.KW:0} KW",16,Muted);
             string cue=game.Crew?.Get<CrewWells>()?.Taken==true ? "CREW   /   PILOT NAME IN USE" :
@@ -117,8 +125,11 @@ namespace Heliopause
                 !found ? frame.Orbit || frame.Altitude>3000 ? "SCAN BELOW 3000 M" : "SEARCH VESPER OR OCHRE" :
                 bed.Depth>WellState.Reach ? "BELOW 275 M   /   OUT OF REACH" :
                 state.Kind!=0 && state.Kind!=bed.Kind ? "OTHER LIQUID ABOARD   /   CANNOT MIX" :
+                !GuestRig && !state.TankAllows(bed,game.Drill.Store) ? "TANKS FULL   /   RETURN TO A USED BED" :
                 !above ? $"LAND WITHIN {bed.Radius:0} M OF THE SIGNAL" :
-                !Drilling.Fixed(frame) ? "SETTLE ON FOUR FEET ON LEVEL GROUND" : "READY   /   DRILL THEN PUMP";
+                !Drilling.Fixed(frame) ? "SETTLE ON FOUR FEET ON LEVEL GROUND" :
+                state.Room(bed.Kind)>0 ? "READY   /   DRILL THEN PUMP" :
+                GuestRig ? "TANKS FULL   /   USED BEDS ONLY" : "READY   /   DRILL TO PUMP BACK";
             p.Text(0,-79,cue,17,state.Attached?Gold:White,true,455);
             for(int i=0;i<3;i++)
             {

@@ -115,6 +115,10 @@ namespace Heliopause
             return true;
         }
 
+#if UNITY_EDITOR
+        // With domain reload off, a scene can read the previous flight's ground before Expedition.Start.
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.BeforeSceneLoad)]
+#endif
         internal static void Reset()
         {
             Order.Clear();

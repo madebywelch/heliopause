@@ -14,7 +14,7 @@ namespace Heliopause
     // read. Each keyboard event is rewritten before anybody sees it, so that a
     // new reader works without knowing about this, and so do texts naming keys.
     [AutoStaticsCleanup]
-    public static class KeyMap
+    public static partial class KeyMap
     {
         public enum Place { Foot, Helm, Trike, Everywhere, Off }
 
@@ -26,6 +26,7 @@ namespace Heliopause
             internal Deed(Place place,string id,string title,Key normal) => (Place,Id,Title,Normal)=(place,id,title,normal);
         }
 
+        [NoAutoStaticsCleanup] // Fixed definitions. Only bound changes when a key moves.
         internal static readonly Deed[] Deeds={
             new(Place.Foot,"foot.ahead","Walk forward",Key.W),
             new(Place.Foot,"foot.back","Walk back",Key.S),
@@ -220,6 +221,19 @@ namespace Heliopause
             for(int i=0;i<Size;i++) if(held[i]) down.Add((Key)i);
             if(down.Count>0) InputSystem.QueueStateEvent(board,new KeyboardState(down.ToArray()));
         }
+
+#if UNITY_EDITOR
+        // Generated cleanup resets listening and goes but cannot detach the input callback.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void BeginPlay() => Application.quitting+=EndPlay;
+
+        static void EndPlay()
+        {
+            Application.quitting-=EndPlay;
+            InputSystem.onEvent-=Rewrite;
+            Forget();
+        }
+#endif
 
         // Another program has the keyboard. Nobody will say what is let go.
         internal static void Forget()

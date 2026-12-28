@@ -202,21 +202,73 @@ namespace Heliopause
             Application.runInBackground=true;
             if(view) view.Present(way);
             // Everything else that was read behind the menu makes room.
-            ShipPack.Ahead.Keep(scene ? way.Ship : null);
-            if(!scene) return;
-            // A scene that waits for its turn holds up every later request, so ask
-            // for the ship's files first.
-            if(way.Ship.Model!=null) ShipPack.Ahead.Fetch(way.Ship,0);
-            Order(way.Flight,way.Ship,way.Seed);
-            WayIn.Carried=way;
-            way.Recordings=Resources.FindObjectsOfTypeAll<AudioClip>();
-            way.Load=SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
-            way.Load.allowSceneActivation=false;
+            try
+            {
+                ShipPack.Ahead.Keep(scene ? way.Ship : null);
+                if(!scene) return;
+                // A scene that waits for its turn holds up every later request, so ask
+                // for the ship's files first.
+                if(way.Ship.Model!=null) ShipPack.Ahead.Fetch(way.Ship,0);
+                way.Recordings=Resources.FindObjectsOfTypeAll<AudioClip>();
+                way.Load=SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
+                if(way.Load==null) throw new InvalidOperationException("The flight scene could not be requested.");
+                way.Load.allowSceneActivation=false;
+                Order(way.Flight,way.Ship,way.Seed);
+                WayIn.Carried=way;
+            }
+            catch(Exception error)
+            {
+                Debug.LogException(error);
+                way.Fail("The ship could not be loaded.");
+            }
+        }
+
+        internal bool TestFlight { get; private set; }
+        internal bool CanTestShip => !AtTitle && !Boarding && !nextSite.HasValue && !Lost &&
+            !Route.Active && Crew is { Active:false, Connecting:false, Visiting:false, MenuOpen:false };
+
+        internal bool TestShip(ShipType ship)
+        {
+            if(!CanTestShip || ship?.Model==null || ShipType.Find(ship.Id)!=ship) return false;
+            if(!TestFlight && !Journey.ParkForTest(this))
+            {
+                Notify("Could not save this flight. Test ship cancelled.",5);
+                return false;
+            }
+            ChangeShip(Departure.Test,ship,LandingSite.First);
+            return true;
+        }
+
+        internal bool ReturnFromTest()
+        {
+            if(!TestFlight || !CanTestShip) return false;
+            if(Journey.Available) ChangeShip(Departure.Resume,Journey.SavedShip,Journey.Seed);
+            else
+            {
+                Order(Departure.Title,Fleet.Starter,LandingSite.First);
+                SceneManager.LoadScene(gameObject.scene.buildIndex);
+            }
+            return true;
+        }
+
+        void ChangeShip(Departure flight,ShipType ship,uint seed)
+        {
+            SetPointer(true);
+            view=TitleView.Open(ship);
+            eyes.enabled=false;
+            AudioListener.pause=true;
+            if(view) view.Volume=Settings.volume;
+            Embark(new WayIn(flight,ship,seed,true),true);
         }
 
         // A lost ship comes back where it last stood safely.
         void ReturnFromLoss()
         {
+            if(TestFlight)
+            {
+                ChangeShip(Departure.Test,Hull,LandingSite.First);
+                return;
+            }
             var ship=Journey.Available ? Journey.SavedShip : null;
             if(ship==null || Crew.Active || !(view=TitleView.Open(ship)))
             {
@@ -240,6 +292,13 @@ namespace Heliopause
             if(way.Flight==Departure.Resume && !atPort && !StandAtPort()) way.Fail("Your saved flight could not be restored.");
         }
 
+        // The requested scene still opens, but only its menu should start.
+        internal static void CancelDeparture()
+        {
+            WayIn.Carried=null;
+            nextDeparture=Departure.Title;
+        }
+
         // Escape, or the way back after something failed.
         internal void LeaveWay()
         {
@@ -251,13 +310,13 @@ namespace Heliopause
             {
                 // A requested scene cannot be called off. Open its menu instead,
                 // and keep still until it is there.
-                WayIn.Carried=null;
-                nextDeparture=Departure.Title;
+                CancelDeparture();
                 left.Load.allowSceneActivation=left.Left=true;
                 return;
             }
             way=null;
-            if(!left.Aboard) return;
+            TestFlight=false;
+            if(!left.Aboard && AtTitle) return;
             if(left.Flight==Departure.Crew) Crew.Dispose();
             // The session behind the screen is over before it was seen or saved.
             if(!AtTitle) OpenTitle();
@@ -318,7 +377,7 @@ namespace Heliopause
             if(view) view.Mute();
             way.Aboard=true;
             BeginSession();
-            if(way.Flight==Departure.Resume && !Journey.Resume(this))
+            if(way.Flight==Departure.Resume && !Journey.PrepareResume(this))
             {
                 JourneyError="Could not restore the last flight";
                 way.Fail("Your saved flight could not be restored.");
@@ -442,13 +501,16 @@ namespace Heliopause
             Quieten();
             done.Close();
             appeared=Time.time;
-            if(done.Flight is Departure.Solo or Departure.Settle) Journey.Start(this,siteSeed,done.Flight==Departure.Settle);
+            if(done.Flight==Departure.Resume) Journey.FinishResume(this);
+            else if(done.Flight is Departure.Solo or Departure.Settle or Departure.Test) Journey.Start(this,siteSeed,done.Flight==Departure.Settle);
             if(iris) iris.Release();
             Latecomers.Clear();
             ClosePicture();
             SetPointer(false);
             Greet();
-            if(done.Flight is Departure.Solo or Departure.Settle) Begin();
+            if(TestFlight) Notify(Hull==ShipType.Turnstone ?
+                "Test flight. Choose WELL at the helm to drill for oil." : "Test flight. Changes will not be saved.",8);
+            else if(done.Flight is Departure.Solo or Departure.Settle) Begin();
             // Nobody was there to see it begin.
             if(!Application.isFocused && !Application.isEditor) SetPaused(true);
             Debug.Log(done.Report());

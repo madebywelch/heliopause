@@ -101,7 +101,7 @@ namespace Heliopause
         {
             (chosen,rate)=(s.size,s.frames>0?s.frames:60);
             // FSR only enlarges. A larger picture is averaged down.
-            filter=s.size>1 || s.enlarge==1 ? "unity.bilinear" : "amd.fsr1";
+            filter=s.size>=1 || s.enlarge==1 ? "unity.bilinear" : "amd.fsr1";
             asset.fsrOverrideSharpness=true;
             asset.fsrSharpness=s.sharpness/100;
             // Start again from the full picture. The load has just changed.

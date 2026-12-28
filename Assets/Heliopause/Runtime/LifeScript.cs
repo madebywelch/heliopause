@@ -265,13 +265,14 @@ namespace Heliopause
         }
 
         // Two stretches cover nearly every animal of a herd at one moment.
-        struct Memo { public HerdHome home; public Span now,before; }
+        struct Memo { public HerdHome home; public int epoch; public Span now,before; }
         static readonly Memo[] memos=new Memo[64];
 
         static Span Recall(HerdHome h,double now)
         {
             ref var m=ref memos[(h.key^h.key>>7^h.key>>19)&63];
-            if(m.home!=h) m=new Memo{home=h};
+            // A hunt changes which sites the herd avoids, even when the atlas stays.
+            if(m.home!=h || m.epoch!=LifeLedger.Epoch) m=new Memo{home=h,epoch=LifeLedger.Epoch};
             if(now>=m.now.start && now<m.now.end) return m.now;
             if(now>=m.before.start && now<m.before.end) return m.before;
             var span=At(h,now);

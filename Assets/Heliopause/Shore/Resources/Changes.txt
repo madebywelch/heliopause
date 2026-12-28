@@ -1,3 +1,13 @@
+0156
+- In solo play, press F4 on a planet to try any of five ships
+- Choose Turnstone, then WELL and DRILL at the helm to pump oil
+- F4 and Return to journey take you back to your saved flight
+- Test flights start fresh and never overwrite your journey
+- Turnstone shows full tanks and the correct load above 9,805 kg
+- The first iron hint leads to iron and a full ship can keep flying
+- Soil moves more smoothly as the earth mover changes direction
+- At 100% picture size, inactive sharpening stays off
+
 0155
 - Swift has a new stern, lift pod mounts and cockpit window frame
 - Pilots grip Swift's controls with bare hands or gloves

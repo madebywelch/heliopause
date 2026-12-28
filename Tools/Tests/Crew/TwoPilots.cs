@@ -284,6 +284,8 @@ namespace Heliopause
         {
             var weather=game.weather;
             var panel=weather.DebugPanel;
+            Verify(crew.Active && panel.Available(game)==IsHost && !game.CanTestShip,
+                "only the host controls weather and neither pilot can start a test flight");
             if(IsHost)
                 Verify(panel.Set(game,WeatherPreset.Rain),"host starts a shared rain cell");
             else

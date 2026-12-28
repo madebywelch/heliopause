@@ -115,6 +115,7 @@ namespace Heliopause
             else
             {
                 way.Close();
+                Expedition.CancelDeparture();
                 Back();
                 UnityEngine.SceneManagement.SceneManager.LoadScene(0);
             }
@@ -192,6 +193,7 @@ namespace Heliopause
                 Expedition.Departure.Resume=>"Continuing your flight",
                 Expedition.Departure.Crew=>"Joining your crew",
                 Expedition.Departure.Settle=>"New journey",
+                Expedition.Departure.Test=>"Test flight in "+shown.Ship.Name,
                 _=>"New flight"
             },23,Faint(frost,alpha),Column);
             top+=52;

@@ -232,6 +232,12 @@ namespace Heliopause
             var s=new FlightSettings();
             KeyMap.Load(s);
             Require(KeyMap.Assign(s,Deed("foot.use"),Key.R)==null && s.keys=="foot.use=R;foot.hose=E","a taken key swaps places");
+            Require(KeyMap.Assign(s,Deed("ship.point"),Key.F8)==null &&
+                KeyMap.Tell("Hold Option to point",KeyMap.Place.Helm)=="Hold F8 to point" &&
+                KeyMap.Now(KeyMap.Place.Trike,Key.LeftAlt)==KeyMap.Name(Key.LeftAlt) &&
+                KeyMap.Tell("Option + E send robot",KeyMap.Place.Foot)=="Option + R send robot" &&
+                KeyMap.Tell("Alt + E recall",KeyMap.Place.Foot)=="Alt + R recall",
+                "moving the helm modifier leaves the trike pointer and robot modifier alone");
             Require(KeyMap.Bound(Deed("ship.level"))==Key.R && KeyMap.Bound(Deed("ship.rollRight"))==Key.E,"keys at the helm do not follow those on foot");
             Require(KeyMap.Assign(s,Deed("all.map"),Key.H)==null && KeyMap.Bound(Deed("ship.hover"))==Key.M,"a key for everywhere swaps with the helm as well");
             Require(KeyMap.Assign(s,Deed("foot.jump"),Key.V) is {Length:>0} reason && reason.Contains("Outside view") && KeyMap.Bound(Deed("foot.jump"))==Key.Space,

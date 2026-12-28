@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0155";
+        public const string BuildNumber="0156";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -45,7 +45,6 @@ namespace Heliopause
             }
             if(!Capturing && !game.AtTitle && !game.Pack.Open && !game.Writing && game.Hands.Down(Act.Layer)) ToggleLayer();
 
-            if(game.weather.DebugPanel.Open) ShowFps=true;
             Listen();
             FollowTracks();
 
@@ -261,7 +260,13 @@ namespace Heliopause
             else { DrawHud(w,h,scale); if(!game.Paused) DrawPad(w,h); }
 
             if(Event.current.type!=EventType.Repaint || game.TitleSettings || game.AtTitle && presence<=0) return;
-            if(!game.AtTitle && (game.Paused || !ShowFps || !game.Settings.hud)) return;
+            if(!game.AtTitle && game.Paused) return;
+            bool testing=!game.AtTitle && (game.weather.DebugPanel.Open || game.TestFlight);
+            if(!game.AtTitle && (!ShowFps || !game.Settings.hud))
+            {
+                if(testing) DrawWeatherDebug(w);
+                return;
+            }
             // The release identifier is legible even before the first FPS sample.
             bool rate=!game.AtTitle && fpsLabel!=null;
             float left=w-(rate?208:114);
@@ -272,10 +277,10 @@ namespace Heliopause
                 Fill(left+96,12,1,14,muted);
                 Text(left+97,5,fpsLabel,14,frost,93,true);
                 DrawLayer(w,h);
-                DrawWeatherDebug(w);
                 if(game.Settings.numbers!=1) DrawSounds(w);
                 DrawLinks(w);
             }
+            if(rate || testing) DrawWeatherDebug(w);
         }
 
         void DrawHud(float w,float h,float scale)

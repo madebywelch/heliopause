@@ -183,7 +183,7 @@ namespace Heliopause
             else if(powered && stock<HomeShape.Kg(HomeKind.PowerPost)) Offer(Clue.Stock,$"{stock} kg of building stock left. Freight terminals sell more.");
             if(sunk>5) Offer(Clue.Pit,"Out of a hole: earth mover on, walk against the wall and look up. It digs a ramp.");
             if(Outside && AtUnknown) Offer(Clue.Buried,"The ore lies under the ground here. Dig down.");
-            if(Mass is var mass && mass.LoadKg>=.95f*mass.RatedKg) Offer(Clue.Full,"Your ship is full. This is where the test ends, larger ships come next.");
+            if(Mass is var mass && mass.LoadKg>=.95f*mass.RatedKg) Offer(Clue.Full,"Your ship is at least 95% full. Unload before adding cargo.");
 
             if(pending!=0)
             {
@@ -324,12 +324,14 @@ namespace Heliopause
             int lead=-1;
             float distance=float.MaxValue;
             bool known=false;
+            // Iron is the red outcrop at the first landing. None of the starter marks points to it.
+            bool ironOnly=game.Poor && world==0 && wanted?.Count==1 && wanted.Contains(Crafting.Plain(Matter.Iron));
             for(int i=0;i<game.Map.SurfacePinCount(world);i++)
             {
                 var pin=game.Map.Place(world,i);
                 if(pin.Kind!=PlaceKind.Ore) continue;
                 bool named=pin.Name!=Expedition.Unknown;
-                if(named ? wanted?.Contains(pin.Name)!=true : known) continue;
+                if(named ? wanted?.Contains(pin.Name)!=true : known || ironOnly) continue;
                 float far=Expedition.Course(game,lat,lon,pin.Latitude,pin.Longitude).magnitude;
                 if(named==known && far>=distance) continue;
                 (lead,distance,known)=(i,far,named);

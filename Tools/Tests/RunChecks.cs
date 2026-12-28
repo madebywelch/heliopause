@@ -4815,6 +4815,7 @@ namespace Heliopause
             var battery=e.PowerPercent;
             var position=e.Local.Position;
             e.OpenTitle();
+            Check(!e.weather.DebugPanel.Available(e) && !e.CanTestShip,"test flights are unavailable at the title");
             var air=e.weather.Airflow;
             Check(air.Rain<.01f && air.Coverage<.5f && e.Sun.Flux>0,
                 $"A calm hour opens in sunlight with {air.Coverage:P0} cloud and {air.Rain:P0} rain");
@@ -5575,7 +5576,25 @@ namespace Heliopause
             Check(rails.Count==4 && Covered(0,(Vector3)Shader.GetGlobalVector("_FloraHinge")+Vector3.up*1.8f),
                 "foliage clears all four handrails and a standing passenger on the inclined flight");
             Check(!e.Paused && !e.Lost && AudioListener.volume==0,"Kestrel automated flight is silent");
+            var originalHull=e.Hull;
             var front=e.weather.DebugPanel;
+            yield return Tap(Key.F4);
+            Check(front.Open && !e.InOrbit && e.CanTestShip && !e.TestFlight,"F4 opens the solo ship picker");
+            string[] choices={"Swift","Kestrel","Sounder","Dray","Turnstone"};
+            Check(WeatherDebug.ShipCount==choices.Length,"five playable ships in the test menu");
+            float bottom=WeatherDebug.Gait(1280,front.Count,0).yMax;
+            for(int i=0;i<choices.Length;i++)
+            {
+                var ship=WeatherDebug.Choice(i);
+                var row=WeatherDebug.Ship(1280,front.Count,i);
+                Check(ship?.Name==choices[i] && ship.Model!=null && ShipType.Find(ship.Id)==ship &&
+                    row.width>0 && row.height>0 && row.xMin>=0 && row.xMax<=1280 && row.yMin>=bottom && row.yMax<=800,
+                    $"F4 offers {choices[i]} on its own row");
+                bottom=row.yMax;
+            }
+            yield return Tap(Key.F4);
+            Check(!front.Open && !e.Paused && !e.TestFlight && e.Hull==originalHull,
+                "F4 closes the picker without changing ships");
             yield return Tap(Key.F4);
             Check(front.Open && !e.Paused && !front.Set(e,WeatherPreset.Tornado) &&
                 !front.Set(e,(WeatherPreset)999) && front.Selected==WeatherPreset.Live,

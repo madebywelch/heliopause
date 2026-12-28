@@ -21,6 +21,9 @@ namespace Heliopause
         public readonly float Kg => Grams*.001f;
         internal readonly float Volume => (float)Grams/Pool.Density(Kind);
         internal readonly int Room(int kind) => Kind!=0 && Kind!=kind ? 0 : Math.Min(Load,Litres*Pool.Density(kind))-Grams;
+        // A full tank can still reconnect to pump back into a drawn bed.
+        internal readonly bool TankAllows(in Pool bed,PoolStore field) =>
+            Room(bed.Kind)>0 || Kind==bed.Kind && field.Used(bed)>0;
         internal readonly bool Attached => Phase!=Pump.Stowed;
         internal readonly bool Running => Phase is Pump.Sinking or Pump.Drawing or Pump.Lifting;
         internal readonly float Head => 1-(float)Used/Bed.Stock;
@@ -61,8 +64,7 @@ namespace Heliopause
         {
             switch(order)
             {
-                case WellOrder.Start when !Attached && ready && here.Valid && here.Depth<=Reach &&
-                    (Room(here.Kind)>0 || Kind==here.Kind && field.Used(here)>0):
+                case WellOrder.Start when !Attached && ready && here.Valid && here.Depth<=Reach && TankAllows(here,field):
                     Bed=here;
                     Used=field.Used(here);
                     Phase=Pump.Sinking;

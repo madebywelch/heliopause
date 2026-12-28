@@ -105,6 +105,8 @@ namespace Heliopause
         readonly FloraField flora;
         readonly GustBanks banks=new();
         readonly Channel[] channels=new Channel[Voices];
+        // With audio disabled Unity accepts load requests but keeps the clips unloaded.
+        readonly bool audioDisabled=Array.Exists(Environment.GetCommandLineArgs(),arg=>arg is "-disable-audio" or "-noaudio");
         readonly AudioClip[] clips=new AudioClip[Layers];
         readonly AudioClip[] ice=new AudioClip[3];
         readonly AudioSource spot;
@@ -197,14 +199,15 @@ namespace Heliopause
         {
             get
             {
+                if(audioDisabled) return (0,0);
                 int ready=0, all=0;
                 foreach(var group in new[]{clips,ice})
                 foreach(var clip in group)
                 {
                     if(!clip) continue;
                     all++;
-                    if(clip.loadState==AudioDataLoadState.Unloaded) clip.LoadAudioData();
-                    if(clip.loadState is AudioDataLoadState.Loaded or AudioDataLoadState.Failed) ready++;
+                    bool refused=clip.loadState==AudioDataLoadState.Unloaded && !clip.LoadAudioData();
+                    if(refused || clip.loadState is AudioDataLoadState.Loaded or AudioDataLoadState.Failed) ready++;
                 }
                 return (ready,all);
             }

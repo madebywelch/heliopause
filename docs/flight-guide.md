@@ -9,8 +9,12 @@ For playtest feedback, read the four-digit **Build** number at the top right of 
 Choose a start on the title screen.
 
 - **New journey** starts in Swift in the same valley on Vesper. You have 180 kg of stock for a furnace and its power post. Look for red iron rocks ahead of the ship. Pick up a piece to identify its marker on the map. Keep your total load within Swift’s 1,000 kg rating for full lift.
-- **Free flight** starts in Swift at a new landing site with a full pack and building supplies. Choose this to try the [builder robots](#lay-a-steel-pad) right away.
+- **Free flight** starts in Swift at a new landing site with a full pack and building supplies. Choose this to try the [builder robots](#give-the-builders-separate-jobs) right away.
 - **Continue** keeps your saved ship and landing site. Press **Enter** to continue an existing save.
+
+**Try another ship.** In solo play on a planet, press **F4** and click Swift, Kestrel, Sounder (legacy), Dray or [Turnstone](#drill-a-well-in-turnstone). On a controller, press **Down** on the D-pad, choose **Test menu**, then use the D-pad and **Cross** (Xbox **A**) to pick a ship.
+
+The game saves your current flight before the first test. Each test starts on Vesper. While **TEST** is visible, changes are temporary. Open the test menu and choose **Return to journey** to resume your saved flight. In a stable orbit, the test menu offers only the return action. If there is no saved flight, choose **Return to title**. Switching ships, returning or quitting discards the test.
 
 Press **Y** for earlier build notes. The first start after an update can take longer while shaders compile. You can adjust head movement in [Controls & settings](#settings).
 
@@ -40,7 +44,7 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 ![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
-Swift carries freight in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray retain their cargo decks in existing saves.
+Swift carries freight in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray carry freight on their cargo decks.
 
 ### Carry a liquid shipment in Swift
 
@@ -52,7 +56,7 @@ Reserve a tank on the freight board. Vesper supplies oil and Ochre supplies lith
 
 ### Drill a well in Turnstone
 
-If you have a Turnstone save, select **WELL** at the helm to survey for oil on Vesper or brine on Ochre. Settle on level ground with all four landing feet intact. When a compatible deposit is within reach, choose **DRILL**. Use **STOP** to pause and **RESUME** to continue. Select **RECOVER** and let the drill retract before takeoff. Extracted liquid adds to the ship’s mass. Freight terminals supply their own tanks separately.
+To try drilling right away, press **F4** in a solo flight on a planet and choose **Turnstone**. At the helm, select **WELL** to survey for oil on Vesper or brine on Ochre. Settle on level ground with all four landing feet intact. When a compatible deposit is within reach, choose **DRILL**. Use **STOP** to pause and **RESUME** to continue. Select **RECOVER** and let the drill retract before takeoff. Extracted liquid adds to the ship’s mass. Freight terminals supply their own tanks separately.
 
 ### Find the pickup from Vesper orbit
 
@@ -408,11 +412,17 @@ Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one pe
 
 A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and far from any terminal.
 
-### Ask a robot to close one frame
+### Give the builders separate jobs
 
-Draw the room first. On the Builder's **Robots** page choose **2** and place the charger on level ground near the room. Leave its front clear. With the Builder in hand, aim at a frame and press **Option + E** on Mac or **Alt + E** on Windows. The order reserves the weight shown for that frame. A robot carries up to 30 kg per trip, welds the skin and backs clear before the wall rises.
+Draw the room first. On the Builder's **Robots** page, choose **2**. Set the charger on level ground near the room. Leave a clear path from the front of the charger to the outside of the wall.
 
-Use the same keys on that frame to recall the robot and return the steel. Hold **E** alone to close the other frames by hand. Robots need a clear track to an outside edge. You can still finish an interior part by hand.
+Aim the Builder at an unfinished frame. Hold **Option** on Mac or **Alt** on Windows and press **E**. If you changed **Use**, press that key instead. On PlayStation, hold **Circle** and press **Square**. On Xbox, hold **B** and press **X**. Tapping the first button puts the tool away.
+
+**Try this before laying a pad.** At a home with one charger and no pads, send a robot to one frame, then aim at a different frame and repeat. While both robots are working, order a third frame. Look for **Queued** and the weight reserved. The next free robot takes the order once it can reach the frame. Even a finished pad limits the pair to one frame order at a time.
+
+An order sets aside all the steel it needs up front. Each robot carries up to 30 kg per trip and backs clear before the wall rises. To recall an order and return the steel, aim at that unfinished frame and use the same buttons again. Hold **E** alone to close other frames by hand, including interior parts a robot cannot reach.
+
+Use the same build when playing together. To open the flight in a build from before 0154, let all orders finish and save again first.
 
 ### Lay a steel pad
 
@@ -510,6 +520,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
 | E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell. With the builder, hold to close frames | Roll right. Q rolls left |
+| Option + E (Mac), Alt + E (Windows) | With the builder, send or recall a robot on a frame | |
 | F | Take a vehicle, brace or patch at the hatch, or stand up. With the builder, lift a part | Leave the chair |
 | Hold Q, C, hold X | With the builder: choose a part on the wheel, copy one, take one down | |
 | Z, T | With the builder: take back the last thing, go to the next place | |
@@ -528,7 +539,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
-| F4 | Test menu: local weather, more building stock and three ways to walk | Test menu: local weather and more building stock |
+| F4 | Test ships in solo play, change local weather, add building stock or try three ways to walk | Test ships in solo play, change local weather or add building stock |
 | U | Take a picture and show its number | Take a picture and show its number |
 | Y | Show what is new in this build | Show what is new in this build |
 | Hold left or right button | With the earth mover: take earth, give earth. The wheel sets the width | |
@@ -555,6 +566,7 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | **Cross** | Jump, swim up | Cruise | | Jump |
 | **Circle** | Crouch, sink | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
 | **Square** | Use | Use the screens | Use the display. In the outside view nearer or farther | Use, hold to close frames |
+| Hold **Circle**, press **Square** | | | | Send or recall a robot on a frame |
 | **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
 | Up | Inventory | Landing gear | Headlight | Colour |
 | Left | Hold for the hull scan | Engines, hold to cut them in flight | Motor | Turn the part |

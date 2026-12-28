@@ -205,6 +205,8 @@ namespace Heliopause
         {
             OceanWorld.World=0;
             GroundLog.Reset();
+            TestFlight=nextDeparture==Departure.Test;
+            if(TestFlight) LifeLedger.Clear();
             BinarySystem.Reset();
             // Prepare the landing that the session will use. An explicit seed
             // reproduces a flight without changing the planet.
@@ -532,6 +534,7 @@ namespace Heliopause
             Survey(!naming && !Map.Naming && k?.Held(Act.Survey)==true && !k.Down(Act.Map) && !k.Down(Act.Menu) &&
                 !k.Down(Act.Crew) && !k.Down(Act.Pack) && !k.Down(Act.Mount));
             bool weatherInput=weather.DebugPanel.Input(this,naming?null:k);
+            if(Boarding || nextSite.HasValue) return;
             if(CrewInput(naming?null:k))
             {
                 if(AtTitle) PrepareSite(Time.unscaledDeltaTime);

@@ -233,7 +233,7 @@ namespace Heliopause
                     writer.Write(record);
                 // The flight as it was last saved, to stand in the same world again.
                 string save=Path.Combine(Path.GetDirectoryName(Folder),"Journey.sav");
-                if(File.Exists(save)) File.Copy(save,name+".sav");
+                if(!game.TestFlight && File.Exists(save)) File.Copy(save,name+".sav");
                 file=name+".png";
                 if(draining==null && Application.platform==RuntimePlatform.OSXPlayer &&
                     SystemInfo.graphicsDeviceType==GraphicsDeviceType.Metal && SystemInfo.supportsAsyncGPUReadback)
@@ -265,7 +265,7 @@ namespace Heliopause
                 View=game.eyes.fieldOfView, FramesPerSecond=(float)GetComponent<Instruments>().FramesPerSecond,
                 Position=game.Local.Position, Velocity=Velocity, Attitude=game.Rotation, Eye=eye.position, Look=eye.rotation,
                 Player=Application.dataPath, Screen=$"{UnityEngine.Screen.width} x {UnityEngine.Screen.height}", Graphics=SystemInfo.graphicsDeviceName,
-                Message=game.Message, Seed=Journey.Seed, TimeWarp=game.Warp, Pilots=game.Crew?.Active==true ? game.Crew.Pilots.Length : 1,
+                Message=game.Message, Seed=game.TestFlight?LandingSite.First:Journey.Seed, TimeWarp=game.Warp, Pilots=game.Crew?.Active==true ? game.Crew.Pilots.Length : 1,
                 Engine=game.EngineOn, Gear=game.GearDown, Holding=game.Holding, Cruising=game.Cruising, Boosting=game.Boosting,
                 Afloat=game.Afloat, Paused=game.Paused, Map=game.Map.Open,
                 RenderScale=Scale,

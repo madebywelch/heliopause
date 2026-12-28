@@ -78,13 +78,25 @@ namespace Heliopause
         static bool Solo(Expedition game) => game && !game.AtTitle && !game.Lost &&
             game.Crew is { Active:false, Connecting:false };
 
+        // A test ship has its own scene and never takes ownership of this file.
+        // Wait for the real checkpoint before giving up the current flight.
+        internal static bool ParkForTest(Expedition game)
+        {
+            if(!Solo(game)) return false;
+            if(game!=owner) return Root==null;
+            Save(game);
+            if(store.Problem!=null) return false;
+            owner=null;
+            return true;
+        }
+
         public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
             LifeLedger.Clear();
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
-            if((store??=Open())==null) { game.Equip(poor); return; }
+            if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); return; }
             Keep();
             owner=game;
             seed=sessionSeed;
@@ -102,11 +114,26 @@ namespace Heliopause
 
         public static bool Resume(Expedition game)
         {
+            if(!PrepareResume(game)) return false;
+            FinishResume(game);
+            return true;
+        }
+
+        internal static bool PrepareResume(Expedition game)
+        {
             var data=Latest;
-            if(data==null || data.Terrain!=ReliefMap.Revision || !Solo(game) || game==owner || data.Hull!=game.Hull ||
+            if(data==null || data.Terrain!=ReliefMap.Revision || !Solo(game) || game.TestFlight || game==owner || data.Hull!=game.Hull ||
                 !game.Manifest.Restore(data.Cargo,data.Credits,data.Focus)) return false;
             var flight=Carry();
             game.RestoreJourney(data,flight,ashore);
+            return true;
+        }
+
+        // Escape can still cancel a restored cabin behind the loading screen.
+        // Only a completed arrival may write the save or consume a rescue.
+        internal static void FinishResume(Expedition game)
+        {
+            var data=Latest;
             bool back=ashore;
             ashore=false;
             owner=game;
@@ -115,7 +142,6 @@ namespace Heliopause
             landed=game.FreightLanded;
             elapsed=0;
             Times.Resume(data,back);
-            return true;
         }
 
         public static void Tick(Expedition game,float dt)

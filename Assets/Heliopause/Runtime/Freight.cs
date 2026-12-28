@@ -94,7 +94,7 @@ namespace Heliopause
             Journey.Tick(this,dt);
         }
 
-        internal enum Departure { Title, Solo, Resume, Crew, Settle }
+        internal enum Departure { Title, Solo, Resume, Crew, Settle, Test }
         static Departure nextDeparture;
         static uint? nextSite;
         uint siteSeed;

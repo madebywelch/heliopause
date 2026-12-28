@@ -31,12 +31,14 @@ namespace Heliopause
         internal int Count => CountFor(OceanWorld.World);
         public bool Supports(WeatherPreset value) => (uint)value<Count;
         static bool FollowsHost(Expedition game) => game.Crew is { Active:true, IsHost:false };
-        internal bool Available(Expedition game) => !game.AtTitle && !game.Lost && !game.InOrbit &&
+        internal bool Available(Expedition game) => !game.AtTitle && !game.Lost && (!game.InOrbit || game.TestFlight) &&
             !game.Route.Active && game.Crew?.Visiting!=true && !FollowsHost(game);
+
+        bool CanSetWeather(Expedition game) => !game.InOrbit && Available(game);
 
         public bool Set(Expedition game,WeatherPreset value)
         {
-            if(FollowsHost(game) || !Supports(value) || value!=WeatherPreset.Live && !Available(game)) return false;
+            if(FollowsHost(game) || !Supports(value) || value!=WeatherPreset.Live && !CanSetWeather(game)) return false;
             if(value==WeatherPreset.Live) { Clear(); return true; }
             var observer=game.Outside ? game.Rotation*game.eyes.transform.position : Vector3.zero;
             var look=game.Rotation*game.eyes.transform.forward;
@@ -95,7 +97,7 @@ namespace Heliopause
             if(Selected==WeatherPreset.Live) return;
             // A guest may be looking at the host's planet from another one.
             int world=placed.Data.World;
-            if(!FollowsHost(game) && (!Available(game) || world!=OceanWorld.World || (site-origin).sqrMagnitude>16000*16000))
+            if(!FollowsHost(game) && (!CanSetWeather(game) || world!=OceanWorld.World || (site-origin).sqrMagnitude>16000*16000))
             {
                 Clear();
                 return;
@@ -181,9 +183,18 @@ namespace Heliopause
 
         internal static Rect Slot(float w,int i) => new(w-202+91*(i%2),69+31*(i/2),87,27);
         internal static Rect Header(float w) => new(w-208,36,190,28);
-        internal static Rect Supply(float w,int count) => new(w-202,69+31*(count/2),178,27);
+        internal static Rect Supply(float w,int count) => new(w-202,69+31*((count+1)/2),178,27);
         // Old, New and Heavy side by side, so that one hand can stay on W.
-        internal static Rect Gait(float w,int count,int i) => new(w-158+42*i,100+31*(count/2),i==2?50:40,27);
+        internal static Rect Gait(float w,int count,int i) => new(w-158+42*i,Supply(w,count).y+31,i==2?50:40,27);
+
+        internal static Rect Ship(float w,int count,int i) => new(w-202,Supply(w,count).y+126+31*i,178,27);
+        internal static Rect Return(float w,int count) => new(w-202,count==0?96:Ship(w,count,ShipCount).y,178,27);
+        internal const int ShipCount=5;
+        internal static ShipType Choice(int i) => i switch
+        {
+            0=>ShipType.Swift, 1=>ShipType.Kestrel, 2=>ShipType.Sounder, 3=>ShipType.Dray, 4=>ShipType.Turnstone,
+            _=>throw new System.ArgumentOutOfRangeException(nameof(i))
+        };
 
         // Building stock for playtests. ShipMass ignores what the racks could
         // never hold, so the ship still flies.
@@ -225,9 +236,23 @@ namespace Heliopause
                 var p=k.Point;
                 p=new Vector2(p.x,Screen.height-p.y)/scale;
                 if(Header(w).Contains(p)) Close(game);
+                else if(game.TestFlight && Return(w,game.InOrbit?0:Count).Contains(p))
+                {
+                    Close(game);
+                    game.ReturnFromTest();
+                }
+                else if(game.InOrbit) return true;
                 else if(Supply(w,Count).Contains(p)) Deliver(game);
                 else
                 {
+                    if(game.CanTestShip)
+                        for(int i=0;i<ShipCount;i++)
+                            if(Ship(w,Count,i).Contains(p))
+                            {
+                                Close(game);
+                                game.TestShip(Choice(i));
+                                return true;
+                            }
                     for(int i=0;i<3;i++) if(Gait(w,Count,i).Contains(p)) game.Feet.Style=(WalkStyle)i;
                     for(int i=0;i<Count;i++)
                     {
@@ -259,7 +284,9 @@ namespace Heliopause
         void DrawWeatherDebug(float w)
         {
             var debug=game.weather.DebugPanel;
-            if(!debug.Available(game) || game.damage.Surveying || game.pointer.MapFocused) return;
+            bool test=game.TestFlight;
+            bool available=debug.Available(game) && !game.damage.Surveying && !game.pointer.MapFocused;
+            if(!available && !test) return;
             bool active=debug.Selected!=WeatherPreset.Live;
             bool cold=game.weather.Snow is { } snow && snow.Air.Celsius<.8f;
             float x=w-208;
@@ -269,17 +296,33 @@ namespace Heliopause
             string opens=KeyMap.Now(KeyMap.Place.Everywhere,"F4");
             if(game.Hands.OnPad) Text(x+8,36,"F4",13,water,26);
             else if(opens.Length<4) Plain(x+8,36,opens,13,water,26,TextAnchor.MiddleLeft);
-            Text(x+35,36,debug.Open?OceanWorld.Name(OceanWorld.World):"Test menu",13,frost,72);
-            Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected,cold),13,
-                active&&!debug.Open?amber:muted,82,true);
-            if(!debug.Open) return;
-            Fill(x,64,190,debug.Count/2*31+70,ink);
+            Text(x+35,36,test?"TEST":debug.Open?OceanWorld.Name(OceanWorld.World):"Test menu",13,test?amber:frost,72);
+            Text(x+106,36,debug.Open?"Close":test?game.Hull.Name:WeatherName(debug.Selected,cold),13,
+                active&&!debug.Open&&!test?amber:muted,82,true);
+            if(!debug.Open || !available) return;
+            bool ships=!game.InOrbit && game.CanTestShip;
+            var back=WeatherDebug.Return(w,game.InOrbit?0:debug.Count);
+            float bottom=test?back.yMax:ships?WeatherDebug.Ship(w,debug.Count,WeatherDebug.ShipCount-1).yMax:WeatherDebug.Gait(w,debug.Count,0).yMax;
+            Fill(x,64,190,bottom+7-64,ink);
+            if(test)
+            {
+                game.Hands.Offer(back,game.InOrbit);
+                bool hot=game.Hands.On(back);
+                Fill(back.x,back.y,back.width,back.height,hot?CabinLight.Focus:dim);
+                if(hot) Fill(back.x,back.y,2,back.height,water);
+                Text(back.x,back.y-1,Journey.Available?"Return to journey":"Return to title",14,amber,back.width,true);
+            }
+            if(game.InOrbit)
+            {
+                Text(x,65,"Test progress isn't saved",13,muted,190,true);
+                return;
+            }
             for(int i=0;i<debug.Count;i++)
             {
                 var slot=WeatherDebug.Slot(w,i);
                 var mode=(WeatherPreset)i;
                 bool selected=debug.Selected==mode;
-                game.Hands.Offer(slot);
+                game.Hands.Offer(slot,i==0);
                 bool hot=game.Hands.On(slot);
                 Fill(slot.x,slot.y,slot.width,slot.height,selected?CabinLight.Selected:hot?CabinLight.Focus:dim);
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
@@ -302,6 +345,22 @@ namespace Heliopause
                 Fill(slot.x,slot.y,slot.width,slot.height,selected?CabinLight.Selected:hot?CabinLight.Focus:dim);
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
                 Text(slot.x,slot.y-1,style switch { WalkStyle.Old=>"Old",WalkStyle.New=>"New",_=>"Heavy" },14,selected?water:frost,slot.width,true);
+            }
+            if(!ships) return;
+            var first=WeatherDebug.Ship(w,debug.Count,0);
+            Fill(first.x,first.y-61,first.width,1,line);
+            Text(first.x+6,first.y-59,"Test flight",14,water,166);
+            Text(first.x+6,first.y-30,"Test progress isn't saved",13,muted,172);
+            for(int i=0;i<WeatherDebug.ShipCount;i++)
+            {
+                var ship=WeatherDebug.Choice(i);
+                var row=WeatherDebug.Ship(w,debug.Count,i);
+                game.Hands.Offer(row);
+                bool hot=game.Hands.On(row);
+                Fill(row.x,row.y,row.width,row.height,hot?CabinLight.Focus:dim);
+                if(hot) Fill(row.x,row.y,2,row.height,water);
+                Text(row.x+8,row.y-1,ship.Name,14,hot?water:frost,75);
+                Plain(row.x+84,row.y,ship==ShipType.Sounder?"Legacy":ship.Role,13,muted,86,TextAnchor.MiddleRight);
             }
         }
     }
