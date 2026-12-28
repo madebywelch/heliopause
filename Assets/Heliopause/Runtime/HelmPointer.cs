@@ -562,10 +562,10 @@ namespace Heliopause
             float y=(Screen.height-cursor.y)/scale;
             var restore=GUI.color;
             var white=Texture2D.whiteTexture;
-            GUI.color=new Color(.01f,.04f,.06f,.9f);
+            GUI.color=CabinLight.Overlay;
             GUI.DrawTexture(new Rect(x-9,y-2,18,4),white);
             GUI.DrawTexture(new Rect(x-2,y-9,4,18),white);
-            GUI.color=hot ? new Color(1,.70f,.25f) : Color.white;
+            GUI.color=hot ? CabinLight.Cabin : CabinLight.Porcelain;
             GUI.DrawTexture(new Rect(x-8,y-1,16,2),white);
             GUI.DrawTexture(new Rect(x-1,y-8,2,16),white);
             GUI.color=restore;

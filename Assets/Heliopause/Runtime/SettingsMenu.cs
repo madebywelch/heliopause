@@ -11,7 +11,7 @@ namespace Heliopause
     {
         const float SettingsWidth=844, RowsLeft=212, RowsWidth=592, RowsTop=122, RowHeight=52, KeyRow=30, ControlWidth=214;
         const float KeepSeconds=12;
-        static readonly Color backdrop=new(.008f,.014f,.022f,.975f), rail=new(.61f,.82f,.83f,.23f), chosenRow=new(.075f,.25f,.27f,.34f);
+        static readonly Color backdrop=CabinLight.Alpha(CabinLight.Hull,.975f), rail=CabinLight.Rule, chosenRow=CabinLight.Focus;
 
         // One line of the page. Keys have a deed, headings only a title.
         struct Row { internal Option option; internal int deed; internal string title, always; internal float height; internal bool layout, follows; internal bool Selectable => option!=null || deed>=0 || layout; }
@@ -308,8 +308,8 @@ namespace Heliopause
             var r=new Rect(40,y,148,38);
             bool hover=r.Contains(Event.current.mousePosition), on=name==page;
             if(hover) Fill(r.x,r.y,r.width,r.height,chosenRow);
-            if(on || hover) Fill(r.x,r.y+8,3,r.height-16,on?amber:water);
-            Text(r.x+15,r.y+4,name,17,on?frost:hover?water:muted,130);
+            if(on || hover) Fill(r.x,r.y+8,3,r.height-16,amber);
+            Text(r.x+15,r.y+4,name,17,on?frost:hover?amber:muted,130);
             if(GUI.Button(r,GUIContent.none,GUIStyle.none)) OpenPage(name);
         }
 
@@ -397,7 +397,7 @@ namespace Heliopause
         {
             bool hover=GUI.enabled && r.Contains(Event.current.mousePosition);
             // A turned matrix would forget that this list scrolls.
-            Plain(r.x,r.y-9,way>0?"\u203a":"\u2039",25,hover?frost:GUI.enabled?water:line,r.width,TextAnchor.MiddleCenter);
+            Plain(r.x,r.y-9,way>0?"\u203a":"\u2039",25,hover?amber:GUI.enabled?water:muted,r.width,TextAnchor.MiddleCenter);
             return GUI.Button(r,GUIContent.none,GUIStyle.none);
         }
 
@@ -433,7 +433,7 @@ namespace Heliopause
             var cap=new Rect(r.xMax-172,r.y+2,160,r.height-4);
             bool wait=waiting==index, hover=cap.Contains(Event.current.mousePosition);
             Fill(cap.x,cap.y,cap.width,cap.height,wait?chosenRow:dim);
-            Fill(cap.x,cap.yMax-1,cap.width,1,wait?amber:hover?water:line);
+            Fill(cap.x,cap.yMax-1,cap.width,1,wait || hover?amber:line);
             Plain(cap.x,cap.y-3,wait?"Press a key":KeyMap.Name(key),14,wait?amber:key==deed.Normal?water:amber,cap.width,TextAnchor.MiddleCenter);
             if(GUI.Button(r,GUIContent.none,GUIStyle.none)) Await(index);
         }
@@ -482,7 +482,7 @@ namespace Heliopause
         {
             bool on=foot==footDrawn++;
             bool hit=Button(r,label,primary,warn);
-            if(on) { Fill(r.x,r.y,4,r.height,amber); Fill(r.x,r.yMax-2,r.width,2,amber); }
+            if(on) { Fill(r.x,r.y,4,r.height,warn?CabinLight.Flare:amber); Fill(r.x,r.yMax-2,r.width,2,warn?CabinLight.Flare:amber); }
             if(!on || !footHit || Event.current.type!=EventType.Layout) return hit;
             footHit=false;
             return true;

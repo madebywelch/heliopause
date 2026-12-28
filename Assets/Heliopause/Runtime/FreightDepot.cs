@@ -324,8 +324,8 @@ namespace Heliopause
                     ink.mainTexture=Typeface.material.mainTexture;
                     // Prevent a reflection of the task strip from washing out
                     // the middle order, leaving the outer glass rim exposed.
-                    display.Bar(-860,0,1720,190,new(.004f,.012f,.017f));
-                    if(Idle) display.Text(0,-18,"FREIGHT EXCHANGE",52,new(.56f,.78f,.86f),true);
+                    display.Bar(-860,0,1720,190,CabinLight.Hull);
+                    if(Idle) display.Text(0,-18,"FREIGHT EXCHANGE",52,CabinLight.Rain,true);
                     foreach(var b in Bays) b.Draw(display);
                     display.Present();
                     Redraw=false;
@@ -426,9 +426,9 @@ namespace Heliopause
                 float x=X*1000;
                 string label=Dispatch ? stage==FreightStage.Pickup?"COLLECT":stage==FreightStage.Carried?"RETURN":"LOADED"
                     : stage==FreightStage.Carried?"DELIVER":"RECEIVING";
-                Color accent=Dispatch?new(.23f,.88f,.78f):new(1,.55f,.19f);
-                Color pale=new(.71f,.84f,.88f);
-                Color condition=Job.Condition<1?new(1,.49f,.14f):accent;
+                Color accent=Dispatch?CabinLight.Sounding:CabinLight.Cabin;
+                Color pale=CabinLight.Rain;
+                Color condition=Job.Condition<1?CabinLight.Flare:accent;
                 string lane=(Dispatch?"TO ":"FROM ")+OceanWorld.Name(Dispatch?Job.Destination:Job.Origin).ToUpperInvariant();
                 if(ReservedFor!=null)
                     p.Text(x-238,44,"RESERVED   "+ReservedFor.ToUpperInvariant(),32,pale,false,480);
@@ -436,9 +436,9 @@ namespace Heliopause
                 {
                     p.Text(x-238,44,label,32,accent);
                 }
-                p.Text(x-238,-14,Job.Contents.ToUpperInvariant(),48,new(.87f,.95f,1),false,480);
+                p.Text(x-238,-14,Job.Contents.ToUpperInvariant(),48,CabinLight.Porcelain,false,480);
                 p.Text(x-238,-68,lane,28,pale,false,204);
-                p.Bar(x+8,-57,126,7,new(.055f,.099f,.115f));
+                p.Bar(x+8,-57,126,7,CabinLight.Rule);
                 if(Job.Condition>0) p.Bar(x+8,-57,126*Job.Condition,7,condition);
                 p.Text(x+197,-68,$"{Mathf.FloorToInt(Job.Condition*100)}%",28,condition,true);
             }

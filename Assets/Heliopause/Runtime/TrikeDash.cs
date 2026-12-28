@@ -178,8 +178,8 @@ namespace Heliopause
         readonly Expedition game;
         readonly Font font;
         readonly Material ink;
-        readonly Color white=new(.84f,.92f,.95f), cyan=new(.20f,.89f,.93f),
-            amber=new(1,.58f,.16f),muted=new(.47f,.64f,.70f),rail=new(.035f,.11f,.14f);
+        static readonly Color white=CabinLight.Porcelain, cyan=CabinLight.Sounding,
+            amber=CabinLight.Cabin,muted=CabinLight.Rain,rail=CabinLight.Rule;
         float next;
         Key hover;
         bool running,lit,life,service;
@@ -293,7 +293,7 @@ namespace Heliopause
             if(life)
             {
                 string closest=tracks?.Count>0 ? tracks[0].Name : null;
-                panel.Text(69,-36,closest??"LIFE",11,scan.Kind==3?amber:white,true,63);
+                panel.Text(69,-36,closest??"LIFE",11,scan.Kind==3?CabinLight.Flare:white,true,63);
                 panel.Text(69,-48,scan.Count==1?"1 CONTACT":$"{scan.Count} CONTACTS",10,cyan,true,63);
             }
             else if(other!=null) Pad(69,Key.Route,Tag("N",other),controls,false);
@@ -309,8 +309,8 @@ namespace Heliopause
             }
             if(water!=TrikeFlood.Stage.Dry && Time.unscaledTime%1.1f<.75f)
             {
-                panel.Bar(-98,2,196,25,amber);
-                panel.Text(0,-4,water==TrikeFlood.Stage.Leaking?"WATER IN MOTORS":"MOTORS FLOODED",17,Color.black,true,188);
+                panel.Bar(-98,2,196,25,CabinLight.Flare);
+                panel.Text(0,-4,water==TrikeFlood.Stage.Leaking?"WATER IN MOTORS":"MOTORS FLOODED",17,CabinLight.Hull,true,188);
             }
             panel.Present();
         }
@@ -341,7 +341,7 @@ namespace Heliopause
                 {
                     var fix=tracks[i];
                     var dot=Point(fix.Bearing,fix.Range);
-                    var tint=fix.Animal?.Predator==true?amber:cyan;
+                    var tint=fix.Animal?.Predator==true?CabinLight.Flare:cyan;
                     panel.Bar(dot.x-1.4f,dot.y,2.8f,2.8f,tint);
                 }
             if(scan.Count==0)
@@ -349,7 +349,7 @@ namespace Heliopause
                 panel.Text(-65,-20,$"SCAN {LifeDetector.IdentificationRange:0} M",11,muted,true,75);
                 return;
             }
-            var color=scan.Kind==3?amber:cyan;
+            var color=scan.Kind==3?CabinLight.Flare:cyan;
             float metres=scan.Range*.1f;
             panel.Circle(Point(scan.Bearing,metres),3.2f,1.6f,color);
             string kind=scan.Kind==3?"HUNTER":scan.Kind==2?"MARINE":"LAND";
@@ -417,8 +417,8 @@ namespace Heliopause
         void Pad(float x,Key key,string text,bool available,bool active,float y=-38)
         {
             bool over=available && hover==key;
-            panel.Bar(x-32,y,64,23,over?cyan:rail);
-            panel.Text(x,y-4,game.Hands.Bare(text),12,over?Color.black:active?cyan:available?white:muted,true,58);
+            panel.Bar(x-32,y,64,23,over?amber:rail);
+            panel.Text(x,y-4,game.Hands.Bare(text),12,over?CabinLight.Hull:active?cyan:available?white:muted,true,58);
         }
 
         internal void Hide()

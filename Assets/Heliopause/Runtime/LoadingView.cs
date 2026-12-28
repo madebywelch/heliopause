@@ -202,7 +202,7 @@ namespace Heliopause
                 Text(x,top,part.Name,17,Faint(done || !begun ? muted : frost,begun ? alpha : .72f*alpha),Column-60);
                 if(done) Tick(x+Column-9,top+16,Faint(water,alpha));
                 else if(begun) Text(x+Column-70,top,$"{Mathf.FloorToInt(bars[i]*100)}%",15,Faint(frost,alpha),70,true);
-                Fill(x,top+31,Column,1,new Color(.61f,.82f,.83f,.23f*alpha));
+                Fill(x,top+31,Column,1,Faint(muted,.30f*alpha));
                 if(bars[i]>0) Fill(x,top+30.5f,Column*bars[i],2,Faint(water,done ? .55f*alpha : alpha));
                 top+=row;
             }
@@ -232,14 +232,14 @@ namespace Heliopause
 
         void Trouble(WayIn shown,float x,float top,float alpha)
         {
-            Fill(x,top-6,Column,2,Faint(amber,alpha));
+            Fill(x,top-6,Column,2,Faint(CabinLight.Flare,alpha));
             Text(x,top+8,"The flight could not start",23,Faint(frost,alpha),Column+40);
             note.normal.textColor=Faint(frost,alpha);
             GUI.Label(new Rect(x,top+52,Column+40,110),shown.Fault+(Journey.Available ? " Your saved flight is safe." : ""),note);
             var r=new Rect(x,top+170,170,46);
             bool hover=r.Contains(Event.current.mousePosition);
-            Fill(r.x,r.y,r.width,r.height,Faint(hover ? new Color(.062f,.18f,.2f,.9f) : new Color(.01f,.023f,.03f,.73f),alpha));
-            Fill(r.x,r.yMax-2,r.width,2,Faint(water,alpha));
+            Fill(r.x,r.y,r.width,r.height,Faint(hover ? CabinLight.Focus : CabinLight.Overlay,alpha));
+            Fill(r.x,r.yMax-2,r.width,2,Faint(amber,alpha));
             Text(r.x+16,r.y+8,"Back to menu",16,Faint(frost,alpha),r.width-20);
             if(GUI.Button(r,GUIContent.none,GUIStyle.none)) Leaving();
         }

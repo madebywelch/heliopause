@@ -222,7 +222,7 @@ namespace Heliopause
             for(int pass=0;pass<2;pass++)
             {
                 float size=pass==0?7:3.5f;
-                var ink=pass==0?Color.black:White;
+                var ink=pass==0?CabinLight.Hull:White;
                 p.Line(point-along*5+side,point+along*6,size,ink);
                 p.Line(point-along*5-side,point+along*6,size,ink);
             }
@@ -268,14 +268,14 @@ namespace Heliopause
                 if(aim.sqrMagnitude>1e-8f)
                 {
                     var at=c+aim.normalized*(deep?46:ViewRadius-1);
-                    p.Circle(at,4.5f,9,Color.black);
+                    p.Circle(at,4.5f,9,CabinLight.Hull);
                     DestinationMark(p,at,route.Clear && route.Aligned?Cyan:Gold);
                 }
             }
             if(!deep)
             {
                 var label=c+Direction(-heading)*(ViewRadius-11);
-                p.Bar(label.x-7,label.y,14,15,Color.black);
+                p.Bar(label.x-7,label.y,14,15,CabinLight.Hull);
                 p.Text(label.x,label.y-5,"N",15,Cyan,true);
             }
             Bow(p,c);

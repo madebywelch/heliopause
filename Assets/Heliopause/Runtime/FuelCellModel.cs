@@ -142,7 +142,7 @@ namespace Heliopause
     // draws it, with its bail, lever, charge window and readout.
     internal sealed class FuelCellBody : IDisposable
     {
-        static readonly Color Teal=new(.32f,1,.80f),Amber=new(1,.62f,.2f),Red=new(1,.34f,.18f);
+        static readonly Color Teal=CabinLight.Sounding,Amber=CabinLight.Cabin,Red=CabinLight.Flare;
         readonly FuelCells owner;
         readonly Transform bail,lever;
         readonly MeshRenderer window;

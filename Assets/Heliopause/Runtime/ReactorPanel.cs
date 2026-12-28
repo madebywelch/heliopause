@@ -6,8 +6,8 @@ namespace Heliopause
     // propulsion bus below the console does not shut down the reactor.
     sealed class ReactorPanel
     {
-        static readonly Color Ink=new(.91f,.95f,.95f), Quiet=new(.48f,.65f,.69f);
-        static readonly Color Line=new(.05f,.15f,.18f), Cyan=new(.22f,.9f,.94f), Amber=new(1,.59f,.19f);
+        static readonly Color Ink=CabinLight.Porcelain, Quiet=CabinLight.Rain;
+        static readonly Color Line=CabinLight.Rule, Cyan=CabinLight.Sounding, Amber=CabinLight.Cabin;
         readonly Expedition game;
         readonly Panel display;
         readonly Material ink, lens;
@@ -67,8 +67,8 @@ namespace Heliopause
             if(lens)
             {
                 float gain=core.Enabled?1.25f+1.3f*core.OutputKW/Reactor.BoostKW:0;
-                lens.SetColor("_EmissionColor",color.linear*gain);
-                lens.SetColor("_BaseColor",core.Enabled?color*.63f:Line);
+                lens.SetColor("_EmissionColor",color*gain);
+                lens.SetColor("_BaseColor",core.Enabled?color.gamma*.63f:CabinLight.Rule.gamma);
             }
             var font=game.avionics.Typeface;
             font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789kW.s%/",64);
@@ -85,7 +85,7 @@ namespace Heliopause
             display.Bar(52,61,2,86,Line);
             float net=power.NetKW;
             string pack=!power.Live?"PACK EMPTY":net>.05f?"PACK DRAW":net<-.05f?"CHARGING":"BALANCED";
-            display.Text(78,86,pack,18,Quiet);
+            display.Text(78,86,pack,18,power.Live?Quiet:CabinLight.Flare);
             display.Text(78,31,$"{Mathf.Abs(net):0.0} kW",32,net>.05f?Amber:Ink,false,230);
 
             display.Text(-310,-22,"CORE HEAT",18,Quiet);

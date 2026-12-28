@@ -426,6 +426,14 @@ namespace Heliopause
             {
                 if(!probes.TryGetValue(option.Id,out var probe)) continue;
                 tried++;
+                if(option.Id=="weather")
+                {
+                    // The outdoor rain loop is silent behind a sealed hatch.
+                    Require(game.weather.DebugPanel.Set(game,WeatherPreset.Rain),"rain is available for the volume check");
+                    yield return Tap(Key.V);
+                    for(int i=0;i<300 && game.weather.Airflow.Rain<.05f;i++) yield return Frames(1);
+                    Require(game.Exterior && game.weather.Airflow.Rain>0,"the listener is outside in the rain");
+                }
                 game.Settings=new FlightSettings();
                 yield return Frames(3);
                 object plain=probe();
@@ -448,6 +456,11 @@ namespace Heliopause
                 game.Settings=new FlightSettings();
                 yield return Frames(option.Id=="viewFoot"?40:3);
                 if(probe().ToString()!=plain.ToString()) Debug.LogError($"{option.Id} does not return, {plain} became {probe()}");
+                if(option.Id=="weather")
+                {
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                    if(game.Exterior) yield return Tap(Key.V);
+                }
             }
             Require(tried>=20,$"{tried} settings change what they claim at every level, and go back");
         }
@@ -706,8 +719,27 @@ namespace Heliopause
             game.SetPaused(false);
         }
 
+        static void CheckPanelContrast()
+        {
+            static float Light(Color c) => .2126f*c.r+.7152f*c.g+.0722f*c.b;
+
+            var labels=new[]{CabinLight.Porcelain,CabinLight.Rain,CabinLight.Sounding,CabinLight.Cabin,CabinLight.Flare};
+            var faces=new[]{CabinLight.Hull,CabinLight.Raised,CabinLight.Recess,CabinLight.Focus,
+                CabinLight.Selected,CabinLight.Danger,CabinLight.Overlay};
+            float minimum=float.MaxValue;
+            foreach(var face in faces)
+            {
+                // A white frame behind the HUD is the worst case for light type.
+                float background=Mathf.Lerp(1,Light(face),face.a);
+                foreach(var label in labels)
+                    minimum=Mathf.Min(minimum,(Light(label)+.05f)/(background+.05f));
+            }
+            Require(minimum>=4.5f,$"text on panel, hover, selection and alert backgrounds reaches {minimum:F2} to one");
+        }
+
         IEnumerator Run()
         {
+            Part(CheckPanelContrast);
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_SETTINGS_FILES")!="0") { Part(CheckFiles); Part(CheckNumbers); Part(CheckKeys); Part(CheckReaders); }
             keys=InputSystem.AddDevice<Keyboard>();
             keys.MakeCurrent();

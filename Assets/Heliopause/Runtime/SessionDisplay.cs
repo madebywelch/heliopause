@@ -4,7 +4,7 @@ namespace Heliopause
 {
     public sealed partial class Instruments
     {
-        Texture2D emblem, still;
+        Texture2D emblem, still, shade;
         Material plain;
         float lastLimiter, revealDriveUntil;
         Expedition.Station lastStation;
@@ -12,6 +12,7 @@ namespace Heliopause
         void OnDestroy()
         {
             if(emblem) Destroy(emblem);
+            if(shade) Destroy(shade);
             if(plain) Destroy(plain);
             if(aperture) Destroy(aperture);
             if(stylus) Destroy(stylus);
@@ -22,6 +23,9 @@ namespace Heliopause
         {
             const int n=256;
             var pixels=new Color32[n*n];
+            // This emblem is an sRGB texture, unlike the solid IMGUI colors.
+            var sun=amber.gamma;
+            var limb=frost.gamma;
             var track=new Vector2(.87f,.493f);
             for(int y=0;y<n;y++)
             for(int x=0;x<n;x++)
@@ -36,7 +40,7 @@ namespace Heliopause
                 float disk=Mathf.Max(radius-.5f,.086f-above);
                 float crescent=Mathf.Max(Mathf.Abs(radius-.5f)-.032f,above+.086f);
                 float outline=Mathf.Min(Mathf.Min(disk,crescent),Mathf.Max(Mathf.Min(ray,rim),.154f-transit));
-                var tint=transit<.14f?amber:frost;
+                var tint=transit<.14f?sun:limb;
                 tint.a=Mathf.Clamp01(.5f-Mathf.Min(outline,transit-.094f)*n*.5f);
                 pixels[x+n*y]=tint;
             }
@@ -88,9 +92,9 @@ namespace Heliopause
             var r=new Rect(x,y,MenuWidth,height);
             game.Hands.Offer(r,primary);
             bool hover=game.Hands.On(r);
-            var tint=hover?water:primary?frost:muted;
-            if(hover) Fill(x,y,r.width,height,new Color(.075f,.25f,.27f,.65f));
-            if(hover || primary) Fill(x,y+13,3,height-26,hover?water:amber);
+            var tint=hover?frost:primary?amber:muted;
+            if(hover) Fill(x,y,r.width,height,CabinLight.Focus);
+            if(hover || primary) Fill(x,y+13,3,height-26,amber);
             Text(x+18,y+9,title,22,tint,r.width-52);
             if(!string.IsNullOrEmpty(detail)) TitleDetail(x+18,y+39,detail,muted,r.width-37);
             if(primary || hover)
@@ -103,7 +107,7 @@ namespace Heliopause
                 Fill(-.8f,-1,1.6f,10,tint);
                 GUI.matrix=saved;
             }
-            Fill(x,r.yMax-1,r.width,1,new Color(.61f,.82f,.83f,.23f));
+            Fill(x,r.yMax-1,r.width,1,CabinLight.Alpha(muted,.30f));
             return game.Hands.Push(r);
         }
 
@@ -114,6 +118,24 @@ namespace Heliopause
             face.fontSize=15;
             while(face.fontSize>12 && face.CalcSize(titleLine).x>width) face.fontSize--;
             Text(x,y,message,face.fontSize,tint,width);
+        }
+
+        // Pale dunes move behind the labels. Keep a soft shadow under the text
+        // column regardless of aspect ratio, leaving the ship in direct light.
+        void ShadeMenu(float width,float height,float alpha)
+        {
+            if(Event.current.type!=EventType.Repaint || alpha<=0) return;
+            if(!shade)
+            {
+                const int n=128;
+                shade=new Texture2D(n,1,TextureFormat.RGBA32,false,true) {wrapMode=TextureWrapMode.Clamp};
+                for(int i=0;i<n;i++)
+                    shade.SetPixel(i,0,CabinLight.Alpha(Color.white,Mathf.SmoothStep(.88f,0,Mathf.InverseLerp(.42f,1,(float)i/(n-1)))));
+                shade.Apply(false,true);
+            }
+            GUI.color=CabinLight.Alpha(CabinLight.Hull,alpha);
+            GUI.DrawTexture(new Rect(0,0,width,height),shade);
+            GUI.color=Color.white;
         }
 
         void Title(float w,float h)
@@ -133,6 +155,7 @@ namespace Heliopause
                 game.Hands.Page(confirmNew?2:1);
             }
             float x=Mathf.Max(58,w*.063f), y=h*.082f;
+            ShadeMenu((x+MenuWidth)*2,h,presence*(picture?picture.RestAlpha:1));
             bool named=picture && picture.Named;
             if(!named)
             {
@@ -168,7 +191,7 @@ namespace Heliopause
             float top=h*.335f;
             if(confirmNew)
             {
-                Fill(x,top-2,MenuWidth,2,amber);
+                Fill(x,top-2,MenuWidth,2,CabinLight.Flare);
                 Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
                 Text(x,top+100,"The saved flight and cargo will be lost.",16,frost,MenuWidth);
@@ -185,14 +208,14 @@ namespace Heliopause
 
             float first=saved?top-78:top;
             string problem=string.IsNullOrEmpty(game.JourneyError) && !saved ? Journey.Summary : game.JourneyError;
-            TitleDetail(x,first-37,problem,amber,MenuWidth);
-            Fill(x,first-1,MenuWidth,1,new Color(.61f,.82f,.83f,.23f));
+            TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
+            Fill(x,first-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
             if(SessionItem(x,top,"New session",!saved)) { RequestNew(); return; }
             if(SessionItem(x,top+56,"Multiplayer")) { game.OpenCrew(); return; }
             // Leave a little space between starting a flight and managing the game.
             float manage=top+112+Mathf.Clamp(h*.04f,18,42);
-            Fill(x,manage-1,MenuWidth,1,new Color(.61f,.82f,.83f,.23f));
+            Fill(x,manage-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
             if(SessionItem(x,manage,"Controls & settings")) { OpenTitleSettings(); return; }
             if(SessionItem(x,manage+56,"Quit")) { Quit(); return; }
         }
@@ -223,7 +246,7 @@ namespace Heliopause
                 game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
                 game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
                 !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
-            var color=suit?game.Air<25?new Color(1,.43f,.27f):amber:water;
+            var color=suit?game.Air<25?CabinLight.Flare:amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,color);
@@ -278,11 +301,11 @@ namespace Heliopause
             Text(x,y+1,game.Steady?"CRUISE SPEED":"SPEED LIMIT",12,accent,120);
             Text(x,y+18,status,15,frost,216);
             Text(x+126,y+18,height,15,frost,90,true);
-            Text(x+126,y,game.CruiseText,17,frost,90,true);
+            Text(x+126,y,game.CruiseText,17,water,90,true);
 
             // Speed fills the same logarithmic scale that the wheel moves the
             // limit along, so the gap left to the marker is the speed in hand.
-            Fill(x,y+50,width,4,new Color(.19f,.28f,.32f));
+            Fill(x,y+50,width,4,line);
             if(engine && flying) Fill(x,y+50,width*Expedition.LimiterAt(speed),4,accent);
             for(int i=1;i<10;i++)
                 Fill(x+width*i*.1f-.5f,y+50,1,i==5?8:4,ink);

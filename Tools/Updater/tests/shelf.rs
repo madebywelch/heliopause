@@ -203,7 +203,7 @@ fn a_store_that_was_changed_is_noticed() {
     let bad = |(fine, said): (bool, String), why: &str| assert!(!fine && said.contains(why), "{said}");
     good(publish(72, true, false));
     let old = fs::read(out.join(FEED)).unwrap();
-    assert!(good(publish(73, false, false)).contains("launcher 0001, as before"));
+    assert!(good(publish(73, false, false)).contains(&format!("launcher {:04}, as before", launcher::LAUNCHER)));
 
     // An old feed with our own signature lies there again, or none at all.
     let new = fs::read(out.join(FEED)).unwrap();

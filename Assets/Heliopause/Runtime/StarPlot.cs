@@ -596,10 +596,10 @@ namespace Heliopause
             if(!showShip) return;
             label??=new GUIStyle(GUIStyle.none) {font=game.avionics.Typeface,fontSize=14,alignment=TextAnchor.MiddleCenter};
             var tint=GUI.color;
-            GUI.color=new Color(.006f,.035f,.036f,.90f);
+            GUI.color=CabinLight.Overlay;
             GUI.DrawTexture(tag,Texture2D.whiteTexture);
             GUI.color=tint;
-            label.normal.textColor=label.hover.textColor=new Color(.48f,1,.88f);
+            label.normal.textColor=label.hover.textColor=CabinLight.Sounding;
             if(hidden) tag.height=24;
             GUI.Label(tag,Fleet.Active.Plate,label);
             if(hidden)

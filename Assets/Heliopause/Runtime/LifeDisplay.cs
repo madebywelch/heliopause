@@ -177,7 +177,7 @@ namespace Heliopause
             {
                 var track=sensor[i];
                 var pos=Plot(track.Bearing,track.Range);
-                var contact=track.Animal?.Predator==true?Gold:Cyan;
+                var contact=track.Animal?.Predator==true?Red:Cyan;
                 var tint=focus==PlotFocus+i?White:Color.Lerp(contact,Muted,.55f*track.Age/LifeDetector.SweepSeconds);
                 if(track.Range>LifeRange)
                 {
@@ -204,7 +204,7 @@ namespace Heliopause
             p.Circle(Plot(fix.Bearing,fix.Range),8,2.5f,White);
             // Activity and position are observations from the same pass.
             // Never reveal what an unidentified return is doing.
-            var accent=fix.Animal?.Predator==true?Gold:Cyan;
+            var accent=fix.Animal?.Predator==true?Red:Cyan;
             p.Text(0,74,fix.Name??"UNIDENTIFIED",23,accent,false,232);
             if(fix.Animal is LifeDetector.Profile animal)
             {

@@ -49,7 +49,7 @@ namespace Heliopause
             if(forecastWorld!=OceanWorld.World || Mathf.Max(Mathf.Abs(offset.x),Mathf.Abs(offset.y))>96)
                 return InspectingWeather=false;
             var pin=WeatherCentre+offset;
-            p.Circle(pin,8,5,Color.black);
+            p.Circle(pin,8,5,CabinLight.Hull);
             p.Circle(pin,8,2.5f,Gold);
             var course=SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,forecastLatitude,forecastLongitude);
             var now=air.Front(forecastLatitude,forecastLongitude);
@@ -65,12 +65,12 @@ namespace Heliopause
                 float y=9-31*i;
                 p.Text(8,y,i==0?"NOW":$"+{minute} MIN",16,Muted,false,49);
                 p.Text(61,y,$"{f.SurfaceWind.magnitude:0} M/S",16,White,false,62);
-                p.Text(130,y,f.Warning.Length>0?f.Warning:$"{falls} {f.Rain:0%}",16,f.Warning.Length>0?Gold:Cyan,false,104);
+                p.Text(130,y,f.Warning.Length>0?f.Warning:$"{falls} {f.Rain:0%}",16,f.Warning.Length>0?Red:Cyan,false,104);
             }
             p.Bar(-235,-111,470,1.5f,Grid);
             p.Text(-233,-135,$"HDG {Bearing(Direction(heading)):000}°    {Distance(chart.Range)}",17,White,false,193);
             p.Text(-30,-135,now.Hazard.Acid>.02f?$"SURFACE ACID  {now.Hazard.Acid:0%}":"CLICK PIN TO CLEAR",17,
-                now.Hazard.Acid>.02f?Gold:Cyan,false,266);
+                now.Hazard.Acid>.02f?Red:Cyan,false,266);
             return true;
         }
 
@@ -78,7 +78,7 @@ namespace Heliopause
         {
             if(game.Exposure.HullAcid>.02f)
             {
-                p.Text(-30,-135,$"HULL ACID  {game.Exposure.HullAcid:0%}",18,Gold,false,262);
+                p.Text(-30,-135,$"HULL ACID  {game.Exposure.HullAcid:0%}",18,Red,false,262);
                 return;
             }
             for(int i=1;i<=3;i++)
@@ -86,7 +86,7 @@ namespace Heliopause
                 int minute=i==3?5:i;
                 var future=air.Front(game.Latitude,game.SurfaceAngle,60*minute);
                 if(future.Warning.Length==0 || future.Warning==surface.Warning) continue;
-                p.Text(-30,-135,$"+{minute} MIN   {future.Warning}",17,Gold,false,262);
+                p.Text(-30,-135,$"+{minute} MIN   {future.Warning}",17,Red,false,262);
                 return;
             }
             p.Text(-30,-135,"CLICK MAP FOR FORECAST",17,Cyan,false,262);

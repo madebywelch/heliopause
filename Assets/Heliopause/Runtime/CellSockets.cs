@@ -225,7 +225,7 @@ namespace Heliopause
     {
         internal static readonly Vector3 Center=new(-2.039f,1.21f,-15.62f);
         internal static readonly Quaternion Facing=Quaternion.Euler(0,-90,0);
-        static readonly Color Frost=new(.71f,.84f,.88f),Teal=new(.32f,1,.80f),Amber=new(1,.62f,.2f),Rule=new(.09f,.17f,.19f);
+        static readonly Color Frost=CabinLight.Porcelain,Teal=CabinLight.Sounding,Amber=CabinLight.Cabin,Rule=CabinLight.Rule;
         readonly FuelCells owner;
         readonly CellSocket[] sockets=new CellSocket[CellLedger.Slots];
         readonly Panel status;

@@ -244,7 +244,7 @@ namespace Heliopause
             {
                 var tint=level<.2f?amber:water;
                 Text(at,y+39,name,12,muted,60);
-                Fill(at+44,y+50,54,4,new Color(.19f,.28f,.32f));
+                Fill(at+44,y+50,54,4,line);
                 Fill(at+44,y+50,54*Mathf.Clamp01(level),4,tint);
             }
             Gauge(x,"Charge",charge);

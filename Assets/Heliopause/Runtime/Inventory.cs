@@ -525,9 +525,9 @@ namespace Heliopause
     {
         Texture2D aperture;
         static readonly string[] BeltKeys={"1","2","3","4","5","6","7","8"};
-        static readonly Color Graphite=new(.012f,.014f,.015f),Inset=new(.007f,.008f,.009f),
-            Lip=new(.046f,.049f,.048f),SteelText=new(.54f,.53f,.47f),Ivory=new(.97f,.91f,.78f),
-            Brass=new(1,.42f,.087f),Burnished=new(.14f,.073f,.027f);
+        static readonly Color Graphite=CabinLight.Hull,Inset=CabinLight.Recess,
+            Lip=CabinLight.Rule,SteelText=CabinLight.Rain,Ivory=CabinLight.Porcelain,
+            Brass=CabinLight.Cabin,Burnished=CabinLight.Focus;
 
         static void Plate(Rect r,Color color,float radius=5,float border=0) =>
             GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,border,radius);
@@ -537,9 +537,9 @@ namespace Heliopause
             game.Hands.Offer(r,primary);
             bool hover=game.Hands.On(r);
             var accent=hover?Ivory:Brass;
-            Plate(r,primary?accent:hover?Lip:Graphite);
-            if(!primary) Plate(r,hover?Ivory:SteelText,5,1);
-            Text(r.x,r.y+(r.height-31)*.5f,label,17,primary?Inset:Ivory,r.width,true);
+            Plate(r,primary?accent:hover?Burnished:Graphite);
+            if(!primary) Plate(r,hover?Brass:SteelText,5,1);
+            Text(r.x,r.y+(r.height-31)*.5f,label,17,primary?Graphite:Ivory,r.width,true);
             return game.Hands.Push(r);
         }
 
@@ -566,13 +566,13 @@ namespace Heliopause
                 if(empty && !kit.Store.Takes(i,Inventory.Tool.Kit)) continue;
                 float x=start+64*i;
                 var r=new Rect(x,y,60,51);
-                Plate(r,held?Burnished:new Color(.008f,.009f,.01f,empty?.45f:.86f));
-                Plate(r,held?Brass:new Color(.51f,.47f,.4f,empty?.18f:.34f),5,held?2:1);
+                Plate(r,held?Burnished:CabinLight.Alpha(Inset,empty?.95f:.97f));
+                Plate(r,held?Brass:CabinLight.Alpha(SteelText,empty?.24f:.44f),5,held?2:1);
                 Text(x+1,y-3,BeltKeys[i],13,held?Brass:empty?SteelText:Ivory,17,true);
                 if(empty) continue;
                 GUI.DrawTexture(new Rect(x+10,y+4,46,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
-                if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,Brass);
-                else if(item==Inventory.Tool.Foam) Fill(x+8,y+45,44*(float)(1-kit.Store.Slots[i].Charge/Items.Can),2,Brass);
+                if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,water);
+                else if(item==Inventory.Tool.Foam) Fill(x+8,y+45,44*(float)(1-kit.Store.Slots[i].Charge/Items.Can),2,water);
                 else if(kit.Store.Slots[i].Count>1) Text(x+34,y+27,kit.Store.Slots[i].Count.ToString(),14,Ivory,24,true);
             }
         }
@@ -592,7 +592,7 @@ namespace Heliopause
             bool belt=i<Inventory.BeltSize;
             bool held=!empty && belt && kit.Held==item;
             float x=r.x,y=r.y,size=r.width/84;
-            Plate(r,over?Burnished:selected?new Color(.082f,.053f,.031f):empty||ghost?Inset:new Color(.026f,.03f,.031f));
+            Plate(r,over?Burnished:selected?CabinLight.Selected:empty||ghost?Inset:CabinLight.Raised);
             Plate(r,over?Ivory:selected?Brass:held?SteelText:Lip,5,over||selected?2:1);
             if(belt) Text(x+3,y-2,BeltKeys[i],15,selected||held?Brass:SteelText,23,true);
             if(empty || ghost)
@@ -606,7 +606,7 @@ namespace Heliopause
             }
             KitImage(item,belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
             // No pocket any more. It can only be taken out.
-            if(shut) Plate(r,new Color(.004f,.005f,.006f,.55f));
+            if(shut) Plate(r,CabinLight.Alpha(Inset,.55f));
             if(held) Fill(x+31,y+2,22,3,Brass);
             int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
             bool part=kit.Crated(i,out var shelf,out int crate) && shelf.Part(crate);
@@ -614,17 +614,17 @@ namespace Heliopause
             if(part)
             {
                 Fill(x+14*size,r.yMax-4,56*size,2,Lip);
-                Fill(x+14*size,r.yMax-4,56*size*shelf.Rest/Items.KitKg,2,Brass);
+                Fill(x+14*size,r.yMax-4,56*size*shelf.Rest/Items.KitKg,2,water);
             }
             if(Items.Tank(item) is >0 and double tank)
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
-                Fill(x+14*size,r.yMax-8,56*size*(float)(stack.Charge/tank),2,Brass);
+                Fill(x+14*size,r.yMax-8,56*size*(float)(stack.Charge/tank),2,water);
             }
             else if(item==Inventory.Tool.Foam)
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
-                Fill(x+14*size,r.yMax-8,56*size*(float)(1-stack.Charge/Items.Can),2,Brass);
+                Fill(x+14*size,r.yMax-8,56*size*(float)(1-stack.Charge/Items.Can),2,water);
             }
         }
 
@@ -633,7 +633,7 @@ namespace Heliopause
             var kit=game.Pack;
             if(kit.Printer!=null) { DrawPrinter(w,h); return; }
             game.Hands.Page(4);
-            Fill(0,0,w,h,new Color(.002f,.003f,.004f,.68f));
+            Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
             var pane=new Rect(0,0,Inventory.Width,Inventory.Height);
             Plate(pane,Graphite,12);
@@ -644,9 +644,9 @@ namespace Heliopause
             if(game.Outfit!=Outfit.None)
             {
                 Text(824,15,"Suit oxygen",16,SteelText,175);
-                Text(1044,11,kit.Supply,21,Ivory,80,true);
+                Text(1044,11,kit.Supply,21,game.Air<25?CabinLight.Flare:water,80,true);
                 Fill(824,55,300,4,Lip);
-                Fill(824,55,3*game.Air,4,game.Air<25?Brass:Ivory);
+                Fill(824,55,3*game.Air,4,game.Air<25?CabinLight.Flare:water);
             }
             Fill(36,86,1088,1,Lip);
             Fill(790,109,1,524,Lip);
@@ -697,11 +697,11 @@ namespace Heliopause
             bool oxygen=item==Inventory.Tool.Cartridge;
             bool held=kit.Held==item;
             bool stored=kit.Selected>=Inventory.BeltSize;
-            Plate(new Rect(824,110,300,232),new Color(.021f,.024f,.025f),7);
+            Plate(new Rect(824,110,300,232),CabinLight.Raised,7);
             KitImage(item,new Rect(827,120,294,207));
             Text(824,357,about.Name,23,Ivory,230);
             Text(1044,362,$"{about.Kg:0.0} kg",15,SteelText,80,true);
-            Text(824,393,oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,Brass,301);
+            Text(824,393,oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
             Paragraph(new Rect(824,430,300,92),kit.Delivery??about.Purpose,15,SteelText);
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(Stuff.Loose(item)) return;
@@ -761,7 +761,7 @@ namespace Heliopause
             void Mark(float x,float y,float width,float height)
             {
                 Fill(x-1,y-1,width+2,height+2,new Color(0,0,0,.55f));
-                Fill(x,y,width,height,new Color(.8f,1,.94f,.82f));
+                Fill(x,y,width,height,CabinLight.Alpha(water,.82f));
             }
             for(int i=-5;i<=5;i++)
             {

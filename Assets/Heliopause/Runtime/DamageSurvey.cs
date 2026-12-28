@@ -178,7 +178,7 @@ namespace Heliopause
         void DrawDamageSurvey(float w,float h)
         {
             var hull=game.damage;
-            var critical=new Color(1,.39f,.25f);
+            var critical=CabinLight.Flare;
             bool shop=hull.LegsIntact<4 || game.VesselLights?.NeedsService==true;
             bool leaks=!hull.CanSeal;
             float height=hull.CanPatch || leaks || shop ? 112 : 85;

@@ -7,9 +7,9 @@ namespace Heliopause
     public sealed class Engineering
     {
         public static readonly Vector3 Pivot = new(.365f,1.14f,-5.89f);
-        static readonly Color Ink = new(.81f,.93f,.98f), Muted = new(.36f,.57f,.64f);
-        static readonly Color Cyan = new(.23f,.88f,.93f), Amber = new(1,.50f,.15f);
-        static readonly Color Rule = new(.035f,.107f,.143f);
+        static readonly Color Ink = CabinLight.Porcelain, Muted = CabinLight.Rain;
+        static readonly Color Cyan = CabinLight.Sounding, Amber = CabinLight.Cabin;
+        static readonly Color Rule = CabinLight.Rule;
         readonly Expedition game;
         readonly CharacterController motor;
         readonly Transform lever;
@@ -334,12 +334,12 @@ namespace Heliopause
             Meter(66,"PACK CHARGE",$"{game.PowerPercent:0.0} %",game.PowerPercent*.01f,
                 game.PowerPercent<15?Amber:Cyan);
             Meter(8,"HULL INTEGRITY",$"{game.damage.Integrity:0} %",game.damage.Integrity*.01f,
-                game.damage.Integrity>0 && game.damage.CanSeal?Cyan:Amber);
+                game.damage.Integrity>0 && game.damage.CanSeal?Cyan:CabinLight.Flare);
             Meter(-50,"THERMAL LOAD",$"{100*heat.Flux:0} %",heat.Flux,heat.Flux>.65f?Amber:Cyan);
             display.Bar(-263,-91,526,1.7f,Rule);
             display.Text(-263,-128,$"TOTAL DRAW  {game.PowerDraw:0.00} kW",17,Ink,false,248);
             display.Text(22,-128,game.damage.CanSeal ? game.DoorOpen?"HATCH OPEN":"SEALS INTACT":"PRESSURE LEAK",
-                17,game.damage.CanSeal?Muted:Amber);
+                17,game.damage.CanSeal?Muted:CabinLight.Flare);
             display.Present();
         }
     }

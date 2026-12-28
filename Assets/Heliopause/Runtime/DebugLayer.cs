@@ -156,9 +156,9 @@ namespace Heliopause
         readonly List<(Vector3 at,Color color)> fans=new();
         uint studied;
         int surveyed;
-        static readonly Color calm=new(.50f,.95f,.76f), uneasy=new(1,.82f,.22f), alarmed=new(1,.28f,.42f), faint=new(.86f,.94f,1,.3f);
-        readonly Color past=new(1,.72f,.41f,.55f), plan=new(.46f,.86f,.88f,.9f), ghost=new(.46f,.86f,.88f,.38f),
-            threat=new(1,.33f,.27f,1);
+        static readonly Color calm=new(.50f,.95f,.76f), uneasy=new(1,.82f,.22f), alarmed=new(1,.28f,.42f), faint=CabinLight.Alpha(CabinLight.Porcelain,.30f);
+        readonly Color past=CabinLight.Alpha(CabinLight.Cabin,.55f), plan=CabinLight.Alpha(CabinLight.Sounding,.90f), ghost=CabinLight.Alpha(CabinLight.Sounding,.38f),
+            threat=CabinLight.Flare;
 
         // Names and frame rate, then the full layer, then a clear view.
         void ToggleLayer()

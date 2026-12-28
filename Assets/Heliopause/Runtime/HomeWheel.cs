@@ -104,7 +104,7 @@ namespace Heliopause
     {
         const float WheelRim=262, WheelHub=96;
         // Colours blend in linear light here, so a plate that hides the grass behind it is all but solid.
-        static readonly Color WheelPlate=new(.010f,.012f,.013f,.985f);
+        static readonly Color WheelPlate=CabinLight.Alpha(CabinLight.Hull,.985f);
         Texture2D sector, sectorEdge;
 
         // One eighth of the ring, pointing up. The others are the same one turned.
@@ -153,11 +153,11 @@ namespace Heliopause
             {
                 bool free=parts[i]==HomeKind.None, chosen=i==wheel.Place && !free;
                 GUI.matrix=grown*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*360f/HomeWheel.Places),Vector3.one)*Matrix4x4.Translate(-middle);
-                var tint=chosen?new Color(.155f,.078f,.026f,.99f):free?new Color(.010f,.012f,.013f,.80f):WheelPlate;
+                var tint=chosen?Burnished:free?panel:WheelPlate;
                 tint.a*=seen;
                 GUI.color=tint;
                 GUI.DrawTexture(box,sector);
-                var edge=chosen?Brass:new Color(.30f,.29f,.26f,free?.25f:.55f);
+                var edge=chosen?Brass:CabinLight.Alpha(SteelText,free?.25f:.55f);
                 edge.a*=seen;
                 GUI.color=edge;
                 GUI.DrawTexture(box,sectorEdge);

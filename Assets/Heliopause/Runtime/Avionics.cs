@@ -31,15 +31,15 @@ namespace Heliopause
         const float Sweep=132, Refresh=.10f;
         internal const float GearCaution=.8f;
         static readonly Vector2 Dial=new(-121,-6);
-        static readonly Color Red=new(1,.13f,.10f);
+        static readonly Color Red=CabinLight.Flare;
         const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789akm.,-+°:%/ <>×²";
-        static readonly Color Cyan=new(.23f,.88f,.93f);
-        static readonly Color White=new(.81f,.93f,.98f);
-        static readonly Color Muted=new(.29f,.47f,.55f);
-        static readonly Color Grid=new(.035f,.107f,.143f);
+        static readonly Color Cyan=CabinLight.Sounding;
+        static readonly Color White=CabinLight.Porcelain;
+        static readonly Color Muted=CabinLight.Rain;
+        static readonly Color Grid=CabinLight.Rule;
         // The name of the world below, filled so it never reads as a button.
-        static readonly Color Here=new(.12f,.48f,.52f);
-        static readonly Color Gold=new(1,.50f,.15f);
+        static readonly Color Here=Cyan;
+        static readonly Color Gold=CabinLight.Cabin;
         static readonly string[] Labels={"ZOOM","HOLD","LEVEL","WX","TIME","INST","IGN","SPD-","SPD+","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
         static readonly string[] Action={"Zoom","Hover","Level","Weather","Warp","Instruments","Engine","Decrease","Increase","Gear","Map","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
         static readonly string[] Circuits={"Cabin","Galley","Reading","Chart","Heater","Ventilation","Deck","Washroom","Porch","Landing"};
@@ -546,7 +546,7 @@ namespace Heliopause
             for(int side=-1;side<=1;side+=2)
             {
                 var wing=c+new Vector2(side*7,-6);
-                p.Line(wing,tip,pass==0?7:3.5f,pass==0?Color.black:White);
+                p.Line(wing,tip,pass==0?7:3.5f,pass==0?CabinLight.Hull:White);
             }
         }
 
@@ -567,7 +567,7 @@ namespace Heliopause
         {
             var d=Direction(-heading);
             var label=c+d*radius;
-            p.Bar(label.x-9,label.y,18,18,Color.black);
+            p.Bar(label.x-9,label.y,18,18,CabinLight.Hull);
             p.Text(label.x,label.y-6,"N",17,Cyan,true);
             if(radius<80) p.Line(c+d*78,c+d*95,4,Cyan);
         }
@@ -618,8 +618,8 @@ namespace Heliopause
             {
                 var here=close?new Rect(-156,104,65,38):new Rect(-237,104,143,38);
                 p.Bar(here.x,here.center.y,here.width,here.height-4,Here);
-                p.Text(here.center.x+(close?0:9),116,game.Route.Origin,close?17:22,Color.black,true,close?59:108);
-                if(!close) DestinationMark(p,new(here.x+15,here.center.y),Color.black);
+                p.Text(here.center.x+(close?0:9),116,game.Route.Origin,close?17:22,CabinLight.Hull,true,close?59:108);
+                if(!close) DestinationMark(p,new(here.x+15,here.center.y),CabinLight.Hull);
             }
             else if(!close)
             {
@@ -629,7 +629,7 @@ namespace Heliopause
             if(game.Warning is { Seconds: >0 } risk)
             {
                 p.Bar(110,123,126,34,risk.Urgent?Red:Gold);
-                p.Text(173,115,risk.Text,23,Color.black,true,118);
+                p.Text(173,115,risk.Text,23,CabinLight.Hull,true,118);
             }
             else p.Text(173,118,state,18,warn?Gold:Cyan,true,124);
             p.Bar(-237,100,474,1.5f,Grid);
@@ -692,7 +692,7 @@ namespace Heliopause
             {
                 p.Text(-230,-93,$"SFC FROM {Bearing(-wind.x,-wind.z):000}°   {wind.magnitude:0.0} M/S",18,White,false,218);
                 if(hazard.Acid>.02f) alert=(alert=="ACID RAIN"?"":alert+" / ")+$"ACID {hazard.Acid:0%}";
-                p.Text(0,-93,alert,18,Gold,false,234);
+                p.Text(0,-93,alert,18,Red,false,234);
             }
             p.Bar(-235,-108,470,1.5f,Grid);
             p.Text(-230,-135,"LIFE   "+LifeStatus(),17,Detector?.Operating==true?Cyan:White,false,212);
@@ -729,11 +729,11 @@ namespace Heliopause
         {
             if(funnel)
             {
-                p.Bar(point.x-8,point.y,16,15,Color.black);
+                p.Bar(point.x-8,point.y,16,15,CabinLight.Hull);
                 for(int j=0;j<3;j++) p.Bar(point.x-6+2*j,point.y+4-4*j,12-4*j,2.5f,Gold);
                 return;
             }
-            p.Circle(point,5,7,Color.black);
+            p.Circle(point,5,7,CabinLight.Hull);
             p.Circle(point,5,3,Gold);
             p.Line(point+new Vector2(-5,0),point+new Vector2(-2,8),2.5f,Gold);
             p.Line(point+new Vector2(5,0),point+new Vector2(2,-8),2.5f,Gold);
@@ -809,7 +809,7 @@ namespace Heliopause
             {
                 p.Text(8,9,$"CLOUD  {air.CloudBase:0} - {air.CloudTop:0} M",18,White,false,226);
                 p.Text(8,-17,$"STORM  {air.Storm*100:0}%",17,air.Storm>.75f?Gold:Cyan,false,114);
-                if(hazard.Acid>.02f) p.Text(132,-17,$"ACID {hazard.Acid:0%}",17,Gold,false,102);
+                if(hazard.Acid>.02f) p.Text(132,-17,$"ACID {hazard.Acid:0%}",17,Red,false,102);
                 p.Bar(8,-31,226,1.5f,Grid);
                 for(int i=0;i<2;i++)
                 {
@@ -846,7 +846,7 @@ namespace Heliopause
                 int gap=FreightRoute.NextGap(air,OceanWorld.World,x,z);
                 forecast=gap>0?$"GAP +{TimeLeft(gap)}":"HOLD / CHECK WX";
             }
-            Readout(p,-71,"DEPOT / "+(warning.Length>0?warning:$"{now.Rain:0%} {SnowReading.Name(OceanWorld.World,x,z)}"),forecast,warning.Length>0?Gold:Cyan);
+            Readout(p,-71,"DEPOT / "+(warning.Length>0?warning:$"{now.Rain:0%} {SnowReading.Name(OceanWorld.World,x,z)}"),forecast,warning.Length>0?Red:Cyan);
         }
 
         void Navigation(Panel p)
@@ -1050,7 +1050,7 @@ namespace Heliopause
             for(int pass=0;pass<2;pass++)
             {
                 float thickness=pass==0?8:4;
-                Color color=pass==0?Color.black:Gold;
+                Color color=pass==0?CabinLight.Hull:Gold;
                 for(int side=-1;side<=1;side+=2)
                 {
                     Vector2 corner=Dial+Vector2.right*(side*17);

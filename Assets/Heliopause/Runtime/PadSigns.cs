@@ -267,7 +267,7 @@ namespace Heliopause
             }
             GUI.color=Color.white;
             float radius=Round(b)?tall/2:tall*.28f;
-            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.05f,.08f,.10f,tint.a),0,radius);
+            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,CabinLight.Alpha(CabinLight.Hull,tint.a),0,radius);
             GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,Mathf.Max(1,size*.09f),radius);
             var (font,anchor,colour,style)=(face.fontSize,face.alignment,face.normal.textColor,face.fontStyle);
             string cap=Cap(b,sony);

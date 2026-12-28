@@ -96,7 +96,7 @@ namespace Heliopause
         {
             if(!body) body=MakeBody();
             var saved=GUI.color;
-            GUI.color=new Color(.30f,.42f,.47f);
+            GUI.color=CabinLight.Rain;
             GUI.DrawTexture(r,body);
             GUI.color=saved;
             foreach(var (b,x,y) in Places)
@@ -173,17 +173,17 @@ namespace Heliopause
             if(pad.Line>=0)
             {
                 float x=31,y=Mathf.Round((h-lines.Count*27-66)*.5f);
-                Fill(x,y,300,lines.Count*27+66,new Color(panel.r,panel.g,panel.b,.93f));
+                Fill(x,y,300,lines.Count*27+66,panel);
                 Fill(x,y,300,2,water);
                 Text(x+16,y+4,"More",16,frost,150);
                 for(int i=0;i<lines.Count;i++)
                 {
                     bool on=i==pad.Line;
-                    if(on) Fill(x,y+34+27*i,300,27,new Color(.075f,.25f,.27f,.9f));
-                    if(on) Fill(x,y+34+27*i,3,27,water);
+                    if(on) Fill(x,y+34+27*i,300,27,CabinLight.Focus);
+                    if(on) Fill(x,y+34+27*i,3,27,amber);
                     string label=Hands.Rows[lines[i]].Label;
                     if(Hands.Rows[lines[i]].Act is Act.LimitUp or Act.LimitDown) label+="     "+game.LimitText;
-                    Text(x+16,y+33+27*i,label,15,on?Color.white:frost,276);
+                    Text(x+16,y+33+27*i,label,15,on?amber:frost,276);
                 }
                 Text(x+16,y+36+27*lines.Count,$"{Hands.Sign(Btn.Cross)}  Choose        {Hands.Sign(Btn.Circle)}  Close",13,muted,276);
             }

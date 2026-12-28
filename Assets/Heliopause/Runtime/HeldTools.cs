@@ -35,8 +35,8 @@ namespace Heliopause
         internal Transform Nozzle => Current==Tool.Mover && mount.gameObject.activeSelf?mover?.Mouth:null;
         readonly VisorWipe wipe;
         static readonly Vector3 ScreenCenter=new(0,.124f,-.034f);
-        static readonly Color White=new(.87f,.96f,1),Cyan=new(.22f,.93f,.83f),
-            Grid=new(.08f,.275f,.305f),Amber=new(1,.58f,.17f);
+        static readonly Color White=CabinLight.Porcelain,Cyan=CabinLight.Sounding,
+            Grid=CabinLight.Rule,Amber=CabinLight.Cabin;
         public Tool Current {get;private set;}
         public bool Visible => Current!=Tool.None;
         internal bool Burdened => cells.Carrying;
@@ -495,9 +495,9 @@ namespace Heliopause
         // A window in the can. One mark for each hole that is still in it.
         void Sight(float level)
         {
-            sight.Bar(-4,0,8,48,new Color(.03f,.05f,.05f));
-            if(level>.01f) sight.Bar(-4,-24+24*level,8,48*level,level<.17f?Amber:new Color(.93f,.86f,.62f));
-            for(int i=1;i<6;i++) sight.Bar(-4,-24+8*i,3,.6f,new Color(.02f,.03f,.03f));
+            sight.Bar(-4,0,8,48,Grid);
+            if(level>.01f) sight.Bar(-4,-24+24*level,8,48*level,level<.17f?Amber:Cyan);
+            for(int i=1;i<6;i++) sight.Bar(-4,-24+8*i,3,.6f,CabinLight.Hull);
             sight.Present();
         }
 
@@ -621,12 +621,12 @@ namespace Heliopause
                 var track=scan[slot];
                 var pos=center+Axis(track.Bearing)*(radius*track.Range/HandheldScanner.Range);
                 bool focus=!scan.Aiming && slot==scan.Focus;
-                p.Circle(pos,.84f,1.68f,track.Animal?.Predator==true?Amber:Cyan);
+                p.Circle(pos,.84f,1.68f,track.Animal?.Predator==true?CabinLight.Flare:Cyan);
                 if(focus) p.Circle(pos,3.1f,.68f,White);
             }
             if(Reading!=null)
             {
-                var accent=fix.Animal?.Predator==true?Amber:Cyan;
+                var accent=fix.Animal?.Predator==true?CabinLight.Flare:Cyan;
                 p.Text(-12,10,Reading,12.5f,accent,false,95);
                 p.Text(-12,-5,fix.Activity,9.8f,White,false,95);
                 p.Text(-12,-26,$"{fix.Range:0.0} m",12,Amber,false,48);
@@ -711,7 +711,7 @@ namespace Heliopause
             }
             else if(scan.Animal is LifeDetector.Profile animal)
             {
-                var accent=animal.Predator?Amber:Cyan;
+                var accent=animal.Predator?CabinLight.Flare:Cyan;
                 Title(animal.Predator?"CARNIVORE":"HERBIVORE",scan.Detailed>0?animal.Stage:"",scan.Name,accent);
                 if(scan.Detailed<2) { Faint(scan.Detailed>0?scan.Detail:null,accent); return; }
                 p.Text(-82,-2,animal.Role,9.5f,accent,false,92);

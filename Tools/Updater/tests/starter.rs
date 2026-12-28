@@ -18,6 +18,8 @@ impl Seat {
         fs::create_dir_all(icon.parent().unwrap()).unwrap();
         // The place where it was built, or, on another computer, where somebody put it.
         fs::copy(std::env::var("HELIOPAUSE_PROGRAM").unwrap_or(env!("CARGO_BIN_EXE_Heliopause").into()), &icon).unwrap();
+        // Start the upgrade sequence from version 1 regardless of the build under test.
+        fs::write(icon.with_extension("number"), "1").unwrap();
         Seat { b, icon, open: vec![] }
     }
     fn publish(&self, number: u32, fault: &str) {

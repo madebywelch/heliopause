@@ -8,7 +8,7 @@ namespace Heliopause
     // only read. Drawn four times a second and only with somebody near.
     internal sealed class DrayScreens : IDisposable
     {
-        static readonly Color White=new(.81f,.93f,.98f), Muted=new(.36f,.57f,.64f), Teal=new(.23f,.88f,.80f), Gold=new(1,.50f,.15f), Rule=new(.05f,.13f,.17f);
+        static readonly Color White=CabinLight.Porcelain, Muted=CabinLight.Rain, Teal=CabinLight.Sounding, Gold=CabinLight.Cabin, Rule=CabinLight.Rule;
         readonly Expedition game;
         readonly Font typeface;
         readonly Material ink;
@@ -86,9 +86,9 @@ namespace Heliopause
             p.Text(half.x-52,half.y-20,$"{minutes/60%24:00}:{minutes%60:00}",15,White);
             var mass=game.Mass;
             float gravity=Mathf.Max(.1f,Orbit.GravityAt(game.Altitude)), most=mass.Lift*mass.Kilograms/gravity, share=mass.Kilograms/most;
-            var tint=share>1 ? Gold : share>.9f ? Gold : Teal;
+            var tint=share>1 ? CabinLight.Flare : share>.9f ? Gold : Teal;
             Row(p,half,half.y-44,"WEIGHT",$"{mass.Kilograms/1000:0.0} T",White);
-            Row(p,half,half.y-60,"LIFTS HERE",$"{Mathf.Min(999,most/1000):0} T",share>1 ? Gold : White);
+            Row(p,half,half.y-60,"LIFTS HERE",$"{Mathf.Min(999,most/1000):0} T",share>1 ? CabinLight.Flare : White);
             Gauge(p,-half.x+10,half.y-72,2*half.x-20,6,share,tint);
             Row(p,half,half.y-94,"FREIGHT",$"{mass.CargoKg:0} KG",White);
             Row(p,half,half.y-110,"VEHICLES",$"{mass.TrikeKg:0} KG",White);

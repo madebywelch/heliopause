@@ -128,11 +128,57 @@ final class FlightDeck: ObservableObject {
     }
 }
 
+private enum CabinLight {
+    static let hull = rgb(0x101C25)
+    static let porcelain = rgb(0xF5F3EB)
+    static let rain = rgb(0xA9BEC8)
+    static let sounding = rgb(0x88DBDC)
+    static let cabin = rgb(0xFFC47D)
+    static let flare = rgb(0xFF8269)
+
+    private static func rgb(_ value: Int) -> Color {
+        Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+              blue: Double(value & 255) / 255)
+    }
+}
+
+private struct LauncherActionStyle: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(primary: primary, configuration: configuration)
+    }
+
+    private struct Face: View {
+        let primary: Bool
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.isFocused) private var focused
+        @State private var hovering = false
+
+        private var fill: Color {
+            if !enabled { return primary ? CabinLight.rain : CabinLight.hull }
+            if !primary { return CabinLight.cabin.opacity(hovering || focused || configuration.isPressed ? 0.12 : 0) }
+            if configuration.isPressed { return CabinLight.cabin.opacity(0.85) }
+            return hovering ? CabinLight.porcelain : CabinLight.cabin
+        }
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 7)
+            let secondaryInk = enabled ? CabinLight.porcelain : CabinLight.rain
+            configuration.label
+                .foregroundStyle(primary ? CabinLight.hull : secondaryInk)
+                .background(fill, in: shape)
+                .background(CabinLight.hull, in: shape)
+                .overlay(shape.strokeBorder(focused ? CabinLight.cabin : .clear).allowsHitTesting(false))
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
 struct LauncherView: View {
     @ObservedObject var deck: FlightDeck
     @AppStorage("automatic") private var automatic = true
-    private let mint = Color(red: 0.55, green: 0.92, blue: 0.86)
-    private let deep = Color(red: 0.018, green: 0.046, blue: 0.066)
 
     private func action(_ text: String, icon: String, primary: Bool, run: @escaping () -> Void) -> some View {
         Button(action: run) {
@@ -142,10 +188,8 @@ struct LauncherView: View {
             }
             .frame(minWidth: 136, minHeight: 43)
             .padding(.horizontal, 10)
-            .foregroundStyle(primary ? deep : Color.white)
-            .background(primary ? mint : .white.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(LauncherActionStyle(primary: primary))
     }
 
     @State private var reading: Int?
@@ -163,7 +207,7 @@ struct LauncherView: View {
         let focus = list.first { $0.version == reading } ?? saved.current ?? list.first
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 18) {
-                Text("WHAT TO TEST").tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(mint)
+                Text("WHAT TO TEST").tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(CabinLight.rain)
                 ForEach(list, id: \.version) { build in
                     let label = build == saved.current ? "Installed" : build == saved.previous ? "Saved" : "New"
                     let selected = build == focus
@@ -172,9 +216,9 @@ struct LauncherView: View {
                     } label: {
                         Text(build.number + "   " + label)
                             .font(.system(size: 13, weight: .medium)).monospacedDigit()
-                            .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                            .foregroundStyle(selected ? CabinLight.cabin : CabinLight.rain)
                             .padding(.vertical, 5).padding(.horizontal, 10)
-                            .background(selected ? mint.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                            .background(selected ? CabinLight.cabin.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 5))
                     }.buttonStyle(.plain)
                 }
             }
@@ -182,7 +226,7 @@ struct LauncherView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(Array((focus?.notes ?? []).enumerated()), id: \.offset) { _, line in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Circle().fill(mint.opacity(0.85)).frame(width: 4, height: 4).offset(y: -3)
+                            Circle().fill(CabinLight.rain).frame(width: 4, height: 4).offset(y: -3)
                             Text(line).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -194,16 +238,16 @@ struct LauncherView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            deep
+            CabinLight.hull
             if let picture = NSImage(named: "Orbit") {
                 Image(nsImage: picture).resizable().scaledToFill()
                     .frame(width: 1030, height: 540).offset(x: 133)
                     .frame(width: 900, height: 640, alignment: .topLeading).clipped()
             }
-            LinearGradient(stops: [.init(color: deep, location: 0.16), .init(color: deep.opacity(0.84), location: 0.38),
+            LinearGradient(stops: [.init(color: CabinLight.hull, location: 0.16), .init(color: CabinLight.hull.opacity(0.84), location: 0.38),
                                    .init(color: .clear, location: 0.63)], startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [.init(color: .clear, location: 0.30), .init(color: deep.opacity(0.93), location: 0.60),
-                                   .init(color: deep, location: 0.82)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .clear, location: 0.30), .init(color: CabinLight.hull.opacity(0.93), location: 0.60),
+                                   .init(color: CabinLight.hull, location: 0.82)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
                     ZStack {
@@ -214,20 +258,20 @@ struct LauncherView: View {
                 }
                 Spacer()
                 Text(deck.gameOpen ? "GAME RUNNING" : deck.status.uppercased())
-                    .tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(mint)
+                    .tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(CabinLight.sounding)
                 HStack(alignment: .firstTextBaseline, spacing: 13) {
                     Text("Build").fontWeight(.light)
                     Text(deck.installed.current?.number ?? deck.offer?.number ?? "....").fontWeight(.medium).monospacedDigit()
                 }.font(.system(size: 49)).padding(.top, 4)
                 Group {
                     if let failure = deck.failure {
-                        Text(failure).foregroundStyle(Color(red: 1, green: 0.8, blue: 0.65))
+                        Text(failure).foregroundStyle(CabinLight.flare)
                             .lineLimit(3).help(failure)
                     } else if deck.gameOpen {
                         Text(deck.quitting ? "Waiting for Heliopause to close. If it stops responding, use Option + Command + Esc." :
                             "Heliopause is open. Closing this launcher leaves the game running.")
                     } else if let progress = deck.progress {
-                        ProgressView(value: progress).tint(mint)
+                        ProgressView(value: progress).tint(CabinLight.sounding)
                     } else if let build = deck.available {
                         if build == deck.installed.previous {
                             Text("Build " + build.number + " is saved on this Mac")
@@ -237,7 +281,7 @@ struct LauncherView: View {
                     } else if deck.installed.current != nil {
                         Text("Installed on this Mac")
                     }
-                }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.83))
+                }.font(.system(size: 14)).foregroundStyle(CabinLight.rain)
                     .frame(width: 400, height: 54, alignment: .leading)
                 HStack(spacing: 12) {
                     if deck.gameOpen {
@@ -260,11 +304,11 @@ struct LauncherView: View {
                     }
                 }.disabled(deck.busy && !deck.gameOpen).frame(height: 48).padding(.top, 7)
                 Spacer()
-                Divider().overlay(.white.opacity(0.16))
+                Divider().overlay(CabinLight.rain.opacity(0.22))
                 notes
-                Divider().overlay(.white.opacity(0.16))
+                Divider().overlay(CabinLight.rain.opacity(0.22))
                 HStack(spacing: 24) {
-                    Toggle("Auto-update on open", isOn: $automatic).toggleStyle(.switch).controlSize(.small).tint(mint)
+                    Toggle("Auto-update on open", isOn: $automatic).toggleStyle(.switch).controlSize(.small).tint(CabinLight.sounding)
                     Spacer()
                     if !deck.gameOpen, let old = deck.installed.previous, old != deck.available {
                         Button("Restore " + old.number) { deck.restore() }
@@ -273,7 +317,7 @@ struct LauncherView: View {
                         Label("Check for updates", systemImage: "arrow.clockwise")
                     }
                 }.font(.system(size: 13, weight: .medium)).buttonStyle(.plain).disabled(deck.busy).padding(.top, 19)
-            }.foregroundStyle(.white).padding(.horizontal, 46).padding(.top, 52).padding(.bottom, 25)
+            }.foregroundStyle(CabinLight.porcelain).padding(.horizontal, 46).padding(.top, 52).padding(.bottom, 25)
         }.frame(width: 900, height: 640, alignment: .topLeading).clipped().preferredColorScheme(.dark)
         .onChange(of: deck.installed.current?.version) { _, version in reading = version }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in

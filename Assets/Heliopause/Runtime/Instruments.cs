@@ -7,10 +7,10 @@ namespace Heliopause
     {
         Expedition game;
         GUIStyle face;
-        internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
-        readonly Color panel = new(.021f,.045f,.065f,.84f);
+        internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
+        readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0117";
+        public const string BuildNumber="0118";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -98,20 +98,20 @@ namespace Heliopause
             Plain(0,y+3,text,15,frost,w,TextAnchor.MiddleCenter);
         }
 
-        internal static readonly Color muted=new(.64f,.74f,.79f), water=new(.46f,.86f,.88f);
-        readonly Color ink=new(.008f,.014f,.022f,1), line=new(.075f,.12f,.145f), dim=new(.017f,.033f,.047f);
+        internal static readonly Color muted=CabinLight.Rain, water=CabinLight.Sounding;
+        readonly Color ink=CabinLight.Hull, line=CabinLight.Rule, dim=CabinLight.Raised;
         bool confirmQuit;
 
         bool Button(Rect r,string label,bool primary=false,bool warn=false)
         {
             game.Hands.Offer(r,primary);
-            bool hover=game.Hands.On(r);
-            Color accent=warn?amber:water;
-            Fill(r.x,r.y,r.width,r.height,hover?accent:primary?new Color(.1f,.36f,.38f):line);
-            var background=warn?new Color(.081f,.034f,.016f):new Color(.018f,.075f,.092f);
+            bool hover=GUI.enabled && game.Hands.On(r);
+            Color accent=warn?CabinLight.Flare:amber;
+            Fill(r.x,r.y,r.width,r.height,hover || primary?accent:line);
+            var background=warn?CabinLight.Danger:CabinLight.Focus;
             Fill(r.x+1,r.y+1,r.width-2,r.height-2,hover || primary?background:dim);
             if(hover) Fill(r.x,r.y,4,r.height,accent);
-            Text(r.x,r.y+(r.height-30)/2,label,16,warn?amber:frost,r.width,true);
+            Text(r.x,r.y+(r.height-30)/2,label,16,!GUI.enabled?muted:warn || primary?accent:frost,r.width,true);
             return game.Hands.Push(r);
         }
 
@@ -282,10 +282,10 @@ namespace Heliopause
             if (game.Lost)
             {
                 if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
-                Fill(0,0,w,h,new Color(.043f,.019f,.015f,.58f));
+                Fill(0,0,w,h,CabinLight.Alpha(CabinLight.Danger,.80f));
                 string cause=string.IsNullOrEmpty(game.damage.Fault)?
                     "PRESSURE HULL LOST":game.damage.Fault.ToUpperInvariant();
-                Text(0,h/2-60,cause,32,amber,w,true);
+                Text(0,h/2-60,cause,32,CabinLight.Flare,w,true);
                 Text(0,h/2+4,"Enter    Restart flight       /       Esc    Menu",18,frost,w,true);
                 return;
             }
@@ -349,7 +349,7 @@ namespace Heliopause
             }
             // Always there, or nobody learns that things can be aimed at.
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && (helm || onFoot))
-                Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,new Color(frost.r,frost.g,frost.b,.62f));
+                Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,CabinLight.Alpha(frost,.62f));
             if(airless) return;
             Dangers(w,helm,panels);
         }

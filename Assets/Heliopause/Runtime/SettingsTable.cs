@@ -190,7 +190,7 @@ namespace Heliopause
             Switch(Controls,"wheel","Flip the mouse wheel","Swaps which way the wheel moves the speed limit.",Free,s=>s.wheelInverted,(s,v)=>s.wheelInverted=v),
             Choice(Controls,"runToggle","Run","Hold the key, or press it once and run until you stop.",Free,new[]{"Hold","Press once"},s=>s.runToggle?1:0,(s,v)=>s.runToggle=v==1),
             Choice(Controls,"crouchToggle","Crouch","Hold the key, or press it once to go down and once to get up.",Free,new[]{"Hold","Press once"},s=>s.crouchToggle?1:0,(s,v)=>s.crouchToggle=v==1),
-            Choice(Controls,"zoomToggle","Closer look","Hold the right mouse button, or click it once. At the helm holding it looks around, and the wheel looks closer.",Free,new[]{"Hold","Click once"},s=>s.zoomToggle?1:0,(s,v)=>s.zoomToggle=v==1),
+            Choice(Controls,"zoomToggle","Closer look","Hold or click the right mouse button. At the helm, hold to look around and scroll to zoom.",Free,new[]{"Hold","Click once"},s=>s.zoomToggle?1:0,(s,v)=>s.zoomToggle=v==1),
 
             Slider(Pad,"padLook","Look speed","How far the view turns when you push the right stick.",Free,.3f,2,.1f,
                 s=>s.padLook,(s,v)=>s.padLook=v,(s,v)=>$"{v:0.0}×"),

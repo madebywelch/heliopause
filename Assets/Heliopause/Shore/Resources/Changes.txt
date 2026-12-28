@@ -1,3 +1,8 @@
+0118
+- Menus, maps and instruments now share the same colors
+- Amber highlights actions, cyan marks live readings and progress
+- Coral marks danger and choices that erase a save
+
 0117
 - Turnstone has a working basin, toilet and washroom mirror
 - Operate lights and doors from glass controls inside Turnstone

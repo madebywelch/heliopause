@@ -6,13 +6,12 @@ namespace Heliopause
     // The fire between ore and bars, and the printer's own page.
     public sealed partial class Instruments
     {
-        static readonly Color Ember=new(1,.36f,.07f);
 
         void DrawOven(Inventory kit)
         {
             const float x=824, y=345, wide=298, high=80;
             var state=kit.Oven.State;
-            Plate(new Rect(x,y,wide,high),state.Running?new Color(.075f,.03f,.012f):Inset,7);
+            Plate(new Rect(x,y,wide,high),state.Running?Burnished:Inset,7);
             Plate(new Rect(x,y,wide,high),state.Running?Burnished:Lip,7,1);
             // It says what it makes, or what it waits for.
             string name="", note="";
@@ -28,9 +27,9 @@ namespace Heliopause
             {
                 KitImage(made,new Rect(x+8,y+12,78,58));
                 Text(x+98,y+10,name,19,Ivory,140);
-                Text(x+226,y+12,$"{100*state.Done:0}%",17,state.Running?Brass:SteelText,64,true);
+                Text(x+226,y+12,$"{100*state.Done:0}%",17,state.Running?water:SteelText,64,true);
                 Fill(x+98,y+44,190,6,Lip);
-                Fill(x+98,y+44,190*state.Done,6,state.Running?Color.Lerp(Ember,Brass,Mathf.PingPong(Time.unscaledTime,1)):SteelText);
+                Fill(x+98,y+44,190*state.Done,6,state.Running?Color.Lerp(water,Ivory,Mathf.PingPong(Time.unscaledTime,1)):SteelText);
                 Text(x+98,y+54,note,13,Brass,196);
                 return;
             }
@@ -64,7 +63,7 @@ namespace Heliopause
             var kit=game.Pack;
             var goods=kit.Printer;
             game.Hands.Page(5);
-            Fill(0,0,w,h,new Color(.002f,.003f,.004f,.68f));
+            Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
             Plate(new Rect(0,0,Inventory.Width,Inventory.Height),Graphite,12);
             Plate(new Rect(0,0,Inventory.Width,Inventory.Height),Lip,12,1);
@@ -84,7 +83,7 @@ namespace Heliopause
                 var r=new Rect(36,104+n++*75,540,69);
                 bool over=game.Hands.On(r), on=i==chosenPrint;
                 game.Hands.Offer(r,on);
-                Plate(r,on?new Color(.082f,.053f,.031f):over?Lip:new Color(.021f,.024f,.025f),7);
+                Plate(r,on?CabinLight.Selected:over?Burnished:CabinLight.Raised,7);
                 Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
                 GUI.DrawTexture(new Rect(r.x+10,r.y+7,76,55),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
                 Text(r.x+100,r.y+8,Items.Of(row.Makes).Name,18,Ivory,300);
@@ -143,7 +142,7 @@ namespace Heliopause
             ref readonly var row=ref Print.Table[index];
             ref readonly var about=ref Items.Of(row.Makes);
             bool busy=state.Recipe!=0;
-            Plate(new Rect(624,110,500,312),new Color(.021f,.024f,.025f),7);
+            Plate(new Rect(624,110,500,312),CabinLight.Raised,7);
             var picture=new Rect(674,122,400,288);
             if(busy && state.Done<1)
             {

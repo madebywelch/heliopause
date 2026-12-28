@@ -48,8 +48,8 @@ namespace Heliopause
     {
         const float Lean=.30f, High=14, Tall=4.6f, Under=11;
         const int Sheet=5; // The layer of the picture before the eyes, which no other lens draws.
-        static readonly Color Bright=new(.80f,1,.93f), Teal=new(.16f,.95f,.72f), Amber=new(1,.46f,.06f),
-            Faint=new(.30f,.75f,.70f,.42f), Plate=new(.004f,.010f,.013f,.98f), Dark=new(.003f,.005f,.006f,1);
+        static readonly Color Bright=CabinLight.Porcelain, Teal=CabinLight.Sounding, Amber=CabinLight.Flare,
+            Faint=CabinLight.Alpha(Teal,.42f), Plate=CabinLight.Alpha(CabinLight.Hull,.98f), Dark=CabinLight.Hull;
         readonly Expedition game;
         readonly Camera lens;
         readonly UniversalAdditionalCameraData data;

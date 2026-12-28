@@ -15,8 +15,8 @@ namespace Heliopause
         const float Foot=26, Head=60, Row=18, LineLife=8, LetterLife=.05f, LongestLife=20, Fade=1.5f;
         const int FeedLines=4, FeedRows=3, FieldRows=4, Newest=200;
         const string Field="Chat";
-        static readonly Color Frost=new(.87f,.94f,.97f), Muted=new(.64f,.74f,.79f), Rule=new(.075f,.12f,.145f), Dim=new(.017f,.033f,.047f),
-            Amber=new(1,.72f,.41f), Selected=new(.06f,.27f,.30f), Panel=new(.021f,.045f,.065f,.84f), Deep=new(.012f,.026f,.038f,.93f);
+        static readonly Color Frost=CabinLight.Porcelain, Muted=CabinLight.Rain, Rule=CabinLight.Rule, Dim=CabinLight.Raised,
+            Amber=CabinLight.Cabin, Selected=CabinLight.Selected, Panel=CabinLight.Overlay, Deep=CabinLight.Alpha(CabinLight.Recess,.93f);
         // Nearby, Ship, Party, Global. Amber stays for warnings.
         static readonly Color[] Tints={ new(.95f,.90f,.74f),new(.38f,.82f,.42f),new(.46f,.86f,.88f),new(.68f,.64f,.97f) };
         static readonly List<ChatLine> Nothing=new();
@@ -421,7 +421,7 @@ namespace Heliopause
             {
                 var r=new Rect(Left+Pad+i*tab,y,tab-4,32);
                 bool on=i==composer.Aim,hidden=chat?.Hidden(i)==true;
-                Fill(r.x,y,r.width,32,on?new Color(.05f,.105f,.125f):Over(r)?new Color(.03f,.06f,.075f):Dim);
+                Fill(r.x,y,r.width,32,on?CabinLight.Selected:Over(r)?CabinLight.Focus:Dim);
                 Fill(r.x,y+30,r.width,2,on?Tints[i]:Rule);
                 Text(r.x+10,y+8,14,Numbers[i],13,Muted);
                 Text(r.x+26,y+6,80,ChatText.Names[i],15,on?Tints[i]:hidden?Muted:Color.Lerp(Muted,Tints[i],.55f));
@@ -502,7 +502,7 @@ namespace Heliopause
         {
             var row=new Rect(x-6,y,w+12,tall);
             bool person=line.Channel>=0 && line.Speaker>=0, hover=person && inside && Over(row);
-            if(hover) Fill(row.x,row.y,row.width,row.height,new Color(.075f,.25f,.27f,.45f));
+            if(hover) Fill(row.x,row.y,row.width,row.height,CabinLight.Focus);
             Entry(x,y,w,line,line.Text,line.Height,head,1,!hover || line.Own);
             if(full && !line.Seen && person && Event.current.type==EventType.Repaint)
             {
@@ -517,7 +517,7 @@ namespace Heliopause
                 {
                     var r=new Rect(b,y+3,58,20);
                     Fill(r.x,r.y,r.width,r.height,Rule);
-                    Fill(r.x+1,r.y+1,r.width-2,r.height-2,Over(r)?new Color(.05f,.105f,.125f):Dim);
+                    Fill(r.x+1,r.y+1,r.width-2,r.height-2,Over(r)?CabinLight.Selected:Dim);
                     Text(r.x,r.y+2,r.width,Actions[i],13,i==0?Tints[line.Channel]:Frost,TextAnchor.UpperCenter);
                     if(!Click(r)) continue;
                     if(i==0) Reply(line);

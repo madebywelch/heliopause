@@ -11,7 +11,7 @@ namespace Heliopause
     {
         const int Shown=3;
         const float Width=372;
-        static readonly Color Frost=new(.87f,.94f,.97f), Water=new(.49f,.86f,.86f), Panel=new(.021f,.045f,.065f,.84f);
+        static readonly Color Frost=CabinLight.Porcelain, Water=CabinLight.Sounding, Panel=CabinLight.Overlay;
         Expedition game;
         GUIStyle text;
         List<(string build,List<string> lines)> builds;
@@ -63,7 +63,7 @@ namespace Heliopause
             bool more=game.AtTitle && !game.Boarding && !game.Hands.TitleAsks && builds.Count>1;
             if(paint)
             {
-                GUI.color=new Color(Panel.r,Panel.g,Panel.b,Panel.a*seen);
+                GUI.color=CabinLight.Alpha(Panel,Panel.a*seen);
                 GUI.DrawTexture(new Rect(left,40,Width,bottom-40+(more ? row : 0)),Texture2D.whiteTexture);
                 GUI.color=new Color(1,1,1,seen);
                 Lay(left,40,true);
@@ -77,7 +77,7 @@ namespace Heliopause
                 bool hover=game.Hands.On(r);
                 string words=older ? "Newest build only" : "Older builds";
                 if(!game.Hands.OnPad) words=KeyMap.Tell(words+"   /   Y");
-                GUI.color=new Color(Water.r,Water.g,Water.b,(hover ? .16f : .05f)*seen);
+                GUI.color=CabinLight.Alpha(CabinLight.Cabin,(hover ? .12f : .05f)*seen);
                 GUI.DrawTexture(r,Texture2D.whiteTexture);
                 GUI.color=new Color(1,1,1,seen);
                 Line(left+14,bottom+4,words,14,hover ? Frost : Water,true);

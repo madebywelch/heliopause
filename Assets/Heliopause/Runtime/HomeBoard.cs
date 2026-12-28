@@ -8,7 +8,7 @@ namespace Heliopause
     // lies in store and goes out. E turns to the sources and to the ship.
     internal sealed class HomeBoard : IDisposable
     {
-        static readonly Color Pale=new(.93f,.90f,.82f), Soft=new(.56f,.62f,.60f), Good=new(.36f,.92f,.70f), Warn=new(1,.62f,.20f), Bad=new(1,.30f,.16f), Rule=new(.10f,.15f,.15f);
+        static readonly Color Pale=CabinLight.Porcelain, Soft=CabinLight.Rain, Good=CabinLight.Sounding, Warn=CabinLight.Cabin, Bad=CabinLight.Flare, Rule=CabinLight.Rule;
         readonly Expedition game;
         readonly Material ink;
         readonly Font type;
@@ -514,7 +514,7 @@ namespace Heliopause
             const float wide=740;
             float left=x-wide/2, y=h-138;
             if(game.Prompt.Length>0) y-=39;
-            Plate(new Rect(left,y-20,wide,75),new Color(.008f,.009f,.01f,.84f));
+            Plate(new Rect(left,y-20,wide,75),panel);
             // A room says on one line what it takes and what there is.
             bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=sized?build.Whole>build.Stock:build.Cost>build.Stock;
             Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);

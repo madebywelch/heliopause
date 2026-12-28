@@ -736,7 +736,7 @@ namespace Heliopause
                 if(!named && !Overlaps(captions,box))
                 {
                     captions.Add(box);
-                    Fill(box,new Color(.012f,.030f,.049f,.84f));
+                    Fill(box,CabinLight.Overlay);
                     Text(new Rect(box.x+7,box.y,width,22),text,13,tint);
                 }
                 if(row.Index>=0 && followed[row.World]==row.Index) Ring(p,tint);
@@ -755,7 +755,7 @@ namespace Heliopause
             game.Standing(out _,out double lat,out double lon);
             var look=game.Rotation*game.eyes.transform.forward;
             var old=GUI.matrix;
-            var ink=new Color(.004f,.016f,.024f,.85f);
+            var ink=CabinLight.Alpha(CabinLight.Recess,.85f);
             if(plot.ProjectSurface(lat+look.x*.002,lon+look.z*.002,out var ahead) && (ahead-p).sqrMagnitude>1e-6f)
             {
                 GUI.matrix=old*Matrix4x4.TRS(p,Quaternion.Euler(0,0,Mathf.Atan2(ahead.y-p.y,ahead.x-p.x)*Mathf.Rad2Deg),Vector3.one);
@@ -769,7 +769,7 @@ namespace Heliopause
             var tag=new Rect(p.x-18,p.y+(ahead.y>p.y?-34:14),36,20);
             captions.Add(new Rect(p.x-9,p.y-9,18,18));
             captions.Add(tag);
-            Fill(tag,new Color(.012f,.030f,.049f,.84f));
+            Fill(tag,CabinLight.Overlay);
             Text(tag,"You",13,Color.white,TextAnchor.MiddleCenter);
         }
 
@@ -872,7 +872,7 @@ namespace Heliopause
             // CalcSize drops trailing spaces, so measure up to a full stop.
             float Width(string s)=>Measure(label,s+".")-Measure(label,".");
             string text=Draft;
-            if(wholeName) Fill(new Rect(line.x-2,line.y+7,Width(text)+4,24),new Color(.05f,.32f,.36f));
+            if(wholeName) Fill(new Rect(line.x-2,line.y+7,Width(text)+4,24),CabinLight.Selected);
             Text(line,text,18,paper);
             if(!wholeName && Mathf.Repeat(Time.unscaledTime,1.06f)<.6f)
                 Fill(new Rect(line.x+Width(text.Substring(0,caret)),line.y+8,1.5f,22),aqua);

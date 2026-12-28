@@ -30,7 +30,7 @@ namespace Heliopause
             // Network names and messages are always plain text.
             bool rich=face.richText;
             face.richText=false;
-            Fill(0,0,w,h,new Color(.002f,.005f,.009f,game.AtTitle?.32f:.61f));
+            Fill(0,0,w,h,CabinLight.Alpha(CabinLight.Recess,game.AtTitle?.32f:.61f));
             if(game.AtTitle)
             {
                 GUI.BeginGroup(new Rect(w*.063f,(h-592)*.5f,510,592));
@@ -101,8 +101,8 @@ namespace Heliopause
             var r=new Rect(x,100,221,46);
             game.Hands.Offer(r);
             bool selected=joinFlight==join,hover=game.Hands.On(r);
-            Fill(x,r.y,r.width,r.height,selected?new Color(.019f,.086f,.098f):hover?dim:ink);
-            Fill(x,r.yMax-2,r.width,2,selected?water:hover?muted:line);
+            Fill(x,r.y,r.width,r.height,selected?CabinLight.Selected:hover?CabinLight.Focus:ink);
+            Fill(x,r.yMax-2,r.width,2,selected?water:hover?amber:line);
             Text(x,r.y+7,label,17,selected?water:hover?frost:muted,r.width,true);
             if(game.Hands.Push(r) && !selected)
             {
@@ -309,7 +309,7 @@ namespace Heliopause
             int peer=p.Peer;
             bool self=peer==me.Peer,party=p.Leader==me.Leader;
             bool invitation=me.InvitedBy==peer,invited=p.InvitedBy==me.Peer;
-            Fill(34,y,908,60,self?new Color(.018f,.078f,.089f):dim);
+            Fill(34,y,908,60,self?CabinLight.Selected:dim);
             if(party || invitation) Fill(34,y,3,60,invitation?amber:water);
             Text(52,y+5,p.Name,18,self?water:frost,268);
             string role=self?peer==0?"You  /  Host":"You":peer==0?"Host":p.Aboard!=peer?"Passenger":"Pilot";

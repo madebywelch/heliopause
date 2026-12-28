@@ -180,7 +180,8 @@ namespace Heliopause
             style.fontSize=Mathf.RoundToInt(22*scale);
             float width=style.CalcSize(new GUIContent(label)).x+36*scale;
             var box=new Rect((Screen.width-width)/2,44*scale,width,38*scale);
-            GUI.color=new Color(.021f,.045f,.065f,.9f);
+            style.normal.textColor=style.hover.textColor=CabinLight.Porcelain;
+            GUI.color=CabinLight.Overlay;
             GUI.DrawTexture(box,Texture2D.whiteTexture);
             GUI.color=Color.white;
             GUI.Label(box,label,style);

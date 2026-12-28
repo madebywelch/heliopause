@@ -139,7 +139,7 @@ namespace Heliopause
             var box=new Rect(center.x-size*.5f,center.y-size*.5f,size,size);
             float u=(int)kind/(float)Landmark.Kinds;
             var old=GUI.color;
-            GUI.color=new Color(.004f,.016f,.024f,.8f*tint.a);
+            GUI.color=CabinLight.Alpha(CabinLight.Recess,.8f*tint.a);
             GUI.DrawTextureWithTexCoords(box,sheet,new Rect(u,0,1f/Landmark.Kinds,.5f));
             GUI.color=tint;
             GUI.DrawTextureWithTexCoords(box,sheet,new Rect(u,.5f,1f/Landmark.Kinds,.5f));

@@ -262,7 +262,7 @@ namespace Heliopause
                 bool selected=debug.Selected==mode;
                 game.Hands.Offer(slot);
                 bool hot=game.Hands.On(slot);
-                Fill(slot.x,slot.y,slot.width,slot.height,selected?new Color(.055f,.24f,.27f):hot?line:dim);
+                Fill(slot.x,slot.y,slot.width,slot.height,selected?CabinLight.Selected:hot?CabinLight.Focus:dim);
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
                 Text(slot.x,slot.y-1,WeatherName(mode,cold),14,selected?water:frost,slot.width,true);
             }
@@ -280,7 +280,7 @@ namespace Heliopause
                 if(i==0) Text(supply.x+8,slot.y-1,"Walk",14,frost,40);
                 game.Hands.Offer(slot);
                 bool selected=game.Feet.Style==style, hot=game.Hands.On(slot);
-                Fill(slot.x,slot.y,slot.width,slot.height,selected?new Color(.055f,.24f,.27f):hot?line:dim);
+                Fill(slot.x,slot.y,slot.width,slot.height,selected?CabinLight.Selected:hot?CabinLight.Focus:dim);
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
                 Text(slot.x,slot.y-1,style switch { WalkStyle.Old=>"Old",WalkStyle.New=>"New",_=>"Heavy" },14,selected?water:frost,slot.width,true);
             }

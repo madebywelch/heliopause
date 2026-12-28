@@ -8,11 +8,19 @@ pub const HEIGHT: f32 = 600.0;
 const LEFT: f32 = 48.0;
 const RIGHT: f32 = WIDTH - 40.0;
 
-// The colours of the menu in the game.
-const FROST: [u8; 3] = [222, 240, 247];
-const WATER: [u8; 3] = [125, 219, 219];
-const NIGHT: [u8; 3] = [5, 11, 17];
-const SUN: [u8; 3] = [255, 199, 138];
+// Cabin light. The game and both launchers share these sRGB values.
+const HULL: [u8; 3] = rgb(0x101C25);
+const PORCELAIN: [u8; 3] = rgb(0xF5F3EB);
+const RAIN: [u8; 3] = rgb(0xA9BEC8);
+const SOUNDING: [u8; 3] = rgb(0x88DBDC);
+const CABIN: [u8; 3] = rgb(0xFFC47D);
+const FLARE: [u8; 3] = rgb(0xFF8269);
+
+const fn rgb(n: u32) -> [u8; 3] { [(n >> 16) as u8, (n >> 8) as u8, n as u8] }
+
+fn over_hull(colour: [u8; 3], percent: u16) -> [u8; 3] {
+    std::array::from_fn(|i| ((HULL[i] as u16 * (100 - percent) + colour[i] as u16 * percent + 50) / 100) as u8)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot { pub action: Action, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
@@ -49,15 +57,17 @@ impl Painter {
         let fit = (w as f32 / pw).max(h as f32 / ph);
         shrink(&self.picture, &mut map, fit);
         let shade = |map: &mut Pixmap, y0: f32, y1: f32, a0: u8, a1: u8| {
-            let stops = vec![GradientStop::new(0.0, Color::from_rgba8(NIGHT[0], NIGHT[1], NIGHT[2], a0)), GradientStop::new(1.0, Color::from_rgba8(NIGHT[0], NIGHT[1], NIGHT[2], a1))];
+            let stops = vec![GradientStop::new(0.0, Color::from_rgba8(HULL[0], HULL[1], HULL[2], a0)), GradientStop::new(1.0, Color::from_rgba8(HULL[0], HULL[1], HULL[2], a1))];
             let paint = Paint { shader: LinearGradient::new(Point::from_xy(0.0, y0 * s), Point::from_xy(0.0, y1 * s), stops, SpreadMode::Pad, Transform::identity()).unwrap(), ..Paint::default() };
             map.fill_rect(Rect::from_xywh(0.0, y0 * s, w as f32, (y1 - y0) * s).unwrap(), &paint, Transform::identity(), None);
         };
-        shade(&mut map, 0.0, 170.0, 120, 0);
-        shade(&mut map, 300.0, HEIGHT, 0, 225);
-        sign(&mut map, s, LEFT + 23.0, 62.0, 22.0, [104, 78, 58]);
+        shade(&mut map, 0.0, 170.0, 155, 0);
+        // Start the dark part of the gradient above the first line of a two-line warning.
+        shade(&mut map, 300.0, 380.0, 0, 166);
+        shade(&mut map, 380.0, HEIGHT, 166, 237);
+        sign(&mut map, s, LEFT + 23.0, 62.0, 22.0, HULL);
         let mut x = LEFT + 66.0;
-        for letter in "HELIOPAUSE".chars() { x += self.text(&mut map, s, &letter.to_string(), x, 70.0, 23.0, false, FROST, 255) + 6.2; }
+        for letter in "HELIOPAUSE".chars() { x += self.text(&mut map, s, &letter.to_string(), x, 70.0, 23.0, false, PORCELAIN, 255) + 6.2; }
         self.ground = Some(map.clone());
         map
     }
@@ -71,33 +81,34 @@ impl Painter {
             let (x, y, wide) = (630.0, 40.0, RIGHT - 630.0);
             let wrapped: Vec<Vec<String>> = lines.iter().take(8).map(|l| self.wrap(l, 14.0, wide - 50.0)).collect();
             let high = 78.0 + wrapped.iter().map(|l| l.len() as f32 * 19.0 + 7.0).sum::<f32>();
-            slab(&mut map, s, x, y, wide, high, 8.0, NIGHT, 205);
-            self.text(&mut map, s, "What is new", x + 18.0, y + 29.0, 13.0, true, WATER, 255);
-            self.text(&mut map, s, title, x + 18.0, y + 53.0, 16.0, true, FROST, 255);
+            slab(&mut map, s, x, y, wide, high, 8.0, HULL, 237);
+            self.text(&mut map, s, "What is new", x + 18.0, y + 29.0, 13.0, true, RAIN, 255);
+            self.text(&mut map, s, title, x + 18.0, y + 53.0, 16.0, true, SOUNDING, 255);
             let mut line = y + 80.0;
             for note in &wrapped {
-                disc(&mut map, s, x + 21.0, line - 4.6, 1.9, WATER);
-                for part in note { self.text(&mut map, s, part, x + 32.0, line, 14.0, false, FROST, 235); line += 19.0; }
+                disc(&mut map, s, x + 21.0, line - 4.6, 1.9, SOUNDING);
+                for part in note { self.text(&mut map, s, part, x + 32.0, line, 14.0, false, PORCELAIN, 255); line += 19.0; }
                 line += 7.0;
             }
         }
 
         let lines = self.wrap(&view.line, 17.0, 860.0);
         let top = 478.0 - lines.iter().filter(|l| !l.is_empty()).count() as f32 * 25.0;
-        self.text(&mut map, s, &view.heading, LEFT, top - 14.0, 36.0, true, FROST, 255);
+        self.text(&mut map, s, &view.heading, LEFT, top - 14.0, 36.0, true, PORCELAIN, 255);
+        let status = if view.worry { FLARE } else if view.large.is_some() { SOUNDING } else { PORCELAIN };
         for (i, part) in lines.iter().enumerate() {
-            self.text(&mut map, s, part, LEFT, top + 18.0 + i as f32 * 25.0, 17.0, false, if view.worry { SUN } else { FROST }, 255);
+            self.text(&mut map, s, part, LEFT, top + 18.0 + i as f32 * 25.0, 17.0, false, status, 255);
         }
 
         let (y, high) = (490.0, 66.0);
         let mut x = LEFT;
         if let Some(f) = view.large {
             let wide = 480.0;
-            slab(&mut map, s, x, y, wide, high, 8.0, NIGHT, 200);
+            slab(&mut map, s, x, y, wide, high, 8.0, HULL, 237);
             if f > 0.0 {
                 let mut clip = Mask::new(w, h).unwrap();
                 clip.fill_path(&PathBuilder::from_rect(Rect::from_xywh(x * s, y * s, (wide * f).max(1.0) * s, high * s).unwrap()), FillRule::Winding, true, Transform::identity());
-                fill(&mut map, &round(x * s, y * s, wide * s, high * s, 8.0 * s), WATER, 255, Some(&clip));
+                fill(&mut map, &round(x * s, y * s, wide * s, high * s, 8.0 * s), SOUNDING, 255, Some(&clip));
             }
             let text = format!("{} percent", (f * 100.0).floor() as u32);
             let at = x + (wide - self.width(&text, 24.0, true)) / 2.0;
@@ -107,35 +118,39 @@ impl Painter {
         if let Some((label, action)) = &view.main {
             let wide = (self.width(label, 25.0, true) + 80.0).max(260.0);
             let over = hand.over == Some(*action);
-            let tone = if over && hand.down { [98, 186, 188] } else if over { [158, 236, 234] } else { WATER };
+            let tone = if over && hand.down { over_hull(CABIN, 85) } else if over { PORCELAIN } else { CABIN };
             slab(&mut map, s, x, y, wide, high, 8.0, tone, 255);
-            if hand.keyed == Some(*action) { outline(&mut map, s, x - 4.0, y - 4.0, wide + 8.0, high + 8.0, 11.0, FROST); }
+            if hand.keyed == Some(*action) { outline(&mut map, s, x - 4.0, y - 4.0, wide + 8.0, high + 8.0, 11.0, CABIN); }
             let at = x + (wide - self.width(label, 25.0, true)) / 2.0;
-            self.text(&mut map, s, label, at, y + 42.0, 25.0, true, NIGHT, 255);
+            self.text(&mut map, s, label, at, y + 42.0, 25.0, true, HULL, 255);
             spots.push(Spot { action: *action, x, y, w: wide, h: high });
             x += wide + 20.0;
         }
         if let Some((label, action)) = &view.second {
             let wide = self.width(label, 18.0, true) + 48.0;
             let over = hand.over == Some(*action);
-            slab(&mut map, s, x, y, wide, high, 8.0, NIGHT, if over { 235 } else { 190 });
-            outline(&mut map, s, x, y, wide, high, 8.0, if over || hand.keyed == Some(*action) { FROST } else { WATER });
-            self.text(&mut map, s, label, x + 24.0, y + 40.0, 18.0, true, FROST, 255);
+            let destructive = *action == Action::Remove;
+            let accent = if destructive { FLARE } else { CABIN };
+            let focused = over || hand.keyed == Some(*action);
+            slab(&mut map, s, x, y, wide, high, 8.0, if focused { over_hull(accent, 12) } else { HULL }, 255);
+            outline(&mut map, s, x, y, wide, high, 8.0, if focused || destructive { accent } else { RAIN });
+            self.text(&mut map, s, label, x + 24.0, y + 40.0, 18.0, true, if destructive { FLARE } else { PORCELAIN }, 255);
             spots.push(Spot { action: *action, x, y, w: wide, h: high });
         }
         if let Some((f, text)) = &view.small {
             let wide = 460.0;
-            self.text(&mut map, s, text, x + 4.0, y + 27.0, 15.0, false, FROST, 255);
-            slab(&mut map, s, x + 4.0, y + 41.0, wide, 6.0, 3.0, FROST, 60);
-            if *f > 0.0 { slab(&mut map, s, x + 4.0, y + 41.0, (wide * f).max(6.0), 6.0, 3.0, WATER, 255); }
+            self.text(&mut map, s, text, x + 4.0, y + 27.0, 15.0, false, SOUNDING, 255);
+            slab(&mut map, s, x + 4.0, y + 41.0, wide, 6.0, 3.0, RAIN, 60);
+            if *f > 0.0 { slab(&mut map, s, x + 4.0, y + 41.0, (wide * f).max(6.0), 6.0, 3.0, SOUNDING, 255); }
         }
         let mut right = RIGHT;
         for (label, action) in view.links.iter().rev() {
             let wide = self.width(label, 14.0, false);
             let lit = hand.over == Some(*action) || hand.keyed == Some(*action);
             let at = right - wide;
-            self.text(&mut map, s, label, at, 581.0, 14.0, false, FROST, if lit { 255 } else { 205 });
-            stroke(&mut map, s, at, 585.5, right, 585.5, 1.0, if lit { FROST } else { [120, 128, 130] });
+            let ink = if lit { CABIN } else { RAIN };
+            self.text(&mut map, s, label, at, 581.0, 14.0, false, ink, 255);
+            stroke(&mut map, s, at, 585.5, right, 585.5, 1.0, ink);
             spots.push(Spot { action: *action, x: at - 10.0, y: 562.0, w: wide + 20.0, h: 32.0 });
             right = at - 30.0;
         }
@@ -163,7 +178,7 @@ impl Painter {
     }
     #[allow(clippy::too_many_arguments)]
     fn split(&self, map: &mut Pixmap, s: f32, text: &str, x: f32, y: f32, size: f32, edge: f32) {
-        self.letters(map, s, text, x, y, size, true, |px| if (px as f32) < edge * s { NIGHT } else { FROST }, 255);
+        self.letters(map, s, text, x, y, size, true, |px| if (px as f32) < edge * s { HULL } else { PORCELAIN }, 255);
     }
     #[allow(clippy::too_many_arguments)]
     fn letters(&self, map: &mut Pixmap, s: f32, text: &str, x: f32, y: f32, size: f32, strong: bool, colour: impl Fn(i32) -> [u8; 3], alpha: u8) {
@@ -240,18 +255,85 @@ fn stroke(map: &mut Pixmap, s: f32, ax: f32, ay: f32, bx: f32, by: f32, width: f
 
 /// The sign of the game: a planet, its orbit, a path across, and the sun.
 fn sign(map: &mut Pixmap, s: f32, cx: f32, cy: f32, r: f32, behind: [u8; 3]) {
-    disc(map, s, cx, cy, r * 0.63, FROST);
-    ring(map, s, cx, cy, r, r * 0.086, FROST);
+    disc(map, s, cx, cy, r * 0.63, PORCELAIN);
+    ring(map, s, cx, cy, r, r * 0.086, PORCELAIN);
     let (ax, ay, bx, by) = (cx - r * 1.03, cy + r * 0.60, cx + r * 1.03, cy - r * 0.60);
     stroke(map, s, ax, ay, bx, by, r * 0.27, behind);
-    stroke(map, s, ax, ay, bx, by, r * 0.1, FROST);
-    disc(map, s, cx + r * 0.80, cy - r * 0.48, r * 0.155, SUN);
+    stroke(map, s, ax, ay, bx, by, r * 0.1, PORCELAIN);
+    disc(map, s, cx + r * 0.80, cy - r * 0.48, r * 0.155, CABIN);
 }
 
 pub fn icon(size: u32, margin: f32) -> Pixmap {
     let mut map = Pixmap::new(size, size).unwrap();
     let (s, m) = (size as f32 / 100.0, margin);
-    slab(&mut map, s, m, m, 100.0 - 2.0 * m, 100.0 - 2.0 * m, 22.0, [20, 38, 52], 255);
-    sign(&mut map, s, 50.0, 50.0, 33.0 - m / 2.0, [20, 38, 52]);
+    slab(&mut map, s, m, m, 100.0 - 2.0 * m, 100.0 - 2.0 * m, 22.0, HULL, 255);
+    sign(&mut map, s, 50.0, 50.0, 33.0 - m / 2.0, HULL);
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
+        let luminance = |rgb: [u8; 3]| {
+            let [r, g, b] = rgb.map(|byte| {
+                let c = byte as f32 / 255.0;
+                if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn text_stays_legible_on_the_photograph() {
+        let mut painter = Painter::new();
+        for scale in [1, 2] {
+            let image = painter.ground(960 * scale, 600 * scale);
+            // Enclose the full line of text, including the brightest dunes under the longest warnings.
+            let minimum = |ink, left, top, right, bottom| {
+                let mut least = f32::MAX;
+                for y in top * scale..bottom * scale {
+                    for x in left * scale..right * scale {
+                        let p = image.pixel(x, y).unwrap();
+                        least = least.min(contrast(ink, [p.red(), p.green(), p.blue()]));
+                    }
+                }
+                least
+            };
+            let ratios = [
+                minimum(PORCELAIN, 114, 74, 318, 78), // Sky just below the pre-rendered wordmark.
+                minimum(PORCELAIN, 48, 378, 610, 464),
+                minimum(FLARE, 48, 426, 907, 476),
+                minimum(SOUNDING, 48, 426, 907, 476),
+                minimum(SOUNDING, 332, 500, 920, 521),
+                minimum(RAIN, 350, 566, 920, 586),
+            ];
+            println!("Contrast at {scale}x for logo, heading, warning, download, update and links: {ratios:.2?}");
+            assert!(ratios.iter().all(|r| *r >= 4.5), "scale {scale}, text contrast {ratios:?}");
+        }
+    }
+
+    #[test]
+    fn button_states_keep_dark_ink_and_the_same_click_target() {
+        let mut painter = Painter::new();
+        let view = View { main: Some(("Play".into(), Action::Play)), ..View::default() };
+        let over = Hand { over: Some(Action::Play), ..Hand::default() };
+        let mut target = None;
+        for (hand, tone) in [(Hand::default(), CABIN), (over, PORCELAIN), (Hand { down: true, ..over }, over_hull(CABIN, 85))] {
+            let (map, spots) = painter.paint(&view, hand, 960, 600);
+            assert_eq!(spots.len(), 1);
+            assert_eq!(spots[0], *target.get_or_insert(spots[0]));
+            let face = map.pixel(64, 520).unwrap();
+            assert_eq!([face.red(), face.green(), face.blue()], tone);
+            let ink = (498..548).any(|y| (130..225).any(|x| {
+                let p = map.pixel(x, y).unwrap();
+                [p.red(), p.green(), p.blue()] == HULL
+            }));
+            assert!(ink && contrast(HULL, tone) >= 4.5);
+        }
+        assert!(contrast(FLARE, over_hull(FLARE, 12)) >= 4.5);
+    }
 }

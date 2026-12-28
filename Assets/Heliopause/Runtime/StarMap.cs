@@ -27,9 +27,9 @@ namespace Heliopause
         readonly Rect close=new(1116,33,136,43), reset=new(752,33,128,43);
         readonly Rect set=new(929,663,142,45), jump=new(1081,663,150,45);
         readonly Rect job=new(929,479,302,155);
-        readonly Color field=new(.016f,.030f,.049f), panel=new(.035f,.065f,.091f),
-            rule=new(.116f,.207f,.252f), paper=new(.88f,.94f,.96f), muted=new(.60f,.72f,.77f),
-            aqua=new(.41f,.92f,.91f), gold=new(1,.75f,.42f), warning=new(1,.31f,.19f);
+        readonly Color field=CabinLight.Hull, panel=CabinLight.Raised,
+            rule=CabinLight.Rule, paper=CabinLight.Porcelain, muted=CabinLight.Rain,
+            aqua=CabinLight.Sounding, gold=CabinLight.Cabin, warning=CabinLight.Flare;
         GUIStyle label;
         Expedition owner;
         int waypoint=-1;
@@ -428,9 +428,9 @@ namespace Heliopause
             bool hot=enabled && r.Contains(pointer);
             if(enabled)
             {
-                Fill(r,hot?new Color(.07f,.25f,.28f):primary?new Color(.035f,.18f,.21f):field);
-                Fill(new Rect(r.x,r.yMax-1,r.width,1),hot || primary?aqua:rule);
-                if(primary) Fill(new Rect(r.x,r.y,2,r.height),aqua);
+                Fill(r,hot?CabinLight.Focus:primary?CabinLight.Selected:field);
+                Fill(new Rect(r.x,r.yMax-1,r.width,1),hot || primary?gold:rule);
+                if(primary) Fill(new Rect(r.x,r.y,2,r.height),gold);
             }
             if(enabled) owner.Hands.Offer(r);
             Text(r,owner.Hands.Say(text),size,enabled?paper:muted,TextAnchor.MiddleCenter,primary && enabled);
@@ -480,7 +480,7 @@ namespace Heliopause
             for(int pass=0;pass<2;pass++)
             {
                 float wide=pass==0?5:2, long_=pass==0?15:12;
-                var ink=pass==0?new Color(.004f,.016f,.024f,.9f):Color.white;
+                var ink=pass==0?CabinLight.Alpha(CabinLight.Recess,.90f):Color.white;
                 Fill(new Rect(pointer.x-long_,pointer.y-wide/2,2*long_,wide),ink);
                 Fill(new Rect(pointer.x-wide/2,pointer.y-long_,wide,2*long_),ink);
             }
@@ -571,7 +571,7 @@ namespace Heliopause
                 if(!FreightOpen && tag.width>0)
                 {
                     game.Hands.Offer(tag);
-                    Fill(tag,new Color(.012f,.030f,.049f,.82f));
+                    Fill(tag,CabinLight.Overlay);
                     if(selected) Fill(new Rect(tag.x,tag.y,2,tag.height),ink);
                     Text(tag,OceanWorld.Name(i),14,ink,TextAnchor.MiddleCenter,selected);
                 }
@@ -609,7 +609,7 @@ namespace Heliopause
         void DrawAhead()
         {
             var box=new Rect(plot.Area.xMax-196,100,180,46);
-            Fill(box,new Color(.012f,.030f,.049f,.88f));
+            Fill(box,CabinLight.Overlay);
             Fill(new Rect(box.x,box.y,2,box.height),gold);
             Text(new Rect(box.x+12,box.y,160,46),$"In {Hours(plot.Ahead)}",21,gold,bold:true);
         }
