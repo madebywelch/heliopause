@@ -6,9 +6,9 @@ namespace Heliopause
     // A swap overlaps two cells, so a second voice lets both finish.
     internal sealed class CellVoices
     {
-        static readonly (string name,int takes,float gain)[] Table={
-            ("CellRelease",3,.62f), ("CellSlide",3,.55f), ("CellLatch",3,.80f), ("CellSetDown",2,.70f),
-            ("CellSetDownGround",2,.62f), ("CellChargeStart",0,.40f), ("CellChargeComplete",0,.40f)
+        static readonly (string name,int takes)[] Table={
+            ("CellRelease",3), ("CellSlide",3), ("CellLatch",3), ("CellSetDown",2),
+            ("CellSetDownGround",2), ("CellChargeStart",0), ("CellChargeComplete",0)
         };
         readonly Expedition game;
         readonly Takes[] cues=new Takes[Table.Length];
@@ -21,7 +21,7 @@ namespace Heliopause
             this.game=game;
             for(int i=0;i<cues.Length;i++)
             {
-                var (name,takes,_)=Table[i];
+                var (name,takes)=Table[i];
                 cues[i]=takes==0 ? new Takes("Flight/"+name,1,Resources.Load<AudioClip>("Flight/"+name)) : new Takes("Flight/"+name,takes);
             }
             for(int i=0;i<voices.Length;i++)
@@ -54,7 +54,7 @@ namespace Heliopause
             next=(next+1)%voices.Length;
             voice.transform.position=at;
             voice.clip=clip;
-            voice.volume=Table[(int)cue].gain*game.Settings.steps*Mathf.Lerp(.16f,1,Mathf.Sqrt(Mathf.Clamp01(air)))*home.Gain;
+            voice.volume=VesselAudio.Answer*game.Settings.steps*Mathf.Lerp(.16f,1,Mathf.Sqrt(Mathf.Clamp01(air)))*home.Gain;
             voice.Play();
         }
 

@@ -256,7 +256,8 @@ namespace Heliopause
             StormSound.Hush = Snow.Hush;
             StormSound.Cutoff = Surroundings.Cutoff(0);
             StormSound.Home = game.Passage;
-            (StormSound.Lee,StormSound.Sky,StormSound.Bare) = (Surroundings.Lee,Surroundings.Sky,Surroundings.Here.Bare);
+            (StormSound.Lee,StormSound.Sky,StormSound.Drift) = (Surroundings.Lee,Surroundings.Sky,Surroundings.Drift);
+            (StormSound.Helmet,StormSound.Others) = (Surroundings.Here.Helmet,game.sounds ? game.sounds.Others : 1);
             // The view from outside follows the ship and has no wind of its own.
             StormSound.Motion = game.Exterior ? 0 : (relativeWind-air.Wind).magnitude;
             if(game.Route.Active || game.Lost) StormSound.Stop();

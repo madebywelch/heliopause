@@ -208,6 +208,8 @@ namespace Heliopause
         // Thrust against Kestrel's engines, and how fast the ship may turn against
         // Kestrel. Weight alone decides how slowly a turn gathers and stops.
         internal float Drive {get;private set;}=1;
+        // The pitch of her one living tone. A heavier ship is lower.
+        internal float Tone {get;private set;}=1;
         internal float Agility {get;private set;}=1;
         // What the lift engines can hold up together, in kilonewtons.
         internal float LiftKN {get;private set;}=float.PositiveInfinity;
@@ -346,7 +348,7 @@ namespace Heliopause
             Outlets=KestrelDrives.FreightOutlets, Gear=new CutterGear(),
             Stern=true, ReactorShift=new(-7.515f,.04f,-11.12f), ReactorTurn=-90,
             // The ramp threshold sits beyond the cutter's last row.
-            ShellKind=2, ShellRows=1152, Visor=true,
+            ShellKind=2, ShellRows=1152, Visor=true, Tone=.84f,
             Floor=new(0,.2f,-13.4f), Stowage="One open hold", Garage=VehicleHold.Freighter,
             Purpose="Bulk freight, with a trike for the last mile"
         };
@@ -365,7 +367,7 @@ namespace Heliopause
             Id=3, Name="Dray", Role="Hauler", Model="Dray", Fitout="DrayInside", Plan="DrayPlan",
             Size=new(13.08f,7.48f,33.86f), DryKg=34000, Drag=1.6f, CargoArm=.95f, CargoInertia=.6f,
             Balance=1.979f, Heart=2.762f, Inertia=new(84.4f,90.8f,10.6f),
-            Drive=1.45f, Agility=.62f, LiftKN=784, Waterplane=new(5.4f,24),
+            Drive=1.45f, Tone=.68f, Agility=.62f, LiftKN=784, Waterplane=new(5.4f,24),
             Deck=Layout.Hauler, Entry=new(-1,2.51f,6.5f,.92f,2.0f,3.0f),
             Side=new(new(-2.6f,1.27f,7.295f),new(-3.9f,1.08f,6.5f),new(-1.6f,.05f,6.5f),new(-2.9f,.05f,6.5f),Vector3.left),
             Aft=new(new(1.97f,1.2f,-8.57f),new(0,1.25f,-9.2f),new(0,.05f,-7.1f),new(0,0,-8.6f),Vector3.back),
@@ -401,7 +403,7 @@ namespace Heliopause
             Id=4, Name="Turnstone", Role="Driller", Model="Turnstone", Plan="TurnstonePlan",
             Size=new(11.68f,7.42f,22.39f), DryKg=25000, Drag=1.4f, CargoArm=-6.17f, CargoInertia=.4f,
             Balance=-1.721f, Heart=1.641f, Inertia=new(29.6f,34f,6.4f),
-            Drive=.85f, Agility=.75f, LiftKN=500, Waterplane=new(5.2f,20),
+            Drive=.85f, Tone=.76f, Agility=.75f, LiftKN=500, Waterplane=new(5.2f,20),
             Deck=Layout.Driller, Entry=new(1,2.575f,5.05f,.92f,2.1f,3.1f),
             Side=new(new(2.72f,1.27f,4.4f),new(4,1.08f,5.05f),new(1.6f,.05f,5.05f),new(2.95f,.05f,5.05f),Vector3.right),
             Port=new(new(2.642f,.5f,.7f),Quaternion.LookRotation(Vector3.right)),

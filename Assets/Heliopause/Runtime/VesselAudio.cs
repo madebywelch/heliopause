@@ -10,10 +10,11 @@ namespace Heliopause
     {
         public AudioClip chair, bunk, panelOn, panelOff, relayOn, ignition, lift;
         public AudioClip hatchOpen, hatchClose, shower, warpStart, warpEnd, warpLoop;
-        public AudioClip[] score;
 
-        // Real voices this ship may hold at once, drives, suit and trikes
-        // included. Placed machines give way first.
+        // What the hand did is answered at one loudness. The recordings themselves are
+        // levelled: a fingertip at -34 LUFS, a hand at -30, a moving mass at -27.
+        internal const float Answer=.7f;
+        // Real voices this ship may hold at once, drives, suit and trikes included.
         internal const int Voices=24;
         readonly System.Collections.Generic.List<AudioSource> owned=new();
         internal int Playing {get;private set;}
@@ -32,11 +33,11 @@ namespace Heliopause
         Expedition game;
         AudioSource fabric, relay, cruise, door, starter, takeoff, crossing, transit, water, music;
         AudioLowPassFilter ventWalls;
-        AudioSource entry, compressor, valve, vent, carriage, collision, thermal, mounts;
+        AudioSource compressor, valve, vent, carriage, collision, thermal;
         AudioSource crank;
         AudioClip turnover;
         readonly System.Collections.Generic.Dictionary<Vehicle,TrikeAudio> vehicles=new();
-        AudioClip gearDown, gearUp, crash, scrape, shutdown, thermalVent, rattle;
+        AudioClip gearTurn, crash, scrape, shutdown, thermalVent;
         EngineSmoke smoke;
         LandingGear gear;
         FaunaVoices fauna;
@@ -47,9 +48,9 @@ namespace Heliopause
         SternGate heardRamp;
         float lastStroke;
         Vector3 hitPoint;
-        AudioClip entryMusic, compressorLoop, valveSeat;
-        bool showering, warping, entryLocked, needsAir;
-        float flow, field, compression, fizz, rumble, driveGain;
+        AudioClip compressorLoop, valveSeat;
+        bool showering, warping, needsAir;
+        float flow, field, crossed, compression, fizz, driveGain;
         MusicDirector director;
 
         // Moving parts of the hull are heard through the walls of a home. They
@@ -81,14 +82,6 @@ namespace Heliopause
                 else if(owned[i].isPlaying) Playing++;
         }
 
-        // What is left once everything but these machines has been counted.
-        internal int Spare(System.ReadOnlySpan<ShipAcoustics.Emitter> machines)
-        {
-            int free=Voices-Playing;
-            foreach(var machine in machines) if(machine.Source.isPlaying) free++;
-            return Mathf.Max(0,free);
-        }
-
         void Awake()
         {
             game=GetComponent<Expedition>();
@@ -109,29 +102,24 @@ namespace Heliopause
             transit=Voice(true);
             water=Voice(true);
             music=Voice();
+            // The score and the clicks under a fingertip have no room around them.
+            music.bypassListenerEffects=relay.bypassListenerEffects=true;
             carriage=Voice(on:hull);
             collision=Voice(on:hull);
-            gearDown=Resources.Load<AudioClip>("Flight/GearDown");
-            gearUp=Resources.Load<AudioClip>("Flight/GearUp");
+            gearTurn=Resources.Load<AudioClip>("Flight/GearUp");
             crash=Resources.Load<AudioClip>("Flight/Crash");
             scrape=Resources.Load<AudioClip>("Flight/Scrape");
-            entry=Voice();
             compressor=Voice(true);
             valve=Voice();
             thermal=Voice(true);
-            mounts=Voice(true);
-            rattle=Resources.Load<AudioClip>("Flight/BayRattle");
             ignition=Resources.Load<AudioClip>("Flight/SpoolUp") ?? ignition;
             shutdown=Resources.Load<AudioClip>("Flight/SpoolDown");
             thermalVent=Resources.Load<AudioClip>("Flight/ThermalVent");
-            entryMusic=Resources.Load<AudioClip>("Flight/Entry");
             compressorLoop=Resources.Load<AudioClip>("Flight/Compressor");
             valveSeat=Resources.Load<AudioClip>("Flight/Sealed");
             stairs=Voice(on:hull);
             handling=Voice();
             bowl=Voice();
-            // The score is in the player's head, never in the room.
-            music.bypassListenerEffects=entry.bypassListenerEffects=true;
             opens=new Takes("Ship/HatchOpen",3,hatchOpen);
             closes=new Takes("Ship/HatchClose",3,hatchClose);
             chairs=new Takes("Ship/Chair",3,chair);
@@ -156,7 +144,6 @@ namespace Heliopause
             flushing=Resources.Load<AudioClip>("Ship/Flush");
             Suit=new SuitVoice(game,this);
             if(game.engines) Own(game.engines);
-            if(game.starter) Own(game.starter);
 
             // HullDamage places this mono source at the strongest active opening.
             // Switching openings must not produce a Doppler pitch sweep.
@@ -191,6 +178,19 @@ namespace Heliopause
             var clip=(!engaged ? released : physical && relayOn ? relays : pressed).Next();
             if(Listening && clip) relay.Strike(clip);
         }
+        // A low double knock: no. It never sounds like switching something off.
+        public void Refused()
+        {
+            // One no for one press, also when a line of text and the glass both say it.
+            if(!Listening || !panelOff || Time.time<spoken) return;
+            spoken=Time.time+.5f;
+            refusal ??= Voice();
+            refusal.bypassListenerEffects=true;
+            again=Time.time+.09f;
+            Cue(refusal,panelOff,.80f);
+        }
+        AudioSource refusal;
+        float again, spoken;
         // One dry click says that cruise has been accepted, a lower one that it ended.
         public void Cruise(bool set) => Cue(cruise,panelOff,set?1.08f:.88f);
         // The public clip is always the take in use.
@@ -201,23 +201,21 @@ namespace Heliopause
             Cue(door,opening?hatchOpen:hatchClose);
         }
         public void Lift() => Cue(takeoff,lift=lifts.Next());
-        // The same jets at once, on a drive that is already running.
-        public void Boost() => Cue(takeoff,lifts.Next(),1.2f);
 
         internal AudioClip Leaf(bool opening) => (opening?leafOpen:leafClose).Next();
 
         // Drawers, lockers and cargo are wood and steel, not a relay.
-        internal void Locker(bool opening) => Handle((opening?lockerOpen:lockerClose).Next(),.52f);
-        internal void Partition(bool opening) => Handle(Leaf(opening),.40f);
+        internal void Locker(bool opening) => Handle((opening?lockerOpen:lockerClose).Next());
+        internal void Partition(bool opening) => Handle(Leaf(opening));
         // Cloth that runs over its roll. Quiet, because it is pulled often.
-        internal void Blind() => Handle((cloths??=new Takes("Suit/Fabric",4)).Next(),.45f);
+        internal void Blind() => Handle((cloths??=new Takes("Suit/Fabric",4)).Next(),.45f*Answer);
         Takes cloths;
         // A glove or a knee in loose earth.
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
-        internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next(),.78f);
+        internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
 
-        void Handle(AudioClip clip,float gain)
+        void Handle(AudioClip clip,float gain=Answer)
         {
             if(!Listening || !clip) return;
             float cabin=game.Exterior || game.Outside ? Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude))) :
@@ -229,19 +227,33 @@ namespace Heliopause
 
         // Several legs and the keel can strike within one physics step. Let
         // a more severe hit take over, without stacking the same transient.
-        public void Collision(AudioSource fallback,Vector3 point,float speed,bool gear)
+        public void Collision(Vector3 point,float speed,bool gear)
         {
             if(!Listening || !float.IsFinite(speed) || speed<=2) return;
             float severity=Mathf.InverseLerp(2,24,speed);
             if(Time.time<hitAfter && severity<=lastHit+.24f) return;
-            var clip=gear || speed>5 ? crash : scrape;
-            if(!clip) clip=crash ? crash : fallback ? fallback.clip : null;
+            // A hit is a hit. Only what slides along the ground scrapes.
+            bool sliding=!gear && speed<=5 && game.PilotSpeed>3;
+            var clip=sliding ? scrape : crash;
             if(!clip) return;
             hitAfter=Time.time+Mathf.Clamp(clip.length*.45f,.36f,1.4f);
             hitPoint=point;
             lastHit=severity;
-            hitGain=Mathf.Lerp(gear?.54f:.29f,.95f,Mathf.Sqrt(severity));
+            hitGain=Mathf.Lerp(sliding?.29f:.16f,1,Mathf.Sqrt(severity));
             Cue(collision,clip,(gear?1.12f:1.01f)-.18f*severity);
+            if(severity>.4f) Suit.Fright();
+        }
+
+        // The soil shears along the skin and she jumps a little. It scrapes and is no hit:
+        // nothing in the game is as loud as a crash.
+        internal void Heave(Vector3 point,float hard)
+        {
+            if(!Listening || !scrape || Time.time<hitAfter) return;
+            hitAfter=Time.time+.36f;
+            hitPoint=point;
+            lastHit=0;
+            hitGain=.5f*hard;
+            Cue(collision,scrape,1.01f-.18f*hard);
         }
 
         void Undercarriage(float gain)
@@ -256,7 +268,7 @@ namespace Heliopause
             int direction=now>lastExtension?1:now<lastExtension?-1:0;
             lastExtension=now;
             if(direction!=0 && direction!=gearMotion && game.damage.LegsIntact>0)
-                Cue(carriage,direction>0?gearDown:gearUp);
+                Cue(carriage,gearTurn,direction>0?.92f:1);
             // The locks drop home at the end of a stroke, a separate event
             // from the motor and never quite the same twice.
             if(gearMotion!=0 && direction==0 && (now==0 || now==1) && game.damage.LegsIntact>0)
@@ -274,7 +286,7 @@ namespace Heliopause
             for(int i=0;i<LandingGear.Feet.Length;i++)
                 if(game.damage.LegIntact(i)) centre+=LandingGear.Feet[i];
             centre/=Mathf.Max(1,game.damage.LegsIntact);
-            carriage.volume=(carriage.clip==gearDown?.86f:.48f)*gain;
+            carriage.volume=Answer*gain;
             Pan(carriage,centre);
         }
 
@@ -333,7 +345,7 @@ namespace Heliopause
                 Cue(stern,locks.Next(),ramp.Safe?.92f:1.08f);
                 sternMotion=0;
             }
-            stern.volume=.6f*gain*(game.Exterior || game.Outside?1:ThroughDoors(game,Room.Cargo));
+            stern.volume=Answer*gain*(game.Exterior || game.Outside?1:ThroughDoors(game,Room.Cargo));
             Pan(stern,ramp.Sill);
         }
 
@@ -347,7 +359,7 @@ namespace Heliopause
             stairMotion=direction;
             if(!stairs.isPlaying) return;
             bool outside=game.Exterior || game.Outside;
-            stairs.volume=.5f*gain*(outside?1:.5f*ThroughDoors(game,game.ObservedHull.Air.Entry));
+            stairs.volume=Answer*gain*(outside?1:.5f*ThroughDoors(game,game.ObservedHull.Air.Entry));
             Pan(stairs,game.seal.transform.position+Vector3.down*.9f);
         }
 
@@ -358,7 +370,7 @@ namespace Heliopause
             if(now>0 && flushed==0) Cue(bowl,flushing);
             flushed=now;
             if(!bowl.isPlaying) return;
-            bowl.volume=.66f*gain*ThroughDoors(game,Room.WetRoom);
+            bowl.volume=.33f*gain*ThroughDoors(game,Room.WetRoom);
             Pan(bowl,game.Hull.Plan!=null ? DrayWashroom.Seat : new(-3,.45f,-4.8f));
         }
 
@@ -366,7 +378,7 @@ namespace Heliopause
         // anyone who asks where a sound comes from.
         readonly System.Collections.Generic.Dictionary<AudioSource,Vector3> sites=new();
         internal bool Site(AudioSource voice,out Vector3 at) => sites.TryGetValue(voice,out at);
-        internal bool Scoring(AudioSource voice) => voice==music || voice==entry;
+        internal bool Scoring(AudioSource voice) => voice==music;
 
         float Range(Vector3 point) => 1/Mathf.Max(1,Vector3.Distance(point,game.eyes.transform.position)*.11f);
 
@@ -399,7 +411,7 @@ namespace Heliopause
             stations ? stations.TransformPoint(EngineSmoke.Bay) : Engineering.Pivot;
 
         // MixEngine runs for both the pilot and visiting crew. Share the
-        // same acoustic path with the ignition, lift and rattle voices.
+        // same acoustic path with the ignition and lift voices.
         internal float DriveTransmission(out float cutoff)
         {
             bool outside=game.Exterior || game.Outside;
@@ -445,18 +457,35 @@ namespace Heliopause
         public void Warp(bool departing)
         {
             warping=departing && warpLoop && Listening;
-            Cue(crossing,departing?warpStart:warpEnd);
+            crossed=0;
+            if(!Listening) return;
+            crossing.clip=departing?warpStart:warpEnd;
+            crossing.pitch=1;
+            if(!crossing.clip) return;
+            // All other sound is drawn away first and there is a moment of nothing. On
+            // a turn to the course that has happened by now.
+            crossing.PlayDelayed(departing ? .25f+.8f*Others : 0);
         }
 
-        // Called on the orbit-to-local handoff, never on ascent or ordinary
-        // startup. A shallow bounce at the boundary belongs to the same pass.
-        public void AtmosphereEntry()
+        // What the score leaves of everything that is neither an answer nor a warning.
+        internal float Others => director?.Others ?? 1;
+        // The ship may burn on under a piece, twelve decibels down.
+        internal float Tone => director==null ? 1 : director.Drawn ? Others : Mathf.Max(.25f,Others);
+        internal void Freed() => director?.Ask(MusicDirector.Mood.Freed);
+        internal void Rested()
         {
-            if(entryLocked || !Listening) return;
-            entryLocked=true;
-            if(!entryMusic || entry.isPlaying || game.Settings.music<=0 || game.Settings.volume<=0) return;
-            entry.volume=0;
-            Cue(entry,entryMusic);
+            director?.Rested();
+            Rooms?.Rested();
+        }
+
+        // The first boot on a world. True once for each of them.
+        internal bool Landfall()
+        {
+            int bit=1<<OceanWorld.World;
+            if((game.Walked&bit)!=0) return false;
+            game.Walked|=bit;
+            if(OceanWorld.HasAir(OceanWorld.World)) director?.Ask(MusicDirector.Mood.Landfall);
+            return true;
         }
 
         // Cabin pressure can equalize long before the air is breathable.
@@ -481,7 +510,7 @@ namespace Heliopause
             }
             if(restored && !game.Outside && !game.Exterior)
             {
-                valve.volume=.29f*game.Settings.cabin;
+                valve.volume=Answer*game.Settings.cabin;
                 Cue(valve,valveSeat ? valveSeat : relayOn);
             }
         }
@@ -559,12 +588,6 @@ namespace Heliopause
                 float load=DriveVibration.Strength(game.PilotSpeed,core.Heat,game.EngineSpool);
                 float shake=load*DriveVibration.Attenuation(metres,!outside);
                 game.Interior.Vibrate(shake,Time.time);
-                if(rattle && (shake>0 || rumble>0))
-                {
-                    mounts.pitch=.79f+.43f*load;
-                    Loop(mounts,rattle,shake>0,ref rumble,4,drive*.44f*shake);
-                    Pan(mounts,bay);
-                }
             }
             float heat=core!=null ? EngineFeedback.Smoke(core.Cooling,core.Heat) : 0;
             if(heat>0 && stations) smoke??=new EngineSmoke(game.Interior.Root,stations);
@@ -572,7 +595,8 @@ namespace Heliopause
             if(thermalVent && (heat>0 || fizz>0))
             {
                 float metres=Vector3.Distance(game.eyes.transform.position,bay);
-                float gain=EngineFeedback.Fizzle(heat,metres,!outside,game.damage.Pressure/101.3f);
+                // A warning, so it says nothing while the core only runs warm.
+                float gain=EngineFeedback.Fizzle(Mathf.InverseLerp(.5f,1,heat),metres,!outside,game.damage.Pressure/101.3f);
                 Loop(thermal,thermalVent,gain>0,ref fizz,5,settings.engine*gain*ThroughDoors(game,Room.Engineering));
                 Pan(thermal,bay);
             }
@@ -599,10 +623,17 @@ namespace Heliopause
                     gain*=ThroughDoors(game,game.ObservedHull.Air.At(vent.transform.position));
                 vent.volume=outside?gain*air:gain;
             }
-            if(valve.clip) valve.volume=outside?0:.29f*settings.cabin;
-            fabric.volume=.64f*settings.steps*cabin;
-            relay.volume=cruise.volume=.74f*settings.cabin*cabin;
-            door.volume=.74f*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,game.ObservedHull.Air.Entry));
+            if(valve.clip) valve.volume=outside?0:Answer*settings.cabin;
+            fabric.volume=Answer*settings.steps*cabin;
+            relay.volume=Answer*settings.cabin*cabin;
+            // His click, as loud as on the day he asked for it.
+            cruise.volume=settings.cabin*cabin;
+            if(refusal)
+            {
+                refusal.volume=relay.volume;
+                if(again>0 && Time.time>=again) { again=0; Cue(refusal,panelOff,.80f); }
+            }
+            door.volume=Answer*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,game.ObservedHull.Air.Entry));
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;
@@ -616,7 +647,10 @@ namespace Heliopause
             }
             takeoff.volume=.55f*drive;
             crossing.volume=.76f*warp;
-            Loop(transit,warpLoop,warping,ref field,1.3f,.25f*warp);
+            // Four seconds of it are an event. A crossing lasts up to half a minute.
+            crossed+=Time.deltaTime;
+            bool under=warping && !(crossing.isPlaying && crossing.time==0);
+            Loop(transit,warpLoop,under,ref field,1.3f,.25f*warp*Mathf.Lerp(1,.25f,Mathf.InverseLerp(4,8,crossed)));
 
             if(!game.Power.Live && (showering || starter.isPlaying || takeoff.isPlaying))
             {
@@ -629,7 +663,7 @@ namespace Heliopause
                 var offset=game.systems.ShowerHead-eye.position;
                 float distance=1/(1+.29f*offset.sqrMagnitude);
                 water.panStereo=.68f*Vector3.Dot(eye.right,offset.normalized);
-                float gain=.62f*settings.cabin*cabin*distance*ThroughDoors(game,Room.WetRoom);
+                float gain=.62f*settings.cabin*cabin*distance*Others*ThroughDoors(game,Room.WetRoom);
                 Loop(water,shower,showering,ref flow,5,gain);
             }
             PlayScore(settings.music);
@@ -637,19 +671,8 @@ namespace Heliopause
 
         void PlayScore(float gain)
         {
-            if(entryLocked && game.InOrbit && game.Altitude>Squall.AtmosphereTop+1000)
-                entryLocked=false;
-            // The atmospheric phrase follows the descent even while muted.
-            // Crossfade back to the main score without restarting either clip.
-            float swell=0;
-            if(entry.isPlaying)
-            {
-                float edge=Mathf.Min(entry.time/.8f,(entry.clip.length-entry.time)/2.5f);
-                swell=Mathf.SmoothStep(0,1,edge);
-                entry.volume=.56f*gain*swell;
-            }
-            director??=new MusicDirector(game,music,score);
-            director.Tick(game.Settings.volume<=0?0:gain*(1-.32f*field)*(1-.96f*swell),warping || entry.isPlaying,Time.deltaTime);
+            director??=new MusicDirector(game,music);
+            director.Tick(game.Settings.volume<=0?0:gain,Time.deltaTime);
         }
 
         void OnDisable()
@@ -666,13 +689,13 @@ namespace Heliopause
             cells=null;
             smoke?.Dispose();
             smoke=null;
-            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,entry,compressor,valve,carriage,collision,thermal,mounts,stairs,handling,bowl})
+            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,handling,bowl})
             {
                 source.Stop();
                 source.clip=null;
             }
-            showering=warping=entryLocked=needsAir=false;
-            flow=field=compression=fizz=rumble=flushed=0;
+            showering=warping=needsAir=false;
+            flow=field=compression=fizz=flushed=0;
         }
     }
 }

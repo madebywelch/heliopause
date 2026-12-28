@@ -115,15 +115,14 @@ namespace Heliopause
             var clips=new System.Collections.Generic.HashSet<AudioClip>();
             foreach(var clip in cues)
                 Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or duplicate cabin or flight cue");
-            foreach(var name in new[]{"Wind","Roof","Rain","Gust","ThunderNear","ThunderRoll","ThunderFar"})
+            foreach(var name in new[]{"Air","Rain","Gust","ThunderNear","ThunderRoll","ThunderFar"})
             {
                 var clip=Resources.Load<AudioClip>("Storm/"+name);
                 Check(clip && clip.channels==2 && clip.frequency>=44100 && clip.samples>0 && clips.Add(clip),
                     "Missing, duplicated or degraded storm recording: "+name);
             }
-            Check(audio.score!=null && audio.score.Length>=2,"Missing flight music");
-            foreach(var clip in audio.score)
-                Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or repeated flight track");
+            foreach(MusicDirector.Mood mood in System.Enum.GetValues(typeof(MusicDirector.Mood)))
+                Check(mood==MusicDirector.Mood.None || Resources.Load<AudioClip>(MusicDirector.Recording(mood)),"Missing piece of music: "+mood);
             Check((Physics.DefaultRaycastLayers & (1 << e.gameObject.layer))==0,"Player blocks interaction rays");
             Check(!GameObject.Find("Thermostat") && !e.joinery.GetComponentInChildren<TextMesh>(),"Legacy wall controls or text present");
             Check(new SerializedObject(e.joinery).FindProperty("leaves").arraySize==30,"Missing movable cabin panels");

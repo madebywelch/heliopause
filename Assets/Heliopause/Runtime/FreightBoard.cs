@@ -81,12 +81,18 @@ namespace Heliopause
             ClearConfirmation();
         }
 
+        static void Answer(Expedition game,bool done)
+        {
+            if(done) game.SwitchSound(true);
+            else game.Refused();
+        }
+
         void Accept(Expedition game,FreightKind kind)
         {
             int receiver=OfferedWorld;
             if(!game.Manifest.Accept(game,receiver,kind))
             {
-                game.SwitchSound(false);
+                game.Refused();
                 return;
             }
             offerWorld=receiver;
@@ -138,14 +144,14 @@ namespace Heliopause
             {
                 if(manifest.CanRepair(game)!=null) return true;
                 int cost=manifest.RepairCost(game);
-                if(repair==cost) game.SwitchSound(manifest.Repair(game));
+                if(repair==cost) Answer(game,manifest.Repair(game));
                 else { repairPrice=cost; game.SwitchSound(true); }
                 return true;
             }
             if(restock.Contains(pointer))
             {
                 if(manifest.CanRestock(game)!=null) return true;
-                if(stock) game.SwitchSound(manifest.Restock(game));
+                if(stock) Answer(game,manifest.Restock(game));
                 else { stocking=true; game.SwitchSound(true); }
                 return true;
             }
@@ -184,7 +190,7 @@ namespace Heliopause
                 if(!row.Contains(pointer)) continue;
                 if(CancelButton(row).Contains(pointer) && manifest.CanCancel(game,i)==null)
                 {
-                    if(pending==cargo) game.SwitchSound(manifest.Cancel(game,i));
+                    if(pending==cargo) Answer(game,manifest.Cancel(game,i));
                     else { confirmation=cargo; game.SwitchSound(true); }
                 }
                 else if(CanTrack(game))

@@ -291,8 +291,8 @@ namespace Heliopause
                 if(Seam(out var from,out var away)) clods[clodCount++]=new Parcel { p=from+away*(1.6f*Unit()),v=Hop(.3f+1.1f*hard*Unit())*(Vector3.up+.5f*away*Unit()),
                     size=.07f+.34f*Unit()*Unit(),seed=Unit(),life=60 };
             trauma=Mathf.Max(trauma,.38f+.22f*hard);
-            throwing=Mathf.Max(throwing,.3f+.25f*hard);
-            game.sounds.Collision(null,HullForm.Current.skin[random.Next(HullForm.Current.skin.Length)].point,2.6f+2.2f*hard,false);
+            throwing=Mathf.Max(throwing,.05f+.08f*hard);
+            game.sounds.Heave(HullForm.Current.skin[random.Next(HullForm.Current.skin.Length)].point,.6f*hard);
         }
 
         // The ground lets go. The crust goes up in slabs and everything loose with it.
@@ -304,8 +304,8 @@ namespace Heliopause
                 if(Seam(out var from,out var away)) clods[clodCount++]=new Parcel { p=from+away*(2.4f*Unit()),v=Hop(.5f+2.6f*hard*Unit())*(Vector3.up+.7f*away*Unit()+.2f*UnityEngine.Random.insideUnitSphere),
                     size=.08f+.55f*Mathf.Pow(Unit(),3),seed=Unit(),life=60 };
             trauma=Mathf.Max(trauma,.55f+.3f*hard);
-            throwing=Mathf.Max(throwing,.5f+.35f*hard);
-            game.sounds.Collision(null,Vector3.zero,6+4*hard,false);
+            throwing=Mathf.Max(throwing,.12f+.10f*hard);
+            game.sounds.Heave(Vector3.zero,hard);
         }
 
         // Clear of it. What clings to her runs off for some seconds.
@@ -592,7 +592,8 @@ namespace Heliopause
             float work=flight.Digging ? Mathf.Clamp01(.35f+flight.Velocity.magnitude/90) : 0;
             throwing=Mathf.Lerp(throwing,work,1-Mathf.Exp(-dt*(work>throwing?40:3.2f)));
             trickle=Mathf.MoveTowards(trickle,0,dt*.17f);
-            float level=game.Lost || AudioListener.pause ? 0 : game.Settings.cabin*(flight.InGround ? 1 : .5f)*game.Passage.Gain;
+            // It ends with the slide, and with the last pull out of the ground.
+            float level=game.Lost || AudioListener.pause ? 0 : game.sounds.Others*game.Settings.cabin*(flight.InGround ? 1 : .5f)*game.Passage.Gain;
             void Set(AudioSource voice,float volume,float pitch)
             {
                 voice.volume=volume;
@@ -600,8 +601,10 @@ namespace Heliopause
                 if(volume>.004f && !voice.isPlaying) voice.Play();
                 else if(volume<=.004f && voice.isPlaying) voice.Stop();
             }
-            Set(rumble,level*Mathf.Clamp01(throwing+.28f*trickle*(flight.Opening?1:.4f)+.16f*flight.Straining),.8f+.35f*throwing);
-            Set(grind,level*(.55f*throwing+.24f*trickle),.62f+.5f*throwing);
+            // A pull takes many seconds. It stays under the hit that put her there, or it
+            // would be the loudest thing in the game for longer than the crash.
+            Set(rumble,level*Mathf.Clamp01(throwing+.11f*trickle+.07f*flight.Straining),.8f+.35f*throwing);
+            Set(grind,level*(.55f*throwing+(flight.Opening ? .10f : .24f)*trickle),.62f+.5f*throwing);
         }
 
         // The body goes on as the ship stops, then the belts pull it back.

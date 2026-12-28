@@ -3347,10 +3347,10 @@ namespace Heliopause
                 yield break;
             }
 
-            // Not a still. It flies the ship away, so it runs alone.
-            if(Only=="hull-audio")
+            // Typical minutes and the moments of the score, with every voice in them.
+            if(Only.StartsWith("minutes"))
             {
-                yield return HullAudioChecks.Visit(game,Folder);
+                yield return Minutes();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3806,8 +3806,6 @@ namespace Heliopause
             yield return Bubble(start,light,sunward);
             yield return Visor(start,sunward);
             yield return Shoal();
-            // Last, because it moves the ship to every world in turn.
-            if(Wanted("sound")) yield return SoundChecks.Run(game);
             // Air and cloud need distance. Raise the camera over the site, then
             // turn the shared clock back to a low sun.
             Time.captureDeltaTime=1f/30;

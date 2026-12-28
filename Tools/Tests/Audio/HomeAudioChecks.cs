@@ -97,7 +97,7 @@ namespace Heliopause
             levels[key]=10*Math.Log10(total+1e-14);
             float metres=Vector3.Distance(game.eyes.transform.position,game.Bay?.Stations?game.Bay.Stations.TransformPoint(EngineSmoke.Bay):Engineering.Pivot);
             var storm=game.weather.StormSound;
-            Debug.Log(FormattableString.Invariant($"LOOK home-audio {key}: {metres:F1} m from the drive, {levels[key]:F1} dBFS, bands to 150 600 2400 24000 Hz:{line} | turbine {game.engines.volume:F4} at {game.engines.GetComponent<AudioLowPassFilter>().cutoffFrequency:F0} Hz | wind {storm.Wind.volume:F4} walls {storm.Hull.volume:F4} rain {storm.Rain.volume:F4} roof {storm.Roof.volume:F4} fan {game.weather.fans.volume:F4} exposure {storm.Exposure:F3}"));
+            Debug.Log(FormattableString.Invariant($"LOOK home-audio {key}: {metres:F1} m from the drive, {levels[key]:F1} dBFS, bands to 150 600 2400 24000 Hz:{line} | turbine {game.engines.volume:F4} at {game.engines.GetComponent<AudioLowPassFilter>().cutoffFrequency:F0} Hz | wind {storm.Wind.volume:F4} rain {storm.Rain.volume:F4} exposure {storm.Exposure:F3}"));
             Record(key.Replace(' ','-'));
         }
 
@@ -167,7 +167,6 @@ namespace Heliopause
 
             float volume=AudioListener.volume;
             game.Settings=new FlightSettings { music=0 };
-            game.sounds.score=Array.Empty<AudioClip>();
             if(AudioSettings.GetConfiguration().speakerMode!=AudioSpeakerMode.Stereo || !AudioRenderer.Start()) throw new InvalidOperationException("Stereo audio renderer unavailable");
             AudioListener.volume=game.Settings.volume;
             var heard=new Dictionary<string,double>();

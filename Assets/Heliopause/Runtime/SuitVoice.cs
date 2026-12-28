@@ -2,7 +2,9 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The wearer's own breath, valve and cloth, a hand's width from the ears.
+    // The wearer's own breath, valve and cloth, a hand's width from the ears. At rest
+    // it is heard when the visor closes and then no more, except in space, where it is
+    // all there is. Effort and thin air bring it back.
     // One call a frame with the state that also fogs the visor and lifts the
     // chest, so nothing here keeps a second clock:
     //     game.sounds.Suit.Breathe(volume,exhaleFlow,effort,visor,alarm);
@@ -23,13 +25,12 @@ namespace Heliopause
         readonly Takes cloth=new("Suit/Fabric",4);
         // Up: a catch lets go and the shell slides back. Down: it lands on the seal.
         readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3), seals=new("Ship/LockerClose",3);
-        readonly AudioClip purge=Resources.Load<AudioClip>("Flight/OxygenRelease");
         // A breath in can start while the last one out is still in the hose.
         readonly AudioSource[] mouth=new AudioSource[2];
         readonly float[] trims=new float[2], levels=new float[2];
         readonly AudioSource valve, fabric, hinge, seal;
-        float volume=-1, flow, effort, visor, alarm, hiss, sway, facing;
-        int active, contacts, frame=-2;
+        float volume=-1, flow, effort, visor, alarm, hiss, sway, facing, fright, said, told;
+        int active, frame=-2, breaths;
         bool inhaling, crouched;
 
         internal float Breath => Mathf.Max(Level(0),Level(1));
@@ -84,18 +85,22 @@ namespace Heliopause
                 source.pitch=pitch;
                 if(clip) source.PlayDelayed(delay);
             }
-            Play(hinge,(shut?seals:catches).Next(),shut?.26f:.30f,shut?1.28f:1.1f,0);
-            // The slide follows the catch. The seal takes a short gulp of gas.
-            Play(seal,shut?purge:slides.Next(),shut?.045f:.075f,shut?1.35f:.92f,.05f);
+            Play(hinge,(shut?slides:catches).Next(),shut?.30f:.34f,shut?1.15f:1.1f,0);
+            // The slide ends on the seal, or follows the catch.
+            Play(seal,(shut?seals:slides).Next(),shut?.30f:.24f,shut?1.28f:.92f,shut?.16f:.05f);
         }
 
         internal void Breathe(float volume,float exhaleFlow,float effort,float visor,float alarm=0)
         {
             if(!float.IsFinite(volume) || !float.IsFinite(exhaleFlow) || !float.IsFinite(effort) || !float.IsFinite(visor) || !float.IsFinite(alarm)) return;
             volume=Mathf.Clamp01(volume);
-            this.effort=Mathf.Clamp01(effort);
+            // A crash goes on in the chest for half a minute.
+            fright=Mathf.MoveTowards(fright,0,Time.deltaTime/30);
+            this.effort=Mathf.Max(Mathf.Clamp01(effort),fright);
+            if(visor>.9f && this.visor<=.9f) breaths=0;
             this.visor=Mathf.Clamp01(visor);
-            this.alarm=Mathf.Clamp01(alarm);
+            // A hole in the hull goes to the chest. A door he opened himself does not.
+            this.alarm=game.Outside ? 0 : Mathf.Clamp01(alarm);
             frame=Time.frameCount;
             if(!(Time.deltaTime>0)) return;
             float before=this.volume;
@@ -115,12 +120,14 @@ namespace Heliopause
             flow=filling?drawn:Mathf.Max(0,exhaleFlow);
         }
 
+        internal void Fright() => fright=1;
+
         // Below about a tenth of the bottle the valve starts to starve.
         internal float Starved => game.OnSuit ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,13,game.Air)) : 0;
 
         // Behind the glass every breath is close. In the open nobody hears their
-        // own until a hard run, and then only a few, at arm's length.
-        float Near => Mathf.Lerp(.16f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.95f,effort)),1,visor);
+        // own until a hard run or a crash, and then only a few, at arm's length.
+        float Near => Mathf.Lerp(Mathf.Max(.5f*fright,.16f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.95f,effort))),1,visor);
 
         void Turn()
         {
@@ -129,6 +136,9 @@ namespace Heliopause
             int set=short_>.35f?Strain:effort>.62f?Hard:effort>.24f?Work:Rest;
             var clip=(inhaling?inhales:exhales)[set].Next();
             if(!clip) return;
+            if(effort>.58f || short_>.35f || alarm>.2f) breaths=0;
+            else if(inhaling) breaths++;
+            if(said==0 && told==0) return;
             active^=1;
             var voice=mouth[active];
             // Fit the take to the time this breath will last at this rate.
@@ -145,7 +155,12 @@ namespace Heliopause
             if(!(dt>0)) return;
             bool worn=Time.frameCount-frame<=1 && !game.Exterior && !game.Lost;
             var settings=game.Settings;
-            float near=worn?Near*settings.breath:0;
+            // Four quiet breaths, each softer than the last. Space keeps half of them, and a
+            // walk is no effort yet.
+            bool adrift=game.InOrbit && game.Outside;
+            said=effort>.58f || Starved>0 || alarm>.2f ? 1 : Mathf.Max(adrift ? .5f : 0,Mathf.Clamp01((5-breaths)/4f));
+            told=Mathf.MoveTowards(told,said*Mathf.Lerp(owner.Others,1,Mathf.Max(Starved,Mathf.Max(fright,adrift ? 1 : 0))),dt/1.2f);
+            float near=worn?Near*settings.breath*told:0;
             float peak=Mathf.Lerp(RestFlow,HardFlow,effort*effort);
             float moving=Mathf.Clamp01(flow/peak);
             for(int i=0;i<2;i++)
@@ -157,11 +172,10 @@ namespace Heliopause
             }
             if(!worn && mouth[active].isPlaying && levels[active]<.0006f) mouth[active].Stop();
 
-            // The demand valve opens with the breath in. Only a suit running
-            // on its bottle has one, and a low bottle makes it labour.
+            // The demand valve is heard when a low bottle makes it labour, not before.
             float starved=Starved;
-            float open=worn && game.OnSuit && inhaling?Mathf.Sqrt(moving):0;
-            hiss=Mathf.Lerp(hiss,near*(.028f+.15f*open)*Mathf.Lerp(1,.72f,starved)*(game.OnSuit?1:0),1-Mathf.Exp(-13*dt));
+            float open=worn && inhaling?Mathf.Sqrt(moving):0;
+            hiss=Mathf.Lerp(hiss,worn?Near*settings.breath*starved*(.028f+.15f*open):0,1-Mathf.Exp(-13*dt));
             if(hiss>.0008f)
             {
                 valve.volume=hiss;
@@ -172,8 +186,7 @@ namespace Heliopause
             Fabric(dt);
         }
 
-        // Cloth moves with the limbs: on alternate strides, when the wearer
-        // turns quickly, and when the knees fold.
+        // Cloth is heard when the wearer turns quickly and when the knees fold.
         void Fabric(float dt)
         {
             var feet=game.Feet;
@@ -183,13 +196,10 @@ namespace Heliopause
             facing=yaw;
             sway=Mathf.Lerp(sway,walking?Mathf.Clamp01((turn-120)/300):0,1-Mathf.Exp(-8*dt));
             float push=0;
-            if(walking && feet.Contacts!=contacts && (feet.Contacts&1)==0)
-                push=Mathf.Lerp(.35f,1,feet.Gait)*(feet.OnDeck?Footfalls.DeckRustle:1);
             if(walking && feet.Crouched!=crouched) push=Mathf.Max(push,.9f);
             if(sway>.5f) push=Mathf.Max(push,.6f*sway);
-            contacts=feet.Contacts;
             crouched=feet.Crouched;
-            if(push<=0 || fabric.isPlaying && fabric.time<.24f || owner.Playing>=VesselAudio.Voices) return;
+            if(push<=0 || fabric.isPlaying || owner.Playing>=VesselAudio.Voices) return;
             fabric.clip=cloth.Next();
             fabric.volume=.15f*push*game.Settings.steps;
             fabric.pitch=.95f+.1f*Mathf.Repeat(Time.time*3.7f,1);

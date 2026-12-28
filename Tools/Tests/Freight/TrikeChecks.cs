@@ -203,7 +203,7 @@ namespace Heliopause
                 var clip=Resources.Load<AudioClip>("Flight/"+name);
                 return clip?System.Array.Find(voices,v=>v.clip==clip && v.volume>0):null;
             }
-            var motor=Voice("TrikeMotor");
+            var motor=Voice("TrikeLoad");
             Require(Voice("TrikeStart") && motor && motor.loop,"trike starter and idling axle are separate voices");
             float idle=motor.pitch;
             Require(CaseAt(trike.Model.CargoMount.position,.02f),

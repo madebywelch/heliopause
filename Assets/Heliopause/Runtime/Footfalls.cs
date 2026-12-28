@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // A step is the heel, the drag of the toe a moment later and the suit
-    // moving above both. Independent voices leave the previous boot's decay
+    // A step is the heel, and on a run, a turn or a slope the drag of the toe a moment
+    // later, well under it. Independent voices leave the previous boot's decay
     // intact during a run, a jump or a change of footing at the ramp lip. All
     // of it reaches the ear through the boots, so it stays close and dry.
     sealed class Footfalls
@@ -55,18 +55,15 @@ namespace Heliopause
         readonly Expedition game;
         readonly Transform ship, steps, toe, sill, berth, pillow;
         readonly Bank cabin, ramp, gravel, grass, soil, mud, rock, snow, shallow;
-        readonly Bank loose, blades, hard, powder, wet, suit;
-        // Loud cloth over a clean deck reads as grit under the boot.
-        internal const float DeckRustle = .35f;
+        readonly Bank loose, blades, hard, powder, wet;
         readonly System.Random random = new();
         // At the fastest sideways run a boot lands every 200 ms, and each heel
         // has 600 ms to ring before its voice returns.
         readonly AudioSource[] heels = new AudioSource[3], scuffs = new AudioSource[2];
-        readonly AudioSource fabric;
+        // Without air a step comes up through the suit alone.
+        readonly AudioLowPassFilter suit;
         int next, drag;
-        // The last boot came down on clean plate inside the ship.
-        internal bool OnDeck { get; private set; }
-
+        float facing;
         public Footfalls(Expedition game)
         {
             this.game = game;
@@ -86,21 +83,24 @@ namespace Heliopause
             rock = new Bank("Rock", 1.12f, game.gravel, .042f);
             snow = new Bank("Snow", 1.05f, game.gravel, .042f);
             shallow = new Bank("Shallow", 1.10f, game.gravel, .042f);
-            loose = new Bank("ScuffLoose", .46f);
-            blades = new Bank("ScuffGrass", .44f);
-            hard = new Bank("ScuffHard", .30f);
-            powder = new Bank("ScuffSnow", .38f);
-            wet = new Bank("ScuffWet", .42f);
-            suit = new Bank("Suit", .26f);
+            // What brings each drag eight decibels under the heel it belongs to.
+            loose = new Bank("ScuffLoose", .20f);
+            blades = new Bank("ScuffGrass", .11f);
+            hard = new Bank("ScuffHard", .14f);
+            powder = new Bank("ScuffSnow", .24f);
+            wet = new Bank("ScuffWet", .40f);
+            var boots = new GameObject("Boots");
+            boots.transform.SetParent(game.transform, false);
             AudioSource Voice()
             {
-                var voice = game.gameObject.AddComponent<AudioSource>();
+                var voice = boots.AddComponent<AudioSource>();
                 voice.playOnAwake = false;
                 return voice;
             }
             for (int i = 0; i < heels.Length; i++) heels[i] = Voice();
             for (int i = 0; i < scuffs.Length; i++) scuffs[i] = Voice();
-            fabric = Voice();
+            suit = boots.AddComponent<AudioLowPassFilter>();
+            suit.enabled = false;
         }
 
         Bank Surface(RaycastHit hit)
@@ -144,7 +144,6 @@ namespace Heliopause
             // the dome under, only the sole reaches the ear, through the suit.
             float deep = Mathf.InverseLerp(.15f,1.1f,water), sunk = Mathf.InverseLerp(1.45f,1.65f,water);
             if (water > .03f) bank = sunk > .5f ? mud : shallow;
-            OnDeck = bank == cabin;
             var clip = bank.Draw(random);
             if (!clip) return null;
             // The impact already follows the pace. A lighter world unloads the
@@ -157,19 +156,28 @@ namespace Heliopause
             voice.pitch = (left ? .99f : 1.01f) + .034f * ((float)random.NextDouble() - .5f) + .10f * (1 - weight)
                 - .30f * deep - .14f * sunk;
             voice.panStereo = side;
-            // Thousands of steps in an evening. They sit under the wind, not over it.
-            float quiet = bank == cabin || bank == ramp ? 1 : .42f;
-            voice.volume = bank.gain * impact * weight * cues * quiet * (1 - .72f * sunk);
+            // Thousands of steps in an evening. The open ground is soft, and still the
+            // heel is what one hears of it.
+            bool indoors = bank == cabin || bank == ramp;
+            float loud = impact * weight * cues * (indoors ? 1 : .8f) * (1 - .72f * sunk);
+            float air = game.Outside ? Squall.DensityAt(game.Altitude) : game.damage.Pressure / 101.3f;
+            suit.enabled = air < .02f;
+            suit.cutoffFrequency = 300;
+            if (suit.enabled) loud *= .9f;
+            // The first step on a new world stands alone.
+            else if (GroundBed.Terrain(hit.collider) && game.sounds && game.sounds.Landfall()) loud *= 1.6f;
+            voice.volume = bank.gain * loud;
             voice.clip = clip;
             voice.timeSamples = bank.lead;
             voice.Play();
-            // A walker rolls off the toe. A runner drags it sooner and harder.
+            float yaw = game.transform.eulerAngles.y, turned = Mathf.Abs(Mathf.DeltaAngle(facing, yaw));
+            facing = yaw;
+            // A walker rolls off the toe. A runner drags it, sooner and harder.
+            var grit = sunk > 0 || suit.enabled || pace < .55f && turned < 35 && hit.normal.y > .9f ? null : Drag(bank);
+            if (grit == null) return clip;
             var toe = scuffs[drag];
             drag = (drag + 1) % scuffs.Length;
-            var grit = sunk > 0 ? null : Drag(bank);
-            if (grit != null) Follow(toe, grit, side, (.55f + .75f * pace) * cues * quiet, Mathf.Lerp(.13f, .07f, pace));
-            // The rustle is as close to the ear outdoors as on deck, and no more welcome.
-            Follow(fabric, suit, -side, (.6f + .6f * pace) * DeckRustle * cues, .02f);
+            Follow(toe, grit, side, loud, Mathf.Lerp(.13f, .07f, pace));
             return clip;
         }
 
@@ -188,7 +196,6 @@ namespace Heliopause
         {
             foreach (var voice in heels) voice.Stop();
             foreach (var voice in scuffs) voice.Stop();
-            fabric.Stop();
         }
     }
 }

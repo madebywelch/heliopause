@@ -124,7 +124,7 @@ namespace Heliopause
             float near=Mathf.Max(.01f,voice.minDistance);
             float far=voice.rolloffMode==AudioRolloffMode.Logarithmic ? near/Mathf.Max(near,metres) :
                 1-Mathf.InverseLerp(near,Mathf.Max(near+.01f,voice.maxDistance),metres);
-            // The machines aboard, see Emitter.Fall.
+            // The fan under its grille, see ShipAcoustics.Emitter.
             if(voice.rolloffMode==AudioRolloffMode.Custom) far*=far;
             return Mathf.Lerp(1,far,voice.spatialBlend);
         }
@@ -139,7 +139,7 @@ namespace Heliopause
             string label=take.Length>0 && stem is "Cabin" or "Ramp" or "Grass" or "Gravel" or "Soil" or "Mud" or "Rock" or "Snow" or "Shallow"
                 ? "Footstep "+(stem=="Cabin" ? "deck" : stem.ToLowerInvariant()) : stem switch
             {
-                "Suit"=>"Suit rustle", "Air"=>"Wind", "Fabric"=>"Suit cloth", "Roof"=>"Rain on roof", "Sand"=>"Blowing sand",
+                "Suit"=>"Suit rustle", "Air"=>"Wind", "Fabric"=>"Suit cloth", "Sand"=>"Blowing sand",
                 "Snow"=>"Blowing snow", "Reed" or "Sedge"=>stem+" in wind", "Submerged"=>"Underwater",
                 _=>System.Text.RegularExpressions.Regex.Replace(stem,"(?<=[a-z])[A-Z]",m=>" "+m.Value.ToLowerInvariant())
             };

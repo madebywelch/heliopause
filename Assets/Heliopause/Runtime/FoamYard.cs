@@ -693,7 +693,7 @@ namespace Heliopause
         {
             rising=MoveTowards(rising,on?1:0,Time.deltaTime*8);
             float hear=game.Outside && Vacuum ? .35f : 1;
-            spray.volume=.17f*rising*hear*game.Settings.cues;
+            spray.volume=.10f*rising*hear*game.Settings.cues*(game.sounds ? game.sounds.Others : 1);
             spray.pitch=.92f+.22f*PerlinNoise(Time.time*7,3);
             if(rising>0 && !spray.isPlaying) spray.Play();
             else if(rising<=0 && spray.isPlaying) spray.Stop();

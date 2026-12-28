@@ -2,11 +2,12 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // A call follows its animal, including when the observer moves. Limit
-    // the mix to one voice and the closest set of feet, independent of herd size.
+    // An animal is heard for a reason: it has seen the player, it is hurt, it calls its
+    // young, or it feeds within a few metres of someone who came that close. Standing
+    // about is silent. One voice and the closest running feet, whatever the herd size.
     public sealed class FaunaVoices
     {
-        internal enum Call { Quiet, Rest, Graze, Care, Alarm, Pain }
+        internal enum Call { Quiet, Graze, Care, Alarm, Pain }
 
         sealed class Bank
         {
@@ -74,9 +75,9 @@ namespace Heliopause
             crust=new("TreadSnow",false), pad=new("Pad",false);
         int next, world=-1, phase;
         internal const float LandReach=48;
-        const float QuietReach=32, FootReach=22, ClashReach=320;
+        const float QuietReach=32, CloseReach=8, FootReach=22, ClashReach=320;
         float pitch=1, blowAt;
-        float scan, quietUntil, stepAt, strideGain, heard;
+        float scan, quietUntil, careAt, grazeAt, stepAt, strideGain, heard;
         float exposure;
         bool water;
         Vector3 listener;
@@ -128,9 +129,7 @@ namespace Heliopause
             // Low sounds between two that know each other, and one for the others.
             if(animal.Act is FaunaAct.Call or FaunaAct.Nuzzle or FaunaAct.Nurse) return Call.Care;
             if(animal.Act is FaunaAct.Stand or FaunaAct.Freeze or FaunaAct.Drink or FaunaAct.Clash or FaunaAct.Shove) return Call.Quiet;
-            if(animal.Act==FaunaAct.Display) return Call.Rest;
             if(animal.Regrouping || nearby && animal.Speed<.52f && animal.Rest<.4f) return Call.Care;
-            if(animal.Rest>.45f || animal.Watching || animal.Speed<.12f) return Call.Rest;
             return Call.Quiet;
         }
 
@@ -175,6 +174,7 @@ namespace Heliopause
                 tracked=true;
             }
             if(!selecting || call==Call.Quiet || call<candidate.call) return;
+            if(call==Call.Graze && Time.time<grazeAt || call==Call.Care && Time.time<careAt) return;
             if(Time.time<quietUntil && (call<Call.Alarm || call<=speaker.call)) return;
             float distance=DistanceSquared(position);
             if(call==candidate.call && distance>=candidate.distance) return;
@@ -192,7 +192,7 @@ namespace Heliopause
             if(animal.Alarm>.4f) return Call.Alarm;
             if(animal.Caring) return Call.Care;
             if(animal.Feeding) return Call.Graze;
-            return animal.Rest>.65f ? Call.Rest : Call.Quiet;
+            return Call.Quiet;
         }
 
         void Sea(MarineField pod)
@@ -221,7 +221,7 @@ namespace Heliopause
                 }
                 if(!selecting && animal.Id!=speaker.id) continue;
                 float distance=DistanceSquared(animal.Position);
-                if(selecting && distance<nearest && animal.Speed>.55f && !animal.Dead &&
+                if(selecting && distance<nearest && animal.Speed>(animal.Predator ? 1.2f : 3) && !animal.Dead &&
                     Path(distance,FootReach)>0)
                 {
                     nearest=distance;
@@ -243,7 +243,7 @@ namespace Heliopause
                 var call=Behaviour(animal,nearby);
                 if(call==Call.Alarm && herd.Listens(in animal)) call=Call.Quiet;
                 var head=animal.Position+(animal.Normal*(1-.55f*animal.Graze)+animal.Forward*.55f)*animal.Scale;
-                Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm || animal.Act==FaunaAct.Call?LandReach:QuietReach);
+                Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm || animal.Act==FaunaAct.Call?LandReach:call==Call.Graze?CloseReach:QuietReach);
                 // A young voice is high and an old one low.
                 if(candidate.id==animal.Id) pitch=Mathf.Lerp(1.3f,1,animal.Maturity)*(animal.Age==FaunaAge.Elder?.93f:1)*(animal.Male?.94f:1);
                 if(animal.Act==FaunaAct.Clash && animal.ActAge<.4f && animal.Partner>animal.Id) Blow(in animal,distance);
@@ -266,7 +266,7 @@ namespace Heliopause
                 float mass=walkerPose.Scale*(walkerPose.Species==3?1.3f:1);
                 strideGain=walkerPose.Predator ? Mathf.Lerp(.05f,.30f,Mathf.Clamp01(walkerPose.Speed/9))
                     : Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7))*Mathf.Clamp(mass,.7f,1.3f);
-                feet.volume=game.Settings.nature*strideGain*Path(nearest,FootReach);
+                feet.volume=game.Settings.nature*game.sounds.Others*strideGain*Path(nearest,FootReach);
                 tread.cutoffFrequency=Tone(walkerPose.Position,false);
                 feet.pitch=Mathf.Clamp((.97f+.06f*(step%2)+.06f*((float)random.NextDouble()-.5f))/Mathf.Sqrt(mass),.76f,1.25f);
                 feet.clip=Tread(walkerPose);
@@ -357,7 +357,7 @@ namespace Heliopause
                 if(path<=0) Silence(feet);
                 else
                 {
-                    feet.volume=game.Settings.nature*strideGain*path;
+                    feet.volume=game.Settings.nature*game.sounds.Others*strideGain*path;
                     tread.cutoffFrequency=Tone(feet.transform.position,false);
                 }
             }
@@ -375,7 +375,9 @@ namespace Heliopause
                 return;
             }
             voice.transform.position=speaker.position;
-            voice.volume=game.Settings.nature*heard*(speaker.call>=Call.Alarm?.86f:.58f);
+            // A piece of music silences the herd, but not an animal in fear.
+            bool cry=speaker.call>=Call.Alarm;
+            voice.volume=game.Settings.nature*heard*(cry?.86f:.58f*game.sounds.Others);
             filter.cutoffFrequency=Tone(speaker.position,marine);
             if(start)
             {
@@ -386,6 +388,8 @@ namespace Heliopause
                 voice.clip=banks[speaker.species][speaker.call].Draw(random);
                 voice.Play();
                 float duration=voice.clip.length/voice.pitch;
+                if(speaker.call==Call.Care) careAt=Time.time+25;
+                if(speaker.call==Call.Graze) grazeAt=Time.time+20;
                 quietUntil=Time.time+duration+(speaker.call>=Call.Alarm?2:3.5f);
                 recent[next]=(speaker.id,speaker.species,speaker.call,quietUntil+5+variation*8);
                 next=(next+1)%recent.Length;

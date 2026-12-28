@@ -64,7 +64,7 @@ namespace Heliopause
         {
             // A click in passing does not give it away.
             if(Craning) { if(Hands.Down(Act.Use)) LeaveCrane(); return; }
-            if(CraneMate!=null || !CraneHands) { SwitchSound(false); return; }
+            if(CraneMate!=null || !CraneHands) { Refused(); return; }
             Craning=true;
             (craneTaken,craneAway,craneAsked,craneTo)=(0,0,0,-1);
             craneSpent=true;
@@ -164,7 +164,7 @@ namespace Heliopause
             if(held!=null)
             {
                 does=craneMarks.Fits ? gap<.06f ? "F  LET GO" : "F  SET DOWN" : "NO ROOM";
-                if(work && !craneMarks.Fits) { craneSpent=true; SwitchSound(false); }
+                if(work && !craneMarks.Fits) { craneSpent=true; Refused(); }
                 else if(work && (gap<.06f || Cargo.BedAt(crane.Case().position,out _))) Grab(held,null);
                 else if(work) push.y=-Mathf.Clamp(gap*2.4f,.16f,1);
             }
@@ -175,7 +175,7 @@ namespace Heliopause
                 // The last of the way only when she hangs over the grip.
                 else if(work) push.y=off<.12f || gap>.55f ? -Mathf.Clamp(gap*2.2f+.12f,.16f,1) : 0;
             }
-            else if(work) { craneSpent=true; SwitchSound(false); }
+            else if(work) { craneSpent=true; Refused(); }
             // What has just been hooked or let go of is left behind by itself.
             if(craneTo>=0 && !work)
             {
@@ -196,7 +196,7 @@ namespace Heliopause
             craneSpent=true;
             // Another machine decides for a guest. She waits for its word.
             if(done && Crew.Visiting) craneAsked=.35f;
-            if(!done) { SwitchSound(false); return; }
+            if(!done) { Refused(); return; }
             // High enough to pass over whatever stands about.
             craneTo=Mathf.Min(CraneCarry,Cargo.Crane.Pose.Drop);
             if(sounds) sounds.Cargo(near!=null);

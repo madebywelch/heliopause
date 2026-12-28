@@ -493,16 +493,10 @@ namespace Heliopause
             sounds.warpStart=Clip("WarpStart");
             sounds.warpLoop=Clip("WarpLoop");
             sounds.warpEnd=Clip("WarpEnd");
-            sounds.score=new[] {Clip("Solitude"),Clip("Periapsis")};
-            e.envelope=Asset<AudioClip>("Audio/Envelope.wav");
             e.splash=Asset<AudioClip>("Audio/Splash.wav");
             e.damage.buckle=Asset<AudioClip>("Audio/Buckle.wav");
             e.boot=Asset<AudioClip>("Audio/Deck.wav");
             e.gravel=Asset<AudioClip>("Audio/Shingle.wav");
-            e.starter=drive.AddComponent<AudioSource>();
-            e.starter.playOnAwake=false;
-            e.starter.volume=0;
-            e.starter.clip=Asset<AudioClip>("Audio/Drive.wav");
             w.sea=ShoreBuilder.BuildOcean(null);
             w.sea.gameObject.SetActive(false);
             w.exhaust=ship.gameObject.AddComponent<EngineWash>();

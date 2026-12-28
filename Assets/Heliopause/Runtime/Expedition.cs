@@ -24,7 +24,7 @@ namespace Heliopause
         public float RollCommand {get; private set;}
         public FlightSettings Settings {get;set;}=new();
         public AudioSource switches;
-        public AudioClip envelope, splash;
+        public AudioClip splash;
         public VesselAudio sounds;
         public Berth Bunk {get;private set;}
         public DebrisField Debris {get;}=new();
@@ -50,8 +50,14 @@ namespace Heliopause
         {
             if(sounds) sounds.Panel(engaged,Seat!=Station.Helm);
         }
+        public void Refused()
+        {
+            if(sounds) sounds.Refused();
+        }
+        // The worlds this pilot has set a foot on, one bit for each.
+        internal int Walked;
         public AudioClip boot, gravel;
-        public AudioSource foley, engines, starter;
+        public AudioSource foley, engines;
         public float EngineSpool {get; private set;}
         public bool DriveReady => EngineOn && Power.Live;
         public bool Starting => EngineOn && EngineSpool<1;
@@ -92,7 +98,7 @@ namespace Heliopause
         float azimuth, elevation, seaCameraOffset;
         Quaternion observerFrame=Quaternion.identity;
         bool followImpact;
-        float engineHeard, appeared=-1000;
+        float engineHeard, idled, appeared=-1000;
         internal float Aboard => Time.time-appeared;
         RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
@@ -327,6 +333,13 @@ namespace Heliopause
             return true;
         }
 
+        // The hand asked and the ship says no.
+        void Deny(string text, float duration=3)
+        {
+            Notify(text,duration);
+            Refused();
+        }
+
         void Notify(string text, float duration=3)
         {
             until = Time.time + duration;
@@ -528,7 +541,6 @@ namespace Heliopause
             if (Lost)
             {
                 if(engines.isPlaying) engines.Stop();
-                if(starter.isPlaying) starter.Stop();
                 if(damage.Debris)
                 {
                     if(suit && suit.gameObject.activeSelf) suit.gameObject.SetActive(false);
@@ -644,7 +656,7 @@ namespace Heliopause
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
-            if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active && TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward)) && sounds) sounds.Panel(true);
+            if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward));
             if (Seat==Station.Helm)
             {
                 if(!weatherInput && !Exterior) Target=pointer.Use(this,k);
@@ -985,12 +997,12 @@ namespace Heliopause
             if(CargoRamp==null || Crew.Visiting) return false;
             if(RampRequested ? RampBlocked : CargoRamp.BlocksLowering(transform.position) || Crew.RampSweepBlocked)
             {
-                Notify(Walk.Bars(Lifeline.Rail.Stern) ? "Step inside. The line is on the stern rail." : "Clear the stern ramp");
+                Deny(Walk.Bars(Lifeline.Rail.Stern) ? "Step inside. The line is on the stern rail." : "Clear the stern ramp");
                 return false;
             }
             if(!RampRequested && !CargoRamp.CanDeploy(this))
             {
-                Notify("Something solid is blocking the stern ramp");
+                Deny("Something solid is blocking the stern ramp");
                 return false;
             }
             if(!RampRequested && Aloft && CargoRamp.Safe && Presses(ShipAir.Room.Cargo)) return OpenToSpace(ShipAir.Room.Cargo,guest);
@@ -1015,7 +1027,7 @@ namespace Heliopause
             }
             if (open && HatchBlocked)
             {
-                Notify(Walk.Bars(Lifeline.Rail.Hatch) ? "Step inside. The line is on the hatch rail." : "Step clear of the hatch.");
+                Deny(Walk.Bars(Lifeline.Rail.Hatch) ? "Step inside. The line is on the hatch rail." : "Step clear of the hatch.");
                 return;
             }
             if(!open) doorsLocked=false;
@@ -1120,7 +1132,7 @@ namespace Heliopause
             }
             if(CrewOutside && action is ("Engine" or "Hover" or "Warp" or "Level" or "Jump" or "Cruise"))
             {
-                Notify(DrivesLocked);
+                Deny(DrivesLocked);
                 return;
             }
             if(action=="Jump" && Map.LocalGuidance(this) && !Route.OrbitalHop)
@@ -1147,12 +1159,12 @@ namespace Heliopause
                 }
                 if(damage.Integrity<=0)
                 {
-                    Notify("Drive locked    /    Repair hull at hatch");
+                    Deny("Drive locked    /    Repair hull at hatch");
                     return;
                 }
                 if(Bay.Isolated)
                 {
-                    Notify("Reset the drive isolator in engineering");
+                    Deny("Reset the drive isolator in engineering");
                     return;
                 }
                 Leveling=Holding=false;
@@ -1161,19 +1173,18 @@ namespace Heliopause
                 EngineOn=true;
                 sounds.Ignition(true);
                 if(!engines.isPlaying) engines.Play();
-                if(!sounds.ignition && !starter.isPlaying && EngineSpool<.5f) starter.Play();
                 return;
             }
             if(action=="Gear")
             {
                 if(GearBlocked)
                 {
-                    Notify("NO LEG LEFT TO MOVE");
+                    Deny("NO LEG LEFT TO MOVE");
                     return;
                 }
                 if(!GearDown && GearTooFast)
                 {
-                    Notify($"SLOW TO {GearDeploySpeed:0} M/S TO DEPLOY");
+                    Deny($"SLOW TO {GearDeploySpeed:0} M/S TO DEPLOY");
                     return;
                 }
                 GearDown=!GearDown;
@@ -1184,7 +1195,7 @@ namespace Heliopause
             {
                 if(Warp==1)
                 {
-                    if(!InOrbit || !Path.OrbitSafe) { Notify("TIME   STABLE ORBIT REQUIRED"); return; }
+                    if(!InOrbit || !Path.OrbitSafe) { Deny("TIME   STABLE ORBIT REQUIRED"); return; }
                     Holding=Cruising=false;
                 }
                 SetFastOrbit(Warp==1);
@@ -1196,10 +1207,10 @@ namespace Heliopause
                 SetLimiter(Limiter+(action=="Increase"?1:-1)/WheelSteps);
                 return;
             }
-            if (!EngineOn) { Notify("IGNITION REQUIRED"); return; }
+            if (!EngineOn) { Deny("IGNITION REQUIRED"); return; }
             if(action=="Cruise")
             {
-                if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { Notify("LIFT OFF FIRST"); return; }
+                if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { Deny("LIFT OFF FIRST"); return; }
                 Cruising=!Cruising;
                 Holding=urged=false;
                 cruiseSpeed=CourseSpeed;
@@ -1229,13 +1240,13 @@ namespace Heliopause
                 return;
             }
             if(action!="Jump") return;
-            if(!InOrbit) { Notify(OceanWorld.HasAir(OceanWorld.World)?"CLIMB ABOVE ATMOSPHERE":"CLIMB CLEAR OF THE GROUND"); return; }
-            if(PowerPercent<Transfer.WarpReserve) { Notify("LOW WARP RESERVE"); return; }
-            if(!systems.IsOn("Instruments")) { Notify("ENABLE INSTRUMENTS"); return; }
+            if(!InOrbit) { Deny(OceanWorld.HasAir(OceanWorld.World)?"CLIMB ABOVE ATMOSPHERE":"CLIMB CLEAR OF THE GROUND"); return; }
+            if(PowerPercent<Transfer.WarpReserve) { Deny("LOW WARP RESERVE"); return; }
+            if(!systems.IsOn("Instruments")) { Deny("ENABLE INSTRUMENTS"); return; }
             Route.Observe(Path,Attitude,Warp);
             if(Route.WaitRequired && !Route.CanWait)
             {
-                Notify(Route.Eclipsed?"DESTINATION IN ECLIPSE":"ROUTE BLOCKED");
+                Deny(Route.Eclipsed?"DESTINATION IN ECLIPSE":"ROUTE BLOCKED");
                 return;
             }
             Holding=Leveling=Cruising=false;
@@ -1250,7 +1261,7 @@ namespace Heliopause
                     WarnOpen();
                 }
             }
-            else if(!Route.RequestAssist(this)) Notify("ROUTE BLOCKED");
+            else if(!Route.RequestAssist(this)) Deny("ROUTE BLOCKED");
             else WarnOpen();
         }
 
@@ -1449,7 +1460,6 @@ namespace Heliopause
                 if(Path.Altitude<Squall.AtmosphereTop)
                 {
                     Local.ManualEntry(Path);
-                    if(OceanWorld.HasAir(OceanWorld.World)) sounds.AtmosphereEntry();
                     InOrbit=false;
                     Route.LeaveOrbit();
                     Route.CancelAssist(this);
@@ -1470,6 +1480,7 @@ namespace Heliopause
                 if(Local.TakeRelease())
                 {
                     Leveling=true;
+                    sounds.Freed();
                     Notify("CLEAR OF THE GROUND",2);
                 }
                 if(Waterborne) Translation=Local.WaterJets;
@@ -1510,13 +1521,10 @@ namespace Heliopause
             {
                 GearDown=false;
                 Notify("Landing gear retracting",2);
-                SwitchSound(false);
             }
             warned&=Route.Assisting;
             if(InOrbit) Route.Observe(Path,Attitude,Warp);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
-            if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope && OceanWorld.HasAir(OceanWorld.World))
-                switches.Strike(envelope,Settings.weather*.56f);
             float spooled=DriveResponse.Pressure(EngineSpool);
             Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*load)*spooled:0,dt*1.2f);
             MixEngine(dt);
@@ -1552,24 +1560,35 @@ namespace Heliopause
             onRock=Debris.Anchored;
         }
 
+        // The one living tone of a ship. It says only what she does: nothing while she is
+        // off, little on the ground, more under thrust. It thins out with the air, and in
+        // space it is there only while she burns.
         void MixEngine(float dt)
         {
             float transmission=sounds.DriveTransmission(out float cutoff);
-            float spool=DriveResponse.Pressure(EngineSpool);
-            float level=spool*transmission*Settings.engine*(Route.Active?.14f:1);
-            float fade=1-Mathf.Exp(-12*dt);
-            float roar=(.18f+.68f*Mathf.Sqrt(Output)+.12f*surge)*level;
-            if(!Exterior && !Outside) roar=EngineFeedback.Settle(ref engineHeard,roar,dt,Aboard);
-            engines.volume=Mathf.Lerp(engines.volume,roar,fade);
-            engines.pitch=.41f+.24f*spool+Output*.78f+.14f*surge;
-            starter.volume=.48f*level;
-            starter.pitch=.76f+.24f*spool;
-            engineFilter.cutoffFrequency=Mathf.Lerp(engineFilter.cutoffFrequency,cutoff,fade);
-            if(EngineSpool==0 && !EngineOn)
+            float spool=DriveResponse.Pressure(EngineSpool), burn=Mathf.InverseLerp(InOrbit ? .26f : .06f,1,Output);
+            float air=InOrbit ? 0 : Mathf.Clamp01(Squall.DensityAt(Altitude)/.25f);
+            // In orbit a quarter of the drive only keeps her warm. Idling at rest is news for a minute.
+            bool resting=!InOrbit && !Hovering && burn<=0;
+            idled=resting ? idled+dt : 0;
+            float rest=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(45,60,idled));
+            float tone;
+            if(Exterior || Outside) tone=transmission*(resting ? .18f*rest : .18f*air+.68f*Mathf.Sqrt(burn)+.12f*surge);
+            else
             {
-                if(engines.isPlaying) engines.Stop();
-                if(starter.isPlaying) starter.Stop();
+                tone=resting ? .029f*rest : .075f*air+.068f*burn;
+                // Held for long it sinks by a third, and it is close only near the drive.
+                tone=Mathf.Lerp(tone,EngineFeedback.Settle(ref engineHeard,tone,dt,Aboard),.5f)*(1+.58f*surge);
+                tone*=Mathf.Lerp(.35f,1,Mathf.Sqrt(Mathf.Clamp01(damage.Pressure/101.3f)))*(.85f+.4f*transmission);
+                cutoff=Mathf.Lerp(900,3200,Mathf.Max(.4f*air,burn));
             }
+            tone*=spool*Settings.engine*sounds.Tone*(Route.Active?0:1);
+            engines.volume=tone<engines.volume && engines.volume<.0008f ? 0 :
+                Mathf.Lerp(engines.volume,tone,1-Mathf.Exp(-dt/(tone<engines.volume ? .5f : .22f)));
+            float voice=Fleet.Active.Tone*(1+.19f*surge);
+            engines.pitch=Mathf.Lerp(engines.pitch,voice*(.55f+.25f*spool+.35f*burn),1-Mathf.Exp(-dt/.75f));
+            engineFilter.cutoffFrequency=Mathf.Lerp(engineFilter.cutoffFrequency,cutoff,1-Mathf.Exp(-12*dt));
+            if(EngineSpool==0 && !EngineOn && engines.isPlaying) engines.Stop();
         }
 
         // Fit the projection before terrain avoidance. Use the unzoomed lens

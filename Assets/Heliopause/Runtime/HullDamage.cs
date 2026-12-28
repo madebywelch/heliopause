@@ -116,7 +116,7 @@ namespace Heliopause
 
         void ImpactSound(Vector3 point,float speed,bool leg)
         {
-            if(game && game.sounds) game.sounds.Collision(impact,point,speed,leg);
+            if(game && game.sounds) game.sounds.Collision(point,speed,leg);
             else if(impact && impact.clip) impact.Strike(impact.clip,.72f);
         }
 
@@ -441,7 +441,7 @@ namespace Heliopause
                 {
                     bool opened=glazing.Fracture(zone,contact,force,!patched && speed>=13,out var hole);
                     if(!opened) Mark(contact,"Glass fracture",.57f);
-                    if(!restoring && buckle) impact.Strike(buckle,.3f+.4f*force);
+                    if(!restoring && buckle) impact.Strike(buckle,.12f+.22f*force);
                     if(opened) Breach(Hole(hole,normal,zone,false,Mathf.InverseLerp(13,45,speed),point));
                 }
             }

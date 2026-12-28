@@ -61,7 +61,6 @@ namespace Heliopause
         public float VerticalSpeed { get; private set; }
         public int Contacts { get; private set; }
         public AudioClip LastFootfall { get; private set; }
-        internal bool OnDeck => boots.OnDeck;
         public int Jumps { get; private set; }
         internal Transform RightWrist => rig?.Right.Wrist;
         internal Transform LeftWrist => rig?.Left.Wrist;

@@ -38,6 +38,10 @@ namespace Heliopause
         public List<SurfacePinRecord> SurfacePins;
         public double Epoch;
         public float Weather;
+        // One bit for every world this pilot has set a foot on. Counted tells a pilot who has
+        // not been outside yet from a journey that is older than this field.
+        public int Walked;
+        internal const int Counted=1<<30;
         public Mooring Port;
         public double Charge;
         public bool ReactorOn, Cooling;

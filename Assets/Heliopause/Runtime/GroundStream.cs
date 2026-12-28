@@ -285,7 +285,8 @@ namespace Heliopause
 
         void Sound(GroundTool tool,GroundTool.Work doing,float dt)
         {
-            float loud=game.Settings.cues*work;
+            // The tool runs on and on, so it steps back for a piece like every steady voice.
+            float loud=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1);
             float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?tool.Hard:0;
             if(work>0)
             {

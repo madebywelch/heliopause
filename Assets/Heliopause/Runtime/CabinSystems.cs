@@ -418,7 +418,8 @@ namespace Heliopause
             Panel?.Tick(Time.deltaTime);
             wet?.Tick(Time.deltaTime);
             Board?.Tick();
-            TouchPlate.Tick(Time.deltaTime,game.Crew?.Visiting==true ? .8f : 0);
+            // The amber field and the low knock are one answer. What does move has its own sound.
+            if(TouchPlate.Tick(Time.deltaTime,game.Crew?.Visiting==true ? .8f : 0)) game.Refused();
         }
 
         internal void AddFixture(string circuit,Vector3 center,Vector3 size) =>

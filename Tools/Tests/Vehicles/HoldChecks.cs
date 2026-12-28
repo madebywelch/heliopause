@@ -180,7 +180,7 @@ namespace Heliopause
             for(int i=0;i<60;i++) { Press(Key.W); yield return null; }
             var heard=new SortedSet<string>();
             foreach(var voice in rover.Root.GetComponentsInChildren<AudioSource>()) if(voice.clip && voice.volume>0) heard.Add(voice.clip.name);
-            Note(heard.Contains("DroverMotor") && heard.Contains("DroverLoad") && heard.Contains("DroverWhine") && !heard.Contains("TrikeMotor") &&
+            Note(heard.Contains("DroverLoad") && !heard.Contains("TrikeLoad") &&
                 (heard.Contains("DroverTyreSoil") || heard.Contains("DroverTyreRock")),$"it speaks with its own voices: {string.Join(", ",heard)}");
             Press(Key.Tab);
             yield return null;

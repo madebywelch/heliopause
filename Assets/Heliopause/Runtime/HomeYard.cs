@@ -322,7 +322,7 @@ namespace Heliopause
             if(ask==CableAsk.Stow && site.Cable.Free && v.Laid.from!=default) v.Wound=Time.time;
             if(site.Cable.Lies) where=at+facing*site.Cable.Spot;
             if(ask==CableAsk.Connect && Port(site,site.Cable.Ship,out var port)) where=at+facing*port;
-            Cue((ask==CableAsk.Lever?latching:setting).Next(),where,ask==CableAsk.Take?.3f:.55f);
+            Cue((ask==CableAsk.Lever?latching:setting).Next(),where,VesselAudio.Answer);
         }
 
         internal HomeRefusal Ask(HomeSite site,CableAsk ask,int ship=0,HomeLever lever=HomeLever.Off) => Submit(new HomeEdit
@@ -781,7 +781,7 @@ namespace Heliopause
                 }
             }
             // A shut ship keeps it out.
-            gain*=game.Settings.cabin*(game.weather.StormSound?.Exposure ?? 1);
+            gain*=game.Settings.cabin*(game.sounds ? game.sounds.Others : 1)*(game.weather.StormSound?.Exposure ?? 1);
             swish.volume=MoveTowards(swish.volume,gain,dt*.25f);
             if(swish.volume>0)
             {

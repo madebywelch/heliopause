@@ -261,6 +261,7 @@ namespace Heliopause
         void Bury(Expedition game,bool still)
         {
             Ploughing=crashing=false;
+            if(hardest>PointSpeed) game.sounds.Rested();
             game.damage.Soil(Line(game.Rotation,OldSurface(0,0),HullWound.Ground.Under(game)));
             var rest=Measure(game.Rotation,OldSurface);
             float level=(game.Rotation*Vector3.up).y;

@@ -41,7 +41,7 @@ namespace Heliopause
 
         internal void Update(float effort,float dt,float voice)
         {
-            float gain=(hot ? .11f : .055f)*effort*(game ? game.Settings.cabin : 1);
+            float gain=(hot ? .11f : .055f)*effort*(game ? game.Settings.cabin*(game.sounds ? game.sounds.Others : 1) : 1);
             work.volume=MoveTowards(work.volume,gain,dt*.12f);
             work.pitch=hot ? 1 : Clamp(voice,.9f,1.1f);
             if(work.volume>0)

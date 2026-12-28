@@ -89,7 +89,6 @@ namespace Heliopause
                 wanted=false;
             }
             wanted&=Powered;
-            if(wanted && !Boosting) sounds.Boost();
             Boosting=wanted;
         }
 

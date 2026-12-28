@@ -1011,7 +1011,7 @@ namespace Heliopause
             Shown++;
         }
 
-        // One falling call for the whole sky, seldom.
+        // One falling call when he comes under the cliff, then seldom.
         void Speak(int bird,Vector3 at,float dt)
         {
             if((quiet-=dt)>0 || bird<0 || game.Settings==null || game.Settings.nature<=0) return;
@@ -1025,11 +1025,11 @@ namespace Heliopause
                 voice.playOnAwake=false; voice.spatialBlend=1; voice.dopplerLevel=0;
                 voice.rolloffMode=AudioRolloffMode.Linear; voice.minDistance=60; voice.maxDistance=460;
             }
-            quiet=46+70*Unit(birds[bird].id,(uint)(LifeClock.Now/11));
+            quiet=240+120*Unit(birds[bird].id,(uint)(LifeClock.Now/11));
             voice.transform.position=at;
             voice.pitch=.94f+.12f*Unit(birds[bird].id,13);
             float open=game.weather.StormSound?.Exposure??1;
-            voice.volume=game.Settings.nature*.20f*Lerp(.05f,1,open)*Hearing.Level(game.weather.LocalAir.Density);
+            voice.volume=game.Settings.nature*game.sounds.Others*.20f*Lerp(.05f,1,open)*Hearing.Level(game.weather.LocalAir.Density);
             voice.clip=call;
             voice.Play();
         }

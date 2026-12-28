@@ -4,9 +4,9 @@ using Room=Heliopause.ShipAir.Room;
 
 namespace Heliopause
 {
-    // Where the listener stands decides everything here. Each compartment has
-    // a tail from its volume and lining and is almost silent itself. A machine
-    // is heard beside it and nowhere else.
+    // A parked ship is silent. A room is told by its tail, from its volume and lining. A
+    // fan is heard under its grille and nowhere else. The rest is news: water he turned on, the crane while it moves, rain on
+    // the glass, and the frame when it cools after a landing or really strains.
     internal sealed class ShipAcoustics
     {
         internal enum Space { Deck, Cabin, WetRoom, Engineering, Hold }
@@ -27,12 +27,6 @@ namespace Heliopause
             }
         }
 
-        // How loud the unplaced plant is in each. Nobody notices it before he listens.
-        static float Presence(Space space) => space switch
-        {
-            Space.Deck => .008f, Space.Cabin => .008f, Space.WetRoom => .008f, Space.Engineering => .02f, _ => .015f
-        };
-
         // The flight deck shares the salon's air but is ringed by glass.
         // Surveyor has one small cabin, so both of its entries are the same.
         static Lining Surface(Space space,bool kestrel) => space switch
@@ -48,30 +42,22 @@ namespace Heliopause
         // lock and hold ring, in the order of Space.
         internal sealed class Plant
         {
-            internal readonly Vector3[] Grilles;
-            internal readonly Vector3 Extract,Displays,Ballast,Tap,Basin,Core,Hold,Plate,Bow,Pane;
+            internal readonly Vector3 Grille,Extract,Tap,Basin,Plate,Bow;
             readonly Lining[] rooms;
             internal Lining Room(int space) => rooms[space];
             // The hoist over the hold, if it has one.
             internal readonly Vector3? Crane;
 
-            Plant(Vector3[] grilles,Vector3 extract,Vector3 displays,Vector3 ballast,Vector3 tap,Vector3 basin,Vector3 core,
-                Vector3 hold,Vector3 plate,Vector3 bow,Vector3 pane,Vector3? crane,Lining[] rooms)
-            {
-                (Grilles,Extract,Displays,Ballast,Tap,Basin,Core)=(grilles,extract,displays,ballast,tap,basin,core);
-                (Hold,Plate,Bow,Pane,Crane,this.rooms)=(hold,plate,bow,pane,crane,rooms);
-            }
+            Plant(Vector3 grille,Vector3 extract,Vector3 tap,Vector3 basin,Vector3 plate,Vector3 bow,Vector3? crane,Lining[] rooms) =>
+                (Grille,Extract,Tap,Basin,Plate,Bow,Crane,this.rooms)=(grille,extract,tap,basin,plate,bow,crane,rooms);
 
             // Planks and corrugated sheet ring longer than the freighter's padded panels.
-            // Her reactor sits on the frame over the stern, outside every room.
-            internal static readonly Plant Hauler=new(new Vector3[]{new(0,3.5f,11.2f),new(0,3.45f,9),new(0,2.76f,6.2f)},
-                new(-1,3.3f,10.5f),new(0,1.95f,15.1f),new(.3f,3.5f,11.2f),new(-1.1f,2.35f,11.7f),DrayWashroom.Drain,new(0,4.1f,-9.5f),
-                new(0,2.45f,-2),new(0,2.85f,-2),new(0,2.9f,16.3f),new(1.5f,2.7f,11.4f),new(.95f,2.4f,3.9f),
+            internal static readonly Plant Hauler=new(new(0,2.76f,6.2f),new(-1,3.3f,10.5f),new(-1.1f,2.35f,11.7f),DrayWashroom.Drain,
+                new(0,2.85f,-2),new(0,2.9f,16.3f),new(.95f,2.4f,3.9f),
                 new Lining[]{ new(12,.30f,.66f,.005f),new(27,.34f,.46f,.006f),new(2.4f,.10f,.84f,.003f),new(33,.14f,.64f,.007f),new(158,.085f,.72f,.017f) });
             // The drill room is steel all round, but its roof and floor have gaps.
-            internal static readonly Plant Driller=new(new Vector3[]{new(0,3.7f,6.3f),new(-.9f,2.05f,5.1f),new(1.3f,2.05f,5.4f)},
-                new(1.3f,3.5f,7.2f),new(0,2,10.2f),new(0,3.6f,8.7f),new(-1.6f,2.3f,8.3f),new(1,2.1f,6.9f),new(0,.8f,-6.4f),
-                new(0,2.1f,2.2f),new(0,2.3f,2.2f),new(0,2.6f,10.9f),new(1.95f,2.7f,7),null,
+            internal static readonly Plant Driller=new(new(-.9f,2.05f,5.1f),new(1.3f,3.5f,7.2f),new(-1.6f,2.3f,8.3f),new(1,2.1f,6.9f),
+                new(0,2.3f,2.2f),new(0,2.6f,10.9f),null,
                 new Lining[]{ new(18,.30f,.66f,.005f),new(22,.34f,.46f,.006f),new(2.1f,.10f,.84f,.003f),new(9.6f,.18f,.60f,.005f),new(30,.30f,.72f,.007f) });
         }
 
@@ -142,25 +128,17 @@ namespace Heliopause
             share[(int)Space.Hold]=rooms[(int)Room.Cargo];
         }
 
-        // A loop placed at the thing that makes it. Rank decides which few
-        // hold a real voice, so a displaced machine fades instead of cutting.
+        // A loop placed at the thing that makes it.
         internal sealed class Emitter
         {
             internal readonly AudioSource Source;
             readonly AudioLowPassFilter filter;
-            readonly float near, reach;
-            readonly string name;
-            float level, pitch=1, phase;
-            internal float Wanted, Tone=22000, Heard, Speed=1;
-            internal string Name => name;
-            internal float Gain => Source.isPlaying ? Source.volume : 0;
+            readonly float reach;
+            float level, pitch=1;
+            internal float Wanted, Tone=22000, Speed=1;
 
             internal Emitter(VesselAudio owner,Transform frame,string name,string clip,Vector3 at,float near,float reach)
             {
-                this.name=name;
-                this.near=near;
-                this.reach=reach;
-                phase=Mathf.Repeat(.37f*at.z+at.x,1);
                 var child=new GameObject(name+" audio");
                 child.transform.SetParent(frame,false);
                 child.transform.localPosition=at;
@@ -176,13 +154,14 @@ namespace Heliopause
                 Source.maxDistance=60;
                 if(reach>0)
                 {
-                    // The same parabola as Fall, down to nothing at its reach.
+                    // A parabola down to nothing at its reach.
                     Source.rolloffMode=AudioRolloffMode.Custom;
                     Source.maxDistance=reach;
                     float full=near/reach;
                     Source.SetCustomCurve(AudioSourceCurveType.CustomRolloff,new AnimationCurve(
                         new Keyframe(0,1,0,0),new Keyframe(full,1,0,-2/(1-full)),new Keyframe(1,0,0,0)));
                 }
+                this.reach=reach;
                 Source.priority=150;
                 Source.clip=Resources.Load<AudioClip>(clip);
                 filter=child.AddComponent<AudioLowPassFilter>();
@@ -190,22 +169,11 @@ namespace Heliopause
 
             internal void Place(Vector3 at) => Source.transform.localPosition=at;
 
-            internal void Listen(Vector3 ear)
+            internal void Tick(Vector3 ear,float dt)
             {
-                float metres=(Source.transform.position-ear).magnitude;
-                Heard=Source.clip ? Wanted*Fall(metres) : 0;
-            }
-
-            float Fall(float metres)
-            {
-                if(reach<=0) return near/Mathf.Max(near,metres);
-                float left=Mathf.Clamp01((reach-metres)/(reach-near));
-                return left*left;
-            }
-
-            internal void Tick(bool voiced,float dt)
-            {
-                float goal=voiced && Heard>.0006f ? Wanted : 0;
+                // Out of reach it gives its voice back.
+                bool near=reach<=0 || (Source.transform.position-ear).sqrMagnitude<reach*reach;
+                float goal=Source.clip && near ? Wanted : 0;
                 level=Mathf.Lerp(level,goal,1-Mathf.Exp(-(goal>level?5:7)*dt));
                 pitch=Mathf.Lerp(pitch,Speed,1-Mathf.Exp(-3*dt));
                 if(goal==0 && level<.0008f)
@@ -220,9 +188,6 @@ namespace Heliopause
                 Source.pitch=pitch;
                 filter.cutoffFrequency=Mathf.Clamp(Tone,60,22000);
                 if(Source.isPlaying) return;
-                // Two grilles sharing one recording must not play in step.
-                phase=Mathf.Repeat(phase+.618f,1);
-                Source.timeSamples=(int)(phase*(Source.clip.samples-1));
                 Source.Play();
             }
 
@@ -234,60 +199,22 @@ namespace Heliopause
             }
         }
 
-        // The skin warms in the slipstream and near a running drive, then
-        // creeps back. Rivets tick only while it is contracting. Panels groan
-        // when the load on them changes, never on a timer.
-        internal struct Stress
-        {
-            float carried;
-            internal float Skin {get;private set;}
-            internal float Ticks {get;private set;}
-            internal float Creaks {get;private set;}
-
-            internal void Step(float dt,float heating,float drive,float density,float gale,float thrust,float swell)
-            {
-                if(!(dt>0)) return;
-                float goal=Mathf.Max(heating,.34f*drive);
-                float shed=Mathf.Lerp(80,38,Mathf.Clamp01(density));
-                float cooling=Mathf.Max(0,Skin-goal);
-                Skin=Mathf.Lerp(Skin,goal,1-Mathf.Exp(-dt/(goal>Skin?7:shed)));
-                Ticks=2.6f*Mathf.Max(0,cooling-.012f);
-                float surge=Mathf.Abs(thrust-carried);
-                carried=Mathf.Lerp(carried,thrust,1-Mathf.Exp(-dt/.6f));
-                float flex=Mathf.Clamp(density*gale*gale/576,0,1.6f);
-                Creaks=.17f*Mathf.Max(0,flex-.10f)+.9f*Mathf.Max(0,surge-.08f)+.07f*Mathf.Clamp01(swell);
-            }
-        }
-
-        const int Grilles=4, Slots=9;
         readonly Expedition game;
         readonly VesselAudio owner;
         readonly Transform ship;
-        readonly EntryHeat skin;
         readonly bool kestrel;
         readonly Plant plant;
         readonly Emitter[] machines;
-        readonly Emitter extract, fridge, displays, ballast, holdBallast, reactor, pump, tap, basin, crane;
-        readonly Emitter bow, pane, plate;
-        readonly AudioSource[] beds=new AudioSource[Spaces];
-        readonly float[] shares=new float[Spaces], bedLevels=new float[Spaces];
+        readonly Emitter grille, extract, tap, basin, crane, glass, plate;
+        readonly float[] shares=new float[Spaces];
         readonly AudioReverbFilter reverb;
         readonly AudioSource[] frame=new AudioSource[3];
         readonly AudioLowPassFilter[] frameTone=new AudioLowPassFilter[3];
         readonly Takes ticks=new("Ship/HullTick",6), creaks=new("Ship/HullCreak",5), settles=new("Ship/GearSettle",3);
         readonly System.Random random=new(40961);
-        static readonly string[] BedNames={"RoomDeck","RoomCabin","RoomWet","RoomEngineering","RoomHold"};
-        Stress stress;
-        float enclosed, settling, cold;
-        int next;
-        bool aloft;
-
-        internal float Share(Space space) => shares[(int)space];
-        internal float Bed(Space space) => beds[(int)space].isPlaying ? beds[(int)space].volume : 0;
-        internal ReadOnlySpan<Emitter> Machines => machines;
-        internal AudioReverbFilter Reverb => reverb;
-        internal Stress Strain => stress;
-        internal int Strikes {get;private set;}
+        float enclosed, tick, gap, creak=-1, spared;
+        int next, left;
+        bool aloft, blowing;
 
         internal ShipAcoustics(Expedition game,VesselAudio owner)
         {
@@ -295,7 +222,6 @@ namespace Heliopause
             this.owner=owner;
             kestrel=game.Model;
             ship=game.weather.transform;
-            skin=ship.GetComponent<EntryHeat>();
             aloft=game.InOrbit || game.Hovering;
             // What runs all the time has a reach in metres and is silent beyond it.
             Emitter Loop(string name,string clip,Vector3 at,float near,float reach=0) => new(owner,ship,name,"Ship/"+clip,at,near,reach);
@@ -308,43 +234,21 @@ namespace Heliopause
             // The same machines stand elsewhere in a hull with a plan.
             plant=game.Hull.Machines;
             Vector3 At(Vector3 cutter,Func<Plant,Vector3> planned) => plant!=null ? planned(plant) : cutter;
-            // The louvred ceiling units in interior.py. Surveyor blows through
-            // the galley grille that also carries its fan switch. The pilot sits
-            // for hours, so the unit over the seat of a ship makes no sound.
-            if(plant!=null)
-                foreach(var grille in plant.Grilles)
-                    Add(Loop("Supply grille","VentSupply",grille,.5f,2.5f));
-            else if(kestrel)
-                foreach(float z in new[]{5.97f,3.762f,1.536f})
-                    Add(Loop("Supply grille","VentSupply",new(0,2.36f,z),.5f,2.5f));
-            else Add(Loop("Supply grille","VentSupply",new(-1.51f,1.48f,.18f),.5f,2.5f));
+            // One of the louvred ceiling units in interior.py. All of them would hum along
+            // the whole salon, and the pilot sits under the first for hours. So the one over
+            // the galley of the Kestrel is heard, the one in the lock of a hull
+            // with a plan and the one in Surveyor that carries the fan switch.
+            grille=Add(Loop("Supply grille","VentSupply",kestrel?At(new(0,2.36f,3.762f),p=>p.Grille):new(-1.51f,1.48f,.18f),.5f,2.3f));
             extract=Add(Loop("Washroom extract","VentReturn",kestrel?At(new(-2.834f,.06f,-3.552f),p=>p.Extract):new(-1.5f,1.9f,-3.2f),.4f,1.8f));
-            displays=Add(Loop("Displays","Electronics",kestrel?At(new(.55f,.86f,9.85f),p=>p.Displays):new(0,.95f,3.1f),.2f,.9f));
-            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?At(new(0,2.2f,-.62f),p=>p.Ballast):new(0,2.0f,-1.2f),.25f,1.2f));
             tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),p=>p.Tap):new(-1.2f,.8f,-1.17f),.6f));
             if(kestrel)
             {
-                if(plant==null) fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.5f,2.5f));
                 basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),p=>p.Basin),.6f));
-                reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,p=>p.Core),1,3.5f));
-                pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,p=>p.Core),.8f,3));
-                holdBallast=Add(Loop("Hold lighting","Ballast",At(new(0,2.5f,-13.4f),p=>p.Hold),.25f,1.2f));
                 plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),p=>p.Plate),2));
                 if(plant?.Crane is Vector3 hoist) crane=Add(Loop("Hold crane","CoolantPump",hoist,.7f));
             }
-            bow=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),p=>p.Bow):new(0,1.7f,3.5f),1.6f));
-            pane=Add(Loop("Rain on side glass","RainGlass",kestrel?At(new(3.2f,1.5f,3.2f),p=>p.Pane):new(1.75f,1.45f,-.8f),1.2f));
+            glass=Add(Loop("Rain on windscreen","RainGlass",kestrel?At(new(0,1.85f,11.2f),p=>p.Bow):new(0,1.7f,3.5f),1.6f));
             machines=list.ToArray();
-
-            for(int i=0;i<Spaces;i++)
-            {
-                var bed=beds[i]=owner.Own(owner.gameObject.AddComponent<AudioSource>());
-                bed.playOnAwake=false;
-                bed.loop=true;
-                bed.volume=0;
-                bed.priority=140;
-                bed.clip=Resources.Load<AudioClip>("Ship/"+BedNames[i]);
-            }
             for(int i=0;i<frame.Length;i++)
             {
                 var child=new GameObject("Hull frame audio");
@@ -366,9 +270,6 @@ namespace Heliopause
             reverb.room=-10000;
             reverb.enabled=false;
         }
-
-        internal float Atmospheres(Vector3 point) =>
-            game.Atmosphere.Pressure(game.ObservedHull.Air.At(point))/Atmosphere;
 
         // Boots on the deck, a seat or a bunk all rest on the frame.
         bool Contact => game.Seat!=Expedition.Station.Walking || game.Feet.Grounded;
@@ -411,7 +312,7 @@ namespace Heliopause
             if(!(dt>0)) return;
             var systems=game.systems;
             var ear=game.eyes.transform.position;
-            bool aboard=!game.Exterior && !game.Outside, hold=game.ObservedHull.Volumes.Hold>0, live=game.Power.Live;
+            bool aboard=!game.Exterior && !game.Outside, live=game.Power.Live;
             float ambience=game.Settings.cabin, air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/Atmosphere));
             Span<float> goal=stackalloc float[Spaces];
             goal.Clear();
@@ -422,74 +323,26 @@ namespace Heliopause
             {
                 shares[i]=Mathf.Lerp(shares[i],goal[i],1-Mathf.Exp(-6*dt));
                 if(shares[i]<.0005f && goal[i]==0) shares[i]=0;
-                // Equal power across the doorway. The bed is the sum of plant
-                // too small to place, and dies with the bus or the pressure.
-                Bed(i,live ? ambience*Presence((Space)i)*air*Mathf.Sqrt(shares[i]) : 0,dt);
             }
             Reverberate(air);
-            var core=game.Power.Reactor;
-            bool fans=systems.IsOn("Ventilation"), lit=systems.IsOn("Cabin");
-            for(int i=0;i<machines.Length && machines[i].Name=="Supply grille";i++)
-                Set(machines[i],fans?.10f*ambience:0,.985f+.012f*i);
-            Set(extract,fans?.10f*ambience:0);
-            Set(displays,systems.IsOn("Instruments")?.08f*ambience:0);
-            Set(ballast,lit?.055f*ambience:0);
-            Set(holdBallast,hold && (plant!=null?systems.IsOn("Hold"):lit)?.075f*ambience:0,.97f);
-            Set(tap,systems.IsOn("Tap")?.34f*ambience:0);
-            Set(basin,systems.IsOn("Basin tap")?.30f*ambience:0,1.06f);
-            // The cold store runs on its own thermostat, about two thirds duty.
-            cold=Mathf.Repeat(cold+dt,214);
-            Set(fridge,live && cold<138?.13f*ambience:0);
+            bool fans=systems.IsOn("Ventilation");
+            Set(grille,fans?.10f*ambience*owner.Others:0);
+            Set(extract,fans?.06f*ambience*owner.Others:0);
+            Set(tap,systems.IsOn("Tap")?.34f*ambience*owner.Others:0);
+            Set(basin,systems.IsOn("Basin tap")?.30f*ambience*owner.Others:0,1.06f);
             if(crane!=null && game.Cargo.Crane is DrayCrane hoist)
             {
                 if(hoist.Moving) crane.Place(hoist.Trolley);
                 Set(crane,live && hoist.Moving?.20f*ambience:0,1.22f);
             }
-            var stations=game.Bay?.Stations;
-            if(core!=null && (stations || plant!=null))
-            {
-                if(stations)
-                {
-                    var heart=ship.InverseTransformPoint(stations.TransformPoint(EngineSmoke.Bay));
-                    reactor.Place(heart);
-                    pump.Place(heart+Vector3.down*.95f);
-                }
-                float load=Mathf.Clamp01(core.OutputKW/Reactor.RatedKW);
-                Set(reactor,core.Enabled?(.20f+.13f*load+.16f*core.Heat)*ambience:0,.94f+.10f*load+.07f*core.Heat);
-                // The pump outlasts a trip. It is what brings the core back.
-                Set(pump,core.Enabled || core.Cooling?(.09f+.06f*load+.20f*core.Heat)*ambience:0,.92f+.09f*load+.22f*core.Heat);
-            }
             var sky=game.weather.Airflow;
             float rain=game.InOrbit?0:StormAudio.Bed*Mathf.Sqrt(Mathf.Clamp01(sky.Rain))*game.Settings.weather;
-            Wet(bow,.92f*rain,9000);
-            Wet(pane,.60f*rain,8000);
-            Wet(plate,hold?.80f*rain:0,6500);
-
-            for(int i=0;i<machines.Length;i++) machines[i].Listen(ear);
-            int voices=Mathf.Min(Slots,owner.Spare(machines));
-            for(int i=0;i<machines.Length;i++)
-            {
-                int rank=0;
-                for(int j=0;j<machines.Length;j++)
-                    if(machines[j].Heard>machines[i].Heard || machines[j].Heard==machines[i].Heard && j<i) rank++;
-                machines[i].Tick(rank<voices,dt);
-            }
+            // One rain: on the glass before him, or on the plate over the hold.
+            bool aft=plate!=null && shares[(int)Space.Hold]>.5f;
+            Wet(glass,aft?0:.62f*rain*owner.Others,9000);
+            Wet(plate,aft?.62f*rain*owner.Others:0,6500);
+            foreach(var machine in machines) machine.Tick(ear,dt);
             Structure(sky,dt);
-        }
-
-        void Bed(int i,float gain,float dt)
-        {
-            var bed=beds[i];
-            if(!bed.clip) return;
-            float level=bedLevels[i]=Mathf.Lerp(bedLevels[i],gain,1-Mathf.Exp(-6*dt));
-            if(gain==0 && level<.0008f)
-            {
-                bedLevels[i]=0;
-                if(bed.isPlaying) bed.Stop();
-                return;
-            }
-            bed.volume=level;
-            if(!bed.isPlaying) bed.Play();
         }
 
         void Reverberate(float air)
@@ -523,37 +376,49 @@ namespace Heliopause
             reverb.density=100;
         }
 
+        // The ship has come to rest after a crash. Two seconds of nothing, then the frame
+        // gives once more, and two ticks far apart.
+        internal void Rested()
+        {
+            creak=2;
+            (left,tick,gap)=(2,5,2);
+        }
+
         void Structure(Squall sky,float dt)
         {
             bool flying=game.InOrbit || game.Hovering;
-            if(aloft && !flying && !game.Afloat && game.damage.LegsIntact>0)
+            if(aloft && !flying && !game.Afloat && creak<=0 && game.damage.LegsIntact>0)
             {
-                settling=1;
-                Strike(settles.Next(),LandingGear.Feet[random.Next(LandingGear.Feet.Length)],.62f,1);
+                Strike(settles.Next(),LandingGear.Feet[random.Next(LandingGear.Feet.Length)],VesselAudio.Answer,1);
+                (left,tick,gap)=(6+random.Next(3),1.5f,1.4f);
             }
             aloft=flying;
-            settling=Mathf.MoveTowards(settling,0,dt/9);
-            float density=game.InOrbit?0:sky.Density;
-            stress.Step(dt,skin?skin.Glow:0,game.EngineSpool*(.25f+.75f*game.Output),density,
-                game.InOrbit?0:(sky.Wind-game.Local.Velocity).magnitude,game.Output*Mathf.Clamp01(game.Translation.magnitude),
-                game.Afloat?1:0);
-            // Weight coming onto the legs works the frame for a few seconds.
-            // So does the ground that will not let go of a buried hull.
-            float creaking=stress.Creaks+.7f*settling*settling+1.6f*game.Local.Straining;
-            if(Chance(stress.Ticks+.5f*settling,dt))
+            // Six to eight ticks that grow rarer over a minute, then none.
+            if(flying) left=0;
+            if(left>0 && (tick-=dt)<=0)
             {
-                // Metal nearest the drives gave up its heat last.
+                left--;
+                tick=gap*=1.6f;
                 var at=new Vector3(random.Next(2)==0?-2.6f:2.6f,.3f+2*(float)random.NextDouble(),Mathf.Lerp(-10,9.5f,(float)random.NextDouble()));
-                Strike(ticks.Next(),at,.16f+.24f*(float)random.NextDouble()*Mathf.Clamp01(.4f+stress.Skin),.93f+.16f*(float)random.NextDouble());
+                Strike(ticks.Next(),at,.7f+.3f*(float)random.NextDouble(),.93f+.16f*(float)random.NextDouble());
             }
-            if(Chance(creaking,dt))
-            {
-                var at=new Vector3(random.Next(2)==0?-2.2f:2.2f,2.1f,Mathf.Lerp(-8,8,(float)random.NextDouble()));
-                Strike(creaks.Next(),at,Mathf.Clamp(.12f+.5f*creaking,.12f,.44f),.88f+.2f*(float)random.NextDouble());
-            }
+            // A panel groans when the load on it is real: the ground that will not let go,
+            // closer together as it gives, or the first gust of a squall. Never on a timer.
+            spared+=dt;
+            float before=creak, load=game.Local.Straining;
+            if(creak>0) creak-=dt;
+            bool groan=before>0 && creak<=0 || load>.05f && spared>Mathf.Lerp(5.5f,2.5f,game.Local.Given);
+            float wind=game.InOrbit || !(sky.Density>0) ? 0 : sky.Wind.magnitude;
+            if(wind>17 && !blowing) groan|=spared>40;
+            blowing=wind>(blowing ? 13 : 17);
+            if(!groan) return;
+            spared=0;
+            // Somewhere along her, up to a step behind the pilot. The cab of the Dray lies far
+            // ahead of the middle of her hull.
+            float helm=game.Hull.Deck?.Helm.z ?? 8.8f;
+            var panel=new Vector3(random.Next(2)==0?-2.2f:2.2f,2.1f,helm-Mathf.Lerp(.8f,16.8f,(float)random.NextDouble()));
+            Strike(creaks.Next(),panel,before>0 ? 1 : Mathf.Lerp(.42f,.62f,load),.88f+.2f*(float)random.NextDouble());
         }
-
-        bool Chance(float perSecond,float dt) => perSecond>0 && random.NextDouble()<1-Math.Exp(-perSecond*dt);
 
         // Frame noise reaches the boots of anyone aboard. Outside, only the
         // air beside the skin can carry it.
@@ -578,15 +443,12 @@ namespace Heliopause
             voice.volume=gain;
             voice.pitch=pitch;
             voice.Play();
-            Strikes++;
         }
 
         internal void Stop()
         {
             foreach(var machine in machines) if(machine.Source) machine.Stop();
-            foreach(var bed in beds) if(bed) bed.Stop();
             foreach(var voice in frame) if(voice) voice.Stop();
-            Array.Clear(bedLevels,0,Spaces);
             Array.Clear(shares,0,Spaces);
             enclosed=0;
             if(reverb) reverb.enabled=false;

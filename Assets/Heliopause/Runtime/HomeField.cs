@@ -170,8 +170,8 @@ namespace Heliopause
         readonly Collider[] hits=new Collider[24];
         readonly Plane[] frustum=new Plane[6];
         readonly AudioSource[] voices=new AudioSource[4];
-        readonly AudioSource fan, swish;
-        readonly Takes opening, closing, setting, creaking, latching, lockers, unlockers, switching;
+        readonly AudioSource swish;
+        readonly Takes opening, closing, setting, latching, lockers, unlockers, switching;
         readonly AudioClip sheet;
         AudioClip stroke;
         int voice;
@@ -210,16 +210,9 @@ namespace Heliopause
                 return source;
             }
             for(int i=0;i<voices.Length;i++) voices[i]=Voice("Home cue");
-            fan=Voice("Home air unit");
-            fan.clip=Resources.Load<AudioClip>("Ship/VentSupply");
-            fan.loop=true;
-            fan.minDistance=.5f;
-            fan.maxDistance=4;
-            fan.rolloffMode=AudioRolloffMode.Linear;
             opening=new Takes("Ship/LeafOpen",3);
             closing=new Takes("Ship/LeafClose",3);
             setting=new Takes("Ship/CargoSet",3);
-            creaking=new Takes("Ship/HullCreak",5);
             latching=new Takes("Ship/CargoLatch",3);
             unlockers=new Takes("Ship/LockerOpen",3);
             lockers=new Takes("Ship/LockerClose",3);
@@ -231,7 +224,7 @@ namespace Heliopause
             swish.maxDistance=10;
             swish.rolloffMode=AudioRolloffMode.Linear;
             // A new source starts at full volume, which would sound until it had faded.
-            fan.volume=swish.volume=0;
+            swish.volume=0;
         }
 
         Transform Root
@@ -425,17 +418,17 @@ namespace Heliopause
             {
                 case HomeAction.Place or HomeAction.Move:
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
-                    Cue(setting.Next(),where,.5f);
+                    Cue(setting.Next(),where,VesselAudio.Answer);
                     break;
                 case HomeAction.Bundle:
                     int order=0;
                     foreach(var part in HomeLedger.Kit(change.Key,change.State&3,change.State>>2&3)) v.Rising[part.Key]=(Time.time+KitGap*order++,KitTime);
-                    Cue(latching.Next(),where,.5f);
+                    Cue(latching.Next(),where,VesselAudio.Answer);
                     break;
-                case HomeAction.Remove: Cue(latching.Next(),where,.42f); break;
+                case HomeAction.Remove: Cue(latching.Next(),where,VesselAudio.Answer); break;
                 case HomeAction.Fold: Cue(sheet,where,.7f); break;
                 case HomeAction.SetState:
-                    if(change.Fitting!=0) Cue(switching.Next(),where,.4f);
+                    if(change.Fitting!=0) Cue(switching.Next(),where,VesselAudio.Answer);
                     // Doors tell their own sound once they move.
                     break;
             }
@@ -528,7 +521,7 @@ namespace Heliopause
             source.volume=1;
             source.Strike(clip,gain*game.Settings.steps);
         }
-        internal void Lockers(bool open,Vector3 at) => Cue((open?unlockers:lockers).Next(),at,.45f);
+        internal void Lockers(bool open,Vector3 at) => Cue((open?unlockers:lockers).Next(),at,VesselAudio.Answer);
 
         View Follow(HomeSite site)
         {
@@ -641,7 +634,7 @@ namespace Heliopause
                     break;
                 }
             Land();
-            Listen(dt);
+            Swish(dt);
             Hark(dt);
             Cover();
             if(Unsaved && Time.unscaledTime>=saveAt)
@@ -708,7 +701,7 @@ namespace Heliopause
                 {
                     d.Open=open;
                     d.Clear=0;
-                    Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),.34f);
+                    Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),VesselAudio.Answer);
                 }
                 float next=MoveTowards(d.Aperture,open?1:0,dt/Slide);
                 if(next!=d.Aperture && !(next<d.Aperture && Standing(v,d,.62f)))
@@ -1315,32 +1308,6 @@ namespace Heliopause
         internal Hearing.Passage Reach(Vector3 at) => Gas!=null && Here.RoomAt(Into(Here,at))!=null?Hearing.Passage.Open:Passage;
         internal bool Bare(in RaycastHit hit) => Struck(hit,out var v,out var key,out _) && v.Site.Parts.TryGetValue(key,out var p) && p.Framed;
         internal bool Fabric(in RaycastHit hit) => Struck(hit,out var v,out var key,out _) && v.Site.Parts.TryGetValue(key,out var p) && HomeShape.Fabric(p.Kind);
-
-        void Listen(float dt)
-        {
-            float gain=0;
-            if(order.Count>0 && order[0].Awake)
-            {
-                var v=order[0];
-                var ear=game.eyes.transform.position;
-                float nearest=16;
-                foreach(var piece in v.Pieces)
-                {
-                    if(piece.Part is not (Part.AirUnit or Part.FieldDoor)) continue;
-                    var at=v.Root.TransformPoint(piece.Pose.MultiplyPoint3x4(piece.Part==Part.AirUnit?new Vector3(0,.7f,0):new Vector3(.85f,1.1f,.15f)));
-                    float range=(at-ear).sqrMagnitude;
-                    if(range>=nearest) continue;
-                    nearest=range;
-                    fan.transform.position=at;
-                    gain=Gas?.Pumping==true && Gas.Oxygen<99?.15f:.055f;
-                }
-            }
-            gain*=game.Settings.cabin;
-            fan.volume=MoveTowards(fan.volume,gain,dt*.4f);
-            Swish(dt);
-            if(fan.volume>0) { if(!fan.isPlaying && fan.clip) fan.Play(); }
-            else if(fan.isPlaying) fan.Pause();
-        }
 
         // Roofs and floors of the nearest home, for the rain and the grass.
         void Cover()

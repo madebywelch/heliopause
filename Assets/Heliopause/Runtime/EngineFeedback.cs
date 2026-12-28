@@ -2,22 +2,6 @@ using System;
 
 namespace Heliopause
 {
-    // Gains before distance and settings. The shared turbine recording stays
-    // on Expedition.engines, these surround it with the rest of the machine.
-    public readonly struct DriveMix
-    {
-        public readonly float Idle, Intake, Combustion, Lift, Structure;
-
-        public DriveMix(float idle, float intake, float combustion, float lift, float structure)
-        {
-            Idle = idle;
-            Intake = intake;
-            Combustion = combustion;
-            Lift = lift;
-            Structure = structure;
-        }
-    }
-
     public static class EngineFeedback
     {
         private static float Unit(float x) => Math.Max(0f, Math.Min(1f, x));
@@ -65,28 +49,6 @@ namespace Heliopause
             return falloff * (mounts + 0.78f * exhaust);
         }
 
-        // Rotor whine dominates at idle and is buried by the roar under load.
-        // Intake and exhaust need air on both sides of the shell. The frame
-        // needs only the listener's boots, so it is all that a vacuum leaves.
-        public static DriveMix Layers(float spool, float main, float lift, float density,
-            float pressure, float path, bool outside)
-        {
-            if (!float.IsFinite(spool) || !float.IsFinite(main) || !float.IsFinite(lift) ||
-                !float.IsFinite(density) || !float.IsFinite(pressure) || !float.IsFinite(path)) return default;
-            spool = Unit(spool);
-            float air = (float)Math.Sqrt(Unit(density));
-            float thrust = (float)Math.Sqrt(Unit(main)), hover = (float)Math.Sqrt(Unit(lift));
-            float whine = spool * (1f - 0.55f * Unit(main));
-            float draw = spool * (0.22f + 0.78f * Math.Max(thrust, 0.8f * hover));
-            if (outside) return new DriveMix(0.6f * air * whine, air * draw, air * thrust, air * hover, 0f);
-
-            float cabin = (float)Math.Sqrt(Unit(pressure));
-            float shell = 0.25f * air * cabin;
-            float frame = spool * (0.14f + 0.64f * thrust + 0.56f * hover);
-            return new DriveMix(cabin * Unit(path) * whine, shell * draw, shell * thrust, shell * hover,
-                Unit(frame));
-        }
-
         // An ear stops noticing a steady hum. A loudspeaker keeps playing it for
         // hours. Give a new sound its full level, then let it sink into the
         // background until something changes. heard follows the slow average.
@@ -119,9 +81,5 @@ namespace Heliopause
 
         public static float Compressor(float atmospheres) =>
             float.IsNaN(atmospheres) ? 0f : 0.045f + 0.108f * (float)Math.Sqrt(Unit(atmospheres));
-
-        public static float Rain(float rain, float exposure) =>
-            float.IsNaN(rain) || float.IsNaN(exposure) ? 0f :
-            0.18f * (float)Math.Sqrt(Unit(rain)) * (1f - Smooth(exposure));
     }
 }

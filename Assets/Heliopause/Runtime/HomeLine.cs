@@ -259,7 +259,7 @@ namespace Heliopause
             v.Cord.Present();
         }
 
-        // The jacket creaks and the reel meets its stop, once for each time it runs out.
+        // The reel meets its stop, once for each time the cable runs out.
         void Tauten(View v,Vector3 hand,float length)
         {
             float left=HomeCable.Length-length;
@@ -268,8 +268,7 @@ namespace Heliopause
             v.Taut=true;
             v.Tautened=Time.time;
             var at=v.Root.TransformPoint(hand);
-            Cue(creaking.Next(),at,.16f);
-            Cue(setting.Next(),at,.2f);
+            Cue(setting.Next(),at,VesselAudio.Answer);
         }
 
         // Stowed at the post. The cable runs in over the ground and brings its plug.

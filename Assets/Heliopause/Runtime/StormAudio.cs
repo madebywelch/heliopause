@@ -6,8 +6,6 @@ namespace Heliopause
     {
         public AudioSource Wind {get;}
         public AudioSource Rain {get;}
-        public AudioSource Roof {get;}
-        public AudioSource Hull {get;}
         public AudioSource Gust {get;}
         public AudioSource Thunder {get; private set;}
         public int ThunderCount {get; private set;}
@@ -22,24 +20,24 @@ namespace Heliopause
         // How much new snow dulls the open air, from none to a deep cover.
         public float Hush {get; set;}
 
-        // Constant noise tires the ear. Every steady wind and rain bed, here,
-        // in Soundscape and in ShipAcoustics, is held back by this much.
+        // Constant noise tires the ear. Steady wind and rain, here, in Soundscape and
+        // in ShipAcoustics, are held back by this much.
         internal const float Bed=.62f;
 
-        // Wind is heard when it is news. A day's breeze is silent, a strong wind
-        // fades in and only a storm is full. High bare ground hears a little sooner.
-        internal static float Blow(float speed,float bare) =>
-            Mathf.Max(Mathf.Pow(Rise(10,24,speed),1.4f),.25f*bare*Rise(3,12,speed));
-        // What still leans on a shut hull or the walls of a home.
-        static float Gale(float speed) => Mathf.SmoothStep(0,1,Rise(17,26,speed));
+        // Wind is a storm or it is not heard. A day's breeze and a windy summit are silent.
+        internal static float Blow(float speed) => Mathf.Pow(Rise(17,28,speed),1.2f);
         // Air torn past an open door in flight, or past someone falling.
-        static float Rush(float speed) => Mathf.Pow(Rise(6,50,speed),.8f);
+        static float Rush(float speed) => Mathf.Pow(Rise(12,50,speed),.8f);
         static float Rise(float from,float to,float v) => Mathf.Clamp01((v-from)/(to-from));
 
         // The wind that lasts, without its gusts. Every steady wind follows it.
         public float Settled {get; private set;}
-        // How far the ground stands above the land around, from 0 to 1.
-        public float Bare {get; set;}
+        // Sand or snow that streams past takes the place of the wind.
+        public float Drift {get; set;}
+        // Behind the glass the rain is on the helmet, and Soundscape has it.
+        public float Helmet {get; set;}
+        // What a piece of music leaves of the weather. Thunder is not asked.
+        public float Others {get; set;}=1;
         // What a rock or a hull upwind leaves of the wind, and the earth overhead.
         public float Lee {get; set;}=1;
         public float Sky {get; set;}=1;
@@ -55,6 +53,7 @@ namespace Heliopause
             public Vector3 direction;
             public float delay, strength, range, metres;
             public AudioClip take;
+            public float force;
         }
 
         readonly Roll[] rolls = new Roll[2];
@@ -79,24 +78,21 @@ namespace Heliopause
                 return voice;
             }
 
-            // The scene's sources share one object, where a filter would dull
-            // the cabin fan as well. Hand their part to voices of their own.
+            // The scene's sources share one object, and so would their filters.
+            // Hand their part to voices of their own.
             wind.Stop();
             rain.Stop();
             wind.volume = rain.volume = 0;
-            Wind = Voice("Wind",Load("Air") ?? Load("Wind") ?? wind.clip,true);
+            Wind = Voice("Wind",Load("Air"),true);
             windFilter = Wind.gameObject.AddComponent<AudioLowPassFilter>();
-            Rain = Voice("Rain",Load("Rain") ?? rain.clip,true);
+            Rain = Voice("Rain",Load("Rain"),true);
             rainFilter = Rain.gameObject.AddComponent<AudioLowPassFilter>();
-            // The scene still holds a cabin fan. ShipAcoustics has the grilles instead.
+            // The scene still holds a cabin fan. A parked ship is quiet.
             if(fans)
             {
                 fans.Stop();
                 fans.volume=0;
             }
-            Roof = Voice("Rain on hull",Load("Roof"),true);
-            Hull = Voice("Wind through hull",Wind.clip,true);
-            Hull.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 620;
             Gust = Voice("Wind gust",Load("Gust"));
             gustFilter = Gust.gameObject.AddComponent<AudioLowPassFilter>();
             near = Load("ThunderNear");
@@ -158,11 +154,9 @@ namespace Heliopause
             if(!running) return;
             running = false;
             level = cooldown = 0;
-            Wind.volume = Rain.volume = Roof.volume = Hull.volume = Gust.volume = 0;
+            Wind.volume = Rain.volume = Gust.volume = 0;
             Wind.Stop();
             Rain.Stop();
-            Roof.Stop();
-            Hull.Stop();
             Gust.Stop();
             foreach(var roll in rolls)
             {
@@ -171,9 +165,6 @@ namespace Heliopause
                 roll.source.Stop();
             }
         }
-
-        // A hull always lets some weather in. A home does only what its walls do.
-        float Through(float shut,float open) => Home.Indoors ? open*Home.Gain : Mathf.Lerp(shut,open,Exposure);
 
         public void Tick(Squall air,Vector3 relativeWind,Vector3 listenerRight,float exposure,float ambience,float dt)
         {
@@ -194,44 +185,33 @@ namespace Heliopause
                 mean = Settled = air.Wind.magnitude;
             }
             Settled = Mathf.Lerp(Settled,air.Wind.magnitude,1-Mathf.Exp(-dt/12));
-            float gale = Gale(Settled*Lee)*Sky;
-            float weather = Mathf.Lerp(gale,Blow(Settled*Lee,Bare)*Sky,Exposure);
-            float blow = Mathf.Max(weather,Rush(Motion));
+            float weather = Blow(Settled*Lee)*Sky;
+            float blow = Mathf.Max(weather*(1-Drift),Rush(Motion));
             level = Mathf.MoveTowards(level,1,dt*3);
             float gain = ambience*level*Mathf.Sqrt(air.Density);
             // Thunder is brief and keeps its level.
-            float bed = gain*Bed*(1-.4f*Hush);
+            float bed = gain*Bed*(1-.4f*Hush)*Others;
             float wet = Mathf.Sqrt(air.Rain);
-            float inside = 1-Exposure;
-            Level(Wind,bed*Exposure*.74f*blow);
+            Level(Wind,bed*Exposure*.55f*blow);
             Wind.panStereo = pan*.52f;
             Wind.pitch = .84f+.27f*blow;
-            // Only the distance field. Soundscape adds what the drops nearby fall on.
-            Level(Rain,bed*wet*Through(Roof.clip ? .02f : .31f,.56f));
+            // For a bare head in the open, at an open door or under the roof of a home.
+            Level(Rain,bed*wet*(1-Helmet)*.56f*(Home.Indoors ? Home.Gain : Exposure));
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
-
-            Level(Roof,bed*EngineFeedback.Rain(air.Rain,Exposure));
-            Roof.panStereo = pan*breeze*.23f;
-            Roof.pitch = .97f+.04f*breeze;
-            // Leave room for distinct rain strikes on the roof in a squall.
-            // A storm leans on the walls of a home, and less is felt further in.
-            Level(Hull,bed*inside*Mathf.Lerp(.22f,.14f,wet)*gale*(Home.Indoors ? Mathf.Sqrt(Home.Gain) : 1));
-            Hull.pitch = .82f+.16f*gale;
-            Hull.panStereo = pan*.34f;
 
             // Measure gusts against prevailing air, not a pilot accelerating.
             float flow = air.Wind.magnitude;
             mean = Mathf.Lerp(mean,flow,1-Mathf.Exp(-dt/4));
             cooldown -= dt;
-            if(flow-mean>1.35f && weather>0 && cooldown<=0 && Gust.clip && !Gust.isPlaying)
+            if(flow-mean>1.35f && weather>.1f && cooldown<=0 && Gust.clip && !Gust.isPlaying)
             {
-                cooldown = Mathf.Max(9,Gust.clip.length);
+                cooldown = 30;
                 gustGain = Mathf.Clamp01((flow-mean)*.55f);
                 Gust.Play();
             }
             Gust.panStereo = pan*.65f;
-            Gust.volume = bed*gustGain*Mathf.Sqrt(weather)*Through(.10f,.34f);
+            Gust.volume = bed*gustGain*Mathf.Sqrt(weather)*.34f*(Home.Indoors ? Home.Gain : Exposure);
             float cutoff = Mathf.Min(Home.Cutoff,Hearing.Aperture(Cutoff,Exposure));
             windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency = cutoff;
             Thunderstorm(air,listenerRight,gain,dt);
@@ -250,6 +230,8 @@ namespace Heliopause
                 roll.direction = air.Discharge.normalized;
                 roll.strength = Mathf.Sqrt(air.DischargeStrength)*Mathf.Lerp(.65f,.32f,roll.range);
                 roll.take = metres<1320 ? near : metres<1830 ? middle : far;
+                // The recordings do not know how close they are. Near is the loudest.
+                roll.force = roll.take==near ? 2.5f : roll.take==middle ? .7f : 1;
             }
             foreach(var roll in rolls)
             {
@@ -265,7 +247,7 @@ namespace Heliopause
                     }
                 }
                 if(!roll.source.clip) continue;
-                roll.source.volume = gain*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
+                roll.source.volume = gain*roll.strength*roll.force*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
                 roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
             }

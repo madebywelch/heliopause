@@ -53,7 +53,7 @@ namespace Heliopause
             bool success=freightAction==FreightAction.Secure ? Cargo.SetDown(Freight[freightSlot],freightStand)
                 : Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed)
                 : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed,freightSpot,default);
-            if(!success) SwitchSound(false);
+            if(!success) Refused();
             else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
             if(success && freightAction==FreightAction.SetDown && Freight[freightSlot] is { } put) Notify(put.Contents+" stays here until somebody picks it up",2.4f);
             if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":freightAction==FreightAction.Secure?"Something is in the way":"Somebody was faster. Look again.",1.8f);

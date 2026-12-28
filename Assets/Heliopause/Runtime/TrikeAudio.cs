@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Follow both a local drivetrain and a replicated one. Motor speed
-    // controls pitch, while electrical load has a separate, faster attack.
+    // One motor that follows the hand and one tyre that tells the ground. Follow both
+    // a local drivetrain and a replicated one.
     internal sealed class TrikeAudio
     {
         readonly Expedition game;
-        readonly AudioSource motor,load,switching,connector,inverter,knock,growth;
+        readonly AudioSource motor,switching,connector,knock,growth;
         readonly AudioClip start,stop,attach,release;
         readonly AudioLowPassFilter[] walls=new AudioLowPassFilter[2];
         readonly bool local;
@@ -22,7 +22,7 @@ namespace Heliopause
         readonly AudioSource[] tyres=new AudioSource[2];
         readonly float[] rolling=new float[2];
         readonly AudioClip[] treads=new AudioClip[3];
-        readonly Takes knocks=new("Flight/TrikeKnock",4), leaves=new("Footsteps/ScuffGrass",3), snaps=new("Flight/StemSnap",4);
+        readonly Takes knocks=new("Flight/TrikeKnock",4), snaps=new("Flight/StemSnap",4);
         readonly FloraField flora;
         float hush,habit;
         readonly RaycastHit[] hits=new RaycastHit[6];
@@ -36,12 +36,7 @@ namespace Heliopause
         readonly VehicleSpec driving;
         TrikeFlood.Stage stage;
         float slosh,ring;
-        int tyre;
-
-        internal float Whine => inverter.isPlaying?inverter.volume:0;
-        internal float Tread => tyres[tyre].isPlaying?tyres[tyre].volume:0;
-        internal string Surface => surface.ToString();
-        internal int Knocks {get;private set;}
+        int tyre, rung;
 
         internal TrikeAudio(Expedition game,VehicleModel model)
         {
@@ -56,10 +51,8 @@ namespace Heliopause
             var axle=new GameObject("Rear axle audio").transform;
             axle.SetParent(model.Root,false);
             axle.localPosition=new Vector3(0,model.Spec.Radius,-model.Spec.HalfBase);
-            motor=Voice(axle,sound.Motor+"Motor");
-            load=Voice(axle,sound.Motor+"Load");
+            motor=Voice(axle,sound.Motor+"Load");
             switching=Voice(axle);
-            inverter=Voice(axle,sound.Motor+"Whine");
             root=model.Root;
             var hub=new GameObject("Tyre audio").transform;
             hub.SetParent(model.Root,false);
@@ -180,37 +173,32 @@ namespace Heliopause
             float demand=Mathf.Clamp01(Mathf.Abs(throttle))*(loaded?1:.8f);
             torque=Mathf.Lerp(torque,on?demand:0,1-Mathf.Exp(-13*dt));
             spin=Mathf.MoveTowards(spin,on?1:0,dt*(on?2.8f:1.9f));
-            Loop(motor,drive*spin*(.19f+.23f*rotation),.72f+.88f*rotation);
-            Loop(load,drive*spin*(.26f*torque+.11f*rotation),.67f+1.1f*rotation);
-            // Switching noise follows current more than speed. It is thin
-            // when coasting and bites as soon as the throttle opens.
-            Loop(inverter,drive*spin*(.030f+.05f*rotation+.13f*torque),.62f+.80f*rotation+.05f*torque);
+            Loop(motor,drive*spin*(.13f*torque+.07f*rotation),.67f+1.1f*rotation);
             Roll(speed,path*settings.engine,riding,dt);
             Ride(path*settings.steps,riding,dt);
             Growth(path*settings.steps,dt);
         }
 
-        // Single brushes and cracks with room between them. The longer a drive
-        // stays in the growth the less of it is told, so it never turns into a
-        // steady noise.
+        // Single stems that break, with room between them. The longer a drive stays in
+        // the growth the less of it is told, so it never turns into a steady noise.
         void Growth(float gain,float dt)
         {
             if(!flora) return;
             hush-=dt;
             habit=Mathf.MoveTowards(habit,0,dt/9);
-            float crack=flora.Crackle, brush=Mathf.Clamp01(flora.Rustle*.35f);
+            float crack=flora.Crackle;
             flora.Hush();
-            if(hush>0 && !(crack>0 && hush<.25f) || brush<.12f && crack<=0 || !(gain>0)) return;
+            if(hush>.25f || crack<=0 || !(gain>0)) return;
             hush=Random.Range(.35f,.9f)*(1+1.6f*habit);
-            float loud=crack>0?.10f+.08f*crack:.05f+.07f*brush;
+            float loud=.10f+.08f*crack;
             habit=Mathf.Min(1,habit+.16f);
             growth.volume=gain*loud*(1-.65f*habit);
             growth.pitch=Random.Range(.86f,1.14f);
-            Cue(growth,crack>0?snaps.Next():leaves.Next());
+            Cue(growth,snaps.Next());
         }
 
-        // Two soft notes, well below the terrain alarm. They repeat every
-        // couple of seconds for as long as the housings are taking on water.
+        // Two soft notes, well below the terrain alarm. Three times while the housings are
+        // taking on water, and then only a reminder.
         void Flood(float path,float speed,float water,TrikeFlood.Stage flood,bool riding,float dt)
         {
             var settings=game.Settings;
@@ -227,8 +215,9 @@ namespace Heliopause
             }
             ring-=dt;
             // Once the hubs are clear it only drains, and needs no reminding.
+            if(flood!=TrikeFlood.Stage.Leaking) rung=0;
             if(flood!=TrikeFlood.Stage.Leaking || ring>0 || water<driving.Water.Motors.Seam) return;
-            ring=1.9f;
+            ring=++rung<3 ? 1.9f : 20;
             Cue(alarm,chime?chime:chime=Chime());
         }
 
@@ -324,12 +313,11 @@ namespace Heliopause
             heave=Mathf.Lerp(heave,jumped?0:rise,1-Mathf.Exp(-14*dt));
             float strike=local ? driven.Impact : 0;
             float hard=jumped ? 0 : Mathf.Max(Mathf.InverseLerp(.45f,2.4f,change),Mathf.InverseLerp(.3f,5,strike));
-            if(hard<=0 || jolt>0 || !(gain>0)) return;
-            jolt=.19f;
-            knock.volume=gain*(riding?.5f:.62f)*Mathf.Lerp(.3f,1,hard);
+            if(hard<=.35f || jolt>0 || !(gain>0)) return;
+            jolt=.4f;
+            knock.volume=gain*(riding?.5f:.62f)*Mathf.InverseLerp(.1f,1,hard);
             knock.pitch=1.08f-.2f*hard;
             Cue(knock,knocks.Next());
-            Knocks++;
         }
 
         internal void Stop()
@@ -338,10 +326,8 @@ namespace Heliopause
             observed=powered=connected=false;
             rotation=torque=spin=0;
             if(motor) motor.Stop();
-            if(load) load.Stop();
             if(switching) switching.Stop();
             if(connector) connector.Stop();
-            if(inverter) inverter.Stop();
             if(knock) knock.Stop();
             if(growth) growth.Stop();
             if(wake) wake.Stop();

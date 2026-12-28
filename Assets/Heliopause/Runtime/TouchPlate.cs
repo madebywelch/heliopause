@@ -206,13 +206,12 @@ namespace Heliopause
 
         // A finger on the glass of whatever plate the ray meets. The light answers
         // at once. When nothing has changed a moment later, the field turns amber.
-        // True for a door or a ramp, whose click is not made elsewhere.
         static TouchPlate touched;
         static State before;
         static int spot;
         static float since;
 
-        internal static bool Press(Ray ray,float slack=.02f)
+        internal static void Press(Ray ray,float slack=.02f)
         {
             TouchPlate plate=null;
             float reach=Finger;
@@ -227,13 +226,12 @@ namespace Heliopause
                 if(under<0 || sure && !exact) continue;
                 (plate,field,reach,sure)=(all[i],under,d,exact);
             }
-            if(plate==null) return false;
+            if(plate==null) return;
             var at=plate.nearest;
             (touched,spot,before,since)=(plate,field,plate.states[field],0);
             press=at;
             pressed=at.InverseTransformPoint(plate.Middle(at,field));
             Glow();
-            return plate.pads.Length>0;
         }
         static Transform press;
         static Vector3 pressed;
@@ -245,16 +243,17 @@ namespace Heliopause
         }
 
         // slow is how long an answer may take, for a guest whose captain decides.
-        internal static void Tick(float dt,float slow=0)
+        // True in the frame in which the answer turns out to be no.
+        internal static bool Tick(float dt,float slow=0)
         {
-            if(touched==null) return;
+            if(touched==null) return false;
             float was=since;
             since+=dt;
             if(!press || !touched.frame)
             {
                 touched=null;
                 Shader.SetGlobalVector(pressId,new Vector4(0,0,0,-1));
-                return;
+                return false;
             }
             Glow();
             float due=Patience+slow;
@@ -262,12 +261,14 @@ namespace Heliopause
             {
                 touched.sulks[spot]=true;
                 touched.Paint();
+                return true;
             }
-            if(since<due+Sulk) return;
+            if(since<due+Sulk) return false;
             touched.sulks[spot]=false;
             touched.Paint();
             touched=null;
             Shader.SetGlobalVector(pressId,new Vector4(0,0,0,-1));
+            return false;
         }
 
         // ---------------------------------------------------------------- glass

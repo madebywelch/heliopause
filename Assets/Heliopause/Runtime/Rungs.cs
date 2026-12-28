@@ -49,7 +49,7 @@ namespace Heliopause
                 var from=new Vector3(rungs.foot.x+.4f*side,rungs.top.y-1.5f,rungs.foot.z);
                 if(!Physics.Raycast(from,-up,out var ground,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 {
-                    Notify("Nothing to stand on down there");
+                    Deny("Nothing to stand on down there");
                     return;
                 }
                 end=ground.point+.02f*up;

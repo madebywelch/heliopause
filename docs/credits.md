@@ -6,7 +6,7 @@ The ship, suit, pilot, land animals, interior and weather station are modeled in
 
 ## Audio
 
-The project includes local recordings and generated sound effects. ElevenLabs generated the outdoor, ship, fuel cell, suit and storm sounds, and six pieces of the score, from the descriptions in the [clip lists](../Tools/Audio/clips/). [generate.py](../Tools/Audio/generate.py) requests the takes and [master.py](../Tools/Audio/master.py) picks, loops and levels them. The Sound plugin supplied earlier footsteps, animal calls, ship impacts, moving fixtures, pressure cues, and the instrumental tracks *Solitude*, *Periapsis* and *Entry*. No service credentials are needed to play.
+The project includes local recordings and generated sound effects. ElevenLabs generated the outdoor, ship, fuel cell, suit and storm sounds, and most of the score, from the descriptions in the [clip lists](../Tools/Audio/clips/). [generate.py](../Tools/Audio/generate.py) requests the takes and [master.py](../Tools/Audio/master.py) picks, loops and levels them. The Sound plugin supplied earlier footsteps, animal calls, ship impacts, moving fixtures, pressure cues, and the instrumental tracks *Ascent*, *Periapsis* and *Entry*. *Ascent* plays on entering orbit. It was called *Solitude* until build 0092 and is not the piece of that name for the summits. No service credentials are needed to play.
 
 The [vehicle sound renderer](../Tools/Audio/vehicle_effects.py) combines those mechanical recordings with synthesized rotor and gear sounds for ship ignition, the trike motor and the oxygen coupling.
 

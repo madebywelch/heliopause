@@ -4,18 +4,18 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // The world outside, built from what is really around the listener. Each
-    // layer states its own reason to be heard and is silent without it. The
-    // broad wind and rain beds and the thunder belong to StormAudio.
+    // The one voice of the place around the listener. Every layer states its reason to
+    // be heard and the strongest has the word: the sea on a beach, the rain on the
+    // helmet, one tree in a gust. Mostly there is none. Wind and thunder belong to
+    // StormAudio.
     public sealed class Soundscape
     {
         public enum Layer
         {
-            Rock, Whistle, Canopy, Canopy2, Canopy3, Canopy4, Grass, Sand, Snow, Surf, Lapping,
-            Helmet, Leaf, Soil, Stone, Water, Submerged
+            Canopy, Canopy2, Canopy3, Canopy4, Grass, Sand, Snow, Surf, Lapping, Helmet, Submerged
         }
 
-        public const int Layers=(int)Layer.Submerged+1, Trees=4, Voices=7;
+        public const int Layers=(int)Layer.Submerged+1, Trees=4, Voices=2;
 
         // What a listener could justify hearing, in metres, metres per second
         // and fractions. Mix reads nothing else, so any place can be posed.
@@ -27,7 +27,7 @@ namespace Heliopause
             public float Wind, Rain, Height, Land;
             // The wind without its gusts, and how far this ground stands above the rest.
             public float Steady, Bare;
-            public float Rock, Soil, Edge, Loose, Snow, Sward;
+            public float Loose, Snow, Sward;
             public float Shore, Swell, Water;
             public float Cover, Crown;
             public Vector4 TreeRange, TreeHeight, TreeWind;
@@ -52,8 +52,6 @@ namespace Heliopause
             float land=ground*s.Land;
             float rain=Mathf.Sqrt(Mathf.Clamp01(s.Rain));
 
-            gain[(int)Layer.Rock]=.58f*land*s.Rock*StormAudio.Blow(s.Steady,s.Bare)*(.55f+.45f*s.Edge);
-            gain[(int)Layer.Whistle]=.34f*land*s.Rock*s.Edge*Ease(15,25,s.Steady);
             for(int i=0;i<Trees;i++)
             {
                 float height=s.TreeHeight[i];
@@ -62,16 +60,16 @@ namespace Heliopause
                 // about half its height and fades out by sixty metres.
                 float near=Mathf.Min(1,(1.2f+.42f*height)/Mathf.Max(.1f,s.TreeRange[i]));
                 float size=Mathf.Lerp(.55f,1,Rise(2,9,height));
-                gain[(int)Layer.Canopy+i]=.51f*s.TreeStir[i]*open*size*near*(1-Ease(32,60,s.TreeRange[i]))*
+                gain[(int)Layer.Canopy+i]=.20f*s.TreeStir[i]*open*size*near*(1-Ease(32,60,s.TreeRange[i]))*
                     Mathf.Pow(Rise(.8f,15,s.TreeWind[i]),.8f)*(1-.25f*rain);
             }
-            gain[(int)Layer.Grass]=.26f*s.Stir*land*s.Sward*Mathf.Pow(Rise(1.2f,14,s.Wind),.85f)*(1-.4f*rain);
+            gain[(int)Layer.Grass]=.060f*s.Stir*land*s.Sward*Mathf.Pow(Rise(1.2f,14,s.Wind),.85f)*(1-.4f*rain);
             // Grains leave the ground above a threshold and rain pins them.
-            gain[(int)Layer.Sand]=.46f*land*s.Loose*Ease(12,24,s.Steady)*(1-Ease(0,.12f,s.Rain));
-            gain[(int)Layer.Snow]=.40f*land*s.Snow*Ease(12,24,s.Steady)*(1-Ease(.02f,.25f,s.Rain));
+            gain[(int)Layer.Sand]=.46f*land*s.Loose*Ease(15,26,s.Steady)*(1-Ease(0,.12f,s.Rain));
+            gain[(int)Layer.Snow]=.20f*land*s.Snow*Ease(15,26,s.Steady)*(1-Ease(.02f,.25f,s.Rain));
             float sea=Mathf.Clamp01(s.Swell/.9f);
             gain[(int)Layer.Surf]=.85f*open*s.Water*sea*(1-Ease(35,120,s.Height))*
-                (1-Ease(90,170,s.Shore))/(1+s.Shore/16);
+                (1-Ease(30,60,s.Shore))/(1+s.Shore/16);
             // Close water on stone, or against the skin of a floating hull.
             float brink=.30f*ground*(1-Ease(6,16,s.Shore))/(1+s.Shore/3);
             float hull=s.HullWater*(1-s.Submerged)*Mathf.Lerp(.13f,.24f*air,s.Exposure)*(.5f+.5f*sea);
@@ -79,13 +77,20 @@ namespace Heliopause
             float chest=.34f*open*Ease(.25f,1.3f,s.Wading)*(.6f+.4f*sea);
             gain[(int)Layer.Lapping]=Mathf.Max(Mathf.Max(brink,hull),chest);
 
-            gain[(int)Layer.Helmet]=.52f*open*s.Helmet*rain*(1-s.Cover)*(1-.45f*s.Crown);
-            gain[(int)Layer.Leaf]=.44f*ground*rain*Mathf.Clamp01(.55f*s.Sward*s.Land+s.Crown);
-            gain[(int)Layer.Soil]=.34f*land*rain*Mathf.Max(s.Soil,s.Loose)*(1-.65f*s.Sward);
-            gain[(int)Layer.Stone]=.36f*land*rain*s.Rock;
-            gain[(int)Layer.Water]=.34f*ground*rain*Mathf.Max(1-s.Land,.8f*(1-Ease(2,11,s.Shore)));
+            gain[(int)Layer.Helmet]=.38f*open*s.Helmet*rain*(1-s.Cover)*(1-.45f*s.Crown);
             gain[(int)Layer.Submerged]=.55f*s.Submerged*s.Exposure*(1-.35f*Ease(2,20,s.Fathoms));
         }
+
+        // The strongest reason has the word, and keeps it until another is half as
+        // strong again. The rest are silent.
+        void Lead(float[] gain)
+        {
+            int best=0;
+            for(int i=1;i<Layers;i++) if(gain[i]>gain[best]) best=i;
+            if(lead<0 || gain[lead]<Faint || gain[best]>1.5f*gain[lead]) lead=best;
+            for(int i=0;i<Layers;i++) if(i!=lead) gain[i]=0;
+        }
+        int lead=-1;
 
         sealed class Channel
         {
@@ -116,10 +121,10 @@ namespace Heliopause
         float stirAge=Stirring, stirRest;
         int stirred;
         readonly (double east,double north,float open)[] shore=new (double,double,float)[Bearings];
-        readonly (float rock,float soil,float snow,float loose,float edge)[] plots=new (float,float,float,float,float)[Plots];
+        readonly (float snow,float loose)[] plots=new (float,float)[Plots];
         Surroundings here;
         Vector3 surfAt, windward=Vector3.forward;
-        float scan, lee=1, cover, spread, nextIce=20, iceGain;
+        float scan, lee=1, cover, spread, nextIce=90, iceGain;
         int plot, bearing, world=-1;
         double lastEast, lastNorth;
         bool playing;
@@ -127,6 +132,8 @@ namespace Heliopause
         public ref readonly Surroundings Here => ref here;
         public float Level(Layer layer) => level[(int)layer];
         public int Playing { get; private set; }
+        // How much of the wind is sand or snow streaming past.
+        internal float Drift => Mathf.Clamp01(6*Mathf.Max(level[(int)Layer.Sand],level[(int)Layer.Snow]));
         // Wind over the listener once a hull or a rock face is upwind of them.
         public float Lee => lee;
         // How much of the open sky reaches the listener past the earth overhead.
@@ -176,17 +183,11 @@ namespace Heliopause
             var tree=Load(world switch {0=>"CanopyFrond",1=>"CanopyScale",2=>"CanopyBlade",_=>"CanopyNeedle"});
             for(int i=0;i<Trees;i++) clips[(int)Layer.Canopy+i]=tree;
             clips[(int)Layer.Grass]=Load(Biome(world)==1?"Reed":"Sedge");
-            clips[(int)Layer.Rock]=Load("RockWind");
-            clips[(int)Layer.Whistle]=Load("Whistle");
             clips[(int)Layer.Sand]=Load("Sand");
             clips[(int)Layer.Snow]=Load("Snow");
             clips[(int)Layer.Surf]=Load("Surf");
             clips[(int)Layer.Lapping]=Load("Lapping");
             clips[(int)Layer.Helmet]=Load("RainHelmet");
-            clips[(int)Layer.Leaf]=Load("RainLeaf");
-            clips[(int)Layer.Soil]=Load("RainSoil");
-            clips[(int)Layer.Stone]=Load("RainRock");
-            clips[(int)Layer.Water]=Load("RainWater");
             clips[(int)Layer.Submerged]=Load("Submerged");
             for(int i=0;i<ice.Length;i++) ice[i]=Load("Ice"+(i+1));
         }
@@ -219,7 +220,7 @@ namespace Heliopause
             Array.Clear(target,0,Layers);
             Array.Clear(trees,0,Trees);
             here=default;
-            world=-1;
+            world=lead=-1;
             scan=0;
             lee=Sky=1;
             stirAge=Stirring;
@@ -252,11 +253,8 @@ namespace Heliopause
             float rock=Mathf.Max(ground.Rock,outcrop?.8f:0);
             // Little of it lies on a bare face, but it still blows across.
             float snow=Mathf.Max(Hearing.Snow(ground),Mathf.Min(1,game.weather.Snow?.On(y) ?? 0))*(1-.45f*rock);
-            // Broken relief, open joints and a windy ridge all make edges.
-            float relief=Mathf.Max(Mathf.Abs(right-y),Mathf.Abs(front-y))/3;
-            float edge=Mathf.Clamp01(Mathf.Max(Rise(.10f,.55f,relief),outcrop?.75f:0)*.7f+.35f*ground.Cracks+.5f*ground.Wind);
             float loose=world==1 ? (1-.62f*ground.Rock)*(1-ground.Grass)*(1-Ease(.42f,.68f,ground.Moisture))*(1-snow) : 0;
-            plots[i]=(rock,ground.Soil,snow,loose,edge);
+            plots[i]=(snow,loose);
         }
 
         // Walk outwards until dry land meets water, or the reverse offshore.
@@ -324,14 +322,11 @@ namespace Heliopause
             here.Wading=walking ? game.Waters.Depth(game.transform.position) : 0;
             here.Fathoms=Mathf.Max(0,-OpenOcean.Draft-height);
             here.HullWater=game.Afloat ? game.Passage.Gain/(1+.0025f*ear.sqrMagnitude) : 0;
-            here.Rock=here.Soil=here.Snow=here.Loose=here.Edge=0;
+            here.Snow=here.Loose=0;
             foreach(var p in plots)
             {
-                here.Rock+=p.rock/Plots;
-                here.Soil+=p.soil/Plots;
                 here.Snow+=p.snow/Plots;
                 here.Loose+=p.loose/Plots;
-                here.Edge+=p.edge/Plots;
             }
 
             // The hull, a boulder or a cliff upwind leaves still air behind
@@ -421,7 +416,7 @@ namespace Heliopause
             {
                 stirred=reached;
                 stirAge=0;
-                stirRest=6+7*(float)random.NextDouble();
+                stirRest=25+35*(float)random.NextDouble();
             }
             // Nothing of it comes through a wall.
             float x=stirAge/Stirring;
@@ -487,6 +482,7 @@ namespace Heliopause
                 {
                     Sense(ear,game.Rotation,Quaternion.Inverse(game.Rotation),.12f);
                     Mix(here,target);
+                    Lead(target);
                 }
             }
             for(int i=0;i<Layers;i++) level[i]+=(target[i]-level[i])*(1-Mathf.Exp(-dt/Settling(i)));
@@ -525,7 +521,7 @@ namespace Heliopause
                 free.source.Play();
             }
             Playing=0;
-            float ambience=game.Settings.nature;
+            float ambience=game.Settings.nature*(game.sounds ? game.sounds.Others : 1);
             foreach(var channel in channels)
             {
                 int i=channel.layer;
@@ -535,7 +531,7 @@ namespace Heliopause
                 if(channel.leaving && channel.grip==0) { Release(channel); continue; }
                 Playing++;
                 var source=channel.source;
-                float bed=(Layer)i is Layer.Rock or Layer.Whistle or >=Layer.Helmet and <=Layer.Water ? StormAudio.Bed : 1;
+                float bed=(Layer)i==Layer.Helmet ? StormAudio.Bed : 1;
                 source.volume=ambience*bed*level[i]*Mathf.Sin(channel.grip*Mathf.PI*.5f);
                 Place(channel,(Layer)i,ear);
             }
@@ -568,9 +564,6 @@ namespace Heliopause
                     blend=hull?.4f:.85f;
                     wide=100;
                     break;
-                case Layer.Rock: case Layer.Whistle:
-                    pitch=.93f+.012f*Mathf.Min(14,here.Wind);
-                    break;
             }
             // No two passes through a loop may line up.
             pitch*=1+.05f*(Noise(new Vector3(Time.time*.09f,(int)layer*7.31f,3))-.5f);
@@ -590,10 +583,10 @@ namespace Heliopause
         // Sheet ice on Rime gives way once in a while, a long way off.
         void Ice(Vector3 ear,float dt)
         {
-            bool frozen=world==3 && here.Snow>.35f && here.Height<40 && here.Submerged==0;
+            bool frozen=world==3 && here.Snow>.35f && here.Height<40 && here.Submerged==0 && (!game.sounds || game.sounds.Others>=1);
             if(frozen && !spot.isPlaying && (nextIce-=dt)<=0)
             {
-                nextIce=22+60*(float)random.NextDouble();
+                nextIce=240+300*(float)random.NextDouble();
                 float bearing=2*Mathf.PI*(float)random.NextDouble();
                 iceGain=.16f+.14f*(float)random.NextDouble();
                 spot.transform.position=ear+new Vector3(Mathf.Cos(bearing),0,Mathf.Sin(bearing))*200;

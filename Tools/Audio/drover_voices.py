@@ -16,8 +16,7 @@ from master import AUDIO, RATE, install, levelled, loudness  # noqa: E402
 
 # New clip, source, speed, upper edge in hertz, step between the two layers, level against the source in decibels.
 VOICES = (
-    ("DroverMotor", "TrikeMotor.ogg", .78, 1500, .37, -4), ("DroverLoad", "TrikeLoad.ogg", .72, 1100, .41, -4),
-    ("DroverWhine", "TrikeWhine.ogg", .62, 2400, .29, -9), ("DroverStart", "TrikeStart.wav", .86, 2600, 0, -5),
+    ("DroverLoad", "TrikeLoad.ogg", .72, 1100, .41, -4), ("DroverStart", "TrikeStart.wav", .86, 2600, 0, -5),
     ("DroverStop", "TrikeStop.wav", .86, 2600, 0, -5), ("DroverTyreDeck", "TyreDeck.ogg", .88, 3000, .43, -3),
     ("DroverTyreRock", "TyreRock.ogg", .90, 3800, .31, -3), ("DroverTyreSoil", "TyreSoil.ogg", .90, 3200, .47, -2),
 )

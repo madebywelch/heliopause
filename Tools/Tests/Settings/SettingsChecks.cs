@@ -376,7 +376,7 @@ namespace Heliopause
                 ["viewFoot"]=()=>Mathf.Round(game.eyes.fieldOfView),
                 ["sight"]=()=>(Seen<ChannelMixer>().greenOutRedIn.value,Seen<ChannelMixer>().redOutBlueIn.value),
                 ["volume"]=()=>{ game.Settings.ApplyVolume(); return game.Settings.volume; }, // silent in batch runs
-                ["weather"]=()=>game.weather.StormSound.Rain.volume+game.weather.StormSound.Roof.volume>0,
+                ["weather"]=()=>game.weather.StormSound.Rain.volume>0,
                 ["cabin"]=()=>Voice("relay"),
                 ["steps"]=()=>Voice("fabric"),
                 ["numbers"]=()=>hud.ShowFps,
