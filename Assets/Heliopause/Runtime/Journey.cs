@@ -138,7 +138,7 @@ namespace Heliopause
             if(Latest is not JourneyRecord data) return;
             var state=data.Copy();
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
-            state.Homes.Stock=HomeRecord.Racks(state.Homes.Stock,HomeRecord.Kits(game.Pack.Store.Slots)+HomeRecord.Kits(game.Stores.Slots));
+            state.Homes.Stock=HomeRecord.Racks(state.Homes.Stock,HomeRecord.Kits(game.Pack.Store.Slots));
             // The clocks of the session run apart from those of the flight.
             for(int i=0;i<state.Homes.Sites.Length;i++) (state.Homes.Sites[i].Epoch,state.Homes.Sites[i].Weather)=(data.Epoch,data.Weather);
             if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
@@ -264,6 +264,7 @@ namespace Heliopause
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             HomeRecord.Restore(state.Homes,Home.Ledger,FreightPeer,Home);
+            Home.Ledger.Provision(FreightPeer,Home.Ledger.Stock(FreightPeer)+HomeLedger.Unpack(Stores));
             // Homes slept as well. Their clocks stay as far behind as they were.
             float sky=Sky(state.Weather,flight.Away);
             foreach(var site in Home.Ledger.Sites)

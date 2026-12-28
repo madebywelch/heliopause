@@ -266,7 +266,7 @@ namespace Heliopause
 
     // The only place where a home changes. The host runs it, alone or for a
     // crew. Every kilogram taken from the stock stands somewhere afterwards.
-    internal sealed class HomeLedger
+    internal sealed partial class HomeLedger
     {
         internal const int Homes=255, Issued=1200; // A home has one byte for its number, on the wire and in saves.
         internal const float Hose=60, Neighbour=10;
@@ -1192,14 +1192,6 @@ namespace Heliopause
             int room=Math.Clamp(Issued-Stock(peer),0,kg);
             if(stores.ContainsKey(peer)) stores[peer]+=room;
             return room;
-        }
-
-        // Thirty kilograms of stock folded into one more shelter.
-        internal bool Pack(int peer)
-        {
-            if(Stock(peer)<Items.KitKg) return false;
-            stores[peer]-=Items.KitKg;
-            return true;
         }
 
         internal static string Explain(HomeRefusal why) => why switch

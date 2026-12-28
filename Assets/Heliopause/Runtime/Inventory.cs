@@ -141,6 +141,7 @@ namespace Heliopause
             Open=Scoped=false;
             Beside=null;
             LockerSite=null;
+            DropShelves();
             Scanner.Reset();
         }
 
@@ -171,7 +172,7 @@ namespace Heliopause
                 if(Scanner.Operating) Scanner.Reset();
                 return;
             }
-            if(Open) RefreshSuit(game);
+            if(Open) { RefreshSuit(game); LayCrates(); }
             if(ScannerEquipped && !Open && Handy(game)) Scanner.Tick(game,dt);
             else if(Scanner.Operating) Scanner.Reset();
         }
@@ -228,8 +229,8 @@ namespace Heliopause
         }
 
         // One grid holds the pack and whatever lies open beside it.
-        internal const int Total=SlotCount+ItemStore.Locker;
-        internal ItemStack At(int slot) => Find(slot,out var store,out int i)?store.Slots[i]:default;
+        internal const int Total=StripStart+Strip;
+        internal ItemStack At(int slot) => Crated(slot,out var shelf,out int c)?ItemStack.Of(Tool.Kit,Math.Min(shelf.Count[c],255)):Find(slot,out var store,out int i)?store.Slots[i]:default;
         bool Find(int slot,out ItemStore store,out int index)
         {
             store=slot<SlotCount?Store:Beside;
@@ -241,6 +242,7 @@ namespace Heliopause
         {
             if(!Open || Dragging>=0 || At(slot).Empty) return false;
             Selected=Dragging=slot;
+            Amount=Crates(slot);
             pressed=Pointer;
             return true;
         }
@@ -257,7 +259,7 @@ namespace Heliopause
         {
             int from=Dragging;
             CancelDrag();
-            if(!Open || from<0 || slot==from || !Shift(from,slot)) return false;
+            if(!Open || from<0 || slot==from || !Shift(from,slot,Amount)) return false;
             Selected=slot;
             return true;
         }
@@ -265,25 +267,17 @@ namespace Heliopause
         // Set by the crew when the open locker belongs to another machine.
         internal Func<int,int,bool> Remote;
 
-        bool Shift(int from,int to)
+        bool Shift(int from,int to,int count=int.MaxValue)
         {
+            if(Carry(from,to,count) is bool carried) return carried;
             if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j)) return false;
             var item=a.Slots[i].Item;
             if(a!=b && Remote!=null) return Remote(from,to);
-            if(!Items.Move(a,i,a.Revision,b,j,b.Revision)) return false;
+            if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
             if(item==Tool.Cartridge) transferEnd=0;
             if(!Bound(equipped)) equipped=Tool.None;
             CountStored();
             return true;
-        }
-
-        // Straight to the other side, onto a started stack if there is one.
-        internal bool SendAcross(int slot)
-        {
-            if(Beside==null || !Find(slot,out var from,out int i) || from.Slots[i].Empty) return false;
-            var to=from==Store?Beside:Store;
-            int at=to.Room(from.Slots[i].Item,to==Store?BeltSize:0);
-            return at>=0 && Shift(slot,to==Store?at:at+SlotCount);
         }
 
         internal void Use(Expedition game,int slot)
@@ -292,7 +286,7 @@ namespace Heliopause
             // Only what one looks through comes out in a seat.
             if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector)) return;
             Selected=slot;
-            if(slot>=SlotCount) { SendAcross(slot); return; }
+            if(slot>=SlotCount) { if(Single(slot)) SendOne(slot); else SendAcross(slot); return; }
             if(slot>=BeltSize)
             {
                 int free=Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Empty);
@@ -329,6 +323,7 @@ namespace Heliopause
         {
             if(slot<0 || slot>=Total) return default;
             float x=(w-Width)*.5f, y=(h-Height)*.5f;
+            if(slot>=StripStart) return new Rect(x+900+76*(slot-StripStart),y+591,72,52);
             if(slot>=SlotCount) return new Rect(x+824+76*((slot-SlotCount)%4),y+134+76*((slot-SlotCount)/4),72,72);
             return new Rect(x+36+91*(slot%BeltSize),y+(slot<BeltSize?481:145+91*(slot/BeltSize-1)),84,84);
         }
@@ -346,7 +341,7 @@ namespace Heliopause
             Pointer=new Vector2(pos.x,Screen.height-pos.y)/scale;
             Hover=-1;
             for(int i=0;i<(Beside!=null?Total:SlotCount);i++)
-                if(SlotRect(i,Screen.width/scale,Screen.height/scale).Contains(Pointer)) { Hover=i; break; }
+                if(Shown(i) && SlotRect(i,Screen.width/scale,Screen.height/scale).Contains(Pointer)) { Hover=i; break; }
             if(k.OnPad && ReadPad(game,k)) return;
             if(k.Down(Act.Inspect)) { CancelDrag(); return; }
             if(k.Down(Act.Click))
@@ -356,7 +351,9 @@ namespace Heliopause
             }
             if(Dragging<0) return;
             Moving|=(Pointer-pressed).sqrMagnitude>16;
-            if(k.Up(Act.Click)) Drop(Hover);
+            if(!k.OnPad) Weigh(k);
+            if(!k.Up(Act.Click)) return;
+            if(Moving || Hover!=Dragging || !SendOne(Hover)) Drop(Hover);
         }
 
         // A controller shows what it rests on, and lifts and sets down with
@@ -364,6 +361,7 @@ namespace Heliopause
         bool ReadPad(Expedition game,Hands k)
         {
             if(Dragging<0 && !At(Hover).Empty) Selected=Hover;
+            Weigh(k);
             if(Hover<0) return false;
             if(k.Down(Act.Lift) || k.Down(Act.Equip) && Dragging>=0)
             {
@@ -395,11 +393,14 @@ namespace Heliopause
             BesideName="Locker";
             LockerSite=site;
             Locker=locker;
+            if(site.Fittings.TryGetValue(locker,out var thing) && thing.Kind==HomeKind.Locker) Yard=new CrateShelf(Strip,Strip,site);
+            LayCrates();
         }
 
         void Show(Expedition game)
         {
             Open=true;
+            user=game;
             game.SetPaused(true);
             Scoped=false;
             Scanner.Reset();
@@ -443,11 +444,8 @@ namespace Heliopause
             if(k.Down(Act.Pack) && OnFoot(game))
             {
                 Show(game);
-                if(game.AtStores)
-                {
-                    Beside=game.Stores;
-                    BesideName="Ship stores";
-                }
+                if(game.AtStores) OpenShip(game);
+                else if(game.Home?.Beside() is HomeSite home) OpenHome(game,home);
                 return true;
             }
             // The builder's part strip borrows the digits while it is open.
@@ -523,7 +521,7 @@ namespace Heliopause
             var stack=kit.At(i);
             var item=stack.Item;
             bool empty=stack.Empty;
-            bool ghost=kit.Moving && kit.Dragging==i;
+            bool ghost=kit.Moving && kit.Dragging==i && kit.Amount>=kit.Crates(i);
             bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
             bool selected=kit.Selected==i && !ghost;
             bool belt=i<Inventory.BeltSize;
@@ -541,9 +539,16 @@ namespace Heliopause
                 }
                 return;
             }
-            KitImage(item,belt?new Rect(x+8,y+12,70,64):new Rect(x+5*size,y+6*size,74*size,71*size));
+            KitImage(item,belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
             if(held) Fill(x+31,y+2,22,3,Brass);
-            if(stack.Count>1) Text(r.xMax-31,r.yMax-25,stack.Count.ToString(),16,Ivory,28,true);
+            int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
+            bool part=kit.Crated(i,out var shelf,out int crate) && shelf.Part(crate);
+            if(count>1) Text(r.xMax-51,r.yMax-(part?30:25),count.ToString(),16,Ivory,48,true);
+            if(part)
+            {
+                Fill(x+14*size,r.yMax-4,56*size,2,Lip);
+                Fill(x+14*size,r.yMax-4,56*size*shelf.Rest/Items.KitKg,2,Brass);
+            }
             if(item==Inventory.Tool.Cartridge)
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
@@ -580,7 +585,7 @@ namespace Heliopause
             Text(36,434,"Quick access",20,Ivory,230);
             Text(533,437,"Keys 1 to 8, on foot or seated",15,SteelText,224,true);
             bool two=kit.Beside!=null;
-            for(int i=0;i<(two?Inventory.Total:Inventory.SlotCount);i++) InventorySlot(kit,i);
+            for(int i=0;i<(two?Inventory.Total:Inventory.SlotCount);i++) if(kit.Shown(i)) InventorySlot(kit,i);
 
             var stack=kit.At(kit.Selected);
             var item=stack.Item;
@@ -589,13 +594,13 @@ namespace Heliopause
 
             Fill(36,649,1088,1,Lip);
             string hint=kit.Moving?kit.Hover<0 || kit.Hover==kit.Dragging?"Release to cancel":
+                kit.Crates(kit.Dragging)>1?$"Release to put down {kit.Amount}. {(game.Hands.OnPad?$"{Hands.Sign(Btn.L1)} and {Hands.Sign(Btn.R1)} take":"The wheel takes")} fewer or more":
                 kit.At(kit.Hover).Empty?"Release to move":"Release to swap":
-                two?"Drag between slots, or hold Shift and click to send across.":"Click to inspect. Drag between slots to move or swap.";
+                two?"Click sends one across, Shift and click the whole stack. Or drag it over.":"Click to inspect. Drag between slots to move or swap.";
             Text(36,661,hint,16,kit.Moving?Brass:Ivory,700);
-            bool live=game.Crew?.Active==true;
             Text(36,689,kit.Moving?"Right click or Esc to cancel":
-                live?"Flight continues in multiplayer     /     Tab or Esc to return":"Flight paused     /     Tab or Esc to return",
-                14,live && !kit.Moving?Brass:SteelText,700);
+                "The world goes on     /     Tab or Esc to return",
+                14,SteelText,700);
             if(KitButton(new Rect(950,671,174,46),"Close")) kit.Close(game);
             GUI.EndGroup();
             if(kit.Moving)
@@ -605,6 +610,7 @@ namespace Heliopause
                 Plate(tile,Graphite);
                 Plate(tile,Brass,5,2);
                 KitImage(item,new Rect(pos.x-39,pos.y-39,78,78));
+                if(kit.Crates(kit.Dragging)>1) Text(pos.x-10,pos.y+18,kit.Amount.ToString(),20,Ivory,50,true);
             }
         }
 
@@ -631,26 +637,15 @@ namespace Heliopause
         void DrawBeside(Inventory kit,Inventory.Tool item)
         {
             Text(824,99,kit.BesideName,20,Ivory,200);
-            Text(1031,102,$"{kit.Beside.Used} / {kit.Beside.Slots.Length}",15,SteelText,93,true);
+            if(kit.Beside.Slots.Length>0) Text(1031,102,$"{kit.Beside.Used+(kit.Racks?.Used??0)} / {kit.Beside.Slots.Length}",15,SteelText,93,true);
             if(item!=Inventory.Tool.None)
             {
                 ref readonly var about=ref Items.Of(item);
                 Text(36,577,about.Name,18,Ivory,260);
-                Text(36,603,about.Purpose,14,SteelText,722);
+                if(item==Inventory.Tool.Kit) Text(300,580,kit.Sum,15,Brass,458,true);
+                Text(36,603,about.Purpose,14,SteelText,752);
             }
-            if(kit.LockerSite!=null) return;
-            // Plates and frames are counted, never carried.
-            var home=game.Home;
-            int kg=home.Ledger.Stock(game.FreightPeer);
-            var near=home.NearestOwn(HomeLedger.Hose);
-            Text(824,588,$"Building stock  {kg:N0} kg",15,Ivory,300);
-            Fill(824,614,300,3,Lip);
-            Fill(824,614,300*Mathf.Clamp01(kg/(float)HomeLedger.Issued),3,Brass);
-            Text(824,617,near==null?"No home within 60 m":$"At home  {near.Stock:N0} kg",13,SteelText,130);
-            if(kg>=Items.KitKg && KitButton(new Rect(1034,620,90,26),"Pack a kit")) home.PackKit();
-            if(near==null) return;
-            if(kg>0 && KitButton(new Rect(938,620,44,26),"\u2192")) home.Haul(near,100);
-            if(near.Stock>0 && KitButton(new Rect(986,620,44,26),"\u2190")) home.Haul(near,-100);
+            if(kit.Yard!=null) Text(824,602,kit.YardName,16,SteelText,72);
         }
 
         void Paragraph(Rect r,string text,int size,Color color)

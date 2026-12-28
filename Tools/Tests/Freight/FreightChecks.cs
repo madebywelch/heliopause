@@ -537,7 +537,7 @@ namespace Heliopause
             yield return Click(button);
             Require(game.Map.FreightOpen && land.Stock(game.FreightPeer)==700 && ledger.Credits==wallet,"the first click only asks");
             yield return Click(button);
-            Require(land.Stock(game.FreightPeer)==950 && ledger.Credits==wallet-CourierManifest.StockPrice,"the second buys 250 kg of building stock for 300 credits");
+            Require(land.Stock(game.FreightPeer)==1000 && ledger.Credits==wallet-CourierManifest.StockPrice,"the second buys ten crates for 360 credits");
             spent+=CourierManifest.StockPrice;
             land.Provision(game.FreightPeer,951);
             yield return Click(button);

@@ -365,7 +365,7 @@ namespace Heliopause
                     HomeShape.Support(changed.Parts,k=>HomeLedger.Grounded(changed,k,hill),bearing);
                     foreach(var part in changed.Parts.Keys) Quiet(bearing.ContainsKey(part),$"part {part} floats after {edit.Action} {edit.Kind}");
                 }
-                if(random.Next(300)==0 && ledger.Pack(0)) kits++;
+                if(random.Next(300)==0 && ledger.Crates(0,0,1,hill,out _)==HomeRefusal.None) kits++;
                 Quiet(Total()==law,$"stock law broken by {edit.Action} {edit.Kind} at edit {i}, {Total()} for {law}");
             }
             Check(applied>1500,$"16,000 random edits, {applied} of them valid, kept every kilogram and left nothing floating");

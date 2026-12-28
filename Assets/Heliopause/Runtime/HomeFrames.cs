@@ -519,7 +519,7 @@ namespace Heliopause
             int kg=0, wait=near?.Waiting(out kg) ?? 0;
             bool light=Aimed && !Drawing && Light(Kind), whole=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
             string coat=painted?"    "+HomeShape.Colour(Colour):"";
-            Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Shelter kit    {game.Pack.Store.Holds(Tool.Kit)}":
+            Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
                 Drawing?!Aimed || Why!=HomeRefusal.None?"Room"+coat:$"{Size.w} x {Size.d} cells    {Whole:N0} kg to finish    you have {Stock:N0}":
                 HomeShape.Framable(Kind) && !whole?$"{HomeShape.Name(Kind)} frame    {HomeShape.FrameKg} kg now    {HomeShape.Kg(Kind)-HomeShape.FrameKg} to close{coat}":

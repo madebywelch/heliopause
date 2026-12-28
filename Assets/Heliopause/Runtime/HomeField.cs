@@ -511,19 +511,12 @@ namespace Heliopause
             return best;
         }
 
-        internal void Haul(HomeSite site,int kg)
+        internal bool Haul(HomeSite site,int kg)
         {
             var no=Submit(new HomeEdit { Action=HomeAction.Haul, Site=site.Id, Revision=site.Revision, Amount=kg });
-            if(no!=HomeRefusal.None) game.CrewNotice(HomeLedger.Explain(no));
-            else game.SwitchSound(true);
-        }
-
-        internal void PackKit()
-        {
-            if(game.Pack.Store.Room(Inventory.Tool.Kit)<0) { game.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return; }
-            if(game.Crew?.Active==true) { game.Crew.Get<CrewHomes>().AskKit(); return; }
-            if(Ledger.Pack(game.FreightPeer)) game.Pack.Store.Add(Inventory.Tool.Kit,Inventory.BeltSize);
-            Touch();
+            if(no!=HomeRefusal.None) { game.CrewNotice(HomeLedger.Explain(no)); return false; }
+            game.SwitchSound(true);
+            return true;
         }
 
         internal void Cue(AudioClip clip,Vector3 at,float gain)

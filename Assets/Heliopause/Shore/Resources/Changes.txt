@@ -1,3 +1,9 @@
+0093
+- Building stock stands in the ship store as crates you can drag
+- Click sends one crate, Shift and click all, the wheel sets how many
+- Crates go between pack, ship and home. "Pack a kit" is gone
+- Your old shelter kits have become building crates
+
 0092
 - New ship: the Turnstone, a driller. Pick her in the menu and fly
 - Walk her drill room, workshop, cab and loft, or climb to her deck

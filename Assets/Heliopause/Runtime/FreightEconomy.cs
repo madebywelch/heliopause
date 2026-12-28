@@ -53,8 +53,8 @@ namespace Heliopause
             return Report($"Ship repaired   -{cost:N0} cr");
         }
 
-        // Building stock for the racks of the ship, from any terminal.
-        internal const int StockKg=250, StockPrice=300;
+        // Ten crates of building stock for the racks of the ship, from any terminal.
+        internal const int StockKg=10*Items.KitKg, StockPrice=360;
         internal string CanRestock(Expedition game)
         {
             var reason=Docked(game);
@@ -72,7 +72,7 @@ namespace Heliopause
             Credits-=StockPrice;
             int kg=game.Home.Ledger.Restock(game.FreightPeer,StockKg);
             Persist(game);
-            return Report($"Building stock   +{kg} kg   -{StockPrice} cr");
+            return Report($"Building crates   +{kg/Items.KitKg}   -{StockPrice} cr");
         }
 
         public bool PayCrew(string uniqueId,int amount)

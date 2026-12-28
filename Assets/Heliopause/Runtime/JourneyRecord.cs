@@ -697,6 +697,7 @@ namespace Heliopause
                     // What a locker held can be lost. The home around it stays.
                     if(!site.Lockers.TryGetValue((ushort)locker.Id,out var store) || !store.Load(locker.Slots))
                         Debug.LogWarning($"A locker of home {saved.Id} could not be read.");
+                    else site.Stock+=HomeLedger.Unpack(store);
                 }
             return site.Parts.Count>0 || site.Stock>0;
         }

@@ -142,6 +142,9 @@ namespace Heliopause
         readonly Dictionary<int,State> departed=new();
         readonly Queue<int> order=new();
         bool ready;
+        // The pack that the host kept for a guest who has come back. It is newer than
+        // the one in the guest's own save and fits the stock that the host counts.
+        internal State Kept { get; private set; }
         State told;
         double toldAt=double.NegativeInfinity;
 
@@ -197,7 +200,7 @@ namespace Heliopause
                 {
                     if(!State.Read(reader,out var saved)) return Verdict.Malformed;
                     // Back after a broken line. The pack never left this suit.
-                    if(!ready) game.RestoreGear(saved);
+                    if(!ready) { game.RestoreGear(saved); Kept=saved; }
                 }
                 else if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
                 ready=true;

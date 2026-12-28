@@ -26,7 +26,7 @@ namespace Heliopause
         internal const double Bottle=600;
         // Seconds of spray in a full can. A stack counts what is gone from it.
         internal const double Can=20;
-        // Every folded shelter holds this much of the building stock.
+        // One crate of the building stock, which also folds out into a shelter.
         internal const int KitKg=30;
 
         static readonly Info[] table={
@@ -35,7 +35,7 @@ namespace Heliopause
             new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
             new("Handheld life detector","Hold right click to identify plants and animals. Hold still for more range.","64 m   /   Automatic sweep",1,1.4f),
             new("Builder","Draws whole rooms in steel and closes them. Hold Q for all parts.","Draws from the stock within 60 m",1,2.6f),
-            new("Shelter kit","A whole room in eight seconds. Hold X to fold it again.","3 × 3 m   /   Air and lamp in the door",4,KitKg),
+            new("Building crate","Feeds the builder from the ship or a home. In your hand it sets up a whole room, and X held folds it again.","30 kg   /   Opens into a shelter of 3 × 3 m",CrateShelf.Stack,KitKg),
             new("Sealing foam","Hold left click on a hole until the hiss dies. It dries in ten minutes and leaves a weld.","About six holes   /   Refills aboard and at home",1,2.1f),
             new("Earth mover","Left button takes, right button gives, R levels, the wheel sets the width.","0.4 to 3 m wide   /   Holds 40 m³",1,7.4f)
         };
@@ -163,6 +163,45 @@ namespace Heliopause
             }
             Revision++;
             return true;
+        }
+
+        // How many more of these would go in.
+        internal int Fits(Tool item)
+        {
+            int limit=Items.Of(item).Limit, n=0;
+            foreach(var s in Slots) n+=s.Empty?limit:s.Item==item?limit-s.Count:0;
+            return n;
+        }
+
+        // Fresh ones, the given slot first. Says how many found room.
+        internal int Put(Tool item,int count,int slot,int first=0)
+        {
+            int limit=Items.Of(item).Limit, left=count;
+            for(;left>0;slot=-1)
+            {
+                if((uint)slot>=(uint)Slots.Length || !Slots[slot].Empty && (Slots[slot].Item!=item || Slots[slot].Count>=limit)) slot=Room(item,first);
+                if(slot<0) break;
+                int n=Math.Min(left,limit-Slots[slot].Count);
+                var fresh=ItemStack.Of(item,n);
+                if(Slots[slot].Empty) Slots[slot]=fresh;
+                else { Slots[slot].Count+=fresh.Count; Slots[slot].Charge+=fresh.Charge; }
+                left-=n;
+            }
+            if(left<count) Revision++;
+            return count-left;
+        }
+
+        // Out of one slot. Says how many there were.
+        internal int Draw(int slot,int count)
+        {
+            if((uint)slot>=(uint)Slots.Length || Slots[slot].Empty) return 0;
+            ref var s=ref Slots[slot];
+            count=Math.Min(count,s.Count);
+            s.Charge-=s.Charge*count/s.Count;
+            s.Count-=(byte)count;
+            if(s.Count==0) s=default;
+            Revision++;
+            return count;
         }
 
         // What the next one out of the last stack has used.

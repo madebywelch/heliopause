@@ -167,6 +167,8 @@ namespace Heliopause
             Pack.Restore(state);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
+            if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) Pack.RestoreGear(newer);
+            Crew?.Get<CrewHomes>()?.Bring(Pack.Store.Holds(Inventory.Tool.Kit),HomeLedger.Unpack(Stores));
             suitSeconds=System.Math.Max(state.Suit,LeastWaking);
             damage.Restore(state);
             EnsureVehicles();

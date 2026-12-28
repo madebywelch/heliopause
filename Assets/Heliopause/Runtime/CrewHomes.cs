@@ -42,9 +42,9 @@ namespace Heliopause
     // The host keeps the only list of homes. Guests ask for one edit and hear
     // either one word or the few parts that changed. Rooms, legs, steps and
     // light are worked out again on every machine.
-    internal sealed class CrewHomes : CrewReplica
+    internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Kit, Power, Moved }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -76,6 +76,7 @@ namespace Heliopause
             Ledger.Clear();
             Ledger.Provision(crew.LocalPeer);
             if(!crew.IsHost) return;
+            whole.Add(crew.LocalPeer);
             // Friends visit the host's own world, with the homes that stand in it.
             if(Journey.Homes is { Present:true } saved)
             {
@@ -119,12 +120,6 @@ namespace Heliopause
             waiting=Time.unscaledTime+Patience;
             Send(Encode(edit),0);
             return HomeRefusal.None;
-        }
-
-        internal void AskKit()
-        {
-            if(!crew.IsHost) { Send(new[]{(byte)Kind.Kit},0); return; }
-            if(Ledger.Pack(crew.LocalPeer)) game.Pack.Store.Add(Inventory.Tool.Kit,Inventory.BeltSize);
         }
 
         static byte[] Pack(Action<BinaryWriter> write)
@@ -225,7 +220,7 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!publish) return;
-            if(!crew.IsHost) { Tell(); return; }
+            if(!crew.IsHost) { Tell(); Repeat(); return; }
             foreach(var site in Ledger.Sites)
             {
                 bool known=told.TryGetValue(site.Id,out var last);
@@ -295,7 +290,16 @@ namespace Heliopause
             // waits as well. From one session to the next there is only the name.
             string id=crew.Pilot(peer)?.Name;
             guests[peer]=(id,1);
-            if(!Ledger.Provisioned(peer)) Ledger.Provision(peer,parted.Remove(peer,out int here)?here:id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int left)?left:HomeLedger.Issued);
+            if(!Ledger.Provisioned(peer))
+            {
+                if(!parted.Remove(peer,out int left))
+                {
+                    whole.Add(peer);
+                    left=id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int waits)?waits:HomeLedger.Issued;
+                }
+                Ledger.Provision(peer,left);
+                if(early.Remove(peer,out var word)) Settle(peer,word.kits,word.kg);
+            }
             foreach(var old in razed) if(Ledger.Find(old)==null) Send(new[]{(byte)Kind.Gone,old},peer);
             foreach(var site in Ledger.Sites)
             {
@@ -310,6 +314,9 @@ namespace Heliopause
         {
             stock.Remove(peer);
             if(!crew.IsHost) return;
+            Recall(peer);
+            whole.Remove(peer);
+            early.Remove(peer);
             Remember(peer);
             if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);
             guests.Remove(peer);
@@ -506,10 +513,13 @@ namespace Heliopause
             {
                 if(kind==Kind.Ask) return Serve(source,r);
                 if(kind==Kind.Moved) return Book(source,r);
-                if(kind==Kind.Kit)
+                if(kind==Kind.Order) return Fulfil(source,r);
+                if(kind==Kind.Got) { Arrived(source,r.ReadInt32()); return true; }
+                if(kind==Kind.Bring)
                 {
-                    if(Ledger.Pack(source)) Send(Hand(Inventory.BeltSize,ItemStack.Of(Inventory.Tool.Kit)),source);
-                    else Send(new[]{(byte)Kind.Refused,(byte)HomeRefusal.Stock},source);
+                    int kits=r.ReadUInt16(), kg=r.ReadInt32();
+                    if(kits>ItemStore.Pack*CrateShelf.Stack || kg is <0 or >ItemStore.Ship*CrateShelf.Stack*Items.KitKg) return false;
+                    Settle(source,kits,kg);
                     return true;
                 }
                 if(kind!=Kind.Request || !Decode(r,out var edit)) return false;
@@ -560,6 +570,7 @@ namespace Heliopause
                     if(kg is <0 or >1000000) return false;
                     Ledger.Provision(peer,kg);
                     return true;
+                case Kind.Answer: return Answered(r);
                 case Kind.Locker: return Fill(r);
                 case Kind.Power: return Hear(r);
                 case Kind.Site: return Follow(r);

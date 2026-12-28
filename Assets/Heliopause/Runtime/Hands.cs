@@ -88,7 +88,9 @@ namespace Heliopause
             new(Act.NextWorld,Ctx.Map,Btn.R1,"Next world"),
             new(Act.Equip,Ctx.Pack,Btn.Cross,"Use"),
             new(Act.Lift,Ctx.Pack,Btn.Square,"Pick up, put down"),
-            new(Act.Send,Ctx.Pack,Btn.Triangle,"Send across"),
+            new(Act.Send,Ctx.Pack,Btn.Triangle,"Send the stack across"),
+            new(Act.PrevTool,Ctx.Pack,Btn.L1,"One less"),
+            new(Act.NextTool,Ctx.Pack,Btn.R1,"One more"),
             // On foot
             new(Act.Run,Ctx.Feet,Btn.L3,"Run"),
             new(Act.Jump,Ctx.Feet,Btn.Cross,"Jump, swim up"),

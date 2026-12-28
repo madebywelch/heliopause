@@ -1,0 +1,353 @@
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The building stock as crates in slots. The ledger alone knows how much there
+    // is, in kilograms. This only keeps where the player sees it, so a crate is
+    // never counted twice, whatever lies in the slots around it.
+    internal sealed class CrateShelf
+    {
+        internal const int Stack=20;
+        internal readonly int[] Count;
+        // Null for the ship, otherwise the home whose stock this is.
+        internal readonly HomeSite Site;
+        // No more slots than this, so that the rest stays free for other things.
+        readonly int most;
+        int wish=-1, left=-1;
+        internal int Kg { get; private set; }
+        internal int Used { get; private set; }
+        internal int Last { get; private set; }=-1;
+        // Kilograms in the last crate if that one is not full.
+        internal int Rest => Kg%Items.KitKg;
+
+        internal CrateShelf(int slots,int most,HomeSite site=null) => (Count,this.most,Site)=(new int[slots],most,site);
+
+        internal bool Part(int i) => i==Last && Rest>0;
+        internal int Whole(int i) => Count[i]-(Part(i)?1:0);
+        internal int Weight(int i,int n) => n>=Count[i] && Part(i)?(Count[i]-1)*Items.KitKg+Rest:n*Items.KitKg;
+        // The next crates that arrive stand here, the next that go come from there.
+        internal void Expect(int slot) => wish=slot;
+        internal void Release(int slot) => left=slot;
+
+        // Stacks stay where the player put them. Only the difference moves.
+        internal void Show(int kg,ItemStore under)
+        {
+            Kg=kg;
+            int want=(kg+Items.KitKg-1)/Items.KitKg, have=0;
+            for(int i=0;i<Count.Length;i++)
+            {
+                if(Taken(under,i)) Count[i]=0;
+                have+=Count[i]=Math.Min(Count[i],Stack);
+            }
+            void Lay(int i)
+            {
+                int n=Math.Min(Stack-Count[i],want-have);
+                Count[i]+=n;
+                have+=n;
+            }
+            if(want>have && wish>=0 && !Taken(under,wish)) { Lay(wish); wish=-1; }
+            for(int i=0;i<Count.Length && want>have;i++) if(Count[i]>0) Lay(i);
+            for(int i=0;i<Count.Length && want>have && Stacks()<most;i++) if(Count[i]==0 && !Taken(under,i)) Lay(i);
+            void Lift(int i)
+            {
+                int n=Math.Min(Count[i],have-want);
+                Count[i]-=n;
+                have-=n;
+            }
+            if(have>want && left>=0) { Lift(left); left=-1; }
+            for(int i=Count.Length-1;i>=0 && have>want;i--) Lift(i);
+            Last=Array.FindLastIndex(Count,n=>n>0);
+            // What finds no slot stands on the last stack.
+            if(want>have && Last>=0) Count[Last]+=want-have;
+            Used=Stacks();
+        }
+        int Stacks()
+        {
+            int n=0;
+            foreach(int c in Count) if(c>0) n++;
+            return n;
+        }
+        static bool Taken(ItemStore under,int i) => under!=null && i<under.Slots.Length && !under.Slots[i].Empty;
+
+        internal bool Move(int from,int to,int n)
+        {
+            n=Math.Min(n,Math.Min(Count[from],Stack-Count[to]));
+            if(from==to || n<=0) return false;
+            Count[from]-=n;
+            Count[to]+=n;
+            return true;
+        }
+    }
+
+    public sealed partial class Inventory
+    {
+        // One row more under the grid beside the pack: what is near and can be reached
+        // from here, the stock of the home while aboard and of the ship while at home.
+        internal const int Strip=3, StripStart=SlotCount+ItemStore.Locker;
+        const int ShipStacks=8;
+        internal CrateShelf Racks { get; private set; }
+        internal CrateShelf Yard { get; private set; }
+        internal string YardName => Yard?.Site==null?"Ship":"Home";
+        // How much of a stack is in the hand while it is dragged.
+        internal int Amount { get; private set; }
+        Expedition user;
+        // Where every stack stood when the pack was last open.
+        readonly CrateShelf hold=new(ItemStore.Ship,ShipStacks);
+
+        bool Aft(int slot,out CrateShelf shelf,out int i)
+        {
+            bool strip=slot>=StripStart;
+            shelf=strip?Yard:Racks;
+            i=strip?slot-StripStart:slot-SlotCount;
+            return slot>=SlotCount && shelf!=null && i<shelf.Count.Length;
+        }
+        internal bool Crated(int slot,out CrateShelf shelf,out int i) => Aft(slot,out shelf,out i) && shelf.Count[i]>0;
+        internal int Crates(int slot) => Crated(slot,out var shelf,out int i)?shelf.Count[i]:At(slot).Count;
+
+        void OpenShip(Expedition game)
+        {
+            Beside=game.Stores;
+            BesideName="Ship stores";
+            Racks=hold;
+            if(game.Home.NearestOwn(HomeLedger.Hose) is HomeSite near) Yard=new CrateShelf(Strip,Strip,near);
+            LayCrates();
+        }
+
+        // By a home or in it: what lies in its yard, and the ship if it stands near.
+        void OpenHome(Expedition game,HomeSite site)
+        {
+            Beside=new ItemStore(0);
+            BesideName=site.Name.Length>0?site.Name:"Home";
+            Racks=new CrateShelf(8,8,site);
+            if(Reach(game,site)) Yard=new CrateShelf(Strip,Strip);
+            LayCrates();
+        }
+        static bool Reach(Expedition game,HomeSite site)
+        {
+            site.Plan(Vector3.zero,out double e,out double n);
+            return game.Home.ShipNear(game.FreightPeer,site.Anchor.World,e,n);
+        }
+
+        int StockOf(CrateShelf shelf) => shelf.Site?.Stock ?? user.Home.Ledger.Stock(user.FreightPeer);
+
+        internal void LayCrates()
+        {
+            if(user==null || Beside==null) return;
+            if(Yard?.Site is HomeSite gone && user.Home.Ledger.Find(gone.Id)!=gone) Yard=null;
+            Racks?.Show(StockOf(Racks),Beside);
+            Yard?.Show(StockOf(Yard),null);
+        }
+
+        internal bool Shown(int slot) => slot<SlotCount || (slot>=StripStart?Yard!=null:
+            slot-SlotCount<Math.Max(Beside?.Slots.Length??0,Racks?.Count.Length??0));
+
+        // All that one pilot has within reach, in one line.
+        internal string Sum
+        {
+            get
+            {
+                string Said(CrateShelf shelf) => shelf==null?"":$"    {(shelf.Site==null?"Ship":"Home")} {shelf.Kg:N0} kg";
+                return $"Pack {Store.Holds(Tool.Kit)*Items.KitKg:N0} kg{(Racks?.Site==null?Said(Racks)+Said(Yard):Said(Yard)+Said(Racks))}";
+            }
+        }
+
+        void DropShelves() { Racks=Yard=null; Amount=0; }
+
+        // The wheel, or L1 and R1, while something is carried.
+        void Weigh(Hands k)
+        {
+            if(Dragging<0) return;
+            float wheel=k.Wheel;
+            int step=wheel>0 || k.Down(Act.NextTool)?1:wheel<0 || k.Down(Act.PrevTool)?-1:0;
+            if(step==0) return;
+            Moving=true;
+            Amount=Mathf.Clamp(Amount+step,1,Mathf.Max(1,Crates(Dragging)));
+        }
+
+        static bool Stacks(Tool item) => Items.Of(item).Limit>1;
+
+        // Null if crates have no part in this move.
+        bool? Carry(int from,int to,int n)
+        {
+            bool stock=Crated(from,out var a,out int i), onto=Aft(to,out var b,out int j);
+            bool crate=At(from).Item==Tool.Kit;
+            if(!crate)
+            {
+                if(!onto || b.Count[j]==0) return null;
+                // Something else let go of over a stack of crates.
+                if(b!=Racks || from>=StripStart) return false;
+                if(from<SlotCount) return BesideRoom(At(from).Item) is int free && free>=0 && Shift(from,free,n);
+                if(!Items.Move(Beside,from-SlotCount,Beside.Revision,Beside,j,Beside.Revision)) return false;
+                (b.Count[from-SlotCount],b.Count[j])=(b.Count[j],0);
+                LayCrates();
+                return true;
+            }
+            n=Math.Min(n,Crates(from));
+            if(from<SlotCount && to<SlotCount) return null;
+            if(!stock) // Out of the pack. In a locker of a home a crate joins the stock of that home.
+            {
+                if(from>=SlotCount) return null;
+                if(!onto) { if(LockerSite==null || Yard==null) return false; b=Yard; j=-1; }
+                else if(b==Racks && j<Beside.Slots.Length && !Beside.Slots[j].Empty) j=-1;
+                b.Expect(j);
+                return Order(b,-n,from);
+            }
+            if(to<SlotCount)
+            {
+                n=Math.Min(n,a.Whole(i));
+                if(n==0) { user.CrewNotice($"This crate holds {a.Rest} of {Items.KitKg} kg"); return false; }
+                if(!Store.Slots[to].Empty && Store.Slots[to].Item!=Tool.Kit) to=Store.Room(Tool.Kit,BeltSize);
+                n=Math.Min(n,Store.Fits(Tool.Kit));
+                if(to<0 || n==0) { user.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return false; }
+                a.Release(i);
+                return Order(a,n,to);
+            }
+            if(!onto) return false;
+            if(a==b)
+            {
+                if(a==Racks && j<Beside.Slots.Length && !Beside.Slots[j].Empty)
+                {
+                    if(n<a.Count[i] || !Items.Move(Beside,j,Beside.Revision,Beside,i,Beside.Revision)) return false;
+                    (a.Count[i],a.Count[j])=(0,a.Count[i]);
+                }
+                else if(!a.Move(i,j,n)) return false;
+                LayCrates();
+                return true;
+            }
+            // Between the ship and the home, no pack needed.
+            var site=a.Site??b.Site;
+            int kg=a.Weight(i,n);
+            a.Release(i);
+            b.Expect(j);
+            if(!user.Home.Haul(site,a.Site==null?kg:-kg)) return false;
+            LayCrates();
+            return true;
+        }
+
+        // Above zero into the pack. The ledger is asked, and in somebody else's
+        // session the answer comes from the host.
+        bool Order(CrateShelf shelf,int n,int slot)
+        {
+            byte site=shelf.Site?.Id??0;
+            if(user.Crew?.Active==true && !user.Crew.IsHost)
+            {
+                if(!user.Crew.Get<CrewHomes>().Order(site,n,slot)) return false;
+            }
+            else
+            {
+                var no=user.Home.Ledger.Crates(user.FreightPeer,site,n,user.Home,out int moved);
+                if(no!=HomeRefusal.None) { user.CrewNotice(HomeLedger.Explain(no)); return false; }
+                if(moved>0) Store.Put(Tool.Kit,moved,slot,BeltSize); else Store.Draw(slot,-moved);
+                user.Home.Touch();
+            }
+            user.SwitchSound(n>0);
+            Recount();
+            return true;
+        }
+
+        internal void Recount()
+        {
+            if(!Bound(equipped)) equipped=Tool.None;
+            CountStored();
+            LayCrates();
+        }
+
+        // Where one more would go in the grid beside the pack, as a slot of the page.
+        int BesideRoom(Tool item)
+        {
+            if(Beside==null) return -1;
+            int limit=Items.Of(item).Limit;
+            // The host of another home hands over whole stacks and never tops one up.
+            if(Remote==null) for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Item==item && Beside.Slots[i].Count<limit) return SlotCount+i;
+            for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Empty && (Racks==null || Racks.Count[i]==0)) return SlotCount+i;
+            return -1;
+        }
+
+        // Straight to the other side: the pack, or what lies open beside it.
+        internal bool SendAcross(int slot,int n=int.MaxValue)
+        {
+            if(Beside==null || At(slot).Empty) return false;
+            var item=At(slot).Item;
+            if(slot>=SlotCount)
+            {
+                int free=Remote!=null && item!=Tool.Kit?Array.FindIndex(Store.Slots,BeltSize,s=>s.Empty):Store.Room(item,BeltSize);
+                if(free<0) { user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return false; }
+                return Shift(slot,free,n);
+            }
+            if(item!=Tool.Kit) return BesideRoom(item) is int at && at>=0 && Shift(slot,at,n);
+            var shelf=Racks??Yard;
+            if(shelf==null) return false;
+            int j=Array.FindIndex(shelf.Count,c=>c is >0 and <CrateShelf.Stack);
+            if(j<0) j=shelf==Racks?Array.FindIndex(shelf.Count,c=>c>0):0;
+            if(j<0) j=Math.Max(0,BesideRoom(item)-SlotCount);
+            return Shift(slot,(shelf==Racks?SlotCount:StripStart)+j,n);
+        }
+
+        // A click on a stack without moving it sends one of it across.
+        bool SendOne(int slot)
+        {
+            if(!Single(slot)) return false;
+            CancelDrag();
+            SendAcross(slot,1);
+            return true;
+        }
+        bool Single(int slot) => Beside!=null && Stacks(At(slot).Item) && (Remote==null || At(slot).Item==Tool.Kit);
+    }
+
+    internal sealed partial class HomeLedger
+    {
+        // Crates between a stock and a pack, above zero into the pack. Site zero is
+        // the asker's own ship. Whoever asks moves exactly what comes back in moved.
+        internal HomeRefusal Crates(int peer,byte site,int n,IHomeWorld world,out int moved)
+        {
+            moved=0;
+            if(site==0)
+            {
+                if(!stores.TryGetValue(peer,out int kg)) return HomeRefusal.Reach;
+                moved=Math.Min(n,kg/Items.KitKg);
+                if(moved==0) return HomeRefusal.Stock;
+                stores[peer]=kg-moved*Items.KitKg;
+                return HomeRefusal.None;
+            }
+            var home=Find(site);
+            if(home==null) return HomeRefusal.Changed;
+            if(n>0?peer!=home.Owner:!world.MayBuild(peer,home.Owner)) return HomeRefusal.Owner;
+            home.Plan(Vector3.zero,out double e,out double north);
+            if(!world.Present(peer,home) && !world.ShipNear(peer,home.Anchor.World,e,north)) return HomeRefusal.Reach;
+            moved=Math.Min(n,home.Stock/Items.KitKg);
+            if(moved==0) return HomeRefusal.Stock;
+            home.Stock-=moved*Items.KitKg;
+            home.Revision++;
+            Changed?.Invoke(home,new HomeChange { Action=HomeAction.Haul });
+            return HomeRefusal.None;
+        }
+
+        // Saves from before the crates have some in slots of their own.
+        internal static int Unpack(ItemStore store)
+        {
+            int n=store.Holds(Inventory.Tool.Kit);
+            for(int i=0;i<store.Slots.Length;i++) if(store.Slots[i].Item==Inventory.Tool.Kit) store.Slots[i]=default;
+            if(n>0) store.Revision++;
+            return n*Items.KitKg;
+        }
+    }
+
+    internal sealed partial class HomeField
+    {
+        // The home that the player stands in or beside.
+        internal HomeSite Beside()
+        {
+            foreach(var site in Ledger.Sites)
+            {
+                if(!Feet(game.FreightPeer,site,out var p)) continue;
+                foreach(var part in site.Parts.Values)
+                {
+                    var off=HomeShape.Centre(part.Key)-p;
+                    if(off.x*off.x+off.z*off.z<4.5f*4.5f && off.y is >-2 and <4) return site;
+                }
+            }
+            return null;
+        }
+    }
+}
