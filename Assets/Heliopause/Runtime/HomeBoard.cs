@@ -404,9 +404,12 @@ namespace Heliopause
         {
             var carried=Home.Carried;
             var fed=Home.Fed(portShip);
-            Prompt=fed!=null?"E   Unplug the ship cable":carried!=null?"E   Connect the ship cable":"Ground port. Bring the cable of a power post";
-            if(fed==null && carried==null) return true;
-            homeView=Home.Of(fed??carried);
+            var site=fed??carried;
+            if(site==null) { Prompt="Ground port. Bring the cable of a power post"; return true; }
+            var why=Home.AtPort(FreightPeer,portShip,site);
+            if(why!=HomeRefusal.None) { Prompt=HomeLedger.Explain(why); return true; }
+            Prompt=fed!=null?"E   Unplug the ship cable":"E   Connect the ship cable";
+            homeView=Home.Of(site);
             focus=Use.Home;
             return true;
         }
@@ -514,7 +517,7 @@ namespace Heliopause
                 Fill(x-40,h*.5f+23,80*Clamp01(build.Undoing),4,Brass);
             }
             const float wide=740;
-            float left=x-wide/2, y=h-138;
+            float left=x-wide/2, y=h-150;
             if(game.Prompt.Length>0) y-=39;
             Plate(new Rect(left,y-20,wide,75),panel);
             // A room says on one line what it takes and what there is.

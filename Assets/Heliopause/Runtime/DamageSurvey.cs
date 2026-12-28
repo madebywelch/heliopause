@@ -181,7 +181,10 @@ namespace Heliopause
             var critical=CabinLight.Flare;
             bool shop=hull.LegsIntact<4 || game.VesselLights?.NeedsService==true;
             bool leaks=!hull.CanSeal;
+            bool service=leaks && game.avionics.MapMount && game.Manifest.CanRepair(game)==null;
             float height=hull.CanPatch || leaks || shop ? 112 : 85;
+            if(hull.CanPatch && leaks) height+=24;
+            if(service) height+=24;
             var accent=hull.CanPatch || leaks ? critical : shop ? amber : water;
             Fill(25,24,310,height,panel);
             Fill(25,24,3,height,accent);
@@ -191,8 +194,13 @@ namespace Heliopause
                 game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Hatch open" : "Sealed";
             Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,hull.CanSeal?muted:critical,280);
             if(hull.CanPatch) Text(42,102,$"F at hatch    /    {hull.PatchAction}",14,frost,285);
-            else if(leaks) Text(42,102,"Seal each one by hand with foam",14,frost,285);
-            else if(shop) Text(42,102,"Depot service    /    Freight board",14,amber,285);
+            if(leaks)
+            {
+                float y=hull.CanPatch ? 126 : 102;
+                Text(42,y,game.Foam.Filler.CanHint(),14,frost,285);
+                if(service) Text(42,y+24,"M at helm    /    Orders    /    Repair ship",14,amber,285);
+            }
+            else if(shop && !hull.CanPatch) Text(42,102,"Depot service    /    Freight board",14,amber,285);
             var camera=game.eyes;
             int shown=0;
             var sites=hull.SurveySites();

@@ -588,7 +588,7 @@ namespace Heliopause
             public bool MayBuild(int peer,int owner) => true;
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
             public bool Celled(int slot) => false;
-            public bool AtPort(int peer,int ship,HomeSite site) => true;
+            public HomeRefusal AtPort(int peer,int ship,HomeSite site) => HomeRefusal.None;
             public bool Trodden(HomeSite site,in HomeFitting spot) => false;
             public bool Present(int peer,HomeSite site) => true;
         }

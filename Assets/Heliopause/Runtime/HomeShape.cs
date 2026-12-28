@@ -360,6 +360,34 @@ namespace Heliopause
             return Legal(key);
         }
 
+        // A lamp on a door or window needs the whole back plate on the fixed skin.
+        // Plate and opening dimensions follow lamp, window and door in Tools/Blender/home.py.
+        internal static bool HoldsLamp(in HomePart face,in HomeFitting lamp)
+        {
+            if(lamp.Kind!=HomeKind.Lamp || lamp.Mount!=HomeMount.Wall) return false;
+            float yaw=lamp.Yaw*HomeFitting.Turn, lining=Yaw(face);
+            bool inside=yaw==lining;
+            if(!inside && yaw!=(lining+180)%360) return false;
+            var p=Quaternion.Inverse(lamp.Rotation)*(lamp.Position-Centre(face.Key));
+            // The fixed shell is 55 mm from the centre, rounded to one step by the builder.
+            if(Mathf.Abs(p.z-HomeFitting.Step)>.001f) return false;
+            const float halfWidth=.168f, halfHeight=.092f;
+            float x=Mathf.Abs(p.x), low=p.y-halfHeight, high=p.y+halfHeight;
+            if(x+halfWidth>Cell/2 || low<0 || high>Clear) return false;
+            bool Overlaps(float reach,float bottom,float top) => x-halfWidth<reach && low<top && high>bottom;
+            if(face.Kind==HomeKind.Window)
+            {
+                if(Overlaps(1.03f,.935f,2.065f)) return false;
+                // The sill projects inside, the drip rail outside.
+                return inside ? !Overlaps(1.09f,.817f,.843f) : !Overlaps(1.14f,2.153f,2.165f);
+            }
+            // Only the lining side carries the sliding leaves and their guide.
+            // Each collider reaches .278 + .57/2 past centre, then travels another .5 m.
+            if(inside) return !Overlaps(1.063f,0,2.1f) && !Overlaps(1.33f,2.082f,2.186f);
+            // The grab rails project from the outer jambs.
+            return !Overlaps(.5f,0,2.09f) && !Overlaps(.705f,.885f,1.515f);
+        }
+
         // Half width, height and half depth of what a fitting keeps clear.
         internal static Vector3 Bulk(in HomeFitting f)
         {

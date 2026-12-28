@@ -107,7 +107,8 @@ namespace Heliopause
                 LoungeAft=new(.74f,-.065f,2.05f), LoungeFore=Vector3.positiveInfinity, Sill=new(1.50f,-.545f,.10f),
                 LoungeExits=new Vector3[]{ new(.02f,.015f,1.60f),new(1.05f,.015f,.12f) },
                 BerthApproach=new(-.25f,.015f,-2.55f),
-                Pillow=new(-1.19f,.92f,-2.10f), Foot=new(-1.19f,.80f,-3.55f), Edge=new(-.72f,1.36f,-2.75f), Window=250, Aisle=1,
+                // The pillow peaks at .987 m. Keep the suit above the quilt and the eyes above its collar.
+                Pillow=new(-1.19f,1.23f,-2.10f), Foot=new(-1.19f,.99f,-3.60f), Edge=new(-.72f,1.36f,-2.75f), Window=250, Aisle=1,
                 Overhead=2.33f, Aft=1.35f
             };
             internal static readonly Layout Hauler=new()

@@ -10,7 +10,7 @@ namespace Heliopause
     sealed class MoverRig : System.IDisposable
     {
         internal static readonly Vector3 Fore=new(0,.034f,.176f);
-        internal static readonly Quaternion Hold=Quaternion.identity;
+        internal static readonly Quaternion Hold=Quaternion.Euler(0,72,0);
         const float Foot=.066f, Tall=.128f, Wide=.040f;
         const int Lamps=16;
         static readonly Vector3 Stand=new(-.104f,0,-.014f);

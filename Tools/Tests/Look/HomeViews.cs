@@ -66,10 +66,11 @@ namespace Heliopause
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
             if(only=="home-robot-frame") { yield return FitFrame(); yield break; }
+            if(only=="home-robot-pass") { yield return RobotPassing(); yield break; }
             if(only=="home-grade-pairs") { yield return GradePairs(); yield break; }
             if(only is "home-strip-grade" or "home-edge-grade") { yield return BladeStrip(only=="home-edge-grade"); yield break; }
             if(only is not ("home-robots" or "home-survey" or "home-strip" or "home-edge" or "home-grade" or "home-blade" or "home-blade-grass")) Ledger.Provision(0,50000);
-            if(only=="home-deck") yield return RaisedDeck();
+            if(only is "home-deck" or "home-deck-plug") yield return RaisedDeck();
             if(only=="home-edge") yield return EdgePad();
             if(only=="home-strip") yield return Strip();
             if(only=="home-survey") yield return SurveyPad();
@@ -107,12 +108,13 @@ namespace Heliopause
         {
             Clear();
             HomeSite site=null;
+            bool plug=only=="home-deck-plug";
             var anchor=Find(5,6,.68f,heading:17,from:21,to:41);
             anchor.Level+=2.05f;
             for(int x=0;x<5;x++) for(int z=0;z<6;z++)
-                if(x!=4 || z!=0) Must(ref site,anchor,HomeKind.Deck,K(x,z));
+                if(plug || x!=4 || z!=0) Must(ref site,anchor,HomeKind.Deck,K(x,z));
             yield return Settle(90);
-            Require(game.Home.Of(site).Standing.Count==29,"raised panels built with an open corner");
+            Require(game.Home.Of(site).Standing.Count==(plug?30:29),"raised panels built");
             var station=typeof(Expedition).GetMethod("SetStation",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
             station.Invoke(game,new object[]{Expedition.Station.Helm});
             game.IsolateDrive();
@@ -144,6 +146,12 @@ namespace Heliopause
             station.Invoke(game,new object[]{Expedition.Station.Walking});
             game.enabled=true;
             yield return frames(24);
+            if(plug)
+            {
+                Require(landed,"Swift settled on the raised deck");
+                yield return DeckPlug(site);
+                yield break;
+            }
             Stand(game.ObservedHull.Side.Landing);
             game.Feet.Reset();
             face(90,12);
@@ -275,7 +283,7 @@ namespace Heliopause
             public bool MayBuild(int peer,int owner) => true;
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => game.Home.Standing(site,spot);
             public bool Celled(int slot) => game.Home.Celled(slot);
-            public bool AtPort(int peer,int ship,HomeSite site) => game.Home.AtPort(peer,ship,site);
+            public HomeRefusal AtPort(int peer,int ship,HomeSite site) => game.Home.AtPort(peer,ship,site);
             public bool Trodden(HomeSite site,in HomeFitting spot) => false;
             public bool Present(int peer,HomeSite site) => true;
         }

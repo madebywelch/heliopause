@@ -113,7 +113,7 @@ namespace Heliopause
                 heading=Repeat(Round(Atan2(way.x,way.z)*Rad2Deg/5)*5,360);
                 turn=lift=0;
             }
-            float wheel=Hands.Scroll;
+            float wheel=k.ToolScroll;
             int notch=0;
             // Trackpads send many small steps. One part of a notch is no turn.
             spun=Abs(wheel)<.01f?MoveTowards(spun,0,dt*2):spun+Clamp(wheel,-1,1);

@@ -440,7 +440,8 @@ namespace Heliopause
                 else if(pilot.Overboard.Present && Hovering) Fall.Resume(pilot.Overboard);
             }
             eyes.fieldOfView=ViewAngle;
-            if(!Walk.Floating && !Fall.Loose && Seat!=Station.Riding) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
+            if(Seat==Station.Berth) Bunk.Tick(0,ref yaw,ref pitch);
+            else if(!Walk.Floating && !Fall.Loose && Seat!=Station.Riding) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
             Pack.Regrip(pilot.Hand,pilot.Idle,Seat);
             Home.Grasp(pilot.Cable);
             (Exterior,azimuth,elevation)=(pilot.Exterior && Seat!=Station.Berth,pilot.Azimuth,pilot.Elevation);

@@ -244,14 +244,159 @@ namespace Heliopause
             return false;
         }
 
-        // What a material is melted from, as one would say it.
-        static string From(Substance s)
+        // Keep raw ore separate from the bars the ship can actually spend.
+        readonly HashSet<string> wantedOre=new();
+
+        void DrawNeeds(Crafting goods,in Print row)
         {
-            int row=Array.FindIndex(Smelt.Table,r=>r.Makes==s);
-            if(row<0) return "";
-            string text=Crafting.Plain(Smelt.Table[row].Main).ToLowerInvariant();
-            foreach(var part in Smelt.Table[row].With) text+=" and "+Crafting.Plain(part.Ore).ToLowerInvariant();
-            return text;
+            Text(624,239,"Material",15,SteelText,126);
+            Text(750,239,"Missing",15,SteelText,70,true);
+            Text(840,239,"Furnace inputs",15,SteelText,284);
+            Fill(624,270,500,1,Lip);
+            float y=272, step=180f/row.Cost.Length;
+            bool local=game.Standing(out int world,out _,out _);
+            var home=local && !goods.Guest?Workshop(world):null;
+            wantedOre.Clear();
+            string collect=null;
+            foreach(var (what,count) in row.Cost)
+            {
+                int need=count-goods.Has(what);
+                int tray=need>0?AtFurnace(home,Stuff.Item(what)):0;
+                bool melting=need>tray && Melting(home,what);
+                if(tray>0) collect??=Items.Of(Stuff.Item(what)).Name.ToLowerInvariant();
+                float top=y+step/2-15;
+                KitImage(Stuff.Item(what),new Rect(624,top,38,28));
+                Text(665,top,Items.Of(Stuff.Item(what)).Name,15,Ivory,90);
+                Text(750,top,need>0?need.ToString():"Ready",16,need>0?Brass:water,70,true);
+                var recipe=goods.Melt(what);
+                if(recipe.Main!=Matter.Air)
+                {
+                    string input=Ingredient(recipe.Main);
+                    foreach(var part in recipe.With)
+                    {
+                        var ore=part.Or!=Matter.Air && goods.Raw(part.Ore)==0 && goods.Raw(part.Or)>0?part.Or:part.Ore;
+                        input+=" + "+Ingredient(ore).ToLowerInvariant();
+                    }
+                    string note="";
+                    if(need>0 && step>=56)
+                    {
+                        var ore=recipe.Main;
+                        int raw=goods.Raw(ore);
+                        if(tray>0) note=$"{tray} in the furnace tray";
+                        else if(melting || AtFurnace(home,Stuff.Item(ore))>0) note="In the furnace";
+                        else if(raw>0)
+                        {
+                            int carried=game.Pack.Store.Holds(Stuff.Item(ore));
+                            string where=carried==raw?"your pack":carried==0?"ship stores":"pack and stores";
+                            note=$"{raw} {Crafting.Plain(ore).ToLowerInvariant()} in {where}";
+                        }
+                        else if(ore==Matter.Iron && game.Poor && local && world==0) note="Red rock near your first landing";
+                    }
+                    Text(840,top-(note==""?0:10),input,Measured(input,15)>284?13:15,need>0?Ivory:SteelText,284);
+                    if(note!="") Text(840,top+11,note,14,water,284);
+                }
+                y+=step;
+                Fill(624,y-1,500,1,Lip);
+
+                string Ingredient(Matter ore)
+                {
+                    string name=Crafting.Plain(ore);
+                    if(need>tray && !melting && goods.Raw(ore)==0 && AtFurnace(home,Stuff.Item(ore))==0) wantedOre.Add(name);
+                    return name;
+                }
+            }
+            FurnaceHint(home,local && !goods.Guest,collect);
+            if(wantedOre.Count!=0) DrawOreLead(wantedOre);
+        }
+
+        // Only match the names visible on this pilot's map. Prefer a named
+        // ingredient, then the nearest unexplored mark. Never uncover a vein.
+        void DrawOreLead(HashSet<string> wanted)
+        {
+            if(!game.Standing(out int world,out double lat,out double lon)) return;
+            int lead=-1;
+            float distance=float.MaxValue;
+            bool known=false;
+            for(int i=0;i<game.Map.SurfacePinCount(world);i++)
+            {
+                var pin=game.Map.Place(world,i);
+                if(pin.Kind!=PlaceKind.Ore) continue;
+                bool named=pin.Name!=Expedition.Unknown;
+                if(named ? wanted?.Contains(pin.Name)!=true : known) continue;
+                float far=Expedition.Course(game,lat,lon,pin.Latitude,pin.Longitude).magnitude;
+                if(named==known && far>=distance) continue;
+                (lead,distance,known)=(i,far,named);
+            }
+            if(lead<0) return;
+            var r=new Rect(624,596,500,48);
+            string range=distance<1000?$"{distance:0} m":$"{distance/1000:0.#} km";
+            string label=$"{game.Map.Place(world,lead).Name}     /     {OceanWorld.Name(world)}     /     {range}";
+            if(game.Map.Followed(world)==lead) Text(r.x,r.y+8,"Following     "+label,17,water,r.width,true);
+            else if(KitButton(r,"Follow     "+label)) game.Map.Follow(game,world,lead);
+        }
+
+        HomeSite Workshop(int world)
+        {
+            HomeSite home=null;
+            foreach(var site in game.Home.Ledger.Sites)
+                if(site.Standing && site.Anchor.World==world && site.Owner==game.FreightPeer)
+                {
+                    if(site.Has(HomeKind.Furnace)) return site;
+                    home=site;
+                }
+            return home;
+        }
+
+        // A furnace consumes its inputs as soon as it starts a batch.
+        // Do not send the pilot out for the very ore that is melting.
+        static bool Melting(HomeSite home,Substance what)
+        {
+            if(home==null) return false;
+            foreach(var oven in home.Furnaces.Values)
+                if(oven.State.Recipe!=0 && Furnace.Row(oven.State).Makes==what) return true;
+            return false;
+        }
+
+        static int AtFurnace(HomeSite home,Tool item)
+        {
+            if(home==null) return 0;
+            int count=0;
+            foreach(var (id,store) in home.Lockers)
+                if(home.Fittings.TryGetValue(id,out var f) && f.Kind==HomeKind.Furnace) count+=store.Holds(item);
+            return count;
+        }
+
+        void FurnaceHint(HomeSite home,bool local,string collect)
+        {
+            string next="Use a powered furnace at home.";
+            string how="Low-grade ore can take several lumps per bar.";
+            string transfer="Load ore up top. Move bars from the lower tray to your pack.";
+            if(collect!=null)
+            {
+                next=$"Collect {collect} from your furnace.";
+                how="Move bars from the lower tray into your pack.";
+                transfer="Return to the ship printer with your materials.";
+            }
+            else if(local)
+            {
+                bool oven=home?.Has(HomeKind.Furnace)==true;
+                bool power=home!=null && (home.Power.Now.Heat>0 || home.Has(HomeKind.Solar) || home.Has(HomeKind.Turbine));
+                if(!oven || !power && !home.Has(HomeKind.PowerPost))
+                {
+                    var part=oven?HomeKind.PowerPost:HomeKind.Furnace;
+                    HomeWheel.Find(part,out int page,out _);
+                    next=home==null && game.Pack.Store.Holds(Tool.Kit)>0?$"Unfold your building crate within {HomeCable.Length:0} m of the ship.":
+                        oven?"Fit a power post. Run its cable to the ship.":"Fit a furnace on a floor in your shelter.";
+                    how=$"Builder     /     Hold Q     /     {HomeWheel.Pages[page].name}     /     {HomeWheel.Name(part)}";
+                    if(!oven && !power) transfer="Connect a power post. Load ore above, take bars below.";
+                }
+                else if(!power && !home.Cable.Plugged) next="Plug the power post cable into the ship.";
+                else if(!power && home.Cable.Lever!=HomeLever.FromShip) next="Set the power post to charge your home.";
+            }
+            Plate(new Rect(624,465,500,117),Inset,6);
+            Text(638,472,next,17,Ivory,472);
+            Text(638,505,how,15,Brass,472);
+            Text(638,538,transfer,15,SteelText,472);
         }
     }
 }

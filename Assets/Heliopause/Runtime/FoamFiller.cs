@@ -105,6 +105,33 @@ namespace Heliopause
 
         // ---------------------------------------------------------------- hands
 
+        // The socket supplies foam, never the tool. Give the same directions at a breach.
+        internal string CanHint()
+        {
+            var pack=game.Pack;
+            if(pack.Held==Tool.Foam) return game.Foam.Level>0 ? "Hold left click over the hole" : "Hold E at the foam socket to refill";
+            int slot=-1;
+            for(int i=0;i<Inventory.SlotCount;i++)
+            {
+                if(pack[i]!=Tool.Foam) continue;
+                if(slot<0) slot=i;
+                if(pack.Store.Slots[i].Charge<Items.Can) { slot=i; break; }
+            }
+            if(slot>=Inventory.BeltSize) return "Tab   Move foam to Quick access";
+            if(slot>=0) return pack.Store.Slots[slot].Charge>=Items.Can ? $"Equip empty can in slot {slot+1}" : $"Equip Sealing foam in slot {slot+1}";
+            if(game.Stores.Holds(Tool.Foam)>0) return "Get Sealing foam from your ship stores";
+            if(game.Closet.Holds(Tool.Foam)>0) return game.Hull==ShipType.Swift ? "F at your suit rail to recover foam" : "F at your suit closet for foam";
+            if(!MakerPlaces.Of(game.ObservedHull,out _)) return "Use a ship printer for Sealing foam";
+            var printer=game.Goods.State;
+            int row=Print.Row(Tool.Foam);
+            if(printer.Recipe==row)
+            {
+                if(!printer.Finished) return "Sealing foam is in the printer";
+                return pack.Store.Room(Tool.Foam)<0 ? "Free a slot for foam in the printer" : "E   Take Sealing foam at the printer";
+            }
+            return game.Goods.Knows(Print.Table[row-1]) ? "Print Sealing foam on board" : "Find iron or graphite for the foam recipe";
+        }
+
         internal bool Aim(Ray ray)
         {
             aimed=null;
@@ -115,8 +142,9 @@ namespace Heliopause
                 aimed=socket;
                 bool can=game.Pack.Held==Tool.Foam;
                 float left=socket==home ? Full : Stock;
-                Prompt=Refills ? Room>=.95f ? "E   Press a refill into the ship's foam" : "The ship is full of foam" : !can ? left>=.05f ? $"Foam for {Max(1,RoundToInt(left))} cans     Take the can in hand" : "No foam left. It fills at a home or a port" :
-                    game.Foam.Level>.995f ? "Can is full" : left<.01f ? "No foam left. It fills at a home or a port" :
+                if(Refills) Prompt=Room>=.95f ? "E   Press a refill into the ship's foam" : $"The ship is full of foam     {CanHint()}";
+                else if(!can) Prompt=left>=.05f ? $"Foam for {Max(1,RoundToInt(left))} cans     {CanHint()}" : "No foam left. It fills at a home or a port";
+                else Prompt=game.Foam.Level>.995f ? "Can is full" : left<.01f ? "No foam left. It fills at a home or a port" :
                     Held>0 ? "Let go when it is enough" : "Hold E   Fill the can";
                 return true;
             }

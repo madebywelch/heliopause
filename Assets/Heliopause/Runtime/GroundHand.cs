@@ -192,7 +192,7 @@ namespace Heliopause
         void Settings(Hands hands,float dt)
         {
             if(hands==null) return;
-            float wheel=Hands.Scroll;
+            float wheel=hands.ToolScroll;
             spun=Mathf.Abs(wheel)<.01f?Mathf.MoveTowards(spun,0,dt*2):spun+Mathf.Clamp(wheel,-1,1);
             int step=(hands.Down(Act.Wider)?1:0)-(hands.Down(Act.Narrower)?1:0);
             if(Mathf.Abs(spun)>=.9f) { step+=spun>0?1:-1; spun=0; }

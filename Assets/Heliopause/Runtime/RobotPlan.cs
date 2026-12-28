@@ -199,12 +199,15 @@ namespace Heliopause
         internal Vector2 Slip;           // Metres off its place, since something has pushed it.
         // Not sent: how fast its clock runs, how long it waits, and when it looks ahead again.
         internal float Pace, Waits, Since;
+        internal float Retry; // Seconds of the current hold before another search is due.
         internal BladePush Push; // The quote is recomputed after a load, never paid out of a save.
         internal readonly List<RobotLeg> Legs=new();
         internal bool Compiled;
 
         internal bool Out => Task!=RobotTask.Parked;
         internal bool Stands => Fallen==0;
+        internal Vector2 Driving => Leg<Legs.Count && Legs[Leg] is { Kind:RobotLeg.Sort.Move } leg?
+            (leg.To-leg.From).normalized:Vector2.zero;
         internal string FrameWork => !Stands?"Tipped over":Held?"Waiting for clearance":
             Leg==Legs.Count-1 && Legs[Leg].Kind==RobotLeg.Sort.Move?"Backing clear":
             Leg<Legs.Count && Legs[Leg].Kind==RobotLeg.Sort.Weld?"Welding":
@@ -212,7 +215,7 @@ namespace Heliopause
             Laden?"Bringing steel":"Collecting steel";
         internal void Begin(RobotTask task)
         {
-            (Task,Leg,Time,Compiled,Waits,Help,Cheer)=(task,0,0,false,0,false,false);
+            (Task,Leg,Time,Compiled,Waits,Retry,Help,Cheer)=(task,0,0,false,0,0,false,false);
             // Or it would be seen for one frame where its last task began.
             Push?.Cancel();
             Push=null;

@@ -287,16 +287,23 @@ namespace Heliopause
             return game.Crew?.Pilot(ship) is CrewPilot pilot && pilot.Frame.Landed && !pilot.Frame.Afloat && !pilot.Frame.Orbit && !pilot.Frame.Lost && pilot.Frame.Velocity.sqrMagnitude<=.09f;
         }
 
-        // The plug's end in the port of a ship, if that ship stands within reach.
-        bool Port(HomeSite site,int ship,out Vector3 local)
+        bool Port(HomeSite site,int ship,out Vector3 local) => CableReach(site,ship,out local)==HomeRefusal.None;
+
+        HomeRefusal CableReach(HomeSite site,int ship,out Vector3 local)
         {
             local=default;
-            return Ported(ship) && site.Find(HomeKind.PowerPost,out var post) && Aboard(ship,site,Socket(ship).Contact,out local) &&
-                (local-Outlet(post)).magnitude<=HomeCable.Length;
+            if(!Ported(ship) || !site.Find(HomeKind.PowerPost,out var post) || !Aboard(ship,site,Socket(ship).Contact,out local)) return HomeRefusal.Reach;
+            return (local-Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
         }
         static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.505f,.09f);
 
-        public bool AtPort(int peer,int ship,HomeSite site) => Settled(ship) && Port(site,ship,out var port) && Beside(peer,site,port,PowerPort.Reach+1.2f);
+        public HomeRefusal AtPort(int peer,int ship,HomeSite site)
+        {
+            if(!Settled(ship)) return HomeRefusal.Unsettled;
+            var why=CableReach(site,ship,out var port);
+            if(why!=HomeRefusal.None) return why;
+            return Beside(peer,site,port,PowerPort.Reach+1.2f)?HomeRefusal.None:HomeRefusal.Reach;
+        }
 
         // The host lets go of the plug before anything pulls on it.
         void Watch(View v)
@@ -700,18 +707,18 @@ namespace Heliopause
             bool own=game.Model && !game.Lost && game.Crew?.Visiting!=true;
             if(own)
             {
-                bool open=Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-game.Hull.Port.Seat).sqrMagnitude<36;
+                bool open=Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-game.Hull.Port.Seat).sqrMagnitude<PowerPort.Approach*PowerPort.Approach;
                 lid=MoveTowards(lid,open?1:0,Time.deltaTime*2.2f);
                 PowerPort.Draw(game.Hull.Port,Vector3.zero,Quaternion.identity,lid);
             }
             if(game.Crew?.Active!=true) return;
             foreach(var pilot in game.Crew.Pilots)
                 if((pilot.Peer!=game.FreightPeer || !own) && game.Crew.DeckPose(pilot.Peer,out var deck,out var turn) && (deck-game.eyes.transform.position).sqrMagnitude<120*120)
-                    PowerPort.Draw(pilot.Hull.Port,deck,turn,Fed(pilot.Peer)!=null || carried!=null && (deck+turn*pilot.Hull.Port.Seat-game.transform.position).sqrMagnitude<36?1:0);
+                    PowerPort.Draw(pilot.Hull.Port,deck,turn,Fed(pilot.Peer)!=null || carried!=null && (deck+turn*pilot.Hull.Port.Seat-game.transform.position).sqrMagnitude<PowerPort.Approach*PowerPort.Approach?1:0);
         }
 
         // The sight line on a port. Zero is this pilot's own ship.
-        internal bool AimPort(Ray ray,out int ship)
+        internal bool AimPort(Ray ray,out int ship,float range=PowerPort.Reach+.4f)
         {
             ship=-1;
             if(game.InOrbit || !game.Outside) return false;
@@ -719,7 +726,7 @@ namespace Heliopause
             {
                 var back=Quaternion.Inverse(turn);
                 var local=new Ray(back*(ray.origin-deck),back*ray.direction);
-                return PowerPort.Hit(Socket(peer),local,out float d) && !(Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && solid.distance<d-.4f);
+                return PowerPort.Hit(Socket(peer),local,range,out float d) && !(Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && solid.distance<d-.4f);
             }
             if(game.Model && game.Crew?.Visiting!=true && Test(game.FreightPeer,Vector3.zero,Quaternion.identity)) { ship=game.FreightPeer; return true; }
             if(game.Crew?.Active!=true) return false;
@@ -739,6 +746,9 @@ namespace Heliopause
         {
             if(Carried is not HomeSite site || !site.Has(HomeKind.PowerPost)) return "";
             if(!game.Model && game.Crew?.Active!=true) return "This ship has no ground port     E at the post to stow";
+            // The cover opens before the pilot can use the socket. Keep E at normal reach.
+            var eye=game.eyes.transform;
+            if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return HomeLedger.Explain(HomeRefusal.Reach);
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
             string text=left<.35f?"Cable is at its end     E at the post winds it in":$"Ship cable    {Max(1,left):0} m left";

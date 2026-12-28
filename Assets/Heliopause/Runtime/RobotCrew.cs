@@ -611,7 +611,7 @@ namespace Heliopause
             var u=crew.Units[i];
             var at=crew.At[i];
             float share=leg.Seconds>0?u.Time/leg.Seconds:1;
-            bool person=false, thing=false;
+            bool person=false, thing=false, peer=false;
             var way=(leg.To-leg.From).normalized;
             foreach(var p in people)
             {
@@ -643,10 +643,8 @@ namespace Heliopause
                 foreach(var (wheel,yaw,half,_) in wheels)
                     for(float d=.6f;d<Min(2.6f,left+1.3f) && wheel.y-ground is >-1.5f and <2;d+=.5f)
                         thing|=RobotWay.Off(at+way*d,new Vector2(wheel.x,wheel.z),yaw,half)<.55f && Vector2.Dot(new Vector2(wheel.x,wheel.z)-at,way)>0;
-                // The two of them. The second one makes way, the first only stops before it would touch.
-                var gap=crew.At[1-i]-at;
-                if(!(u.Task==RobotTask.Plate && crew.Units[1-i].Task==RobotTask.Plate) && Vector2.Dot(gap,way)>.2f)
-                    thing|=RobotWay.Gap(crew.At[1-i],at,at+way*Min(left+.5f,i==1?2.4f:1.8f))<(crew.Units[1-i].Out?1.02f:.85f);
+                peer=Companion(crew,i,way,left);
+                thing|=peer;
                 // Pairs from different bays can share an approach. Leave
                 // room to brake, then use the ordinary detour if both stop.
                 foreach(var other in v.Site.Crews.Values)
@@ -665,24 +663,57 @@ namespace Heliopause
             if(u.Task==RobotTask.Frame && leg.Kind==RobotLeg.Sort.Weld) thing|=!FrameClear(v.Site,u.Frame);
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }
-            if(!held) { if(u.Help) { u.Help=false; crew.Revision++; } return; }
-            // Round what stays there. In its lanes it waits and calls for him.
-            if(thing && u.Waits>3.5f && u.Task is RobotTask.Out or RobotTask.Home && !u.Help)
+            if(!held) { u.Retry=0; if(u.Help) { u.Help=false; crew.Revision++; } return; }
+            if(thing && u.Waits>=u.Retry && (u.Task==RobotTask.Out || u.Task==RobotTask.Home && u.Leg<u.Legs.Count-1))
             {
                 var goal=u.Task==RobotTask.Home || pad==null?RobotPlan.Bay(charger,i,RobotPlan.Front):pad.Out(spot,RobotPlan.Stand(u.Half));
-                var beside=crew.At[1-i];
-                bool found=ways.Find(at,goal,p=>(p-beside).sqrMagnitude>1.4f*1.4f && Passes(v,p,crew.Id),turns);
-                if(found && turns.Count<=RobotWay.Most)
-                {
-                    float yaw=crew.Yaw[i];
-                    var task=u.Task;
-                    u.Begin(task);
-                    (u.From,u.FromYaw,u.Way,u.Held)=(at-u.Slip,yaw,turns.ToArray(),false);
-                    crew.Revision++;
-                    return;
-                }
+                if(Detour(v,crew,i,goal,peer)) return;
             }
             if(thing && u.Waits>12 && !u.Help) { u.Help=true; crew.Revision++; }
+        }
+
+        // The paired plate lanes have their own gate. Elsewhere leave both
+        // bodies room to brake and turn, except when backing straight in.
+        static bool Companion(RobotCrew crew,int i,Vector2 way,float left)
+        {
+            var u=crew.Units[i];
+            var other=crew.Units[1-i];
+            if(u.Task==RobotTask.Plate && other.Task==RobotTask.Plate) return false;
+            var at=crew.At[i];
+            var beside=crew.At[1-i];
+            float ahead=Vector2.Dot(beside-at,way);
+            bool returning=u.Task==RobotTask.Home && other.Task==RobotTask.Home;
+            // Break an exact tie on the way back. The bays are too close
+            // for two simultaneous U-turns, although parked tracks fit.
+            if(ahead<=.02f && !(returning && i==1 && ahead>=-.02f && Vector2.Dot(way,other.Driving)>.9f)) return false;
+            bool parallel=!other.Out || returning && u.Leg==u.Legs.Count-1 && other.Leg==other.Legs.Count-1;
+            return RobotWay.Gap(beside,at,at+way*Min(left,1.1f))<(parallel?1.05f:RobotWay.Passing);
+        }
+
+        // Host only. Let the second builder try first, then the first if
+        // both still stand. Neither should chase a moving detour.
+        bool Detour(View v,RobotCrew crew,int i,Vector2 goal,bool peer)
+        {
+            var u=crew.Units[i];
+            var other=crew.Units[1-i];
+            bool mobile=other.Out && other.Charge>0 && other.Stands;
+            if(peer && mobile && !other.Held) return false;
+            if(u.Waits<(peer?(i==1?.5f:1f):3.5f)) return false;
+            u.Retry=u.Waits+3.5f;
+            var at=crew.At[i];
+            var beside=crew.At[1-i];
+            RobotWay.Free free=p=>Passes(v,p,crew.Id);
+            if(!ways.Find(at,goal,free,turns,beside))
+            {
+                if(!peer || !mobile || other.Task is not (RobotTask.Out or RobotTask.Home) ||
+                    Vector2.Dot(u.Driving,other.Driving)>=-.5f || !ways.PullOver(at,goal,beside,u.Driving,free,turns)) return false;
+            }
+            // Keep the order, load and charge. Only the host-authored
+            // route changes, in the same corners used by saves and guests.
+            u.Begin(u.Task);
+            (u.From,u.FromYaw,u.Way,u.Held)=(at-u.Slip,crew.Yaw[i],turns.ToArray(),false);
+            crew.Revision++;
+            return true;
         }
 
         // From the middle line of a robot, nose to tail, to the hull of a vehicle.

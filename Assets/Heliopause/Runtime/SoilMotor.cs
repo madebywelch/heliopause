@@ -100,7 +100,10 @@ namespace Heliopause
         internal bool On()
         {
             var feet=body.position;
-            return !Ray(feet+Up*Step,-Up,Step+Drop,out var hit) || known && Mathf.Abs(rest)>.02f || GroundBed.Terrain(hit.collider);
+            if(!Ray(feet+Up*Step,-Up,Step+Drop,out var hit) || GroundBed.Terrain(hit.collider)) return true;
+            // The next tread rises before the spring can catch up with the last.
+            // Hand the stair to the capsule as soon as the boots reach its slope.
+            return known && Mathf.Abs(rest)>.02f && !(Vector3.Dot(hit.normal,Up)<.999f && hit.collider.name=="Home shell");
         }
 
         // The mean height of the floor under both boots, over the feet, and how it

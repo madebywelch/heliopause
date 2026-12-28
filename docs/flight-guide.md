@@ -364,7 +364,7 @@ Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, v
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
-Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, open **M** and choose **Freight**. Review the price, click **Repair ship** and confirm.
+Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, sit at the helm, press **M** and choose **Orders**. Review the price, click **Repair ship** and confirm. This also seals every breach.
 
 ## Build a home
 
@@ -460,7 +460,15 @@ At any freight terminal, open **M**, choose **Freight** and buy 250 kg of buildi
 | Circuits | Tin with silver or gold, quartz and graphite |
 | Hard alloy | Nickel with chromite and black sand |
 
-The printer makes a hand lamp, spare air, sealing foam, foam refills, a monocular and a life detector. A new bottle comes empty and fills with your suit. Press a refill into the foam socket of the ship with E. Hold E there with the can in hand to fill the can.
+The printer makes a hand lamp, spare air, sealing foam, foam refills, a monocular and a life detector. A new bottle comes empty and fills with your suit.
+
+### Seal a hull breach
+
+Hold **O** to locate each leak and see where to find a can. On foot, equip **Sealing foam** and hold left click over the hole until the hiss stops. Sweep along a torn hatch seal.
+
+- **Free flight** starts with the can on **6**. On foot, press **Tab** to check the pack and drag the can to a numbered slot. Releasing it outside the grid cancels the move. Check ship stores and the suit closet if you changed gear.
+- **New journey** starts without a can. Pick up iron or graphite to reveal **Sealing foam** at the printer. A full can costs **1 steel and 2 carbon**. On Swift, press **E** at the porch bench to open the printer and **E** again when the can is ready.
+- **An empty can** stays in its slot. Equip it and hold **E** at the foam socket. On Swift, look above the crates on the porch wall facing the helm. A **Foam refill** tops up the ship's supply. Stow the can and press **E** at the socket to insert the refill.
 
 ### Dig the ground
 
@@ -602,7 +610,7 @@ You can also dig the ship out with the [earth mover](#dig-the-ground). The less 
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 
-Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. The hull shows what it took: a bump dents one plate, a harder blow folds and tears the plates off the ribs, and a broken frame leaves a step right round the hull, sprung trim and hanging cables inside. Skin that went through the ground stays scratched and soiled. Hold **O** and the survey names each fault and where to walk to from the hatch. A field brace is bolted over the break and stays there until a depot replaces the frame. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
+Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. The hull shows what it took: a bump dents one plate, a harder blow folds and tears the plates off the ribs, and a broken frame leaves a step right round the hull, sprung trim and hanging cables inside. Skin that went through the ground stays scratched and soiled. Hold **O** and the survey names each fault and where to walk to from the hatch. A field brace is bolted over the break and stays there until a depot replaces the frame. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace a failed frame and restore 10% integrity. [Seal any leaks](#seal-a-hull-breach) separately. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
 **The visor.** You wear it only where you cannot breathe. A moment after the air around you is good, it unlatches and slides up out of sight, and with it go the fog, the hiss of the suit and the sound of your own breath. A few breaths come back after a hard run. It snaps shut by itself as soon as the air is not good enough. Others see your visor open and close, and so do you in the mirror aboard your ship.
 

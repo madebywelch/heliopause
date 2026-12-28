@@ -1146,8 +1146,12 @@ namespace Heliopause
             {
                 var at=top+way*(lip+i*going)-Vector3.up*(i*rise);
                 add(Part.Step,at,turn,new Vector3(1,1,narrow),Outdoors,key);
-                v.Blocks.Add(new Block { Centre=at-way*(going*.5f+.01f)-Vector3.up*.06f, Half=new Vector3(.66f,.06f,going*.5f+.01f), Turn=turn, Key=key });
             }
+            // Join the tread noses with one walkable face. Separate risers catch
+            // the capsule on the next edge before it clears the one below.
+            var flight=way*(lip+(treads+1)*going)-Vector3.up*((treads+1)*rise);
+            var face=Quaternion.LookRotation(flight,Vector3.up);
+            v.Blocks.Add(new Block { Centre=top+flight*.5f-face*Vector3.up*.06f, Half=new Vector3(.66f,.06f,flight.magnitude*.5f), Turn=face, Key=key });
             var run=way*(treads*going)-Vector3.up*(treads*rise);
             var slope=Quaternion.LookRotation(run,Vector3.up);
             var origin=top+way*lip-Vector3.up*.03f;

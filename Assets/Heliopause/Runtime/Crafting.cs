@@ -75,7 +75,7 @@ namespace Heliopause
             foreach(var s in pack.Slots) if(Stuff.Loose(s.Item) && !held.Contains(s.Item)) { Tell(s.Item); return; }
         }
 
-        // "Copper. You can now make wire and lamps."
+        // Name the first use of a discovery while the pilot still has the rock in sight.
         void Tell(Tool item)
         {
             var before=new List<string>();
@@ -92,10 +92,26 @@ namespace Heliopause
             Gather(now);
             now.RemoveAll(name=>before.Contains(name) || name==Items.Of(item).Name.ToLowerInvariant());
             seen=-1; // Another new thing may have come with it.
-            if(now.Count==0) return;
+            string use=game.Poor && Stuff.IsOre(item)?FirstUse(Stuff.Ore(item)):null;
+            if(now.Count==0 && use==null) return;
             string name=Stuff.IsOre(item)?Plain(Stuff.Ore(item)):Items.Of(item).Name;
             quiet=Time.time+7;
-            game.CrewNotice($"{name}. You can now make {List(now)}.",7);
+            game.CrewNotice(use??$"{name}. You can now make {List(now)}.",7);
+        }
+
+        static string FirstUse(Matter ore)
+        {
+            int row=Smelt.Row(ore)-1;
+            if(row<0) return null;
+            var material=Smelt.Table[row].Makes;
+            foreach(var print in Print.Table)
+            {
+                if(!print.Real || !Array.Exists(print.Cost,c=>c.what==material)) continue;
+                string made=Items.Of(Stuff.Item(material)).Name.ToLowerInvariant();
+                string tool=Items.Of(print.Makes).Name.ToLowerInvariant();
+                return $"{Plain(ore)}. A furnace makes {made} for the {tool}. Check the recipe at your ship printer.";
+            }
+            return null;
         }
 
         static string Plural(Tool item) => item switch
@@ -132,7 +148,23 @@ namespace Heliopause
         ShipType Ship => Guest?game.ObservedHull:game.Hull;
 
         // What a pilot can reach for a print: the pack, and aboard the own ship its stores.
-        internal int Has(Substance s) => game.Pack.Store.Holds(Stuff.Item(s))+(Guest?0:game.Stores.Holds(Stuff.Item(s)));
+        int Available(Tool item) => game.Pack.Store.Holds(item)+(Guest?0:game.Stores.Holds(item));
+        internal int Has(Substance s) => Available(Stuff.Item(s));
+        internal int Raw(Matter ore) => Available(Stuff.Item(ore));
+
+        // Give one working melt, preferring a feedstock the pilot already has.
+        internal Smelt Melt(Substance material)
+        {
+            Smelt first=default;
+            foreach(var row in Smelt.Table)
+            {
+                if(row.Makes!=material) continue;
+                if(Raw(row.Main)>0) return row;
+                if(first.Main==Matter.Air) first=row;
+            }
+            return first;
+        }
+
         internal bool Affords(in Print row)
         {
             foreach(var (what,count) in row.Cost) if(Has(what)<count) return false;

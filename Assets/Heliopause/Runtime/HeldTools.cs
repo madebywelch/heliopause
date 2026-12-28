@@ -555,16 +555,21 @@ namespace Heliopause
             grip+=new Vector3(PerlinNoise1D(Time.time*31)-.5f,PerlinNoise1D(Time.time*37+9)-.5f,PerlinNoise1D(Time.time*29+4)-.5f)*(2*shiver);
             var heave=game.Feet.Heave;
             grip+=new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);
-            var turn=Quaternion.Euler(-7+34*(1-raised)+1.6f*recoil+6*give*heave.z,-9-24*(1-raised)-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x+7*(1-raised));
+            // Show the supporting wrist to the left of the canister.
+            var turn=Quaternion.Euler(-7+34*(1-raised)+1.6f*recoil+6*give*heave.z,-28-5*(1-raised)-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x+7*(1-raised));
             clearance=Retract(cam.transform,grip,turn,new Vector3(.05f,.05f,.17f),new Vector3(0,-.10f,-.17f),scale,dt);
             float close=Max(.62f,clearance);
             mount.localPosition=grip*close;
             mount.localScale=Vector3.one*(scale*close);
             mount.localRotation=turn;
-            hand.Pose((int)Tool.Mover,raised,scale);
             var left=cells.Left();
             left.Lent=true;
             left.Bring(game.transform,mount.TransformPoint(MoverRig.Fore),mount.rotation*MoverRig.Hold,raised,.35f,scale*close);
+            // The farther hand sets the reach. Follow its slide towards the eye
+            // with the whole tool so neither glove leaves its handle.
+            mount.localScale=left.Mount.localScale;
+            mount.localPosition=grip*(mount.localScale.x/scale);
+            hand.Pose((int)Tool.Mover,raised,scale,placed:true);
             mover.Tick(game.Cutter,dt);
         }
 
@@ -1021,8 +1026,8 @@ namespace Heliopause
                 }
                 // The second handle, under the barrel.
                 Body(Alloy,new(0,84,176),30,26,40,8,3);
-                Body(Rubber,new(0,34,176),33,41,96,14,4,Vertical);
-                Body(Alloy,new(0,-17,176),36,45,8,13,2,Vertical);
+                Body(Rubber,MoverRig.Fore*1000,33,41,96,14,4,MoverRig.Hold*Vertical);
+                Body(Alloy,new(0,-17,176),36,45,8,13,2,MoverRig.Hold*Vertical);
                 // Cradle and caps of the canister on the left.
                 Body(Alloy,new(-58,120,-10),34,30,66,8,3);
                 void Cap(int mat,float y,float d,float length,float bevel) => Body(mat,new(-104,y,-14),d,d,length,d*.5f,bevel,Vertical);
@@ -1037,8 +1042,8 @@ namespace Heliopause
                     var q=Quaternion.Euler(0,90*i+45,0);
                     Body(Steel,new Vector3(-104,130,-14)+q*Vector3.forward*46,5,5,146,2.4f,1,Vertical);
                 }
-                // The hose leaves the foot of the canister and climbs to the barrel.
-                Vector3 a=new(-104,42,-14),b=new(-112,-34,60),c=new(-88,40,186),d=new(-34,112,196);
+                // The hose climbs to the barrel before it meets the wrist.
+                Vector3 a=new(-104,42,-14),b=new(-98,-25,72),c=new(-77,175,108),d=new(-34,112,196);
                 const int turns=34;
                 for(int i=0;i<=turns;i++)
                 {

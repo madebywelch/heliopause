@@ -381,6 +381,12 @@ namespace Heliopause
         }
         internal static float Scroll => Mouse.current?.scroll.ReadValue().y ?? 0;
 
+        // Context is sampled before a tool change. The notch that equips the
+        // earth mover must not also widen the brush later in the same frame.
+        internal bool BeltWheel => (Context&Ctx.Feet)!=0 && (Context==Ctx.Foot || Shift && !Held(Act.Parts))
+            && !Held(Act.Click) && !Held(Act.Inspect);
+        internal float ToolScroll => BeltWheel ? 0 : Scroll;
+
         // Degrees this frame while the right stick moves the head or the camera.
         const float LookAcross=205, LookUp=135;
         public Vector2 Gaze(FlightSettings settings,float dt)

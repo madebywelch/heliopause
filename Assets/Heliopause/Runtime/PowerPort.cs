@@ -20,7 +20,7 @@ namespace Heliopause
         }
         internal static readonly Socket Beside=new(new(4.327f,-.565f,-2.055f),Quaternion.LookRotation(new(.9985f,0,.055f),Vector3.up));
         static readonly Vector3 hinge=new(0,.107f,.016f);
-        internal const float Reach=1.9f, Open=112;
+        internal const float Reach=1.9f, Approach=6, Open=112;
         static readonly (Mesh mesh,Material[] finish)[] parts=new (Mesh,Material[])[2];
 
         static void Load()
@@ -74,11 +74,11 @@ namespace Heliopause
                 Graphics.RenderMesh(new RenderParams(part.finish[i]) { shadowCastingMode=ShadowCastingMode.On, receiveShadows=true },part.mesh,i,pose);
         }
 
-        internal static bool Hit(in Socket at,Ray ray,out float distance)
+        internal static bool Hit(in Socket at,Ray ray,float range,out float distance)
         {
             var back=Quaternion.Inverse(at.Facing);
             return new Bounds(new Vector3(0,0,.05f),new Vector3(.28f,.32f,.2f)).IntersectRay(new Ray(back*(ray.origin-at.Seat),back*ray.direction),out distance) &&
-                distance is >0 and <Reach+.4f;
+                distance>0 && distance<range;
         }
     }
 }

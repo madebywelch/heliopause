@@ -24,14 +24,24 @@ namespace Heliopause
         static long Key(int x,int z) => (long)x<<32^(uint)z;
         static (int x,int z) Place(long key) => ((int)(key>>32),(int)key);
 
-        // False if there is none. Both ends count as free, since it stands at one of them already.
-        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way)
+        // The stands may touch a fixed fitting. That allowance at either end
+        // must never make a route through another robot look free.
+        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way,Vector2? beside=null)
         {
             way.Clear();
             seen.Clear();
             known.Clear();
             open.Clear();
-            if(Clear(from,to,free,from,to)) { way.Add(to); return true; }
+            // Cover the gap between samples on a tangent and the rounding
+            // of corners to centimetres in a saved or transmitted route.
+            const float room=Passing+.05f;
+            Free openCell=p=>
+            {
+                if(beside is Vector2 peer && (p-peer).sqrMagnitude<room*room) return false;
+                return (p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f || free(p);
+            };
+            if(!openCell(to)) return false;
+            if(Clear(from,to,openCell)) { way.Add(to); return true; }
             Vector2 low=Vector2.Min(from,to)-Vector2.one*Margin, high=Vector2.Max(from,to)+Vector2.one*Margin;
             (int x,int z) Cell(Vector2 p) => (RoundToInt((p.x-from.x)/Step),RoundToInt((p.y-from.y)/Step));
             Vector2 At((int x,int z) c) => from+new Vector2(c.x,c.z)*Step;
@@ -40,8 +50,7 @@ namespace Heliopause
             bool Good(long key)
             {
                 if(known.TryGetValue(key,out bool good)) return good;
-                var p=At(Place(key));
-                good=(p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f || free(p);
+                good=openCell(At(Place(key)));
                 return known[key]=good;
             }
             float Left(long key) => (At(Place(key))-to).magnitude;
@@ -82,23 +91,40 @@ namespace Heliopause
             for(int i=0;i<points.Count-1;)
             {
                 int j=points.Count-1;
-                while(j>i+1 && !Clear(points[i],points[j],free,from,to)) j--;
+                while(j>i+1 && !Clear(points[i],points[j],openCell)) j--;
                 way.Add(points[j]);
                 i=j;
             }
             return way.Count<=Most;
         }
 
-        bool Clear(Vector2 a,Vector2 b,Free free,Vector2 from,Vector2 to)
+        static bool Clear(Vector2 a,Vector2 b,Free free)
         {
             int n=Max(1,CeilToInt((b-a).magnitude/(Step*.8f)));
             for(int i=0;i<=n;i++)
             {
                 var p=Vector2.Lerp(a,b,i/(float)n);
-                if((p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f) continue;
                 if(!free(p)) return false;
             }
             return true;
+        }
+
+        // In a single lane neither route may be open until one pulls into
+        // a recess. Check the whole move there, then the way out after the
+        // other passes. The ordinary brake still guards the way back out.
+        internal bool PullOver(Vector2 from,Vector2 to,Vector2 beside,Vector2 course,Free free,List<Vector2> way)
+        {
+            var side=new Vector2(course.y,-course.x)*(Passing+.25f);
+            for(int sign=1;sign>=-1;sign-=2)
+            {
+                // Aim into the recess, clear of the corner on which it turns.
+                var stop=from+side*sign+course*Step;
+                if(Gap(beside,from,stop)<Passing || !Clear(from,stop,free)) continue;
+                if(!Find(stop,to,free,way) || way.Count>=Most) continue;
+                way.Insert(0,stop);
+                return true;
+            }
+            return false;
         }
 
         // Metres from a point to a stretch.

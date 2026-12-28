@@ -28,7 +28,7 @@ namespace Heliopause
             internal readonly HashSet<int> Cells=new();
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
             public bool Celled(int slot) => Cells.Contains(slot);
-            public bool AtPort(int peer,int ship,HomeSite site) => Port;
+            public HomeRefusal AtPort(int peer,int ship,HomeSite site) => Port?HomeRefusal.None:HomeRefusal.Reach;
             internal bool Home=true;
             internal Vector3? Boots;
             public bool Trodden(HomeSite site,in HomeFitting spot) => Boots is Vector3 b && (b-spot.Position).magnitude<.6f;
@@ -72,7 +72,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,Power,Keeping,Frames,Sounds);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,Power,Keeping,Frames,Sounds,StairProbe);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }

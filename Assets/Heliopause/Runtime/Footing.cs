@@ -553,18 +553,20 @@ namespace Heliopause
             bool gravityWalk=GravityWalk;
             // Dug ground has a way of walking of its own, whichever way the ship lies.
             bool soft=SoftGround(), own=gravityWalk || soft;
-            OnSoil=soft && Grounded;
             if (soft) motor.enabled=false;
             else soil.Forget();
-            if (gravityWalk && motor.enabled)
+            // Soil follows the height under the boots. Its disabled capsule can
+            // already overlap the first stair, which a sweep from there misses.
+            if (!soft && (gravityWalk && motor.enabled || OnSoil))
             {
                 motor.enabled=false;
                 var stood=body.position;
-                if(Grounded) gravityMotor.Settle(stepOffset);
+                if(Grounded) gravityMotor.Settle(OnSoil ? SoilMotor.Step : stepOffset);
                 slip+=stood-body.position;
                 if(unsteady>0) Sway();
             }
-            else if (!own && haul<0 && !motor.enabled) motor.enabled=true;
+            if (!own && haul<0 && !motor.enabled) motor.enabled=true;
+            OnSoil=soft && Grounded;
             if (gravityWalk && !Climbing)
             {
                 // Somebody who has just let go of a ladder feels no shove from it.

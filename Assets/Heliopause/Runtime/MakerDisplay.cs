@@ -78,26 +78,38 @@ namespace Heliopause
             int next=Prints(goods);
             if(prints.Count>0) first=prints.Contains(chosenPrint)?chosenPrint:prints[0];
             chosenPrint=busy>=0?busy:first;
+            float step=prints.Count==7?68:75;
             foreach(int i in prints)
             {
                 ref readonly var row=ref Print.Table[i];
-                var r=new Rect(36,104+n++*75,540,69);
+                var r=new Rect(36,104+n++*step,540,step-6);
                 bool over=game.Hands.On(r), on=i==chosenPrint;
                 game.Hands.Offer(r,on);
                 Plate(r,on?CabinLight.Selected:over?Burnished:CabinLight.Raised,7);
                 Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
-                GUI.DrawTexture(new Rect(r.x+10,r.y+7,76,55),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
-                Text(r.x+100,r.y+8,Items.Of(row.Makes).Name,18,Ivory,300);
+                GUI.DrawTexture(new Rect(r.x+10,r.center.y-27,76,54),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
+                Text(r.x+100,r.y+5,Items.Of(row.Makes).Name,18,Ivory,300);
                 if(i==next) Text(r.xMax-92,r.y+10,"Next",15,Brass,80,true);
-                Cost(goods,row,r.x+100,r.y+37,i==busy);
+                Cost(goods,row,r.x+100,r.y+32,i==busy);
                 if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
             }
             if(n==0)
             {
                 Text(36,110,"Nothing to print yet",20,Ivory,520);
-                Text(36,142,"Dig up some ore. What can be made of it appears here.",16,SteelText,540);
+                Text(36,142,"Use the earth mover to dig up ore. Recipes appear here.",16,SteelText,540);
+                if(game.Poor)
+                {
+                    KitImage(Tool.Mover,new Rect(674,122,400,288));
+                    Text(624,434,Items.Of(Tool.Mover).Name,25,Ivory,500);
+                    Paragraph(new Rect(624,481,500,78),"Dig down at an unknown ore mark. Take a piece to identify it on the map, then check the printer again.",16,SteelText);
+                    DrawOreLead(null);
+                }
             }
-            Holdings(goods);
+            if(n>0)
+            {
+                Holdings(goods);
+                Text(36,654,goods.Guest?"Materials in your pack":"Materials in your pack and ship stores",14,SteelText,540);
+            }
             if(chosenPrint>=0) DrawPrint(goods,chosenPrint,state);
             Text(36,701,"The world goes on     /     E, Tab or Esc to return",14,SteelText,560);
             if(KitButton(new Rect(950,671,174,46),"Close")) kit.Close(game);
@@ -144,6 +156,18 @@ namespace Heliopause
             ref readonly var row=ref Print.Table[index];
             ref readonly var about=ref Items.Of(row.Makes);
             bool busy=state.Recipe!=0;
+            string time=row.Seconds<60?$"{row.Seconds:0} s":$"{row.Seconds/60:0.#} min";
+            string purpose=row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
+            if(!busy && !goods.Affords(row))
+            {
+                Plate(new Rect(624,110,158,114),CabinLight.Raised,7);
+                KitImage(row.Makes,new Rect(632,116,142,102));
+                Text(798,110,about.Name,22,Ivory,271);
+                Text(1124-Measured(time,16),114,time,16,SteelText,80);
+                Paragraph(new Rect(800,151,324,73),purpose,15,SteelText);
+                DrawNeeds(goods,row);
+                return;
+            }
             Plate(new Rect(624,110,500,312),CabinLight.Raised,7);
             var picture=new Rect(674,122,400,288);
             if(busy && state.Done<1)
@@ -159,25 +183,13 @@ namespace Heliopause
             }
             else KitImage(row.Makes,picture);
             Text(624,434,about.Name,25,Ivory,360);
-            string time=row.Seconds<60?$"{row.Seconds:0} s":$"{row.Seconds/60:0.#} min";
             Text(1124-Measured(time,16),440,time,16,SteelText,130);
-            Paragraph(new Rect(624,472,500,48),row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose,15,SteelText);
+            Paragraph(new Rect(624,472,500,48),purpose,15,SteelText);
             var button=new Rect(624,586,500,56);
             if(!busy)
             {
                 Cost(goods,row,624,532,false);
-                string missing="";
-                int lacks=0;
-                foreach(var (what,count) in row.Cost) if(goods.Has(what)<count) lacks++;
-                foreach(var (what,count) in row.Cost)
-                    if(goods.Has(what)<count) missing+=(missing.Length>0?", ":"")+$"{count-goods.Has(what)} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}"+(lacks==1?", from "+From(what):"");
-                if(missing.Length>0)
-                {
-                    Plate(button,Inset);
-                    Plate(button,Burnished,5,1);
-                    Text(button.x,button.y+12,"Missing: "+missing,17,Brass,button.width,true);
-                }
-                else if(KitButton(button,"Print",true)) goods.Begin(index);
+                if(KitButton(button,"Print",true)) goods.Begin(index);
                 return;
             }
             if(state.Finished) { if(KitButton(button,"Take",true)) goods.Use(); return; }

@@ -1,3 +1,13 @@
+0146
+- Scroll through tools and see the name of the item in hand
+- Hold Shift and scroll to switch while building or moving soil
+- Follow the printer from missing ore to a finished part
+- Find sealing foam or a way to replace it during a hull leak
+- Builders pass each other, and lamps fit door and window frames
+- Power leads tell you when to move closer or wait for landing
+- Walk up base stairs without slipping through the treads
+- Better bunk view, wide-screen scope and earth mover grip
+
 0145
 - Sprint picks up sooner and carries less sideways drift
 - Walk back into a tilted ship without a jump at the sill

@@ -420,16 +420,45 @@ namespace Heliopause
             return k.Down(Act.Lift) || k.Down(Act.Send) || k.Down(Act.Equip);
         }
 
-        // Hands empty, then every tool on the belt. Air bottles are not held.
-        void Change(Expedition game,int way)
+        // Bumpers include an empty hand. The wheel wraps directly between tools.
+        void Change(Expedition game,int way,bool wheel=false)
         {
             int held=equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
-            for(int i=0;i<=BeltSize;i++)
+            for(int i=0;i<BeltSize;i++)
             {
                 at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
-                if(at<0 || this[at] is not (Tool.None or Tool.Cartridge) && !Stuff.Loose(this[at])) break;
+                if(at<0)
+                {
+                    if(wheel) continue;
+                    Use(game,held);
+                    return;
+                }
+                var item=this[at];
+                if(item is Tool.None or Tool.Cartridge || Stuff.Loose(item)) continue;
+                if(wheel && (item==equipped || Outfits.Is(item) || !Store.Takes(at,item))) continue;
+                Use(game,at);
+                return;
             }
-            if(at!=held) Use(game,at<0?held:at);
+        }
+
+        float scroll, lastScroll;
+        int scrollFrame=-2;
+        void Cycle(Expedition game,Hands k)
+        {
+            if(!k.BeltWheel || !OnFoot(game) || Busy || Scoped || game.Stowing || game.damage.Surveying ||
+                game.weather.DebugPanel.Open || !Hands.Awake()) return;
+            // A partial trackpad gesture cannot cross a menu, pause or direction change.
+            if(scrollFrame!=Time.frameCount-1) scroll=0;
+            scrollFrame=Time.frameCount;
+            float delta=k.Wheel;
+            if(delta==0) return;
+            if(Time.unscaledTime-lastScroll>.25f || delta*scroll<0) scroll=0;
+            lastScroll=Time.unscaledTime;
+            scroll+=Mathf.Clamp(delta,-1,1);
+            if(Mathf.Abs(scroll)<1) return;
+            int step=scroll>0?1:-1;
+            scroll-=step;
+            Change(game,-step,true);
         }
 
         internal void Unhang(Expedition game,ItemStore closet)
@@ -518,6 +547,7 @@ namespace Heliopause
             if(shortcut>=0) Use(game,shortcut);
             else if(step!=0) Change(game,step);
             else if(k.Down(Act.Away) && equipped!=Tool.None) { Stow(); game.SwitchSound(false); }
+            else Cycle(game,k);
             // A live shortcut must not skip a frame of movement or life support.
             return false;
         }
@@ -559,7 +589,16 @@ namespace Heliopause
         void DrawHotbar(float w,float h)
         {
             var kit=game.Pack;
-            float start=(w-508)*.5f,y=h-73;
+            float start=(w-508)*.5f,y=h-62;
+            if(kit.Held!=Inventory.Tool.None)
+            {
+                measured.text=Items.Of(kit.Held).Name;
+                face.fontSize=14;
+                float width=face.CalcSize(measured).x+24;
+                var name=new Rect((w-width)*.5f,y-27,width,23);
+                Plate(name,Inset);
+                Text(name.x,name.y-2,measured.text,14,Brass,width,true);
+            }
             for(int i=0;i<Inventory.BeltSize;i++)
             {
                 var item=kit[i];
@@ -757,10 +796,9 @@ namespace Heliopause
                 aperture=KitTexture(size,size,pixels,"Monocular aperture");
             }
             float cx=w*.5f,cy=h*.5f;
-            var surround=new Color(.003f,.008f,.012f);
-            Fill(0,0,cx-cy+1,h,surround);
-            Fill(cx+cy-1,0,cx-cy+1,h,surround);
-            GUI.DrawTexture(new Rect(cx-cy,0,h,h),aperture);
+            // Crop the circular mask to the display. The scene and the
+            // angular scale below still use the camera's full projection.
+            GUI.DrawTexture(new Rect(0,0,w,h),aperture,ScaleMode.ScaleAndCrop);
 
             // Angle marks are spaced by ten milliradians, calibrated against
             // the actual projection throughout the camera's zoom transition.

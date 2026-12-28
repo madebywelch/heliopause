@@ -8,7 +8,7 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power
+        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -83,7 +83,7 @@ namespace Heliopause
         // A fuel cell sits in this socket.
         bool Celled(int slot);
         // This pilot stands at the port of that ship, and the cable reaches it.
-        bool AtPort(int peer,int ship,HomeSite site);
+        HomeRefusal AtPort(int peer,int ship,HomeSite site);
         // A pilot's boots where this would stand.
         bool Trodden(HomeSite site,in HomeFitting spot);
         // This pilot is at the home, near enough to say no.
@@ -608,6 +608,9 @@ namespace Heliopause
                 foreach(var f in site.Fittings.Values)
                     if(HomeShape.Cuts(f,now.Key,now.Kind) is var cut && cut!=HomeRefusal.None) return cut;
             if(had && (other && HomeShape.Upright(now.Kind) || now.Framed) && Hung(site,now.Key)) return HomeRefusal.Hung;
+            if(!other && now.Kind is HomeKind.Door or HomeKind.Window && was.Is(HomePart.Flipped)!=now.Is(HomePart.Flipped))
+                foreach(var f in site.Fittings.Values)
+                    if(HomeShape.Host(f,out var host) && host==now.Key && !HomeShape.HoldsLamp(now,f)) return HomeRefusal.Hung;
             if(had && other && Celled(site,was,world)) return HomeRefusal.Cell;
             if(had)
             {
@@ -1036,9 +1039,9 @@ namespace Heliopause
                 if(!world.Ground(site.Anchor.World,e,n,out float y) || Mathf.Abs(y-site.Anchor.Level-spot.Position.y)>.3f) return HomeRefusal.Loose;
                 if(y<.25f) return HomeRefusal.Water;
             }
-            else if(!HomeShape.Host(spot,out var host) || !site.Parts.TryGetValue(host,out var face) || face.Kind==HomeKind.Steps ||
-                HomeShape.Doorway(face.Kind) || face.Kind==HomeKind.Window && spot.Mount==HomeMount.Wall) return HomeRefusal.Loose;
+            else if(!HomeShape.Host(spot,out var host) || !site.Parts.TryGetValue(host,out var face) || face.Kind is HomeKind.Steps or HomeKind.FieldDoor) return HomeRefusal.Loose;
             else if(face.Framed) return HomeRefusal.Framed;
+            else if(face.Kind is HomeKind.Door or HomeKind.Window && !HomeShape.HoldsLamp(face,spot)) return HomeRefusal.Loose;
             else if(face.Kind is HomeKind.Roof or HomeKind.FieldRoof && spot.Kind!=HomeKind.Solar && HomeShape.Wired(spot.Kind)) return HomeRefusal.Loose;
             if(HomeShape.Stands(spot.Kind) && spot.Mount is HomeMount.Wall or HomeMount.Ceiling) return HomeRefusal.Loose;
             // The press lifts the ground that it stands on.
@@ -1218,7 +1221,12 @@ namespace Heliopause
             {
                 case CableAsk.Take:
                     if(cable.Carrier>=0) return HomeRefusal.Changed;
-                    if(cable.Plugged?!world.AtPort(edit.Peer,cable.Ship,site):cable.Lies?!world.Reaches(edit.Peer,site,cable.Spot):!near) return HomeRefusal.Reach;
+                    if(cable.Plugged)
+                    {
+                        var why=world.AtPort(edit.Peer,cable.Ship,site);
+                        if(why!=HomeRefusal.None) return why;
+                    }
+                    else if(cable.Lies?!world.Reaches(edit.Peer,site,cable.Spot):!near) return HomeRefusal.Reach;
                     foreach(var other in sites) if(other.Cable.Carrier==edit.Peer) return HomeRefusal.Cable;
                     site.Power.Unplug();
                     cable=new HomeCable { Carrier=edit.Peer, Ship=-1, Count=cable.Count, Spot=cable.Free?post.Position:cable.Spot };
@@ -1226,7 +1234,8 @@ namespace Heliopause
                 case CableAsk.Connect:
                     if(cable.Carrier!=edit.Peer || edit.State>(byte)HomeLever.ToShip) return HomeRefusal.Changed;
                     foreach(var other in sites) if(other.Cable.Ship==ship) return HomeRefusal.Port;
-                    if(!world.AtPort(edit.Peer,ship,site)) return HomeRefusal.Reach;
+                    var refusal=world.AtPort(edit.Peer,ship,site);
+                    if(refusal!=HomeRefusal.None) return refusal;
                     cable=new HomeCable { Carrier=-1, Ship=ship, Lever=(HomeLever)edit.State, Count=(byte)(cable.Count+1) };
                     return HomeRefusal.None;
                 case CableAsk.Stow:
@@ -1238,7 +1247,12 @@ namespace Heliopause
                         change.State=(byte)CableEnd.Stretched;
                         return HomeRefusal.None;
                     }
-                    if(cable.Carrier!=edit.Peer && !near && !(cable.Plugged && world.AtPort(edit.Peer,cable.Ship,site))) return HomeRefusal.Reach;
+                    if(cable.Carrier!=edit.Peer && !near)
+                    {
+                        if(!cable.Plugged) return HomeRefusal.Reach;
+                        var why=world.AtPort(edit.Peer,cable.Ship,site);
+                        if(why!=HomeRefusal.None) return why;
+                    }
                     Reel(site);
                     return HomeRefusal.None;
                 default:
@@ -1299,6 +1313,7 @@ namespace Heliopause
             HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first",
             HomeRefusal.Lane=>"Leave a clear track from the charger to the outside of this frame",
             HomeRefusal.Power=>"The robots need a charge",
+            HomeRefusal.Unsettled=>"Wait for the ship to settle", HomeRefusal.ShortCable=>"The cable is too short",
             HomeRefusal.Busy=>"Wait until the robots are back", _=>""
         };
     }

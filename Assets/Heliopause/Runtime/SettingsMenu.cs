@@ -43,6 +43,8 @@ namespace Heliopause
             ("Back to a window","Shift + Esc"),
             ("Chat","Enter"),
             ("Use a hotbar item or put it away","1 to 8"),
+            ("Cycle tools on foot","Mouse wheel"),
+            ("Cycle while building or digging","Shift + wheel"),
             ("Use what you look at","Left click"),
             ("Closer look, look around at the helm","Right button"),
             ("Speed limit at the helm","Mouse wheel"),

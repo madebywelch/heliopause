@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0145";
+        public const string BuildNumber="0146";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -134,7 +134,7 @@ namespace Heliopause
                     "Airflow is straining the gear. Reduce speed until the struts finish retracting.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(game.damage.CanPatch) return $"{game.damage.Fault}. Hold O to inspect. At the hatch press F to {game.damage.PatchAction.ToLowerInvariant()}."+(game.damage.CanSeal?"":" Seal the leaks by hand with foam.");
-            if(!game.damage.CanSeal && !game.damage.Debris) return $"{game.damage.Fault}. Follow the hiss and the mist, and hold left click with the sealing foam in hand.";
+            if(!game.damage.CanSeal && !game.damage.Debris) return $"{game.damage.Fault}. Hold O to locate the breach. {game.Foam.Filler.CanHint()}.";
             if(game.OnSuit && game.Power.Live && !game.systems.IsOn("Ventilation"))
                 return "Running on suit oxygen. Turn on ventilation at the helm or at a cabin vent.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
@@ -362,9 +362,9 @@ namespace Heliopause
             if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
             else if (!panels && game.damage.CanPatch)
-                Strip($"{game.damage.Fault}    /    F at hatch    {game.damage.PatchAction}"+(game.damage.CanSeal?"    /    Hold O to inspect":"    /    Foam the leak by hand"),30,w);
+                Strip($"{game.damage.Fault}    /    F at hatch    {game.damage.PatchAction}    /    Hold O for repair options",30,w);
             else if (!panels && !game.damage.CanSeal && !game.damage.Debris && !game.Outside)
-                Strip($"{game.damage.StrongestLeak.Fault}    /    Seal it by hand with foam",30,w);
+                Strip($"{game.damage.StrongestLeak.Fault}    /    Hold O for repair options",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
             else if ((!helm || game.Greeted) && game.Settings.hud && game.Message.Length>0) Strip(game.Message,30,w);
             else if (!panels && !game.Outside && !game.OpenAir && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)

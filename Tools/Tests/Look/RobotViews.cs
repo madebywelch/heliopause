@@ -29,6 +29,145 @@ namespace Heliopause
         }
 
         static Vector3 Flat(Vector3 p) => new(p.x,0,p.z);
+        // One charger, real home steps and measured gaps. Seed only the
+        // approaching routes. The host has to resolve every encounter.
+        static IEnumerator RobotPassing()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            yield return frames(10);
+            var anchor=Find(4,4,.6f,0,0,24,50);
+            anchor.East+=4.5;
+            anchor.North+=9;
+            HomeSite site=null;
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            Must(ref site,anchor,HomeKind.Door,K(0,0,0,HomeShape.South));
+            var charger=new Vector3(0,0,-9);
+            site.Plan(charger,out var e,out var n);
+            Require(game.Home.Ground(anchor.World,e,n,out var y),"dry charger below the steps");
+            charger.y=y-site.Anchor.Level;
+            Fit(site,HomeKind.Charger,charger,0,HomeMount.Ground);
+            place(World(site,new Vector3(-8.5f,.1f,-8.8f)),0);
+            yield return Settle(40);
+            var c=site.Crews.Values.Single();
+            var bay=site.Fittings[c.Id];
+            var boxes=new System.Collections.Generic.List<Collider>();
+            void Fence(float x,float z,float width,float length)
+            {
+                var b=new GameObject("Builder lane");
+                b.transform.SetParent(game.Home.Of(site).Root,false);
+                b.transform.localPosition=new(x,.2f,z);
+                var box=b.AddComponent<BoxCollider>();
+                box.size=new(width,4,length);
+                boxes.Add(box);
+            }
+            void Open()
+            {
+                foreach(var b in boxes) { b.enabled=false; UnityEngine.Object.Destroy(b.gameObject); }
+                boxes.Clear();
+            }
+            void Start(int i,Vector2 from,Vector2 gate,bool outbound=false)
+            {
+                var u=c.Units[i]=new RobotUnit{ Half=(byte)i };
+                u.Begin(outbound?RobotTask.Out:RobotTask.Home);
+                (u.From,u.FromYaw)=(from,RobotPlan.Bearing(gate-from));
+                var end=outbound?site.Pads[c.Pad].Out(site.Fittings[c.Pad],RobotPlan.Stand(i)):RobotPlan.Bay(bay,i,RobotPlan.Front);
+                u.Way=new[] {gate,end};
+                c.Stand(i,bay);
+            }
+            static bool Touch(Collider a,Collider b) =>
+                Physics.ComputePenetration(a,a.transform.position,a.transform.rotation,b,b.transform.position,b.transform.rotation,out _,out _);
+            float Run(string tag,int seconds,Func<bool> until=null)
+            {
+                Physics.SyncTransforms();
+                float nearest=float.MaxValue,side=0;
+                int ticks=0;
+                while(ticks<seconds*20 && until?.Invoke()!=true)
+                {
+                    game.Home.Tick(.05f);
+                    ticks++;
+                    nearest=Mathf.Min(nearest,(c.At[0]-c.At[1]).magnitude);
+                    var tracks=game.Home.Of(site).Yard.Solid[c.Id];
+                    if(Touch(tracks[0],tracks[1])) throw new InvalidOperationException(tag+" bodies touch "+Tell(site));
+                    for(int i=0;i<2;i++)
+                    {
+                        if(c.At[i].x is >1 and <5) side=Mathf.Max(side,-5-c.At[i].y);
+                        foreach(var b in boxes) if(Touch(tracks[i],b)) throw new InvalidOperationException(tag+" hits fence "+Tell(site));
+                    }
+                }
+                int steel=Ledger.Stock(0)+site.Stock+site.StandingKg+(int)PadWork.PlateKg*c.Units.Count(u=>u.Laden);
+                Require(steel==HomeLedger.Issued && (until==null || until()),$"{tag} in {ticks*.05f:F2}s, gap {nearest:F2} m, {steel} kg, {Tell(site)}");
+                return side;
+            }
+            game.enabled=false;
+            try
+            {
+                Start(0,new(-.66f,-3),new(-.66f,-7.05f));
+                Start(1,new(.66f,-3),new(.66f,-7.05f));
+                Run("side by side into the charger",30,()=>c.Idle);
+                Start(0,new(-3,-5),new(3,-5));
+                Start(1,new(3,-5),new(-3,-5));
+                Run("opposed returns",30,()=>c.Idle);
+
+                void Stop(float z)
+                {
+                    Start(0,new(-.66f,-3),new(-.66f,-7.05f));
+                    Start(1,new(-.66f,z),new(.66f,-7.05f));
+                    c.Units[1].Charge=0;
+                    Run("no way through",16);
+                    Require(c.Units[0].Held && c.Units[0].Help && c.Units[0].Pace==0,"waits for help without abandoning the trip");
+                }
+                Stop(-6.4f); // The destination itself is occupied.
+                Fence(-1.8f,-5,.2f,34);
+                Fence(.45f,-5,.2f,34);
+                Stop(-5);
+                Open();
+                Run("around a disabled partner when the side opens",35,()=>!c.Units[0].Out);
+
+                Fit(site,HomeKind.Pad,new Vector3(12,0,0),0,HomeMount.Ground);
+                c.Pad=site.Pads.Keys.Single();
+                var pad=site.Pads[c.Pad];
+                pad.Sided=true;
+                float Meet(string tag)
+                {
+                    c.Left=0;
+                    Start(0,new(7,-5),new(0,-5));
+                    Start(1,new(-1,-5),new(8,-5),true);
+                    return Run(tag,35,()=>c.Units[0].Task!=RobotTask.Home && c.Units[1].Task==RobotTask.Plate);
+                }
+                Meet("outbound meets returning");
+                // A single lane from x=-3 to x=6.5 with one recess from x=1 to x=5.
+                Fence(0,-3.8f,30,.2f);
+                Fence(.65f,-7.4f,.7f,2.6f);
+                Fence(5.75f,-7.4f,1.5f,2.6f);
+                Fence(3,-8.4f,4,.2f);
+                Fence(-8,-7.4f,11,2.6f);
+                Fence(-3,-5,.2f,3);
+                Require(Meet("single lane")>=RobotWay.Passing,"one pulls into the recess");
+                Open();
+
+                var load=c.Units[1];
+                if(!load.Laden) Run("take steel",20,()=>load.Laden);
+                int plate=RobotPlan.Plate(load.Half,load.Order);
+                (load.Fallen,load.Falls,load.Help,load.Pace)=(90,2,true,0);
+                var at=c.At[1];
+                Start(0,at+new Vector2(-3,-1),at);
+                Run("detour",10,()=>c.Units[0].Way[0]!=at);
+                var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
+                HomeRecord.Restore(saved,Ledger,0,game.Home);
+                game.Home.Tick(.05f);
+                yield return frames(2);
+                site=Yard;
+                c=site.Crews.Values.Single();
+                pad=site.Pads.Values.Single();
+                Require(c.Units[1].Laden && !pad.Has(plate) && c.Units[0].Way[0]!=at,"paid rack and route survive Continue");
+                Run("return past the load",40,()=>!c.Units[0].Out);
+                c.Raise(1,true);
+                Run("place the paid plate",60,()=>pad.Has(plate));
+            }
+            finally { Open(); game.enabled=true; }
+        }
+
         static string Tell(HomeSite site)
         {
             var line=new System.Text.StringBuilder();
@@ -1013,21 +1152,27 @@ namespace Heliopause
             Require(game.Home.Of(site).Closing.Contains(window) && pair.At.All(p=>p.y<-5.35f),"the tracks back clear of the swinging skin");
             // The usual detached view allows this short swing to finish.
             var lens=game.eyes.transform;
-            var previous=(lens.localPosition,lens.localRotation,game.eyes.fieldOfView,Time.timeScale);
+            var previous=(lens.localPosition,lens.localRotation,game.eyes.fieldOfView,Time.timeScale,game.enabled);
+            var helmet=game.suit.GetComponentInChildren<BubbleHelmet>();
+            bool Mode(ShadowCastingMode mode) => helmet && helmet.Dome.shadowCastingMode==mode &&
+                helmet.Collar.shadowCastingMode==mode && helmet.Head.shadowCastingMode==mode;
             try
             {
                 game.enabled=false;
+                game.Feet.ShowHelmet(true);
                 Time.timeScale=0;
                 lens.position=World(site,new Vector3(-4.1f,1.84f,-4.5f));
                 lens.LookAt(World(site,new Vector3(0,.62f,-3.1f)));
                 game.eyes.fieldOfView=55;
                 yield return hold("home-frame-lift");
+                Require(Mode(ShadowCastingMode.On),"the lift camera sees the helmet, collar and head");
             }
             finally
             {
-                (lens.localPosition,lens.localRotation,game.eyes.fieldOfView,Time.timeScale)=previous;
-                game.enabled=true;
+                (lens.localPosition,lens.localRotation,game.eyes.fieldOfView,Time.timeScale,game.enabled)=previous;
+                game.Feet.ShowHelmet(game.Exterior);
             }
+            Require(Mode(game.Exterior?ShadowCastingMode.On:ShadowCastingMode.ShadowsOnly),"the lift camera restores the pilot view");
             yield return Hurry(25,()=>pair.Idle);
             Require(pair.Idle && site.Rooms.Count==1 && site.Air.Rooms.Count==1 && site.Parts[window] is { Kind:HomeKind.Window, Framed:false }
                 && site.StandingKg+Ledger.Stock(0)+site.Stock==HomeLedger.Issued,"a sealed room and all the steel accounted for");

@@ -613,6 +613,140 @@ namespace Heliopause
             yield return Frames(4);
         }
 
+        // Real mouse notches, touchpad fragments and key presses through the normal input loop.
+        static IEnumerator Hotbar()
+        {
+            var kit=game.Pack;
+            var slots=kit.Store.Slots;
+            void Check(bool ok,string what)
+            {
+                Debug.Log($"LOOK hotbar {(ok?"pass":"FAIL")} {what} held={kit.Held} context={game.Hands.Context}");
+                if(!ok) failed=true;
+            }
+            IEnumerator Roll(float delta,bool shift=false)
+            {
+                InputSystem.QueueStateEvent(Mouse.current,new MouseState { scroll=new Vector2(0,delta) });
+                if(shift) Press(Key.LeftShift); else Press();
+                yield return Frames(1);
+                Press();
+                yield return Frames(1);
+            }
+
+            game.GetComponent<Instruments>().enabled=true;
+            game.Settings.hud=true;
+            game.Settings.text=0;
+            game.Wear(Outfit.Field);
+            Place(new Vector3(15,0,-4),30);
+            Face(30,25);
+            yield return Frames(30);
+            Check(Inventory.OnFoot(game) && game.Outside,"walking outside");
+            kit.Reset();
+            yield return Roll(-120);
+            Check(kit.Held==Inventory.Tool.Monocular,"skip bottle");
+            yield return Tap(Key.Digit3);
+            Check(kit.Held==Inventory.Tool.Detector,"digit selects detector");
+            yield return Frames(24);
+            Save("hotbar-detector");
+            yield return Roll(.45f);
+            Check(kit.Held==Inventory.Tool.Detector,"partial notch");
+            yield return Roll(.55f);
+            Check(kit.Held==Inventory.Tool.Monocular,"combined notch");
+            yield return Roll(1);
+            Check(kit.Held==Inventory.Tool.Mover,"wrap backwards");
+            float brush=game.Cutter.Brush;
+            Check(Mathf.Approximately(brush,.8f),"equipping leaves brush alone");
+            yield return Roll(120);
+            Check(kit.Held==Inventory.Tool.Mover && game.Cutter.Brush>brush,"brush owns wheel");
+            brush=game.Cutter.Brush;
+            yield return Roll(-1,true);
+            Check(kit.Held==Inventory.Tool.Monocular && game.Cutter.Brush==brush,"shift wraps forwards");
+            kit.Stow();
+            yield return Tap(Key.Digit4);
+            yield return Frames(20);
+            game.Settings.text=2;
+            yield return Frames(5);
+            Save("hotbar-builder");
+            yield return Roll(-120);
+            Check(kit.Held==Inventory.Tool.Builder,"ordinary builder turn");
+            Press(Key.Q);
+            yield return Frames(18);
+            Check(game.Build.Wheel.Open,"parts open");
+            Save("hotbar-parts");
+            int page=game.Build.Wheel.Page;
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState { scroll=Vector2.down });
+            Press(Key.Q,Key.LeftShift);
+            yield return Frames(1);
+            Check(game.Build.Wheel.Page!=page && kit.Held==Inventory.Tool.Builder,"parts own wheel");
+            Press();
+            yield return Frames(16);
+            yield return Roll(-1,true);
+            Check(kit.Held==Inventory.Tool.Kit,"shift leaves builder");
+            yield return Roll(-1);
+            Check(kit.Held==Inventory.Tool.Kit,"crate turn");
+            yield return Roll(-1,true);
+            Check(kit.Held==Inventory.Tool.Foam,"shift leaves crate");
+            kit.Stow();
+            yield return Tap(Key.Digit2);
+            foreach(var key in new[]{Key.Tab,Key.M,Key.Escape})
+            {
+                yield return Tap(key);
+                yield return Roll(-120);
+                Check((kit.Open || game.Map.Open || game.Paused) && kit.Held==Inventory.Tool.Monocular,"modal "+key);
+                yield return Tap(Key.Escape);
+            }
+            var awake=Heliopause.Hands.Awake;
+            Heliopause.Hands.Awake=()=>false;
+            try { yield return Roll(-1); } finally { Heliopause.Hands.Awake=awake; }
+            Check(kit.Held==Inventory.Tool.Monocular,"window in background");
+            Set(game,"Stowing",true);
+            yield return Roll(120);
+            float turn=(float)Get(game,"caseTurn");
+            Check(kit.Held==Inventory.Tool.Monocular && turn==15,$"case owns wheel, {turn} degrees");
+            yield return Roll(-.65f);
+            yield return Tap(Key.Tab);
+            yield return Tap(Key.Tab);
+            yield return Roll(-.55f);
+            Check(kit.Held==Inventory.Tool.Monocular,"partial gesture stops at pack");
+            kit.Stow();
+            kit.Store.Clear();
+            slots[0]=ItemStack.Of(Inventory.Tool.Cartridge);
+            slots[1]=ItemStack.Of(Inventory.Tool.FieldSuit);
+            slots[2]=ItemStack.Of(Inventory.Tool.Steel);
+            yield return Roll(-1);
+            Check(kit.Held==Inventory.Tool.None && slots[0].Charge==Items.Bottle && slots[1].Item==Inventory.Tool.FieldSuit,"no tools or consumption");
+            slots[4]=ItemStack.Of(Inventory.Tool.Lamp);
+            yield return Roll(1);
+            Check(kit.Held==Inventory.Tool.Lamp,"only tool");
+            yield return Roll(-1);
+            Check(kit.Held==Inventory.Tool.Lamp,"one tool stays equipped");
+            yield return Tap(Key.Digit5);
+            Check(kit.Held==Inventory.Tool.None,"stow");
+            yield return Frames(10);
+            Save("hotbar-empty");
+            kit.Reset();
+            var pad=InputSystem.AddDevice<Gamepad>();
+            foreach(var button in new[]{GamepadButton.RightShoulder,GamepadButton.LeftShoulder})
+            {
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+                InputSystem.Update();
+                yield return Frames(2);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(2);
+                Check(kit.Held==(button==GamepadButton.RightShoulder?Inventory.Tool.Monocular:Inventory.Tool.None),"bumper "+button);
+            }
+            if(game.Hull==ShipType.Swift)
+            {
+                Board(new(-.2f,.05f,-2.75f),0,0);
+                yield return Frames(38);
+                Look(ShipPlan.Load(game.Hull.Plan).suits.pegs[1]-Vector3.up*.68f);
+                yield return Roll(1);
+                yield return Frames(15);
+                Check(!game.Outside && game.Prompt.Length>0 && kit.Held==Inventory.Tool.Mover,$"indoor wheel and prompt {game.Outside} {game.Prompt}");
+                Save("hotbar-prompt");
+            }
+        }
+
         // What the pilot reads while flying by W, wheel and Shift. It flies the
         // ship away, so it runs alone.
         static IEnumerator Controls()
@@ -3251,9 +3385,9 @@ namespace Heliopause
                 yield break;
             }
 
-            if(Only=="controls")
+            if(Only=="controls" || Only=="hotbar")
             {
-                yield return Controls();
+                yield return Only=="hotbar"?Hotbar():Controls();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

@@ -421,7 +421,7 @@ namespace Heliopause
             else plot.Focus(world,lat,lon);
         }
 
-        void Follow(Expedition game,int world,int index)
+        internal void Follow(Expedition game,int world,int index)
         {
             followed[world]=index;
             Keep(game);
