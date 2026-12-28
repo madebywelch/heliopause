@@ -158,12 +158,12 @@ namespace Heliopause
                 Rest=skin.Rest, RestNormal=skin.RestNormal, Weights=skin.Weights, Faces=faces.ToArray() }},Matrix4x4.identity,true);
         }
 
-        // His head as a still thing, for the inside of a helmet. to moves it out of the
-        // rest pose of the suit, which was drawn about a somewhat lower neck.
+        // The neck on the suit sits lower than the one on the bare figure.
+        static readonly Vector3 Fitted=new(0,-.062f,-.034f);
         internal Mesh Face(Matrix4x4 to,out Material[] coats)
         {
             coats=Coats(true);
-            return Sew("Face",heads[0],to*Matrix4x4.Translate(new Vector3(0,-.062f,-.034f)),false);
+            return Sew("Face",heads[0],to*Matrix4x4.Translate(Fitted),false);
         }
 
         static Mesh Sew(string name,Part[] parts,Matrix4x4 place,bool jointed)
@@ -181,7 +181,16 @@ namespace Heliopause
             {
                 for(int i=0;i<part.At.Length;i++)
                 {
-                    at.Add(place.MultiplyPoint3x4(part.At[i]));
+                    var point=part.At[i];
+                    // The fitted face includes the top of the shoulders. Tuck
+                    // that flare into the neck seal so a nod clears its rim.
+                    if(!jointed)
+                    {
+                        float taper=SmoothStep(.77f,1,InverseLerp(1.43f,1.49f,point.y+Fitted.y));
+                        point.x*=taper;
+                        point.z=(point.z+Fitted.z)*taper-Fitted.z;
+                    }
+                    at.Add(place.MultiplyPoint3x4(point));
                     normal.Add(place.MultiplyVector(part.Normal[i]).normalized);
                     var l=place.MultiplyVector(part.Lean[i]).normalized;
                     lean.Add(new Vector4(l.x,l.y,l.z,part.Lean[i].w));

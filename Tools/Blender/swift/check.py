@@ -1,6 +1,6 @@
 """Checks the Swift's moving parts, her solids and her paint on the files the game loads. From the repository root:
 
-blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/check.py [-- --res DIR] [moves legs walk seals flicker]
+blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/check.py [-- --res DIR] [moves legs walk seals aft flicker]
 """
 import argparse
 import json
@@ -131,6 +131,21 @@ def walk(plan):
 OPENINGS = []
 
 
+def aft(res):
+    """Check the aft enclosure from the rolled top down to the rising deck."""
+    for level in ("Swift", "SwiftNear", "SwiftMid"):
+        cabin = seams.Ship(seams.read(res / (level + ".bytes")), only=lambda q: q["path"] == "Swift/Cabin inside")
+        gaps = []
+        for y in np.linspace(W.STERN[1] + .015, W.WET["wall"][0] - .015, 72):
+            top = cabin.tree.ray_cast(V((W.ARCH["x"] + .10, y, 1)), V((0, 0, -1)))[0]
+            if top is None or abs(top.z + G - W.BUNK["z"]) > .008: gaps.append(("cap", round(float(y), 3)))
+            for z in (.012, .25, .55):
+                side = cabin.tree.ray_cast(V((0, y, z)), V((1, 0, 0)))[0]
+                limit = min(W.AFT_CASE + .015, W.hull.half(y, G + z, W.SKIN) - .008)
+                if side is None or side.x > limit: gaps.append(("side", round(float(y), 3), z))
+        say(not gaps, level + " covers the aft drive down to the deck", f"{len(gaps)} gaps {gaps[:2]}")
+
+
 def flicker(D):
     """Two faces in one plane fight for every pixel. The hull shader draws both sides, so one that looks the other way counts too."""
     OPENINGS[:] = [*W.OPEN, *(w[0] for w in W.wells())]; m = M.solve(M.STATES["drawn"]); P, who = [], []
@@ -186,7 +201,7 @@ def seals(D, plan):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("what", nargs="*"); a.add_argument("--res", type=Path, default=HERE.parents[2] / "Assets/Heliopause/Models/Resources"); a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []); W.set_level(.0004); W.build(); M.build(); plan = json.loads((a.res / "SwiftPlan.json").read_text()); D = load(a.res)
-    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
+    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("aft", lambda: aft(a.res)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
         if not a.what or name in a.what: run()
     print("ALL GOOD" if not FAILED else f"{len(FAILED)} FAILED", flush=True)
 

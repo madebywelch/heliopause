@@ -13,7 +13,7 @@ namespace Heliopause
     // of himself. "body" takes all, or name some: body-face, body-whole, body-walk,
     // body-eyes, body-helm, body-trike, body-rover, body-mirror, body-crew, body-suit.
     // Run body-lap alone aboard Kestrel for seated suit contact checks,
-    // body-grip beside Swift for the builder, body-turn for planted boots in a turn,
+    // body-grip for the builder, body-crewlook for a guest beside Swift, body-turn for a planted turn,
     // body-fit aboard Dray for the collar, or body-swap to check the rail.
     public static partial class LookViews
     {
@@ -344,6 +344,102 @@ namespace Heliopause
             }
         }
 
+        // Play a working crewmate at a fixed spot so each lens sees the same
+        // gesture. CrewDisplay chooses the suit, arms and grip as it does live.
+        static IEnumerator CrewLook(Vector3 at,float yaw)
+        {
+            game.Wear(Outfit.Field);
+            yield return Tap(Key.Digit4);
+            yield return Frames(32);
+            var gear=game.Pack.CaptureGear(game);
+            if(!gear.Valid || gear.Held!=Inventory.Tool.Builder) throw new InvalidOperationException("Equip the builder.");
+            using var display=new CrewDisplay(game);
+            using var channel=new CrewGear(game.Crew,game);
+            var channels=typeof(CrewSession).GetField("channels",Instance);
+            var saved=channels.GetValue(game.Crew);
+            var active=(IDictionary)typeof(CrewGear).GetField("active",Instance).GetValue(channel);
+            var pilots=new[]{new CrewPilot{Peer=0,Heard=true},new CrewPilot{Peer=3,Heard=true}};
+            foreach(var pilot in pilots) pilot.Ship=game.Hull.Id;
+            var heading=game.transform.rotation;
+            var write=CrewWire.Writer(256);
+            var read=new CrewWire();
+            var local=game.eyes.transform.Find("Hand instruments").gameObject;
+            IEnumerator Show(int steps)
+            {
+                for(int i=0;i<steps;i++)
+                {
+                    display.Tick(pilots,pilots[0],1f/30);
+                    display.Crowd(1f/30);
+                    yield return Frames(1);
+                }
+                yield return new WaitForEndOfFrame();
+            }
+            channels.SetValue(game.Crew,new CrewReplica[]{channel});
+            try
+            {
+                foreach(var state in new[]{"stand","walk","crouch","seated","sealed"})
+                {
+                    bool seated=state=="seated", shut=state=="sealed";
+                    if(state=="crouch") Press(Key.LeftCtrl); else Press();
+                    yield return Frames(22);
+                    gear.OnSuit=shut;
+                    active[3]=gear;
+                    foreach(int pitch in new[]{0,12,40,85,-60})
+                    {
+                        Face(yaw,pitch);
+                        yield return Frames(3);
+                        pilots[0].Frame=game.CaptureShip();
+                        var from=pilots[0].Frame;
+                        from.Feet=at;
+                        from.Facing=heading;
+                        from.Walking=state=="walk"?heading*Vector3.forward*1.3f:Vector3.zero;
+                        from.Seated=seated;
+                        from.Grounded=false;
+                        from.Outside=!seated;
+                        CrewFrame.Body(write.Write(),ref from);
+                        CrewFrame.Body(read.Read(write.Written.ToArray()),ref pilots[1].Frame);
+                        pilots[1].Frame.Lost=true; // Only one ship on this stage.
+                        yield return Show(24);
+                        var crew=GameObject.Find("Crew 3").transform;
+                        var bubble=crew.Find(seated?"Seated suit/PilotHelmet":"Walking suit/SuitHelmet").GetComponent<BubbleHelmet>();
+                        var rest=bubble.Dome.sharedMaterial.GetMatrix("_Rest");
+                        var forward=rest.inverse.MultiplyVector(Vector3.forward).normalized;
+                        float Angle(Transform part)=>-Mathf.Asin((Quaternion.Inverse(heading)*part.TransformDirection(forward)).y)*Mathf.Rad2Deg;
+                        float gaze=Angle(bubble.Head.transform);
+                        bool visible=bubble.Head.enabled && !bubble.Head.forceRenderingOff;
+                        bool follows=pitch switch { 0=>Mathf.Abs(gaze)<5, 12=>gaze is >7 and <18, -60=>gaze is <-12 and >-42, _=>gaze is >28 and <48 };
+                        var tool=crew.Find("Tool grip");
+                        var line=$"GLANCE {state} {pitch} face {gaze:F2} dome {Angle(bubble.transform):F2} visible {visible}";
+                        if(!follows || visible==shut || tool.gameObject.activeInHierarchy==seated ||
+                            pilots[1].Frame.Crouched!=(state=="crouch") || Mathf.Abs(pilots[1].Frame.Pitch-pitch)>.02f) Debug.LogError(line);
+                        else Debug.Log(line);
+                        if(state!="stand" && pitch!=85) continue;
+                        var centre=at+heading*new Vector3(.16f,(pitch<0?1.39f:1.26f)-(from.Crouched?.40f:seated?.21f:0),.17f);
+                        var lens=centre+heading*new Vector3(1.13f,.17f,.43f);
+                        local.SetActive(false);
+                        yield return Still($"look-{state}-{pitch}",lens,centre,game.transform.up,50);
+                    }
+                }
+                // A worker switches to the crowd beyond the held-item range.
+                gear.OnSuit=false;
+                active[3]=gear;
+                pilots[1].Frame.Pitch=85;
+                foreach(int metres in new[]{52,30})
+                {
+                    pilots[1].Frame.Feet=at+heading*Vector3.forward*metres;
+                    yield return Show(60);
+                    var full=GameObject.Find("Crew 3");
+                    if(!game.Throng.Gait(3,out var stride) || Mathf.Abs(stride.Look-41)>1 || (full!=null)!=(metres==30))
+                        throw new InvalidOperationException($"Lost the working pose at {metres} m.");
+                }
+            }
+            finally
+            {
+                local.SetActive(true);
+                channels.SetValue(game.Crew,saved);
+            }
+        }
+
         static IEnumerator Bodies(float sunward)
         {
             bool Pick(string name) => Only=="body" || Array.IndexOf(Only.Split(','),name)>=0;
@@ -459,6 +555,11 @@ namespace Heliopause
             if(Only=="body-grip")
             {
                 yield return BuilderGrip(sunward+38);
+                yield break;
+            }
+            if(Only=="body-crewlook")
+            {
+                yield return CrewLook(Ground(start+body.forward*4-body.right*2),sunward+38);
                 yield break;
             }
             if(Only=="body-turn")

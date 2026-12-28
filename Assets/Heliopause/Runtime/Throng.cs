@@ -183,7 +183,7 @@ namespace Heliopause
             {
                 int bone=part.name switch
                 {
-                    "Chest"=>SuitPose.Chest,"SuitHelmet" or BubbleHelmet.Ring or BubbleHelmet.Face=>SuitPose.Helmet,
+                    "Chest"=>SuitPose.Chest,"SuitHelmet" or BubbleHelmet.Ring=>SuitPose.Helmet, BubbleHelmet.Face=>SuitPose.Face,
                     "LeftArm"=>SuitPose.Arm,"RightArm"=>SuitPose.Arm+1,"LeftForearm"=>SuitPose.Forearm,"RightForearm"=>SuitPose.Forearm+1,
                     "LeftGlove"=>SuitPose.Glove,"RightGlove"=>SuitPose.Glove+1,"LeftLeg"=>SuitPose.Leg,"RightLeg"=>SuitPose.Leg+1,
                     "LeftShin"=>SuitPose.Shin,"RightShin"=>SuitPose.Shin+1,"LeftBoot"=>SuitPose.Boot,"RightBoot"=>SuitPose.Boot+1,_=>-1
@@ -388,7 +388,7 @@ namespace Heliopause
             var suit=body.Find("Suit");
             var spine=suit.Find("Spine");
             Set(SuitPose.Chest,spine);
-            to[SuitPose.Helmet]=to[SuitPose.Chest];
+            to[SuitPose.Face]=to[SuitPose.Helmet]=to[SuitPose.Chest];
             for(int k=0;k<2;k++)
             {
                 string hand=k==0?"Left":"Right";

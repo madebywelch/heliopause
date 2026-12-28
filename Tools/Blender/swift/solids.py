@@ -63,6 +63,10 @@ def shell():
 def rooms():
     F = W.FLOOR; hx, hw = W.HOLE["x"], W.HOLE["half"]; wide = lambda y, z: W.hull.half(y, z, W.SKIN) + .02
     for a, b, x in ((W.STERN[1], -2.40, 1.25), (-2.40, 1.87, 1.72), (1.87, 3.18, 1.25), (3.18, W.EDGE, 1.40)): w = min(x, wide(a, F + .02), wide(b, F + .02)); box("Floor", -w, w, a, b, F - .06, F, "floor")
+    # Support the tapered end of the deck and the fixed cover of the aft engine.
+    for a, b in ((-3.67, -3.51), (-3.51, -3.36), (-3.36, W.WET["wall"][0])):
+        box("Floor", wide(W.STERN[1], F + .02), min(W.AFT_CASE, wide(a, F)), a, b, F - .06, F, "floor")
+    box("Engine housing starboard", W.AFT_CASE, 1.48, W.STERN[1], W.WET["wall"][0], F, W.BUNK["z"], room="Cabin")
     box("Footwell", -1.45, 1.45, 3.33, 3.39, F, F + .9, "guard")
     for n, (a, b) in (("Helm wall", W.FORE), ("Cabin wall", W.AFT)): w = wide(a, 2.0); box(n + " port", -w, hx - hw, a, b, F, 3.20); box(n + " starboard", hx + hw, w, a, b, F, 3.20); box(n + " head", -1.5, 1.5, a, b, F + W.JAMB_HEIGHT, 3.40)
     box("Stern wall", -1.55, 1.55, *W.STERN, F, 3.25); T = W.WET; x0, x1 = T["x"]; d0, d1 = T["door"]; box("Washroom wall", x0, x1, T["wall"][0], d0, F, 3.38); box("Washroom wall", x0, x1, d1, W.AFT[0], F, 3.38); box("Washroom wall head", x0, x1, d0, d1, F + W.JAMB_HEIGHT, 3.38); box("Washroom back", x0, 1.68, *T["wall"], F, 3.30)

@@ -13,6 +13,18 @@ namespace Heliopause
         internal float Phase, Weight, Length, Stance, Airborne, Look;
         internal float3 Direction;
 
+        // Where the chin and the back of the head still clear the glass.
+        internal static float Nod(float degrees) => clamp(degrees,-30,32);
+
+        // Share a glance between the neck and the trunk. In a crouch the
+        // chest already faces the ground. Looking level must undo that bend.
+        internal readonly void Glance(out float lean,out float neck)
+        {
+            float relative=Look-27*smoothstep(0,1,Stance);
+            lean=clamp(sign(relative)*max(0,abs(relative)-8)/3,-12,12);
+            neck=Nod(relative-lean);
+        }
+
         // Travel is in the walker's own frame. Lope is how far a step carries here.
         internal void Step(float3 travel,bool grounded,bool crouched,float pitch,float lope,bool snap,float step,bool swimming=false)
         {
@@ -57,7 +69,9 @@ namespace Heliopause
     internal static class SuitPose
     {
         // Bones in rest pose metres, +Z forward, left before right.
-        internal const int Chest=0, Helmet=1, Arm=2, Forearm=4, Glove=6, Leg=8, Shin=10, Boot=12, Bones=14;
+        internal const int Chest=0, Helmet=1, Arm=2, Forearm=4, Glove=6, Leg=8, Shin=10, Boot=12, Face=14, Bones=15;
+        // ManModel's head joint in the fitted suit.
+        internal static float3 FacePivot => float3(0,1.557f,.012f);
         // Pivots of the right side. The left is mirrored.
         static readonly float3 Shoulder=float3(.224f,1.343f,-.008f), Elbow=float3(.290f,1.063f,.042f), Wrist=float3(.272f,.893f,.256f),
             Hip=float3(.114f,.875f,0), Knee=float3(.139f,.486f,.031f), Ankle=float3(.156f,.171f,.012f);
@@ -65,7 +79,7 @@ namespace Heliopause
         internal static float3 Pivot(int bone)
         {
             if(bone==Chest) return float3(0,.875f,0);
-            if(bone==Helmet) return 0;
+            if(bone==Helmet || bone==Face) return 0;
             var p=(bone&~1) switch { Arm=>Shoulder, Forearm=>Elbow, Glove=>Wrist, Leg=>Hip, Shin=>Knee, _=>Ankle };
             return (bone&1)==0?float3(-p.x,p.yz):p;
         }
@@ -127,14 +141,19 @@ namespace Heliopause
             Place(1,SuitGait.Wrap(g.Phase+1),g,weight,slope,rest,out var right,out var rightBoot);
             float reach=length(Knee-Hip)+length(Ankle-Knee)-.002f;
             hips.y-=min(.19f,max(Drop(left,hips,-1,reach),Drop(right,hips,1,reach)));
-            var torso=Euler(27*crouch+3*forward-.4f*breath,7*across-5*wave*forward,-3*across+58*sway);
+            g.Glance(out float lean,out float glance);
+            var torso=Euler(27*crouch+lean+3*forward-.4f*breath,7*across-5*wave*forward,-3*across+58*sway);
             var spine=hips+float3(0,.875f,0);
             bones[to+Chest]=Set(torso,spine,Pivot(Chest));
             // The bubble turns a little about the soft neck.
             var origin=spine+rotate(torso,float3(0,-.875f,0));
             var neck=origin+rotate(torso,float3(0,1.40f,0));
-            var nod=Unity.Mathematics.quaternion.AxisAngle(rotate(torso,float3(1,0,0)),radians(g.Look*SuitRig.NeckGive));
-            bones[to+Helmet]=Set(mul(nod,torso),neck+rotate(nod,origin-neck),0);
+            var nod=Unity.Mathematics.quaternion.AxisAngle(rotate(torso,float3(1,0,0)),radians(glance*SuitRig.NeckGive));
+            var dome=mul(nod,torso);
+            var baseOfDome=neck+rotate(nod,origin-neck);
+            bones[to+Helmet]=Set(dome,baseOfDome,0);
+            var face=mul(torso,Euler(glance,0,0));
+            bones[to+Face]=Set(face,baseOfDome+rotate(dome,FacePivot),FacePivot);
             Limb(0,-1,wave,left,leftBoot);
             Limb(1,1,-wave,right,rightBoot);
 

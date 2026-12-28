@@ -14,7 +14,7 @@ namespace Heliopause
         internal static readonly List<BubbleHelmet> Worn=new();
         // The middle of the dome in the metres of the rest pose, +Z forward.
         static readonly Vector3 Middle=new(0,1.585f,.014f);
-        [SerializeField] Vector3 middle;
+        [SerializeField] Vector3 middle, joint, axis;
         MeshRenderer dome, collar, head;
 
         internal MeshRenderer Dome => dome ? dome : dome=GetComponent<MeshRenderer>();
@@ -22,6 +22,14 @@ namespace Heliopause
         // The wearer under the glass. SuitSkin shows it while the visor is up.
         internal MeshRenderer Head => head ? head : head=transform.Find(Face).GetComponent<MeshRenderer>();
         internal Vector3 Eye => transform.TransformPoint(middle);
+        // Only the wearer turns inside the glass. The dome and its seal
+        // have already turned with the soft part of the neck.
+        internal void Look(float neck)
+        {
+            var turn=Quaternion.AngleAxis(neck*(1-SuitRig.NeckGive),axis);
+            Head.transform.SetLocalPositionAndRotation(joint-turn*joint,turn);
+        }
+
         // The rig above the neck. It carries every limb of the same wearer.
         internal Transform Wearer => transform.parent;
         internal bool OnOpenRail { get; set; }
@@ -88,7 +96,10 @@ namespace Heliopause
             owned.Add(shell);
             owned.Add(collar);
             owned.Add(skull);
-            mount.gameObject.AddComponent<BubbleHelmet>().middle=local.inverse.MultiplyPoint3x4(Middle);
+            var bubble=mount.gameObject.AddComponent<BubbleHelmet>();
+            bubble.middle=local.inverse.MultiplyPoint3x4(Middle);
+            bubble.joint=local.inverse.MultiplyPoint3x4(SuitPose.FacePivot);
+            bubble.axis=local.inverse.MultiplyVector(Vector3.right).normalized*Sign(local.determinant);
         }
 
         // Semi-axes, the centre height and the lean of the crown behind the brow.

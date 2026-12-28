@@ -1117,7 +1117,7 @@ namespace Heliopause
             (left?Left:Right).Press(body,at,outward,ahead,weight);
 
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false)
+            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -1139,7 +1139,7 @@ namespace Heliopause
             float reach = Left.OnStair || Right.OnStair ? .24f : .19f;
             hips.y -= Mathf.Min(reach,Mathf.Max(Left.Drop(hips),Right.Drop(hips)));
             suit.localPosition = hips;
-            torso.rotation = body.rotation * Quaternion.Euler(27*crouch + 3*forward - 2*brace.z - .4f*breath,
+            torso.rotation = body.rotation * Quaternion.Euler(27*crouch + lean + 3*forward - 2*brace.z - .4f*breath,
                 7*side - 5*wave*forward, -3*side + 58*sway + 2*brace.x);
             if (helmet)
             {

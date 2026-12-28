@@ -17,6 +17,7 @@ HULL = [(-4.47, 2.02, .60, .60, .60, 2.0, 2.0), (-4.42, 2.01, .92, .87, .78, 2.4
         (-2.90, 1.77, 1.81, 1.68, 1.17, 3.3, 3.2), (-1.40, 1.75, 1.86, 1.79, 1.21, 3.3, 3.3), (.40, 1.75, 1.86, 1.81, 1.21, 3.3, 3.3), (1.90, 1.75, 1.83, 1.73, 1.20, 3.2, 3.2),
         (2.85, 1.75, 1.73, 1.62, 1.16, 2.9, 3.0), (3.58, 1.74, 1.52, 1.29, 1.06, 2.6, 2.8), (4.08, 1.72, 1.20, .94, .89, 2.4, 2.5), (4.34, 1.70, .74, .55, .56, 2.2, 2.2), (4.43, 1.69, .39, .29, .29, 2.05, 2.05), (4.465, 1.69, .14, .10, .10, 2, 2), (4.47, 1.69, .012, .01, .01, 2, 2)]
 ARCH = dict(y=(2.52, -3.03), z=1.05, r=.66, x=1.28)
+AFT_CASE = ARCH["x"] - .062
 POD = dict(r=.415, x=1.77, fore=.50, aft=.50, bell=.10)              # from the pivot to the lip and to the end of the nozzle
 DOOR = dict(y=0.0, z=2.085, hy=.65, hz=1.085, slide=1.40, out=.135)
 LIP = dict(y=(-2.10, .82), z=3.225, out=.20)
@@ -187,7 +188,12 @@ def skins(slid=1.0, roof=0.0):
         else: a.rim(deep + lap, "arch", "Hull", "Well")
         if by: c.P[:, 2] = np.minimum(c.P[:, 2], FLOOR - .015)
         c.emit("arch", "Hull", "Well roof")
-    h.emit("hull", "Hull", "Hull plate"); at_arch = lambda p, q: abs(arch(*((p + q) / 2))) < .004; at_well = lambda p, q: any(abs(mid(w[0], p, q)) < .004 for w in WELLS); h.rim(SKIN + .01, "dark2", "Hull", "Reveal", lambda p, q: any(abs(mid(fn, p, q)) < .006 for fn in (door, quarter, galley, berth)), fns=OPEN)
+    # Tuck the bottom of the reveal 3 mm under the threshold, clear of the deck.
+    def reveal(p, n):
+        if p[0] > .8 and abs(p[1]) < DOOR["hy"] and p[2] < FLOOR + .020:
+            return n + np.array((0., 0., .003 / (SKIN + .01)))
+        return n
+    h.emit("hull", "Hull", "Hull plate"); at_arch = lambda p, q: abs(arch(*((p + q) / 2))) < .004; at_well = lambda p, q: any(abs(mid(w[0], p, q)) < .004 for w in WELLS); h.rim(SKIN + .01, "dark2", "Hull", "Reveal", lambda p, q: any(abs(mid(fn, p, q)) < .006 for fn in (door, quarter, galley, berth)), way=reveal, fns=OPEN)
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)
     for L in rings[door]: t.trim(L, .060, .016, "orange2"); t.trim(L, .016, .018, "rubber", .004, inset=-.026)
     for y in ARCH["y"]:                                               # the arch is the circle in which the engine turns
@@ -443,6 +449,44 @@ def ring_(k, x, y):
     o = V((x, y, FLOOR)); k.lathe(o, Z, [(.056, -.006), (.068, -.006), (.068, .0025), (.056, .0025)], "bare", 36, True); k.lathe(o, Z, [(.002, -.004), (.057, -.004), (.057, .0008), (.002, .0008)], "black", 32); torus(k, o + V((0, 0, .002)), Z, .037, .0062, "bright", 32, 8); k.box(o + V((0, .040, .002)), (.034, .018, .006), "bare")
 
 
+def aft_return():
+    """Sweep a rolled engine cover between the bulkheads, following the rising stern at the deck."""
+    x, top, r = AFT_CASE, BUNK["z"], .105
+    y = np.linspace(STERN[1] - .006, WET["wall"][0] + .006, 52)
+    rows, finishes = [], []
+    def row(u, z, mat):
+        wall = np.array([hull.half(v, z, SKIN) for v in y])
+        if u is None:
+            face = wall + .010
+        else:
+            # Blend into the bilge before the lining can cross the shoe.
+            limit = wall - .024
+            face = .5 * (u + limit - np.hypot(u - limit, .035))
+        if rows: finishes.append(mat)
+        rows.append(np.stack((face, y, np.full_like(y, z)), axis=-1))
+
+    # Carry the studded deck round the turn, with a recessed kick strip above it.
+    for z in (-.005, .012, .027, .043, .060, .080, .101):
+        row(x + .008, FLOOR + z, "floor")
+    for z in (.121, .147, .169): row(x + .008, FLOOR + z, "dark2")
+    for z in (.180, .210, .255, .315, .42, .56): row(x, FLOOR + z, "panel")
+    row(x + .006, top - r - .024, "panel")
+    row(x + .006, top - r - .015, "dark2")
+    row(x, top - r, "cab")
+    for a in np.linspace(0, pi / 2, 12)[1:]:
+        row(x + r * (1 - cos(a)), top - r + r * sin(a), "cab")
+    row(None, top, "cab")
+
+    p = np.array(rows)
+    n = np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1))
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    i = np.arange(p.shape[0] * len(y)).reshape(p.shape[:2])
+    faces = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)
+    for mat in dict.fromkeys(finishes):
+        f = faces[np.array(finishes) == mat].reshape(-1, 4)
+        Patch(p.reshape(-1, 3), n.reshape(-1, 3), f).emit(mat, "Hull", "Engine housing")
+
+
 def inside():
     i = hull.surf(SKIN); o = hull.surf(); i.cut(lambda *p: lo(-can(*o.P.T) - .020, -sky_(*o.P.T) - .016))
     for fn in (arch, door, quarter, galley, berth): i.cut(lambda *p, fn=fn: -(fn(*p) + (.016 if fn is not arch else .03)))
@@ -460,10 +504,13 @@ def inside():
     pressure_door("x", WET["x"], sum(WET["door"]) / 2, .45, "washroom")
     [b.box((HOLE["x"], sum(a) / 2, FLOOR + .003), (.95, .075, .008), "bare") for a in (FORE, AFT)]; b.box((sum(WET["x"]) / 2, sum(WET["door"]) / 2, FLOOR + .003), (.055, .89, .008), "bare")
 
+    aft_return()
     for ax in ARCH["y"]:                                              # what the engines take from the rooms
         for s in (1, -1):
             r = ARCH["r"] + .03; a, x = np.linspace(-.1, pi + .1, 80), np.linspace(ARCH["x"] - .03, 1.80, 16); A, B = np.meshgrid(a, x, indexing="ij"); N = np.stack([0 * B, np.cos(A), np.sin(A)], -1).reshape(-1, 3); n = np.arange(A.size).reshape(A.shape); c = Patch(np.stack([s * B, ax + r * np.cos(A), ARCH["z"] + r * np.sin(A)], -1).reshape(-1, 3), N, np.stack([n[:-1, :-1], n[1:, :-1], n[1:, 1:], n[:-1, 1:]], -1).reshape(-1, 4))
             e = plane("x", s * (ARCH["x"] - .03), (ax - r, ax + r), (FLOOR, 1.9), .03); e.cut(lambda X, Y, Z: circ(Y, Z, ax, ARCH["z"], r)); e.N *= -s
+            if ax < 0 and s > 0:
+                for q_ in (c, e): q_.cut(lambda X, Y, Z: Y - WET["wall"][0] - .010)
             for q_ in (c, e): q_.cut(lambda X, Y, Z: lo(room(X, Y, Z, g=.02), Z - FLOOR)); q_.emit("housing", "Hull", "Engine housing")
             if ax > 0: k.tube([(s * (ARCH["x"] - .032), ax + r * cos(t), ARCH["z"] + r * sin(t)) for t in np.linspace(0, pi, 30)], .009, "dark2", 10, 0)
     # Helm: two chairs side by side, nothing between the pilot and the glass. Eight fields of touch plate beside his left screen, on the same arm
@@ -474,7 +521,7 @@ def inside():
     for i in range(n):
         for j, (z0, z1) in enumerate(((FLOOR + .105, FLOOR + .375), (FLOOR + .387, FLOOR + .645), (FLOOR + .657, zt - .052))): drawer(f"Drawer {i + 1} {j + 1}", x1, y0 + .006 + L * (i + .5), L - .012, z0, z1, .50)
     [ring_(k, x, y) for x in (-.78, .10, .82, 1.42) for y in ((-.88, 0.0, .88) if -.5 < x < 1.4 else (-.52, .52))]
-    s_ = Bit("Sill", .003, 2); xs = hull.half(0, 1.02); s_.box((xs - .078, 0, FLOOR + .005), (.150, .90, .012), "bare"); [s_.box((xs - .135 + i * .036, 0, FLOOR + .013), (.012, .84, .005), "rubber") for i in range(4)]
+    s_ = Bit("Sill", .003, 2); xs = hull.half(0, 1.02); s_.span(1.51, xs - .003, -.45, .45, FLOOR - .004, FLOOR + .011, "bare"); [s_.box((xs - .135 + i * .036, 0, FLOOR + .013), (.012, .84, .005), "rubber") for i in range(4)]
     y, z = -.785, 2.20; x = hull.half(y, z) - SKIN; d_ = -facing(hull.half(y, z), y, z); plate(V((x, y, z)) + d_ * .002, d_, Z, [], "Door"); plate((.60, FORE[0] - .001, 2.20), (0, -1, 0), Z, ["lamps lock", "porch"], "Door helm"); plate((.50, FORE[1] + .001, 2.20), (0, 1, 0), Z, [], "Door helm")
     plate((-.70, AFT[1] + .001, 2.20), (0, 1, 0), Z, [], "Door cabin"); plate((-.70, AFT[0] - .001, 2.20), (0, -1, 0), Z, ["lamps"], "Door cabin"); plate((WET["x"][0] - .001, -1.245, 2.20), (-1, 0, 0), Z, [], "Door washroom")
     g = Bit("Grip in", .003, 2); p = [V((hull.half(-.785, z) - SKIN, -.785, z)) for z in (1.45, 2.02)]; g.tube([p[0], p[0] - X * .07, p[1] - X * .07, p[1]], .016, "orange2", 14, 5)

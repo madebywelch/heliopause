@@ -19,6 +19,7 @@ namespace Heliopause
         readonly Quaternion helmetBind;
         readonly SuitRig rig;
         readonly PilotSeat chair;
+        readonly BubbleHelmet walkingHead, seatedHead;
         readonly SuitSkin skin;
         Respiration lungs;
         SuitGait gait=new(){Phase=.5f};
@@ -82,6 +83,7 @@ namespace Heliopause
                 Glove.Hand.Clear(rig.Right.Wrist);
                 // Cloning from first person also copies its shadow-only helmet.
                 rig.ShowHelmet(true);
+                walkingHead=walking.Find("SuitHelmet")?.GetComponent<BubbleHelmet>();
             }
             if(game.pilot)
             {
@@ -98,6 +100,7 @@ namespace Heliopause
                 if(helmet)
                 {
                     SuitRig.SetHelmetView(helmet.GetComponent<MeshRenderer>(),true);
+                    seatedHead=helmet.GetComponent<BubbleHelmet>();
                     helmetOrigin=helmet.localPosition;
                     helmetBind=helmet.localRotation;
                 }
@@ -209,6 +212,7 @@ namespace Heliopause
                 inherited=false;
                 // On the deck again they stand, whatever they did before.
                 gait=new(){Phase=.5f,Airborne=1};
+                if(walkingHead) walkingHead.Look(0);
                 if(walking) Adrift(velocity,step,tie);
                 return;
             }
@@ -228,7 +232,9 @@ namespace Heliopause
                     helmet.localPosition=helmetOrigin;
                     helmet.localRotation=helmetBind;
                     var neck=chair!=null?PilotSeat.Neck:new Vector3(0,1.15f,-.042f);
-                    helmet.RotateAround(body.TransformPoint(neck),body.right,gait.Look*SuitRig.NeckGive);
+                    float glance=SuitGait.Nod(gait.Look);
+                    helmet.RotateAround(body.TransformPoint(neck),body.right,glance*SuitRig.NeckGive);
+                    if(seatedHead) seatedHead.Look(glance);
                 }
                 return;
             }
@@ -241,8 +247,12 @@ namespace Heliopause
             if(stepped && water is >.02f and <.7f) game.Waters.Splash(sole.Sole,velocity,.45f+.42f*Min(5,velocity.magnitude),.10f);
             else if(stepped && water<=.02f && soaked.Height>0) game.Waters.Drip(sole.Sole,soaked.Height);
             ported=gait.Phase<1;
+            gait.Glance(out float lean,out float nod);
+            // The rungs dictate the whole lean while climbing.
+            if(tie.Rungs!=null) nod=SuitGait.Nod(gait.Look);
+            if(walkingHead) walkingHead.Look(nod);
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
-                grounded,0,gait.Look,breath:lungs.Swell);
+                grounded,0,nod,breath:lungs.Swell,lean:lean);
             Tether(step,tie);
             if(tie.Rungs is not { } rungs) return;
             // Their boots tell how far up they are, and with that where every limb is.
@@ -250,7 +260,7 @@ namespace Heliopause
             var (left,right,_)=rungs.Boots(up);
             var (a,b)=rungs.Hands(up);
             rig.Climb(tie.Deck,tie.Turn,left,right,a,b,1,1,rungs.Lean(up),lungs.Swell);
-            rig.Look(gait.Look);
+            rig.Look(nod);
             working=true;
         }
 
@@ -423,6 +433,9 @@ namespace Heliopause
             var upper=elbow.localPosition;
             var lower=wrist.localPosition;
             var target=grip+rotation*ToolGrip.Cuff-shoulder.position;
+            // As the shoulder comes forward, leave a forearm of room for the
+            // grip. Only a sight held against the eye can come closer.
+            if(!scoped) target+=body.forward*Max(0,lower.magnitude-Vector3.Dot(target,body.forward));
             var axis=target.normalized;
             float reach=Clamp(target.magnitude,Abs(upper.magnitude-lower.magnitude)+.001f,
                 upper.magnitude+lower.magnitude-.001f);
