@@ -1275,7 +1275,7 @@ namespace Heliopause
         internal float Hit(Expedition game,Vector3 localPoint,Vector3 normal,int section,
             float hardness,ref Vector3 velocity,float dt,float closing=0,
             float stemMass=0,Quaternion? contactPose=null,Vector3? soil=null,float penetration=0,
-            Vector3? loadCenter=null)
+            Vector3? loadCenter=null,bool rockFace=false)
         {
             var pose=contactPose??game.Rotation;
             // The load centre is midway between the fore and aft axles,
@@ -1317,6 +1317,9 @@ namespace Heliopause
             float kNormal=Vector3.Dot(normal,response);
             float impulse=incoming/kNormal;
             var tangent=Vector3.ProjectOnPlane(slip+response*impulse,normal);
+            // A boulder can mark the soil at its foot. Its face still takes a
+            // rigid impact, without the grip or damping of a yielding bed.
+            bool yielding=soil.HasValue && !rockFace && normal.y>.45f;
             float slide=tangent.magnitude,friction=0;
             var direction=Vector3.zero;
             var twist=Vector3.zero;
@@ -1331,7 +1334,7 @@ namespace Heliopause
                 float kTangent=mobility+Vector3.Dot(Vector3.Cross(twist,arm),direction);
                 float grip=slide/(kTangent-cross*coupling);
                 // What the ground adds when shoes and skin sink into it is in Furrow.
-                float mu=soil.HasValue && normal.y>.45f ? Rub : slide<.35f?.62f:.41f;
+                float mu=yielding ? Rub : slide<.35f?.62f:.41f;
                 friction=Mathf.Min(grip,mu*impulse/Mathf.Max(.001f,1+mu*coupling));
                 impulse-=coupling*friction;
             }
@@ -1344,14 +1347,14 @@ namespace Heliopause
             var bed=normal;
             if(soil is Vector3 offset)
             {
-                bed=Substrate(offset,normal);
+                if(yielding) bed=Substrate(offset,normal);
                 DisplaceSoil(offset,slip,normal,impulse,penetration,leg);
             }
             float separating=Mathf.Max(0,Vector3.Dot(velocity,bed));
             velocity+=normal*impulse;
             velocity+=direction*friction;
             var omega=AngularVelocity+spin*impulse+twist*friction;
-            if(soil.HasValue && normal.y>.45f)
+            if(yielding)
             {
                 // A deforming bed absorbs the return stroke as one end of
                 // the wreck digs in. Preserve uphill travel and existing lift.

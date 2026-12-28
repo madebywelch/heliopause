@@ -77,6 +77,8 @@ namespace Heliopause
                 if(KestrelDrives.Ports(game,game.Model) is MeshRenderer ports) Hide(ports);
                 other.gameObject.SetActive(true);
             }
+            if(game.damage && game.damage.skin && game.damage.skin.TryGetComponent<LandingGear>(out var gear))
+                gear.Visit(other);
             if(homeWalk) homeWalk.gameObject.SetActive(!other);
             if(game.avionics) game.avionics.UseVessel(Deck);
             if(!disposing)

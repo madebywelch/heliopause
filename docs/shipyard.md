@@ -40,14 +40,14 @@ A bay in the belly becomes a place for freight when the plan has `slings`: the b
 
 ## Plan every pressure boundary
 
-Every door between occupied spaces separates two pressure compartments. This applies to new hulls and refits, including small rooms such as the washroom. An open-plan galley shares the cabin air until a door separates it. Drawers and equipment lockers remain furniture.
+Every door between occupied spaces separates two pressure compartments. This applies to new hulls and refits, including small rooms such as the utility room. An open-plan galley shares the cabin air until a door separates it. Drawers and equipment lockers remain furniture.
 
 1. Mark each compartment on the deck plan. Estimate its free volume in cubic metres after subtracting fixed equipment. Mark the two spaces that meet at each closed door. Exterior hatches and loading ramps connect one compartment to the environment.
 2. Extend the bulkhead from the deck to the overhead and tie its edges into the hull liner. Reserve room for the gasket, actuator and full travel of the leaves. Check handles, controls, cargo and a standing suit against the swept volume. Fit reachable controls on both faces, including when the leaves are fully retracted. A closing door must reopen for an obstruction.
 3. Match the plan in [ShipAir](../Assets/Heliopause/Runtime/ShipAir.cs). Give the ship its own `Air` in ShipType with a `Room` and a positive free volume for every independent space, and use the closed leaf positions for the zones of its plan. Add one `Door` per opening with its own `Control`. Feed actual aperture into `Step` throughout travel. Reuse a layout only when its rooms, volumes and door positions still match.
 4. Carry each room's pressure and breathable air through saves, boarding and multiplayer. Use the same boundary for suit supply, leaks, sound and the habitat display. Keep moving door poses and obstruction checks synchronized between the captain and visitors.
 
-On Sounder the side hatch opens into the cabin. Separate doors lead from the cabin to the wet room and engineering. Engineering has a second door into the hold. Opening the stern ramp with that door closed must leave engineering, the cabin and the wet room pressurized.
+On Sounder the side hatch opens into the cabin. Separate doors lead from the cabin to the utility room and engineering. Engineering has a second door into the hold. Opening the stern ramp with that door closed must leave engineering, the cabin and the utility room pressurized.
 
 ## Check hull seams
 

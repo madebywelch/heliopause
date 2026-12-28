@@ -13,7 +13,9 @@ namespace Heliopause
     {
         internal sealed class Pad
         {
-            internal readonly Collider[] Plates=new Collider[PadWork.Plates];
+            internal MeshCollider Floor;
+            internal readonly Mesh Surface=new() { name=PlateName };
+            internal (int mask,Vector3 at,byte yaw,byte side,short lift,short leanX,short leanZ) FloorState;
             internal readonly BoxCollider[] Stacks=new BoxCollider[2];
             internal readonly float[] Lying=new float[2]; // Plates on each stack as they are seen.
             internal readonly float[] Base=new float[2];
@@ -120,24 +122,54 @@ namespace Heliopause
         internal static readonly HashSet<Collider> Floors=new();
         internal static int FloorRevision { get; private set; }
 
-        // A parked ship caches the ground until something moves. A plate
-        // arriving under a leg changes that ground even with the ship at rest.
-        internal static void SetFloor(Collider plate,bool laid)
+        const int Grid=PadWork.Row+1, Lower=Grid*Grid;
+        // A power of two keeps the 60 m yard in small mesh coordinates without
+        // rounding the plate dimensions. Large local values widen edge ray tests.
+        const float MeshUnit=64;
+        readonly Vector3[] corners=new Vector3[Lower*2];
+        readonly List<int> triangles=new(PadWork.Plates*36);
+
+        // Adjacent plates share vertices in the home's coordinates. Rounding a
+        // separate transform for each can leave a ray-sized crack in solid steel.
+        internal void Floor(Pad seen,int mask,in HomeFitting f,PadWork pad)
         {
-            if(plate.enabled==laid) return;
-            plate.enabled=laid;
-            FloorRevision++;
-        }
-        static Mesh block;
-        // Ships look for meshes below their shoes, so a plate is one, a hand deeper than it looks.
-        static Mesh Block()
-        {
-            if(block) return block;
-            const float h=PadWork.Plate/2, d=-.24f;
-            block=new Mesh { name=PlateName, vertices=new Vector3[]{new(-h,0,-h),new(-h,0,h),new(h,0,h),new(h,0,-h),new(-h,d,-h),new(-h,d,h),new(h,d,h),new(h,d,-h)},
-                triangles=new[]{0,1,2,0,2,3, 4,6,5,4,7,6, 0,4,5,0,5,1, 1,5,6,1,6,2, 2,6,7,2,7,3, 3,7,4,3,4,0} };
-            block.RecalculateBounds();
-            return block;
+            var state=(mask,f.Position,f.Yaw,pad.Side,pad.Lift,pad.LeanX,pad.LeanZ);
+            if(seen.FloorState==state) return;
+            seen.FloorState=state;
+            var solid=seen.Floor;
+            // Parked landing legs also have to notice a plate laid under them.
+            if(solid.enabled || mask!=0) FloorRevision++;
+            solid.enabled=false;
+            solid.sharedMesh=null;
+            if(mask==0) return;
+            for(int i=0;i<Lower;i++)
+            {
+                var at=pad.Out(f,new Vector2(i%Grid*PadWork.Plate-PadWork.Half,i/Grid*PadWork.Plate-PadWork.Half));
+                corners[i]=new Vector3(at.x,pad.Face(f,at),at.y)/MeshUnit;
+                corners[i+Lower]=corners[i]+Vector3.down*(.24f/MeshUnit);
+            }
+            void Quad(int a,int b,int c,int d)
+            {
+                triangles.Add(a); triangles.Add(b); triangles.Add(c);
+                triangles.Add(a); triangles.Add(c); triangles.Add(d);
+            }
+            triangles.Clear();
+            bool Has(int i) => (mask>>i&1)!=0;
+            for(int i=0;i<PadWork.Plates;i++)
+            {
+                if(!Has(i)) continue;
+                int x=i%PadWork.Row, z=i/PadWork.Row, a=z*Grid+x, b=a+Grid, c=b+1, d=a+1;
+                Quad(a,b,c,d);
+                Quad(a+Lower,d+Lower,c+Lower,b+Lower);
+                if(x==0 || !Has(i-1)) Quad(a,a+Lower,b+Lower,b);
+                if(z==PadWork.Row-1 || !Has(i+PadWork.Row)) Quad(b,b+Lower,c+Lower,c);
+                if(x==PadWork.Row-1 || !Has(i+1)) Quad(c,c+Lower,d+Lower,d);
+                if(z==0 || !Has(i-PadWork.Row)) Quad(d,d+Lower,a+Lower,a);
+            }
+            seen.Surface.SetVertices(corners);
+            seen.Surface.SetTriangles(triangles,0);
+            solid.sharedMesh=seen.Surface;
+            solid.enabled=true;
         }
 
         internal ushort? Of(Collider solid) => owners.TryGetValue(solid,out var id)?id:null;
@@ -172,17 +204,13 @@ namespace Heliopause
         {
             if(Pads.TryGetValue(id,out var pad)) return pad;
             pad=new Pad();
-            for(int i=0;i<pad.Plates.Length;i++)
-            {
-                var body=new GameObject(PlateName);
-                body.transform.SetParent(root,false);
-                var solid=body.AddComponent<MeshCollider>();
-                solid.sharedMesh=Block();
-                solid.enabled=false;
-                pad.Plates[i]=solid;
-                owners[solid]=id;
-                Floors.Add(solid);
-            }
+            var body=new GameObject(PlateName);
+            body.transform.SetParent(root,false);
+            body.transform.localScale=Vector3.one*MeshUnit;
+            pad.Floor=body.AddComponent<MeshCollider>();
+            pad.Floor.enabled=false;
+            owners[pad.Floor]=id;
+            Floors.Add(pad.Floor);
             for(int i=0;i<2;i++)
             {
                 pad.Stacks[i]=Box("Plates in a stack",new Vector3(PadWork.Plate,1,PadWork.Plate));
@@ -203,14 +231,15 @@ namespace Heliopause
             }
             if(Cords.Remove(id,out var laid)) laid.cord.Dispose();
             if(!Pads.Remove(id,out var pad)) return;
-            foreach(var box in pad.Plates)
+            owners.Remove(pad.Floor);
+            Floors.Remove(pad.Floor);
+            if(pad.Floor)
             {
-                owners.Remove(box);
-                Floors.Remove(box);
-                if(!box) continue;
-                SetFloor(box,false);
-                Object.Destroy(box.gameObject);
+                if(pad.Floor.enabled) FloorRevision++;
+                pad.Floor.enabled=false;
+                Object.Destroy(pad.Floor.gameObject);
             }
+            Object.Destroy(pad.Surface);
             foreach(var box in pad.Stacks) { Piles.Remove(box); if(box) Object.Destroy(box.gameObject); }
             pad.Lines?.Dispose();
         }
@@ -310,6 +339,7 @@ namespace Heliopause
                     if(leg.Kind==RobotLeg.Sort.Lay && share>=RobotModel.Laid) lies|=1<<leg.Plate;
                 }
             }
+            v.Yard.Floor(seen,lies,f,pad);
             var turn=pad.Pose(f);
             var sky=game.weather.Snow;
             // Plates that lay here before anybody came have lain in the snow all along.
@@ -332,11 +362,8 @@ namespace Heliopause
             for(int i=0;i<PadWork.Plates;i++)
             {
                 bool there=(lies>>i&1)!=0;
-                var box=seen.Plates[i];
-                RobotYard.SetFloor(box,there);
                 if(!there) { seen.Snow[i].Depth=0; continue; }
                 var at=pad.Place(f,i);
-                if(box.transform.localPosition!=at || box.transform.localRotation!=turn) box.transform.SetLocalPositionAndRotation(at,turn);
                 // A quarter turn from one to the next, or the same marks and the same snow would lie on each.
                 v.Yard.Slabs.Add((Matrix4x4.TRS(at,turn*Quaternion.Euler(0,90*(i*7+i/4),0),Vector3.one),Coat(ref seen.Snow[i])));
             }

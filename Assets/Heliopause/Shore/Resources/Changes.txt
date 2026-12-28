@@ -1,3 +1,12 @@
+0139
+- Land across the joints of a sloped steel pad
+- Walk across the plates after the builders leave
+- Glance off a boulder and feel the ship carry on along the face
+- Visit a friend's helm without your own landing legs in view
+- Board right after hosting and resume that flight after restart
+- Check your location in a utility room with debug enabled
+- Change worlds with forced weather and check the new sky
+
 0138
 - Return to a fallen tree after saving and restarting
 - Break a frozen Wickwood frond and check the same stem later

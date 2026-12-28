@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -59,9 +60,47 @@ namespace Heliopause
         internal bool Sole(int i,out Vector3 sole)
         {
             sole=default;
-            if(legs==null || folded>.5f || !game || !game.damage.LegIntact(i)) return false;
+            if(parked || legs==null || folded>.5f || !game || !game.damage.LegIntact(i)) return false;
             sole=Feet[i]-Vector3.up*legs[i].travel;
             return true;
+        }
+
+        // A shared cutter deck still uses these struts. On a different deck
+        // the parked ship must not catch the walker or follow the host's gear.
+        bool parked;
+        readonly List<GameObject> hidden=new();
+
+        // GroupDetail owns the renderer flags. Preserve each active link instead,
+        // including the fixed collar left on the hull after a leg shears.
+        void HideLink(Transform link)
+        {
+            if(!link.gameObject.activeSelf) return;
+            hidden.Add(link.gameObject);
+            link.gameObject.SetActive(false);
+        }
+
+        internal void Visit(KestrelModel other)
+        {
+            if(struts==null) return;
+            bool away=other && other.Type.Deck!=type.Deck;
+            if(parked==away) return;
+            parked=away;
+            if(!parked)
+            {
+                foreach(var link in hidden) if(link) link.SetActive(true);
+                hidden.Clear();
+            }
+            for(int i=0;i<struts.Length;i++)
+            {
+                var strut=struts[i];
+                if(parked)
+                {
+                    strut.Hide(HideLink);
+                    shoes[i].Release(game);
+                }
+                strut.Solid(!parked && folded<.1f && strut.Parts[0].gameObject.activeSelf);
+            }
+            Refresh();
         }
 
         public void Refresh() => settled = false;
@@ -183,7 +222,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if (legs == null || !game || Time.deltaTime <= 0) return;
+            if (parked || legs == null || !game || Time.deltaTime <= 0) return;
             float goal = game.GearDown ? 0 : 1;
             if (goal > folded && struts != null && (!System.Array.TrueForAll(struts, leg => leg.Free) ||
                 folded == 0 && !game.InOrbit && !game.WaterSite && game.Local.Clearance < type.Gear.Room)) goal = folded;

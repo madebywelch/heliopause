@@ -769,7 +769,9 @@ namespace Heliopause
                         stemMass=trunk.MassRatio;
                 }
                 if(angle>.001f && stemMass==0) game.StopTurn(prior*pose);
-                float hardness=timber ? .37f : obstacle.name=="Fractured basalt" ? 1.16f : 1;
+                var material=Of(obstacle);
+                bool rockFace=material==Matter.Rock;
+                float hardness=timber ? .37f : rockFace ? 1.16f : 1;
                 var toHull=Quaternion.Inverse(pose);
                 var localPoint=toHull*(point-offset);
                 if(glazing && closing>2 && game.damage.ProjectPane(localPoint,toHull*normal,out var panePoint) &&
@@ -777,9 +779,9 @@ namespace Heliopause
                     localPoint=panePoint;
                 var before=velocity;
                 game.Local.Contacts.Add(game,obstacle.name,prior*point,closing);
-                Vector3? soil=obstacle.name is "Ocean island" or "Fractured basalt" ? prior*point : null;
+                Vector3? soil=rockFace || material==Matter.Ground ? prior*point : null;
                 float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,
-                    closing,stemMass,prior*pose,soil);
+                    closing,stemMass,prior*pose,soil,rockFace:rockFace);
                 impact=Mathf.Max(impact,force);
                 Leaning|=soil.HasValue && (prior*normal).y>.12f;
 

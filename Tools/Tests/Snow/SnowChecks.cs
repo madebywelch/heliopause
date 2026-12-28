@@ -39,6 +39,7 @@ namespace Heliopause
             (game,only,frames,save)=(owner,views,wait,keep);
             game.GetComponent<CharacterController>().enabled=false;
             game.enabled=false;
+            if(only=="snow-race") { yield return FrontChange(); yield break; }
             if(Wanted("snow-checks")) yield return Checks();
             yield return Road();
             yield return Survey();
@@ -49,6 +50,89 @@ namespace Heliopause
             yield return Hulls();
             yield return Films();
             yield return Pictures();
+        }
+
+        static IEnumerator FrontChange()
+        {
+            var panel=game.weather.DebugPanel;
+            Front(WeatherPreset.Clear,1);
+            OceanWorld.World=1;
+            game.Local.ManualEntry(-58702/OceanWorld.Radius,20074.9/OceanWorld.Radius,216,Vector3.zero);
+            yield return Run(3);
+            Require(panel.Selected==WeatherPreset.Live,"crossing from Vesper to Ochre clears the local test front");
+
+            var clear=new CrewWeather { World=0, Start=10, Preset=WeatherPreset.Clear, Direction=Vector2.up };
+            var whiteout=new CrewWeather { World=3, Start=20, Preset=WeatherPreset.Squall, Direction=Vector2.right };
+            var point=OceanWorld.PointOn(0,0,0);
+            var normal=Squall.Falls(0,point,30);
+            int version=WeatherDebug.Version;
+            panel.Follow(clear);
+            panel.Follow(clear);
+            var forced=Squall.Falls(0,point,30);
+            var held=WeatherDebug.On(0,9);
+            Require(held!=null && WeatherDebug.On(0,8)==null && WeatherDebug.On(3,30)==null &&
+                WeatherDebug.Version==version+1 && panel.Capture().Same(clear),"host front honours world, time and repeat delivery");
+            // Pause between the two reads a snow cell makes and switch the host.
+            float storm=0,cover=1,gust=0;
+            var wind=Vector3.zero;
+            float blend=held.Blend(point,ref storm);
+            panel.Follow(whiteout);
+            held.Apply(blend,ref cover,ref gust,ref wind);
+            Require(WeatherDebug.On(0,30)==null && WeatherDebug.On(3,30)?.Selected==WeatherPreset.Squall,"only the new world receives the next front");
+            panel.Clear();
+            panel.Clear();
+            Require(held.Selected==WeatherPreset.Clear && storm<.04f && cover<.09f && gust==0 &&
+                WeatherDebug.Version==version+3,"in-flight sample keeps its pressure and cloud bank through replacement and clear");
+
+            // A panel that is closing cannot clear a later owner's front.
+            // Keep the clock fixed so this also checks storm cache invalidation.
+            var retiring=new WeatherDebug();
+            retiring.Follow(clear);
+            var natural=OchreStorms.Tornado(0,30);
+            var funnel=new CrewWeather { World=1, Start=30, Preset=WeatherPreset.Tornado, Direction=Vector2.right };
+            panel.Follow(funnel);
+            retiring.Clear();
+            var first=OchreStorms.Tornado(0,30);
+            funnel.East+=1000;
+            panel.Follow(funnel);
+            var moved=OchreStorms.Tornado(0,30);
+            panel.Clear();
+            var restored=OchreStorms.Tornado(0,30);
+            Require(Math.Abs(moved.East-first.East-1000)<.001 && restored.East==natural.East,
+                "only the current owner moves and releases the Ochre funnel");
+
+            // Compare whole samples, including the interval between Blend and Apply.
+            // A Vesper worker can only see the natural sky or the clear Vesper front.
+            using(var ready=new System.Threading.ManualResetEventSlim())
+            {
+                var reads=System.Threading.Tasks.Task.Run(()=>
+                {
+                    ready.Set();
+                    int mixed=0;
+                    for(int i=0;i<8192;i++)
+                    {
+                        var fall=Squall.Falls(0,point,30);
+                        if(!fall.Equals(normal) && !fall.Equals(forced)) mixed++;
+                    }
+                    return mixed;
+                });
+                if(!ready.Wait(5000)) throw new TimeoutException("Snow sampler did not start");
+                for(int i=0;i<2048;i++)
+                {
+                    panel.Follow(clear);
+                    panel.Follow(whiteout);
+                    panel.Clear();
+                }
+                if(!reads.Wait(5000)) throw new TimeoutException("Snow sampler did not finish");
+                Require(!normal.Equals(forced) && reads.Result==0,$"8192 concurrent samples, {reads.Result} mixed skies");
+            }
+
+            yield return Park(RimeSite());
+            Front(WeatherPreset.Squall,12);
+            yield return Run(40);
+            for(int i=0;i<240 && !Snow.Ready;i++) yield return Run(1);
+            Require(Snow.Ready && Snow.Air.Fall>.3f,$"Rime snow loaded after transfer, fall {Snow.Air.Fall:F2}");
+            Require(panel.Set(game,WeatherPreset.Live) && panel.Capture().Preset==WeatherPreset.Live,"live weather restored");
         }
 
         // ---- standing somewhere ----

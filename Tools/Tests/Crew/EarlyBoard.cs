@@ -1,0 +1,107 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class CrewSession
+    {
+        internal JourneyRecord ParkedForTest => own;
+        internal JourneyRecord SavedForTest => notes?.Latest;
+    }
+
+    public sealed partial class TwoPilots
+    {
+        static readonly string BoardingPhase=Environment.GetEnvironmentVariable("CREW_EARLYBOARD");
+        static bool BoardingRun=>BoardingPhase is "save" or "resume";
+
+        IEnumerator EarlyBoard()
+        {
+            const int iceX=79795,iceZ=529023;
+            bool first=BoardingPhase=="save";
+            host=0;
+            guest=1;
+            int visitor=first?host:guest, captain=first?guest:host;
+            bool passenger=IsHost==first;
+            int ownWater=IsHost?123:87;
+            double began=now;
+            yield return Connect(continuing:IsHost && !first);
+            yield return Wait("two compatible landed captains",()=>!game.Boarding && crew.Pilots.Length==2 &&
+                Find(host)?.Frame.Landed==true && Find(guest)?.Frame.Landed==true && !crew.Visiting,60);
+            JourneyRecord ReadSave()=>Journey.Shelf(Role+(IsHost?".Host":".Guest"))?.Latest;
+            var field=game.weather.GetComponent<FloraField>();
+            if(first)
+                Verify(crew.ParkedForTest==null && ReadSave()==null,"no previous crew flight before boarding");
+            else
+            {
+                yield return Wait("separate ships survived restart",()=>game.systems.Water.Fresh==ownWater &&
+                    field.PlumesForCrew(iceX,iceZ)==1);
+                var old=ReadSave();
+                Verify(old?.Tanks.Fresh==ownWater && old.Stay.Aboard==(IsHost?guest:-1),
+                    "first save retained the correct deck and tanks");
+                // Deliberately leave an older portrait in the background writer.
+                crew.Keep();
+                ownWater+=4;
+            }
+            var previous=crew.ParkedForTest;
+            Verify(!crew.Can(CrewAction.Board,Other),"stranger cannot board");
+            crew.Act(CrewAction.Board,Other);
+            Verify(!crew.Visiting && ReferenceEquals(previous,crew.ParkedForTest),"a refused visit leaves the parked record alone");
+            game.systems.RestoreWater(new WaterState{Fresh=ownWater,Grey=160-ownWater});
+            // CrewSnapshots withholds another ship's updated tank levels
+            // until boarding. Verify each owner here and the shared deck below.
+            yield return Wait("own distinct supply in the departure frame",()=>crew.Me.Frame.Water.Fresh==ownWater);
+            var berth=Heliopause.Place.Of(crew.Me.Frame);
+            yield return Sync("ready");
+            if(IsHost) Act(CrewAction.Invite,guest);
+            yield return Wait("invitation",()=>Find(guest).InvitedBy==host);
+            yield return Sync("invited");
+            if(!IsHost) Act(CrewAction.Accept,host);
+            yield return Wait("one party",()=>Find(guest).Leader==host);
+            yield return Sync("accepted");
+            if(passenger)
+            {
+                if(first) Verify(crew.ParkedForTest==null && now-began<20,
+                    $"boarding before any autosave at {now-began:F2} seconds");
+                Act(CrewAction.Board,captain);
+            }
+            yield return Wait("matching deck and live water",()=>Find(visitor).Aboard==captain &&
+                crew.Visiting==passenger && game.systems.Water.Fresh==(first?87:127));
+            if(IsHost) crew.Get<CrewPlants>().Strip(OceanWorld.Seed(2),iceX,iceZ,(byte)(first?1:2));
+            yield return Wait("change to shared world after boarding",()=>field.PlumesForCrew(iceX,iceZ)==(first?1:3));
+            if(!first)
+            {
+                if(passenger)
+                {
+                    yield return Wait("automatic save during a full visit",()=>crew.SavedForTest is { } saved &&
+                        saved.Stay.Aboard==host && saved.Tanks.Fresh==ownWater,35);
+                    Verify(previous.Tanks.Fresh==87 && previous.Stay.Aboard==-1,
+                        "old queued portrait was never edited in place");
+                    Act(CrewAction.Return,guest);
+                }
+                yield return Wait("visitor back aboard the correct parked ship",()=>Find(guest).Aboard==guest &&
+                    !crew.Visiting && game.systems.Water.Fresh==ownWater,40);
+            }
+            yield return Sync("leave");
+            if(IsHost)
+            {
+                Verify(crew.Visiting==first,"depart from the intended deck");
+                crew.Disconnect();
+            }
+            yield return Title();
+            var flight=ReadSave();
+            Verify(flight!=null,$"crew save exists after departure from {(first?"visitor":"own")} deck");
+            Verify(flight.Stay.Aboard==(first&&IsHost?guest:-1) && flight.Tanks.Fresh==ownWater &&
+                flight.Hull==ShipType.Sounder,"parked ship retained its own supplies and identity");
+            var path=flight.Now.Course.Path;
+            double radius=OceanWorld.RadiusOf(path.World);
+            var saved=new Place(path.World,path.Latitude*radius,path.Angle*radius,path.Altitude);
+            float offset=Heliopause.Place.Distance(berth,saved);
+            Verify(offset<1,$"saved position within {offset:F3} m of the original berth");
+            Verify(string.IsNullOrEmpty(flight.PlantDamage)!=IsHost,"only the host keeps world history");
+            finished=true;
+            Debug.Log("CREW DONE "+Role);
+            Application.Quit(0);
+        }
+    }
+}

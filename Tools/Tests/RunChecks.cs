@@ -6358,41 +6358,45 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.85f);
             yield return LookFrom(aisle,new(-.689f,1.12f,-2.98f));
-            Check(e.Target=="Close wet room","wet room opens with aimed use");
-            cabin.Toggle("Shower");
-            yield return new WaitForSeconds(.6f);
-            Check(cabin.IsOn("Shower") && cabin.LoadKW>baseline+1 && cabin.DeflectedJets==0,"empty shower runs with heater load and unobstructed jets");
-            Check(Routed(audio.shower,true),"opened shower valve drives the water loop");
-            yield return LookFrom(new(-1.165f,.095f,-2.959f),new(-1.165f,1.55f,-2.5f));
-            yield return new WaitForSeconds(.3f);
-            Check(cabin.DeflectedJets==36,$"helmet intercepts all jets, observed {cabin.DeflectedJets}");
-            int partialHits=0;
-            for(int shift=0;shift<12;shift++)
+            Check(e.Target=="Close utility room" && e.joinery.WetAperture==1,"aimed use opens the utility room");
             {
-                var feet=new Vector3(-1.14f,.095f,-3.04f-.04f*shift);
-                yield return LookFrom(feet,feet+Vector3.left);
-                if(cabin.DeflectedJets>0 && cabin.DeflectedJets<36) { partialHits=cabin.DeflectedJets; break; }
+                var water=cabin.Water;
+                foreach(string retired in new[]{"Basin tap","Shower","Toilet lid","Flush"})
+                {
+                    cabin.Toggle(retired);
+                    Check(!cabin.IsOn(retired),retired+" is unavailable on the refitted Surveyor");
+                }
+                var tray=e.joinery.transform.Find(Joinery.StoreBody).GetComponent<BoxCollider>();
+                float front=tray.bounds.max.z;
+                var pull=new Vector3(tray.bounds.center.x,.808f,front);
+                yield return LookFrom(aisle,pull);
+                Check(e.Target!="Open ship stores" && !e.AtStores,"stores require entering the utility room");
+                yield return LookFrom(new(-1.18f,.106f,-2.97f),pull);
+                Check(e.Target=="Open ship stores" && !e.AtStores,"aiming at the closed drawer finds its pull");
+                yield return Tap(Key.E);
+                // Opening the inventory pauses scaled time on a solo flight.
+                float until=Time.unscaledTime+1;
+                while(!e.Pack.Open && Time.unscaledTime<until) yield return null;
+                Check(e.Pack.Open && e.AtStores && e.Pack.Beside==e.Stores &&
+                    Mathf.Abs(tray.bounds.max.z-front-.280f)<.001f,"extended drawer opens the ship stores");
+                var fittings=new byte[e.joinery.FittingCount];
+                e.joinery.CaptureFittings(fittings);
+                Check(fittings.Length==39 && fittings[27]==255,"the open drawer occupies the first spare crew fitting");
+                yield return Tap(Key.Escape);
+                Check(!e.Pack.Open && !e.Paused && !e.AtStores,"closing stores returns control to the pilot");
+                yield return new WaitForSeconds(.6f);
+                e.joinery.CaptureFittings(fittings);
+                Check(Mathf.Abs(tray.bounds.max.z-front)<.001f && fittings[27]==0,
+                    "closing stores retracts the drawer and clears its crew state");
+                Check(cabin.Water.Fresh==water.Fresh && cabin.Water.Grey==water.Grey && cabin.Water.Black==water.Black &&
+                    cabin.FlushProgress==0 && cabin.DeflectedJets==0 && !Routed(audio.shower,true),
+                    "retired fixtures use no water and produce no spray or shower audio");
             }
-            Check(partialHits>0,$"stepping out of spray intercepts {partialHits} of 36 jets");
             yield return LookFrom(aisle,new(-.689f,1.12f,-2.98f));
-            yield return new WaitForSeconds(.6f);
-            Check(cabin.DeflectedJets==0,"unoccupied shower clears the deflection");
-            cabin.Toggle("Shower");
-            cabin.Toggle("Toilet lid");
-            Check(cabin.IsOn("Toilet lid"),"operable toilet lid");
-            cabin.Toggle("Toilet lid");
-            cabin.Toggle("Flush");
-            Check(cabin.IsOn("Flush"),"flush cycle started");
-            cabin.Toggle("Flush");
-            yield return new WaitForSeconds(.4f);
-            float flushPhase=cabin.FlushProgress;
-            yield return new WaitForSeconds(.4f);
-            Check(flushPhase>0 && cabin.FlushProgress>flushPhase && cabin.FlushProgress<1,"water animation advances during flush");
-            Check(!Routed(audio.shower,true),"shower loop fades out after closing valve");
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.85f);
             yield return LookFrom(aisle,new(-.689f,1.12f,-3.84f));
-            Check(e.Target=="Open wet room","wet room closes with aimed use");
+            Check(e.Target=="Open utility room" && e.joinery.WetAperture==0,"aimed use seals the utility room");
 
             IEnumerator Hinge(string door,Vector3 front)
             {
@@ -6412,22 +6416,26 @@ namespace Heliopause
             }
             yield return Hinge("SternLocker21",new(1.0f,.024f,-3.1f));
             yield return Hinge("LinenLocker1",new(-.15f,.035f,1.048f));
-            Check(!cabin.IsOn("Flush") && cabin.FlushProgress==0,"flush cycle ended");
             {
                 var previousWater=cabin.Water;
-                Check(previousWater.Valid && previousWater.Grey>0 && previousWater.Black==WaterState.FlushLitres,
-                    "tap, shower and one flush use the same supply");
-                cabin.RestoreWater(new WaterState { Fresh=40.001,Grey=119.999 });
                 cabin.Toggle("Tap");
-                cabin.Toggle("Shower");
+                yield return new WaitForSeconds(.15f);
+                cabin.Toggle("Tap");
+                Check(cabin.Water.Valid && cabin.Water.Fresh<previousWater.Fresh &&
+                    cabin.Water.Grey>previousWater.Grey && cabin.Water.Black==previousWater.Black,
+                    "the galley tap draws fresh water into the grey tank only");
+                // Preserve black water carried over from before the refit.
+                const double freshAtCutoff=WaterState.FreshCapacity-WaterState.GreyCapacity-WaterState.FlushLitres;
+                cabin.RestoreWater(new WaterState {
+                    Fresh=freshAtCutoff+.001,Grey=WaterState.GreyCapacity-.001,Black=WaterState.FlushLitres });
+                cabin.Toggle("Tap");
                 yield return new WaitForSeconds(.1f);
-                Check(!cabin.IsOn("Tap") && !cabin.IsOn("Shower") && !cabin.stream.activeSelf &&
-                    cabin.Water.Grey==120 && Math.Abs(cabin.Water.Fresh-40)<1e-6,
-                    "grey tank cutoff closes every flowing valve");
+                Check(!cabin.IsOn("Tap") && !cabin.stream.activeSelf && cabin.Water.Valid &&
+                    Math.Abs(cabin.Water.Fresh-freshAtCutoff)<1e-6 && cabin.Water.Grey==WaterState.GreyCapacity &&
+                    cabin.Water.Black==WaterState.FlushLitres,
+                    "grey tank cutoff closes the galley tap without disturbing old waste");
                 cabin.Toggle("Tap");
-                cabin.Toggle("Shower");
-                Check(!cabin.IsOn("Tap") && !cabin.IsOn("Shower") && cabin.Describe("Tap")=="Grey tank full",
-                    "full drains cannot be reopened");
+                Check(!cabin.IsOn("Tap") && cabin.Describe("Tap")=="Grey tank full","full drains cannot be reopened");
                 cabin.RestoreWater(previousWater);
             }
 

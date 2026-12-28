@@ -31,6 +31,11 @@ namespace Heliopause
     {
         // What shears off with the leg. The shoe comes first.
         internal Transform[] Parts {get;private protected set;}
+        // These live meshes replace the exported parts that CrewDisplay hides.
+        internal virtual void Hide(Action<Transform> hide)
+        {
+            foreach(var part in Parts) hide(part);
+        }
         internal abstract void Solid(bool active);
         // Whether it may fold now. Otherwise the gear waits, down.
         internal virtual bool Free => true;

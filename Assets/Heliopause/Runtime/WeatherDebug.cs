@@ -12,19 +12,21 @@ namespace Heliopause
     {
         public bool Open { get; private set; }
         public WeatherPreset Selected { get; private set; }
-        static WeatherDebug active;
-        // Goes up when a test front comes or goes, for whoever has worked ahead.
+        // Main thread owns the panel. Snow workers hold the same immutable
+        // front from Blend through Apply even if the planet changes meanwhile.
+        static volatile Front active;
+        Front placed;
+        // Main-thread caches invalidate only after publication.
         internal static int Version { get; private set; }
-        int world;
         Vector3 site;
-        Vector2 direction;
-        double east,north;
-        float start;
         Vector4 profile;
 
-        // Nothing it brings has happened before it was called up.
-        internal static WeatherDebug On(int planet,float seconds) => active?.world==planet && seconds>=active.start-1 ? active : null;
-        bool Cyclone => Selected is WeatherPreset.Hurricane or WeatherPreset.Tornado;
+        internal static Front On(int planet,float seconds)
+        {
+            var front=active;
+            return front!=null && front.Data.World==planet && seconds>=front.Data.Start-1 ? front : null;
+        }
+
         internal static int CountFor(int planet) => planet==OchreStorms.World ? 8 : OceanWorld.HasAir(planet) ? 6 : 1;
         internal int Count => CountFor(OceanWorld.World);
         public bool Supports(WeatherPreset value) => (uint)value<Count;
@@ -48,27 +50,17 @@ namespace Heliopause
             return true;
         }
 
-        internal CrewWeather Capture() => Selected==WeatherPreset.Live ? default :
-            new CrewWeather { World=world, Preset=Selected, Start=start, East=east, North=north, Direction=direction };
+        internal CrewWeather Capture() => Selected==WeatherPreset.Live ? default : placed.Data;
 
         internal void Follow(in CrewWeather front)
         {
             if(front.Preset==WeatherPreset.Live) { Clear(); return; }
-            if(Selected==front.Preset && world==front.World && start==front.Start &&
-                east==front.East && north==front.North && direction.Equals(front.Direction)) return;
-            active=this;
-            Version++;
-            world=front.World;
-            Selected=front.Preset;
-            east=front.East;
-            north=front.North;
-            double r=OceanWorld.RadiusOf(world);
-            site=OceanWorld.PointOn(world,east/r,north/r);
-            direction=front.Direction;
-            start=front.Start;
+            if(placed!=null && placed==active && Selected==front.Preset && placed.Data.Same(front)) return;
+            double r=OceanWorld.RadiusOf(front.World);
+            site=OceanWorld.PointOn(front.World,front.East/r,front.North/r);
             // Pressure, lower/upper bank cover, minimum gust. Keep the
             // underlying wind direction, turbulence and altitude falloff.
-            profile=Selected switch
+            profile=front.Preset switch
             {
                 WeatherPreset.Clear => new(.03f,0,.08f,0),
                 WeatherPreset.Rain => new(.56f,.90f,1,0),
@@ -80,13 +72,18 @@ namespace Heliopause
                 WeatherPreset.Tornado => new(.68f,.70f,.73f,0),
                 _ => default
             };
+            placed=new Front(front,site,profile);
+            Selected=front.Preset;
+            active=placed;
+            Version++;
             OchreStorms.Invalidate();
         }
 
         internal void Clear()
         {
-            if(active!=this) return;
+            if(placed==null || active!=placed) return;
             Selected=WeatherPreset.Live;
+            placed=null;
             active=null;
             Version++;
             OchreStorms.Invalidate();
@@ -97,6 +94,7 @@ namespace Heliopause
         {
             if(Selected==WeatherPreset.Live) return;
             // A guest may be looking at the host's planet from another one.
+            int world=placed.Data.World;
             if(!FollowsHost(game) && (!Available(game) || world!=OceanWorld.World || (site-origin).sqrMagnitude>16000*16000))
             {
                 Clear();
@@ -106,51 +104,72 @@ namespace Heliopause
             Shader.SetGlobalVector("_TestFront",profile);
         }
 
-        internal float Blend(Vector3 position,ref float storm)
+        internal sealed class Front
         {
-            if(Selected==WeatherPreset.Hurricane) return 0;
-            float t=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5000,16000,(position-site).magnitude));
-            storm=Mathf.Lerp(storm,profile.x,t);
-            return t;
-        }
+            internal readonly CrewWeather Data;
+            readonly Vector3 site;
+            readonly Vector4 profile;
 
-        internal void Apply(float t,ref float cover,ref float gust,ref Vector3 wind)
-        {
-            if(t<=0) return;
-            cover=Mathf.Lerp(cover,Mathf.Clamp(cover,profile.y,profile.z),t);
-            gust=Mathf.Lerp(gust,Mathf.Max(gust,profile.w),t);
-            if(Selected==WeatherPreset.Gusts)
-                wind=Vector3.Lerp(wind,wind.normalized*(20+17*gust),t);
-        }
-
-        // Use the existing vortex and satellite model so the WX chart,
-        // rain, exposure, GPU spiral, debris and flight loads agree.
-        internal void Place(int i,float time,ref double latitude,ref double longitude,float radius,float eye)
-        {
-            double r=OceanWorld.RadiusOf(world);
-            double sign=east<0 ? 1 : -1;
-            if(Cyclone && i==0)
+            internal Front(in CrewWeather data,Vector3 site,Vector4 profile)
             {
-                double offset=Selected==WeatherPreset.Hurricane ? radius*eye*1.08 : radius*.73;
-                latitude=(east+sign*offset)/r;
-                longitude=(north+6*(time-start))/r;
+                Data=data;
+                this.site=site;
+                this.profile=profile;
             }
-            else if((OceanWorld.PointOn(world,latitude,longitude)-site).sqrMagnitude<(radius+18000)*(radius+18000))
-            {
-                // Keep a naturally passing eye from suppressing test rain.
-                latitude=(east+sign*(radius+19000))/r;
-            }
-        }
 
-        internal OchreStorms.Vortex Funnel(float time)
-        {
-            // Starts ahead of the camera, sweeps past the ship and circles
-            // back. Repeating the same crossing makes contact tests comparable.
-            float phase=(time-start)*.038f;
-            var travel=direction*(520*Mathf.Cos(phase)-330*Mathf.Sin(phase));
-            var across=new Vector2(-direction.y,direction.x)*(90+190*(1-Mathf.Cos(phase)));
-            var p=travel+across;
-            return new OchreStorms.Vortex(east+p.x,north+p.y,90,1,1,time-start,90);
+            internal WeatherPreset Selected => Data.Preset;
+            bool Cyclone => Selected is WeatherPreset.Hurricane or WeatherPreset.Tornado;
+
+            internal float Blend(Vector3 position,ref float storm)
+            {
+                if(Selected==WeatherPreset.Hurricane) return 0;
+                float t=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5000,16000,(position-site).magnitude));
+                storm=Mathf.Lerp(storm,profile.x,t);
+                return t;
+            }
+
+            internal void Apply(float t,ref float cover,ref float gust,ref Vector3 wind)
+            {
+                if(t<=0) return;
+                cover=Mathf.Lerp(cover,Mathf.Clamp(cover,profile.y,profile.z),t);
+                gust=Mathf.Lerp(gust,Mathf.Max(gust,profile.w),t);
+                if(Selected==WeatherPreset.Gusts)
+                    wind=Vector3.Lerp(wind,wind.normalized*(20+17*gust),t);
+            }
+
+            // Use the existing vortex and satellite model so the WX chart,
+            // rain, exposure, GPU spiral, debris and flight loads agree.
+            internal void Place(int i,float time,ref double latitude,ref double longitude,float radius,float eye)
+            {
+                int world=Data.World;
+                double east=Data.East;
+                double r=OceanWorld.RadiusOf(world);
+                double sign=east<0 ? 1 : -1;
+                if(Cyclone && i==0)
+                {
+                    double offset=Selected==WeatherPreset.Hurricane ? radius*eye*1.08 : radius*.73;
+                    latitude=(east+sign*offset)/r;
+                    longitude=(Data.North+6*(time-Data.Start))/r;
+                }
+                else if((OceanWorld.PointOn(world,latitude,longitude)-site).sqrMagnitude<(radius+18000)*(radius+18000))
+                {
+                    // Keep a naturally passing eye from suppressing test rain.
+                    latitude=(east+sign*(radius+19000))/r;
+                }
+            }
+
+            internal OchreStorms.Vortex Funnel(float time)
+            {
+                // Starts ahead of the camera, sweeps past the ship and circles
+                // back. Repeating the same crossing makes contact tests comparable.
+                float age=time-Data.Start;
+                float phase=age*.038f;
+                var direction=Data.Direction;
+                var travel=direction*(520*Mathf.Cos(phase)-330*Mathf.Sin(phase));
+                var across=new Vector2(-direction.y,direction.x)*(90+190*(1-Mathf.Cos(phase)));
+                var p=travel+across;
+                return new OchreStorms.Vortex(Data.East+p.x,Data.North+p.y,90,1,1,age,90);
+            }
         }
 
         internal void Close(Expedition game)

@@ -98,6 +98,8 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
+    if extra.get('CREW_EARLYBOARD'):
+        unseen.append('-noaudio')
     return subprocess.Popen([player, *unseen, '-job-worker-count', '2', '-screen-width', '1024',
                              '-screen-height', '640', '-screen-fullscreen', '0', '-logFile', logs / (name+'.log')],
                             env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -166,6 +168,47 @@ def pair(player, port, work, logs):
                 child.wait()
         if link:
             link.close()
+
+
+def earlyboard(player, port, work, logs):
+    """Keep only each pilot's saves across a graceful restart of both players."""
+    deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
+    for phase, prefix in (('save', 'writer-'), ('resume', '')):
+        run = work / phase
+        run.mkdir()
+
+        def start(role):
+            return launch(player, run, logs, role, port, name=prefix+role, seen=False, saves=work / role,
+                          HELIOPAUSE_SHIP='Sounder', CREW_MATCHED='1', CREW_EARLYBOARD=phase)
+
+        waiting = {'host': start('host')}
+        joined = False
+        try:
+            while waiting:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f'Early boarding {phase} timed out waiting for {", ".join(waiting)}')
+                if not joined and (run / 'listening').exists():
+                    waiting['guest'] = start('guest')
+                    joined = True
+                for role, child in list(waiting.items()):
+                    if child.poll() is None:
+                        continue
+                    path = logs / (prefix+role+'.log')
+                    text = path.read_text(errors='replace') if path.exists() else ''
+                    if not joined or child.returncode != 0 or 'CREW DONE '+role not in text:
+                        detail = next((line for line in reversed(text.splitlines()) if line.startswith('CREW FAIL')), '')
+                        raise RuntimeError(f'{phase} {role} exited before completing ({child.returncode}). {detail} See {path}')
+                    del waiting[role]
+                if waiting:
+                    time.sleep(.1)
+        finally:
+            # Only failure or timeout leaves a child here. Normal host departure
+            # is deliberate and the guest must finish its own return to title.
+            for child in waiting.values():
+                if child.poll() is None:
+                    child.terminate()
+            for child in waiting.values():
+                child.wait(timeout=10)
 
 
 def slings(player, port, work, logs):
@@ -658,8 +701,8 @@ if __name__ == '__main__':
     pairs = {'pair': {}, 'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {*pairs, 'crowd', 'soak', 'ten', 'slings'}:
-        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [crowd] [ten] [slings] [soak]')
+    if set(wanted) - {*pairs, 'earlyboard', 'crowd', 'soak', 'ten', 'slings'}:
+        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [earlyboard] [crowd] [ten] [slings] [soak]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -690,6 +733,9 @@ if __name__ == '__main__':
                         print('PASS Two worlds of tree and plume damage after restart, late join, live play and rejoin')
                         continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
+                elif kind == 'earlyboard':
+                    earlyboard(player, port, run, logs / kind)
+                    print('PASS Host boarded early and resumed the crew flight after both players restarted')
                 elif kind == 'crowd':
                     crowd(player, port, run, logs / kind, 4)
                     print('PASS Four pilots on bad links')

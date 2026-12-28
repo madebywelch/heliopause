@@ -194,6 +194,12 @@ namespace Heliopause
             brace.size=body.size-new Vector3(.24f,0,.24f);
         }
 
+        internal override void Hide(Action<Transform> hide)
+        {
+            // Unlike a sheared leg, a parked ship takes the socket with it.
+            foreach(var piece in pieces) hide(piece.pivot);
+        }
+
         internal override void Solid(bool active)
         {
             if(shoe.enabled!=active) shoe.enabled=leg.enabled=brace.enabled=active;

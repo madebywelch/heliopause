@@ -260,8 +260,95 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"LOOK turn world {world}: at most {worst:F2} m"));
         }
 
+        // Two generated Ochre outcrops, site seed 1. At the first face a 40 m/s
+        // approach lost almost all travel in one tick. The second is head-on.
+        static IEnumerator BoulderPass()
+        {
+            bool dray=game.Hull==ShipType.Dray;
+            if(!dray && game.Hull!=ShipType.Swift) throw new InvalidOperationException("Use Swift or Dray for contacts-boulder");
+            game.enabled=false;
+            Set("InOrbit",false);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            Set("GearDown",false);
+            Set("EngineOn",false);
+            Set("EngineSpool",0f);
+            Set("ThrustCut",true);
+            Set("Holding",false);
+            OceanWorld.World=1;
+            game.StopTurn(Quaternion.identity);
+            Glide(-58702,20074.9,216,Vector3.zero,40);
+            yield return Frames(96);
+            Expect(!Legs.Moving,"gear stowed before boulder approach");
+            var pieces=HullSweep.Hull.ToArray().Concat(HullSweep.Fairings.ToArray()).ToArray();
+            float bow=pieces.Max(b=>b.max.z);
+            var probe=new GameObject("Boulder clearance").AddComponent<BoxCollider>();
+            probe.enabled=false;
+            float Depth(Vector3 offset,Quaternion pose)
+            {
+                float worst=0;
+                foreach(var rock in Physics.OverlapSphere(Vector3.zero,32))
+                {
+                    if(rock.name!="Fractured basalt") continue;
+                    foreach(var b in pieces)
+                    {
+                        probe.size=b.size;
+                        if(HullSweep.Inside(probe,offset+pose*b.center,pose,rock,out _,out float depth))
+                            worst=Mathf.Max(worst,depth);
+                    }
+                }
+                return worst;
+            }
+
+            void Pass(string name,double east,double north,float height,float low,float high)
+            {
+                game.damage.Service();
+                game.StopTurn(Quaternion.identity);
+                const float dt=1f/30;
+                double start=north-bow-.55;
+                Glide(east,start,height,new Vector3(0,-3.1f,40),20);
+                Physics.SyncTransforms();
+                var local=game.Local;
+                float depth=Depth(default,Quaternion.identity);
+                bool hit=false;
+                for(int frame=0;frame<20;frame++)
+                {
+                    var prior=game.Rotation;
+                    double x=local.Latitude*OceanWorld.Radius,z=local.Longitude*OceanWorld.Radius;
+                    float y=local.Position.y;
+                    if(local.Rotating) game.StopTurn(local.ContactTurn(dt)*prior);
+                    local.Tick(game,Vector3.zero,dt,prior);
+                    // The environment still holds its pre-step pose until Simulate.
+                    var travel=new Vector3((float)(local.Latitude*OceanWorld.Radius-x),local.Position.y-y,(float)(local.Longitude*OceanWorld.Radius-z));
+                    var inverse=Quaternion.Inverse(prior);
+                    depth=Mathf.Max(depth,Depth(inverse*travel,inverse*game.Rotation));
+                    if(!hit && local.ImpactCount>0)
+                    {
+                        hit=true;
+                        float forward=local.Velocity.z,spin=local.AngularVelocity.magnitude;
+                        Debug.Log($"LOOK boulder {name} {game.Hull} frame {frame} closing {local.ContactSpeed:F2} forward {forward:F2} spin {spin:F3} hull {game.damage.Integrity:F2}");
+                        Expect(local.Contacts.Latest().FirstOrDefault().What=="Fractured basalt" && game.damage.Integrity<85,name+" leaves a real dent");
+                        Expect(forward>low && forward<high && spin>.1f && spin<=1.4f,name+" keeps the right slide and turn");
+                    }
+                    game.weather.Simulate(game,dt);
+                    Physics.SyncTransforms();
+                }
+                double distance=local.Longitude*OceanWorld.Radius-start;
+                Debug.Log($"LOOK boulder {name} advance {distance:F2} m overlap {depth*1000:F3} mm");
+                Expect(hit && depth<.001f && distance>low*.4f,name+" keeps moving clear of the rock");
+            }
+            try
+            {
+                Pass("incline",-58702,20074.9,195.28f,12,24);
+                Pass("glance",-58704.75,20074.9,195.38f,20,35);
+                Pass("direct",dray?-58753:-58755.2,20065.8,dray?194.05f:194.2f,0,10);
+                Expect(ImpactField.Count>0,"a direct strike at the base still marks the soil");
+            }
+            finally { UnityEngine.Object.Destroy(probe.gameObject); }
+        }
+
         static IEnumerator Contacts()
         {
+            if(Only=="contacts-boulder") { yield return BoulderPass(); yield break; }
             if(Only=="contacts-outrun") { yield return Outrun(); yield break; }
             if(Only.StartsWith("contacts-rest",StringComparison.Ordinal)) { yield return Settling(); yield break; }
             if(Only.StartsWith("contacts-turn",StringComparison.Ordinal)) { yield return Turning(); yield break; }

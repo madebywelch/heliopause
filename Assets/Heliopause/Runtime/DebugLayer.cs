@@ -174,7 +174,11 @@ namespace Heliopause
         {
             var offset=game.Rotation*game.transform.position;
             var air=game.weather.LocalAir;
-            string spot=game.Outside ? "outside" : game.AirRoom.ToString().ToLowerInvariant();
+            string spot=game.Outside ? "outside" : game.AirRoom switch
+            {
+                ShipAir.Room.WetRoom when game.ObservedHull.UtilityRoom => "utility room",
+                var room => room.ToString().ToLowerInvariant()
+            };
             double east=game.Latitude*OceanWorld.Radius+offset.x, north=game.SurfaceAngle*OceanWorld.Radius+offset.z;
             place=FormattableString.Invariant($"{OceanWorld.Name(OceanWorld.World)}   east {east:F0}   north {north:F0}   ")+
                 FormattableString.Invariant($"height {game.Altitude+offset.y:F0} m   {spot}   wind {air.Wind.magnitude:F0} m/s   rain {100*air.Rain:F0} %");

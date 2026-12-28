@@ -1637,6 +1637,34 @@ namespace Heliopause
             float steel=site.Pads[under].Face(site.Fittings[under],new Vector2(local.x,local.z));
             float gap=local.y-steel;
             Debug.Log($"LOOK uses before {bare.y:F4} after {sole.y:F4} sole {local.y:F4} plates {steel:F4} gap {gap:F4}");
+            // Seams can hit a plate's side below the surface or miss both plates.
+            game.Home.Locate(site,out var origin,out var facing);
+            float Height(float x,float z)
+            {
+                var start=origin+facing*(site.Fittings[under].Position+new Vector3(x,2,z));
+                float top=float.NegativeInfinity;
+                foreach(var hit in Physics.RaycastAll(start,facing*Vector3.down,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(RobotYard.Floors.Contains(hit.collider)) top=Mathf.Max(top,site.Fittings[under].Position.y+2-hit.distance);
+                return top;
+            }
+            int misses=0;
+            void Joint(float x,float z)
+            {
+                float expected=site.Pads[under].Face(site.Fittings[under],new Vector2(x,z));
+                if(Mathf.Abs(Height(x,z)-expected)>.001f) misses++;
+            }
+            for(int x=-3;x<=3;x++)
+            for(int z=-3;z<=3;z++)
+            {
+                float right=x*PadWork.Plate/2, ahead=z*PadWork.Plate/2;
+                Joint(right,ahead);
+                if(x%2==0) { Joint(right-.00001f,ahead); Joint(right+.00001f,ahead); }
+                if(z%2==0) { Joint(right,ahead-.00001f); Joint(right,ahead+.00001f); }
+            }
+            Require(misses==0,$"all steel joints within 1 mm of the face, {misses} misses");
+            const float outside=PadWork.Half+.0001f;
+            Require(!float.IsFinite(Height(outside,0)) && !float.IsFinite(Height(-outside,0)) &&
+                !float.IsFinite(Height(0,outside)) && !float.IsFinite(Height(0,-outside)),"no support beyond the four edges");
             var up=Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=under, Found=HomeKind.Pad },Free,out _);
             Require(up==HomeRefusal.None,"the pad lifts away");
             yield return Settle(50);
