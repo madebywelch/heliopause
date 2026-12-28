@@ -26,7 +26,7 @@ namespace Heliopause
                 CargoTrike.SuitGap(new Vector3(0,2.6f,0))>0,
                 "trike guards the swept suit width without blocking the next deck");
             originalTrike=game.Trike;
-            if(!crew.Me.Sounder)
+            if(!crew.Me.Trike)
             {
                 Verify(originalTrike==null,"Kestrel does not receive another pilot's trike");
                 return;

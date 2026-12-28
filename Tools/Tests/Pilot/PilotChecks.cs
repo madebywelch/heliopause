@@ -1,0 +1,1287 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // A first voyage in the Dray, from the menu to another world and back into
+    // the saved flight, with keys and mouse or with the controller alone. Every
+    // stage goes on after a fault, so one run tells everything. Copied beside
+    // the runtime by run.py. PILOT_PART is keys, pad, outing, slope, host or guest.
+    public sealed class PilotChecks : MonoBehaviour
+    {
+        const BindingFlags Any=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
+        const string Running="Heliopause.Pilot";
+        const float Frame=1f/30;
+        static string Output => Environment.GetEnvironmentVariable("PILOT_OUTPUT");
+        static string Meeting => Environment.GetEnvironmentVariable("PILOT_MEETING");
+        static string Part => Environment.GetEnvironmentVariable("PILOT_PART");
+        static ShipType Ship => ShipType.Dray;
+        static bool ByPad => Part=="pad";
+
+        Expedition game;
+        EditorWindow view;
+        Keyboard keys;
+        Mouse mouse;
+        Gamepad pad;
+        readonly HashSet<Key> held=new();
+        readonly HashSet<Btn> pressed=new();
+        Vector2 look, left, right, point;
+        float l2, r2;
+        bool click;
+        int faults, shots;
+        float hottest;
+        string doing="";
+
+        public static void StartTests()
+        {
+            if(!Application.isBatchMode || string.IsNullOrEmpty(Output)) throw new InvalidOperationException("Run through Tools/Tests/Pilot/run.py.");
+            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
+            Application.runInBackground=true;
+            SessionState.SetBool(Running,true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        [InitializeOnLoadMethod]
+        static void Register()
+        {
+            EditorApplication.playModeStateChanged+=state=>
+            {
+                if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running,false)) return;
+                SessionState.EraseBool(Running);
+                var check=new GameObject("Pilot checks").AddComponent<PilotChecks>();
+                DontDestroyOnLoad(check);
+                Application.logMessageReceived+=check.Heard;
+                check.StartCoroutine(check.Run());
+            };
+        }
+
+        readonly HashSet<string> told=new();
+        void Heard(string message,string stack,LogType type)
+        {
+            if(type is not (LogType.Exception or LogType.Assert or LogType.Error)) return;
+            if(stack.Contains("UnityEditor.Search.") && !stack.Contains("Heliopause.")) return;
+            if(!told.Add(message)) return;
+            faults++;
+            Debug.Log($"PILOT ERROR while {doing}: {message}\n{stack}");
+        }
+
+        // ------------------------------------------------------------- hands
+
+        void Send()
+        {
+            InputSystem.QueueStateEvent(keys,new KeyboardState(held.ToArray()));
+            if(!ByPad)
+            {
+                var state=new MouseState { delta=game ? look/game.Settings.look : look, position=point };
+                InputSystem.QueueStateEvent(mouse,click?state.WithButton(MouseButton.Left):state);
+            }
+            else
+            {
+                var state=new GamepadState { leftStick=left, rightStick=right, leftTrigger=l2, rightTrigger=r2 };
+                foreach(var (b,g) in new[]{ (Btn.Cross,GamepadButton.South),(Btn.Circle,GamepadButton.East),(Btn.Square,GamepadButton.West),(Btn.Triangle,GamepadButton.North),
+                    (Btn.L1,GamepadButton.LeftShoulder),(Btn.R1,GamepadButton.RightShoulder),(Btn.L3,GamepadButton.LeftStick),(Btn.R3,GamepadButton.RightStick),
+                    (Btn.Up,GamepadButton.DpadUp),(Btn.Down,GamepadButton.DpadDown),(Btn.Left,GamepadButton.DpadLeft),(Btn.Right,GamepadButton.DpadRight),
+                    (Btn.Options,GamepadButton.Start),(Btn.Touch,GamepadButton.Select) }) if(pressed.Contains(b)) state=state.WithButton(g);
+                InputSystem.QueueStateEvent(pad,state);
+            }
+            InputSystem.Update();
+            look=Vector2.zero;
+        }
+
+        object Step()
+        {
+            Send();
+            view.Repaint();
+            if(game && !game.Lost && !game.AtTitle) hottest=Mathf.Max(hottest,Heat);
+            return null;
+        }
+        float Heat => Object.FindAnyObjectByType<EntryHeat>() is EntryHeat h ? h.Flux : 0;
+
+        void Rest()
+        {
+            held.Clear();
+            pressed.Clear();
+            look=left=right=Vector2.zero;
+            l2=r2=0;
+            click=false;
+        }
+
+        IEnumerator Frames(int n) { for(int i=0;i<n;i++) yield return Step(); }
+        IEnumerator Wait(float seconds) => Frames(Mathf.CeilToInt(seconds/Frame));
+
+        void Press(Key key,Btn button,bool on)
+        {
+            if(!ByPad) { if(on) held.Add(key); else held.Remove(key); }
+            else if(button==Btn.L2) l2=on?1:0;
+            else if(button==Btn.R2) r2=on?1:0;
+            else if(on) pressed.Add(button);
+            else pressed.Remove(button);
+        }
+
+        IEnumerator Tap(Key key,Btn button,int frames=2)
+        {
+            // A button that wants to be held counts the time on the wall.
+            double end=Time.realtimeSinceStartupAsDouble+(ByPad && frames>=30?1.1:0);
+            Press(key,button,true);
+            yield return Frames(frames);
+            while(Time.realtimeSinceStartupAsDouble<end) yield return Step();
+            Press(key,button,false);
+            yield return Frames(2);
+        }
+
+        // Some keys have only a line in the controller's list.
+        IEnumerator Listed(Key key,Act act)
+        {
+            if(!ByPad) { yield return Tap(key,Btn.None); yield break; }
+            yield return Tap(Key.None,Btn.Down);
+            int at=game.Hands.Lines.ToList().FindIndex(i => Hands.Rows[i].Act==act);
+            if(!Note(at>=0,$"{act} is in the controller's list")) { yield return Tap(Key.None,Btn.Circle); yield break; }
+            for(int i=0;i<at;i++) yield return Tap(Key.None,Btn.Down);
+            yield return Tap(Key.None,Btn.Cross);
+        }
+
+        IEnumerator Click(Vector2 at)
+        {
+            if(ByPad) { game.Hands.Put(at); yield return Frames(3); yield return Tap(Key.None,Btn.Cross); yield break; }
+            point=at;
+            yield return Frames(3);
+            click=true;
+            yield return Frames(2);
+            click=false;
+            yield return Frames(3);
+        }
+
+        Vector2 Turn(Vector3 direction)
+        {
+            var level=Quaternion.Inverse(game.Feet.Facing(0));
+            var current=Quaternion.LookRotation(level*game.eyes.transform.forward).eulerAngles;
+            var wanted=Quaternion.LookRotation(level*direction).eulerAngles;
+            return new(Mathf.DeltaAngle(current.y,wanted.y),Mathf.DeltaAngle(wanted.x,current.x));
+        }
+        static Vector2 Tilt(Vector2 error) => error.magnitude<.25f ? Vector2.zero : error.normalized*Mathf.Clamp(error.magnitude/16,.17f,1);
+
+        IEnumerator Aim(Vector3 at)
+        {
+            for(int i=0;i<(ByPad?160:5);i++)
+            {
+                var error=Turn(at-game.eyes.transform.position);
+                if(error.magnitude<.6f) break;
+                if(ByPad) right=Tilt(error); else look=error;
+                yield return Step();
+            }
+            right=Vector2.zero;
+            yield return Frames(2);
+        }
+
+        IEnumerator Walk(float x,float z,float near=.12f)
+        {
+            Vector3 Course() => new(x-game.transform.position.x,0,z-game.transform.position.z);
+            int budget=(int)(Course().magnitude/(1.1f*Frame))+(ByPad?260:110);
+            while(Course().magnitude>near && --budget>0 && !game.Lost)
+            {
+                var error=Turn(Course()+Vector3.down*Course().magnitude*.15f);
+                if(ByPad)
+                {
+                    right=Tilt(error);
+                    left=Mathf.Abs(error.x)>14?Vector2.zero:new Vector2(0,Course().magnitude<.5f?.45f:1);
+                }
+                else { look=error; held.Add(Key.W); }
+                yield return Step();
+            }
+            Rest();
+            yield return Frames(2);
+            Note(Course().magnitude<near+.2f,$"walks to {x:F1}, {z:F1}",true);
+        }
+
+        IEnumerator Until(Func<bool> done,float seconds,string what)
+        {
+            for(float t=0;t<seconds && !done();t+=Frame) yield return Step();
+            Note(done(),what);
+        }
+
+        // Loading runs on the clock on the wall.
+        IEnumerator Real(Func<bool> done,float seconds,string what)
+        {
+            double end=Time.realtimeSinceStartupAsDouble+seconds;
+            while(!done() && Time.realtimeSinceStartupAsDouble<end) yield return Step();
+            Must(done(),what);
+        }
+
+        IEnumerator Use(Vector3 at,string prompt)
+        {
+            yield return Aim(at);
+            if(Note(game.Prompt.Contains(prompt) || game.Target?.Contains(prompt)==true,$"the hand finds '{prompt}'",true)) yield return Tap(Key.E,Btn.Square);
+        }
+
+        // ----------------------------------------------------------- records
+
+        string State() => !game?"no game":$"at {game.transform.position:F2} look {game.eyes.transform.forward:F2} seat {game.Seat} prompt '{game.Prompt}' target '{game.Target}' message '{game.Message}' " +
+            $"lost {game.Lost} paused {game.Paused} title {game.AtTitle} world {OceanWorld.World} engine {game.EngineOn} spool {game.EngineSpool:F2} hover {game.Hovering} orbit {game.InOrbit} altitude {game.Altitude:F0} speed {game.PilotSpeed:F0} climb {game.VerticalSpeed:F1} clear {game.Local.Clearance:F1} " +
+            $"attitude {game.Rotation.eulerAngles:F1} gear {game.GearDown} legs {game.damage.LegsIntact} integrity {game.damage.Integrity:F0} afloat {game.Afloat} seated {game.Local.Seated} outside {game.Outside} air {game.AirRoom} {game.damage.Pressure:F0} suit {game.OnSuit} power {game.PowerPercent:F0} " +
+            $"stairs {game.steps.HatchHint} {game.steps.Deployment:F2} hatch {game.HatchAperture:F2} ramp {game.CargoRamp?.Progress:F2} cell {game.Bay?.Door?.Aperture:F2} hold {game.Bay?.CargoDoor?.Aperture:F2} fall {game.Fall?.Active} walk {game.Walk?.State} recovery {game.Recovery:F1} " +
+            $"route active {game.Route.Active} assist {game.Route.Assisting} wait {game.Route.Waiting} clear {game.Route.Clear} set {game.Route.DestinationSet}";
+
+        bool Note(bool ok,string what,bool quiet=false)
+        {
+            if(ok) { if(!quiet) Debug.Log("PASS "+what); return true; }
+            faults++;
+            Debug.Log($"PILOT MISSED while {doing}: {what}. {State()}");
+            return false;
+        }
+        void Must(bool ok,string what) { if(!ok) throw new InvalidOperationException(what+". "+State()); Debug.Log("PASS "+what); }
+        void Say(string what) => Debug.Log("PILOT "+what);
+
+        void SetView()
+        {
+            view=EditorWindow.GetWindow(Type.GetType("UnityEditor.GameView,UnityEditor"),false,null,false);
+            view.ShowTab();
+            var sizes=Type.GetType("UnityEditor.GameViewSizes,UnityEditor");
+            var instance=typeof(ScriptableSingleton<>).MakeGenericType(sizes).GetProperty("instance",Any|BindingFlags.Static|BindingFlags.FlattenHierarchy).GetValue(null);
+            var group=sizes.GetProperty("currentGroup",Any).GetValue(instance);
+            var labels=(string[])group.GetType().GetMethod("GetDisplayTexts",Any).Invoke(group,null);
+            view.GetType().GetProperty("selectedSizeIndex",Any).SetValue(view,Array.FindIndex(labels,s=>s.Contains("1920x1080")));
+        }
+
+        IEnumerator Shot(string label,int settle=5)
+        {
+            yield return Frames(settle);
+            var type=Type.GetType("UnityEditor.PlayModeView,UnityEditor");
+            var target=(RenderTexture)type.GetField("m_TargetTexture",Any).GetValue(view);
+            if(!target) { Say("no picture for "+label); yield break; }
+            var copy=RenderTexture.GetTemporary(target.width,target.height,0,RenderTextureFormat.ARGB32);
+            var prior=RenderTexture.active;
+            var pixels=new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
+            if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(target,copy,new Vector2(1,-1),Vector2.up);
+            else Graphics.Blit(target,copy);
+            RenderTexture.active=copy;
+            pixels.ReadPixels(new Rect(0,0,copy.width,copy.height),0,0);
+            File.WriteAllBytes(Path.Combine(Output,$"{Part}-{++shots:00}-{label}.jpg"),pixels.EncodeToJPG(90));
+            RenderTexture.active=prior;
+            RenderTexture.ReleaseTemporary(copy);
+            Destroy(pixels);
+        }
+
+        // One stage of the voyage. A fault ends the stage and not the run.
+        IEnumerator Stage(string name,IEnumerator body)
+        {
+            doing=name;
+            double began=Time.realtimeSinceStartupAsDouble;
+            var stack=new Stack<IEnumerator>();
+            stack.Push(body);
+            while(stack.Count>0)
+            {
+                object next=null;
+                try
+                {
+                    if(Time.realtimeSinceStartupAsDouble-began>600) throw new TimeoutException("Ten minutes in one stage. "+State());
+                    if(!stack.Peek().MoveNext()) { stack.Pop(); continue; }
+                    next=stack.Peek().Current;
+                }
+                catch(Exception error)
+                {
+                    faults++;
+                    Debug.Log($"PILOT STOPPED while {name}: {error.Message}\n{error.StackTrace}");
+                    break;
+                }
+                if(next is IEnumerator inner) stack.Push(inner);
+                else yield return next;
+            }
+            Rest();
+            yield return Step();
+            if(faults>0 && game) yield return Stand();
+            Say($"stage {name} took {Time.realtimeSinceStartupAsDouble-began:F0} s, {faults} faults so far");
+        }
+        IEnumerator Stand() { if(game.Paused && !game.AtTitle) game.SetPaused(false); yield return Step(); }
+
+        IEnumerator Run()
+        {
+            InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
+            keys=InputSystem.AddDevice<Keyboard>();
+            keys.MakeCurrent();
+            mouse=InputSystem.AddDevice<Mouse>();
+            mouse.MakeCurrent();
+            if(ByPad) { pad=InputSystem.AddDevice<Gamepad>(); pad.MakeCurrent(); }
+            QualitySettings.vSyncCount=0;
+            Time.captureDeltaTime=Frame;
+            ShaderUtil.allowAsyncCompilation=false;
+            SetView();
+            yield return null;
+            game=Object.FindAnyObjectByType<Expedition>();
+            yield return Frames(20);
+            if(Part is "keys" or "pad")
+            {
+                yield return Stage("menu",Menu());
+                yield return Stage("rooms",Rooms());
+                yield return Stage("ramp",Ramp());
+                yield return Stage("crew door",CrewDoor());
+                yield return Stage("take off",TakeOff());
+                yield return Stage("climb",Climb());
+                yield return Stage("warp",Warp());
+                yield return Stage("descent",Descent());
+                yield return Stage("landfall",Landfall());
+                yield return Stage("abroad",Abroad());
+                yield return Stage("continue",Continue());
+            }
+            else if(Part=="outing")
+            {
+                yield return Stage("entry heat",Entry());
+                yield return Stage("doors in flight",Doors());
+                yield return Stage("overboard",Overboard());
+                yield return Stage("sea",Sea());
+                yield return Stage("orbit walk",Space());
+            }
+            else if(Part=="slope")
+            {
+                // The nearest one to the first landing. The stair hangs so low there that
+                // the pilot once could not step from it into the ship again.
+                yield return Stage("nearest slope",Slope(.09f,.17f));
+                // Her crew door is to port, west when her nose points north.
+                yield return Stage("low port side",Slope(.08f,.2f,g => g.x>.08f && Mathf.Abs(g.y)<.06f));
+                yield return Stage("high port side",Slope(.08f,.2f,g => g.x<-.08f && Mathf.Abs(g.y)<.06f));
+                yield return Stage("nose down",Slope(.08f,.2f,g => g.y<-.08f && Mathf.Abs(g.x)<.06f));
+                yield return Stage("nose up",Slope(.08f,.2f,g => g.y>.08f && Mathf.Abs(g.x)<.06f));
+                yield return Stage("steep",Slope(.2f,.36f));
+            }
+            else yield return Stage("crew",Crew());
+            Say($"{faults} faults, hottest {hottest:F2}");
+            Debug.Log("PASS completed");
+            EditorApplication.Exit(0);
+        }
+
+        // --------------------------------------------------------- the voyage
+
+        IEnumerator Menu()
+        {
+            game.OpenTitle();
+            yield return Real(() => !TitleView.Current || TitleView.Current.Shown>=1,60,"the menu is up");
+            for(int i=0;i<4 && game.PreviewShip!=Ship;i++)
+            {
+                if(ByPad) { yield return Reach("Next"); yield return Tap(Key.None,Btn.Cross); }
+                else yield return Tap(Key.RightArrow,Btn.None);
+                yield return Frames(10);
+            }
+            Must(game.PreviewShip==Ship,"the menu shows the Dray");
+            yield return Frames(60);
+            yield return Shot("menu");
+            if(ByPad) { yield return Reach("New"); yield return Tap(Key.None,Btn.Cross); }
+            else yield return Tap(Key.Enter,Btn.None);
+            Must(game.Boarding,"a new session starts");
+            yield return Frames(20);
+            yield return Shot("loading");
+            yield return Real(Aboard,400,"the world opens");
+            yield return Frames(40);
+            Must(Fleet.Active==Ship && game.Model.Type==Ship && Journey.HasFlight && !game.Outside,"the pilot stands in a Dray, saved");
+            yield return Shot("arrival");
+        }
+        bool Aboard()
+        {
+            if(!game) game=Object.FindAnyObjectByType<Expedition>();
+            return game && game.Crew!=null && !game.AtTitle && !game.Boarding && !game.Paused;
+        }
+
+        // The title draws its own words, so the check knows them by their place.
+        Rect Item(string what)
+        {
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
+            float x=Mathf.Max(58,w*.063f);
+            var r=what switch { "New"=>new Rect(x,h*.335f,322,56), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+270,h-228,52,64) };
+            return new Rect(r.x*scale,Screen.height-r.yMax*scale,r.width*scale,r.height*scale);
+        }
+        IEnumerator Reach(string what)
+        {
+            var goal=Item(what);
+            for(int i=0;i<24 && !goal.Contains(game.Hands.Point);i++)
+            {
+                var way=goal.center-game.Hands.Point;
+                yield return Tap(Key.None,i%6==5 ? way.x>0?Btn.Right:Btn.Left : Mathf.Abs(way.y)>30?way.y>0?Btn.Up:Btn.Down : way.x>0?Btn.Right:Btn.Left);
+            }
+            Must(goal.Contains(game.Hands.Point),$"the controller reaches {what}");
+        }
+
+        IEnumerator Rooms()
+        {
+            yield return Until(() => game.Local.Seated,10,"the ship stands");
+            yield return Walk(-.6f,6.1f);
+            yield return Shot("lock");
+            yield return Walk(0,6);
+            yield return Use(new(.06f,1.3f,7.72f),"Open engineering door");
+            yield return Until(() => game.Bay.Door.Aperture==1,4,"the cell door opens");
+            yield return Walk(.06f,7.6f);
+            yield return Walk(.1f,9.9f);
+            yield return Shot("cell");
+            yield return Walk(.15f,10.75f);
+            yield return Use(new(-.52f,2.6f,10.8f),"Open toilet");
+            yield return Until(() => game.joinery.WetAperture==1,4,"the toilet opens");
+            yield return Walk(-.86f,10.78f);
+            yield return Shot("toilet");
+            yield return Walk(.15f,10.78f);
+            yield return Use(new(-.458f,2.58f,11.227f),"Close toilet");
+            yield return Walk(.05f,12.9f);
+            yield return Shot("cab");
+            yield return Walk(.1f,9.9f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(0,5.6f);
+            yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Until(() => game.Bay.CargoDoor.Aperture==1,4,"the hold door opens");
+            yield return Walk(0,3.4f);
+            yield return Shot("hold");
+            Note(game.AirRoom==ShipAir.Room.Cargo,"every room was walked");
+        }
+
+        IEnumerator Ramp()
+        {
+            yield return Walk(1.2f,-6.6f);
+            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Until(() => game.CargoRamp.Open,20,"the ramp comes down");
+            yield return Walk(0,-7);
+            yield return Aim(new Vector3(0,.3f,-30));
+            yield return Shot("ramp-open");
+            yield return Walk(0,-11.4f);
+            float tip=game.CargoRamp.Tip.z;
+            yield return Walk(0,tip-3);
+            Note(game.Outside && game.Feet.Grounded,"the pilot stands on the ground behind her");
+            yield return Aim(new Vector3(0,2,0));
+            yield return Shot("stern");
+            yield return Walk(0,-7.0f);
+            yield return Walk(1.2f,-6.4f);
+            Note(!game.Outside,"back up the ramp");
+            yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            yield return Until(() => game.CargoRamp.Safe,20,"the ramp shuts");
+            yield return Walk(0,3.4f);
+            yield return Walk(0,5.6f);
+        }
+
+        IEnumerator CrewDoor()
+        {
+            yield return Walk(-1.3f,6.5f);
+            yield return Use(new(-2.48f,1.2f,6.5f),"Open hatch");
+            yield return Until(() => game.HatchAperture==1,5,"the crew door opens");
+            yield return Shot("crew-door");
+            yield return Walk(-4.7f,6.5f);
+            Note(game.Outside && game.Feet.Grounded,"down the stair");
+            yield return Until(() => game.HatchAperture==0,8,"the door shuts behind the pilot");
+            yield return Walk(-10,12,.4f);
+            yield return Aim(new Vector3(0,2,2));
+            yield return Shot("beside");
+            yield return Walk(-4.7f,6.5f);
+            yield return Use(new(-2.5f,1.1f,6.5f),"Open hatch");
+            yield return Until(() => game.HatchAperture==1,5,"it opens from outside");
+            yield return Walk(-1.3f,6.5f);
+            Note(!game.Outside,"and in again");
+            yield return Until(() => game.HatchAperture==0,8,"all shut");
+        }
+
+        IEnumerator Helm()
+        {
+            if(game.Seat==Expedition.Station.Helm) yield break;
+            // From the hold or the lock.
+            if(game.transform.position.z<4.4f) { yield return Walk(0,3.4f); if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead"); yield return Wait(2.5f); yield return Walk(0,5.6f); }
+            if(game.transform.position.z<7.6f)
+            {
+                yield return Walk(0,6);
+                if(!game.Bay.Door.Open) yield return Use(new(.06f,1.3f,7.72f),"Open engineering door");
+                yield return Until(() => game.Bay.Door.Aperture==1,4,"the way to the cab is open");
+                yield return Walk(.06f,7.7f);
+            }
+            yield return Walk(.05f,12.95f);
+            yield return Use(KestrelHelm.Seat+Vector3.up*.8f,"Take the helm");
+            yield return Until(() => game.Seat==Expedition.Station.Helm && !game.ChangingSeat,3,"at the helm");
+        }
+
+        IEnumerator Leave()
+        {
+            if(game.Seat!=Expedition.Station.Helm) yield break;
+            yield return Tap(Key.F,Btn.Triangle,ByPad && game.Flying?30:2);
+            yield return Until(() => game.Seat==Expedition.Station.Walking && !game.ChangingSeat,4,"the pilot gets up");
+        }
+
+        IEnumerator Engines()
+        {
+            if(!game.EngineOn) yield return Tap(Key.I,Btn.Left);
+            yield return Until(() => game.EngineSpool>=1,40,"the engines run");
+        }
+
+        IEnumerator TakeOff()
+        {
+            yield return Helm();
+            yield return Shot("helm");
+            yield return Engines();
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Hovering && game.Altitude>60,40,"she lifts off");
+            yield return Shot("lifted",0);
+            yield return Until(() => game.Altitude>300,40,"and climbs");
+            Press(Key.Space,Btn.R2,false);
+            if(game.GearDown) yield return Tap(Key.L,Btn.Up);
+            yield return Until(() => !game.GearDown,6,"the legs fold");
+            Press(Key.W,Btn.None,true);
+            left=new(0,1);
+            yield return Wait(6);
+            Press(Key.W,Btn.None,false);
+            left=Vector2.zero;
+            yield return Shot("cruise",0);
+            yield return Tap(Key.V,Btn.R3);
+            yield return Frames(20);
+            yield return Shot("outside-view",0);
+            yield return Tap(Key.V,Btn.R3);
+        }
+
+        IEnumerator Climb()
+        {
+            hottest=0;
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Altitude>12000,120,"through the clouds");
+            yield return Shot("high",0);
+            yield return Until(() => game.InOrbit,200,"out of the air");
+            yield return Until(() => game.Altitude>120000,120,"up to orbit");
+            Press(Key.Space,Btn.R2,false);
+            Say($"hottest on the way up {hottest:F2}, legs {game.damage.LegsIntact}, integrity {game.damage.Integrity:F0}");
+            yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.PilotSpeed<30,60,"she holds in orbit");
+            yield return Shot("orbit");
+        }
+
+        IEnumerator Warp()
+        {
+            int home=OceanWorld.World;
+            for(int way=1;way<OceanWorld.WorldCount && !game.Route.Active;way++)
+            {
+                int world=(home+way)%OceanWorld.WorldCount;
+                yield return Tap(Key.M,Btn.Touch);
+                yield return Frames(6);
+                Must(game.Map.Open,"the map opens at the helm");
+                for(int i=0;i<OceanWorld.WorldCount && game.Map.SelectedWorld!=world;i++)
+                    if(ByPad) yield return Tap(Key.None,Btn.R1);
+                    else yield return Click(game.Map.WorldPixel(world));
+                Note(game.Map.SelectedWorld==world,"the map selects "+OceanWorld.Name(world));
+                yield return Frames(4);
+                if(!game.Route.DestinationSet || game.Route.TargetWorld!=world) yield return Click(game.Map.WaypointButton.center);
+                yield return Frames(4);
+                if(way==1) yield return Shot("map");
+                Note(game.Route.DestinationSet && game.Route.TargetWorld==world,"a course to "+OceanWorld.Name(world));
+                yield return Tap(Key.M,Btn.Touch);
+                yield return Frames(4);
+                Note(!game.Map.Open,"the map closes");
+                yield return Tap(Key.J,Btn.Right,ByPad?30:2);
+                Say($"asked for the warp to {OceanWorld.Name(world)}: '{game.Message}' assisting {game.Route.Assisting} waiting {game.Route.Waiting} active {game.Route.Active} clear {game.Route.Clear} eclipsed {game.Route.Eclipsed}");
+                if(!game.Route.Assisting && !game.Route.Active) continue;
+                yield return Shot("align");
+                for(float t=0;t<500 && !game.Route.Active && game.Route.Assisting;t+=Frame) yield return Step();
+                Say($"the turn ended with active {game.Route.Active} after waiting, '{game.Message}'");
+            }
+            Must(game.Route.Active,"the warp begins");
+            int target=game.Route.TargetWorld;
+            yield return Until(() => game.Route.Progress>.3f || !game.Route.Active,200,"under way");
+            yield return Shot("warp",0);
+            yield return Until(() => !game.Route.Active,400,"the crossing ends");
+            Must(OceanWorld.World==target && game.InOrbit && !game.Lost && target!=home,$"in orbit around {OceanWorld.Name(target)}");
+            yield return Shot("arrived");
+        }
+
+        IEnumerator Descent()
+        {
+            hottest=0;
+            yield return Listed(Key.R,Act.Level);
+            yield return Wait(4);
+            bool seen=false,glow=false;
+            Press(Key.C,Btn.L2,true);
+            for(float t=0;t<400 && game.Altitude>1600;t+=Frame)
+            {
+                yield return Step();
+                if(!glow && Heat>.25f) { glow=true; yield return Wait(1.5f); yield return Shot("entry",0); }
+                if(!seen && game.Altitude<14000) { seen=true; yield return Shot("below",0); }
+            }
+            Press(Key.C,Btn.L2,false);
+            Must(!game.InOrbit && game.Altitude<=1700 && !game.Lost,"down through the air of "+OceanWorld.Name(OceanWorld.World));
+            Say($"hottest on the way down {hottest:F2}, integrity {game.damage.Integrity:F0}, legs {game.damage.LegsIntact}");
+            yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.PilotSpeed<3,60,"she stops in the air");
+            yield return Shot("over-new-world");
+        }
+
+        // The nearest dry clearing that a pilot would pick by eye.
+        bool Clearing(double reach,Func<int,int,bool> fit,out double east,out double north)
+        {
+            (east,north)=(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+            for(double r=0;r<reach;r+=r<6000?150:500)
+                for(int i=0,n=Mathf.Max(1,(int)(r/250));i<n;i++)
+                {
+                    double a=2*Math.PI*i/n;
+                    int x=(int)((east+r*Math.Sin(a))/4)*4, z=(int)((north+r*Math.Cos(a))/4)*4;
+                    if(!fit(x,z)) continue;
+                    (east,north)=(x,z);
+                    return true;
+                }
+            return false;
+        }
+
+        IEnumerator Steer(double east,double north,float height)
+        {
+            // Turn, go, brake, as one does with a mark on the windscreen.
+            for(float t=0;t<400;t+=Frame)
+            {
+                double x=east-game.Latitude*OceanWorld.Radius, z=north-game.SurfaceAngle*OceanWorld.Radius;
+                float far=(float)Math.Sqrt(x*x+z*z);
+                if(far<30) break;
+                float error=Mathf.DeltaAngle(game.Attitude.x,(float)(Math.Atan2(x,z)*Mathf.Rad2Deg));
+                bool go=Mathf.Abs(error)<8 && far>ProximityFlight.BrakeDistance(game.PilotSpeed)*1.3f+20;
+                bool stop=!go && game.PilotSpeed>4;
+                if(ByPad)
+                {
+                    right=new(Mathf.Clamp(error/12,-1,1),0);
+                    left=new(0,go?far<200?.4f:1:0);
+                    if(stop && !game.Holding) pressed.Add(Btn.Circle); else pressed.Remove(Btn.Circle);
+                }
+                else
+                {
+                    Hold(Key.RightArrow,error>1.5f);
+                    Hold(Key.LeftArrow,error<-1.5f);
+                    Hold(Key.W,go);
+                    Hold(Key.X,stop);
+                }
+                float low=game.Local.Clearance;
+                Press(Key.Space,Btn.R2,low<height*.7f);
+                yield return Step();
+            }
+            Rest();
+            if(!game.Holding) yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.PilotSpeed<2,30,"she stands over the clearing");
+        }
+        void Hold(Key key,bool on) { if(on) held.Add(key); else held.Remove(key); }
+
+        IEnumerator SetDown(float seconds=240)
+        {
+            // Fast air folds the legs again, so they come out low.
+            Press(Key.C,Btn.L2,true);
+            for(float t=0;t<90 && game.Local.Clearance>110 && !game.Lost;t+=Frame) yield return Step();
+            Press(Key.C,Btn.L2,false);
+            yield return Until(() => game.PilotSpeed<25,20,"slow over the ground");
+            if(!game.GearDown) yield return Tap(Key.L,Btn.Up);
+            yield return Until(() => game.GearDown,5,"legs out");
+            yield return Wait(3);
+            Press(Key.C,Btn.L2,true);
+            for(float t=0;t<seconds && game.Hovering && !game.Lost;t+=Frame) yield return Step();
+            Press(Key.C,Btn.L2,false);
+            yield return Until(() => !game.Hovering && (game.Local.Seated || game.Afloat),25,"she is down");
+            yield return Wait(2);
+            Say($"down on {OceanWorld.Name(OceanWorld.World)}, tilt {Vector3.Angle(game.Rotation*Vector3.up,Vector3.up):F1}, legs {game.damage.LegsIntact}, integrity {game.damage.Integrity:F0}, landed {game.FreightLanded}, afloat {game.Afloat}");
+        }
+
+        bool Dry(int x,int z)
+        {
+            float y=OceanWorld.Height(x,z);
+            return y>3 && LandingSite.Survey(OceanWorld.World,x,z,y,out _,out _);
+        }
+
+        IEnumerator Landfall()
+        {
+            bool found=Clearing(60000,Dry,out double east,out double north);
+            Must(found,"there is dry land within sixty kilometres");
+            Say($"heading for a clearing {Math.Sqrt(Math.Pow(east-game.Latitude*OceanWorld.Radius,2)+Math.Pow(north-game.SurfaceAngle*OceanWorld.Radius,2)):F0} m away");
+            yield return Steer(east,north,900);
+            yield return SetDown();
+            Must(game.FreightLanded && !game.Lost && game.damage.LegsIntact==4,"landed on "+OceanWorld.Name(OceanWorld.World));
+            yield return Shot("landed");
+            yield return Tap(Key.I,Btn.Left);
+            Note(!game.EngineOn,"engines off");
+        }
+
+        IEnumerator Abroad()
+        {
+            yield return Leave();
+            yield return Walk(.1f,9.9f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(-1.3f,6.5f);
+            yield return Until(() => game.steps.CanOpen,15,"the stair is down");
+            yield return Use(new(-2.48f,1.2f,6.5f),"Open hatch");
+            yield return Until(() => game.HatchAperture==1,5,"the door opens on another world");
+            yield return Walk(-4.7f,6.5f);
+            yield return Walk(-11,13,.5f);
+            Note(game.Outside && game.Feet.Grounded,"on foot on another world");
+            yield return Aim(new Vector3(0,2,2));
+            yield return Shot("abroad");
+            yield return Walk(-4.7f,6.5f);
+            if(game.HatchAperture<1) yield return Use(new(-2.5f,1.1f,6.5f),"Open hatch");
+            yield return Until(() => game.HatchAperture==1,5,"open again");
+            yield return Walk(-1.3f,6.5f);
+            Note(!game.Outside,"back aboard");
+        }
+
+        IEnumerator Continue()
+        {
+            int world=OceanWorld.World;
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            // The pause page, as before leaving.
+            yield return Tap(Key.Escape,Btn.Options);
+            yield return Frames(6);
+            Note(game.Paused,"the game pauses");
+            yield return Shot("pause");
+            yield return Tap(Key.Escape,Btn.Options);
+            yield return Wait(21);
+            Must(Journey.Available && Journey.SavedShip==Ship && Journey.Port.World==world,"the landing is in the save");
+            UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
+            game=null;
+            yield return Frames(6);
+            yield return Real(() => { if(!game) game=Object.FindAnyObjectByType<Expedition>(); return game && game.Crew!=null; },60,"the menu is a scene away");
+            yield return Frames(20);
+            if(!game.AtTitle) game.OpenTitle();
+            yield return Frames(10);
+            yield return Real(() => !TitleView.Current || TitleView.Current.Shown>=1,60,"the menu is back");
+            yield return Shot("menu-saved");
+            if(ByPad) { yield return Reach("Continue"); yield return Tap(Key.None,Btn.Cross); }
+            else yield return Tap(Key.Enter,Btn.None);
+            yield return Real(Aboard,400,"the saved flight opens");
+            yield return Frames(40);
+            yield return Shot("continued");
+            double off=Math.Sqrt(Math.Pow(game.Latitude*OceanWorld.Radius-east,2)+Math.Pow(game.SurfaceAngle*OceanWorld.Radius-north,2));
+            Must(OceanWorld.World==world && Fleet.Active==Ship && off<3 && game.damage.LegsIntact==4 && !game.Lost,$"the same Dray on the same spot, {off:F1} m off");
+            yield return Helm();
+            yield return Engines();
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Hovering && game.Altitude>40,40,"and she flies on");
+            Press(Key.Space,Btn.R2,false);
+            yield return Shot("flying-on");
+        }
+
+        // ---------------------------------------------------------- the outing
+
+        void Put(string name,object value) => typeof(Expedition).GetProperty(name,Any).SetValue(game,value);
+
+        IEnumerator Aloft(double east,double north,float height,Vector3 speed)
+        {
+            game.damage.Service();
+            game.StopTurn(Quaternion.identity);
+            game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,speed);
+            yield return Frames(5);
+        }
+
+        IEnumerator Entry()
+        {
+            yield return Helm();
+            yield return Engines();
+            var home=LandingSite.Current;
+            yield return Aloft(home.East,home.North,73000,new Vector3(0,-600,3800));
+            if(game.GearDown) yield return Tap(Key.L,Btn.Up);
+            hottest=0;
+            float least=100;
+            bool half=false,full=false;
+            Press(Key.W,Btn.None,true);
+            Press(Key.C,Btn.L2,true);
+            for(float t=0;t<240 && game.Altitude>1500 && !game.Lost;t+=Frame)
+            {
+                yield return Step();
+                least=Mathf.Min(least,game.damage.Integrity);
+                if(!half && Heat>.3f) { half=true; yield return Shot("heat-seat",0); }
+                if(!full && Heat>.8f)
+                {
+                    full=true;
+                    yield return Wait(2);
+                    yield return Shot("heat-full",0);
+                    yield return Tap(Key.V,Btn.R3);
+                    yield return Frames(20);
+                    yield return Shot("heat-outside",0);
+                    yield return Tap(Key.V,Btn.R3);
+                }
+            }
+            Rest();
+            var skin=Object.FindAnyObjectByType<EntryHeat>();
+            Note(hottest>.3f,$"she was hot, {hottest:F2}");
+            Say($"after the entry integrity {game.damage.Integrity:F0}, least {least:F0}, wear {skin.Wear:F2}, legs {game.damage.LegsIntact}");
+            Note(!game.Lost && game.damage.Integrity>99 && game.damage.CanSeal,"the entry costs no more than paint");
+            yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.PilotSpeed<3,60,"and stops");
+            yield return Tap(Key.V,Btn.R3);
+            yield return Frames(30);
+            yield return Shot("scorched",0);
+            yield return Tap(Key.V,Btn.R3);
+        }
+
+        IEnumerator Hover(float height)
+        {
+            var home=LandingSite.Current;
+            yield return Helm();
+            yield return Engines();
+            yield return Aloft(home.East,home.North,home.Deck+height,Vector3.zero);
+            yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<1,20,$"she hovers at {height:F0} m");
+        }
+
+        IEnumerator Doors()
+        {
+            yield return Hover(400);
+            yield return Leave();
+            yield return Walk(.1f,9.9f);
+            if(!game.Bay.Door.Open) yield return Use(new(-.47f,2.52f,8.25f),"Open engineering door");
+            yield return Wait(2.5f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(-1.2f,6.5f);
+            yield return Aim(new(-2.48f,1.2f,6.5f));
+            Say($"at the crew door in the air: '{game.Prompt}'");
+            yield return Tap(Key.E,Btn.Square);
+            yield return Until(() => game.HatchAperture==1,60,"the crew door opens in the air");
+            yield return Aim(new Vector3(-20,0,6.5f));
+            yield return Shot("door-in-flight");
+            yield return Walk(0,5.6f);
+            if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Until(() => game.Bay.CargoDoor.Aperture==1,6,"the hold door opens beside it");
+            yield return Walk(0,3.4f);
+            yield return Walk(1.2f,-6.6f);
+            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Until(() => game.CargoRamp.Open,60,"the ramp opens in the air");
+            yield return Walk(0,-6);
+            yield return Aim(new Vector3(0,-3,-30));
+            yield return Shot("ramp-in-flight");
+            Note(!game.Outside && !game.Lost,"the pilot looks out of the open stern");
+            yield return Walk(0,3.4f);
+            if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Wait(2.5f);
+            yield return Walk(0,5.6f);
+            yield return Walk(0,6.2f);
+            if(!game.Bay.Door.Open) yield return Use(new(.06f,1.3f,7.72f),"Open engineering door");
+            yield return Wait(2.5f);
+            yield return Walk(.06f,7.7f);
+            yield return Aim(new Vector3(.1f,1.4f,-20));
+            yield return Shot("all-open");
+            Note(game.CargoRamp.Open && game.HatchAperture==1 && game.Bay.Door.Open && game.Bay.CargoDoor.Open,"every door stands open in the air");
+            yield return Walk(.05f,12.95f);
+            yield return Use(KestrelHelm.Seat+Vector3.up*.8f,"Take the helm");
+            yield return Wait(1);
+            Press(Key.W,Btn.None,true);
+            yield return Wait(8);
+            Press(Key.W,Btn.None,false);
+            Note(!game.Lost,$"she flies {game.PilotSpeed:F0} m/s with every door open, integrity {game.damage.Integrity:F0}, '{game.Message}'");
+            yield return Shot("flying-open",0);
+            yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.PilotSpeed<1,30,"and stops");
+            game.damage.Service();
+        }
+
+        IEnumerator Overboard()
+        {
+            if(!game.Hovering) yield return Hover(400);
+            yield return Leave();
+            yield return Walk(.1f,9.9f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(-1.2f,6.5f);
+            if(game.HatchAperture<1)
+            {
+                yield return Aim(new(-2.48f,1.2f,6.5f));
+                yield return Tap(Key.E,Btn.Square);
+                yield return Until(() => game.HatchAperture==1,60,"the crew door opens again");
+            }
+            held.Add(Key.W);
+            yield return Aim(new Vector3(-20,-2,6.5f));
+            for(float t=0;t<8 && !game.Fall.Active;t+=Frame) { held.Add(Key.W); yield return Step(); }
+            Rest();
+            Note(game.Outside && game.Fall.Active,"the pilot steps out of the open door in the air");
+            yield return Wait(1);
+            yield return Shot("fallen",0);
+            Say($"outside in the air: fall {game.Fall.Active} loose {game.Fall.Loose} '{game.Prompt}' '{game.Message}'");
+            for(float t=0;t<40 && !game.Prompt.Contains("return") && game.Outside;t+=Frame) yield return Step();
+            if(game.Outside) { Note(game.Prompt.Contains("return"),"a way back is offered"); yield return Tap(Key.E,Btn.Square); }
+            yield return Until(() => !game.Outside && !game.Lost,30,"and is back aboard");
+            yield return Wait(1);
+            yield return Shot("returned");
+            Say($"back at {game.transform.position:F2} in {game.AirRoom}");
+            if(game.transform.position.z>4.6f) yield return Walk(0,5.6f);
+            if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Wait(2);
+            yield return Walk(0,3.4f);
+            if(!game.CargoRamp.Open)
+            {
+                yield return Walk(1.2f,-6.6f);
+                yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+                yield return Until(() => game.CargoRamp.Open,60,"the ramp opens again");
+            }
+            yield return Walk(0,-7);
+            yield return Aim(new Vector3(0,-6,-40));
+            for(float t=0;t<14 && !game.Fall.Active;t+=Frame) { held.Add(Key.W); yield return Step(); }
+            Rest();
+            yield return Wait(1);
+            Note(game.Outside,"the pilot walks off the ramp in the air");
+            yield return Shot("off-the-ramp",0);
+            for(float t=0;t<40 && !game.Prompt.Contains("return") && game.Outside;t+=Frame) yield return Step();
+            if(game.Outside) yield return Tap(Key.E,Btn.Square);
+            yield return Until(() => !game.Outside && !game.Lost,30,"and is back aboard again");
+            yield return Helm();
+            Note(game.SealDoors(),"the helm seals her");
+            yield return Until(() => !game.DoorOpen,40,"every door shuts");
+        }
+
+        IEnumerator Slope(float least,float most,Func<Vector2,bool> lie=null)
+        {
+            yield return Helm();
+            yield return Engines();
+            bool Fits(int x,int z)
+            {
+                float y=OceanWorld.Height(x,z);
+                if(y<6) return false;
+                Vector2 At(int a,int b) => new((OceanWorld.Height(a+8,b)-OceanWorld.Height(a-8,b))/16,(OceanWorld.Height(a,b+8)-OceanWorld.Height(a,b-8))/16);
+                var middle=At(x,z);
+                return (lie==null || lie(middle)) && middle.magnitude>least && middle.magnitude<most && (At(x,z+12)-middle).magnitude<.09f && (At(x,z-12)-middle).magnitude<.09f && (At(x+10,z)-middle).magnitude<.09f && (At(x-10,z)-middle).magnitude<.09f;
+            }
+            var home=LandingSite.Current;
+            yield return Aloft(home.East,home.North,home.Deck+300,Vector3.zero);
+            yield return Until(() => !game.DoorOpen,40,"every door is shut");
+            Must(Clearing(26000,Fits,out double east,out double north),$"there is a slope of {Mathf.Atan(least)*Mathf.Rad2Deg:F0} to {Mathf.Atan(most)*Mathf.Rad2Deg:F0} degrees");
+            yield return Aloft(east,north,OceanWorld.Height(east,north)+45,Vector3.zero);
+            yield return SetDown();
+            Note(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity>99,"she stands on the slope unhurt");
+            yield return Shot("slope-seat");
+            yield return Tap(Key.V,Btn.R3);
+            yield return Frames(30);
+            yield return Shot("slope-outside",0);
+            yield return Tap(Key.V,Btn.R3);
+            var before=game.Local.Position;
+            yield return Tap(Key.I,Btn.Left);
+            yield return Leave();
+            yield return Walk(.1f,9.9f);
+            if(!game.Bay.Door.Open) yield return Use(new(-.47f,2.52f,8.25f),"Open engineering door");
+            yield return Wait(2.5f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(-1.3f,6.5f);
+            Say($"at the crew door on the slope: '{game.Prompt}' {game.steps.HatchHint} deployment {game.steps.Deployment:F2} blocked {!game.steps.CanOpen} fallback {game.steps.Fallback}");
+            yield return Until(() => game.steps.CanOpen,15,"the stair comes down on the slope");
+            yield return Use(new(-2.48f,1.2f,6.5f),"Open hatch");
+            yield return Until(() => game.HatchAperture==1,5,"the crew door opens on the slope");
+            Say($"the stair stands {game.steps.RampTip.y+1.25f:F2} m above its parked place, '{game.steps.HatchHint}'");
+            yield return Walk(-6,6.5f,.4f);
+            yield return Wait(.5f);
+            Note(game.Outside && game.Feet.Grounded,"out on the slope");
+            yield return Aim(new Vector3(0,1,-2));
+            yield return Shot("slope-foot");
+            yield return Walk(-4.7f,6.5f,.3f);
+            if(game.HatchAperture<1) yield return Use(new(-2.5f,1.1f,6.5f),"Open hatch");
+            yield return Until(() => game.HatchAperture==1,5,"open again");
+            yield return Walk(-1.3f,6.5f);
+            Note(!game.Outside,"back in from the slope");
+            yield return Walk(0,5.6f);
+            if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Wait(2.5f);
+            yield return Walk(0,3.4f);
+            yield return Walk(1.2f,-6.6f);
+            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Until(() => game.CargoRamp.Open,25,"the ramp comes down on the slope");
+            yield return Walk(0,-7);
+            yield return Walk(0,game.CargoRamp.Tip.z-2.5f,.4f);
+            Note(game.Outside && game.Feet.Grounded,"down the ramp on the slope");
+            yield return Walk(0,-7);
+            yield return Walk(1.2f,-6.4f);
+            Note(!game.Outside,"and up again");
+            yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            yield return Until(() => game.CargoRamp.Safe,25,"it shuts");
+            Note((game.Local.Position-before).magnitude<1,$"she has not slid, {(game.Local.Position-before).magnitude:F2} m");
+            yield return Helm();
+            yield return Engines();
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Hovering && game.Local.Clearance>20,30,"and lifts off the slope");
+            Press(Key.Space,Btn.R2,false);
+        }
+
+        IEnumerator Sea()
+        {
+            yield return Helm();
+            yield return Engines();
+            yield return Aloft(0,2800,90,Vector3.zero);
+            yield return Tap(Key.X,Btn.Circle,20);
+            Press(Key.C,Btn.L2,true);
+            for(float t=0;t<120 && !game.Afloat && !game.Lost;t+=Frame) yield return Step();
+            Press(Key.C,Btn.L2,false);
+            yield return Wait(8);
+            Must(game.Afloat && !game.Lost && game.damage.CanSeal,"she floats");
+            yield return Shot("afloat-seat");
+            yield return Tap(Key.V,Btn.R3);
+            yield return Frames(30);
+            yield return Shot("afloat-outside",0);
+            yield return Tap(Key.V,Btn.R3);
+            yield return Leave();
+            yield return Walk(.1f,9.9f);
+            if(!game.Bay.Door.Open) yield return Use(new(-.47f,2.52f,8.25f),"Open engineering door");
+            yield return Wait(2.5f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(-1.2f,6.5f);
+            yield return Aim(new(-2.48f,1.2f,6.5f));
+            Say($"at the crew door afloat: '{game.Prompt}'");
+            yield return Tap(Key.E,Btn.Square);
+            yield return Until(() => game.HatchAperture==1,40,"the crew door opens on the sea");
+            yield return Aim(new Vector3(-20,-1,6.5f));
+            yield return Shot("sea-door");
+            for(float t=0;t<9 && game.Feet.Water<=.05f;t+=Frame) { look=Turn(new Vector3(-20,-1,6.5f)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
+            for(float t=0;t<5;t+=Frame) { held.Add(Key.W); yield return Step(); }
+            Rest();
+            Note(game.Outside && game.Feet.Water>.05f,"the pilot swims");
+            yield return Aim(new Vector3(0,1.5f,6.5f));
+            yield return Shot("swimming");
+            // Back to her side, as anybody would.
+            for(float t=0;t<30 && !game.Prompt.Contains("aboard") && game.Outside;t+=Frame) { look=Turn(new Vector3(-2.6f,1.2f,6.5f)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
+            Rest();
+            Say($"beside her in the water at {game.transform.position:F2}: '{game.Prompt}'");
+            yield return Shot("ladder");
+            for(int i=0;i<4 && game.Outside;i++) { yield return Tap(Key.E,Btn.Square); yield return Wait(3); }
+            Note(!game.Outside && !game.Lost,"and climbs back aboard");
+            Say($"aboard at {game.transform.position:F2} in {game.AirRoom}");
+            // The low stern as well.
+            yield return Walk(0,5.6f);
+            if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+            yield return Wait(2.5f);
+            yield return Walk(0,3.4f);
+            yield return Walk(1.2f,-6.6f);
+            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Until(() => game.CargoRamp.Open,40,"the ramp opens on the sea");
+            yield return Walk(0,-6);
+            yield return Aim(new Vector3(0,0,-30));
+            yield return Shot("sea-ramp");
+            yield return Walk(1.2f,-6.4f);
+            yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            yield return Until(() => game.CargoRamp.Safe,40,"and shuts");
+            yield return Helm();
+            yield return Engines();
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Hovering && game.Local.Position.y>30,40,"and she lifts off the water");
+            Press(Key.Space,Btn.R2,false);
+        }
+
+        IEnumerator Space()
+        {
+            yield return Helm();
+            yield return Engines();
+            Note(game.SealDoors(),"sealed for space");
+            Put("Path",new Orbit(.4,.2,0));
+            Put("InOrbit",true);
+            yield return Until(() => !game.DoorOpen,20,"doors shut");
+            yield return Leave();
+            yield return Walk(.1f,9.9f);
+            if(!game.Bay.Door.Open) yield return Use(new(-.47f,2.52f,8.25f),"Open engineering door");
+            yield return Wait(2.5f);
+            yield return Walk(.06f,8.6f);
+            yield return Walk(.06f,6.2f);
+            yield return Walk(-.6f,6.5f);
+            yield return Use(new(-2.48f,1.2f,6.5f),"The air goes out");
+            yield return Until(() => game.HatchAperture==1,60,"the lock opens to space");
+            yield return Aim(new Vector3(-20,1,6.5f));
+            yield return Shot("space-door");
+            for(float t=0;t<8 && !game.Outside;t+=Frame) { look=Turn(new Vector3(-20,1,6.5f)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
+            Rest();
+            yield return Tap(Key.Space,Btn.Cross);
+            yield return Until(() => game.Walk.Floating,8,"the pilot pushes off");
+            yield return Wait(5);
+            held.Add(Key.LeftShift);
+            yield return Wait(3);
+            Rest();
+            for(int i=0;i<60;i++) { var e=(Vector2)(Quaternion.Inverse(game.Walk.View)*(-game.Walk.Position).normalized); look=new Vector2(e.x,-e.y)*8; yield return Step(); }
+            yield return Shot("spacewalk");
+            held.Add(Key.F);
+            for(float t=0;t<90 && (game.Walk.Floating || game.Outside);t+=Frame) yield return Step();
+            Rest();
+            Note(!game.Outside && !game.Lost,"the line brings the pilot home");
+            Say($"home with recovery {game.Recovery:F1} at {game.transform.position:F2}");
+            yield return Until(() => game.HatchAperture==0 && game.Atmosphere.Pressure(ShipAir.Room.Engineering)>90,120,"the lock shuts and fills");
+            yield return Shot("home-from-space");
+        }
+
+        // ------------------------------------------------------------- the crew
+
+        bool Hosting => Part=="host";
+        CrewSession crew;
+        CrewPilot Pilot(int peer) => crew.Pilots==null ? null : Array.Find(crew.Pilots,p=>p!=null && p.Peer==peer);
+
+        // Empty files keep the two games in step. Everything else crosses the wire.
+        IEnumerator Sync(string mark)
+        {
+            File.WriteAllText(Path.Combine(Meeting,Part+"."+mark),"");
+            string other=Path.Combine(Meeting,(Hosting?"guest":"host")+"."+mark);
+            double end=Time.realtimeSinceStartupAsDouble+300;
+            while(!File.Exists(other))
+            {
+                if(Time.realtimeSinceStartupAsDouble>end) throw new TimeoutException("the other pilot never reached "+mark+". "+State());
+                yield return Step();
+            }
+        }
+        IEnumerator Clock(Func<bool> done,float seconds,string what)
+        {
+            double end=Time.realtimeSinceStartupAsDouble+seconds;
+            while(!done() && Time.realtimeSinceStartupAsDouble<end) yield return Step();
+            Note(done(),$"{Part}: {what}");
+        }
+
+        IEnumerator Crew()
+        {
+            Time.captureDeltaTime=0;
+            Application.targetFrameRate=30;
+            crew=game.Crew;
+            game.OpenTitle();
+            yield return Frames(10);
+            if(!Hosting) while(!File.Exists(Path.Combine(Meeting,"host.listening"))) yield return Step();
+            crew.Shelf=Part+".";
+            crew.OpenMenu();
+            crew.Name=Hosting?"Rowan":"Linden";
+            crew.Address="127.0.0.1";
+            yield return Frames(10);
+            yield return Shot("crew-menu");
+            if(Hosting) crew.Host(); else crew.Join();
+            yield return Real(() => { if(!game) { game=Object.FindAnyObjectByType<Expedition>(); if(game) crew=game.Crew; } return game && crew is { Active:true, Me:not null } && !game.AtTitle && !game.Boarding; },400,Part+": in the session");
+            if(crew.MenuOpen) crew.CloseMenu();
+            if(Hosting) File.WriteAllText(Path.Combine(Meeting,"host.listening"),"");
+            yield return Clock(() => crew.Pilots?.Length==2,300,"two pilots");
+            Must(Pilot(0)?.Hull==Ship && Pilot(1)?.Hull==Ship,"both fly a Dray");
+            yield return Sync("met");
+            yield return Clock(() => GameObject.Find("Remote Dray"),60,"the other Dray is there");
+            yield return Shot("cabin");
+            if(!Hosting)
+            {
+                // Out of the own ship to look at the friend's.
+                yield return Walk(-1.3f,6.5f);
+                yield return Use(new(-2.48f,1.2f,6.5f),"Open hatch");
+                yield return Clock(() => game.HatchAperture==1,10,"the guest's door opens");
+                yield return Walk(-5,6.5f,.3f);
+                var other=GameObject.Find("Remote Dray").transform;
+                Say($"the host's ship stands {other.position.magnitude:F0} m away at {other.position:F1}");
+                yield return Aim(other.position+Vector3.up*2);
+                yield return Shot("friend");
+            }
+            yield return Sync("seen");
+            if(Hosting) crew.Act(CrewAction.Invite,1);
+            else
+            {
+                yield return Clock(() => Pilot(1)?.InvitedBy==0,60,"invited");
+                yield return Tap(Key.F2,Btn.None);
+                yield return Frames(8);
+                yield return Shot("invitation");
+                yield return Tap(Key.F2,Btn.None);
+                crew.Act(CrewAction.Accept,0);
+            }
+            yield return Clock(() => Pilot(1)?.Leader==0,60,"one party");
+            yield return Sync("party");
+            if(!Hosting)
+            {
+                Must(crew.Can(CrewAction.Board,0),"the guest may board her");
+                crew.Act(CrewAction.Board,0);
+            }
+            yield return Clock(() => Pilot(1)?.Aboard==0,60,"the guest is aboard");
+            if(!Hosting)
+            {
+                yield return Clock(() => crew.Visiting && !game.Outside && game.Feet.Grounded,30,"the guest stands in her");
+                yield return Wait(2);
+                yield return Shot("aboard-her");
+            }
+            else
+            {
+                yield return Wait(3);
+                if(GameObject.Find("Crew 1") is GameObject friend)
+                {
+                    yield return Aim(friend.transform.position+Vector3.up*1.3f);
+                    yield return Shot("visitor");
+                }
+            }
+            yield return Sync("aboard");
+            // The guest opens her doors and walks through every room.
+            if(!Hosting)
+            {
+                yield return Walk(0,6);
+                yield return Use(new(.06f,1.3f,7.72f),"Open engineering door");
+                yield return Wait(3);
+                yield return Walk(.06f,7.7f);
+                yield return Walk(.1f,9.9f);
+                yield return Walk(.05f,12.6f);
+                yield return Shot("her-cab");
+                yield return Walk(.1f,9.9f);
+                yield return Walk(.06f,8.6f);
+                yield return Walk(.06f,6.2f);
+                yield return Walk(0,5.6f);
+                yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
+                yield return Wait(3);
+                yield return Walk(0,3.4f);
+                yield return Walk(1.2f,-6.6f);
+                yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            }
+            yield return Clock(() => game.ObservedRamp.Open,40,"both see her ramp open");
+            if(!Hosting)
+            {
+                yield return Walk(0,-7);
+                yield return Walk(0,game.ObservedRamp.Tip.z-2.5f,.4f);
+                Note(game.Outside && game.Feet.Grounded,"the guest walks down her ramp");
+                yield return Aim(new Vector3(0,2,0));
+                yield return Shot("her-stern");
+                yield return Walk(0,-7);
+                yield return Walk(1.2f,-6.4f);
+                Note(!game.Outside,"and up again");
+                yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            }
+            yield return Clock(() => game.ObservedRamp.Safe,40,"both see it shut");
+            if(!Hosting)
+            {
+                yield return Walk(0,3.4f);
+                yield return Walk(0,5.6f);
+                yield return Walk(-1,6.4f);
+            }
+            yield return Sync("walked");
+            if(Hosting)
+            {
+                yield return Helm();
+                yield return Engines();
+                Press(Key.Space,Btn.R2,true);
+                yield return Clock(() => game.Hovering && game.Altitude>150,60,"she lifts off with a guest");
+                Press(Key.Space,Btn.R2,false);
+                Press(Key.W,Btn.None,true);
+                yield return Wait(6);
+                Press(Key.W,Btn.None,false);
+                yield return Tap(Key.X,Btn.Circle,20);
+            }
+            else yield return Clock(() => Pilot(0).Frame.Altitude>140,120,"the guest is carried up");
+            yield return Sync("flying");
+            Note(!game.Lost && (Hosting || crew.Visiting && !game.Outside),"nobody fell out");
+            Say($"{Part} in flight at {game.transform.position:F2} in {game.AirRoom}, altitude {game.Altitude:F0}");
+            yield return Shot("flight");
+            yield return Sync("pictured");
+            if(Hosting)
+            {
+                Press(Key.C,Btn.L2,true);
+                double end=Time.realtimeSinceStartupAsDouble+120;
+                while(game.Hovering && Time.realtimeSinceStartupAsDouble<end) yield return Step();
+                Press(Key.C,Btn.L2,false);
+                yield return Clock(() => !game.Hovering,20,"down again");
+                Say($"landed with a guest, legs {game.damage.LegsIntact}, integrity {game.damage.Integrity:F0}, afloat {game.Afloat}");
+            }
+            yield return Sync("landed");
+            yield return Wait(4);
+            if(!Hosting)
+            {
+                Note(!game.Outside && !game.Lost && crew.Visiting,"the guest came down with her");
+                if(game.Afloat==false)
+                {
+                    yield return Walk(-1.3f,6.5f);
+                    yield return Clock(() => game.steps.CanOpen,20,"her stair is down");
+                    yield return Use(new(-2.48f,1.2f,6.5f),"Open hatch");
+                    yield return Clock(() => game.HatchAperture==1,10,"the guest opens her crew door");
+                    yield return Walk(-5,6.5f,.3f);
+                    Note(game.Outside && game.Feet.Grounded,"and steps down from it");
+                    yield return Shot("her-side");
+                }
+                crew.Act(CrewAction.Return,1);
+            }
+            yield return Clock(() => Pilot(1)?.Aboard==1,60,"the guest is back in the own ship");
+            yield return Wait(2);
+            if(!Hosting) { Note(!crew.Visiting && !game.Outside,"home"); yield return Shot("home"); }
+            yield return Sync("done");
+        }
+    }
+}
+#endif

@@ -100,7 +100,7 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,1,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,2,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g))
         };
 
@@ -119,7 +119,7 @@ namespace Heliopause
         int catching=-1;
         internal CrewPilot Pilot(int peer) => Find(peer);
         internal KestrelModel Deck => display?.Deck ?? game.Model;
-        internal CargoRamp Ramp(int peer) => display?.Ramp(peer);
+        internal SternGate Ramp(int peer) => display?.Ramp(peer);
 
         internal bool DeckPose(int peer,out Vector3 position,out Quaternion rotation)
         {

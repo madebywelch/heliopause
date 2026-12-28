@@ -19,7 +19,8 @@ namespace Heliopause
         internal static readonly int SuitBounce=Shader.PropertyToID("_SuitBounce"), Glow=Shader.PropertyToID("_EmissionColor");
 
         // Where the hook closes, in deck metres.
-        internal static Vector3 Hook(Rail rail) => rail==Rail.Stern ? CargoRamp.SafetyRail : BoardingSteps.SafetyRail;
+        internal Vector3 Hook(Rail rail) => Ship.Way(rail).Hook;
+        internal ShipType Ship=ShipType.Kestrel;
 
         readonly Transform root;
         readonly Vector3[] now=new Vector3[Nodes], was=new Vector3[Nodes];
@@ -80,11 +81,12 @@ namespace Heliopause
         {
             Clip(rail,at);
             if(!hull.Crosses(Hook(rail),at,.03f,out _,out _)) return;
-            var centre=new Vector3(0,.8f,rail==Rail.Stern?-14:-2);
-            var size=new Vector3(11,7.5f,rail==Rail.Stern?14:16);
+            // Both doors of the hauler open amidships, so one loop goes round all of it.
+            var centre=Ship.Plan!=null ? new(0,2,0) : new Vector3(0,.8f,rail==Rail.Stern?-14:-2);
+            var size=Ship.Plan!=null ? new(11,8,23) : new Vector3(11,7.5f,rail==Rail.Stern?14:16);
             Vector3 Bearing(Vector3 p) => new Vector3((p.x-centre.x)/size.x,(p.y-centre.y)/size.y,(p.z-centre.z)/size.z).normalized;
-            var from=Spacewalk.Doorway(rail);
-            var first=Bearing(from+Spacewalk.Outward(rail)*5);
+            var from=Ship.Way(rail).Doorway;
+            var first=Bearing(from+Ship.Way(rail).Out*5);
             var last=Bearing(at);
             const int legs=12;
             for(int leg=0;leg<=legs+1;leg++)
@@ -262,8 +264,14 @@ namespace Heliopause
         }
 
         // Height of the deck, the unfolded steps or the ramp under a point.
-        static float Tread(Vector3 p)
+        float Tread(Vector3 p)
         {
+            if(Ship.Plan!=null)
+            {
+                if(p.z<Ship.Aft.Sill.z) return Abs(p.x)<1.9f && p.z>Ship.Aft.Sill.z-5.8f ? .02f : float.NegativeInfinity;
+                if(p.x>-2.74f) return .02f;
+                return p.x>-3.54f && Abs(p.z-Ship.Entry.Z)<.45f ? (p.x+2.74f)*1.45f : float.NegativeInfinity;
+            }
             if(p.z<CargoRamp.Hinge.z) return Abs(p.x)<1.9f && p.z>-24.9f ? .02f : float.NegativeInfinity;
             if(p.x<3.8f) return .02f;
             return p.x<6.98f && Abs(p.z-KestrelWalk.Entrance)<.9f ? (3.8f-p.x)*.649f : float.NegativeInfinity;

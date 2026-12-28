@@ -8,8 +8,8 @@ namespace Heliopause
     public static class KestrelWalk
     {
         internal const string StructureName="Kestrel pressure structure";
-        public static readonly Vector3 HelmExit=ShipType.Kestrel.Deck.HelmExit;
-        public static readonly Vector3 BerthApproach=ShipType.Kestrel.Deck.BerthApproach;
+        public static Vector3 HelmExit => (Fleet.Active.Deck??ShipType.Kestrel.Deck).HelmExit;
+        public static Vector3 BerthApproach => (Fleet.Active.Deck??ShipType.Kestrel.Deck).BerthApproach;
         public const float Entrance=-4.10f;
         public const float Seal=2.67f;
 
@@ -48,12 +48,10 @@ namespace Heliopause
             }
         }
 
-        public static bool Outside(Vector3 feet) => Outside(feet,Sounder.Active);
-
-        public static bool Outside(Vector3 feet,bool sounder)
+        internal static bool Outside(Vector3 feet,bool stern)
         {
             float x=feet.x,z=feet.z;
-            if(sounder && z < -9.35f)
+            if(stern && z < -9.35f)
                 return z < -17.6f || feet.y < -.22f || feet.y>2.65f || Mathf.Abs(x)>2.18f;
             // Nobody aboard stands higher than the headliner, even upside down.
             if(feet.y<-.3f || feet.y>2.75f || z < -9.68f || z>13.08f) return true;
@@ -86,19 +84,17 @@ namespace Heliopause
             return Mathf.Lerp(Ceiling[i-1].y,Ceiling[i].y,Mathf.InverseLerp(Ceiling[i-1].z,Ceiling[i].z,z));
         }
 
-        public static void Build(Transform ship) => Build(ship,Sounder.Active);
-
-        public static void Build(Transform ship,bool sounder)
+        internal static void Build(Transform ship,bool stern)
         {
             var root=new GameObject(StructureName).transform;
             root.SetParent(ship,false);
             var structure=new Structure(root);
-            structure.Shell(sounder);
+            structure.Shell(stern);
             structure.Bridge();
             structure.Saloon();
-            structure.Aft(sounder);
-            WalkHull.Build(root,sounder);
-            if(!sounder) return;
+            structure.Aft(stern);
+            WalkHull.Build(root,stern);
+            if(!stern) return;
             Engineering.BuildBulkhead(root);
             CargoInterior.BuildWalk(root);
         }
@@ -139,7 +135,7 @@ namespace Heliopause
                     new(halfWidth*2,.30f,(z1-z0)/normal.y+.016f),pitch:grade*Mathf.Rad2Deg);
             }
 
-            public void Shell(bool sounder)
+            public void Shell(bool stern)
             {
                 var wide=new[]{3.55f,3.55f,3.57f,3.3f,2.9f,2.2f,1.35f};
                 for(int i=0;i<wide.Length;i++) Headliner(Ceiling[i].z,Ceiling[i].y,Ceiling[i+1].z,Ceiling[i+1].y,wide[i]);
@@ -193,7 +189,7 @@ namespace Heliopause
                 }
                 // The engine room is a narrow tube. WalkHull fills everything
                 // that is drawn outside of the rooms.
-                float aft=sounder?-9.35f:-9.68f;
+                float aft=stern?-9.35f:-9.68f;
                 Box("Pressure deck",-2.2f,2.2f,-.2f,.016f,aft,-5.3f);
                 Box("Cabin overhead",-2.12f,2.12f,1.98f,2.3f,aft,-5.3f);
                 // Return the shell to the pressure collar on each side of
@@ -265,7 +261,7 @@ namespace Heliopause
                 Box("Lounge lintel",-.70f,.70f,2.049f,2.43f,-1.44f,-1.19f);
             }
 
-            public void Aft(bool sounder)
+            public void Aft(bool stern)
             {
                 Box("Entry mat",1.019f,2.424f,.018f,.034f,-4.92f,-3.263f);
                 Box("Stowage return",2.579f,3.62f,0,2.1f,-2.947f,-2.89f);
@@ -283,8 +279,8 @@ namespace Heliopause
                 Box("Vanity",-3.504f,-2.978f,.24f,.89f,-4.04f,-3.045f);
                 Box("Toilet",-3.52f,-2.528f,.079f,.422f,-5.153f,-4.427f);
                 Box("Towel rail",-2.295f,-1.424f,.795f,1.354f,-5.312f,-5.123f);
-                Box("Engineering deck",-.80f,.80f,.015f,.048f,sounder?-9.30f:-9.618f,-5.374f);
-                if(!sounder) Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
+                Box("Engineering deck",-.80f,.80f,.015f,.048f,stern?-9.30f:-9.618f,-5.374f);
+                if(!stern) Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
                 Box("Engineering lintel",-.823f,.823f,2.024f,2.13f,-5.50f,-5.345f);
                 for(int side=-1;side<=1;side+=2)
                 {
@@ -293,7 +289,7 @@ namespace Heliopause
                         new(end-.814f,2.15f,.22f));
                     Block("Induction compressor",new(side*1.43f,.981f,-7.66f),
                         new(1.217f,1.91f,3.27f));
-                    float aft=sounder?-9.30f:-9.7945f;
+                    float aft=stern?-9.30f:-9.7945f;
                     Block("Service lining",new(side*2.04f,1.031f,(aft-5.4795f)*.5f),
                         new(.078f,2.062f,-5.4795f-aft));
                 }

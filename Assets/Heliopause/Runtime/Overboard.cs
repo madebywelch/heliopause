@@ -116,9 +116,9 @@ namespace Heliopause
             deck=default;
             if(!Afoot && !(game.Afloat && game.Outside && game.Feet.Water>.05f)) return false;
             bool Near(Vector3 step) => new Vector2(step.x-body.position.x,step.z-body.position.z).sqrMagnitude<2.4f*2.4f && Abs(step.y-body.position.y)<2.6f;
-            if(game.ObservedRamp is { Open:true } ramp && Near(ramp.Tip)) { deck=new(0,.05f,-16.1f); return true; }
+            if(game.ObservedRamp is { Open:true } ramp && Near(ramp.Tip)) { deck=game.ObservedHull.Aft.Landing; return true; }
             if(game.HatchAperture<.9f || game.steps.Deployment<1 || !Near(game.steps.RampTip)) return false;
-            deck=new(1.62f,.05f,KestrelWalk.Entrance);
+            deck=game.ObservedHull.Side.Landing;
             return true;
         }
 
@@ -179,7 +179,7 @@ namespace Heliopause
             var feet=at.Deck(game);
             if(feet.sqrMagnitude>30*30) return;
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            hull.Fit(game.ObservedRamp!=null,game.ObservedRamp?.Progress??0,game.steps.Deployment);
+            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,game.steps.Deployment);
             for(int part=0;part<3;part++)
             {
                 var ball=feet+up*(.34f+.6f*part);

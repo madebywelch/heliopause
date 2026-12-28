@@ -178,7 +178,6 @@ namespace Heliopause
             if((Context & Ctx.Helm)==0) boost=false;
             // A menu opens at its first choice, never on a slider that was left there.
             if((Context & Ctx.Focus)!=0) arriving=true;
-            strip=0;
         }
 
         void Sticks(Expedition game,bool live)
@@ -196,6 +195,7 @@ namespace Heliopause
             assisting=guided;
             if(!guided || left==Vector2.zero) leftStale=false;
             if(!guided || right==Vector2.zero) rightStale=false;
+            if(right==Vector2.zero) borrowed=false;
             if(!guided || left2+right2==0) triggersStale=false;
             if(leftStale) left=Vector2.zero;
             if(rightStale) right=Vector2.zero;
@@ -299,22 +299,13 @@ namespace Heliopause
             kept[(int)Act.Boost]|=boost;
             kept[(int)Act.Pointer]=point;
             if(stay is Act held) kept[(int)held]=true;
-            // Shoulder buttons walk along the parts, and the strip shows for a moment.
-            int part=(fired[(int)Act.NextPart]?1:0)-(fired[(int)Act.PrevPart]?1:0);
-            if(part==0) part=Repeat(ref parts,(kept[(int)Act.NextPart]?1:0)-(kept[(int)Act.PrevPart]?1:0),step);
-            else parts=Rest;
-            PartStep=part;
-            if(part!=0) strip=1.4f;
-            else strip=fired[(int)Act.Place]?0:Mathf.Max(0,strip-step);
-            kept[(int)Act.Parts]=strip>0;
             int turn=(kept[(int)Act.TurnRight]?1:0)-(kept[(int)Act.TurnLeft]?1:0);
             bool fresh=fired[(int)Act.TurnRight] || fired[(int)Act.TurnLeft];
             TurnStep=fresh?turn:Repeat(ref turns,turn,step);
             if(fresh) turns=Rest;
         }
-        float strip,parts,turns;
-        // Parts along the strip and notches of the part in hand, for this frame.
-        internal int PartStep { get; private set; }
+        float turns;
+        // Notches of the part in hand, for this frame.
         internal int TurnStep { get; private set; }
 
         const float Rest=.36f, Each=.09f;

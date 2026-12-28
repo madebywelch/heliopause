@@ -8,11 +8,15 @@ namespace Heliopause
     // hinges forward and the coolant connections on the machinery side.
     public sealed class EngineeringDoor
     {
+        internal const float RigTravel=1.12f;
         const float Plane = -4.640f, Travel = .509f, Duration = .78f;
         internal static float PlaneFor(bool kestrel) => kestrel ? -5.573f : Plane;
         readonly Expedition game;
         readonly Transform root;
-        readonly float plane, halfWidth;
+        readonly float plane, middle, halfWidth;
+        // A hull with a plan has its own leaf, and switches beside the doorway.
+        readonly ShipRig rig;
+        readonly BoxCollider[] switches;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
         readonly Mesh casing, leaf;
@@ -36,7 +40,7 @@ namespace Heliopause
         {
             float radius=player.radius+player.skinWidth;
             return feet.y is >-.4f and <2.1f && Mathf.Abs(feet.z-plane)<radius+.105f &&
-                Mathf.Abs(feet.x)<halfWidth+radius;
+                Mathf.Abs(feet.x-middle)<halfWidth+radius;
         }
 
         public EngineeringDoor(Expedition owner, CharacterController motor)
@@ -45,6 +49,19 @@ namespace Heliopause
             player = motor;
             root = new GameObject("Engineering door").transform;
             root.SetParent(game.weather.transform, false);
+            if(game.Model && game.Model.Rig!=null)
+            {
+                rig=game.Model.Rig;
+                var opening=rig.Plan.Door("Cell door");
+                plane=opening.center.z;
+                middle=opening.center.x;
+                halfWidth=opening.size.x*.5f;
+                root.localPosition=opening.center;
+                slide=Motor(root);
+                leaves[0]=rig.Solid("Cell door","Cell door leaf");
+                switches=rig.Switches(rig.Root,"Cell door");
+                return;
+            }
             plane=PlaneFor(game.Interior!=null);
             halfWidth=game.Interior!=null ? .814f : .50f;
             root.localPosition=Vector3.forward*plane;
@@ -78,7 +95,8 @@ namespace Heliopause
         }
 
         bool Contact(RaycastHit hit) => hit.collider &&
-            (hit.collider.transform==root || hit.collider==leaves[0] || hit.collider==leaves[1]);
+            (hit.collider.transform==root || hit.collider==leaves[0] || hit.collider==leaves[1] ||
+             switches!=null && System.Array.IndexOf(switches,hit.collider)>=0);
 
         public bool CanUse(RaycastHit hit) => Contact(hit) && hit.distance<=1.75f &&
             !game.Outside && game.Feet.Grounded;
@@ -140,6 +158,11 @@ namespace Heliopause
 
         void Pose()
         {
+            if(rig!=null)
+            {
+                rig.Slide("Cell door",RigTravel*Aperture);
+                return;
+            }
             var offset=game.Interior!=null?LeafOffset(progress):Vector3.right*(.25f+Travel*Aperture);
             leaves[0].transform.localPosition = -offset;
             leaves[1].transform.localPosition = offset;

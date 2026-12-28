@@ -6,19 +6,19 @@ namespace Heliopause
     // Gear kinematics run in the cabin frame. The terrain moves under the ship.
     public sealed class LandingGear : MonoBehaviour
     {
-        internal static float AnkleHeight => Kestrel.Active ? KestrelGear.Ankle : .235f;
+        internal static float AnkleHeight => Fleet.Active.Gear is Undercarriage set ? set.Ankle : .235f;
         // Vertical shoe travel from the parked position, metres. The torque
         // links limit extension. The guide glands meet the fork boots just
         // beyond full compression, leaving a stroke of 386 mm.
-        internal static float LoadedStop => Kestrel.Active ? -.257f : -.18f;
-        internal static float UnloadedTravel => Kestrel.Active ? .129f : .21f;
+        internal static float LoadedStop => Fleet.Active.Gear is Undercarriage set ? set.LoadedStop : -.18f;
+        internal static float UnloadedTravel => Fleet.Active.Gear is Undercarriage set ? set.UnloadedTravel : .21f;
         // Contact samples lie on the replaceable tread ring of the pressure ball.
         const float TreadX = .095f, TreadZ = .055f;
         [SerializeField] Transform landscape;
 
         // Ship coordinates, also used by the flight sweep and damage system.
-        public static Vector3[] Feet => Kestrel.Active ? KestrelGear.Feet : legacyFeet;
-        internal Vector3 Socket(int i) => kestrel!=null ? KestrelGear.Socket(i) : transform.TransformPoint(legs[i].mount);
+        public static Vector3[] Feet => Fleet.Active.Gear is Undercarriage set ? set.Feet : legacyFeet;
+        internal Vector3 Socket(int i) => struts!=null ? type.Gear.Socket(i) : transform.TransformPoint(legs[i].mount);
         static readonly Vector3[] legacyFeet = {
             new(-1.28f,-1.096f,1.58f), new(1.28f,-1.096f,1.58f),
             new(-1.28f,-1.096f,-4.5f), new(1.28f,-1.096f,-4.5f)
@@ -28,7 +28,8 @@ namespace Heliopause
         RaycastHit[] hits=new RaycastHit[24];
         Quaternion bindRotation;
         Leg[] legs;
-        KestrelGear[] kestrel;
+        GearLeg[] struts;
+        ShipType type;
         readonly Footprints.Bearing[] shoes={ new(),new(),new(),new() };
         bool sinking;
         internal float Sunk(int i) => shoes[i].Depth;
@@ -40,7 +41,7 @@ namespace Heliopause
 
         public Transform[] Parts(int i)
         {
-            if(kestrel!=null) return kestrel[i].Parts;
+            if(struts!=null) return struts[i].Parts;
             var leg = legs[i];
             return new[] { leg.upper, leg.piston, leg.brace, leg.rod, leg.foot };
         }
@@ -79,7 +80,7 @@ namespace Heliopause
 
         void Awake()
         {
-            if(kestrel!=null) return;
+            if(struts!=null) return;
             game = FindAnyObjectByType<Expedition>();
             if (landscape) Initialize(landscape);
         }
@@ -88,21 +89,22 @@ namespace Heliopause
         {
             game=owner;
             landscape=site;
-            kestrel=new KestrelGear[4];
+            type=model.Type;
+            struts=new GearLeg[4];
             legs=new Leg[4];
             for(int i=0;i<4;i++)
             {
-                kestrel[i]=new KestrelGear(model,i);
-                legs[i]=new Leg { foot=kestrel[i].Parts[0] };
-                kestrel[i].Pose(0,0,Vector3.up);
+                struts[i]=type.Gear.Build(model,i);
+                legs[i]=new Leg { foot=struts[i].Parts[0] };
+                struts[i].Pose(0,0,Vector3.up);
             }
             settled=false;
         }
 
         void OnDestroy()
         {
-            if(kestrel!=null)
-                foreach(var leg in kestrel) leg?.Dispose();
+            if(struts!=null)
+                foreach(var leg in struts) leg?.Dispose();
         }
 
         public void Initialize(Transform site)
@@ -192,26 +194,26 @@ namespace Heliopause
                 bool changed = leg.foot.gameObject.activeSelf != intact;
                 if (changed)
                 {
-                    if(kestrel==null) leg.Deploy(intact);
-                    else kestrel[i].Deploy(intact);
+                    if(struts==null) leg.Deploy(intact);
+                    else struts[i].Deploy(intact);
                 }
-                if(kestrel!=null) kestrel[i].Solid(intact && folded<.1f);
+                if(struts!=null) struts[i].Solid(intact && folded<.1f);
                 bool solid = intact && folded < .1f;
                 if (leg.solid && leg.solid.enabled != solid) leg.solid.enabled = solid;
                 // A strut that shears hides its own parts, so do not wait for a change.
                 if (!intact) shoes[i].Release(game);
                 if (!intact || (!changed && !pose)) continue;
-                if(kestrel!=null)
+                if(struts!=null)
                 {
                     var normal=Vector3.up;
-                    float limit=probe ? KestrelGear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
+                    float limit=probe ? type.Gear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
                     leg.Compress(limit);
                     if(probe) normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-leg.travel)/.10f));
                     float sunk=leg.travel<UnloadedTravel && fold==0
-                        ? shoes[i].Press(game,kestrel[i].Underside(leg.travel,normal),kestrel[i].Load(leg.travel),Time.deltaTime)
+                        ? shoes[i].Press(game,struts[i].Underside(leg.travel,normal),type.Gear.Load(type,leg.travel),Time.deltaTime)
                         : shoes[i].Lift(game,limit-leg.travel);
                     sinking|=shoes[i].Moving;
-                    kestrel[i].Pose(leg.travel,fold,normal,sunk);
+                    struts[i].Pose(leg.travel,fold,normal,sunk);
                 }
                 else Pose(leg, fold, probe);
             }
@@ -257,10 +259,10 @@ namespace Heliopause
 
         internal static float GroundLimit(Vector3 ankle, ref RaycastHit[] hits, out Vector3 normal, float fold = 0)
         {
-            if(Kestrel.Active)
+            if(Fleet.Active.Gear is Undercarriage set)
             {
                 int index=(ankle.x>0?1:0)+(ankle.z<0?2:0);
-                return KestrelGear.GroundLimit(index,ref hits,out normal);
+                return set.GroundLimit(index,ref hits,out normal);
             }
             // Fit the ball joint to the tread lugs, within its mechanical stop.
             Vector3 x = Vector3.right*TreadX, z = Vector3.forward*TreadZ;

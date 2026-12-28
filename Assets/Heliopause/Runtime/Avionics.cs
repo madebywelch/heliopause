@@ -1297,7 +1297,7 @@ namespace Heliopause
                 Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
             }
             var door=game.Bay.Door;
-            Status("ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
+            Status(game.ObservedHull.Plan!=null?"LOCK":"ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
             if(cargo!=null) Status("CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);
             Tab(p,SealTab,SealFocus,game.DoorsLocked?"UNLOCK":"SEAL + LOCK",!game.DoorsLocked);
         }
@@ -1321,7 +1321,7 @@ namespace Heliopause
                 p.Text(-36,y,$"{oxygen:0}%",18,oxygen<85?Gold:White,true,56);
             }
             Zone(41,"CABIN",ShipAir.Room.Cabin);
-            Zone(7,"ENGINE",ShipAir.Room.Engineering);
+            Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
             Zone(-27,"WASH",ShipAir.Room.WetRoom);
             if(game.ObservedRamp!=null) Zone(-61,"CARGO",ShipAir.Room.Cargo);
             p.Text(-226,-93,"OPEN",14,Gold);

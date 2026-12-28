@@ -26,7 +26,10 @@ namespace Heliopause
     internal sealed class Throng : IDisposable
     {
         internal const int Capacity=2048, Bones=SuitPose.Bones;
-        internal const int People=0, Trikes=1, Kestrels=2, Sounders=3, Figures=4;
+        // Then one figure for every class of ship, by its number.
+        internal const int People=0, Trikes=1;
+        internal static int Vessel(ShipType ship) => Trikes+ship.Id;
+        static readonly int Figures=Vessel(ShipType.All[^1])+1;
         const int Levels=6, Card=5, Hidden=255;
         const float Change=.3f; // seconds for one level to give way to the next
 
@@ -34,7 +37,7 @@ namespace Heliopause
         // for the owner's window. 100 is a person 180 pixels tall, 12 m away.
         static readonly float[][] Reach=
         {
-            new[]{250f,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0}, new[]{5.5f,2.2f,.8f,0,0}
+            new[]{250f,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0} // every ship
         };
         // Beyond this many at a level, everyone's hand-over moves closer.
         static readonly float[] Room={10,40,150,1e9f,1e9f,1e9f};
@@ -78,7 +81,7 @@ namespace Heliopause
         int top, frame, probe, stamp;
 
         const int Kinds=3; // solid, changing, shadow
-        const int Buckets=Figures*Levels*Kinds;
+        static readonly int Buckets=Figures*Levels*Kinds;
         static int Bucket(int figure,int level,int kind) => (figure*Levels+level)*Kinds+kind;
 
         internal int Count => places.Count;
@@ -331,20 +334,20 @@ namespace Heliopause
                 sample=null;
                 Object.Destroy(bench.gameObject);
             }
-            int kind=game.Model?game.Model.IsSounder?Sounders:Kestrels:-1;
-            if(kind>=0 && Ready(Trikes)) LearnVessel(game.Model,kind);
+            if(game.Model && Ready(Trikes)) LearnVessel(game.Model);
         }
 
-        internal void LearnVessel(KestrelModel model,int figure)
+        internal void LearnVessel(KestrelModel model)
         {
+            int figure=Vessel(model.Type);
             // Its paints are not its own while the hull is being surveyed.
             if(figures[figure]!=null || refused[figure] || game.damage.Surveying) return;
             var parts=new List<(Mesh,Matrix4x4,int,Material[])>();
             foreach(var part in model.Parts)
             {
-                if(part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
+                if(HaulerSkin.Inside(part) || part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
                     part.Path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal)) continue;
-                parts.Add((part.Mesh,Matrix4x4.identity,part.Path.StartsWith("Kestrel/Gear",StringComparison.Ordinal)?1:0,new[]{part.Renderer.sharedMaterial}));
+                parts.Add((part.Mesh,Matrix4x4.identity,part.Path.StartsWith("Kestrel/Gear",StringComparison.Ordinal) || part.Path=="Dray/Gear" && part.Parent!=""?1:0,new[]{part.Renderer.sharedMaterial}));
             }
             Learn(figure,parts,new[]{60000,14000,3600,1100},.035f);
         }
@@ -540,7 +543,8 @@ namespace Heliopause
 
             public void Execute()
             {
-                Span<int> count=stackalloc int[Buckets];
+                int buckets=starts.Length-1;
+                Span<int> count=stackalloc int[buckets];
                 count.Clear();
                 for(int i=0;i<top;i++) Visit(i,count,false);
                 // Whose dome is large enough to look into?
@@ -549,8 +553,8 @@ namespace Heliopause
                 for(int i=0;i<top;i++)
                     if(bodies[i].Used && bodies[i].Seen && bodies[i].Figure==People && bodies[i].Near<best) { best=bodies[i].Near; prominent[0]=i; }
                 int sum=0;
-                for(int k=0;k<Buckets;k++) { starts[k]=sum; sum+=count[k]; count[k]=starts[k]; }
-                starts[Buckets]=sum;
+                for(int k=0;k<buckets;k++) { starts[k]=sum; sum+=count[k]; count[k]=starts[k]; }
+                starts[buckets]=sum;
                 for(int i=0;i<top;i++) Visit(i,count,true);
                 // Too many at one level: bring its edge closer, a little a frame.
                 float crowd=0;
@@ -607,7 +611,7 @@ namespace Heliopause
             if(!reachTable.IsCreated)
             {
                 reachTable=new(Figures*5,Allocator.Persistent);
-                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f][l];
+                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[math.min(f,Trikes+1)][l];
                 roomTable=new(Room,Allocator.Persistent);
             }
             Slopes(eyes.transform.position);

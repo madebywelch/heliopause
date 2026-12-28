@@ -9,22 +9,7 @@ namespace Heliopause
     // read, friends, walls against furniture, and players who look for a gain.
     public static partial class HomeChecks
     {
-        static void Keeping()
-        {
-            Ground();
-            Unread();
-            Friends();
-            Furniture();
-            Shelves();
-            Crowded();
-            Charges();
-            Racks();
-            Press();
-            Rotors();
-            Fence();
-            Colours();
-            Mending();
-        }
+        static void Keeping() => All(Ground,Unread,Friends,Furniture,Shelves,Crowded,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
 
         static HomeLedger Built(Hill hill,out HomeSite site,int w=2,int d=2)
         {
@@ -326,7 +311,7 @@ namespace Heliopause
             HomeRecord.Restore(HomeRecord.Capture(ledger,0),ledger,0,hill);
             Check(ledger.Sites[0].Parts[wall].Colour==2,"and is kept in the save");
             site=ledger.Sites[0];
-            Do(ledger,hill,site,HomeKind.Deck,K(2,0),0xff);
+            Do(ledger,hill,site,HomeKind.Deck,K(2,0),0xff&~HomePart.Frame);
             Check(site.Parts[K(2,0)].State==HomePart.Flipped || site.Parts[K(2,0)].State==0,"a deck has none");
         }
 

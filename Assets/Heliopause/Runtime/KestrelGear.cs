@@ -7,7 +7,7 @@ namespace Heliopause
 {
     // The export is in ship metres. Rebase once at the machined pivot of each
     // rigid group, so the complete gear can move without updating 596 parts.
-    sealed class KestrelGear : IDisposable
+    sealed class KestrelGear : GearLeg
     {
         internal const float Ankle=.244f;
         // The export shows the struts 54 mm short of straight torque links.
@@ -24,8 +24,6 @@ namespace Heliopause
 
         enum Piece { Shoe, Slider, Piston, Guides, Lower, Upper, Body, Socket }
         readonly Segment[] pieces=new Segment[(int)Piece.Socket+1];
-        // Shear off at the bearing. The rolled lip remains integral to the hull.
-        internal readonly Transform[] Parts=new Transform[(int)Piece.Socket];
         readonly Vector3 socket,ankle,hinge,axis,toe,plane,a,b,c;
         readonly float length;
         readonly ShipType ship;
@@ -143,6 +141,8 @@ namespace Heliopause
         internal KestrelGear(KestrelModel model,int i,Transform receiver=null)
         {
             ship=model.Type;
+            // Shear off at the bearing. The rolled lip remains integral to the hull.
+            Parts=new Transform[(int)Piece.Socket];
             socket=Socket(i);
             hinge=socket-Vector3.up*.14f;
             ankle=Sole(i)+Vector3.up*Ankle;
@@ -194,31 +194,21 @@ namespace Heliopause
             brace.size=body.size-new Vector3(.24f,0,.24f);
         }
 
-        internal void Deploy(bool present)
-        {
-            foreach(var part in Parts) part.gameObject.SetActive(present);
-        }
-
-        internal void Solid(bool active)
+        internal override void Solid(bool active)
         {
             if(shoe.enabled!=active) shoe.enabled=leg.enabled=brace.enabled=active;
         }
 
         // Middle of the underside while the leg is down.
-        internal Footprints.Sole Underside(float travel,Vector3 normal)
+        internal override Footprints.Sole Underside(float travel,Vector3 normal)
         {
             var foot=Quaternion.FromToRotation(Vector3.up,normal);
             return new(ankle+axis*((Sag-travel)/axis.y)+foot*(toe*ship.Shoe.Lead-Vector3.up*Ankle),foot*Quaternion.LookRotation(toe),
                 ship.Shoe.Half,ship.Shoe.Corner,false,-axis/axis.y);
         }
 
-        // Kilograms on one shoe. The gas in the strut weighs the ship, so the
-        // stroke that everybody sees is enough to know the load.
-        internal float Load(float travel) => .25f*ship.ParkedKg*
-            Mathf.Min(2.5f,LandingSupport.Gas.Charged.Load(LandingGear.UnloadedTravel-travel));
-
         // The drawn shoe stands in its own dent. The solid one stays on the surface.
-        internal void Pose(float travel,float fold,Vector3 normal,float sunk=0)
+        internal override void Pose(float travel,float fold,Vector3 normal,float sunk=0)
         {
             var up=Vector3.up;
             // Pack the shock first, then align the long axis of the tread
@@ -307,7 +297,7 @@ namespace Heliopause
             return (limit-lift)*Vector3.Dot(axis,up)-.0006f;
         }
 
-        public void Dispose()
+        public override void Dispose()
         {
             foreach(var piece in pieces) UnityEngine.Object.Destroy(piece.mesh);
         }

@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The numbers that Tools/Blender/dray/table.py writes beside a hull: what
+    // moves and how, what is solid, where it touches the ground and where it
+    // breathes. Field names are those of the file. Metres and degrees in ship
+    // axes, with every body in its parked pose.
+    [Serializable]
+    public sealed class ShipPlan
+    {
+        [Serializable] public sealed class Body
+        {
+            public string name,kind,parent,role,toward,mate,room;
+            public Vector3 pivot,axis,point;
+            public float min,max,rest;
+        }
+
+        // A box, or a capsule whose size is its radius, height and radius.
+        [Serializable] public sealed class Solid
+        {
+            public string name,shape,body,use,room;
+            public Vector3 center,size;
+            public Quaternion rotation;
+            internal Bounds Box => new(center,size);
+        }
+
+        [Serializable] public sealed class Leg
+        {
+            public string name,tube,piston,foot,linkUpper,linkLower;
+            public Vector3 sole,socket,ankle;
+            public float footRadius,unloadedTravel,bumpTravel,retract,tilt,loadEmpty,linkLength;
+        }
+
+        [Serializable] public sealed class Outlet
+        {
+            public string name,body;
+            public float ratedKN,radius;
+            public Vector3 point,axis,arm;
+        }
+
+        [Serializable] public sealed class Opening
+        {
+            public string name,body;
+            public Vector3 center,size;
+            public Vector3[] controls;
+        }
+
+        [Serializable] public sealed class Fold { public float t,inner,outer,bridge; }
+        [Serializable] public sealed class Gate { public Vector3 hinge,toe; public float slope,width; public Fold[] schedule; }
+        [Serializable] public sealed class Flight { public Vector3 top,foot; public float stowed,reachDown; }
+        [Serializable] public sealed class Weight { public Vector3 centreEmpty; }
+        [Serializable] public sealed class Screen
+        {
+            public string name,page,body;
+            public Vector3 center,right,up,normal;
+            public float width,height;
+        }
+
+        [Serializable] public sealed class Lamp
+        {
+            public string label,body,circuit;
+            public Vector3 position,direction;
+            public float cone,kilolumen;
+        }
+
+        public Body[] bodies;
+        public Solid[] colliders,sweep,underside;
+        public Leg[] legs;
+        public Outlet[] main,lift,jets;
+        public Opening[] openings;
+        public Gate ramp;
+        public Flight stair;
+        public Weight balance;
+        public Screen[] screens;
+        public Lamp[] lamps;
+
+        // Read once. The tables never change while the game runs.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Dictionary<string,ShipPlan> known=new();
+
+        // A name without a table is a broken build, not a ship without parts.
+        internal static ShipPlan Load(string name)
+        {
+            if(known.TryGetValue(name,out var plan)) return plan;
+            var text=Resources.Load<TextAsset>(name);
+            if(!text) throw new System.IO.FileNotFoundException($"Missing Resources/{name}.json");
+            plan=JsonUtility.FromJson<ShipPlan>(text.text);
+            Resources.UnloadAsset(text);
+            if(plan.bodies is not {Length:>0} || plan.colliders is not {Length:>0} || plan.sweep is not {Length:>0} || plan.legs is not {Length:4})
+                throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
+            return known[name]=plan;
+        }
+
+        internal T Find<T>(T[] table,Predicate<T> match,string what) where T:class =>
+            Array.Find(table,match) ?? throw new System.IO.InvalidDataException($"Ship plan has no {what}");
+        internal Opening Door(string name) => Find(openings,o=>o.name==name,name);
+
+        static Bounds[] Boxes(Solid[] solids) => Array.ConvertAll(solids,s=>s.Box);
+
+        // What ground, sea and other hulls meet. A corner inside another box
+        // can never be the first to touch, so only the others bear.
+        internal KestrelHull.Form Form(float keel)
+        {
+            var hull=Boxes(sweep);
+            var low=Boxes(underside);
+            // The first bearing answers for the middle of the ship.
+            var bearings=new List<Vector3>{ new(0,-keel,0) };
+            void Corners(Bounds box,bool all)
+            {
+                for(int i=0;i<(all?8:4);i++)
+                {
+                    var p=new Vector3((i&1)==0?box.min.x:box.max.x,(i&4)==0?box.min.y:box.max.y,(i&2)==0?box.min.z:box.max.z);
+                    if(bearings.Exists(q=>(q-p).sqrMagnitude<.12f*.12f)) continue;
+                    if(!Array.Exists(hull,b=>Inside(b,p))) bearings.Add(p);
+                }
+            }
+            foreach(var strip in low) Corners(strip,false);
+            foreach(var box in hull) Corners(box,true);
+            return new(hull,Array.Empty<Bounds>(),low,bearings.ToArray(),keel);
+        }
+
+        static bool Inside(Bounds box,Vector3 p)
+        {
+            box.Expand(-.02f);
+            return box.Contains(p);
+        }
+    }
+}

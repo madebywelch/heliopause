@@ -115,7 +115,7 @@ namespace Heliopause
                 ready=true;
                 quiet=same ? Mathf.Max(0,quiet-dt) : 0;
 
-                bool entered=fresh && Sweep(a.Sounder,b.Sounder,start,end,rotation,out hit);
+                bool entered=fresh && Sweep(a.Hull,b.Hull,start,end,rotation,out hit);
                 float share=x.Landed || y.Landed ? 1 : .5f;
                 if(!entered)
                 {
@@ -149,7 +149,7 @@ namespace Heliopause
 
         // Both ships use the same surveyed sections as the terrain solver.
         // All section pairs share 15 possible separating axes for this pose.
-        internal static bool Sweep(bool sounderA,bool sounderB,Vector3 start,Vector3 end,
+        internal static bool Sweep(ShipType shipA,ShipType shipB,Vector3 start,Vector3 end,
             Quaternion rotation,out Contact hit)
         {
             hit=default;
@@ -181,10 +181,7 @@ namespace Heliopause
 
             float earliest=1.001f;
             var half=Abs(travel)*.5f;
-            var hullA=KestrelHull.ForShip(sounderA);
-            var hullB=KestrelHull.ForShip(sounderB);
-            var wingsA=KestrelHull.FairingsOf(sounderA);
-            var wingsB=KestrelHull.FairingsOf(sounderB);
+            Bounds[] hullA=shipA.Form.Hull,hullB=shipB.Form.Hull,wingsA=shipA.Form.Fairings,wingsB=shipB.Form.Fairings;
             for(int j=0;j<hullB.Length+wingsB.Length;j++)
             {
                 var b=j<hullB.Length ? hullB[j] : wingsB[j-hullB.Length];

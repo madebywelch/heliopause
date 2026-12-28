@@ -52,7 +52,13 @@ namespace Heliopause
                 {
                     bool glass=part.Material=="K / silica laminate";
                     bool cabin=part.Path.StartsWith("Kestrel/Interior/",System.StringComparison.Ordinal);
-                    if(glass || cabin || part.Path is "Kestrel/Observation glazing" or "Kestrel/Upper aeroshell"
+                    // The hauler has windows in its cab only.
+                    if(Fleet.Active.Plan!=null)
+                    {
+                        cabin=part.Path is "Dray/Cab inside" or "Dray/Cell inside";
+                        if(glass || cabin || part.Path=="Dray/Cab") waiting.Enqueue((part.Mesh,Matrix4x4.identity,glass,cabin));
+                    }
+                    else if(glass || cabin || part.Path is "Kestrel/Observation glazing" or "Kestrel/Upper aeroshell"
                         or "Kestrel/Lower monocoque" or "Kestrel/Pressure deck")
                         waiting.Enqueue((part.Mesh,Matrix4x4.identity,glass,cabin));
                 }
@@ -221,7 +227,7 @@ namespace Heliopause
         {
             var root=box.transform.parent;
             if(box is not BoxCollider shape || !root) return null;
-            return (root.name==KestrelWalk.StructureName ? box.transform.localPosition.z>Arch && (box.name!=WalkHull.Cladding || shape.center.z>Arch) :
+            return (Fleet.Active.Plan!=null ? root.name=="Cab" : root.name==KestrelWalk.StructureName ? box.transform.localPosition.z>Arch && (box.name!=WalkHull.Cladding || shape.center.z>Arch) :
                 !game.Model && root==game.weather.transform && box.name is "Bow" or "Radome" or "Port" or "Starboard") ? root : null;
         }
 

@@ -101,7 +101,7 @@ def survey(app, out, source):
     # what the first one met.
     os.environ["HELIOPAUSE_PERF_LEGS"] = "cabin,foot,climb,survey,crash"
     os.environ.pop("HELIOPAUSE_PERF_STATES", None)
-    for ship in ("Kestrel", "Sounder"):
+    for ship in ("Kestrel", "Sounder", "Dray"):
         os.environ["HELIOPAUSE_SHIP"] = ship
         play(app, out / ship, patience=1800)
         os.environ["HELIOPAUSE_PERF_STATES"] = str(out / ship / "Pipelines.graphicsstate")

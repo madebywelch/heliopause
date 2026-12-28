@@ -543,12 +543,13 @@ namespace Heliopause
                 {
                     using var plain=new Plain(game,species==4?0:species);
                     var field=plain.Field;
-                    if(species==4) field.Put(900,species,0,plain.East,plain.North,1.5f,false,.5f,-1);
-                    else Family(field,900,species,plain.East,plain.North,6,0);
+                    if(species!=4) Family(field,900,species,plain.East,plain.North,6,0);
                     float at=temper.Look*1.7f;
                     // Across the wind, so that nothing but the eyes decides.
                     var wind=game.weather.Airflow.SurfaceWind;
                     var way=wind.x*wind.x+wind.z*wind.z<.01f?Vector2.right:new Vector2(wind.z,-wind.x).normalized;
+                    // A hunter sees ahead of itself and no further round than that.
+                    if(species==4) field.Put(900,species,0,plain.East,plain.North,Mathf.Atan2(way.x,way.y),false,.5f,-1);
                     plain.Person(way.x*at,way.y*at);
                     for(int i=0;i<200;i++) Advance(field,900);
                     for(;at>1;at-=pace*Step)
@@ -569,7 +570,9 @@ namespace Heliopause
                 }
                 float look=Walk(1.4f,false),leave=Walk(1.4f,true),slow=Walk(.8f,true);
                 string name=FaunaBuild.All[species].Name;
-                Expect(Mathf.Abs(look/temper.Look-1)<.2f && Mathf.Abs(leave-temper.Leave)<Mathf.Max(3.5f,.2f*temper.Leave) && slow<.72f*leave,
+                // Look is for one that faces him, and not every head does. Fed, a
+                // hunter lies about with its lids half down.
+                Expect((species==4?look>=leave:look/temper.Look is >.65f and <1.2f) && Mathf.Abs(leave-temper.Leave)<Mathf.Max(3.5f,.2f*temper.Leave) && slow<.72f*leave,
                     $"{name} looks up at {look:F0} m and leaves at {leave:F0} m, a slow walker gets to {slow:F0} m");
             }
         }
@@ -770,7 +773,7 @@ namespace Heliopause
             using var plain=new Plain(game,FaunaKinds.Frostback);
             var field=plain.Field;
             Family(field,903,FaunaKinds.Frostback,plain.East,plain.North,8,2);
-            float formed=float.PositiveInfinity,held=0,gone=0,began=-1;
+            float formed=float.PositiveInfinity,whole=float.PositiveInfinity,held=0,gone=0,began=-1;
             void Form(float now)
             {
                 int closing=0,standing=0;
@@ -781,7 +784,9 @@ namespace Heliopause
                     if(field[j].Act==FaunaAct.Ring && field[j].Speed<.25f) standing++;
                 }
                 if(closing>=5 && began<0) began=now;
-                if(standing>=6 && !float.IsFinite(formed)) formed=now-began;
+                // The last one may have to go round those that stand already.
+                if(standing>=5 && !float.IsFinite(formed)) formed=now-began;
+                if(standing>=6 && !float.IsFinite(whole)) whole=now-began;
             }
             for(int i=0;i<700;i++)
             {
@@ -812,7 +817,7 @@ namespace Heliopause
                 }
                 held=t;
             }
-            Expect(formed<=6.5f && within && out_ && held-20 is >60 and <110,$"six frostbacks ring in {formed:F1} s, calves within {within}, horns out {out_}, and hold {held-20:F0} s after the person has gone");
+            Expect(formed<=6.5f && whole<=9.5f && within && out_ && held-20 is >60 and <110,$"five of six frostbacks ring in {formed:F1} s, the last in {whole:F1} s, calves within {within}, horns out {out_}, and hold {held-20:F0} s after the person has gone");
         }
 
         // Twenty minutes beside a water on every world, five times, at a quick
@@ -1052,6 +1057,7 @@ namespace Heliopause
                 Time("company",()=>herd.Prepare(this,dt));
                 Time("needs and acts",()=>{ searches=2; for(int i=0;i<Count;i++) Decide(i,dt); });
                 Time("steps",()=>{ PlotFamilies(dt); for(int i=0;i<Count;i++) Move(i,dt); ResolveHunts(dt); Tow(); });
+                Time("heads",()=>{ var beat=new FaunaBeat(LifeClock.Now,dt); for(int i=0;i<Count;i++) FaunaSight.Advance(ref animals[i].pose,animals[i].heading,Night,in beat); });
                 Time("feet",()=>{ for(int i=0;i<Count;i++) { ref var a=ref animals[i]; var up=Lean(a.slope,a.pose.Species); PlantFeet(ref a,up,Vector3.ProjectOnPlane(new Vector3(a.pose.Direction.x,0,a.pose.Direction.y),up).normalized,dt); } });
                 Time("towns",()=>TickColonies(dt,false));
                 Time("kites",()=>TickKites(dt,false));

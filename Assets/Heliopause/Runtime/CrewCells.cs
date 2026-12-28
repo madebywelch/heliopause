@@ -29,7 +29,7 @@ namespace Heliopause
         internal CrewCells(CrewSession crew,Expedition game):base(crew,game)
         {
             attended=Attended;
-            game.Cells.Join(crew.Me.Sounder);
+            game.Cells.Join(crew.Me.Trike);
         }
 
         internal static void Write(BinaryWriter w,FuelCell c)
@@ -171,7 +171,7 @@ namespace Heliopause
         internal override void Joined(int peer)
         {
             // A returning pilot gets their own cells back instead of four more.
-            if(Pilot(peer) is { Sounder:true } pilot)
+            if(Pilot(peer) is { Trike:true } pilot)
             {
                 if(guests.TryGetValue(pilot.Peer,out var known)) Ledger.Return(peer,known.brought,known.left);
                 else Ledger.Issue(peer);
@@ -184,8 +184,8 @@ namespace Heliopause
         {
             if(!crew.IsHost) return;
             int heir=-1;
-            foreach(var pilot in crew.Pilots) if(pilot.Peer!=peer && pilot.Sounder) { heir=pilot.Peer; break; }
-            var left=Ledger.Depart(peer,decks.TryGetValue(peer,out int deck) && Pilot(deck)?.Sounder==true ? deck : -1,heir);
+            foreach(var pilot in crew.Pilots) if(pilot.Peer!=peer && pilot.Trike) { heir=pilot.Peer; break; }
+            var left=Ledger.Depart(peer,decks.TryGetValue(peer,out int deck) && Pilot(deck)?.Trike==true ? deck : -1,heir);
             decks.Remove(peer);
             if(guests.TryGetValue(peer,out var known)) guests[peer]=(known.brought,left);
         }
@@ -252,7 +252,7 @@ namespace Heliopause
             var cell=Ledger.Find(q.Id);
             var deck=Pilot(actor.Aboard);
             if(cell==null || deck==null || actor.Frame.Lost) return CellRefusal.Moved;
-            if(q.Action==CellAction.Recover) return actor.Sounder && actor.FreightLanded?CellRefusal.None:CellRefusal.Room;
+            if(q.Action==CellAction.Recover) return actor.Trike && actor.FreightLanded?CellRefusal.None:CellRefusal.Room;
             if(q.Action==CellAction.Spill)
                 return cell.Place==CellPlace.Deck ? cell.Ship==actor.Peer ? CellRefusal.None : CellRefusal.Reach :
                     cell.Place==CellPlace.Hands && Pilot(cell.Ship)?.Aboard==actor.Peer ? CellRefusal.None : CellRefusal.Moved;
@@ -273,7 +273,7 @@ namespace Heliopause
                     game.Home.Beside(actor.Peer,site,seat.position,Reach)?CellRefusal.None:CellRefusal.Reach;
             if(q.Action==CellAction.Fit)
             {
-                if(Pilot(q.Ship) is not CrewPilot ship || !ship.Sounder) return CellRefusal.Room;
+                if(Pilot(q.Ship) is not CrewPilot ship || !ship.Trike) return CellRefusal.Room;
                 if(q.Place==CellPlace.Bay && game.Cells.Ridden(q.Ship,q.Slot)) return CellRefusal.Ridden;
                 return Near(actor,deck,new FuelCell { Place=q.Place, Ship=q.Ship, Slot=q.Slot })?CellRefusal.None:CellRefusal.Reach;
             }

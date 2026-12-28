@@ -141,7 +141,7 @@ namespace Heliopause
             var axle=motor.transform.position;
             float distance=(axle-game.eyes.transform.position).magnitude;
             // In a pressurised hold it is heard through cabin air, even in orbit.
-            bool stowed=!game.Outside && !game.Exterior && !KestrelWalk.Outside(axle,true);
+            bool stowed=!game.Outside && !game.Exterior && !ShipType.Sounder.Walls.Outside(axle);
             float air=Mathf.Sqrt(Mathf.Clamp01(stowed?game.damage.Pressure/101.3f:Squall.DensityAt(game.Altitude)));
             float path=riding ? Mathf.Lerp(.34f,1,air) : air;
             if(!riding && !game.Outside && !game.Exterior)

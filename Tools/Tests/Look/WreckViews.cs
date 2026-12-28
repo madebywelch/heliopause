@@ -180,7 +180,7 @@ namespace Heliopause
         // that broke again through its field brace.
         static IEnumerator Tumble(float lit)
         {
-            bool sounder=game.Model.IsSounder;
+            bool sounder=game.Hull==ShipType.Sounder;
             float side=sounder?7:5.9f,low=sounder?-.35f:-.1f,high=sounder?3.9f:2.3f;
             var hull=game.damage;
             for(int i=0;i<24;i++)

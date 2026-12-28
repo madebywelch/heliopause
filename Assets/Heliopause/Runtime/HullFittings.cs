@@ -24,7 +24,7 @@ namespace Heliopause
                 this.tears=tears;
             }
 
-            Vector3 Skin(Vector3 rest) => rest+HullWound.Move(rest,wounds,hull.sounder,out _);
+            Vector3 Skin(Vector3 rest) => rest+HullWound.Move(rest,wounds,hull.walls,out _);
 
             internal Cut Build()
             {
@@ -185,7 +185,7 @@ namespace Heliopause
                     {
                         float z=w.point.z+Span*(2f*i/(points.Length-1)-1);
                         sound=hull.Trace(new Vector3(0,HullWound.Axis,z)+outward*9,-outward,8.4f,false,out var rest) &&
-                            KestrelLiner.Clearance(rest,hull.sounder)>.10f;
+                            hull.walls.Clearance(rest)>.10f;
                         points[i]=sound ? Skin(rest) : default;
                     }
                     if(!sound) continue;

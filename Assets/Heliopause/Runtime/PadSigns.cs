@@ -47,7 +47,7 @@ namespace Heliopause
             ("Release to","{Square} to"), ("Right click or Esc to cancel","{Circle} to cancel"), ("Tab or Esc to return","{Circle} to return"),
             ("Use keys 1 to 8 on foot","{L1} {R1} on foot"),
             ("SPACE   LIFT    /    H   HOVER","{R2}   LIFT"),
-            ("Q parts","{L1} {R1} parts"), ("Wheel turn","{Left} {Right} turn"), ("Hold Q for the parts","{L1} {R1} change the part"),
+            ("Wheel turn","{Left} {Right} turn"),
             ("W / S   Push","{R2} {L2}   Push"), ("W / S   Drive     A / D   Steer","{R2} {L2}   Drive     {LS}   Steer"),
             ("W A S D","{LS}"),
             ("Hold X to fold","Hold {L2} to fold"),

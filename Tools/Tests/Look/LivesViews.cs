@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
+using Unity.Profiling;
 using UnityEditor;
 using UnityEngine;
 
@@ -189,6 +191,110 @@ namespace Heliopause
         {
             var side=Vector3.Cross(Vector3.up,line).normalized;
             return (Vector3.Dot(side,light)<0?-side:side)*metres;
+        }
+
+        [LookView("sight")] static IEnumerator SightDay(Vector3 spot,Vector3 light) => Sighted(0,"day",0);
+        [LookView("sight-dusk")] static IEnumerator SightLumen(Vector3 spot,Vector3 light) => Sighted(2,"lumen",0);
+        [LookView("sight-night")] static IEnumerator SightNight(Vector3 spot,Vector3 light) => Sighted(0,"night",-16);
+
+        // The P layer over a herd that has noticed nothing, then the first that sees
+        // the walker, then its call on the way, then the herd on the run. Each from
+        // the walker's own eyes and from a height.
+        static IEnumerator Sighted(int world,string hour,float sun)
+        {
+            deadline+=1200;
+            using var s=new Scene();
+            float wait=0;
+            if(sun<0)
+            {
+                int was=OceanWorld.World;
+                OceanWorld.World=world;
+                RunChecks.Shore(new System.Random(400+world),out double e,out double n,out _);
+                while(wait<400000 && Mathf.Asin(SolarSystem.Surface(world,e/OceanWorld.Radius,n/OceanWorld.Radius,5,BinarySystem.Time+wait).Direction.y)*Mathf.Rad2Deg>sun) wait+=300;
+                OceanWorld.World=was;
+            }
+            yield return Settle(s,world,0,wait);
+            var owner=typeof(Expedition).GetProperty("Fauna",Instance);
+            var before=game.Fauna;
+            Direct(s,LifeSeason.Plenty,new RunChecks.Leg(LifeStation.Feed,s.E(58,0),s.N(58,0),9999,FaunaAct.Graze));
+            RunChecks.Family(s.Field,904,s.Kind,s.E(58,0),s.N(58,0),10,2);
+            RunChecks.Family(s.Field,905,s.Kind,s.E(120,45),s.N(120,45),6,1);
+            s.Sit(s.E(-20,0),s.N(-20,0));
+            yield return s.Until(()=>false,45,lives);
+            owner.SetValue(game,s.Field);
+            var hud=Layer(true);
+            var stance=typeof(Footing).GetField("stance",Instance);
+            float at=0;
+            game.eyes.fieldOfView=60;
+            Vector3 Herd() => s.Field.Count==0?Vector3.zero:s.Field[Mathf.Max(0,s.Who(p=>p.Rank==0 && p.Herd==904))].Position;
+            IEnumerator Walk(float pace,Func<bool> until,float limit)
+            {
+                for(float t=0;t<limit && !until();t+=1f/30)
+                {
+                    at+=pace/30;
+                    s.Sit(s.E(at,0),s.N(at,0));
+                    var eye=s.At(s.E(at,0),s.N(at,0),1.65f);
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Herd()+Vector3.up*.4f-eye));
+                    yield return s.Frame(1f/30,lives);
+                }
+            }
+            IEnumerator Take(string label)
+            {
+                Save($"sight-{hour}-{label}");
+                Vector3 own=game.eyes.transform.position,way=Vector3.ProjectOnPlane(Herd()-own,Vector3.up).normalized;
+                var turned=game.eyes.transform.rotation;
+                var high=Herd()-way*30+Vector3.up*17;
+                game.eyes.transform.SetPositionAndRotation(high,Quaternion.LookRotation(Herd()+way*4-high));
+                for(int i=0;i<2;i++) { s.Field.Tick(0); yield return Frames(1); }
+                Save($"sight-{hour}-{label}-high");
+                game.eyes.transform.SetPositionAndRotation(own,turned);
+                int calm=0,uneasy=0,seen=0;
+                for(int i=0;i<s.Field.Count;i++) { float m=s.Field.Mood(i); if(m==0) calm++; else if(m==1) seen++; else uneasy++; }
+                Debug.Log(FormattableString.Invariant($"LOOK sight {hour} {label}: walker {(Herd()-own).magnitude:F0} m from the old one, {calm} calm, {uneasy} uneasy, {seen} have seen him, {hud.AnimalMarks} marked, sun {s.Field.SunHeight:F0}"));
+            }
+            bool Called(float age) { foreach(var cry in s.Field.Cries) if(cry.id!=0 && cry.age>=age && cry.age<6) return true; return false; }
+            try
+            {
+                stance.SetValue(game.Feet,1f);
+                yield return Walk(1.45f,()=>at>14,40);
+                yield return Walk(0,()=>false,2);
+                yield return Take("calm");
+                using(var draw=ProfilerRecorder.StartNew(ProfilerCategory.Gui,"GUI.Repaint",120))
+                {
+                    yield return Walk(0,()=>false,4);
+                    double sum=0;
+                    for(int i=0;i<draw.Count;i++) sum+=draw.GetSample(i).Value;
+                    // The fields of view alone, without the names and tracks that were there before.
+                    var tracks=(IDictionary)typeof(Instruments).GetField("tracks",Instance).GetValue(hud);
+                    var fans=(IList)typeof(Instruments).GetField("fans",Instance).GetValue(hud);
+                    var strokes=(IList)typeof(Instruments).GetField("lines",Instance).GetValue(hud);
+                    var paint=typeof(Instruments).GetMethod("View",Instance);
+                    var clock=new System.Diagnostics.Stopwatch();
+                    int shown=0;
+                    for(int k=0;k<100;k++)
+                        for(int i=shown=0;i<s.Field.Count && shown<12;i++)
+                        {
+                            object track=tracks[(s.Field[i].Id,false)];
+                            if(track==null) continue;
+                            var input=new object[]{i,track,shown==0,1280f,720f};
+                            clock.Start();
+                            paint.Invoke(hud,input);
+                            clock.Stop();
+                            shown++;
+                            if(shown==12) { fans.Clear(); strokes.Clear(); }
+                        }
+                    Debug.Log(FormattableString.Invariant($"LOOK sight {hour} IMGUI {sum*1e-6/Math.Max(1,draw.Count):F3} ms a frame with {hud.AnimalMarks} animals, of which the fields of view of {shown} take {clock.Elapsed.TotalMilliseconds/100:F3} ms"));
+                }
+                stance.SetValue(game.Feet,0f);
+                yield return Walk(1.6f,()=>s.Who(p=>p.Act==FaunaAct.Watch && p.Focus!=Vector2.zero)>=0,40);
+                yield return Walk(1.6f,()=>false,.7f);
+                yield return Take("noticed");
+                yield return Walk(2.65f,()=>Called(.45f),30);
+                yield return Take("call");
+                yield return Walk(0,()=>Called(1.7f),3);
+                yield return Take("run");
+            }
+            finally { stance.SetValue(game.Feet,0f); Layer(false); owner.SetValue(game,before); }
         }
 
         [LookView("lives-drink")] static IEnumerator DrinkVesper(Vector3 spot,Vector3 light) => Drinking(0,0,"");

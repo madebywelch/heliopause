@@ -110,6 +110,8 @@ namespace Heliopause
             var deck = support.transform;
             if (deck == berth || deck == pillow) return null;
             if (deck == steps || deck == toe || deck == sill || game.ObservedRamp is CargoRamp gate && deck.IsChildOf(gate.Root)) return ramp;
+            // On a hull with a plan the treads hang on its moving bodies.
+            if (game.ObservedHull.Plan != null && (support.name == "Steps" || support.name.StartsWith("Ramp ", System.StringComparison.Ordinal))) return ramp;
             if (deck.IsChildOf(ship)) return cabin;
             // Homes have the ship's deck plate. A shelter floor is soft.
             if (support.name == "Home shell") return game.Home.Fabric(hit) ? soil : cabin;

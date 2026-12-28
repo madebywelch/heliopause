@@ -26,7 +26,6 @@ namespace Heliopause
             internal readonly List<Plate> open=new();
             internal readonly HullWound[] holes;
             readonly HullWound[] breaks;
-            readonly bool sounder;
 
             // The same hash as Scatter in HullSurface.hlsl.
             static float Scatter(float x,float y)
@@ -62,7 +61,6 @@ namespace Heliopause
 
             internal Tears(HullPlating hull,HullWound[] wounds)
             {
-                sounder=hull.sounder;
                 holes=Array.FindAll(wounds,w=>w.torn && !w.mended);
                 breaks=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Frame && !w.mended);
                 var violent=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Blow && w.speed>=12 || w.kind==HullWound.Kind.Frame);
@@ -98,7 +96,7 @@ namespace Heliopause
                     var plate=pair.Value;
                     plate.centre/=Mathf.Max(plate.area,1e-6f);
                     plate.normal.Normalize();
-                    if(plate.area>.22f && KestrelLiner.Openings(plate.centre)>.30f) whole.Add((pair.Key,plate));
+                    if(plate.area>.22f && hull.walls.Openings(plate.centre)>.30f) whole.Add((pair.Key,plate));
                 }
                 // The order of a dictionary is not a fact that crews share.
                 whole.Sort((a,b)=>a.key.CompareTo(b.key));

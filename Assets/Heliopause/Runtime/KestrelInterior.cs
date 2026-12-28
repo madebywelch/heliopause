@@ -39,7 +39,7 @@ namespace Heliopause
             Root=new GameObject("Cabin mechanisms").transform;
             Root.SetParent(model.transform,false);
             shield.SetParent(Root,false);
-            shieldFrame=Engineering.Facing(model.IsSounder);
+            shieldFrame=Engineering.Facing(model.Type);
             foreach(var part in model.Parts)
             {
                 if(part.Name=="Reactor   /   shield and bus") part.Transform.SetParent(shield,false);
@@ -71,6 +71,21 @@ namespace Heliopause
 
         internal Transform Get(string name) => assemblies[name].pose;
         internal Bounds Envelope(string name) => assemblies[name].rest;
+
+        // The same closed envelope on a model that nobody fitted out, for the
+        // leaves of a friend's ship.
+        internal static Bounds Rest(KestrelModel model,string key)
+        {
+            Bounds? rest=null;
+            foreach(var part in model.Parts)
+            {
+                if(part.Name!=Prefix+key) continue;
+                var box=rest??part.Bounds;
+                box.Encapsulate(part.Bounds);
+                rest=box;
+            }
+            return rest ?? throw new InvalidOperationException("Kestrel missing "+Prefix+key);
+        }
 
         internal BoxCollider Shape(string name)
         {

@@ -27,6 +27,9 @@ def run():
                    "-logFile", str(log), "-executeMethod", "Heliopause.HomeChecks.Run"]
         code = verify.unity(command, dict(os.environ), int(os.environ.get("UNITY_TIMEOUT", "600")))
         count, _, failure, last = verify.evidence(log)
+        for line in log.read_text(errors="replace").splitlines():
+            if line.startswith(("MISSED ", "HOME ")):
+                print(line)
         if code or failure or last != "home checks completed":
             raise RuntimeError(f"HomeChecks failed ({code}), see {log}. {failure}")
         print(f"HomeChecks passed, {count-1} checks", flush=True)

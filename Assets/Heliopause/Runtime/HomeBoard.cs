@@ -66,6 +66,8 @@ namespace Heliopause
             site=near.Site;
             var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
+            // An open room most often waits for somebody to close its frames.
+            if(room==null && site.Waiting(out int missing) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {missing:N0} kg to close";
             string name=typing==site?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
@@ -462,37 +464,23 @@ namespace Heliopause
             if(build?.Active!=true) return;
             float x=w*.5f;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
+            if(build.Choosing) { DrawWheel(build.Wheel,w,h); if(build.Wheel.Seen>0) return; }
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
             if(build.Undoing>0)
             {
                 Fill(x-41,h*.5f+22,82,6,new Color(0,0,0,.5f));
                 Fill(x-40,h*.5f+23,80*Clamp01(build.Undoing),4,Brass);
             }
-            // The strip lies along the lower edge, so the part itself stays in view.
-            const float size=92, tall=94;
-            float wide=560, y=h-(build.Choosing?2*tall+92:138);
-            if(game.Prompt.Length>0 && !build.Choosing) y-=39;
-            Plate(new Rect(x-wide/2,y-20,wide,75),new Color(.008f,.009f,.01f,.80f));
-            Text(x-wide/2+16,y-17,build.Card,17,Ivory,340);
-            string stock=build.Cost>0?$"{build.Stock-build.Cost:N0} kg left":$"{build.Stock:N0} kg stock";
-            Text(x+wide/2-166,y-15,stock,15,build.Cost>build.Stock?Brass:SteelText,150,true);
-            Text(x-wide/2+16,y+7,build.Note,14,no?Brass:Ivory,wide-32);
-            Text(x-wide/2+16,y+28,build.Keys,13,SteelText,wide-32);
-            if(!build.Choosing) return;
-            float left=x-HomeBuild.Row*size/2, top=h-2*tall-20;
-            Plate(new Rect(left-8,top-8,HomeBuild.Row*size+16,2*tall+16),new Color(.008f,.009f,.01f,.88f),8);
-            for(int i=0;i<HomeBuild.Strip.Length;i++)
-            {
-                var kind=HomeBuild.Strip[i];
-                bool chosen=kind==build.Kind;
-                var r=new Rect(left+i%HomeBuild.Row*size+2,top+i/HomeBuild.Row*tall+2,size-4,tall-4);
-                Plate(r,chosen?Burnished:new Color(.026f,.03f,.031f));
-                Plate(r,chosen?Brass:Lip,5,chosen?2:1);
-                if(game.Tools.Sketch(kind) is Texture2D picture) GUI.DrawTexture(new Rect(r.x+8,r.y+5,size-20,50),picture,ScaleMode.ScaleToFit);
-                Text(r.x+4,r.y,(i+1)%10+"",13,chosen?Brass:SteelText,20);
-                Text(r.x,r.y+53,HomeShape.Name(kind),12,chosen?Ivory:SteelText,size-4,true);
-                Text(r.x,r.y+69,$"{HomeShape.Kg(kind)} kg",11,SteelText,size-4,true);
-            }
+            const float wide=740;
+            float left=x-wide/2, y=h-138;
+            if(game.Prompt.Length>0) y-=39;
+            Plate(new Rect(left,y-20,wide,75),new Color(.008f,.009f,.01f,.84f));
+            // A room says on one line what it takes and what there is.
+            bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=sized?build.Whole>build.Stock:build.Cost>build.Stock;
+            Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);
+            if(!sized) Text(left+wide-166,y-15,build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} kg left":$"{build.Stock:N0} kg stock",15,scarce?Brass:SteelText,150,true);
+            Text(left+16,y+7,build.Note,14,no || sized && scarce?Brass:Ivory,wide-32);
+            Text(left+16,y+28,build.Keys,13,SteelText,wide-32);
         }
     }
 }

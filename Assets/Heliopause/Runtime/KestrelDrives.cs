@@ -15,15 +15,22 @@ namespace Heliopause
         readonly List<Vector3> vertices=new();
         readonly List<int>[] faces={new(),new(),new()};
         readonly Transform parent;
-        readonly bool sounder;
+        readonly ShipType ship;
         Mesh ports;
 
         public KestrelDrives(KestrelModel model,Transform parent)
         {
             this.parent=parent;
-            sounder=model.IsSounder;
+            ship=model.Type;
             foreach(var part in model.Parts)
             {
+                if(ship.Plan!=null)
+                {
+                    // Every nozzle of this hull is modelled. Only its throats glow.
+                    if(part.Material is "Dray  /  Drive  /  Carbon throat" or "Dray  /  Drive  /  Heat bluing")
+                        throats.Add((part.Renderer,part.Parent.StartsWith("Lift",System.StringComparison.Ordinal) ? part.Bounds.center.z>0 ? 1 : 2 : 0));
+                    continue;
+                }
                 if(!part.Material.StartsWith("Kestrel  /  Drive  /  ",System.StringComparison.Ordinal)) continue;
                 switch(part.Material.Substring("Kestrel  /  Drive  /  ".Length))
                 {
@@ -46,6 +53,7 @@ namespace Heliopause
         internal static KestrelDrives BuildPorts(KestrelModel model,Transform parent)
         {
             var drives=new KestrelDrives(model,parent);
+            if(drives.ship.Plan!=null) return drives;
             foreach(Circuit circuit in System.Enum.GetValues(typeof(Circuit)))
             {
                 drives.Mount(circuit,-1);
@@ -56,8 +64,12 @@ namespace Heliopause
         }
 
         // The ship in use has its ports on the engine wash, any other on its model.
-        internal static MeshRenderer Ports(Expedition game,KestrelModel model) =>
-            (model==game.Model ? game.weather.exhaust.transform : model.transform).Find("Ceramic control ports").GetComponent<MeshRenderer>();
+        // Null for a hull that has them in its own mesh.
+        internal static MeshRenderer Ports(Expedition game,KestrelModel model)
+        {
+            var mount=(model==game.Model ? game.weather.exhaust.transform : model.transform).Find("Ceramic control ports");
+            return mount ? mount.GetComponent<MeshRenderer>() : null;
+        }
 
         // The freighter carries the cutter's engine pair in the middle of its
         // cargo shoulder. This is how far outboard and up the starboard pair
@@ -67,7 +79,7 @@ namespace Heliopause
 
         // Main exits from port to starboard, then the fore and aft lift jets.
         // Exhaust, dust, sound, smoke, soot and contacts all start from here.
-        public static Vector3 Outlet(int i,bool sounder)
+        static Vector3 Outlet(int i,bool sounder)
         {
             if(i<4)
             {
@@ -79,48 +91,101 @@ namespace Heliopause
             return i<6 ? new Vector3(2*side,-1.012f,5.2f) : new Vector3(2.2f*side,-.832f,-7.1f);
         }
 
-        public static void Volume(Renderer flame,Vector3 axis,float radius,bool control)
+        // A main or lift outlet. Reach is the length of its flame against that of
+        // a Kestrel bell of the same bore.
+        internal readonly struct Bore
         {
-            float scale=radius/.46f, reach=control?1.65f:1;
+            internal readonly Vector3 Point;
+            internal readonly float Radius, Reach;
+            internal readonly string Body;
+            internal Bore(Vector3 point,float radius,float reach=1,string body=null)
+            {
+                Point=point;
+                Radius=radius;
+                Reach=reach;
+                Body=body;
+            }
+        }
+
+        internal static readonly Bore[] CutterOutlets=Bells(false), FreightOutlets=Bells(true);
+        static Bore[] Bells(bool sounder)
+        {
+            var result=new Bore[8];
+            for(int i=0;i<8;i++) result[i]=new(Outlet(i,sounder),i<4?.415f:.465f);
+            return result;
+        }
+
+        // Two bells of 2.7 m. Their flames would be as long as the ship.
+        internal static readonly Bore[] HaulerOutlets={
+            new(new(-4.72f,3.77f,-16.7f),1.34f,.42f,"Bell port"),default,default,new(new(4.72f,3.77f,-16.7f),1.34f,.42f,"Bell starboard"),
+            new(new(-3.32f,2.17f,8.2f),.639f,.8f,"Lift nozzle Fore port"),new(new(3.32f,2.17f,8.2f),.639f,.8f,"Lift nozzle Fore starboard"),
+            new(new(-4.72f,1.45f,-7.15f),.62f,.8f,"Lift nozzle Aft port"),new(new(4.72f,1.45f,-7.15f),.62f,.8f,"Lift nozzle Aft starboard")
+        };
+
+        public static void Volume(Renderer flame,Vector3 axis,float radius,bool control) => Volume(flame,axis,radius,control?1.65f:1);
+
+        internal static void Volume(Renderer flame,Vector3 axis,float radius,float reach)
+        {
+            float scale=radius/.46f;
             flame.transform.localPosition=axis*(4.7f*scale*reach);
             flame.transform.localRotation=Quaternion.FromToRotation(Vector3.back,axis);
             flame.transform.localScale=new Vector3(2.6f,2.6f,10*reach)*scale;
             flame.enabled=false;
         }
 
-        internal static (Vector3 point,Vector3 normal,Vector3 mouth,Vector3 axis,float radius)
-            Socket(Circuit circuit,float side,bool sounder)
+        // The starboard jet of a circuit. Point and normal belong to the skin.
+        internal readonly struct Port
         {
-            (Vector3 point,Vector3 normal,Vector3 axis,float radius) socket=circuit switch
+            internal readonly Vector3 Point,Normal,Axis;
+            internal readonly float Radius;
+            internal Port(Vector3 point,Vector3 normal,Vector3 axis,float radius)
             {
-                Circuit.LateralFore => (new(3.3134f,-.077f,8.76f),new(.937f,-.28f,.209f),Vector3.right,.084f),
-                Circuit.LateralAft => (new(5.64f,1.19f,-9.1f),new(.708f,.705f,.051f),Vector3.right,.084f),
-                Circuit.RollUp => (new(1.5f,-.8906f,9.74f),new(.137f,-.981f,.139f),Vector3.down,.098f),
-                Circuit.RollDown => (new(1.5f,2.7205f,9.74f),new(.128f,.983f,.136f),Vector3.up,.098f),
-                Circuit.Trim => (new(5f,.7345f,-9.41f),new(.423f,-.906f,-.024f),Vector3.down,.098f),
-                Circuit.Dorsal => (new(5f,1.576f,-9.41f),new(-.232f,.97f,-.078f),Vector3.up,.098f),
-                Circuit.Reverse => (new(0.79f,2.3859f,11.69f),new(.046f,.981f,.190f),new(0,.68f,.733f),.109f),
-                Circuit.Brake => (new(0.79f,-.5865f,11.69f),new(.096f,-.964f,.25f),new(0,-.68f,.733f),.109f),
-                _ => throw new System.ArgumentOutOfRangeException(nameof(circuit))
-            };
-            var (point,normal,axis,radius)=socket;
-            // Surveyed on the freight cladding. Keep the original horizontal
-            // moment arms and thrust axes for the shared control mixer.
-            if(sounder)
-            {
-                (point,normal)=circuit switch
-                {
-                    Circuit.LateralFore => (new Vector3(3.4398f,-.22f,8.76f),new Vector3(.890f,-.443f,.109f)),
-                    Circuit.LateralAft => (new Vector3(7.035f,.68f,-9.1f),Vector3.right),
-                    Circuit.RollUp => (new Vector3(1.5f,-1.1420f,9.74f),new Vector3(.056f,-.993f,-.106f)),
-                    Circuit.RollDown => (new Vector3(1.5f,4.1149f,9.74f),new Vector3(.032f,.992f,.120f)),
-                    Circuit.Trim => (new Vector3(5,-.3443f,-9.41f),new Vector3(-.017f,-.999f,-.039f)),
-                    Circuit.Dorsal => (new Vector3(5,3.9305f,-9.41f),new Vector3(-.033f,.999f,-.018f)),
-                    Circuit.Reverse => (new Vector3(.79f,3.7618f,11.69f),new Vector3(.022f,.980f,.20f)),
-                    Circuit.Brake => (new Vector3(.79f,-1.1713f,11.69f),new Vector3(.011f,-1,.014f)),
-                    _ => throw new System.ArgumentOutOfRangeException(nameof(circuit))
-                };
+                Point=point;
+                Normal=normal;
+                Axis=axis;
+                Radius=radius;
             }
+        }
+
+        // In the order of DriveLayout.Circuit.
+        internal static readonly Port[] CutterPorts={
+            new(new(3.3134f,-.077f,8.76f),new(.937f,-.28f,.209f),Vector3.right,.084f),
+            new(new(5.64f,1.19f,-9.1f),new(.708f,.705f,.051f),Vector3.right,.084f),
+            new(new(1.5f,-.8906f,9.74f),new(.137f,-.981f,.139f),Vector3.down,.098f),
+            new(new(1.5f,2.7205f,9.74f),new(.128f,.983f,.136f),Vector3.up,.098f),
+            new(new(5f,.7345f,-9.41f),new(.423f,-.906f,-.024f),Vector3.down,.098f),
+            new(new(5f,1.576f,-9.41f),new(-.232f,.97f,-.078f),Vector3.up,.098f),
+            new(new(.79f,2.3859f,11.69f),new(.046f,.981f,.190f),new(0,.68f,.733f),.109f),
+            new(new(.79f,-.5865f,11.69f),new(.096f,-.964f,.25f),new(0,-.68f,.733f),.109f)
+        };
+
+        // Surveyed on the freight cladding. Keep the original horizontal
+        // moment arms and thrust axes for the shared control mixer.
+        internal static readonly Port[] FreightPorts={
+            new(new(3.4398f,-.22f,8.76f),new(.890f,-.443f,.109f),Vector3.right,.084f),
+            new(new(7.035f,.68f,-9.1f),Vector3.right,Vector3.right,.084f),
+            new(new(1.5f,-1.1420f,9.74f),new(.056f,-.993f,-.106f),Vector3.down,.098f),
+            new(new(1.5f,4.1149f,9.74f),new(.032f,.992f,.120f),Vector3.up,.098f),
+            new(new(5,-.3443f,-9.41f),new(-.017f,-.999f,-.039f),Vector3.down,.098f),
+            new(new(5,3.9305f,-9.41f),new(-.033f,.999f,-.018f),Vector3.up,.098f),
+            new(new(.79f,3.7618f,11.69f),new(.022f,.980f,.20f),new(0,.68f,.733f),.109f),
+            new(new(.79f,-1.1713f,11.69f),new(.011f,-1,.014f),new(0,-.68f,.733f),.109f)
+        };
+
+        // Modelled jets blow along their own axis. No mounting plane is needed.
+        static Port Jet(float x,float y,float z,Vector3 axis,float radius) => new(new(x,y,z),axis,axis,radius);
+        internal static readonly Port[] HaulerPorts={
+            Jet(5.74f,4.65f,8.02f,Vector3.right,.07f), Jet(6.46f,4.61f,-12.25f,Vector3.right,.07f),
+            Jet(4.22f,3.25f,8.86f,Vector3.down,.08f), Jet(5.5f,4.81f,8.02f,Vector3.up,.08f),
+            Jet(6.42f,3.03f,-12.25f,Vector3.down,.08f), Jet(6.26f,4.78f,-12.25f,Vector3.up,.08f),
+            Jet(5.5f,4.65f,8.24f,Vector3.forward,.085f), Jet(4.22f,3.47f,9.02f,Vector3.forward,.085f)
+        };
+
+        internal static (Vector3 point,Vector3 normal,Vector3 mouth,Vector3 axis,float radius)
+            Socket(Circuit circuit,float side,ShipType ship)
+        {
+            var port=ship.Ports[(int)circuit];
+            var (point,normal,axis,radius)=(port.Point,port.Normal,port.Axis,port.Radius);
             point.x*=side;
             normal.x*=side;
             normal.Normalize();
@@ -133,9 +198,17 @@ namespace Heliopause
             return (point,normal,mouth,axis,radius);
         }
 
+        // Where a circuit blows, with its nozzle built unless the hull has one.
+        public (Vector3 mouth,Vector3 axis,float radius) Seat(Circuit circuit,float side)
+        {
+            if(ship.Plan==null) return Mount(circuit,side);
+            var jet=Socket(circuit,side,ship);
+            return (jet.point,jet.axis,jet.radius);
+        }
+
         public (Vector3 mouth,Vector3 axis,float radius) Mount(Circuit circuit,float side)
         {
-            var (point,normal,mouth,axis,radius)=Socket(circuit,side,sounder);
+            var (point,normal,mouth,axis,radius)=Socket(circuit,side,ship);
             Vector3 across=Vector3.Cross(normal,axis).normalized;
             if(across.sqrMagnitude<.5f) across=Vector3.up;
             const int count=40;

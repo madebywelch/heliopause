@@ -6,23 +6,20 @@ namespace Heliopause
     {
         // Each part weighs on the toe by how far along the ramp it lies. The
         // hinge carries the rest, so a little over a third stands on the ground.
-        internal static float ToeKg {get;}=(ShipType.Sounder.RampLeafKg*.92f+
+        internal static float ToeKg => (ShipType.Sounder.RampLeafKg*.92f+
             ShipType.Sounder.RampSlideKg*(4*(PanelStart+PanelEnd)*.5f+10*Stroke))/Run;
         // How far behind the lip its underside can still reach into the ground.
         const float Bite=.30f, Thickness=.038f;
         readonly Footprints.Bearing toe=new();
         // Half the depth and half the width of what stands on the ground.
-        internal static Vector2 LipHalf => new(.5f*Bite,HalfSpan(4));
-
-        // Metres that the drawn toe stands below the one that carries boots.
-        internal float Sunk { get; private set; }
+        internal override Vector2 Foot => new(.5f*Bite,HalfSpan(4));
 
         // Lowest edge of the last slide, on the deck.
         static Vector3 Lip(Quaternion tilt) => Hinge+tilt*new Vector3(0,Run,-4*Step-Thickness);
 
         // Once the actuators let go, the ramp lies on its toe with its own
         // weight. Everybody derives this from the angle and the ground.
-        internal void Bed(Expedition game,bool landed,float dt)
+        internal override void Bed(Expedition game,bool landed,float dt)
         {
             float before=Sunk;
             if(Open && landed && SlopeDegrees!=0)
@@ -32,7 +29,7 @@ namespace Heliopause
                 float load=ToeKg+(game.GetComponent<Footprints>() is Footprints land && land
                     ? land.Crossing(Root.TransformPoint(Hinge),Root.TransformPoint(Tip)) : 0);
                 var swing=Tip-Hinge;
-                Sunk=toe.Press(game,new(Root.TransformPoint(middle),Root.rotation*facing,new(LipHalf.y,LipHalf.x),0,true,
+                Sunk=toe.Press(game,new(Root.TransformPoint(middle),Root.rotation*facing,new(Foot.y,Foot.x),0,true,
                     Root.rotation*new Vector3(0,-1,swing.y/swing.z)),load,dt);
             }
             else
@@ -44,7 +41,7 @@ namespace Heliopause
             if(Sunk!=before) Drape();
         }
 
-        internal void Depart(Expedition game)
+        internal override void Depart(Expedition game)
         {
             toe.Release(game);
             Sunk=0;
@@ -58,7 +55,7 @@ namespace Heliopause
         }
 
         // How much lower the drawn tread is than the solid one at this point.
-        internal float Drop(Vector3 deck) => Sunk==0 || Mathf.Abs(deck.x)>2 ? 0 :
+        internal override float Drop(Vector3 deck) => Sunk==0 || Mathf.Abs(deck.x)>2 ? 0 :
             Sunk*Mathf.InverseLerp(Hinge.z,Tip.z,deck.z)*(deck.z<Tip.z-.02f?0:1);
     }
 }

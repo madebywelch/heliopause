@@ -23,13 +23,13 @@ namespace Heliopause
             this.game = game;
             this.motor = motor;
             eye = game.eyes.transform;
-            if (Kestrel.Active)
+            if (Fleet.Active.Deck is ShipType.Layout deck)
             {
-                viewYaw = 247;
-                aisle = 1;
-                pillow = new(-2.27f, .97f, 7.42f);
-                reclined = new(-2.384f, .733f, 5.922f);
-                edge = new(-1.837f, 1.42f, 6.87f);
+                viewYaw = deck.Window;
+                aisle = deck.Aisle;
+                pillow = deck.Pillow;
+                reclined = deck.Foot;
+                edge = deck.Edge;
             }
             else
             {

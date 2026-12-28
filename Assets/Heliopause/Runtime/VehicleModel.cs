@@ -52,7 +52,7 @@ namespace Heliopause
 
         // Advance the springs over a new contact plane, in the ship's frame. The
         // drawn ramp hangs below the solid one, and the wheels go down with it.
-        internal void Suspend(Vector3 up,float gravity,Vector3 rampTip,Vector4 bed,float dt,CargoRamp ramp=null)
+        internal void Suspend(Vector3 up,float gravity,Vector3 rampTip,Vector4 bed,float dt,SternGate ramp=null)
         {
             if(ramp!=null)
                 for(int i=0;i<Spec.Wheels.Length;i++) bed[i]-=ramp.Drop(Root.localPosition+Root.localRotation*new Vector3(Spec.Wheels[i].X,0,Spec.Wheels[i].Z));

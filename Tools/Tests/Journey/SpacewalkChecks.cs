@@ -236,7 +236,7 @@ namespace Heliopause
         static void CheckLateLine(Expedition game)
         {
             var hull=new HullShape();
-            hull.Fit(game.CargoRamp!=null,0,1);
+            hull.Fit(game.Hull,0,1);
             var random=new System.Random(31);
             float Any(float low,float high) => Mathf.Lerp(low,high,(float)random.NextDouble());
             var nodes=typeof(Lifeline).GetField("now",Hidden);
@@ -245,7 +245,7 @@ namespace Heliopause
             while(tried<60)
             {
                 var waist=new Vector3(Any(-10,10),Any(-6,8),Any(-14,12));
-                if(hull.Nearest(waist,out _)<1 || Vector3.Distance(waist,Lifeline.Hook(Rail.Hatch))>22) continue;
+                if(hull.Nearest(waist,out _)<1 || Vector3.Distance(waist,game.Hull.Side.Hook)>22) continue;
                 tried++;
                 var line=new Lifeline(null);
                 line.Trail(Rail.Hatch,hull,waist);
@@ -261,7 +261,7 @@ namespace Heliopause
                     // Knots, because a stretch between two of them may cut a corner. The
                     // hook sits in the recess, where these sections are solid.
                     foreach(var knot in (Vector3[])nodes.GetValue(line))
-                        if((knot-Lifeline.Hook(Rail.Hatch)).sqrMagnitude>2.2f && hull.Nearest(knot,out _)<-.05f) through++;
+                        if((knot-game.Hull.Side.Hook).sqrMagnitude>2.2f && hull.Nearest(knot,out _)<-.05f) through++;
                 }
                 if(line.Corners>0) bent++;
                 if(through>0 && wrong++==0) first=$"{through} knots inside with the wearer at {waist:F1} and {line.Corners} corners";
@@ -504,7 +504,7 @@ namespace Heliopause
                 var way=new Vector3((float)(ring*Math.Cos(turn)),(float)z,(float)(ring*Math.Sin(turn)));
                 var place=(rail==Rail.Stern?new Vector3(0,.8f,-14):new Vector3(0,.8f,-2))+
                     Vector3.Scale(way,new Vector3(9,7,13))*(.55f+.6f*(float)random.NextDouble());
-                if(walk.Clearance(place)<.7f || Vector3.Distance(place,Lifeline.Hook(rail))>27) continue;
+                if(walk.Clearance(place)<.7f || Vector3.Distance(place,game.Hull.Way(rail).Hook)>27) continue;
                 tried++;
                 // Go there from the doorway along the line it would really have,
                 // so the corners are the ones a drifting pilot collects.

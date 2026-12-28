@@ -207,6 +207,42 @@ namespace Heliopause
             }
         }
 
+        // One lamp for each fitting that lights a room. Their lenses still glow by
+        // themselves, and the floods outside wait for a switch of their own.
+        void Rooms(ShipRig rig)
+        {
+            foreach(var fitting in rig.Plan.lamps)
+            {
+                if(fitting.circuit=="" || fitting.kilolumen<.3f) continue;
+                string circuit=fitting.circuit switch { "hold" or "lock" or "bench"=>"Deck", "toilet"=>"Washroom", "galley"=>"Galley", _=>"Cabin" };
+                var go=new GameObject(fitting.label+" lamp");
+                go.transform.SetParent(rig.Body(fitting.body),false);
+                go.transform.localPosition=fitting.position+fitting.direction*.05f;
+                go.transform.localRotation=Quaternion.LookRotation(fitting.direction,Mathf.Abs(fitting.direction.y)>.9f?Vector3.forward:Vector3.up);
+                var lamp=go.AddComponent<Light>();
+                lamp.type=LightType.Spot;
+                lamp.color=new Color(1,.86f,.70f);
+                // These cast no shadow, so a longer reach would light the ground
+                // under a parked ship straight through the deck.
+                lamp.range=Mathf.Min(4,fitting.position.y-rig.Plan.legs[0].sole.y+.25f);
+                lamp.intensity=(circuit=="Deck" ? 2.9f : 2.1f)*fitting.kilolumen;
+                lamp.spotAngle=Mathf.Min(150,fitting.cone);
+                lamp.innerSpotAngle=lamp.spotAngle*.45f;
+                var fixture=new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,bounds=new Bounds(fitting.position,Vector3.one*.12f) };
+                fixtures.Add(fixture);
+                if(fitting.circuit is not ("cab" or "cell" or "lock")) continue;
+                // What the room gives back, or its ceiling and the panel over the
+                // seat stay black at night. Too short to reach the ground.
+                var bounce=fixture.bounce=new GameObject("Liner bounce").AddComponent<Light>();
+                bounce.transform.SetParent(go.transform,false);
+                bounce.transform.localPosition=Vector3.forward*1.05f;
+                bounce.type=LightType.Point;
+                bounce.color=new Color(1,.83f,.68f);
+                bounce.range=2.7f;
+                bounce.intensity=.75f*fitting.kilolumen;
+            }
+        }
+
         void Bind(Expedition game)
         {
             vessel=game;
@@ -215,6 +251,7 @@ namespace Heliopause
                 BindLegacy(game);
                 return;
             }
+            if(game.Model.Rig is ShipRig rig) Rooms(rig);
             System.Action<string,string,Renderer,int,Bounds> add=Add;
             foreach(var part in game.Model.Parts) BindLens(part,part.Renderer,lenses,add,false);
             var cabin=new List<Light>();

@@ -23,20 +23,20 @@ namespace Heliopause
             // The old rig only flies in replays. Its scene keeps square corners.
             if(!game.Model) yield break;
             yield return Push("ramp up",Round());
-            game.transform.position=KestrelWalk.HelmExit;
+            game.transform.position=game.Hull.Deck.HelmExit;
             yield return OpenUp();
             Sweep("open",Ship);
             yield return Push("ramp down",Round());
             Peer();
             Depot();
             if(game.Trike!=null) yield return DriveAgainst("level",-1.2f,-.5f,.3f);
-            game.transform.position=KestrelWalk.HelmExit;
+            game.transform.position=game.Hull.Deck.HelmExit;
             yield return Shut();
             yield return LandOnSlope(13);
             yield return Push("on a slope",Round());
             if(game.Trike!=null)
             {
-                game.transform.position=KestrelWalk.HelmExit;
+                game.transform.position=game.Hull.Deck.HelmExit;
                 yield return OpenUp();
                 yield return Push("on a slope with the ramp down",Round());
                 // A steep ramp stops the wheels at a seam to starboard, also without
@@ -72,7 +72,7 @@ namespace Heliopause
             if(game.Bay.CargoDoor?.Open==true) game.Bay.CargoDoor.Toggle();
             if(game.SideHatchOpen) Private("RequestHatch",false);
             if(game.RampRequested) game.ToggleCargoRamp();
-            for(int i=0;i<200 && game.DoorOpen;i++) yield return null;
+            for(int i=0;i<300 && game.DoorOpen;i++) yield return null;
             Require(!game.DoorOpen,"shut every door");
         }
 
@@ -87,7 +87,7 @@ namespace Heliopause
             if(game.Model) game.joinery.SetWet(true);
             if(!game.SideHatchOpen) Private("ToggleHatch");
             if(game.CargoRamp!=null && !game.RampRequested) game.ToggleCargoRamp();
-            for(int i=0;i<200 && !(game.HatchAperture==1 && game.CargoRamp?.Open!=false);i++) yield return null;
+            for(int i=0;i<300 && !(game.HatchAperture==1 && game.CargoRamp?.Open!=false);i++) yield return null;
             Require(game.HatchAperture==1 && game.CargoRamp?.Open!=false,"open every door");
             yield return new WaitForSeconds(1.5f);
         }

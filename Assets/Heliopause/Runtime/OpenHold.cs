@@ -18,7 +18,7 @@ namespace Heliopause
 
         float strain;
         bool strained;
-        static readonly Vector3 SternRim=new(1.927f,1.30f,-17.70f);
+        Vector3 SternRim => new(Hull.Stern ? 1.927f : 1.96f,1.30f,Hull.Aft.Sill.z-.1f);
 
         // A leaf held out into too much wind bends on its hinges and takes the seal
         // with it. It still moves, but the room behind it leaks until it is patched.
@@ -34,8 +34,8 @@ namespace Heliopause
             strain=ram>1 ? strain+dt*(ram-1)*3 : Mathf.Max(0,strain-dt);
             if(strain<.6f) return;
             strain=0;
-            bool stern=RampUnsealed && !Bent(CargoRamp.Hinge.z);
-            if(!stern && !(SideHatchOpen && !Bent(KestrelWalk.Entrance))) return;
+            bool stern=RampUnsealed && !Bent(Hull.Aft.Sill.z);
+            if(!stern && !(SideHatchOpen && !Bent(Hull.Entry.Z))) return;
             if(stern) damage.Wrench(SternRim,Vector3.forward);
             else damage.RackHatch();
             Notify((stern ? "STERN RAMP" : "HATCH")+" BENT   ITS SEAL IS GONE",5);
@@ -95,7 +95,7 @@ namespace Heliopause
             grasped=Freight.CarriedBy(FreightPeer);
         }
 
-        bool Among(int rooms,Vector3 feet) => (rooms & 1<<(int)ShipAir.At(feet,Model,ObservedRamp!=null))!=0;
+        bool Among(int rooms,Vector3 feet) => (rooms & 1<<(int)ObservedHull.Air.At(feet))!=0;
 
         // On their feet in one of these rooms with no hand on anything.
         bool Unbraced(int peer,int rooms)
@@ -178,11 +178,12 @@ namespace Heliopause
         {
             if(CargoRamp==null) return;
             bool open=!InOrbit && Aloft && CargoRamp.Aperture>.6f;
+            float sill=Hull.Aft.Sill.z, bulkhead=Hull.Air.Bulkhead;
             // The smooth treads hold no cell. It goes on over the edge, or back in from
             // a leaf that closes under it, and never waits outside a shut ship.
             foreach(var cell in Cells.Ledger.All)
                 if(cell.Place!=CellPlace.Deck) fallen.Remove(cell.Id);
-                else if(cell.Ship==FreightPeer && cell.Position.z<CargoRamp.Hinge.z) sliding.TryAdd(cell.Id,Vector3.zero);
+                else if(cell.Ship==FreightPeer && cell.Position.z<sill) sliding.TryAdd(cell.Id,Vector3.zero);
             if(!open && sliding.Count==0) return;
             var fall=Quaternion.Inverse(Rotation)*Vector3.down;
             fall.y=0;
@@ -193,14 +194,14 @@ namespace Heliopause
             {
                 sliding.TryGetValue(key,out v);
                 v=Vector3.MoveTowards(v+(open ? fall*(9.81f*dt) : Vector3.zero),Vector3.zero,Grip*.8f*9.81f*dt);
-                bool inward=smooth && p.z<CargoRamp.Hinge.z && !(open && RampRequested);
+                bool inward=smooth && p.z<sill && !(open && RampRequested);
                 if(inward) v=Vector3.forward*2;
-                else if(smooth && p.z<CargoRamp.Hinge.z && v.sqrMagnitude<.25f) v=Vector3.back*.5f;
+                else if(smooth && p.z<sill && v.sqrMagnitude<.25f) v=Vector3.back*.5f;
                 if(v==Vector3.zero) { sliding.Remove(key); return false; }
                 sliding[key]=v;
                 p+=v*dt;
                 if(Mathf.Abs(p.x)>1.75f) p.x=1.75f*Mathf.Sign(p.x);
-                p.z=Mathf.Min(p.z,CargoDoor.Plane-.6f);
+                p.z=Mathf.Min(p.z,bulkhead-.6f);
                 if(p.z>=CargoRamp.Tip.z || inward) return false;
                 sliding.Remove(key);
                 return true;
@@ -209,7 +210,7 @@ namespace Heliopause
             {
                 var cell=Cells.Ledger.All[i];
                 bool moving=sliding.ContainsKey(cell.Id);
-                if(cell.Place!=CellPlace.Deck || cell.Ship!=FreightPeer || cell.Position.z>CargoDoor.Plane ||
+                if(cell.Place!=CellPlace.Deck || cell.Ship!=FreightPeer || cell.Position.z>bulkhead ||
                     fallen.TryGetValue(cell.Id,out int told) && told==cell.Revision) { sliding.Remove(cell.Id); continue; }
                 if(!tipped && !moving) continue;
                 if(Move(cell.Id,ref cell.Position,out var v,true))
@@ -350,9 +351,10 @@ namespace Heliopause
             if(space)
             {
                 // Towards the middle of the opening first, then straight out of it.
-                bool stern=at.z<CargoDoor.Plane;
-                var mouth=stern ? new Vector3(0,1.25f,CargoRamp.Hinge.z) : new Vector3(KestrelWalk.Seal,1.05f,KestrelWalk.Entrance);
-                var way=stern ? Vector3.back : Vector3.right;
+                var ship=game.ObservedHull;
+                bool stern=at.z<ship.Air.Bulkhead;
+                var mouth=stern ? new Vector3(0,1.25f,ship.Aft.Sill.z) : new Vector3(ship.Entry.Seal*ship.Entry.Out,1.05f,ship.Entry.Z);
+                var way=stern ? Vector3.back : ship.Side.Out;
                 var to=mouth-at;
                 bool within=Vector3.Dot(to,way)>0;
                 speed+=(within ? to.normalized*15 : way*42)*dt;

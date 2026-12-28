@@ -58,7 +58,7 @@ namespace Heliopause
         {
             string side=Mathf.Abs(p.x)<1.3f ? p.y>1.4f ? "Crown" : "Keel" :
                 (p.x>0 ? "Starboard" : "Port")+(p.y<0 ? ", low" : p.y>2 ? ", high" : "");
-            float ahead=p.z-(Kestrel.Active ? KestrelWalk.Entrance : -3.32f);
+            float ahead=p.z-(Kestrel.Active ? Fleet.Active.Entry.Z : -3.32f);
             return side+(Mathf.Abs(ahead)<1.2f ? ", at the hatch" :
                 $", {Mathf.Abs(ahead):0} m {(ahead>0 ? "forward" : "aft")} of the hatch");
         }
@@ -91,12 +91,12 @@ namespace Heliopause
             {
                 foreach(var part in game.Model.Parts)
                 {
-                    bool shell=part.Path=="Kestrel/Upper aeroshell" || part.Path=="Kestrel/Lower monocoque";
+                    bool shell=game.Model.Type.Skin.Outer(part);
                     Include(part.Renderer,shell);
                 }
                 // Landing gear replaces the exported parts with articulated rigid groups.
                 foreach(var r in game.Model.GetComponentsInChildren<MeshRenderer>(true)) Include(r,false);
-                if(game.CargoRamp?.Root is Transform gate)
+                if((game.CargoRamp as CargoRamp)?.Root is Transform gate)
                     foreach(var r in gate.GetComponentsInChildren<MeshRenderer>(true)) Include(r,true);
                 if(game.Rack.Interior is Transform hold)
                     foreach(var r in hold.GetComponentsInChildren<MeshRenderer>(true)) Include(r,false);

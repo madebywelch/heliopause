@@ -26,6 +26,22 @@ namespace Heliopause
             internal Tread(Vector2 half,float corner,float lead) { Half=half; Corner=corner; Lead=lead; }
         }
 
+        // Where a pilot's eyes must be to work the cargo places, and how far
+        // across the aisle from one. Limits a ship does not have stay infinite.
+        internal readonly struct Loading
+        {
+            readonly Vector3 min,max;
+            readonly float aisle;
+            internal Loading(Vector3 min,Vector3 max,float aisle=float.PositiveInfinity)
+            {
+                this.min=min;
+                this.max=max;
+                this.aisle=aisle;
+            }
+            internal bool Allows(Vector3 eye,Vector3 bay) => eye.x>min.x && eye.x<max.x && eye.y>=min.y && eye.y<max.y &&
+                eye.z>min.z && eye.z<max.z && eye.x*Mathf.Sign(bay.x)<aisle;
+        }
+
         // Free volume in cubic metres, excluding equipment. Zero means no such room.
         public readonly struct Rooms
         {
@@ -45,6 +61,8 @@ namespace Heliopause
         public sealed class Layout
         {
             public Vector3 Spawn {get;private set;}
+            // For whoever arrives while the captain stands there.
+            internal Vector3 Beside {get;private set;}
             // The eye is relative to the helm.
             public Vector3 Helm {get;private set;}
             public Vector3 Eye {get;private set;}
@@ -52,14 +70,74 @@ namespace Heliopause
             public Vector3 LoungeAft {get;private set;}
             public Vector3 LoungeFore {get;private set;}
             public Vector3 BerthApproach {get;private set;}
+            // Where one lies: the eyes, the feet, and the edge to sit on in
+            // between, which way the sleeper looks and which way the aisle is.
+            internal Vector3 Pillow {get;private set;}
+            internal Vector3 Foot {get;private set;}
+            internal Vector3 Edge {get;private set;}
+            internal float Window {get;private set;}
+            internal int Aisle {get;private set;}
+            // Height of the ceiling over the helm, and how far aft of it a capsized
+            // pilot may also stand.
+            internal float Overhead {get;private set;}
+            internal float Aft {get;private set;}
 
             internal static readonly Layout Cutter=new()
             {
-                Spawn=new(0,.06f,4.4f),
+                Spawn=new(0,.06f,4.4f), Beside=new(0,.04f,6),
                 Helm=new(.91f,0,8.83f), Eye=new(0,1.35f,.09f), HelmExit=new(0,.045f,8.54f),
                 LoungeAft=new(2.674f,-KestrelLounge.Drop,2.7775f), LoungeFore=new(2.674f,-KestrelLounge.Drop,3.5825f),
-                BerthApproach=new(-1.28f,.03f,6.77f)
+                BerthApproach=new(-1.28f,.03f,6.77f),
+                Pillow=new(-2.27f,.97f,7.42f), Foot=new(-2.384f,.733f,5.922f), Edge=new(-1.837f,1.42f,6.87f), Window=247, Aisle=1,
+                Overhead=2.34f, Aft=7.48f
             };
+            internal static readonly Layout Hauler=new()
+            {
+                Spawn=new(0,.06f,6.4f), Beside=new(0,.06f,5.3f),
+                Helm=new(0,1.4f,14.05f), Eye=new(0,1.24f,.17f), HelmExit=new(0,1.415f,13.25f),
+                // No settee. Nobody can stand at infinity.
+                LoungeAft=Vector3.positiveInfinity, LoungeFore=Vector3.positiveInfinity,
+                BerthApproach=new(.18f,1.415f,11.7f),
+                Pillow=new(.985f,2.32f,12.43f), Foot=new(1.02f,2.087f,10.93f), Edge=new(.55f,2.74f,11.88f), Window=113, Aisle=-1,
+                Overhead=3.5f, Aft=12.4f
+            };
+        }
+
+        // The side door, in the plane of its closed seal. Out is the side of the
+        // ship it opens to, and distances from the centre line count that way.
+        internal readonly struct Doorway
+        {
+            internal readonly int Out;
+            // Seal, how near its middle one blocks it, and how far in or out one
+            // has to be before it shuts behind a boarding or a leaving pilot.
+            internal readonly float Seal, Z, Reach, Inside, Clear;
+            internal Doorway(int side,float seal,float z,float reach,float inside,float clear)
+            {
+                Out=side;
+                Seal=seal;
+                Z=z;
+                Reach=reach;
+                Inside=inside;
+                Clear=clear;
+            }
+            internal bool Blocked(Vector3 feet) => Mathf.Abs(feet.x*Out-Seal)<.55f && Mathf.Abs(feet.z-Z)<Reach;
+            internal bool Crossed(Vector3 feet,bool boarding) => boarding ? feet.x*Out<Inside : feet.x*Out>Clear;
+        }
+
+        // A way out into space: where the safety line hooks on, the middle of the
+        // air just outside the opening, the feet of someone back inside, the edge
+        // where soil starts to cover it, and the direction that leads out.
+        internal readonly struct Exit
+        {
+            internal readonly Vector3 Hook, Doorway, Landing, Sill, Out;
+            internal Exit(Vector3 hook,Vector3 doorway,Vector3 landing,Vector3 sill,Vector3 outward)
+            {
+                Hook=hook;
+                Doorway=doorway;
+                Landing=landing;
+                Sill=sill;
+                Out=outward;
+            }
         }
 
         // Saves and crews carry this number. Never change one or use it again,
@@ -76,6 +154,10 @@ namespace Heliopause
         // that differ from it.
         public string Model {get;private set;}
         public ShipType Donor {get;private set;}
+        // A hull with a table of its own moving parts, and the model of its
+        // rooms if that is a file of its own.
+        internal string Plan {get;private set;}
+        internal string Fitout {get;private set;}
         // Width, height above level ground on parked legs, and length of the hull,
         // without its stair and stern ramp. The ship check measures the model.
         public Vector3 Size {get;private set;}
@@ -89,10 +171,74 @@ namespace Heliopause
         // of it adds to the inertia in a turn.
         public float CargoArm {get;private set;}
         public float CargoInertia {get;private set;}
+        // Metres that the empty ship balances ahead of the middle of its gear,
+        // height of that point above the deck, and its principal moments per
+        // unit mass (m²).
+        internal float Balance {get;private set;}
+        internal float Heart {get;private set;}=1;
+        internal Vector3 Inertia {get;private set;}=new(61,68,11);
+        // Thrust against Kestrel's engines, and how fast the ship may turn against
+        // Kestrel. Weight alone decides how slowly a turn gathers and stops.
+        internal float Drive {get;private set;}=1;
+        internal float Agility {get;private set;}=1;
+        // What the lift engines can hold up together, in kilonewtons.
+        internal float LiftKN {get;private set;}=float.PositiveInfinity;
+        // Beam and length of the hull where it floats.
+        internal Vector2 Waterplane {get;private set;}=new(6.38f,18.3f);
 
         public Layout Deck {get;private set;}
-        public Rooms Volumes {get;private set;}
+        internal Doorway Entry {get;private set;}
+        internal Exit Side {get;private set;}=new(BoardingSteps.SafetyRail,new(4.05f,1.08f,-4.10f),new(1.62f,.05f,-4.10f),new(4.5f,.05f,KestrelWalk.Entrance),Vector3.right);
+        internal Exit Aft {get;private set;}=new(CargoRamp.SafetyRail,new(0,1.25f,-18.15f),new(0,.05f,-16.1f),CargoRamp.Hinge,Vector3.back);
+        internal Exit Way(Lifeline.Rail rail) => rail==Lifeline.Rail.Stern ? Aft : Side;
+        // The ground power socket, on an upright face that a person can reach.
+        internal PowerPort.Socket Port {get;private set;}=PowerPort.Beside;
+        // The rooms, the doors between them and where one ends and the next begins.
+        public ShipAir.Layout Air {get;private set;}
+        public Rooms Volumes => Air.Volumes;
+        // The surfaces that keep the air in and that people walk on. Null for the
+        // old rig, whose scene and scripts hold them.
+        internal HullWalls Walls {get;private set;}
+        // What the ground and other ships meet, and the farthest that any of it
+        // lies from the origin.
+        KestrelHull.Form form;
+        internal KestrelHull.Form Form
+        {
+            // Unity reads no table while it builds the scene's objects.
+            get => form??=ShipPlan.Load(Plan).Form(.388f);
+            private set => form=value;
+        }
+        internal float Reach {get;private set;}
+        // Where the attitude jets sit in the skin.
+        internal KestrelDrives.Port[] Ports {get;private set;}
+        // Four main outlets from port to starboard, then the lift outlets, port
+        // and starboard, fore and aft. An outlet without a bore is not there.
+        internal KestrelDrives.Bore[] Outlets {get;private set;}
+        // The middle of the starboard engines, for their soot.
+        internal Vector3 Exhaust => .5f*(Outlets[Outlets[2].Radius>0?2:3].Point+Outlets[3].Point);
+        // Arm of the fore lift and side jets over that of the aft ones.
+        internal float LiftArms {get;private set;}=5.2f/7.1f;
+        internal float SideArms {get;private set;}=8.76f/9.1f;
+        // How the struts are built. Null for the old rig.
+        internal Undercarriage Gear {get;private set;}
+        // Which parts are plate, frame or lining.
+        internal HullSkin Skin {get;private set;}=HullSkin.Cutter;
+        // The aft body is the closed hold that CargoInterior fits out, behind the
+        // doors of CargoDoor and CargoRamp. A ship with any other hold leaves this
+        // false and brings its own.
+        internal bool Stern {get;private set;}
+        // How the reactor and its stations stand, from their place on Kestrel.
+        internal Vector3 ReactorShift {get;private set;}
+        internal float ReactorTurn {get;private set;}
+        // The number by which ShipVolume.hlsl knows the hull, the rows in its
+        // section map at 32 to a metre, and whether the foredeck lies open under a
+        // visor, which takes a second section through the bow.
+        internal int ShellKind {get;private set;}
+        internal int ShellRows {get;private set;}
+        internal bool Visor {get;private set;}
         public string Stowage {get;private set;}
+        // Takes cargo aboard. The hauler's stands wait for their crane.
+        internal bool Loads {get;private set;}=true;
         // One plain line on what it is for.
         public string Purpose {get;private set;}
         // Carries a trike, its fuel cells and their dock.
@@ -104,9 +250,12 @@ namespace Heliopause
 
         Leg[] legs=Array.Empty<Leg>();
         Vector3[] bays;
+        Loading loading;
         public ReadOnlySpan<Leg> Legs => legs;
         public int Bays => bays.Length;
         public Vector3 Bay(int slot) => (uint)slot<bays.Length?bays[slot]:throw new ArgumentOutOfRangeException(nameof(slot));
+        public bool CanLoad(Vector3 eye,int slot) => (uint)slot<bays.Length && (eye-bays[slot]).sqrMagnitude<=2.7f*2.7f &&
+            loading.Allows(eye,bays[slot]);
 
         public override string ToString() => Name;
 
@@ -120,18 +269,27 @@ namespace Heliopause
         // From gear.py.
         static readonly Tread cutterShoe=new(new(.446f,.7245f),.163f,.0175f);
         static readonly Vector3[] hatchRack={new(1.737f,1.292f,-5.1f)};
+        static readonly Loading hatchSide=new(new(-.84f,0,-4.935f),new(2.67f,2.1f,float.PositiveInfinity));
+
+        static readonly Doorway cutterEntry=new(1,KestrelWalk.Seal,KestrelWalk.Entrance,1.15f,2.1f,3.3f);
 
         public static readonly ShipType Surveyor=new()
         {
-            Id=0, Name="Surveyor", DryKg=14500, Volumes=new(42,5,3), bays=hatchRack
+            Id=0, Name="Surveyor", DryKg=14500, Reach=9.5f,
+            Air=new(new(42,5,3),ShipAir.SurveyorDoors,ShipAir.SurveyorPlan), bays=hatchRack, loading=hatchSide,
+            // Other ships meet it as a Kestrel. Its own sections are in HullSweep.
+            Form=KestrelHull.Cutter, Inertia=new(18,21,5), Waterplane=new(3.7f,9.8f)
         };
 
         public static readonly ShipType Kestrel=new()
         {
             Id=1, Name="Kestrel", Role="Survey cutter", Model="Kestrel",
             Size=new(11.9f,6.0f,27.0f), DryKg=14500,
-            Deck=Layout.Cutter, Volumes=new(160,29,14), legs=cutterLegs, Shoe=cutterShoe,
-            bays=hatchRack, Stowage="1 cargo rack",
+            Deck=Layout.Cutter, Air=new(new(160,29,14),ShipAir.CutterDoors,ShipAir.CutterPlan), legs=cutterLegs, Shoe=cutterShoe,
+            Entry=cutterEntry, Walls=new KestrelWalls(false), Form=KestrelHull.Cutter, Reach=14.75f, Ports=KestrelDrives.CutterPorts,
+            Outlets=KestrelDrives.CutterOutlets, Gear=new CutterGear(),
+            ShellKind=1, ShellRows=1024,
+            bays=hatchRack, loading=hatchSide, Stowage="1 cargo rack",
             Purpose="Quick trips, surveys and small deliveries"
         };
 
@@ -141,18 +299,54 @@ namespace Heliopause
             // The wider freighter presents more area to the air. Its hold hangs
             // aft of the gear, so freight there also resists a turn.
             Size=new(14.4f,7.0f,33.2f), DryKg=16300, Drag=1.10f, CargoArm=-12, CargoInertia=1,
-            Deck=Layout.Cutter, Volumes=new(160,29,14,64), legs=cutterLegs, Shoe=cutterShoe,
+            Deck=Layout.Cutter, Air=new(new(160,29,14,64),ShipAir.FreightDoors,ShipAir.FreightPlan), legs=cutterLegs, Shoe=cutterShoe,
             RampLeafKg=520, RampSlideKg=170,
+            Entry=cutterEntry, Walls=new KestrelWalls(true), Form=KestrelHull.Freighter, Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.FreightPorts,
+            Outlets=KestrelDrives.FreightOutlets, Gear=new CutterGear(),
+            Stern=true, ReactorShift=new(-7.515f,.04f,-11.12f), ReactorTurn=-90,
+            // The ramp threshold sits beyond the cutter's last row.
+            ShellKind=2, ShellRows=1152, Visor=true,
             // Leave the port wheel track open all the way to the ramp and
             // room aft of the last receiver to reach the starboard ramp switch.
             bays=new Vector3[]{new(-1.5f,.58f,-11.15f),new(1.5f,.58f,-13.45f),new(1.5f,.58f,-15.48f)},
+            loading=new(new(-2.18f,0,-17.30f),new(2.18f,2.65f,-9.55f),1.10f),
             Stowage="3 pallet bays", Trike=true,
             Purpose="Bulk freight, with a trike for the last mile"
         };
 
-        static readonly ShipType[] all={Surveyor,Kestrel,Sounder};
+        // Port and starboard, fore and aft. The numbers of DrayPlan.json, which
+        // cannot be read this early. The Dray checks compare the two.
+        static readonly Leg[] haulerLegs={
+            new(new(-5.05f,-1.25f,8.2f),new(-5.05f,3.45f,8.2f)),
+            new(new(5.05f,-1.25f,8.2f),new(5.05f,3.45f,8.2f)),
+            new(new(-5.55f,-1.25f,-11.3f),new(-5.55f,2.61f,-11.3f)),
+            new(new(5.55f,-1.25f,-11.3f),new(5.55f,2.61f,-11.3f))
+        };
+
+        public static readonly ShipType Dray=new()
+        {
+            Id=3, Name="Dray", Role="Hauler", Model="Dray", Fitout="DrayInside", Plan="DrayPlan",
+            Size=new(13.08f,7.48f,33.86f), DryKg=34000, Drag=1.6f, CargoArm=.95f, CargoInertia=.6f,
+            Balance=1.979f, Heart=2.762f, Inertia=new(84.4f,90.8f,10.6f),
+            Drive=1.45f, Agility=.62f, LiftKN=784, Waterplane=new(5.4f,24),
+            Deck=Layout.Hauler, Entry=new(-1,2.51f,6.5f,.92f,2.0f,3.0f),
+            Side=new(new(-2.6f,1.27f,7.295f),new(-3.9f,1.08f,6.5f),new(-1.6f,.05f,6.5f),new(-2.9f,.05f,6.5f),Vector3.left),
+            Aft=new(new(1.97f,1.2f,-8.57f),new(0,1.25f,-9.2f),new(0,.05f,-7.1f),new(0,0,-8.6f),Vector3.back),
+            Port=new(new(2.522f,.5f,7.25f),Quaternion.LookRotation(Vector3.right)),
+            Air=new(new(38.9f,32.8f,2.4f,158.5f),ShipAir.HaulerDoors,ShipAir.HaulerPlan), legs=haulerLegs,
+            // Round, so eight sides.
+            Shoe=new(new(HaulerGear.Radius,HaulerGear.Radius),.469f,0),
+            Walls=new DrayWalls(), Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.HaulerPorts, Outlets=KestrelDrives.HaulerOutlets,
+            LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new HaulerGear(), Skin=HullSkin.Hauler,
+            ShellKind=3, ShellRows=1152,
+            bays=new Vector3[]{new(1.42f,.1f,2.9f),new(1.42f,.1f,1.15f),new(1.42f,.1f,-.6f)},
+            loading=new(new(-2.2f,0,-8.5f),new(2.2f,2.8f,4.5f)), Loads=false, Stowage="No cargo yet",
+            Purpose="A hauler for heavy loads, once her crane works"
+        };
+
+        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray};
         // The ships a pilot can pick, in the order the menu shows them.
-        static readonly ShipType[] offered={Kestrel,Sounder};
+        static readonly ShipType[] offered={Kestrel,Sounder,Dray};
         public static ReadOnlySpan<ShipType> All => all;
         public static ReadOnlySpan<ShipType> Offered => offered;
 
@@ -168,9 +362,6 @@ namespace Heliopause
             foreach(var ship in all) if(ship.Name==name) return ship;
             return null;
         }
-
-        // For callers that still know the ships as a flag.
-        internal static ShipType Of(bool sounder) => sounder?Sounder:Kestrel;
     }
 
     // The ship this pilot flies. Changing it reloads the scene, so a rig never
@@ -194,5 +385,7 @@ namespace Heliopause
         // The pilot's own ship, also while aboard another. Kept apart from the
         // model, because the last save of a flight runs after Unity destroys it.
         public ShipType Hull {get;private set;}=ShipType.Surveyor;
+        // The ship whose deck this is, which is a captain's while visiting.
+        public ShipType ObservedHull => Crew?.Visiting==true && Crew.Deck is KestrelModel deck ? deck.Type : Hull;
     }
 }

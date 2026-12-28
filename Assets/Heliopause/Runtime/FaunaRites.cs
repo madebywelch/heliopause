@@ -448,11 +448,12 @@ namespace Heliopause
             var to=To(in p,mind.x,mind.z);
             var outward=To(in p,band.ringEast,band.ringNorth)*-1;
             p.Focus=To(in p,band.menaceEast,band.menaceNorth);
-            if(to.magnitude>.6f+.4f*Max(0,mind.age-2) && mind.age<9)
+            // Not all of them were warned beforehand, so some come from farther off and in haste.
+            if(to.magnitude>.6f+(grown?.4f:.12f)*Max(0,mind.age-2) && mind.age<9)
             {
                 m.Goal=to;
-                m.Pace=Min(5.4f,1+2.4f*to.magnitude)/p.Scale;
-                m.Dash=to.magnitude>2;
+                m.Pace=Min(6,1.3f+2.6f*to.magnitude)/p.Scale;
+                m.Dash=to.magnitude>1.2f;
                 a.shown=FaunaAct.Walk;
                 m.Alarm=.5f;
                 return;

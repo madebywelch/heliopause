@@ -37,12 +37,13 @@ namespace Heliopause
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         internal bool IsTread(in RaycastHit hit) =>
+            Hoisted ? hit.collider==deck && Mathf.Abs(Vector3.Dot(hit.normal,hit.transform.forward))>.995f :
             (hit.collider==deck || hit.collider==toe) && Vector3.Dot(hit.normal,hit.transform.up)>.995f;
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before deploying ramp" :
             Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
             game.SideHatchOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
-            Kestrel && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
+            Moves && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
             !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
@@ -94,7 +95,12 @@ namespace Heliopause
             (Mathf.Atan2(Sole,Length)-Mathf.Asin((Hinge.y-floor) /
                 Mathf.Sqrt(Length*Length+Sole*Sole)))*Mathf.Rad2Deg;
 
-        bool Occupied => game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
+        // The stair of a complete hull travels on its own and leaves the ground
+        // free to walk on until it is down.
+        bool Moves => Kestrel || Hoisted;
+
+        bool Occupied => Hoisted ? game.Outside || game.transform.position.x<-1.95f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
+            game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
             Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
         public bool Toggle()
@@ -107,7 +113,7 @@ namespace Heliopause
 
         public void Deploy()
         {
-            if(!Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Kestrel || InStairSweep)) return;
+            if(!Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Moves || InStairSweep)) return;
             manualStow=false;
         }
 
@@ -187,7 +193,7 @@ namespace Heliopause
             // they find the ground again, open hatch or not, until the struts are at rest.
             if(!Grounded) sampled=false;
             if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen && (!Grounded || sampled && game.Local.Settled)) return;
-            if(game.Outside && (!Kestrel || !Requested || Deployment==1 || InStairSweep)) return;
+            if(game.Outside && (!Moves || !Requested || Deployment==1 || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;
             // Over nothing at all the treads lie level with the deck.
@@ -208,9 +214,10 @@ namespace Heliopause
                     // Kestrel's lift cowl stops the shaft at -45 degrees.
                     // Reserve -44 for inverted egress, past the walking limit.
                     pitch=Kestrel ? -44 : -68;
-                    extension=0;
+                    extension=Hoisted ? hoist.Plan.stair.stowed-HoistLow : 0;
                     Fallback=pathBlocked=false;
                 }
+                else if(Hoisted) FitHoist();
                 else if(Kestrel) FitKestrel();
                 else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
@@ -221,7 +228,7 @@ namespace Heliopause
             float goal=Requested && !pathBlocked ? 1 : 0;
             if(goal==0 && Occupied) return;
             if(Deployment==goal && !moved) return;
-            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/(Kestrel ? 3.2f : Duration));
+            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/(Moves ? 3.2f : Duration));
             Pose();
         }
 
@@ -234,6 +241,7 @@ namespace Heliopause
 
         void Pose()
         {
+            if(Hoisted) { PoseHoist(); return; }
             if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,
             // then extend the risers. Reverse the same path on departure.

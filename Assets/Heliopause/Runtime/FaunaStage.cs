@@ -244,7 +244,7 @@ namespace Heliopause
                         n=LifeLand.Nearest(n,eyeZ);
                         ref var shift=ref b.shift[s];
                         if(b.fright>0) shift=Vector2.ClampMagnitude(shift+b.flight*(4.6f*(.8f+.4f*b.figure[s].Boldness)*ahead),60);
-                        else shift=Vector2.MoveTowards(shift,b.nudge[s],Amends*ahead);
+                        else shift=Vector2.MoveTowards(shift,b.nudge[s],(b.nudge[s]==default?Amends:2.4f*Amends)*ahead);
                         e+=shift.x;
                         n+=shift.y;
                         if(fresh || DistanceSq(e-b.east[s],n-b.north[s])>36)
@@ -282,17 +282,34 @@ namespace Heliopause
         }
 
         // About to act: find each place that a rock or a trunk has taken, and drift
-        // off it while the herd is still far away.
+        // off it while the herd is still far away. On the way they go round the trees.
         void Dodge(Troupe b,int s)
         {
-            if(b.pace[s].sqrMagnitude>.04f) { b.nudge[s]=default; return; }
             float scale=Girth(in b.figure[s]);
-            if(!TryFloor(b.east[s],b.north[s],out float y) || !Blocked(b.east[s],b.north[s],y,scale)) return;
+            if(b.pace[s].sqrMagnitude>.04f)
+            {
+                // From the line that the script draws, or it would swing back into the trunk.
+                var way=b.pace[s].normalized;
+                double x=b.east[s]-b.shift[s].x,z=b.north[s]-b.shift[s].y;
+                b.nudge[s]=default;
+                float clear=1.75f*scale+.5f;
+                for(float ahead=1;ahead<4;ahead+=2.4f)
+                {
+                    if(!flora || !flora.Stem(x+way.x*ahead,z+way.y*ahead,1.75f*scale,out double stemX,out double stemZ)) continue;
+                    float aside=Vector2.Dot(Across(way),new Vector2((float)(stemX-x),(float)(stemZ-z)));
+                    b.nudge[s]=Across(way)*(aside-(aside<0?-clear:clear));
+                    return;
+                }
+                return;
+            }
+            bool wood=flora && flora.Stem(b.east[s],b.north[s],1.2f*scale,out _,out _),known=TryFloor(b.east[s],b.north[s],out float y);
+            if(!wood && !(known && Blocked(b.east[s],b.north[s],y,scale))) return;
             for(int i=1;i<=12;i++)
             {
                 var step=Bearing(i*2.399963f)*(.9f*Sqrt(i)*1.4f);
                 double e=b.east[s]+step.x,n=b.north[s]+step.y;
-                if(!Holds(b.home.species,e,n,out y,out _) || Blocked(e,n,y,scale)) continue;
+                // Too far out for the walked ground there are only the trees to think of.
+                if(known?!Holds(b.home.species,e,n,out y,out _) || Blocked(e,n,y,scale):flora.Stem(e,n,1.2f*scale,out _,out _)) continue;
                 b.nudge[s]=b.shift[s]+step;
                 return;
             }
@@ -573,7 +590,7 @@ namespace Heliopause
             p.East=x;
             p.North=z;
             p.Phase=Herd.Vigilance(p.Id^0x44a72eabu)*Tau;
-            p.Direction=Bearing(heading);
+            p.Direction=p.Gaze.Facing=Bearing(heading);
             p.Travel=Vector2.up;
             p.Scuffs=feet.offsets;
             animals[Count++]=new Animal {

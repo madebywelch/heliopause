@@ -126,17 +126,17 @@ namespace Heliopause
         // The deck is judged by where the boots are. Adrift they can point anywhere,
         // also through the roof, and nobody out there is ever inside.
         public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || Fall?.Active==true || (Model ?
-            KestrelWalk.Outside(transform.position,ObservedRamp!=null) : Engineering.Outside(transform.position));
+            ObservedHull.Walls.Outside(transform.position) : Engineering.Outside(transform.position));
         public bool InOrbit {get;private set;}
-        public CargoRamp CargoRamp {get;private set;}
-        public CargoRamp ObservedRamp => Crew?.Visiting==true ? Crew.VisitingRamp : CargoRamp;
+        public SternGate CargoRamp {get;private set;}
+        public SternGate ObservedRamp => Crew?.Visiting==true ? Crew.VisitingRamp : CargoRamp;
         public bool RampRequested {get;private set;}
         public bool RampUnsealed => ObservedRamp is { Safe:false } || (RampRequested && Crew?.Visiting!=true);
         public bool SideHatchOpen => open || slide>0;
         internal bool HatchRequested => open;
         public bool DoorsLocked => Crew?.Visiting==true ? Crew.VisitingLocked : doorsLocked;
         public bool HatchBlocked => InHatch(transform.position) || Walk?.Bars(Lifeline.Rail.Hatch)==true || Crew?.HatchBlocked==true;
-        public bool RampBlocked => ObservedRamp is CargoRamp gate &&
+        public bool RampBlocked => ObservedRamp is SternGate gate &&
             (gate.Blocked(transform.position) || Walk?.Bars(Lifeline.Rail.Stern)==true || Crew?.RampBlocked==true || VehicleOnRamp);
         public bool DoorOpen => SideHatchOpen || RampUnsealed;
         public float HatchAperture => Mathf.SmoothStep(0,1,slide);
@@ -205,8 +205,14 @@ namespace Heliopause
             if(Model)
             {
                 Power=new(new Reactor());
-                Interior=new KestrelInterior(this,Model);
-                if(Model.IsSounder) CargoRamp=new CargoRamp(weather.transform);
+                if(Model.Rig is ShipRig rig)
+                {
+                    joinery.BindRig(rig);
+                    CargoRamp=new DrayRamp(rig);
+                    Joints=new(rig,Hull);
+                }
+                else Interior=new KestrelInterior(this,Model);
+                if(Hull.Stern) CargoRamp=new CargoRamp(weather.transform);
             }
             VesselLights=new VesselLighting(this);
             Bunk=new Berth(this,motor);
@@ -519,7 +525,8 @@ namespace Heliopause
                 if (k.Down(Act.Click)) SetPointer(false);
                 float normal = ViewAngle;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,Zooming),1-Mathf.Exp(-16*dt));
-                float reach=eyes.fieldOfView/normal;
+                // The wheel of parts takes the mouse and the stick while it is open.
+                float reach=Build.Wheel.Open?0:eyes.fieldOfView/normal;
                 var look=(Hands.Swing*Settings.look + k.Gaze(Settings,dt))*reach;
                 float rise=k.Glance(Settings,dt).y*reach;
                 if(Exterior)
@@ -647,7 +654,7 @@ namespace Heliopause
                 if (open)
                 {
                     float x = transform.position.x;
-                    bool crossed = boarding ? x < (Model?2.1f:1.1f) : x > (Model?3.3f:2.65f);
+                    bool crossed = Model ? Hull.Entry.Crossed(transform.position,boarding) : boarding ? x < 1.1f : x > 2.65f;
                     if ((doorsLocked || crossed && !Fall.Active) && !HatchBlocked) RequestHatch(false);
                 }
                 TickSpaceDoor(dt);
@@ -675,6 +682,7 @@ namespace Heliopause
             Warning.Tick(dt);
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
+            Joints?.Tick(this,dt);
             UpdateView(dt);
             Bay.Tick(dt);
             if(standing>0)
@@ -697,7 +705,7 @@ namespace Heliopause
 
         bool NeedsService => damage.CanPatch;
         public bool InHatch(Vector3 feet) => Model
-            ? Mathf.Abs(feet.x-KestrelWalk.Seal)<.55f && Mathf.Abs(feet.z-KestrelWalk.Entrance)<1.15f
+            ? ObservedHull.Entry.Blocked(feet)
             : Mathf.Abs(feet.x-1.83f)<.55f && Mathf.Abs(feet.z+3.32f)<.85f;
 
         void Focus()
@@ -754,16 +762,16 @@ namespace Heliopause
                     (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
                     && d>0 && d<2.45f && (!hit || surface.distance>d);
                 bool recall=Model && steps.ReachShutter(ray,contact?surface.distance:reach);
-                if(recall || aperture || hit && surface.collider==seal)
+                if(recall || aperture || hit && (surface.collider==seal || steps.IsSwitch(surface.collider)))
                 {
                     focus=Use.Hatch;
                     Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
-                        open?"E   Close hatch":Aloft?SpacePrompt(ShipAir.Room.Cabin):!steps.CanOpen?steps.HatchHint:
+                        open?"E   Close hatch":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open hatch and unlock":
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
                 }
-                else if(ObservedRamp is CargoRamp ramp && ramp.Aim(ray))
+                else if(ObservedRamp is SternGate ramp && ramp.Aim(ray))
                 {
                     focus=Use.Stern;
                     bool raising=Crew.Visiting?ramp.Open:RampRequested;
@@ -830,6 +838,12 @@ namespace Heliopause
                 {
                     focus=Use.Berth;
                     Prompt="E   Lie down";
+                }
+                else if(steps.Hoisted && steps.Overturned && !Outside)
+                {
+                    // The steps to the door lead over a man's height of ceiling now.
+                    focus=Use.ClimbOut;
+                    Prompt="E   Climb out";
                 }
             }
         }
@@ -1214,6 +1228,11 @@ namespace Heliopause
         void Lift(bool pressed)
         {
             if(Local.Active || Local.Settling || Crew.RampBlocked && !Insists(pressed)) return;
+            if(Mass.Lift<Orbit.GravityAt(Altitude))
+            {
+                Notify("TOO HEAVY TO LIFT",1.5f);
+                return;
+            }
             CastOff();
             ThrustCut=false;
             Local.Lift();
@@ -1256,10 +1275,12 @@ namespace Heliopause
             if(steering || !control || Route.Assisting) Leveling=false;
             if(!control || pointer.Free || Exterior || Route.Assisting || Leveling) mouseAim=Vector2.zero;
             float response=Settings.steering;
+            // Heavy hulls neither gather a turn as fast nor turn as fast.
+            float agility=response*Hull.Agility;
             // The nose goes where the pilot sees the mouse or key push it, however
             // far a tumble has rolled the ship.
-            var demand=Rolled(Vector2.ClampMagnitude(stick*25+mouseAim*3.2f,34)*response,Bank);
-            float bankDemand=roll*39*response;
+            var demand=Rolled(Vector2.ClampMagnitude(stick*25+mouseAim*3.2f,34)*agility,Bank);
+            float bankDemand=roll*39*agility;
             // Water resists a turning hull. It answers late and swings slowly.
             if(water)
             {
@@ -1331,7 +1352,7 @@ namespace Heliopause
                 Translation=AtLimit ? new(side,lift,0) : input;
                 var coasting=Walk.Left ? Path.Preview() : null;
                 float course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
-                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting);
+                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift);
                 if(coasting!=null)
                 {
                     coasting.Propagate(elapsed,.5,epoch);
@@ -1525,7 +1546,7 @@ namespace Heliopause
                 var center=level*(Vector3.up*(1-seaCameraOffset+Local.SurfaceRise));
                 var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
-                float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model?30:16;
+                float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model ? Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
                 if(!InOrbit && Altitude<OceanWorld.LocalRange)
                 {
                     // The terrain moves around the ship each tick. Test the whole

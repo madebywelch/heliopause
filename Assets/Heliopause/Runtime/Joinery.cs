@@ -14,7 +14,11 @@ namespace Heliopause
         Part[] panels;
         Part[] fittings;
         readonly Dictionary<string,int> keys=new();
-        internal int FittingCount => fittings?.Length??0;
+        // Crews exchange one byte for each of the cutter's lockers. A hull whose
+        // lockers do not open sends as many zeros, so all of them agree on the size.
+        internal const int CutterFittings=35;
+        internal const float RigTravel=.76f;
+        internal int FittingCount => toilet!=null ? CutterFittings : fittings?.Length??0;
         Part obstruction;
         internal bool WetOpen => panels is { Length: >0 } && panels[0].open;
         internal float WetProgress => panels is { Length: >0 } ? panels[0].progress : 0;
@@ -92,6 +96,21 @@ namespace Heliopause
             IndexParts();
         }
 
+        // The hauler's rooms have one moving leaf that holds air, and a switch
+        // on each side of it. Its lockers do not open yet.
+        internal void BindRig(ShipRig rig)
+        {
+            var opening=rig.Plan.Door("Toilet door");
+            var shape=rig.Solid("Toilet door","Toilet door leaf");
+            parts=new[]{ new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
+                slide=Vector3.back*RigTravel,title="toilet",axis=Vector3.up,bathroom=true} };
+            toilet=rig;
+            switches=rig.Switches(rig.Body("Cab"),"Toilet door");
+            IndexParts();
+        }
+        ShipRig toilet;
+        BoxCollider[] switches;
+
         internal void BindInterior(KestrelInterior cabin)
         {
             var moving=new List<Part>();
@@ -142,7 +161,7 @@ namespace Heliopause
         internal bool CaptureFittings(byte[] target)
         {
             bool changed=false;
-            for(int i=0;i<FittingCount;i++)
+            for(int i=0;i<fittings.Length;i++)
             {
                 var p=fittings[i];
                 byte next=(byte)((p.open?128:0) | Mathf.RoundToInt(p.progress*127));
@@ -165,7 +184,7 @@ namespace Heliopause
 
         internal void FollowFittings(byte[] state,bool boarding)
         {
-            for(int i=0;i<FittingCount;i++)
+            for(int i=0;i<fittings.Length;i++)
             {
                 var p=fittings[i];
                 bool open=state[i]>=128;
@@ -233,7 +252,16 @@ namespace Heliopause
                 best=hit.distance;
                 choice=part;
             }
-            if (Kestrel.Active)
+            if (toilet!=null)
+            {
+                foreach (var pad in switches)
+                    if (pad.Raycast(ray,out var hit,best))
+                    {
+                        best=hit.distance;
+                        choice=panels[0];
+                    }
+            }
+            else if (Kestrel.Active)
                 foreach (var jamb in PrivacyJambs)
                     if (jamb.IntersectRay(ray,out float d) && d>0 && d<best)
                     {
@@ -286,7 +314,7 @@ namespace Heliopause
         // hold the panel shut after a good aim.
         internal bool RequestFitting(Ray ray,int slot,bool open)
         {
-            if((uint)slot>=FittingCount || Aim(ray)!=fittings[slot]) return false;
+            if((uint)slot>=fittings.Length || Aim(ray)!=fittings[slot]) return false;
             if(fittings[slot].open!=open) Use(fittings[slot],true);
             return true;
         }
@@ -356,9 +384,14 @@ namespace Heliopause
             return false;
         }
 
-        static void Move(Part part,float progress)
+        void Move(Part part,float progress)
         {
             part.progress=progress;
+            if (toilet!=null)
+            {
+                toilet.Slide("Toilet door",RigTravel*Mathf.SmoothStep(0,1,progress));
+                return;
+            }
             part.Pose(progress,out var position,out var rotation);
             part.shape.transform.SetPositionAndRotation(position,rotation*part.orientation);
         }

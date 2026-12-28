@@ -34,19 +34,20 @@ namespace Heliopause
             var captures=Environment.GetEnvironmentVariable("HELIOPAUSE_CAPTURES");
             int stations=0;
             KestrelModel donor=null;
-            Sounder.Select(false);
+            Fleet.Select(null);
             var support=new LandingSupport();
-            foreach(bool heavy in new[]{false,true})
+            foreach(var type in new[]{ShipType.Kestrel,ShipType.Sounder})
             {
-                Sounder.Select(heavy);
+                bool heavy=type==ShipType.Sounder;
+                Fleet.Select(type);
                 Require(support.grade.Length>=LandingSupport.Stations.Length,"old support during selection");
-                string label=heavy?"Sounder":"Kestrel";
+                string label=type.Name;
                 var rig=new GameObject(label).transform;
                 var time=System.Diagnostics.Stopwatch.StartNew();
-                var model=KestrelModel.Load(rig);
+                var model=KestrelModel.Load(rig,type);
                 Debug.Log($"LOAD {label} {time.ElapsedMilliseconds} ms, {model.Parts.Count} material passes, "+
                     $"{model.Parts.Sum(x=>x.Mesh.vertexCount)} vertices, {KestrelHull.Stations.Length} stations");
-                Require(model.IsSounder==heavy,label+" selection");
+                Require(model.Type==type,label+" selection");
                 Require(model.Parts.Count(p=>p.Material=="K / silica laminate")==2,label+" panoramic glass");
                 CheckWaterline(model);
                 CheckPressure(model);
@@ -70,7 +71,7 @@ namespace Heliopause
                 var plating=model.Parts.Where(p=>p.Name.Contains("Sounder / ")).ToArray();
                 if(heavy) CheckBay(model,donor);
                 else Require(plating.Length==0,"survey cutter has no freighter parts");
-                KestrelWalk.Build(rig);
+                type.Walls.Build(rig);
                 Record(label,model,rig,captures);
                 var group=rig.Find(KestrelWalk.StructureName+"/Sounder hull");
                 Require((group!=null)==heavy,label+" walking surfaces");
@@ -85,10 +86,10 @@ namespace Heliopause
                         Depth(Vector3.left)>7.18f && Depth(Vector3.right)>7.18f,"roll and stern bearings");
                     Require(Mathf.Abs(HullSweep.GroundOffset(Vector3.up,true))<.001f &&
                         KestrelHull.Underside.Any(b=>b.min.z<=-17.57f),"feet and stern ridge support");
-                    Require(KestrelLiner.Loads(new(2.62f,1.12f,-15.9f),Vector3.left) &&
-                        !KestrelLiner.Loads(new(4.15f,1.12f,-12),Vector3.left),"pressurized wall, dry engine");
+                    Require(type.Walls.Loads(new(2.62f,1.12f,-15.9f),Vector3.left) &&
+                        !type.Walls.Loads(new(4.15f,1.12f,-12),Vector3.left),"pressurized wall, dry engine");
                     Require(KestrelLiner.SternSeal(new(1.925f,1,-17.944f),Vector3.forward,20,out var lip) &&
-                        (KestrelLiner.Inside(lip,true)-lip).normalized==Vector3.forward &&
+                        (type.Walls.Inside(lip,true)-lip).normalized==Vector3.forward &&
                         !KestrelLiner.SternSeal(new(0,1,-17.87f),Vector3.forward,33,out _) &&
                         !KestrelLiner.SternSeal(new(1.925f,1,-17.87f),Vector3.forward,14,out _),
                         "only a direct, hard jamb impact tears the gate seal");
@@ -100,8 +101,8 @@ namespace Heliopause
                     Require(!Obstructed(.91f,1.35f,8.92f),"helm clearance");
                     Require(!Obstructed(0,1.48f,-7.28f),"reactor clearance");
                     var guest=new GameObject("Guest").transform;
-                    KestrelWalk.Build(guest,false);
-                    Require(!guest.Find(KestrelWalk.StructureName+"/Sounder hull") && Sounder.Active,"guest isolation");
+                    ShipType.Kestrel.Walls.Build(guest);
+                    Require(!guest.Find(KestrelWalk.StructureName+"/Sounder hull") && Fleet.Active==type,"guest isolation");
                     guest.gameObject.SetActive(false);
                     foreach(var part in plating.Where(WeatherShell.Pressure))
                     {
@@ -120,7 +121,7 @@ namespace Heliopause
                     if(!heavy) continue;
                     foreach(int side in new[]{-1,1})
                     {
-                        var socket=KestrelDrives.Socket(circuit,side,true);
+                        var socket=KestrelDrives.Socket(circuit,side,type);
                         Require(Physics.Raycast(socket.mouth,-socket.normal,out var hit,.25f,1<<2)
                             && Vector3.Distance(hit.point,socket.point)<.008f,$"{circuit} seat {side} {hit.point:F4}");
                     }
@@ -130,7 +131,7 @@ namespace Heliopause
                 Boarding(captures,label,rig,model);
                 rig.gameObject.SetActive(false);
             }
-            Sounder.Select(false);
+            Fleet.Select(null);
             Require(KestrelHull.Stations.Length==stations,"restore Kestrel after Sounder");
             Debug.Log("PASS ship geometry, controls, lamps, switch, visitor and deck clearance");
         }
@@ -182,8 +183,8 @@ namespace Heliopause
             }
             var preview=new GameObject("Layer check");
             preview.SetActive(false);
-            var layer=KestrelModel.LoadOverlay(preview.transform);
-            var hull=KestrelModel.LoadHull(preview.transform);
+            var layer=KestrelModel.LoadPreview(preview.transform,ShipType.Sounder);
+            var hull=KestrelModel.LoadPreview(preview.transform,ShipType.Kestrel);
             Require(layer.Parts.Count+shared==ship.Parts.Count,"preview part parity");
             Require(donor.Parts.Where(ship.Replaces).All(layer.Replaces),"omissions retained on preview");
             Require(hull.Parts.Count(layer.Replaces)==donor.Parts.Count(layer.Replaces),"reverse preview parity");
@@ -260,7 +261,7 @@ namespace Heliopause
             Pressure(0);
             Debug.Log($"PASS {name} shutter travel, ramp floor and guards, pressure seal and standing clearance");
             CargoDoor.Rig gate=null;
-            if(model.IsSounder)
+            if(model.Type.Stern)
             {
                 gate=new CargoDoor.Rig(rig);
                 foreach(float stroke in new[]{0f,.5f,1f})

@@ -31,13 +31,14 @@ namespace Heliopause
         readonly Expedition game;
         int peer;
         Transform instruments;
-        readonly Transform[] tools=new Transform[4];
+        readonly Transform[] tools=new Transform[Items.Count];
         Tool held;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
         internal struct Tie
         {
-            internal bool Floating, Hauling, Gripping, Outside, Sounder;
+            internal bool Floating, Hauling, Gripping, Outside;
+            internal ShipType Ship;
             internal Lifeline.Rail Rail;
             internal float Line, Gate, Steps;
             internal Vector3 Deck;
@@ -252,7 +253,8 @@ namespace Heliopause
             line??=new Lifeline(null);
             hull??=new HullShape();
             line.Place(tie.Deck,tie.Turn);
-            hull.Fit(tie.Sounder,tie.Gate,tie.Steps);
+            line.Ship=tie.Ship;
+            hull.Fit(tie.Ship,tie.Gate,tie.Steps);
             // Everything about the line is in the deck it hangs from.
             var back=Quaternion.Inverse(tie.Turn);
             var wear=back*body.rotation;

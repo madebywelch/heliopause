@@ -12,7 +12,7 @@ namespace Heliopause
         // Boarding changes the observed deck, never who owns what is parked.
         void EnsureVehicles()
         {
-            if(CargoRamp==null || AtTitle || Crew is not { Visiting:false, Connecting:false }) return;
+            if(!Hull.Trike || AtTitle || Crew is not { Visiting:false, Connecting:false }) return;
             Cells.Provision();
             if(Trike!=null) return;
             Garage.Add(Trike=new CargoTrike(this));

@@ -394,7 +394,8 @@ namespace Heliopause
                 yield return Frames(2);
                 Rest();
                 yield return Frames(2);
-                yield return Tap(Btn.Right);
+                // The third ship stands to the right of it.
+                if(!Over("Storm")) yield return Tap(Btn.Right);
                 if(Over("Storm")) yield return Tap(Btn.Cross);
             }
             Require(game.StormDeparture,"the stick and Cross choose the storm");
@@ -1366,22 +1367,33 @@ namespace Heliopause
                 yield return Frames(8);
                 ready=game.Build.Active && game.Build.Aimed && game.Build.Why==HomeRefusal.None;
             }
-            Require(ready && game.Build.Kind==HomeKind.Deck,"the builder in hand finds clear ground");
+            Require(ready && game.Build.Kind==HomeWheel.Room,"the builder in hand finds clear ground, with a room to draw");
             if(!ready) yield break;
             yield return Shot("18-builder");
             Require(!game.Hands.Say(game.Build.Keys).Contains("Click") && Hands.Signed(game.Hands.Say(game.Build.Keys)),"its hints show buttons");
             yield return Tap(Btn.Right);
             yield return Tap(Btn.Left);
+            // The wheel: hold L1, push the right stick, let go. The view stays where it is.
+            var gaze=game.eyes.transform.forward;
+            yield return Wheel(HomeKind.Deck,false);
+            Require(Vector3.Angle(gaze,game.eyes.transform.forward)<.5f,"the wheel takes the stick and the head keeps still");
+            yield return Frames(4);
             yield return Tap(Btn.R2);
-            yield return Until(() => ledger.Sites.Count==1 && ledger.Sites[0].Parts.Count==1,5,"R2 places a deck");
+            yield return Until(() => ledger.Sites.Count==1 && ledger.Sites[0].Parts.Count==1,5,"R2 sets a deck");
             if(ledger.Sites.Count==0) yield break;
             var site=ledger.Sites[0];
-            yield return Tap(Btn.R1);
-            Require(game.Build.Kind==HomeKind.Wall && game.Build.Choosing,"R1 chooses a wall and shows the strip");
-            yield return Shot("19-parts");
+            Require(site.Parts.Values.First().Framed && site.StandingKg==HomeShape.FrameKg,"as a frame of 5 kg");
+            yield return Wheel(HomeKind.Lamp,true);
+            yield return Wheel(HomeKind.Wall,false);
             yield return Tap(Btn.L1);
-            Require(game.Build.Kind==HomeKind.Deck,"L1 goes back to the deck");
-            yield return Tap(Btn.R1);
+            Require(game.Build.Kind==HomeKind.Lamp,"a short L1 goes back to the part before");
+            yield return Tap(Btn.L1);
+            Require(game.Build.Kind==HomeKind.Wall,"and forth again");
+            Set(Btn.L1,true);
+            yield return Frames(12);
+            Set(Btn.L1,false);
+            yield return Frames(2);
+            Require(game.Build.Kind==HomeKind.Wall && !game.Build.Choosing,"in the middle of the wheel nothing changes");
             int colour=game.Build.Colour;
             yield return Tap(Btn.Up);
             Require(game.Build.Colour!=colour,"up changes the colour");
@@ -1389,14 +1401,36 @@ namespace Heliopause
             foreach(var side in new[]{new Vector3(0,.3f,1.5f),new(1.5f,.3f,0),new(0,.3f,-1.5f),new(-1.5f,.3f,0)})
             {
                 yield return Aim(at+turn*side);
-                yield return Until(() => !game.Build.Choosing,5,"the strip goes away");
                 yield return Frames(4);
                 if(game.Build.Ready) break;
             }
             Require(game.Build.Ready,"a wall fits an edge of the deck");
             yield return Tap(Btn.R2);
-            yield return Until(() => site.Parts.Count==2,5,"R2 places the wall");
+            yield return Until(() => site.Parts.Count==2,5,"R2 sets the wall");
             yield return Frames(30);
+            // Taken back with a short L2, and set again.
+            yield return Tap(Btn.L2);
+            Require(site.Parts.Count==1,"a short L2 takes it back");
+            yield return Frames(4);
+            if(game.Build.Offered>1)
+            {
+                var other=game.Build.Aimed;
+                yield return Tap(Btn.R1);
+                Require(other && game.Build.Aimed,"R1 goes to the next place");
+                for(int i=1;i<game.Build.Offered;i++) yield return Tap(Btn.R1);
+            }
+            else yield return Tap(Btn.R1);
+            yield return Tap(Btn.R2);
+            yield return Until(() => site.Parts.Count==2,5,"and R2 sets it again");
+            yield return Frames(20);
+            // Square held closes both, without any aim.
+            int framed=site.Waiting(out int due), had=ledger.Within(game.FreightPeer,site,game.Home);
+            yield return Aim(game.eyes.transform.position+new Vector3(0,.6f,3));
+            yield return Keep(Btn.Square,2);
+            Require(framed==2 && site.Waiting(out _)==0 && ledger.Within(game.FreightPeer,site,game.Home)==had-due,$"holding Square closes {framed} frames for {due} kg");
+            yield return Shot("19b-closed");
+            yield return Aim(at+turn*(HomeMiddle(site.Parts.Values.First(p => p.Kind==HomeKind.Wall).Key)+Vector3.up*1.2f));
+            yield return Frames(20);
             // The deck again: copy it, lift it, put it back, take it down.
             yield return Aim(at+turn*new Vector3(0,.02f,0));
             yield return Tap(Btn.R3);
@@ -1430,6 +1464,27 @@ namespace Heliopause
             yield return Tap(Btn.Circle);
             yield return Tap(Btn.Circle);
             Require(game.Pack.Held==Inventory.Tool.None && !game.Build.Active,"a short Circle puts the builder away");
+        }
+
+        // Holds L1, turns to the page and pushes towards the part.
+        IEnumerator Wheel(HomeKind kind,bool picture)
+        {
+            HomeWheel.Find(kind,out int page,out int place);
+            Set(Btn.L1,true);
+            yield return Frames(6);
+            Require(game.Build.Choosing,"L1 opens the wheel");
+            for(int i=0;i<HomeWheel.Pages.Length && game.Build.Wheel.Page!=page;i++) yield return Tap(Btn.R1);
+            float way=place*Mathf.PI*2/HomeWheel.Places;
+            right=new Vector2(Mathf.Sin(way),Mathf.Cos(way));
+            Send();
+            yield return Frames(picture?30:4);
+            Require(game.Build.Wheel.Choice==kind,$"the stick chooses {HomeWheel.Name(kind)}");
+            if(picture) yield return Shot("19-parts");
+            Set(Btn.L1,false);
+            yield return Frames(2);
+            Rest();
+            yield return Frames(3);
+            Require(game.Build.Kind==kind && !game.Build.Choosing,$"and letting go takes {HomeWheel.Name(kind)}");
         }
 
         // The middle of a wall, from the corner that its key names.

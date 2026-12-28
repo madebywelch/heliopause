@@ -20,13 +20,17 @@ namespace Heliopause
     {
         // A shelter's door has one socket. Its number is in the upper four bits.
         // The hard panels keep their colour there.
-        internal const byte Flipped=1, Open=2, Locked=4, Socketed=8, Paint=0x30;
+        // A frame is a hard panel that waits for its skin. Bits 8 and 0x80 are free on hard panels.
+        internal const byte Flipped=1, Open=2, Locked=4, Socketed=8, Paint=0x30, Frame=0x40;
         internal const int Paints=4;
         internal ushort Key;
         internal HomeKind Kind;
         internal byte State;
         internal HomePart(ushort key,HomeKind kind,byte state=0) { Key=key; Kind=kind; State=state; }
         internal readonly bool Is(byte flag) => (State&flag)!=0;
+        // The kind comes first, since a shelter's door has its socket number in that bit.
+        internal readonly bool Framed => (State&Frame)!=0 && HomeShape.Framable(Kind);
+        internal readonly bool Alike(in HomePart other) => Kind==other.Kind && ((State^other.State)&~(Open|Locked))==0;
         internal readonly int Colour => HomeShape.Painted(Kind)?(State&Paint)>>4:0;
         internal static byte Coat(int colour) => (byte)(colour<<4&Paint);
     }
@@ -95,8 +99,13 @@ namespace Heliopause
         internal static byte Socket(byte state,int number) => number<0?(byte)(state&7):(byte)(state&7|HomePart.Socketed|number<<4);
         // The air unit in a shelter's door is the same machine, folded flat.
         internal static bool Breathes(HomeKind kind) => kind is HomeKind.AirUnit or HomeKind.FieldDoor;
-        // Everything but a flight of steps keeps the weather out.
-        internal static bool Tight(HomeKind kind) => kind!=HomeKind.None && kind!=HomeKind.Steps;
+        internal static bool Framable(HomeKind kind) => kind is >=HomeKind.Deck and <=HomeKind.Roof;
+        // What a part weighs as it stands, and what it still takes to close it.
+        internal const int FrameKg=5;
+        internal static int Kg(in HomePart part) => part.Framed?FrameKg:Kg(part.Kind);
+        internal static int Due(in HomePart part) => part.Framed?Kg(part.Kind)-FrameKg:0;
+        // Everything but a frame and a flight of steps keeps the weather out.
+        internal static bool Tight(in HomePart part) => part.Kind is not (HomeKind.None or HomeKind.Steps) && !part.Framed;
         internal static bool Fits(HomeKind kind,ushort key) => Legal(key) && (Slot(key)==Floor ? Level(kind) : Upright(kind));
 
         internal static int Kg(HomeKind kind) => kind switch
@@ -206,6 +215,37 @@ namespace Heliopause
             return false;
         }
 
+        // The floors that no panel parts from this one. Says how many sides and roofs around them
+        // are missing, whether a door leads out and whether steel waits there. A frame counts as
+        // the panel it will be.
+        internal static int Gaps(IReadOnlyDictionary<ushort,HomePart> parts,ushort floor,HashSet<ushort> seen,out bool door,out bool steel)
+        {
+            int gaps=0;
+            door=steel=false;
+            var open=new Stack<ushort>();
+            open.Push(floor);
+            seen.Add(floor);
+            while(open.Count>0)
+            {
+                ushort at=open.Pop();
+                int storey=Storey(at);
+                steel|=parts[at].Framed;
+                if(storey+1<Storeys && parts.TryGetValue((ushort)(at+(1<<10)),out var roof)) steel|=roof.Framed;
+                else gaps++;
+                for(int side=0;side<4;side++)
+                {
+                    if(parts.TryGetValue(Edge(at,side,storey),out var wall) && wall.Kind!=HomeKind.Steps)
+                    {
+                        steel|=wall.Framed;
+                        door|=Doorway(wall.Kind);
+                    }
+                    else if(!Next(at,side,out var next) || !parts.ContainsKey(next)) gaps++;
+                    else if(seen.Add(next)) open.Push(next);
+                }
+            }
+            return gaps;
+        }
+
         internal sealed class Room
         {
             internal ushort Id;
@@ -233,7 +273,7 @@ namespace Heliopause
             var mark=new byte[w*d*h];
             var todo=new Stack<int>();
             bool Shut(int x,int z,int s,int slot) => (uint)x<Walls && (uint)z<Walls && (uint)s<Storeys &&
-                parts.TryGetValue(Key(x,z,s,slot),out var p) && Tight(p.Kind);
+                parts.TryGetValue(Key(x,z,s,slot),out var p) && Tight(p);
             void Pour(int start,byte with,List<ushort> found)
             {
                 todo.Push(start);
@@ -271,7 +311,7 @@ namespace Heliopause
                 {
                     cells[cell]=room;
                     for(int side=0;side<4;side++)
-                        if(At(parts,Edge(cell,side,Storey(cell))) is var kind && Tight(kind)) { faces++; if(kind==HomeKind.Window) glass++; }
+                        if(parts.TryGetValue(Edge(cell,side,Storey(cell)),out var p) && Tight(p)) { faces++; if(p.Kind==HomeKind.Window) glass++; }
                 }
                 room.Glass=faces>0?glass/(float)faces:0;
                 rooms.Add(room);

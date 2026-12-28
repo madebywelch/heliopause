@@ -286,7 +286,7 @@ namespace Heliopause
             skin.Weather((state?.Erosion??0)/255f,state?.Scour??default);
             if(state!=null)
             {
-                Paint(state,start,bent,skin,forward,observation,model,model && model.IsSounder);
+                Paint(state,start,bent,skin,forward,observation,model ? model.Type.Walls : null);
                 foreach(var hole in state.Holes) Breach(hole);
             }
             LegsIntact=4;
@@ -300,7 +300,7 @@ namespace Heliopause
         }
 
         internal static void Paint(CrewDamage.Snapshot state,int first,int bent,DentableHull shell,PressurePane left,
-            PressurePane right,bool kestrel,bool sounder)
+            PressurePane right,HullWalls walls)
         {
             for(int i=first;i<state.Strikes.Length;i++)
             {
@@ -319,11 +319,10 @@ namespace Heliopause
                         return true;
                     }
                     if(Glass(left) || Glass(right)) continue;
-                    if(kestrel && (KestrelLiner.Seal(p,n,hit.Speed,out _) ||
-                        sounder && KestrelLiner.SternSeal(p,n,hit.Speed,out _))) continue;
+                    if(walls!=null && walls.Seal(p,n,hit.Speed,true,out _)) continue;
                 }
                 bool rupture=hit.Direct && hit.Speed>=30 &&
-                    (kestrel?KestrelLiner.Loads(p,n,sounder):LoadsLiner(p,n));
+                    (walls!=null?walls.Loads(p,n):LoadsLiner(p,n));
                 shell.Dent(hit,rupture,out _);
                 if(hit.Direct) Jar(hit,left,right);
             }
@@ -345,10 +344,10 @@ namespace Heliopause
         PressureVent peerMist;
         readonly HullFrost peerFrost=new();
 
-        void BindDamage(KestrelModel.Part part,MeshRenderer renderer)
+        void BindDamage(KestrelModel.Part part,MeshRenderer renderer,HullSkin skin)
         {
-            peerFrost.Bind(part,renderer);
-            if(HullPlating.Fixed(part) || part.Material=="K / silica laminate")
+            peerFrost.Bind(part,renderer,skin);
+            if(skin.Fixed(part) || HullSkin.Clear(part))
                 damageParts.Add(part,renderer);
         }
 
@@ -361,7 +360,7 @@ namespace Heliopause
                 float ambient=WorldAtmosphere.Pressure(frame.World,(float)frame.Altitude,game.weather.Airflow.PressureSeverity);
                 foreach(var hole in state.Holes)
                 {
-                    float pressure=ShipAir.At(hole.Point,true,model.IsSounder) switch
+                    float pressure=model.Type.Air.At(hole.Point) switch
                     {
                         ShipAir.Room.Cargo=>frame.Air.CargoPressure,
                         ShipAir.Room.Engineering=>frame.Air.EngineeringPressure,
@@ -398,7 +397,7 @@ namespace Heliopause
                     else rightGlass=pane;
                 }
             }
-            HullDamage.Paint(state,start,bent,remoteHull,leftGlass,rightGlass,true,model.IsSounder);
+            HullDamage.Paint(state,start,bent,remoteHull,leftGlass,rightGlass,model.Type.Walls);
         }
 
         void ClearDamage()

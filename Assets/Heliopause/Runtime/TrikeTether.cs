@@ -17,8 +17,8 @@ namespace Heliopause
 
         public float Seconds => (float)air;
         internal string Source => trike.Spec.Callsign.ToUpperInvariant();
-        internal void Service(ShipAir hold,PowerSupply power,ref double charge,float dt,double room) =>
-            Vehicle.Transfer(hold,power,ref charge,ref air,dt,room);
+        internal void Service(ShipAir hold,ShipAir.Layout rooms,PowerSupply power,ref double charge,float dt,double room) =>
+            Vehicle.Transfer(hold,rooms,power,ref charge,ref air,dt,room);
         public bool Connected {get;private set;}
         public bool ShowDisplay {get;private set;}
         public float Distance {get;private set;}

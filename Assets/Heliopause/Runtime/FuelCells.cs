@@ -79,7 +79,7 @@ namespace Heliopause
         public FuelCell Held => Ledger.Held(Peer);
         internal string Prompt { get; private set; }
 
-        // A new Sounder leaves the yard with both bays full and two spares.
+        // A new freighter leaves the yard with both bays full and two spares.
         internal void Provision()
         {
             if(issued) return;
@@ -100,11 +100,11 @@ namespace Heliopause
             Ledger.Orphan(game.Home.Seats);
         }
 
-        internal void Join(bool sounder)
+        internal void Join(bool trike)
         {
             issued=true;
             Ledger.Clear();
-            if(sounder) Ledger.Issue(Peer);
+            if(trike) Ledger.Issue(Peer);
         }
 
         internal void Play(CellCue cue,Vector3 at) => Cued?.Invoke(cue,at);
@@ -274,10 +274,11 @@ namespace Heliopause
             else
             {
                 var p=hit.point;
-                if(KestrelWalk.Outside(p) || p.z<=-17.05f) return No("Too close to the ramp");
+                if(game.Hull.Walls.Outside(p) || p.z<=game.Hull.Aft.Sill.z+.55f) return No("Too close to the ramp");
                 if(p.y is <=-.05f or >=.12f) return No("No room here");
                 // Nothing may slide across it.
-                if(Abs(p.z+9.35f)<=.45f || Abs(p.z+5.42f)<=.45f || Abs(p.x-KestrelWalk.Seal)<=.55f) return No("Keep the doorway clear");
+                if(game.Hull.Plan!=null ? Abs(p.z-4.6f)<=.45f || Abs(p.z-7.72f)<=.45f || p.x<-1.96f :
+                    Abs(p.z+9.35f)<=.45f || Abs(p.z+5.42f)<=.45f || Abs(p.x-KestrelWalk.Seal)<=.55f) return No("Keep the doorway clear");
                 spot.Place=CellPlace.Deck;
                 spot.Ship=Observed;
             }
@@ -548,7 +549,7 @@ namespace Heliopause
 
         void TickCells(float dt)
         {
-            if(CargoRamp!=null && !Crew.Visiting) Cells.Charge(dt);
+            if(CargoRamp is CargoRamp && !Crew.Visiting) Cells.Charge(dt);
             if(Crew?.Active!=true) Cells.Abandon();
             Cells.Collect();
         }

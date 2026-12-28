@@ -130,7 +130,8 @@ namespace Heliopause
             if(!ships.TryGetValue(peer,out var state)) return false;
             if(key=="Isolator")
             {
-                Engineering.LeverPose(Pilot(peer)?.Sounder==true,(state.Flags&1)!=0?30:-30,out position,out rotation);
+                if(Pilot(peer)?.Hull is not ShipType ship) return false;
+                Engineering.LeverPose(ship,(state.Flags&1)!=0?30:-30,out position,out rotation);
                 return true;
             }
             return game.joinery.FittingPose(key,state.Fittings,out position,out rotation);

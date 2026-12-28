@@ -16,26 +16,26 @@ namespace Heliopause
 
         static partial void Record(string label,KestrelModel ship,Transform rig,string folder)
         {
-            bool sounder=ship.IsSounder;
+            var type=ship.Type;
             var text=new StringBuilder();
             void Line(FormattableString s) => text.Append(Invariant(s)).Append('\n');
 
             Line($"ship {ship.name}, {ship.Parts.Count} parts");
             foreach(var (trike,cargo,cells) in new[]{(0f,0f,0f),(287f,0f,48f),(287f,111f,96f),(0f,2500f,0f)})
             {
-                var m=new ShipMass(sounder,WaterState.Full,trike,cargo,cells);
+                var m=new ShipMass(type,WaterState.Full,trike,cargo,cells);
                 Line($"mass {m.Kilograms:R} accelerate {m.AccelerationScale:R} drag {m.DragScale:R} turn {m.TurnScale:R} struts {m.StrutLoad:R} trim {m.Trim:R}");
             }
             Line($"seats spawn {At(Kestrel.Spawn)}, helm {At(KestrelHelm.Seat)}, eye {At(KestrelHelm.Eye)}, exit {At(KestrelWalk.HelmExit)}");
             Line($"seats lounge {At(KestrelLounge.Aft)}, {At(KestrelLounge.Fore)}, berth {At(KestrelWalk.BerthApproach)}");
             for(int i=0;i<4;i++) Line($"leg {i} foot {At(KestrelGear.Feet[i])} socket {At(KestrelGear.Socket(i))}");
-            for(int i=0;i<(sounder?3:1);i++) Line($"bay {i} {At(FreightRack.Center(i,sounder))}");
-            var air=ShipAir.For(true,sounder);
+            for(int i=0;i<type.Bays;i++) Line($"bay {i} {At(type.Bay(i))}");
+            var air=type.Air;
             foreach(ShipAir.Room room in Enum.GetValues(typeof(ShipAir.Room))) Line($"room {room} {air.Volume(room):0.##} m3");
             foreach(var door in air.Doors) Line($"door {door.Control} {door.A} {door.B}");
             foreach(DriveLayout.Circuit circuit in Enum.GetValues(typeof(DriveLayout.Circuit)))
             {
-                var (point,normal,mouth,_,radius)=KestrelDrives.Socket(circuit,1,sounder);
+                var (point,normal,mouth,_,radius)=KestrelDrives.Socket(circuit,1,type);
                 Line($"port {circuit} {At(point)}, normal {At(normal)}, mouth {At(mouth)}, radius {radius:0.####}");
             }
             foreach(var lamp in ship.Parts.Where(p=>p.Name.StartsWith("Refractor")).OrderBy(p=>p.Name,StringComparer.Ordinal))
@@ -69,7 +69,7 @@ namespace Heliopause
                 for(int x=-16;x<=16;x++)
                 {
                     var p=new Vector3(x*.25f,y*.25f,z*.25f);
-                    row.Append(KestrelWalk.Outside(p,sounder)?'.':air.At(p).ToString()[0]);
+                    row.Append(type.Walls.Outside(p)?'.':air.At(p).ToString()[0]);
                 }
                 string next=row.ToString();
                 if(next==last) { repeat++; continue; }

@@ -22,8 +22,8 @@ namespace Heliopause
         readonly List<Renderer> jets=new(4);
         readonly MaterialPropertyBlock block=new();
         readonly List<(Renderer renderer,int slot)> throats=new();
-        readonly KestrelPeer kestrel;
-        internal CargoRamp Stern => kestrel?.ramp;
+        readonly HullPeer kestrel;
+        internal CargoRamp Stern => kestrel?.ramp as CargoRamp;
         internal BoxCollider Stair => kestrel?.stair;
         internal BoxCollider Landing => kestrel?.landing;
         float folded, lastDrive=-1, lastDensity;
@@ -40,14 +40,14 @@ namespace Heliopause
         {
             this.game=game;
             variant??=game.Model;
-            root=Child(null,variant?variant.IsSounder?"Remote Sounder":"Remote Kestrel":"Remote survey vessel");
+            root=Child(null,variant?"Remote "+variant.Type.Name:"Remote survey vessel");
             root.gameObject.SetActive(false);
             root.gameObject.hideFlags=HideFlags.DontSave;
             contacts=Child(root,"Remote hull");
             if(game.Model)
             {
-                kestrel=new KestrelPeer(this,variant);
-                Exhaust(game.weather.exhaust.transform,variant.IsSounder);
+                kestrel=variant.Rig!=null ? new DrayPeer(this,variant) : new KestrelPeer(this,variant);
+                Exhaust(game.weather.exhaust.transform,variant.Type.Outlets);
                 return;
             }
             var source=game.damage.skin.transform;
@@ -81,18 +81,19 @@ namespace Heliopause
             Exhaust(game.damage.transform);
         }
 
-        void Exhaust(Transform mount,bool? sounder=null)
+        void Exhaust(Transform mount,KestrelDrives.Bore[] outlets=null)
         {
-            var exits=new[]{"Port outer","Port inner","Starboard inner","Starboard outer"};
-            for(int i=0;i<exits.Length;i++)
+            var keys=new[]{"Port outer","Port inner","Starboard inner","Starboard outer"};
+            for(int i=0;i<keys.Length;i++)
             {
-                var sourceJet=mount.Find("Exhaust cones/"+exits[i]+"/Plasma");
-                var jet=Copy(sourceJet,null);
+                if(outlets!=null && outlets[i].Radius==0) continue;
+                var jet=Copy(mount.Find("Exhaust cones/"+keys[i]+"/Plasma"),null);
                 if(!jet) continue;
-                // This ship can be of another type than the one the jets come from.
-                if(sounder is bool heavy)
-                    jet.transform.localPosition=KestrelDrives.Outlet(i,heavy)+sourceJet.localPosition;
                 jets.Add(jet);
+                // The flame of the ship at hand, on the engine of the one yonder.
+                if(outlets==null || outlets==game.Model.Type.Outlets) continue;
+                KestrelDrives.Volume(jet,Vector3.back,outlets[i].Radius,outlets[i].Reach);
+                jet.transform.localPosition+=outlets[i].Point;
             }
         }
 
@@ -346,7 +347,7 @@ namespace Heliopause
             float fold=Mathf.SmoothStep(0,1,folded);
             if(kestrel!=null)
             {
-                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch,lostGear,blocked);
+                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch,rampExtension,lostGear,blocked);
                 Emit(lights,Mathf.Clamp01(drive));
                 if(first) root.gameObject.SetActive(true);
                 return;
@@ -377,9 +378,9 @@ namespace Heliopause
         // and its engines stay as they are, because those carry a long way.
         const float Simple=125;
         MeshRenderer[] shell;
-        internal void Simplify(Throng crowd,int peer,Vector3 position,Quaternion rotation,bool sounder,bool gear)
+        internal void Simplify(Throng crowd,int peer,Vector3 position,Quaternion rotation,ShipType type,bool gear)
         {
-            int figure=sounder?Throng.Sounders:Throng.Kestrels;
+            int figure=Throng.Vessel(type);
             float range=(game.eyes.transform.position-position).magnitude;
             bool simple=kestrel!=null && crowd?.Ready(figure)==true && range>(shell!=null?Simple-12:Simple);
             if(simple)

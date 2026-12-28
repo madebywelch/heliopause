@@ -73,35 +73,37 @@ namespace Heliopause
             return air+(contact?.09f:0)*(1-air);
         }
 
-        internal static Space SpaceAt(Vector3 point,bool kestrel,bool sounder) => ShipAir.At(point,kestrel,sounder) switch
+        internal static Space SpaceAt(Vector3 point,ShipType ship) => ship.Air.At(point) switch
         {
             Room.WetRoom => Space.WetRoom,
             Room.Engineering => Space.Engineering,
             Room.Cargo => Space.Hold,
-            _ => kestrel && point.z>7.4f ? Space.Deck : Space.Cabin
+            _ => ship!=ShipType.Surveyor && point.z>7.4f ? Space.Deck : Space.Cabin
         };
 
         // Shares sum to one. An open doorway lends its neighbour up to half,
         // so crossing the sill leaves every share where it already was.
-        internal static void Shares(Vector3 ear,bool kestrel,bool sounder,float wet,float engineering,float cargo,Span<float> share)
+        internal static void Shares(Vector3 ear,ShipType ship,float wet,float engineering,float cargo,Span<float> share)
         {
             share.Clear();
-            var room=ShipAir.At(ear,kestrel,sounder);
+            var room=ship.Air.At(ear);
             float own=1;
             Span<float> rooms=stackalloc float[4];
-            void Doorway(Span<float> into,Room a,Room b,Vector3 sill,float aperture)
+            foreach(var door in ship.Air.Doors)
             {
-                if(room!=a && room!=b || !(aperture>0)) return;
+                if(door.B is not Room other || room!=door.A && room!=other) continue;
+                float aperture=door.Control switch
+                {
+                    ShipAir.Control.WetRoom=>wet, ShipAir.Control.Engineering=>engineering, ShipAir.Control.Cargo=>cargo, _=>0
+                };
+                if(!(aperture>0)) continue;
+                var sill=new Vector3(door.Sill.x,ear.y,door.Sill.z);
                 float lent=.5f*Mathf.Clamp01(aperture)*Mathf.Exp(-(ear-sill).magnitude/1.1f)*own;
-                into[(int)(room==a?b:a)]+=lent;
+                rooms[(int)(room==other?door.A:other)]+=lent;
                 own-=lent;
             }
-            float height=ear.y;
-            Doorway(rooms,Room.Cabin,Room.WetRoom,kestrel?new(-1.314f,height,-3.31f):new(-.745f,height,-3.1f),wet);
-            Doorway(rooms,Room.Cabin,Room.Engineering,new(0,height,EngineeringDoor.PlaneFor(kestrel)),engineering);
-            if(sounder) Doorway(rooms,Room.Engineering,Room.Cargo,new(0,height,CargoDoor.Plane),cargo);
             rooms[(int)room]+=own;
-            float bow=kestrel?Mathf.SmoothStep(0,1,Mathf.InverseLerp(5.8f,8.4f,ear.z)):0;
+            float bow=ship!=ShipType.Surveyor?Mathf.SmoothStep(0,1,Mathf.InverseLerp(5.8f,8.4f,ear.z)):0;
             share[(int)Space.Deck]=rooms[(int)Room.Cabin]*bow;
             share[(int)Space.Cabin]=rooms[(int)Room.Cabin]*(1-bow);
             share[(int)Space.WetRoom]=rooms[(int)Room.WetRoom];
@@ -308,7 +310,7 @@ namespace Heliopause
         }
 
         internal float Atmospheres(Vector3 point) =>
-            game.Atmosphere.Pressure(ShipAir.At(point,kestrel,game.ObservedRamp!=null))/Atmosphere;
+            game.Atmosphere.Pressure(game.ObservedHull.Air.At(point))/Atmosphere;
 
         // Boots on the deck, a seat or a bunk all rest on the frame.
         bool Contact => game.Seat!=Expedition.Station.Walking || game.Feet.Grounded;
@@ -325,7 +327,7 @@ namespace Heliopause
                 cutoff=Mathf.Min(game.Passage.Cutoff,Mathf.Lerp(cutoff,9000,open));
                 return thin*Mathf.Lerp(.05f,.4f,open)*game.Passage.Gain;
             }
-            var room=ShipAir.At(point,kestrel,game.ObservedRamp!=null);
+            var room=game.ObservedHull.Air.At(point);
             return Path(VesselAudio.ThroughDoors(game,room),game.Atmosphere.Pressure(room)/Atmosphere,
                 game.damage.Pressure/Atmosphere,Contact,out cutoff);
         }
@@ -351,11 +353,11 @@ namespace Heliopause
             if(!(dt>0)) return;
             var systems=game.systems;
             var ear=game.eyes.transform.position;
-            bool aboard=!game.Exterior && !game.Outside, sounder=game.ObservedRamp!=null, live=game.Power.Live;
+            bool aboard=!game.Exterior && !game.Outside, hold=game.ObservedHull.Stern, live=game.Power.Live;
             float ambience=game.Settings.cabin, air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/Atmosphere));
             Span<float> goal=stackalloc float[Spaces];
             goal.Clear();
-            if(aboard) Shares(ear,kestrel,sounder,game.joinery?.WetAperture??0,game.Bay?.Door.Aperture??0,
+            if(aboard) Shares(ear,game.ObservedHull,game.joinery?.WetAperture??0,game.Bay?.Door.Aperture??0,
                 game.Bay?.CargoDoor?.Aperture??0,goal);
             enclosed=Mathf.Lerp(enclosed,aboard?1:0,1-Mathf.Exp(-6*dt));
             for(int i=0;i<Spaces;i++)
@@ -378,7 +380,7 @@ namespace Heliopause
             Set(extract,fans?.10f*ambience:0);
             Set(displays,systems.IsOn("Instruments")?.08f*ambience:0);
             Set(ballast,lit?.055f*ambience:0);
-            Set(holdBallast,sounder && lit?.075f*ambience:0,.97f);
+            Set(holdBallast,hold && lit?.075f*ambience:0,.97f);
             Set(tap,systems.IsOn("Tap")?.34f*ambience:0);
             Set(basin,systems.IsOn("Basin tap")?.30f*ambience:0,1.06f);
             // The cold store runs on its own thermostat, about two thirds duty.
@@ -398,7 +400,7 @@ namespace Heliopause
             float rain=game.InOrbit?0:StormAudio.Bed*Mathf.Sqrt(Mathf.Clamp01(sky.Rain))*game.Settings.weather;
             Wet(bow,.92f*rain,9000);
             Wet(pane,.60f*rain,8000);
-            Wet(plate,sounder?.80f*rain:0,6500);
+            Wet(plate,hold?.80f*rain:0,6500);
 
             for(int i=0;i<machines.Length;i++) machines[i].Listen(ear);
             int voices=Mathf.Min(Slots,owner.Spare(machines));

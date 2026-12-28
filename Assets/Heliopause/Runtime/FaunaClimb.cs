@@ -67,6 +67,7 @@ namespace Heliopause
             public uint id;
             public double east,north; // The hold it is going to
             public float ground,due,pause,fright,still,look;
+            public float heed; // Seconds since a companion called
             public Vector2 outward; // Away from the rock behind it
             public bool going,leap,safe;
             public byte flight; // To its cliff, up it, then to the brow
@@ -313,9 +314,16 @@ namespace Heliopause
 
             // Fear first. Anyone who sees it warns the rest.
             var alert=p.Alert;
-            for(int i=0;i<Count && alert==Vector2.zero;i++)
-                if(i!=index && animals[i].pose.Herd==p.Herd && animals[i].pose.Alert!=Vector2.zero &&
-                    DistanceSq(animals[i].pose.East-p.East,animals[i].pose.North-p.North)<40*40) alert=animals[i].pose.Alert;
+            bool warned=false;
+            for(int i=First(index);i>=0 && alert==Vector2.zero;i=Next(i))
+            {
+                float d=To(in p,animals[i].pose.East,animals[i].pose.North).magnitude;
+                if(i==index || animals[i].pose.Alert==Vector2.zero || d>=Earshot) continue;
+                // The call takes a while to get there, and it a moment to be believed.
+                warned=true;
+                if(c.heed>=d/Carry+.3f+.5f*(1-state.vigilance)) alert=animals[i].pose.Alert;
+            }
+            c.heed=warned || alert!=Vector2.zero?c.heed+dt:0;
             if(alert!=Vector2.zero && c.fright<=0) (c.look,c.flight,c.safe,c.going)=(0,0,false,false);
             if(alert!=Vector2.zero) c.fright=p.Alert!=Vector2.zero?7:Max(c.fright,5);
             else c.fright=Max(0,c.fright-dt*(c.safe?1:.22f)); // It does not calm down on the way

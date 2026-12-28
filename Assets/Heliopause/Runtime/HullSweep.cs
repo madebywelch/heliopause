@@ -107,7 +107,7 @@ namespace Heliopause
 
         // A nearly vertical tail can touch before the deck datum crosses
         // the ordinary suspension sampling band.
-        static float SweepRadius => Sounder.Active?KestrelHull.FreightRadius:Kestrel.Active?14.75f:9.5f;
+        static float SweepRadius => Fleet.Active.Reach;
         static float SupportRange => Mathf.Max(12,SweepRadius);
 
         public bool SupportChanged(Expedition game)
@@ -551,7 +551,8 @@ namespace Heliopause
                 foreach(var b in Hull) Check(b.center,b.size,0);
                 if(Kestrel.Active)
                 {
-                    foreach(var pane in KestrelHull.Glass)
+                    // The boxes of a hull with a plan enclose its glass.
+                    if(Fleet.Active.Plan==null) foreach(var pane in KestrelHull.Glass)
                         Check(pane.center,pane.size,0,true,pane.rotation);
                 }
                 else

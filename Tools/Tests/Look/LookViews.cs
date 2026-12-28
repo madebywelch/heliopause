@@ -51,6 +51,7 @@ namespace Heliopause
                     Debug.LogError("LOOK timeout");
                     EditorApplication.Exit(1);
                 };
+                RenderPipelineManager.beginCameraRendering+=Compiled;
                 game=UnityEngine.Object.FindAnyObjectByType<Expedition>();
                 game.StartCoroutine(Guard(Run()));
             };
@@ -68,7 +69,19 @@ namespace Heliopause
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             Application.runInBackground=true;
             ShaderUtil.allowAsyncCompilation=false;
+            // The Game view goes by the project's own setting while it draws. With that
+            // one on, a frame that needs a new shader variant comes out in flat cyan.
+            EditorSettings.asyncShaderCompilation=false;
             EditorApplication.EnterPlaymode();
+        }
+
+        // Asked whenever a picture is drawn, because the answer differs outside of that
+        // and in the first frames.
+        static void Compiled(ScriptableRenderContext context,Camera camera)
+        {
+            if(!ShaderUtil.allowAsyncCompilation) return;
+            RenderPipelineManager.beginCameraRendering-=Compiled;
+            Debug.LogError("LOOK FAILED pictures are drawn before their shaders are compiled");
         }
 
         // Unity abandons a coroutine that throws. Exit instead of timing out.
@@ -2844,7 +2857,7 @@ namespace Heliopause
                 game.enabled=false;
                 foreach(var (bike,freight) in new[]{(0f,0f),(310f,0f),(310f,100f),(310f,1500f),(0f,0f)})
                 {
-                    var mass=(ShipMass)Activator.CreateInstance(type,Instance,null,new object[]{Sounder.Active,WaterState.Full,bike,freight},null);
+                    var mass=(ShipMass)Activator.CreateInstance(type,Instance,null,new object[]{Fleet.Active,WaterState.Full,bike,freight},null);
                     for(int i=0;i<400;i++)
                     {
                         game.Local.Tick(game,Vector3.zero,dt,game.Rotation,mass);
@@ -3120,7 +3133,7 @@ namespace Heliopause
                 yield return Still("gear-ramp",new Vector3(6,-.8f,-29),new Vector3(0,-1.4f,-23),44);
                 foreach(float freight in new[]{1810f,5000f,0f})
                 {
-                    var mass=(ShipMass)Activator.CreateInstance(typeof(ShipMass),Instance,null,new object[]{Sounder.Active,WaterState.Full,0f,freight,0f},null);
+                    var mass=(ShipMass)Activator.CreateInstance(typeof(ShipMass),Instance,null,new object[]{Fleet.Active,WaterState.Full,0f,freight,0f},null);
                     game.enabled=false;
                     for(int i=0;i<400;i++)
                     {
@@ -3314,6 +3327,15 @@ namespace Heliopause
                 yield break;
             }
 
+            // The hauler has its own rooms, and its last views are in the air.
+            if(Only.StartsWith("dray",StringComparison.Ordinal))
+            {
+                yield return Hauler();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // Nor is this. It leaves the site for space and does not come back.
             if(Only.StartsWith("orbit",StringComparison.Ordinal))
             {
@@ -3457,6 +3479,14 @@ namespace Heliopause
                 EditorApplication.Exit(failed?1:0);
                 yield break;
             }
+            // Water from the air, over places of its own.
+            if(Only.StartsWith("seabed",StringComparison.Ordinal))
+            {
+                yield return Seabeds();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
 
             // Crowds fill the site with people, so they run alone.
             if(Only.StartsWith("crowd",StringComparison.Ordinal))
@@ -3558,12 +3588,12 @@ namespace Heliopause
                 yield return Hold("cabin-"+percent);
                 RenderScale.Apply(pipeline,1);
             }
-            if(Sounder.Active)
+            if(Fleet.Active==ShipType.Sounder)
             {
                 yield return Shot("hold",new(0,1.62f,-16.4f),new(0,1.2f,-9),62);
                 yield return Shot("hold-near",new(.35f,1.15f,-15.2f),new(1.45f,.35f,-13.5f),48);
             }
-            if(Sounder.Active) yield return Trike();
+            if(Fleet.Active==ShipType.Sounder) yield return Trike();
             yield return Marks("sounds");
             yield return Breach();
             if(Wanted("mirror")) yield return Mirror();
@@ -3572,8 +3602,8 @@ namespace Heliopause
             yield return Shot("engine",new(0,1.60f,-5.75f),new(.25f,1.0f,-8.6f),66);
             yield return Shot("engine-port",new(.45f,1.55f,-6.0f),new(-1.2f,1.0f,-7.8f),60);
             if(Wanted("springs")) Springs();
-            if(Sounder.Active) yield return Ride(light);
-            if(Sounder.Active) yield return Cells();
+            if(Fleet.Active==ShipType.Sounder) yield return Ride(light);
+            if(Fleet.Active==ShipType.Sounder) yield return Cells();
             // Look along the sunlit flank from just outside the hatch.
             float lit=light.x>0 ? 1 : -1;
             yield return Shot("hull",new(lit*11,2.6f,3.5f),new(lit*3,1.4f,-2.5f),42);
@@ -3671,7 +3701,7 @@ namespace Heliopause
                 Time.timeScale=1;
             }
             else Debug.Log("LOOK no animals nearby");
-            if(Sounder.Active) yield return Rescue(start,sunward);
+            if(Fleet.Active==ShipType.Sounder) yield return Rescue(start,sunward);
             yield return Wearer(start,sunward);
             yield return Bubble(start,light,sunward);
             yield return Visor(start,sunward);

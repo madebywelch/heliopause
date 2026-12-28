@@ -44,7 +44,7 @@ public sealed class OpenOcean : MonoBehaviour
         if (Mathf.Abs(ship.x)>widest || decks?.Own is not { Ready: true } hull) return false;
         hull.Finish();
         // The hull is measured with its hatch shut. The landing outside the leaves is open air.
-        if (ship.x>2.54f && ship.y<2.06f && Mathf.Abs(ship.z-KestrelWalk.Entrance)<1)
+        if (Fleet.Active.Plan==null && ship.x>2.54f && ship.y<2.06f && Mathf.Abs(ship.z-KestrelWalk.Entrance)<1)
             return ship.x<2.69f && ship.y>-.1f;
         return hull.Distance(ship) < -deep;
     }

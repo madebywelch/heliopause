@@ -51,8 +51,9 @@ namespace Heliopause
         public static Vector3 Direction(float x,float y,float z) => new(-y,z,-x);
 
         public ShipType Type {get;private set;}
-        public bool IsSounder => Type==ShipType.Sounder;
-        public static KestrelModel Load(Transform parent) => Load(parent,Sounder.Active);
+        // The moving bodies of a hull with a plan. Null for Kestrel's family,
+        // whose scripts find their own parts.
+        internal ShipRig Rig {get;private set;}
 
         // Keep the omitted donor components on the layer as well. A guest
         // changing ships must hide them even when there is no replacement.
@@ -60,9 +61,27 @@ namespace Heliopause
         public bool Replaces(Part part) => replaced.Contains((part.Path,part.Name,part.Material));
         internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish : null;
 
-        public static KestrelModel Load(Transform parent,bool sounder) => Build(parent,ShipType.Of(sounder),false);
-        public static KestrelModel LoadOverlay(Transform parent) => Build(parent,ShipType.Sounder,true);
-        public static KestrelModel LoadHull(Transform parent) => Build(parent,ShipType.Kestrel,true);
+        public static KestrelModel Load(Transform parent,ShipType type) => Build(parent,type,false);
+        // Only what a ship shows on the outside, or the parts it does not share
+        // with its donor.
+        public static KestrelModel LoadPreview(Transform parent,ShipType type) => Build(parent,type,true);
+
+        // Another level of a hull with a plan, on the same moving bodies. Nothing
+        // draws it until its owner says so.
+        internal static KestrelModel LoadLevel(KestrelModel hull,string asset)
+        {
+            var root=new GameObject(asset);
+            root.transform.SetParent(hull.transform,false);
+            var model=root.AddComponent<KestrelModel>();
+            model.Type=hull.Type;
+            model.Unpack(asset);
+            foreach(var part in model.parts)
+            {
+                part.Renderer.enabled=false;
+                hull.Rig.Hang(part);
+            }
+            return model;
+        }
 
         static KestrelModel Build(Transform parent,ShipType type,bool preview)
         {
@@ -80,6 +99,10 @@ namespace Heliopause
                 }
                 if(type.Donor==null) model.Unpack(type.Model,false,preview);
                 else if(!preview) model.Unpack(type.Donor.Model,true);
+                if(type.Fitout!=null && !preview) model.Unpack(type.Fitout);
+                if(type.Plan==null) return model;
+                model.Rig=new(root.transform,ShipPlan.Load(type.Plan));
+                foreach(var part in model.parts) model.Rig.Hang(part);
                 return model;
             }
             catch
@@ -152,7 +175,7 @@ namespace Heliopause
             {
                 var kind=HullFinish.Classify(name);
                 var surface=HullFinish.Create(name,kind,HullFinish.Site(name),baseColor,tint,metal,roughness,coat);
-                surface.SetVector("_Engines",.5f*(KestrelDrives.Outlet(2,IsSounder)+KestrelDrives.Outlet(3,IsSounder)));
+                surface.SetVector("_Engines",Type.Exhaust);
                 if(kind!=HullFinish.Kind.Veneer)
                 {
                     ageing[name]=place=>HullFinish.Create(name,kind,place,baseColor,tint,metal,roughness,coat);
@@ -184,7 +207,7 @@ namespace Heliopause
             return m;
         }
 
-        static bool HullPath(string path) => path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
+        bool HullPath(string path) => Type.Plan!=null || path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
             or "Kestrel/Drives/Engine cowls" or "Kestrel/Pressure deck" || path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal);
 
         void Assemble(ShipPack pack,bool shared,bool hullOnly)
@@ -194,7 +217,8 @@ namespace Heliopause
             var pane=Shader.Find("Heliopause/Pressure glass");
             if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");
             foreach(var paint in pack.Paints)
-                if(!shared || !finishes.ContainsKey(paint.Name)) finishes.Add(paint.Name,Finish(paint,lit,pane));
+                // The rooms of a hull come in the same paints as its outside.
+                if(!finishes.ContainsKey(paint.Name)) finishes.Add(paint.Name,Finish(paint,lit,pane));
             parts.Capacity=parts.Count+pack.Pieces.Count;
             foreach(var piece in pack.Pieces)
             {

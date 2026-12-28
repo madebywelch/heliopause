@@ -9,17 +9,17 @@ namespace Heliopause
         {
             var q=new Quaternion(0,1,0,0);
             var z=Vector3.forward;
-            if(CrewContacts.Sweep(false,false,z*38,z*28,q,out _) ||
-                CrewContacts.Sweep(false,false,z*38+Vector3.up*10,-z*38+Vector3.up*10,q,out _) ||
-                CrewContacts.Sweep(false,false,z*26,z*29,q,out _))
+            if(CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*38,z*28,q,out _) ||
+                CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*38+Vector3.up*10,-z*38+Vector3.up*10,q,out _) ||
+                CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*26,z*29,q,out _))
                 throw new InvalidOperationException("A miss or an existing overlap drew a ship impact");
-            if(!CrewContacts.Sweep(false,false,z*38,-z*38,q,out var hit) ||
+            if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*38,-z*38,q,out var hit) ||
                 hit.Normal.z<.999f || Mathf.Abs(hit.A.z-13.54f)>.01f || Mathf.Abs(hit.B.z-13.54f)>.01f)
                 throw new InvalidOperationException("Swept bows missed or resolved on the wrong end");
-            if(!CrewContacts.Sweep(false,true,z*38,z*28,q,out hit) || Mathf.Abs(hit.B.z-15.53f)>.01f)
+            if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Sounder,z*38,z*28,q,out hit) || Mathf.Abs(hit.B.z-15.53f)>.01f)
                 throw new InvalidOperationException("Sounder inherited the Kestrel bow");
             var side=new Quaternion(0,.70710678f,0,.70710678f);
-            if(!CrewContacts.Sweep(false,false,z*30,z*10,side,out hit) ||
+            if(!CrewContacts.Sweep(ShipType.Kestrel,ShipType.Kestrel,z*30,z*10,side,out hit) ||
                 hit.B.x<3 || hit.Normal.z<.999f)
                 throw new InvalidOperationException("Broadside lost the remote deck basis");
 

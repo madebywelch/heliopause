@@ -261,6 +261,7 @@ namespace Heliopause
         // Above zero while the ship feeds the home, below while it is fed.
         internal float ShipKW(int ship) => Fed(ship) is HomeSite site && Abs((float)site.Power.Now.Ship)>=.05f?(float)site.Power.Now.Ship:0;
 
+        PowerPort.Socket Socket(int ship) => (ship==game.FreightPeer ? game.Hull : game.Crew?.Pilot(ship)?.Hull ?? ShipType.Kestrel).Port;
         bool Ported(int ship) => ship==game.FreightPeer?game.Model!=null:game.Crew?.Pilot(ship)!=null;
         bool Settled(int ship)
         {
@@ -272,7 +273,7 @@ namespace Heliopause
         bool Port(HomeSite site,int ship,out Vector3 local)
         {
             local=default;
-            return Ported(ship) && site.Find(HomeKind.PowerPost,out var post) && Aboard(ship,site,PowerPort.Contact,out local) &&
+            return Ported(ship) && site.Find(HomeKind.PowerPost,out var post) && Aboard(ship,site,Socket(ship).Contact,out local) &&
                 (local-Outlet(post)).magnitude<=HomeCable.Length;
         }
         static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.42f,.2f);
@@ -584,7 +585,8 @@ namespace Heliopause
             turn=Quaternion.identity;
             if(site.Cable.Plugged)
             {
-                if(!Aboard(site.Cable.Ship,site,PowerPort.Contact,out at) || !Aboard(site.Cable.Ship,site,PowerPort.Contact+PowerPort.Facing*Vector3.forward,out var beyond)) return false;
+                var port=Socket(site.Cable.Ship);
+                if(!Aboard(site.Cable.Ship,site,port.Contact,out at) || !Aboard(site.Cable.Ship,site,port.Contact+port.Facing*Vector3.forward,out var beyond)) return false;
                 way=(beyond-at).normalized;
                 turn=Quaternion.LookRotation(way);
                 at+=way*.205f;
@@ -678,14 +680,14 @@ namespace Heliopause
             bool own=game.Model && !game.Lost && game.Crew?.Visiting!=true;
             if(own)
             {
-                bool open=Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-PowerPort.Seat).sqrMagnitude<36;
+                bool open=Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-game.Hull.Port.Seat).sqrMagnitude<36;
                 lid=MoveTowards(lid,open?1:0,Time.deltaTime*2.2f);
-                PowerPort.Draw(Vector3.zero,Quaternion.identity,lid);
+                PowerPort.Draw(game.Hull.Port,Vector3.zero,Quaternion.identity,lid);
             }
             if(game.Crew?.Active!=true) return;
             foreach(var pilot in game.Crew.Pilots)
                 if((pilot.Peer!=game.FreightPeer || !own) && game.Crew.DeckPose(pilot.Peer,out var deck,out var turn) && (deck-game.eyes.transform.position).sqrMagnitude<120*120)
-                    PowerPort.Draw(deck,turn,Fed(pilot.Peer)!=null || carried!=null && (deck+turn*PowerPort.Seat-game.transform.position).sqrMagnitude<36?1:0);
+                    PowerPort.Draw(pilot.Hull.Port,deck,turn,Fed(pilot.Peer)!=null || carried!=null && (deck+turn*pilot.Hull.Port.Seat-game.transform.position).sqrMagnitude<36?1:0);
         }
 
         // The sight line on a port. Zero is this pilot's own ship.
@@ -697,7 +699,7 @@ namespace Heliopause
             {
                 var back=Quaternion.Inverse(turn);
                 var local=new Ray(back*(ray.origin-deck),back*ray.direction);
-                return PowerPort.Hit(local,out float d) && !(Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && solid.distance<d-.4f);
+                return PowerPort.Hit(Socket(peer),local,out float d) && !(Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && solid.distance<d-.4f);
             }
             if(game.Model && game.Crew?.Visiting!=true && Test(game.FreightPeer,Vector3.zero,Quaternion.identity)) { ship=game.FreightPeer; return true; }
             if(game.Crew?.Active!=true) return false;
@@ -719,7 +721,7 @@ namespace Heliopause
             if(!game.Model && game.Crew?.Active!=true) return "This ship has no ground port     E at the post to stow";
             float left=HomeCable.Length-(Into(site,game.transform.position)-post.Position).magnitude;
             string text=$"Ship cable    {Max(0,left):0} m left";
-            return game.Model && Lying(game) && game.Crew?.Visiting!=true?text+"    "+game.Bearing("Ground port",PowerPort.Seat):text;
+            return game.Model && Lying(game) && game.Crew?.Visiting!=true?text+"    "+game.Bearing("Ground port",game.Hull.Port.Seat):text;
         }
 
         // The turbine

@@ -63,7 +63,7 @@ namespace Heliopause
                 {
                     Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
                         Journey.Credits==755,"new process found the correct airframe and wallet");
-                    Require(Sounder.Active,"different airframe active before continue");
+                    Require(Fleet.Active==ShipType.Sounder,"different airframe active before continue");
                     CheckTrikeParking(game);
                     CheckSpacewalk(game);
                     CheckOpenDoors(game);
@@ -164,7 +164,7 @@ namespace Heliopause
             Require(found,"the flank and crown have plates");
             var skin=new List<Vector3>();
             foreach(var part in game.Model.Parts)
-                if(KestrelLiner.Plating(part) && HullPlating.Fixed(part))
+                if(KestrelLiner.Plating(part) && HullSkin.Cutter.Fixed(part))
                     skin.AddRange(Array.FindAll(part.Mesh.vertices,p=>Mathf.Repeat(p.z*37,1)<.12f));
             float Moved(Vector3 p) => (hull.skin.WetSurface(p)-p).magnitude;
             float last=0;
@@ -190,11 +190,11 @@ namespace Heliopause
             var bent=hull.skin.WetSurface(crown);
             foreach(var part in game.Model.Parts)
             {
-                if(!KestrelLiner.Plating(part) || !HullPlating.Fixed(part)) continue;
+                if(!KestrelLiner.Plating(part) || !HullSkin.Cutter.Fixed(part)) continue;
                 foreach(var p in part.Mesh.vertices)
                 {
                     var q=hull.skin.WetSurface(p);
-                    if(q!=p && KestrelLiner.Clearance(q,game.Model.IsSounder)<Mathf.Min(0,KestrelLiner.Clearance(p,game.Model.IsSounder))-.02f)
+                    if(q!=p && game.Hull.Walls.Clearance(q)<Mathf.Min(0,game.Hull.Walls.Clearance(p))-.02f)
                         throw new InvalidOperationException($"{part.Name} folds into the cabin at {q}");
                 }
             }
@@ -421,7 +421,7 @@ namespace Heliopause
 
         static void Read(Expedition game)
         {
-            Require(!game.AtTitle && !Sounder.Active && string.IsNullOrEmpty(game.JourneyError),
+            Require(!game.AtTitle && Fleet.Active!=ShipType.Sounder && string.IsNullOrEmpty(game.JourneyError),
                 "continue switches preview vessel and enters Kestrel");
             Require(OceanWorld.World==1 && game.FreightLanded && !game.EngineOn,"dry restart on destination world");
             Require(game.Route.TargetWorld==3,"interrupted return leg preserves intended non-adjacent world");

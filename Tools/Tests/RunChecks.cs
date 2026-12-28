@@ -54,54 +54,55 @@ namespace Heliopause
             bad=air.Capture();
             bad.CargoPressure=0;
             Check(!air.Restore(bad),"vacuum cannot carry a breathable reserve");
-            Check(ShipAir.At(new(-2,1,-3.2f),true,true)==wet && ShipAir.At(new(0,1,-7),true,true)==bay &&
-                ShipAir.At(new(0,1,-12),true,true)==cargo && ShipAir.At(new(-1,1,-3.4f),false,false)==wet,
+            var layout=ShipType.Sounder.Air;
+            var small=ShipType.Surveyor.Air;
+            Check(layout.At(new(-2,1,-3.2f))==wet && layout.At(new(0,1,-7))==bay &&
+                layout.At(new(0,1,-12))==cargo && small.At(new(-1,1,-3.4f))==wet,
                 "passengers and leaks use the physical bulkhead planes on both hull families");
 
-            foreach(var hull in new[]{(kestrel:false,sounder:false),(kestrel:true,sounder:false),(kestrel:true,sounder:true)})
+            foreach(var hull in new[]{ShipType.Surveyor,ShipType.Kestrel,ShipType.Sounder})
             {
-                var plan=ShipAir.For(hull.kestrel,hull.sounder);
-                float leaf=hull.kestrel?-1.314f:-.745f;
-                float partition=hull.kestrel?-5.573f:-4.64f;
+                var plan=hull.Air;
+                float leaf=hull!=ShipType.Surveyor?-1.314f:-.745f;
+                float partition=hull!=ShipType.Surveyor?-5.573f:-4.64f;
                 Check(plan.At(new(leaf+.01f,1,-3.4f))==cabin && plan.At(new(leaf-.01f,1,-3.4f))==wet &&
                     plan.At(new(0,1,partition+.01f))==cabin && plan.At(new(0,1,partition-.01f))==bay &&
-                    plan.Doors.Length==(hull.sounder?5:3),"pressure boundaries follow the cabin door leaves");
+                    plan.Doors.Length==(hull==ShipType.Sounder?5:3),"pressure boundaries follow the cabin door leaves");
                 var zones=new ShipAir();
-                zones.Step(3,0,false,hull.kestrel,hull.sounder,hatch:1);
+                zones.Step(3,0,false,plan,hatch:1);
                 Check(zones.Pressure(cabin)==0 && zones.Pressure(wet)>101 && zones.Pressure(bay)>101,
                     "a vented cabin leaves both closed compartments habitable");
-                zones.Step(2,0,false,hull.kestrel,hull.sounder,wet:1);
+                zones.Step(2,0,false,plan,wet:1);
                 Check(zones.Pressure(cabin)>1 && zones.Pressure(wet)<20 && zones.Pressure(bay)>101,
                     "opening the washroom shares its air without venting isolated machinery");
             }
-            air.Step(3,0,true,true,true,ramp:1);
+            air.Step(3,0,true,layout,ramp:1);
             Check(air.Exposed(cargo) && !air.Pumping(cargo) && air.Pressure(cargo)==0 && air.Oxygen(cargo)==0 &&
                 air.Pumping(bay) && air.Pressure(bay)>101 && air.Oxygen(cabin)==100 && !air.Exposed(cabin),
                 "an open ramp vents only the isolated hold in vacuum");
             var saved=air.Capture();
-            air.Step(.3f,0,false,true,true,cargo:.1f);
+            air.Step(.3f,0,false,layout,cargo:.1f);
             float partial=air.Pressure(cargo);
             Check(air.Restore(saved) && air.Pressure(cargo)==0 && air.Exposed(cargo),"restore independent zones");
-            air.Step(.3f,0,false,true,true,cargo:1);
+            air.Step(.3f,0,false,layout,cargo:1);
             Check(partial>0 && air.Pressure(cargo)>partial,"partly open bulkhead limits the rate of exchange");
-            air.Step(4,0,false,true,true,cargo:1);
-            var layout=ShipAir.For(true,true);
+            air.Step(4,0,false,layout,cargo:1);
             double share=layout.Volume(bay)/(double)(layout.Volume(cargo)+layout.Volume(bay));
             Check(Math.Abs(air.Pressure(bay)-share*101.3)<.001 && Math.Abs(air.Pressure(cargo)-share*101.3)<.001 &&
                 Math.Abs(air.Oxygen(bay)-share*100)<.001 && Math.Abs(air.Oxygen(cargo)-share*100)<.001,
                 "sealed compartments conserve pressure-volume and breathable gas when equalizing");
-            air.Step(1,0,true,true,true,ramp:1,cargo:1,engineering:1);
+            air.Step(1,0,true,layout,ramp:1,cargo:1,engineering:1);
             Check(air.Exposed(bay) && air.Exposed(cabin) && !air.Pumping(cabin) && air.Pumping(wet) &&
                 !air.Exposed(wet) && air.Oxygen(wet)==100,"wet room stays sealed across a fully vented corridor");
-            air.Step(2,0,false,true,true,hatch:1);
-            air.Step(4,0,false,true,true,wet:1);
+            air.Step(2,0,false,layout,hatch:1);
+            air.Step(4,0,false,layout,wet:1);
             Check(air.Pressure(cabin)>1 && air.Oxygen(cabin)>1 && air.Pressure(wet)<10 &&
                 Math.Abs(air.Pressure(cabin)-air.Pressure(wet))<.001,"wet room shares its air when opened");
-            air.Step(30,0,true,true,true);
+            air.Step(30,0,true,layout);
             Check(air.Oxygen(cargo)==100 && air.Oxygen(cabin)==100 && air.Pressure(wet)>101,
                 "sealed rooms recover independently under power");
             air.Reset(98,92);
-            air.Step(3,98,false,false,false,ramp:1,cargo:1);
+            air.Step(3,98,false,small,ramp:1,cargo:1);
             Check(air.Pressure(bay)==98 && air.Oxygen(wet)==92 && !air.Exposed(bay),
                 "legacy saves seed all rooms and hulls without a cargo ramp ignore its state");
         }
@@ -114,12 +115,12 @@ namespace Heliopause
             foreach(var (name,sounder,vented,fresh) in new[]{("engineering",false,cabin,bay),("engineering",true,cabin,bay),
                 ("washroom",false,cabin,ShipAir.Room.WetRoom),("cargo",true,ShipAir.Room.Cargo,bay)})
             {
-                var plan=ShipAir.For(true,sounder);
+                var plan=(sounder?ShipType.Sounder:ShipType.Kestrel).Air;
                 int most=0;
                 for(int wait=0;wait<=120;wait++)
                 {
                     var air=new ShipAir();
-                    air.Step(1.6f,60,false,true,sounder,hatch:vented==cabin?1:0,ramp:vented==cabin?0:1);
+                    air.Step(1.6f,60,false,plan,hatch:vented==cabin?1:0,ramp:vented==cabin?0:1);
                     bool suited=true;
                     int changes=0;
                     float door=0;
@@ -131,7 +132,7 @@ namespace Heliopause
                         door=Mathf.MoveTowards(door,t is >0 and <2.4f or >4 ? 1 : 0,1/(60*.78f));
                         float gap=Mathf.SmoothStep(0,1,door);
                         var (a,b,c)=name switch { "cargo"=>(0f,gap,0f), "washroom"=>(0f,0f,gap), _=>(gap,0f,0f) };
-                        air.Step(1/60f,60,true,true,sounder,engineering:a,cargo:b,wet:c);
+                        air.Step(1/60f,60,true,plan,engineering:a,cargo:b,wet:c);
                         var room=t is >.5f and <4.6f ? fresh : vented;
                         bool next=Expedition.NeedsSuit(air.Exposed(room),air.Settled(room,plan,a,b,c),air.Pressure(room),!suited);
                         if(next!=suited) changes++;
@@ -160,7 +161,7 @@ namespace Heliopause
                 !Look(new(0,1.67f,8.5f),Yaw(0),shut).Empty,"the ramp, the hatch pane and the windscreen show it");
             var glazing=new System.Collections.Generic.List<Vector3>();
             var hull=new GameObject("Glazing check").transform;
-            foreach(var part in KestrelModel.Load(hull,false).Parts)
+            foreach(var part in KestrelModel.Load(hull,ShipType.Kestrel).Parts)
                 if(part.Material=="K / silica laminate") glazing.AddRange(part.Mesh.vertices);
             Object.DestroyImmediate(hull.gameObject);
             int seen=0;
@@ -255,7 +256,7 @@ namespace Heliopause
                     // Default casts for every light. HullFinish holds the others.
                     const uint any=1, lamplit=any|1<<5, sunlit=any|1<<6;
                     int machines=0, lamp=0, sun=0;
-                    foreach(var part in KestrelModel.Load(rig,sounder).Parts)
+                    foreach(var part in KestrelModel.Load(rig,sounder?ShipType.Sounder:ShipType.Kestrel).Parts)
                     {
                         var surface=part.Renderer.sharedMaterial;
                         if(surface.shader.name!="Heliopause/Hull surface") continue;
@@ -2439,6 +2440,8 @@ namespace Heliopause
         {
             var hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
             var herd=(Array)typeof(FaunaField).GetField("animals",hidden).GetValue(animals);
+            // Let the field take up its herds first, or it would put this one down afresh.
+            for(int i=0;i<30;i++) animals.Tick(1f/60,false);
             int chosen=-1;
             double stemX=0,stemZ=0;
             float near=float.PositiveInfinity;
@@ -2457,15 +2460,16 @@ namespace Heliopause
             (contact.East,contact.North,contact.Speed)=(stemX+.5,stemZ,0);
             pose.SetValue(animal,contact);
             herd.SetValue(animal,chosen);
-            float gap=0,free=0;
+            float gap=0,free=0,held=0;
             for(int tick=1;tick<=60*90 && free==0;tick++)
             {
                 animals.Tick(1f/60,false);
                 for(int i=0;i<animals.Count;i++)
                     if(animals[i].Id==id) gap=(float)Math.Sqrt(Math.Pow(animals[i].East-stemX,2)+Math.Pow(animals[i].North-stemZ,2));
+                if(tick==1) held=gap;
                 if(gap>2) free=tick/60f;
             }
-            Check(free>0,$"an animal caught in a tree walks out of it, {gap:F1} m away after {free:F1} s");
+            Check(held<1 && free>0,$"an animal caught {held:F1} m from the middle of a tree walks out of it, {gap:F1} m away after {free:F1} s");
         }
 
         static void CheckHerd(Expedition e,FloraField plants)

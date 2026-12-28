@@ -159,7 +159,7 @@ namespace Heliopause
                 float total=heating ? HeaterKW : 0;
                 if(wet!=null) total+=wet.LoadKW;
                 // Both landing banks include their drivers and position lights.
-                if(game.Interior!=null)
+                if(game.Model)
                 {
                     total+=game.VesselLights?.LoadKW??0;
                     if(IsOn("Basin tap")) total+=.075f+(IsOn("Basin heater")?2.12f:0);
@@ -237,7 +237,7 @@ namespace Heliopause
         void Start()
         {
             block=new MaterialPropertyBlock();
-            if(game.Interior==null) BindLights();
+            if(!game.Model) BindLights();
             effects=new Material(galley);
             void Bind(Renderer renderer,float mode)
             {
@@ -249,7 +249,7 @@ namespace Heliopause
             }
             Bind(jet,0);
             Bind(splash,1);
-            foreach(var ring in rings) Bind(ring,game.Interior!=null?3:2);
+            foreach(var ring in rings) Bind(ring,game.Model?3:2);
             if(game.Interior!=null)
             {
                 // Both outlets use the same tapered column and ripple shader.
@@ -274,7 +274,8 @@ namespace Heliopause
                 wet=new WetRoom(root,root,wetShader,game.suit,game.Interior);
                 WetMirror.Install(game);
             }
-            else
+            // The plumbing of a hull with a plan has no switches yet.
+            else if(!game.Model)
             {
                 if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
                     wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader,game.suit);
@@ -393,7 +394,7 @@ namespace Heliopause
                 choice=circuit;
             }
             // The printed power strip and either cooking disk switch the same zone.
-            if(game.Interior==null && live && ray.direction.y<-.001f)
+            if(!game.Model && live && ray.direction.y<-.001f)
             {
                 float d=(.936f-eye.y)/ray.direction.y;
                 if(d>0 && d<distance)
@@ -411,7 +412,7 @@ namespace Heliopause
             if(choice==null) return null;
             if(!Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 return choice;
-            if(game.Interior!=null) return distance-obstacle.distance<.026f ? choice : null;
+            if(game.Model) return distance-obstacle.distance<.026f ? choice : null;
             // The walking envelope extends just past the closed lid.
             if(choice=="Toilet lid" && obstacle.collider.name=="Toilet" && distance-obstacle.distance<.12f)
                 return choice;

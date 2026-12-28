@@ -94,13 +94,13 @@ namespace Heliopause
 
         Transform Remote(int peer,int serial) => GameObject.Find($"Crew drover frame {peer} {serial}")?.transform.Find("Drover");
 
-        bool Owns(int peer) => Find(peer).Sounder;
+        bool Owns(int peer) => Find(peer).Trike;
 
         // Whoever flies a Sounder brings a Drover in its berth. The captain takes
         // theirs for a drive beside the ship while the other pilot watches.
         IEnumerator CheckRovers()
         {
-            Verify(game.Drover!=null==crew.Me.Sounder && game.Vehicles.Count==(crew.Me.Sounder?2:0),"a Sounder has a Drover, a Kestrel none");
+            Verify(game.Drover!=null==crew.Me.Trike && game.Vehicles.Count==(crew.Me.Trike?2:0),"a Sounder has a Drover, a Kestrel none");
             var bike=game.Drover;
             if(bike!=null) Verify(bike is { Serial:1, Docked:true, Fitted:2 } && bike.Air==TrikeTether.Capacity,"it starts in the hold, charged and with full bottles");
             var berth=VehicleSpec.Drover.Hold.Berth;

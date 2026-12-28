@@ -22,8 +22,8 @@ namespace Heliopause
             var none=Matrix4x4.identity;
             Engines(ship.Type.Name,ship.Parts.Where(Engine).Select(p=>(p.Mesh,none)),
                 ship.Parts.Where(p=>p.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque").Select(p=>(p.Mesh,none)),
-                Enumerable.Range(0,4).Select(i=>KestrelDrives.Outlet(i,ship.IsSounder)).ToArray(),KestrelHull.FairingsOf(ship.IsSounder));
-            if(ship.IsSounder) return;
+                ship.Type.Outlets.Take(4).Select(bore=>bore.Point).ToArray(),ship.Type.Form.Fairings);
+            if(ship.Type.Stern) return;
 
             // The first ship comes from Hull.fbx and has its own layout.
             var fbx=(GameObject)Object.Instantiate(AssetDatabase.LoadMainAssetAtPath("Assets/Heliopause/Models/Hull.fbx"));

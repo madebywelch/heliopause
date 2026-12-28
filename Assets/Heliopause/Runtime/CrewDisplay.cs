@@ -9,74 +9,78 @@ namespace Heliopause
     internal sealed class CrewDisplay : IDisposable
     {
         readonly Expedition game;
-        // Load at most one extra source of rest meshes for the whole session.
-        // Keep the seat, controls and animated cabin fittings. The pressure
-        // structure and the aft room belong to the vessel being visited.
-        KestrelModel alternate;
-        KestrelDrives alternatePorts;
+        // One extra source of rest meshes for each other class of ship, loaded
+        // once in a session. Keep the seat, controls and animated cabin fittings.
+        // The pressure structure and the aft room belong to the vessel being visited.
+        readonly Dictionary<ShipType,(KestrelModel model,KestrelDrives ports)> others=new();
+        KestrelModel visited;
         Transform homeWalk;
-        internal KestrelModel Deck => alternate && alternate.gameObject.activeSelf ? alternate : game.Model;
-        internal CargoRamp GuestRamp {get;private set;}
+        internal KestrelModel Deck => visited ? visited : game.Model;
+        internal SternGate GuestRamp {get;private set;}
         readonly List<MeshRenderer> hidden=new();
 
-        bool Swapped(KestrelModel.Part part) =>
-            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" ||
-            game.Model.Replaces(part) || alternate.Replaces(part);
+        bool Swapped(KestrelModel.Part part,KestrelModel other) =>
+            game.Model.Type.Plan!=other.Type.Plan || part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" ||
+            game.Model.Replaces(part) || other.Replaces(part);
 
-        KestrelModel Vessel(bool sounder)
+        internal KestrelModel Vessel(ShipType type)
         {
-            if(!game.Model || game.Model.IsSounder==sounder) return game.Model;
-            if(alternate) return alternate;
-            alternate=KestrelModel.Load(game.Model.transform.parent,sounder);
-            alternate.gameObject.SetActive(false);
-            foreach(var part in alternate.Parts)
-                if(!Swapped(part)) part.Renderer.enabled=false;
-            alternatePorts=KestrelDrives.BuildPorts(alternate,alternate.transform);
+            // The old rig has no model of its own. Others see a Kestrel.
+            if(type.Model==null) type=ShipType.Kestrel;
+            if(!game.Model || game.Model.Type==type) return game.Model;
+            if(others.TryGetValue(type,out var known)) return known.model;
+            var model=KestrelModel.Load(game.Model.transform.parent,type);
+            model.gameObject.SetActive(false);
+            foreach(var part in model.Parts)
+                if(!Swapped(part,model)) part.Renderer.enabled=false;
+            others[type]=(model,KestrelDrives.BuildPorts(model,model.transform));
             homeWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName);
-            KestrelWalk.Build(alternate.transform,sounder);
-            return alternate;
+            type.Walls.Build(model.transform);
+            return model;
         }
 
         internal void Board(CrewPilot captain)
         {
-            // Even two Sounders have independent ramp actuators. The parked
+            // Even two of a class have independent ramp actuators. The parked
             // ship must resume exactly where its captain left it.
-            HullForm.Board(captain?.Sounder);
+            HullForm.Board(captain?.Hull);
             game.CargoRamp?.Depart(game);
             GuestRamp?.Depart(game);
-            if(game.CargoRamp!=null) game.CargoRamp.Root.gameObject.SetActive(captain==null);
-            if(captain?.Sounder==true) GuestRamp??=new CargoRamp(game.weather.transform);
+            if(game.CargoRamp is CargoRamp own) own.Root.gameObject.SetActive(captain==null);
+            if(captain?.Hull.Stern==true) GuestRamp??=new CargoRamp(game.weather.transform);
+            // Two haulers share the leaves of the model on screen.
+            else if(captain?.Hull.Plan!=null && captain.Hull==game.Model.Type) GuestRamp??=new DrayRamp(game.Model.Rig);
             else if(GuestRamp!=null)
             {
-                GuestRamp.Root.gameObject.SetActive(false);
+                if(GuestRamp is CargoRamp) GuestRamp.Root.gameObject.SetActive(false);
                 GuestRamp.Dispose();
                 GuestRamp=null;
+                if(game.CargoRamp is DrayRamp home) home.Pose(home.Progress,home.SlopeDegrees);
             }
-            Visit(captain!=null && Vessel(captain.Sounder)!=game.Model);
+            Visit(captain!=null && Vessel(captain.Hull) is var deck && deck!=game.Model ? deck : null);
         }
 
-        void Visit(bool otherClass,bool disposing=false)
+        // Null for the own deck and for another ship of the same class.
+        void Visit(KestrelModel other,bool disposing=false)
         {
-            if(!alternate || alternate.gameObject.activeSelf==otherClass) return;
-            if(otherClass)
+            if(visited==other) return;
+            foreach(var renderer in hidden) if(renderer) renderer.forceRenderingOff=false;
+            hidden.Clear();
+            if(visited) visited.gameObject.SetActive(false);
+            visited=other;
+            if(other)
             {
                 foreach(var part in game.Model.Parts)
-                    if(Swapped(part)) Hide(part.Renderer);
+                    if(Swapped(part,other)) Hide(part.Renderer);
                 Hide(game.weather.exhaust.transform.Find("Ceramic control ports").GetComponent<MeshRenderer>());
+                other.gameObject.SetActive(true);
             }
-            else
-            {
-                foreach(var renderer in hidden) if(renderer) renderer.forceRenderingOff=false;
-                hidden.Clear();
-            }
-            if(homeWalk) homeWalk.gameObject.SetActive(!otherClass);
-            alternate.gameObject.SetActive(otherClass);
+            if(homeWalk) homeWalk.gameObject.SetActive(!other);
             if(!disposing)
             {
-                var deck=otherClass?alternate:game.Model;
-                game.weather.exhaust.UseVessel(deck.IsSounder,otherClass?alternatePorts:null);
-                game.weather.UseVessel(game,deck);
-                game.Bay.UseVessel(deck.IsSounder);
+                game.weather.exhaust.UseVessel(Deck.Type,visited?others[Deck.Type].ports:null);
+                game.weather.UseVessel(game,Deck);
+                game.Bay.UseVessel(Deck.Type);
             }
         }
 
@@ -115,7 +119,7 @@ namespace Heliopause
         {
             if(crowd==null) return;
             crowd.Learn(game);
-            if(alternate) crowd.LearnVessel(alternate,alternate.IsSounder?Throng.Sounders:Throng.Kestrels);
+            foreach(var other in others.Values) crowd.LearnVessel(other.model);
             crowd.Draw(game.eyes,float.IsFinite(dt)?Mathf.Clamp(dt,0,.25f):0);
         }
 
@@ -144,7 +148,7 @@ namespace Heliopause
             return view?.visible==true;
         }
 
-        internal CargoRamp Ramp(int peer) => Find(peer) is View view ? view.Stern(game) : null;
+        internal SternGate Ramp(int peer) => Find(peer) is View view ? view.Stern(game) : null;
 
         void Track(CrewPilot pilot)
         {
@@ -194,11 +198,11 @@ namespace Heliopause
                 foreach(var view in views)
                 {
                     float range=(view.position-game.eyes.transform.position).magnitude;
-                    if(!view.Moored || range>=nearest || !game.Local.Sunk(game.Rotation,HullForm.Of(view.Pilot.Sounder),view.position,view.rotation)) continue;
+                    if(!view.Moored || range>=nearest || !game.Local.Sunk(game.Rotation,HullForm.Of(view.Pilot.Hull),view.position,view.rotation)) continue;
                     nearest=range;
                     wreck=view;
                 }
-            if(wreck!=null) HullForm.Of(wreck.Pilot.Sounder).ShowNeighbour(wreck.position,wreck.rotation);
+            if(wreck!=null) HullForm.Of(wreck.Pilot.Hull).ShowNeighbour(wreck.position,wreck.rotation);
             else HullForm.HideNeighbour();
         }
 
@@ -213,11 +217,14 @@ namespace Heliopause
             if(game.Throng==crowd) game.Throng=null;
             crowd?.Dispose();
             HullForm.Board(null);
-            Visit(false,true);
+            Visit(null,true);
             GuestRamp?.Dispose();
             GuestRamp=null;
-            alternatePorts?.Dispose();
-            if(alternate) UnityEngine.Object.Destroy(alternate.gameObject);
+            foreach(var (model,ports) in others.Values)
+            {
+                ports.Dispose();
+                if(model) UnityEngine.Object.Destroy(model.gameObject);
+            }
         }
 
         sealed class View : IDisposable
@@ -244,7 +251,7 @@ namespace Heliopause
             bool external, seated, grounded;
 
             internal View(int peer) => Peer=peer;
-            internal CargoRamp Stern(Expedition game) => external?ship?.Stern:game.ObservedRamp;
+            internal SternGate Stern(Expedition game) => external?ship?.Stern:game.ObservedRamp;
 
             internal void Deck(CrewDisplay display,View origin,in CrewFrame observer,float dt)
             {
@@ -273,10 +280,10 @@ namespace Heliopause
                     rotation=q;
                 }
                 else motion=frame;
-                var model=display.Vessel(Pilot.Sounder);
+                var model=display.Vessel(Pilot.Hull);
                 ship??=new CrewShip(game,model);
                 var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
-                ship.Simplify(display.crowd,Peer,position,rotation,model.IsSounder,motion.Gear);
+                ship.Simplify(display.crowd,Peer,position,rotation,model.Type,motion.Gear);
                 ship.Show(position,rotation,motion.Gear,motion.Door,motion.Drive,dt,motion.Lights,
                     motion.Ramp,motion.RampPitch,motion.RampExtension,damage?.LostGear??0,motion.RampBlocked);
                 ship.Aft(Peer,motion,Peer==game.Crew.LocalPeer?game.Manifest:Pilot.Mirror,dt,damage);
@@ -381,7 +388,7 @@ namespace Heliopause
                 ref var ship=ref deck.Pilot.Frame;
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
                     Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
-                    Sounder=deck.Pilot.Sounder, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
+                    Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
                     Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.Carry(seated?null:carried);

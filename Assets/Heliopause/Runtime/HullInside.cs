@@ -29,11 +29,6 @@ namespace Heliopause
             readonly List<Material> trim=new();
             readonly List<(int part,int slot,int from,Bounds box)> near=new();
 
-            // Wall, ceiling and door linings. Loose things stay where they are.
-            internal static bool Lining(KestrelModel.Part part) =>
-                (part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) || part.Path.StartsWith("Kestrel/Engineering",StringComparison.Ordinal)) &&
-                !part.Name.StartsWith("Kestrel moving",StringComparison.Ordinal) && part.Bounds.max.y>1.2f;
-
             internal Inside(KestrelModel.Part[] parts,Shape[] shapes,Material[] looks)
             {
                 this.looks=looks;

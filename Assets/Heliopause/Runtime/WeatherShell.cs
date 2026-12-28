@@ -41,9 +41,9 @@ namespace Heliopause
 
         // Pose in the aft/up plane. The loading gate moves independently of
         // the fixed section map. Share its two axes across all weather passes.
-        internal static void Gate(CargoRamp ramp)
+        internal static void Gate(SternGate gate)
         {
-            if(ramp==null)
+            if(gate is not CargoRamp ramp)
             {
                 Shader.SetGlobalVector("_CargoDeck",Vector4.zero);
                 return;
@@ -57,11 +57,16 @@ namespace Heliopause
 
         public static Texture2D Build(KestrelModel model)
         {
-            // Keep the original 31.25 mm samples on both vessels. The
-            // freighter's ramp threshold sits beyond the cutter's last row.
-            int length=model.IsSounder?1152:1024;
+            // Keep the original 31.25 mm samples on every vessel.
+            var type=model.Type;
+            int length=type.ShellRows;
             var sections = new Vector2[Width*length];
             Array.Fill(sections,new Vector2(6,-3));
+            if(type.Plan!=null)
+            {
+                Rooms(sections,length,ShipPlan.Load(type.Plan));
+                return Map(type,sections,length);
+            }
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             foreach(var part in model.Parts)
@@ -84,9 +89,44 @@ namespace Heliopause
                 float dx=e-(fore?2f:2.2f), dz=n-(fore?5.2f:-7.1f);
                 if(dx*dx+dz*dz<.60f*.60f) span.x=fore?-.97f:-.79f;
             }
+            return Map(type,sections,length);
+        }
+
+        // The walls, decks and roofs around the air of a hull with a plan. Its
+        // open frame sheds rain through the ordinary contacts.
+        static void Rooms(Vector2[] sections,int length,ShipPlan plan)
+        {
+            foreach(var solid in plan.colliders)
+            {
+                if(solid.shape!="box" || solid.body is not ("" or "Cab") || !Encloses(solid.name)) continue;
+                var half=solid.size*.5f;
+                Vector3 Corner(int i) => solid.center+solid.rotation*new Vector3((i&1)==0?-half.x:half.x,(i&2)==0?-half.y:half.y,(i&4)==0?-half.z:half.z);
+                for(int axis=0;axis<3;axis++)
+                {
+                    int u=1<<axis, v=1<<(axis+1)%3, w=1<<(axis+2)%3;
+                    for(int side=0;side<=w;side+=w)
+                    {
+                        Project(sections,length,Corner(side),Corner(side|u),Corner(side|u|v));
+                        Project(sections,length,Corner(side),Corner(side|u|v),Corner(side|v));
+                    }
+                }
+            }
+        }
+
+        static bool Encloses(string name)
+        {
+            foreach(string part in new[]{ "Hold deck","Hold wall","Hold ceiling","Lock deck","Lock wall","Stern header",
+                "Crew deck","Cab deck","Cab lower","Cab side","Cab upper","Cab corner","Cab front","Cab roof","Cab nose",
+                "Cell lower","Cell side","Cell upper","Cell roof" })
+                if(name.StartsWith(part,StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        static Texture2D Map(ShipType type,Vector2[] sections,int length)
+        {
             var texture=new Texture2D(Width,length,TextureFormat.RGFloat,false,true)
             {
-                name=model.IsSounder?"Sounder pressure shell":"Kestrel pressure shell", wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Bilinear
+                name=type.Name+" pressure shell", wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Bilinear
             };
             texture.SetPixelData(sections,0);
             texture.Apply(false,true);

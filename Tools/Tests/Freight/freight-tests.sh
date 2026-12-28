@@ -35,6 +35,9 @@ esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
     Kestrel|Sounder) ships=("$HELIOPAUSE_SHIP") ;;
+    # The hauler has no freight run yet. The sweep takes any hull.
+    Dray) [[ "$method" == Heliopause.ClimbChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] || { echo "The Dray takes the climb run and the solid sweep only." >&2; exit 2; }
+        ships=(Dray) ;;
     # The helm run needs no hold, and the sweep takes any hull.
     Surveyor) [[ "$method" == Heliopause.HelmChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] || { echo "Surveyor flies the helm run and the solid sweep only." >&2; exit 2; }
         ships=(Surveyor) ;;

@@ -5,15 +5,20 @@ using static Heliopause.FreightCase;
 namespace Heliopause
 {
     // The ground power socket behind a small hinged cover. It lies on the one
-    // upright face of the hull beside the boarding stairs, the same on both
-    // ships, 1.6 m above the ground. Lower down the belly curves away under it.
+    // upright face of the hull beside the boarding stairs, the same on
+    // Kestrel and Sounder, 1.6 m above the ground. Lower down the belly curves away under it.
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Loaded once and shared by every ship.
     internal static class PowerPort
     {
-        internal static readonly Vector3 Seat=new(4.327f,-.565f,-2.055f);
-        internal static readonly Quaternion Facing=Quaternion.LookRotation(new(.9985f,0,.055f),Vector3.up);
-        // Where the face of a fitted plug rests, out from the hull.
-        internal static readonly Vector3 Contact=Seat+Facing*new Vector3(0,-.012f,.006f);
+        internal readonly struct Socket
+        {
+            internal readonly Vector3 Seat;
+            internal readonly Quaternion Facing;
+            internal Socket(Vector3 seat,Quaternion facing) { Seat=seat; Facing=facing; }
+            // Where the face of a fitted plug rests, out from the hull.
+            internal Vector3 Contact => Seat+Facing*new Vector3(0,-.012f,.006f);
+        }
+        internal static readonly Socket Beside=new(new(4.327f,-.565f,-2.055f),Quaternion.LookRotation(new(.9985f,0,.055f),Vector3.up));
         static readonly Vector3 hinge=new(0,.107f,.016f);
         internal const float Reach=1.9f, Open=112;
         static readonly (Mesh mesh,Material[] finish)[] parts=new (Mesh,Material[])[2];
@@ -55,10 +60,10 @@ namespace Heliopause
         }
 
         // One hull at a time, wherever that ship stands.
-        internal static void Draw(Vector3 deck,Quaternion turn,float open)
+        internal static void Draw(in Socket at,Vector3 deck,Quaternion turn,float open)
         {
             if(!parts[0].mesh) Load();
-            var pose=Matrix4x4.TRS(deck,turn,Vector3.one)*Matrix4x4.TRS(Seat,Facing,Vector3.one);
+            var pose=Matrix4x4.TRS(deck,turn,Vector3.one)*Matrix4x4.TRS(at.Seat,at.Facing,Vector3.one);
             Show(parts[0],pose);
             Show(parts[1],pose*Matrix4x4.TRS(hinge,Quaternion.Euler(-Open*Mathf.SmoothStep(0,1,open),0,0),Vector3.one));
         }
@@ -69,10 +74,10 @@ namespace Heliopause
                 Graphics.RenderMesh(new RenderParams(part.finish[i]) { shadowCastingMode=ShadowCastingMode.On, receiveShadows=true },part.mesh,i,pose);
         }
 
-        internal static bool Hit(Ray ray,out float distance)
+        internal static bool Hit(in Socket at,Ray ray,out float distance)
         {
-            var back=Quaternion.Inverse(Facing);
-            return new Bounds(new Vector3(0,0,.05f),new Vector3(.28f,.32f,.2f)).IntersectRay(new Ray(back*(ray.origin-Seat),back*ray.direction),out distance) &&
+            var back=Quaternion.Inverse(at.Facing);
+            return new Bounds(new Vector3(0,0,.05f),new Vector3(.28f,.32f,.2f)).IntersectRay(new Ray(back*(ray.origin-at.Seat),back*ray.direction),out distance) &&
                 distance is >0 and <Reach+.4f;
         }
     }

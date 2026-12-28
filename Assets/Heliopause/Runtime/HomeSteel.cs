@@ -1,0 +1,261 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Part=Heliopause.HomeParts.Part;
+
+namespace Heliopause
+{
+    // The light steel that a panel waits in: cold rolled channels, flat straps,
+    // gussets and bolts. Millimetres on right, up and forward, about the point that
+    // HomeShape gives each part, like the sculpted ones. Nothing here is thicker than the finished
+    // panel, so the skin closes over it.
+    internal sealed class HomeSteel
+    {
+        internal const int Zinc=1, Bolt=4; // Finishes in HomeParts.
+        const float High=2750, Post=1395, Stud=478;
+        internal readonly List<Vector3> Points=new(), Normals=new();
+        internal readonly List<Vector2> Numbers=new();
+        internal readonly List<int> Triangles=new();
+        readonly int level;
+
+        internal HomeSteel(Part part,int level)
+        {
+            this.level=level;
+            switch(part)
+            {
+                case Part.FrameDeck: Deck(); break;
+                case Part.FrameWall: Wall(); break;
+                case Part.FrameWindow: Window(); break;
+                case Part.FrameDoor: Door(); break;
+                case Part.FrameRoof: Roof(); break;
+                default: Rim(); break;
+            }
+        }
+
+        void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 normal,int finish)
+        {
+            int i=Points.Count;
+            foreach(var p in new[]{a,b,c,d}) { Points.Add(p*.001f); Normals.Add(normal); Numbers.Add(new Vector2(0,finish)); }
+            // Clockwise as Unity sees it from outside.
+            bool turned=Vector3.Dot(Vector3.Cross(b-a,c-a),normal)<0;
+            Triangles.AddRange(turned?new[]{i,i+2,i+1,i,i+3,i+2}:new[]{i,i+1,i+2,i,i+2,i+3});
+        }
+
+        // A bar from one end to the other, so wide along the first way and so thick across it.
+        // Near the eye its long edges are rolled, or they would catch no light.
+        void Bar(Vector3 from,Vector3 to,Vector3 along,float wide,float thick,int finish=Zinc,bool ends=true)
+        {
+            var axis=(to-from).normalized;
+            var u=(along-axis*Vector3.Dot(along,axis)).normalized;
+            var v=Vector3.Cross(axis,u);
+            float a=wide/2, b=thick/2, r=level==0 && Mathf.Min(wide,thick)>14?Mathf.Min(4,Mathf.Min(a,b)*.5f):0;
+            var ring=r>0?new[]{new Vector2(a-r,b),new(a,b-r),new(a,r-b),new(a-r,-b),new(r-a,-b),new(-a,r-b),new(-a,b-r),new(r-a,b)}
+                :new[]{new Vector2(a,b),new(a,-b),new(-a,-b),new(-a,b)};
+            Vector3 At(Vector2 p) => u*p.x+v*p.y;
+            for(int i=0;i<ring.Length;i++)
+            {
+                var p=ring[i];
+                var q=ring[(i+1)%ring.Length];
+                var side=q-p;
+                Quad(from+At(p),from+At(q),to+At(q),to+At(p),(u*-side.y+v*side.x).normalized*(Vector2.Dot(new Vector2(-side.y,side.x),p+q)<0?-1:1),finish);
+            }
+            if(!ends) return;
+            foreach(var (end,way) in new[]{(from,-axis),(to,axis)})
+                for(int i=1;i+2<ring.Length;i+=2)
+                    Quad(end+At(ring[0]),end+At(ring[i]),end+At(ring[i+1]),end+At(ring[i+2]),way,finish);
+        }
+
+        // Cold rolled channel, open towards Lips. From afar it is a bar.
+        void Channel(Vector3 from,Vector3 to,Vector3 lips,float web,float flange)
+        {
+            var axis=(to-from).normalized;
+            var across=Vector3.Cross(axis,lips).normalized;
+            if(level==2) { Bar(from,to,across,web,flange); return; }
+            const float sheet=5;
+            Bar(from-lips*(flange-sheet)/2,to-lips*(flange-sheet)/2,across,web,sheet);
+            foreach(int s in new[]{-1,1})
+            {
+                var edge=across*(s*(web-sheet)/2);
+                Bar(from+edge,to+edge,lips,flange,sheet);
+                // The lip that is turned in keeps the flange straight.
+                if(level==0) Bar(from+edge-across*(s*9)+lips*(flange-sheet)/2,to+edge-across*(s*9)+lips*(flange-sheet)/2,across,18,sheet,Zinc,false);
+            }
+        }
+
+        void Bolts(Vector3 middle,Vector3 out_,Vector3 right,Vector3 up,float w,float h)
+        {
+            if(level>0) return;
+            foreach(int x in new[]{-1,1}) foreach(int y in new[]{-1,1}) Head(middle+right*(x*w)+up*(y*h),out_);
+        }
+
+        void Head(Vector3 at,Vector3 way,float r=9,float tall=8)
+        {
+            if(level>0) return;
+            var u=Vector3.Cross(way,Mathf.Abs(way.y)>.9f?Vector3.right:Vector3.up).normalized;
+            var v=Vector3.Cross(way,u);
+            Vector3 Corner(int i) => at+(u*Mathf.Cos(i*Mathf.PI/3)+v*Mathf.Sin(i*Mathf.PI/3))*r;
+            for(int i=0;i<6;i++)
+            {
+                Vector3 a=Corner(i), b=Corner(i+1);
+                Quad(a,b,b+way*tall,a+way*tall,((a+b)/2-at).normalized,Bolt);
+            }
+            Quad(Corner(0)+way*tall,Corner(1)+way*tall,Corner(2)+way*tall,Corner(3)+way*tall,way,Bolt);
+            Quad(Corner(3)+way*tall,Corner(4)+way*tall,Corner(5)+way*tall,Corner(0)+way*tall,way,Bolt);
+        }
+
+        // A flat strap between two plates that are bolted to the studs.
+        void Strap(Vector2 from,Vector2 to,float z)
+        {
+            Vector3 a=new(from.x,from.y,z), b=new(to.x,to.y,z), way=Vector3.forward*Mathf.Sign(z);
+            var across=Vector3.Cross((b-a).normalized,Vector3.forward);
+            Bar(a,b,across,level==2?62:52,5);
+            if(level==2) return;
+            foreach(var end in new[]{a,b})
+            {
+                Plate(end,150,150,z);
+                Bolts(end+way*7,way,Vector3.right,Vector3.up,46,46);
+            }
+        }
+
+        void Plate(Vector3 at,float w,float h,float z) =>
+            Bar(new Vector3(at.x,at.y-h/2,z),new Vector3(at.x,at.y+h/2,z),Vector3.right,w,9);
+
+        void Upright(float x,int open,float low=52,float high=High-52,float flange=46) =>
+            Channel(new Vector3(x,low,0),new Vector3(x,high,0),Vector3.right*open,88,flange);
+
+        void Beam(float x0,float x1,float y,int open,float flange=44) =>
+            Channel(new Vector3(x0,y,0),new Vector3(x1,y,0),Vector3.up*open,92,flange);
+
+        // Head and foot tracks and the two studs beside the posts. The foot is left open where
+        // somebody walks through.
+        void Shell(float gap)
+        {
+            Beam(-1420,1420,High-24,-1);
+            if(gap<=0) Beam(-1420,1420,26,1);
+            else foreach(int s in new[]{-1,1}) Beam(s*1420,s*gap,26,1);
+            Upright(-Post,1);
+            Upright(Post,-1);
+        }
+
+        void Noggins(float y,float from,float to)
+        {
+            foreach(int s in new[]{-1,1})
+                Channel(new Vector3(s*from,y,0),new Vector3(s*to,y,0),Vector3.down,80,40);
+        }
+
+        void Wall()
+        {
+            Shell(Stud+22);
+            Upright(-Stud,-1);
+            Upright(Stud,1);
+            Noggins(1335,Stud+22,Post-22);
+            foreach(int s in new[]{-1,1}) Strap(new Vector2(s*(Post-26),120),new Vector2(s*(Stud+26),High-120),-47);
+        }
+
+        void Window()
+        {
+            const float side=1078, low=912, high=2088;
+            Shell(0);
+            foreach(int s in new[]{-1,1})
+            {
+                Upright(s*side,s);
+                foreach(float x in new[]{Stud}) { Upright(s*x,-s,52,low-24,40); Upright(s*x,-s,high+24,High-52,40); }
+                Strap(new Vector2(s*(Post-26),120),new Vector2(s*(Stud+26),low-70),-47);
+            }
+            // Sill and head are boxed, since they carry the glass.
+            foreach(float y in new[]{low,high})
+                Bar(new Vector3(-side-22,y,0),new Vector3(side+22,y,0),Vector3.forward,96,44);
+            foreach(int s in new[]{-1,1}) foreach(float y in new[]{low,high})
+            {
+                if(level==2) continue;
+                Plate(new Vector3(s*side,y,0),130,130,-48);
+                Bolts(new Vector3(s*side,y,-52),Vector3.back,Vector3.right,Vector3.up,40,40);
+            }
+        }
+
+        void Door()
+        {
+            const float side=548, head=2118;
+            Shell(side+34);
+            foreach(int s in new[]{-1,1})
+            {
+                Bar(new Vector3(s*side,8,0),new Vector3(s*side,High-50,0),Vector3.right,72,98);
+                Upright(s*(side+Post)*.5f,-s,52,High-52,40);
+                Noggins(900,side+36,Post-22);
+                if(level==2) continue;
+                Plate(new Vector3(s*side,head,0),170,150,-52);
+                Bolts(new Vector3(s*side,head,-57),Vector3.back,Vector3.right,Vector3.up,56,46);
+                Plate(new Vector3(s*side,90,0),150,130,-52);
+                Bolts(new Vector3(s*side,90,-57),Vector3.back,Vector3.right,Vector3.up,46,36);
+            }
+            Bar(new Vector3(-side-30,head,0),new Vector3(side+30,head,0),Vector3.forward,102,92);
+            Upright(0,1,head+46,High-52,40);
+            // The rail that the leaves will hang from, and a sill that a boot misses.
+            Bar(new Vector3(-1330,head+20,70),new Vector3(1330,head+20,70),Vector3.up,64,28);
+            Bar(new Vector3(-side,5,0),new Vector3(side,5,0),Vector3.forward,150,9);
+        }
+
+        void Deck()
+        {
+            const float low=-226, top=-34;
+            // Edge beams, joists every half metre and the grating that a boot stands on.
+            foreach(int s in new[]{-1,1})
+            {
+                Channel(new Vector3(-1498,(low+top)/2,s*1464),new Vector3(1498,(low+top)/2,s*1464),Vector3.back*s,top-low,62);
+                Channel(new Vector3(s*1464,(low+top)/2,-1432),new Vector3(s*1464,(low+top)/2,1432),Vector3.left*s,top-low,62);
+            }
+            for(int i=-2;i<=2;i++)
+                Channel(new Vector3(i*480,-118,-1432),new Vector3(i*480,-118,1432),i<0?Vector3.right:Vector3.left,168,52);
+            foreach(int s in new[]{-1,1})
+                if(level<2) Bar(new Vector3(-1432,-196,s*620),new Vector3(1432,-196,s*620),Vector3.forward,50,5);
+            // The bars grow wider and deeper as they grow fewer, so from afar the floor keeps
+            // its tone and lets the sky through at the same slant.
+            int count=level==0?38:level==1?19:8;
+            float pitch=2980f/count, wide=pitch*.24f, tall=pitch*.38f;
+            for(int i=0;i<count;i++)
+            {
+                float z=-1490+pitch*(i+.5f);
+                Bar(new Vector3(-1490,-2-tall/2,z),new Vector3(1490,-2-tall/2,z),Vector3.forward,wide,tall,Zinc,false);
+            }
+            if(level<2)
+                for(int i=0;i<=12;i++)
+                {
+                    float x=-1488+i*248;
+                    Bar(new Vector3(x,-15.5f,-1490),new Vector3(x,-15.5f,1490),Vector3.right,i%12==0?14:8,28,Zinc,false);
+                }
+            foreach(int x in new[]{-1,1}) foreach(int z in new[]{-1,1})
+                Bar(new Vector3(x*1400,low-60,z*1400),new Vector3(x*1400,low+6,z*1400),Vector3.right,130,130);
+        }
+
+        void Roof()
+        {
+            const float low=-190, top=-14;
+            foreach(int s in new[]{-1,1})
+            {
+                Channel(new Vector3(-1498,(low+top)/2,s*1466),new Vector3(1498,(low+top)/2,s*1466),Vector3.back*s,top-low,58);
+                Channel(new Vector3(s*1466,(low+top)/2,-1436),new Vector3(s*1466,(low+top)/2,1436),Vector3.left*s,top-low,58);
+            }
+            for(int i=-1;i<=1;i++)
+                Channel(new Vector3(-1436,-78,i*730),new Vector3(1436,-78,i*730),i<0?Vector3.forward:Vector3.back,120,50);
+            // Wind ties from corner to corner, tightened in the middle.
+            foreach(int s in new[]{-1,1})
+                Bar(new Vector3(-1420,-158-4*s,-1420*s),new Vector3(1420,-158-4*s,1420*s),Vector3.up,level==2?22:14,level==2?22:14,Bolt,false);
+            if(level==2) return;
+            Bar(new Vector3(0,-176,0),new Vector3(0,-140,0),Vector3.right,130,130);
+            foreach(int x in new[]{-1,1}) foreach(int z in new[]{-1,1})
+            {
+                Bar(new Vector3(x*1372,-184,z*1372),new Vector3(x*1372,-174,z*1372),Vector3.right,180,180);
+                Head(new Vector3(x*1372,-184,z*1372),Vector3.down,14,14);
+            }
+            for(int i=-1;i<=1;i++) foreach(int s in new[]{-1,1})
+                Bolts(new Vector3(s*1390,-15,i*730),Vector3.up,Vector3.right,Vector3.forward,22,16);
+        }
+
+        // The edge of a framed floor where no neighbour stands. Its open side looks in.
+        void Rim()
+        {
+            Channel(new Vector3(-1500,-128,-22),new Vector3(1500,-128,-22),Vector3.forward,244,58);
+            if(level>0) return;
+            for(int i=-3;i<=3;i++) foreach(int y in new[]{-1,1}) Head(new Vector3(i*430,-128+y*70,-51),Vector3.back,10,8);
+        }
+    }
+}

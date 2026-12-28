@@ -25,7 +25,7 @@ namespace Heliopause
 
         // At the racks, or close enough to the hatch to reach in.
         internal bool AtStores => Crew?.Visiting!=true && (!Outside || Home!=null && HomeField.Lying(this) &&
-            (transform.position-new Vector3(Model?5.1f:2.6f,transform.position.y,Model?KestrelWalk.Entrance:-3.32f)).sqrMagnitude<36);
+            (transform.position-new Vector3(Model?Hull.Side.Sill.x+.6f*Hull.Side.Out.x:2.6f,transform.position.y,Model?Hull.Entry.Z:-3.32f)).sqrMagnitude<36);
     }
 
     public sealed partial class Inventory

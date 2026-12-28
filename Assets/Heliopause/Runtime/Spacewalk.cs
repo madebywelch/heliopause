@@ -109,9 +109,13 @@ namespace Heliopause
         internal float Clasp => Rope.Weight;
         internal float Cadence => cadence;
 
-        internal static Vector3 Doorway(Rail rail) => rail==Rail.Stern ? new(0,1.25f,-18.15f) : new(4.05f,1.08f,-4.10f);
-        static Vector3 Landing(Rail rail) => rail==Rail.Stern ? new(0,.05f,-16.1f) : new(1.62f,.05f,-4.10f);
-        internal static Vector3 Outward(Rail rail) => rail==Rail.Stern ? Vector3.back : Vector3.right;
+        Vector3 Doorway(Rail rail) => Line.Ship.Way(rail).Doorway;
+        Vector3 Landing(Rail rail) => Line.Ship.Way(rail).Landing;
+        Vector3 Outward(Rail rail) => Line.Ship.Way(rail).Out;
+        // How far a point is out through the side door, from the closed seal.
+        float Beyond(Vector3 feet) => feet.x*Line.Ship.Entry.Out-Line.Ship.Entry.Seal;
+        // Where the ramp hinges, or would.
+        float Sill => Line.Ship.Aft.Sill.z;
 
         // Seconds of suit air at the rate it is really going.
         internal float AirLeft => game.SuitSeconds/(1+game.Exposure.SuitDrain);
@@ -150,7 +154,8 @@ namespace Heliopause
                 if(lost) game.Rescue();
                 return;
             }
-            hull.Fit(game.ObservedRamp!=null,game.ObservedRamp?.Progress??0,game.steps.Deployment);
+            Line.Ship=game.ObservedHull;
+            hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,game.steps.Deployment);
             switch(State)
             {
                 case Phase.Aboard: Offer(); break;
@@ -166,8 +171,8 @@ namespace Heliopause
             if(!game.Model || game.ChangingSeat || game.Exterior) return;
             var feet=body.position;
             Rail rail=Rail.None;
-            if(Open(Rail.Hatch) && feet.x>1.95f && Abs(feet.z-KestrelWalk.Entrance)<1.2f) rail=Rail.Hatch;
-            else if(Open(Rail.Stern) && Abs(feet.x)<2.3f && feet.z<-16.45f) rail=Rail.Stern;
+            if(Open(Rail.Hatch) && Beyond(feet)>-.72f && Abs(feet.z-Line.Ship.Entry.Z)<1.2f) rail=Rail.Hatch;
+            else if(Open(Rail.Stern) && Abs(feet.x)<2.3f && feet.z<Sill+1.15f) rail=Rail.Stern;
             if(!Kept(rail) && !game.Outside) return;
             if(rail==Rail.None) return;
             Attach(rail,feet+Vector3.up*Waist);
@@ -178,7 +183,7 @@ namespace Heliopause
             Line.Clip(rail,waist);
             State=Floating ? State : Phase.Clipped;
             since=0;
-            voices.Clip(Lifeline.Hook(rail));
+            voices.Clip(Line.Hook(rail));
         }
 
         void Tend(float dt)
@@ -197,7 +202,7 @@ namespace Heliopause
                 Fetch();
                 return;
             }
-            bool inside=Line.On==Rail.Stern ? feet.z>-16.25f : feet.x<1.7f;
+            bool inside=Line.On==Rail.Stern ? feet.z>Sill+1.35f : Beyond(feet)<-.97f;
             if(!game.Outside && (inside && since>.8f || !Kept(Line.On)))
             {
                 voices.Unclip();
@@ -251,7 +256,7 @@ namespace Heliopause
         internal void Begin(Vector3 velocity)
         {
             if(State==Phase.Aboard && !LineOptional)
-                Attach(body.position.z<-12 && game.ObservedRamp!=null ? Rail.Stern : Rail.Hatch,body.position+Vector3.up*Waist);
+                Attach(body.position.z<Sill+5.6f && game.ObservedRamp!=null ? Rail.Stern : Rail.Hatch,body.position+Vector3.up*Waist);
             at=body.position+Vector3.up*Waist;
             speed=velocity;
             drift=Vector3.zero;
@@ -362,7 +367,7 @@ namespace Heliopause
             if(Returning) Rest();
             if(Line.On==Rail.None && LineOptional)
                 foreach(var rail in new[]{Rail.Hatch,Rail.Stern})
-                    if(Open(rail) && (Lifeline.Hook(rail)-at).sqrMagnitude<1.3f*1.3f) Attach(rail,at);
+                    if(Open(rail) && (Line.Hook(rail)-at).sqrMagnitude<1.3f*1.3f) Attach(rail,at);
             Hauling=(haul || Returning) && Line.On!=Rail.None;
             int steps=Clamp(CeilToInt(dt*60),1,6);
             float h=dt/steps;
@@ -485,7 +490,8 @@ namespace Heliopause
             var way=(aim-at).normalized;
             // The cord slips past an edge that boots or a helmet would hit. The
             // cord is on the side where there is room, so move over to it in time.
-            for(int part=0;part<3 && Line.Corners==0;part++)
+            // The hauler's nacelles and arms overhang the way, so there it counts all along it.
+            for(int part=0;part<3 && (Line.Corners==0 || Line.Ship.Plan!=null);part++)
             {
                 if(!hull.Crosses(Ball(part),Ball(part)+way*1.3f,Radius*.6f,out var edge,out var over)) continue;
                 var cord=Line.Last-at;

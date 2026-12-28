@@ -9,10 +9,10 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // The fixed outside of a Kestrel or Sounder, bent, torn and scraped by its
-    // wounds. Each sheet is always rebuilt from its rest shape on a worker, so
-    // a scrape of many contacts costs one rebuild and the main thread only
-    // copies finished buffers, a few sheets a frame.
+    // The fixed outside of a ship, bent, torn and scraped by its wounds. Each
+    // sheet is always rebuilt from its rest shape on a worker, so a scrape
+    // of many contacts costs one rebuild and the main thread only copies
+    // finished buffers, a few sheets a frame.
     sealed partial class HullPlating : IDisposable
     {
         internal const int Limit=64;
@@ -88,6 +88,7 @@ namespace Heliopause
             internal Material[] finish;
             internal Shape shape;
             internal bool plate,shell;
+            internal bool girder;   // holds until a blow wrecks what it carries
             internal Bounds reach;  // wounds that touch this box bend the sheet
             internal Vector3? core; // middle of a drive, which is stiffer than skin
             internal int state; // hash of the wounds that it shows
@@ -108,7 +109,7 @@ namespace Heliopause
         readonly List<HullWound> wounds=new();
         HullWound[] shown=Array.Empty<HullWound>();
         readonly Dictionary<Material,Material> crumpled=new();
-        readonly bool sounder;
+        readonly HullWalls walls;
         readonly Transform root;
         readonly Queue<Cut> ready=new();
         Task<List<Cut>> work;
@@ -127,13 +128,8 @@ namespace Heliopause
         Shape[] rooms;
         int trimmed;
 
-        internal static bool Fixed(KestrelModel.Part part) =>
-            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" or "Kestrel/Drives/Engine cowls";
-
-        static bool Shell(KestrelModel.Part part) => KestrelLiner.Plating(part) &&
-            (part.Name.StartsWith("Lower shell",StringComparison.Ordinal) || part.Name.StartsWith("Crown fairing",StringComparison.Ordinal) ||
-             part.Name.StartsWith("Topsides",StringComparison.Ordinal) || part.Name.StartsWith("Hatch crown",StringComparison.Ordinal) ||
-             part.Name.StartsWith("Lift well / aperture",StringComparison.Ordinal));
+        // Whether a sheet feels this wound at all.
+        static bool Yields(Sheet sheet,in HullWound w) => !sheet.girder || w.kind is not (HullWound.Kind.Blow or HullWound.Kind.Slap) || w.speed>=22;
 
         internal bool Bent => wounds.Count>0;
         internal bool Working => dirty || work!=null || ready.Count>0;
@@ -141,17 +137,17 @@ namespace Heliopause
         internal HullPlating(KestrelModel model,MeshRenderer ports,Dictionary<KestrelModel.Part,MeshRenderer> copies,KestrelModel cabin)
         {
             this.cabin=cabin;
-            sounder=model.IsSounder;
+            walls=model.Type.Walls;
+            var skin=model.Type.Skin;
             foreach(var part in model.Parts)
             {
                 var renderer=part.Renderer;
                 if(copies!=null && !copies.TryGetValue(part,out renderer)) continue;
-                if(KestrelLiner.Plating(part) || part.Material is "Kestrel  /  Drive  /  Pearl ceramic" or "Kestrel  /  Drive  /  Smoked pearl")
-                    weathered.Add(renderer);
-                if(!Fixed(part)) continue;
-                bool plate=KestrelLiner.Plating(part) && part.Path!="Kestrel/Drives/Engine cowls";
+                if(skin.Weathers(part)) weathered.Add(renderer);
+                if(!skin.Fixed(part)) continue;
+                bool plate=skin.Plate(part);
                 sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(), renderer=renderer, rest=part.Mesh,
-                    plate=plate, shell=plate && Shell(part) });
+                    plate=plate, shell=plate && skin.Shell(part), girder=skin.Girder(part) });
             }
             // The control jets are bolted to the skin and go where it goes.
             if(ports) sheets.Add(new Sheet { filter=ports.GetComponent<MeshFilter>(), renderer=ports, rest=ports.GetComponent<MeshFilter>().sharedMesh });
@@ -167,7 +163,7 @@ namespace Heliopause
             }
             // The first contact has to find the skin at once.
             var plates=sheets.FindAll(s=>s.plate);
-            root=plates[0].filter.transform.parent; // in ship axes
+            root=plates[0].filter.transform.parent; // in ship axes, or on a body at rest
             var data=Mesh.AcquireReadOnlyMeshData(plates.ConvertAll(s=>s.rest));
             source=data;
             sourced=true;
@@ -260,7 +256,7 @@ namespace Heliopause
             bool faced=Trace(point-inward*.42f,inward,.84f,false,out contact);
             if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact)) return false;
             if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
-                (shell-KestrelLiner.Inside(shell,false,sounder)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
+                (shell-walls.Inside(shell)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
             var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
                 HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched);
             // Drop the same contact as the saved record does, so that a loaded
@@ -306,7 +302,7 @@ namespace Heliopause
 
         internal void Fail(Vector3 anchor,bool eroded,bool braced)
         {
-            var wound=HullWound.Failure(anchor,eroded,braced,sounder);
+            var wound=HullWound.Failure(anchor,eroded,braced,walls);
             wounds.Add(wound);
             Changed();
             fx?.Dispose();
@@ -320,7 +316,7 @@ namespace Heliopause
         // The same place has broken again, through its old brace.
         internal void Forget(Vector3 anchor,bool eroded)
         {
-            var old=HullWound.Failure(anchor,eroded,true,sounder);
+            var old=HullWound.Failure(anchor,eroded,true,walls);
             wounds.RemoveAll(w=>w.kind==old.kind && w.point==old.point);
         }
 
@@ -339,7 +335,7 @@ namespace Heliopause
             shown=wounds.ToArray();
         }
 
-        internal Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,sounder,out _);
+        internal Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,walls,out _);
 
         internal void Clear()
         {
@@ -354,7 +350,7 @@ namespace Heliopause
         {
             int hash=0;
             foreach(var w in wounds)
-                if(w.Near(sheet.reach)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
+                if(w.Near(sheet.reach) && Yields(sheet,w)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
             return hash;
         }
 
@@ -414,7 +410,7 @@ namespace Heliopause
             // Linings are read only once the cabin is damaged, near its wounds.
             if(open && linings==null)
             {
-                linings=new List<KestrelModel.Part>(cabin.Parts).FindAll(Inside.Lining).ToArray();
+                linings=new List<KestrelModel.Part>(cabin.Parts).FindAll(cabin.Type.Skin.Lining).ToArray();
                 rooms=new Shape[linings.Length];
             }
             var near=new List<int>();
@@ -445,7 +441,7 @@ namespace Heliopause
                 });
                 var plan=new Tears(this,injuries);
                 var cuts=new Cut[jobs.Count];
-                Parallel.For(0,jobs.Count,Share,i=>cuts[i]=new Forge(jobs[i],injuries,plan,sounder).Build(states[i]));
+                Parallel.For(0,jobs.Count,Share,i=>cuts[i]=new Forge(jobs[i],injuries,plan,walls).Build(states[i]));
                 Array.Sort(cuts,(a,b)=>b.sheet.shell.CompareTo(a.sheet.shell));
                 var list=new List<Cut>(cuts);
                 list.Add(new Fittings(this,injuries,plan).Build());

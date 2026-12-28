@@ -87,7 +87,7 @@ namespace Heliopause
             Verify(leaf.localPosition==EngineeringDoor.LeafOffset(1) &&
                 root.Find("Accommodation/Privacy0").localPosition==Joinery.PrivacyOffset(0,1),
                 "peer mechanisms follow both room apertures");
-            if(game.Model.IsSounder)
+            if(game.Hull==ShipType.Sounder)
             {
                 var gate=root.Find("Accommodation/Sounder cargo gate");
                 Verify(gate && Mathf.Abs(gate.GetChild(0).localPosition.x)>.75f &&

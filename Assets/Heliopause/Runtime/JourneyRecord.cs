@@ -57,7 +57,7 @@ namespace Heliopause
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
 
         // Null for a ship this build does not know.
-        internal ShipType Hull => Ship==0?ShipType.Of(Sounder):ShipType.Find(Ship);
+        internal ShipType Hull => Ship!=0?ShipType.Find(Ship):Sounder?ShipType.Sounder:ShipType.Kestrel;
         // Builds from before ship numbers would fly any later ship as a Kestrel, and
         // builds from before burials take a ship in the ground for a damaged file.
         // Such saves carry a version they refuse.
@@ -142,13 +142,13 @@ namespace Heliopause
     // the cells have none and keep a single charge in the trike's record.
     internal static class CellRecord
     {
-        internal static bool Valid(FuelCell[] cells,bool sounder)
+        internal static bool Valid(FuelCell[] cells,bool trike)
         {
             if(!(cells?.Length>0)) return true;
             if(!CellLedger.Valid(cells)) return false;
             // Any ship may have come from a home where a Sounder left some.
             foreach(var cell in cells)
-                if(cell.Home!=0 || cell.Ship>0 || !sounder && cell.Place!=CellPlace.Home || cell.Place==CellPlace.Bay && cell.Slot>=2*CellLedger.Bays) return false;
+                if(cell.Home!=0 || cell.Ship>0 || !trike && cell.Place!=CellPlace.Home || cell.Place==CellPlace.Bay && cell.Slot>=2*CellLedger.Bays) return false;
             return true;
         }
     }
@@ -179,8 +179,8 @@ namespace Heliopause
         internal readonly float KWh => !Present ? CargoTrike.BatteryKWh :
             Electric ? Charge : Fuel/FormerTank*CargoTrike.BatteryKWh;
 
-        internal readonly bool Valid(bool sounder,VehicleSpec spec=null) => !Present ? !Parked && !Afield && !Drowned && !Gone && Fuel==0 && Charge==0 :
-            sounder && !(Parked && Gone) && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
+        internal readonly bool Valid(bool trike,VehicleSpec spec=null) => !Present ? !Parked && !Afield && !Drowned && !Gone && Fuel==0 && Charge==0 :
+            trike && !(Parked && Gone) && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
             (!Afield || !Parked && !Gone && Spot.Valid) && (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
                 Vehicle.InBay(spec??VehicleSpec.Trike,Position,Rotation));
 

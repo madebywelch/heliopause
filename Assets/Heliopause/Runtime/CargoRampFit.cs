@@ -55,12 +55,9 @@ namespace Heliopause
             return false;
         }
 
-        // False when the toe hangs or lands on ground too steep to step onto.
-        internal bool Footed { get; private set; }
-
         // A wreck rests at any angle, and the crew must still get out. Only
         // something solid in the way stops the gate. Soil never does.
-        internal bool Fit(out float slope,bool flight=false)
+        internal override bool Fit(out float slope,bool flight=false)
         {
             slope=0;
             Footed=false;

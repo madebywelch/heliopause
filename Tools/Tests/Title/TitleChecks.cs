@@ -397,7 +397,8 @@ namespace Heliopause
         void CheckRig(ShipType expected)
         {
             var models=game.weather.GetComponentsInChildren<KestrelModel>(true);
-            Require(!game.AtTitle && models.Length==1 && models[0]==game.Model &&
+            // The coarser levels of a hull belong to it.
+            Require(!game.AtTitle && Array.TrueForAll(models,model=>model.transform.IsChildOf(game.Model.transform)) &&
                 game.Hull==expected && game.Manifest.Capacity==expected.Bays,
                 "only the chosen flight rig remains");
         }
@@ -407,7 +408,7 @@ namespace Heliopause
         {
             var shown=new ShipFigures(ship);
             var mass=game.Mass;
-            Require(shown.EmptyKg==mass.DryKg && shown.Cases==game.Manifest.Capacity &&
+            Require(shown.EmptyKg==mass.DryKg && shown.Cases==(ship.Loads?game.Manifest.Capacity:0) &&
                 shown.Vehicles==game.Vehicles.Count,"empty weight, bays and vehicle match the live ship");
             Require(mass.CargoKg==0 && Mathf.Abs(shown.FullKg-shown.CargoKg-mass.Kilograms)<1,
                 $"full weight is the provisioned ship and its cargo, {shown.FullKg-shown.CargoKg:F0} kg empty of it, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");
@@ -420,7 +421,7 @@ namespace Heliopause
             bool any=false;
             foreach(var part in game.Model.Parts)
             {
-                if(!part.Path.StartsWith("Kestrel/Upper aeroshell") && !part.Path.StartsWith("Kestrel/Lower monocoque") && !part.Path.StartsWith("Sounder")) continue;
+                if(ship.Plan!=null ? HaulerSkin.Inside(part) : !part.Path.StartsWith("Kestrel/Upper aeroshell") && !part.Path.StartsWith("Kestrel/Lower monocoque") && !part.Path.StartsWith("Sounder")) continue;
                 if(any) hull.Encapsulate(part.Bounds); else hull=part.Bounds;
                 any=true;
             }
@@ -455,7 +456,8 @@ namespace Heliopause
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
             var original=game.Hull;
-            var other=original==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel;
+            // Three runs enter, save and continue each of the three once.
+            var other=original==ShipType.Kestrel?ShipType.Dray:original==ShipType.Dray?ShipType.Sounder:ShipType.Kestrel;
             int contacts=game.weather.GetComponentsInChildren<Collider>(true).Length;
             var watch=System.Diagnostics.Stopwatch.StartNew();
             game.OpenTitle();
@@ -465,7 +467,7 @@ namespace Heliopause
             yield return Switch(other,1);
             var preview=game.weather.GetComponentsInChildren<KestrelModel>(true);
             // The picture has models of its own. No second hull is ever loaded.
-            Require(preview.Length==1 && preview[0]==game.Model && game.Hull==original && Fleet.Active==original &&
+            Require(Array.TrueForAll(preview,model=>model.transform.IsChildOf(game.Model.transform)) && game.Hull==original && Fleet.Active==original &&
                 game.weather.GetComponentsInChildren<Collider>(true).Length==contacts,"choosing a ship leaves the rig alone");
             yield return Shot("Alternate");
             yield return Switch(original,2);

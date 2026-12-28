@@ -32,7 +32,7 @@ namespace Heliopause
                 if(game.Power.ServiceBudget<=0) return action+"     Low ship power";
                 if(NeedAir && !game.HullAir.Good && (game.Atmosphere.Exposed(ShipAir.Room.Cargo) ||
                     game.Atmosphere.Leaking(ShipAir.Room.Cargo))) return action+"     Seal hold for O2";
-                if(NeedAir && game.Atmosphere.CargoSeconds<=0) return action+"     Ventilate hold for O2";
+                if(NeedAir && game.Atmosphere.CargoSeconds(game.Hull.Air)<=0) return action+"     Ventilate hold for O2";
                 return $"{action}     {(Fitted==0?"No fuel cells":$"Fuel cells {100*charge/Room:0}%")}     O2 {100*Tether.Seconds/TrikeTether.Capacity:0}%";
             }
         }
@@ -71,22 +71,22 @@ namespace Heliopause
             // new aperture later in the same frame. Isolate immediately, unless
             // the air outside is as good.
             double before=charge, filled=before;
-            Tether.Service(Ramp.Aperture>0 && !game.HullAir.Good ? null : game.Atmosphere,game.Power,ref filled,dt,Room);
+            Tether.Service(Ramp.Aperture>0 && !game.HullAir.Good ? null : game.Atmosphere,game.Hull.Air,game.Power,ref filled,dt,Room);
             Ledger.Fill(CellPlace.Bay,Peer,filled-before,Serial);
         }
 
         // Charging does not depend on a sealed hold. Give the air compressor
         // first call on the ship's remaining power.
-        internal static void Transfer(ShipAir hold,PowerSupply power,ref double charge,ref double air,float dt,
+        internal static void Transfer(ShipAir hold,ShipAir.Layout rooms,PowerSupply power,ref double charge,ref double air,float dt,
             double room=CellLedger.Bays*FuelCell.Capacity)
         {
             if(power==null || !(dt>0 && float.IsFinite(dt) && charge>=0 && charge<=room &&
                 air is >=0 and <=TrikeTether.Capacity)) return;
             if(hold!=null)
             {
-                double request=Math.Min(AirPerSecond*dt,Math.Min(hold.CargoSeconds,TrikeTether.Capacity-air));
+                double request=Math.Min(AirPerSecond*dt,Math.Min(hold.CargoSeconds(rooms),TrikeTether.Capacity-air));
                 double filled=power.SupplyTrike(request,KWhPerBreathSecond);
-                hold.ExtractCargoAir(filled);
+                hold.ExtractCargoAir(rooms,filled);
                 air+=filled;
             }
             charge+=power.SupplyTrike(Math.Min(ChargePerSecond*dt,room-charge),KWhPerCharge);

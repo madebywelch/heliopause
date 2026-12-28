@@ -30,59 +30,108 @@ namespace Heliopause
             public readonly Control Control;
             public readonly Room A;
             public readonly Room? B; // null is the exterior
+            // Where the sill lies between two rooms. Sound passes through there.
+            internal readonly Vector3 Sill;
 
-            internal Door(Control control,Room a,Room? b=null)
+            internal Door(Control control,Room a,Room? b=null,Vector3 sill=default)
             {
                 Control=control;
                 A=a;
                 B=b;
+                Sill=sill;
             }
         }
 
+        // Part of the deck plan, bounded by the closed leaves of its doors.
+        internal readonly struct Zone
+        {
+            internal readonly Room Room;
+            readonly float aft,fore,starboard;
+            internal Zone(Room room,float fore,float starboard=float.PositiveInfinity,float aft=float.NegativeInfinity)
+            {
+                Room=room;
+                this.aft=aft;
+                this.fore=fore;
+                this.starboard=starboard;
+            }
+            internal bool Holds(Vector3 p) => p.z<fore && p.x<starboard && p.z>=aft;
+        }
+
+        // Each walk-through leaf has one connection, including exterior gates.
+        // The first zone that holds a point names its room, and the rest is cabin.
         public sealed class Layout
         {
-            readonly bool kestrel;
             readonly Door[] doors;
+            readonly Zone[] plan;
             readonly float[] volumes;
             internal readonly int Active;
+            // Behind the side door.
+            internal readonly Room Entry;
+            // The door between the hold and the rest, or far aft without a hold.
+            internal readonly float Bulkhead=float.NegativeInfinity;
 
+            public readonly ShipType.Rooms Volumes;
             public ReadOnlySpan<Door> Doors => doors;
             public float Volume(Room room) => volumes[(int)room];
 
-            // Each walk-through leaf has one connection, including exterior gates.
-            internal Layout(bool kestrel,ShipType.Rooms rooms)
+            internal Layout(ShipType.Rooms rooms,Door[] doors,Zone[] plan)
             {
-                this.kestrel=kestrel;
+                Volumes=rooms;
+                this.doors=doors;
+                Entry=Array.Find(doors,door=>door.Control==Control.Hatch).A;
+                this.plan=plan;
+                foreach(var door in doors) if(door.Control==Control.Cargo) Bulkhead=door.Sill.z;
                 volumes=new[] {rooms.Cabin,rooms.Engineering,rooms.Hold,rooms.Washroom};
                 for(int i=0;i<volumes.Length;i++)
                     if(volumes[i]>0) Active|=1<<i;
-                doors=new Door[rooms.Hold>0?5:3];
-                doors[0]=new(Control.Hatch,Room.Cabin);
-                doors[1]=new(Control.WetRoom,Room.WetRoom,Room.Cabin);
-                doors[2]=new(Control.Engineering,Room.Cabin,Room.Engineering);
-                if(rooms.Hold<=0) return;
-                doors[3]=new(Control.Cargo,Room.Engineering,Room.Cargo);
-                doors[4]=new(Control.Ramp,Room.Cargo);
             }
 
             public Room At(Vector3 point)
             {
-                if(Volume(Room.Cargo)>0 && point.z<CargoDoor.Plane) return Room.Cargo;
-                if(point.z<EngineeringDoor.PlaneFor(kestrel)) return Room.Engineering;
-                // Match the moving leaves rather than their thicker jambs.
-                // Kestrel/Game/aft.py uses a single plane. Surveyor's three
-                // telescoping panels in cabin.py overlap on 56 mm centres.
-                if(kestrel) return point.x< -1.314f && point.z< -1.54f ? Room.WetRoom : Room.Cabin;
-                float leaf=point.z< -3.6535f?-.689f:point.z< -3.2765f?-.745f:-.801f;
-                return point.x<leaf && point.z< -2.284f ? Room.WetRoom : Room.Cabin;
+                foreach(var zone in plan) if(zone.Holds(point)) return zone.Room;
+                return Room.Cabin;
             }
         }
 
-        static readonly Layout surveyor=new(false,ShipType.Surveyor.Volumes);
-        static readonly Layout scout=new(true,ShipType.Kestrel.Volumes);
-        static readonly Layout freighter=new(true,ShipType.Sounder.Volumes);
-        public static Layout For(bool kestrel,bool sounder) => sounder?freighter:kestrel?scout:surveyor;
-        public static Room At(Vector3 point,bool kestrel,bool sounder) => For(kestrel,sounder).At(point);
+        // Match the moving leaves rather than their thicker jambs. Surveyor's
+        // three telescoping panels in cabin.py overlap on 56 mm centres.
+        internal static readonly Door[] SurveyorDoors={
+            new(Control.Hatch,Room.Cabin),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-.745f,0,-3.1f)),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(0,0,EngineeringDoor.PlaneFor(false)))
+        };
+        internal static readonly Zone[] SurveyorPlan={
+            new(Room.Engineering,EngineeringDoor.PlaneFor(false)),
+            new(Room.WetRoom,-3.6535f,-.689f),new(Room.WetRoom,-3.2765f,-.745f),new(Room.WetRoom,-2.284f,-.801f)
+        };
+        // Kestrel/Game/aft.py uses a single plane.
+        internal static readonly Door[] CutterDoors={
+            new(Control.Hatch,Room.Cabin),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-1.314f,0,-3.31f)),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(0,0,EngineeringDoor.PlaneFor(true)))
+        };
+        internal static readonly Zone[] CutterPlan={
+            new(Room.Engineering,EngineeringDoor.PlaneFor(true)),new(Room.WetRoom,-1.54f,-1.314f)
+        };
+        internal static readonly Door[] FreightDoors={
+            CutterDoors[0],CutterDoors[1],CutterDoors[2],
+            new(Control.Cargo,Room.Engineering,Room.Cargo,new(0,0,CargoDoor.Plane)),
+            new(Control.Ramp,Room.Cargo)
+        };
+        internal static readonly Zone[] FreightPlan={ new(Room.Cargo,CargoDoor.Plane),CutterPlan[0],CutterPlan[1] };
+
+        // The hauler's side door opens into the works lock, which stands between
+        // the hold and the crew.
+        internal static readonly Door[] HaulerDoors={
+            new(Control.Hatch,Room.Engineering),
+            new(Control.WetRoom,Room.WetRoom,Room.Cabin,new(-.52f,0,10.795f)),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(.06f,0,7.723f)),
+            new(Control.Cargo,Room.Engineering,Room.Cargo,new(0,0,4.6f)),
+            new(Control.Ramp,Room.Cargo)
+        };
+        internal static readonly Zone[] HaulerPlan={
+            new(Room.Cargo,4.6f),new(Room.Engineering,7.723f),new(Room.WetRoom,11.225f,-.52f,9.70f)
+        };
 
         static int Bit(Room r) => 1<<(int)r;
         public float Pressure(Room r) => (float)gas[(int)r].Pressure;
@@ -189,13 +238,12 @@ namespace Heliopause
 
         // Fresh is the oxygen that comes in through an opening, 0 where nobody
         // can breathe the air outside.
-        public void Step(float dt,float ambient,bool ventilation,bool kestrel,bool sounder,
+        public void Step(float dt,float ambient,bool ventilation,Layout layout,
             float hatch=0,float ramp=0,float engineering=0,float cargo=0,float wet=0,
             IReadOnlyList<HullDamage.Opening> holes=null,float fresh=0)
         {
             if(!(dt>0) || !float.IsFinite(dt) || !(ambient is >=0 and <=250) || !(fresh is >=0 and <=100)) return;
             this.fresh=fresh;
-            var layout=For(kestrel,sounder);
             ReadOnlySpan<float> stroke=stackalloc float[] {hatch,ramp,engineering,cargo,wet};
             foreach(float v in stroke) if(!(v is >=0 and <=1)) return;
             for(int i=0;i<gas.Length;i++) gas[i].Leak=gas[i].Opening=0;
@@ -262,17 +310,17 @@ namespace Heliopause
 
         // The bottle holds seconds of breathing at nominal exertion. Use the
         // same compartment-volume conversion as a crew member in the hold.
-        static double CargoPerSecond => Expedition.BreathDemand*
-            freighter.Volume(Room.Cabin)/freighter.Volume(Room.Cargo);
+        static double CargoPerSecond(Layout layout) => Expedition.BreathDemand*
+            layout.Volume(Room.Cabin)/layout.Volume(Room.Cargo);
 
         // An open hold in good air never runs out. A minute is more than any step takes.
-        internal double CargoSeconds => Exposed(Room.Cargo) || Leaking(Room.Cargo) ? fresh>0 ? 60 : 0 :
-            Math.Max(0,gas[(int)Room.Cargo].Oxygen-80)/CargoPerSecond;
+        internal double CargoSeconds(Layout layout) => Exposed(Room.Cargo) || Leaking(Room.Cargo) ? fresh>0 ? 60 : 0 :
+            Math.Max(0,gas[(int)Room.Cargo].Oxygen-80)/CargoPerSecond(layout);
 
-        internal void ExtractCargoAir(double seconds)
+        internal void ExtractCargoAir(Layout layout,double seconds)
         {
             if(!(seconds>0 && double.IsFinite(seconds))) return;
-            double amount=Math.Min(CargoSeconds,seconds)*CargoPerSecond;
+            double amount=Math.Min(CargoSeconds(layout),seconds)*CargoPerSecond(layout);
             ref var air=ref gas[(int)Room.Cargo];
             air.Oxygen-=amount;
             air.Pressure-=amount*Standard/100;
@@ -283,7 +331,7 @@ namespace Heliopause
     {
         internal const double BreathDemand=(100-MinimumAir)/CabinEndurance;
         public ShipAir Atmosphere { get; }=new();
-        public ShipAir.Room AirRoom => ShipAir.At(transform.position,Model,ObservedRamp!=null);
+        public ShipAir.Room AirRoom => ObservedHull.Air.At(transform.position);
         // Around the hull and around the player's own head. They can be a
         // mountain apart.
         OutsideAir hullAir, headAir;
@@ -308,13 +356,12 @@ namespace Heliopause
 
         void SimulateAir(float dt)
         {
-            bool sounder=CargoRamp!=null;
-            Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,Model,sounder,
-                hatch:Mathf.Max(HatchAperture,Bleeds(ShipAir.Room.Cabin)?Bleed:0),
+            var layout=Hull.Air;
+            Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,layout,
+                hatch:Mathf.Max(HatchAperture,Bleeds(layout.Entry)?Bleed:0),
                 ramp:Mathf.Max(SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
                 cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh);
             double demand=BreathDemand*dt;
-            var layout=ShipAir.For(Model,sounder);
             if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);
             if(Crew?.Active!=true) return;
             foreach(var p in Crew.Pilots)
@@ -357,7 +404,7 @@ namespace Heliopause
                 // Doors mix a fresh room with a vented one, and pumps then lift both
                 // through the limit again. Judge the settled air, or the visor lifts
                 // and drops as its wearer walks through.
-                float breath=Atmosphere.Settled(room,ShipAir.For(Model,ObservedRamp!=null),Bay.Door.Aperture,
+                float breath=Atmosphere.Settled(room,ObservedHull.Air,Bay.Door.Aperture,
                     Bay.CargoDoor?.Aperture??0,joinery.WetAperture);
                 OnSuit=NeedsSuit(Atmosphere.Exposed(room) && !hullAir.Good,breath,pressure,bare);
             }

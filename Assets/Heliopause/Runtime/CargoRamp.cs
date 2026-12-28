@@ -5,41 +5,31 @@ namespace Heliopause
 {
     // The pressure leaf is also the first tread. All sections are expressed
     // in the stationary deck frame, including remote and preview instances.
-    public sealed partial class CargoRamp : IDisposable
+    public sealed partial class CargoRamp : SternGate
     {
         public static readonly Vector3 Hinge = new(0,.02f,-17.60f);
         public static readonly Vector3 InsideButton = new(2.079f,1.20f,-16.94f);
         public static readonly Vector3 OutsideButton = new(2.404f,.25f,-17.701f);
-        const float Duration=4.5f, Run=7.28f, Step=.041f, Stroke=1.38f, Reach=2.9f;
+        const float Run=7.28f, Step=.041f, Stroke=1.38f, Reach=2.9f;
         const float Horizontal=.54f, PanelStart=.064f, PanelEnd=Run-4*Stroke;
         static float HalfSpan(int panel) => 1.918f-panel*.0325f;
-        public Transform Root {get;}
-        public float Progress {get;private set;}
-        public float Aperture {get;private set;}
+        private protected override float Duration => 4.5f;
+        private protected override float Level => 0;
+        internal override Vector3 Sill => Hinge;
+        internal override float Switch => InsideButton.z;
+        internal override Vector2 Portal => new(1.90f,2.60f);
         // Degrees below the deck, from the steepest climb to the steepest descent.
         internal const float Highest=-28, Lowest=35;
-        public float SlopeDegrees {get;private set;}
-        public Vector3 Tip {get;private set;}
         public Quaternion Tilt {get;private set;}
         public Quaternion HoodTilt => top.localRotation;
         public float RunLength {get;private set;}
-        public bool Safe => Progress==0;
-        public bool Open => Progress==1;
-        public bool Moving => !Safe && !Open;
-        public bool Walkable => Progress>=Horizontal;
-        readonly bool contacts;
-        bool disposed;
+        public override bool Walkable => Progress>=Horizontal;
         Quaternion previousTilt;
         float previousSlide;
         int motionFrame=-1;
-        // The struts have moved the deck since the toe was fitted.
-        bool shifted;
-        float fitted;
-        bool measured;
 
-        public CargoRamp(Transform ship,bool contacts=true)
+        public CargoRamp(Transform ship,bool contacts=true):base(contacts)
         {
-            this.contacts=contacts;
             Root=new GameObject("Sounder stern gate").transform;
             Root.SetParent(ship,false);
             Build();
@@ -49,12 +39,10 @@ namespace Heliopause
         public static bool InFootprint(Vector3 p) =>
             Mathf.Abs(p.x)<2.29f && p.z<=-17.10f && p.z>=-25.28f;
 
-        public bool Blocked(Vector3 deckFeet) =>
+        public override bool Blocked(Vector3 deckFeet) =>
             InFootprint(deckFeet) && deckFeet.y<2.74f && deckFeet.y> -4.8f;
 
-        // Opening moves away from the hold. A passenger waiting against
-        // the gate or riding on top is safe. Anyone underneath stops it.
-        public bool BlocksLowering(Vector3 feet)
+        public override bool BlocksLowering(Vector3 feet)
         {
             if(!Blocked(feet) || feet.z>=Hinge.z && feet.y>=Hinge.y-.10f) return false;
             if(!Walkable) return true;
@@ -77,10 +65,10 @@ namespace Heliopause
             return -1;
         }
 
-        internal bool IsRider(Vector3 feet) => Walkable && !disposed &&
+        internal override bool IsRider(Vector3 feet) => Walkable && !disposed &&
             SupportingSlide(Quaternion.Inverse(Tilt)*(feet-Hinge),SlideSpacing)>=0;
 
-        internal bool IsTread(in RaycastHit hit) => Walkable && !disposed &&
+        internal override bool IsTread(in RaycastHit hit) => Walkable && !disposed &&
             hit.transform.IsChildOf(walk) && Vector3.Dot(hit.normal,walk.forward)>.995f;
 
         internal bool SupportsWheels(Collider shape) => Walkable &&
@@ -89,7 +77,7 @@ namespace Heliopause
 
         // A single local walker consumes the change from the previous
         // pose. Guest poses can repeat or skip frames between packets.
-        internal bool RiderMotion(Vector3 feet,out Vector3 carry)
+        internal override bool RiderMotion(Vector3 feet,out Vector3 carry)
         {
             carry=Vector3.zero;
             int frame=motionFrame;
@@ -108,7 +96,7 @@ namespace Heliopause
         public static bool WithinReach(Vector3 eye) =>
             (eye.z>Hinge.z?eye-InsideButton:eye-OutsideButton).sqrMagnitude<=Reach*Reach;
 
-        public bool Aim(Ray ray)
+        public override bool Aim(Ray ray)
         {
             if(!contacts || disposed || !Root.gameObject.activeInHierarchy) return false;
             var eye=Root.InverseTransformPoint(ray.origin);
@@ -121,56 +109,12 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         }
 
-        // Only something solid in the way keeps it shut. Anywhere but on settled
-        // ground the slides run out level with the deck.
-        public bool CanDeploy(Expedition game)
-        {
-            if(disposed || !contacts || game.Lost || game.AtTitle) return false;
-            if(!Safe) return true;
-            if(!Fit(out float slope,!game.FreightLanded)) return false;
-            SlopeDegrees=slope;
-            return true;
-        }
-
-        internal void LightWork(bool deck)
+        internal override void LightWork(bool deck)
         {
             bool beam=Aperture>.7f && deck;
             if(!work || work.enabled==beam) return;
             work.enabled=beam;
             lenses.sharedMaterial=FreightCase.Palette[beam?7:Chrome];
-        }
-
-        public void Tick(Expedition game,float dt,bool requested)
-        {
-            if(disposed || !(dt>0) || !float.IsFinite(dt)) return;
-            float target=requested?1:0;
-            if(Progress!=target)
-            {
-                bool occupied=requested
-                    ? BlocksLowering(game.transform.position) || game.Crew?.RampSweepBlocked==true
-                    : InUse(game);
-                // Hold the gate until the struts stop moving, then measure.
-                if(!occupied && (!requested || !Safe || game.Local.Settled && CanDeploy(game)))
-                    Pose(Mathf.MoveTowards(Progress,target,dt/Duration),SlopeDegrees);
-                (fitted,measured)=(SlopeDegrees,true);
-            }
-            if(Safe) shifted=false;
-            else if(!game.Local.Settled || game.Aloft) shifted=true;
-            // Freight changes the ride height. Follow it with the toe once
-            // the deck is still and nobody is on or under the ramp. One that was open
-            // in the air comes down level and finds the ground the same way.
-            if(Open && requested && measured && game.FreightLanded && game.Local.Settled &&
-                (shifted || fitted!=SlopeDegrees) && !InUse(game))
-            {
-                if(shifted) fitted=Fit(out float slope) ? slope : SlopeDegrees;
-                shifted=false;
-                Pose(Progress,Mathf.MoveTowards(SlopeDegrees,fitted,2*dt));
-            }
-            // Held out into the stream it shivers, unless somebody stands on it.
-            else if(Open && requested && game.Aloft && game.Ram>.02f && !InUse(game))
-                Pose(Progress,1.1f*Mathf.Min(1,game.Ram)*Mathf.Sin(Time.time*17)*Mathf.Sin(Time.time*5.3f+1));
-            LightWork(!Safe && game.systems.IsOn("Deck"));
-            Bed(game,game.FreightLanded,dt);
         }
 
         static float Phase(float progress,float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,progress));
@@ -183,10 +127,7 @@ namespace Heliopause
             return Hinge+tilt*new Vector3(0,run,-4*Step);
         }
 
-        bool InUse(Expedition game) => Blocked(game.transform.position) ||
-            game.Crew?.RampBlocked==true || game.VehicleOnRamp;
-
-        public void Pose(float progress,float slopeDegrees)
+        public override void Pose(float progress,float slopeDegrees)
         {
             if(disposed || !float.IsFinite(progress) || !float.IsFinite(slopeDegrees)) return;
             if(signal>=0 && Progress==progress && SlopeDegrees==slopeDegrees) return;
@@ -203,10 +144,8 @@ namespace Heliopause
             Apply(Tilt,cap,Phase(Progress,.50f,.91f));
         }
 
-        public void Dispose()
+        private protected override void Release()
         {
-            if(disposed) return;
-            disposed=true;
             Teardown();
             if(Root) UnityEngine.Object.Destroy(Root.gameObject);
         }

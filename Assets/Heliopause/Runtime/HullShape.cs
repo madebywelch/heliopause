@@ -51,7 +51,7 @@ namespace Heliopause
 
         readonly List<Solid> solids=new();
         int fixedParts;
-        bool built, freighter;
+        ShipType fitted;
         float gate=-1, stair=-1;
 
         void Add(Bounds b)
@@ -64,23 +64,26 @@ namespace Heliopause
 
         // Doors move while someone watches from outside. Their parts follow at
         // the end of the list and the hull before them is only built once.
-        internal void Fit(bool sounder,float gateProgress,float steps)
+        internal void Fit(ShipType ship,float gateProgress,float steps)
         {
-            if(!built || freighter!=sounder)
+            if(fitted!=ship)
             {
                 solids.Clear();
-                freighter=sounder;
-                built=true;
+                fitted=ship;
                 gate=stair=-1;
-                foreach(var b in KestrelHull.ForShip(sounder))
-                    // The stern ring is a doorway. Its frame is added below.
-                    if(!sounder || b.center.z>-16.9f) Add(b);
-                foreach(var b in KestrelHull.Fairings) Add(b);
-                foreach(var b in KestrelWalk.Flanks()) Add(b);
-                // The thick jambs of the boarding recess, which hold the rail.
-                Add(new(2.75f,-1.22f,-3.19f),new(4.35f,2.18f,-2.90f));
-                Add(new(2.75f,-1.22f,-5.30f),new(4.35f,2.18f,-5.01f));
-                if(sounder)
+                if(ship.Plan!=null) foreach(var b in DrayWalls.Drift) Add(b);
+                else
+                {
+                    foreach(var b in ship.Form.Hull)
+                        // The stern ring is a doorway. Its frame is added below.
+                        if(!ship.Stern || b.center.z>-16.9f) Add(b);
+                    foreach(var b in ship.Form.Fairings) Add(b);
+                    foreach(var b in KestrelWalk.Flanks()) Add(b);
+                    // The thick jambs of the boarding recess, which hold the rail.
+                    Add(new(2.75f,-1.22f,-3.19f),new(4.35f,2.18f,-2.90f));
+                    Add(new(2.75f,-1.22f,-5.30f),new(4.35f,2.18f,-5.01f));
+                }
+                if(ship.Stern)
                 {
                     const float aft=-17.60f, fore=-16.97f;
                     Add(new(-2.65f,-.48f,aft),new(-1.95f,3.44f,fore));
@@ -94,7 +97,19 @@ namespace Heliopause
             gate=gateProgress;
             stair=steps;
             solids.RemoveRange(fixedParts,solids.Count-fixedParts);
-            if(sounder)
+            if(ship.Plan!=null)
+            {
+                // The two leaves of the hauler as one that grows while it swings.
+                // Only the line and a glove meet it here. Lowered, it is thick below,
+                // or whoever comes home under it would hang in the corner by the hinge.
+                float thick=Mathf.Lerp(.12f,1.1f,gate);
+                float run=Mathf.Lerp(2.83f,5.8f,Mathf.SmoothStep(0,1,gate*2-1));
+                var fall=Quaternion.Euler(-102*Mathf.SmoothStep(0,1,gate),0,0);
+                solids.Add(new(ship.Aft.Sill+fall*new Vector3(0,run*.5f,-thick),new(1.96f,run*.5f,thick),fall));
+                if(stair==1) Add(new(-3.6f,-1.25f,6.05f),new(-3.1f,-.4f,6.95f));
+                return;
+            }
+            if(ship.Stern)
             {
                 CargoRamp.TipAt(gate,0,out var tilt,out float run);
                 solids.Add(new(CargoRamp.Hinge+tilt*new Vector3(0,run*.5f,-.18f),new(1.9f,run*.5f,.17f),tilt));

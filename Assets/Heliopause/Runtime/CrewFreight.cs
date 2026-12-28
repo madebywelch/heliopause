@@ -119,7 +119,7 @@ namespace Heliopause
             if(action is FreightAction.Secure or FreightAction.Release)
             {
                 var eyes=frame.Feet+Vector3.up*(frame.Crouched?1.06f:1.62f);
-                return !frame.Outside && FreightRack.WithinReach(eyes,slot,game.Freight.Capacity==3);
+                return !frame.Outside && game.ObservedHull.CanLoad(eyes,slot);
             }
             return frame.Outside && game.Freight?[slot] is Shipment job &&
                 game.Depot.CanReach(frame.Feet,slot,job.Id);

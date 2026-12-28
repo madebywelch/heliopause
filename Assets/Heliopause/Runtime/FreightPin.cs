@@ -67,7 +67,7 @@ namespace Heliopause
                 if(store || unload)
                 {
                     bool bay=manifest.Capacity>1;
-                    point=FreightRack.Center(job.Slot,bay);
+                    point=game.ObservedHull.Bay(job.Slot);
                     label=(store?"SECURE":"UNLOAD")+(bay?"   BAY ":"   RACK ")+(job.Slot+1);
                     return true;
                 }

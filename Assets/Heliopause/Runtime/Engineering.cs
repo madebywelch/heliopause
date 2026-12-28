@@ -23,6 +23,7 @@ namespace Heliopause
         readonly ReactorPanel reactorPanel;
         readonly Material ink;
         float stroke, redraw;
+        ShipType vessel;
 
         public EngineeringDoor Door { get; }
         public CargoDoor CargoDoor { get; private set; }
@@ -34,15 +35,12 @@ namespace Heliopause
         // The freighter carries the complete reactor on the starboard liner.
         internal Transform Stations { get; }
 
-        internal static Quaternion Facing(bool sounder) =>
-            sounder ? Quaternion.Euler(0,-90,0) : Quaternion.identity;
+        internal static Quaternion Facing(ShipType ship) => Quaternion.Euler(0,ship.ReactorTurn,0);
 
-        static Vector3 Offset(bool sounder) => sounder?new Vector3(-7.515f,.04f,-11.12f):Vector3.zero;
-
-        internal static void LeverPose(bool sounder,float angle,out Vector3 position,out Quaternion rotation)
+        internal static void LeverPose(ShipType ship,float angle,out Vector3 position,out Quaternion rotation)
         {
-            var frame=Facing(sounder);
-            var grip=Offset(sounder)+frame*Hinge;
+            var frame=Facing(ship);
+            var grip=ship.ReactorShift+frame*Hinge;
             rotation=Quaternion.AngleAxis(angle,frame*Vector3.right);
             position=grip-rotation*grip;
         }
@@ -69,19 +67,20 @@ namespace Heliopause
 
         // The shared interaction rig follows the currently boarded deck.
         // Authored lever geometry is already in each hull's own rest frame.
-        internal void UseVessel(bool sounder)
+        internal void UseVessel(ShipType ship)
         {
             if(!Stations) return;
-            if(sounder) CargoDoor??=new CargoDoor(game,motor);
+            vessel=ship;
+            if(ship.Stern) CargoDoor??=new CargoDoor(game,motor);
             else if(CargoDoor!=null)
             {
                 CargoDoor.Dispose();
                 CargoDoor=null;
             }
-            Stations.SetLocalPositionAndRotation(Offset(sounder),Facing(sounder));
-            // The alternate hull has its own lever meshes baked in its deck
+            Stations.SetLocalPositionAndRotation(ship.ReactorShift,Facing(ship));
+            // Any other hull has its own lever meshes baked in its deck
             // coordinates. Group all finishes around the same moving pivot.
-            if(!visitingLever && game.Crew?.Deck is KestrelModel deck && deck!=game.Model)
+            if(game.Crew?.Deck is KestrelModel deck && deck!=game.Model && !(visitingLever=deck.transform.Find("Visiting isolator")))
             {
                 visitingLever=new GameObject("Visiting isolator").transform;
                 visitingLever.SetParent(deck.transform,false);
@@ -97,11 +96,16 @@ namespace Heliopause
             motor=game.GetComponent<CharacterController>();
             Door=new EngineeringDoor(game,motor);
             var ship=game.weather.transform;
+            if(game.Model && game.Model.Rig is ShipRig rig)
+            {
+                CargoDoor=new CargoDoor(game,motor,rig);
+                return;
+            }
             if(game.Interior!=null)
             {
                 Stations=new GameObject("Engineering stations").transform;
                 Stations.SetParent(game.Interior.Root,false);
-                UseVessel(game.Model.IsSounder);
+                UseVessel(game.Hull);
                 reactorPanel=new ReactorPanel(game,Stations);
                 facing=Stations.rotation;
                 pivot=Stations.TransformPoint(Hinge);
@@ -158,7 +162,7 @@ namespace Heliopause
 
         public static bool Outside(Vector3 feet)
         {
-            if (Kestrel.Active) return KestrelWalk.Outside(feet);
+            if (Fleet.Active.Walls is HullWalls walls) return walls.Outside(feet);
             if (feet.y<-.3f || feet.z>4) return true;
             if (feet.z< -4.6f) return feet.z< -5.98f || Mathf.Abs(feet.x)>.95f || feet.y>2;
             return feet.x>1.78f || feet.x< -1.9f;
@@ -262,7 +266,7 @@ namespace Heliopause
             lever.SetPositionAndRotation(pivot+turn*(origin-pivot),turn*bind);
             if(visitingLever && visitingLever.gameObject.activeInHierarchy)
             {
-                LeverPose(CargoDoor!=null,angle,out var at,out var swivel);
+                LeverPose(vessel,angle,out var at,out var swivel);
                 visitingLever.SetLocalPositionAndRotation(at,swivel);
             }
             target.transform.localRotation=Quaternion.Euler(angle,0,0);

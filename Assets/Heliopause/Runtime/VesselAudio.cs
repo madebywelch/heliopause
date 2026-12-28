@@ -44,7 +44,7 @@ namespace Heliopause
         float lastExtension, hitAfter, lastHit, hitGain;
         int gearMotion,sternMotion;
         AudioSource stern;
-        CargoRamp heardRamp;
+        SternGate heardRamp;
         float lastStroke;
         Vector3 hitPoint;
         AudioClip entryMusic, compressorLoop, valveSeat;
@@ -318,7 +318,7 @@ namespace Heliopause
                 sternMotion=0;
             }
             stern.volume=.6f*gain*(game.Exterior || game.Outside?1:ThroughDoors(game,Room.Cargo));
-            Pan(stern,CargoRamp.Hinge);
+            Pan(stern,ramp.Sill);
         }
 
         // The folding stair beside the hatch, heard from either side of it.
@@ -331,7 +331,7 @@ namespace Heliopause
             stairMotion=direction;
             if(!stairs.isPlaying) return;
             bool outside=game.Exterior || game.Outside;
-            stairs.volume=.5f*gain*(outside?1:.5f*ThroughDoors(game,Room.Cabin));
+            stairs.volume=.5f*gain*(outside?1:.5f*ThroughDoors(game,game.ObservedHull.Air.Entry));
             Pan(stairs,game.seal.transform.position+Vector3.down*.9f);
         }
 
@@ -580,13 +580,13 @@ namespace Heliopause
             {
                 float gain=game.damage.LeakGain*settings.cabin;
                 if(gain>0 && !outside)
-                    gain*=ThroughDoors(game,ShipAir.At(vent.transform.position,game.Model,game.ObservedRamp!=null));
+                    gain*=ThroughDoors(game,game.ObservedHull.Air.At(vent.transform.position));
                 vent.volume=outside?gain*air:gain;
             }
             if(valve.clip) valve.volume=outside?0:.29f*settings.cabin;
             fabric.volume=.64f*settings.steps*cabin;
             relay.volume=.74f*settings.cabin*cabin;
-            door.volume=.74f*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,Room.Cabin));
+            door.volume=.74f*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,game.ObservedHull.Air.Entry));
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;

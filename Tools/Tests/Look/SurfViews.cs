@@ -233,7 +233,7 @@ namespace Heliopause
                 Press();
                 var body=game.transform.position;
                 yield return Snap($"surf-fast-walk-{rate}",body+side*3+Up*1.7f,body+Up*.6f,54);
-                if(!Sounder.Active) continue;
+                if(!(Fleet.Active==ShipType.Sounder)) continue;
                 Call(game.Trike,"RestoreFlood",false);
                 yield return Mount(at(-12),yaw);
                 Face(0,14);

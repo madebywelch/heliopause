@@ -20,13 +20,13 @@ namespace Heliopause
         private protected float speed,steer;
         bool blocked;
         int mountedFrame;
-        private protected CargoRamp Ramp => game.CargoRamp;
+        private protected CargoRamp Ramp => game.CargoRamp as CargoRamp;
         internal VehicleModel Frame { get; }
         public Transform Root => Frame.Root;
         internal TrikeTether Tether { get; }
         internal SnowCoat Coat { get; }
         internal bool Owned => Root && game && !game.Lost && !game.AtTitle && game.Crew is { Visiting:false, Connecting:false } &&
-            (!game.Crew.Active || game.Crew.Me.Sounder);
+            (!game.Crew.Active || game.Crew.Me.Trike);
         // Within reach of hands, eyes and ears. One left on another planet is not.
         public bool Available => Owned && Here;
         internal float Steer => steer;

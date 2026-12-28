@@ -14,7 +14,7 @@ namespace Heliopause
         Panel panel;
         PressureVent vent;
         HullDamage owner;
-        // The Kestrel and Sounder wear separate sheets for every finish.
+        // A complete model wears separate sheets for every finish.
         HullPlating plating;
         KestrelModel bound;
         internal Vector3? ContactPoint { get; private set; }

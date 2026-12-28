@@ -20,7 +20,7 @@ namespace Heliopause
         readonly Material ink;
         readonly Texture2D[] portraits=new Texture2D[Items.Count];
         readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Items.Count];
-        // Parts of a home for the builder's strip.
+        // Parts of a home for the builder's wheel.
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
@@ -149,14 +149,21 @@ namespace Heliopause
             {
                 if(!pending.IsCompleted) return null;
                 sketching.Remove(kind);
-                return sketches[kind]=Print(HomeShape.Name(kind),SketchWidth,SketchHeight,pending.Result);
+                return sketches[kind]=Print(HomeWheel.Name(kind),SketchWidth,SketchHeight,pending.Result);
             }
             if(sketched==Time.frameCount) return null;
             sketched=Time.frameCount;
             HomeParts.Load();
+            if(kind is HomeWheel.Room or HomeKind.Steps)
+            {
+                var (whole,used)=HomeParts.Sketch(kind);
+                sketching[kind]=Draw(whole,used,kind==HomeKind.Steps?Quaternion.Euler(-16,236,0):Quaternion.Euler(-24,38,0),SketchWidth,SketchHeight,false);
+                Object.Destroy(whole);
+                return null;
+            }
             // What turns is what a panel and a turbine are known by.
             var (mesh,finish)=HomeParts.Drawing(kind==HomeKind.Solar?HomeParts.Part.SolarFace:kind==HomeKind.Turbine?HomeParts.Part.Rotor:HomeParts.Of(kind));
-            var turn=HomeShape.Level(kind)?Quaternion.Euler(-28,34,0):kind==HomeKind.Steps?Quaternion.Euler(-24,140,0):
+            var turn=HomeShape.Level(kind)?Quaternion.Euler(-28,34,0):
                 HomeShape.Fitted(kind)?Quaternion.Euler(-12,205,0):Quaternion.Euler(-10,32,0);
             sketching[kind]=Draw(mesh,finish,turn,SketchWidth,SketchHeight,false);
             return null;
@@ -379,7 +386,8 @@ namespace Heliopause
             if(mount.gameObject.activeSelf!=used) mount.gameObject.SetActive(used);
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
-            lift=MoveTowards(lift,1,dt/.19f);
+            // The wheel of parts is in front, and the hand makes room for it.
+            lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt/.19f);
             float raised=SmoothStep(0,1,lift);
             var cam=game.eyes;
             var eye=cam.transform;
@@ -395,7 +403,7 @@ namespace Heliopause
             float depth=detector?Lerp(.407f,.385f,view):.385f;
             float drop=detector?Lerp(.43f,.316f,view):.316f;
             var center=new Vector3(2*depth*half*cam.aspect*side,
-                depth*half*(-drop+.011f*(breath-.5f)-.86f*(1-raised)),depth);
+                depth*half*(-drop+.011f*(breath-.5f)-(Current==Tool.Builder?1.35f:.86f)*(1-raised)),depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5,detector?-4:-23,1.1f*(breath-.5f)-16*(1-raised));
             var pivot=detector?ScreenCenter:new Vector3(0,.125f,0);
@@ -438,10 +446,11 @@ namespace Heliopause
             var p=card;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             var tint=no?Amber:Cyan;
-            Reading=HomeShape.Name(build.Kind);
-            p.Text(-47,20,Reading.ToUpperInvariant(),10,White,false,94);
+            bool room=build.Kind==HomeWheel.Room, sized=room && build.Aimed && !no;
+            Reading=HomeWheel.Name(build.Kind);
+            p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
             p.Bar(-47,14,94,.5f,Grid);
-            p.Text(-47,-1,$"{HomeShape.Kg(build.Kind)} kg",9,tint);
+            p.Text(-47,-1,sized?$"{build.Whole:0} kg":room?"":$"{(build.Aimed?build.Cost:HomeShape.Kg(build.Kind))} kg",9,sized && build.Whole>build.Stock?Amber:tint);
             p.Text(33,-1,build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
             p.Text(-47,-17,"STOCK",6.4f,Cyan);
             p.Text(-14,-18,$"{build.Stock:0} kg",9,build.Cost>build.Stock?Amber:White);

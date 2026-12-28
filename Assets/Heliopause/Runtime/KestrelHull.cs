@@ -7,9 +7,29 @@ namespace Heliopause
     // collision sweep, seabed clearance and overhead rollover all use this datum.
     static class KestrelHull
     {
+        // One hull as the ground, the sea and other ships meet it. Boxes sweep
+        // through the air, the thin underside finds crests between the bearings.
+        internal sealed class Form
+        {
+            internal readonly Bounds[] Hull,Fairings,Underside;
+            internal readonly Vector3[] Stations;
+            // Depth of the lowest plate below the deck.
+            internal readonly float Keel;
+            internal Form(Bounds[] hull,Bounds[] fairings,Bounds[] underside,Vector3[] stations,float keel=KestrelHull.Keel)
+            {
+                if(stations.Length>StationCapacity) throw new System.ArgumentException($"{stations.Length} bearings exceed {StationCapacity}");
+                Keel=keel;
+                Hull=hull;
+                Fairings=fairings;
+                Underside=underside;
+                Stations=stations;
+            }
+        }
+
         internal const float Keel=1.315f;
         // The aft upper corner at (-2.65, 3.44, -17.60) sweeps a
-        // 18.13 m radius. Leave clearance for angular skin and trim.
+        // 18.13 m radius. Leave clearance for angular skin and trim. No ship
+        // may reach farther, because contacts between ships start at this range.
         internal const float FreightRadius=18.5f;
 
         static Bounds Box(float left,float right,float bottom,float top,float aft,float bow)
@@ -73,8 +93,6 @@ namespace Heliopause
 
         // Retain the open stair recess on starboard.
         static readonly Bounds[] cutterFairings=Shoulders(false), freightFairings=Shoulders(true);
-        internal static Bounds[] FairingsOf(bool sounder) => sounder ? freightFairings : cutterFairings;
-        internal static Bounds[] Fairings => FairingsOf(Sounder.Active);
         static Bounds[] Shoulders(bool sounder)
         {
             var result=new List<Bounds>(wings);
@@ -154,9 +172,11 @@ namespace Heliopause
             Box(-.37f,.37f,-1.02f,-.94f,14.22f,14.78f),
             Box(.686f,.898f,-1.405f,-1.19f,11.59f,11.78f),
             Box(-.898f,-.686f,-1.405f,-1.19f,11.59f,11.78f));
-        internal static Bounds[] ForShip(bool sounder) => sounder ? freighter : vessel;
-        internal static Bounds[] Hull => ForShip(Sounder.Active);
-        internal static Bounds[] Underside => Sounder.Active ? stems : keel;
+        // Of the ship this pilot flies.
+        internal static Bounds[] Hull => Fleet.Active.Form.Hull;
+        internal static Bounds[] Fairings => Fleet.Active.Form.Fairings;
+        internal static Bounds[] Underside => Fleet.Active.Form.Underside;
+        internal static Vector3[] Stations => Fleet.Active.Form.Stations;
 
         // Lower and upper vertices of each pane strip follow both the rake
         // and sweep of the panoramic windshield. A flat wall misses the bow.
@@ -209,12 +229,13 @@ namespace Heliopause
             return result.ToArray();
         }
 
-        static readonly Vector3[] bearings=Bearings(false);
-        static readonly Vector3[] freightBearings=Bearings(true);
-        internal static int StationCapacity => freightBearings.Length;
-        internal static Vector3[] Stations => Sounder.Active ? freightBearings : bearings;
+        internal static readonly Form Cutter=new(vessel,cutterFairings,keel,Bearings(keel,false));
+        internal static readonly Form Freighter=new(freighter,freightFairings,stems,Bearings(stems,true));
+        // Room for the bearings of any class. Counting them would read the
+        // tables of ships that nobody flies, before Unity allows it.
+        internal const int StationCapacity=512;
 
-        static Vector3[] Bearings(bool sounder)
+        static Vector3[] Bearings(Bounds[] underside,bool freight)
         {
             var pts=new List<Vector3>{new(0,-Keel,.72f)};
             void Pair(float x,float y,float z)
@@ -222,7 +243,7 @@ namespace Heliopause
                 pts.Add(new(x,y,z));
                 pts.Add(new(-x,y,z));
             }
-            var seat=KestrelDrives.Seat(sounder);
+            var seat=KestrelDrives.Seat(freight);
             void Bell(float x,float y) => Pair(x+seat.x,y+seat.y,-13.47f);
             foreach(var frame in frames)
             {
@@ -231,7 +252,7 @@ namespace Heliopause
                 Pair(l.x,l.y,l.z);
                 Pair(u.x,u.y,u.z);
             }
-            foreach(var strip in sounder ? stems : keel)
+            foreach(var strip in underside)
             {
                 // The box sweep returns only its highest corner. Include the
                 // other possible bearings in every trial roll and pitch, or
@@ -282,7 +303,7 @@ namespace Heliopause
             Pair(2.33f,2.84f,6.8f);
             Pair(1.64f,2.81f,9.13f);
             Pair(.30f,2.47f,11.68f);
-            if(sounder)
+            if(freight)
             {
                 Pair(.11f,.40f,15.56f);
                 Pair(.15f,-.98f,14.78f);

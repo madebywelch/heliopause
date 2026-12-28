@@ -87,7 +87,7 @@ namespace Heliopause
 
         bool parted;
         public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true || game.Outside && !game.Hovering &&
-            !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
+            !game.InOrbit && !game.WaterSite && ((game.Rotation*Vector3.up).y<.9999f || game.steps.Steep(body.position));
         Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
@@ -233,7 +233,7 @@ namespace Heliopause
 
         bool ClimbBerth(Vector3 travel)
         {
-            if ((Kestrel.Active ? -travel.x : travel.x) < .4f || !Physics.Raycast(body.position + Vector3.up * .49f, travel,
+            if (game.Hull.Plan!=null || (Kestrel.Active ? -travel.x : travel.x) < .4f || !Physics.Raycast(body.position + Vector3.up * .49f, travel,
                 out var hit, .95f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 hit.collider.name != "Berth") return false;
             // Board at the foot of the mattress, clear of the lamp and pillow.
@@ -250,6 +250,8 @@ namespace Heliopause
 
         bool ClimbRamp(Vector3 travel)
         {
+            // Nobody climbs from the ground into the hauler. Its stair always reaches down.
+            if (game.steps.Hoisted) return false;
             if (game.steps.Overturned)
             {
                 float approach=travel.sqrMagnitude>0 ? travel.x : body.forward.x;
@@ -287,7 +289,7 @@ namespace Heliopause
 
         // Use the same collision sweep as a step but keep powered travel out
         // of the gait, footfall distance and takeoff impulse.
-        public void Ride(CargoRamp ramp)
+        public void Ride(SternGate ramp)
         {
             if (ramp==null || !ramp.RiderMotion(body.position,out var carry) || !Grounded || Climbing) return;
             Physics.SyncTransforms();
@@ -548,7 +550,7 @@ namespace Heliopause
                     Jumps++;
                 }
             }
-            float offset = supported ? stepOffset : 0;
+            float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)
             {
@@ -755,9 +757,10 @@ namespace Heliopause
             if (game.steps.Overturned && (Kestrel.Active || !game.seal.enabled) &&
                 body.position.x<(Kestrel.Active?5.14f:3.2f) &&
                 Mathf.Abs(body.position.z-(Kestrel.Active?KestrelWalk.Entrance:-3.32f))<.7f) depth=2.7f;
-            if (game.steps.Fallback && game.steps.Ready && step.x > 0)
+            if (game.steps.Fallback && game.steps.Ready && step.x*(game.steps.Hoisted?-1:1) > 0)
             {
                 var delta = to - game.steps.RampTip;
+                if (game.steps.Hoisted) delta.x = -delta.x;
                 if (Mathf.Abs(delta.z) < (Kestrel.Active ? .72f : .56f) && delta.x > -.12f && delta.x < 1.5f)
                     depth = Mathf.Max(depth, .52f + delta.y + RampReach);
             }
@@ -986,10 +989,12 @@ namespace Heliopause
                 var position = body.position;
                 bool ramp = Kestrel.Active && position.x is > 3.2f and < 8.2f &&
                     Mathf.Abs(position.z-KestrelWalk.Entrance) < 1.3f;
-                float probe = ramp ? .46f : .25f;
+                // The hauler's stair falls a metre over seventy centimetres.
+                bool steep = Fleet.Active.Plan!=null && position.x is < -2.65f and > -4.2f && Mathf.Abs(position.z-6.5f) < .7f;
+                float probe = ramp || steep ? .46f : .25f;
                 if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
                     out var floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && Vector3.Dot(floor.normal,body.up) > (ramp ? .7f : .72f))
+                    && Vector3.Dot(floor.normal,body.up) > (steep ? .5f : ramp ? .7f : .72f))
                 {
                     if (floor.colliderEntityId != Floor.colliderEntityId)
                     {

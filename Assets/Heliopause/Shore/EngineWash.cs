@@ -14,6 +14,10 @@ public sealed class EngineWash : MonoBehaviour
         public Renderer flame;
         public Vector3 axis;
         [NonSerialized] public float drive;
+        // The scene has four main outlets. Not every ship does.
+        [NonSerialized] public bool present=true;
+        [NonSerialized] public Transform body;
+        [NonSerialized] public Vector3 mouth;
         public ParticleSystemForceField momentum;
     }
 
@@ -225,12 +229,17 @@ public sealed class EngineWash : MonoBehaviour
         for(int i=0;i<bells.Length;i++)
         {
             var bell=bells[i];
-            bell.exit.localPosition=KestrelDrives.Outlet(i,model.IsSounder);
-            KestrelDrives.Volume(bell.flame,bell.axis,i<4?.415f:.465f,false);
+            var bore=model.Type.Outlets[i];
+            bell.present=bore.Radius>0;
+            if(!bell.present) continue;
+            // A gimballed nozzle carries its flame and its light with it.
+            if(bore.Body!=null) (bell.body,bell.mouth)=(model.Rig.Body(bore.Body),bore.Point);
+            bell.exit.localPosition=bore.Point;
+            KestrelDrives.Volume(bell.flame,bell.axis,bore.Radius,bore.Reach);
         }
         foreach(var bank in controls)
         {
-            var socket=kestrel.Mount(bank.circuit,bank.side);
+            var socket=kestrel.Seat(bank.circuit,bank.side);
             bank.lamp.transform.parent.localPosition=socket.mouth;
             bank.lamp.transform.localPosition=socket.axis*.13f;
             bank.lamp.range=socket.radius*9;
@@ -239,18 +248,18 @@ public sealed class EngineWash : MonoBehaviour
             Array.Resize(ref bank.outlets,1);
             KestrelDrives.Volume(bank.outlets[0],socket.axis,socket.radius,true);
         }
-        kestrel.Finish();
+        if(model.Type.Plan==null) kestrel.Finish();
     }
 
     // A visitor borrows the captain's shell and engines. The axes and bore
     // sizes match on both hulls, but every lamp and exhaust has a new seat.
-    internal void UseVessel(bool sounder,KestrelDrives drives)
+    internal void UseVessel(ShipType ship,KestrelDrives drives)
     {
         if(kestrel==null) return;
         visited=drives;
-        for(int i=0;i<bells.Length;i++) bells[i].exit.localPosition=KestrelDrives.Outlet(i,sounder);
+        for(int i=0;i<bells.Length;i++) bells[i].exit.localPosition=ship.Outlets[i].Point;
         foreach(var bank in controls)
-            bank.lamp.transform.parent.localPosition=KestrelDrives.Socket(bank.circuit,bank.side,sounder).mouth;
+            bank.lamp.transform.parent.localPosition=KestrelDrives.Socket(bank.circuit,bank.side,ship).mouth;
     }
 
     readonly JetDust dust = new();
@@ -333,7 +342,7 @@ public sealed class EngineWash : MonoBehaviour
         }
         else command.z=game.Output;
         if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y)*game.Local.LiftPressure;
-        var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand,kestrel!=null);
+        var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand,kestrel!=null,game.Hull.LiftArms,game.Hull.SideArms);
         float main=loads.forward*spool;
         // In a neutral hover the power plant is loaded even though forward
         // translation is zero. A transfer draws additional field power.
@@ -373,9 +382,9 @@ public sealed class EngineWash : MonoBehaviour
         for(int i=0;i<bells.Length;i++)
         {
             var bell=bells[i];
-            float demand=i<4?main:spool*(i<6?loads.foreLift:loads.aftLift);
+            float demand=!bell.present ? 0 : i<4?main:spool*(i<6?loads.foreLift:loads.aftLift);
             bell.drive=active ? Mathf.MoveTowards(bell.drive,demand,dt*(demand>bell.drive?4:6)) : 0;
-            float heat=i<4 ? Mathf.Max(bell.drive,charged) : bell.drive;
+            float heat=i<4 && bell.present ? Mathf.Max(bell.drive,charged) : bell.drive;
             bool on=heat>.003f;
             visible|=on;
             bell.flame.enabled=bell.glow.enabled=on;
@@ -386,6 +395,7 @@ public sealed class EngineWash : MonoBehaviour
             }
             bell.glow.color=Color.Lerp(new Color(1,.48f,.18f),new Color(.43f,.72f,1),Mathf.Clamp01(heat*1.8f));
             bell.glow.intensity=heat*(i<4?3.2f:1.2f);
+            if(bell.body) bell.exit.SetPositionAndRotation(bell.body.TransformPoint(bell.mouth),bell.body.rotation);
             var p=bell.exit.position;
             float pressure=bell.drive*density;
             outlets[i]=new Vector4(p.x,p.y,p.z,pressure);

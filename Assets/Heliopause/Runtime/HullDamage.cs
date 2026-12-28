@@ -93,11 +93,14 @@ namespace Heliopause
 
         Pane Window(Vector3 point,Vector3 inward,float reach,out Vector3 contact,out PressurePane hit)
         {
+            contact=point;
             hit=forward;
-            var zone=hit.Trace(point,inward,reach,out contact);
+            var zone=hit?.Trace(point,inward,reach,out contact)??Pane.None;
             if(zone!=Pane.None) return zone;
+            // The panes of a hull with a plan do not crack yet. A blow there
+            // meets the frame round them.
             hit=observation;
-            return hit.Trace(point,inward,reach,out contact);
+            return hit?.Trace(point,inward,reach,out contact)??Pane.None;
         }
 
         // Share of an instrument's reach that is left behind the glass here.
@@ -133,13 +136,13 @@ namespace Heliopause
 
         // A puncture draws gas from its own room, even if the listener
         // stands on the protected side of a closed bulkhead.
-        internal bool ObservedSounder => game && game.ObservedRamp!=null;
+        internal ShipType ObservedHull => game ? game.ObservedHull : Fleet.Active;
         internal static float Gain(Opening hole,float delta) =>
             Mathf.Sqrt(Mathf.Abs(delta)/101.3f)*Mathf.Clamp01(hole.Rate*.09f);
 
         internal float VentFlow(Opening hole,out float delta)
         {
-            delta=game ? game.Atmosphere.Pressure(ShipAir.At(hole.Point,game.Model,ObservedSounder))-ambient
+            delta=game ? game.Atmosphere.Pressure(ObservedHull.Air.At(hole.Point))-ambient
                 : PressureDelta;
             return Gain(hole,delta);
         }
@@ -321,7 +324,7 @@ namespace Heliopause
             Strike(new StrikeRecord { Point=Keel(normal),Normal=normal,Speed=speed });
         }
 
-        static Vector3 Keel(Vector3 normal) => Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
+        static Vector3 Keel(Vector3 normal) => Fleet.Active.Plan!=null ? new Vector3(0,normal.y<0?3.2f:-.35f,1) : Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
             normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
 
         // Project the swept side proxy onto the actual rounded seal in
@@ -329,8 +332,7 @@ namespace Heliopause
         // rupture the gasket. Use only closing speed into the jamb.
         bool HatchSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)
         {
-            if(game && (wrenched || game.CargoRamp?.Safe==true) && KestrelLiner.SternSeal(point,inward,speed,out seal)) return true;
-            if(Kestrel.Active) return KestrelLiner.Seal(point,inward,speed,out seal);
+            if(Fleet.Active.Walls is HullWalls walls) return walls.Seal(point,inward,speed,game && (wrenched || game.CargoRamp?.Safe==true),out seal);
             seal=default;
             if(point.x<1.85f || point.x>2.25f || inward.x>-.65f || -inward.x*speed<16) return false;
             var rim=point+inward*((1.98f-point.x)/inward.x);
@@ -350,6 +352,7 @@ namespace Heliopause
         internal void RackHatch()
         {
             foreach(var hole in openings) if(hole.Hatch) return;
+            if(Fleet.Active.Plan!=null) { Contact(new(-2.7f,1.06f,7.08f),Vector3.right,18,0); return; }
             Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0);
         }
 
@@ -361,14 +364,14 @@ namespace Heliopause
             wrenched=true;
             Contact(rim,inward,18,0);
             wrenched=false;
-            Contact(new Vector3(0,3.4f,-16.9f),Vector3.down,12,0);
+            Contact(new Vector3(0,3.4f,rim.z+.8f),Vector3.down,12,0);
         }
 
         static bool LoadsLiner(Vector3 point,Vector3 inward)
         {
             // The fairings and engine bells lie outside the pressure vessel.
             // Reject interior points and strikes directed away from its liner.
-            if(Kestrel.Active) return KestrelLiner.Loads(point,inward);
+            if(Fleet.Active.Walls is HullWalls walls) return walls.Loads(point,inward);
             if(Mathf.Abs(point.x)>2.25f || point.z< -6.65f) return false;
             var liner=new Vector3(Mathf.Clamp(point.x,-1.72f,1.72f),
                 Mathf.Clamp(point.y,-.11f,2.46f),Mathf.Clamp(point.z,-6.09f,3.92f));
@@ -422,7 +425,7 @@ namespace Heliopause
             {
                 bearing=seal;
                 if(patched) Mark(seal,"Gasket patch",.72f);
-                else Breach(Hole(seal,seal.z< -17?Vector3.forward:Vector3.left,Pane.None,true));
+                else Breach(Hole(seal,Fleet.Active.Walls?.Stern(seal)==true?Vector3.forward:Vector3.left*Mathf.Sign(seal.x),Pane.None,true));
             }
             else
             {
@@ -597,7 +600,7 @@ namespace Heliopause
 
         internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch)
         {
-            if(hatch) return new(p,n,p.z< -17?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true);
+            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true);
             if(zone==Pane.None) return new(p,n,p.z>3?"Forward hull punctured":
                 p.z< -3?"Aft hull punctured":"Pressure hull punctured",25,zone,false);
             return new(p,n,zone switch

@@ -12,7 +12,7 @@ namespace Heliopause
         const float ShortLine=9;
         float line;
         int lineCrash, lineStrokes;
-        Vector3 HatchSill => Model ? new(4.5f,.05f,KestrelWalk.Entrance) : new(2.45f,.05f,-3.32f);
+        Vector3 HatchSill => Model ? Hull.Side.Sill : new(2.45f,.05f,-3.32f);
         Vector3 HatchHead => HatchSill+Vector3.up*1.9f;
 
         // The soil covers the opening when it stands above its lower edge, which
@@ -29,7 +29,7 @@ namespace Heliopause
 
         bool AimWreck(Ray ray)
         {
-            if(!Local.Embedded || Hovering || Crew.Visiting) return false;
+            if(!(Local.Embedded || steps.Stranded) || Hovering || Crew.Visiting) return false;
             if(Outside)
             {
                 if(steps.Ready && !steps.Fallback || !NearHatch()) return false;
@@ -60,7 +60,7 @@ namespace Heliopause
             }
             if(HatchRequested && Feet.Water<=.05f) return false;
             var gap=transform.position-HatchSill;
-            if(gap.x<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;
+            if((Model ? gap.x*Hull.Entry.Out : gap.x)<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;
             focus=Use.ClimbIn;
             Prompt="E   Climb aboard";
             return true;
@@ -71,6 +71,8 @@ namespace Heliopause
         {
             var gap=Rotation*(transform.position-HatchSill);
             float away=new Vector2(gap.x,gap.z).magnitude;
+            // Beside a ship that lies free, only from where the line hangs.
+            if(!Local.Embedded) return away<4.5f;
             if(away<ShortLine || away>40) return away<ShortLine;
             if(line==0 || lineStrokes!=ImpactField.Count || lineCrash!=Local.Crashes) Measure(FindFooting(out var feet)?feet:HatchSill);
             return away<line;
@@ -86,7 +88,7 @@ namespace Heliopause
 
         void DigOut()
         {
-            if(!Local.DigOut(Rotation,HatchSill,Vector3.right)) { ClimbOut(); return; }
+            if(!Local.DigOut(Rotation,HatchSill,Hull.Side.Out)) { ClimbOut(); return; }
             sounds.Hatch(true);
             Notify("Hatch forced. Ground cleared.");
         }
@@ -95,8 +97,8 @@ namespace Heliopause
         bool FindFooting(out Vector3 feet)
         {
             var sill=Rotation*HatchSill;
-            var way=Vector3.ProjectOnPlane(Rotation*Vector3.right,Vector3.up);
-            if(way.sqrMagnitude<.01f) way=Vector3.right;
+            var way=Vector3.ProjectOnPlane(Rotation*Hull.Side.Out,Vector3.up);
+            if(way.sqrMagnitude<.01f) way=Hull.Side.Out;
             way.Normalize();
             double east=Latitude*OceanWorld.Radius,north=SurfaceAngle*OceanWorld.Radius;
             var inverse=Quaternion.Inverse(Rotation);
@@ -118,7 +120,7 @@ namespace Heliopause
             return false;
         }
 
-        static bool Beyond(Vector3 feet) => Kestrel.Active ? KestrelWalk.Outside(feet) : Engineering.Outside(feet);
+        bool Beyond(Vector3 feet) => Hull.Walls?.Outside(feet) ?? Engineering.Outside(feet);
 
         void ClimbOut()
         {

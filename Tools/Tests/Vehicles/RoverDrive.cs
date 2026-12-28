@@ -561,7 +561,7 @@ namespace Heliopause
         static void Aboard()
         {
             if(field) Object.DestroyImmediate(field);
-            var ramp=game.CargoRamp;
+            var ramp=(CargoRamp)game.CargoRamp;
             Note((bool)typeof(CargoRamp).GetMethod("CanDeploy").Invoke(ramp,new object[]{game}),$"the stern ramp reaches the ground");
             Climb(ramp,ramp.SlopeDegrees);
             // Only the hold and the ramp matter here, so the real ground stands aside.
@@ -643,7 +643,7 @@ namespace Heliopause
         // Hands at the ramp switch bring home what cannot be driven.
         static void Fetched()
         {
-            var ramp=game.CargoRamp;
+            var ramp=(CargoRamp)game.CargoRamp;
             if(rover.Riding) rover.ReleaseRider();
             typeof(Expedition).GetProperty("Seat").SetValue(game,Expedition.Station.Walking);
             Require(Outside(game,game.Trike) && Outside(game,rover),"both stand outside");

@@ -5,7 +5,7 @@ namespace Heliopause
 {
     public sealed partial class CrewSession
     {
-        public CargoRamp VisitingRamp => Visiting?display?.GuestRamp:null;
+        public SternGate VisitingRamp => Visiting?display?.GuestRamp:null;
         public bool VisitingLocked => Visiting && Find(Me.Aboard)?.Frame.DoorsLocked==true;
         public bool VisitingRampRequested => Visiting && Find(Me.Aboard)?.Frame.RampRequested==true;
 
@@ -123,7 +123,7 @@ namespace Heliopause
             if(what==CrewAsk.Gate && VisitingRamp?.Aim(ray)!=true) return false;
             if(what==CrewAsk.Hatch && !game.CrewHatchAim(ray,game.Outside)) return false;
             if(what==CrewAsk.Bay && (game.Outside || !game.Bay.Door.Aim(ray))) return false;
-            if(what==CrewAsk.Cargo && (game.Outside || !captain.Sounder || game.Bay.CargoDoor?.Aim(ray)!=true)) return false;
+            if(what==CrewAsk.Cargo && (game.Outside || !(captain.Hull?.Volumes.Hold>0) || game.Bay.CargoDoor?.Aim(ray)!=true)) return false;
             // Doors use a desired end state. A fixture is conditional on the
             // state the guest saw, including the three shower temperatures.
             Record(Me,game.CaptureShip());
@@ -153,7 +153,7 @@ namespace Heliopause
                     if(party!=CrewAnswer.Done) return party;
                     if(!game.CrewHatchAim(ray,suit.Outside)) return CrewAnswer.Reach;
                     // A passenger may start the valve, never hurry it.
-                    if(r.Open && game.Vents(ShipAir.Room.Cabin)) return CrewAnswer.Done;
+                    if(r.Open && game.Vents(game.Hull.Air.Entry)) return CrewAnswer.Done;
                     game.CrewHatch(r.Open);
                     // The first press may only unfold the steps.
                     return game.HatchRequested==r.Open || r.Open && game.Venting ? CrewAnswer.Done :

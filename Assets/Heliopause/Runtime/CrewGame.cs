@@ -34,6 +34,8 @@ namespace Heliopause
         }
 
         internal void CrewNotice(string text) => Notify(text,4);
+        // The eye rests on something that E works.
+        internal bool Using => focus!=Use.None;
         internal bool CrewHatchAim(Ray ray,bool outside)
         {
             float reach=Model ? outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;

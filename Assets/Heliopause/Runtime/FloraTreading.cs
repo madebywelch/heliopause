@@ -354,9 +354,10 @@ namespace Heliopause
             var stern=game.CargoRamp is { Progress:>.95f } ramp?ramp:null;
             var tip=stern!=null?stern.Tip:game.steps.RampTip;
             bool grounded=game.damage.LegsIntact<3; // On its keel
+            float keel=game.Hull.Plan!=null ? -.35f : -.6f;
             for(int i=0;i<5;i++)
             {
-                var (center,extent)=i<4?pressure.Foot(i):grounded?(new Vector4(0,-.6f,-1,1),new Vector4(1.9f,.3f,1.9f)):
+                var (center,extent)=i<4?pressure.Foot(i):grounded?(new Vector4(0,keel,-1,1),new Vector4(1.9f,.3f,1.9f)):
                     (new Vector4(tip.x,tip.y,tip.z,1),new Vector4(.6f,.2f,.6f));
                 if(center.w==0) continue;
                 var p=game.Rotation*(Vector3)center;
@@ -365,8 +366,8 @@ namespace Heliopause
                 if((place-planted[i]).sqrMagnitude<.04f && now-renewed[i]<600 && now>=renewed[i]) continue;
                 planted[i]=place;
                 // The case ramp is as wide as the hold and stands on its lip.
-                bool fell=i<4 && game.steps.Kestrel ? Plate(center,KestrelGear.Toe(i),ShipType.Kestrel.Shoe.Half) :
-                    i==4 && stern!=null ? Plate(tip+new Vector3(0,0,.12f),Vector3.right,CargoRamp.LipHalf) :
+                bool fell=i<4 && game.Hull.Gear!=null ? Plate(center,game.Hull.Gear.Toe(i),game.Hull.Shoe.Half) :
+                    i==4 && stern!=null ? Plate(tip+new Vector3(0,0,.12f),Vector3.right,stern.Foot) :
                     Press(east+p.x,north+p.z,Mathf.Max(extent.x,extent.z)+.08f,1.5f,FloraTread.Way(p.x,p.z));
                 // Behind its lip the ramp hangs too low for a cactus or a shrub.
                 if(i==4 && stern!=null)
@@ -374,7 +375,7 @@ namespace Heliopause
                 // A ship can stand here before its plants have been streamed in.
                 renewed[i]=fell || grounded ? now : now-596;
                 if(i==4 && grounded)
-                    for(int z=-7;z<=5;z+=2) Bear(new Vector3(0,-.6f,z),1.9f);
+                    for(int z=-7;z<=5;z+=2) Bear(new Vector3(0,keel,z),1.9f);
             }
             if((jetClock-=Time.deltaTime)>0) return;
             jetClock=.5f;

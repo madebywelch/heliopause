@@ -143,7 +143,7 @@ namespace Heliopause
                     Press();
                 }
 
-            if(Wanted("snow-live-trike") && Sounder.Active)
+            if(Wanted("snow-live-trike") && Fleet.Active.Stern)
                 foreach(var (name,kind) in new[]{("snow",WeatherPreset.Rain),("blizzard",WeatherPreset.Squall)})
                 {
                     Front(kind,14);
@@ -205,7 +205,7 @@ namespace Heliopause
                     }
             }
 
-            if(Wanted("snow-live-ramp") && Sounder.Active)
+            if(Wanted("snow-live-ramp") && Fleet.Active.Stern)
             {
                 game.CargoRamp.Pose(1,game.CargoRamp.SlopeDegrees);
                 game.ToggleCargoRamp();

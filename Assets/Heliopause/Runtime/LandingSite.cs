@@ -174,7 +174,10 @@ namespace Heliopause
                 if (relief > .13f) return false;
             }
             if (Mathf.Abs(Sample(x + 8, z - 4) - height) > .48f) return false;
-            var feet = LandingGear.Feet;
+            // Crews share their clearings, so every class looks with the footprint of
+            // the cutters. Only the height of the deck is a ship's own.
+            var feet = Fleet.Active.Gear != null ? KestrelGear.Feet : LandingGear.Feet;
+            float sole = LandingGear.Feet[0].y;
             Span<float> pad = stackalloc float[4];
             for (int i = 0; i < 4; i++)
                 if (!OceanWorld.TryLand(world, x + feet[i].x, z + feet[i].z, out pad[i], out _)) return false;
@@ -199,7 +202,7 @@ namespace Heliopause
                 for(int i=-2;i<=2;i++)
                 {
                     float bed=Sample(x+i*step,z+j*step);
-                    float plane=datum+feet[0].y+(dx*i+dz*j)*step;
+                    float plane=datum+sole+(dx*i+dz*j)*step;
                     float error=Mathf.Abs(bed-plane);
                     if(error>.5f || bed<0 || (i==2 && j==-1 && error>.18f)) return false;
                     relief=Mathf.Max(relief,.32f*error);
@@ -211,10 +214,10 @@ namespace Heliopause
                 for(int i=-1;i<=1;i++)
                 {
                     float bed=Sample(x+i*step,z+j*step);
-                    float plane=datum+feet[0].y+(dx*i+dz*j)*step;
+                    float plane=datum+sole+(dx*i+dz*j)*step;
                     if(bed<0 || Mathf.Abs(bed-plane)>.50f) return false;
                 }
-                datum-=feet[0].y*(Mathf.Sqrt(1+dx*dx+dz*dz)-1);
+                datum-=sole*(Mathf.Sqrt(1+dx*dx+dz*dz)-1);
             }
             site = new LandingSite(world, x, z, datum, new Vector3(-dx, 1, -dz).normalized);
             return true;

@@ -89,7 +89,7 @@ namespace Heliopause
                 var arm=pose*(feet[i]-centre);
                 float rate=-velocity.y-Vector3.Cross(turn,arm).y;
                 float oil=rate>0 ? rate*Mathf.Min(40,Bump+Pin*stroke*rate) : rate*(Snub-SnubPin*rate);
-                float lift=share*(gravity*(gas.Load(stroke)+Stiction*Mathf.Clamp(rate*100,-1,1))+oil);
+                float lift=share*LandingSupport.Charge(i)*(gravity*(gas.Load(stroke)+Stiction*Mathf.Clamp(rate*100,-1,1))+oil);
                 // Bottoming crushes the stop, which gives little of it back.
                 if(stroke>limit) lift+=500*(stroke-limit)*(.6f+.4f*Mathf.Clamp(rate*5,-1,1))+15*Mathf.Max(0,rate);
                 if(lift<=0) continue;
@@ -182,7 +182,7 @@ namespace Heliopause
                         if(command.y<0) command.y*=.35f;
                     }
                     var thrust=Thrust(rotation,command,limit,game.Holding,v,Vector3.down*gravity,
-                        Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting);
+                        Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting,mass.Lift);
                     if(lifting)
                     {
                         stroke=Mathf.Min(1,stroke+step*Mathf.Lerp(.45f,1,game.EngineSpool)/.84f);

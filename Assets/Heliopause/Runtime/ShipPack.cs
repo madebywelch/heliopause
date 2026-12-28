@@ -239,6 +239,7 @@ namespace Heliopause
                     ship=wanted;
                     files[wanted.Model]=Resources.LoadAsync<TextAsset>(wanted.Model);
                     if(wanted.Donor!=null) files[wanted.Donor.Model]=Resources.LoadAsync<TextAsset>(wanted.Donor.Model);
+                    if(wanted.Fitout!=null) files[wanted.Fitout]=Resources.LoadAsync<TextAsset>(wanted.Fitout);
                 }
                 if(made==all && all>0) return true;
                 foreach(var (name,file) in files)

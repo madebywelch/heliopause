@@ -3,15 +3,10 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Select before assembling a flight scene. A visiting pilot's contacts
-    // use the same geometry without changing the local ship.
+    // The skin that the freighter wears over Kestrel's.
     [AutoStaticsCleanup]
     public static partial class Sounder
     {
-        public static bool Active => Fleet.Chosen==ShipType.Sounder;
-
-        public static void Select(bool active) => Fleet.Select(active?ShipType.Sounder:null);
-
         // The external parts that the freighter adds, as the ground and other
         // ships meet them. WalkHull holds what stops a suit.
         [NoAutoStaticsCleanup] internal static readonly Bounds[] Cladding=BuildCladding();

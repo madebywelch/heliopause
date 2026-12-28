@@ -80,12 +80,12 @@ namespace Heliopause
         {
             yield return null;
             yield return null;
-            Check(game.Model && game.Model.IsSounder==Sounder.Active,"Selected hull installed");
+            Check(game.Model && game.Model.Type==Fleet.Active,"Selected hull installed");
             // Freeze walking, then present each pose for one render frame
             // so GPU Resident Drawer sees moving jaws before manual readback.
             game.enabled=false;
             var motor=game.GetComponent<CharacterController>();
-            bool sounder=Sounder.Active;
+            bool sounder=Fleet.Active==ShipType.Sounder;
             int capacity=sounder?3:1;
             var camera=game.eyes;
             var eye=camera.transform;
@@ -112,12 +112,12 @@ namespace Heliopause
             }
             void Approach(int i)
             {
-                var to=FreightRack.Center(i);
+                var to=Fleet.Active.Bay(i);
                 Stand(sounder?new Vector3(0,.055f,to.z):new Vector3(1.737f,.055f,-3.65f),to);
             }
             bool Aim(int slot,out int offered,out FreightAction action)
             {
-                var ray=new Ray(eye.position,FreightRack.Center(slot)-eye.position);
+                var ray=new Ray(eye.position,Fleet.Active.Bay(slot)-eye.position);
                 return rack.Aim(game,ray,out offered,out action,out _);
             }
             Transform Slot(int i)=>rack.Interior.Find("Cradle "+(i+1));
@@ -127,15 +127,15 @@ namespace Heliopause
             Approach(0);
             Check(Aim(0,out int selected,out _) && selected==-1,"Empty cradle gives no action");
             Check((bool)Slot(1)==sounder,"Correct number of carriers for hull");
-            Check(!FreightRack.WithinReach(new(1.7f,1.62f,-5.6f),0,false) &&
-                !FreightRack.WithinReach(new(2.75f,1.62f,-4.1f),0,false) &&
-                !FreightRack.WithinReach(new(1.7f,1.62f,-13.45f),1,true) &&
-                !FreightRack.WithinReach(new(0,1.62f,-17.65f),2,true) &&
-                !FreightRack.WithinReach(new(0,1.62f,-9.24f),0,true) &&
-                !FreightRack.WithinReach(eye.position,-1) && !FreightRack.WithinReach(eye.position,capacity),
+            Check(!ShipType.Kestrel.CanLoad(new(1.7f,1.62f,-5.6f),0) &&
+                !ShipType.Kestrel.CanLoad(new(2.75f,1.62f,-4.1f),0) &&
+                !ShipType.Sounder.CanLoad(new(1.7f,1.62f,-13.45f),1) &&
+                !ShipType.Sounder.CanLoad(new(0,1.62f,-17.65f),2) &&
+                !ShipType.Sounder.CanLoad(new(0,1.62f,-9.24f),0) &&
+                !Fleet.Active.CanLoad(eye.position,-1) && !Fleet.Active.CanLoad(eye.position,capacity),
                 "Reject reach from behind pallet, engineering, closed gates or invalid slots");
             var screen=new GameObject("Line of sight test");
-            screen.transform.position=(eye.position+FreightRack.Center(0))*.5f;
+            screen.transform.position=(eye.position+Fleet.Active.Bay(0))*.5f;
             screen.AddComponent<BoxCollider>().size=new(.25f,.5f,.25f);
             Physics.SyncTransforms();
             Check(!Aim(0,out _,out _),"Solid object blocks interaction");
@@ -169,7 +169,7 @@ namespace Heliopause
                 var crate=Slot(i).Find("Transit case");
                 var bounds=crate.GetComponent<MeshFilter>().sharedMesh.bounds;
                 Check(crate.gameObject.activeInHierarchy && (bounds.size-FreightCase.Size).magnitude<.001f &&
-                    (crate.position-FreightRack.Center(i)).sqrMagnitude<.00001f,
+                    (crate.position-Fleet.Active.Bay(i)).sqrMagnitude<.00001f,
                     $"Case envelope fits in rack {i+1} at {crate.position:F3}, {bounds.size:F4}");
                 Check(crate.Find("Scored corner pads").gameObject.activeSelf==(i==1) &&
                     Mathf.Approximately(crate.Find("Shock witness").localScale.x,jobs[i].Condition),

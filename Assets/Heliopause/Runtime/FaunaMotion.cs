@@ -72,7 +72,7 @@ namespace Heliopause
         float soar,dip; // Pitch of a leap in degrees, and how far the chest sinks round it
         readonly Spring[] earLift=new Spring[2],earTurn=new Spring[2];
         readonly Vector2[] whip=new Vector2[5];
-        Habit blink,flick,shift,raise,nibble,shake,glance;
+        Habit blink,flick,shift,shake,glance;
         float weight,upright,jawOpen,reach,squint,drowse;
         FaunaGesture act;    // Eased, in the units of the targets
         float lips,gulp;     // How far the lips are held to a height, and a swallow on its way up
@@ -131,7 +131,7 @@ namespace Heliopause
             }
             span=(P(legs[0].upper).z-P(legs[^1].upper).z)*.906f;
             blink.due=flick.due=0;
-            shift.due=3*Roll(); raise.due=6*Roll(); nibble.due=18+30*Roll(); shake.due=9+25*Roll(); glance.due=2*Roll();
+            shift.due=3*Roll(); shake.due=9+25*Roll(); glance.due=2*Roll();
         }
 
         Vector3 P(int bone) => bones[bone].Pivot;
@@ -189,9 +189,9 @@ namespace Heliopause
                 // let habits that would have run meanwhile lapse.
                 dt=1f/60;
                 float skip=float.IsInfinity(now)?seconds:seconds-now;
-                blink.due+=skip; flick.due+=skip; shift.due+=skip; raise.due+=skip;
-                nibble.due+=skip; shake.due+=skip; glance.due+=skip;
-                blink.start=flick.start=shift.start=raise.start=nibble.start=shake.start=glance.start=seconds-99;
+                blink.due+=skip; flick.due+=skip; shift.due+=skip;
+                shake.due+=skip; glance.due+=skip;
+                blink.start=flick.start=shift.start=shake.start=glance.start=seconds-99;
             }
             now=seconds;
             Feel(in a,dt);
@@ -245,11 +245,9 @@ namespace Heliopause
             if(calm>.9f && Due(ref shift,5,9)) weight=weight!=0 && Roll()<.35f?0:shift.side*2-1;
             if(calm<.5f) weight=0;
             Ease(ref upright,weight*calm*(1-Rise(.05f,.3f,a.Rest)),2.6f,dt);
-            if(feed>.9f) Due(ref raise,9,11);
-            else if(upraised<.01f) raise.due=Max(raise.due,now+5);
             float wet=Shader.GetGlobalFloat(RainAmount);
-            if(calm>.8f && a.Rest<.05f && feed<.05f && Due(ref nibble,26,50)) shake.due=Max(shake.due,now+7);
-            if(living>0 && run<.1f && a.Rest<.05f && feed<.3f && Due(ref shake,wet>.25f?7:40,wet>.25f?9:70)) nibble.due=Max(nibble.due,now+5);
+            if(a.Gaze.Nibble!=0) shake.due=Max(shake.due,now+4);
+            if(living>0 && run<.1f && a.Rest<.05f && feed<.3f) Due(ref shake,wet>.25f?7:40,wet>.25f?9:70);
             Follow(ref crest,Max(.55f*Max(watch,stalk),a.Alarm*living,act.Crest)-.35f*a.Rest,9,.6f,dt);
         }
 
@@ -539,18 +537,14 @@ namespace Heliopause
             float alive=1-fall.y, calm=(1-walk)*(1-watch)*(1-stalk)*alive;
             float f=Beat(in a,0);
             // Look up from the grass now and then, chewing.
-            float up=raise.Age(now);
-            Ease(ref upraised,feed>.5f?Swell(up,.7f,2.6f,.8f):0,14,dt);
+            Ease(ref upraised,feed>.5f?a.Gaze.Raise:0,14,dt);
             float graze=feed*(1-upraised);
             float bite=now*1.35f+(a.Id&63);
             float pluck=Repeat(bite,1), row=Repeat(bite/9,1);
             float cropping=graze*Rise(.85f,1,graze)*(1-Rise(.72f,.76f,row)*(1-Rise(.96f,1,row)));
 
-            // Heads lead a turn. A watcher faces what alarmed it.
-            Ease(ref look,(Max(watch,stalk)*build.Swivel*Clamp(a.Attention*1.5f,-1,1)+22*steer*(1-watch)*alive)*(1-.45f*run)+
-                calm*(1-feed)*(1-.6f*a.Rest)*17*Sin(now*.31f+(a.Id&255))*Rise(-.2f,.6f,Sin(now*.17f+(a.Id&31))),4.5f,dt);
-            float gnaw=nibble.Age(now)<4.6f?Swell(nibble.Age(now),.9f,2.5f,1.0f)*calm*(1-a.Rest):0;
-            float flank=nibble.side==0?-1:1;
+            Ease(ref look,FaunaSight.Look(build,in a,walk,watch,stalk,feed,run,steer,alive),4.5f,dt);
+            float gnaw=Abs(a.Gaze.Nibble)*calm*(1-a.Rest),flank=Sign(a.Gaze.Nibble);
 
             // Carry of the neck, in degrees below the sculpted pose.
             float carry=Lerp(build.Carry.x,build.Carry.y,walk)+4*Old-3*Young+a.Rest*2;
@@ -573,8 +567,7 @@ namespace Heliopause
 
             carry+=act.Neck*(1-lips);
             face+=act.Face*(1-graze);
-            float swing=Clamp(act.NeckYaw,-build.Nibble,build.Nibble);
-            Follow(ref neckYaw,Lerp(look,flank*build.Nibble,gnaw)+swing+graze*(1-lips)*(16*Sin(now*.42f+(a.Id&31))-20*Clamp(a.Attention,-1,1)),11,.75f,dt);
+            Follow(ref neckYaw,FaunaSight.Yaw(build,in a,look,calm,graze,lips,act.NeckYaw),11,.75f,dt);
             if(graze>.001f || feed>.001f || lips>.001f)
             {
                 // Search for the bow of the neck that brings the lips to the roots.
@@ -645,7 +638,7 @@ namespace Heliopause
 
             float t=blink.Age(now);
             float shut=t<.34f?Swell(t,.07f,.03f,.15f):0;
-            Ease(ref drowse,Lerp(.62f*hush,.5f,fall.w),3,dt);
+            Ease(ref drowse,Lerp(a.Gaze.Shut,.5f,fall.w),3,dt);
             Ease(ref squint,-.10f*watch*alive+.22f*Abs(quiver)/17,20,dt);
             float lid=Clamp(Max(shut*alive,drowse)+squint,-.12f,1);
             // Lids travel with the eyeball as it turns.

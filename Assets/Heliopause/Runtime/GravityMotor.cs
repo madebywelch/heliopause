@@ -40,7 +40,7 @@ namespace Heliopause
             {
                 float x=i<2 ? 0 : (starboard==(i%2==0) ? .29f : -.29f);
                 bool forward=i is 0 or 2 or 3;
-                var ceiling=Kestrel.Active ? new Vector3(x,2.34f,forward ? KestrelWalk.HelmExit.z : 7.48f)
+                var ceiling=Fleet.Active.Deck is ShipType.Layout deck ? new Vector3(x,deck.Overhead,forward ? deck.HelmExit.z : deck.Aft)
                                             : new Vector3(x,2.26f,forward ? 1.36f : .85f);
                 var start=ceiling+up*.67f;
                 if(!Physics.SphereCast(start,Radius,-up,out var hit,.72f,
@@ -69,7 +69,8 @@ namespace Heliopause
         }
 
         // The plates of a ship, from outside. Aboard the usual limits hold.
-        internal bool Hull(Collider shape) => game.Outside && shape is BoxCollider && ship && shape.transform.IsChildOf(ship);
+        internal bool Hull(Collider shape) => game.Outside && shape is BoxCollider && ship &&
+            (shape.transform.IsChildOf(ship) || game.Model.Rig is ShipRig rig && shape.transform.IsChildOf(rig.Root));
 
         // How fast a suit slips down a face that is too steep to stand on.
         internal bool Slipping {get; private set;}

@@ -190,10 +190,10 @@ namespace Heliopause
                     if(way=="scorched") Scorch();
                     game.damage.Ice=load;
                     var draw=new HullFrost();
-                    foreach(var part in game.Model.Parts) draw.Bind(part,part.Renderer);
+                    foreach(var part in game.Model.Parts) draw.Bind(part,part.Renderer,game.Model.Type.Skin);
                     game.eyes.transform.SetPositionAndRotation(eye,look);
                     game.eyes.fieldOfView=52;
-                    for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/600); draw.Draw(load,game.ObservedRamp); yield return frames(1); }
+                    for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/600); draw.Draw(load,game.ObservedRamp as CargoRamp); yield return frames(1); }
                     save($"snow-coat-{name}-{way}");
                     Log($"coat {name} {way} fall {Snow.Air.Fall:F2} lying {Snow.Lying:F2} hull {Snow.Hull:F2}");
                     draw.Dispose();
@@ -300,7 +300,7 @@ namespace Heliopause
                 Count(rooms,"_SnowCheck","_SnowToCheck",ref places,ref open);
             }
             Require(places>20000 && open==0,$"no flake reaches any of {places} places in {rooms.Count} sealed rooms from 17 directions");
-            if(!Sounder.Active) yield break;
+            if(!Fleet.Active.Stern) yield break;
 
             // Lower the ramp and let the wind blow in over it.
             var ramp=game.ObservedRamp;
@@ -436,7 +436,7 @@ namespace Heliopause
                 yield return Shot("snow-suit",chest+ahead*1.7f+game.transform.right*.8f+Vector3.up*.45f,chest+Vector3.up*.1f,44);
                 yield return Shot("snow-prints",On(lit*13-sunward.x*3,6-sunward.y*3,1.6f),On(lit*13-sunward.x*7,6-sunward.y*7),52);
             }
-            if(Sounder.Active && (Wanted("snow-trike") || Wanted("snow-ramp") || Wanted("snow-hold")))
+            if(Fleet.Active.Stern && (Wanted("snow-trike") || Wanted("snow-ramp") || Wanted("snow-hold")))
             {
                 var ramp=game.ObservedRamp;
                 ramp.Pose(1,ramp.SlopeDegrees);

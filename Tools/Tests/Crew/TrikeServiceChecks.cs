@@ -10,7 +10,7 @@ namespace Heliopause
             var power=new PowerSupply();
             var gas=new ShipAir();
             double charge=0,air=0;
-            void Fill(float dt) => CargoTrike.Transfer(gas,power,ref charge,ref air,dt);
+            void Fill(float dt) => CargoTrike.Transfer(gas,ShipType.Sounder.Air,power,ref charge,ref air,dt);
             static void Close(double actual,double expected,string reason)
             {
                 if(!(Math.Abs(actual-expected)<.0001))
@@ -23,7 +23,7 @@ namespace Heliopause
             Close(power.Charge,PowerSupply.CapacityKWh,"Invalid service tick charged the pack");
             Close(air+charge,0,"Invalid service tick delivered something");
 
-            gas.Step(.01f,100,true,true,true,ramp:.1f);
+            gas.Step(.01f,100,true,ShipType.Sounder.Air,ramp:.1f);
             Fill(1);
             Close(air,0,"Exposed bay supplied oxygen");
             Close(charge,.06,"Charger stalled with open ramp");
@@ -64,7 +64,7 @@ namespace Heliopause
             for(int i=0;i<640;i++)
             {
                 Fill(.25f);
-                gas.Step(.25f,101.3f,true,true,true);
+                gas.Step(.25f,101.3f,true,ShipType.Sounder.Air);
                 power.Tick(.25,0,false,0,0);
             }
             Close(charge,CargoTrike.BatteryKWh,"Repeated charge");

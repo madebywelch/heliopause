@@ -19,8 +19,9 @@ case "${HELIOPAUSE_SHIP:-both}" in
         HELIOPAUSE_SHIP=Surveyor bash Tools/Tests/flight-tests.sh
         HELIOPAUSE_SHIP=Kestrel bash Tools/Tests/flight-tests.sh
         exit 0 ;;
-    Kestrel|Surveyor) echo "Airframe $HELIOPAUSE_SHIP" ;;
-    *) echo "Use Kestrel or Surveyor for HELIOPAUSE_SHIP" >&2; exit 2 ;;
+    # The hauler shares no deck with the others and brings its own replay.
+    Kestrel|Surveyor|Dray) echo "Airframe $HELIOPAUSE_SHIP" ;;
+    *) echo "Use Kestrel, Surveyor or Dray for HELIOPAUSE_SHIP" >&2; exit 2 ;;
 esac
 
 project=$(mktemp -d "${TMPDIR:-/tmp}/Heliopause.XXXXXXXX")
@@ -43,9 +44,16 @@ cp -R Assets Packages ProjectSettings "$project/"
 # Force silence before the first script or audio source initializes.
 sed -i.bak -E 's/^  m_Volume: .*/  m_Volume: 0/' "$project/ProjectSettings/AudioManager.asset"
 grep -q '^  m_Volume: 0$' "$project/ProjectSettings/AudioManager.asset"
-cp Tools/Tests/RunChecks.cs "$project/Assets/Heliopause/Editor/"
+if [[ "$HELIOPAUSE_SHIP" == Dray ]]; then
+    method=Heliopause.DrayChecks.Start
+    # Beside the game, whose internals it reads.
+    cp Tools/Tests/Dray/DrayChecks.cs "$project/Assets/Heliopause/Runtime/"
+else
+    method=Heliopause.RunChecks.Start
+    cp Tools/Tests/RunChecks.cs "$project/Assets/Heliopause/Editor/"
+fi
 # Play mode controls the exit status. Passing -quit would skip the coroutine.
-python3 -B Tools/Tests/guarded_unity.py "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.RunChecks.Start &
+python3 -B Tools/Tests/guarded_unity.py "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod "$method" &
 pid=$!
 deadline=$((SECONDS + limit))
 while kill -0 "$pid" 2>/dev/null; do
@@ -60,6 +68,11 @@ status=0
 wait "$pid" || status=$?
 pid=
 grep -E '^(PASS |FAIL |.*error CS[0-9]+:|Shader error)' "$log" || true
+# A shader that Metal refuses draws nothing, and every new attempt costs more than the last.
+if grep -m1 -A2 '^program_source:.*error:' "$log"; then
+    echo "FAIL a shader does not compile on this machine's graphics driver"
+    status=1
+fi
 if (( status != 0 )) || ! grep -q '^PASS completed$' "$log"; then
     echo "Flight tests failed (Unity exit $status). See $log" >&2
     tail -n 20 "$log" >&2 || true

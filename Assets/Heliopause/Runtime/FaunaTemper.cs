@@ -27,17 +27,30 @@ namespace Heliopause
         public float Walk=1.34f;
         public float File=3.9f; // Between animals that walk in line
         public float Space=5.5f;// Between animals that feed
+        public float Ear=1;     // How far off it hears, against a grazer of the open
+
+        // Degrees to either side of the nose that the eyes take in at all, and that
+        // they see sharply. From the way the eyes sit in the skull: 72 to 77 degrees
+        // off the nose on those that graze, 43 on the one that hunts them.
+        (float wide,float keen) sight;
+        public float Rim { get; private set; }  // Cosines of the two
+        public float Core { get; private set; }
+        public (float wide,float keen) Sight
+        {
+            get => sight;
+            set => (sight,Rim,Core)=(value,(float)Math.Cos(value.wide*Math.PI/180),(float)Math.Cos(value.keen*Math.PI/180));
+        }
 
         static readonly FaunaTemper[] All={
-            new() {Foot=new(.92f,.14f,.22f,25,.16f),Look=70,Leave=35,Sprint=6.95f},
-            new() {Foot=new(.94f,.16f,.22f,25,.16f),Look=25,Leave=8,Sprint=7.05f,Walk=1.2f,Space=7},
-            new() {Foot=new(.96f,.14f,-.75f,20,.16f),Look=90,Leave=45,Sprint=7.0f,File=4.2f},
-            new() {Foot=new(.93f,.14f,.22f,25,.16f),Look=45,Leave=18,Sprint=6.7f,Walk=1.25f,File=4.1f},
-            new() {Foot=new(.77f,.24f,.10f,30,.24f),Look=60,Leave=30,Sprint=8.3f},
-            new() {Foot=new(.57f,.45f,.22f,22,.45f),Look=120,Leave=50,Sprint=6.4f},
-            new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=40,Leave=14,Sprint=4},
-            new() {Foot=new(.88f,.20f,.22f,25,.20f),Look=25,Leave=12,Sprint=5.6f,Space=4},
-            new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=60,Leave=30,Sprint=5}
+            new() {Foot=new(.92f,.14f,.22f,25,.16f),Look=70,Leave=35,Sprint=6.95f,Sight=(150,50)},
+            new() {Foot=new(.94f,.16f,.22f,25,.16f),Look=25,Leave=8,Sprint=7.05f,Walk=1.2f,Space=7,Sight=(140,50),Ear=.6f},
+            new() {Foot=new(.96f,.14f,-.75f,20,.16f),Look=90,Leave=45,Sprint=7.0f,File=4.2f,Sight=(155,50),Ear=.9f},
+            new() {Foot=new(.93f,.14f,.22f,25,.16f),Look=45,Leave=18,Sprint=6.7f,Walk=1.25f,File=4.1f,Sight=(142,45),Ear=.8f},
+            new() {Foot=new(.77f,.24f,.10f,30,.24f),Look=60,Leave=30,Sprint=8.3f,Sight=(75,25),Ear=1.2f},
+            new() {Foot=new(.57f,.45f,.22f,22,.45f),Look=120,Leave=50,Sprint=6.4f,Sight=(152,55)},
+            new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=40,Leave=14,Sprint=4,Sight=(150,50)},
+            new() {Foot=new(.88f,.20f,.22f,25,.20f),Look=25,Leave=12,Sprint=5.6f,Space=4,Sight=(137,45),Ear=2},
+            new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=60,Leave=30,Sprint=5,Sight=(115,40)}
         };
         internal static FaunaTemper Of(int species) => All[species];
     }
@@ -93,7 +106,7 @@ namespace Heliopause
             new(Guard,15,120,1,species:Grazers,ages:Grown,sexes:2,seasons:Rut),
             new(Mark,5,12,2,ages:Grown),
             new(Call,2,4,2),
-            new(Stalk,0,42,2,species:Stalker),
+            new(Stalk,0,90,2,species:Stalker),
             new(Ambush,8,600,1,species:Stalker),
             new(Drag,2,60,2,species:Stalker),
             new(FaunaAct.Stand,20,120,1,species:Grazers,ages:~Calf),

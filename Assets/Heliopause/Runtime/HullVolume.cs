@@ -47,7 +47,7 @@ namespace Heliopause
         {
             var parts=new List<(Mesh,Matrix4x4)>();
             foreach(var part in model.Parts) parts.Add((part.Mesh,Matrix4x4.identity));
-            if(!model.IsSounder) return new(model.Type.Name,parts);
+            if(!model.Type.Stern) return new(model.Type.Name,parts);
             // The stern gate is the one closure that is built in code.
             var rig=new GameObject("Stern gate at rest");
             var gate=new CargoRamp(rig.transform,false);

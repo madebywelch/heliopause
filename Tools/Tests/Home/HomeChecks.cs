@@ -13,14 +13,15 @@ namespace Heliopause
         {
             internal float Slope, Hump, Level=20, Drop;
             internal bool Near=true, Friends=true;
-            internal ushort Tree;
+            internal ushort Tree, Far; // What stands in the way of this face, and what is out of reach.
+            internal HomeRefusal Way=HomeRefusal.Tree;
             public bool Ground(int world,double east,double north,out float height)
             {
                 height=Level+(float)(east*Slope)+Hump*Mathf.Max(0,1-(float)(east*east+north*north))-(east>4.6?Drop:0);
                 return true;
             }
-            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => Tree!=0 && key==Tree?HomeRefusal.Tree:HomeRefusal.None;
-            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => Tree!=0 && key==Tree?Way:HomeRefusal.None;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => Far==0 || local!=HomeShape.Centre(Far);
             public bool ShipNear(int peer,int world,double east,double north) => Near;
             public bool MayBuild(int peer,int owner) => Friends || peer==owner;
             internal bool Port=true;
@@ -59,23 +60,20 @@ namespace Heliopause
             return ledger;
         }
 
+        // One run tells everything that is wrong, and not only the first of it.
+        static readonly List<string> misses=new();
+        static void All(params Action[] groups)
+        {
+            foreach(var group in groups)
+                try { group(); }
+                catch(Exception why) { misses.Add(why.Message); Debug.Log($"MISSED {group.Method.Name}: {why.Message}\n{why.StackTrace}"); }
+        }
+
         public static void Run()
         {
-            Addresses();
-            Bearing();
-            Rooms();
-            Slopes();
-            Refusals();
-            Kits();
-            Edits();
-            Order();
-            Air();
-            Goods();
-            Records();
-            Wire();
-            Power();
-            Keeping();
-            Sounds();
+            misses.Clear();
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Goods,Records,Wire,Power,Keeping,Frames,Sounds);
+            if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }
 
@@ -279,7 +277,7 @@ namespace Heliopause
             Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.Locker)==HomeRefusal.LockerFull,"a full locker stays");
             site.Lockers[1].Take(Tool.Kit);
             Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.Locker)==HomeRefusal.None && site.Lockers.Count==0,"an empty one goes");
-            for(byte why=1;why<=(byte)HomeRefusal.Plugged;why++) Quiet(HomeLedger.Explain((HomeRefusal)why).Length>0,"every refusal has a sentence");
+            for(byte why=1;why<=(byte)HomeRefusal.Framed;why++) Quiet(HomeLedger.Explain((HomeRefusal)why).Length>0,"every refusal has a sentence");
             Check(HomeLedger.Clean("  Low  Harbour\u2014 3'<b>") == "Low Harbour 3'b" && HomeLedger.Clean(new string('a',60)).Length==HomeSite.NameLimit,"names keep to letters that every font has");
         }
 

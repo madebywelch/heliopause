@@ -233,13 +233,13 @@ namespace Heliopause
             if(only.Contains("fleet") || only.Contains("machines"))
             {
                 began.Restart();
-                for(int i=0;i<3000 && !(crowd.Ready(Throng.Trikes) && crowd.Ready(Throng.Kestrels));i++)
+                for(int i=0;i<3000 && !(crowd.Ready(Throng.Trikes) && crowd.Ready(Throng.Vessel(ShipType.Kestrel)));i++)
                 {
                     crowd.Learn(game);
                     crowd.Draw(game.eyes,Time.deltaTime);
                     yield return frames(1);
                 }
-                foreach(int kind in new[]{Throng.Trikes,Throng.Kestrels})
+                foreach(int kind in new[]{Throng.Trikes,Throng.Vessel(ShipType.Kestrel)})
                 {
                     var f=crowd.Figure(kind);
                     Debug.Log(FormattableString.Invariant($"LOOK {f.Name} {f.Seconds:F2} s ({f.Laps}). Triangles {string.Join("/",f.Levels.Select(l=>l.Triangles))} strays mm {string.Join("/",f.Levels.Select(l=>(l.Slack*1000).ToString("F1")))}"));
@@ -400,7 +400,7 @@ namespace Heliopause
                     if(vehicles)
                         for(int k=0;k<places.Count;k++)
                             if(before) (real[k]??=new CrewShip(game)).Show(places[k].Item1,places[k].Item2,true,0,0,dt);
-                            else crowd.Vessel(k,Throng.Kestrels,places[k].Item1,places[k].Item2,true);
+                            else crowd.Vessel(k,Throng.Vessel(ShipType.Kestrel),places[k].Item1,places[k].Item2,true);
                     crowd.Draw(game.eyes,dt);
                     spent+=clock.Elapsed.TotalMilliseconds;
                     ticks++;

@@ -50,6 +50,12 @@ namespace Heliopause
             game.gameObject.AddComponent<Painter>();
             Ledger.Provision(0,50000);
             if(Wanted("home-play")) yield return Play();
+            if(Wanted("home-frame")) yield return Steel();
+            if(Wanted("home-mend")) yield return Mended();
+            if(Wanted("home-count")) yield return Count();
+            if(Wanted("home-grating")) yield return Gratings();
+            if(Wanted("home-close")) yield return Closing();
+            if(Wanted("home-steel") || only.Contains("home-steel-")) yield return SteelPictures();
             if(Wanted("home-slopes")) yield return Slopes();
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
             if(Wanted("home-pack")) yield return Pack();
@@ -447,6 +453,7 @@ namespace Heliopause
                     continue;
                 }
                 refused=0;
+                if(w==2) yield return Slope(anchor,degrees);
                 foreach(var key in plan) Must(ref home,anchor,HomeKind.Deck,key);
                 // The door goes to the side with the shortest way down.
                 var doors=new[]{new Vector3(0,0,-1.5f),new Vector3(0,0,w*3-1.5f),new Vector3(-1.5f,0,0),new Vector3(w*3-1.5f,0,0)};
@@ -559,21 +566,13 @@ namespace Heliopause
             yield return frames(3);
         }
 
-        // Pressed again, a digit gives the part in the other row.
-        static IEnumerator Choose(int slot)
+        // The parts in the order in which these views name them.
+        static readonly HomeKind[] Shelf={ HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof,
+            HomeKind.Steps, HomeKind.Lamp, HomeKind.Locker, HomeKind.AirUnit, HomeKind.Panel };
+        static IEnumerator Choose(int slot,params Key[] with)
         {
-            press(new[]{Key.Q});
-            yield return frames(2);
-            for(int tries=0;tries<2 && game.Build.Kind!=HomeBuild.Strip[slot];tries++)
-            {
-                press(new[]{Key.Q,slot%10==9?Key.Digit0:Key.Digit1+slot%10});
-                yield return frames(1);
-                press(new[]{Key.Q});
-                yield return frames(1);
-            }
-            Require(game.Build.Kind==HomeBuild.Strip[slot],$"the strip gives a {HomeBuild.Strip[slot]}");
-            press(Array.Empty<Key>());
-            yield return frames(2);
+            yield return Take(Shelf[slot],with);
+            yield return frames(1);
         }
 
         static IEnumerator Ghosts()
@@ -597,10 +596,6 @@ namespace Heliopause
                 yield return Aim(World(site,new Vector3(3,1,1.5f)));
                 yield return frames(8);
                 yield return hold("home-ghost");
-                press(new[]{Key.Q});
-                yield return frames(24);
-                yield return hold("home-strip");
-                press(Array.Empty<Key>());
                 yield return Tap(Key.Digit4);
                 yield return Tap(Key.Digit5);
                 yield return Aim(World(site,new Vector3(6.3f,-.4f,-3.6f)));
@@ -686,6 +681,8 @@ namespace Heliopause
             Require(game.Outside && !game.OnSuit && !game.Home.Indoors,"the player stands outside in Vesper's good air");
             yield return Tap(Key.Digit4);
             Require(game.Pack.Held==Tool.Builder && game.Tools.Current==Tool.Builder && game.Build.Active,"4 takes the builder");
+            // With E held every click sets a finished part. home-frame plays the other way.
+            yield return Choose(0,Key.E);
             yield return Aim(World(draft,new Vector3(0,-.25f,0)));
             yield return frames(12);
             Require(game.Build.Aimed && game.Build.Why==HomeRefusal.None,$"open ground takes a first deck, {game.Build.Why} {game.Build.Note}");
@@ -698,18 +695,21 @@ namespace Heliopause
             yield return frames(24);
             IEnumerator Set(int part,Vector3 at,ushort key)
             {
-                if(HomeBuild.Strip[part]!=game.Build.Kind) yield return Choose(part);
+                if(Shelf[part]!=game.Build.Kind) yield return Choose(part,Key.E);
                 yield return Aim(World(site,at));
                 yield return frames(3);
-                Require(game.Build.Ready,$"{HomeBuild.Strip[part]} fits at {at}, {game.Build.Why} {game.Build.Note}");
+                Require(game.Build.Ready,$"{Shelf[part]} fits at {at}, {game.Build.Why} {game.Build.Note}");
                 yield return Click();
-                Require(site.Parts.TryGetValue(key,out var there) && there.Kind==HomeBuild.Strip[part],$"a click sets the {HomeBuild.Strip[part]}");
+                Require(site.Parts.TryGetValue(key,out var there) && there.Kind==Shelf[part],$"a click sets the {Shelf[part]}");
                 yield return frames(20);
             }
             yield return Set(0,new Vector3(3,0,0),K(1,0));
             yield return Set(0,new Vector3(0,0,3),K(0,1));
             yield return Set(0,new Vector3(3,0,3),K(1,1));
-            // The far walls first, or the near ones would hide them.
+            // From the middle of the floor every wall is the one that is looked at.
+            yield return Settle(30);
+            Stand(World(site,new Vector3(1.5f,.05f,1.5f)));
+            yield return Settle(10);
             yield return Set(1,new Vector3(0,1,4.5f),K(0,2,0,2));
             yield return Set(2,new Vector3(3,1,4.5f),K(1,2,0,2));
             yield return Set(1,new Vector3(-1.5f,1,3),K(0,1,0,1));
@@ -718,7 +718,7 @@ namespace Heliopause
             yield return Set(2,new Vector3(4.5f,1,0),K(2,0,0,1));
             yield return Set(3,new Vector3(3,1,-1.5f),K(1,0,0,2));
             yield return Set(1,new Vector3(0,1,-1.5f),K(0,0,0,2));
-            Require(site.Rooms.Count==0,"walls alone close nothing");
+            Require(site.Rooms.Count==0 && site.Waiting(out _)==0,"walls alone close nothing, and none of it is a frame");
             // Roofs go on from outside, over the walls.
             place(World(site,new Vector3(1.5f,0,-6.8f)),0);
             yield return Settle(20);
@@ -727,6 +727,7 @@ namespace Heliopause
             place(World(site,new Vector3(1.5f,0,9.8f)),180);
             yield return Settle(20);
             foreach(int x in new[]{1,0}) yield return Set(4,new Vector3(x*3,3,3),K(x,1,1));
+            press(Array.Empty<Key>());
             Require(site.Rooms.Count==1 && site.Rooms[0].Cells.Count==4,"four roofs close the room");
             Require(Ledger.Stock(0)==stock-site.StandingKg,"every kilogram is accounted for");
             // Where its power comes from is the matter of power-play.

@@ -36,7 +36,8 @@ namespace Heliopause
 
         internal static void Files(string root)
         {
-            foreach(var ship in ShipType.Offered)
+            // The ships there were before saves carried a number.
+            foreach(var ship in new[]{ShipType.Kestrel,ShipType.Sounder})
             {
                 string folder=Path.Combine(root,ship.Name),file=Path.Combine(folder,"Journey.sav");
                 Directory.CreateDirectory(folder);
@@ -58,7 +59,9 @@ namespace Heliopause
 
                 // One good backup, then a primary this build has to judge.
                 Require(store.Write(old),$"{ship} backup written");
-                foreach(var (number,version,why) in new[]{(99,1,"unknown"),(3,2,"later"),(-1,1,"negative")})
+                int later=1;
+                while(ShipType.Find(later)!=null) later++;
+                foreach(var (number,version,why) in new[]{(99,1,"unknown"),(later,2,"later"),(-1,1,"negative")})
                 {
                     JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(number))
                         .Replace($"\"Version\":{JourneyRecord.Schema},",$"\"Version\":{version},"));
@@ -113,7 +116,7 @@ namespace Heliopause
                 EditorApplication.update-=Check;
                 SessionState.EraseInt(Key);
                 Require(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError) && Fleet.Active==ship && game.Hull==ship &&
-                    game.Model.IsSounder==Sounder.Active && Sounder.Active==(ship==ShipType.Sounder),$"continue flies the {ship}");
+                    game.Model.Type==ship && Fleet.Active==ship,$"continue flies the {ship}");
                 Require(game.Manifest.Capacity==ship.Bays && (game.CargoRamp!=null)==ship.Trike && (game.Trike!=null)==ship.Trike &&
                     game.Cells.Ledger.All.Count==(ship.Trike?6:0) && game.Mass.DryKg==ship.DryKg,
                     $"{ship} bays, ramp, trike, cells and weight");

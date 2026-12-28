@@ -83,8 +83,10 @@ namespace Heliopause
         static IEnumerator Run()
         {
             Time.captureDeltaTime=1f/30;
+            string only=Environment.GetEnvironmentVariable("HELIOPAUSE_TITLE_SHIP");
             foreach(var ship in ShipType.Offered.ToArray())
             {
+                if(!string.IsNullOrEmpty(only) && ship.Name!=only) continue;
                 if(ship!=Fleet.Active)
                 {
                     Fleet.Select(ship);
@@ -293,11 +295,11 @@ namespace Heliopause
         static Vector3 Stand(MeshCollider solid)
         {
             var best=Vector3.zero;
-            float most=0;
+            float most=0, deck=game.Hull.Deck.HelmExit.y;
             for(float z=game.Hull.Size.z*.5f;z>1;z-=.1f)
             for(float x=-3;x<=3;x+=.1f)
             {
-                if(!solid.Raycast(new Ray(new Vector3(x,1.1f,z),Vector3.down),out var floor,1.4f) || Mathf.Abs(floor.point.y)>.1f) continue;
+                if(!solid.Raycast(new Ray(new Vector3(x,deck+1.1f,z),Vector3.down),out var floor,1.4f) || Mathf.Abs(floor.point.y-deck)>.1f) continue;
                 // Indoors, with room for a tall helmet.
                 if(!solid.Raycast(new Ray(floor.point+Vector3.up*1.2f,Vector3.up),out var roof,2) || roof.distance<.75f) continue;
                 if(Physics.CheckCapsule(floor.point+Vector3.up*.42f,floor.point+Vector3.up*1.6f,.27f)) continue;

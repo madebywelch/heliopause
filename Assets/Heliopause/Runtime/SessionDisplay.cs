@@ -330,7 +330,7 @@ namespace Heliopause
             bool suit=game.OnSuit;
             bool outside=game.Outside;
             var room=game.AirRoom;
-            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":outside?"Outside":game.Bleeding?"Letting air out":game.Atmosphere.Exposed(room) ?
+            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":outside?game.Home.Indoors?(game.Home.Here?.Name is {Length:>0} home?home:"Inside"):"Outside":game.Bleeding?"Letting air out":game.Atmosphere.Exposed(room) ?
                 game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
                 game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
                 !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
@@ -354,7 +354,9 @@ namespace Heliopause
 
         void DriveDisplay(float w,float h)
         {
-            if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
+            // The screens of a hull with a plan sit below the view, so its speed and height always stand here.
+            bool blind=game.ObservedHull.Plan!=null;
+            if(game.Route.Active || game.pointer.Free || (!blind && !game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
                 !game.ThrustCut && !game.LimitReached && !game.CrewOutside && !game.Settings.speedStrip && Time.unscaledTime>=revealDriveUntil)) return;
             const float width=216;
             float x=w-width-40, y=h-91;
@@ -375,11 +377,13 @@ namespace Heliopause
             else if(game.FacingBow && game.FlightInput!=Vector3.zero) status="Keys follow the nose";
             else status=(game.Boosting?"Boost   ":game.Cruising?"Cruise   ":"")+
                 (speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s");
+            string height=!blind || !flying ? "" : game.Altitude>=10000?$"{game.Altitude*.001:0} km":$"{game.Altitude:0} m";
 
             GUI.DrawTexture(new Rect(x-14,y,width+28,68),Texture2D.whiteTexture,
                 ScaleMode.StretchToFill,true,0,panel,0,8);
             Text(x,y+1,game.Steady?"CRUISE SPEED":"SPEED LIMIT",12,accent,120);
             Text(x,y+18,status,15,frost,216);
+            Text(x+126,y+18,height,15,frost,90,true);
             Text(x+126,y,game.CruiseText,17,frost,90,true);
 
             // Speed fills the same logarithmic scale that the wheel moves the

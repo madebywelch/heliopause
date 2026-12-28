@@ -62,6 +62,7 @@ namespace Heliopause
                 pilot=Relative(wx,wz,ground);
                 avoid=0; visitors=0; searches=2;
                 a.shove=default;
+                Listen(dt);
                 Decide(0,dt);
                 bool running=a.member.Running;
                 float near=Vector3.Distance(pilot,Relative(a.pose.East,a.pose.North,a.ground));
@@ -70,6 +71,7 @@ namespace Heliopause
                 a.path=default;
                 Move(0,dt);
                 a.pose.Position=inverse*Relative(a.pose.East,a.pose.North,a.ground);
+                FaunaSight.Advance(ref a.pose,a.heading,false,new FaunaBeat(LifeClock.Now,dt));
                 if(!met.dived) (x,z)=(a.pose.East,a.pose.North);
                 met.run=Mathf.Max(met.run,Mathf.Sqrt(DistanceSq(a.pose.East-x,a.pose.North-z)));
                 if(k%6==0) met.open=Mathf.Max(met.open,ToCover(a.pose.East,a.pose.North));
@@ -475,7 +477,7 @@ namespace Heliopause
             Sure(met==500,$"{met} meetings with a Ferndiver on real ground, {tried-met} places passed over, {bare} too bare, best cover {green:F2}");
             Sure(frozen>=396 && fl>=.8f*dusk*FaunaField.Freeze && fh<=1.2f*dusk*FaunaField.Freeze,$"{frozen} of 400 freeze between {fl:F1} and {fh:F1} m");
             Sure(dived>=495 && dl>=.8f*dusk*FaunaField.Dive && dh<=1.2f*dusk*FaunaField.Dive,$"{dived} dive, walkers at {dl:F1} to {dh:F1} m, {early} of 100 runners sooner");
-            Sure(least>24 && most<72, // In a close wood the way round the trunks is longer
+            Sure(least>24 && most<82, // In a close wood the way round the trunks is longer, and now no trunk lets it through
                 $"four dives in five end between {least:F0} and {most:F0} m, median {runs[runs.Count/2]:F0} m");
             Sure(open<=FaunaField.Refuge,$"never more than {open:F0} m from cover");
             Sure(trunks==0,$"{trunks} frames inside a trunk");

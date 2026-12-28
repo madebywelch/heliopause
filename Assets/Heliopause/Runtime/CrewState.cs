@@ -280,7 +280,8 @@ namespace Heliopause
         // A ShipType number. Pilots cannot change ships during a session.
         public int Ship;
         public ShipType Hull => ShipType.Find(Ship);
-        public bool Sounder => Hull==ShipType.Sounder;
+        // Brings a trike, its cells and their dock into the session.
+        internal bool Trike => Hull?.Trike==true;
         public bool FreightLanded;
         public Shipment[] Freight=Array.Empty<Shipment>();
         public int Focus;

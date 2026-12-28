@@ -8,25 +8,20 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // The builder and the shelter kit in the hand. Finds the place that the
-    // eye rests on, shows the real part there and asks the ledger for it.
-    internal sealed class HomeBuild
+    // eye rests on, shows the real part there and asks the ledger for it. Panels go
+    // up as steel frames and are closed by holding E.
+    internal sealed partial class HomeBuild
     {
-        internal const float Reach=12;
-        const float Join=10, Keep=.15f, Every=.15f, Lifting=.5f, Beam=1.9f;
-        // Two rows of ten. A digit picks from the row in use, and pressed again
-        // the part above or below it.
-        internal const int Row=10;
-        internal static readonly HomeKind[] Strip={ HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof,
-            HomeKind.Steps, HomeKind.Lamp, HomeKind.Locker, HomeKind.AirUnit, HomeKind.Panel,
-            HomeKind.Solar, HomeKind.Turbine, HomeKind.Battery, HomeKind.PowerPost, HomeKind.Dock,
-            HomeKind.Press, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf };
+        internal const float Reach=HomeAim.Reach;
+        const float Join=10, Every=.15f, Lifting=.5f;
         readonly Expedition game;
         HomeField Field => game.Home;
         HomeLedger Ledger => Field.Ledger;
 
-        internal HomeKind Kind { get; private set; }=HomeKind.Deck;
+        internal HomeKind Kind { get; private set; }=HomeWheel.Room;
+        internal readonly HomeWheel Wheel=new();
         internal bool Active { get; private set; }
-        internal bool Choosing { get; private set; }
+        internal bool Choosing => Wheel.Open;
         internal HomeRefusal Why { get; private set; }
         internal bool Aimed { get; private set; }
         internal string Card { get; private set; }="";
@@ -37,52 +32,68 @@ namespace Heliopause
         internal int Stock { get; private set; }
         internal int Cost { get; private set; }
         internal float Undoing { get; private set; }
+        // How many places the look could mean. The first is shown.
+        internal int Offered => choices.Count;
         // The last edit that this player asked for, for the checks.
         internal HomeRefusal Last { get; private set; }
 
         float heading, turn, lift, since, asked, spun;
-        bool flipped, drawn, removing, set, told;
+        bool flipped, drawn, removing, set, told, spent;
         HomeSite site, draft;
         ushort key;
         HomeFitting spot;
         HomeSite moveSite;
         ushort moveKey, moveFitting;
         HomeKind before; // In hand when the lift began.
+        HomeKind former=HomeKind.Deck; // In hand before the part that is there now.
         double folded;   // kWh missing from the shelter that is coming down.
-        bool joining, onDeck;
+        bool joining, onDeck, hinders;
         // Counted a cell at a time while the player holds still.
         int around, counted;
         HomeAnchor surveyed;
+        // Open faces, places in the order they are meant, and the one that was picked with T.
         readonly List<ushort> open=new();
         readonly HashSet<ushort> listed=new();
-        HomeSite openSite;
+        readonly List<HomeAim.Choice> choices=new();
+        HomeSite openSite, pickedSite, firstSite;
+        ushort picked, first;
         int openRevision;
         HomeKind openKind;
         (HomeSite site,ushort key,HomeKind kind,int revision,bool flipped,HomeAnchor anchor,HomeFitting spot,int door) tested;
-        HomeSite placedSite;
         int door, wind;
 
         internal HomeBuild(Expedition game) => this.game=game;
 
         bool Kit => game.Pack.Held==Tool.Kit;
+        bool Drawing => Kind==HomeWheel.Room && !Kit && moveSite==null;
+        // What is held against the lattice. A room begins with its floor.
+        HomeKind Panel => Kit?HomeKind.FieldFloor:Drawing?HomeKind.Deck:Kind;
         internal bool Moving => moveSite!=null;
         internal HomeFitting Spot => spot;
         internal bool Ready => Aimed && Why==HomeRefusal.None;
+        // A guest has one question open at a time and hears the answer later.
+        bool Guest => game.Crew?.Active==true && !game.Crew.IsHost;
+        bool Busy => Guest && game.Crew.Get<CrewHomes>().Busy;
 
         internal static bool InHand(Expedition game) => game.Pack.Held is Tool.Builder or Tool.Kit && game.Outside && Inventory.OnFoot(game) &&
             !game.Pack.Open && !game.InOrbit;
 
         internal void Drop()
         {
-            Active=Choosing=Aimed=removing=set=false;
+            Active=Aimed=removing=set=false;
             Card=Note="";
             Undoing=0;
+            Wheel.Close();
             SetDown();
+            StopDrawing();
+            StopClosing();
             site=null;
             drawn=false;
+            // Looking into the pack is no reason to forget. Putting the tool away is.
+            if(game.Pack.Held!=Tool.Builder) Forget();
         }
 
-        // Digits belong to the part strip while Q is held.
+        // Digits belong to the wheel while it is open.
         internal bool Digits(Hands k) => InHand(game) && !Kit && k.Held(Act.Parts);
 
         internal void Handle(Hands k,float dt,bool free)
@@ -102,20 +113,27 @@ namespace Heliopause
             // Trackpads send many small steps. One part of a notch is no turn.
             spun=Abs(wheel)<.01f?MoveTowards(spun,0,dt*2):spun+Clamp(wheel,-1,1);
             if(Abs(spun)>=.9f) { notch=spun>0?1:-1; spun=0; }
-            if(k.TurnStep!=0) notch=k.TurnStep;
             bool option=k.Held(Act.Free);
-            Choosing=!Kit && k.Held(Act.Parts);
-            if(Choosing)
+            if(!Kit)
             {
-                int at=Array.IndexOf(Strip,Kind);
-                int next=k.PartStep!=0?k.PartStep:-notch;
-                if(next!=0) Pick(Strip[(at+next+Strip.Length)%Strip.Length]);
-                if(Hands.Digit(Row) is >=0 and int i) Pick(Strip[(at%Row==i?Row-at/Row*Row:at/Row*Row)+i]);
-                notch=0;
+                if(Wheel.Tick(k,dt,Kind,notch,out var taken,out bool tapped))
+                {
+                    if(tapped) taken=former;
+                    if(taken!=HomeKind.None) Pick(taken);
+                }
+                if(Wheel.Open)
+                {
+                    // The click that turned the page sets nothing.
+                    spent=true;
+                    notch=0;
+                }
             }
-            if(!Kit && HomeShape.Painted(Kind) && moveSite==null && k.Down(Act.Colour))
+            if(!Wheel.Open && k.TurnStep!=0) notch=k.TurnStep;
+            if(!k.Held(Act.Place)) spent=false;
+            if(!Kit && (HomeShape.Painted(Kind) || Drawing) && moveSite==null && k.Down(Act.Colour))
             {
                 Colour=(Colour+1)%HomePart.Paints;
+                just=0;
                 game.SwitchSound(true);
             }
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
@@ -123,22 +141,42 @@ namespace Heliopause
             HomeField.View view=null;
             ushort struck=0, fixture=0;
             if(hit && solid.distance<=Reach) Field.Struck(solid,out view,out struck,out fixture);
-            Small(ray,hit?solid.distance:Reach,ref view,ref fixture);
+            float stop=hit?solid.distance:float.PositiveInfinity;
+            var (floor,cell,far)=(view,struck,stop);
+            // Frames of walls are open to a boot and still something to look at.
+            Framed(ray,false,ref stop,ref view,ref struck,ref fixture);
+            Small(ray,Min(Reach,stop),ref view,ref fixture);
+            Answer();
             Take(k,dt,view,struck,fixture);
+            if(!Kit && k.Down(Act.TakeBack)) { if(rectangle) { StopDrawing(); spent=true; } else TakeBack(); }
             if(notch!=0) Spin(notch,option);
-            Aim(ray,hit,solid,view,struck,option);
-            Judge();
+            // What the hand lets go of is the room that the last card has shown.
+            bool letting=rectangle && !k.Held(Act.Place);
+            if(rectangle) { if(!letting) Stretch(ray,hit && GroundBed.Terrain(solid.collider)?solid.point:null); }
+            else if(Drawing)
+            {
+                ushort none=0;
+                Framed(ray,true,ref far,ref floor,ref cell,ref none);
+                Aim(k,ray,hit,solid,floor,cell,far,option);
+            }
+            else Aim(k,ray,hit,solid,view,struck,stop,option);
+            if(!letting) Judge();
             Press(k);
-            Describe();
+            Closing(k,view,struck);
+            Describe(view,struck,fixture);
         }
 
         void Pick(HomeKind kind)
         {
             SetDown();
             if(kind==Kind) return;
+            StopDrawing();
+            former=Kind;
             Kind=kind;
             site=null;
             flipped=false;
+            pickedSite=null;
+            just=0;
             game.SwitchSound(true);
         }
 
@@ -153,6 +191,7 @@ namespace Heliopause
 
         void Spin(int notch,bool option)
         {
+            if(rectangle) return;
             if(site==draft && draft!=null)
             {
                 if(option) lift=Clamp(lift+notch*.25f,0,2.75f);
@@ -161,6 +200,22 @@ namespace Heliopause
             }
             if(HomeShape.Fitted(Kind)) turn=Repeat(turn+notch*(option?15:90),360);
             else flipped=!flipped;
+        }
+
+        readonly HashSet<ushort> ajar=new();
+        // The first panel on the sight line, if it is nearer than anything solid.
+        void Framed(Ray ray,bool through,ref float stop,ref HomeField.View view,ref ushort struck,ref ushort fixture)
+        {
+            foreach(var v in Field.Near)
+            {
+                if(!v.Awake || !v.Root || v.Distance>70) break;
+                float near=Min(stop,Reach)-.03f;
+                ajar.Clear();
+                foreach(var d in v.Doors) if(d.Aperture>.5f) ajar.Add(d.Key);
+                if(!HomeAim.Strike(v.Site.Parts,Asked(v.Site),ajar,v.Root.InverseTransformPoint(ray.origin),v.Root.InverseTransformDirection(ray.direction),ref near,out ushort key,through)) continue;
+                stop=near;
+                (view,struck,fixture)=(v,key,0);
+            }
         }
 
         // Lamps and the panel have no collider. Meet them by their size.
@@ -223,6 +278,7 @@ namespace Heliopause
                 else if(some)
                 {
                     before=Kind;
+                    StopDrawing();
                     moveSite=view.Site;
                     (moveKey,moveFitting)=(fixture!=0?(ushort)0:struck,fixture);
                     Kind=fixture!=0?fitting.Kind:part.Kind;
@@ -232,11 +288,11 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
-            bool held=k.Held(Act.TakeDown) && some;
+            bool held=k.Held(Act.TakeDown) && some && !rectangle;
             if(!held) { Undoing=0; if(!k.Held(Act.TakeDown)) removing=false; return; }
             if(removing) return;
-            Undoing+=dt/Lifting;
-            if(Undoing<1) return;
+            Undoing=Min(1,Undoing+dt/Lifting);
+            if(Undoing<1 || Busy) return;
             Undoing=0;
             // One press takes one part, however long it is held.
             removing=true;
@@ -249,6 +305,8 @@ namespace Heliopause
                 if(game.Pack.Store.Room(Tool.Kit)<0) { Refuse(HomeRefusal.Pack); return; }
                 edit.Action=HomeAction.Fold;
             }
+            else if(fixture!=0) RememberGone(view.Site,fitting);
+            else Remember(view.Site,part,new HomePart(struck,HomeKind.None),false);
             Send(edit);
         }
 
@@ -263,13 +321,22 @@ namespace Heliopause
             if(no!=HomeRefusal.None) game.CrewNotice(HomeLedger.Explain(no));
         }
 
+        // The host has turned something down. While frames close, a friend may have been
+        // faster and the card tells about the stock, so neither is worth a word.
+        internal void Heard(HomeRefusal no)
+        {
+            Last=no;
+            if(Time.time<hushed && no is HomeRefusal.Changed or HomeRefusal.Stock) return;
+            Refuse(no);
+        }
+
         HomeRefusal Send(HomeEdit edit)
         {
             var no=Field.Submit(edit);
             // The kit leaves and returns with the panels it is made of. In a
             // crew the host's answer moves it instead.
-            if(no==HomeRefusal.None && (game.Crew?.Active!=true || game.Crew.IsHost)) Settle(edit.Action);
-            Refuse(no);
+            if(no==HomeRefusal.None && !Guest) Settle(edit.Action);
+            Heard(no==HomeRefusal.None && edit.Action==HomeAction.Set && !Guest?Ledger.Left:no);
             return no;
         }
 
@@ -288,96 +355,79 @@ namespace Heliopause
             }
         }
 
-        // Faces that a part of this kind could take, from what stands there.
-        List<ushort> Faces(HomeSite home,HomeKind kind)
-        {
-            if(openSite==home && openRevision==home.Revision && openKind==kind) return open;
-            (openSite,openRevision,openKind)=(home,home.Revision,kind);
-            open.Clear();
-            listed.Clear();
-            void Offer(ushort face) { if(HomeShape.Legal(face) && !home.Parts.ContainsKey(face) && listed.Add(face)) open.Add(face); }
-            bool level=HomeShape.Level(kind);
-            foreach(var p in home.Parts.Values)
-            {
-                int s=HomeShape.Storey(p.Key);
-                if(HomeShape.Slot(p.Key)==HomeShape.Floor)
-                {
-                    // Nobody means a roof when they look past the edge of a ground deck.
-                    if(level && !HomeShape.Legged(kind) && HomeShape.Legged(p.Kind) && s<=HomeShape.Ground) continue;
-                    for(int side=0;side<4;side++)
-                    {
-                        if(!level) { Offer(HomeShape.Edge(p.Key,side,s)); continue; }
-                        if(!HomeShape.Next(p.Key,side,out var next)) continue;
-                        Offer(next);
-                        // A deck may step down a slope or up a bank by one storey.
-                        if(!HomeShape.Legged(kind)) continue;
-                        if(s>0) Offer((ushort)(next-(1<<10)));
-                        if(s+1<HomeShape.Storeys) Offer((ushort)(next+(1<<10)));
-                    }
-                    continue;
-                }
-                if(s+1>=HomeShape.Storeys || p.Kind==HomeKind.Steps) continue;
-                if(!level) { Offer((ushort)(p.Key+(1<<10))); continue; }
-                for(int side=0;side<2;side++) if(HomeShape.Beside(p.Key,side,out var floor)) Offer((ushort)(floor+(1<<10)));
-            }
-            return open;
-        }
-
-        void Aim(Ray ray,bool hit,RaycastHit solid,HomeField.View view,ushort struck,bool option)
+        // Where the look goes. The list is made anew every frame, and T steps on in it.
+        void Aim(Hands k,Ray ray,bool hit,RaycastHit solid,HomeField.View view,ushort struck,float stop,bool option)
         {
             var before=(site,key);
             bool was=set;
-            set=joining=false;
-            var kind=Kit?HomeKind.FieldFloor:Kind;
-            if(HomeShape.Fitted(kind)) { Fit(ray,hit,solid,option); return; }
-            float limit=hit?solid.distance+.7f:Reach;
-            HomeSite best=null;
-            ushort face=0;
-            float nearest=Beam;
-            bool through=false;
+            set=joining=already=false;
+            choices.Clear();
+            var kind=Panel;
+            hinders=false;
+            if(HomeShape.Fitted(kind))
+            {
+                // Nothing hangs on an open frame. What stands is set through it.
+                hinders=kind is HomeKind.Lamp or HomeKind.Panel or HomeKind.Shelf && view!=null && view.Site.Parts.TryGetValue(struck,out var bare) && bare.Framed;
+                if(!hinders) Fit(ray,hit,solid,option);
+                return;
+            }
             foreach(var v in Field.Near)
             {
                 if(!v.Awake || !v.Root || v.Distance>70) break;
                 if(moveSite!=null && v.Site!=moveSite || !Field.MayBuild(game.FreightPeer,v.Site.Owner)) continue;
-                var origin=v.Root.InverseTransformPoint(ray.origin);
+                var from=v.Root.InverseTransformPoint(ray.origin);
                 var way=v.Root.InverseTransformDirection(ray.direction);
-                foreach(var candidate in Faces(v.Site,kind))
+                // A room may begin on any floor that is seen from above.
+                if(Drawing && view==v && HomeShape.Slot(struck)==HomeShape.Floor && way.y<0 && v.Site.Parts.ContainsKey(struck))
                 {
-                    if(Kit && !Fresh(v.Site,candidate)) continue;
-                    var at=HomeShape.Centre(candidate);
-                    if(HomeShape.Slot(candidate)!=HomeShape.Floor) at.y+=1;
-                    var to=at-origin;
-                    float along=Vector3.Dot(to,way);
-                    if(along<.4f || along>Reach || along-1.2f>limit) continue;
-                    // The sight line has to pass near the face, and of two in a row the nearer wins.
-                    float off=(to-way*along).magnitude+.05f*along;
-                    if(was && v.Site==before.site && candidate==before.key) off-=Keep;
-                    if(off>=nearest) continue;
-                    nearest=off;
-                    through=Crosses(candidate,origin,way,hit?solid.distance:Reach);
-                    best=v.Site;
-                    face=candidate;
+                    choices.Clear();
+                    choices.Add(new HomeAim.Choice { Site=v.Site, Face=struck, Rank=HomeAim.Through });
+                    break;
+                }
+                int count=choices.Count;
+                HomeAim.Rank(v.Site,kind,Colour,Faces(v.Site,kind),Asked(v.Site),from,way,stop,hit?solid.distance:float.PositiveInfinity,view==v && !Kit && !Drawing && moveSite==null?struck:null,
+                    running,was && v.Site==before.site?before.key:null,choices);
+                if(Kit) choices.RemoveAll(c=>c.Site==v.Site && !Fresh(v.Site,c.Face));
+            }
+            // A row of walls stays on the storey of its first one.
+            if(running && HomeShape.Upright(kind)) choices.RemoveAll(c=>HomeShape.Storey(c.Face)!=level);
+            choices.Sort(HomeAim.Compare);
+            if(Resting(ray,view,struck))
+            {
+                HomeSite home=null;
+                foreach(var s in Ledger.Sites) if(Same(s.Anchor,justAt)) home=s;
+                // The first deck of a guest is still on its way.
+                if(home==null && Busy) return;
+                // Taken down again, so the place is free.
+                if(home==null || !home.Parts.ContainsKey(just) && Asked(home)?.Contains(just)!=true) just=0;
+                else
+                {
+                    choices.RemoveAll(c=>c.Site==home && c.Face==just);
+                    choices.Insert(0,new HomeAim.Choice { Site=home, Face=just, Rank=HomeAim.Here });
                 }
             }
-            // A panel already there can be changed for another of its shape. An
-            // open face in front of it that the eye looks through comes first.
-            if(!through && !Kit && view!=null && moveSite==null && view.Site.Parts.TryGetValue(struck,out var there) && (there.Kind!=kind || HomeShape.Painted(kind) && there.Colour!=Colour) && HomeShape.Fits(kind,struck) &&
-                there.Kind!=HomeKind.Steps && (HomeShape.Upright(kind)?kind!=HomeKind.Steps:HomeShape.Fabric(there.Kind) || kind==HomeKind.Deck))
+            if(choices.Count>0)
             {
-                site=view.Site;
-                key=struck;
-                flipped=there.Is(HomePart.Flipped);
+                // The step to the next place lasts as long as the look means the same first one.
+                int at=0;
+                if(running || choices[0].Site!=firstSite || choices[0].Face!=first) pickedSite=null;
+                (firstSite,first)=(choices[0].Site,choices[0].Face);
+                if(pickedSite!=null) at=Max(0,choices.FindIndex(c=>c.Site==pickedSite && c.Face==picked));
+                if(!Kit && !Drawing && !Wheel.Open && !running && k.Down(Act.NextPlace) && choices.Count>1)
+                {
+                    at=(at+1)%choices.Count;
+                    game.SwitchSound(true);
+                }
+                (pickedSite,picked)=(choices[at].Site,choices[at].Face);
+                // What stands there is what the hand holds. Only E has something left to do.
+                if(choices[at].Rank==HomeAim.Here && !(solidly && Standing(pickedSite,picked).Framed)) { already=true; return; }
+                (site,key)=(pickedSite,picked);
+                if(site.Parts.TryGetValue(key,out var there)) flipped=there.Is(HomePart.Flipped);
+                else if(site!=before.site || key!=before.key) flipped=Inward(site,key);
                 set=true;
                 return;
             }
-            if(best!=null)
-            {
-                if(best!=before.site || face!=before.key) flipped=Inward(best,face);
-                site=best;
-                key=face;
-                set=true;
-                return;
-            }
+            pickedSite=firstSite=null;
             onDeck=view!=null;
             if(!HomeShape.Legged(kind) || moveSite!=null || onDeck) return;
             // Somebody who looks ahead instead of down means the ground a few
@@ -401,7 +451,7 @@ namespace Heliopause
                     var p=v.Root.InverseTransformPoint(solid.point);
                     foreach(var candidate in Faces(v.Site,kind))
                     {
-                        if(Kit && !Fresh(v.Site,candidate)) continue;
+                        if(Kit && !Fresh(v.Site,candidate) || Asked(v.Site)?.Contains(candidate)==true) continue;
                         var at=HomeShape.Centre(candidate);
                         // Of the storeys at one place, the one that the ground is nearest to.
                         float gap=new Vector2(at.x-p.x,at.z-p.z).magnitude+.2f*Abs(at.y-.5f-p.y);
@@ -415,6 +465,7 @@ namespace Heliopause
                 if(set) return;
             }
             // Open ground starts a new home.
+            ground=solid.point;
             var offset=game.Rotation*solid.point;
             draft??=new HomeSite();
             draft.Id=0;
@@ -432,15 +483,27 @@ namespace Heliopause
             set=true;
         }
 
-        static bool Crosses(ushort face,Vector3 origin,Vector3 way,float limit)
+        // After a click the same look means the part that the click has set. The next place needs
+        // another look, or T.
+        ushort just;
+        HomeAnchor justAt;
+        Vector3 justFrom, justWay, ground;
+        bool already;
+        int level=-1; // Storey of a held row.
+        bool Resting(Ray ray,HomeField.View view,ushort struck)
         {
-            var at=HomeShape.Centre(face);
-            int axis=HomeShape.Slot(face)==HomeShape.Floor?1:HomeShape.Slot(face)==HomeShape.West?0:2;
-            if(Abs(way[axis])<.001f) return false;
-            float along=(at[axis]-origin[axis])/way[axis];
-            var p=origin+way*along-at;
-            if(along<=0 || along>=limit) return false;
-            return axis==1?Abs(p.x)<1.5f && Abs(p.z)<1.5f:Abs(axis==0?p.z:p.x)<1.5f && p.y is >0 and <HomeShape.Clear;
+            if(just==0 || running || Drawing || Kit || moveSite!=null) return false;
+            bool still=Vector3.Angle(justWay,ray.direction)<2 && (justFrom-ray.origin).sqrMagnitude<.09f;
+            if(!still && !(view!=null && struck==just && Same(view.Site.Anchor,justAt))) just=0;
+            return just!=0;
+        }
+
+        List<ushort> Faces(HomeSite home,HomeKind kind)
+        {
+            if(openSite==home && openRevision==home.Revision && openKind==kind) return open;
+            (openSite,openRevision,openKind)=(home,home.Revision,kind);
+            HomeAim.Open(home.Parts,kind,open,listed);
+            return open;
         }
 
         // All six faces of a shelter have to be free.
@@ -564,8 +627,8 @@ namespace Heliopause
 
         HomeEdit Edit()
         {
-            var edit=new HomeEdit { Peer=game.FreightPeer, Kind=Kit?HomeKind.FieldFloor:Kind, Key=key, Revision=site.Revision, Site=site==draft?(byte)0:site.Id,
-                State=State(Kit?HomeKind.FieldFloor:Kind) };
+            var kind=Panel;
+            var edit=new HomeEdit { Peer=game.FreightPeer, Kind=kind, Key=key, Revision=site.Revision, Site=site==draft?(byte)0:site.Id, State=State(kind) };
             if(site==draft) edit.Anchor=draft.Anchor;
             if(site.Parts.TryGetValue(key,out var there)) (edit.Found,edit.FoundState)=(there.Kind,there.State);
             if(HomeShape.Fitted(edit.Kind)) edit.Spot=spot;
@@ -584,16 +647,30 @@ namespace Heliopause
         }
 
         byte State(HomeKind kind) => (byte)((flipped && HomeShape.Slot(key)!=HomeShape.Floor?HomePart.Flipped:0)|
-            (HomeShape.Painted(kind) && moveSite==null?HomePart.Coat(Colour):0));
+            (HomeShape.Painted(kind) && moveSite==null?HomePart.Coat(Colour):0)|(Light(kind)?HomePart.Frame:0));
+
+        // A new panel starts as a frame. What stands finished is changed for something
+        // finished, and with E held it is finished at once as far as the stock goes.
+        bool Light(HomeKind kind)
+        {
+            if(Kit || !HomeShape.Framable(kind) || site==null) return false;
+            if(moveSite!=null) return moveSite.Parts.TryGetValue(moveKey,out var lifted) && lifted.Framed;
+            bool there=site.Parts.TryGetValue(key,out var old);
+            // With E held a click on a frame of the same kind closes that one.
+            if(there && (!old.Framed || solidly && old.Kind==kind)) return false;
+            return !solidly || HomeShape.Kg(kind)-(there?HomeShape.FrameKg:0)>Stock;
+        }
 
         void Judge()
         {
             Aimed=set && site!=null;
             if(!Aimed) { Why=HomeRefusal.None; Cost=0; return; }
-            if(Kit) Sides();
-            var state=(site,key,Kit?HomeKind.FieldFloor:Kind,site.Revision,flipped,site.Anchor,spot,door|wind<<2|Colour<<4);
-            Cost=Kit || moveSite!=null?0:HomeShape.Kg(Kind)-(HomeShape.Fitted(Kind) || !site.Parts.TryGetValue(key,out var old)?0:HomeShape.Kg(old.Kind));
             Stock=Ledger.Within(game.FreightPeer,site,Field);
+            if(Drawing) { Measure(); return; }
+            if(Kit) Sides();
+            var now=new HomePart(key,Panel,State(Panel));
+            var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4);
+            Cost=Kit || moveSite!=null?0:HomeShape.Fitted(Kind)?HomeShape.Kg(Kind):HomeShape.Kg(now)-(site.Parts.TryGetValue(key,out var old)?HomeShape.Kg(old):0);
             if(!state.Equals(tested) || Time.time>asked)
             {
                 tested=state;
@@ -674,41 +751,54 @@ namespace Heliopause
 
         void Press(Hands k)
         {
-            if(!k.Held(Act.Place)) return;
+            if(!k.Held(Act.Place)) { running=false; if(rectangle) Finish(); return; }
             bool fresh=k.Down(Act.Place);
-            if(!Aimed || Choosing) return;
-            // Hold and walk for a run of the same part. Kits and moves are one at a time.
-            if(!fresh && (Kit || moveSite!=null || HomeShape.Fitted(Kind) || Why!=HomeRefusal.None || Time.time<since+Every ||
-                placedSite!=null && site!=placedSite && site==draft || site.Parts.ContainsKey(key))) return;
+            if(rectangle || spent || Wheel.Open) return;
+            if(fresh)
+            {
+                since=Time.time+Settling;
+                running=false;
+                level=-1;
+                // From now on E finishes what the clicks set and closes nothing else.
+                if(solidly && !sole) { sole=true; shut=0; }
+            }
+            if(!Aimed) return;
+            if(Drawing) { if(fresh) StartDrawing(); return; }
+            // Hold and look or walk for a run of the same part. Kits and moves are one at a
+            // time. A click that lasts a little long sets one part and no second.
+            if(!fresh)
+            {
+                if(Kit || moveSite!=null || HomeShape.Fitted(Kind) || Time.time<since) return;
+                if(level<0) level=HomeShape.Storey(key);
+                if(!running) { running=true; return; } // The look is ranked anew first.
+                if(Why!=HomeRefusal.None || site==draft || site.Parts.ContainsKey(key)) return;
+                since=Time.time+Every;
+            }
             if(Why!=HomeRefusal.None) { Refuse(Why); return; }
             var edit=Edit();
-            since=Time.time;
-            if(Send(edit)!=HomeRefusal.None) return;
-            placedSite=site==draft?null:site;
+            // Everything from one hold of E is one thing to take back.
+            bool more=!fresh || solidly && past?.Press==pressed;
+            if(Kit || moveSite!=null || HomeShape.Fitted(Kind) || site==draft)
+            {
+                if(Busy) return;
+                if(moveSite!=null) RememberMove(edit);
+                else if(!Kit && HomeShape.Fitted(Kind)) RememberSet(site,spot);
+                else if(!Kit) Remember(site,new HomePart(key,HomeKind.None),new HomePart(key,edit.Kind,edit.State),more);
+                if(Send(edit)!=HomeRefusal.None) return;
+            }
+            else Want(new HomePart(key,edit.Kind,edit.State),more);
+            if(!Kit && moveSite==null && !HomeShape.Fitted(Kind))
+            {
+                if(level<0) level=HomeShape.Storey(key);
+                (just,justAt,justFrom,justWay)=(key,site.Anchor,game.eyes.transform.position,game.eyes.transform.forward);
+            }
             if(site==draft) { draft=null; site=null; set=false; Aimed=false; }
             SetDown();
             asked=0;
+            pickedSite=null;
         }
-
-        void Describe()
-        {
-            bool painted=!Kit && HomeShape.Painted(Kind);
-            Card=Kit?$"Shelter kit    {game.Pack.Store.Holds(Tool.Kit)}":
-                moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":$"{HomeShape.Name(Kind)}    {HomeShape.Kg(Kind)} kg{(painted?"    "+HomeShape.Colour(Colour):"")}";
-            string room=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
-            Note=!Aimed?Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
-                    HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
-                Why==HomeRefusal.Far?$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m":
-                Why!=HomeRefusal.None?HomeLedger.Explain(Why):
-                Promise.Length>0?Promise:
-                Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
-                site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?"":room):
-                joining?$"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(Application.platform==RuntimePlatform.OSXPlayer || Application.platform==RuntimePlatform.OSXEditor?"Option":"Alt")} to start a new one":
-                site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":"";
-            Keys=Kit?"Click unfold     Wheel turn     X fold up":moveSite!=null?"Click set down     Wheel turn     F leave it":
-                $"Click place     Wheel turn     Q parts{(painted?"     R colour":"")}     C copy     F move     X take down";
-            if(!Aimed) Stock=Ledger.Stock(game.FreightPeer);
-        }
+        const float Settling=.25f;
+        bool running;
 
         // The cable it would lay to the home by itself.
         HomeCord lead;
@@ -734,11 +824,28 @@ namespace Heliopause
         // Shown over the finished frame, at the place that the ledger will use.
         internal void Draw()
         {
-            if(!Active || !Aimed || site==null || !InHand(game) || !HomeShape.Yard(Kind) || Kit) Lay(false);
-            if(!Active || !Aimed || site==null || !InHand(game)) return;
+            // Nothing stands in front of the panels while they close.
+            bool shown=Active && Aimed && site!=null && !Wheel.Open && shut==0 && InHand(game);
+            if(!shown || !HomeShape.Yard(Kind) || Kit) Lay(false);
+            if(!shown) return;
             Field.Locate(site,out var at,out var facing);
             var frame=Matrix4x4.TRS(at,facing,Vector3.one);
             bool no=Why!=HomeRefusal.None;
+            if(Drawing)
+            {
+                var feet=Field.Into(site,game.transform.position);
+                if(rectangle) { foreach(var part in shape) if(!InTheWay(part.Key,feet)) Show(frame,part,no); return; }
+                // Until the button is down there is only the outline of one cell, and none round the
+                // player's own feet.
+                var middle=HomeShape.Centre(key);
+                if(Abs(feet.x-middle.x)<1.6f && Abs(feet.z-middle.z)<1.6f && Abs(feet.y-middle.y)<2) return;
+                for(int side=0;side<4;side++)
+                {
+                    ushort edge=HomeShape.Edge(key,side,HomeShape.Storey(key));
+                    Field.Preview(Part.FrameRim,frame*Matrix4x4.TRS(HomeShape.Centre(edge)+Vector3.up*.05f,Quaternion.Euler(0,side*90+180,0),new Vector3(1,.25f,1)),no);
+                }
+                return;
+            }
             if(Kit)
             {
                 foreach(var part in HomeLedger.Kit(key,door,wind)) Show(frame,part,no);
@@ -754,7 +861,16 @@ namespace Heliopause
                 Lay(spot.Mount==HomeMount.Ground && HomeShape.Yard(Kind) && !no);
                 return;
             }
-            Show(frame,new HomePart(key,Kind,flipped?HomePart.Flipped:(byte)0),no);
+            Show(frame,new HomePart(key,Kind,State(Kind)),no);
+        }
+
+        // Nothing of a drawn room is shown through the player.
+        static bool InTheWay(ushort face,Vector3 feet)
+        {
+            int slot=HomeShape.Slot(face);
+            var gap=feet-HomeShape.Centre(face);
+            if(gap.y is <-2 or >2.75f) return false;
+            return new Vector2(Max(0,Abs(gap.x)-(slot==HomeShape.West?0:1.5f)),Max(0,Abs(gap.z)-(slot==HomeShape.South?0:1.5f))).magnitude<(slot==HomeShape.Floor?.3f:1.2f);
         }
 
         void Show(in Matrix4x4 frame,in HomePart part,bool no)
@@ -771,8 +887,8 @@ namespace Heliopause
                     Field.Preview(Part.Step,frame*Matrix4x4.TRS(HomeShape.Centre(part.Key)+way*(.09f+i*going)-Vector3.up*(i*rise),turn*Quaternion.Euler(0,180,0),Vector3.one),no);
                 return;
             }
-            Field.Preview(HomeParts.Of(part.Kind),pose,no);
-            if(HomeShape.Doorway(part.Kind))
+            Field.Preview(HomeParts.Of(part),pose,no);
+            if(HomeShape.Doorway(part.Kind) && !part.Framed)
                 foreach(int s in new[]{1,-1}) Field.Preview(part.Kind==HomeKind.Door?Part.Leaf:Part.FieldLeaf,pose*Matrix4x4.Scale(new Vector3(s,1,1)),no);
         }
     }

@@ -30,6 +30,8 @@ namespace Heliopause
         BoxCollider liner, aft, cargo;
         Expedition player;
         CargoRamp ramp;
+        // A coarse copy of a hull with a plan, hung on the same moving bodies.
+        KestrelModel coarse;
         readonly List<(BoxCollider source,BoxCollider proxy)> gate = new();
         Renderer shell;
         enum Surface : byte { Fitting, Plating, Glass, SideGlass, Liner }
@@ -129,7 +131,25 @@ namespace Heliopause
                     !kestrel && source.name=="WindowSide" ? Surface.SideGlass : Surface.Glass);
                 skin.Add((source,shape,pristine));
             }
-            if(kestrel)
+            if(kestrel && model.Rig!=null)
+            {
+                liner=Liner("Pressure liner",new(0,1.4f,6.15f),new(4.9f,2.8f,2.9f));
+                aft=cargo=Liner("Cargo rain liner",new(0,1.4f,-2.0f),new(4.4f,2.8f,13.2f));
+                Liner("Crew liner",new(0,2.475f,11.3f),new(2.56f,2.12f,3.3f));
+                Liner("Step liner",new(0,1.9f,8.65f),new(1.6f,3.2f,1.9f));
+                Liner("Cab liner",new(0,2.475f,13.95f),new(2.8f,2.12f,1.9f));
+                Liner("Nose liner",new(0,2.4f,15.45f),new(1.6f,1.7f,1.1f));
+                // The near level has the outline of the full one and a fifth of
+                // its triangles. Nobody sees it, so its renderers stay off.
+                coarse=KestrelModel.LoadLevel(model,"DrayNear");
+                foreach(var part in coarse.Parts)
+                {
+                    bool pane=HullSkin.Clear(part);
+                    Catch(part.Transform.GetComponent<MeshFilter>(),part.Mesh,!pane && part.Parent=="",pane);
+                    if(!shell && part.Parent=="") shell=part.Renderer;
+                }
+            }
+            else if(kestrel)
             {
                 // Stop at the inboard face of the two sliding leaves. A
                 // single rectangular liner would occlude the boarding well.
@@ -138,7 +158,7 @@ namespace Heliopause
                 Liner("Lounge liner",new(0,1,2.61f),new(7.06f,2.20f,7.92f));
                 Liner("Bridge liner",new(0,1,7.56f),new(5.62f,2.12f,3.63f));
                 Liner("Bow liner",new(0,.92f,10.21f),new(3.92f,1.95f,3.14f));
-                if(model.IsSounder)
+                if(model.Type.Stern)
                     cargo=Liner("Cargo rain liner",new(0,1.325f,-13.45f),new(4.36f,2.65f,8.30f));
                 // A visiting pilot keeps the animated boarding assembly and
                 // glazing while the pressure skin follows the hosted ship.
@@ -288,7 +308,7 @@ namespace Heliopause
 
         void SyncSkin()
         {
-            if(cargo) SyncGate(player.ObservedRamp);
+            if(cargo && !coarse) SyncGate(player.ObservedRamp as CargoRamp);
             // Keep the full-detail hull as a stable catchment. Binding its
             // mutable render mesh makes PhysX recook half a million triangles
             // on every strike. Smaller fractured panes still update in place.
@@ -811,6 +831,11 @@ namespace Heliopause
                 raw.Dispose();
             }
             if(surfaces) Destroy(surfaces.gameObject);
+            if(coarse)
+            {
+                foreach(var part in coarse.Parts) if(part.Renderer) Destroy(part.Renderer.gameObject);
+                Destroy(coarse.gameObject);
+            }
             tracing.Complete();
             if(rays.IsCreated) { rays.Dispose(); results.Dispose(); }
             shelter?.Dispose();

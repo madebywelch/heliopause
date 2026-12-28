@@ -91,6 +91,16 @@ namespace Heliopause
         internal float load=1;
         // Metres that the freight moves the load centre along the deck.
         internal float trim;
+        // The parked load on one leg against the mean of all four. A ship that
+        // balances ahead of the middle of its gear has its fore struts charged
+        // higher, so it stands level all the same.
+        internal static float Charge(int i)
+        {
+            var feet=LandingGear.Feet;
+            float half=(feet[0].z-feet[2].z)*.5f;
+            return 1+Fleet.Active.Balance*(feet[i].z-Midships)/(half*half);
+        }
+
         internal static float Midships => (LandingGear.Feet[0].z+LandingGear.Feet[2].z)*.5f;
 
         // Sealed nitrogen follows a polytropic curve, so the last third of
@@ -100,12 +110,13 @@ namespace Heliopause
         {
             const float Index=1.2f;
             readonly float column,charge;
-            Gas(float column)
+            Gas(float column,float spring)
             {
                 this.column=column;
-                charge=1/(Mathf.Pow(1-Spring/column,-Index)-1);
+                charge=1/(Mathf.Pow(1-spring/column,-Index)-1);
             }
-            internal static Gas Charged => new(1.3f*(Spring-LandingGear.LoadedStop));
+            internal static Gas Charged => new(1.3f*(Spring-LandingGear.LoadedStop),Spring);
+            internal static Gas Of(Undercarriage gear) => new(1.3f*(gear.UnloadedTravel-gear.LoadedStop),gear.UnloadedTravel);
             float Left(float stroke) => Mathf.Max(.02f,1-stroke/column);
             internal float Load(float stroke) => Load(stroke,out _);
             internal float Load(float stroke,out float rate)
@@ -124,7 +135,7 @@ namespace Heliopause
             Height(up,mask,grade,pad,CrestFloor(up),load,trim,out energy,guess);
 
         internal static float FlatHeight(Vector3 up,int mask) =>
-            Height(up,mask,null,null,float.NegativeInfinity,1,0,out _);
+            Height(up,mask,null,null,float.NegativeInfinity,1,Fleet.Active.Balance,out _);
 
         // Lowest height of the hull alone, with no help from the struts.
         internal float Belly(Vector3 up) => Belly(up,grade,CrestFloor(up));
@@ -147,7 +158,7 @@ namespace Heliopause
 
             // Find the free spring equilibrium, then enforce the hard stops.
             // A foot beyond its free length carries nothing.
-            System.Span<float> spring=stackalloc float[4];
+            System.Span<float> spring=stackalloc float[4], charge=stackalloc float[4];
             int count=0;
             for(int i=0;i<4;i++)
             {
@@ -155,6 +166,7 @@ namespace Heliopause
                 if((mask&(1<<i))==0 || !float.IsFinite(surface)) continue;
                 float contact=surface+baseY-Vector3.Dot(up,feet[i]);
                 floor=Mathf.Max(floor,contact+Stop*up.y);
+                charge[count]=Charge(i);
                 spring[count++]=contact+Spring*up.y;
             }
             // The combined force falls steadily with height and curves one
@@ -167,8 +179,8 @@ namespace Heliopause
                 float force=-weight,rate=0;
                 for(int i=0;i<count;i++)
                 {
-                    force+=gas.Load(spring[i]-height,out float slope);
-                    rate+=slope;
+                    force+=charge[i]*gas.Load(spring[i]-height,out float slope);
+                    rate+=charge[i]*slope;
                 }
                 float next=rate>0 ? Mathf.Max(floor,height+force/rate) : floor;
                 float step=Mathf.Abs(next-height);
@@ -178,7 +190,7 @@ namespace Heliopause
             }
 
             energy=weight*(height+(Midships+trim)*up.z);
-            for(int i=0;i<count;i++) energy+=gas.Energy(spring[i]-height);
+            for(int i=0;i<count;i++) energy+=charge[i]*gas.Energy(spring[i]-height);
             return height;
         }
 

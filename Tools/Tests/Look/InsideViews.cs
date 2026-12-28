@@ -42,7 +42,7 @@ namespace Heliopause
             var places=new List<Vector3>{
                 new(0,.05f,8.5f),new(-2.4f,.05f,3.2f),new(.6f,.05f,1.5f),new(0,.05f,-2.4f),new(-2.6f,.05f,-3.4f),
                 new(1.2f,.05f,KestrelWalk.Entrance),new(2.35f,.05f,-4.4f),new(0,.05f,-5.1f),new(0,.05f,-5.62f),new(.4f,.05f,-6.3f),new(0,.05f,-8.6f)};
-            if(Sounder.Active) places.AddRange(new Vector3[]{new(0,.05f,-9.65f),new(-.4f,.05f,-11),new(0,.05f,-13.6f),new(.8f,.05f,-16.6f)});
+            if(Fleet.Active.Stern) places.AddRange(new Vector3[]{new(0,.05f,-9.65f),new(-.4f,.05f,-11),new(0,.05f,-13.6f),new(.8f,.05f,-16.6f)});
             yield return Sea();
             // Low sun reaches deepest into the rooms and throws the longest
             // shadows of things that stand out of view.
@@ -57,7 +57,7 @@ namespace Heliopause
                 if(open=="bay+hatch") hatch.Invoke(game,null);
                 if(open.EndsWith("ramp"))
                 {
-                    if(!Sounder.Active) continue;
+                    if(!Fleet.Active.Stern) continue;
                     game.Bay.CargoDoor.Toggle();
                     if(!game.ToggleCargoRamp()) throw new InvalidOperationException("The ramp did not lower");
                 }
@@ -455,7 +455,7 @@ namespace Heliopause
             var pictures=new List<Color32[]>();
             Stand(new Vector3(.05f,.045f,plane+1),180,3);
             game.Atmosphere.Reset(101,100);
-            game.Atmosphere.Step(1.6f,game.AmbientPressure,false,true,Sounder.Active,hatch:1);
+            game.Atmosphere.Step(1.6f,game.AmbientPressure,false,game.Hull.Air,hatch:1);
             yield return Frames(Mathf.RoundToInt(wait*45));
             float arrived=game.Atmosphere.Oxygen(ShipAir.Room.Cabin);
             var line=new StringBuilder();
@@ -597,7 +597,7 @@ namespace Heliopause
                 ("stairs",new(6.2f,-1.22f,KestrelWalk.Entrance)),("sill",new(2.9f,.05f,KestrelWalk.Entrance)),
                 ("vestibule",new(1.2f,.045f,KestrelWalk.Entrance)),("salon",new(.6f,.045f,1.5f)),
                 ("helm",new(0,.045f,8.5f)),("engine",new(0,.045f,-7.4f))};
-            if(Sounder.Active) places.Add(("hold",new(0,.05f,-13)));
+            if(Fleet.Active.Stern) places.Add(("hold",new(0,.05f,-13)));
             foreach(var lamp in UnityEngine.Object.FindObjectsByType<Light>())
                 if(lamp.isActiveAndEnabled && lamp.shadows!=LightShadows.None)
                     Debug.Log($"LOOK turn shadows from {lamp.name} at {lamp.transform.position} range {lamp.range}");

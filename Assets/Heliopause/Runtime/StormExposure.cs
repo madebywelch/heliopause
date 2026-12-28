@@ -22,12 +22,13 @@ namespace Heliopause
         float gustTime;
         Vector3 gust;
 
-        bool Covered(Vector3 point,Vector3 incoming,Transform vessel=null)
+        bool Covered(Vector3 point,Vector3 incoming,Transform vessel=null,HomeField homes=null)
         {
             int count=Physics.RaycastNonAlloc(point,-incoming,hits,32,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-                if(!vessel || !hits[i].collider.transform.IsChildOf(vessel)) return true;
+                // Wind and rain go through the bare steel of a home.
+                if((!vessel || !hits[i].collider.transform.IsChildOf(vessel)) && homes?.Bare(hits[i])!=true) return true;
             return false;
         }
 
@@ -90,9 +91,9 @@ namespace Heliopause
             var chest=game.transform.position+game.transform.up*(game.Feet?.Crouched==true ? .83f : 1.22f);
             var wind=local.Wind;
             wind.y=0;
-            bool wet=outside && local.Rain>.005f && !Covered(chest,inverse*Rain(local,Vector3.zero));
+            bool wet=outside && local.Rain>.005f && !Covered(chest,inverse*Rain(local,Vector3.zero),null,game.Home);
             bool exposed=outside && local.Severity>.02f && wind.sqrMagnitude>1 &&
-                !Covered(chest,inverse*wind.normalized);
+                !Covered(chest,inverse*wind.normalized,null,game.Home);
             Sheltered=!outside || !wet && !exposed && (local.Rain>.005f || local.Severity>.02f);
             Acid=wet?person.Acid:0;
 

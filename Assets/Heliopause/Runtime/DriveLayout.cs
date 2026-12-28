@@ -23,7 +23,8 @@ namespace Heliopause
             readonly bool kestrel;
             readonly float attitude;
 
-            public Loads(Vector3 translation,float yaw,float pitch,float torque,float rollCommand,bool kestrel=false)
+            public Loads(Vector3 translation,float yaw,float pitch,float torque,float rollCommand,bool kestrel=false,
+                float liftArms=5.2f/7.1f,float sideArms=8.76f/9.1f)
             {
                 this.kestrel=kestrel;
                 attitude=pitch;
@@ -45,15 +46,16 @@ namespace Heliopause
                 float support=down*share*(Chine*Chine/(Dorsal*Dorsal))*(ChineFore/AftArm);
                 noseUp=Mathf.Min(noseUp,(1-support)/trimRatio);
                 dorsal=noseUp*trimRatio+support;
-                foreLift=Mathf.Clamp01(translation.y);
-                aftLift=kestrel ? foreLift*(5.2f/7.1f) :
+                // The bank on the shorter arm pushes harder and is full first.
+                foreLift=Mathf.Clamp01(translation.y)/(kestrel ? Mathf.Max(1,liftArms) : 1);
+                aftLift=kestrel ? foreLift*liftArms :
                     foreLift*(ForeArm/AftArm)+noseDown*share*(Chine*Chine/(Lift*Lift));
                 if(kestrel) chineDown=down;
 
                 // Preserve the fore/aft ratio even as one bank reaches full
                 // pressure. Opposing lateral banks yaw about the same origin.
                 float bow=translation.x+yaw;
-                float stern=translation.x*(kestrel ? 8.76f/9.1f : SideFore/SideAft)-yaw;
+                float stern=translation.x*(kestrel ? sideArms : SideFore/SideAft)-yaw;
                 float limit=Mathf.Max(1,Mathf.Max(Mathf.Abs(bow),Mathf.Abs(stern)));
                 sideFore=bow/limit;
                 sideAft=stern/limit;

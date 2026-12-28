@@ -31,7 +31,7 @@ namespace Heliopause
             Surface("Cargo deck",new(0,-.055f,Mid),new(4.46f,.15f,Length+.002f));
             Surface("Cargo overhead",new(0,2.71f,Mid),new(4.46f,.12f,Length+.002f));
             for(int i=0;i<3;i++)
-                Surface("Cargo diffuser",new(0,2.57f,FreightRack.Center(i,true).z),new(.73f,.16f,1.92f));
+                Surface("Cargo diffuser",new(0,2.57f,ShipType.Sounder.Bay(i).z),new(.73f,.16f,1.92f));
             foreach(float z in Frames)
                 Surface("Cargo crossmember",new(0,2.59f,z),new(3.64f,.11f,.144f));
             Surface("Service reel",new(-1.965f,2.17f,-13.45f),new(.33f,.2f,.32f));
@@ -65,7 +65,7 @@ namespace Heliopause
             {
                 // The three spans share one pressing. Scuffs must not repeat.
                 var span=kit.Bay.Instance(parent);
-                span.localPosition=new(0,0,FreightRack.Center(i,true).z);
+                span.localPosition=new(0,0,ShipType.Sounder.Bay(i).z);
                 place.SetVector("_Shift",span.localPosition);
                 span.GetComponent<MeshRenderer>().SetPropertyBlock(place);
             }
@@ -73,7 +73,7 @@ namespace Heliopause
             lamps=new Light[6];
             for(int i=0;i<3;i++)
             {
-                var center=FreightRack.Center(i,true);
+                var center=ShipType.Sounder.Bay(i);
                 var go=new GameObject("Cargo downlight").transform;
                 go.SetParent(parent,false);
                 go.localPosition=new(0,2.48f,center.z);
@@ -117,7 +117,7 @@ namespace Heliopause
         internal Transform Pallet(Transform parent,int index)
         {
             var root=kit.Loader.Instance(parent);
-            var center=FreightRack.Center(index,true);
+            var center=ShipType.Sounder.Bay(index);
             root.localPosition=center;
             root.localRotation=Quaternion.Euler(0,Sign(center.x)*90,0);
             if(solid)
@@ -141,7 +141,7 @@ namespace Heliopause
 
         internal Panel Mark(Transform parent,int index,Font font,Material ink)
         {
-            var bay=FreightRack.Center(index,true);
+            var bay=ShipType.Sounder.Bay(index);
             var label=new GameObject("Bay marking").transform;
             label.SetParent(parent,false);
             label.localPosition=new(Sign(bay.x)*2.132f,1.38f,bay.z);
@@ -289,7 +289,7 @@ namespace Heliopause
             }
             for(int i=0;i<3;i++)
             {
-                var bay=FreightRack.Center(i,true);
+                var bay=ShipType.Sounder.Bay(i);
                 float s=Sign(bay.x),at=bay.z*1000;
                 for(int e=-1;e<=1;e+=2)
                 {

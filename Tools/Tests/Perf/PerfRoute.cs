@@ -992,7 +992,7 @@ namespace Heliopause
                 Stand(new Vector3(0,.05f,3),0);
                 foreach(var room in new[]{new Vector3(0,.05f,8.2f),new(-2.2f,.05f,-4.1f),new(0,.06f,-7.4f),new(.7f,.05f,-13.2f)})
                 {
-                    if(room.z<-12 && !Sounder.Active) continue;
+                    if(room.z<-12 && Fleet.Active.Air.Volumes.Hold<=0) continue;
                     Stand(room,90);
                     yield return Look(1.2f);
                 }

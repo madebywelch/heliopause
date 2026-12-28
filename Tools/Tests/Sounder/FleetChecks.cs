@@ -25,6 +25,13 @@ namespace Heliopause
             Require(Mathf.Abs(size.x-type.Size.x)<.06f && Mathf.Abs(size.y-type.Size.y)<.06f && Mathf.Abs(size.z-type.Size.z)<.06f,
                 $"{type} size is {size:F2} in the model and {type.Size:F2} in its description");
 
+            // The sweeps skip whatever is farther away than this.
+            foreach(var b in type.Form.Hull.Concat(type.Form.Fairings))
+            {
+                var far=Vector3.Max(b.max,-b.min);
+                Require(far.magnitude<type.Reach && type.Reach<=KestrelHull.FreightRadius,$"{type} reaches past {type.Reach} m at {b}");
+            }
+
             // Remote ships, landing sites and dust all still use Kestrel's legs.
             for(int i=0;i<4;i++)
                 Require(type.Legs[i].Sole==ShipType.Kestrel.Legs[i].Sole && type.Legs[i].Socket==ShipType.Kestrel.Legs[i].Socket,

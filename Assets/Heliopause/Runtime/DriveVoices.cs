@@ -91,7 +91,7 @@ namespace Heliopause
             kestrel=game.Model;
             ship=game.weather.transform;
             float beam=kestrel?1.48f:.4f;
-            exit=kestrel?KestrelDrives.Outlet(3,Sounder.Active):new(DriveLayout.Outer,1.45f,DriveLayout.Exit);
+            exit=kestrel?Fleet.Active.Outlets[3].Point:new(DriveLayout.Outer,1.45f,DriveLayout.Exit);
             idle=new(owner,ship,"Drive rotor","DriveIdle",1.6f,beam);
             intake=new(owner,ship,"Drive intake","DriveIntake",4,kestrel?4.6f:2.4f);
             combustion=new(owner,ship,"Main exhaust","DriveCombustion",7,exit.x);

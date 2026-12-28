@@ -23,7 +23,7 @@ namespace Heliopause
         internal float Outrush { get; private set; }
         public bool Venting => venting!=0;
         // Once a pilot has chosen not to wait, the valve shuts and the door does the rest.
-        internal bool Bleeding => Crew?.Visiting==true ? Drains(Room.Cabin) || Drains(Room.Cargo) : (venting&~impatient)!=0;
+        internal bool Bleeding => Crew?.Visiting==true ? Drains(ObservedHull.Air.Entry) || Drains(Room.Cargo) : (venting&~impatient)!=0;
         internal bool Vents(Room room) => (venting&1<<(int)room)!=0;
         internal bool Bleeds(Room room) => (venting&~impatient&1<<(int)room)!=0;
         // A passenger is not told about the valve. Air that leaves with every door shut says it.
@@ -71,8 +71,10 @@ namespace Heliopause
             return (room==Room.Cargo ? "E   Open the stern" : "E   Open the hatch")+(price.Length>0 ? "     "+price : "");
         }
 
-        internal bool OpenToSpace(Room room=Room.Cabin)
+        // By the side door unless a room is named.
+        internal bool OpenToSpace(Room? which=null)
         {
+            var room=which??Hull.Air.Entry;
             if(room==Room.Cargo ? RampRequested : open) return true;
             int bit=1<<(int)room;
             if(Vents(room))
@@ -87,17 +89,18 @@ namespace Heliopause
             impatient&=~bit;
             byHand=standing ? byHand|bit : byHand&~bit;
             if(InOrbit && weather.Contact) weather.Contact.Cook();
-            spaceSteps|=room==Room.Cabin;
+            spaceSteps|=room!=Room.Cargo;
             if(!Presses(room)) return true;
-            // Only the hold has to be empty. The rest of the ship keeps its air.
-            if(room==Room.Cargo && Bay.CargoDoor is { Open:true } gate) gate.Toggle();
+            // Only the hold has to be empty, or the hauler's lock. The rest of the ship keeps its air.
+            if(room!=Room.Cabin && Bay.CargoDoor is { Open:true } gate) gate.Toggle();
+            if(room==Room.Engineering && Bay.Door.Open) Bay.Door.Toggle();
             Notify("Letting the air out."+(InOrbit && !Route.Active ? " The line clips on by itself." : "")+(standing ? " Step back to cancel." : ""),6);
             return true;
         }
 
         // What leaves by the stern. The leaf falls away from its frame on a hinge,
         // so the gap is a crack for the first two seconds and then all there is.
-        float SternDraught => ObservedRamp is not CargoRamp ramp ? 0 :
+        float SternDraught => ObservedRamp is not SternGate ramp ? 0 :
             Aloft ? Mathf.Pow(ramp.Aperture,4) : ramp.Aperture;
 
         // For the helm, in the words of its own displays.
@@ -155,11 +158,11 @@ namespace Heliopause
             if(SideHatchOpen)
             {
                 spaceSteps=Aloft;
-                venting&=~(1<<(int)Room.Cabin);
+                venting&=~(1<<(int)Hull.Air.Entry);
             }
-            Release(Room.Cabin);
+            Release(Hull.Air.Entry);
             Release(Room.Cargo);
-            if(spaceSteps && !SideHatchOpen && !Outside && !Vents(Room.Cabin)) spaceSteps=false;
+            if(spaceSteps && !SideHatchOpen && !Outside && !Vents(Hull.Air.Entry)) spaceSteps=false;
             // Whoever comes back in, on foot or on the line, has it shut behind them.
             if(Aloft && open && Outside) boarding=true;
             if(CrewOutside && UntilAir<Fetched) Notify("Falling into the air. The line brings everyone in.",1);
@@ -173,8 +176,8 @@ namespace Heliopause
                 if(!Vents(room)) return;
                 bool aft=room==Room.Cargo;
                 int bit=1<<(int)room;
-                float away=aft ? transform.position.z-CargoRamp.InsideButton.z :
-                    Mathf.Abs(transform.position.z-KestrelWalk.Entrance)+Mathf.Max(0,1.2f-transform.position.x);
+                float away=aft ? transform.position.z-CargoRamp.Switch :
+                    Mathf.Abs(transform.position.z-Hull.Entry.Z)+Mathf.Max(0,Hull.Entry.Seal-1.47f-transform.position.x*Hull.Entry.Out);
                 bool alone=Crew?.Active!=true;
                 if((byHand&bit)!=0 && alone && !Outside && away>3.4f && Presses(room))
                 {
@@ -215,8 +218,9 @@ namespace Heliopause
             if(DoorOpen && Aloft && Model)
             {
                 Undertow(dt);
-                Consider(Room.Cabin,HatchAperture,new(KestrelWalk.Seal,1,KestrelWalk.Entrance),Vector3.right,Rail.Hatch);
-                Consider(Room.Cargo,SternDraught,new(0,1.2f,CargoRamp.Hinge.z),Vector3.back,Rail.Stern);
+                var side=ObservedHull.Entry;
+                Consider(ObservedHull.Air.Entry,HatchAperture,new(side.Seal*side.Out,1,side.Z),ObservedHull.Side.Out,Rail.Hatch);
+                Consider(Room.Cargo,SternDraught,new(0,1.2f,ObservedHull.Aft.Sill.z),Vector3.back,Rail.Stern);
             }
             else Becalm();
             // Anywhere else on the hull the stream has them to itself.

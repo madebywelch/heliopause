@@ -132,8 +132,8 @@ namespace Heliopause
             // Out with a case, on foot.
             yield return EnterHold(false);
             yield return CycleRamp(true);
-            yield return Walk(Lane,FreightRack.Center(0).z);
-            yield return Aim(FreightRack.Center(0));
+            yield return Walk(Lane,Fleet.Active.Bay(0).z);
+            yield return Aim(Fleet.Active.Bay(0));
             yield return Tap(Key.E);
             Require(ledger.CarriedBy(0)?.Slot==0,"a case in hand");
             yield return DescendStern(false);
@@ -308,8 +308,8 @@ namespace Heliopause
             yield return Tap(Key.E);
             Require(ledger.CarriedBy(0)?.Slot==0 && game.Tools.Carrying,"back in hand");
             yield return ClimbStern(false);
-            yield return Walk(Lane,FreightRack.Center(0).z);
-            yield return Aim(FreightRack.Center(0));
+            yield return Walk(Lane,Fleet.Active.Bay(0).z);
+            yield return Aim(Fleet.Active.Bay(0));
             yield return Tap(Key.E);
             Require(ledger[0].Stage==FreightStage.Secured && ledger[0].Stowed,"and in its bay");
         }

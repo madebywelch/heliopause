@@ -22,7 +22,7 @@ namespace Heliopause
         Light work;
         MeshRenderer lenses;
         BoxCollider interlock;
-        public BoxCollider Interlock => interlock;
+        public override BoxCollider Interlock => interlock;
         int signal=-1;
 
         // Pivots and stroke in deck metres. The stamp library is in mm.

@@ -40,8 +40,9 @@ namespace Heliopause
             if(!store.Write(data)) throw new InvalidOperationException("No solo flight for the captain. "+store.Problem);
         }
 
-        // Level ground beside this pilot's own ship, clear of trees and hulls.
-        HomeAnchor Plot(float heading)
+        // Level ground beside this pilot's own ship, clear of trees and hulls, and with
+        // room to spare to the homes that stand already.
+        HomeAnchor Plot(float heading,float apart=0)
         {
             for(int i=0;i<700;i++)
             {
@@ -50,6 +51,7 @@ namespace Heliopause
                     North=game.SurfaceAngle*OceanWorld.Radius+Mathf.Cos(a)*r, Heading=heading } };
                 if(!HomeLedger.Relief(draft,HomeShape.Origin,game.Home,out float low,out float high) || low<.5f || high-low>1) continue;
                 draft.Anchor.Level=high+.2f;
+                if(apart>0 && Land.Sites.Any(s=>s.Standing && s.Anchor.World==draft.Anchor.World && s.Local(draft.Anchor.East,draft.Anchor.North).magnitude<=apart)) continue;
                 if(HomeLedger.Grounded(draft,HomeShape.Origin,game.Home) && game.Home.Blocked(draft,HomeShape.Origin,HomeKind.Deck)==HomeRefusal.None &&
                     game.Home.Blocked(draft,HomeShape.Key(HomeShape.First+1,HomeShape.First,HomeShape.Ground,HomeShape.Floor),HomeKind.Deck)==HomeRefusal.None) return draft.Anchor;
             }
@@ -125,6 +127,7 @@ namespace Heliopause
             Verify(game.Home.Of(mine).Pieces.Count>6,"both machines draw it with its own legs and rims");
             yield return Sync("home-done");
             yield return FedHome(mine);
+            yield return SharedFrames();
             if(IsHost)
             {
                 JourneyRecord Disk() => new JourneyStore(Saves).Latest;
@@ -136,6 +139,84 @@ namespace Heliopause
             yield return new WaitForSeconds(.3f);
         }
 
+        // The guest draws a room in steel. Both close it at the same time while the
+        // guest changes a wall, and then all of it is taken back.
+        IEnumerator SharedFrames()
+        {
+            int before=Land.Sites.Count, own=Land.Stock(host), theirs=Land.Stock(guest), sum=own+theirs;
+            var homes=crew.Get<CrewHomes>();
+            HomeSite room=null;
+            ushort first=HomeShape.Origin, second=HomeShape.Key(HomeShape.First+1,HomeShape.First,HomeShape.Ground,HomeShape.Floor);
+            HomeWish Want(ushort key,HomeKind kind,byte state=HomePart.Frame) => new(new HomePart(key,kind,state),new HomePart(key,HomeKind.None));
+            HomePart There(ushort key) => room.Parts.TryGetValue(key,out var p)?p:new HomePart(key,HomeKind.None);
+            if(!IsHost)
+            {
+                // Another heading alone often ends on the same ground again, so the search goes on past it.
+                var plot=Plot(130,18);
+                StandBy(plot,new Vector3(1.5f,.35f,-3.6f));
+                yield return new WaitForSeconds(.5f);
+                var run=new System.Collections.Generic.List<HomeWish> { Want(first,HomeKind.Deck), Want(second,HomeKind.Deck) };
+                foreach(ushort cell in new[]{first,second})
+                    for(int side=0;side<4;side++)
+                        if(!HomeShape.Next(cell,side,out var next) || next!=first && next!=second) run.Add(Want(HomeShape.Edge(cell,side,HomeShape.Ground),HomeKind.Wall));
+                foreach(ushort cell in new[]{first,second}) run.Add(Want((ushort)(cell+(1<<10)),HomeKind.Roof));
+                game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Anchor=plot, Run=run.ToArray() });
+            }
+            yield return Wait("ten frames stand on both machines after one ask",()=>Land.Sites.Count==before+1 && (room=Land.Sites.FirstOrDefault(s=>s.Waiting(out _)==10))!=null && Land.Stock(host)+Land.Stock(guest)==sum-50);
+            if(IsHost) StandBy(room.Anchor,new Vector3(1.5f,.35f,4.6f));
+            yield return new WaitForSeconds(.5f);
+            yield return Sync("frames-drawn");
+            // The host sees the guest take the builder and then the kit.
+            foreach(var tool in new[]{Tool.Builder,Tool.Kit,Tool.None})
+            {
+                if(!IsHost)
+                {
+                    game.Pack.Stow();
+                    if(tool!=Tool.None) game.Pack.Use(game,Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==tool));
+                }
+                yield return Wait($"the guest holds {tool} on both machines",()=>IsHost?crew.Get<CrewGear>().For(guest).Held==tool:game.Pack.Held==tool);
+                // Long enough to be drawn in the glove of the other suit.
+                yield return new WaitForSeconds(.4f);
+                if(IsHost && tool!=Tool.None) Verify(GameObject.Find($"Crew {guest}/Tool grip") is { activeInHierarchy:true } grip && grip.GetComponentsInChildren<MeshRenderer>().Length>1,$"and the host sees {tool} in the glove");
+                yield return Sync("frames-tool-"+tool);
+            }
+            ushort wall=HomeShape.Edge(first,3,HomeShape.Ground);
+            if(!IsHost) game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision, Run=new[]{new HomeWish(new HomePart(wall,HomeKind.Window,HomePart.Frame),There(wall))} });
+            // The host takes one after another, the guest four at once, from the other end.
+            float until=Time.unscaledTime+25;
+            int asks=0;
+            while(room.Waiting(out _)>0 && Time.unscaledTime<until)
+            {
+                var open=room.Parts.Values.Where(p=>p.Framed).OrderBy(p=>IsHost?p.Key:-p.Key).Take(IsHost?1:4).ToArray();
+                if(open.Length>0 && !homes.Busy)
+                {
+                    game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision,
+                        Run=open.Select(p=>new HomeWish(new HomePart(p.Key,p.Kind,(byte)(p.State&~HomePart.Frame)),p)).ToArray() });
+                    asks++;
+                }
+                yield return new WaitForSeconds(IsHost?.15f:.05f);
+            }
+            yield return Wait("both have closed it together",()=>room.Waiting(out _)==0 && room.Rooms.Count==1 && room.Parts.Count==10);
+            yield return Sync("frames-closed");
+            yield return new WaitForSeconds(.6f);
+            int kg=room.StandingKg;
+            Verify(kg==2*100+6*35+(There(wall).Kind==HomeKind.Window?5:0) && Land.Stock(host)+Land.Stock(guest)==sum-kg,$"every panel was paid for once, {kg} kg, wall {There(wall).Kind}, {asks} asks");
+            string note=Path.Combine(Run,"frames-"+(IsHost?"host":"guest")), other=Path.Combine(Run,"frames-"+(IsHost?"guest":"host"));
+            File.WriteAllText(note,string.Join(" ",room.Parts.Values.OrderBy(p=>p.Key).Select(p=>$"{p.Key}:{p.Kind}:{p.State&~HomePart.Open}")));
+            yield return Sync("frames-noted");
+            Verify(File.ReadAllText(note)==File.ReadAllText(other),"and both see the same ten parts");
+            if(!IsHost)
+            {
+                yield return Wait("the line is free",()=>!homes.Busy);
+                game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision, Run=room.Parts.Values.Select(p=>new HomeWish(new HomePart(p.Key,HomeKind.None),p)).ToArray() });
+            }
+            yield return Wait("one ask takes all of it back",()=>Land.Sites.Count==before && Land.Stock(host)+Land.Stock(guest)==sum);
+            yield return Sync("frames-gone");
+            // The refund went to the guest, whose home it was. Put both ships as they were.
+            if(IsHost) { Land.Provision(host,own); Land.Provision(guest,theirs); }
+            yield return Wait("both ships hold what they held before",()=>Land.Stock(host)==own && Land.Stock(guest)==theirs);
+        }
+
         // The guest's ship feeds a home whose bus the host runs, then takes some
         // of it back. Each side counts what passes its own end of the cable.
         IEnumerator FedHome(HomeSite site)
@@ -145,7 +226,7 @@ namespace Heliopause
                 game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Battery, Site=site.Id, Revision=site.Revision,
                     Spot=new HomeFitting { Kind=HomeKind.Battery, Mount=HomeMount.Floor, X=18, Z=-18 } });
                 yield return Wait("the guest's battery stands",()=>site.Has(HomeKind.Battery));
-                var port=game.Home.Into(site,PowerPort.Contact);
+                var port=game.Home.Into(site,PowerPort.Beside.Contact);
                 bool set=false;
                 string why="";
                 for(int i=0;i<200 && !set;i++)

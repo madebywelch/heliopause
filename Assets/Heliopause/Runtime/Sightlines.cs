@@ -77,11 +77,12 @@ namespace Heliopause
             return new(-edge,edge);
         }
 
-        // Inside a whole Kestrel hull. A hole can show anything.
-        static bool Aboard(Expedition game,Vector3 at) => Culling && game.Model && !game.AtTitle && !game.Exterior &&
+        // Inside a whole Kestrel hull. A hole can show anything, and the openings of
+        // a hull with a plan are not listed here yet, so aboard one all of it is drawn.
+        static bool Aboard(Expedition game,Vector3 at) => Culling && game.Model && game.ObservedHull.Plan==null && !game.AtTitle && !game.Exterior &&
             !game.Lost && game.damage.Leaks.Count==0 && !(game.Outside && game.Seat==Expedition.Station.Walking) &&
             // The walk volume is tested at the feet. Seated eyes ride lower.
-            !KestrelWalk.Outside(new(at.x,Mathf.Clamp(at.y-1.62f,0,2),at.z),game.ObservedRamp!=null);
+            !game.ObservedHull.Walls.Outside(new(at.x,Mathf.Clamp(at.y-1.62f,0,2),at.z));
 
         static Openings Doors(Expedition game) => new(game.ObservedRamp!=null,
             game.SideHatchOpen,game.Bay.Door.Progress>0,game.Bay.CargoDoor?.Aperture>0,game.RampUnsealed);
@@ -107,7 +108,7 @@ namespace Heliopause
         {
             var at=camera.transform.position;
             return !Aboard(game,at) || game.weather.daylight.intensity>.01f &&
-                Daylit(ShipAir.At(at,true,game.ObservedRamp!=null),Doors(game));
+                Daylit(game.ObservedHull.Air.At(at),Doors(game));
         }
 
         internal static void Mask(Expedition game,Camera camera)
@@ -141,7 +142,7 @@ namespace Heliopause
         public static Window Look(Vector3 position,Quaternion rotation,Window view,Openings doors)
         {
             var eye=new Eye(position,rotation);
-            var room=ShipAir.At(position,true,doors.Sounder);
+            var room=(doors.Sounder ? ShipType.Sounder : ShipType.Kestrel).Air.At(position);
             Window Cabin(Window w)
             {
                 if(w.Empty) return w;

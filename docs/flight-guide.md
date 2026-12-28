@@ -272,20 +272,31 @@ Your ship carries 1,200 kg of building stock and one shelter kit. Stand outside 
 
 Press **5** for the shelter kit. Look at open ground and click. Six panels unfold into a closed room in about eight seconds, with a lamp, an air unit and a door on your side. Hold **X** to fold it again.
 
-Press **4** for the builder. Hold **Q** to choose a part with the wheel or the number keys. The strip has two rows, and the same number pressed again gives the part in the other row. The part appears where it will go. Click to place it, or hold the button and walk to lay a row. The first deck goes anywhere the ground allows. The wheel turns it, and **Option** with the wheel raises it. Everything after it snaps to the decks and walls that stand. Within ten meters of your home the next deck joins it. Hold **Option** to start a second home there. A part that does not fit turns amber and the card says why. Decks reach the ground on legs up to three meters long, and a door above the ground brings its own steps.
+Press **4** for the builder. It comes with a whole room in the hand.
 
+1. **Draw the room.** Press at one corner, look to the other, let go. Up to four by four cells stand as a light steel frame, 5 kg a piece. The card tells you before you let go what the room will take and what you have. You can walk through the steel and stand on it. Drawn too small? Draw again from the same corner, right through the bars. Steel walls that end up inside go away.
+2. **Change what you like.** Hold **Q** and push the mouse towards a door or a window, let go, and click on a wall frame. One frame for another costs nothing.
+3. **Close it.** Hold **E**. Panel after panel swings in around you, without any aim. If the stock runs out it stops and tells you how much is missing. The frames wait for as long as you like. The last panel holds the air and your visor opens.
+
+**Z** takes back everything that the last press has set, with its full weight. A part that somebody has changed since stays as it is. Hold **E** while you click and that part is finished at once. Nothing else closes until you press **E** again, and one **Z** takes back all that you did while it was down.
+
+The wheel has three pages of eight, for the shell, the machines and what you live with. A part never changes its place. A click turns the page and the numbers 1 to 8 choose as well. A short **Q** goes back to the part before.
+
+With a single part in the hand, hold the button and look or walk along to lay a row. Outer walls come first. For a wall inside, look at its line on the floor, or press **T** to step to the next place. Clicking twice on the same spot sets one part. The mouse wheel turns a part. The first floor goes anywhere the ground allows, and **Option** with the wheel raises it. Everything after it snaps to what stands. Within ten meters of your home the next room joins it. Hold **Option** to start a second home there. A part that does not fit turns amber and the card says why. Decks reach the ground on legs up to three meters long, and a door above the ground brings its own steps.
+
+- A frame holds no air, keeps no rain out and carries no lamp. Close it first.
 - **F** lifts the part you look at so that you can set it down elsewhere. **C** copies it. Hold **X** to take it down. You always get the full weight back.
 - A roof reaches three cells from a wall, so a hall can be 18 m wide without columns. A part that carries something stays until you take that away.
 - **R** changes the color of walls, windows, doors and roofs. Click a standing one to paint it. Color costs nothing.
 - Roofs bring their own gutters, and an air unit shows as a cowl above its room.
 - Bunks, tables, chairs and shelves make it a place to live. Nothing stands in a wall or in a doorway.
-- Aim at a standing wall with another wall, window or door in hand to change one for the other. Hard panels replace the cloth of a shelter one by one.
+- Aim at a standing wall with another wall, window or door in hand to change one for the other. A finished one is changed for a finished one, for the difference in weight. Hard panels replace the cloth of a shelter one by one.
 - Close the room and add an air unit. One cell takes about 19 seconds to become breathable. The visor opens, and your suit and spare air refill. On Vesper and Lumen a new room already holds good air. Elsewhere an open door loses air slowly, and doors close by themselves. A small room with a second door makes an airlock.
 - **E** opens doors and lockers and switches lamps. At the home panel **E** turns the page and **F** names the home. Named homes appear on the star map. **Continue** brings them back. A new flight starts on untouched planets.
 
 ### Power
 
-Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one person for about two and a half hours. A folded shelter keeps the charge it had. For anything longer, use the second row of the builder's strip.
+Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one person for about two and a half hours. A folded shelter keeps the charge it had. For anything longer, use the page with the machines on the builder's wheel.
 
 - A **solar panel** follows the sun by itself. Cloud, shade and a low sun cost it power. The planets do not turn as you play, so the sun stays up or down for days. Above 30 m/s the panel lies flat.
 - A **wind turbine** starts at 3 m/s and gives its full 1.5 kW from about 12 m/s. It brakes above 25 m/s and starts again once the wind falls below 20.
@@ -324,9 +335,10 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Either Ctrl | Hold to crouch | Left Ctrl descends |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
-| E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell | Roll right. Q rolls left |
+| E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell. With the builder, hold to close frames | Roll right. Q rolls left |
 | F | Take a vehicle, brace or patch at the hatch, or stand up. With the builder, lift a part | Leave the chair |
-| Q, C, hold X | With the builder: choose a part, copy one, take one down | |
+| Hold Q, C, hold X | With the builder: choose a part on the wheel, copy one, take one down | |
+| Z, T | With the builder: take back the last thing, go to the next place | |
 | Mouse wheel | With the builder: turn a part. With Option, raise the first deck | |
 | I | | Ignition or cutoff |
 | Mouse wheel | | Raise or lower the speed limit |
@@ -362,11 +374,11 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | Press left stick | Run | Boost | | Run |
 | Right stick | Look | Steer | Look | Look |
 | Press right stick | Outside camera | Outside camera | | Copy a part |
-| **R2** / **L2** | Use what you aim at / look closely | Up / down, by degree | Go / back up, by degree | Place / hold to take down |
-| **R1** / **L1** | Next / previous tool | Roll right / left | Look closely / life or navigation | Next / previous part |
+| **R2** / **L2** | Use what you aim at / look closely | Up / down, by degree | Go / back up, by degree | Set, hold to draw a room / tap to take back, hold to take down |
+| **R1** / **L1** | Next / previous tool | Roll right / left | Look closely / life or navigation | Next place / hold for all parts |
 | **Cross** | Jump, swim up | Cruise | | Jump |
 | **Circle** | Crouch, sink | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
-| **Square** | Use | Use the screens | Use the display | Use |
+| **Square** | Use | Use the screens | Use the display | Use, hold to close frames |
 | **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
 | Up | Inventory | Landing gear | Headlight | Colour |
 | Left | Hold for the hull scan | Engines, hold to cut them in flight | Motor | Turn the part |
@@ -379,6 +391,7 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 - **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, life scan, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
 - **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
 - **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the air jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with air, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
+- **The wheel of parts.** Hold **L1** with the builder in hand, push the right stick towards a part and let go of **L1**. **R1** turns the page. A short **L1** goes back to the part before.
 - **Menus.** Directions or left stick move, **Cross** chooses, **Circle** goes back. Left and right move a slider. In the inventory **Square** picks up and puts down and **Triangle** sends across.
 - **Map.** The left stick moves the pointer, the right stick turns the globe, **R2** and **L2** zoom, **R1** and **L1** go through the worlds. **Cross** chooses, twice on a world to go closer. **Square** names the place under the pointer and **Triangle** marks where you stand. Every place gets a name by itself. Only a name of your own needs the keyboard.
 - A cruise ignores a light touch of the left stick, and a warp approach a light touch of either.

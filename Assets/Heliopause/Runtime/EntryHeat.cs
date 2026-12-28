@@ -128,16 +128,16 @@ namespace Heliopause
                 fixedPose.SetMatrix("_SkinToShip", Matrix4x4.identity);
                 foreach (var part in game.Model.Parts)
                 {
-                    bool shell = part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque";
-                    bool engine = part.Path == "Kestrel/Drives/Engine cowls";
-                    if (shell || engine || part.Path == "Kestrel/Observation glazing")
+                    var kind = game.Model.Type.Skin;
+                    bool shell = kind.Outer(part), engine = kind.Engine(part);
+                    if (shell || engine || kind.Glass(part))
                         bounds.Encapsulate(part.Bounds);
 
                     // The quartz contributes to the bow profile but never to
                     // the scorch overlay. Follow only the original finish slot
                     // when an impact adds cut edges and exposed lining.
-                    bool skin = shell && KestrelLiner.Plating(part);
-                    if (skin || engine && part.Material == "Kestrel  /  Drive  /  Pearl ceramic")
+                    bool skin = shell && kind.Weathers(part);
+                    if (skin || engine && kind.Weathers(part) && part.Material != "Kestrel  /  Drive  /  Smoked pearl")
                         skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, fixedPose));
                     else if (part.Path == "Kestrel/Boarding" && part.Name.StartsWith("Entry  /  Rear shield",System.StringComparison.Ordinal))
                     {
@@ -162,7 +162,7 @@ namespace Heliopause
                 centre = bounds.center;
                 extents = bounds.extents;
                 radii = Vector3.Scale(extents, new Vector3(1.09f, 1.15f, 1.09f));
-                windscreen = new Vector3(0, KestrelHelm.Eye.y + .37f, KestrelHelm.Seat.z + 1.65f);
+                windscreen = new Vector3(0, KestrelHelm.Seat.y + KestrelHelm.Eye.y + .37f, KestrelHelm.Seat.z + 1.65f);
                 beam = 1.82f;
             }
             else

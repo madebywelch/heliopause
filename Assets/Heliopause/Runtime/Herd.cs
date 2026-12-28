@@ -16,7 +16,7 @@ namespace Heliopause
             public float Pace, Alarm, Appetite, Side, Reverse, Turn, Rest;
             public bool Feeding, Running, Sentinel, Watching, Regrouping;
             internal bool Dash; // Quick on its feet without being afraid
-            internal float vigilance, pace, bearing, alertDelay, escape, recovery;
+            internal float vigilance, pace, bearing, alertDelay, beat, hail, escape, recovery;
             internal float best, stalled, alternate, returnDelay, lane;
             internal bool desert, hungry, returning, waiting;
             internal Vector2 velocity, pasture;
@@ -30,6 +30,7 @@ namespace Heliopause
         {
             public Vector2 center, anchor, closest, separate, course, guardian, dependent;
             public Vector2 notice; // What the nearest companion stares at, seen from here
+            public Vector2 caller; // The nearest that has seen the danger itself
             public uint guardianId;
             public float range, lane, stare;
             public int kin;
@@ -83,7 +84,7 @@ namespace Heliopause
                 var away=p.Alert;
                 var previous=current.Course;
                 int leader=current.RemembersCourse ? p.Rank : int.MaxValue;
-                float nearest=desert?27:24;
+                float nearest=FaunaField.Earshot;
                 // One herd at a time, so a full field costs little more than one.
                 for(int j=field.First(i);j>=0;j=field.Next(j))
                 {
@@ -141,7 +142,7 @@ namespace Heliopause
                         near.anchor=delta;
                     }
                     if(distance2<nearest*nearest && other.Alert.sqrMagnitude>.01f)
-                        near.range=nearest=Sqrt(distance2);
+                        (near.range,near.caller)=(nearest=Sqrt(distance2),delta);
                     // Only what it noticed itself, or one stare would go round for ever.
                     if(distance2<30*30 && other.Notice!=Vector2.zero && (near.stare==0 || distance2<near.stare*near.stare))
                     {
@@ -291,7 +292,7 @@ namespace Heliopause
             bool warned=near.range>0;
             // At the edge of earshot, wait for a straggler instead of
             // repeatedly fleeing out of range and returning to the threat.
-            float standOff=m.desert ? 17 : 13;
+            float standOff=Max(m.desert ? 17 : 13,m.hail+6);
             m.waiting=!direct && warned &&
                 (m.waiting ? near.range>standOff-5 : m.escape>0 && near.range>=standOff);
             if(m.waiting)
@@ -317,16 +318,25 @@ namespace Heliopause
                 m.Course=near.course;
                 if(!m.RemembersCourse && m.alertDelay<=0) m.lane=near.lane;
                 if(!direct && m.escape<=0 && m.alertDelay<=0)
-                    m.alertDelay=.075f+.006f*near.range+.091f*(1-m.vigilance);
+                {
+                    m.hail=near.range;
+                    m.beat=.3f+.5f*(1-m.vigilance);
+                    m.alertDelay=near.range/FaunaField.Carry+m.beat;
+                }
             }
-            // Retain a brief call even if the original witness disappears.
+            // The call reaches it, it looks up, and a moment later it runs. If the
+            // witness has calmed down by then, it was nothing.
             if(m.alertDelay>0 && !direct)
             {
                 m.alertDelay-=dt;
+                if(!warned || m.alertDelay>m.beat)
+                {
+                    if(!warned) m.alertDelay=0;
+                    return false;
+                }
                 if(m.alertDelay>0)
                 {
                     m.Watching=true;
-                    m.Facing=m.Course;
                     m.Alarm=.48f;
                     return true;
                 }

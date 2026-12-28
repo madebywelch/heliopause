@@ -406,7 +406,7 @@ namespace Heliopause
             foreach(var field in typeof(FlightSettings).GetFields(BindingFlags.Public|BindingFlags.Instance))
             {
                 if(field.Name is "version" or "preset" or "level" or "measured") continue;
-                string called=field.Name switch { "text"=>"Text", "flashes"=>"Flash", "celsius"=>"Heat(", _=>field.Name };
+                string called=field.Name switch { "text"=>"Text", "flashes"=>"Flash", "celsius"=>"Heat(", "bob"=>"Motion", _=>field.Name };
                 if(!Regex.IsMatch(all,@"(?i:settings|chosen|\bs|shown)\."+Regex.Escape(called))) throw new InvalidOperationException($"Nobody reads {field.Name}");
             }
             Require(true,"something in the game reads every stored value");

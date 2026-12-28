@@ -14,11 +14,9 @@ namespace Heliopause
             part.Material is ("K / gunmetal" or "K / seam stainless") &&
                 part.Name.StartsWith("Topsides / Sounder / ",System.StringComparison.Ordinal);
 
-        internal static Vector3 Inside(Vector3 p,bool hatch=false) => Inside(p,hatch,Sounder.Active);
-
-        internal static Vector3 Inside(Vector3 p,bool hatch,bool sounder)
+        internal static Vector3 Inside(Vector3 p,bool hatch,bool freight)
         {
-            if(sounder && p.z < -9.35f)
+            if(freight && p.z < -9.35f)
                 return new Vector3(Mathf.Clamp(p.x,-2.18f,2.18f),Mathf.Clamp(p.y,.02f,2.65f),
                     Mathf.Max(p.z,-17.30f));
             if(hatch) return new Vector3(2.61f,p.y,p.z);
@@ -32,16 +30,14 @@ namespace Heliopause
             return new Vector3(Mathf.Clamp(p.x,-width,starboard),Mathf.Clamp(p.y,.02f,ceiling),z);
         }
 
-        internal static bool Loads(Vector3 p,Vector3 inward) => Loads(p,inward,Sounder.Active);
-
-        internal static bool Loads(Vector3 p,Vector3 inward,bool sounder)
+        internal static bool Loads(Vector3 p,Vector3 inward,bool freight)
         {
-            if(sounder && p.z < -9.35f)
+            if(freight && p.z < -9.35f)
             {
                 if(p.z < -17.7f || Mathf.Abs(p.x)>2.66f) return false;
             }
             else if(p.z < -10.18f || p.z < -5.3f && Mathf.Abs(p.x)>3.65f || p.z>12.7f && p.y>.22f) return false;
-            return Vector3.Dot(inward,(Inside(p,false,sounder)-p).normalized)>.4f;
+            return Vector3.Dot(inward,(Inside(p,false,freight)-p).normalized)>.4f;
         }
 
         // Outermost linings and trim of the accommodation, measured from the
@@ -69,8 +65,8 @@ namespace Heliopause
         }
 
         // Room behind a point on the skin before metal would show in the cabin.
-        internal static float Clearance(Vector3 p,bool sounder) =>
-            Mathf.Min(Mathf.Min((p-Inside(p,false,sounder)).magnitude-.08f,Lining(p)-.02f),Openings(p));
+        internal static float Clearance(Vector3 p,bool freight) =>
+            Mathf.Min(Mathf.Min((p-Inside(p,false,freight)).magnitude-.08f,Lining(p)-.02f),Openings(p));
 
         // Distance to the hatch and the glazing, which hold their shape.
         internal static float Openings(Vector3 p)

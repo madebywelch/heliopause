@@ -101,7 +101,7 @@ namespace Heliopause
             if(Carrying) return false;
             if(walk.Clasp>0) { right.Grip.Pose(0,0,1); return true; }
             float weight=SmoothStep(0,1,walk.Fasten);
-            var hook=Lifeline.Hook(walk.Line.On);
+            var hook=walk.Line.Hook(walk.Line.On);
             // Crouched, the rail is level with the eyes and the arm would cover the view.
             if(weight<=0 || game.Feet.Crouched || (hook-eye.position).sqrMagnitude>1.45f*1.45f || Beyond(hook)) return false;
             var body=game.transform;

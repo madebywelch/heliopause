@@ -80,7 +80,7 @@ namespace Heliopause
         static Vector3 PostWay(HomeSite site)
         {
             // Between the house and the port.
-            var port=game.Home.Into(site,PowerPort.Contact);
+            var port=game.Home.Into(site,PowerPort.Beside.Contact);
             var middle=new Vector3(1.5f,0,1.5f);
             var way=new Vector3(port.x-middle.x,0,port.z-middle.z);
             return middle+way.normalized*Mathf.Min(6.5f,way.magnitude*.5f);
@@ -101,7 +101,7 @@ namespace Heliopause
             float heading=Mathf.Repeat(Mathf.Round(Mathf.Atan2(low.x,low.z)*Mathf.Rad2Deg/5)*5+90,360);
             var site=Powered(heading);
             var post=PostWay(site);
-            var port=game.Home.Into(site,PowerPort.Contact);
+            var port=game.Home.Into(site,PowerPort.Beside.Contact);
             Stand(site,HomeKind.PowerPost,post,Mathf.Round(Mathf.Atan2(port.x-post.x,port.z-post.z)*Mathf.Rad2Deg/15)*15,out _,6);
             // Panels on the sunny side, the mast behind the house.
             Stand(site,HomeKind.Solar,new Vector3(-7.5f,0,-1.5f),0,out _);
@@ -155,23 +155,23 @@ namespace Heliopause
 
             if(Wanted("power-port") || Wanted("power-umbilical") || Wanted("power-console") || Wanted("power-port-open") || Wanted("power-post"))
             {
-                var hull=PowerPort.Seat+PowerPort.Facing*new Vector3(-.55f,.35f,1.35f);
-                if(Wanted("power-port")) yield return shot("power-port",hull,PowerPort.Seat,40);
+                var hull=PowerPort.Beside.Seat+PowerPort.Beside.Facing*new Vector3(-.55f,.35f,1.35f);
+                if(Wanted("power-port")) yield return shot("power-port",hull,PowerPort.Beside.Seat,40);
                 if(Wanted("power-port-far")) yield return shot("power-port-far",new Vector3(10.5f,-.45f,2.2f),new Vector3(4,-.4f,-2.6f),44);
                 site.Cable=new HomeCable { Carrier=-1, Ship=0, Lever=HomeLever.FromShip, Count=1 };
                 place(new Vector3(9,0,9),0);
                 game.Home.Of(site).Stale=true;
                 yield return Settle(60);
-                Debug.Log(FormattableString.Invariant($"LOOK power cabled {site.Cable.Plugged} ship {site.Power.Now.Ship:F1} kW, home {site.Power.Stored:F2} kWh, speed {game.PilotSpeed:F2}, port {game.Home.Into(site,PowerPort.Contact):F1} post {At(site,HomeKind.PowerPost):F1}"));
+                Debug.Log(FormattableString.Invariant($"LOOK power cabled {site.Cable.Plugged} ship {site.Power.Now.Ship:F1} kW, home {site.Power.Stored:F2} kWh, speed {game.PilotSpeed:F2}, port {game.Home.Into(site,PowerPort.Beside.Contact):F1} post {At(site,HomeKind.PowerPost):F1}"));
                 Require(site.Cable.Plugged,"the port reaches the post");
-                yield return shot("power-port-open",hull+PowerPort.Facing*new Vector3(-.3f,.1f,.35f),PowerPort.Seat+PowerPort.Facing*new Vector3(0,-.15f,.15f),44);
+                yield return shot("power-port-open",hull+PowerPort.Beside.Facing*new Vector3(-.3f,.1f,.35f),PowerPort.Beside.Seat+PowerPort.Beside.Facing*new Vector3(0,-.15f,.15f),44);
                 var mid=World(site,At(site,HomeKind.PowerPost));
-                var side=Vector3.Cross(Vector3.up,(PowerPort.Seat-mid).normalized);
-                var from=Vector3.Lerp(mid,PowerPort.Seat,-.12f)+side*2.6f;
+                var side=Vector3.Cross(Vector3.up,(PowerPort.Beside.Seat-mid).normalized);
+                var from=Vector3.Lerp(mid,PowerPort.Beside.Seat,-.12f)+side*2.6f;
                 if(Wanted("power-umbilical"))
                 {
                     if(Physics.Raycast(from+Vector3.up*8,Vector3.down,out var floor,40)) from=floor.point+Vector3.up*1.75f;
-                    yield return shot("power-umbilical",from,Vector3.Lerp(mid,PowerPort.Seat,.62f)+Vector3.down*.1f,62);
+                    yield return shot("power-umbilical",from,Vector3.Lerp(mid,PowerPort.Beside.Seat,.62f)+Vector3.down*.1f,62);
                 }
                 var stand=At(site,HomeKind.PowerPost);
                 site.Find(HomeKind.PowerPost,out var column);
@@ -286,15 +286,7 @@ namespace Heliopause
             place(World(home,new Vector3(-7,0,-3)),0);
             yield return Settle(60);
             yield return Tap(Key.Digit4);
-            // Past the ten on the keys the wheel goes on to power.
-            press(new[]{Key.Q});
-            yield return frames(2);
-            for(int i=0;i<14 && game.Build.Kind!=HomeKind.Solar;i++) yield return Scroll(-1);
-            Require(game.Build.Kind==HomeKind.Solar,$"the wheel reaches the solar panel, {game.Build.Kind}");
-            yield return frames(22);
-            yield return hold("power-strip");
-            press(Array.Empty<Key>());
-            yield return frames(2);
+            yield return Take(HomeKind.Solar);
             for(int i=0;i<40 && !game.Build.Ready;i++)
             {
                 float a=i*2.4f, r=1+i*.09f;
@@ -313,7 +305,7 @@ namespace Heliopause
         {
             var site=Powered(0);
             var post=PostWay(site);
-            var port=game.Home.Into(site,PowerPort.Contact);
+            var port=game.Home.Into(site,PowerPort.Beside.Contact);
             Require(Stand(site,HomeKind.PowerPost,post,Mathf.Round(Mathf.Atan2(port.x-post.x,port.z-post.z)*Mathf.Rad2Deg/15)*15,out var id,6),"the post finds ground");
             var column=site.Fittings[id];
             yield return Settle(60);
@@ -339,11 +331,11 @@ namespace Heliopause
             Require(game.Home.Carried==site,"and it can be taken again");
             place(new Vector3(9.3f,0,-.6f),0);
             yield return Settle(20);
-            yield return Aim(PowerPort.Seat+Vector3.up*.1f);
+            yield return Aim(PowerPort.Beside.Seat+Vector3.up*.1f);
             yield return hold("power-hand");
             place(new Vector3(6.3f,0,-1.6f),0);
             yield return Settle(20);
-            yield return Aim(PowerPort.Seat);
+            yield return Aim(PowerPort.Beside.Seat);
             Require(game.Prompt=="E   Connect the ship cable","the port takes it, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Ship==0 && site.Cable.Lever==HomeLever.FromShip,"it connects and feeds the home at once");

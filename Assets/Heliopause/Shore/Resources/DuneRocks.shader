@@ -111,7 +111,8 @@ Shader "Heliopause/Dune rocks"
             {
                 float dist = distance(_WorldSpaceCameraPos,i.p);
                 ClipHull(i.p);
-                clip(min(_GroundCoverage,363)-ContactRange(i.local.xz-_GroundObserver.xz,i.local.y));
+                // They end with the ground they stand on, and the sea hides both alike.
+                ClipContact(i.local.xz,i.local.y,dist,0);
                 SandScene scene = (SandScene)0;
                 scene.normal = normalize(i.normal);
                 scene.block = scene.form = 1;
@@ -188,7 +189,7 @@ Shader "Heliopause/Dune rocks"
             half4 Frag(Vertex i) : SV_Target
             {
                 ClipHull(i.p);
-                clip(min(_GroundCoverage,363)-ContactRange(i.local.xz-_GroundObserver.xz,i.local.y));
+                ClipContact(i.local.xz,i.local.y,distance(_WorldSpaceCameraPos,i.p),0);
                 return half4(PackNormalWSToTexture(mul((float3x3)_DuneFrame,normalize(i.normal))),0);
             }
             ENDHLSL

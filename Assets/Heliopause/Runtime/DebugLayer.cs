@@ -13,6 +13,58 @@ namespace Heliopause
         // Of a possible hundred, how sure it is that something is wrong.
         internal int Wary(int index) => Mathf.RoundToInt(100*animals[index].mind.suspicion);
 
+        // What anyone can read off an animal: 0 has noticed nothing, .5 is uneasy,
+        // warned by a call or looks where a neighbour looks, 1 has it in its eyes. A
+        // hunter lurks at .5 and rushes at 1. From the pose and what there is to notice,
+        // which guests know too, so they see the same colours as the host.
+        internal float Mood(int index)
+        {
+            ref readonly var p=ref animals[index].pose;
+            if(p.Dead) return 0;
+            if(p.Predator) return p.Hunt switch { HuntPhase.Stalking or HuntPhase.Waiting=>.5f, HuntPhase.Pursuing or HuntPhase.Pouncing=>1, _=>0 };
+            if(p.Focus==Vector2.zero || !p.Running && p.Act!=FaunaAct.Watch) return p.Running?.5f:0;
+            foreach(ref readonly var cry in Cries)
+                if(cry.id!=0 && cry.id!=p.Id && cry.age<5 && (To(in p,cry.east,cry.north)-p.Focus).sqrMagnitude<6*6) return .5f;
+            return p.Running || MakesOut(in p,p.Focus)?1:.5f;
+        }
+
+        // Could it see who is there from where it stands? A little past the edge it still
+        // holds on to one it knows. It may also stare at a place where nobody is any more.
+        bool MakesOut(in FaunaContact p,Vector2 at)
+        {
+            float d=at.magnitude;
+            for(int c=0;c<cueCount;c++)
+            {
+                if(cues[c].Kind is not (FaunaCueKind.Person or FaunaCueKind.Trike)) continue;
+                if((To(in p,cues[c].East,cues[c].North)-at).sqrMagnitude>3*3) continue;
+                float look=FaunaTemper.Of(p.Species).Look*(cues[c].Kind==FaunaCueKind.Trike?2:1);
+                return d<1.15f*look*Share(in p,c,Downwind(at,d))*FaunaSight.See(in p,at,bearers[c].stir);
+            }
+            for(int i=0;i<Count;i++)
+                if(animals[i].pose.Predator && (Offset(in p,in animals[i].pose)-at).sqrMagnitude<5*5) return FaunaSight.See(in p,at,1)>0;
+            return false;
+        }
+
+        // Metres at which it would make you out as you carry yourself now, and would
+        // run from you. Both hold for whatever lies ahead of its nose. A hunter picks
+        // her prey at one distance all over her field, and runs from nobody by eye.
+        internal float Eyeshot(int index,out float flight,out bool low)
+        {
+            ref readonly var p=ref animals[index].pose;
+            (flight,low)=(0,false);
+            if(p.Predator) return Ken;
+            var temper=FaunaTemper.Of(p.Species);
+            float clear=FaunaSight.Clear(in p),share=clear*Fear(p.Trust)*(Night?.75f:1);
+            if(cueCount>0 && cues[0].Id==1)
+            {
+                var to=To(in p,cues[0].East,cues[0].North);
+                share=clear*Share(in p,0,Downwind(to,to.magnitude));
+                low=bearers[0].low;
+            }
+            flight=temper.Leave*share*(low?clear:1);
+            return temper.Look*share;
+        }
+
         // The standing body as drawn, before its scale.
         internal Bounds Body(int index) => models.RestBounds(animals[index].pose.Species);
 
@@ -51,7 +103,7 @@ namespace Heliopause
         {
             internal readonly (double east,double north,float level)[] steps=new (double,double,float)[TrackLength];
             internal int count;
-            internal float seen, read;
+            internal float seen, read, mood;
             internal string label;
         }
 
@@ -77,8 +129,11 @@ namespace Heliopause
         readonly Dictionary<(uint id,bool sea),Track> tracks=new();
         readonly List<(uint,bool)> lost=new();
         readonly List<Caption> captions=new();
+        readonly List<(Vector2 at,Color color)> dots=new();
         readonly List<(Vector2 from,Vector2 to,Color color,float width)> lines=new();
         readonly List<(float metres,int index)> nearest=new();
+        readonly HashSet<uint> named=new(); // Herds that have their one name plate
+        readonly List<(Vector3 at,string label,Color color)> plates=new();
         readonly (double east,double north)[] route=new (double,double)[24];
         readonly Vector3[] cage=new Vector3[8];
         readonly GUIContent measured=new();
@@ -87,6 +142,21 @@ namespace Heliopause
         Quaternion deck;
         string place="";
         float nextStep;
+        // The field of view of the one that is looked at follows the ground.
+        const int Spokes=48, Rings=4;
+        static readonly Vector2[] Compass=Round();
+        static Vector2[] Round()
+        {
+            var all=new Vector2[Spokes];
+            for(int i=0;i<Spokes;i++) all[i]=new(Mathf.Sin(i*(2*Mathf.PI/Spokes)),Mathf.Cos(i*(2*Mathf.PI/Spokes)));
+            return all;
+        }
+        readonly float[] relief=new float[Spokes*Rings];
+        readonly (Vector3 at,Color color)[] spoke=new (Vector3,Color)[2*(Rings+1)];
+        readonly List<(Vector3 at,Color color)> fans=new();
+        uint studied;
+        int surveyed;
+        static readonly Color calm=new(.50f,.95f,.76f), uneasy=new(1,.82f,.22f), alarmed=new(1,.28f,.42f), faint=new(.86f,.94f,1,.3f);
         readonly Color past=new(1,.72f,.41f,.55f), plan=new(.46f,.86f,.88f,.9f), ghost=new(.46f,.86f,.88f,.38f),
             threat=new(1,.33f,.27f,1);
 
@@ -143,7 +213,9 @@ namespace Heliopause
             SoundMarks=AnimalMarks=0;
             if(!Overlay || game.damage.Surveying) return;
             captions.Clear();
+            dots.Clear();
             lines.Clear();
+            fans.Clear();
             var cam=game.eyes;
             lens=cam.projectionMatrix*cam.worldToCameraMatrix;
             deck=Quaternion.Inverse(game.Rotation);
@@ -151,13 +223,21 @@ namespace Heliopause
             {
                 DrawAnimals(false,game.Fauna?.Count??0,w,h);
                 DrawAnimals(true,game.Marine?.Count??0,w,h);
+                Calls();
             }
             foreach(var sound in sounding)
                 if(Mark(sound.at,sound.label,water,w,h,true)) SoundMarks++;
+            Paint(cam);
             Plot(w,h);
             foreach(var c in captions) Fill(c.pin.x-3,c.pin.y-3,6,6,c.color);
+            foreach(var (at,color) in dots)
+            {
+                Fill(at.x-7,at.y-7,14,14,panel);
+                Fill(at.x-5,at.y-5,10,10,color);
+            }
             foreach(var c in captions)
             {
+                if(c.label==null) continue;
                 Fill(c.box.x,c.box.y,c.box.width,c.box.height,panel);
                 Text(c.box.x+6,c.box.y-4,c.label,12,c.color,c.box.width);
             }
@@ -183,7 +263,7 @@ namespace Heliopause
             // A carcass lies on its flank.
             if(a.Dead) { size=new(size.y,size.x,size.z); centre=a.Position+ahead*(a.Scale*body.center.z)+up*size.y; }
             return new Creature { hunter=a.Predator,index=i,quarry=a.Quarry,name=a.Name,
-                activity=a.Dead ? "DEAD" : $"{game.Fauna.Detector.Observe(a)}   wary {game.Fauna.Wary(i)}",at=a.Position,forward=ahead,up=up,
+                activity=a.Dead ? "DEAD" : $"{game.Fauna.Detector.Observe(a)}   "+(a.Predator ? "picks prey to " : $"wary {game.Fauna.Wary(i)}   sees you to ")+$"{game.Fauna.Eyeshot(i,out _,out _):0} m",at=a.Position,forward=ahead,up=up,
                 centre=centre,half=size,speed=a.Dead ? 0 : a.Speed };
         }
 
@@ -201,6 +281,17 @@ namespace Heliopause
                 if(metres<Watch) nearest.Add((metres,i));
             }
             nearest.Sort((a,b)=>a.metres.CompareTo(b.metres));
+            // One at a time shows the whole of what it sees: the one in the middle of the view.
+            named.Clear();
+            plates.Clear();
+            int whole=-1;
+            float best=.9f;
+            for(int n=0;!sea && n<Mathf.Min(nearest.Count,Watched);n++)
+            {
+                float ahead=Vector3.Dot((game.Fauna[nearest[n].index].Position-eye).normalized,game.eyes.transform.forward);
+                if(ahead>best) (best,whole)=(ahead,nearest[n].index);
+            }
+            if(whole>=0) named.Add(game.Fauna[whole].Herd);
             for(int n=0;n<Mathf.Min(nearest.Count,Watched);n++)
             {
                 var c=Read(nearest[n].index,sea);
@@ -224,9 +315,13 @@ namespace Heliopause
                     Stroke(last,next,plan,2,w,h);
                     last=next;
                 }
+                if(!sea) View(c.index,t,c.index==whole,w,h);
                 var tone=c.hunter ? threat : frost;
-                Cage(c,Vector3.zero,tone,w,h);
-                if(c.speed>.2f)
+                // A herd full of plates hides itself. One bears the name, the others a dot
+                // in the colour of what they know.
+                bool plate=sea || c.index==whole || !named.Contains(game.Fauna[c.index].Herd);
+                Cage(c,Vector3.zero,plate ? tone : faint,w,h);
+                if(plate && c.speed>.2f)
                 {
                     var ahead=c.forward*(c.speed*Foresight);
                     Cage(c,ahead,ghost,w,h);
@@ -234,14 +329,194 @@ namespace Heliopause
                 }
                 for(int k=0;c.quarry!=0 && k<count;k++)
                     if(game.Fauna[k].Id==c.quarry) Stroke(c.centre,game.Fauna[k].Position+game.Fauna[k].Normal,threat,2,w,h);
+                var crown=c.centre+c.up*(c.half.y+.3f);
+                bool shown=!sea && Dot(crown,Tint(t.mood),w,h);
+                if(!plate)
+                {
+                    if(shown) AnimalMarks++;
+                    continue;
+                }
                 // Numbers nobody can read at sixty a second need no new string.
                 if(Time.unscaledTime>=t.read)
                 {
                     t.read=Time.unscaledTime+.2f;
                     t.label=$"{c.name}   {c.activity}   {c.speed:0.0} m/s   {nearest[n].metres:0} m";
                 }
-                if(Mark(c.centre+c.up*(c.half.y+.3f),t.label,tone,w,h,false)) AnimalMarks++;
+                plates.Add((crown,t.label,tone));
+                if(shown) named.Add(game.Fauna[c.index].Herd);
             }
+            // Last, for they make room for the dots.
+            foreach(var (at,label,color) in plates) if(Mark(at,label,color,w,h,false)) AnimalMarks++;
+        }
+
+        // What the animal has in its eyes, laid on the ground from under its head:
+        // bright where it sees sharply, faint at the rim, nothing where it is blind.
+        // The herd wears small ones. The one that is looked at shows the true range,
+        // with an inner line as far as it would run from you.
+        void View(int index,Track t,bool whole,float w,float h)
+        {
+            var p=game.Fauna[index];
+            if(p.Dead) return;
+            var build=FaunaModels.Build(p.Species);
+            var head=(p.Direction*build.Nape.z+p.Gaze.Facing*(build.Head.z-build.Nape.z))*p.Scale;
+            t.mood=Mathf.MoveTowards(t.mood,game.Fauna.Mood(index),Time.unscaledDeltaTime*3);
+            var tint=Tint(t.mood);
+            bool low=false;
+            float range=4.5f, flight=0, clear=Mathf.Max(.01f,FaunaSight.Clear(in p));
+            float strong=(whole ? .17f : .5f)*Mathf.Lerp(.4f,1,Daylight);
+            int rings=whole ? Rings : 1, skip=whole ? 1 : 2, width=rings+1;
+            if(whole)
+            {
+                range=game.Fauna.Eyeshot(index,out flight,out low);
+                Study(in p,range);
+            }
+            // East and north on the ground under it. A small one lies on its slope.
+            Vector3 up=p.Up, east=deck*Vector3.right, north=deck*Vector3.forward, foot=p.Position+up*.1f;
+            if(!whole)
+            {
+                float lift=1/Mathf.Max(.3f,Vector3.Dot(up,p.Normal));
+                east-=up*(Vector3.Dot(east,p.Normal)*lift);
+                north-=up*(Vector3.Dot(north,p.Normal)*lift);
+            }
+            foot+=east*head.x+north*head.y;
+            float Sees(int spoke)
+            {
+                float sight=FaunaSight.See(in p,Compass[spoke%Spokes],1)/clear;
+                return p.Predator && sight>0 ? 1 : sight;
+            }
+            // How far along a spoke it would run from you. From a low shape only once it is plain to see.
+            float Flees(float sight) => flight/range*(low ? sight : 1);
+            float first=Sees(0), last=first, before=0;
+            for(int i=0;i<=Spokes;i+=skip)
+            {
+                float sight=i==Spokes ? first : last, next=i==Spokes ? Sees(skip) : Sees(i+skip);
+                if(i<Spokes) last=next;
+                // A spoke at the brink of the blind part has its neighbour's length and no paint.
+                float length=range*(sight>0 ? sight : Mathf.Max(before,next));
+                var way=east*Compass[i%Spokes].x+north*Compass[i%Spokes].y;
+                for(int k=0;k<=rings;k++)
+                {
+                    float share=k/(float)rings, metres=share*length;
+                    var at=foot+way*metres;
+                    if(whole && k>0) at+=up*Relief(i%Spokes,metres/range*Rings);
+                    var color=tint;
+                    color.a=strong*sight*sight*(1-share)*(whole && share>Flees(sight) ? .6f : 1);
+                    spoke[i/skip%2*width+k]=(at,color);
+                }
+                if(i>0 && sight+before>0)
+                {
+                    int here=i/skip%2*width, there=(i/skip+1)%2*width;
+                    for(int k=0;k<rings;k++)
+                    {
+                        fans.Add(spoke[there+k]); fans.Add(spoke[there+k+1]); fans.Add(spoke[here+k+1]);
+                        fans.Add(spoke[there+k]); fans.Add(spoke[here+k+1]); fans.Add(spoke[here+k]);
+                    }
+                    if(whole && sight>0 && before>0)
+                    {
+                        var edge=tint;
+                        edge.a=.5f*Mathf.Min(sight,before);
+                        Stroke(spoke[there+rings].at,spoke[here+rings].at,edge,1,w,h);
+                        edge.a=.85f*Mathf.Min(sight,before);
+                        Vector3 Line(int row,float share)
+                        {
+                            int k=Mathf.Min(rings-1,(int)(share*rings));
+                            return Vector3.Lerp(spoke[row+k].at,spoke[row+k+1].at,share*rings-k);
+                        }
+                        if(flight>0) Stroke(Line(there,Flees(before)),Line(here,Flees(sight)),edge,1.5f,w,h);
+                    }
+                }
+                before=sight;
+            }
+            if(p.Predator || t.mood<=.9f || p.Focus==Vector2.zero) return;
+            // To what it has seen, a little above the grass.
+            var line=alarmed;
+            line.a=.6f;
+            var nose=p.Position+deck*new Vector3(head.x,0,head.y)+up*FaunaSight.Eye(in p);
+            var mark=p.Position+deck*new Vector3(p.Focus.x,0,p.Focus.y);
+            if(OceanWorld.TryFloor(p.East+p.Focus.x,p.North+p.Focus.y,out float floor)) mark=Locate(p.East+p.Focus.x,p.North+p.Focus.y,floor);
+            Stroke(nose,mark+up*1.1f,line,1,w,h);
+        }
+
+        static Color Tint(float mood) => mood<.5f ? Color.Lerp(calm,uneasy,2*mood) : Color.Lerp(uneasy,alarmed,2*mood-1);
+
+        // Paint that is soft by day would drown the ground at night.
+        float Daylight => Mathf.InverseLerp(-8,12,game.Fauna.SunHeight);
+
+        // Height of the ground over the sole of the one that is studied, between its rings.
+        float Relief(int spoke,float ring)
+        {
+            int k=Mathf.Min(Rings-1,(int)ring);
+            return Mathf.Lerp(k==0 ? 0 : relief[spoke*Rings+k-1],relief[spoke*Rings+k],ring-k);
+        }
+
+        // Four heights along each spoke. All at once for a new animal, then a few in
+        // each frame, for it walks and turns.
+        void Study(in FaunaContact p,float range)
+        {
+            int count=studied==p.Id ? 6 : Spokes;
+            studied=p.Id;
+            float own=OceanWorld.TryFloor(p.East,p.North,out float y) ? y : 0;
+            for(;count>0;count--)
+            {
+                surveyed=(surveyed+1)%Spokes;
+                for(int k=0;k<Rings;k++)
+                {
+                    var at=Compass[surveyed]*(range*(k+1)/Rings);
+                    relief[surveyed*Rings+k]=OceanWorld.TryFloor(p.East+at.x,p.North+at.y,out y) ? y-own : 0;
+                }
+            }
+        }
+
+        // A call runs out from the one that gave it, at the pace at which heads come up.
+        void Calls()
+        {
+            const int sides=56;
+            if(game.Fauna==null) return;
+            foreach(ref readonly var cry in game.Fauna.Cries)
+            {
+                float radius=cry.age*FaunaField.Carry, fade=1-radius/FaunaField.Earshot;
+                if(cry.id==0 || fade<=0) continue;
+                var (east,north,ground)=(cry.east,cry.north,cry.ground);
+                Vector3 On(int i)
+                {
+                    double x=east+radius*Mathf.Sin(i*(2*Mathf.PI/sides)), z=north+radius*Mathf.Cos(i*(2*Mathf.PI/sides));
+                    return Locate(x,z,(OceanWorld.TryFloor(x,z,out float y) ? y : ground)+.15f);
+                }
+                Vector3 centre=Locate(east,north,ground+.15f), first=On(0), last=first;
+                float inner=Mathf.Max(0,1-1.6f/Mathf.Max(.1f,radius));
+                var bright=uneasy;
+                bright.a=(.2f+.6f*fade)*Mathf.Lerp(.6f,1,Daylight);
+                var clear=uneasy;
+                clear.a=0;
+                for(int i=1;i<=sides;i++)
+                {
+                    var next=i==sides ? first : On(i);
+                    Vector3 a=Vector3.Lerp(centre,last,inner), b=Vector3.Lerp(centre,next,inner);
+                    fans.Add((a,clear)); fans.Add((last,bright)); fans.Add((next,bright));
+                    fans.Add((a,clear)); fans.Add((next,bright)); fans.Add((b,clear));
+                    last=next;
+                }
+            }
+        }
+
+        // Laid out in the world, so that the graphics chip cuts them at the screen.
+        void Paint(Camera cam)
+        {
+            if(fans.Count==0) return;
+            Ink();
+            GL.PushMatrix();
+            GL.LoadProjectionMatrix(cam.projectionMatrix);
+            GL.modelview=cam.worldToCameraMatrix;
+            GL.Begin(GL.TRIANGLES);
+            foreach(var (at,color) in fans) { GL.Color(color); GL.Vertex(at); }
+            GL.End();
+            GL.PopMatrix();
+        }
+
+        void Ink()
+        {
+            if(!stylus) stylus=new Material(Resources.Load<Shader>("DebugLines")) {hideFlags=HideFlags.HideAndDontSave};
+            stylus.SetPass(0);
         }
 
         // The box fits the body. The short line ahead of it is the nose.
@@ -287,8 +562,7 @@ namespace Heliopause
         void Plot(float w,float h)
         {
             if(lines.Count==0) return;
-            if(!stylus) stylus=new Material(Resources.Load<Shader>("DebugLines")) {hideFlags=HideFlags.HideAndDontSave};
-            stylus.SetPass(0);
+            Ink();
             GL.PushMatrix();
             GL.LoadPixelMatrix(0,w,h,0);
             GL.Begin(GL.QUADS);
@@ -313,6 +587,15 @@ namespace Heliopause
             return face.CalcSize(measured).x+12;
         }
 
+        bool Dot(Vector3 point,Color color,float w,float h)
+        {
+            var clip=Project(point);
+            var at=new Vector2(w*(.5f+.5f*clip.x/clip.w),h*(.5f-.5f*clip.y/clip.w));
+            if(!(clip.w>.05f && at.x>20 && at.x<w-20 && at.y>70 && at.y<h-110)) return false;
+            dots.Add((at,color));
+            return true;
+        }
+
         // Out of view, a sound keeps its mark at the edge it would come from.
         bool Mark(Vector3 point,string label,Color color,float w,float h,bool keep)
         {
@@ -329,20 +612,30 @@ namespace Heliopause
                 pin=center+way/Mathf.Max(Mathf.Abs(way.x)/(center.x-20),Mathf.Abs(way.y)/(way.y<0 ? center.y-70 : center.y-110));
                 if(pin.x>list.x-12 && pin.y<list.yMax+12) pin.x=list.x-12;
             }
+            // The list of sounds names it already. Over a herd its pin is enough.
+            if(keep)
+                foreach(var dot in dots)
+                    if(Mathf.Abs(dot.at.x-pin.x)<110 && Mathf.Abs(dot.at.y-pin.y)<60)
+                    {
+                        captions.Add(new Caption { color=color,pin=pin });
+                        return true;
+                    }
             float width=Width(label);
             var box=new Rect(0,pin.y-28,width,19);
-            // Several cues share one machine or one tree. Stack their names.
-            for(int tries=0;tries<12;tries++,box.y+=20)
+            // Several cues share one machine or one tree. Stack their names, those of
+            // animals upwards and clear of the dots.
+            for(int tries=0;tries<12;tries++,box.y+=keep ? 20 : -20)
             {
                 // The list of sounds covers what is under it.
                 float edge=box.y<list.yMax ? list.x : w;
                 box.x=Mathf.Clamp(pin.x-width*.5f,8,edge-width-8);
                 bool taken=false;
                 foreach(var c in captions) if(c.box.Overlaps(box)) { taken=true; break; }
+                foreach(var dot in dots) if(dot.at!=pin && box.Overlaps(new Rect(dot.at.x-7,dot.at.y-7,14,14))) { taken=true; break; }
                 if(!taken) break;
             }
             // A name that had to move stays tied to its pin.
-            if(box.y>pin.y-27 || pin.x<box.x || pin.x>box.xMax)
+            if(Mathf.Abs(box.y-pin.y+28)>1 || pin.x<box.x || pin.x>box.xMax)
                 lines.Add((pin,new(Mathf.Clamp(pin.x,box.x,box.xMax),box.y>pin.y ? box.y : box.yMax),color,1));
             captions.Add(new Caption { box=box,label=label,color=color,pin=pin });
             return true;

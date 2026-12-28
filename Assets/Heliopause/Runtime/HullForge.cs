@@ -16,7 +16,7 @@ namespace Heliopause
             readonly Shape shape;
             readonly HullWound[] wounds;
             readonly Tears tears;
-            readonly bool sounder;
+            readonly HullWalls walls;
             readonly Vector3 carried;
             readonly List<Vector3> rest,normal;
             List<Vertex> vertices;
@@ -30,14 +30,14 @@ namespace Heliopause
             int Bare => faces.Length-2;
             int Dark => faces.Length-1;
 
-            internal Forge(Sheet sheet,HullWound[] wounds,Tears tears,bool sounder)
+            internal Forge(Sheet sheet,HullWound[] wounds,Tears tears,HullWalls walls)
             {
                 this.sheet=sheet;
                 this.tears=tears;
-                this.sounder=sounder;
+                this.walls=walls;
                 shape=sheet.shape;
-                this.wounds=Array.FindAll(wounds,w=>w.Near(sheet.reach));
-                if(sheet.core is Vector3 core) carried=HullWound.Move(core,this.wounds,sounder,out _);
+                this.wounds=Array.FindAll(wounds,w=>w.Near(sheet.reach) && Yields(sheet,w));
+                if(sheet.core is Vector3 core) carried=HullWound.Move(core,this.wounds,walls,out _);
                 rest=new List<Vector3>(shape.p);
                 normal=new List<Vector3>(shape.n);
                 faces=new List<int>[shape.faces.Length+2];
@@ -49,7 +49,7 @@ namespace Heliopause
             Vector3 Move(Vector3 p,out HullWound.Wear wear)
             {
                 const float Dent=.34f;
-                var shift=HullWound.Move(p,wounds,sounder,out wear);
+                var shift=HullWound.Move(p,wounds,walls,out wear);
                 if(!sheet.core.HasValue) return shift;
                 shift-=carried;
                 float length=shift.magnitude;
@@ -362,7 +362,7 @@ namespace Heliopause
                 if(!rim.Remove((b,a))) rim.Add((a,b));
             }
 
-            float Room(Vector3 p) => KestrelLiner.Clearance(p,sounder);
+            float Room(Vector3 p) => walls.Clearance(p);
 
             int Floor(int i)
             {

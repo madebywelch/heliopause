@@ -137,11 +137,11 @@ namespace Heliopause
             if(Vector3.Dot(side,sun)>0) side=-side;
             if(Wanted("wade-cost")) yield return WadeCost(At,yaw);
             if(Array.Exists(WadeViews[..4],Wades)) yield return OnFoot(At,yaw,out_,side);
-            if(Sounder.Active && Array.Exists(WadeViews[4..],Wades)) yield return OnWheels(At,yaw,out_,side);
+            if((Fleet.Active==ShipType.Sounder) && Array.Exists(WadeViews[4..],Wades)) yield return OnWheels(At,yaw,out_,side);
             if(Wades("wade-ten-walk")) yield return TenOnFoot(At,yaw,out_,side);
             if(Wades("wade-dip")) yield return Dip(At,yaw,out_,side);
             if(Wades("wade-prints")) yield return Prints(At,yaw,out_,side);
-            if(Sounder.Active && Wades("wade-ten-drive")) yield return TenOnWheels(At,yaw,out_,side);
+            if((Fleet.Active==ShipType.Sounder) && Wades("wade-ten-drive")) yield return TenOnWheels(At,yaw,out_,side);
             if(Wades("wade-herd")) yield return Hooves(At,out_,side);
             if(Wades("wade-legs")) yield return LegsInSurf(At,out_);
         }
@@ -429,7 +429,7 @@ namespace Heliopause
             var body=game.transform;
             float along=Mathf.Atan2(side.x,side.z)*Mathf.Rad2Deg;
             var middle=at(-.9f);
-            if(Sounder.Active)
+            if((Fleet.Active==ShipType.Sounder))
             {
                 var root=Bike.Root;
                 yield return Mount(at(-1.5f)-side*3.2f,along);

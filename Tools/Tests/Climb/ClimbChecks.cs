@@ -91,6 +91,8 @@ namespace Heliopause
         {
             var motor=e.GetComponent<CharacterController>();
             var ship=e.Model.transform.parent.Find(KestrelWalk.StructureName);
+            // The hauler's cab hangs in its model, on springs.
+            bool Own(Transform part) => part.IsChildOf(ship) || part.IsChildOf(e.Model.transform);
             // A pilot who is put 25 cm into the roof stands on it again a step later.
             {
                 var site=LandingSite.Current;
@@ -130,12 +132,12 @@ namespace Heliopause
                 string worst="";
                 var tops=new System.Collections.Generic.List<Vector3>();
                 bool OnShip(Vector3 feet,out RaycastHit hit) => Physics.SphereCast(feet+up*1.2f,.1f,-up,out hit,2.2f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.collider.transform.IsChildOf(ship);
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Own(hit.collider.transform);
                 bool Inside(Vector3 feet)
                 {
                     foreach(var c in Physics.OverlapCapsule(feet+up*motor.radius,feet+up*(motor.height-motor.radius),motor.radius-.06f,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                        if(c is BoxCollider && c.transform.IsChildOf(ship)) return true;
+                        if(c is BoxCollider && Own(c.transform)) return true;
                     return false;
                 }
                 void Place(Vector3 feet)
@@ -158,7 +160,7 @@ namespace Heliopause
                     // Straight down gravity onto whatever is on top there.
                     var middle=new Vector3(x,2,z);
                     if(!Physics.SphereCast(middle+up*14,motor.radius+.05f,-up,out var roof,24,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                        !roof.collider.transform.IsChildOf(ship) || roof.collider is not BoxCollider) continue;
+                        !Own(roof.collider.transform) || roof.collider is not BoxCollider) continue;
                     Place(middle+up*(14-roof.distance+.5f));
                     dropped++;
                     if(!e.Outside) { sunk++; worst+=$" counts as aboard at {e.transform.position:F1}"; continue; }

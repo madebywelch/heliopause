@@ -73,7 +73,7 @@ namespace Heliopause
                 // Three of these grounds share a world. Start each one clean.
                 Land()?.Heavy.Clear();
                 yield return Land(site);
-                var ramp=game.CargoRamp;
+                var ramp=(CargoRamp)game.CargoRamp;
                 float deck=game.Local.Position.y;
                 var pose=game.Rotation;
                 yield return Gate(true);

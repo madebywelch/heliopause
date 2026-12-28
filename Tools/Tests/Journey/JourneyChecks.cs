@@ -306,7 +306,7 @@ namespace Heliopause
             Require(!store.Write(bad),"non-finite freight rejected");
             var systems=Sample();
             var atmosphere=new ShipAir();
-            atmosphere.Step(2,0,true,true,true,ramp:1);
+            atmosphere.Step(2,0,true,ShipType.Sounder.Air,ramp:1);
             systems.Air=atmosphere.Capture();
             systems.Tanks=WaterState.Full;
             systems.Tanks.Draw(60,false,true,true);

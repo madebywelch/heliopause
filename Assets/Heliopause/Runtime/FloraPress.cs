@@ -56,6 +56,21 @@ namespace Heliopause
             Shader.SetGlobalVector("_FloraRampAxis",new Vector4(axis.x,axis.y,Vector3.Dot(axis,steps.RampTip-hinge),.99f));
         }
 
+        // One short straight flight, with room for whoever climbs it.
+        void Hoist(BoardingSteps steps)
+        {
+            const float head=1.1f;
+            var (center,run,half)=steps.HoistFlight;
+            var up=new Vector3(-run.y,run.x,0)*Mathf.Sign(run.x);
+            var middle=center+up*(head*.5f);
+            flights[0]=flights[2]=new Vector4(middle.x,middle.y,middle.z,.50f);
+            flights[1]=flights[3]=new Vector4(run.x,run.y,half,head*.5f);
+            var top=center-run*half;
+            Shader.SetGlobalVectorArray("_FloraFlights",flights);
+            Shader.SetGlobalVector("_FloraHinge",new Vector4(top.x,top.y,top.z,head));
+            Shader.SetGlobalVector("_FloraRampAxis",new Vector4(run.x,run.y,2*half,.50f));
+        }
+
         void Ramp(BoardingSteps steps)
         {
             // The stowed deck covers the hatch. Keep its exclusion attached
@@ -81,7 +96,7 @@ namespace Heliopause
         {
             if(legs[0]==null)
             {
-                if(!steps.Kestrel)
+                if(!steps.Kestrel && !steps.Hoisted)
                 {
                     ramp=steps.transform.Find("Boarding ramp");
                     guard=steps.transform.parent.Find("Rail").GetComponent<BoxCollider>();
@@ -92,7 +107,8 @@ namespace Heliopause
             }
             var tip=steps.RampTip;
             Shader.SetGlobalVector("_FloraRamp",new Vector4(tip.x,tip.y,tip.z,1));
-            if(steps.Kestrel) Stairs(steps);
+            if(steps.Hoisted) Hoist(steps);
+            else if(steps.Kestrel) Stairs(steps);
             else Ramp(steps);
             // Feet compress independently. Do not clear an empty footprint
             // when a strut has sheared off or retracted.

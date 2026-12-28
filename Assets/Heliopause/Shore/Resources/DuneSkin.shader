@@ -30,8 +30,9 @@ Shader "Heliopause/Dune skin"
 
         float2 Cut(int2 at) { return LOAD_TEXTURE2D(_DuneCuts,clamp(at,0,(int)_SkinQuads)).rg; }
 
-        // The slope that the move has added comes back as well.
-        float3 SkinPoint(uint id, out float2 turned)
+        // The slope that the move has added comes back as well, and whether this is
+        // a hole in ground that was dry.
+        float3 SkinPoint(uint id, out float3 turned)
         {
             uint wide = (uint)_SkinQuads+1;
             int2 at = int2(id%wide,id/wide);
@@ -40,11 +41,13 @@ Shader "Heliopause/Dune skin"
             [branch] if (_DuneCut>0)
             {
                 cut = Cut(at);
-                turned = .5*float2(Cut(at+int2(1,0)).g-Cut(at-int2(1,0)).g,Cut(at+int2(0,1)).g-Cut(at-int2(0,1)).g);
+                turned.xy = .5*float2(Cut(at+int2(1,0)).g-Cut(at-int2(1,0)).g,Cut(at+int2(0,1)).g-Cut(at-int2(0,1)).g);
             }
-            return float3(xz.x,SkinHeight(xz,cut),xz.y);
+            float height = SkinHeight(xz,cut);
+            turned.z = cut.y!=0 && height-cut.y>-_SurfDomain.x ? 1 : 0;
+            return float3(xz.x,height,xz.y);
         }
-        float3 SkinPoint(uint id) { float2 ignored; return SkinPoint(id,ignored); }
+        float3 SkinPoint(uint id) { float3 ignored; return SkinPoint(id,ignored); }
 
         // The maps still have the slope of the whole dune. A hole adds its own.
         float3 SkinNormal(float2 at, float2 turned, out float moved)
@@ -74,7 +77,7 @@ Shader "Heliopause/Dune skin"
                 float4 clip : SV_POSITION;
                 float3 p : TEXCOORD0;
                 float3 local : TEXCOORD1;
-                float2 turned : TEXCOORD2;
+                float3 turned : TEXCOORD2;
             };
 
             Vertex Vert(uint id : SV_VertexID)
@@ -90,6 +93,9 @@ Shader "Heliopause/Dune skin"
             {
                 ClipHull(i.p);
                 float dist = distance(_WorldSpaceCameraPos,i.p);
+                // The sand sea runs on under the real one, which has to cover it here
+                // as it covers the ground in Basalt.shader.
+                ClipContact(i.local.xz,i.local.y,dist,i.turned.z);
                 SandScene scene = (SandScene)0;
                 scene.view = DuneDirection(GetWorldSpaceNormalizeViewDir(i.p));
                 scene.sun = DuneDirection(_MainLightPosition.xyz);
@@ -97,7 +103,7 @@ Shader "Heliopause/Dune skin"
                 scene.height = i.local.y;
                 float2 at = i.local.xz;
                 float moved;
-                float3 bed = SkinNormal(at,i.turned,moved);
+                float3 bed = SkinNormal(at,i.turned.xy,moved);
                 scene.tread = FindImpression(at,bed,scene.view,scene.sun,dist);
                 at += scene.tread.slide;
                 scene.normal = bed;
@@ -157,17 +163,16 @@ Shader "Heliopause/Dune skin"
             struct Vertex
             {
                 float4 clip : SV_POSITION;
-                float2 at : TEXCOORD0;
+                float3 local : TEXCOORD0;
                 float3 p : TEXCOORD1;
-                float2 turned : TEXCOORD2;
+                float3 turned : TEXCOORD2;
             };
 
             Vertex Vert(uint id : SV_VertexID)
             {
                 Vertex o;
-                float3 local = SkinPoint(id,o.turned);
-                o.at = local.xz;
-                o.p = mul(_DuneFrame,float4(local,1)).xyz;
+                o.local = SkinPoint(id,o.turned);
+                o.p = mul(_DuneFrame,float4(o.local,1)).xyz;
                 o.clip = TransformWorldToHClip(o.p);
                 return o;
             }
@@ -175,8 +180,9 @@ Shader "Heliopause/Dune skin"
             half4 Frag(Vertex i) : SV_Target
             {
                 ClipHull(i.p);
+                ClipContact(i.local.xz,i.local.y,distance(_WorldSpaceCameraPos,i.p),i.turned.z);
                 float moved;
-                return half4(PackNormalWSToTexture(mul((float3x3)_DuneFrame,SkinNormal(i.at,i.turned,moved))),0);
+                return half4(PackNormalWSToTexture(mul((float3x3)_DuneFrame,SkinNormal(i.local.xz,i.turned.xy,moved))),0);
             }
             ENDHLSL
         }

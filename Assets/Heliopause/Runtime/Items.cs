@@ -32,7 +32,7 @@ namespace Heliopause
             new("Spare air","One more full suit. Opens by itself when the suit runs dry, and refills wherever the suit does.","10 minutes",1,3.2f),
             new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
             new("Handheld life detector","Hold right click to identify plants and animals. Hold still for more range.","64 m   /   Automatic sweep",1,1.4f),
-            new("Builder","Sets decks, walls, roofs and fittings. Hold Q for the parts.","Draws from the stock within 60 m",1,2.6f),
+            new("Builder","Draws whole rooms in steel and closes them. Hold Q for all parts.","Draws from the stock within 60 m",1,2.6f),
             new("Shelter kit","A whole room in eight seconds. Hold X to fold it again.","3 × 3 m   /   Air and lamp in the door",4,KitKg)
         };
 

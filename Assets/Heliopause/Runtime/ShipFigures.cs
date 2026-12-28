@@ -33,11 +33,11 @@ namespace Heliopause
         {
             Ship=ship;
             EmptyKg=ship.DryKg;
-            Cases=ship.Bays;
+            Cases=ship.Loads ? ship.Bays : 0;
             CargoKg=Cases*CaseKg;
             Vehicles=ship.Trike ? 2 : 0;
-            // The helm and, below it, both ends of the settee.
-            Seats=ship.Deck==null ? 1 : 3;
+            // The helm and, where there is one, both ends of the settee below it.
+            Seats=ship.Deck==null || !float.IsFinite(ship.Deck.LoungeAft.x) ? 1 : 3;
             // Both vehicles with a full supply of air, the cells issued with the ship and two in the Drover.
             float vehicles=ship.Trike ? VehicleSpec.Trike.Kilograms(TrikeTether.Capacity,CellLedger.Issued)+VehicleSpec.Drover.Kilograms(TrikeTether.Capacity,CellLedger.Bays) : 0;
             FullKg=EmptyKg+WaterState.FreshCapacity+CargoKg+vehicles+HomeLedger.Issued;

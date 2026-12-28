@@ -144,6 +144,13 @@ namespace Heliopause
 
             // The nearest stranger: a person, a ship under power, or a hunter.
             float near=Nearest(p.East,p.North,a.ground,false,out var where),hunter=Nearest(p.East,p.North,a.ground,true,out var stalker);
+            // One that it has neither seen, heard nor smelt is not there. Once met, it
+            // does not lose sight of him.
+            if(!shy.diving && shy.hold<=0)
+            {
+                if(!Knows(in a,where,false)) near=float.PositiveInfinity;
+                if(!Knows(in a,stalker,true)) hunter=float.PositiveInfinity;
+            }
             if(hunter<near) (near,where)=(hunter,stalker);
             shy.threat=new Vector2(where.x,where.z);
             float closing=shy.seen==default || dt<=0?0:Max(0,(shy.seen.magnitude-shy.threat.magnitude)/dt);
@@ -221,6 +228,20 @@ namespace Heliopause
                 }
             }
             Pose(ref a,ref p,act==FaunaAct.Watch?.5f:0,default,dt);
+        }
+
+        bool Knows(in Animal a,Vector3 where,bool hunter)
+        {
+            var to=new Vector2(where.x,where.z);
+            float d=to.magnitude;
+            if(FaunaSight.See(in a.pose,to,1)>0 || d<1.4f) return true;
+            var air=Air;
+            if(air.sqrMagnitude>.25f && -Vector2.Dot(to,air)>.75f*d*air.magnitude) return true;
+            if(hunter) return d<5;
+            for(int c=0;c<cueCount;c++)
+                if(cues[c].Kind is FaunaCueKind.Person or FaunaCueKind.Trike && (To(in a.pose,cues[c].East,cues[c].North)-to).sqrMagnitude<4)
+                    return d<cues[c].Loud*FaunaTemper.Of(a.pose.Species).Ear;
+            return true; // A ship makes itself heard
         }
 
         // Down when all four feet are planted, up at once.

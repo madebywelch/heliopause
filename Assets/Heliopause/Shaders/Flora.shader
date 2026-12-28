@@ -154,10 +154,10 @@ Shader "Heliopause/Flora"
                     else
                         section=SAMPLE_TEXTURE2D_LOD(_CrewShell,sampler_PressureShell,q.xz*_CrewScale.xy+.5,0).rg;
                     d=min(d,max(section.x-q.y,q.y-section.y)-.018);
-                    d=min(d,BoxClearance(q-float3(3.505,.43,-4.1),float3(.865,1.67,.97)));
+                    if(_CrewShips[i].w<2.5) d=min(d,BoxClearance(q-float3(3.505,.43,-4.1),float3(.865,1.67,.97)));
                 }
                 float4 stair=_CrewAccess[3*i], deck=_CrewAccess[3*i+2];
-                if(q.y<.2 && abs(q.z)>6.8 && abs(q.x)<5.2)
+                if(q.y<.2 && abs(q.z)>6.8 && abs(q.x)<(_CrewShips[i].w<2.5?5.2:6.6))
                 {
                     [unroll] for(int n=0;n<8;n+=2)
                     {
@@ -192,19 +192,26 @@ Shader "Heliopause/Flora"
         // of the hatch, entry handholds and the crew's walking clearance.
         float LandingClearance(float3 p)
         {
+            if(HAULER) return HullDistance(p);
             float portal=BoxClearance(p-float3(3.505,.43,-4.1),float3(.865,1.67,.97));
             return min(HullDistance(p),portal);
         }
 
         bool NearVessel(float3 p)
         {
-            if(_KestrelWeather>1.5) return all(abs(p+float3(0,0,4.7))<float3(8.6,5.6,21));
-            return _KestrelWeather>.5 ? all(abs(p)<float3(8.6,4.6,14.5)) : dot(p,p)<110;
+            // One comparison at the end. Where this chooses between bools, Unity
+            // writes Metal code that casts one to a float and no plant is drawn.
+            float3 reach=HAULER ? float3(8.6,5.6,18.5) : FREIGHTER ? float3(8.6,5.6,21) : float3(8.6,4.6,14.5);
+            float3 over=abs(p+float3(0,0,FREIGHTER ? 4.7 : 0))-reach;
+            float beyond=_KestrelWeather>.5 ? max(over.x,max(over.y,over.z)) : dot(p,p)-110;
+            return beyond<0;
         }
 
         bool NearSupports(float3 p)
         {
-            return _KestrelWeather>.5 ? p.y<.2 && abs(p.z)>6.8 && abs(p.x)<5.2 : p.y<.1 && abs(p.x)<2.3;
+            float2 feet=HAULER ? float2(6.6,7) : float2(5.2,6.8);
+            float beyond=_KestrelWeather>.5 ? max(p.y-.2,max(abs(p.x)-feet.x,feet.y-abs(p.z))) : max(p.y-.1,abs(p.x)-2.3);
+            return beyond<0;
         }
 
         // Even a triangle whose vertices lie outside can cross the floor.
@@ -224,7 +231,7 @@ Shader "Heliopause/Flora"
                 if(_KestrelWeather>.5)
                 {
                     clip(LandingClearance(p)-.018);
-                    if(_KestrelWeather>1.5 && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
+                    if(FREIGHTER && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
                     {
                         float3 extent;
                         float3 deck=LoadSlide(p,extent);
@@ -334,7 +341,7 @@ Shader "Heliopause/Flora"
                     // Fold soft stems beneath the keel without dragging a
                     // branch across the whole deck during a glancing strike.
                     push=float3(0,clamp(.046-d,0,.53)*(root.y<0?-1:1),0);
-                    if(_KestrelWeather>1.5 && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
+                    if(FREIGHTER && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
                     {
                         float2 axis=_CargoDeck.xy;
                         float3 extent;

@@ -469,7 +469,7 @@ namespace Heliopause
         internal void Tick(Expedition game)
         {
             var flight=game.Local;
-            bool wanted=Kestrel.Active && (flight.Embedded || flight.InGround && !flight.Digging);
+            bool wanted=Kestrel.Active && Fleet.Active.Plan==null && (flight.Embedded || flight.InGround && !flight.Digging);
             Shader.SetGlobalFloat("_HullBuried",flight.InGround ? 1 : 0);
             if(!wanted)
             {

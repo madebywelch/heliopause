@@ -19,9 +19,11 @@ namespace Heliopause
             Rim, Node, Post, FieldRim, FieldPost, Leg, Pad, Step, Stringer, Handrail, Stanchion,
             Lamp, Locker, AirUnit, Panel, Pane, LeafGlass, FieldGlow, Lens,
             Solar, SolarFace, Turbine, Rotor, Battery, Light, PowerPost, Lever, Plug, Dock,
-            Press, Ram, Bale, Bunk, Table, Chair, Shelf, Eave, EaveCorner, Downpipe, Cowl, Hatch
+            Press, Ram, Bale, Bunk, Table, Chair, Shelf, Eave, EaveCorner, Downpipe, Cowl, Hatch,
+            // Light steel, made by HomeSteel when the parts are loaded.
+            FrameDeck, FrameWall, FrameWindow, FrameDoor, FrameRoof, FrameRim
         }
-        internal const int Count=(int)Part.Hatch+1, Levels=3;
+        internal const int Count=(int)Part.FrameRim+1, Sculpted=(int)Part.Hatch+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         const int Glow=10, Glass=11, Finishes=14;
         internal static readonly Color Warm=new(1,.81f,.58f);
@@ -38,6 +40,9 @@ namespace Heliopause
         internal static Material Pane => finishes[Glass];
         internal static Material Ghost { get; private set; }
         internal static Material Caster { get; private set; }
+        // Lies on the bars of a steel floor and takes over where they are too fine for the screen.
+        internal static Material Grating { get; private set; }
+        internal static Mesh Plate { get; private set; }
 
         internal static Mesh Of(Part part,int level) => models[(int)part*Levels+level];
         internal static (Mesh mesh,Material[] finish) Drawing(Part part) => drawings[(int)part];
@@ -55,6 +60,11 @@ namespace Heliopause
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
             HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf,
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+
+        internal static Part Of(in HomePart part) => !part.Framed?Of(part.Kind):part.Kind switch
+        {
+            HomeKind.Deck=>Part.FrameDeck, HomeKind.Wall=>Part.FrameWall, HomeKind.Window=>Part.FrameWindow, HomeKind.Door=>Part.FrameDoor, _=>Part.FrameRoof
         };
 
         // Layers of blocks that stand for the stock of a home.
@@ -83,6 +93,7 @@ namespace Heliopause
             Caster=Surface("Home shadow",Kind.Rubber,0,0,1);
             Caster.SetFloat("_Cull",1);
             Ghost=new Material(Resources.Load<Shader>("HomeGhost")){name="Home preview",enableInstancing=true};
+            Grating=new Material(Resources.Load<Shader>("HomeGrating")){name="Home grating",enableInstancing=true};
             finishes=new Material[Finishes]{
                 Surface("Home gasket",Kind.Rubber,0x24282a,0x24282a,.6f),
                 Surface("Home frame",Kind.Metal,0x86857f,0x86857f,.5f),
@@ -126,11 +137,80 @@ namespace Heliopause
                 using var gzip=new GZipStream(packed,CompressionMode.Decompress);
                 using var input=new BinaryReader(gzip);
                 if(input.ReadUInt32()!=0x31424848) throw new InvalidDataException("Expected HHB1 home parts");
-                for(int i=0;i<Count;i++)
+                for(int i=0;i<Sculpted;i++)
                     for(int level=0;level<Levels;level++) Read(input,(Part)i,level);
                 if(gzip.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing home geometry");
             }
             finally { Resources.UnloadAsset(asset); }
+            for(int i=Sculpted;i<Count;i++) for(int level=0;level<Levels;level++) Forge((Part)i,level);
+            const float half=1.5f, lie=-.0006f;
+            Plate=new Mesh { name="Home grating", vertices=new Vector3[]{new(-half,lie,-half),new(-half,lie,half),new(half,lie,half),new(half,lie,-half)}, triangles=new[]{0,1,2,0,2,3} };
+            Plate.UploadMeshData(true);
+        }
+
+        static void Forge(Part part,int level)
+        {
+            var steel=new HomeSteel(part,level);
+            Mesh Cast(string name,bool numbered)
+            {
+                var mesh=new Mesh { name=name };
+                mesh.SetVertices(steel.Points);
+                mesh.SetNormals(steel.Normals);
+                if(numbered) mesh.SetUVs(0,steel.Numbers);
+                mesh.SetTriangles(steel.Triangles,0);
+                mesh.UploadMeshData(numbered);
+                return mesh;
+            }
+            models[(int)part*Levels+level]=Cast($"Home {part} {level}",true);
+            if(level==1) drawings[(int)part]=(Cast($"Home {part} drawing",false),new[]{finishes[HomeSteel.Zinc]});
+            // Thin bars throw their own shadow from the coarsest level.
+            if(level==Levels-1) casters[(int)part]=Cast($"Home {part} shadow",true);
+        }
+
+        // A room of one cell in steel and a flight of five steps, for the wheel. Each is
+        // drawn once.
+        internal static (Mesh mesh,Material[] finish) Sketch(HomeKind kind)
+        {
+            var points=new System.Collections.Generic.List<Vector3>();
+            var normals=new System.Collections.Generic.List<Vector3>();
+            var used=new System.Collections.Generic.List<Material>();
+            var faces=new System.Collections.Generic.List<System.Collections.Generic.List<int>>();
+            void Put(Part part,Vector3 at,Quaternion turn,float along=1)
+            {
+                var (mesh,finish)=drawings[(int)part];
+                int first=points.Count;
+                foreach(var p in mesh.vertices) points.Add(at+turn*new Vector3(p.x,p.y,p.z*along));
+                foreach(var n in mesh.normals) normals.Add(turn*n);
+                for(int i=0;i<finish.Length;i++)
+                {
+                    int slot=used.IndexOf(finish[i]);
+                    if(slot<0) { slot=used.Count; used.Add(finish[i]); faces.Add(new()); }
+                    foreach(int corner in mesh.GetTriangles(i)) faces[slot].Add(first+corner);
+                }
+            }
+            if(kind==HomeKind.Steps)
+            {
+                var run=new Vector3(0,-HomeField.Riser,HomeField.Going)*5;
+                Put(Part.Stringer,Vector3.down*.03f,Quaternion.LookRotation(run),run.magnitude);
+                for(int i=1;i<=5;i++) Put(Part.Step,run*(i/5f),Quaternion.identity);
+            }
+            else
+            {
+                Put(Part.FrameDeck,Vector3.zero,Quaternion.identity);
+                Put(Part.FrameRoof,Vector3.up*HomeShape.Pitch,Quaternion.identity);
+                foreach(var (side,at,yaw) in new[]{(Part.FrameDoor,Vector3.back,0f),(Part.FrameWall,Vector3.forward,180),(Part.FrameWindow,Vector3.left,90),(Part.FrameWall,Vector3.right,270)})
+                {
+                    var turn=Quaternion.Euler(0,yaw,0);
+                    Put(side,at*1.5f,turn);
+                    Put(Part.FrameRim,at*1.5f,turn);
+                }
+            }
+            var drawn=new Mesh { name=HomeWheel.Name(kind)+" drawing", indexFormat=IndexFormat.UInt32 };
+            drawn.SetVertices(points);
+            drawn.SetNormals(normals);
+            drawn.subMeshCount=faces.Count;
+            for(int i=0;i<faces.Count;i++) drawn.SetTriangles(faces[i],i);
+            return (drawn,used.ToArray());
         }
 
         static void Read(BinaryReader input,Part part,int level)
@@ -245,6 +325,8 @@ namespace Heliopause
             if(Solid) Object.Destroy(Solid);
             if(Caster) Object.Destroy(Caster);
             if(Ghost) Object.Destroy(Ghost);
+            if(Grating) Object.Destroy(Grating);
+            if(Plate) Object.Destroy(Plate);
             Array.Clear(models,0,models.Length);
             Array.Clear(casters,0,casters.Length);
             Array.Clear(drawings,0,drawings.Length);

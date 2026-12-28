@@ -85,8 +85,8 @@ namespace Heliopause
         float drawn;
 
         // Principal moments per kilogram, the same ones that contact uses.
-        static Vector3 Inertia => Sounder.Active ? new(95,102,14) : Kestrel.Active ? new(61,68,11) : new(18,21,5);
-        static Vector3 Heart => new(0,1,(LandingGear.Feet[0].z+LandingGear.Feet[2].z)*.5f);
+        static Vector3 Inertia => Fleet.Active==ShipType.Sounder ? new(95,102,14) : Fleet.Active.Inertia;
+        static Vector3 Heart => new(0,Fleet.Active.Heart,(LandingGear.Feet[0].z+LandingGear.Feet[2].z)*.5f);
 
         // Take over from the rigid contact when the ground would fail under the
         // hull within this step. Returns false to leave the step to normal flight.

@@ -18,8 +18,9 @@ namespace Heliopause
         readonly Vector4[] access=new Vector4[Others*3], supports=new Vector4[Others*8];
         readonly Matrix4x4[] hullFrames=new Matrix4x4[Others], bikeFrames=new Matrix4x4[Others];
         int frame=-1, people, hulls, bikes;
+        // Section map of a ship nearby that is not the class underfoot. Flora.shader has room for one.
         Texture2D alternate;
-        bool freighter;
+        ShipType mapped;
         StrikeData outgoing;
         readonly Dictionary<int,StrikeData> pending=new();
         readonly Dictionary<int,float> next=new();
@@ -186,16 +187,16 @@ namespace Heliopause
             game.weather.sea.Decks.Peer(peer,position,rotation,model);
             int slot=Among(hullRange,ref hulls,position,145);
             if(slot<0) return;
-            if(crew.Deck && model.IsSounder!=crew.Deck.IsSounder && (!alternate || freighter!=model.IsSounder))
+            if(crew.Deck && model.Type!=crew.Deck.Type && (!alternate || mapped!=model.Type))
             {
                 if(alternate) UnityEngine.Object.Destroy(alternate);
                 alternate=WeatherShell.Build(model);
-                freighter=model.IsSounder;
+                mapped=model.Type;
             }
             var matrix=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
             var flight=state.Landed ? Vector3.zero : Quaternion.Inverse(game.Rotation)*state.Velocity;
             hullFrames[slot]=matrix;
-            ships[slot]=Point(position,model.IsSounder?2:1);
+            ships[slot]=Point(position,model.Type.ShellKind);
             for(int leg=0;leg<4;leg++)
             {
                 int index=slot*8+leg*2;

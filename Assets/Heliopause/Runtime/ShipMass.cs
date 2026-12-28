@@ -14,17 +14,20 @@ namespace Heliopause
         public readonly float WaterKg, TrikeKg, CargoKg, CellKg, StoreKg;
         public float PayloadKg => TrikeKg+CargoKg+CellKg;
         public float Kilograms => DryKg+WaterKg+PayloadKg+StoreKg;
-        public float AccelerationScale => Reference/Kilograms;
-        public float DragScale => AccelerationScale*ship.Drag*(1+trail);
+        public float AccelerationScale => Reference*ship.Drive/Kilograms;
+        public float DragScale => Reference/Kilograms*ship.Drag*(1+trail);
+        // What the lift engines give this load, in m/s². Below the local pull of
+        // gravity the ship stays down, or sinks if it is up already.
+        internal float Lift => ship.LiftKN*1000/Kilograms;
         // The struts are charged for the ship as delivered, with full tanks.
         internal float StrutLoad => Kilograms/ship.ParkedKg;
         // The racks for stock lie low amidships and do not trim or turn her.
-        internal float Trim => ship.CargoArm*PayloadKg/(Kilograms-StoreKg);
+        internal float Trim => (ship.Balance*(Kilograms-StoreKg-PayloadKg)+ship.CargoArm*PayloadKg)/(Kilograms-StoreKg);
         public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);
 
-        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0)
+        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0)
         {
-            ship=ShipType.Of(sounder);
+            this.ship=ship;
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
             TrikeKg=trikeKg;
             CargoKg=cargoKg;
@@ -45,14 +48,14 @@ namespace Heliopause
         {
             get
             {
-                bool sounder=ObservedRamp!=null;
+                var ship=ObservedHull;
                 bool visiting=Crew?.Visiting==true;
                 int owner=visiting?Crew.Me.Aboard:FreightPeer;
                 float bike=0;
                 bool riding=false,within=false;
-                if(sounder && visiting)
+                if(ship.Trike && visiting)
                     bike=Crew.Get<CrewTrikes>()?.Stowed(owner,out riding,out within)??0;
-                else if(sounder)
+                else if(!visiting)
                     foreach(var vehicle in Vehicles)
                     {
                         riding|=vehicle.Riding;
@@ -91,7 +94,7 @@ namespace Heliopause
                 // Stock beyond full racks comes from the test menu and weighs nothing.
                 float goods=visiting?System.Math.Min(HomeLedger.Issued,Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued):
                     System.Math.Min(HomeLedger.Issued,Home.Ledger.Stock(FreightPeer))+Stores.Kg;
-                return new ShipMass(sounder,systems.Water,bike,cargo,spares,goods,Trailing);
+                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing);
             }
         }
 

@@ -297,7 +297,7 @@ namespace Heliopause
         {
             deadline+=2400;
             using var eye=new SeenGround();
-            var kind=game.Model.IsSounder?"sounder":"kestrel";
+            var kind=game.Model.Type==ShipType.Sounder?"sounder":"kestrel";
             yield return Descend(0.6045972325336366,1.5646359624007833,true);
             yield return Stand(eye,"first spot on Rime");
             yield return Photograph($"ground-{kind}-first",new Vector3(-9.28f,-.41f,30.55f),new Vector3(0,.4f,0),52);

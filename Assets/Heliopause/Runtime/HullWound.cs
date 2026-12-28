@@ -16,8 +16,7 @@ namespace Heliopause
         internal readonly bool torn,mended;
 
         internal const float Belt=1.55f;
-        // The keel and crown run out into fairings beyond these stations.
-        internal static float Station(Vector3 anchor,bool sounder) => Mathf.Clamp(anchor.z,sounder ? -16.4f : -11.6f,11.4f);
+        internal static float Station(Vector3 anchor,HullWalls walls) => Mathf.Clamp(anchor.z,walls.Aft,walls.Fore);
 
         // Crumpling at the contact starts above the 2 m/s elastic limit and is
         // complete at 10 m/s. Above that whole frames give way, up to a wreck.
@@ -45,9 +44,9 @@ namespace Heliopause
         // Water loads every plate at once. It dishes them between the frames.
         internal static HullWound Slap(Vector3 point,Vector3 inward,float speed) =>
             new(Kind.Slap,point,inward,Vector3.zero,speed,0,false,false);
-        internal static HullWound Failure(Vector3 anchor,bool eroded,bool braced,bool sounder)
+        internal static HullWound Failure(Vector3 anchor,bool eroded,bool braced,HullWalls walls)
         {
-            var at=new Vector3(anchor.x,anchor.y,Station(anchor,sounder));
+            var at=new Vector3(anchor.x,anchor.y,Station(anchor,walls));
             var axis=new Vector3(0,Axis,at.z);
             var inward=axis-at;
             inward=inward.sqrMagnitude>.01f ? inward.normalized : Vector3.down;
@@ -122,7 +121,7 @@ namespace Heliopause
         }
 
         // Metres that a point on the rest skin moves, and how it is marked.
-        internal static Vector3 Move(Vector3 p,ReadOnlySpan<HullWound> wounds,bool sounder,out Wear wear)
+        internal static Vector3 Move(Vector3 p,ReadOnlySpan<HullWound> wounds,HullWalls walls,out Wear wear)
         {
             wear=default;
             Vector3 sum=Vector3.zero,pressed=Vector3.zero,proud=Vector3.zero;
@@ -132,9 +131,9 @@ namespace Heliopause
                 if(!w.Near(p)) continue;
                 if(room<0)
                 {
-                    frame=KestrelLiner.Openings(p);
+                    frame=walls.Openings(p);
                     if(frame<=.01f) return Vector3.zero;
-                    room=Mathf.Max(.001f,KestrelLiner.Clearance(p,sounder)-.03f);
+                    room=Mathf.Max(.001f,walls.Clearance(p)-.03f);
                 }
                 if(w.kind==Kind.Blow) w.Press(p,ref pressed,ref wear);
                 else if(w.kind==Kind.Frame) w.Buckle(p,ref sum,ref proud,ref wear);

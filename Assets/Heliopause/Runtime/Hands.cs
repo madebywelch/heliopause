@@ -15,7 +15,7 @@ namespace Heliopause
         Click, Inspect, Pointer, Enter, Restart, Erase, CaretLeft, CaretRight,
         Move, Look, Run, Jump, Crouch, Stir, Use, Mount, Steps, View, Survey, Pack, Service, NextTool, PrevTool, Refill,
         Equip, Lift, Send, Across,
-        Place, TakeDown, Parts, NextPart, PrevPart, TurnLeft, TurnRight, Colour, Copy, Free, Away,
+        Place, TakeDown, TakeBack, Parts, NextPlace, TurnLeft, TurnRight, Colour, Copy, Free, Away,
         Steer, RollLeft, RollRight, Rise, Sink, Boost, Brake, Hover, Cruise, Leave, Gear, Engine, Warp, Level, Time, Pulse, LimitUp, LimitDown, Ramp,
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal
@@ -92,7 +92,8 @@ namespace Heliopause
             new(Act.Jump,Ctx.Feet,Btn.Cross,"Jump, swim up"),
             new(Act.Jump,Ctx.Seat,Btn.Cross,"Jump"),
             new(Act.Crouch,Ctx.Foot,Btn.Circle,"Crouch, sink"),
-            new(Act.Use,Ctx.Feet|Ctx.Seat,Btn.Square,"Use"),
+            new(Act.Use,Ctx.Foot|Ctx.Kit|Ctx.Seat,Btn.Square,"Use"),
+            new(Act.Use,Ctx.Build,Btn.Square,"Use. Hold to close the frames"),
             new(Act.Use,Ctx.Seat,Btn.Circle,"Stand up"),
             new(Act.Mount,Ctx.Foot|Ctx.Seat,Btn.Triangle,"Ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Build|Ctx.Kit,Btn.Triangle,"Move a part, ride, repair",0,g=>!g.Toppled),
@@ -106,10 +107,12 @@ namespace Heliopause
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch"),
             new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Flight,Btn.R3,"Outside camera"),
             // Builder and shelter kit
-            new(Act.Place,Ctx.Build|Ctx.Kit,Btn.R2,"Place"),
-            new(Act.TakeDown,Ctx.Build|Ctx.Kit,Btn.L2,"Take down"),
-            new(Act.PrevPart,Ctx.Build,Btn.L1,"Previous part"),
-            new(Act.NextPart,Ctx.Build,Btn.R1,"Next part"),
+            new(Act.Place,Ctx.Build|Ctx.Kit,Btn.R2,"Set. Hold to draw a room"),
+            new(Act.TakeDown,Ctx.Build|Ctx.Kit,Btn.L2,"Hold to take down"),
+            // Let go of between the two, nothing happens. A take down that was given up takes nothing back.
+            new(Act.TakeBack,Ctx.Build,Btn.L2,"Take back",Tap),
+            new(Act.Parts,Ctx.Build,Btn.L1,"Hold for all parts"),
+            new(Act.NextPlace,Ctx.Build,Btn.R1,"Next place"),
             new(Act.TurnLeft,Ctx.Build|Ctx.Kit,Btn.Left,"Turn left"),
             new(Act.TurnRight,Ctx.Build|Ctx.Kit,Btn.Right,"Turn right"),
             new(Act.Colour,Ctx.Build,Btn.Up,"Colour"),
@@ -188,7 +191,7 @@ namespace Heliopause
         // their work on a controller. The last ones only edit a typed name.
         internal static readonly (Act act,Act by,Ctx on)[] Covered=
         {
-            (Act.Undo,Act.Click,Ctx.Map|Ctx.Card), (Act.MarkShip,Act.Click,Ctx.Map|Ctx.Card), (Act.Warp,Act.Click,Ctx.Map|Ctx.Card), (Act.Parts,Act.NextPart,Ctx.Build),
+            (Act.Undo,Act.Click,Ctx.Map|Ctx.Card), (Act.MarkShip,Act.Click,Ctx.Map|Ctx.Card), (Act.Warp,Act.Click,Ctx.Map|Ctx.Card),
             (Act.Stir,Act.Move,Ctx.World), (Act.Across,Act.Send,Ctx.Pack),
             (Act.Erase,Act.Enter,Ctx.Typing), (Act.CaretLeft,Act.Enter,Ctx.Card), (Act.CaretRight,Act.Enter,Ctx.Card)
         };
@@ -203,7 +206,7 @@ namespace Heliopause
             (Act.Run,new[]{Key.LeftShift,Key.RightShift}), (Act.Jump,new[]{Key.Space}), (Act.Crouch,new[]{Key.LeftCtrl,Key.RightCtrl}),
             (Act.Stir,new[]{Key.W,Key.S,Key.A,Key.D}), (Act.Use,new[]{Key.E}), (Act.Mount,new[]{Key.F}), (Act.Steps,new[]{Key.B}),
             (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}),
-            (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.Parts,new[]{Key.Q}),
+            (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.Parts,new[]{Key.Q}),
             (Act.Colour,new[]{Key.R}), (Act.Copy,new[]{Key.C}), (Act.Free,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.RollLeft,new[]{Key.Q}), (Act.RollRight,new[]{Key.E}), (Act.Rise,new[]{Key.Space}), (Act.Sink,new[]{Key.C,Key.LeftCtrl}),
             (Act.Boost,new[]{Key.LeftShift}), (Act.Brake,new[]{Key.X}), (Act.Hover,new[]{Key.H}), (Act.Cruise,new[]{Key.Z}),
@@ -342,7 +345,7 @@ namespace Heliopause
         const float LookAcross=205, LookUp=135;
         public Vector2 Gaze(FlightSettings settings,float dt)
         {
-            if(steering || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space))==0) return Vector2.zero;
+            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space))==0) return Vector2.zero;
             var look=Curve(right,.62f)*(settings.padLook*dt);
             return new Vector2(look.x*LookAcross,look.y*LookUp*(settings.padInvertLook?-1:1));
         }
@@ -352,6 +355,14 @@ namespace Heliopause
             var swing=Swing*settings.look;
             if(settings.lookInverted) swing.y=-swing.y;
             return swing+Gaze(settings,dt);
+        }
+        // The right stick for a wheel that lies over the view. It moves the head again
+        // only after it has been let go of, or the last push would turn it.
+        bool borrowed;
+        internal Vector2 Borrow()
+        {
+            borrowed=true;
+            return right;
         }
         // The same for the globe of the map.
         internal Vector2 Spin => Context==Ctx.Map ? Curve(right,.5f)*(620*step) : Vector2.zero;

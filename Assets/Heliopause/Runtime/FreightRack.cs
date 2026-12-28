@@ -6,22 +6,6 @@ namespace Heliopause
 {
     public sealed class FreightRack : System.IDisposable
     {
-        // Visiting crews use the captain's layout.
-        public static Vector3 Center(int slot) => Center(slot,Sounder.Active);
-        public static Vector3 Center(int slot,bool sounder) => ShipType.Of(sounder).Bay(slot);
-
-        public static bool WithinReach(Vector3 eye,int slot) => WithinReach(eye,slot,Sounder.Active);
-
-        public static bool WithinReach(Vector3 eye,int slot,bool sounder)
-        {
-            if((uint)slot>=ShipType.Of(sounder).Bays || eye.y<0 ||
-                (eye-Center(slot,sounder)).sqrMagnitude>2.7f*2.7f) return false;
-            if(!sounder)
-                return eye.z> -4.935f && eye.x<2.67f && eye.x>-.84f && eye.y<2.1f;
-            return eye.z> -17.30f && eye.z< -9.55f && Abs(eye.x)<2.18f && eye.y<2.65f &&
-                eye.x*Sign(Center(slot,true).x)<1.10f;
-        }
-
         static readonly Vector3 Face=new(0,-.198f,-.159f);
         static readonly Quaternion Tilt=Quaternion.Euler(28,0,0);
         readonly Cradle[] slots=new Cradle[3];
@@ -34,6 +18,7 @@ namespace Heliopause
         CargoInterior cargo;
         CellDock cells;
         bool owner;
+        ShipType ship;
 
         sealed class Cradle
         {
@@ -45,15 +30,16 @@ namespace Heliopause
             public int Condition=-1;
         }
 
-        void Install(Expedition game,Transform parent,bool sounder)
+        void Install(Expedition game,Transform parent,ShipType hull)
         {
             if(frame) Remove();
-            frame=new GameObject(sounder?"Sounder freight hold":"Hatch freight rack").transform;
+            ship=hull;
+            frame=new GameObject(ship.Stern?ship.Name+" freight hold":"Hatch freight rack").transform;
             frame.SetParent(parent,false);
             ink=new Material(game.avionics.Graphics);
             typeface=game.avionics.Typeface;
             Font.textureRebuilt+=Invalidate;
-            if(sounder)
+            if(ship.Stern)
             {
                 cargo=new CargoInterior(frame,owner);
                 cells=new CellDock(game.Cells,frame,owner);
@@ -117,7 +103,7 @@ namespace Heliopause
             root.name="Cradle "+(index+1);
             if(!large)
             {
-                root.localPosition=Center(index,false);
+                root.localPosition=ship.Bay(index);
                 root.localRotation=Quaternion.Euler(0,180,0);
                 var contact=root.gameObject.AddComponent<BoxCollider>();
                 contact.center=new(0,-.025f,0);
@@ -175,11 +161,12 @@ namespace Heliopause
 
         public void Tick(Expedition game,float dt)
         {
-            if(!game.Model) return;
+            // The hauler's crates stand under its crane, which is not built yet.
+            if(!game.Model || game.ObservedHull.Plan!=null) return;
             owner=true;
             var ledger=game.Freight;
-            bool large=ledger?.Capacity==3;
-            if(!frame || ledger!=null && large!=(cargo!=null)) Install(game,game.weather.transform,large);
+            // Visiting crews use the captain's layout.
+            if(!frame || ship!=game.ObservedHull) Install(game,game.weather.transform,game.ObservedHull);
             if(task) task.enabled=overhead && overhead.enabled;
             bool visible=ledger!=null && !game.damage.Debris;
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
@@ -190,16 +177,16 @@ namespace Heliopause
 
         // A remote model receives geometry and labels only. The local player
         // always interacts with the deck mounted in the stationary ship frame.
-        public void Present(Expedition game,Transform parent,CourierManifest remote,int peer,float dt)
+        public void Present(Expedition game,Transform parent,ShipType hull,CourierManifest remote,int peer,float dt)
         {
-            if(!frame) Install(game,parent,true);
+            if(!frame) Install(game,parent,hull);
             Refresh(remote,peer,dt);
         }
 
-        void Refresh(CourierManifest ledger,int ship,float dt)
+        void Refresh(CourierManifest ledger,int peer,float dt)
         {
-            cells?.Tick(ship,dt);
-            for(int i=0;i<(cargo!=null?3:1);i++)
+            cells?.Tick(peer,dt);
+            for(int i=0;i<ship.Bays;i++)
             {
                 var item=slots[i]??=BuildSlot(i);
                 var job=ledger?[i];
@@ -243,7 +230,7 @@ namespace Heliopause
                 var held=ledger.CarriedBy(game.FreightPeer);
                 string noun=cargo!=null?"bay":"rack";
                 string rack=cargo!=null?$"Bay {i+1}":$"Rack {i+1}";
-                if(!WithinReach(ray.origin,i,cargo!=null)) prompt=$"{rack}   Move closer";
+                if(!ship.CanLoad(ray.origin,i)) prompt=$"{rack}   Move closer";
                 else if(held!=null && held.Slot==i)
                 {
                     slot=i;

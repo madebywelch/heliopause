@@ -199,14 +199,14 @@ namespace Heliopause
             float before=0;
             for(int side=-1;side<=1;side+=2)
             {
-                ShipAcoustics.Shares(new(0,1.6f,EngineeringDoor.PlaneFor(true)+side*.0005f),true,true,0,1,0,share);
+                ShipAcoustics.Shares(new(0,1.6f,EngineeringDoor.PlaneFor(true)+side*.0005f),ShipType.Sounder,0,1,0,share);
                 float sum=0;
                 foreach(float s in share) sum+=s;
                 Require(Mathf.Abs(sum-1)<.0001f && (side<0 || Mathf.Abs(share[(int)Space.Engineering]-before)<.01f),
                     $"crossing an open sill keeps the engineering share at {share[(int)Space.Engineering]:F2}");
                 before=share[(int)Space.Engineering];
             }
-            ShipAcoustics.Shares(new(0,1.6f,-5.4f),true,true,0,0,0,share);
+            ShipAcoustics.Shares(new(0,1.6f,-5.4f),ShipType.Sounder,0,0,0,share);
             Require(share[(int)Space.Engineering]==0,"a closed door lends nothing");
             var idle=EngineFeedback.Layers(1,0,0,1,1,1,false);
             var load=EngineFeedback.Layers(1,1,0,1,1,1,false);

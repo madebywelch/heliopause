@@ -40,6 +40,7 @@ namespace Heliopause
             place(World(site,new Vector3(7.5f,0,-3.5f)),0);
             yield return Settle(40);
             yield return Tap(Key.Digit4);
+            yield return Choose(0);
             yield return Aim(World(site,new Vector3(6.5f,-.15f,0)));
             yield return frames(8);
             Require(game.Build.Ready && game.Build.Note.StartsWith("Joins"),"five metres from the edge a deck still belongs to the home, "+game.Build.Note);

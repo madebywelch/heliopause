@@ -134,10 +134,11 @@ namespace Heliopause
                     // Re-express the bearing in this deck's coordinates. The
                     // round throttle handle can turn inside the pilot's hand.
                     var bearing=control.parent;
+                    bool stick=side<0 || KestrelHelm.Paired;
                     // Distant replica meshes use their exported rest positions.
                     var turn=externalDeck?Quaternion.identity:bearing.localRotation;
                     grip.localPosition=bearing.localPosition-KestrelHelm.Seat+turn*control.localPosition;
-                    grip.localRotation=side<0 ? turn*Quaternion.Euler(9,0,0) : Quaternion.Euler(6,0,90);
+                    grip.localRotation=stick ? turn*Quaternion.Euler(9,0,0) : Quaternion.Euler(6,0,90);
                     // Roll the wrist up as the stick bends toward the armrest.
                     var offset=grip.localRotation*Vector3.Scale(grip.localScale,ToolGrip.Cuff);
                     float clear=.802f-grip.localPosition.y;

@@ -128,7 +128,7 @@ namespace Heliopause
             // A crater can open below sea level while dry shoulders still
             // support the hull. Test the whole footprint before handing the
             // wreck to buoyancy, using the same triangles as GroundContact.
-            if(altitudeMetres>(Sounder.Active?KestrelHull.FreightRadius:16) && !Tumbling) return;
+            if(altitudeMetres>Mathf.Max(16,Fleet.Active.Reach) && !Tumbling) return;
             var pose=game.Rotation;
             float bed=float.NegativeInfinity;
             void Probe(Vector3 station)
@@ -154,8 +154,8 @@ namespace Heliopause
         {
             sea.Sample(east+travel.x,north+travel.z,game.weather.Airflow,game.weather.Airflow.SeaTime);
             var bearing=Quaternion.Euler(0,game.Attitude.x,0);
-            float length=Kestrel.Active?18.3f:9.8f;
-            float beam=Kestrel.Active?6.38f:3.7f;
+            float length=Fleet.Active.Waterplane.y;
+            float beam=Fleet.Active.Waterplane.x;
             var f=bearing*new Vector3(0,0,length*.5f);
             var r=bearing*new Vector3(beam*.5f,0,0);
             minimumDepth=float.PositiveInfinity;
@@ -419,7 +419,7 @@ namespace Heliopause
         }
 
         // Static waterline to the lowest part of the keel, in metres.
-        static float Immersed(float gap) => Mathf.SmoothStep(1,0,gap/((Kestrel.Active?KestrelHull.Keel:.63f)-OpenOcean.Draft));
+        static float Immersed(float gap) => Mathf.SmoothStep(1,0,gap/((Kestrel.Active?Fleet.Active.Form.Keel:.63f)-OpenOcean.Draft));
 
         Vector3 Departure(Vector3 v,Vector3 acceleration,float lift,float weight,
             float gap,float rise,float spool,float step,Quaternion heading)
@@ -692,7 +692,7 @@ namespace Heliopause
 
         internal static Vector3 Thrust(Quaternion rotation,Vector3 input,float limit,bool holding,
             Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction,float spool=1,
-            float accelerationScale=1,float dragScale=1,bool boost=false)
+            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity)
         {
             if(limit<=0) return Vector3.zero;
             // At neutral in vacuum the pilot gets an unforced trajectory.
@@ -812,6 +812,10 @@ namespace Heliopause
                 if(along>most && Vector3.Dot(velocity,axis)>=0)
                     force-=axis*((along-most)*dense*level);
             }
+            // The lift engines hold only so much. A drive gathers thrust with its
+            // speed, so an overloaded ship sinks but never drops like a stone.
+            float climb=Mathf.Max(0,input.z*(rotation*Vector3.forward).y);
+            force.y=Mathf.Min(force.y,lift+Gain*velocity.magnitude*accelerationScale+climb*acceleration);
             return force*assist;
         }
 
@@ -819,7 +823,7 @@ namespace Heliopause
         // propagation carries the full velocity vector between tangent frames.
         public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float limit,bool holding,
             float dt,Vector3 wind=default,double? epoch=null,float spool=1,float accelerationScale=1,float dragScale=1,
-            bool boost=false)
+            bool boost=false,float lift=float.PositiveInfinity)
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
@@ -836,7 +840,7 @@ namespace Heliopause
                 if(closing && limit>0 && (holding || input.sqrMagnitude>0))
                     v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
                 var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
-                var thrust=Thrust(rotation,input,limit,holding,v,gravity,height,air,dt,correction,spool,accelerationScale,dragScale,boost);
+                var thrust=Thrust(rotation,input,limit,holding,v,gravity,height,air,dt,correction,spool,accelerationScale,dragScale,boost,lift);
                 path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
             }
             int origin=path.World;
@@ -936,7 +940,7 @@ namespace Heliopause
             {
                 coast??=new Orbit(this);
                 CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,
-                    game.Crew?.Active==true?BinarySystem.Time:null,game.EngineSpool,accelerationScale,dragScale,game.Boosting);
+                    game.Crew?.Active==true?BinarySystem.Time:null,game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;
@@ -970,7 +974,7 @@ namespace Heliopause
             {
                 float step=Mathf.Min(left,1f/90);
                 var thrust=Thrust(game.Rotation,input,limit,game.Holding,v,gravity,h,air,step,correction,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
                 if(lifting)
                 {
@@ -1083,7 +1087,7 @@ namespace Heliopause
             float exposure=strength*Mathf.InverseLerp(.5f,3,gap);
             if(exposure>.001f)
             {
-                var arm=game.Rotation*new Vector3(0,0,Kestrel.Active?9.15f:4.9f);
+                var arm=game.Rotation*new Vector3(0,0,.5f*Fleet.Active.Waterplane.y);
                 Vector3 At(Vector3 delta) => Kestrel.Active ?
                     weather.Front((east+delta.x)/OceanWorld.Radius,(north+delta.z)/OceanWorld.Radius,
                         altitude:Position.y+delta.y).Wind :
@@ -1129,8 +1133,8 @@ namespace Heliopause
             var torque=Quaternion.Inverse(rotation)*Vector3.Cross(arm,direction);
             // Kestrel distributes its mass over a 27 m hull with a wide
             // machinery deck. Keep the longer lever arms from over-rotating it.
-            if(Kestrel.Active) return rotation*new Vector3(torque.x/61,torque.y/68,torque.z/11);
-            return rotation*new Vector3(torque.x/18,torque.y/21,torque.z/5);
+            var inertia=Fleet.Active.Inertia;
+            return rotation*new Vector3(torque.x/inertia.x,torque.y/inertia.y,torque.z/inertia.z);
         }
 
         // The lip of a fresh rut can brake the wreck and turn it, but the
@@ -1157,7 +1161,7 @@ namespace Heliopause
             // The load centre is midway between the fore and aft axles,
             // matching the static suspension balance in LandingSupport.
             var feet=LandingGear.Feet;
-            var arm=pose*((loadCenter??localPoint)-new Vector3(0,1,(feet[0].z+feet[2].z)*.5f));
+            var arm=pose*((loadCenter??localPoint)-new Vector3(0,Fleet.Active.Heart,(feet[0].z+feet[2].z)*.5f+Fleet.Active.Balance));
             var slip=velocity+Vector3.Cross(AngularVelocity,arm);
             // The sweep can include commanded attitude changes and geometric
             // overlap recovery. Only incoming momentum can drive the response.

@@ -270,7 +270,7 @@ namespace Heliopause
             var owner=Pilot(source);
             if(owner==null || source==crew.LocalPeer) return Verdict.Ignored;
             var id=(source,(int)pose.Serial);
-            if(!owner.Sounder || (states.TryGetValue(id,out var prior) ? prior.Kind!=pose.Kind : Owned(source)>=Most)) return Verdict.Malformed;
+            if(!owner.Trike || (states.TryGetValue(id,out var prior) ? prior.Kind!=pose.Kind : Owned(source)>=Most)) return Verdict.Malformed;
             if(owner.Aboard!=source)
             {
                 if(pose.Riding) return Verdict.Ignored;

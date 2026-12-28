@@ -63,6 +63,9 @@ namespace Heliopause
             internal float Radius;
             internal ushort Key, Fitting;
             internal bool Dark;
+            // What was there before a panel came stays where it is while the panel
+            // swings in. Bare steel goes once the skin has closed over it.
+            internal bool Still, Bare;
         }
 
         internal sealed class Doorway
@@ -75,7 +78,7 @@ namespace Heliopause
             internal Matrix4x4 Pose;
         }
 
-        internal struct Block { internal Vector3 Centre, Half; internal Quaternion Turn; internal ushort Key, Fitting; internal float Ready; }
+        internal struct Block { internal Vector3 Centre, Half; internal Quaternion Turn; internal ushort Key, Fitting; internal bool Kept; }
 
         internal sealed class View
         {
@@ -87,6 +90,10 @@ namespace Heliopause
             internal readonly List<Block> Blocks=new();
             internal readonly List<Block> Standing=new(); // As baked, in the order of the triangles.
             internal readonly Dictionary<ushort,(float start,float length)> Rising=new();
+            // Of those, the ones that a frame carries already.
+            internal readonly HashSet<ushort> Closing=new();
+            internal readonly List<Block> Coming=new(); // For the shell that is being baked.
+            internal float Baked=-9;
             internal readonly Dictionary<ushort,float> Steps=new();
             internal Vector3 Middle;
             internal float Reach, Distance=float.PositiveInfinity, Asleep;
@@ -341,13 +348,13 @@ namespace Heliopause
         // room to walk round them.
         bool NearShip(Vector3 deck,float heading)
         {
-            static bool Over(Vector3 p,float r) => Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=15.5f+r ||
+            static bool Over(ShipType ship,Vector3 p,float r) => Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=(ship.Plan!=null?17.2f:15.5f)+r ||
                 Abs(p.x)<=2.6f+r && p.z>=-25.5f-r && p.z<=-12+r || p.x>=0 && p.x<=10+r && Abs(p.z+4.1f)<=1.6f+r;
             const float room=2.1f;
-            if(Lying(game) && Over(deck,room)) return true;
+            if(Lying(game) && Over(game.Hull,deck,room)) return true;
             if(game.Crew?.Active!=true) return false;
             foreach(var pilot in game.Crew.Pilots)
-                if(pilot.Peer!=game.Crew.LocalPeer && game.Crew.DeckPose(pilot.Peer,out var at,out var turn) && Over(Quaternion.Inverse(turn)*(deck-at),room)) return true;
+                if(pilot.Peer!=game.Crew.LocalPeer && game.Crew.DeckPose(pilot.Peer,out var at,out var turn) && Over(pilot.Hull,Quaternion.Inverse(turn)*(deck-at),room)) return true;
             return false;
         }
 
@@ -382,14 +389,14 @@ namespace Heliopause
         {
             // A door slides by itself. Nothing else has to be drawn or saved
             // again, since nobody leaves one open behind them.
-            bool door=change.Action==HomeAction.SetState && change.Fitting==0;
+            bool door=change.Action==HomeAction.SetState && change.Fitting==0 && change.Faces==null;
             if(!door) Touch();
             if(change.Action==HomeAction.Cable) Plugged(site,change);
-            if(change.Action is HomeAction.Place or HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind))
-            {
-                site.Plan(HomeShape.Centre(change.Key),out double e,out double n);
-                Homes.Clear(site.Anchor.World,e,n,3.4f);
-            }
+            if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
+            // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.
+            if(change.Faces!=null)
+                foreach(var (was,now) in change.Faces)
+                    if(HomeShape.Level(now.Kind) && !now.Framed && (was.Framed || was.Kind==HomeKind.None)) Clear(site,now.Key);
             var v=Follow(site);
             v.Stale|=!door;
             if(change.Action==HomeAction.Place && change.Kind==HomeKind.Turbine) Shy(site,change.Fitting);
@@ -397,13 +404,14 @@ namespace Heliopause
             // that came whole over the wire has nothing to show.
             if(change.Action==HomeAction.Place && change.Kind==HomeKind.None || !v.Awake && !Close(site)) return;
             Locate(site,out var at,out var facing);
+            if(change.Faces!=null) Raise(v,change.Faces);
             var spot=change.Fitting!=0 && site.Fittings.TryGetValue(change.Fitting,out var f)?f.Position:HomeShape.Centre(change.Key);
             var where=at+facing*(spot+Vector3.up*.6f);
             switch(change.Action)
             {
                 case HomeAction.Place or HomeAction.Move:
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
-                    Cue(HomeShape.Fabric(change.Kind)?latching.Next():setting.Next(),where,.5f);
+                    Cue(setting.Next(),where,.5f);
                     break;
                 case HomeAction.Bundle:
                     int order=0;
@@ -416,6 +424,53 @@ namespace Heliopause
                     if(change.Fitting!=0) Cue(switching.Next(),where,.4f);
                     // Doors tell their own sound once they move.
                     break;
+            }
+        }
+
+        static void Clear(HomeSite site,ushort key)
+        {
+            site.Plan(HomeShape.Centre(key),out double e,out double n);
+            Homes.Clear(site.Anchor.World,e,n,3.4f);
+        }
+
+        // A run of panels goes up one after another, frames quickly and skins at
+        // the pace of the hand that closes them. Each is heard when it lands.
+        const float Follows=.028f, Swing=.42f, Beat=.15f;
+        readonly List<(HomeSite site,ushort key,float at,bool heavy)> landing=new();
+        void Raise(View v,(HomePart was,HomePart now)[] faces)
+        {
+            float at=Time.time;
+            int n=0;
+            foreach(var (was,now) in faces)
+            {
+                ushort key=now.Key;
+                if(now.Kind==HomeKind.None)
+                {
+                    v.Rising.Remove(key);
+                    v.Closing.Remove(key);
+                    if(n++%6==0) Cue(latching.Next(),v.Root?v.Root.TransformPoint(HomeShape.Centre(key)):Vector3.zero,.36f);
+                    continue;
+                }
+                if(was.Kind==now.Kind && was.Framed==now.Framed) { if(n++==0) landing.Add((v.Site,key,at,false)); continue; }
+                bool closes=was.Framed && !now.Framed;
+                float length=closes?Swing:Unfold;
+                v.Rising[key]=(at,length);
+                if(closes) v.Closing.Add(key); else v.Closing.Remove(key);
+                // Forty frames are one clatter and not forty blows.
+                if(!now.Framed || n%3==0) landing.Add((v.Site,key,at+length*.62f,!now.Framed));
+                at+=closes?Beat:Follows;
+                n++;
+            }
+        }
+
+        void Land()
+        {
+            for(int i=landing.Count-1;i>=0;i--)
+            {
+                var (site,key,at,heavy)=landing[i];
+                if(Time.time<at) continue;
+                landing.RemoveAt(i);
+                if(Of(site) is View v && v.Root) Cue((heavy?setting:latching).Next(),v.Root.TransformPoint(HomeShape.Centre(key)+Vector3.up*.6f),heavy?.34f:.24f);
             }
         }
 
@@ -573,11 +628,12 @@ namespace Heliopause
                 {
                     if(!v.Awake) break;
                     var p=Into(v.Site,feet+game.transform.up*.35f);
-                    if(v.Site.RoomAt(p) is not HomeShape.Room room || Rising(v)) continue;
+                    if(v.Site.RoomAt(p) is not HomeShape.Room room || Rising(v,room)) continue;
                     Here=v.Site;
                     Gas=v.Site.Air.At(room);
                     break;
                 }
+            Land();
             Listen(dt);
             Hark(dt);
             Cover();
@@ -604,9 +660,17 @@ namespace Heliopause
         double Ambient => WorldAtmosphere.Pressure(OceanWorld.World,Max(0,game.Altitude),game.weather.Airflow.PressureSeverity);
 
         // A view is only a room once every panel of a shelter stands.
-        static bool Rising(View v)
+        // The next wing that goes up beside it does not count.
+        static bool Rising(View v,HomeShape.Room only=null)
         {
-            foreach(var rise in v.Rising.Values) if(Time.time<rise.start+rise.length*.9f) return true;
+            bool Of(ushort cell) => v.Site.Cells.TryGetValue(cell,out var room) && (only==null || room==only);
+            foreach(var pair in v.Rising)
+            {
+                if(Time.time>=pair.Value.start+pair.Value.length*.9f) continue;
+                ushort key=pair.Key;
+                if(HomeShape.Slot(key)==HomeShape.Floor?Of(key) || key>=1<<10 && Of((ushort)(key-(1<<10))):
+                    HomeShape.Beside(key,0,out var a) && Of(a) || HomeShape.Beside(key,1,out var b) && Of(b)) return true;
+            }
             return false;
         }
 
@@ -704,7 +768,7 @@ namespace Heliopause
         {
             if(!any) return 0;
             if(site.Cells.TryGetValue(cell,out var room)) return .75f*(1-.7f*Min(1,2.4f*room.Glass));
-            bool roof=HomeShape.Storey(cell)+1<HomeShape.Storeys && site.Parts.ContainsKey((ushort)(cell+(1<<10)));
+            bool roof=HomeShape.Storey(cell)+1<HomeShape.Storeys && site.Parts.TryGetValue((ushort)(cell+(1<<10)),out var over) && !over.Framed;
             return roof?.32f:0;
         }
 
@@ -767,6 +831,15 @@ namespace Heliopause
                 v.Pieces.Add(new Piece { Part=part, Pose=pose, Shift=Dirt(v.Pieces.Count*31+key*7+(int)part,back,warm), Room=room, Key=key, Fitting=fitting,
                     Centre=pose.MultiplyPoint3x4(box.center), Radius=size.magnitude, Dark=dim });
             }
+            // The steel that a panel closes over is seen until it has.
+            void Bare(Part part,Vector3 at,Quaternion turn,Vector3 scale,Vector4 room,ushort key=0,ushort fitting=0,bool dim=false,float warm=0,float back=0)
+            {
+                Add(part,at,turn,scale,room,key,fitting,dim,warm,back);
+                v.Pieces[^1]=Held(v.Pieces[^1],true);
+            }
+            void Steel(in HomePart part,Vector3 at,Quaternion turn,Vector4 room) =>
+                Bare(HomeParts.Of(new HomePart(part.Key,part.Kind,HomePart.Frame)),at,turn,Vector3.one,room,part.Key);
+            static Piece Held(Piece piece,bool bare) { piece.Still=true; piece.Bare=bare; return piece; }
             // The last number says which light a lamp gives, and in tens the colour of the cassettes.
             Vector4 Sides(float ahead,float behind,float middle=0,int colour=0) => new(ahead,behind,middle,1+10*colour);
 
@@ -782,10 +855,16 @@ namespace Heliopause
                 {
                     bool under=HomeShape.Storey(part.Key)>0;
                     var below=under?(ushort)(part.Key-(1<<10)):part.Key;
-                    Add(HomeParts.Of(part.Kind),at,turn,Vector3.one,Sides(Dim(site,part.Key),Dim(site,below,under),-.12f,part.Colour),part.Key,0,false,
-                        Bounce(site,part.Key),Bounce(site,below,under));
-                    v.Blocks.Add(Bounds(part.Key,part.Kind));
+                    var light=Sides(Dim(site,part.Key),Dim(site,below,under),-.12f,part.Colour);
+                    Add(HomeParts.Of(part),at,turn,Vector3.one,light,part.Key,0,false,Bounce(site,part.Key),Bounce(site,below,under));
+                    bool carried=v.Closing.Contains(part.Key);
+                    if(carried) Steel(part,at,turn,light);
+                    var floor=Bounds(part.Key,part.Kind);
+                    floor.Kept=carried;
+                    v.Blocks.Add(floor);
+                    int legs=v.Pieces.Count;
                     if(HomeShape.Legged(part.Kind)) Legs(v,part.Key,Add);
+                    for(;carried && legs<v.Pieces.Count;legs++) v.Pieces[legs]=Held(v.Pieces[legs],false);
                     continue;
                 }
                 bool flipped=part.Is(HomePart.Flipped);
@@ -798,7 +877,22 @@ namespace Heliopause
                     Flight(v,part.Key,at,turn*Quaternion.Euler(0,180,0),Add,true);
                     continue;
                 }
-                Add(HomeParts.Of(part.Kind),at,turn,Vector3.one,room,part.Key,0,false,warm,cold);
+                bool closing=v.Closing.Contains(part.Key);
+                Add(HomeParts.Of(part),at,turn,Vector3.one,room,part.Key,0,false,warm,cold);
+                if(closing) Steel(part,at,turn,room);
+                void Porch()
+                {
+                    // A door above the ground brings its own steps, and so does its frame.
+                    int steps=v.Pieces.Count, blocks=v.Blocks.Count;
+                    for(int side=0;side<2;side++)
+                        if(!(HomeShape.Beside(part.Key,side,out var next) && site.Parts.ContainsKey(next)))
+                            Flight(v,part.Key,at,Quaternion.Euler(0,(HomeShape.Slot(part.Key)==HomeShape.West?90:0)+(side==0?0:180),0),Add,false);
+                    if(!closing) return;
+                    for(;steps<v.Pieces.Count;steps++) v.Pieces[steps]=Held(v.Pieces[steps],false);
+                    for(;blocks<v.Blocks.Count;blocks++) { var tread=v.Blocks[blocks]; tread.Kept=true; v.Blocks[blocks]=tread; }
+                }
+                // A boot goes through the frame of a wall, a window and a door.
+                if(part.Framed) { if(part.Kind==HomeKind.Door) Porch(); continue; }
                 if(part.Kind==HomeKind.Window) Add(Part.Pane,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
                 if(!HomeShape.Doorway(part.Kind))
                 {
@@ -837,13 +931,10 @@ namespace Heliopause
                 v.Doors.Add(door);
                 Slides(v,door);
                 before.Remove(part.Key);
-                // A door above the ground brings its own steps.
-                for(int side=0;side<2;side++)
-                    if(!(HomeShape.Beside(part.Key,side,out var next) && site.Parts.ContainsKey(next)))
-                        Flight(v,part.Key,at,Quaternion.Euler(0,(HomeShape.Slot(part.Key)==HomeShape.West?90:0)+(side==0?0:180),0),Add,false);
+                Porch();
             }
             foreach(var d in before.Values) foreach(var leaf in d.Leaves) if(leaf) Object.Destroy(leaf.gameObject);
-            Joints(site,Add,corner=>Bounce(site,corner));
+            Joints(site,Add,Bare,v.Closing,corner=>Bounce(site,corner));
             v.Lights.Clear();
             foreach(var f in site.Fittings.Values)
             {
@@ -998,7 +1089,7 @@ namespace Heliopause
         }
 
         // Posts where walls meet and a closed edge round every floor and roof.
-        static void Joints(HomeSite site,Adder add,Func<ushort,float> bounce)
+        static void Joints(HomeSite site,Adder add,Adder bare,HashSet<ushort> closing,Func<ushort,float> bounce)
         {
             var posts=new Dictionary<int,(bool fabric,bool closed,float warm)>();
             var nodes=new Dictionary<int,bool>();
@@ -1013,6 +1104,7 @@ namespace Heliopause
             static Vector3 At(int corner) => new(((corner&63)-HomeShape.First)*HomeShape.Cell-1.5f,((corner>>12)-HomeShape.Ground)*HomeShape.Pitch,
                 ((corner>>6&63)-HomeShape.First)*HomeShape.Cell-1.5f);
             HomeKind Of(ushort key) => HomeShape.Legal(key) && site.Parts.TryGetValue(key,out var p)?p.Kind:HomeKind.None;
+            bool Skinned(ushort key) => HomeShape.Painted(Of(key)) && !site.Parts[key].Framed;
             foreach(var p in site.Parts.Values)
             {
                 int x=HomeShape.X(p.Key), z=HomeShape.Z(p.Key), s=HomeShape.Storey(p.Key), slot=HomeShape.Slot(p.Key);
@@ -1031,7 +1123,7 @@ namespace Heliopause
                     // A wall that stands on a wall needs the joint between them closed.
                     if(s==0 || Of((ushort)(p.Key-(1<<10)))==HomeKind.None) continue;
                     bool floored=HomeShape.Beside(p.Key,0,out var c) && site.Parts.ContainsKey(c) || HomeShape.Beside(p.Key,1,out var d) && site.Parts.ContainsKey(d);
-                    if(!floored) Rim(p.Key,slot==HomeShape.West?90:0,fabric);
+                    if(!floored) Rim(p.Key,slot==HomeShape.West?90:0,p);
                     continue;
                 }
                 for(int side=0;side<4;side++)
@@ -1039,15 +1131,15 @@ namespace Heliopause
                     {
                         var edge=HomeShape.Edge(p.Key,side,s);
                         float yaw=side switch { 0=>180, 1=>270, 2=>0, _=>90 };
-                        Rim(edge,yaw,fabric,p.Kind==HomeKind.Roof,p.Colour);
+                        Rim(edge,yaw,p);
                         // Two gutters meet, and at every other corner the water comes down.
-                        if(p.Kind!=HomeKind.Roof || HomeShape.Next(p.Key,(side+1)%4,out var beside) && site.Parts.ContainsKey(beside)) continue;
+                        if(p.Kind!=HomeKind.Roof || p.Framed || HomeShape.Next(p.Key,(side+1)%4,out var beside) && site.Parts.ContainsKey(beside)) continue;
                         var turn=Quaternion.Euler(0,yaw,0);
                         var tip=HomeShape.Centre(edge)+turn*new Vector3(-1.5f,0,0);
-                        add(Part.EaveCorner,tip,turn,Vector3.one,Coat(p.Colour),edge);
+                        add(Part.EaveCorner,tip,turn,Vector3.one,Coat(p.Colour),p.Key);
                         if((x+z+side)%2==0) Pipe(p.Key,side,tip,turn);
                     }
-                if(p.Kind==HomeKind.Roof) Top(p,x,z,s);
+                if(p.Kind==HomeKind.Roof && !p.Framed) Top(p,x,z,s);
             }
             // Down one storey after another, as long as there is a wall to hold it.
             void Pipe(ushort roof,int side,Vector3 tip,Quaternion turn)
@@ -1055,8 +1147,8 @@ namespace Heliopause
                 for(int s=HomeShape.Storey(roof)-1;s>=0;s--)
                 {
                     var wall=HomeShape.Edge(roof,side,s);
-                    if(!HomeShape.Painted(Of(wall))) return;
-                    add(Part.Downpipe,tip+Vector3.up*((s+1-HomeShape.Storey(roof))*HomeShape.Pitch),turn,Vector3.one,Outdoors,wall);
+                    if(!Skinned(wall)) return;
+                    add(Part.Downpipe,tip+Vector3.up*((s+1-HomeShape.Storey(roof))*HomeShape.Pitch),turn,Vector3.one,Outdoors,roof);
                 }
             }
             // What a room needs shows on its roof, if nothing else stands there.
@@ -1071,9 +1163,13 @@ namespace Heliopause
                 else if((x*7+z*3)%5==0) add(Part.Hatch,at-new Vector3(.5f,0,.3f),Quaternion.identity,Vector3.one,Coat(roof.Colour),roof.Key);
             }
             static Vector4 Coat(int colour) => new(0,0,0,1+10*colour);
-            void Rim(ushort edge,float yaw,bool fabric,bool roof=false,int colour=0)
+            // It belongs to the floor, so it unfolds with that and not with a wall beside it.
+            void Rim(ushort edge,float yaw,in HomePart owner)
             {
-                add(fabric?Part.FieldRim:roof?Part.Eave:Part.Rim,HomeShape.Centre(edge),Quaternion.Euler(0,yaw,0),Vector3.one,Coat(colour),edge);
+                bool fabric=HomeShape.Fabric(owner.Kind);
+                add(fabric?Part.FieldRim:owner.Framed?Part.FrameRim:owner.Kind==HomeKind.Roof?Part.Eave:Part.Rim,HomeShape.Centre(edge),Quaternion.Euler(0,yaw,0),Vector3.one,
+                    Coat(owner.Framed?0:owner.Colour),owner.Key);
+                if(closing.Contains(owner.Key)) bare(Part.FrameRim,HomeShape.Centre(edge),Quaternion.Euler(0,yaw,0),Vector3.one,Outdoors,owner.Key);
                 bool west=HomeShape.Slot(edge)==HomeShape.West;
                 for(int end=0;end<2;end++)
                 {
@@ -1098,6 +1194,7 @@ namespace Heliopause
                 v.Bake=null;
                 var old=v.Shell.sharedMesh;
                 v.Shell.sharedMesh=v.Hull;
+                Known(v);
                 v.Hull=null;
                 if(old) Object.Destroy(old);
             }
@@ -1110,30 +1207,35 @@ namespace Heliopause
                     if(Time.time>=pair.Value.start+pair.Value.length && !Inside(v,pair.Key)) risen.Add(pair.Key);
                 if(risen.Count>0)
                 {
-                    foreach(ushort key in risen) v.Rising.Remove(key);
+                    foreach(ushort key in risen) { v.Rising.Remove(key); v.Closing.Remove(key); }
                     v.Hardening=true;
                     edition++;
                     if(v.Rising.Count==0 && v==covered) covered=null;
                 }
             }
-            if(!v.Hardening) return;
+            // While a house is closing, panel after panel, twice a second is enough.
+            if(!v.Hardening || v.Shell.sharedMesh && Time.time<v.Baked+.5f) return;
             v.Hardening=false;
-            v.Standing.Clear();
-            foreach(var b in v.Blocks) if(b.Key==0 && b.Fitting!=0 || !v.Rising.ContainsKey(b.Key)) v.Standing.Add(b);
-            var vertices=new Vector3[v.Standing.Count*8];
-            var triangles=new int[v.Standing.Count*36];
-            for(int i=0;i<v.Standing.Count;i++) Box(v.Standing[i],vertices,triangles,i);
+            v.Baked=Time.time;
+            v.Coming.Clear();
+            foreach(var b in v.Blocks) if(b.Key==0 && b.Fitting!=0 || b.Kept || !v.Rising.ContainsKey(b.Key)) v.Coming.Add(b);
+            var vertices=new Vector3[v.Coming.Count*8];
+            var triangles=new int[v.Coming.Count*36];
+            for(int i=0;i<v.Coming.Count;i++) Box(v.Coming[i],vertices,triangles,i);
             var mesh=new Mesh { name="Home shell", indexFormat=vertices.Length>65000?IndexFormat.UInt32:IndexFormat.UInt16 };
-            if(vertices.Length==0) { v.Shell.sharedMesh=null; Object.Destroy(mesh); return; }
+            if(vertices.Length==0) { v.Shell.sharedMesh=null; Known(v); Object.Destroy(mesh); return; }
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles,0);
             v.Hull=mesh;
             var id=mesh.GetEntityId();
             var options=v.Shell.cookingOptions;
             // The first shell of a home has to hold before anyone can fall through it.
-            if(!v.Shell.sharedMesh) { Physics.BakeMesh(id,false,options); v.Shell.sharedMesh=mesh; v.Hull=null; }
+            if(!v.Shell.sharedMesh) { Physics.BakeMesh(id,false,options); v.Shell.sharedMesh=mesh; Known(v); v.Hull=null; }
             else v.Bake=Task.Run(()=>Physics.BakeMesh(id,false,options));
         }
+
+        // Which part each triangle belongs to, for the shell that is there now.
+        static void Known(View v) { v.Standing.Clear(); v.Standing.AddRange(v.Coming); }
 
         static readonly int[] Faces={0,2,1,1,2,3, 4,5,6,5,7,6, 0,1,4,1,5,4, 2,6,3,3,6,7, 0,4,2,2,4,6, 1,3,5,3,7,5};
         static void Box(in Block b,Vector3[] vertices,int[] triangles,int i)
@@ -1201,6 +1303,7 @@ namespace Heliopause
         }
         // For a sound at this place. In the same home it has no wall to cross.
         internal Hearing.Passage Reach(Vector3 at) => Gas!=null && Here.RoomAt(Into(Here,at))!=null?Hearing.Passage.Open:Passage;
+        internal bool Bare(in RaycastHit hit) => Struck(hit,out var v,out var key,out _) && v.Site.Parts.TryGetValue(key,out var p) && p.Framed;
         internal bool Fabric(in RaycastHit hit) => Struck(hit,out var v,out var key,out _) && v.Site.Parts.TryGetValue(key,out var p) && HomeShape.Fabric(p.Kind);
 
         void Listen(float dt)
@@ -1245,7 +1348,9 @@ namespace Heliopause
             for(int i=0;i<columns.Length;i++) columns[i]=new Color(-1000,1000,0);
             foreach(var p in v.Site.Parts.Values)
             {
-                if(HomeShape.Slot(p.Key)!=HomeShape.Floor || v.Rising.ContainsKey(p.Key)) continue;
+                if(HomeShape.Slot(p.Key)!=HomeShape.Floor || v.Rising.ContainsKey(p.Key) && !v.Closing.Contains(p.Key)) continue;
+                // Rain falls through the steel of a roof until its skin is on.
+                if((p.Framed || v.Rising.ContainsKey(p.Key)) && (p.Kind==HomeKind.Roof || HomeShape.Storey(p.Key)>HomeShape.Ground)) continue;
                 ref var c=ref columns[HomeShape.Z(p.Key)*32+HomeShape.X(p.Key)];
                 float y=HomeShape.Centre(p.Key).y;
                 c.r=Max(c.r,y);
@@ -1310,12 +1415,13 @@ namespace Heliopause
                 int room=RoomAt(v.Site,Quaternion.Inverse(v.Root.rotation)*(eye-v.Root.position));
                 foreach(var piece in v.Pieces)
                 {
+                    if(piece.Bare && !v.Closing.Contains(piece.Key)) continue;
                     var centre=frame.MultiplyPoint3x4(piece.Centre);
                     float distance=(centre-eye).magnitude;
                     float seen=(distance-piece.Radius)/zoom;
                     if(HomeParts.Lit(piece.Part) && !piece.Dark && (piece.Key==0 || !v.Rising.ContainsKey(piece.Key))) Hang(v,piece,frame,distance,room);
                     if(seen>60 && piece.Part==Part.Light || seen>150 && piece.Part is Part.Leg or Part.Pad or Part.Step or Part.Handrail or Part.Stanchion or Part.Stringer or Part.Lamp) continue;
-                    var pose=frame*(v.Rising.Count>0 && piece.Key!=0 && v.Rising.TryGetValue(piece.Key,out var rise)?Fold(v.Site,piece,rise):piece.Pose);
+                    var pose=frame*(v.Rising.Count>0 && piece.Key!=0 && !piece.Still && v.Rising.TryGetValue(piece.Key,out var rise)?Fold(v.Site,piece,rise,v.Closing.Contains(piece.Key)):piece.Pose);
                     bool glass=HomeParts.Clear(piece.Part);
                     if(!glass && !HomeParts.Lit(piece.Part) && piece.Part!=Part.Light && distance<95) Push(shade,(int)piece.Part,pose,piece);
                     // Wide enough for the turn of the head that is allowed before the next sorting.
@@ -1357,7 +1463,8 @@ namespace Heliopause
         }
 
         // Walls swing up from the deck, roofs swing over and floors roll out.
-        static Matrix4x4 Fold(HomeSite site,in Piece piece,(float start,float length) rise)
+        // The skin of a frame comes from outside, so it goes through nobody in the room.
+        static Matrix4x4 Fold(HomeSite site,in Piece piece,(float start,float length) rise,bool skin)
         {
             float t=Clamp01((Time.time-rise.start)/rise.length);
             if(t<=0) return Matrix4x4.TRS(piece.Centre,Quaternion.identity,Vector3.zero);
@@ -1365,17 +1472,18 @@ namespace Heliopause
             float s=1-Pow(1-t,3);
             s+=.02f*Sin(t*PI)*Sin(t*9);
             var at=HomeShape.Centre(piece.Key);
+            site.Parts.TryGetValue(piece.Key,out var part);
             if(HomeShape.Slot(piece.Key)==HomeShape.Floor)
             {
-                if(piece.Part is Part.Leg or Part.Pad) return s<.7f?Matrix4x4.TRS(at,Quaternion.identity,Vector3.zero):piece.Pose;
-                bool roof=piece.Part is Part.Roof or Part.FieldRoof;
+                if(piece.Part is Part.Leg or Part.Pad or Part.Downpipe or Part.Cowl or Part.Hatch) return s<.7f?Matrix4x4.TRS(at,Quaternion.identity,Vector3.zero):piece.Pose;
+                bool roof=part.Kind is HomeKind.Roof or HomeKind.FieldRoof;
                 var hinge=at+new Vector3(0,0,-1.5f);
                 var fold=roof?Matrix4x4.TRS(hinge,Quaternion.Euler(-80*(1-s),0,0),Vector3.one)*Matrix4x4.Translate(-hinge)
                     :Matrix4x4.TRS(hinge,Quaternion.identity,new Vector3(1,1,Max(.02f,s)))*Matrix4x4.Translate(-hinge);
                 return fold*piece.Pose;
             }
             float yaw=HomeShape.Slot(piece.Key)==HomeShape.West?90:0;
-            float side=site.Parts.TryGetValue(piece.Key,out var part) && part.Is(HomePart.Flipped)?-1:1;
+            float side=part.Is(HomePart.Flipped)!=skin?-1:1;
             var up=Quaternion.Euler(0,yaw,0);
             return Matrix4x4.TRS(at,up*Quaternion.Euler(side*88*(1-s),0,0)*Quaternion.Inverse(up),Vector3.one)*Matrix4x4.Translate(-at)*piece.Pose;
         }
@@ -1408,6 +1516,9 @@ namespace Heliopause
             {
                 look.matProps=b.Block(from/Batched);
                 Graphics.RenderMeshInstanced(look,HomeParts.Of(part,index%HomeParts.Levels),0,b.Pose,Min(Batched,b.Count-from),from);
+                if(part!=Part.FrameDeck) continue;
+                var plate=new RenderParams(HomeParts.Grating) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, renderingLayerMask=1|OwnLayer, layer=Sightlines.Landscape };
+                Graphics.RenderMeshInstanced(plate,HomeParts.Plate,0,b.Pose,Min(Batched,b.Count-from),from);
             }
             b.Fresh=false;
         }
@@ -1424,7 +1535,8 @@ namespace Heliopause
                 block.SetVectorArray("_HomeRoom",new[]{new Vector4(refused?1:0,0,0,0)});
             }
             var look=new RenderParams(HomeParts.Ghost) { matProps=block, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=false };
-            Graphics.RenderMeshInstanced(look,HomeParts.Of(part,1),0,ghost,1);
+            // An outline round every bar of a grating would be a net and not a floor.
+            Graphics.RenderMeshInstanced(look,HomeParts.Of(part,part==Part.FrameDeck?2:1),0,ghost,1);
         }
 
         struct Bulb

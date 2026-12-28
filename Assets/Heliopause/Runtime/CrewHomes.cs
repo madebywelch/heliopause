@@ -109,11 +109,13 @@ namespace Heliopause
         float kept;
         void Note(HomeSite site,HomeLedger.HomeChange change) => dirty[site.Id]=change;
 
+        // A guest has one question open at a time.
+        internal bool Busy => Time.unscaledTime<waiting;
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
         {
             if(crew.IsHost) return Ledger.Commit(edit,game.Home,out _);
-            if(Time.unscaledTime<waiting) return HomeRefusal.None;
+            if(Busy) return HomeRefusal.None;
             waiting=Time.unscaledTime+Patience;
             Send(Encode(edit),0);
             return HomeRefusal.None;
@@ -150,6 +152,10 @@ namespace Heliopause
             w.Write(spot);
             if(e.Site==0) Anchor(w,e.Anchor);
             if(e.Action==HomeAction.Name) w.Write(HomeLedger.Clean(e.Name));
+            if(e.Action!=HomeAction.Set) return;
+            // Six bytes a face, so the largest room is less than four hundred.
+            w.Write((byte)e.Run.Length);
+            foreach(var wish in e.Run) { w.Write(wish.Key); w.Write((byte)wish.Kind); w.Write(wish.State); w.Write((byte)wish.Seen); w.Write(wish.SeenState); }
         });
 
         internal static bool Decode(BinaryReader r,out HomeEdit e)
@@ -158,7 +164,7 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Repair || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Set || Math.Abs((long)e.Amount)>100000) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
             if(HomeShape.Fitted(e.Kind) && e.Action is HomeAction.Place or HomeAction.Move && !fits) return false;
             if(e.Site==0) { e.Anchor=Anchor(r); if(!e.Anchor.Valid) return false; }
@@ -166,6 +172,17 @@ namespace Heliopause
             {
                 e.Name=r.ReadString();
                 if(e.Name.Length>HomeSite.NameLimit) return false;
+            }
+            if(e.Action!=HomeAction.Set) return true;
+            int n=r.ReadByte();
+            if(n is 0 or >HomeWish.Most) return false;
+            e.Run=new HomeWish[n];
+            for(int i=0;i<n;i++)
+            {
+                var wish=new HomeWish { Key=r.ReadUInt16(), Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Seen=(HomeKind)r.ReadByte(), SeenState=r.ReadByte() };
+                if(!HomeShape.Legal(wish.Key) || wish.Kind!=HomeKind.None && (HomeShape.Fabric(wish.Kind) || !HomeShape.Fits(wish.Kind,wish.Key))) return false;
+                for(int k=0;k<i;k++) if(e.Run[k].Key==wish.Key) return false;
+                e.Run[i]=wish;
             }
             return true;
         }
@@ -501,7 +518,7 @@ namespace Heliopause
                 // The charge of the kit that the host sees in that pack counts.
                 if(kit) edit.Amount=edit.Amount&15|Math.Max(edit.Amount>>4,(int)Math.Ceiling(spent*100))<<4;
                 var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:Ledger.Commit(edit,game.Home,out _);
-                Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action}:new[]{(byte)Kind.Refused,(byte)no},source);
+                Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action,(byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None)}:new[]{(byte)Kind.Refused,(byte)no},source);
                 return true;
             }
             if(source!=0) return false;
@@ -509,12 +526,13 @@ namespace Heliopause
             {
                 case Kind.Refused:
                     waiting=0;
-                    game.CrewNotice(HomeLedger.Explain((HomeRefusal)r.ReadByte()));
+                    game.Build.Heard((HomeRefusal)r.ReadByte());
                     return true;
                 case Kind.Done:
                     waiting=0;
                     var done=(HomeAction)r.ReadByte();
                     game.Build.Settle(done);
+                    if((HomeRefusal)r.ReadByte() is var left && left!=HomeRefusal.None) game.Build.Heard(left);
                     if(done==HomeAction.Repair) game.Mended();
                     return true;
                 case Kind.Grant:
@@ -595,13 +613,18 @@ namespace Heliopause
             bool reseated=!fresh && site.Anchor.Level!=anchor.Level;
             (site.Owner,site.Revision,site.Stock,site.Anchor,site.Name)=(owner,revision,kg,anchor,name);
             site.Cable=cable;
+            var faces=new List<(HomePart was,HomePart now)>();
             for(int n=r.ReadUInt16();n>0;n--)
             {
                 var part=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
                 if(!HomeShape.Fits(part.Kind,part.Key)) return false;
+                if(!site.Parts.TryGetValue(part.Key,out var was)) was=new HomePart(part.Key,HomeKind.None);
+                if(!was.Alike(part)) faces.Add((was,part));
                 site.Parts[part.Key]=part;
             }
-            for(int n=r.ReadUInt16();n>0;n--) site.Parts.Remove(r.ReadUInt16());
+            for(int n=r.ReadUInt16();n>0;n--) if(site.Parts.Remove(r.ReadUInt16(),out var was)) faces.Add((was,new HomePart(was.Key,HomeKind.None)));
+            // Two changes may arrive as one. What is new shows as if it had come by itself.
+            if(faces.Count>0 && (change.Action==HomeAction.Set || !whole && change.Action is not (HomeAction.Bundle or HomeAction.Fold or HomeAction.Move))) change.Faces=faces.ToArray();
             for(int n=r.ReadByte();n>0;n--)
             {
                 if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;

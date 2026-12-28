@@ -229,8 +229,12 @@ namespace Heliopause
 
         bool Driving(int peer) => Get<CrewTrikes>()?.Riding(peer)==true;
         public bool Can(CrewAction action,int peer) => Judge(LocalPeer,action,peer)==CrewAnswer.Done;
+        // A visitor walks their own deck in the captain's colours. The hauler shares
+        // no deck with the cutters, so its rooms are open to haulers alone for now.
+        static bool Berths(CrewPilot guest,CrewPilot captain) => guest==null || captain==null || guest.Hull?.Plan==captain.Hull?.Plan;
         CrewAnswer Judge(int sender,CrewAction action,int peer) => !Active ? CrewAnswer.Gone :
             action==CrewAction.Board && Driving(sender) ? CrewAnswer.Trike :
+            action==CrewAction.Board && !Berths(Find(sender),Find(peer)) ? CrewAnswer.Unfit :
             CrewParty.Judge(Pilots,sender,action,peer);
 
         public void Act(CrewAction action,int peer)
@@ -255,7 +259,7 @@ namespace Heliopause
                 // in the destination cabin arrives.
                 ref var body=ref Find(sender).Frame;
                 body.Deck=target;
-                body.Feet=Expedition.Aisle(Find(target).Frame.Feet);
+                body.Feet=Expedition.Aisle(Find(target).Frame.Feet,Find(target).Hull);
                 body.Facing=Quaternion.identity;
                 body.Seated=body.Outside=body.Crouched=body.Grounded=false;
                 body.Walking=Vector3.zero;

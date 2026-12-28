@@ -1,3 +1,13 @@
+0067
+- The Dray: a hauler 34 metres long. Pick her in the menu
+- She has a lock, a cab with steps, and a ramp in two leaves
+- She takes no cargo yet. That comes next
+- Build a room: press at one corner, look to the other, let go
+- Hold E or Square and the steel closes around you
+- One wheel for every part: hold Q or L1
+- Animals see only where they look. Come from behind, crouched
+- Drowned dunes no longer show dry sand through the sea
+
 0066
 - Every door opens anywhere: in warp, in flight, on the water
 - An open hold loses what is loose, so tie down or close up

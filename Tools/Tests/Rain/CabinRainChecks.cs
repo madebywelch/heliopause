@@ -36,7 +36,7 @@ namespace Heliopause
             ("lock",new(.5f,1.59f,-3.3f)), ("engineering",new(0,1.5f,-5.3f))
         };
         // Only the freighter has a hold.
-        (string name,Vector3 eye)[] Rooms => !game.Model ? Survey : game.Model.IsSounder ? Freighter : Freighter[..^1];
+        (string name,Vector3 eye)[] Rooms => !game.Model ? Survey : game.Model.Type.Stern ? Freighter : Freighter[..^1];
         static readonly string[] Skies={"owner","gust","turning","squall","afloat","flying","hitch"};
 
         Expedition game;
@@ -72,7 +72,7 @@ namespace Heliopause
             game=expedition;
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
             string folder=Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SOURCE")??"","Tools/Tests/Rain");
-            if(game.Model && game.Model.IsSounder && File.Exists(Path.Combine(folder,"Journey.sav")))
+            if(game.Model && game.Model.Type.Stern && File.Exists(Path.Combine(folder,"Journey.sav")))
             {
                 game.RestoreJourney(new JourneyStore(folder).Latest);
                 Debug.Log($"LOOK cabin-rain loaded the save, {OceanWorld.Name(OceanWorld.World)} {game.Latitude:F6} {game.SurfaceAngle:F6}");

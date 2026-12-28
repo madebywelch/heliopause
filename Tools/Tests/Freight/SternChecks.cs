@@ -101,7 +101,7 @@ namespace Heliopause
 
         static IEnumerator CycleRamp(bool open,bool exterior=false)
         {
-            var ramp=game.CargoRamp;
+            var ramp=(CargoRamp)game.CargoRamp;
             Require(ramp.Safe==open && !ramp.Moving && game.Outside==exterior,
                 "ramp ready from "+(exterior?"ground":"bay"));
             if(exterior)
@@ -171,7 +171,7 @@ namespace Heliopause
 
         static IEnumerator DescendStern(bool inspect)
         {
-            var ramp=game.CargoRamp;
+            var ramp=(CargoRamp)game.CargoRamp;
             yield return Walk(Lane,-16.6f);
             var toe=ramp.Tip;
             if(inspect)
@@ -223,7 +223,7 @@ namespace Heliopause
 
         static IEnumerator CheckLaunchInterlock()
         {
-            bool stern=Sounder.Active;
+            bool stern=Fleet.Active==ShipType.Sounder;
             bool Open() => game.DoorOpen && !game.DoorsLocked && (stern ?
                 game.CargoRamp.Open && !game.SideHatchOpen : game.HatchAperture==1 && !game.RampUnsealed);
             string door=stern?"stern ramp":"side hatch";
@@ -295,7 +295,7 @@ namespace Heliopause
             yield return Walk(1,-17.35f);
             yield return Aim(CargoRamp.InsideButton);
             var eye=game.eyes.transform;
-            var ramp=game.CargoRamp;
+            var ramp=(CargoRamp)game.CargoRamp;
             Require(ramp.Blocked(game.transform.position) && ramp.Aim(new Ray(eye.position,eye.forward)) &&
                 game.Prompt.Contains("Stand clear"),
                 "player occupies ramp sweep within reach of control");

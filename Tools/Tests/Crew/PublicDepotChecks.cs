@@ -38,7 +38,7 @@ namespace Heliopause
                 terminal.GetComponentInChildren<MeshRenderer>() && LandingSite.Clear(job.PickupEast,job.PickupNorth,0),
                 "one visible collidable terminal at the other pilot's surveyed site");
             var station=terminal.transform;
-            float bay=other.Sounder?-.59f:0;
+            float bay=other.Hull==ShipType.Sounder?-.59f:0;
             var eye=station.TransformPoint(bay,1.056f,-1.6f);
             var ray=new Ray(eye,station.forward);
             Verify(terminal.Raycast(ray,out _,2) && !game.Depot.Aim(game,ray,out _,out _,out _) &&

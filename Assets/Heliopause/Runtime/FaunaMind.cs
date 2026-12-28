@@ -20,7 +20,8 @@ namespace Heliopause
             public float used;        // To someone who keeps still
             public float suspicion,fright; // Fright is the seconds that a hunter just seen stays in mind
             public uint cue;
-            public bool seen;
+            public bool seen;         // Nothing stands between it and the cue
+            public float known,hunted; // Seconds it goes on keeping an eye on a person, and on a hunter
             public double fromEast,fromNorth;
             public Vector2 flee;
             public float heed;
@@ -50,7 +51,7 @@ namespace Heliopause
             public int first,count,lead,adults;
             public HerdPlan plan;
             public bool scripted,directed,march;
-            public float planned,visited,calm,judged,cried;
+            public float planned,visited,calm,judged;
             public double x,z;     // Where the herd belongs at the moment
             public Pool pool;
             public float timer,release,opened; // The last: seconds since the way down was free
@@ -178,7 +179,6 @@ namespace Heliopause
 
             // Three quiet minutes near a person who does nothing are remembered.
             band.judged=Max(0,band.judged-dt);
-            band.cried-=dt;
             band.spent-=dt;
             if((band.visited-=dt)>0)
             {

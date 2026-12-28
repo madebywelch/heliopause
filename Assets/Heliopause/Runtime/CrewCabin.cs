@@ -175,7 +175,7 @@ namespace Heliopause
             slide=frame.Door is 0 or 1 ? frame.Door : .5f-Mathf.Sin(Mathf.Asin(1-2*frame.Door)/3);
             MoveHatch();
             steps.Follow(frame);
-            if(Crew.VisitingRamp is CargoRamp ramp)
+            if(Crew.VisitingRamp is SternGate ramp)
             {
                 ramp.Pose(frame.RampProgress,frame.RampSlope);
                 ramp.LightWork(frame.DeckLight);
@@ -197,9 +197,9 @@ namespace Heliopause
             if(changed) weather.Airflow.Tick(0,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
         }
 
-        internal static Vector3 Aisle(Vector3 captain)
+        internal static Vector3 Aisle(Vector3 captain,ShipType ship)
         {
-            if(Kestrel.Active) return Mathf.Abs(captain.z-Kestrel.Spawn.z)<.9f ? new(0,.04f,6) : Kestrel.Spawn;
+            if(ship.Deck is ShipType.Layout deck) return Mathf.Abs(captain.z-deck.Spawn.z)<.9f ? deck.Beside : deck.Spawn;
             var feet=new Vector3(0,.035f,-2.72f);
             if(Mathf.Abs(captain.z-feet.z)<.9f) feet.z=-.86f;
             return feet;
@@ -214,7 +214,7 @@ namespace Heliopause
             Seat=Station.Walking;
             SetStation(Station.Walking);
             motor.enabled=false;
-            var feet=visiting?Aisle(captain):Model?Kestrel.Spawn:new Vector3(0,.035f,-1.82f);
+            var feet=visiting?Aisle(captain,ObservedHull):Model?Kestrel.Spawn:new Vector3(0,.035f,-1.82f);
             if(visiting) yaw=0;
             if(steps.Overturned && Feet.TryExit(true,out var ceiling)) feet=ceiling;
             transform.position=feet;

@@ -14,13 +14,16 @@ namespace Heliopause
     {
         const float Roam=380;       // Radius of a range
         const float Patience=600;   // Seconds she will lie in wait
+        const float Burst=11;       // Metres from which she goes for one that looks away
+        const float Ken=48;         // And at which she picks one out
 
         struct Hunter
         {
             public bool ready,posted,dragged;
             public float age,cooldown,look,cover,blind,bearing,scan,fear,empty;
             public double x,z,postEast,postNorth;
-            public Vector2 lead,escape,tow;
+            public Vector2 lead,escape,tow,watch; // The last is the way she looks from her post
+            public float frozen;                  // Seconds she has held still under their eyes
         }
 
         public int PredationCount { get; private set; }
@@ -90,17 +93,21 @@ namespace Heliopause
                 QueryTriggerInteraction.Ignore);
         }
 
-        Vector2 Air
+        // The same from the prey's side, where a companion can stand in the way.
+        bool InSight(in Animal hunter,in Animal prey,float distance) =>
+            !Crowded(in prey,hunter.pose.East,hunter.pose.North,prey.ground+FaunaSight.Eye(in prey.pose),hunter.ground+.8f*hunter.pose.Scale) &&
+            Sight(in hunter,in prey,distance);
+
+        // How far off prey that looks straight at her makes her out.
+        static float Shown(in FaunaContact p,float cover,bool lookout)
         {
-            get
-            {
-                var wind=game.weather.Airflow.SurfaceWind;
-                return new Vector2(wind.x,wind.z);
-            }
+            float far=p.Running?46:p.Hunt is HuntPhase.Stalking or HuntPhase.Waiting?(lookout?26:19)*(1-.52f*cover)*Lerp(.7f,1,p.Speed/.9f):22;
+            return p.Rest>.5f?.4f*far:far;
         }
 
         // What prey reads in a hunter. A walk in the open is watched from far
-        // off and grazed through. A crouch, or a run, is another matter.
+        // off and grazed through. A crouch, or a run, is another matter. Whoever
+        // looks another way learns of her by ear, by nose or from the others.
         void PerceiveHunters(float dt)
         {
             var scent=Vector2.ClampMagnitude(Air*.18f,1);
@@ -138,22 +145,23 @@ namespace Heliopause
                     float d=delta.magnitude;
                     var away=delta/Max(.01f,d);
                     float smell=Max(0,Vector2.Dot(away,scent));
-                    float hearing=p.Running?14:p.Rest>.5f?1.5f:4;
-                    float facing=Clamp01(.55f-.65f*Vector2.Dot(away,prey.Direction));
-                    float vision=p.Running?46:hidden?(prey.Sentinel?20:14)*(.45f+.55f*facing)*(1-.52f*h.cover):22;
-                    if(prey.Feeding || prey.Rest>.6f || b.mind.act==FaunaAct.Drink && b.mind.stage==1) vision*=.62f;
-                    if(p.Rest>.5f) vision*=.4f;
+                    float hearing=p.Running?14:p.Speed<.1f?1.5f:hidden?2.6f:4;
+                    float eye=FaunaSight.See(in prey,-delta,Clamp01(.5f*p.Speed));
+                    // It keeps its eyes on her once it has seen her, and looks back as it runs.
+                    if(b.mind.hunted>0 && (eye>.1f || prey.Running)) eye=Max(eye,.85f);
+                    float vision=eye*Shown(in p,h.cover,prey.Sentinel);
                     if(Night) vision*=.8f;
                     if(b.mind.suspicion>=Stare) vision*=1.3f;
                     bool near=d<hearing+smell*(hidden?9:5);
-                    if(!near && d<vision && glances-->0) near=Sight(in a,in b,d);
+                    if(!near && d<vision && glances-->0) near=InSight(in a,in b,d);
                     if(near)
                     {
                         b.mind.fright=.35f;
+                        b.mind.hunted=4;
                         (b.mind.fromEast,b.mind.fromNorth)=(p.East,p.North);
                     }
                     // She has been seen, and she knows it. They watch her go by.
-                    else if(!hidden && !p.Running && p.Rest<.5f && d<70 && b.mind.suspicion<.5f && b.mind.used<1 && glances-->0 && Sight(in a,in b,d))
+                    else if(!hidden && !p.Running && p.Rest<.5f && d<70 && eye>0 && b.mind.suspicion<.5f && b.mind.used<1 && glances-->0 && InSight(in a,in b,d))
                     {
                         b.mind.suspicion=.55f;
                         b.mind.used=Min(1,b.mind.used+.34f); // After a few looks they graze on
@@ -165,6 +173,7 @@ namespace Heliopause
             for(int j=0;j<Count;j++)
             {
                 ref var b=ref animals[j];
+                b.mind.hunted=Max(0,b.mind.hunted-dt);
                 if(b.mind.fright<=0 || b.shipward) continue;
                 b.mind.fright-=dt;
                 b.pose.Alert=-To(in b.pose,b.mind.fromEast,b.mind.fromNorth).normalized;
@@ -202,6 +211,14 @@ namespace Heliopause
         static float Weakness(in Animal a) =>
             Clamp01(1-a.pose.Vitality*Lerp(.65f,1,a.pose.Maturity)+(a.mind.lame>0?.4f:0));
 
+        // Does she know that it is there? By eye, by ear, or because the wind says so.
+        bool Finds(in FaunaContact p,in FaunaContact prey,Vector2 to,float d)
+        {
+            if(d<(prey.Running?30:9) || FaunaSight.See(in p,to,Clamp01(.4f+prey.Speed))>0) return true;
+            var air=Air;
+            return d<45 && air.sqrMagnitude>.25f && -Vector2.Dot(to,air)>.6f*d*air.magnitude;
+        }
+
         int SelectPrey(in Animal a,float reach)
         {
             float best=float.PositiveInfinity;
@@ -215,7 +232,7 @@ namespace Heliopause
                 if(delta.sqrMagnitude>reach*reach || DistanceSq(a.homeX-prey.East,a.homeZ-prey.North)>Roam*Roam || !Exposed(i,out float guard)) continue;
                 float d=delta.magnitude;
                 float score=d+guard*4-11*Weakness(in b)+(prey.Running?10:0);
-                if(score>=best || !Sight(in a,in b,d)) continue;
+                if(score>=best || !Finds(in a.pose,in prey,delta,d) || !Sight(in a,in b,d)) continue;
                 best=score;
                 chosen=i;
             }
@@ -319,14 +336,14 @@ namespace Heliopause
                 int target=SelectPrey(in a,17);
                 if(target<0) return;
                 ref readonly var b=ref animals[target];
-                if(Offset(in p,in b.pose).magnitude>9.2f+6*Weakness(in b)+3*h.age/Patience) return; // And less so as the hours go by
+                if(Offset(in p,in b.pose).magnitude>10+6*Weakness(in b)+3*h.age/Patience) return; // And less so as the hours go by
                 p.Quarry=b.pose.Id;
                 h.blind=0;
                 AttemptCount++;
                 Phase(ref a,HuntPhase.Pursuing);
                 return;
             }
-            int near=SelectPrey(in a,48);
+            int near=SelectPrey(in a,Ken);
             if(near>=0)
             {
                 p.Quarry=animals[near].pose.Id;
@@ -372,7 +389,7 @@ namespace Heliopause
                 float score=ground.Grass+.6f*ground.Rock-.35f*Abs(turn);
                 if(score<=most) continue;
                 most=score;
-                (h.postEast,h.postNorth,h.posted)=(x+at.x,z+at.y,true);
+                (h.postEast,h.postNorth,h.watch,h.posted)=(x+at.x,z+at.y,-at.normalized,true);
             }
         }
 
@@ -385,7 +402,13 @@ namespace Heliopause
             if(p.Hunt!=HuntPhase.Waiting)
             {
                 Phase(ref a,HuntPhase.Patrolling);
-                if(to.magnitude<.7f) { Phase(ref a,HuntPhase.Waiting); return; }
+                if(to.magnitude<.7f)
+                {
+                    // Down with her face to where they will come from.
+                    m.Facing=h.watch;
+                    if(h.age>12 || Aligned(in p,h.watch,.95f)) Phase(ref a,HuntPhase.Waiting);
+                    return;
+                }
                 m.Goal=to;
                 m.Pace=to.magnitude<40?1.05f:1.6f;
                 if(h.age>300) BreakOff(ref a,30);
@@ -461,7 +484,7 @@ namespace Heliopause
             ref readonly var prey=ref b.pose;
             var delta=Offset(in p,in prey);
             float distance=delta.magnitude;
-            if(distance>65 || h.age>42 || p.Hunt==HuntPhase.Pouncing && h.age>.58f || b.mind.act==FaunaAct.Ring && b.mind.age>1.5f)
+            if(distance>65 || h.age>(p.Hunt==HuntPhase.Stalking?90:42) || p.Hunt==HuntPhase.Pouncing && h.age>.58f || b.mind.act==FaunaAct.Ring && b.mind.age>1.5f)
             {
                 BreakOff(ref a,50);
                 return;
@@ -486,13 +509,22 @@ namespace Heliopause
             p.Focus=delta;
             if(p.Hunt==HuntPhase.Stalking)
             {
-                // Approach from downwind so scent travels away from the herd.
-                var flank=Across(m.Facing);
-                float side=Vector2.Dot(flank,Air);
-                m.Goal=delta+flank*Clamp(side,-1,1)*Min(6,Max(0,distance-14)*.3f);
-                // She freezes while the quarry has its head up.
-                m.Pace=b.mind.suspicion>=Stare || prey.Watching?0:1.42f+.4f*p.Boldness;
-                if(h.age>=.42f && h.blind==0 && (distance<11.5f || prey.Running && distance<17))
+                // Round into the part that it does not see, where the wind takes her
+                // scent away from it, and only then straight in.
+                bool open=FaunaSight.See(in prey,-delta,1)>0;
+                m.Goal=delta;
+                if(open && distance>12 && h.age<60)
+                {
+                    var here=-delta/Max(.01f,distance);
+                    var lee=(.9f*Vector2.ClampMagnitude(Air*.4f,1)-prey.Gaze.Facing).normalized;
+                    float turn=Atan2(here.y*lee.x-here.x*lee.y,Vector2.Dot(here,lee));
+                    m.Goal+=Turned(here,Clamp(turn,-.55f,.55f))*Clamp(distance-3,15,24);
+                }
+                // She freezes under a raised head, for as long as she has the patience.
+                bool caught=Watched(in p,h.cover);
+                h.frozen=caught?h.frozen+dt:Max(0,h.frozen-2*dt);
+                m.Pace=caught && h.frozen<9?0:(1.42f+.4f*p.Boldness)*(caught?.6f:1);
+                if(h.age>=.42f && h.blind==0 && (distance<(open?11.5f:Burst) || prey.Running && distance<17))
                     Phase(ref a,HuntPhase.Pursuing);
                 else if(prey.Running && h.age>.6f) { BreakOff(ref a,35); return; }
                 else return;
@@ -507,6 +539,20 @@ namespace Heliopause
             m.Pace=7.6f+.6f*p.Boldness;
             m.Goal=delta+h.lead*Min(.72f,distance*.09f);
             if(p.Hunt==HuntPhase.Pouncing) m.Goal=p.Direction*3.1f;
+        }
+
+        // Would one of them see her if she took another step? Only heads that are up count.
+        bool Watched(in FaunaContact p,float cover)
+        {
+            for(int j=0;j<Count;j++)
+            {
+                ref readonly var prey=ref animals[j].pose;
+                if(prey.Predator || prey.Gaze.Bow>.5f) continue;
+                var to=Offset(in prey,in p);
+                float far=1.35f*FaunaSight.See(in prey,to,1)*Shown(in p,cover,prey.Sentinel);
+                if(to.sqrMagnitude<far*far) return true;
+            }
+            return false;
         }
 
         int Body(uint id)
@@ -657,7 +703,8 @@ namespace Heliopause
             p.Vigilance=MoveTowards(p.Vigilance,p.Hunt is HuntPhase.Stalking or HuntPhase.Waiting?1:0,dt*2.5f);
             p.Pounce=p.Hunt==HuntPhase.Pouncing?Sin(PI*Clamp01(a.hunt.age/.58f)):MoveTowards(p.Pounce,0,dt*3);
             var aim=p.Alert!=Vector2.zero?-p.Alert:p.Notice!=Vector2.zero?p.Notice.normalized:a.member.Facing;
-            p.Attention=MoveTowards(p.Attention,Vector2.Dot(Across(p.Direction),aim),dt*4);
+            // From her post she looks to both sides.
+            p.Attention=MoveTowards(p.Attention,aim==Vector2.zero && p.Hunt==HuntPhase.Waiting?.6f*p.Gaze.Sway:FaunaSight.Aside(p.Direction,aim),dt*4);
         }
 
         void ResolveHunts(float dt)

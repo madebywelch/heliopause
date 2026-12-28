@@ -286,11 +286,11 @@ namespace Heliopause
         {
             var ledger=game.Freight;
             int wallet=ledger.Credits;
-            Require(ledger.Count==0 && ledger.Capacity==(Sounder.Active?3:1),"empty hold matches hull");
+            Require(ledger.Count==0 && ledger.Capacity==(Fleet.Active==ShipType.Sounder?3:1),"empty hold matches hull");
             Require(!ledger.Accept(game,OceanWorld.World,FreightKind.Dispatch),"reject same-world dispatch");
             // Kestrel books from orbit. Sounder books at the landing site,
             // with the pickup cabinet placed beside its loading ramp.
-            if(!Sounder.Active)
+            if(Fleet.Active!=ShipType.Sounder)
             {
                 yield return Lift();
                 yield return ReachOrbit(destination);
@@ -301,7 +301,7 @@ namespace Heliopause
             var label=map.WorldLabel(destination);
             yield return Click(label.width>0?label.center:map.WorldPixel(destination));
             Require(map.Open && map.SelectedWorld==destination,"select destination on live chart");
-            if(Sounder.Active) yield return Click(map.DispatchButton.center);
+            if(Fleet.Active==ShipType.Sounder) yield return Click(map.DispatchButton.center);
             else
             {
                 yield return Click(map.FreightButton.center);
@@ -355,7 +355,7 @@ namespace Heliopause
             Require(!ledger.Act(game,0,FreightAction.Secure,game.FreightPeer) &&
                 !ledger.Act(game,0,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
                 "uncollected cases cannot lock or pay");
-            if(!Sounder.Active)
+            if(Fleet.Active!=ShipType.Sounder)
             {
                 var pickup=ledger.Focus;
                 Require(pickup.PickupApron && FreightRoute.Approach(game,out var offset,out float pitch,out var name) &&
@@ -377,7 +377,7 @@ namespace Heliopause
             Capture("pickup-navigation");
             yield return Tap(Key.V);
             // Rotate to clear the terminal from behind the hull in both views.
-            Input(new Vector2(Sounder.Active?-68:77,-17));
+            Input(new Vector2(Fleet.Active==ShipType.Sounder?-68:77,-17));
             yield return null;
             Input();
             yield return null;
@@ -452,7 +452,7 @@ namespace Heliopause
             Require(site.TryGetComponent<MeshCollider>(out var proxy) && proxy.sharedMesh &&
                 proxy.sharedMesh.isReadable && !site.GetComponent<MeshFilter>(),
                 "readable collision mesh isolated from the GPU-only housing");
-            if(Sounder.Active && !collecting)
+            if(Fleet.Active==ShipType.Sounder && !collecting)
                 yield return Walk(9,game.CargoRamp.Tip.z-1);
             var approach=site.TransformPoint(0,0,-1.85f);
             yield return Walk(approach.x,approach.z);
@@ -495,7 +495,7 @@ namespace Heliopause
             {
                 Require(ledger.CarriedBy(game.FreightPeer)?.Id==job.Id && game.Tools.Carrying && !CaseAt(center,.2f),
                     "case leaves the terminal in the pilot's hand");
-                CheckPin("SECURE",FreightRack.Center(slot));
+                CheckPin("SECURE",Fleet.Active.Bay(slot));
                 if(slot==0 && ledger.Capacity>1)
                     Require(!ledger.Act(game,1,FreightAction.PickUp,game.FreightPeer),"cannot carry two cases");
                 Require(!ledger.Act(game,slot,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
@@ -558,17 +558,17 @@ namespace Heliopause
         static IEnumerator AtRack(int slot,bool securing)
         {
             var ledger=game.Freight;
-            var target=FreightRack.Center(slot);
-            if(securing && slot==0 && Sounder.Active)
+            var target=Fleet.Active.Bay(slot);
+            if(securing && slot==0 && Fleet.Active==ShipType.Sounder)
             {
-                yield return Walk(Lane,FreightRack.Center(1).z);
-                yield return Aim(FreightRack.Center(1));
+                yield return Walk(Lane,Fleet.Active.Bay(1).z);
+                yield return Aim(Fleet.Active.Bay(1));
                 Require(game.Prompt.Contains("Use bay 1"),"wrong cradle directs the pilot to the assigned bay");
                 yield return Tap(Key.E);
                 Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot &&
                     ledger[1].Stage==FreightStage.Pickup,"wrong cradle keeps the case in hand");
             }
-            if(Sounder.Active) yield return Walk(Lane,target.z);
+            if(Fleet.Active==ShipType.Sounder) yield return Walk(Lane,target.z);
             else yield return Walk(1.737f,-3.8f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
@@ -584,7 +584,7 @@ namespace Heliopause
                     !game.Tools.Carrying && CaseAt(target,.1f),"locked case visible in cradle "+(slot+1));
                 if(slot==ledger.Capacity-1)
                 {
-                    if(Sounder.Active)
+                    if(Fleet.Active==ShipType.Sounder)
                     {
                         Capture("loaded-cradle");
                         yield return Walk(Lane,-18.3f);
@@ -742,7 +742,7 @@ namespace Heliopause
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);
             bool sounder=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
-            Require(game.Model.IsSounder==sounder && Sounder.Active==sounder,"requested hull loaded");
+            Require((game.Model.Type==ShipType.Sounder)==sounder && Fleet.Active==game.Model.Type,"requested hull loaded");
             Require(sounder ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,
                 "only the freighter provides a cargo trike and a Drover");
             Require(sounder ? game.CargoRamp is { Safe:true } : game.CargoRamp==null,

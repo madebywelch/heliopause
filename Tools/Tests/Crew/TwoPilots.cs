@@ -155,7 +155,7 @@ namespace Heliopause
             host=leader.Peer; guest=visitor.Peer;
             Verify(host!=guest && crew.LocalPeer==(IsHost?host:guest) && crew.IsHost==IsHost &&
                 crew.Me.Peer==crew.LocalPeer && crew.Me.Aboard==crew.LocalPeer,"local peer owns its initial ship");
-            Verify(leader.Sounder && visitor.Sounder==Matched && game.Model.IsSounder==(IsHost || Matched),
+            Verify(leader.Trike && visitor.Trike==Matched && (game.Model.Type==ShipType.Sounder)==(IsHost || Matched),
                 "ship classes match each pilot's own rig");
             Verify(leader.Hull==ShipType.Sounder && visitor.Hull==(Matched?ShipType.Sounder:ShipType.Kestrel) &&
                 crew.Me.Hull==game.Hull && game.Hull==Fleet.Active,"every pilot is listed with the number of their ship");
@@ -224,7 +224,7 @@ namespace Heliopause
             var damage=crew.Get<CrewDamage>();
             yield return Wait("both hull damage histories available",()=>
                 damage.For(host)?.Revision>0 && damage.For(guest)?.Revision>0);
-            if(Find(Other).Sounder)
+            if(Find(Other).Trike)
                 yield return Wait("remote Sounder carries a collidable trike",()=>
                     GameObject.Find($"Crew trike frame {Other}/Cargo trike")?.GetComponent<BoxCollider>()?.enabled==true);
         }
@@ -435,7 +435,7 @@ namespace Heliopause
             {
                 Verify(!crew.RequestFreight(0,FreightAction.Secure),"outside avatar cannot secure through the hull");
                 Rack();
-                LookAt(FreightRack.Center(0,game.Freight.Capacity==3));
+                LookAt(game.ObservedHull.Bay(0));
                 yield return Wait("crew sees rack interaction",()=>game.Prompt.Contains("Secure"));
                 yield return Tap(Key.E);
             }
@@ -502,7 +502,7 @@ namespace Heliopause
                 if(!Helper)
                 {
                     Rack();
-                    LookAt(FreightRack.Center(0,game.Freight.Capacity==3));
+                    LookAt(game.ObservedHull.Bay(0));
                     yield return Wait("captain can release shared case",()=>game.Prompt.Contains("Release"));
                     yield return Tap(Key.E);
                 }
@@ -638,7 +638,7 @@ namespace Heliopause
         // fall, and nobody is left on the ground below.
         IEnumerator StepOutAloft(int host)
         {
-            if(!Find(host).Sounder) yield break;
+            if(Find(host).Hull!=ShipType.Sounder) yield break;
             int guest=IsHost?Other:crew.LocalPeer;
             if(IsHost) { KeyState(); yield return Tap(Key.G); }
             yield return Wait("the stern opens in flight",()=>game.ObservedRamp?.Open==true,40);
@@ -687,7 +687,7 @@ namespace Heliopause
         // them, and the passenger who stands there ends at the sill on a line.
         IEnumerator OpenWarp()
         {
-            if(!Find(Owner).Sounder) yield break;
+            if(Find(Owner).Hull!=ShipType.Sounder) yield break;
             int loose=-1;
             var ledger=game.Cells.Ledger;
             var kept=game.Manifest.Snapshot();
@@ -980,7 +980,7 @@ namespace Heliopause
         // The passenger is on a line when a machine goes away.
         IEnumerator LostOutside()
         {
-            bool aft=Find(Owner).Sounder;
+            bool aft=Find(Owner).Hull.Stern;
             if(!Helper)
             {
                 yield return Tap(Key.J);
@@ -1432,7 +1432,7 @@ namespace Heliopause
             yield return null;
             if(!IsHost)
                 Verify(game.Seat==Expedition.Station.Walking && Mathf.Abs(game.transform.position.x)<.25f &&
-                    Mathf.Abs(game.transform.position.z-Expedition.Aisle(Find(host).Frame.Feet).z)<.1f && !game.Outside,
+                    Mathf.Abs(game.transform.position.z-Expedition.Aisle(Find(host).Frame.Feet,Find(host).Hull).z)<.1f && !game.Outside,
                     $"guest starts inside host aisle at {game.transform.position:F2}");
             else yield return Wait("passenger suit visible on captain deck",()=>GameObject.Find("Crew "+guest));
             yield return Sync("boarded");

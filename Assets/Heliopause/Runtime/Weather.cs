@@ -95,7 +95,7 @@ namespace Heliopause
         {
             if(game.Model && !pressureShell) UseVessel(game,game.Model);
             if(!game.Model && sea.Decks.Own==null) BoardOldRig(game);
-            if(vessel && vessel.IsSounder) WeatherShell.Gate(game.ObservedRamp);
+            if(vessel && vessel.Type.Stern) WeatherShell.Gate(game.ObservedRamp);
             if(!Contact) Drench(game);
             // Flakes that melt on the panes go through the same beads as rain.
             float melt = Snow.Melt;
@@ -399,7 +399,7 @@ namespace Heliopause
             Shader.SetGlobalTexture("_PressureShell",pressureShell);
             Shader.SetGlobalVector("_PressureScale",new Vector4(WeatherShell.Scale/pressureShell.width,
                 WeatherShell.Scale/pressureShell.height,0,0));
-            Shader.SetGlobalFloat("_KestrelWeather",vessel.IsSounder?2:1);
+            Shader.SetGlobalFloat("_KestrelWeather",vessel.Type.ShellKind);
         }
 
         internal void Part(Collider body,bool open) => islands?.Part(body,open);

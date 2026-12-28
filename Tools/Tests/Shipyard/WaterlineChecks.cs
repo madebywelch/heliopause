@@ -36,7 +36,7 @@ namespace Heliopause
             foreach(int side in new[]{-1,1}) Sample(new(side*(hull.max.x+1.3f),0,0),1.1f);
             Sample(new(0,0,hull.max.z+1.3f),1.1f);
             Sample(KestrelHelm.Seat+KestrelHelm.Eye,-1);
-            if(ship.IsSounder)
+            if(ship.Type==ShipType.Sounder)
             {
                 Sample(new(0,.31f,14),-1);
                 Sample(new(0,.47f,14),0);
@@ -59,7 +59,7 @@ namespace Heliopause
             int count=0,flanks=0,foredeck=0;
             foreach(var part in ship.Parts)
             {
-                bool stem=ship.IsSounder && part.Name=="Lower shell / Sounder / stem";
+                bool stem=ship.Type==ShipType.Sounder && part.Name=="Lower shell / Sounder / stem";
                 if(!stem && part.Material!="K / silica laminate") continue;
                 var mesh=part.Mesh;
                 var points=mesh.vertices;
@@ -91,7 +91,7 @@ namespace Heliopause
                 }
             }
             Require(count>1000,"front glazing survey");
-            Require(!ship.IsSounder || flanks>1000 && foredeck>500,"Sounder stem survey");
+            Require(ship.Type!=ShipType.Sounder || flanks>1000 && foredeck>500,"Sounder stem survey");
 
             var solid=new GameObject("Hull for contact").transform;
             foreach(var part in ship.Parts)

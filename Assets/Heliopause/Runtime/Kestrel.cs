@@ -6,14 +6,11 @@ namespace Heliopause
     {
         // Older flight replays use the original four contact patches. Select the
         // airframe once, before any terrain, physics or rendering cache is built.
-        internal static readonly ShipType Rig = System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP") switch
-        {
-            "Kestrel" or "Sounder" => ShipType.Kestrel,
-            "Surveyor" => ShipType.Surveyor,
-            _ => !Application.isEditor || !Application.isBatchMode ? ShipType.Kestrel : ShipType.Surveyor
-        };
+        internal static readonly ShipType Rig = ShipType.Named(System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")) is ShipType named ?
+            named.Model==null ? named : ShipType.Kestrel :
+            !Application.isEditor || !Application.isBatchMode ? ShipType.Kestrel : ShipType.Surveyor;
         public static bool Active => Fleet.Active!=ShipType.Surveyor;
-        public static readonly Vector3 Spawn = ShipType.Kestrel.Deck.Spawn;
+        public static Vector3 Spawn => (Fleet.Active.Deck??ShipType.Kestrel.Deck).Spawn;
     }
 
     public sealed partial class Expedition
@@ -42,10 +39,10 @@ namespace Heliopause
                 light.enabled=false;
             foreach(var shape in ship.GetComponentsInChildren<Collider>(true))
                 shape.enabled=false;
-            Model=KestrelModel.Load(ship);
+            Model=KestrelModel.Load(ship,Fleet.Active);
             Hull=Model.Type;
             Manifest.Fit(Hull);
-            KestrelWalk.Build(ship);
+            Hull.Walls.Build(ship);
             KestrelHelm.Mount(Model);
             steps.Initialize(this,Model);
             damage.skin.GetComponent<LandingGear>().Initialize(Model,weather.landscape,this);

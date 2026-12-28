@@ -250,7 +250,7 @@ namespace Heliopause
             vessel?.Show(false);
             if(Ship)
             {
-                vessel=ships[sounder?1:0]??=new FloraViewShip(root.transform,sounder);
+                vessel=ships[sounder?1:0]??=new FloraViewShip(root.transform,sounder?ShipType.Sounder:ShipType.Kestrel);
                 vessel.Show(true);
             }
             else WeatherShell.Gate(null);

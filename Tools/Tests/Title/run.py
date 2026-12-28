@@ -31,7 +31,7 @@ def run():
     with tempfile.TemporaryDirectory(dir=logs, prefix="title-") as work:
         project = Path(work)
         verify.mirror(project, files)
-        for ship in ("Kestrel", "Sounder"):
+        for ship in ("Kestrel", "Sounder", "Dray"):
             output = logs / ship
             output.mkdir()
             log = output / "Unity.log"

@@ -7,13 +7,15 @@ namespace Heliopause
     public sealed class CargoDoor
     {
         public const float Plane=-9.60f;
+        internal const float RigTravel=1.3f;
         const float Reach=1.85f, Duration=.87f;
         public static readonly Vector3 ForwardPad=new(.782f,1.24f,Plane+.352f);
         public static readonly Vector3 AftPad=new(-.811f,1.24f,Plane-.099f);
 
         readonly Expedition game;
         readonly CharacterController motor;
-        readonly Rig rig;
+        readonly IGate rig;
+        readonly float plane=Plane, half=.75f;
         readonly AudioSource drive;
         readonly Collider[] contacts=new Collider[8];
         internal Transform Root => rig.Root;
@@ -34,11 +36,23 @@ namespace Heliopause
             drive=EngineeringDoor.Motor(actuator);
         }
 
+        // The single leaf of a hull with a plan, which slides into its bulkhead.
+        internal CargoDoor(Expedition owner,CharacterController player,ShipRig hull)
+        {
+            game=owner;
+            motor=player;
+            var leaf=new Leaf(hull);
+            rig=leaf;
+            plane=leaf.Root.localPosition.z;
+            half=leaf.Half;
+            drive=EngineeringDoor.Motor(rig.Root);
+        }
+
         internal bool Blocked(Vector3 feet)
         {
             float radius=motor.radius+motor.skinWidth;
-            return feet.y is >-.4f and <2.02f && Mathf.Abs(feet.z-Plane)<radius+.09f &&
-                Mathf.Abs(feet.x)<.75f+radius;
+            return feet.y is >-.4f and <2.02f && Mathf.Abs(feet.z-plane)<radius+.09f &&
+                Mathf.Abs(feet.x)<half+radius;
         }
 
         internal bool Occupied
@@ -49,10 +63,10 @@ namespace Heliopause
                 // Check solids too. Leave the sill, ceiling and jambs outside
                 // the sensing volume, and ignore the moving leaves themselves.
                 int count=Physics.OverlapBoxNonAlloc(rig.Root.TransformPoint(new(0,1,0)),
-                    new(.743f,.97f,.044f),contacts,rig.Root.rotation,
+                    new(half-.007f,.97f,.044f),contacts,rig.Root.rotation,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 for(int i=0;i<count;i++)
-                    if(!contacts[i].transform.IsChildOf(rig.Root)) return true;
+                    if(!rig.Target(contacts[i]) && !contacts[i].transform.IsChildOf(rig.Root)) return true;
                 return count==contacts.Length;
             }
         }
@@ -94,16 +108,48 @@ namespace Heliopause
             Object.Destroy(rig.Root.gameObject);
         }
 
+        interface IGate
+        {
+            Transform Root {get;}
+            bool Target(Collider hit);
+            void Pose(float stroke);
+        }
+
+        sealed class Leaf : IGate
+        {
+            readonly ShipRig hull;
+            readonly BoxCollider leaf;
+            readonly BoxCollider[] switches;
+            internal readonly float Half;
+            public Transform Root {get;}
+
+            internal Leaf(ShipRig hull)
+            {
+                this.hull=hull;
+                var opening=hull.Plan.Door("Hold door");
+                Half=opening.size.x*.5f;
+                Root=new GameObject("Hold door").transform;
+                Root.SetParent(hull.Root,false);
+                Root.localPosition=Vector3.forward*opening.center.z;
+                leaf=hull.Solid("Hold door","Hold door leaf");
+                switches=hull.Switches(hull.Root,"Hold door");
+                Pose(0);
+            }
+
+            public bool Target(Collider hit) => hit==leaf || System.Array.IndexOf(switches,hit)>=0;
+            public void Pose(float stroke) => hull.Slide("Hold door",RigTravel*Mathf.SmoothStep(0,1,stroke));
+        }
+
         // Nearby peer hulls use the same physical gate, without a second
         // actuator, interaction target or independent simulation.
-        internal sealed class Rig
+        internal sealed class Rig : IGate
         {
-            internal readonly Transform Root;
+            public Transform Root {get;}
             readonly BoxCollider aft,forward;
             readonly Transform left,right;
             float last=-1;
 
-            internal bool Target(Collider hit) => hit==aft || hit==forward ||
+            public bool Target(Collider hit) => hit==aft || hit==forward ||
                 hit.transform==left || hit.transform==right;
 
             internal Rig(Transform parent)
@@ -129,7 +175,7 @@ namespace Heliopause
                 Pose(0);
             }
 
-            internal void Pose(float stroke)
+            public void Pose(float stroke)
             {
                 if(stroke==last) return;
                 last=stroke;

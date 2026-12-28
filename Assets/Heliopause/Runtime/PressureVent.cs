@@ -60,7 +60,7 @@ namespace Heliopause
         // surfaces in Shipyard.Collision. Never project onto the windscreen.
         Vector3 Liner(Vector3 point,bool hatch)
         {
-            if(Kestrel.Active) return KestrelLiner.Inside(point,hatch,damage.ObservedSounder);
+            if(damage.ObservedHull.Walls is HullWalls walls) return walls.Inside(point,hatch);
             if (hatch) return new Vector3(1.76f,point.y,point.z);
             bool bay = point.z < -4.5f;
             float width = bay ? .95f : 1.62f;

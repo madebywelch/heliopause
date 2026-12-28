@@ -17,8 +17,8 @@ namespace Heliopause
             var start=game.Mass;
             var manifest=game.Freight;
             Check(!manifest.Loaded && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
-            Check(start.CellKg==(game.Model.IsSounder?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
-            Check(game.Model.IsSounder ? start.TrikeKg>0 && start.AccelerationScale<1 :
+            Check(start.CellKg==(game.Hull==ShipType.Sounder?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
+            Check(game.Hull==ShipType.Sounder ? start.TrikeKg>0 && start.AccelerationScale<1 :
                 start.TrikeKg==0 && start.AccelerationScale==1,"correct hull and vehicle at spawn");
 
             var shipment=CourierManifest.Offer(1,2,FreightKind.Trade);
@@ -53,7 +53,7 @@ namespace Heliopause
         // The heaviest hold must still leave the world, with the limit untouched.
         static void Climb(Expedition game)
         {
-            var mass=new ShipMass(game.Model.IsSounder,WaterState.Full,game.Mass.TrikeKg,
+            var mass=new ShipMass(game.Hull,WaterState.Full,game.Mass.TrikeKg,
                 3*new Shipment{Kind=FreightKind.Trade,Origin=1}.Kilograms,game.Mass.CellKg);
             foreach(var (name,input,nose) in new[]{("Space",Vector3.up,0f),("W with the nose 35 degrees up",Vector3.forward,35f)})
             {
@@ -79,22 +79,22 @@ namespace Heliopause
         internal static void Dynamics()
         {
             var tanks=WaterState.Full;
-            var stock=new ShipMass(false,tanks,0,0);
+            var stock=new ShipMass(ShipType.Kestrel,tanks,0,0);
             tanks.Draw(60,true,true,true);
-            Check(tanks.TryFlush() && new ShipMass(false,tanks,0,0).Kilograms==stock.Kilograms,
+            Check(tanks.TryFlush() && new ShipMass(ShipType.Kestrel,tanks,0,0).Kilograms==stock.Kilograms,
                 "fresh, grey and black tanks conserve mass");
             var bike=ShipMass.VehicleKg(TrikeTether.Capacity,2);
             Check(ShipMass.VehicleKg(0,2)<bike,"breathing air adds mass");
             Check(bike==287 && bike-ShipMass.VehicleKg(TrikeTether.Capacity,0)==2*FuelCell.Kilograms,"each fitted cell adds 24 kg");
-            Check(new ShipMass(true,tanks,bike,0,2*FuelCell.Kilograms).Kilograms==new ShipMass(true,tanks,bike,0).Kilograms+48,
+            Check(new ShipMass(ShipType.Sounder,tanks,bike,0,2*FuelCell.Kilograms).Kilograms==new ShipMass(ShipType.Sounder,tanks,bike,0).Kilograms+48,
                 "spares in the dock add to the ship");
-            var heavy=new ShipMass(false,tanks,0,stock.Kilograms);
+            var heavy=new ShipMass(ShipType.Kestrel,tanks,0,stock.Kilograms);
             // Building stock lies amidships, so only the rest of her resists a turn.
-            var turned=new ShipMass(false,tanks,0,stock.Kilograms-stock.StoreKg);
+            var turned=new ShipMass(ShipType.Kestrel,tanks,0,stock.Kilograms-stock.StoreKg);
             Check(heavy.AccelerationScale==.5f && heavy.DragScale==.5f && turned.TurnScale==.5f,
                 "doubling mass halves force response");
             Check(stock.StoreKg==HomeLedger.Issued && stock.StrutLoad==1,"a ship as delivered carries her building stock and sits as before");
-            var emptied=new ShipMass(false,tanks,0,0,0,0);
+            var emptied=new ShipMass(ShipType.Kestrel,tanks,0,0,0,0);
             Check(emptied.AccelerationScale>stock.AccelerationScale && emptied.StrutLoad<1 && emptied.TurnScale==stock.TurnScale && emptied.Trim==stock.Trim,
                 "she flies lighter once it is built with, and turns the same");
             var g=Vector3.down*9.8f;
@@ -123,7 +123,7 @@ namespace Heliopause
             // Integrate the actual H controller with no wind or drag. The
             // cockpit estimate should remain conservative at low frame rates.
             float freight=3*new Shipment{Kind=FreightKind.Trade,Origin=1}.Kilograms;
-            foreach(var mass in new[]{stock,new ShipMass(true,tanks,bike,freight),heavy})
+            foreach(var mass in new[]{stock,new ShipMass(ShipType.Sounder,tanks,bike,freight),heavy})
             {
                 const float dt=1f/30;
                 float speed=800,distance=0;

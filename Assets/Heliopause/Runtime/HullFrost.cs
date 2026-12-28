@@ -103,23 +103,20 @@ namespace Heliopause
                 bound=model;
                 if(model)
                 {
-                    foreach(var part in model.Parts) Bind(part,part.Renderer);
+                    foreach(var part in model.Parts) Bind(part,part.Renderer,model.Type.Skin);
                     // The visited deck borrows unchanged fittings from home.
                     if(model!=game.Model)
-                        foreach(var part in game.Model.Parts) Bind(part,part.Renderer);
+                        foreach(var part in game.Model.Parts) Bind(part,part.Renderer,game.Model.Type.Skin);
                 }
                 else BindLegacy(game.damage.skin.transform);
             }
-            Draw(ice,game.ObservedRamp);
+            Draw(ice,game.ObservedRamp as CargoRamp);
         }
 
-        internal void Bind(KestrelModel.Part part,MeshRenderer renderer)
+        internal void Bind(KestrelModel.Part part,MeshRenderer renderer,HullSkin skin)
         {
-            bool shell=part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque";
-            bool engine=part.Path=="Kestrel/Drives/Engine cowls" &&
-                part.Material is "Kestrel  /  Drive  /  Pearl ceramic" or "Kestrel  /  Drive  /  Smoked pearl"
-                    or "Kestrel  /  Drive  /  Satin titanium";
-            if(engine || shell && KestrelLiner.Plating(part))
+            bool engine=skin.Engine(part) && (skin.Weathers(part) || part.Material=="Kestrel  /  Drive  /  Satin titanium");
+            if(engine || skin.Outer(part) && skin.Weathers(part))
                 surfaces.Add((renderer,renderer.GetComponent<MeshFilter>(),0,engine));
         }
 

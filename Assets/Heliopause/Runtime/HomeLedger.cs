@@ -8,9 +8,9 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent
+        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair }
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set }
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -27,6 +27,17 @@ namespace Heliopause
         internal readonly bool Plugged => Ship>=0;
     }
 
+    // One face as somebody wants it, and as they saw it. No kind clears the face.
+    internal struct HomeWish
+    {
+        internal const int Most=64; // In one run.
+        internal ushort Key;
+        internal HomeKind Kind, Seen;
+        internal byte State, SeenState;
+        internal HomeWish(in HomePart want,in HomePart seen) => (Key,Kind,State,Seen,SeenState)=(want.Key,want.Kind,want.State,seen.Kind,seen.State);
+        internal readonly HomePart Want => new(Key,Kind,State);
+    }
+
     // Everything one edit needs. Found is what the player saw at the address,
     // so two people building at once only meet where they touch the same face.
     internal struct HomeEdit
@@ -40,6 +51,7 @@ namespace Heliopause
         internal HomeFitting Spot;
         internal HomeAnchor Anchor;
         internal string Name;
+        internal HomeWish[] Run; // With Set alone.
     }
 
     // Where the lattice stands. Arc metres like a mooring, on fixed ground.
@@ -105,10 +117,19 @@ namespace Heliopause
             get
             {
                 int kg=0;
-                foreach(var p in Parts.Values) kg+=HomeShape.Kg(p.Kind);
+                foreach(var p in Parts.Values) kg+=HomeShape.Kg(p);
                 foreach(var f in Fittings.Values) kg+=HomeShape.Kg(f.Kind);
                 return kg;
             }
+        }
+
+        // Frames that wait, and the kilograms that would close them all.
+        internal int Waiting(out int kg)
+        {
+            int n=0;
+            kg=0;
+            foreach(var p in Parts.Values) if(p.Framed) { n++; kg+=HomeShape.Due(p); }
+            return n;
         }
 
         // Plain metres, as the terrain mesh is laid out flat.
@@ -265,6 +286,8 @@ namespace Heliopause
             internal ushort Key, Fitting;
             internal HomeKind Kind;
             internal byte State;
+            // What a run has changed, in its order. A guest works it out from what is new to him.
+            internal (HomePart was,HomePart now)[] Faces;
         }
 
         internal HomeSite Find(int id)
@@ -394,7 +417,7 @@ namespace Heliopause
             site=Find(edit.Site);
             if(edit.Site==0)
             {
-                if(edit.Action is not (HomeAction.Place or HomeAction.Bundle) || !edit.Anchor.Valid) return HomeRefusal.Changed;
+                if(edit.Action is not (HomeAction.Place or HomeAction.Bundle or HomeAction.Set) || !edit.Anchor.Valid) return HomeRefusal.Changed;
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
@@ -403,8 +426,9 @@ namespace Heliopause
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             var no=edit.Action switch
             {
-                HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change):Place(site,edit,world),
-                HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change):Remove(site,edit,world,ref change),
+                HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change):Set(site,One(edit,edit.Kind),world,ref change),
+                HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change):Set(site,One(edit,HomeKind.None),world,ref change),
+                HomeAction.Set=>Set(site,edit,world,ref change),
                 HomeAction.Move=>Move(site,edit,world),
                 HomeAction.Bundle=>Bundle(site,edit,world),
                 HomeAction.SetState=>SetState(site,edit,world,ref change),
@@ -418,7 +442,7 @@ namespace Heliopause
             if(no!=HomeRefusal.None) return no;
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
-            if(edit.Action is HomeAction.Place or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold) Settle(site);
+            if(edit.Action is HomeAction.Place or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
             // A shelter opens with the charge that it was folded with.
             if(edit.Action==HomeAction.Bundle)
                 foreach(var part in Kit(edit.Key,edit.Amount&3,edit.Amount>>2&3))
@@ -492,39 +516,56 @@ namespace Heliopause
             return kg+(world.ShipNear(peer,site.Anchor.World,e,n)?Stock(peer):0);
         }
 
+        // Everything that one face has to do with the world and with what hangs
+        // there. Whether the rest carries it is asked for all of a run at once.
+        HomeRefusal Check(HomeSite site,int peer,in HomePart was,in HomePart now,IHomeWorld world,bool moving=false)
+        {
+            var at=HomeShape.Centre(now.Key);
+            if(!world.Reaches(peer,site,at)) return HomeRefusal.Reach;
+            bool had=was.Kind!=HomeKind.None, other=was.Kind!=now.Kind;
+            if(now.Kind==HomeKind.None || !was.Framed && now.Framed && had)
+                if(Strips(site,peer,world) is var no && no!=HomeRefusal.None) return no;
+            if(now.Kind==HomeKind.None) return Hung(site,now.Key)?HomeRefusal.Hung:Celled(site,was,world)?HomeRefusal.Cell:HomeRefusal.None;
+            if(site.Revision==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
+            if(HomeShape.Upright(now.Kind) && other)
+                foreach(var f in site.Fittings.Values)
+                    if(HomeShape.Cuts(f,now.Key,now.Kind) is var cut && cut!=HomeRefusal.None) return cut;
+            if(had && (other && HomeShape.Upright(now.Kind) || now.Framed) && Hung(site,now.Key)) return HomeRefusal.Hung;
+            if(had && other && Celled(site,was,world)) return HomeRefusal.Cell;
+            if(had)
+            {
+                // Something may have come to stand in an open frame. Whoever walks
+                // through it is no reason, since a wall turns solid behind them.
+                if(!was.Framed || now.Framed || !HomeShape.Upright(now.Kind)) return HomeRefusal.None;
+                var inside=world.Blocked(site,now.Key,now.Kind);
+                return inside is HomeRefusal.Occupied or HomeRefusal.Tree?HomeRefusal.None:inside;
+            }
+            if(HomeShape.Slot(now.Key)==HomeShape.Floor && Over(site,at)) return HomeRefusal.Room;
+            if(HomeShape.Level(now.Kind))
+            {
+                if(Beside(site,now.Key) is var foreign && foreign!=HomeRefusal.None) return foreign;
+                bool dry=Relief(site,now.Key,world,out float low,out float high);
+                if(HomeShape.Storey(now.Key)<=HomeShape.Ground && (!dry || low<.25f)) return HomeRefusal.Water;
+                if(dry && high>site.Anchor.Level+at.y-.10f) return HomeRefusal.GroundHigh;
+            }
+            var way=world.Blocked(site,now.Key,now.Kind);
+            return way==HomeRefusal.Occupied && now.Framed && HomeShape.Upright(now.Kind) && !moving?HomeRefusal.None:way;
+        }
+
         // Check without changing anything. The preview asks this every frame
         // that its place changes, and Commit asks it again.
         internal HomeRefusal Test(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
             if(!HomeShape.Fits(edit.Kind,edit.Key)) return HomeRefusal.Loose;
             if(!world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
-            var at=HomeShape.Centre(edit.Key);
-            if(!world.Reaches(edit.Peer,site,at)) return HomeRefusal.Reach;
-            if(site.Revision==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
-            bool had=site.Parts.TryGetValue(edit.Key,out var old);
-            bool moving=edit.Action==HomeAction.Move;
-            if(HomeShape.Upright(edit.Kind) && (!had || old.Kind!=edit.Kind))
-                foreach(var f in site.Fittings.Values)
-                    if(HomeShape.Cuts(f,edit.Key,edit.Kind) is var cut && cut!=HomeRefusal.None) return cut;
+            bool had=site.Parts.TryGetValue(edit.Key,out var old), moving=edit.Action==HomeAction.Move;
             if(!had && !moving && site.Parts.Count>=HomeShape.Parts) return HomeRefusal.Full;
             if(moving && had) return HomeRefusal.Room;
-            if(had && old.Kind!=edit.Kind && HomeShape.Upright(edit.Kind) && Hung(site,edit.Key)) return HomeRefusal.Bearing;
-            if(had && old.Kind!=edit.Kind && Celled(site,old,world)) return HomeRefusal.Cell;
-            if(!had && HomeShape.Slot(edit.Key)==HomeShape.Floor && Over(site,at)) return HomeRefusal.Room;
-            if(HomeShape.Level(edit.Kind) && !had)
-            {
-                if(Beside(site,edit.Key) is var foreign && foreign!=HomeRefusal.None) return foreign;
-                bool dry=Relief(site,edit.Key,world,out float low,out float high);
-                if(HomeShape.Storey(edit.Key)<=HomeShape.Ground && (!dry || low<.25f)) return HomeRefusal.Water;
-                if(dry && high>site.Anchor.Level+at.y-.10f) return HomeRefusal.GroundHigh;
-            }
-            if(!had)
-            {
-                var no=world.Blocked(site,edit.Key,edit.Kind);
-                if(no!=HomeRefusal.None) return no;
-            }
+            var now=new HomePart(edit.Key,edit.Kind,edit.State);
+            var no=Check(site,edit.Peer,old,now,world,moving);
+            if(no!=HomeRefusal.None || had && old.Kind==edit.Kind) return no;
             // Support with the part in place, and without the one it came from.
-            site.Parts[edit.Key]=new HomePart(edit.Key,edit.Kind,edit.State);
+            site.Parts[edit.Key]=now;
             HomePart lifted=default;
             if(moving && site.Parts.TryGetValue(edit.From,out lifted)) site.Parts.Remove(edit.From);
             ushort asked=edit.Key;
@@ -596,56 +637,189 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        HomeRefusal Place(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        // One panel is a run of one.
+        static HomeEdit One(HomeEdit edit,HomeKind kind)
         {
-            if(!Seen(site,edit)) return HomeRefusal.Changed;
-            // The panels of a shelter only come out of a kit.
-            if(HomeShape.Fabric(edit.Kind)) return HomeRefusal.Changed;
-            bool had=site.Parts.TryGetValue(edit.Key,out var old);
-            byte state=(byte)(edit.State&(HomePart.Flipped|(HomeShape.Painted(edit.Kind)?HomePart.Paint:0)));
-            if(had && old.Kind==edit.Kind && (old.State&(HomePart.Flipped|HomePart.Paint))==state) return HomeRefusal.Changed;
-            if(site.Parts.Count==0 && (edit.Site!=0 || edit.Key!=HomeShape.Origin || !HomeShape.Legged(edit.Kind))) return HomeRefusal.Changed;
-            var no=Test(site,edit,world);
-            if(no==HomeRefusal.None) no=Pay(site,edit.Peer,HomeShape.Kg(edit.Kind)-HomeShape.Kg(old.Kind),world);
-            if(no!=HomeRefusal.None) return no;
-            site.Parts[edit.Key]=new HomePart(edit.Key,edit.Kind,state);
-            Bear(site,world);
-            return HomeRefusal.None;
+            edit.Run=new[]{ new HomeWish { Key=edit.Key, Kind=kind, State=edit.State, Seen=edit.Found, SeenState=edit.FoundState } };
+            return edit;
         }
 
-        // Would the rest still stand, and does nothing hang on it?
-        internal HomeRefusal TestRemove(HomeSite site,ushort key,IHomeWorld world)
+        // How many faces the last run has changed, and why the first of the others was left as it is.
+        internal int Faces { get; private set; }
+        internal HomeRefusal Left { get; private set; }
+        readonly List<(HomePart was,HomePart now)> plan=new(), waiting=new();
+        readonly Dictionary<ushort,bool> footing=new();
+        readonly HashSet<ushort> once=new();
+
+        // The faces of a run that can be as they are wanted, in the order in which
+        // they are paid. The preview of a room asks this, and so does Set. Faces that
+        // cannot are left out and the rest stands.
+        internal IReadOnlyList<(HomePart was,HomePart now)> Weigh(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
-            if(!site.Parts.TryGetValue(key,out var part)) return HomeRefusal.Changed;
+            plan.Clear();
+            waiting.Clear();
+            footing.Clear();
+            once.Clear();
+            Left=HomeRefusal.None;
+            void No(HomeRefusal why) { if(Left==HomeRefusal.None) Left=why; }
+            if(edit.Run==null || edit.Run.Length is 0 or >HomeWish.Most) { No(HomeRefusal.Changed); return plan; }
+            if(!world.MayBuild(edit.Peer,site.Owner)) { No(HomeRefusal.Owner); return plan; }
+            bool same=site.Revision==edit.Revision, shape=false;
+            int count=site.Parts.Count;
+            foreach(var wish in edit.Run)
+            {
+                var now=wish.Want;
+                if(!once.Add(now.Key)) { No(HomeRefusal.Changed); continue; }
+                if(!site.Parts.TryGetValue(now.Key,out var was)) was=new HomePart(now.Key,HomeKind.None);
+                if(!same && !was.Alike(new HomePart(wish.Key,wish.Seen,wish.SeenState))) { No(HomeRefusal.Changed); continue; }
+                // The panels of a shelter only come out of a kit.
+                if(HomeShape.Fabric(now.Kind) || now.Kind==HomeKind.None && was.Kind==HomeKind.None) { No(HomeRefusal.Changed); continue; }
+                if(now.Kind!=HomeKind.None && !HomeShape.Fits(now.Kind,now.Key)) { No(HomeRefusal.Loose); continue; }
+                now.State=(byte)(now.Kind==HomeKind.None?0:now.State&(HomePart.Flipped|(HomeShape.Painted(now.Kind)?HomePart.Paint:0)|(HomeShape.Framable(now.Kind)?HomePart.Frame:0)));
+                // Only another door in the same place stays open or locked.
+                if(was.Kind==now.Kind && !was.Framed && !now.Framed) now.State|=(byte)(was.State&(HomePart.Open|HomePart.Locked));
+                if(was.Kind==now.Kind && was.State==now.State) { No(HomeRefusal.Changed); continue; }
+                if(was.Kind==HomeKind.None && count>=HomeShape.Parts) { No(HomeRefusal.Full); continue; }
+                var no=Check(site,edit.Peer,was,now,world);
+                if(no!=HomeRefusal.None) { No(no); continue; }
+                count+=(now.Kind!=HomeKind.None?1:0)-(was.Kind!=HomeKind.None?1:0);
+                shape|=was.Kind!=now.Kind;
+                waiting.Add((was,now));
+            }
+            // Closing and painting leave every load where it is.
+            if(!shape) { plan.AddRange(waiting); return plan; }
+            Bearings(site,world);
+            void Put(in HomePart part) { if(part.Kind==HomeKind.None) site.Parts.Remove(part.Key); else site.Parts[part.Key]=part; }
+            void Hold() => HomeShape.Support(site.Parts,key=>Stands(site,key,world),probe);
             // What stands on the ground nearby still belongs to a home.
-            if(Hung(site,key) || site.Parts.Count==1 && site.Fittings.Count>0) return HomeRefusal.Bearing;
-            if(Celled(site,part,world)) return HomeRefusal.Cell;
-            site.Parts.Remove(key);
-            HomeShape.Support(site.Parts,k=>Grounded(site,k,world,true),probe);
-            bool rests=Fell(site);
-            site.Parts[key]=part;
-            return rests?HomeRefusal.Bearing:HomeRefusal.None;
+            bool Falls() => Fell(site) || site.Parts.Count==0 && site.Fittings.Count>0;
+            foreach(var (_,now) in waiting) Put(now);
+            Hold();
+            if(!Falls())
+            {
+                foreach(var pair in waiting)
+                {
+                    if(pair.now.Kind==HomeKind.None || probe.ContainsKey(pair.now.Key)) { plan.Add(pair); continue; }
+                    No(HomeShape.Legged(pair.now.Kind) && site.Bearing.Count==0?HomeRefusal.Steep:HomeRefusal.Loose);
+                }
+                foreach(var (was,_) in waiting) Put(was);
+                Order();
+                return plan;
+            }
+            // Something would come down. Then one after another, from the top, as
+            // long as another one can go.
+            foreach(var (was,_) in waiting) Put(was);
+            waiting.Sort((a,b)=>Turn(a).CompareTo(Turn(b)));
+            var fault=HomeRefusal.None;
+            for(bool more=true;more && waiting.Count>0;)
+            {
+                more=false;
+                fault=HomeRefusal.None;
+                for(int i=0;i<waiting.Count;i++)
+                {
+                    var (was,now)=waiting[i];
+                    Put(now);
+                    Hold();
+                    bool carried=now.Kind==HomeKind.None || probe.ContainsKey(now.Key), held=carried && !Falls();
+                    foreach(var done in plan) held&=done.now.Kind==HomeKind.None || probe.ContainsKey(done.now.Key);
+                    if(!held)
+                    {
+                        if(fault==HomeRefusal.None) fault=carried?HomeRefusal.Bearing:HomeRefusal.Loose;
+                        Put(was);
+                        continue;
+                    }
+                    plan.Add((was,now));
+                    waiting.RemoveAt(i--);
+                    more=true;
+                }
+            }
+            if(waiting.Count>0) No(fault);
+            Hold();
+            foreach(var (was,_) in plan) Put(was);
+            Order();
+            return plan;
+
+            // Down from the top, then what is changed in place, then up from the ground.
+            static int Turn(in (HomePart was,HomePart now) face)
+            {
+                int height=2*HomeShape.Storey(face.now.Key)+(HomeShape.Slot(face.now.Key)==HomeShape.Floor?0:1);
+                return face.now.Kind==HomeKind.None?-height:face.was.Kind!=HomeKind.None?100:200+height;
+            }
+            // Of new floors, first those that carry the others. So whatever the stock
+            // reaches stands by itself.
+            void Order()
+            {
+                waiting.Clear();
+                waiting.AddRange(plan);
+                plan.Clear();
+                var place=new int[waiting.Count];
+                var by=new int[waiting.Count];
+                for(int i=0;i<by.Length;i++)
+                {
+                    by[i]=i;
+                    int load=probe.TryGetValue(waiting[i].now.Key,out int b)?HomeShape.Bearing-b:0;
+                    place[i]=(Turn(waiting[i])*8+(waiting[i].now.Key==HomeShape.Origin?0:1+load))*HomeWish.Most+i;
+                }
+                Array.Sort(place,by);
+                foreach(int i in by) plan.Add(waiting[i]);
+            }
+        }
+
+        // Bearing as it was before the run, over the same ground.
+        void Bearings(HomeSite site,IHomeWorld world) { foreach(var p in site.Parts.Values) if(HomeShape.Legged(p.Kind)) footing[p.Key]=Grounded(site,p.Key,world,true); }
+        bool Stands(HomeSite site,ushort key,IHomeWorld world)
+        {
+            if(!footing.TryGetValue(key,out bool stands)) footing[key]=stands=Grounded(site,key,world);
+            return stands;
+        }
+
+        HomeRefusal Set(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
+        {
+            Faces=0;
+            change.Action=HomeAction.Set;
+            change.Fitting=0;
+            // A home begins with the deck that its lattice is measured from.
+            if(site.Parts.Count==0 && (edit.Site!=0 || edit.Run==null || !Array.Exists(edit.Run,w=>w.Key==HomeShape.Origin && HomeShape.Legged(w.Kind)))) return HomeRefusal.Changed;
+            Weigh(site,edit,world);
+            if(plan.Count==0 || site.Parts.Count==0 && plan[0].now.Key!=HomeShape.Origin) return Left!=HomeRefusal.None?Left:HomeRefusal.Changed;
+            int before=site.Stock, mine=Stock(edit.Peer), theirs=Stock(site.Owner), last=site.Parts.Count, paid=0;
+            bool cleared=false, shape=false;
+            foreach(var (was,now) in plan)
+            {
+                last+=(now.Kind!=HomeKind.None?1:0)-(was.Kind!=HomeKind.None?1:0);
+                int kg=(now.Kind==HomeKind.None?0:HomeShape.Kg(now))-(was.Kind==HomeKind.None?0:HomeShape.Kg(was));
+                if(Pay(site,edit.Peer,kg,world,last==0 && site.Fittings.Count==0)!=HomeRefusal.None) { if(Left==HomeRefusal.None) Left=HomeRefusal.Stock; break; }
+                cleared|=now.Kind==HomeKind.None || was.Kind!=HomeKind.None && was.Kind!=now.Kind;
+                shape|=was.Kind!=now.Kind;
+                paid++;
+            }
+            if(paid==0) return Left;
+            var faces=plan.GetRange(0,paid);
+            foreach(var (_,now) in faces) { if(now.Kind==HomeKind.None) site.Parts.Remove(now.Key); else site.Parts[now.Key]=now; }
+            // What was to carry the rest may be what the stock did not reach.
+            if(cleared && paid<plan.Count)
+            {
+                HomeShape.Support(site.Parts,key=>Stands(site,key,world),probe);
+                if(probe.Count<site.Parts.Count && Fell(site))
+                {
+                    foreach(var (was,_) in faces) { if(was.Kind==HomeKind.None) site.Parts.Remove(was.Key); else site.Parts[was.Key]=was; }
+                    site.Stock=before;
+                    if(stores.ContainsKey(edit.Peer)) stores[edit.Peer]=mine;
+                    if(stores.ContainsKey(site.Owner)) stores[site.Owner]=theirs;
+                    return HomeRefusal.Stock;
+                }
+            }
+            if(shape) Bear(site,world);
+            Faces=paid;
+            change.Faces=faces.ToArray();
+            (change.Key,change.Kind,change.State)=(faces[0].now.Key,faces[0].now.Kind,faces[0].now.State);
+            return HomeRefusal.None;
         }
 
         // A friend builds along at any time, but takes nothing down behind the
         // owner's back.
         internal static HomeRefusal Strips(HomeSite site,int peer,IHomeWorld world) =>
             peer==site.Owner || world.Present(site.Owner,site)?HomeRefusal.None:HomeRefusal.Absent;
-
-        HomeRefusal Remove(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
-        {
-            if(!Seen(site,edit) || !site.Parts.TryGetValue(edit.Key,out var part)) return HomeRefusal.Changed;
-            if(!world.Reaches(edit.Peer,site,HomeShape.Centre(edit.Key))) return HomeRefusal.Reach;
-            var no=Strips(site,edit.Peer,world);
-            if(no==HomeRefusal.None) no=TestRemove(site,edit.Key,world);
-            if(no!=HomeRefusal.None) return no;
-            site.Parts.Remove(edit.Key);
-            Pay(site,edit.Peer,-HomeShape.Kg(part.Kind),world,!site.Standing && site.Fittings.Count==0);
-            change.Kind=part.Kind;
-            change.State=part.State;
-            Bear(site,world);
-            return HomeRefusal.None;
-        }
 
         HomeRefusal Move(HomeSite site,in HomeEdit edit,IHomeWorld world)
         {
@@ -660,12 +834,12 @@ namespace Heliopause
                 return HomeRefusal.None;
             }
             if(edit.Key==edit.From || !Seen(site,edit) || !site.Parts.TryGetValue(edit.From,out var part) || part.Kind!=edit.Kind) return HomeRefusal.Changed;
-            if(Hung(site,edit.From)) return HomeRefusal.Bearing;
+            if(Hung(site,edit.From)) return HomeRefusal.Hung;
             if(Celled(site,part,world)) return HomeRefusal.Cell;
             var no=Test(site,edit,world);
             if(no!=HomeRefusal.None) return no;
             site.Parts.Remove(edit.From);
-            site.Parts[edit.Key]=new HomePart(edit.Key,edit.Kind,(byte)(edit.State&HomePart.Flipped|part.State&(HomeShape.Painted(part.Kind)?HomePart.Paint:0)));
+            site.Parts[edit.Key]=new HomePart(edit.Key,edit.Kind,(byte)(edit.State&HomePart.Flipped|part.State&((HomeShape.Painted(part.Kind)?HomePart.Paint:0)|(HomeShape.Framable(part.Kind)?HomePart.Frame:0))));
             Bear(site,world);
             return HomeRefusal.None;
         }
@@ -783,6 +957,7 @@ namespace Heliopause
             }
             else if(!HomeShape.Host(spot,out var host) || !site.Parts.TryGetValue(host,out var face) || face.Kind==HomeKind.Steps ||
                 HomeShape.Doorway(face.Kind) || face.Kind==HomeKind.Window && spot.Mount==HomeMount.Wall) return HomeRefusal.Loose;
+            else if(face.Framed) return HomeRefusal.Framed;
             else if(face.Kind is HomeKind.Roof or HomeKind.FieldRoof && spot.Kind!=HomeKind.Solar && HomeShape.Wired(spot.Kind)) return HomeRefusal.Loose;
             if(HomeShape.Stands(spot.Kind) && spot.Mount is HomeMount.Wall or HomeMount.Ceiling) return HomeRefusal.Loose;
             // The press lifts the ground that it stands on.
@@ -866,7 +1041,7 @@ namespace Heliopause
                 site.Fittings[edit.Fitting]=fitting;
                 return HomeRefusal.None;
             }
-            if(!site.Parts.TryGetValue(edit.Key,out var part) || !HomeShape.Doorway(part.Kind)) return HomeRefusal.Changed;
+            if(!site.Parts.TryGetValue(edit.Key,out var part) || !HomeShape.Doorway(part.Kind) || part.Framed) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,HomeShape.Centre(edit.Key))) return HomeRefusal.Reach;
             byte next=(byte)(part.State&~(HomePart.Open|HomePart.Locked)|edit.State&(HomePart.Open|HomePart.Locked));
             bool crew=world.MayBuild(edit.Peer,site.Owner);
@@ -1007,7 +1182,8 @@ namespace Heliopause
             HomeRefusal.Far=>"Too far from the home", HomeRefusal.Sky=>"Needs open sky", HomeRefusal.Cell=>"Take the fuel cell out first",
             HomeRefusal.Single=>"This home has one already", HomeRefusal.Sockets=>"No more sockets in this home", HomeRefusal.Cable=>"You hold a cable already",
             HomeRefusal.Port=>"This ship is already connected", HomeRefusal.Plugged=>"Stow the ship cable first",
-            HomeRefusal.Doorway=>"In the way of the door", HomeRefusal.Absent=>"Only while its owner is here", _=>""
+            HomeRefusal.Doorway=>"In the way of the door", HomeRefusal.Absent=>"Only while its owner is here",
+            HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first", _=>""
         };
     }
 }

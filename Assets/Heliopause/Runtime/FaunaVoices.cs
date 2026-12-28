@@ -73,7 +73,8 @@ namespace Heliopause
         readonly Takes soft=new("TreadSoft",false), firm=new("TreadHard",false), wet=new("TreadWet",false),
             crust=new("TreadSnow",false), pad=new("Pad",false);
         int next, world=-1, phase;
-        const float LandReach=48, QuietReach=32, FootReach=22, ClashReach=320;
+        internal const float LandReach=48;
+        const float QuietReach=32, FootReach=22, ClashReach=320;
         float pitch=1, blowAt;
         float scan, quietUntil, stepAt, strideGain, heard;
         float exposure;
@@ -240,6 +241,7 @@ namespace Heliopause
                     }
                 }
                 var call=Behaviour(animal,nearby);
+                if(call==Call.Alarm && herd.Listens(in animal)) call=Call.Quiet;
                 var head=animal.Position+(animal.Normal*(1-.55f*animal.Graze)+animal.Forward*.55f)*animal.Scale;
                 Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm || animal.Act==FaunaAct.Call?LandReach:QuietReach);
                 // A young voice is high and an old one low.

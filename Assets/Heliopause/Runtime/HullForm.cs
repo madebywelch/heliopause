@@ -37,14 +37,18 @@ namespace Heliopause
         readonly Column[] columns;
         internal readonly float volume, reach;
 
-        static HullForm surveyor, kestrel, sounder;
+        static HullForm surveyor;
+        static readonly Dictionary<ShipType,HullForm> forms = new();
         // Aboard another pilot's ship its hull counts, which can be of another class.
-        static bool? visited;
-        internal static void Board(bool? freighter) => visited = freighter;
-        internal static HullForm Current => Of(visited ?? Sounder.Active);
-        internal static HullForm Of(bool freighter) => !Kestrel.Active ? surveyor ??= new(HullSweep.Hull, HullSweep.Fairings) :
-            freighter ? sounder ??= new(KestrelHull.ForShip(true), HullSweep.Fairings) :
-            kestrel ??= new(KestrelHull.ForShip(false), HullSweep.Fairings);
+        static ShipType visited;
+        internal static void Board(ShipType captain) => visited = captain;
+        internal static HullForm Current => Of(visited ?? Fleet.Active);
+        internal static HullForm Of(ShipType ship)
+        {
+            if (!Kestrel.Active) return surveyor ??= new(HullSweep.Hull, HullSweep.Fairings);
+            if (!forms.TryGetValue(ship, out var form)) forms[ship] = form = new(ship.Form.Hull, ship.Form.Fairings);
+            return form;
+        }
         readonly Bounds[] cabin;
 
         HullForm(ReadOnlySpan<Bounds> body, ReadOnlySpan<Bounds> wings)

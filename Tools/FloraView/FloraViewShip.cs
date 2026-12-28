@@ -19,9 +19,9 @@ namespace Heliopause
         public Bounds Bounds { get; }
         public int Triangles { get; }
 
-        public FloraViewShip(Transform parent,bool sounder)
+        public FloraViewShip(Transform parent,ShipType type)
         {
-            ship=KestrelModel.Load(parent,sounder);
+            ship=KestrelModel.Load(parent,type);
             var bounds=ship.Parts[0].Bounds;
             int panes=0;
             foreach(var part in ship.Parts)
@@ -35,7 +35,7 @@ namespace Heliopause
             Bounds=bounds;
             (_,_,upper,lower,rails)=BoardingSteps.EntryJoints(ship.transform,ship,p=>p.Transform);
             shutter=BoardingSteps.BuildShutter(ship.transform,ship,p=>p.Transform);
-            if(sounder)
+            if(type.Stern)
             {
                 new CargoInterior(ship.transform,false);
                 gate=new CargoRamp(ship.transform,false);

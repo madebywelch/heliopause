@@ -1,7 +1,11 @@
 #ifndef HELIOPAUSE_SHIP_VOLUME
 #define HELIOPAUSE_SHIP_VOLUME
 
-float _KestrelWeather; // 0 surveyor, 1 cutter, 2 freighter
+float _KestrelWeather; // 0 surveyor, 1 cutter, 2 freighter, 3 hauler
+// The freighter alone has a cargo hood and a visor, and only the hauler has
+// neither a boarding recess nor a rounded bow.
+#define FREIGHTER (_KestrelWeather>1.5 && _KestrelWeather<2.5)
+#define HAULER (_KestrelWeather>2.5)
 float4 _PressureScale;
 float4 _CargoDeck, _CargoHood;
 TEXTURE2D(_PressureShell); SAMPLER(sampler_PressureShell);
@@ -14,7 +18,7 @@ float3 CargoFrame(float3 p,float2 axis,float height)
 
 float FixedShellDistance(float3 p)
 {
-    float outside = _KestrelWeather>1.5
+    float outside = HAULER ? max(abs(p.x)-2.8,abs(p.z-4)-13.1) : FREIGHTER
         ? max(abs(p.x)-7.3,abs(p.z+1)-16.7)
         : max(abs(p.x)-6.1,abs(p.z)-13.65);
     // This box only rejects distant samples. Reporting its distance as
@@ -22,6 +26,7 @@ float FixedShellDistance(float3 p)
     if (outside>1.0) return 8;
     float2 section = SAMPLE_TEXTURE2D_LOD(_PressureShell,sampler_PressureShell,
         p.xz*_PressureScale.xy+.5,0).rg;
+    if (HAULER) return max(section.x-p.y,p.y-section.y);
     if (p.x>2.54 && p.x<4.345 && abs(p.z+4.10)<1.2)
         section.x = -1.22;
     float clearance = max(section.x-p.y,p.y-section.y);
@@ -34,7 +39,7 @@ float FixedShellDistance(float3 p)
 float KestrelDistance(float3 p)
 {
     float shell=FixedShellDistance(p);
-    if(_KestrelWeather>1.5 && _CargoDeck.z>0 && p.z< -17.3 && p.z> -25.1 && abs(p.x)<2.1)
+    if(FREIGHTER && _CargoDeck.z>0 && p.z< -17.3 && p.z> -25.1 && abs(p.x)<2.1)
     {
         // Exclude only the physical leaves. The gap between the rotating
         // hood and the load slide remains open to rain and spray.
