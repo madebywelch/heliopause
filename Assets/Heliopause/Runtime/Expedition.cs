@@ -36,6 +36,7 @@ namespace Heliopause
         public bool Leveling {get; private set;}
         public HeldTools Tools {get;private set;}
         internal GroundTool Cutter {get;private set;}
+        internal FoamYard Foam {get;private set;}
         public StormExposure Exposure {get;}=new();
         internal Visor Visor {get;}=new();
         Waters waters;
@@ -236,6 +237,7 @@ namespace Heliopause
             Tools=new HeldTools(this);
             Cutter=new GroundTool(this);
             Cutter.Said+=text=>Notify(text);
+            Foam=new FoamYard(this);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
                 weather.Airflow.StartAt(true,Latitude,SurfaceAngle);
@@ -408,6 +410,7 @@ namespace Heliopause
             foreach(var item in castoffs) item.Dispose();
             Cells?.Dispose();
             Cutter?.Dispose();
+            Foam?.Dispose();
             Visor.Dispose();
             waters?.Dispose();
             pilotSeat?.Dispose();
@@ -602,7 +605,7 @@ namespace Heliopause
                 yaw = home + Mathf.Clamp(Mathf.DeltaAngle(home,yaw),-102,102);
             }
             // Adrift the suit has no floor to stand on and picks its own up.
-            if(Walk.Floating) Walk.Steer(k,!weatherInput);
+            if(Walk.Floating) Walk.Steer(k,!weatherInput && (!Foam.Ready || Walk.Gripping));
             else if(!Fall.Loose)
             {
                 if(Seat==Station.Walking) { if(!Passing) Feet.Face(ref yaw,ref pitch); }
@@ -619,7 +622,7 @@ namespace Heliopause
             if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
-            bool click=!weatherInput && (!Build.Active && k.Down(Act.Click) ||
+            bool click=!weatherInput && (!Build.Active && !Foam.Ready && k.Down(Act.Click) ||
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             if (Seat==Station.Helm)
@@ -658,7 +661,7 @@ namespace Heliopause
             {
                 damage.Patch();
                 Journey.Save(this);
-                Notify("Field repair complete. Full service on the freight board.");
+                Notify(damage.CanSeal?"Frame braced. Full service on the freight board.":"Frame braced. The holes are still open: foam them by hand.");
             }
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
@@ -735,6 +738,7 @@ namespace Heliopause
             TickFreight(dt);
             Pack.Tick(this,dt);
             Cutter.Tick(k,dt);
+            Foam.Tick(k,dt);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));

@@ -24,7 +24,7 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
-        readonly Panel display,gauge,card;
+        readonly Panel display,gauge,card,sight;
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,clearance=1;
@@ -39,6 +39,10 @@ namespace Heliopause
         internal bool Burdened => cells.Carrying;
         public Transform Screen => display.Mount;
         public string Reading {get;private set;}
+        // Where sealing foam comes out, while the can is in the hand.
+        internal Transform Spout => Current==Tool.Foam && mount.gameObject.activeSelf?spout:null;
+        readonly Transform spout;
+        readonly Mesh stains;
 
         static Transform Child(Transform parent,string name)
         {
@@ -92,6 +96,10 @@ namespace Heliopause
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
+            sight=Face(Tool.Foam,new(0,.118f,-.0485f),"Foam left");
+            spout=Child(items[(int)Tool.Foam],"Nozzle");
+            spout.localPosition=new(0,.184f,.176f);
+            stains=Stain(items[(int)Tool.Foam]);
         }
 
         // A remote instrument shares the casting but no local scanner readings.
@@ -112,6 +120,8 @@ namespace Heliopause
             display.Dispose();
             gauge.Dispose();
             card.Dispose();
+            sight.Dispose();
+            if(stains) Object.Destroy(stains);
             Object.Destroy(ink);
             foreach(var m in finishes) Object.Destroy(m);
             foreach(var image in portraits) if(image) Object.Destroy(image);
@@ -174,6 +184,7 @@ namespace Heliopause
             Tool.Monocular=>Quaternion.Euler(-16,125,13),
             Tool.Cartridge=>Quaternion.Euler(-12,28,-53),
             Tool.Builder=>Quaternion.Euler(-14,118,8),
+            Tool.Foam=>Quaternion.Euler(-14,122,4),
             Tool.Kit=>Quaternion.Euler(-14,32,-8),
             _=>Quaternion.Euler(-19,30,-23)
         };
@@ -406,6 +417,13 @@ namespace Heliopause
                 depth*half*(-drop+.011f*(breath-.5f)-(Current==Tool.Builder?1.35f:.86f)*(1-raised)),depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5,detector?-4:-23,1.1f*(breath-.5f)-16*(1-raised));
+            if(Current==Tool.Foam)
+            {
+                // It points ahead, and the valve shakes the whole arm.
+                float t=Time.time, shake=game.Foam.Force;
+                turn=Quaternion.LookRotation(center,Vector3.up)*Quaternion.Euler(-2-1.4f*shake+shake*(PerlinNoise(t*23,1)-.5f)*1.7f,-27+shake*(PerlinNoise(t*19,5)-.5f)*1.5f,2-14*(1-raised));
+                center+=new Vector3(0,0,-.012f*shake)+new Vector3(PerlinNoise(t*27,2)-.5f,PerlinNoise(t*25,8)-.5f,0)*(.0035f*shake);
+            }
             var pivot=detector?ScreenCenter:new Vector3(0,.125f,0);
 
             // Slide back along the same viewing ray near a wall. Screen and
@@ -430,6 +448,7 @@ namespace Heliopause
             ink.mainTexture=type.material.mainTexture;
             if(Current==Tool.Detector) Draw(kit.Scanner);
             else if(Current==Tool.Builder) Draw(game.Build);
+            else if(Current==Tool.Foam) Sight(game.Foam.Level);
             else
             {
                 gauge.Text(0,9,"OXYGEN",6,White,true);
@@ -438,6 +457,41 @@ namespace Heliopause
                 gauge.Bar(-14,-9,(float)(kit.Reserve/Items.Bottle*28),2,Cyan);
                 gauge.Present();
             }
+        }
+
+        // A window in the can. One mark for each hole that is still in it.
+        void Sight(float level)
+        {
+            sight.Bar(-4,0,8,48,new Color(.03f,.05f,.05f));
+            if(level>.01f) sight.Bar(-4,-24+24*level,8,48*level,level<.17f?Amber:new Color(.93f,.86f,.62f));
+            for(int i=1;i<6;i++) sight.Bar(-4,-24+8*i,3,.6f,new Color(.02f,.03f,.03f));
+            sight.Present();
+        }
+
+        // Old foam that nobody wipes off.
+        static Mesh Stain(Transform can)
+        {
+            var clump=new FoamClump { At=new Vector3(1,2,3), Scale=.3f };
+            void Lump(float x,float y,float z,float r) => clump.Add(new Vector3(x,y,z)*.001f,r*.001f);
+            Lump(8,195,166,7); Lump(-7,175,170,8); Lump(10,178,160,7); Lump(-9,190,156,7); Lump(-3,168,163,7);
+            Lump(1,160,160,5); Lump(2,151,159,4); Lump(9,195,140,6); Lump(-10,176,138,6); Lump(-4,171,146,6);
+            Lump(-25,163,34,9); Lump(-30,150,33,8); Lump(-33,137,32,7); Lump(-34,125,31,5); Lump(-20,169,38,8); Lump(-12,174,46,7);
+            Lump(-28,158,-22,8); Lump(-34,147,-23,6); Lump(-36,138,-23,5);
+            Lump(25,99,30,8); Lump(30,108,27,6);
+            clump.Rest();
+            var mesh=clump.Detach();
+            var t=Child(can,"Old foam");
+            t.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var r=t.gameObject.AddComponent<MeshRenderer>();
+            r.sharedMaterial=FoamYard.Material;
+            r.shadowCastingMode=ShadowCastingMode.Off;
+            var block=new MaterialPropertyBlock();
+            block.SetFloat("_Age",.33f);
+            block.SetFloat("_Wet",0);
+            block.SetFloat("_Room",.6f);
+            block.SetFloat("_Seed",2);
+            r.SetPropertyBlock(block);
+            return mesh;
         }
 
         // The builder's own small screen: the part, its weight and the stock.
@@ -647,6 +701,7 @@ namespace Heliopause
                     case Tool.Cartridge: Flask(); break;
                     case Tool.Builder: Driver(); break;
                     case Tool.Kit: Bundle(); break;
+                    case Tool.Foam: Sprayer(); break;
                 }
                 mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -775,6 +830,42 @@ namespace Heliopause
                 Body(Alloy,new(0,136,-50),118,78,12,12,4);
                 Body(Glass,new(0,136,-55),108,66,2.4f,9,.8f);
                 Body(AmberSeal,new(0,44,30),14,26,8,4,2);
+            }
+
+            // A squat can on its side of the fist, a short trigger and a bent nozzle.
+            void Sprayer()
+            {
+                void Ring(int mat,float y,float d,float length,float bevel) => Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);
+                void Tube(int mat,float y,float z,float d,float length,float bevel) => Body(mat,new(0,y,z),d,d,length,d*.5f,bevel);
+                Ring(Alloy,66,76,10,3);
+                Ring(Pale,116,86,88,15);
+                Ring(AmberSeal,86,87,11,2);
+                Ring(Rubber,149,87,7,3);
+                Ring(Alloy,159,68,14,6);
+                Ring(Steel,168,46,10,3);
+                // Valve head and the barrel to the front.
+                Body(Alloy,new(0,182,16),36,30,64,10,5);
+                Body(Rubber,new(0,199,6),23,9,46,4,2.4f);
+                Tube(Steel,184,62,24,36,3);
+                Tube(Rubber,184,92,29,26,4);
+                for(int i=0;i<4;i++) Tube(Alloy,184,83+i*6,30.5f,2.2f,.8f);
+                Tube(AmberSeal,184,110,30,6,1.6f);
+                Tube(Alloy,184,130,22,36,3);
+                Tube(Steel,184,154,17,16,2);
+                Tube(Rubber,184,168,20,13,3);
+                Tube(Glass,184,175,11,1.4f,.4f);
+                // The trigger in front of the first finger, under a guard.
+                Body(AmberSeal,new(0,44,32),13,40,9,4,2.4f,Quaternion.Euler(14,0,0));
+                Body(Alloy,new(0,36,50),9,56,5,2.2f,1.4f);
+                Body(Alloy,new(0,8,36),9,5,32,2.2f,1.4f);
+                // The window that shows how full it is.
+                Body(Alloy,new(0,118,-40),22,64,12,6,3);
+                Body(Glass,new(0,118,-46),13,54,2.4f,4,.8f);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Body(Rubber,new(s*40,116,0),8,30,52,4,2.4f);
+                    for(int i=0;i<4;i++) Body(Alloy,new(s*44,98+i*13,0),2.4f,3,22,1,.8f);
+                }
             }
 
             // Six panels, folded flat under two straps.

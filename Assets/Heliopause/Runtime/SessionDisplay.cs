@@ -355,7 +355,7 @@ namespace Heliopause
             else if(!flying)
                 status=!game.Power.Live?"No power":game.Bay.Isolated?"Drive isolated":
                     game.damage.Integrity<=0?"Drive locked":!engine?"[ I ]   Start engines":
-                    game.RampUnsealed?game.RampRequested && game.Crew?.Visiting!=true?"[ G ]   Close stern ramp":"Stern ramp closing":game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Repair hull":
+                    game.RampUnsealed?game.RampRequested && game.Crew?.Visiting!=true?"[ G ]   Close stern ramp":"Stern ramp closing":game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Seal the leak":
                     "Space   Lift off";
             else if(game.CrewOutside) status="Locked   Crew outside";
             else if(game.ThrustCut) status="Thrust cut   Space";

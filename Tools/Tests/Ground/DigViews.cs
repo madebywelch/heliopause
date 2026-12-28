@@ -117,6 +117,7 @@ namespace Heliopause
             game=expedition;
             shot=photograph;
             place=stand;
+            if(wanted.StartsWith("dig-trial-foam")) { yield return FoamTrial.Run(expedition,wanted); yield break; }
             if(wanted.StartsWith("dig-trial"))
             {
                 yield return GroundTrials.Run(expedition,wanted,photograph,stand);

@@ -58,7 +58,7 @@ namespace Heliopause
                     OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
-                        (air || Pack[i].Item!=Tool.Cartridge) && Pack[i].Charge!=other.Pack[i].Charge) return false;
+                        (air || Pack[i].Item is not (Tool.Cartridge or Tool.Foam)) && Pack[i].Charge!=other.Pack[i].Charge) return false;
                 return true;
             }
 
@@ -98,12 +98,12 @@ namespace Heliopause
             {
                 writer.Write((byte)stack.Item);
                 writer.Write(stack.Count);
-                if(stack.Item is Tool.Cartridge or Tool.Kit) writer.Write(stack.Charge);
+                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam) writer.Write(stack.Charge);
             }
             internal static ItemStack Stack(BinaryReader reader)
             {
                 var stack=new ItemStack { Item=(Tool)reader.ReadByte(), Count=reader.ReadByte() };
-                if(stack.Item is Tool.Cartridge or Tool.Kit) stack.Charge=reader.ReadDouble();
+                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam) stack.Charge=reader.ReadDouble();
                 return stack;
             }
 

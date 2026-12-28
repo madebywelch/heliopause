@@ -24,6 +24,8 @@ namespace Heliopause
 
         // Seconds of breathing in a full bottle, as much as the suit carries.
         internal const double Bottle=600;
+        // Seconds of spray in a full can. A stack counts what is gone from it.
+        internal const double Can=20;
         // Every folded shelter holds this much of the building stock.
         internal const int KitKg=30;
 
@@ -33,7 +35,8 @@ namespace Heliopause
             new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
             new("Handheld life detector","Hold right click to identify plants and animals. Hold still for more range.","64 m   /   Automatic sweep",1,1.4f),
             new("Builder","Draws whole rooms in steel and closes them. Hold Q for all parts.","Draws from the stock within 60 m",1,2.6f),
-            new("Shelter kit","A whole room in eight seconds. Hold X to fold it again.","3 × 3 m   /   Air and lamp in the door",4,KitKg)
+            new("Shelter kit","A whole room in eight seconds. Hold X to fold it again.","3 × 3 m   /   Air and lamp in the door",4,KitKg),
+            new("Sealing foam","Hold left click on a hole until the hiss dies. It dries in ten minutes and leaves a weld.","About six holes   /   Refills aboard and at home",1,2.1f)
         };
 
         internal static int Count => table.Length;
@@ -96,7 +99,7 @@ namespace Heliopause
         internal readonly bool Empty => Item==Tool.None;
         internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 :
             Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
-            (Item switch { Tool.Cartridge=>Charge is >=0 and <=Items.Bottle, Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, _=>Charge==0 });
+            (Item switch { Tool.Cartridge=>Charge is >=0 and <=Items.Bottle, Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, Tool.Foam=>Charge is >=0 and <=Items.Can, _=>Charge==0 });
         internal static ItemStack Of(Tool item,int count=1) =>
             new() { Item=item, Count=(byte)count, Charge=item==Tool.Cartridge?Items.Bottle:0 };
     }

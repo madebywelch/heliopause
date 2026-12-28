@@ -181,6 +181,7 @@ namespace Heliopause
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             game.damage.Capture(state);
+            state.Foam=game.Foam.Capture();
             state.Vessel=VesselRecord.Capture(game);
             game.weather.GetComponent<FloraField>()?.Capture(state);
             return state;
@@ -219,6 +220,7 @@ namespace Heliopause
             suitSeconds=System.Math.Max(state.Suit,LeastWaking);
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
+            Foam.Restore(state.Foam);
             weather.GetComponent<FloraField>()?.Restore(state);
             if(state.Hull.Trike || state.Cells?.Length>0) Cells.Restore(state);
             Home.Recheck();

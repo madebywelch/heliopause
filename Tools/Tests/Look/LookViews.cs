@@ -304,7 +304,7 @@ namespace Heliopause
             var worn=visor.GetType().GetField("Lungs",Instance);
             object prior=worn.GetValue(visor);
             var hole=Activator.CreateInstance(typeof(HullDamage.Opening),Instance,null,
-                new object[]{new Vector3(1.9f,1.4f,1),Vector3.left,"Look breach",12f,HullDamage.Pane.None,false},null);
+                new object[]{new Vector3(1.9f,1.4f,1),Vector3.left,"Look breach",12f,HullDamage.Pane.None,false,1f,Vector3.zero},null);
             typeof(HullDamage).GetMethod("Breach",Instance).Invoke(damage,new[]{hole});
             for(int i=0;i<600 && !game.OnSuit;i++) yield return Frames(1);
             yield return Frames(20);

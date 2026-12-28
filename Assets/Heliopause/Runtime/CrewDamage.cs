@@ -91,6 +91,7 @@ namespace Heliopause
                 Point(hole.Point);
                 Point(hole.Normal);
                 wire.Write((byte)(hole.Hatch?5:(int)hole.Pane));
+                wire.Write((byte)Mathf.RoundToInt(255*hole.Size));
             }
             wire.Write((byte)state.LostLights.Length);
             foreach(var point in state.LostLights) Point(point);
@@ -134,8 +135,9 @@ namespace Heliopause
                 var p=Point();
                 var n=Point();
                 int kind=wire.ReadByte();
+                float size=wire.ReadByte()/255f;
                 if(!(p.sqrMagnitude<10000 && n.sqrMagnitude is >.99f and <1.01f) || kind>5) return null;
-                state.Holes[i]=HullDamage.Hole(p,n,kind==5?Pane.None:(Pane)kind,kind==5);
+                state.Holes[i]=HullDamage.Hole(p,n,kind==5?Pane.None:(Pane)kind,kind==5,size);
             }
             state.LostLights=new Vector3[wire.ReadByte()];
             for(int i=0;i<state.LostLights.Length;i++)

@@ -29,9 +29,12 @@ namespace Heliopause
             public readonly float Rate;
             public readonly Pane Pane;
             public readonly bool Hatch;
-            internal Opening(Vector3 point,Vector3 normal,string fault,float rate,Pane pane,bool hatch)
+            // From 0 to 1, and the contact that made it.
+            internal readonly float Size;
+            internal readonly Vector3 Source;
+            internal Opening(Vector3 point,Vector3 normal,string fault,float rate,Pane pane,bool hatch,float size=1,Vector3 source=default)
             {
-                Point=point; Normal=normal; Fault=fault; Rate=rate; Pane=pane; Hatch=hatch;
+                Point=point; Normal=normal; Fault=fault; Rate=rate; Pane=pane; Hatch=hatch; Size=size; Source=source;
             }
         }
         readonly List<Opening> openings=new();
@@ -48,9 +51,8 @@ namespace Heliopause
         // Airworthiness and airtightness fail independently. An emergency
         // brace permits another engine start even on an airtight vessel.
         public bool FrameFailed => Integrity<=0 && !Debris;
-        public bool CanPatch => !guestHull && game?.Crew?.Visiting!=true && !Debris && (FrameFailed || !CanSeal);
-        public string PatchAction => !CanPatch ? "" : !FrameFailed ? "Patch hull" :
-            CanSeal ? "Brace frame" : "Brace frame + patch leaks";
+        public bool CanPatch => !guestHull && game?.Crew?.Visiting!=true && !Debris && FrameFailed;
+        public string PatchAction => CanPatch ? "Brace frame" : "";
         internal Vector3 FrameAnchor { get; private set; }
         internal bool FrameEroded { get; private set; }
         internal string FrameLabel => FrameEroded?"Frame eroded":"Structural frame failed";
@@ -152,16 +154,22 @@ namespace Heliopause
             // The loudest opening may change after an individual room
             // equalizes with the exterior. Keep the fault indication intact.
             LeakGain=0;
+            if(openings.Count>0 || mouths.Count>0) _=Mouths;
+            float pitch=1;
             Vector3 source=LeakPoint;
             if(LocalHull)
                 foreach(var hole in openings)
                 {
-                    float gain=VentFlow(hole,out _);
+                    float gain=VentFlow(hole,out _), choke=MouthOf(hole)?.Choke??0;
+                    // Pressed through a narrower hole it is louder first, and then gone.
+                    gain*=(1+.3f*Mathf.Sin(Mathf.PI*choke))*(1-Mathf.Pow(choke,6));
                     if(gain<=LeakGain) continue;
                     source=hole.Point;
                     LeakGain=gain;
+                    pitch=1+1.1f*choke*choke;
                 }
             if(!CanSeal && vent.transform.position!=source) vent.transform.position=source;
+            if(vent.pitch!=pitch) vent.pitch=pitch;
             bool audible=LeakGain>(venting?.005f:.02f);
             if(venting==audible) return;
             venting=audible;
@@ -384,6 +392,7 @@ namespace Heliopause
             var normal=hit.Normal;
             float speed=hit.Speed;
             bool direct=hit.Direct,patched=hit.Patched;
+            if(!restoring) Loosen(hit);
             if(!restoring && game && !hit.Slap)
             {
                 // Metal is dragged and scored the way the hull was sliding, and
@@ -418,14 +427,14 @@ namespace Heliopause
                     bool opened=glazing.Fracture(zone,contact,force,!patched && speed>=13,out var hole);
                     if(!opened) Mark(contact,"Glass fracture",.57f);
                     if(!restoring && buckle) impact.Strike(buckle,.3f+.4f*force);
-                    if(opened) Breach(Hole(hole,normal,zone,false));
+                    if(opened) Breach(Hole(hole,normal,zone,false,Mathf.InverseLerp(13,45,speed),point));
                 }
             }
             else if(direct && HatchSeal(point,normal,speed,out var seal))
             {
                 bearing=seal;
                 if(patched) Mark(seal,"Gasket patch",.72f);
-                else Breach(Hole(seal,Fleet.Active.Walls?.Stern(seal)==true?Vector3.forward:Vector3.left*Mathf.Sign(seal.x),Pane.None,true));
+                else Breach(Hole(seal,Fleet.Active.Walls?.Stern(seal)==true?Vector3.forward:Vector3.left*Mathf.Sign(seal.x),Pane.None,true,1,point));
             }
             else
             {
@@ -435,7 +444,7 @@ namespace Heliopause
                 if(skin.Dent(hit,tear,out var hole))
                 {
                     bearing=hole;
-                    Breach(Hole(hole,normal,Pane.None,false));
+                    Breach(Hole(hole,normal,Pane.None,false,Mathf.InverseLerp(30,75,speed),point));
                 }
                 else if(skin.ContactPoint is Vector3 dent)
                 {
@@ -598,18 +607,18 @@ namespace Heliopause
             return nearest<=.36f*.36f;
         }
 
-        internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch)
+        internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch,float size=1,Vector3 source=default)
         {
-            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true);
+            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true,1,source);
             if(zone==Pane.None) return new(p,n,p.z>3?"Forward hull punctured":
-                p.z< -3?"Aft hull punctured":"Pressure hull punctured",25,zone,false);
+                p.z< -3?"Aft hull punctured":"Pressure hull punctured",25,zone,false,size,source);
             return new(p,n,zone switch
             {
                 Pane.Observation=>"Observation pane breached",
                 Pane.Port=>"Windscreen port breach",
                 Pane.Starboard=>"Windscreen starboard breach",
                 _=>"Windscreen centre breach"
-            },21,zone,false);
+            },21,zone,false,size,source);
         }
 
         void Breach(Opening breach)
@@ -622,6 +631,7 @@ namespace Heliopause
             if(!guestHull)
                 for(int i=marks.Count-1;i>=0;i--)
                     if((marks[i].Point-point).sqrMagnitude<.09f) marks.RemoveAt(i);
+            if(!guestHull) game?.Foam?.Forget(point);
             openings.Add(breach);
             LeakRate=Mathf.Min(55,LeakRate+rate);
             if(rate>StrongestLeak.Rate) StrongestLeak=breach;
@@ -636,13 +646,13 @@ namespace Heliopause
             UpdateVent();
         }
 
+        // A brace for the frame. Holes stay open until somebody seals them by hand.
         public void Patch()
         {
             if(!CanPatch) return;
             Revision++;
             later.Clear();
-            bool rebuild=FrameFailed;
-            if(FrameFailed) Integrity=10;
+            Integrity=10;
             for(int i=0;i<frames.Count;i++)
             {
                 var frame=frames[i];
@@ -653,29 +663,11 @@ namespace Heliopause
             FrameEroded=false;
             LossTime=0;
 
-            // Close the holes but keep the creases and crazing. Future
-            // contacts can puncture the same panel again. A repaired gasket
-            // never warrants rebuilding the rest of the vessel.
-            foreach(var opening in openings)
-            {
-                rebuild|=!opening.Hatch;
-                if(opening.Hatch) Mark(opening.Point,"Gasket patch",.72f);
-            }
-            SealOpenings();
-            if(rebuild)
-            {
-                skin.RestoreHull();
-                forward?.Repair();
-                observation?.Repair();
-            }
-            for(int i=0;i<strikes.Count;i++)
-            {
-                var hit=strikes[i];
-                hit.Patched=true;
-                strikes[i]=hit;
-                if(rebuild) Strike(hit,true);
-            }
-            if(rebuild) foreach(var frame in frames) Show(frame);
+            skin.RestoreHull();
+            forward?.Repair();
+            observation?.Repair();
+            foreach(var hit in strikes) Strike(hit,true);
+            foreach(var frame in frames) Show(frame);
         }
 
         public void Service()
@@ -692,6 +684,7 @@ namespace Heliopause
             Scour=default;
             skin.Weather(0,Scour);
             FailedAt=float.NegativeInfinity;
+            game?.Foam?.Scrub();
             Integrity=100;
             corrosion=0;
             LossPoint=FrameAnchor=Vector3.zero;
@@ -710,6 +703,7 @@ namespace Heliopause
         void OnDestroy()
         {
             ClearGear();
+            foreach(var m in mouths) m.Probe?.Dispose();
             if(survey) Destroy(survey);
             if(structure) Destroy(structure);
             forward?.Repair();

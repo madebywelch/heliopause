@@ -122,7 +122,7 @@ namespace Heliopause
             });
         }
 
-        static AudioClip Synthesize(string name,float seconds,Func<float,float,float> wave)
+        internal static AudioClip Synthesize(string name,float seconds,Func<float,float,float> wave)
         {
             const int rate=24000, blend=2400;
             int n=(int)(seconds*rate);

@@ -57,6 +57,8 @@ namespace Heliopause
         // through it. Older saves have neither.
         public string Ground;
         public HullDamage.ScourRecord Scour;
+        // Sealing foam and the welds it left, with their age. Older saves have none.
+        public string Foam;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What a pilot left open, lit and lowered. Only hulls with a plan write it.
         public VesselRecord Vessel;
@@ -554,6 +556,8 @@ namespace Heliopause
                     if(Store.Slots[(int)item-1].Empty) Store.Slots[(int)item-1]=ItemStack.Of(item);
                     else Store.Add(item);
             }
+            // Journeys from before the foam get their can.
+            if(string.IsNullOrEmpty(state.Foam) && Store.Holds(Tool.Foam)==0) Store.Add(Tool.Foam);
             Selected=state.Selected;
             CountStored();
         }

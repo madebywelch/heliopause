@@ -1,3 +1,9 @@
+0080
+- Sealing foam: hold left click or R2 on a hole until the hiss dies
+- Foam dries, cracks and falls off, and leaves a welded plate for good
+- A hard blow tears fresh foam off. The can refills aboard and at home
+- F at the hatch only braces the frame. Holes are sealed by hand
+
 0079
 - Upside down in your ship: Space climbs over sills, through doors
 - The Dray's prompt shows F to repair the hull when she lies capsized

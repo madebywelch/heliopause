@@ -180,8 +180,9 @@ namespace Heliopause
             var hull=game.damage;
             var critical=new Color(1,.39f,.25f);
             bool shop=hull.LegsIntact<4 || game.VesselLights?.NeedsService==true;
-            float height=hull.CanPatch || shop ? 112 : 85;
-            var accent=hull.CanPatch ? critical : shop ? amber : water;
+            bool leaks=!hull.CanSeal;
+            float height=hull.CanPatch || leaks || shop ? 112 : 85;
+            var accent=hull.CanPatch || leaks ? critical : shop ? amber : water;
             Fill(25,24,310,height,panel);
             Fill(25,24,3,height,accent);
             Text(42,28,hull.FrameFailed?"FRAME FAILED    /    DRIVE LOCKED":"STRUCTURAL SURVEY",14,accent,284);
@@ -190,6 +191,7 @@ namespace Heliopause
                 game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Hatch open" : "Sealed";
             Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,hull.CanSeal?muted:critical,280);
             if(hull.CanPatch) Text(42,102,$"F at hatch    /    {hull.PatchAction}",14,frost,285);
+            else if(leaks) Text(42,102,"Seal each one by hand with foam",14,frost,285);
             else if(shop) Text(42,102,"Depot service    /    Freight board",14,amber,285);
             var camera=game.eyes;
             int shown=0;

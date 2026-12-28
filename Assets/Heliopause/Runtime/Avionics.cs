@@ -1184,7 +1184,7 @@ namespace Heliopause
             }
             else if(!game.damage.CanSeal)
             {
-                cue=LeakAlert(game.damage.StrongestLeak)+(game.damage.CanPatch?"   /   F AT HATCH TO REPAIR":"");
+                cue=LeakAlert(game.damage.StrongestLeak)+"   /   SEAL IT BY HAND";
                 color=Gold;
             }
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }

@@ -11,6 +11,8 @@ namespace Heliopause
         readonly Mesh volume;
         readonly Material mist;
         readonly RenderParams draw;
+        // How far foam has closed the hole that is being drawn.
+        float choke;
         static readonly int Vent = Shader.PropertyToID("_Vent");
 
         public PressureVent(HullDamage hull)
@@ -38,13 +40,19 @@ namespace Heliopause
                 float flow = Mathf.Sign(delta);
                 bool glass = leak.Pane != HullDamage.Pane.None;
                 if (glass && gain < .001f) continue;
-                float strength = gain * Mathf.Clamp01(leak.Rate/18);
-                Mouth(leak.Point,-leak.Normal,1.17f,strength,flow,leak.Hatch);
-                var inside = glass ? leak.Point : Liner(leak.Point,leak.Hatch);
+                var mouth = damage.MouthOf(leak);
+                choke = mouth?.Choke ?? 0;
+                // Foam in one half of a tear leaves the other half blowing.
+                var open = choke > 0 ? mouth.Leaking : Vector3.zero;
+                float strength = gain * Mathf.Clamp01(leak.Rate/18) * (1-choke*choke*choke);
+                Mouth(leak.Point+open,-leak.Normal,1.17f,strength,flow,leak.Hatch);
+                var inside = glass ? leak.Point : Liner(damage.ObservedHull,leak.Point,leak.Hatch);
                 var axis = glass ? leak.Normal : (inside-leak.Point).normalized;
                 if (axis.sqrMagnitude < .001f) axis = leak.Normal;
-                Mouth(inside,axis,.86f,strength,-flow,!glass);
+                if (mouth?.Front == true) inside = mouth.Inner;
+                Mouth(inside+open,axis,.86f,strength,-flow,!glass);
             }
+            choke = 0;
         }
 
         internal void DrawOutside(Transform deck,HullDamage.Opening hole,float delta)
@@ -58,9 +66,9 @@ namespace Heliopause
 
         // Dimensions match the pressure deck, engineering bay and console
         // surfaces in Shipyard.Collision. Never project onto the windscreen.
-        Vector3 Liner(Vector3 point,bool hatch)
+        internal static Vector3 Liner(ShipType ship,Vector3 point,bool hatch)
         {
-            if(damage.ObservedHull.Walls is HullWalls walls) return walls.Inside(point,hatch);
+            if(ship.Walls is HullWalls walls) return walls.Inside(point,hatch);
             if (hatch) return new Vector3(1.76f,point.y,point.z);
             bool bay = point.z < -4.5f;
             float width = bay ? .95f : 1.62f;
@@ -74,7 +82,7 @@ namespace Heliopause
         {
             var up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
             var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f,length));
-            draw.matProps.SetVector(Vent,new Vector4(strength,flow,frost ? 1 : 0,0));
+            draw.matProps.SetVector(Vent,new Vector4(strength,flow,frost ? 1 : 0,choke));
             Graphics.RenderMesh(draw,volume,0,pose);
         }
 

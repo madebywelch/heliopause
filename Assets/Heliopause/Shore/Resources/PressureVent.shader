@@ -61,7 +61,8 @@ Shader "Heliopause/Pressure vent"
                     fissure = saturate(1-length(offset*float2(17,2.7)));
                 }
                 float3 color = float3(.57,.71,.80);
-                float alpha = max(deposit,fissure);
+                // Foam that is pushed into the hole hides it and its frost.
+                float alpha = max(deposit,fissure)*(1-_Vent.w);
                 float3 result = lerp(color,.012,saturate(2*fissure))*alpha;
                 if (_Vent.x > .001)
                 {

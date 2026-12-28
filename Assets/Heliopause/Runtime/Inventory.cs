@@ -35,7 +35,7 @@ namespace Heliopause
         // Vertical view with the button held. Only the monocular goes further.
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -511,6 +511,7 @@ namespace Heliopause
                 if(empty) continue;
                 GUI.DrawTexture(new Rect(x+10,y+4,46,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
                 if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,Brass);
+                else if(item==Inventory.Tool.Foam) Fill(x+8,y+45,44*(float)(1-kit.Store.Slots[i].Charge/Items.Can),2,Brass);
                 else if(kit.Store.Slots[i].Count>1) Text(x+34,y+27,kit.Store.Slots[i].Count.ToString(),14,Ivory,24,true);
             }
         }
@@ -547,6 +548,11 @@ namespace Heliopause
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
                 Fill(x+14*size,r.yMax-8,56*size*(float)(stack.Charge/Items.Bottle),2,Brass);
+            }
+            else if(item==Inventory.Tool.Foam)
+            {
+                Fill(x+14*size,r.yMax-8,56*size,2,Lip);
+                Fill(x+14*size,r.yMax-8,56*size*(float)(1-stack.Charge/Items.Can),2,Brass);
             }
         }
 

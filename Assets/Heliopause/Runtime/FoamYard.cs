@@ -1,0 +1,749 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static UnityEngine.Mathf;
+using Object=UnityEngine.Object;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // Sealing foam: the can in the hand, the stream, and every lump of it that
+    // sits on a hull, on a home or on the ground, until it has dried and gone.
+    internal sealed class FoamYard : IDisposable
+    {
+        // What one gulp of the can leaves where it lands.
+        internal struct Drop
+        {
+            internal Vector3 At, Normal;
+            internal float Seconds;
+            internal bool Cold, Outer;
+        }
+        struct Bead { internal Vector3 p, v; internal float age, wide; internal bool gap; internal int number; }
+        struct Blob { internal Vector3 p, v; internal float r, age, seed; }
+        struct Flake { internal Vector3 p, v, axis; internal float turn, spin, size, age, floor; }
+
+        const float Rate=75, Gulp=.06f, Reach=9;
+        const int Clumps=90;
+        readonly Expedition game;
+        readonly List<FoamClump> clumps=new();
+        readonly List<Bead> beads=new();
+        readonly List<Blob> blobs=new();
+        readonly List<Flake> flakes=new();
+        readonly System.Random random=new(5);
+        readonly RaycastHit[] hits=new RaycastHit[12];
+        readonly CharacterController player;
+        readonly AudioSource spray, squelch;
+        Mesh jet, ball, chip;
+        GameObject stream;
+        MaterialPropertyBlock look;
+        int sent;
+        float owed, carry, idle=9, rising, crumb;
+        bool told;
+        internal IReadOnlyList<FoamClump> All => clumps;
+        internal CrewFoam Wire;
+        // Zero at rest, one with the valve open. The hand shakes with it.
+        internal float Force { get; private set; }
+
+        static Material material;
+        internal static Material Material
+        {
+            get
+            {
+                if(material) return material;
+                var shader=Resources.Load<Shader>("Foam");
+                if(!shader) Debug.LogError("Missing foam shader");
+                return material=new Material(shader) { name="Sealing foam" };
+            }
+        }
+
+        internal FoamYard(Expedition game)
+        {
+            this.game=game;
+            player=game.GetComponent<CharacterController>();
+            AudioSource Voice(string name,float far)
+            {
+                var source=new GameObject(name).AddComponent<AudioSource>();
+                source.playOnAwake=false;
+                source.spatialBlend=1;
+                source.minDistance=.6f;
+                source.maxDistance=far;
+                source.dopplerLevel=0;
+                return source;
+            }
+            spray=Voice("Foam can",25);
+            spray.loop=true;
+            float low=0, slow=0;
+            spray.clip=CrashPlume.Synthesize("Foam can",3,(white,t)=>
+            {
+                low+=.34f*(white-low);
+                slow+=.0016f*(white-slow);
+                // It spits: gas and foam take turns in the nozzle.
+                float spit=.55f+.45f*Sin(2*PI*17*t+9*Sin(2*PI*1.7f*t))*Clamp01(.5f+16*slow);
+                return .8f*(white-low)*.35f*spit+.7f*low*spit;
+            });
+            squelch=Voice("Wet foam",20);
+            float held=0;
+            squelch.clip=CrashPlume.Synthesize("Wet foam",.5f,(white,t)=>
+            {
+                held+=.09f*(white-held);
+                float f=1-t/.5f;
+                return 2.6f*held*f*f*(.5f+.5f*Sin(2*PI*(46-60*t)*t));
+            });
+        }
+
+        // The left button belongs to the can while it is in the hand.
+        internal bool Ready => game.Pack.Held==Tool.Foam && Inventory.OnFoot(game);
+
+        // --------------------------------------------------------------- frames
+
+        int Deck => game.Crew?.Visiting==true ? game.Crew.Me.Aboard : FoamClump.Mine;
+
+        // Where the deck of a ship lies in this machine's metres.
+        bool Frame(int ship,out Vector3 at,out Quaternion turn)
+        {
+            at=Vector3.zero;
+            turn=Quaternion.identity;
+            if(ship==Deck) return true;
+            var crew=game.Crew;
+            return crew?.Active==true && crew.DeckPose(ship==FoamClump.Mine?crew.LocalPeer:ship,out at,out turn);
+        }
+
+        // Down as somebody at this point feels it, or nothing at all.
+        Vector3 Pull(Vector3 at)
+        {
+            if(game.InOrbit) return game.Outside || Walls(at) ? Vector3.zero : 9.8f*Vector3.down;
+            return Quaternion.Inverse(game.Rotation)*Vector3.down*Max(1.6f,(float)Orbit.GravityAt(0));
+        }
+        bool Walls(Vector3 at) => game.ObservedHull.Walls?.Outside(at+Vector3.down*.4f)==true;
+
+        // What the surface belongs to: a hull, or the planet under it.
+        int Owner(Collider what,Vector3 at)
+        {
+            var root=what.transform.root;
+            if(root.name.StartsWith("Remote ",StringComparison.Ordinal) && game.Crew?.Active==true)
+            {
+                int best=FoamClump.Planet;
+                float near=60;
+                foreach(var p in game.Crew.Pilots)
+                {
+                    int ship=p.Peer==game.Crew.LocalPeer?FoamClump.Mine:p.Peer;
+                    if(ship==Deck || !Frame(ship,out var pos,out _) || (pos-at).magnitude>=near) continue;
+                    near=(pos-at).magnitude;
+                    best=ship;
+                }
+                return best;
+            }
+            if(game.InOrbit || !game.Outside) return Deck;
+            bool hull=Abs(at.x)<9 && Abs(at.z)<23 && at.y is >-5 and <8 && !GroundBed.Terrain(what) && root.name!="Homes";
+            return hull ? Deck : FoamClump.Planet;
+        }
+
+        // ---------------------------------------------------------------- the can
+
+        internal void Tick(Hands k,float dt)
+        {
+            // A new valve needs a moment, and the last foam hangs after.
+            bool on=Ready && !game.Pack.Open && !game.Paused && k?.Held(Act.Click)==true && game.Tools.Spout;
+            int slot=on ? Can() : -1;
+            if(on && slot<0 && !told)
+            {
+                told=true;
+                game.CrewNotice("The can is empty. It fills up again aboard and at home.");
+            }
+            if(!on) told=false;
+            on&=slot>=0;
+            Force=MoveTowards(Force,on?1:0,dt*(on?9:6));
+            idle=on?0:idle+dt;
+            if(on)
+            {
+                ref var can=ref game.Pack.Store.Slots[slot];
+                can.Charge=Math.Min(Items.Can,can.Charge+dt);
+                Spray(dt,(float)(1-can.Charge/Items.Can));
+            }
+            else Fill(dt);
+            Fly(dt);
+            Drift(dt);
+            Fall(dt);
+            Age(dt);
+            Voice(on);
+            if(!on && carry>0) carry=0;
+        }
+
+        // The first can that still has something in it.
+        int Can()
+        {
+            var slots=game.Pack.Store.Slots;
+            for(int i=0;i<slots.Length;i++) if(slots[i].Item==Tool.Foam && slots[i].Charge<Items.Can) return i;
+            return -1;
+        }
+        internal float Level
+        {
+            get
+            {
+                double most=0;
+                foreach(var s in game.Pack.Store.Slots) if(s.Item==Tool.Foam) most=Math.Max(most,1-s.Charge/Items.Can);
+                return (float)most;
+            }
+        }
+
+        // From the stores of a ship and in the rooms of a home, as long as it is not in use.
+        void Fill(float dt)
+        {
+            if(idle<2 || game.Outside && game.Home?.Indoors!=true) return;
+            var slots=game.Pack.Store.Slots;
+            for(int i=0;i<slots.Length;i++)
+                if(slots[i].Item==Tool.Foam && slots[i].Charge>0) slots[i].Charge=Math.Max(0,slots[i].Charge-dt*Items.Can/45);
+        }
+
+        void Spray(float dt,float left)
+        {
+            var eye=game.eyes.transform;
+            var from=game.Tools.Spout.position;
+            var to=eye.position+eye.forward*6;
+            if(Cast(eye.position,eye.forward,Reach,out var aim)) to=aim.point;
+            bool loose=Pull(from)==Vector3.zero;
+            float speed=loose?3.4f:7.8f, t=Time.time;
+            var way=to-from;
+            // Close to a wall the can still points ahead and not back at the glove.
+            if(Vector3.Dot(way,eye.forward)<.05f) way=eye.forward;
+            float far=way.magnitude;
+            way=way.normalized;
+            // Held a little high against the drop.
+            way-=Pull(from)*(.5f*Min(far,4)/(speed*speed));
+            owed+=dt*Rate;
+            int n=(int)owed;
+            owed-=n;
+            for(int i=0;i<n;i++)
+            {
+                // The first to leave is the farthest by now.
+                float ahead=dt*(n-1-i)/n, at=t-ahead;
+                float press=.72f+.42f*PerlinNoise(at*8.3f,.5f);
+                bool gap=PerlinNoise(at*19,7.7f)<.17f+.3f*Clamp01(1-left*9);
+                var side=eye.right*(PerlinNoise(at*6.1f,2)-.5f)+eye.up*(PerlinNoise(at*7.7f,4)-.5f)+.35f*Ball();
+                var v=(way+side*.045f)*(speed*press);
+                beads.Add(new Bead { p=from+v*ahead, v=v, gap=gap, number=sent++, wide=(gap?.35f:1)*(.75f+.6f*(float)random.NextDouble()) });
+            }
+        }
+        Vector3 Ball() => new((float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f);
+
+        bool Cast(Vector3 from,Vector3 way,float far,out RaycastHit hit)
+        {
+            hit=default;
+            int n=Physics.RaycastNonAlloc(from,way,hits,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
+            for(int i=0;i<n;i++)
+                if(hits[i].collider!=player && (best<0 || hits[i].distance<hits[best].distance)) best=i;
+            if(best<0) return false;
+            hit=hits[best];
+            return true;
+        }
+
+        void Fly(float dt)
+        {
+            for(int i=0;i<beads.Count;i++)
+            {
+                var b=beads[i];
+                var g=Pull(b.p);
+                b.v+=g*dt;
+                var step=b.v*dt;
+                b.age+=dt;
+                if(Cast(b.p,step.normalized,step.magnitude+.004f,out var hit))
+                {
+                    beads.RemoveAt(i--);
+                    Splash(hit,step.normalized,b.gap?.4f/Rate:1/Rate);
+                    continue;
+                }
+                b.p+=step;
+                beads[i]=b;
+                if(g==Vector3.zero && b.age>.16f)
+                {
+                    beads.RemoveAt(i--);
+                    Curdle(b);
+                }
+                else if(b.age>2.5f) beads.RemoveAt(i--);
+            }
+            Jet();
+        }
+
+        // Several gulps make one lump, so that a second of spray is some fifteen.
+        void Splash(in RaycastHit hit,Vector3 way,float seconds)
+        {
+            carry+=seconds;
+            if(carry<Gulp) return;
+            Land(hit.collider,Skin(hit.point,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry);
+            carry=0;
+        }
+
+        // What stops a boot outside is simpler than the plates that are seen.
+        Vector3 Skin(Vector3 at,Vector3 way) => game.Outside && game.damage.LocalHull && game.damage.skin.Surface(at-way*1.2f,way,out var seen) &&
+            (seen-at).sqrMagnitude<1.2f*1.2f ? seen : at;
+
+        void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds)
+        {
+            int ship=Owner(what,at);
+            bool inside=!game.Outside;
+            var damage=game.damage;
+            if(ship!=Deck || damage==null)
+            {
+                Leave(ship,new Drop { At=at, Normal=normal, Seconds=seconds, Outer=true, Cold=Vacuum });
+                return;
+            }
+            var drop=new Drop { At=at, Normal=normal, Seconds=seconds, Outer=!inside, Cold=!inside && Vacuum };
+            var mouth=damage.Draw(at,way,inside,out int cell);
+            if(mouth!=null)
+            {
+                // Sucked in, and piled up a little beside the place it goes to.
+                var spot=(inside?mouth.Inner:mouth.Hole.Point)+mouth.Cells[cell];
+                var out_=inside?mouth.Into:-mouth.Hole.Normal;
+                var aside=Vector3.ProjectOnPlane(Ball(),out_)*(.05f+.05f*mouth.Hole.Size);
+                drop.At=spot+aside+out_*(.012f+.03f*mouth.Fill[cell]/mouth.Need);
+                drop.Normal=out_;
+                // What the air has pushed through hangs frozen out of the hull.
+                if(inside && mouth.Fill[cell]>.3f*mouth.Need && random.Next(3)==0)
+                {
+                    float far=.02f+.09f*mouth.Choke*(float)random.NextDouble();
+                    Leave(ship,new Drop { At=mouth.Hole.Point+mouth.Cells[cell]*.7f-mouth.Hole.Normal*far+.03f*Ball(),
+                        Normal=-mouth.Hole.Normal, Seconds=seconds*.8f, Outer=true, Cold=Vacuum });
+                }
+            }
+            Leave(ship,drop);
+        }
+        bool Vacuum => game.AmbientPressure<25;
+
+        void Leave(int ship,in Drop drop)
+        {
+            Wire?.Tell(ship,drop);
+            Take(ship,drop);
+        }
+
+        // The same on every machine. Ships in deck metres, the planet in ours.
+        internal void Take(int ship,in Drop d)
+        {
+            float r=Pow(d.Seconds*3900*.2387f,1/3f)*.01f*(.72f+.62f*FoamClump.Hash(d.At));
+            FoamClump into=null;
+            float near=FoamClump.Span;
+            foreach(var c in clumps)
+            {
+                if(c.Ship!=ship || c.Outer!=d.Outer || c.Age>60 || c.Blobs.Count>=FoamClump.Most) continue;
+                float far=(c.At-d.At).magnitude;
+                if(far>=near) continue;
+                near=far;
+                into=c;
+            }
+            if(into==null)
+            {
+                into=new FoamClump { Ship=ship, At=d.At, Cold=d.Cold, Outer=d.Outer };
+                if(ship==FoamClump.Planet)
+                {
+                    var berth=Berth;
+                    into.Spot=Place.Of(berth).Tread(berth.Rotation*d.At);
+                    if(CrewCoordinates.Relative(berth,into.Spot,out into.At,out var turn)) into.Turn=turn;
+                }
+                Keep(into);
+            }
+            var back=ship==FoamClump.Planet?Quaternion.Inverse(into.Turn):Quaternion.identity;
+            var p=back*(d.At-into.At);
+            var n=back*d.Normal;
+            // The plates outside curve where the hull that stops the foam does not.
+            if(!into.Thicken(p,r)) into.Add(p+n*((d.Outer && !d.Cold?.55f:.28f)*r),r);
+            // Every now and then it is too heavy and runs down.
+            var down=ship==FoamClump.Planet ? Vector3.down : Pull(d.At).normalized;
+            if(!d.Cold && down!=Vector3.zero && Abs(Vector3.Dot(n,down))<.7f && FoamClump.Hash(d.At*3)<.24f && into.Blobs.Count<FoamClump.Most-5)
+            {
+                var run=Vector3.ProjectOnPlane(down,n).normalized;
+                float length=.05f+.12f*FoamClump.Hash(d.At*5);
+                int drops=3+(int)(length*20);
+                for(int i=1;i<=drops;i++)
+                    into.Add(p+run*(r*.7f+length*i/drops)+n*.006f,i==drops?.019f:.0112f-.0006f*i,.35f*i);
+            }
+            if(ship==Deck && !d.Cold) game.damage.Fill(d.At,d.Seconds);
+        }
+
+        CrewFrame Berth => game.Crew?.Active==true ? game.Crew.Berth : game.Berth;
+
+        void Keep(FoamClump c)
+        {
+            clumps.Add(c);
+            if(clumps.Count<=Clumps) return;
+            int old=clumps.FindIndex(o=>!o.Seal.Any);
+            if(old>=0 && clumps[old]!=c) Remove(old);
+        }
+        void Remove(int i)
+        {
+            clumps[i].Dispose();
+            clumps.RemoveAt(i);
+        }
+
+        // ---------------------------------------------------------- holes and welds
+
+        static bool Same(in FoamSeal a,in FoamSeal b) => a.Any && b.Any && (a.Hole.Point-b.Hole.Point).sqrMagnitude<1e-4f;
+
+        // The hole is shut. The lumps on both sides now belong to it.
+        internal void Set(in FoamSeal seal)
+        {
+            Wire?.Flush();
+            foreach(bool outer in new[]{ false,true })
+            {
+                var at=outer?seal.Hole.Point:seal.Inner;
+                FoamClump best=null;
+                float near=.45f;
+                foreach(var c in clumps)
+                {
+                    float far=(c.At-at).magnitude;
+                    if(c.Ship!=FoamClump.Mine || c.Outer!=outer || c.Seal.Any || c.Age>120 || far>=near) continue;
+                    near=far;
+                    best=c;
+                }
+                if(best==null) Keep(best=new FoamClump { At=at, Outer=outer, Cold=outer && Vacuum });
+                best.Seal=seal;
+                Wire?.Tell(best);
+            }
+            squelch.transform.position=seal.Inner;
+            squelch.pitch=.8f+.25f*(float)random.NextDouble();
+            squelch.volume=.5f*game.Settings.cues;
+            squelch.Play();
+        }
+
+        // Fresh foam that a blow tears off a hole.
+        internal bool Rip(Vector3 at,float reach,out FoamSeal seal)
+        {
+            seal=default;
+            foreach(var c in clumps)
+                if(c.Ship==FoamClump.Mine && c.Seal.Any && c.Foamy && Min((c.Seal.Hole.Point-at).magnitude,(c.Seal.Inner-at).magnitude)<reach) { seal=c.Seal; break; }
+            if(!seal.Any) return false;
+            foreach(var c in clumps) if(Same(c.Seal,seal)) for(int i=0;i<12;i++) Shed(c,2.5f);
+            Forget(seal.Hole.Point);
+            return true;
+        }
+
+        // A new hole takes the old weld with it.
+        internal void Forget(Vector3 at)
+        {
+            if(Clear(FoamClump.Mine,at)) Wire?.Gone(at);
+        }
+        internal bool Clear(int ship,Vector3 at)
+        {
+            bool any=false;
+            for(int i=clumps.Count-1;i>=0;i--)
+                if(clumps[i].Ship==ship && clumps[i].Seal.Any && (clumps[i].Seal.Hole.Point-at).sqrMagnitude<.0225f) { Remove(i); any=true; }
+            return any;
+        }
+
+        // A depot takes the foam off and hammers the plates out.
+        internal void Scrub(int ship=FoamClump.Mine)
+        {
+            bool any=false;
+            for(int i=clumps.Count-1;i>=0;i--) if(clumps[i].Ship==ship) { Remove(i); any=true; }
+            if(any && ship==FoamClump.Mine) Wire?.Scrubbed();
+        }
+
+        // A record from the owner of a hull replaces what this machine made of it.
+        internal void Replace(FoamClump c)
+        {
+            for(int i=clumps.Count-1;i>=0;i--)
+            {
+                var old=clumps[i];
+                if(old.Ship==c.Ship && old.Outer==c.Outer && (c.Ship==FoamClump.Planet
+                    ? old.Spot.World==c.Spot.World && Place.Distance(old.Spot,c.Spot)<.05 : (old.At-c.At).sqrMagnitude<.0225f)) Remove(i);
+            }
+            Keep(c);
+        }
+
+        void Age(float dt)
+        {
+            var eye=game.eyes.transform;
+            var berth=Berth;
+            bool stitch=false;
+            crumb-=dt;
+            for(int i=clumps.Count-1;i>=0;i--)
+            {
+                var c=clumps[i];
+                c.Age+=dt;
+                if(c.Age>=FoamClump.Dry && c.Foamy)
+                {
+                    if(!c.Seal.Any) { Remove(i); continue; }
+                    c.Shed();
+                }
+                var at=Vector3.zero;
+                var turn=Quaternion.identity;
+                bool seen;
+                if(c.Ship==FoamClump.Planet)
+                {
+                    seen=!game.InOrbit && CrewCoordinates.Relative(berth,c.Spot,out at,out turn);
+                    if(!seen) { c.Show(false,at,turn,false); continue; }
+                    c.At=at;
+                    c.Turn=turn;
+                }
+                else
+                {
+                    seen=Frame(c.Ship,out at,out turn);
+                    at+=turn*c.At;
+                }
+                seen&=(at-eye.position).sqrMagnitude<130*130;
+                c.Show(seen,at,turn,!c.Outer && (c.Ship!=FoamClump.Planet || game.Home?.Indoors==true));
+                if(!seen) continue;
+                if(c.Foamy && c.Age>.6f*FoamClump.Dry && crumb<0 && (at-eye.position).sqrMagnitude<20*20) { Shed(c,.12f); crumb=.5f; }
+                if(c.Ship==FoamClump.Mine && c.Seal.Any && !c.Stitched && !c.Seal.Hole.Hatch && c.Age>.82f*FoamClump.Dry)
+                    // The mesh is laid out afresh. Nobody has to see that.
+                    stitch|=c.Age>FoamClump.Dry-3 || (at-eye.position).sqrMagnitude>12*12 || Vector3.Dot(eye.forward,at-eye.position)<0;
+            }
+            if(!stitch) return;
+            foreach(var c in clumps) if(c.Ship==FoamClump.Mine && c.Seal.Any && c.Age>.82f*FoamClump.Dry) c.Stitched=true;
+            game.damage.Restitch();
+        }
+
+        // --------------------------------------------------------------- the stream
+
+        void Jet()
+        {
+            if(!stream)
+            {
+                if(beads.Count==0) return;
+                stream=new GameObject("Foam stream") { hideFlags=HideFlags.DontSave };
+                jet=new Mesh { name="Foam stream" };
+                jet.MarkDynamic();
+                stream.AddComponent<MeshFilter>().sharedMesh=jet;
+                var r=stream.AddComponent<MeshRenderer>();
+                r.sharedMaterial=Material;
+                r.lightProbeUsage=LightProbeUsage.Off;
+            }
+            bool any=beads.Count>1;
+            if(stream.activeSelf!=any) stream.SetActive(any);
+            if(!any) return;
+            const int sides=8;
+            points.Clear(); normals.Clear(); faces.Clear();
+            bool joined=false;
+            // It hangs on the nozzle for as long as the valve is open.
+            var last=beads[^1];
+            bool open=Force>0 && last.age<.04f && last.number==sent-1 && game.Tools.Spout;
+            if(open) beads.Add(new Bead { p=game.Tools.Spout.position, v=last.v, wide=1, number=sent });
+            for(int i=0;i<beads.Count;i++)
+            {
+                var b=beads[i];
+                bool next=i+1<beads.Count && beads[i+1].number==b.number+1 && !b.gap && (beads[i+1].p-b.p).sqrMagnitude<.36f;
+                if(!joined && !next) continue;
+                var way=b.v.normalized;
+                var x=Vector3.Cross(way,Abs(way.y)>.9f?Vector3.right:Vector3.up).normalized;
+                var y=Vector3.Cross(way,x);
+                // It leaves the nozzle thin and thickens on the way.
+                float w=Lerp(.0075f,.0165f,Clamp01(b.age*7))*b.wide*(joined && next?1:.35f);
+                int first=points.Count;
+                for(int k=0;k<sides;k++)
+                {
+                    float a=2*PI*k/sides, bump=1+.32f*Sin(3*a+i*2.3f+b.wide*40);
+                    var d=x*Cos(a)+y*Sin(a);
+                    points.Add(b.p+d*(w*bump));
+                    normals.Add(d);
+                }
+                if(joined) for(int k=0;k<sides;k++)
+                {
+                    int a=first-sides+k, c=first-sides+(k+1)%sides, e=first+k, f=first+(k+1)%sides;
+                    faces.Add(a); faces.Add(e); faces.Add(f);
+                    faces.Add(a); faces.Add(f); faces.Add(c);
+                }
+                joined=next;
+            }
+            if(open) beads.RemoveAt(beads.Count-1);
+            jet.Clear();
+            jet.SetVertices(points);
+            jet.SetNormals(normals);
+            jet.SetTriangles(faces,0);
+        }
+        readonly List<Vector3> points=new(), normals=new();
+        readonly List<int> faces=new();
+
+        // Without weight the stream breaks up and balls together.
+        void Curdle(in Bead b)
+        {
+            if(blobs.Count>0)
+            {
+                var last=blobs[^1];
+                if(last.age<.5f && last.r<.047f && (last.p-b.p).sqrMagnitude<.16f*.16f)
+                {
+                    float was=last.r*last.r*last.r, more=.0125f*.0125f*.0125f*b.wide;
+                    last.v=Vector3.Lerp(last.v,b.v,more/(was+more));
+                    last.p=Vector3.Lerp(last.p,b.p,more/(was+more));
+                    last.r=Pow(was+more,1/3f);
+                    blobs[^1]=last;
+                    return;
+                }
+            }
+            if(blobs.Count>60) blobs.RemoveAt(0);
+            blobs.Add(new Blob { p=b.p, v=b.v, r=.0125f, seed=(float)random.NextDouble()*9 });
+        }
+
+        void Drift(float dt)
+        {
+            if(blobs.Count==0) return;
+            if(!ball) ball=Round();
+            look??=new MaterialPropertyBlock();
+            for(int i=blobs.Count-1;i>=0;i--)
+            {
+                var b=blobs[i];
+                b.age+=dt;
+                float swollen=b.r*Lerp(1,1.7f,Clamp01(b.age/2)), step=b.v.magnitude*dt;
+                if(step>0 && Physics.SphereCast(b.p,swollen*.6f,b.v/(step/dt),out var hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.collider!=player)
+                {
+                    blobs.RemoveAt(i);
+                    Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900);
+                    continue;
+                }
+                b.p+=b.v*dt;
+                if(b.age>40) { blobs.RemoveAt(i); continue; }
+                blobs[i]=b;
+                look.SetFloat("_Wobble",1);
+                look.SetFloat("_Seed",b.seed);
+                look.SetFloat("_Room",0);
+                look.SetFloat("_Wet",1);
+                look.SetFloat("_Cold",Vacuum?Clamp01(b.age/6):0);
+                look.SetFloat("_Age",0);
+                look.SetFloat("_Metal",0);
+                Paint(ball,Matrix4x4.TRS(b.p,Quaternion.AngleAxis(b.age*40,new Vector3(Sin(b.seed),1,Cos(b.seed))),Vector3.one*(swollen/.04f)));
+            }
+        }
+
+        void Paint(Mesh mesh,Matrix4x4 pose) => Graphics.RenderMesh(new RenderParams(Material) { matProps=look, receiveShadows=true,
+            shadowCastingMode=ShadowCastingMode.On, lightProbeUsage=LightProbeUsage.Off },mesh,0,pose);
+
+        // A loose lump, four centimetres in radius.
+        static Mesh Round()
+        {
+            var clump=new FoamClump { At=new Vector3(3,1,2) };
+            clump.Add(Vector3.zero,.036f);
+            clump.Add(new Vector3(.018f,.01f,.006f),.024f);
+            clump.Add(new Vector3(-.014f,-.012f,.012f),.026f);
+            clump.Rest();
+            return clump.Detach();
+        }
+
+        // ----------------------------------------------------------------- flakes
+
+        void Shed(FoamClump c,float speed)
+        {
+            if(flakes.Count>70 || !c.Crumb(random,out var at)) return;
+            float floor=12;
+            var g=Pull(at);
+            if(g!=Vector3.zero && Cast(at,g.normalized,12,out var hit)) floor=hit.distance;
+            flakes.Add(new Flake { p=at, v=Ball()*speed+(speed>1?Vector3.zero:g.normalized*.05f), axis=Ball().normalized, spin=400*((float)random.NextDouble()-.5f),
+                size=.55f+.9f*(float)random.NextDouble(), floor=floor });
+        }
+
+        void Fall(float dt)
+        {
+            if(flakes.Count==0) return;
+            if(!chip) chip=Chip();
+            look??=new MaterialPropertyBlock();
+            look.SetFloat("_Wobble",0);
+            look.SetFloat("_Room",1);
+            look.SetFloat("_Wet",0);
+            look.SetFloat("_Cold",0);
+            look.SetFloat("_Age",.62f);
+            look.SetFloat("_Metal",0);
+            for(int i=flakes.Count-1;i>=0;i--)
+            {
+                var f=flakes[i];
+                f.age+=dt;
+                if(f.age>5) { flakes.RemoveAt(i); continue; }
+                if(f.floor>.006f)
+                {
+                    // Light, broad and slow in the air.
+                    f.v+=(Pull(f.p)*.7f-f.v*1.6f)*dt;
+                    var step=f.v*dt;
+                    f.p+=step;
+                    var g=Pull(f.p);
+                    if(g!=Vector3.zero) f.floor-=Vector3.Dot(step,g.normalized);
+                    f.turn+=f.spin*dt;
+                }
+                flakes[i]=f;
+                look.SetFloat("_Seed",f.size*5);
+                Paint(chip,Matrix4x4.TRS(f.p,Quaternion.AngleAxis(f.turn,f.axis),Vector3.one*(f.size*Clamp01((5-f.age)*.8f))));
+            }
+        }
+
+        static Mesh Chip()
+        {
+            List<Vector3> v=new(), n=new();
+            List<int> t=new();
+            const int rim=7;
+            foreach(float side in new[]{ 1f,-1f })
+            {
+                int first=v.Count;
+                v.Add(new Vector3(.001f,side*.003f+.003f,0)); n.Add(Vector3.up*side);
+                for(int i=0;i<rim;i++)
+                {
+                    float a=2*PI*i/rim, r=.012f+.006f*Sin(i*2.7f);
+                    v.Add(new Vector3(Cos(a)*r,side*.001f+.002f*Sin(i*1.9f),Sin(a)*r));
+                    n.Add((Vector3.up*side+.5f*new Vector3(Cos(a),0,Sin(a))).normalized);
+                    int j=(i+1)%rim;
+                    if(side>0) { t.Add(first); t.Add(first+1+j); t.Add(first+1+i); }
+                    else { t.Add(first); t.Add(first+1+i); t.Add(first+1+j); }
+                }
+            }
+            var mesh=new Mesh { name="Foam flake" };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetTriangles(t,0);
+            return mesh;
+        }
+
+        // ------------------------------------------------------------------ sound
+
+        void Voice(bool on)
+        {
+            rising=MoveTowards(rising,on?1:0,Time.deltaTime*8);
+            float hear=game.Outside && Vacuum ? .35f : 1;
+            spray.volume=.17f*rising*hear*game.Settings.cues;
+            spray.pitch=.92f+.22f*PerlinNoise(Time.time*7,3);
+            if(rising>0 && !spray.isPlaying) spray.Play();
+            else if(rising<=0 && spray.isPlaying) spray.Stop();
+            if(game.Tools.Spout) spray.transform.position=game.Tools.Spout.position;
+        }
+
+        // ------------------------------------------------------------------- saves
+
+        const byte Format=1;
+        internal string Capture()
+        {
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write(Format);
+            var kept=clumps.FindAll(c=>(c.Ship is FoamClump.Mine or FoamClump.Planet) && (c.Foamy || c.Seal.Any));
+            w.Write((byte)Min(255,kept.Count));
+            for(int i=0;i<Min(255,kept.Count);i++) kept[i].Write(w);
+            w.Flush();
+            return Convert.ToBase64String(bytes.ToArray());
+        }
+
+        internal void Restore(string saved)
+        {
+            while(clumps.Count>0) Remove(clumps.Count-1);
+            if(string.IsNullOrEmpty(saved)) return;
+            try
+            {
+                using var r=new BinaryReader(new MemoryStream(Convert.FromBase64String(saved)));
+                if(r.ReadByte()!=Format) return;
+                for(int n=r.ReadByte();n>0;n--)
+                {
+                    if(FoamClump.Read(r) is not FoamClump c) return;
+                    // The hull was laid out with the hole already closed.
+                    c.Stitched=true;
+                    clumps.Add(c);
+                }
+            }
+            catch(Exception e) when(e is FormatException or IOException)
+            {
+                Debug.LogWarning("The foam of this journey could not be read.");
+            }
+        }
+
+        public void Dispose()
+        {
+            while(clumps.Count>0) Remove(clumps.Count-1);
+            if(spray) { Object.Destroy(spray.clip); Object.Destroy(spray.gameObject); }
+            if(squelch) { Object.Destroy(squelch.clip); Object.Destroy(squelch.gameObject); }
+            if(stream) Object.Destroy(stream);
+            foreach(var mesh in new[]{ jet,ball,chip }) if(mesh) Object.Destroy(mesh);
+        }
+    }
+}
