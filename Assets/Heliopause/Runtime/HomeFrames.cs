@@ -208,7 +208,7 @@ namespace Heliopause
                     {
                         var home=view.Site;
                         Send(new HomeEdit { Action=HomeAction.Frame, Site=home.Id, Revision=home.Revision, Key=struck,
-                            Found=frame.Kind, FoundState=frame.State, State=(byte)(home.WorkingOn(struck)!=null?1:0) });
+                            Found=frame.Kind, FoundState=frame.State, State=(byte)(home.Reserved(struck)?1:0) });
                     }
                     return;
                 }
@@ -321,7 +321,7 @@ namespace Heliopause
             float near=float.PositiveInfinity;
             foreach(var p in closing.Parts.Values)
             {
-                if(!p.Framed || closing.WorkingOn(p.Key)!=null || sole && past?.Faces.ContainsKey(p.Key)!=true || stuck.Contains(p.Key) || Asked(closing)?.Contains(p.Key)==true || lots.Exists(w=>w.Key==p.Key)) continue;
+                if(!p.Framed || closing.Reserved(p.Key) || sole && past?.Faces.ContainsKey(p.Key)!=true || stuck.Contains(p.Key) || Asked(closing)?.Contains(p.Key)==true || lots.Exists(w=>w.Key==p.Key)) continue;
                 float gap=(Middle(p.Key)-reached).magnitude+(p.Kind==HomeKind.Deck?0:p.Kind==HomeKind.Roof?.2f:.1f);
                 if(gap>=near || !Field.Reaches(game.FreightPeer,closing,HomeShape.Centre(p.Key))) continue;
                 near=gap;
@@ -487,7 +487,7 @@ namespace Heliopause
             void Face(ushort face,HomeKind kind,bool turned)
             {
                 if(!HomeShape.Legal(face)) return;
-                if(site.Parts.TryGetValue(face,out var there)) { if(site.WorkingOn(face)==null) Whole+=HomeShape.Due(there); return; }
+                if(site.Parts.TryGetValue(face,out var there)) { if(!site.Reserved(face)) Whole+=HomeShape.Due(there); return; }
                 var part=new HomePart(face,kind,(byte)(HomePart.Frame|(turned?HomePart.Flipped:0)|(HomeShape.Painted(kind)?HomePart.Coat(Colour):0)));
                 Whole+=HomeShape.Kg(kind);
                 if(HomeShape.Slot(face)==HomeShape.Floor && kind==HomeKind.Deck) floors++;
@@ -575,7 +575,13 @@ namespace Heliopause
                 var worker=view.Site.WorkingOn(struck);
                 string order=FlightSettings.Windows?"Alt + E":"Option + E";
                 string panel=HomeShape.Name(target.Kind);
-                if(worker==null) Note=$"{order} send robot    {panel}    {HomeShape.Due(target)} kg"+(Doorless(view.Site)?"    No door yet":"");
+                if(view.Site.Queued?.Key==struck)
+                {
+                    Card=$"{panel}    {HomeShape.Due(target)} kg reserved";
+                    Note=Guest?"Queued":"Queued    "+HomeLedger.Explain(view.Site.Delay);
+                    Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
+                }
+                else if(worker==null) Note=$"{order} send robot    {panel}    {HomeShape.Due(target)} kg"+(Doorless(view.Site)?"    No door yet":"");
                 else
                 {
                     Card=$"{panel}    {HomeShape.Due(target)} kg reserved";

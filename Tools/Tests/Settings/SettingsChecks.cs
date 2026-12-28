@@ -262,6 +262,7 @@ namespace Heliopause
             }
             Require(true,$"all {KeyMap.Deeds.Length} actions can be moved at once");
             foreach(var (text,place,wanted) in new[]{
+                ("Option + E send robot",KeyMap.Place.Foot,"foot.use"),("Alt + E recall",KeyMap.Place.Foot,"foot.use"),
                 ("E   Open hatch",KeyMap.Place.Foot,"foot.use"),("Hold C at the helm to set down",KeyMap.Place.Foot,"ship.sink"),
                 ("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",KeyMap.Place.Foot,"ship.cruise"),
                 ("SPACE   LIFT",KeyMap.Place.Helm,"ship.rise"),("CHOOSE A WORLD ON THE MAP   /   M",KeyMap.Place.Helm,"all.map"),

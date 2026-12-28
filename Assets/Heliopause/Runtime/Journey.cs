@@ -148,13 +148,26 @@ namespace Heliopause
         internal static void KeepHomes(Expedition game,bool behind)
         {
             if(Matching is not JourneyRecord data) return;
+            var state=WithHomes(game,data);
+            if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
+        }
+
+        // The host saves these homes into the solo flight, whose history can
+        // be much larger than the crew session in front of the pilot.
+        internal static JourneyRecord ForOrders(Expedition game) =>
+            game.Crew is { Active:true, IsHost:true } && Matching is JourneyRecord data
+                ? WithHomes(game,data) : Portrait(game);
+
+        static JourneyRecord WithHomes(Expedition game,JourneyRecord data)
+        {
             var state=data.Copy();
+            state.Version=JourneyRecord.Schema; // Reassess the format after the last overlapping job finishes.
             game.Home.Settle();
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer,game.Home);
             state.Homes.Stock=HomeRecord.Racks(state.Homes.Stock,HomeRecord.Kits(game.Pack.Store.Slots));
             // The clocks of the session run apart from those of the flight.
             for(int i=0;i<state.Homes.Sites.Length;i++) (state.Homes.Sites[i].Epoch,state.Homes.Sites[i].Weather)=(data.Epoch,data.Weather);
-            if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
+            return state;
         }
 
         // A home that this version cannot read is not lost. Say so.

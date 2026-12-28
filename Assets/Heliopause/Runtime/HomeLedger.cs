@@ -88,6 +88,8 @@ namespace Heliopause
         bool Trodden(HomeSite site,in HomeFitting spot);
         // This pilot is at the home, near enough to say no.
         bool Present(int peer,HomeSite site);
+        // An order must fit a complete home snapshot and checkpoint before payment.
+        bool CanReserve(HomeSite site) => false;
         // A track to this frame, chosen by the host and never by the caller.
         HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
         {
@@ -145,6 +147,7 @@ namespace Heliopause
             int n=0;
             kg=0;
             foreach(var p in Parts.Values) if(p.Framed) { n++; kg+=HomeShape.Due(p); }
+            if(Queued is HomePart pending) kg-=HomeShape.Due(pending);
             foreach(var crew in Crews.Values)
                 foreach(var u in crew.Units) if(u.Task==RobotTask.Frame) kg-=HomeShape.Due(u.Frame);
             return n;
@@ -614,7 +617,7 @@ namespace Heliopause
         {
             var at=HomeShape.Centre(now.Key);
             if(!world.Reaches(peer,site,at)) return HomeRefusal.Reach;
-            if(was.Framed && site.WorkingOn(was.Key)!=null) return HomeRefusal.Busy;
+            if(was.Framed && site.Reserved(was.Key)) return HomeRefusal.Busy;
             bool had=was.Kind!=HomeKind.None, other=was.Kind!=now.Kind;
             if(now.Kind==HomeKind.None || !was.Framed && now.Framed && had)
                 if(Strips(site,peer,world) is var no && no!=HomeRefusal.None) return no;
@@ -932,7 +935,7 @@ namespace Heliopause
                 return HomeRefusal.None;
             }
             if(edit.Key==edit.From || !Seen(site,edit) || !site.Parts.TryGetValue(edit.From,out var part) || part.Kind!=edit.Kind) return HomeRefusal.Changed;
-            if(part.Framed && site.WorkingOn(part.Key)!=null) return HomeRefusal.Busy;
+            if(part.Framed && site.Reserved(part.Key)) return HomeRefusal.Busy;
             if(Hung(site,edit.From)) return HomeRefusal.Hung;
             if(Celled(site,part,world)) return HomeRefusal.Cell;
             var no=Test(site,edit,world);
@@ -1125,7 +1128,7 @@ namespace Heliopause
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
-            if(site.Crews.TryGetValue(edit.Fitting,out var working) && working.Fitting) return HomeRefusal.Busy;
+            if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue)) return HomeRefusal.Busy;
             if(site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;

@@ -359,6 +359,8 @@ namespace Heliopause
             foreach(var (keys,signs) in new[]{ ("E   Open hatch     Check drop",sq+"   Open hatch     Check drop"), ("Press E or F to stand.",$"Press {sq} or {tri} to stand."),
                 ("F   Ride cargo trike     R   Connect charger and O2",$"{tri}   Ride cargo trike     {Hands.Sign(Btn.Right)}   Connect charger and O2"),
                 ("Press B to deploy the boarding steps.",$"Press {dn} to deploy the boarding steps."), ("Hold Shift to run or Ctrl to crouch.",$"Hold {Hands.Sign(Btn.L3)} to run or {Hands.Sign(Btn.Circle)} to crouch."),
+                ("Option + E send robot",$"Hold {Hands.Sign(Btn.Circle)}, press {sq} to send robot"),
+                ("Alt + E recall",$"Hold {Hands.Sign(Btn.Circle)}, press {sq} to recall"),
                 ("[ E ]   Start",sq+"   Start"), ("Tab or Esc",$"{Hands.Sign(Btn.Up)} or {Hands.Sign(Btn.Options)}") })
                 Require(game.Hands.Say(keys)==signs,$"\"{keys}\" becomes \"{Hands.Print(keys)}\"");
         }

@@ -286,6 +286,30 @@ namespace Heliopause
             return epoch<0?epoch+SolarSystem.DayOf(world):epoch;
         }
 
+        internal int SchemaForOrders()
+        {
+            if(Version>15 || Version<1) return -1;
+            if(Homes?.Sites==null) return Schema;
+            bool newer=false;
+            var ids=new HashSet<int>();
+            foreach(var s in Homes.Sites)
+            {
+                if(!ids.Add(s.Id)) return -1;
+                byte[] bytes;
+                try { bytes=Convert.FromBase64String(s.Works??""); }
+                catch(FormatException) { return -1; }
+                if(bytes.Length==0) continue;
+                if(bytes[0]==1) continue;
+                if(bytes[0]!=2 || !Homes.Present || Homes.Stock is <0 or >1000000 ||
+                    !HomeRecord.Read(s,0,out var site) || s.Chargers?.Length!=1) return -1;
+                var battery=s.Chargers[0];
+                if(!site.Crews.TryGetValue((ushort)battery.Id,out var pair) || battery.Id!=pair.Id ||
+                    battery.Left!=pair.Units[0].Charge || battery.Right!=pair.Units[1].Charge) return -1;
+                newer=true;
+            }
+            return newer?15:Schema;
+        }
+
         internal bool Valid()
         {
             // A flight that cannot be read never costs the journey. It continues at its port.
@@ -293,7 +317,7 @@ namespace Heliopause
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder) || !Wells.Valid(hull)) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
-            if(Version<1 || Version>Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+            if(Version<1 || Version>15 || SchemaForOrders()!=Math.Max(Version,Schema) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&

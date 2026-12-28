@@ -1,3 +1,13 @@
+0154
+- Aim at a frame and press Option+E on Mac or Alt+E on Windows
+- At homes with one charger and no pads, send each bot to a frame
+- Order a third frame and the next free builder takes it
+- Reserve steel once and recall a waiting order for a refund
+- Builders remember their orders when you return
+- Play together on the same build
+- The first upgrade keeps a backup of your previous save
+- To use older builds, let all orders finish and save again
+
 0153
 - Keep the latest checkpoint when two autosaves overlap
 - Reduce the hitch when taking a screenshot on Mac

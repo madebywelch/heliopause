@@ -6,15 +6,15 @@ A first-person space exploration and survival game built in Unity. **Work in pro
 
 Open **HeliopauseSetup.exe**, choose **Install**, then **Play**. The launcher downloads the game and checks for updates each time you open it. Updates reuse the parts of the game you already have.
 
-![Kestrel in orbit above the sunlit edge of Vesper](docs/images/kestrel.webp)
+![Swift rests in tall grass on Vesper with its side hatch open and steps lowered](docs/images/swift.webp)
 
 Your ship is also your home. Set a course from the helm and walk back to the galley while the engines run. On the ground, listen to rain on the hull as a storm moves across the valley.
 
 Start in Swift, sling a freight load beneath the hull or set two builders to work on a landing pad. A hard landing can damage the cargo, shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
 
 <p>
-  <img src="docs/images/cabin.webp" width="49%" alt="Looking through the cabin toward the flight deck on Vesper">
-  <img src="docs/images/ochre.webp" width="49%" alt="A sail-backed grazer feeding in the orange undergrowth on Ochre">
+  <img src="docs/images/builder.webp" width="49%" alt="A yellow tracked builder welds a door panel beside a shelter on Vesper">
+  <img src="docs/images/lowmanes.webp" width="49%" alt="A herd of shaggy Lowmanes grazes on the snowfields of Lumen">
 </p>
 
 ## Run from source

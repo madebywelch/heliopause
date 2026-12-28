@@ -5,6 +5,10 @@ namespace Heliopause
 {
     internal sealed partial class HomeSite
     {
+        internal HomePart? Queued;
+        internal HomeRefusal Delay;
+        internal bool Reserved(ushort key) => Queued?.Key==key || WorkingOn(key)!=null;
+
         internal RobotUnit WorkingOn(ushort key)
         {
             foreach(var crew in Crews.Values)
@@ -25,23 +29,59 @@ namespace Heliopause
             if(!world.Reaches(edit.Peer,site,HomeShape.Centre(frame.Key))) return HomeRefusal.Reach;
             var working=site.WorkingOn(frame.Key);
             int kg=HomeShape.Due(frame);
+            bool queued=site.Queued?.Key==frame.Key;
             if(edit.State==1)
             {
-                if(working==null) return HomeRefusal.Changed;
+                if(working==null && !queued) return HomeRefusal.Changed;
                 if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
+                if(queued)
+                {
+                    var refund=Pay(site,edit.Peer,-kg,world,ref carried);
+                    if(refund==HomeRefusal.None) site.Queued=null;
+                    return refund;
+                }
             }
             else
             {
-                if(working!=null) return HomeRefusal.Busy;
+                if(working!=null || queued) return HomeRefusal.Busy;
                 if(Within(edit.Peer,site,world)+carried<kg) return HomeRefusal.Stock;
             }
             var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);
+            if(why==HomeRefusal.Busy && working==null && site.Queued==null &&
+                site.Pads.Count==0 && site.Crews.Count==1)
+            {
+                foreach(var c in site.Crews.Values)
+                    if(c.Pad!=0 || c.Units[0].Task!=RobotTask.Frame || c.Units[1].Task!=RobotTask.Frame) return why;
+                if(!world.CanReserve(site)) return HomeRefusal.Busy;
+                var paid=Pay(site,edit.Peer,kg,world,ref carried);
+                if(paid==HomeRefusal.None) { site.Queued=frame; site.Delay=why; }
+                return paid;
+            }
             if(why!=HomeRefusal.None) return why;
+            if(working==null && crew.Units[1-i].Out && !world.CanReserve(site))
+                return HomeRefusal.Busy;
             why=Pay(site,edit.Peer,working==null?kg:-kg,world,ref carried);
             if(why!=HomeRefusal.None) return why;
+            Dispatch(site,frame,crew,i,route,working!=null);
+            return HomeRefusal.None;
+        }
+
+        internal static void Claim(HomeSite site,IHomeWorld world)
+        {
+            if(site.Queued is not HomePart frame) return;
+            if(!site.Parts.TryGetValue(frame.Key,out var part) || part.Kind!=frame.Kind || part.State!=frame.State ||
+                site.WorkingOn(frame.Key)!=null) { site.Delay=HomeRefusal.Changed; return; }
+            site.Delay=world.Worker(site,frame.Key,null,out var crew,out int i,out var route);
+            if(site.Delay!=HomeRefusal.None) return;
+            site.Queued=null;
+            Dispatch(site,frame,crew,i,route,false);
+        }
+
+        static void Dispatch(HomeSite site,HomePart frame,RobotCrew crew,int i,Vector2[] route,bool recall)
+        {
             var charger=site.Fittings[crew.Id];
             var u=crew.Units[i];
-            if(working==null)
+            if(!recall)
             {
                 u.Begin(RobotTask.Frame);
                 (u.Frame,u.From,u.FromYaw)=(frame,RobotPlan.Bay(charger,i),charger.Yaw*HomeFitting.Turn);
@@ -56,7 +96,6 @@ namespace Heliopause
             u.Way=route;
             u.Charging=u.Held=false;
             crew.Revision++;
-            return HomeRefusal.None;
         }
 
         // The bearing stays put. This is the same face change, air and
@@ -122,6 +161,15 @@ namespace Heliopause
 
     internal sealed partial class HomeField
     {
+        public bool CanReserve(HomeSite site)
+        {
+            // Bound both routes, even if a loaded robot later needs a detour.
+            const int room=2*RobotWay.Most*4+128;
+            return site.Crews.Count==1 && site.Pads.Count==0 &&
+                CrewHomes.Encode(site,default,null,null,true).Length+room<=16384 &&
+                JourneyStore.RoomForOrders(Journey.ForOrders(game),room);
+        }
+
         // A room can have an open frame high above the ground. The robot
         // never drives through the floor to get to it, or through a wall.
         public HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
@@ -150,11 +198,13 @@ namespace Heliopause
             float best=float.PositiveInfinity;
             foreach(var c in site.Crews.Values)
             {
-                if(!c.Idle || c.Pad!=0 || !site.Fittings.TryGetValue(c.Id,out var bay)) continue;
+                if(!site.Fittings.TryGetValue(c.Id,out var bay)) continue;
                 for(int r=0;r<RobotCrew.Many;r++)
                 {
                     var u=c.Units[r];
-                    if(!u.Stands || u.Displaced) continue;
+                    if(u.Out || !u.Stands || u.Displaced || !c.CanFit(r,key)) continue;
+                    if(!c.Idle && (site.Crews.Count!=1 || site.Pads.Count!=0)) continue;
+                    if(u.Charging) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     if(u.Charge<RobotUnit.Ready) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
                     no=HomeRefusal.Lane;
                     var lead=RobotPlan.Bay(bay,r,RobotPlan.Front);

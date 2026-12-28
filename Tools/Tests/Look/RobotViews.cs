@@ -118,6 +118,27 @@ namespace Heliopause
                 Start(0,new(-.66f,-3),new(-.66f,-7.05f));
                 Start(1,new(.66f,-3),new(.66f,-7.05f));
                 Run("side by side into the charger",30,()=>c.Idle);
+                // Recall both when only one reached the loading point.
+                // Its partner still has to roll out before reversing.
+                for(int i=0;i<2;i++)
+                {
+                    var front=RobotPlan.Bay(bay,i,RobotPlan.Front);
+                    Start(i,front,front);
+                    Start(1-i,RobotPlan.Bay(bay,1-i),RobotPlan.Bay(bay,1-i,RobotPlan.Front));
+                    Run("recall from adjacent lanes",15,()=>c.Idle);
+
+                    // A newly assigned builder reaches the loading point
+                    // as the other starts reversing. Stop before pickup.
+                    Start(i,front,front);
+                    var order=c.Units[1-i]=new RobotUnit();
+                    order.Begin(RobotTask.Frame);
+                    order.Frame=new HomePart(K(0,0,0,HomeShape.South),HomeKind.Door,HomePart.Frame);
+                    order.From=RobotPlan.Bay(bay,1-i);
+                    order.Way=new[]{new Vector2(0,-4)};
+                    order.Leg=1;
+                    order.Pace=1;
+                    Run("turn beside the docking lane",6,()=>order.Leg>1 && !c.Units[i].Out);
+                }
                 Start(0,new(-3,-5),new(3,-5));
                 Start(1,new(3,-5),new(-3,-5));
                 Run("opposed returns",30,()=>c.Idle);

@@ -56,7 +56,8 @@ namespace Heliopause
             internal string Name;
             internal float Level, At;
             internal int Stock, Owner;
-            internal bool Racked;
+            internal bool Racked, Extended;
+            internal ushort? Queued;
             internal readonly Dictionary<ushort,int> Crews=new();
         }
 
@@ -248,10 +249,14 @@ namespace Heliopause
                 bool edited=dirty.TryGetValue(site.Id,out var change);
                 bool racks=known && last.Racked && last.Stock!=site.Stock && !edited && !shifted;
                 last.Racked=false;
-                if(!known || shifted || edited || racks || last.Stock!=site.Stock && Time.unscaledTime-last.At>5)
+                // Claim moves a paid frame onto a rack without editing the building.
+                // The waiting frame and both racks must travel together.
+                bool extended=RobotCode.Extended(site);
+                bool orders=last.Extended!=extended || last.Queued!=site.Queued?.Key;
+                if(!known || shifted || edited || racks || orders || last.Stock!=site.Stock && Time.unscaledTime-last.At>5)
                 {
                     if(racks) change=new HomeLedger.HomeChange { Action=HomeAction.Haul, Kind=HomeKind.Pad };
-                    Send(Encode(site,change,last.Parts,last.Fittings,!known,racks?last.Crews:null));
+                    Send(Encode(site,change,last.Parts,last.Fittings,!known || extended || orders,racks?last.Crews:null));
                     Learn(last,site);
                     foreach(var robots in site.Crews.Values) last.Crews[robots.Id]=robots.Revision;
                 }
@@ -317,6 +322,7 @@ namespace Heliopause
             if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
             if(!RobotCrew.Read(r,out var word) || pad!=null && word.Pad!=id) return false;
             if(site==null) return true;
+            if(!word.MatchesFrames(site)) return false;
             if(pad!=null && site.Pads.TryGetValue(id,out var known))
             {
                 if(!site.Fittings.TryGetValue(id,out var f) || !pad.Bind(f)) return false;
@@ -331,6 +337,8 @@ namespace Heliopause
 
         static void Learn(Told last,HomeSite site)
         {
+            last.Extended=RobotCode.Extended(site);
+            last.Queued=site.Queued?.Key;
             last.Name=site.Name;
             last.Level=site.Anchor.Level;
             (last.Stock,last.Owner,last.At)=(site.Stock,site.Owner,Time.unscaledTime);
@@ -718,7 +726,14 @@ namespace Heliopause
             bool fresh=site==null;
             if(fresh && !whole) return false;
             if(fresh) site=new HomeSite { Id=id };
-            else if(whole) { site.Parts.Clear(); site.Fittings.Clear(); }
+            else if(whole)
+            {
+                site.Parts.Clear();
+                site.Fittings.Clear();
+                site.Pads.Clear();
+                site.Crews.Clear();
+                site.Queued=null;
+            }
             bool reseated=!fresh && site.Anchor.Level!=anchor.Level;
             bool racks=!whole && change.Action==HomeAction.Haul && change.Kind==HomeKind.Pad &&
                 site.Revision==revision && site.Anchor.Equals(anchor);

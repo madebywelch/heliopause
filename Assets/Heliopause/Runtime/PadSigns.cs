@@ -41,6 +41,8 @@ namespace Heliopause
             ("HOLD W TO GO. SHIFT ONLY BOOSTS","PUSH {LS} TO GO. {L3} ONLY BOOSTS"),
             (", or hold Option and click the planet.",". The map on {Touch} has it too."),
             ("Hold right click to look around","Hold {R3} and tilt it to look around"),
+            ("Option + E","Hold {Circle}, press {Square} to"),
+            ("Alt + E","Hold {Circle}, press {Square} to"),
             ("Hold Option","Press {Square}"),
             ("Option + double click","{Cross} twice"),
             ("Opt + click","{Square} aim"),

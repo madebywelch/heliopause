@@ -825,6 +825,7 @@ namespace Heliopause
         HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,PadWork stage,ushort edge=0)
         {
             surveyed=null;
+            if(RobotCode.Extended(site)) return HomeRefusal.Busy;
             if(spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(site.Kept && site.Span(spot.Position)>Hose) return HomeRefusal.Far;

@@ -297,7 +297,7 @@ namespace Heliopause
         // slash or a gap, and before a gap, a slash or what it does. Single
         // letters that mean something else, such as N 040, never look like that.
         const string After=@"(?<=\b(?:[Pp]ress|PRESS|[Hh]old|HOLD|[Uu]se|[Tt]hen|[Oo]r|[Aa]nd|[Ww]ith) )",
-            Before=@"(?<=^|[/\[] +|  |[.,:] )", Word="(?:Space|SPACE|Shift|SHIFT|Ctrl|Option|Opt|Tab|TAB|F2|F4)";
+            Before=@"(?<=^|[/\[] +|  |[.,:] |\b(?:Option|Alt) \+ )", Word="(?:Space|SPACE|Shift|SHIFT|Ctrl|Option|Opt|Tab|TAB|F2|F4)";
         internal const char Told='\u2060';
         // What key names need beyond the letters every screen has.
         internal const string Signs="[]\\;',.-=`/+*";

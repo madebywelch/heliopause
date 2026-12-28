@@ -29,6 +29,21 @@ namespace Heliopause
         internal bool Idle => !Units[0].Out && !Units[1].Out;
         internal int Drawing { get { int n=0; foreach(var u in Units) if(!u.Out && u.Charging) n++; return n; } }
 
+        // A frame owns one rack. A pad still owns the whole pair.
+        // Check the same combinations on dispatch, Continue and crew updates.
+        internal bool CanFit(int i,ushort key)
+        {
+            if(Pad!=0) return false;
+            var other=Units[1-i];
+            return other.Task switch
+            {
+                RobotTask.Parked=>true,
+                RobotTask.Frame=>other.Frame.Key!=key,
+                RobotTask.Home=>!other.Laden && !other.Charging && !other.Cheer && other.Way.Length>0,
+                _=>false
+            };
+        }
+
         // Gives back the plates on the racks and ends the work.
         internal int Empty()
         {
@@ -83,7 +98,14 @@ namespace Heliopause
             crew=new RobotCrew(r.ReadUInt16()) { Pad=r.ReadUInt16(), Source=r.ReadInt32() };
             if(crew.Id==0 || crew.Source<None) return false;
             foreach(var u in crew.Units) if(!u.Read(r)) return false;
-            if(crew.Fitting && (crew.Pad!=0 || crew.Units[0].Out && crew.Units[1].Out)) return false;
+            for(int i=0;i<Many;i++)
+                if(crew.Units[i].Task==RobotTask.Frame && !crew.CanFit(i,crew.Units[i].Frame.Key)) return false;
+            return true;
+        }
+        internal bool MatchesFrames(HomeSite site)
+        {
+            foreach(var u in Units)
+                if(u.Task==RobotTask.Frame && (!site.Parts.TryGetValue(u.Frame.Key,out var part) || !part.Alike(u.Frame))) return false;
             return true;
         }
         internal void Take(RobotCrew other)
@@ -107,7 +129,84 @@ namespace Heliopause
     internal static class RobotCode
     {
         // Pads and crews of a home, the same bytes in the save and on the wire.
+        // A paid order belongs to the site until a rack can take it.
+        static bool Pair(RobotCrew c) => c.Fitting && c.Units[0].Out && c.Units[1].Out;
+        internal static bool Extended(HomeSite site)
+        {
+            if(site.Queued.HasValue) return true;
+            foreach(var c in site.Crews.Values) if(Pair(c)) return true;
+            return false;
+        }
+
         internal static byte[] Write(HomeSite site,Dictionary<ushort,int> seen=null)
+        {
+            if(!Extended(site)) return Legacy(site,seen);
+            if(seen!=null || site.Crews.Count!=1 || site.Pads.Count!=0)
+                throw new InvalidDataException("Whole one-charger record required");
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)2);
+            w.Write(site.Id);
+            w.Write(site.Queued.HasValue);
+            if(site.Queued is HomePart part)
+            {
+                w.Write(part.Key);
+                w.Write((byte)part.Kind);
+                w.Write(part.State);
+                w.Write((ushort)HomeShape.Due(part));
+            }
+            foreach(var c in site.Crews.Values) w.Write(c.Write());
+            return bytes.ToArray();
+        }
+
+        static bool Order(HomeSite site,BinaryReader r)
+        {
+            if(r.ReadByte()!=site.Id || site.Pads.Count!=0 || site.Crews.Count!=0) return false;
+            int count=r.ReadByte();
+            if(count>1) return false;
+            HomePart? queued=null;
+            if(count==1)
+            {
+                var key=r.ReadUInt16();
+                if(!site.Parts.TryGetValue(key,out var part) || !part.Framed ||
+                    (byte)part.Kind!=r.ReadByte() || part.State!=r.ReadByte() ||
+                    HomeShape.Due(part)!=r.ReadUInt16()) return false;
+                queued=part;
+            }
+            if(!RobotCrew.Read(r,out var c) || c.Pad!=0 || r.BaseStream.Position!=r.BaseStream.Length ||
+                !site.Fittings.TryGetValue(c.Id,out var charger) || charger.Kind!=HomeKind.Charger ||
+                !c.MatchesFrames(site) || count==0 && !Pair(c)) return false;
+            for(int i=0;i<2;i++)
+            {
+                var u=c.Units[i];
+                if(u.Task==RobotTask.Parked) { if(u.Laden) return false; continue; }
+                if(u.Task==RobotTask.Home) { if(u.Laden || u.Charging || u.Way.Length==0) return false; }
+                else if(u.Task!=RobotTask.Frame || u.Frame.Key==queued?.Key) return false;
+                RobotPlan.Compile(u,i,charger,default,null);
+                if(u.Leg>=u.Legs.Count || u.Time>u.Legs[u.Leg].Seconds+.01f) return false;
+                bool laden=false;
+                for(int j=0;j<u.Leg;j++)
+                {
+                    if(u.Legs[j].Kind==RobotLeg.Sort.Take) laden=true;
+                    if(u.Legs[j].Kind==RobotLeg.Sort.Lay) laden=false;
+                }
+                // A hundredth of a second straddling the clamp is ambiguous.
+                var now=u.Legs[u.Leg];
+                if(now.Kind is RobotLeg.Sort.Take or RobotLeg.Sort.Lay)
+                {
+                    bool taking=now.Kind==RobotLeg.Sort.Take;
+                    float edge=now.Seconds*(taking?RobotModel.Lifted:RobotModel.Laid);
+                    if(u.Time+.011f<edge && u.Laden==taking || u.Time>edge+.001f && u.Laden!=taking) return false;
+                }
+                else if(u.Laden!=laden) return false;
+            }
+            site.Crews.Add(c.Id,c);
+            site.Queued=queued;
+            site.Delay=HomeRefusal.Busy;
+            return true;
+        }
+
+        static byte[] Legacy(HomeSite site,Dictionary<ushort,int> seen=null)
         {
             var pads=site.Pads;
             var crews=site.Crews;
@@ -144,7 +243,9 @@ namespace Heliopause
             try
             {
                 using var r=new BinaryReader(new MemoryStream(bytes,false));
-                if(r.ReadByte()!=1) return false;
+                int version=r.ReadByte();
+                if(version==2) return Order(site,r);
+                if(version!=1) return false;
                 for(int n=r.ReadByte();n>0;n--)
                 {
                     if(!PadWork.Read(r.ReadBytes(PadWork.Bytes),out var id,out var pad)) return false;
@@ -165,10 +266,9 @@ namespace Heliopause
                 }
                 for(int n=r.ReadByte();n>0;n--)
                 {
-                    if(!RobotCrew.Read(r,out var crew)) return false;
+                    if(!RobotCrew.Read(r,out var crew) || Pair(crew)) return false;
                     if(!site.Fittings.TryGetValue(crew.Id,out var f) || f.Kind!=HomeKind.Charger) continue;
-                    foreach(var u in crew.Units)
-                        if(u.Task==RobotTask.Frame && (!site.Parts.TryGetValue(u.Frame.Key,out var part) || !part.Alike(u.Frame))) return false;
+                    if(!crew.MatchesFrames(site)) return false;
                     if(site.Crews.TryGetValue(crew.Id,out var had)) had.Take(crew); else site.Crews[crew.Id]=crew;
                 }
                 return true;
@@ -262,6 +362,7 @@ namespace Heliopause
             int stock=site.Stock;
             if(Host)
             {
+                if(!away && site.Queued!=null) HomeLedger.Claim(site,this);
                 // A later charger can pick up an earlier section. Settle all
                 // assignments before anybody counts or takes the shared steel.
                 foreach(var crew in site.Crews.Values)
@@ -690,6 +791,12 @@ namespace Heliopause
             }
             if(u.Task==RobotTask.Blade && (pad is { Partner:>0 } or { Shape:PadWork.Edge } || leg.Kind==RobotLeg.Sort.Blade || leg.Push))
                 thing|=!BladeClear(v,crew,i,spot);
+            // A fresh order can leave beside a returning builder, but
+            // turning to take steel needs more room than the straight lane.
+            if(u.Task==RobotTask.Frame && u.Leg==1 && leg.Kind==RobotLeg.Sort.Turn &&
+                crew.Units[1-i] is { Task:RobotTask.Home } back && back.Leg==back.Legs.Count-1 &&
+                (crew.At[1-i]-at).sqrMagnitude<RobotWay.Passing*RobotWay.Passing)
+                thing=true;
             if(u.Task==RobotTask.Frame && leg.Kind==RobotLeg.Sort.Weld) thing|=!FrameClear(v.Site,u.Frame);
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }
@@ -713,10 +820,18 @@ namespace Heliopause
             var beside=crew.At[1-i];
             float ahead=Vector2.Dot(beside-at,way);
             bool returning=u.Task==RobotTask.Home && other.Task==RobotTask.Home;
-            // Break an exact tie on the way back. The bays are too close
-            // for two simultaneous U-turns, although parked tracks fit.
-            if(ahead<=.02f && !(returning && i==1 && ahead>=-.02f && Vector2.Dot(way,other.Driving)>.9f)) return false;
-            bool parallel=!other.Out || returning && u.Leg==u.Legs.Count-1 && other.Leg==other.Legs.Count-1;
+            // The bays fit parked tracks but not simultaneous turns to load or dock.
+            bool leaving=u.Task==RobotTask.Frame && other.Task==RobotTask.Frame && u.Leg==0 && other.Leg==0;
+            if(ahead<=.02f && !((returning || leaving) && i==1 && ahead>=-.02f && Vector2.Dot(way,other.Driving)>.9f)) return false;
+            // A new frame can be ordered during the last reverse. Let the
+            // returning robot finish beside the straight departure lane.
+            bool docking=u.Task==RobotTask.Home && u.Leg==u.Legs.Count-1;
+            // A recall before leaving the bay retraces the straight exit
+            // before reversing. The other robot can dock in its own lane.
+            bool retracing=returning && other.Leg==other.Legs.Count-2 && other.Stands &&
+                !other.Displaced && Vector2.Dot(way,other.Driving)<-.999f;
+            bool parallel=!other.Out || docking && (returning && other.Leg==other.Legs.Count-1 ||
+                retracing || other.Task==RobotTask.Frame && other.Leg==0);
             return RobotWay.Gap(beside,at,at+way*Min(left,1.1f))<(parallel?1.05f:RobotWay.Passing);
         }
 
