@@ -202,10 +202,20 @@ namespace Heliopause
             if(site.Crews.Count>0)
             {
                 Watchful(site,dt);
+                if(Host)
+                {
+                    // A later charger can pick up an earlier section. Settle all
+                    // assignments before anybody counts or takes the shared steel.
+                    foreach(var crew in site.Crews.Values)
+                        if(site.Fittings.TryGetValue(crew.Id,out var bay)) Assign(v,crew,bay,dt);
+                    Ledger.Unload(site,this);
+                    int plates=Ledger.Plates(site,this);
+                    foreach(var crew in site.Crews.Values)
+                        if(Job(site,crew,out _) is PadWork pad) Stack(site,crew,pad,plates);
+                }
                 foreach(var crew in site.Crews.Values)
                 {
                     if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
-                    if(Host) Manage(v,crew,charger,dt);
                     Bill(site,crew,dt);
                     crew.Left+=dt;
                     for(int i=0;i<RobotCrew.Many;i++) Work(v,crew,charger,i,dt);
@@ -243,8 +253,8 @@ namespace Heliopause
             return RobotCrew.None;
         }
 
-        // Which pad is next, how many plates lie ready for it and where the current comes from.
-        void Manage(View v,RobotCrew crew,in HomeFitting charger,float dt)
+        // Which pad is next and where the current comes from.
+        void Assign(View v,RobotCrew crew,in HomeFitting charger,float dt)
         {
             var site=v.Site;
             if((crew.Asked-=dt)<=0)
@@ -275,13 +285,15 @@ namespace Heliopause
                     crew.Revision++;
                 }
             }
-            Ledger.Unload(site,this);
-            if(pad==null) return;
+        }
+
+        static void Stack(HomeSite site,RobotCrew crew,PadWork pad,int plates)
+        {
             Span<int> need=stackalloc int[2];
             for(int half=0;half<2;half++)
                 for(int order=0;order<RobotPlan.Orders;order++)
                     if(pad.Needs(RobotPlan.Plate(half,order)) && !OnRack(crew,half,order)) need[half]++;
-            int ready=Min(site.ForCrew(crew,Ledger.Plates(site,this)),need[0]+need[1]);
+            int ready=Min(site.ForCrew(crew,plates),need[0]+need[1]);
             int left=Min(need[0],ready-Min(need[1],ready/2)), right=ready-left;
             if(pad.Pile[0]!=left || pad.Pile[1]!=right) { (pad.Pile[0],pad.Pile[1])=((byte)left,(byte)right); crew.Revision++; }
         }
@@ -305,6 +317,8 @@ namespace Heliopause
                     if(pad.Shape==PadWork.Edge && side%2!=0) continue;
                     pad.Side=side;
                     float cost=(pad.Out(spot,new Vector2(0,RobotPlan.Apron))-from).magnitude;
+                    foreach(var other in v.Site.Crews.Values)
+                        if(other!=crew && RobotPlan.AcrossBay(v.Site.Fittings[other.Id],spot,pad)) cost+=500;
                     for(int half=0;half<2;half++)
                         foreach(var place in new[]{RobotPlan.Stack(half),RobotPlan.Stand(half),new Vector2(RobotPlan.Hand(half)*RobotPlan.Inner,RobotPlan.Apron)})
                             if(!Room(v,pad.Out(spot,place),pad.Yaw(spot))) cost+=60;
@@ -393,6 +407,7 @@ namespace Heliopause
             {
                 if(Host && (pad==null || pad.Pile[u.Half]==0 || !Ledger.Fetch(site,this))) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
                 u.Laden=true;
+                if(Host) pad.Pile[u.Half]--;
                 if(pad!=null) pad.Sided=true;
                 if(Host) { Touch(); crew.Revision++; }
             }
@@ -504,7 +519,10 @@ namespace Heliopause
                 if(left>.1f)
                 {
                     var probe=at+way*(.80f+.5f*Min(.7f,left));
-                    thing=Solidly(v,new Vector3(probe.x,ground,probe.y),RobotPlan.Bearing(way),new Vector3(.5f,.22f,.5f*Min(.7f,left)),true,out _);
+                    // A legal strip can rise more than .30 m above the approach.
+                    // Its own laid plates support the tracks through the work lane.
+                    ushort floor=u.Task==RobotTask.Plate?crew.Pad:(ushort)0;
+                    thing=Solidly(v,new Vector3(probe.x,ground,probe.y),RobotPlan.Bearing(way),new Vector3(.5f,.22f,.5f*Min(.7f,left)),true,out _,floor);
                 }
                 foreach(var (wheel,yaw,half,_) in wheels)
                     for(float d=.6f;d<Min(2.6f,left+1.3f) && wheel.y-ground is >-1.5f and <2;d+=.5f)
@@ -513,6 +531,18 @@ namespace Heliopause
                 var gap=crew.At[1-i]-at;
                 if(!(u.Task==RobotTask.Plate && crew.Units[1-i].Task==RobotTask.Plate) && Vector2.Dot(gap,way)>.2f)
                     thing|=RobotWay.Gap(crew.At[1-i],at,at+way*Min(left+.5f,i==1?2.4f:1.8f))<(crew.Units[1-i].Out?1.02f:.85f);
+                // Pairs from different bays can share an approach. Leave
+                // room to brake, then use the ordinary detour if both stop.
+                foreach(var other in v.Site.Crews.Values)
+                {
+                    if(other==crew) continue;
+                    foreach(var there in other.At)
+                    {
+                        var to=there-at;
+                        if(to.sqrMagnitude>10 || Vector2.Dot(to,way)<=.02f) continue;
+                        if(RobotWay.Gap(there,at,at+way*Min(left,1))<RobotWay.Passing) thing=true;
+                    }
+                }
             }
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }

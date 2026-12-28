@@ -4,6 +4,7 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 using Debug=UnityEngine.Debug;
 
 namespace Heliopause
@@ -57,6 +58,7 @@ namespace Heliopause
                     finally { view.Choose(home); }
                     yield return Wait(1);
                 }
+                else if(part=="scale") yield return TitleScale(view);
                 else if(part=="tour") yield return Tour(view,hud);
                 else if(part=="still")
                 {
@@ -115,6 +117,46 @@ namespace Heliopause
                     if(game.AtTitle || !game.eyes.enabled) throw new InvalidOperationException("The session did not start.");
                 }
             }
+        }
+
+        // Keep the same composition as the player changes picture size.
+        static IEnumerator TitleScale(TitleView view)
+        {
+            Resize(1280,800);
+            while(view.Shown<1.3f) yield return Frames(1);
+            var pipeline=UniversalRenderPipeline.asset;
+            var settings=new FlightSettings();
+            Color32[] reference=null;
+            float worst=0;
+            try
+            {
+                foreach(var (name,size,filter) in new[]{("full",1f,0),("half",.5f,0),("soft",.5f,1),("large",1.5f,0),("automatic",0f,0)})
+                {
+                    (settings.size,settings.enlarge)=(size,filter);
+                    RenderScale.Choose(pipeline,settings);
+                    for(int i=0;i<10;i++) { view.Clock=10; yield return Frames(1); }
+                    string label="title-scale-"+name;
+                    Save(label);
+                    var image=new Texture2D(2,2);
+                    image.LoadImage(File.ReadAllBytes(Path.Combine(Folder,label+".png")));
+                    var pixels=image.GetPixels32();
+                    UnityEngine.Object.Destroy(image);
+                    reference??=pixels;
+                    long delta=0;
+                    for(int i=0;i<pixels.Length;i++)
+                    {
+                        var a=reference[i];
+                        var b=pixels[i];
+                        delta+=Math.Abs(a.r-b.r)+Math.Abs(a.g-b.g)+Math.Abs(a.b-b.b);
+                    }
+                    float error=(float)delta/(3*pixels.Length);
+                    Debug.Log($"LOOK {label} {view.Ship.Name} scale={pipeline.renderScale} mean channel difference={error:F2}");
+                    worst=Mathf.Max(worst,error);
+                }
+            }
+            finally { RenderScale.Choose(pipeline,game.Settings); }
+            // A reduced image softens the sand. A crop also moves the sky and hull.
+            if(worst>12) throw new InvalidOperationException($"Title changed framing with picture size ({worst:F2}).");
         }
 
         // Small and very wide windows, both other screens, a

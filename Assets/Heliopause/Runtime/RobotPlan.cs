@@ -216,6 +216,19 @@ namespace Heliopause
         internal static int Hand(int half) => half==0?-1:1;
         internal static Vector2 Stack(int half) => new(Hand(half)*(Outer+RobotModel.Ahead),Apron);
         internal static Vector2 Stand(int half) => new(Hand(half)*Outer,Apron);
+        // A robot rolls straight out of the charger before it can turn.
+        // Keep that exit clear of another pair's loading lanes.
+        internal static bool AcrossBay(in HomeFitting charger,in HomeFitting site,PadWork pad)
+        {
+            for(int i=0;i<RobotCrew.Many;i++)
+            {
+                var p=pad.In(site,Bay(charger,i,Front));
+                if(InLane(p)) return true;
+            }
+            return false;
+        }
+        internal static bool InLane(Vector2 p) => Abs(p.x)<Outer+RobotWay.Passing &&
+            p.y>Apron-RobotWay.Passing && p.y<PadWork.Half+.8f;
         internal static float Facing(int half) => half==0?270:90;
         // The left one begins outside and the right one in the middle, so that they are never in each other's way.
         internal static bool Inside(int half,int order) => order%2==1!=(half==1);
@@ -279,7 +292,10 @@ namespace Heliopause
             u.Legs.Clear();
             u.Compiled=true;
             if(u.Task==RobotTask.Parked) return;
-            var t=new Track { Legs=u.Legs, At=u.From, Yaw=u.FromYaw };
+            // Decide where a turn begins using the same centimetres as a
+            // saved route. Otherwise a rounded bend can shift every leg index.
+            static Vector2 Point(Vector2 p) => new(RoundToInt(p.x*100)*.01f,RoundToInt(p.y*100)*.01f);
+            var t=new Track { Legs=u.Legs, At=Point(u.From), Yaw=RoundToInt(DeltaAngle(0,u.FromYaw)*100)*.01f };
             if(u.Task==RobotTask.Plate)
             {
                 if(pad==null) return;
@@ -292,8 +308,9 @@ namespace Heliopause
                 if(pad!=null) t.Do(RobotLeg.Sort.Watch,Look,pad.Out(spot,new Vector2(0,-1)));
                 t.Do(RobotLeg.Sort.Shake,RobotModel.ShakeTime,default);
             }
-            foreach(var p in u.Way)
+            foreach(var corner in u.Way)
             {
+                var p=Point(corner);
                 if((p-t.At).sqrMagnitude<.0025f) continue;
                 t.Turn(Bearing(p-t.At));
                 t.Move(p);
@@ -395,8 +412,11 @@ namespace Heliopause
             foreach(var other in Crews.Values)
             {
                 if(other==crew || other.Pad==0) continue;
-                if(other.Pad==target.Id || Fittings.TryGetValue(other.Pad,out var working) &&
-                    (working.Position-target.Position).sqrMagnitude<7*7) return false;
+                if(other.Pad==target.Id) return false;
+                if(!Fittings.TryGetValue(other.Pad,out var working) || !Pads.TryGetValue(other.Pad,out var work)) continue;
+                if((working.Position-target.Position).sqrMagnitude<7*7) return false;
+                if(RobotPlan.AcrossBay(Fittings[crew.Id],working,work) ||
+                    Pads[target.Id].Sided && RobotPlan.AcrossBay(Fittings[other.Id],target,Pads[target.Id])) return false;
             }
             return true;
         }
@@ -432,6 +452,20 @@ namespace Heliopause
             }
             Prune(Pads,HomeKind.Pad);
             Prune(Crews,HomeKind.Charger);
+            ClearIdlePiles();
+        }
+
+        // The piles only show stock assigned to a pair. Older saves can
+        // retain the picture of a stack after its charger has been packed.
+        internal void ClearIdlePiles()
+        {
+            foreach(var (id,pad) in Pads)
+            {
+                if(pad.Pile[0]+pad.Pile[1]==0) continue;
+                bool active=false;
+                foreach(var crew in Crews.Values) if(crew.Pad==id) { active=true; break; }
+                if(!active) pad.Pile[0]=pad.Pile[1]=0;
+            }
         }
         void Prune<T>(Dictionary<ushort,T> of,HomeKind kind)
         {

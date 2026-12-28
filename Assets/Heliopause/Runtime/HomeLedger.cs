@@ -1101,7 +1101,11 @@ namespace Heliopause
             site.Lockers.Remove(edit.Fitting);
             site.Furnaces.Remove(edit.Fitting);
             site.Pads.Remove(edit.Fitting);
-            site.Crews.Remove(edit.Fitting);
+            if(site.Crews.Remove(edit.Fitting))
+            {
+                site.ClearIdlePiles();
+                Unload(site,world);
+            }
             change.Kind=fitting.Kind;
             Pay(site,edit.Peer,-HomeShape.Kg(fitting.Kind)-plates*(int)PadWork.PlateKg,world,!site.Standing && site.Fittings.Count==0);
             return HomeRefusal.None;

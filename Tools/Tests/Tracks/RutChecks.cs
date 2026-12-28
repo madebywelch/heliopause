@@ -42,6 +42,7 @@ namespace Heliopause
         {
             (game,only,shot,frames)=(owner,views,photograph,wait);
             game.GetComponent<CharacterController>().enabled=false;
+            if(Wanted("rut-wide") || Wanted("rut-checks")) Wide();
             if(Wanted("rut-checks")) yield return Checks();
             if(Wanted("rut-checks") || Wanted("rut-ride")) yield return Ride();
             if(Wanted("rut-cost")) yield return Costs();
@@ -212,9 +213,12 @@ namespace Heliopause
         // Height and packing around a point of the ground, from the map that
         // the terrain shader reads there.
         static (float low,float high,float packed,float mean) Read(Vector2 p,float reach,bool near=true)
+            => Read(p,reach,near?"_TreadNear":"_TreadFar");
+
+        static (float low,float high,float packed,float mean) Read(Vector2 p,float reach,string channel)
         {
-            var map=(RenderTexture)Shader.GetGlobalTexture(near?"_TreadNearMap":"_TreadFarMap");
-            var frame=Shader.GetGlobalVector(near?"_TreadNear":"_TreadFar");
+            var map=(RenderTexture)Shader.GetGlobalTexture(channel+"Map");
+            var frame=Shader.GetGlobalVector(channel);
             int r=Mathf.Max(1,Mathf.RoundToInt(reach/frame.w));
             int x=Mathf.RoundToInt(((p.x-frame.x)*frame.z+.5f)*map.width)-r, y=Mathf.RoundToInt(((p.y-frame.y)*frame.z+.5f)*map.height)-r;
             if(x<0 || y<0 || x+2*r>map.width || y+2*r>map.height) throw new InvalidOperationException($"{p} is outside the map around {frame}");
@@ -231,6 +235,34 @@ namespace Heliopause
                 sum+=h.x;
             }
             return (low,high,packed,sum/texels.Length);
+        }
+
+        // A straight two metre track across the centre of the distant map.
+        // A depth attachment alone cannot carry signed height and packing.
+        static void Wide()
+        {
+            using var tracks=new Footprints.Ruts();
+            using var dents=new Footprints.Dents();
+            using var commands=new CommandBuffer();
+            int block=tracks.Open(0,0);
+            for(int i=0;i<2;i++)
+                tracks.Put(tracks.Add(block),0,2*i-1,0,new Footprints.Ruts.Joint {
+                    press=new(.04f,1,0,.16f), slip=new(0,0,.6f,1), wear=new(0,i,1)
+                });
+            tracks.Upload();
+            tracks.Follow(0,0);
+            tracks.DrawWide(commands,dents);
+            Graphics.ExecuteCommandBuffer(commands);
+            tracks.Bind(0,0);
+            try
+            {
+                var map=(RenderTexture)Shader.GetGlobalTexture("_RutWideMap");
+                Require(map && map.IsCreated() && map.depth==0 && map.mipmapCount>1,"distant tracks have a colour map with mipmaps and no depth buffer");
+                var (low,high,packed,_)=Read(Vector2.zero,.4f,"_RutWide");
+                Log($"distant {map.graphicsFormat} low {low:F3} high {high:F3} packed {packed:F3}");
+                Require(low<-.3f && high>.01f && Mathf.Abs(packed-.6f)<.01f,"distant tracks keep the floor, bank and packing");
+            }
+            finally { Footprints.Ruts.Unbind(); }
         }
 
         static Footprints Land() => game.GetComponent<Footprints>();

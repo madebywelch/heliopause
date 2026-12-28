@@ -18,10 +18,12 @@ import contextlib
 import csv
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -77,7 +79,7 @@ def slot(patience):
         time.sleep(5)
 
 
-def play(app, out, patience=0):
+def play(app, out, patience=0, timeout=1500):
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         sys.exit("Choose an empty output directory.")
@@ -92,20 +94,36 @@ def play(app, out, patience=0):
         shutil.rmtree(Path(folder) / IDENTIFIER, ignore_errors=True)
     with slot(patience):
         subprocess.run([str(binary), "-logFile", str(out / "player.log"), "-screen-fullscreen", "0",
-                        "-screen-width", width, "-screen-height", height], env=env, timeout=1500)
+                        "-screen-width", width, "-screen-height", height], env=env, timeout=timeout, check=True)
     report(out)
 
 
 def survey(app, out, source):
-    # Every ship, because they draw different machinery. Each run adds what the
-    # ones before it met.
-    os.environ["HELIOPAUSE_PERF_LEGS"] = "cabin,foot,dig,climb,survey,crash"
+    # Record the starter's first look, then the longer routes with their own
+    # machinery. Failed routes can still write a partial collection in Finish.
     os.environ.pop("HELIOPAUSE_PERF_STATES", None)
-    for ship in ("Kestrel", "Sounder", "Dray", "Turnstone"):
+    for ship in ("Swift", "Kestrel", "Sounder", "Dray", "Turnstone"):
         os.environ["HELIOPAUSE_SHIP"] = ship
-        play(app, out / ship, patience=1800)
-        os.environ["HELIOPAUSE_PERF_STATES"] = str(out / ship / "Pipelines.graphicsstate")
-    shutil.copy(os.environ["HELIOPAUSE_PERF_STATES"], source / PIPELINES)
+        os.environ["HELIOPAUSE_PERF_LEGS"] = "start,survey" if ship == "Swift" else "cabin,foot,dig,climb,survey,crash"
+        folder = out / ship
+        # With both vehicles on four worlds, Sounder reaches its first crash
+        # just before the ordinary 25-minute limit. Leave room for all three.
+        play(app, folder, patience=1800, timeout=2100)
+        state = folder / "Pipelines.graphicsstate"
+        log = (folder / "player.log").read_text(errors="replace")
+        lines = log.splitlines()
+        if ("PERF recording True" not in lines or "PERF PASS" not in lines
+                or (ship == "Swift" and "PERF aboard True ship Swift" not in lines)
+                or not re.search(r"^PERF [1-9][0-9]* variants, [1-9][0-9]* states, saved True$", log, re.M)
+                or re.search(r"PERF FAIL|Exception:|Crash!!!|Fatal error", log)
+                or not state.is_file() or not state.stat().st_size):
+            raise RuntimeError(f"Incomplete {ship} shader recording in {folder}")
+        os.environ["HELIOPAUSE_PERF_STATES"] = str(state)
+    asset = source / PIPELINES
+    with tempfile.TemporaryDirectory(dir=asset.parent) as tmp:
+        staged = Path(tmp) / asset.name
+        shutil.copy(state, staged)
+        staged.replace(asset)
 
 
 def table(path):

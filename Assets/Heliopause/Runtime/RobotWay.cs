@@ -12,6 +12,7 @@ namespace Heliopause
         internal const int Most=14;          // Corners of one way.
         const float Step=.5f, Margin=9;
         const int Limit=5200;                // Places looked at before it gives up.
+        internal const float Passing=1.9f;   // Two turning bodies, each .95 by 1.52 m.
         internal const float Wide=.62f;      // Half of what it keeps clear to each side.
 
         internal delegate bool Free(Vector2 at);
@@ -125,7 +126,7 @@ namespace Heliopause
 
         // Something solid from knee height up, within reach of the sides of a robot. Pilots and
         // robots move, so they are waited for and nobody plans round them.
-        internal bool Solidly(View v,Vector3 local,float yaw,Vector3 half,bool moving,out Collider what)
+        internal bool Solidly(View v,Vector3 local,float yaw,Vector3 half,bool moving,out Collider what,ushort floor=0)
         {
             what=null;
             if(!v.Awake || !v.Root) return false;
@@ -135,6 +136,7 @@ namespace Heliopause
             {
                 var other=around[i];
                 if(GroundBed.Terrain(other) || other.transform==game.transform || Robotic(other,out _,out _)) continue;
+                if(floor!=0 && v.Yard?.Of(other)==floor) continue;
                 if(!moving && other.attachedRigidbody && !other.attachedRigidbody.isKinematic) continue;
                 what=other;
                 return true;
@@ -149,15 +151,17 @@ namespace Heliopause
             if(!Under(site,new Vector3(at.x,0,at.y),out float y) || y+site.Anchor.Level<.2f) return false;
             foreach(var crew in site.Crews.Values)
             {
+                if(crew.Id!=charger)
+                    foreach(var there in crew.At) if((at-there).sqrMagnitude<2*2) return false;
                 if(!site.Pads.TryGetValue(crew.Pad,out var pad) || pad.Full || !site.Fittings.TryGetValue(crew.Pad,out var f)) continue;
                 var p=pad.In(f,at);
                 // An unstaffed outline has no stacks to avoid. Keep away from
                 // active lanes, but leave the crew a route to its own stands.
                 var halfSize=PadWork.Span(f.State);
                 if(Abs(p.x)<halfSize.x+.8f && Abs(p.y)<halfSize.y+.8f) return false;
+                if(crew.Id!=charger && RobotPlan.InLane(p)) return false;
                 for(int half=0;half<2;half++)
-                    if(pad.Pile[half]>0 && RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide ||
-                        crew.Id!=charger && (p-RobotPlan.Stand(half)).sqrMagnitude<1.5f*1.5f) return false;
+                    if(pad.Pile[half]>0 && RobotWay.Off(p,RobotPlan.Stack(half),0,Vector2.one*.75f)<RobotWay.Wide) return false;
             }
             foreach(var f in site.Fittings.Values)
             {

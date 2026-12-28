@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 
 namespace Heliopause
@@ -133,11 +132,7 @@ namespace Heliopause
                 }
                 tyre=new Material(shader);
                 buffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,joints.Length,Marshal.SizeOf<Joint>());
-                wide=new RenderTexture(new RenderTextureDescriptor(WideSize,WideSize,
-                    SystemInfo.GetCompatibleFormat(GraphicsFormat.R8G8B8A8_SNorm,GraphicsFormatUsage.Blend),GraphicsFormat.None)
-                    { useMipMap=true, autoGenerateMips=false })
-                    { name="Wheel tracks afar", wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Trilinear };
-                wide.Create();
+                wide=ImpressionMap("Wheel tracks afar",WideSize);
             }
 
             internal void Clear()
@@ -314,7 +309,7 @@ namespace Heliopause
                 return true;
             }
 
-            // Tone, slope and flattened turf for the eighty metres in which a
+            // Tone and slope for the eighty metres in which a
             // rut is still wider than a pixel but its tread is not.
             internal void DrawWide(CommandBuffer commands,Dents dents)
             {

@@ -144,7 +144,7 @@ namespace Heliopause
                     if(closed>.5f) Closed++;
                 }
             }
-            if(Openings==0) return;
+            if(Openings==0 || !SystemInfo.supportsInstancing) return;
             if(!collar)
             {
                 collar=Burrows.Ring();

@@ -115,7 +115,7 @@ namespace Heliopause
             {
                 Draw(BubbleHelmet.Worn[0]);
                 if(face>0) return false;
-                Dress(BubbleHelmet.Worn[0]);
+                Dress(subject);
             }
             catch(Exception error)
             {
@@ -302,9 +302,22 @@ namespace Heliopause
         void Settle(BubbleHelmet target,Vector3 from)
         {
             face=0;
+            // A dome leaves its own wearer out. Rehearse the sunlit view from
+            // a visible dome to include the pilot, then the room from the pilot's dome.
+            if(rehearsals<2)
+            {
+                aboard=rehearsals==1;
+                foreach(var helmet in BubbleHelmet.Worn)
+                {
+                    var dome=helmet.Dome;
+                    if(!dome.enabled || (dome.shadowCastingMode==ShadowCastingMode.ShadowsOnly)!=aboard) continue;
+                    target=helmet;
+                    break;
+                }
+            }
+            else aboard=target && target.Dome.shadowCastingMode==ShadowCastingMode.ShadowsOnly;
             subject=target;
             afar=!target;
-            aboard=rehearsals==1 || target && target.Dome.shadowCastingMode==ShadowCastingMode.ShadowsOnly;
             eye=target ? target.Eye : from;
             lamps.Clear();
             foreach(var lamp in FindObjectsByType<Light>())

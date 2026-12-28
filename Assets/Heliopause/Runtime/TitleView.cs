@@ -187,7 +187,7 @@ namespace Heliopause
         sealed class Picture : ScriptableRenderPass
         {
             readonly TitleView owner;
-            sealed class Data { public TitleView owner; public TextureHandle shown; }
+            sealed class Data { public TitleView owner; public TextureHandle shown; public Rect viewport; }
             internal Picture(TitleView owner)
             {
                 this.owner=owner;
@@ -199,12 +199,17 @@ namespace Heliopause
                 using var builder=graph.AddRasterRenderPass<Data>("Title",out var data);
                 data.owner=owner;
                 data.shown=frame.Get<UniversalResourceData>().activeColorTexture;
+                // URP can retain the window viewport when this pass draws
+                // into a smaller or larger target before the final blit.
+                var target=frame.Get<UniversalCameraData>().cameraTargetDescriptor;
+                data.viewport=new Rect(0,0,target.width,target.height);
                 builder.SetRenderAttachment(data.shown,0);
                 builder.AllowPassCulling(false);
                 builder.SetRenderFunc(static (Data data,RasterGraphContext context) =>
                 {
                     // The target may keep its rows in either order.
                     data.owner.paint.SetFloat(Flip,context.GetTextureUVOrigin(data.shown)==TextureUVOrigin.BottomLeft ? -1 : 1);
+                    context.cmd.SetViewport(data.viewport);
                     context.cmd.DrawProcedural(Matrix4x4.identity,data.owner.paint,0,MeshTopology.Triangles,3);
                 });
             }

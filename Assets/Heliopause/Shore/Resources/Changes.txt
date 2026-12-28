@@ -1,3 +1,13 @@
+0126
+- Build a large pad with up to eight robots sharing the work
+- Resume or join a job and see each builder stay on its route
+- Watch builders stop for crates and count each stack only once
+- Pack a charger and see its stacks disappear without losing steel
+- Follow wheel and robot tracks on Windows
+- Change picture size and keep Swift in view on the title screen
+- Turn toward the hanging suit in Swift without the long Mac hitch
+- Host near burrowing plants without a graphics device
+
 0125
 - Close gaps around Kestrel's cabin lining, pantry and boarding area
 - Stop suits clipping through Dray's work lamp and helm displays

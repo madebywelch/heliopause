@@ -76,6 +76,17 @@ namespace Heliopause
         public int Left { get; private set; }
         public int Right { get; private set; }
 
+        // The terrain reads signed height and packing at all three ranges.
+        // RG half keeps both in four bytes even where signed RGBA8 cannot blend.
+        static RenderTexture ImpressionMap(string name,int size)
+        {
+            var map=new RenderTexture(new RenderTextureDescriptor(size,size,GraphicsFormat.R16G16_SFloat,GraphicsFormat.None)
+                { useMipMap=true, autoGenerateMips=false })
+                { name=name, wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Trilinear };
+            map.Create();
+            return map;
+        }
+
         sealed class Map
         {
             readonly float span;
@@ -90,10 +101,7 @@ namespace Heliopause
                 this.size=size;
                 this.texture=texture;
                 this.frame=frame;
-                height=new RenderTexture(new RenderTextureDescriptor(size,size,GraphicsFormat.R16G16_SFloat,GraphicsFormat.None)
-                    { useMipMap=true, autoGenerateMips=false })
-                    { name=name, wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Trilinear };
-                height.Create();
+                height=ImpressionMap(name,size);
             }
 
             // Recentre in whole coarse steps so that a print always falls on

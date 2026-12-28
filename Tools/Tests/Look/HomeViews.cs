@@ -48,7 +48,21 @@ namespace Heliopause
         public static IEnumerator Run(Expedition owner,string views,Func<string,Vector3,Vector3,float,IEnumerator> photograph,Func<string,IEnumerator> still,
             Func<int,IEnumerator> wait,Action<Key[]> keys,Action<float,float> look,Action<Vector3,float> stand,Action<double> skip,Func<double> low)
         {
-            (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,photograph,still,wait,keys,look,stand,skip,low);
+            // The controller normally selects the helmet view. A detached still
+            // freezes it, so keep the pilot complete until the lens returns.
+            IEnumerator Detached(string label,Vector3 eye,Vector3 target,float fov)
+            {
+                var camera=game.eyes;
+                var home=(camera.transform.localPosition,camera.transform.localRotation,camera.fieldOfView);
+                game.Feet.ShowHelmet(true);
+                try { yield return photograph(label,eye,target,fov); }
+                finally
+                {
+                    (camera.transform.localPosition,camera.transform.localRotation,camera.fieldOfView)=home;
+                    game.Feet.ShowHelmet(game.Exterior);
+                }
+            }
+            (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
             if(only is not ("home-robots" or "home-survey" or "home-strip" or "home-edge")) Ledger.Provision(0,50000);

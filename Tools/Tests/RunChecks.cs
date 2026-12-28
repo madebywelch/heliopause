@@ -1408,21 +1408,30 @@ namespace Heliopause
         static IEnumerator CheckWeatherMix(Expedition e)
         {
             var mix=e.weather.StormSound;
-            var loops=new[]{mix.Wind,mix.Rain,mix.Roof,mix.Hull};
+            var loops=new[]{mix.Wind,mix.Rain};
             static AudioClip Load(string name) => Resources.Load<AudioClip>("Storm/"+name);
             var wind=Load("Air");
             var rain=Load("Rain");
-            var roof=Load("Roof");
             var gust=Load("Gust");
             var thunder=Array.ConvertAll(new[]{"ThunderNear","ThunderRoll","ThunderFar"},Load);
             static bool Loaded(AudioClip clip) => clip && clip.samples>0 && clip.loadState!=AudioDataLoadState.Failed;
-            var fan=Load("Fan");
-            Check(Loaded(fan) && e.weather.fans.clip==fan && fan!=wind,
-                "ventilation and exterior wind use distinct continuous recordings");
+            var sources=e.weather.GetComponentsInChildren<AudioSource>();
+            AudioSource ShipLoop(string name)
+            {
+                var clip=Resources.Load<AudioClip>("Ship/"+name);
+                var voice=Array.Find(sources,v=>v.clip==clip && v.loop && v.spatialBlend==1);
+                Check(Loaded(clip) && voice && voice.isActiveAndEnabled,$"{name} has a spatial loop on the ship");
+                return voice;
+            }
+            var glass=ShipLoop("RainGlass");
+            var supply=ShipLoop("VentSupply");
+            var extract=ShipLoop("VentReturn");
+            Check(supply.clip!=extract.clip && supply.clip!=wind && extract.clip!=wind && e.weather.fans.volume==0,
+                "local ventilation replaces the cabin fan and stays separate from exterior wind");
             var natural=new System.Collections.Generic.HashSet<AudioClip>();
             foreach(var species in new[]{"Reedhart","Sailback","Tidecrown","Frostback","Glassfin","Veilray","Ridgewhale"})
             {
-                foreach(var state in new[]{"Graze","Rest","Care","Alarm","Pain"})
+                foreach(var state in new[]{"Graze","Care","Alarm","Pain"})
                 {
                     var clip=Resources.Load<AudioClip>("Fauna/"+species+state);
                     Check(Loaded(clip) && natural.Add(clip),$"{species} {state} has a distinct spatial call");
@@ -1441,34 +1450,36 @@ namespace Heliopause
             Check(FaunaVoices.Transmission(59*59,180,1,true,false,2)==0 &&
                 FaunaVoices.Transmission(59*59,180,0,true,true,2)>0,
                 "a distant whale carries through the floating hull but not during a flyover");
-            foreach(var action in new[]{"GearDown","GearUp","Crash","Scrape","DriveCrank","TrikeMotor","TrikeLoad",
+            foreach(var action in new[]{"GearUp","Crash","Scrape","DriveCrank","TrikeLoad","DroverLoad",
                 "TrikeStart","TrikeStop","OxygenLock","OxygenRelease"})
             {
                 var clip=Resources.Load<AudioClip>("Flight/"+action);
                 Check(Loaded(clip) && clip!=e.sounds.hatchOpen && clip!=e.sounds.hatchClose && natural.Add(clip),
                     $"{action} has a distinct mechanical sound");
             }
-            Check(Loaded(wind) && Loaded(rain) && Loaded(roof) && Loaded(gust) && Array.TrueForAll(thunder,Loaded) &&
+            Check(Loaded(wind) && Loaded(rain) && Loaded(gust) && Array.TrueForAll(thunder,Loaded) &&
                 thunder[0]!=thunder[1] && thunder[0]!=thunder[2] && thunder[1]!=thunder[2],
-                "wind, rain, roof, gust and three distinct thunder recordings load");
+                "wind, rain, gust and three distinct thunder recordings load");
             Check(mix.Wind==e.weather.outside && mix.Rain==e.weather.rain &&
-                mix.Wind.clip==wind && mix.Hull.clip==wind && mix.Rain.clip==rain && mix.Roof.clip==roof &&
+                mix.Wind.clip==wind && mix.Rain.clip==rain && glass.clip!=rain &&
                 Array.TrueForAll(loops,s=>s.isActiveAndEnabled && s.loop) && !mix.Thunder.loop && !mix.Gust.loop && mix.Gust.clip==gust,
                 "weather routes continuous layers separately from gusts and thunder");
-            float ambience=e.Settings.ambience;
+            var filter=mix.Wind.GetComponent<AudioLowPassFilter>();
+            Check(mix.Exposure==0 && glass.volume>0 && mix.Rain.volume==0 && mix.Wind.volume==0 &&
+                filter && filter.enabled && filter.cutoffFrequency<5000,
+                $"sealed cabin hears rain on glass {glass.volume:F3} without direct wind or rain");
+            float weather=e.Settings.weather;
             try
             {
-                e.Settings.ambience=0;
-                yield return null;
-                Check(Array.TrueForAll(loops,s=>s.volume==0) && mix.Thunder.volume==0 && mix.Gust.volume==0 && e.weather.fans.volume==0,
-                    "muting ambience silences every storm voice");
+                e.Settings.weather=0;
+                // The windscreen loop fades to rest, unlike direct wind and rain.
+                yield return new WaitForSeconds(1.1f);
+                Check(Array.TrueForAll(loops,s=>s.volume==0) && mix.Thunder.volume==0 && mix.Gust.volume==0 && glass.volume<.001f,
+                    "muting weather silences the storm and the rain on glass");
             }
-            finally { e.Settings.ambience=ambience; }
-            yield return null;
-            var filter=mix.Hull.GetComponent<AudioLowPassFilter>();
-            Check(mix.Exposure==0 && mix.Roof.volume>mix.Rain.volume && mix.Rain.volume>0 &&
-                mix.Wind.volume==0 && mix.Hull.volume>0 && filter && filter.enabled && filter.cutoffFrequency<5000,
-                $"sealed cabin hears roof {mix.Roof.volume:F3} over rain {mix.Rain.volume:F3}, wind through hull {mix.Hull.volume:F3}");
+            finally { e.Settings.weather=weather; }
+            yield return new WaitForSeconds(.2f);
+            Check(glass.volume>0,"restoring weather brings back rain on glass");
             // Advance a single storm separately so a delayed roll is checked
             // against its own discharge, independent of the scene clock.
             var rig=new GameObject("Lightning test");
@@ -1483,11 +1494,17 @@ namespace Heliopause
                     probe.Tick(air,air.Wind,Vector3.right,1,1,dt);
                 }
                 for(int i=0;i<30;i++) Tick();
+                // Hold the prevailing wind in the lee and vary only the listener's motion.
+                probe.Lee=0;
+                probe.Motion=4;
                 probe.Tick(air,Vector3.right*4,Vector3.right,1,1,dt);
                 float breeze=probe.Wind.volume, pan=probe.Wind.panStereo;
+                probe.Motion=20;
                 probe.Tick(air,Vector3.left*20,Vector3.right,1,1,dt);
-                Check(probe.Wind.volume>breeze*2 && pan<0 && probe.Wind.panStereo>0,
-                    "a strong wind from the other side increases gain and reverses stereo direction");
+                Check(breeze==0 && probe.Wind.volume>0 && pan<0 && probe.Wind.panStereo>0,
+                    "a sheltered listener hears rushing air only at speed and its pan follows the flow");
+                probe.Lee=1;
+                probe.Motion=0;
                 for(int i=0;i<60*90 && probe.ThunderDelay<=0;i++) Tick();
                 float delay=probe.ThunderDelay;
                 int strike=air.Lightning;
@@ -1505,8 +1522,7 @@ namespace Heliopause
                 for(int i=0;i<30;i++) Tick();
                 Check(probe.ThunderCount==1,"the double flash does not retrigger thunder");
                 Tick(145000);
-                Check(probe.Wind.volume==0 && probe.Rain.volume==0 && probe.Roof.volume==0 &&
-                    probe.Hull.volume==0 && probe.Gust.volume==0 && probe.Thunder.volume==0,
+                Check(probe.Wind.volume==0 && probe.Rain.volume==0 && probe.Gust.volume==0 && probe.Thunder.volume==0,
                     "entering vacuum cuts wind, rainfall and thunder");
             }
             finally
@@ -5494,8 +5510,8 @@ namespace Heliopause
             e.Interior.Vibrate(hot,.5f);
             Check(shield.childCount>0 && shield.localPosition.magnitude is >.0001f and <.0007f &&
                 cold<fast && fast<hot && DriveVibration.Attenuation(6,true)==0 &&
-                DriveVibration.Attenuation(1,false)==0 && DriveVibration.Strength(1200,1,0)==0 &&
-                Resources.Load<AudioClip>("Flight/BayRattle"),"reactor mounts respond to drive heat and speed only in the bay");
+                DriveVibration.Attenuation(1,false)==0 && DriveVibration.Strength(1200,1,0)==0,
+                "reactor mounts respond to drive heat and speed only in the bay");
             e.Interior.Vibrate(0,.5f);
             Check(shield.localPosition==Vector3.zero,"idle reactor returns to its exact rest pose");
             CheckHatchRain(e);
@@ -6202,8 +6218,8 @@ namespace Heliopause
             Check(Sited(e,audio.hatchOpen,e.seal.transform.position),"the debug layer places the hatch cue at the hatch");
             Check(Routed(audio.hatchOpen),"opening the hatch routes the opening cue");
             var storm=e.weather.StormSound;
-            Check(storm.Exposure is >0 and <1 && storm.Wind.volume>0 && storm.Hull.volume>0,
-                $"open hatch partially exposes the aisle to wind at {storm.Exposure:P1}");
+            Check(storm.Exposure is >0 and <1 && storm.Rain.volume>0,
+                $"open hatch partially exposes the aisle to rain at {storm.Exposure:P1}");
             yield return Tap(Key.B);
             yield return new WaitForSeconds(1.5f);
             Check(e.steps.Requested && e.steps.Deployment==1 && e.DoorOpen,"open hatch interlocks ramp retraction");
@@ -6223,8 +6239,8 @@ namespace Heliopause
             yield return new WaitForSeconds(1.4f);
             Check(!e.DoorOpen && e.seal.enabled && e.Prompt.Contains("Open hatch"),
                 "a sealed hatch offers to reopen");
-            Check(storm.Exposure==0 && storm.Wind.volume==0 && storm.Hull.volume>0,
-                "sealing the hatch restores filtered wind in the aisle");
+            Check(storm.Exposure==0 && storm.Wind.volume==0 && storm.Rain.volume==0,
+                "sealing the hatch cuts off direct wind and rain in the aisle");
             Check(Routed(audio.hatchClose),"closing the hatch routes its own latch cue");
             yield return new WaitForSeconds(1.3f);
             sill=rain.SillDrips;
@@ -6259,9 +6275,8 @@ namespace Heliopause
                 $"walked down both boarding panels to {e.transform.position} with {unsupported} frames airborne");
             yield return new WaitForSeconds(.65f);
             Check(!e.DoorOpen && e.seal.enabled,"hatch reseals once the occupant clears the ramp");
-            Check(storm.Exposure==1 && storm.Wind.volume>0 && storm.Rain.volume>0 &&
-                storm.Roof.volume==0 && storm.Hull.volume==0,
-                $"listener outside hears wind {storm.Wind.volume:F3} and direct rainfall {storm.Rain.volume:F3} without cabin layers");
+            Check(storm.Exposure==1 && storm.Rain.volume>0,
+                $"listener outside is fully exposed to direct rainfall {storm.Rain.volume:F3}");
             yield return Tap(Key.B);
             Check(e.steps.Requested && e.steps.CanOpen,"a person outside cannot retract their route aboard");
             yield return CheckShoreTracks(e);
@@ -6883,14 +6898,14 @@ namespace Heliopause
             Check(!e.GearDown && foot.bounds.center.y>footY+.5f,"gear retracted");
             var retraction=Resources.Load<AudioClip>("Flight/GearUp");
             var carriage=Array.Find(e.sounds.GetComponentsInChildren<AudioSource>(),v=>v.clip==retraction);
-            Check(carriage,"gear movement starts a retraction cue");
+            Check(carriage && Mathf.Approximately(carriage.pitch,1),"gear movement starts a retraction cue");
             e.damage.AirLoad(1,Vector3.forward*500,60);
             Check(e.damage.LegsIntact==4 && e.damage.GearLoad==0,"fully stowed gear survives the same high-speed flow");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.55f);
             Check(e.GearDown && Mathf.Abs(foot.bounds.center.y-footY)<.1f,"gear deployed");
-            Check(carriage.clip==Resources.Load<AudioClip>("Flight/GearDown"),
-                "reversing the mechanism replaces the cue with deployment");
+            Check(carriage.clip==retraction && Mathf.Approximately(carriage.pitch,.92f),
+                "the same gear motor runs at a lower pitch during deployment");
             CheckGearLoad(e.damage);
             var holdingPoint=e.Local.Position;
             yield return Tap(Key.F);
@@ -7041,7 +7056,7 @@ namespace Heliopause
             Check(pressure>80 && damage.Pressure<pressure,$"breach vents cabin from {pressure:F2} to {damage.Pressure:F2} kPa");
             Check(damage.LeakCount==1 && damage.Leaks[0].Pane==Pane.Observation && damage.LeakGain>.1f &&
                 damage.vent.spatialBlend==1 && Vector3.Distance(damage.vent.transform.position,damage.LeakPoint)<.01f &&
-                Mathf.Abs(damage.vent.volume-damage.LeakGain*e.Settings.ambience)<.05f,
+                Mathf.Abs(damage.vent.volume-damage.LeakGain*e.Settings.cabin)<.05f,
                 "vent audio follows the open pane and pressure differential in vacuum");
             CheckSuitSupply(e);
             yield return Tap(Key.F);

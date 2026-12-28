@@ -4,6 +4,7 @@ using System.Collections;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -312,9 +313,113 @@ namespace Heliopause
             Require(Ledger.Stock(0)+site.Stock==initial,"all paid steel returned exactly once");
         }
 
+        // Rounding one route corner used to turn a 0.45 degree bend into a
+        // separate leg. The stored clock then referred to the wrong movement.
+        static void CrewTravel()
+        {
+            var bay=new HomeFitting { Id=1, Kind=HomeKind.Charger, Mount=HomeMount.Ground };
+            var bed=new HomeFitting { Id=2, Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            bay.Set(Vector3.zero,15);
+            bed.Set(new Vector3(1.1f,0,10.15f),15);
+            var pad=new PadWork();
+            var crew=new RobotCrew(bay.Id) { Pad=bed.Id };
+            var u=crew.Units[1];
+            u.Begin(RobotTask.Out);
+            u.From=RobotPlan.Bay(bay,1);
+            u.FromYaw=15;
+            u.Half=1;
+            u.Way=new[]{RobotPlan.Bay(bay,1,RobotPlan.Front),pad.Out(bed,RobotPlan.Stand(1))};
+            RobotPlan.Compile(u,1,bay,bed,pad);
+            u.Leg=(byte)u.Legs.FindLastIndex(l=>l.Kind==RobotLeg.Sort.Move);
+            u.Time=1.7f;
+            crew.Stand(1,bay);
+            using var bytes=new System.IO.BinaryReader(new System.IO.MemoryStream(crew.Write()));
+            Require(RobotCrew.Read(bytes,out var read),"travelling pair decodes");
+            var v=read.Units[1];
+            RobotPlan.Compile(v,1,bay,bed,pad);
+            read.Stand(1,bay);
+            float gap=(crew.At[1]-read.At[1]).magnitude;
+            Require(v.Legs.Count==u.Legs.Count && v.Legs[v.Leg].Kind==RobotLeg.Sort.Move && gap<.02f,$"same outbound leg after Continue or crew update, gap {gap:F3} m");
+        }
+
+        static HomeSite TwoPairs()
+        {
+            var yard=new HomeSite { Id=1, Anchor=new HomeAnchor { Level=1 } };
+            for(ushort i=1;i<=2;i++)
+            {
+                var charger=new HomeFitting { Id=i, Kind=HomeKind.Charger, Mount=HomeMount.Ground };
+                var bed=new HomeFitting { Id=(ushort)(2+i), Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+                charger.Set(new Vector3(i*12,0,0),0);
+                bed.Set(new Vector3(i*12,0,10),0);
+                yard.Fittings.Add(i,charger);
+                yard.Fittings.Add(bed.Id,bed);
+                yard.Crews.Add(i,new RobotCrew(i) { Pad=bed.Id });
+                var pad=new PadWork { Laid=1, Sided=true };
+                pad.Pile[0]=7;
+                pad.Pile[1]=8;
+                yard.Pads.Add(bed.Id,pad);
+            }
+            yard.Stock=30*Items.KitKg;
+            return yard;
+        }
+
+        static void CrewStock()
+        {
+            var yard=TwoPairs();
+            // Away from ship supplies. The first charger is already on
+            // section four when the other takes priority on section three.
+            yard.Anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+350, North=game.SurfaceAngle*OceanWorld.Radius, Level=1 };
+            yard.Crews[1].Pad=4;
+            yard.Crews[2].Pad=0;
+            yard.Stock=8*Items.KitKg;
+            foreach(var p in yard.Pads.Values) p.Pile[0]=p.Pile[1]=0;
+            Ledger.Adopt(yard,Free);
+            game.Home.Tick(.1f);
+            int Pile(ushort id) => yard.Pads[id].Pile[0]+yard.Pads[id].Pile[1];
+            Require(yard.Crews[2].Pad==3 && yard.Stock==8*Items.KitKg && Pile(3)==8 && Pile(4)==0,
+                $"eight crates stand at only one section after dispatch, {Pile(3)} and {Pile(4)}");
+            Ledger.Drop(yard);
+        }
+
+        static void PackPair()
+        {
+            var yards=new HomeLedger();
+            var yard=TwoPairs();
+            yards.Provision(0,0);
+            yards.Adopt(yard,Free);
+            var gate=yard.Fittings[2];
+            Require(yard.Available(yard.Crews[2],yard.Fittings[4]),"separate lanes let both pairs depart");
+            gate.Set(new Vector3(12,0,2),0);
+            yard.Fittings[2]=gate;
+            Require(!yard.Available(yard.Crews[2],yard.Fittings[4]),"a second pair waits at a gate on the first loading lane");
+            yard.Crews[1].Pad=1;
+            Require(yard.Available(yard.Crews[2],yard.Fittings[4]),"an obsolete assignment to a non-pad fitting cannot block another pair");
+            yard.Crews[1].Pad=3;
+            var take=new HomeEdit { Action=HomeAction.Remove, Site=yard.Id, Fitting=1, Found=HomeKind.Charger };
+            Require(yards.Commit(take,Free,out _)==HomeRefusal.None,"one pair packs while another remains assigned");
+            var idle=yard.Pads[3];
+            var busy=yard.Pads[4];
+            Require(yard.Stock==15*Items.KitKg && yards.Stock(0)==15*Items.KitKg+HomeShape.Kg(HomeKind.Charger) &&
+                idle.Count==1 && busy.Count==1 && busy.Pile[0]+busy.Pile[1]==15,"only the loose stacks and charger return");
+            Require(idle.Pile[0]+idle.Pile[1]==0,"no crates remain beside the abandoned section");
+            idle.Pile[0]=3; // Data left by a previous version.
+            var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(yards,0)));
+            HomeRecord.Restore(saved,yards,0,Free);
+            var read=yards.Find(1);
+            Require(read!=null && read.Pads[3].Pile[0]==0 && read.Pads[4].Pile[1]==8 && read.Stock==yard.Stock,
+                "Continue discards an old unassigned pile without charging or refunding it");
+            var copy=new HomeSite { Id=yard.Id, Anchor=yard.Anchor };
+            Require(HomeCode.Fittings(copy,HomeCode.Fittings(yard)) && RobotCode.Read(copy,RobotCode.Write(yard)),"guest reads the older yard");
+            new HomeLedger().Adopt(copy,Free);
+            Require(copy.Pads[3].Pile[0]==0 && copy.Pads[4].Pile[1]==8 && copy.Pads[3].Count==1,"guest keeps paid plates and the staffed stacks only");
+        }
+
         static IEnumerator Strip()
         {
+            CrewTravel();
+            PackPair();
             Clear();
+            CrewStock();
             BinarySystem.Reset(dusk()-900);
             yield return frames(10);
             var draft=new HomeSite { Anchor=Find(3,5,.21f,0,0,20,40) };
@@ -423,7 +528,41 @@ namespace Heliopause
             Debug.Log($"LOOK strip complete {Laid()} {Tell(site)}");
             Require(Laid()==32 && Pair().Idle && Ledger.Stock(0)+site.Stock==0,"the 32 plates take exactly 960 kg and both robots park");
             Require(Grass(3.15f,9.15f) is >0 and <.4f && Grass(0,7)==0 && Grass(4,9)==1,"the outer corner stays clear without stripping its neighbours");
-            yield return View("home-strip",site,first.Position+first.Rotation*new Vector3(-11,8,-5),first.Position+first.Rotation*Vector3.forward*3,52,false);
+            var eyes=game.eyes;
+            var original=(eyes.transform.localPosition,eyes.transform.localRotation,eyes.fieldOfView);
+            var helmet=game.suit.GetComponentInChildren<BubbleHelmet>();
+            bool Mode(ShadowCastingMode mode) => helmet && helmet.Dome.shadowCastingMode==mode &&
+                helmet.Collar.shadowCastingMode==mode && helmet.Head.shadowCastingMode==mode;
+            bool visible=false;
+            void Inspect(ScriptableRenderContext context,Camera camera)
+            {
+                if(camera==eyes && !game.enabled) visible=Mode(ShadowCastingMode.On);
+            }
+            RenderPipelineManager.endCameraRendering+=Inspect;
+            try
+            {
+                yield return View("home-strip",site,first.Position+first.Rotation*new Vector3(-11,8,-5),first.Position+first.Rotation*Vector3.forward*3,52,false);
+            }
+            finally { RenderPipelineManager.endCameraRendering-=Inspect; }
+            Require(visible,"the detached camera sees the helmet, collar and head with shadows");
+            Require(game.enabled && Mode(ShadowCastingMode.ShadowsOnly) && eyes.transform.localPosition==original.localPosition &&
+                eyes.transform.localRotation==original.localRotation && Mathf.Approximately(eyes.fieldOfView,original.fieldOfView),
+                "the camera returns to the wearer with only the helmet shadow");
+            // The sensor on an approach sees the top of a high strip. Only
+            // its own section is floor. A crate on it remains a real obstacle.
+            var view=game.Home.Of(site);
+            var probe=site.Pads[first.Id].Place(first,0)-Vector3.up*.325f;
+            bool Blocked(ushort floor) => game.Home.Solidly(view,probe,0,new Vector3(.4f,.22f,.3f),true,out _,floor);
+            Require(Blocked(second.Id) && !Blocked(first.Id),"a raised plate supports its own builder without hiding another section");
+            var crate=new GameObject("Lane obstruction");
+            try
+            {
+                crate.transform.position=view.Root.TransformPoint(probe+Vector3.up*.52f);
+                crate.AddComponent<BoxCollider>().size=Vector3.one*.3f;
+                Physics.SyncTransforms();
+                Require(Blocked(first.Id),"a case on the raised plate still stops the builder");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(crate); }
             foreach(ushort id in ids)
                 Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Fitting=id, Found=HomeKind.Pad },Free,out _)==HomeRefusal.None,"one section comes up");
             Require(Ledger.Stock(0)+site.Stock==afterPair,"taking up the strip returns exactly 32 plates");
