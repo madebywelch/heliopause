@@ -171,6 +171,7 @@ namespace Heliopause
         Texture2D cover;
         readonly Color[] columns=new Color[32*32];
         View covered;
+        int ajar; // The doors that stand open in that picture.
         Transform root;
         // Where the player is, looked up once a frame.
         internal HomeAir.Gas Gas { get; private set; }
@@ -1345,9 +1346,21 @@ namespace Heliopause
                 return;
             }
             Shader.SetGlobalMatrix("_HomeFrame",Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one).inverse);
-            if(covered==v) return;
-            covered=v;
-            for(int i=0;i<columns.Length;i++) columns[i]=new Color(-1000,1000,0);
+            int doors=0;
+            foreach(var d in v.Doors) if(d.Aperture>.35f) doors=doors*31+d.Key+1;
+            if(covered==v && ajar==doors) return;
+            (covered,ajar)=(v,doors);
+            for(int i=0;i<columns.Length;i++) columns[i]=new Color(-1000,1000,0,0);
+            // Blue has three bits for each storey: a tight floor, west and south face of
+            // the cell. Alpha has two, for an open door in the west or south face.
+            foreach(var p in v.Site.Parts.Values)
+            {
+                if(!HomeShape.Tight(p) || v.Rising.ContainsKey(p.Key)) continue;
+                int slot=HomeShape.Slot(p.Key), storey=HomeShape.Storey(p.Key);
+                ref var c=ref columns[HomeShape.Z(p.Key)*32+HomeShape.X(p.Key)];
+                c.b+=1<<storey*3+slot;
+                if(HomeShape.Doorway(p.Kind) && v.Doors.Exists(d => d.Key==p.Key && d.Aperture>.35f)) c.a+=1<<storey*2+slot-1;
+            }
             foreach(var p in v.Site.Parts.Values)
             {
                 if(HomeShape.Slot(p.Key)!=HomeShape.Floor || v.Rising.ContainsKey(p.Key) && !v.Closing.Contains(p.Key)) continue;
@@ -1358,7 +1371,7 @@ namespace Heliopause
                 c.r=Max(c.r,y);
                 c.g=Min(c.g,y);
             }
-            cover??=new Texture2D(32,32,TextureFormat.RGFloat,false,true) { name="Home cover", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp };
+            cover??=new Texture2D(32,32,TextureFormat.RGBAFloat,false,true) { name="Home cover", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp };
             cover.SetPixels(columns);
             cover.Apply(false);
             Shader.SetGlobalTexture("_HomeCover",cover);

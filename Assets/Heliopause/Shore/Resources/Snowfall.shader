@@ -22,6 +22,7 @@ Shader "Heliopause/Snowfall"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/CloudShadow.hlsl"
+            #include "../../Shaders/HomeCover.hlsl"
 
             float4x4 _FlakeFrame, _SnowToLee; // From east, up and north to the scene
             float4 _FlakeNear, _FlakeMiddle, _FlakeFar; // Offset of the box, flakes in it
@@ -29,6 +30,8 @@ Shader "Heliopause/Snowfall"
             float4 _FlakeAim;                 // Middle of each box from the eye, in spans, on the ground axes
             float4 _FlakeLook;                // Share still frozen, fade at speed, one more than the gusts, last span
             TEXTURE2D(_SnowLee);
+            float4 _FlakeCourse;              // Way of the flakes in the scene, how many holes the hull has
+            float4 _FlakeHoles[8];            // Torn plates and broken panes, with their radius
 
             struct Flake
             {
@@ -56,8 +59,19 @@ Shader "Heliopause/Snowfall"
                 if (any(abs(q.xy-.5)>=.5)) return 1;
                 float2 size;
                 _SnowLee.GetDimensions(size.x,size.y);
-                return q.z<LOAD_TEXTURE2D_LOD(_SnowLee,int2(q.xy*size),0).r+.0005;
+                if (q.z<LOAD_TEXTURE2D_LOD(_SnowLee,int2(q.xy*size),0).r+.0005) return 1;
+                // The picture shows the hull whole. Behind a hole some still drive in.
+                [loop] for (int i=0; i<(int)_FlakeCourse.w; ++i)
+                {
+                    float3 d = p-_FlakeHoles[i].xyz;
+                    float deep = dot(d,_FlakeCourse.xyz);
+                    d -= deep*_FlakeCourse.xyz;
+                    if (deep>0 && deep<4 && dot(d,d)<_FlakeHoles[i].w*_FlakeHoles[i].w) return 1;
+                }
+                return 0;
             }
+
+            bool Caught(float3 p) { return Open(p)<.5 || HomeSnow(p,_FlakeCourse.xyz)<.5; }
 
             Flake Vert(uint corner : SV_VertexID, uint id : SV_InstanceID)
             {
@@ -89,7 +103,9 @@ Shader "Heliopause/Snowfall"
                 float inner = layer==0 ? smoothstep(.16,.5,dist) : layer==1 ? smoothstep(1.4,3.4,dist) : smoothstep(5,11,dist);
                 if (gust) inner = .05*smoothstep(7,16,dist)*(.4+.6*k.y);
                 float seen = inner*smoothstep(0,.16,rim)*_FlakeLook.y;
-                [branch] if (seen<.01 || dot(_WaterPlane,float4(p,1))<0 || Open(p)<.5) return o;
+                [branch] if (seen<.01 || dot(_WaterPlane,float4(p,1))<0 || Caught(p)) return o;
+                // A veil is wider than a wall is thick.
+                [branch] if (gust && Caught(p-1.4*normalize(p-_FlakeEye.xyz))) return o;
 
                 float4 clip = TransformWorldToHClip(p);
                 if (clip.w<.12 || any(abs(clip.xy)>clip.w*1.15)) return o;

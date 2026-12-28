@@ -17,11 +17,13 @@ namespace Heliopause
         const int Gusts=500;
         static readonly int Ground=Shader.PropertyToID("_Snow"), Coats=Shader.PropertyToID("_SnowCoat"),
             Up=Shader.PropertyToID("_SnowUp"), Way=Shader.PropertyToID("_SnowWay"), Frame=Shader.PropertyToID("_FlakeFrame"),
-            Eye=Shader.PropertyToID("_FlakeEye"), Rush=Shader.PropertyToID("_FlakeRush"), Look=Shader.PropertyToID("_FlakeLook"), Aim=Shader.PropertyToID("_FlakeAim");
+            Eye=Shader.PropertyToID("_FlakeEye"), Rush=Shader.PropertyToID("_FlakeRush"), Look=Shader.PropertyToID("_FlakeLook"), Aim=Shader.PropertyToID("_FlakeAim"),
+            Course=Shader.PropertyToID("_FlakeCourse"), Holes=Shader.PropertyToID("_FlakeHoles");
         static readonly int[] Base={Shader.PropertyToID("_FlakeNear"),Shader.PropertyToID("_FlakeMiddle"),Shader.PropertyToID("_FlakeFar")};
 
         readonly SnowCover cover=new();
         readonly double[] wander=new double[3];
+        readonly Vector4[] holes=new Vector4[8];
         Material flakes;
         RainShelter roof, lee;
         int drawn=-1, blown=-1;
@@ -203,6 +205,13 @@ namespace Heliopause
             total+=gusts;
             flakes.SetMatrix(Frame,Matrix4x4.Rotate(inverse));
             flakes.SetVector(Aim,aim);
+            int torn=0;
+            var leaks=game.damage.Leaks;
+            for(int i=0;i<leaks.Count && torn<holes.Length;i++)
+                if(!leaks[i].Hatch) holes[torn++]=new Vector4(leaks[i].Point.x,leaks[i].Point.y,leaks[i].Point.z,.3f);
+            flakes.SetVectorArray(Holes,holes);
+            var course=flow.normalized;
+            flakes.SetVector(Course,new Vector4(course.x,course.y,course.z,torn));
             flakes.SetVector(Eye,new Vector4(eye.x,eye.y,eye.z,Span[0]));
             var past=rush-pace;
             flakes.SetVector(Rush,new Vector4(past.x,past.y,past.z,Span[1]));

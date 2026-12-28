@@ -516,13 +516,16 @@ Shader "Heliopause/Wet Basalt"
                 {
                     // Prints press it down and show the ground through a thin
                     // cover. The ship keeps off whatever fell while it stood here.
+                    // Freshly torn ground has swallowed the old snow. New snow
+                    // settles on its shelves and slides off its steep walls.
                     float depth = _Snow.x*SnowChill(local.y)
-                        *lerp(1,SnowSky(p,1,InterleavedGradientNoise(i.positionCS.xy,0),true),_Snow.z);
+                        *lerp(1,SnowSky(p,1,InterleavedGradientNoise(i.positionCS.xy,0),true),_Snow.z)
+                        *lerp(1,.11*smoothstep(.60,.94,normalize(i.normal).y),max(scar.a,cutShare));
                     float3 dx = ddx(local), dy = ddy(local);
                     float pixel = max(length(dx),length(dy));
                     SnowSkin skin = SnowLies(depth,local,normalize(i.normal),float3(0,1,0),
                         float3(_AirMass.x,0,_AirMass.y)/max(.1,length(_AirMass.xy)),pixel);
-                    skin.cover *= (1-saturate(2.5*wake))*(1-.8*max(scar.a,cutShare))*open
+                    skin.cover *= (1-saturate(2.5*wake))*open
                         *(1-.7*tread.packing*(1-saturate(depth)))*smoothstep(.15,.7,local.y+_SurfDomain.x);
                     float3 bed = SnowRelief(dx,dy,normalize(i.normal),skin.height,pixel);
                     bed.xz -= tread.slope+.10*(float2(split.a,gritBand.r)-.5)*(1-smoothstep(4,30,dist))
@@ -594,6 +597,9 @@ Shader "Heliopause/Wet Basalt"
                 // Normal-dependent fog made dark ridges look suspended in haze.
                 color = lerp(color,FoamLight(daylight,_MainLightColor.rgb*beam*saturate(.25+.75*sunward.y),foam)+LampFoam(lamps,foam),foam.cover);
                 float drift = SnowDrift(seaUV,dist,v.y,dist*1.25/max(1,_ScreenParams.y))*SnowChill(local.y);
+                // The threads lie flat on the land. Down a steep wall they would run as
+                // long flickering streaks, and in a hole the wind does not reach them.
+                drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));
                 color = lerp(color,SnowTint*(daylight*.52+.45*_MainLightColor.rgb*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);

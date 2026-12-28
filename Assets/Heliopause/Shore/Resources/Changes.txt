@@ -1,3 +1,7 @@
+0073
+- Snow stays out of closed shelters and blows in at an open door
+- Craters in snow no longer flicker: bare earth walls, snow in patches
+
 0072
 - The small cursor with Option follows your hand evenly
 - It moves at your own look speed, slow or fast
