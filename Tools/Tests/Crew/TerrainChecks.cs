@@ -259,6 +259,95 @@ namespace Heliopause
             if(!IsHost) Place(aboard);
             yield return new WaitForSeconds(1);
             yield return Sync("guest-back");
+            yield return GuestFineFill();
+        }
+
+        // A stationary grading stroke spends the earth it adds. The guest
+        // sees a refusal in its own tool, never a speculative terrain edit.
+        IEnumerator GuestFineFill()
+        {
+            const string refusal="Not enough earth. Use a smaller brush";
+            var aboard=game.transform.position;
+            float initial=game.Cutter.Hopper;
+            if(!IsHost)
+            {
+                // Select undisturbed soil beside both ships, away from their ramps.
+                double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
+                var captain=Find(host).Frame;
+                bool found=false;
+                for(int i=0;i<96;i++)
+                {
+                    double angle=i*2.399963, radius=22+i%17;
+                    double x=Math.Round(east+radius*Math.Cos(angle)), z=Math.Round(north+radius*Math.Sin(angle));
+                    double dx=x-captain.Latitude*OceanWorld.Radius, dz=z-captain.Longitude*OceanWorld.Radius;
+                    if(dx*dx+dz*dz<24*24 || GroundLedger.Opened(OceanWorld.World,x,z,7) ||
+                        ImpactField.Intersects(x-7,z-7,x+7,z+7) || OceanWorld.OverlapsRock(x,z,1) ||
+                        LandingSite.Freight?.Clear(x,z,7)==true || !OceanWorld.TryGround(x,z,out float top) || top<1) continue;
+                    float left=OceanWorld.Height(x-3,z),right=OceanWorld.Height(x+3,z);
+                    if(Mathf.Max(Mathf.Abs(top-left),Mathf.Abs(top-right))>.25f) continue;
+                    var at=new Vector3((float)(x-east),top+.05f-game.Local.Position.y,(float)(z-north));
+                    Place(Quaternion.Inverse(game.Rotation)*at);
+                    found=true;
+                    break;
+                }
+                Verify(found,"dry site for a guest grading stroke");
+                yield return Wait("guest on foot at the grading site",()=>game.Outside && game.Feet.Grounded);
+            }
+            yield return Wait("guest feet known before grading",()=>Find(guest).Frame.Outside && GroundDigest.Ready,60);
+            int before=GroundLog.Order.Count;
+            yield return Sync("fine-ready");
+            if(!IsHost)
+            {
+                var feet=game.Rotation*game.transform.position;
+                double x=Math.Round(game.Latitude*OceanWorld.Radius+feet.x)-3,z=Math.Round(game.SurfaceAngle*OceanWorld.Radius+feet.z);
+                var cut=new GroundChange(GroundKind.Dig,GroundForm.Plane,
+                    new Unity.Mathematics.double3(x,OceanWorld.Height(x,z)-.30,z),default,.7f,0,0);
+                Verify(GroundLedger.Submit(cut),"guest asks for a stationary cut");
+                yield return Wait("receipt for real earth",()=>game.Cutter.Hopper>initial+.15f);
+            }
+            yield return Wait("one settled cut",()=>GroundLog.Order.Count==before+1 && GroundDigest.Ready,60);
+            var bite=GroundLog.Order[^1].Change;
+            Verify(bite.Fine && bite.Kind==GroundKind.Dig && bite.Form==GroundForm.Plane,"both hold the guest cut");
+            double e=bite.X+6,n=bite.Z;
+            float ground=OceanWorld.Height(e,n), held=game.Cutter.Hopper;
+            var start=GroundDigest.Of(e,n,7);
+            yield return Exchange("fine-cut",start,"same ground before the fill");
+            GroundChange Pour(float rise,float radius,float crest) => new(GroundKind.Fill,GroundForm.Pad,
+                new Unity.Mathematics.double3(e,ground+rise,n),default,radius,crest,0);
+            // The mover spaces voice and text hints three seconds apart.
+            yield return new WaitForSeconds(3.2f);
+            string said=null;
+            void Hear(string text) => said=text;
+            game.Cutter.Said+=Hear;
+            try
+            {
+                yield return Sync("fine-listening");
+                if(!IsHost)
+                {
+                    Verify(held>.15f && held<3 && GroundLedger.Submit(Pour(1,2,1.5f)),$"oversized fill with {held:F2} m3");
+                    yield return Wait("guest receives a decision",()=>said!=null || game.Cutter.Hopper!=held || GroundLog.Order.Count!=before+1);
+                    Verify(said==refusal,$"guest heard '{said}', hopper {held:F2} to {game.Cutter.Hopper:F2}, records {GroundLog.Order.Count-before}");
+                }
+                yield return Sync("fine-refused");
+                Verify(!IsHost || said==null && game.Message!=refusal,"no host refusal");
+                Verify(game.Cutter.Hopper==held && GroundLog.Order.Count==before+1 && GroundDigest.Of(e,n,7)==start,
+                    $"no movement or charge after refusal, hopper {held:F2}");
+                yield return Sync("fine-unchanged");
+                var small=Pour(.16f,.5f,.2f);
+                if(!IsHost)
+                {
+                    Verify(GroundLedger.Submit(small),"guest asks for an affordable fill");
+                    yield return Wait("second receipt debits the guest",()=>game.Cutter.Hopper<held-.01f);
+                    Verify(game.Cutter.Hopper>0,$"guest keeps the rest, {held:F2} to {game.Cutter.Hopper:F2} m3");
+                }
+                yield return Wait("one settled fill",()=>GroundLog.Order.Count==before+2 && GroundDigest.Ready,60);
+                Verify(GroundLog.Order[^1].Change.Same(small) && OceanWorld.Height(e,n)>ground+.05f,"only the small fill raised the bed");
+                Verify(!IsHost || said==null && game.Cutter.Hopper==initial,"host tool stays quiet and unchanged");
+                yield return Exchange("fine-fill",GroundDigest.Of(e,n,7),"identical paid terrain after the fill");
+            }
+            finally { game.Cutter.Said-=Hear; }
+            if(!IsHost) Place(aboard);
+            yield return Sync("fine-back");
         }
 
         int dug;

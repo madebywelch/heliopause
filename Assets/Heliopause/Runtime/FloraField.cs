@@ -1064,11 +1064,16 @@ namespace Heliopause
             return true;
         }
 
-        void Stream(int species,Vector3 camera,Vector3 velocity,double targetX,double targetZ,bool draw)
+        void Stream(int species,Vector3 camera,Vector3 velocity,double targetX,double targetZ,Vector2 trail,bool draw)
         {
             var layer=layers[species];
             int side=layer.side, radius=layer.width/2;
-            int x=(int)Math.Floor(targetX/side), z=(int)Math.Floor(targetZ/side);
+            float reach=Meadow(species)?SedgeOuter:layer.far;
+            // Keep the ring with the rider when the chase camera crosses a patch edge.
+            // Use only the spare width beyond the full view. Priority still follows the eye.
+            float spare=radius*side-reach;
+            int x=(int)Math.Floor((targetX-Mathf.Clamp(trail.x,-spare,spare))/side);
+            int z=(int)Math.Floor((targetZ-Mathf.Clamp(trail.y,-spare,spare))/side);
             float fx=(float)(targetX-x*(double)side), fz=(float)(targetZ-z*(double)side);
             var lead=Vector2.ClampMagnitude(new Vector2(velocity.x,velocity.z)*.55f,side*1.6f);
             bool opening=draw && firstView;
@@ -1078,7 +1083,7 @@ namespace Heliopause
             // immediate collision neighbourhood ahead of all visual requests.
             var eye=draw?new Vector2((float)(east-targetX)+camera.x,(float)(north-targetZ)+camera.z):Vector2.zero;
             var ahead=Vector2.ClampMagnitude(new Vector2(view.cone.x,view.cone.z),1)*Mathf.Min(12,side);
-            float cap=(Meadow(species)?SedgeOuter:layer.far)+side*.8f, prefetch=layer.far+side*1.65f;
+            float cap=reach+side*.8f, prefetch=layer.far+side*1.65f;
             // Limit catch-up after a large clock jump, independently of
             // the terrain-streaming budget and camera visibility.
             int queued=0,refreshes=4;
@@ -1239,8 +1244,14 @@ namespace Heliopause
             var observer=game.weather.GroundObserver;
             target.east+=observer.x;
             target.north+=observer.y;
-            if(world==2) Stream(3,camera,velocity,target.east,target.north,draw);
-            else for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,draw);
+            var trail=Vector2.zero;
+            if(game.Seat==Expedition.Station.Riding && game.Outside)
+            {
+                var rider=game.Rotation*game.transform.position;
+                trail=observer-new Vector2(rider.x,rider.z);
+            }
+            if(world==2) Stream(3,camera,velocity,target.east,target.north,trail,draw);
+            else for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,trail,draw);
             Keep(game.EcologyTime);
             Shudder(game.EcologyTime);
             if(draw)

@@ -81,6 +81,226 @@ namespace Heliopause
             Require(game.Build.Kind==HomeKind.Charger && game.Pack.Held==Tool.Builder,"releasing Q equips the pair");
         }
 
+        // Dry ground just outside the common-bed tolerance with its high
+        // corner in reach of the earth mover.
+        static HomeSite Rough()
+        {
+            var forest=game.weather.GetComponent<FloraField>();
+            var bed=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            bed.Set(new Vector3(3,0,3),0);
+            int dry=0,steep=0,paved=0,could=0;
+            float peak=0;
+            // Try the original failing site first, then search if the planet changes.
+            for(int probe=0;probe<2400;probe++)
+            {
+                int i=(1666+probe)%2400;
+                float r=21+i%26,a=i*2.399963f;
+                var site=new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+Mathf.Sin(a)*r-3,
+                    North=game.SurfaceAngle*OceanWorld.Radius+Mathf.Cos(a)*r-3 } };
+                var anchor=site.Anchor;
+                if(!game.Home.Ground(anchor.World,anchor.East,anchor.North,out site.Anchor.Level) || site.Anchor.Level<1) continue;
+                float low=1e5f,high=-1e5f;
+                int px=0,pz=0;
+                for(int x=0;x<=6;x++) for(int z=0;z<=12;z++)
+                {
+                    site.Plan(new Vector3(x,0,z),out var e,out var n);
+                    if(!game.Home.Ground(anchor.World,e,n,out var y)) y=0;
+                    if(y>high) (px,pz,high)=(x,z,y);
+                    low=Mathf.Min(low,y);
+                }
+                if(low<.7f) continue;
+                dry++;
+                peak=Mathf.Max(peak,high-low);
+                if(pz<=6 || high-low is <.299f or >.65f) continue;
+                steep++;
+                bool clear=true;
+                var far=bed;
+                far.Set(new Vector3(3,0,9),0);
+                if(game.Home.Paves(site,bed,new PadWork { Lift=200 })!=HomeRefusal.None ||
+                    game.Home.Paves(site,far,new PadWork { Lift=200 })!=HomeRefusal.None) continue;
+                paved++;
+                for(int x=-1;x<=7;x+=2) for(int z=-6;z<=12;z+=2)
+                {
+                    site.Plan(new Vector3(x,0,z),out var e,out var n);
+                    if(forest.Stem(e,n,1.8f,out _,out _) || OceanWorld.OverlapsRock(e,n,1.4f)) clear=false;
+                }
+                if(!clear) continue;
+                could++;
+                var bay=new HomeFitting { Kind=HomeKind.Charger, Mount=HomeMount.Ground };
+                bay.Set(new Vector3(3,0,-5),0);
+                if(game.Home.Standing(site,bay)!=HomeRefusal.None) continue;
+                Debug.Log($"LOOK grade candidate {i} at {anchor.East:F3}/{anchor.North:F3}, high {px}/{pz}, spread {high-low:F4}");
+                return site;
+            }
+            throw new InvalidOperationException($"No dry rough strip, dry {dry} steep {steep} paved {paved} clear {could} max {peak}");
+        }
+
+        // A wide fill takes more earth than the previous cut freed. Try
+        // again with the smaller brush, then test the measured boundary.
+        static IEnumerator FineFill(HomeSite site,Vector2 low,float level)
+        {
+            const string less="Not enough earth. Use a smaller brush";
+            float held=game.Cutter.Hopper;
+            var target=new Vector3(low.x,level-site.Anchor.Level,low.y);
+            Stand(World(site,target+Vector3.forward*2.35f+Vector3.up*.1f));
+            yield return Settle(22);
+            yield return Aim(World(site,target));
+            IEnumerator Fill()
+            {
+                for(int i=0;i<22;i++) yield return Push();
+                Pointer(false);
+                yield return frames(25);
+                for(int i=0;i<180 && !GroundDigest.Ready;i++) yield return frames(1);
+                Require(GroundDigest.Ready,"the fill has settled");
+            }
+            string reason=null;
+            void Heard(string message) => reason=message;
+            var feet=game.transform.position;
+            var saved=GroundLog.Capture();
+            var before=GroundDigest.Of(site.Anchor.East,site.Anchor.North,6);
+            game.Cutter.Said+=Heard;
+            try { yield return Fill(); }
+            finally { game.Cutter.Said-=Heard; }
+            var rejected=GroundDigest.Of(site.Anchor.East,site.Anchor.North,6);
+            float drift=Vector3.Distance(game.transform.position,feet);
+            Debug.Log($"LOOK fill wide {held:R} to {game.Cutter.Hopper:R}, drift {drift:R}, {reason}, {before} to {rejected}");
+            Require(reason==less && game.Cutter.Hopper==held && saved==GroundLog.Capture() && rejected.shape==before.shape && drift<.01f,
+                "the wide brush leaves the pilot, balance and ground alone and tells the pilot why");
+            for(int i=0;i<11;i++) yield return Tap(Key.LeftBracket);
+            yield return Aim(World(site,target));
+            yield return Fill();
+            float after=game.Cutter.Hopper;
+            var paid=GroundLog.Order[^1].Change;
+            var changed=GroundDigest.Of(site.Anchor.East,site.Anchor.North,6);
+            Debug.Log($"LOOK fill narrow brush {game.Cutter.Brush:F2}, {held:R} to {after:R}, {changed}");
+            Require(after>0 && after<held && paid.Kind==GroundKind.Fill && paid.Fine && changed.shape!=before.shape,
+                "a smaller brush lays real earth and debits the hopper");
+            GroundLog.Restore(saved);
+            var bill=GroundJudge.Now(site.Anchor.World,paid).poured;
+            Require(bill>0 && held-bill==after,$"one measured debit of {bill:R} cubic metres");
+            GroundLog.Restore(saved);
+            float shortByOne=BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(bill)-1);
+            GroundJudge.Yield receipt=default;
+            GroundJudge.Ask(site.Anchor.World,paid,y=>receipt=y,()=>shortByOne);
+            for(int i=0;i<180 && !GroundJudge.Idle;i++) yield return frames(1);
+            Require(GroundJudge.Idle && receipt.refusal==less && receipt.poured==0 && GroundLog.Capture()==saved,
+                $"one float below the cost is refused, {shortByOne:R} available");
+            GroundJudge.Ask(site.Anchor.World,paid,y=>receipt=y,()=>bill);
+            for(int i=0;i<180 && !GroundDigest.Ready;i++) yield return frames(1);
+            var exact=GroundDigest.Of(site.Anchor.East,site.Anchor.North,6);
+            Require(GroundDigest.Ready && receipt.poured==bill && exact.order==changed.order && exact.shape==changed.shape,
+                "an exact balance buys the same fill");
+        }
+
+        static IEnumerator RoughPad()
+        {
+            Clear();
+            BinarySystem.Reset(dusk()-900);
+            yield return frames(10);
+            int steel=Ledger.Stock(0);
+            var yard=Rough();
+            Vector3 At(float x,float z)
+            {
+                var p=new Vector3(x,0,z);
+                yard.Plan(p,out var e,out var n);
+                if(!game.Home.Ground(yard.Anchor.World,e,n,out float y)) throw new InvalidOperationException("No dry position");
+                p.y=y-yard.Anchor.Level;
+                return World(yard,p);
+            }
+            Stand(At(0,-3)+Vector3.up*.04f);
+            yield return Settle(24);
+            yield return Tap(Key.Digit4);
+            yield return Take(HomeKind.Pad);
+            yield return Aim(At(0,0));
+            yield return Tap(Key.T);
+            yield return Push();
+            var b=game.Build;
+            var grade=b.Grade;
+            Require(grade!=null && grade.Valid && grade.Kg==6000,"the measuring tape is pinned");
+            for(int i=0;i<7;i++) { Look(At(6,12)); yield return Push(); }
+            Pointer(false);
+            yield return frames(4);
+            Require(grade.Width==6 && grade.Length==12,$"the drawn survey is 6 x 12 m, got {grade.Width} x {grade.Length}");
+            yard=grade.Site;
+            yield return Aim(At(2,2));
+            Require(grade.Selected && !grade.Booked,"a fresh section is highlighted");
+            Debug.Log($"LOOK grade first {b.Card} / {b.Note} / {b.Keys}, level {grade.Level:F3}");
+            Require(grade.Surface==HomeRefusal.Steep && grade.High.y>6 && !b.Keys.Contains("Click to order"),$"the far half needs work, rise {grade.Rise:F4}, high {grade.High}, low {grade.Low}");
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return hold("home-grade-before");
+            yield return Click();
+            Require(b.Last==HomeRefusal.Steep && Ledger.Sites.Count==0 && Ledger.Stock(0)==steel,$"the host rejects the rough section without spending steel, {b.Last}");
+            float level=grade.Level;
+            var low=grade.Low;
+            int measured=grade.Revision;
+            yield return frames(8);
+            Require(grade.Revision==measured,"holding the survey steady reuses its terrain samples");
+            int strokes=GroundLedger.Count;
+            yield return Tap(Key.Digit7);
+            yield return Tap(Key.R);
+            for(int i=0;i<7;i++) yield return Tap(Key.RightBracket);
+            Require(game.Cutter.Free && game.Cutter.Levels && b.Grade==grade && grade.Selected,"the earth mover keeps the same section and cut marks");
+            for(int step=0;step<8 && grade.Surface==HomeRefusal.Steep;step++)
+            {
+                var point=step%2==0?grade.High:grade.Low;
+                float side=point.y>6?-2.35f:2.35f;
+                Stand(At(point.x,point.y+side)+Vector3.up*.04f);
+                yield return Settle(15);
+                yield return Aim(World(yard,grade.FlagAt(point)));
+                if(step==0) yield return hold("home-grade-mover");
+                yield return Push();
+                var hit=game.Home.Into(yard,game.Cutter.Contact);
+                Require(game.Cutter.Doing==GroundTool.Work.Level && Vector3.Distance(hit,new Vector3(point.x,level-yard.Anchor.Level,point.y))<.01f,
+                    $"aiming at a mark works the ground below it at the survey level, {hit}");
+                for(int i=0;i<21;i++) yield return Push();
+                Pointer(false);
+                yield return frames(25);
+                for(int i=0;i<180 && !GroundDigest.Ready;i++) yield return frames(1);
+                Debug.Log($"LOOK grade after {step} rise {grade.Rise:F4} high {grade.High} low {grade.Low} strokes {GroundLedger.Count-strokes} hopper {game.Cutter.Hopper:F3}, surface {grade.Surface}");
+            }
+            Require(GroundDigest.Ready && GroundLedger.Count>strokes && grade.Level==level && game.Cutter.Hopper>0 && grade.Surface==HomeRefusal.None && grade.Rise<=PadWork.Uneven,"accepted real terrain strokes bring the strip within tolerance");
+            yield return FineFill(yard,low,level);
+            Require(Ledger.Stock(0)==steel && Ledger.Sites.Count==0,"grading alone neither spends steel nor preorders the pad");
+            Stand(At(0,-3)+Vector3.up*.04f);
+            yield return Settle(20);
+            yield return Tap(Key.Digit4);
+            yield return Aim(At(2,2));
+            yield return frames(8);
+            Require(b.Grade==grade && grade.Selected && b.Keys.Contains("Click to order"),"the same section can be ordered once corrected");
+            yield return hold("home-grade-after");
+            yield return Click();
+            Require(b.Last==HomeRefusal.None && Ledger.Sites.Count==1 && Yard.Pads.Count==2 && Ledger.Stock(0)==steel,$"host accepts both halves, {b.Last}");
+            yield return frames(3);
+            Require(grade.Booked && !b.Keys.Contains("Click to order"),"an occupied bed no longer offers another order");
+            yield return Tap(Key.T);
+            yield return Take(HomeKind.Charger);
+            Stand(At(3,-2)+Vector3.up*.04f);
+            yield return Settle(16);
+            yield return Aim(At(3,-5));
+            Require(b.Ready,$"there is room for a pair, {b.Why}");
+            yield return Click();
+            Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel-HomeShape.Kg(HomeKind.Charger),"a paid pair starts with the real remaining steel");
+            Stand(At(-4,0)+Vector3.up*.04f);
+            yield return Tap(Key.Digit4);
+            yield return Settle(15);
+            int Laid() => Yard.Pads.Values.Sum(p=>p.Count);
+            yield return Hurry(800,()=>Laid()==32 && Yard.Crews.Values.All(c=>c.Idle));
+            Require(Laid()==32 && Yard.Crews.Values.All(c=>c.Idle) && Ledger.Stock(0)+Yard.Stock==steel-HomeShape.Kg(HomeKind.Charger)-32*Items.KitKg,$"the raised strip is built and paid for, {Laid()} plates, {Tell(Yard)}");
+            hud.enabled=false;
+            yield return shot("home-grade-finished",World(yard,new Vector3(-6,8,-4)),World(yard,new Vector3(3,0,6)),56);
+            var records=GroundLog.Capture();
+            var homes=JsonUtility.ToJson(HomeRecord.Capture(Ledger,0));
+            var before=GroundDigest.Of(yard.Anchor.East,yard.Anchor.North,14);
+            GroundLog.Restore(records);
+            HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(homes),Ledger,0,game.Home);
+            yield return frames(25);
+            for(int i=0;i<180 && !GroundDigest.Ready;i++) yield return frames(1);
+            var after=GroundDigest.Of(yard.Anchor.East,yard.Anchor.North,14);
+            Debug.Log($"LOOK grade reload {before} -> {after}");
+            Require(GroundDigest.Ready && before.order==after.order && before.shape==after.shape && Laid()==32 && Ledger.Stock(0)+Yard.Stock==0,"the grade, paid plates and empty stock survive a ground and home reload");
+        }
+
         // A survey spends no steel and adds no home. The only edit here is made
         // by the player, with the regular earth mover.
         static IEnumerator SurveyPad()
@@ -147,7 +367,13 @@ namespace Heliopause
             yield return Push();
             var custom=b.Grade;
             Require(custom!=null && custom.Kg==6000,"the shorter preset starts with 200 plates");
-            var corner=World(custom.Site,new Vector3(8.7f,0,12.3f));
+            // The sight line stops on the hillside before the anchor plane.
+            var tip=new Vector3(8.7f,0,12.3f);
+            custom.Site.Plan(tip,out east,out north);
+            Require(game.Home.Ground(OceanWorld.World,east,north,out var ground),"the drag ends on dry terrain");
+            tip.y=ground-custom.Site.Anchor.Level;
+            var corner=World(custom.Site,tip);
+            Debug.Log($"LOOK survey second corner {tip}");
             for(int i=0;i<6;i++) { Look(corner); yield return Push(); }
             Pointer(false);
             yield return frames(3);

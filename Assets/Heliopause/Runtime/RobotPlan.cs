@@ -479,6 +479,41 @@ namespace Heliopause
     {
         PadWork surveyed;
 
+        internal static HomeFitting Following(HomeFitting first)
+        {
+            first.Set(first.Position+first.Rotation*Vector3.forward*(2*PadWork.Half),first.Yaw*HomeFitting.Turn);
+            return first;
+        }
+
+        // The preview and the host sample the same snapped corners on both
+        // halves. The points are in home axes, with heights above sea level.
+        internal static HomeRefusal MeasureBed(HomeSite site,IHomeWorld world,bool pair,ref HomeFitting first,
+            ref HomeFitting second,out Vector3 bottom,out Vector3 top)
+        {
+            var low=new Vector3(0,float.PositiveInfinity,0);
+            var high=new Vector3(0,float.NegativeInfinity,0);
+            bool Dry(ref HomeFitting f)
+            {
+                var center=f.Position;
+                var rotation=f.Rotation;
+                var step=PadWork.Span(f.State)/PadWork.Half;
+                for(int x=-3;x<=3;x++) for(int z=-3;z<=3;z++)
+                {
+                    var point=center+rotation*new Vector3(x*step.x,0,z*step.y);
+                    site.Plan(point,out double east,out double north);
+                    if(!world.Ground(site.Anchor.World,east,north,out float y) || !float.IsFinite(y) || y<.25f) return false;
+                    if(x==0 && z==0) f.Y=(short)RoundToInt((y-site.Anchor.Level)/HomeFitting.Step);
+                    point.y=y;
+                    if(y<low.y) low=point;
+                    if(y>high.y) high=point;
+                }
+                return true;
+            }
+            bool dry=Dry(ref first) && (!pair || Dry(ref second));
+            (bottom,top)=(low,high);
+            return !dry?HomeRefusal.Water:high.y-low.y>PadWork.Uneven?HomeRefusal.Steep:HomeRefusal.None;
+        }
+
         // A strip books two regular sections together. An edge, a corner or
         // one remaining square books a single bed on the same grid.
         HomeRefusal Strip(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
@@ -492,32 +527,14 @@ namespace Heliopause
             var first=edit.Spot;
             first.Id=1;
             while(site.Fittings.ContainsKey(first.Id)) first.Id++;
-            var second=first;
+            var second=Following(first);
             do second.Id++; while(site.Fittings.ContainsKey(second.Id));
-            second.Set(first.Position+first.Rotation*Vector3.forward*(2*PadWork.Half),first.Yaw*HomeFitting.Turn);
             if(pair && ((second.Position-first.Position).sqrMagnitude>37 || HomeShape.Meets(first,second))) return HomeRefusal.Changed;
 
-            // Sample a single horizontal bed, on the host. A high corner at the
-            // far end must not leave the first stage floating or make a step.
-            float low=float.PositiveInfinity,high=float.NegativeInfinity;
-            bool Dry(ref HomeFitting f)
-            {
-                var center=f.Position;
-                var rotation=f.Rotation;
-                var step=PadWork.Span(f.State)/PadWork.Half;
-                for(int x=-3;x<=3;x++) for(int z=-3;z<=3;z++)
-                {
-                    site.Plan(center+rotation*new Vector3(x*step.x,0,z*step.y),out double east,out double north);
-                    if(!world.Ground(site.Anchor.World,east,north,out float y) || !float.IsFinite(y) || y<.25f) return false;
-                    if(x==0 && z==0) f.Y=(short)RoundToInt((y-site.Anchor.Level)/HomeFitting.Step);
-                    low=Min(low,y);
-                    high=Max(high,y);
-                }
-                return true;
-            }
             if(!world.Reaches(edit.Peer,site,first.Position) || pair && !world.Reaches(edit.Peer,site,second.Position)) return HomeRefusal.Reach;
-            if(!Dry(ref first) || pair && !Dry(ref second)) return HomeRefusal.Water;
-            if(high-low>PadWork.Uneven) return HomeRefusal.Steep;
+            var bed=MeasureBed(site,world,pair,ref first,ref second,out _,out var top);
+            if(bed!=HomeRefusal.None) return bed;
+            float high=top.y;
             PadWork Level(HomeFitting f) => new() { Shape=f.State, Lift=(short)RoundToInt((high-site.Anchor.Level+PadWork.Over-f.Position.y)*1000) };
             var near=Level(first);
             var far=pair?Level(second):null;
@@ -542,7 +559,7 @@ namespace Heliopause
 
         // Two pilots can both have started with an empty yard. The reservation
         // is the outline itself, even when no physical plate has been laid.
-        bool Overlapping(HomeSite site,in HomeFitting spot)
+        internal bool Overlapping(HomeSite site,in HomeFitting spot)
         {
             site.Plan(spot.Position,out double e,out double n);
             foreach(var other in sites)

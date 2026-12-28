@@ -255,7 +255,7 @@ namespace Heliopause
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);
                 if(crew.IsHost && Pilot(source)!=null) Send(Write(got,cursor.hopper,kind),source);
-            });
+            },()=>cursor.hopper);
             return Verdict.Applied;
         }
 

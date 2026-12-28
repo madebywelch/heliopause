@@ -44,6 +44,9 @@ namespace Heliopause
             }
 
             internal bool Is(GroundKind kind,GroundForm form,float radius) => on && this.kind==kind && this.form==form && Mathf.Abs(this.radius-radius)<.01f;
+            // A level fill can cost more than the canister holds. Show its
+            // brush and stream, but open the terrain only once the host pays.
+            internal bool Preview => kind!=GroundKind.Fill || form!=GroundForm.Pad;
             internal float Length => (float)math.distance(from,now);
 
             // Whether everything since the first point still lies on one line.
@@ -64,7 +67,15 @@ namespace Heliopause
             {
                 var run=(float3)(to-from);
                 float far=math.length(run.xz);
-                return new(kind,form,from,run,kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,
+                // A stationary level brush has no horizontal line to interpolate
+                // along. Record the height reached, not the one it started at.
+                var start=from;
+                if(far<.015f && (kind==GroundKind.Dig && form==GroundForm.Plane || kind==GroundKind.Fill && form==GroundForm.Pad))
+                {
+                    start.y=to.y;
+                    run.y=0;
+                }
+                return new(kind,form,start,run,kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,
                     kind==GroundKind.Dig && (form==GroundForm.Ramp || form==GroundForm.Plane && lie!=0)?
                         GroundField.Slanted(far>(form==GroundForm.Ramp?.5f:.1f)?run.y/far:lie):crest,time);
             }
@@ -101,8 +112,9 @@ namespace Heliopause
         // Where the last passage ended and how its floor lay there.
         double3 tail=double.MaxValue;
         float lay;
-        bool aimed, bound, plane, forced;
+        bool aimed, bound, plane, forced, fillRefused;
         PadSurvey grading;
+        double3? flag;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
         double3 spotAt;             // The same place on the planet
         float3 up;                  // The way out of the ground there
@@ -140,7 +152,7 @@ namespace Heliopause
                 Look(dt);
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
                 if(!take) { plane=bound=false; grading=null; }
-                if(!take && !give) { Close(dig); Close(fill); }
+                if(!take && !give) { Close(dig); Close(fill); fillRefused=false; }
                 else if(give) Give(dt);
                 else if(Levels) Even(dt);
                 else if(Rowing(hands,dt)) Bore(dt);
@@ -420,7 +432,15 @@ namespace Heliopause
                 plane=true;
                 level=spotAt;
                 grading=game.Build?.Grade;
-                if(grading!=null && grading.Inside(spotAt.x,spotAt.z) && math.abs(spotAt.y-grading.Level)<2.8)
+                flag=null;
+                var view=game.eyes.transform;
+                if(grading!=null && grading.Hit(game.Home,new Ray(view.position,view.forward),distance,out var mark))
+                {
+                    level=Planet(mark);
+                    flag=level;
+                    level.y-=PadSurvey.Flag;
+                }
+                if(grading!=null && grading.Inside(level.x,level.z) && math.abs(level.y-grading.Level)<2.8)
                 {
                     level.y=grading.Level;
                     tilt=new float3(0,1,0);
@@ -428,6 +448,7 @@ namespace Heliopause
                 else
                 {
                     grading=null;
+                    level=spotAt;
                     // About level counts as level. A slope is kept as a slope, and a floor
                     // of steps is the slope that leads over them.
                     tilt=up.y>.99f || up.y<.75f?new float3(0,1,0):up;
@@ -442,7 +463,15 @@ namespace Heliopause
             float far=slope<-.05f?(float)(math.dot(level-eye,(double3)tilt)/slope):-1;
             if(far is >.3f and <Range+1) at=eye+(double3)way*far;
             else if(!aimed) { Close(dig); Close(fill); return; }
-            if(grading!=null && (grading!=game.Build?.Grade || !grading.Inside(at.x,at.z)))
+            // A hold stays on its own mark as the survey updates. Moving
+            // the sight off it resumes ordinary freehand grading.
+            if(grading!=null && flag is double3 pin)
+            {
+                var delta=(float3)(pin-eye);
+                if(math.distance(eye,level)<=Range && math.dot(way,delta)>0 && math.lengthsq(math.cross(way,delta))<PadSurvey.Sight*PadSurvey.Sight) at=level;
+                else flag=null;
+            }
+            if(grading!=null && (grading!=game.Build?.Grade || grading.Booked || !grading.Inside(at.x,at.z)))
             {
                 Close(dig);
                 Close(fill);
@@ -525,6 +554,9 @@ namespace Heliopause
 
         void Pack(double3 at,float low,float dt)
         {
+            // A refusal restores the balance while the button may still
+            // be down. Do not quietly spend it on another, shorter stroke.
+            if(fillRefused) return;
             float held=Held;
             if(low>-.03f && !fill.on || held<=.01f) { Close(fill); return; }
             if(!fill.Is(GroundKind.Fill,GroundForm.Pad,fill.radius) || Mathf.Abs(fill.crest-Brush)>.01f)
@@ -596,7 +628,7 @@ namespace Heliopause
             var change=t.Record(t.now,Clock(game));
             t.on=false;
             if(!change.On(World)) { moved=0; return; }
-            asked.Add((change,Time.time));
+            if(t.Preview) asked.Add((change,Time.time));
             owed.Enqueue((moved,change));
             moved=0;
             Send();
@@ -606,7 +638,7 @@ namespace Heliopause
             {
                 Bank(ref hopper,got);
                 Answer(got,kind);
-            });
+            },()=>hopper);
         }
 
         // Show the ground what the hand has done, as often as it can follow.
@@ -643,7 +675,7 @@ namespace Heliopause
                     track.now=track.good=track.pushed.x<1e300?track.pushed:track.from;
                     continue;
                 }
-                shown.Add(change);
+                if(track.Preview) shown.Add(change);
                 if(math.distance(before,track.now)>1e-4) stream.Moved(before,track.now,change);
                 track.pushed=track.now;
             }

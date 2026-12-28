@@ -1,3 +1,11 @@
+0127
+- Survey a landing strip with T to see the rise across both halves
+- Select level mode with R on the earth mover and hold left on a mark
+- Cut amber diamonds and fill blue crosses until the outline is green
+- Try a fill bigger than your hopper, then use a smaller brush
+- Check that a refused fill leaves the ground and soil intact in co-op
+- Switch Drover views without regrowing grass and fungi
+
 0126
 - Build a large pad with up to eight robots sharing the work
 - Resume or join a job and see each builder stay on its route

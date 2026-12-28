@@ -40,6 +40,7 @@ namespace Heliopause
             internal int world;
             internal GroundChange wish;
             internal Action<Yield> done;
+            internal Func<float> available;
             internal bool crumb;
         }
 
@@ -59,9 +60,9 @@ namespace Heliopause
 
         internal static bool Idle => current==null && waiting.Count==0;
 
-        internal static void Ask(int world,in GroundChange wish,Action<Yield> done)
+        internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null)
         {
-            waiting.AddLast(new Case { world=world, wish=wish, done=done });
+            waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available });
             Tick();
         }
 
@@ -223,6 +224,14 @@ namespace Heliopause
             got.poured=c.wish.Kind==GroundKind.Fill?tally[(int)Matter.Air]:0;
             got.crumb=c.crumb;
             count.Dispose();
+            // A fine fill is measured here. Read the pilot's balance at commit
+            // because another stroke can spend it while this one waits.
+            if(got.poured>.002f && c.available!=null && !(got.poured<=c.available()))
+            {
+                current=null;
+                c.done(new Yield { refusal="Not enough earth. Use a smaller brush" });
+                return;
+            }
             // A stroke through empty air is not worth a record for ever.
             if(got.Volume+got.poured<=(c.wish.Fine?.002f:0) || !GroundLedger.Submit(c.world,c.wish))
             {
