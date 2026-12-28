@@ -1163,7 +1163,7 @@ namespace Heliopause
             if(draw)
             {
                 pressure.Apply(game,inv,east,north,height);
-                if(viewer && !game.Paused) Settle();
+                if(viewer && !game.Halted) Settle();
                 Herd(game.Fauna);
             }
             Shader.SetGlobalVector("_FloraEast",Axis(inv*Vector3.right,east));
@@ -1188,7 +1188,7 @@ namespace Heliopause
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
                 shreds.Draw(game,inv,east,north,height,farParams);
             }
-            if(!game.Paused && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
+            if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
             if(height<6000) Canopy(target.east,target.north,draw);
             if(draw) firstView=false;
         }

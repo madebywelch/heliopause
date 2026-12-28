@@ -124,7 +124,7 @@ namespace Heliopause
         internal void Tick(bool on,float speed,float throttle,bool attached,bool riding,float dt,bool loaded=false,
             float water=0,TrikeFlood.Stage flood=TrikeFlood.Stage.Dry)
         {
-            if(game.Paused || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
+            if(game.Halted || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
             if(game.Lost || !motor || !motor.isActiveAndEnabled || !float.IsFinite(speed) || !float.IsFinite(throttle))
             {
                 Stop();

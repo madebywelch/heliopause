@@ -399,10 +399,10 @@ namespace Heliopause
 
         void Show(Expedition game)
         {
+            Open=true;
             game.SetPaused(true);
             Scoped=false;
             Scanner.Reset();
-            Open=true;
             Remote=null;
             if(Selected>=SlotCount) Selected=0;
             Inspect(game,0);

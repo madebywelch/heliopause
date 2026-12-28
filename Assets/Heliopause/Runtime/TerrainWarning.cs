@@ -51,7 +51,7 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
-            if(game.Paused || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
+            if(game.Halted || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
             // One terrain call per approach. A brief break between forecast
             // chords, or easing off the stick for a frame, is not a new risk.
             if(Seconds<=0)

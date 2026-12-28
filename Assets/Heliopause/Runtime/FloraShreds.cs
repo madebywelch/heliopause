@@ -95,7 +95,7 @@ namespace Heliopause
         internal void Draw(Expedition game,Quaternion inverse,double east,double north,float height,RenderParams parameters)
         {
             Count=0;
-            float dt=game.Paused?0:Mathf.Min(.1f,Time.deltaTime), gravity=Orbit.GravityAt(height);
+            float dt=game.Halted?0:Mathf.Min(.1f,Time.deltaTime), gravity=Orbit.GravityAt(height);
             var wind=game.weather.LocalAir.SurfaceWind;
             for(int line=0;line<shapes.Length;line++)
             {

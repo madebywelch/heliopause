@@ -345,7 +345,7 @@ namespace Heliopause
                 dragging=false;
                 focus=-1;
             }
-            if(game.Paused) return;
+            if(game.Halted) return;
             board?.Tick();
             // Paint the same frame as the spoken cue, including when alerts
             // are muted or the pilot has zoomed in on another navigation tab.

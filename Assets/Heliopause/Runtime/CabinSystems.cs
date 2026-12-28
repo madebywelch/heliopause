@@ -350,7 +350,7 @@ namespace Heliopause
 
         void Update()
         {
-            if(game.Paused || game.Lost) return;
+            if(game.Halted || game.Lost) return;
             if(water.CanDraw && game.Power.Live)
             {
                 water.Draw(Time.deltaTime,IsOn("Tap"),IsOn("Basin tap"),IsOn("Shower"));
@@ -366,7 +366,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(game.Paused || game.Lost) return;
+            if(game.Halted || game.Lost) return;
             game.Interior?.Tick(Time.deltaTime);
             Panel?.Tick(Time.deltaTime);
             wet?.Tick(Time.deltaTime);

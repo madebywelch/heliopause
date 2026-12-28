@@ -111,7 +111,7 @@ namespace Heliopause
                 cameraData.scriptableRenderer.EnqueuePass(water);
             }
             game.Visor.Draw(game,cameraData.scriptableRenderer);
-            if (meter == null || pending || game.Paused) return;
+            if (meter == null || pending || game.Halted) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (now < nextSample && !snapping) return;
             nextSample = now + 1.0 / 6;
@@ -127,16 +127,16 @@ namespace Heliopause
             bool cut = !tracking || previousExterior != game.Exterior || angle > 38 ||
                 (previousPosition-transform.position).sqrMagnitude > 1;
             if (cut) discard = true;
-            bool still = cut || game.Paused || game.Lost || game.ChangingSeat || game.pointer.Free ||
+            bool still = cut || game.Halted || game.Lost || game.ChangingSeat || game.pointer.Free ||
                 Mathf.Abs(fov-previousFov) > .05f || dt <= 0 || dt > .15f;
             blur.intensity.value = still ? 0 : game.Settings.blur*.004f * Mathf.SmoothStep(0,1,Mathf.InverseLerp(65,210,angle/dt));
             previousPosition = transform.position;
             previousRotation = transform.rotation;
             previousExterior = game.Exterior;
             previousFov = fov;
-            tracking = !game.Paused;
+            tracking = !game.Halted;
 
-            if (game.Paused || MeteredLuminance <= 0) return;
+            if (game.Halted || MeteredLuminance <= 0) return;
             // Close the iris faster than it opens when moving into shelter.
             float rate = target < ExposureEV ? 4 : 1.1f;
             grade.postExposure.value = Mathf.Lerp(ExposureEV,target,1-Mathf.Exp(-rate*Mathf.Min(dt,.1f)));
@@ -145,7 +145,7 @@ namespace Heliopause
         void ReadMeter(AsyncGPUReadbackRequest request)
         {
             pending = false;
-            if (!this || discard || !isActiveAndEnabled || game.Paused) return;
+            if (!this || discard || !isActiveAndEnabled || game.Halted) return;
             if (request.hasError)
             {
                 Debug.LogWarning("Camera meter readback failed. Restoring the film exposure.",this);

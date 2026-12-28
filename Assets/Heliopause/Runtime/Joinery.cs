@@ -382,7 +382,7 @@ namespace Heliopause
 
         void Update()
         {
-            if (parts==null || game.Paused || game.Lost || game.Crew?.Visiting==true) return;
+            if (parts==null || game.Halted || game.Lost || game.Crew?.Visiting==true) return;
             foreach (var part in parts)
             {
                 // The sliding leaves advance or reverse as one door.

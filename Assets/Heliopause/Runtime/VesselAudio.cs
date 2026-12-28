@@ -174,7 +174,7 @@ namespace Heliopause
             }
         }
 
-        bool Listening => isActiveAndEnabled && !game.Paused && !AudioListener.pause && !game.Lost;
+        bool Listening => isActiveAndEnabled && !game.Halted && !AudioListener.pause && !game.Lost;
 
         void Cue(AudioSource voice,AudioClip clip,float pitch=1)
         {
@@ -517,7 +517,7 @@ namespace Heliopause
         void LateUpdate()
         {
             if(game.AtTitle) Prepare();
-            if(game.Paused || AudioListener.pause) return;
+            if(game.Halted || AudioListener.pause) return;
             Census();
             if(game.Lost)
             {

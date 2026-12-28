@@ -83,7 +83,7 @@ namespace Heliopause
 
         void Play(AudioClip clip,float gain,float pitch)
         {
-            if(!clip || game.Paused || AudioListener.pause || game.Lost || game.AtTitle) return;
+            if(!clip || game.Halted || AudioListener.pause || game.Lost || game.AtTitle) return;
             var voice=knocks[next];
             next=(next+1)%knocks.Length;
             voice.clip=clip;

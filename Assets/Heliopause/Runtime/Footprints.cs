@@ -300,7 +300,7 @@ namespace Heliopause
         {
             if(!game || Count==0 && kept.Count==0 && !ruts.Any && !dents.Any) return;
             Tide();
-            float dt=game.Paused ? 0 : Time.deltaTime;
+            float dt=game.Halted ? 0 : Time.deltaTime;
             refresh+=dt;
             allowance=Mathf.Min(Burst,allowance+Tread*dt);
             // Drawing the maps costs the same for one new print as for fifty.

@@ -347,7 +347,7 @@ namespace Heliopause
                     return;
                 }
                 lens.enabled=false;
-                if(game.Paused) return;
+                if(game.Halted) return;
                 var eyes=game.eyes;
                 if(!Visible(eyes))
                 {

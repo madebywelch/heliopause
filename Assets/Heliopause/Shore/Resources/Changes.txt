@@ -1,3 +1,8 @@
+0075
+- The game goes on while your pack or a locker is open
+- Your ship, the weather, animals and your air no longer wait for you
+- Only Esc pauses, or leaving the window
+
 0074
 - The Dray is cleared out: no dead gadgets, no text, a clear hold
 - Drive her crane: E at the yellow control, WASD, Space, Ctrl, F

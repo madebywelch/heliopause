@@ -54,7 +54,7 @@ namespace Heliopause
         // loaded, so nothing is sent. Like boot prints they are never saved.
         internal static void Roll(Expedition game,int slot,in RollingGear gear,float dt)
         {
-            if(slot<0 || game.InOrbit || game.Hovering || game.Paused) return;
+            if(slot<0 || game.InOrbit || game.Hovering || game.Halted) return;
             if(!game.TryGetComponent<Footprints>(out var land)) land=game.gameObject.AddComponent<Footprints>();
             land.Tide();
             int before=land.ruts.Version;

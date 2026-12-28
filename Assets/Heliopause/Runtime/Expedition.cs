@@ -127,6 +127,8 @@ namespace Heliopause
         internal bool RefillingSuit { get; private set; }
         internal bool DrinkingAir { get; private set; }
         public bool Paused { get; private set; }
+        // An open pack or locker takes the controls. The world goes on.
+        internal bool Halted => Paused && !Pack.Open;
         // The deck is judged by where the boots are. Adrift they can point anywhere,
         // also through the roof, and nobody out there is ever inside.
         public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || Fall?.Active==true || (Model ?
@@ -325,12 +327,18 @@ namespace Heliopause
             if(AtTitle && !value) { TitleSettings=false; return; }
             if(Paused && !value && !Pack.Open && !Application.isBatchMode) Settings.Save();
             if(!value) Pack.Hide();
-            AudioListener.pause=value;
+            AudioListener.pause=value && !Pack.Open;
             mouseAim=Vector2.zero;
             Paused = value;
             if(value) { weather.DebugPanel.Close(this); Map.Close(); }
-            Time.timeScale = value && Crew?.Active!=true ? 0 : 1;
+            Time.timeScale = value && !Pack.Open && Crew?.Active!=true ? 0 : 1;
             SetPointer(value);
+        }
+
+        void Halt()
+        {
+            Pack.Close(this);
+            SetPaused(true);
         }
 
         void SetPointer(bool free)
@@ -351,8 +359,8 @@ namespace Heliopause
                 PictureOptions.Pace(Settings,focused);
             if(focused) return;
             SetPointer(true);
-            if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Paused && !Boarding && !(Crew.Active && Chat.Open))
-                SetPaused(true);
+            if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Halted && !Boarding && !(Crew.Active && Chat.Open))
+                Halt();
         }
 
         void ReturnToWindow()
@@ -425,7 +433,7 @@ namespace Heliopause
             var k=Hands;
             if(k.Changed) { k.Changed=false; SetPointer(Cursor.lockState==CursorLockMode.None); }
             // A solo flight waits for a controller that went away.
-            if(k.Vanished && !AtTitle && !Lost && !Paused && Crew?.Active!=true) SetPaused(true);
+            if(k.Vanished && !AtTitle && !Lost && !Halted && Crew?.Active!=true) Halt();
             if(!k.Any) k=null;
             if(k?.Down(Act.Window)==true)
             {
@@ -485,8 +493,8 @@ namespace Heliopause
                 avionics.Pulse();
             else if(Pack.Handle(this,k))
             {
-                if(Crew.Active) Simulate(null,Time.deltaTime);
-                else { Marine.Tick(0); Fauna.Tick(0); }
+                StandStill();
+                if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
             if(Craning && !Paused && !weatherInput && k.Down(Act.Menu) && Hands.Backing) LeaveCrane();
@@ -1631,7 +1639,7 @@ namespace Heliopause
 
         public void LifeSupport(float dt)
         {
-            if(!(dt>0) || !float.IsFinite(dt) || Paused && Crew?.Active!=true || Lost) return;
+            if(!(dt>0) || !float.IsFinite(dt) || Halted && Crew?.Active!=true || Lost) return;
             bool outside=Outside;
             // The captain owns the cabin atmosphere. Every player still
             // breathes from and recharges their own bottle during a visit.

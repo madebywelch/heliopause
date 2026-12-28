@@ -42,7 +42,7 @@ namespace Heliopause
 
         void Play(CellCue cue,Vector3 at)
         {
-            if(game.Paused || AudioListener.pause || game.Lost || game.AtTitle) return;
+            if(game.Halted || AudioListener.pause || game.Lost || game.AtTitle) return;
             var clip=cues[(int)cue].Next();
             if(!clip) return;
             // Air carries it. The glove on the handle carries a little without any.

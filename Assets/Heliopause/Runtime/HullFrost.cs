@@ -93,7 +93,7 @@ namespace Heliopause
             if(game.AtTitle || !game.damage) return;
             var crew=game.Crew;
             bool aboard=crew?.Visiting==true;
-            if(!aboard && (!game.Paused || crew?.Active==true)) Weather(game,dt,flux);
+            if(!aboard && (!game.Halted || crew?.Active==true)) Weather(game,dt,flux);
             var ice=aboard?new IceLoad(crew.Get<CrewDamage>()?.For(crew.Me.Aboard)?.Ice??0):game.damage.Ice;
             if(ice.Packed==0 || game.damage.Surveying) return;
             var model=aboard?crew.Deck:game.Model;
