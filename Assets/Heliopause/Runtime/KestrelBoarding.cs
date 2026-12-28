@@ -17,7 +17,8 @@ namespace Heliopause
         Transform upperFlight, lowerFlight, leadingSeal;
         Transform[] handrails,shutter;
         // On the fore jamb of the hatch, and on the wall of the porch before it.
-        static readonly ShipPlan.Panel[] hatchPanels={ new(){position=new(2.47f,1.2f,EntryZ+1.025f),normal=Vector3.left}, new(){position=new(3.15f,1.3f,EntryZ+.913f),normal=Vector3.back} };
+        internal static ShipPlan.Panel[] HatchPanels => hatchPanels;
+        static readonly ShipPlan.Panel[] hatchPanels={ new(){position=new(2.466f,1.2f,EntryZ+1.025f),normal=Vector3.left}, new(){position=new(3.15f,1.3f,EntryZ+.914f),normal=Vector3.back} };
 
         internal static Vector3 StairOrigin => Landing-Heel;
         internal static Vector3 StairRun => Run;
@@ -59,7 +60,7 @@ namespace Heliopause
             handrails=rig.rails;
             shutter=BuildShutter(model.transform,model,part=>part.Transform);
             pitch=Grade;
-            panel=new ControlPanel(model.transform,hatchPanels);
+            panel=new TouchPlate(model.transform,hatchPanels,Sign.Door);
             Slide(0);
             Pose();
         }
@@ -188,7 +189,7 @@ namespace Heliopause
         void SlideLeaves(float t)
         {
             Slide(game.hatch,leadingSeal,game.seal,Mathf.SmoothStep(0,1,t));
-            panel?.Show(t);
+            panel?.Show(t,Deployment is >0 and <1);
         }
 
         internal static void Slide(Transform aft,Transform fore,Collider seal,float t)

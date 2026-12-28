@@ -14,9 +14,9 @@ namespace Heliopause
         readonly Expedition game;
         readonly Transform root;
         readonly float plane, middle, halfWidth;
-        // A hull with a plan has its own leaf, and switches beside the doorway.
+        // A hull with a plan has its own leaf. Touch plates stand beside the doorway.
         readonly ShipRig rig;
-        readonly ControlPanel panel;
+        readonly TouchPlate panel;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
         readonly Mesh casing, leaf;
@@ -59,7 +59,7 @@ namespace Heliopause
                 root.localPosition=opening.center;
                 slide=Motor(root);
                 leaves[0]=rig.Solid("Cell door","Cell door leaf");
-                panel=new ControlPanel(rig.Root,opening.panels);
+                panel=new TouchPlate(rig.Root,opening.panels,Sign.Door);
                 panel.Show(0);
                 return;
             }
@@ -71,6 +71,7 @@ namespace Heliopause
             {
                 leaves[0]=game.Interior.Shape("Bay1");
                 leaves[1]=game.Interior.Shape("Bay0");
+                panel=new TouchPlate(game.Interior.Root,KestrelPlates.Engineering,Sign.Door);
                 return;
             }
             var paint = game.avionics.transform.Find("Engineering").GetComponent<MeshRenderer>().sharedMaterials;
@@ -80,15 +81,15 @@ namespace Heliopause
             BuildLeaf(metal);
             for (int i = 0; i < 2; i++)
             {
-                var panel = new GameObject(i == 0 ? "Port leaf" : "Starboard leaf");
-                panel.transform.SetParent(root, false);
-                if (i == 0) leaf = metal.Finish(panel);
+                var side = new GameObject(i == 0 ? "Port leaf" : "Starboard leaf");
+                side.transform.SetParent(root, false);
+                if (i == 0) leaf = metal.Finish(side);
                 else
                 {
-                    panel.AddComponent<MeshFilter>().sharedMesh = leaf;
-                    panel.AddComponent<MeshRenderer>().sharedMaterials = leaves[0].GetComponent<MeshRenderer>().sharedMaterials;
+                    side.AddComponent<MeshFilter>().sharedMesh = leaf;
+                    side.AddComponent<MeshRenderer>().sharedMaterials = leaves[0].GetComponent<MeshRenderer>().sharedMaterials;
                 }
-                leaves[i] = panel.AddComponent<BoxCollider>();
+                leaves[i] = side.AddComponent<BoxCollider>();
                 leaves[i].center = new(0, 1.018f, 0);
                 leaves[i].size = new(.5f, 1.948f, .046f);
             }
@@ -165,6 +166,7 @@ namespace Heliopause
                 panel.Show(progress);
                 return;
             }
+            panel?.Show(progress);
             var offset=game.Interior!=null?LeafOffset(progress):Vector3.right*(.25f+Travel*Aperture);
             leaves[0].transform.localPosition = -offset;
             leaves[1].transform.localPosition = offset;

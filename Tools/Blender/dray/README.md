@@ -37,7 +37,7 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 ## Rules the shape follows
 
 - Nothing is painted with words or numbers, and nothing is drawn that a player cannot use. The rules for every ship are in internal/knowledge/SHIP-RULES.md. Only live screens carry text.
-- The control beside a door or a ramp is not in the model. `table.py` says where it sits (`openings`, `panels`) and `ControlPanel.cs` mounts the same one on every ship.
+- The control beside a door or a ramp is not in the model. `table.py` says where it sits (`openings`, `panels`) and `TouchPlate.cs` mounts the same one on every ship.
 - Pods hang by four pins and touch nothing else. A claw swings along the ship, because there are only 12 cm between a pod and the door track.
 - No pipe crosses a gimbal. The chamber turns in a ball and is fed through its centre.
 - The crew door slides, it does not swing: the stair, the fore pod and the lift nozzle leave no room for a leaf.

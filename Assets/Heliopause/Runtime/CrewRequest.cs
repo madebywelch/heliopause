@@ -19,11 +19,12 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=6;
+        internal const int Layout=7;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
-        internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading" };
-        internal static readonly string[] Valves={ "Tap","Basin tap","Basin heater","Shower","Toilet lid","Flush","Shower temperature" };
+        internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading","Galley","Washroom","Porch","Ventilation","Heater",
+            "Deck","Chart","Hold","Cab","Work","Landing" };
+        internal static readonly string[] Valves={ "Tap","Basin tap","Basin heater","Shower","Toilet lid","Flush","Shower temperature",TouchBoard.Room };
 
         internal uint Number;
         internal int Actor,Ship;

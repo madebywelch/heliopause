@@ -238,7 +238,7 @@ namespace Heliopause
             {
                 Present=true, Isolated=Bay.Isolated, Overdrive=Power.Reactor?.Overdrive==true, Wet=joinery.WetOpen, WetAt=joinery.WetProgress,
                 Cell=Bay.Door.Open, CellAt=Bay.Door.Progress, Hold=Bay.CargoDoor?.Open==true, HoldAt=Bay.CargoDoor?.Progress??0,
-                Celsius=systems.Temperature, Switches=systems.SwitchState, Plumbing=systems.Plumbing
+                Celsius=systems.Temperature, Switches=(int)systems.SwitchState, Plumbing=systems.Plumbing
             };
             if(Hull.Plan!=null) return cabin;
             var fittings=new byte[joinery.FittingCount];
@@ -251,7 +251,7 @@ namespace Heliopause
         void Furnish(in CabinRecord cabin)
         {
             if(!cabin.Present) return;
-            systems.FollowSwitches((ushort)cabin.Switches,cabin.Celsius,true);
+            systems.FollowSwitches((uint)cabin.Switches,cabin.Celsius,true);
             systems.FollowWater(systems.Water,(byte)cabin.Plumbing,1);
             if(Bay.Isolated!=cabin.Isolated) Bay.Isolate();
             Bay.FollowIsolator(cabin.Isolated,true);

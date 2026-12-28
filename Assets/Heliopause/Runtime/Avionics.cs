@@ -172,7 +172,11 @@ namespace Heliopause
                 }
             }
             if(previous!=focus) next=0;
-            if(focus<0) return game.systems.Panel?.PointAt(new Ray(origin,direction),click,true);
+            if(focus<0)
+            {
+                var ray=new Ray(origin,direction);
+                return game.systems.Board?.PointAt(ray,click) ?? game.systems.Panel?.PointAt(ray,click,true);
+            }
             if(focus==AirFocus)
             {
                 if(click)
@@ -270,7 +274,7 @@ namespace Heliopause
                 else if(command=="Zoom") { WorldSurvey=false; wide=!wide; }
                 else if(command=="Weather") { LifeMap=WorldSurvey=InspectingWeather=false; WeatherChart=!WeatherChart; }
                 else if(focus<5 || focus>=6 && focus<=9) game.HelmAction(command);
-                else game.systems.Toggle(command);
+                else game.systems.Toggle(command=="Cabin" ? TouchBoard.Room : command);
                 bool enabled=focus switch
                 {
                     0=>RangeActive,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
@@ -1438,7 +1442,7 @@ namespace Heliopause
                 p.Bar(x,y+16,212,1.5f,Grid);
                 p.Bar(x,y,4,14,power?Cyan:Grid);
                 p.Text(x+15,y-6,StoreRoom && Circuits[i]=="Washroom"?"STORE ROOM":CircuitTitles[i],16,focus==18+i?Gold:White);
-                p.Text(x+190,y-6,power?"ON":"OFF",16,power?Cyan:Muted,true);
+                p.Text(x+190,y-6,power?"ON":i==0 && game.systems.IsOn("Night")?"NIGHT":"OFF",16,power?Cyan:Muted,true);
             }
             Doors(p);
         }

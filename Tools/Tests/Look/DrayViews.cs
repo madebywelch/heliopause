@@ -137,7 +137,7 @@ namespace Heliopause
             int n=0;
             foreach(var part in UnityEngine.Object.FindObjectsByType<LODGroup>())
             {
-                if(part.name!="Control panel" || !part.transform.IsChildOf(game.weather.transform) && !part.transform.IsChildOf(game.transform.root)) continue;
+                if(part.name!="Touch plate" || !part.transform.IsChildOf(game.weather.transform) && !part.transform.IsChildOf(game.transform.root)) continue;
                 var at=part.transform;
                 Debug.Log($"PANEL {n} at {at.position} facing {-at.forward}");
                 var way=-at.forward;

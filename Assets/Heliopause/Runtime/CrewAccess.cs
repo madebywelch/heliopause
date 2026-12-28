@@ -193,9 +193,9 @@ namespace Heliopause
                     game.systems.Toggle(r.Fixture);
                     return Now(game.systems.IsOn(r.Fixture)==r.Open);
                 default:
-                    // The shower has three temperatures and so no single end
-                    // state. It moves only from the setting the asker saw.
-                    if(r.Fixture!="Shower temperature" && game.systems.IsOn(r.Fixture)==r.Open) return CrewAnswer.Done;
+                    // The shower and the lamps of a room have three settings and so
+                    // no single end state. The water moves only from the one the asker saw.
+                    if(r.Fixture is not ("Shower temperature" or TouchBoard.Room) && game.systems.IsOn(r.Fixture)==r.Open) return CrewAnswer.Done;
                     if(((game.systems.Plumbing^r.Seen)&CabinSystems.ValveMask(r.Fixture))!=0) return CrewAnswer.Stale;
                     if(game.systems.Target(ray.origin,ray.direction)!=r.Fixture) return CrewAnswer.Reach;
                     game.systems.Toggle(r.Fixture);

@@ -10,16 +10,6 @@ namespace Heliopause
     {
         const string Prefix="Kestrel moving ";
         readonly Dictionary<string,(Transform pose,Bounds rest)> assemblies=new();
-        readonly CabinSystems systems;
-        readonly List<Control> controls=new();
-
-        sealed class Control
-        {
-            public string circuit;
-            public Transform pose;
-            public Vector3 pivot,axis;
-            public float angle,travel;
-        }
 
         public Transform Root { get; }
 
@@ -35,7 +25,6 @@ namespace Heliopause
 
         public KestrelInterior(Expedition game,KestrelModel model)
         {
-            systems=game.systems;
             Root=new GameObject("Cabin mechanisms").transform;
             Root.SetParent(model.transform,false);
             shield.SetParent(Root,false);
@@ -56,20 +45,13 @@ namespace Heliopause
                 part.Transform.SetParent(group.pose,false);
             }
             game.joinery.BindInterior(this);
-            ControlAt("Tap","Tap",Vector3.forward,-32,new(-3.104f,1.005f,4.064f));
-            ControlAt("Forward","Forward hob",Vector3.up,-98);
-            ControlAt("Aft","Aft hob",Vector3.up,-98);
-            ControlAt("WashTap","Basin tap",Vector3.right,-78,new(-3.485f,1.103f,-3.362f));
-            ControlAt("WashTemp","Basin heater",Vector3.right,78,new(-3.485f,1.103f,-3.742f));
-            Fixture("Tap",new(-3.104f,1.07f,4.106f),new(.076f,.25f,.077f));
-            Fixture("Tap",new(-2.973f,1.121f,4.106f),new(.299f,.09f,.073f));
-            Fixture("Basin tap",new(-3.365f,1.074f,-3.552f),new(.276f,.082f,.076f));
         }
 
-        public void Fixture(string circuit,Vector3 center,Vector3 size) =>
-            systems.AddFixture(circuit,center,size);
-
-        internal Transform Get(string name) => assemblies[name].pose;
+        // The Sounder still carries the lever of her own engine room.
+        internal void Retire(string name)
+        {
+            if(assemblies.TryGetValue(name,out var old)) old.pose.gameObject.SetActive(false);
+        }
         internal Bounds Envelope(string name) => assemblies[name].rest;
 
         // The same closed envelope on a model that nobody fitted out, for the
@@ -94,25 +76,6 @@ namespace Heliopause
             collider.center=rest.center;
             collider.size=rest.size;
             return collider;
-        }
-
-        void ControlAt(string name,string circuit,Vector3 axis,float angle,Vector3? pivot=null)
-        {
-            var (pose,rest)=assemblies[name];
-            controls.Add(new Control{circuit=circuit,pose=pose,pivot=pivot??rest.center,axis=axis,angle=angle});
-            Fixture(circuit,rest.center,rest.size+Vector3.one*.046f);
-        }
-
-        internal void Tick(float dt)
-        {
-            foreach(var control in controls)
-            {
-                float next=Mathf.MoveTowards(control.travel,systems.IsOn(control.circuit)?1:0,dt/.19f);
-                if(next==control.travel) continue;
-                control.travel=next;
-                var rotation=Quaternion.AngleAxis(control.angle*Mathf.SmoothStep(0,1,next),control.axis);
-                control.pose.SetLocalPositionAndRotation(control.pivot-rotation*control.pivot,rotation);
-            }
         }
     }
 }

@@ -236,7 +236,7 @@ namespace Heliopause
 
             LightSky(game,air,column,inverse,eyeAltitude,space,dust);
             fronts.Render(game,Airflow);
-            for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
+            for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space) * (game.VesselLights?.Share(i)??1);
 
             Snow.Render(game,air,Contact,inverse,onFoot ? observer : Vector3.zero,eyeAltitude,dt);
             lighting?.Update(game,dt);

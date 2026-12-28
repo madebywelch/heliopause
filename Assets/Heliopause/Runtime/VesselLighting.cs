@@ -42,7 +42,7 @@ namespace Heliopause
         readonly int[] drawn={-1,-1,-1};
         int active;
         static readonly string[] Circuits={
-            "Cabin","Galley","Washroom","Reading","Chart","Deck","Instruments","Porch","Forward hob","Aft hob","Hold","Cab"
+            "Cabin","Galley","Washroom","Reading","Chart","Deck","Instruments","Porch","Forward hob","Aft hob","Hold","Cab","Night"
         };
         Vector3 direction;
         float sunlight, elapsed;

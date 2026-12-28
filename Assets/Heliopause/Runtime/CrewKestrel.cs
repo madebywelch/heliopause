@@ -132,6 +132,11 @@ namespace Heliopause
                 faults=damage;
                 landingLights=frame.Lights;
                 deckLights=frame.DeckLight;
+                for(int i=0;plates!=null && i<plates.Length;i++)
+                {
+                    var acts=TouchBoard.Acts(KestrelPlates.All[i].fields);
+                    for(int k=0;k<acts.Length;k++) plates[i].Set(k,TouchBoard.Level(acts[k],c=>systems?.IsOn(peer,c,false)??false));
+                }
                 foreach(var lamp in lamps)
                 {
                     bool broken=damage?.Dark(lamp.bounds)==true;
@@ -152,6 +157,7 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 Systems(peer,frame,damage);
+                entrance?.Show(frame.HatchOpen ? 1 : 0);
                 if(ramp!=null && (ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope))
                 {
                     ramp.Pose(frame.RampProgress,frame.RampSlope);
@@ -170,6 +176,9 @@ namespace Heliopause
                     if(privacy[i]) privacy[i].localPosition=Joinery.PrivacyOffset(i,frame.WetProgress);
                 }
             }
+
+            TouchPlate[] plates;
+            TouchPlate entrance;
 
             void FitCabin()
             {
@@ -208,6 +217,10 @@ namespace Heliopause
                 }
                 cabinContacts=cabin.GetComponentsInChildren<Collider>(true);
                 colliding=null;
+                plates=System.Array.ConvertAll(KestrelPlates.All,p=>TouchBoard.Build(cabin,p,false));
+                entrance=new TouchPlate(cabin,BoardingSteps.HatchPanels,Sign.Door,false);
+                new TouchPlate(cabin,KestrelPlates.Washroom,Sign.Door,false);
+                new TouchPlate(cabin,KestrelPlates.Engineering,Sign.Door,false);
             }
 
             internal override void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,

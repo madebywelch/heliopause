@@ -21,6 +21,11 @@ namespace Heliopause
         readonly List<Mesh> lenses=new();
         readonly MaterialPropertyBlock block=new();
         Expedition vessel;
+        // What is left of the lamps of a room at night.
+        const float Glimmer=.13f;
+        bool dims, resting;
+        readonly List<bool> dimmed=new();
+        internal float Share(int lamp) => resting && lamp<dimmed.Count && dimmed[lamp] ? Glimmer : 1;
         public bool NeedsService { get; private set; }
         public int Count => fixtures.Count;
         public bool Broken(int index) => fixtures[index].broken;
@@ -101,18 +106,22 @@ namespace Heliopause
             LoadKW=0;
             int exterior=0,steps=0,active=0,burning=0;
             Shine(game);
+            resting=dims && game.systems.IsOn("Night");
             foreach(var f in fixtures)
             {
                 // The original ship already switches its grouped diffuser
                 // materials in CabinSystems. Override only damaged fittings.
                 if(!Kestrel.Active && !f.broken && !f.dark) continue;
                 bool on=!f.broken && !f.dark && game.systems.IsOn(f.circuit);
+                // Ships without night lamps turn the ones of their rooms down.
+                bool night=!on && f.circuit=="Cabin" && resting && !f.broken && !f.dark;
+                on|=night;
                 if(f.lamp) f.lamp.enabled=on;
                 if(f.bounce) f.bounce.enabled=on;
                 if(f.lens)
                 {
                     f.lens.GetPropertyBlock(block,f.slot);
-                    block.SetColor("_EmissionColor",on ? f.glow : Color.black);
+                    block.SetColor("_EmissionColor",night ? f.glow*Glimmer : on ? f.glow : Color.black);
                     block.SetColor("_BaseColor",on ? f.tint : f.broken ?
                         new Color(.046f,.038f,.032f) : new Color(.24f,.24f,.22f));
                     f.lens.SetPropertyBlock(block,f.slot);
@@ -398,6 +407,8 @@ namespace Heliopause
                 if(f.lamp && f.circuit is not ("Landing" or "Porch" or "Work")) cabin.Add(f.lamp);
                 if(f.bounce) cabin.Add(f.bounce);
             }
+            dims=!fixtures.Exists(f=>f.circuit=="Night");
+            foreach(var lamp in cabin) dimmed.Add(dims && fixtures.Exists(f=>f.circuit=="Cabin" && (f.lamp==lamp || f.bounce==lamp)));
             game.weather.BindCabin(cabin.ToArray());
             Apply(game);
         }
@@ -578,9 +589,6 @@ namespace Heliopause
             else if(circuit=="Galley") Beam("Work light",Vector3.down,1.94f,1.12f,128);
             else if(circuit=="Reading" && size.x<.2f)
             {
-                // Only the bedside lamp has a local switch. Passive diffusers,
-                // doorway trims and overhead strips are controlled at Habitat.
-                vessel.Interior.Fixture("Reading",p,size+Vector3.one*.042f);
                 vessel.weather.readingLight=Beam("Reading lamp",new(.31f,-.78f,-.67f),1.93f,.92f,98);
                 vessel.weather.readingBulb=renderer;
             }

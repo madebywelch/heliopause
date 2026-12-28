@@ -31,13 +31,6 @@ namespace Heliopause
         float lowerY, sampleStep, radiusSquared;
         float obstructionUntil;
 
-        // A retracted privacy leaf exposes just 54 mm beside the wet-room
-        // partition. The two vertical jambs are reachable from either face.
-        static readonly Bounds[] PrivacyJambs={
-            new(new(-1.15f,1.20f,-2.691f),new(.25f,1.14f,.196f)),
-            new(new(-1.15f,1.20f,-3.929f),new(.25f,1.14f,.196f))
-        };
-
         sealed class Part
         {
             public BoxCollider shape;
@@ -103,7 +96,7 @@ namespace Heliopause
             IndexParts();
         }
 
-        // The hauler's rooms have one moving leaf that holds air, with a switch on
+        // The hauler's rooms have one moving leaf that holds air, with a plate on
         // each side of it. Everything else that opens stands in the plan, and there
         // are no more of them than the cutter has.
         internal void BindRig(ShipRig rig,KestrelModel model)
@@ -151,12 +144,12 @@ namespace Heliopause
             moving.AddRange(blinds);
             parts=moving.ToArray();
             toilet=rig;
-            panel=new ControlPanel(rig.Body("Cab"),opening.panels);
+            panel=new TouchPlate(rig.Body("Cab"),opening.panels,Sign.Door);
             panel.Show(0);
             IndexParts();
         }
         ShipRig toilet;
-        ControlPanel panel;
+        TouchPlate panel;
         readonly List<Part> blinds=new();
         // Changes when a blind has come to rest elsewhere, for the light it lets in.
         internal int Shade
@@ -204,6 +197,7 @@ namespace Heliopause
             pantry.interlock=moving.FindAll(p=>p.shape.name is "Galley7" or "Tall2").ToArray();
             foreach(var other in pantry.interlock) other.interlock=new[]{pantry};
             parts=moving.ToArray();
+            panel=new TouchPlate(cabin.Root,KestrelPlates.Washroom,Sign.Door);
             IndexParts();
         }
 
@@ -310,7 +304,8 @@ namespace Heliopause
 
         Part Aim(Ray ray)
         {
-            if (parts==null) return null;
+            // An open leaf runs close behind the wall that carries a plate.
+            if (parts==null || TouchPlate.Room(ray)) return null;
             float best=2.35f;
             Part choice=null;
             foreach (var part in parts)
@@ -322,7 +317,7 @@ namespace Heliopause
                 best=hit.distance;
                 choice=part;
             }
-            if (toilet!=null)
+            if (panel!=null)
             {
                 if (Physics.Raycast(ray,out var hit,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && panel.Owns(hit.collider))
                 {
@@ -330,16 +325,9 @@ namespace Heliopause
                     choice=panels[0];
                 }
             }
-            else if (Kestrel.Active)
-                foreach (var jamb in PrivacyJambs)
-                    if (jamb.IntersectRay(ray,out float d) && d>0 && d<best)
-                    {
-                        best=d;
-                        choice=panels[0];
-                    }
             if (choice==null) return null;
             if (Physics.Raycast(ray,out var blocker,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
-                blocker.collider!=choice.shape && blocker.distance<best-(toilet!=null?.16f:Kestrel.Active?.012f:.108f)) return null;
+                blocker.collider!=choice.shape && !(choice.bathroom && panel?.Owns(blocker.collider)==true) && blocker.distance<best-(toilet!=null?.16f:Kestrel.Active?.012f:.108f)) return null;
             return choice;
         }
 
@@ -480,6 +468,7 @@ namespace Heliopause
                 else toilet.Slide(part.body,part.travel*stroke);
                 return;
             }
+            if (part.bathroom && part==panels[0]) panel?.Show(progress);
             part.Pose(progress,out var position,out var rotation);
             part.shape.transform.SetPositionAndRotation(position,rotation*part.orientation);
         }

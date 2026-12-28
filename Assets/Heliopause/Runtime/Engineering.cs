@@ -13,17 +13,17 @@ namespace Heliopause
         readonly Expedition game;
         readonly CharacterController motor;
         readonly Transform lever;
-        Transform visitingLever;
         static readonly Vector3 Hinge=new(.239f,1.048f,-9.172f);
         readonly Collider target, cabinet;
+        // The Kestrel and her sister have a touch plate in the place of the lever.
+        readonly TouchPlate plate;
         readonly Vector3 origin, pivot;
-        readonly Quaternion bind, facing=Quaternion.identity;
+        readonly Quaternion bind;
         readonly EntryHeat heat;
         readonly Panel display;
         readonly ReactorPanel reactorPanel;
         readonly Material ink;
         float stroke, redraw;
-        ShipType vessel;
 
         public EngineeringDoor Door { get; }
         public CargoDoor CargoDoor { get; private set; }
@@ -70,7 +70,6 @@ namespace Heliopause
         internal void UseVessel(ShipType ship)
         {
             if(!Stations) return;
-            vessel=ship;
             if(ship.Stern) CargoDoor??=new CargoDoor(game,motor);
             else if(CargoDoor!=null)
             {
@@ -78,15 +77,10 @@ namespace Heliopause
                 CargoDoor=null;
             }
             Stations.SetLocalPositionAndRotation(ship.ReactorShift,Facing(ship));
-            // Any other hull has its own lever meshes baked in its deck
-            // coordinates. Group all finishes around the same moving pivot.
-            if(game.Crew?.Deck is KestrelModel deck && deck!=game.Model && !(visitingLever=deck.transform.Find("Visiting isolator")))
-            {
-                visitingLever=new GameObject("Visiting isolator").transform;
-                visitingLever.SetParent(deck.transform,false);
+            // Her sister brings the lever that the plate has replaced.
+            if(game.Crew?.Deck is KestrelModel deck && deck!=game.Model)
                 foreach(var part in deck.Parts)
-                    if(part.Name=="Kestrel moving Isolator") part.Transform.SetParent(visitingLever,false);
-            }
+                    if(part.Name=="Kestrel moving Isolator") part.Renderer.enabled=false;
             redraw=0;
         }
 
@@ -107,9 +101,8 @@ namespace Heliopause
                 Stations.SetParent(game.Interior.Root,false);
                 UseVessel(game.Hull);
                 reactorPanel=new ReactorPanel(game,Stations);
-                facing=Stations.rotation;
-                pivot=Stations.TransformPoint(Hinge);
-                lever=game.Interior.Get("Isolator");
+                game.Interior.Retire("Isolator");
+                plate=new TouchPlate(Stations,KestrelPlates.Isolator,Sign.Drive);
                 BoxCollider Contact(string name,Vector3 at,Vector3 size)
                 {
                     var t=new GameObject(name).transform;
@@ -119,10 +112,7 @@ namespace Heliopause
                     box.size=size;
                     return box;
                 }
-                var handle=Contact("Drive isolator",Hinge,new(.143f,.049f,.143f));
-                handle.center=new(0,0,.072f);
-                target=handle;
-                cabinet=Contact("Drive cabinet",new(0,1.048f,-9.26f),new(.712f,.355f,.069f));
+                Contact("Drive cabinet",new(0,1.048f,-9.26f),new(.712f,.355f,.069f));
             }
             else
             {
@@ -131,14 +121,17 @@ namespace Heliopause
                 target=ship.Find("Drive isolator")?.GetComponent<Collider>();
                 cabinet=ship.Find("Drive cabinet")?.GetComponent<Collider>();
             }
-            if (!lever || !target)
+            if (plate==null && (!lever || !target))
             {
                 Debug.LogError("Drive isolator is unbound. Rebuild the cabin and scene with Shipyard.",game);
                 return;
             }
-            origin=lever.position;
-            bind=lever.rotation;
-            Pose();
+            if(lever)
+            {
+                origin=lever.position;
+                bind=lever.rotation;
+                Pose();
+            }
 
             heat=ship.GetComponent<EntryHeat>();
             var mount=new GameObject("Engineering diagnostics").transform;
@@ -195,7 +188,8 @@ namespace Heliopause
         public bool CanUse(RaycastHit hit)
         {
             const float reach=1.36f;
-            if(display==null || !target || game.Outside || !game.Feet.Grounded || stroke!=(Isolated?1:0)) return false;
+            if(display==null || game.Outside || !game.Feet.Grounded || stroke!=(Isolated?1:0)) return false;
+            if(plate!=null) return plate.Owns(hit.collider) && hit.distance<=reach+.25f;
             if(hit.collider==target) return hit.distance<=reach;
             if(!cabinet || hit.collider!=cabinet) return false;
 
@@ -238,7 +232,7 @@ namespace Heliopause
 
         public void Toggle()
         {
-            if(game.Route.Active || display==null || !target || stroke!=(Isolated?1:0)) return;
+            if(game.Route.Active || display==null || stroke!=(Isolated?1:0)) return;
             Isolated=!Isolated;
             if(Isolated) game.IsolateDrive();
             game.SwitchSound(!Isolated);
@@ -258,7 +252,7 @@ namespace Heliopause
         // the lever and refresh the panel, never touching their parked drive.
         internal void FollowIsolator(bool isolated,bool boarding)
         {
-            if(display==null || !target || (!boarding && Isolated==isolated)) return;
+            if(display==null || (!boarding && Isolated==isolated)) return;
             Isolated=isolated;
             if(boarding)
             {
@@ -270,14 +264,10 @@ namespace Heliopause
 
         void Pose()
         {
+            if(!lever) return;
             float angle=Mathf.SmoothStep(-30,30,stroke);
-            var turn=Quaternion.AngleAxis(angle,facing*Vector3.right);
+            var turn=Quaternion.AngleAxis(angle,Vector3.right);
             lever.SetPositionAndRotation(pivot+turn*(origin-pivot),turn*bind);
-            if(visitingLever && visitingLever.gameObject.activeInHierarchy)
-            {
-                LeverPose(vessel,angle,out var at,out var swivel);
-                visitingLever.SetLocalPositionAndRotation(at,swivel);
-            }
             target.transform.localRotation=Quaternion.Euler(angle,0,0);
         }
 
@@ -286,6 +276,7 @@ namespace Heliopause
             Door.Tick(dt);
             CargoDoor?.Tick(dt);
             reactorPanel?.Tick(dt);
+            plate?.Set(0,!game.Power.Live ? TouchPlate.State.Dead : Isolated ? TouchPlate.State.Off : TouchPlate.State.On);
             if(display==null) return;
             float next=Mathf.MoveTowards(stroke,Isolated?1:0,dt/.23f);
             if(stroke!=next)

@@ -15,6 +15,7 @@ namespace Heliopause
         [SerializeField] Shader galley, wetShader;
         WetRoom wet;
         internal DrayPanel Panel { get; private set; }
+        internal TouchBoard Board { get; private set; }
         WaterState water=WaterState.Full;
         public WaterState Water => water;
         public Vector3 ShowerHead => wet?.ShowerHead ?? Vector3.zero;
@@ -24,34 +25,38 @@ namespace Heliopause
         [SerializeField] Renderer[] rings;
         Material effects;
         GameObject basin;
-        readonly HashSet<string> disabled=new() { "Heater","Tap","Basin tap","Basin heater","Forward hob","Aft hob" };
+        readonly HashSet<string> disabled=new() { "Heater","Tap","Basin tap","Basin heater","Forward hob","Aft hob","Dark" };
         // Wire order. Capture the physical switches even when the bus is dead.
         static readonly string[] Switches={"Cabin","Galley","Reading","Chart","Heater","Ventilation",
             "Deck","Washroom","Porch","Landing","Instruments","Forward hob","Aft hob",
             // The hauler lights its hold, its cab and its working places apart.
-            "Hold","Cab","Work"};
-        // The last three belong to hulls with a plan. No other ship sends them.
-        internal static int SwitchMask(ShipType ship) => (1<<Switches.Length-(ship?.Plan!=null ? 0 : 3))-1;
+            "Hold","Cab","Work",
+            // Set when the night lamps are to stay off as well. An old save has
+            // nothing here, and there they come on with the others off.
+            "Dark"};
+        const int Rooms=13, Every=16;
+        // Three of them belong to hulls with a plan. No other ship sends those.
+        internal static int SwitchMask(ShipType ship) => (1<<(ship?.Plan!=null ? Every : Rooms))-1 | 1<<Every;
         internal static int SwitchIndex(string name) => System.Array.IndexOf(Switches,name);
         internal float Temperature => celsius;
-        internal ushort SwitchState
+        internal uint SwitchState
         {
             get
             {
                 int bits=0;
                 for(int i=0;i<Switches.Length;i++)
                     if(!disabled.Contains(Switches[i])) bits|=1<<i;
-                return (ushort)(bits&SwitchMask(game.Hull));
+                return (uint)(bits&SwitchMask(game.Hull));
             }
         }
 
-        internal void FollowSwitches(ushort bits,float temperature,bool refresh)
+        internal void FollowSwitches(uint bits,float temperature,bool refresh)
         {
             celsius=temperature;
             if(bits!=SwitchState)
             {
                 for(int i=0;i<Switches.Length;i++)
-                    if((bits&(1<<i))==0) disabled.Add(Switches[i]);
+                    if((bits&(1u<<i))==0) disabled.Add(Switches[i]);
                     else disabled.Remove(Switches[i]);
                 refresh=true;
             }
@@ -67,7 +72,8 @@ namespace Heliopause
         public bool IsOn(string circuit)
         {
             // They come on when the cell goes dark, to find the way by.
-            if(circuit=="Night") return game.Power.Live && disabled.Contains("Cabin");
+            if(circuit=="Night") return game.Power.Live && disabled.Contains("Cabin") && disabled.Contains("Dark");
+            if(circuit==TouchBoard.Room) circuit="Cabin";
             if(wet==null && circuit is "Shower" or "Flush" or "Toilet lid" or "Shower temperature") return false;
             return wet?.State(circuit) ?? (game.Power.Live && !disabled.Contains(circuit));
         }
@@ -78,7 +84,7 @@ namespace Heliopause
                 return water.Fresh<=0?"Fresh tank empty":"Grey tank full";
             if(circuit=="Flush" && !IsOn(circuit) && !water.CanFlush)
                 return water.Fresh<WaterState.FlushLitres?"Not enough fresh water":"Black tank full";
-            return wet?.Describe(circuit,game.Settings) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
+            return wet?.Describe(circuit,game.Settings) ?? Board?.Label(circuit) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
         }
 
         public void RestoreWater(WaterState state)
@@ -123,6 +129,8 @@ namespace Heliopause
         // Visiting uses the captain's tank volumes and valve positions. Only
         // the captain runs the pump simulation and reserves flush water.
         const int Tap=1,Basin=2,Heater=4,Shower=8,Lid=16,Flush=32;
+        // Cool, warm, hot.
+        internal int Heat => wet?.Preset??0;
         public byte Plumbing => (byte)((IsOn("Tap")?Tap:0) | (IsOn("Basin tap")?Basin:0) |
             (IsOn("Basin heater")?Heater:0) | (IsOn("Shower")?Shower:0) |
             (IsOn("Toilet lid")?Lid:0) | (IsOn("Flush")?Flush:0) | (wet?.Preset??0)<<6);
@@ -154,7 +162,6 @@ namespace Heliopause
             bool running=(plumbing&Shower)!=0;
             wet?.Follow(running,(plumbing&Lid)!=0,(byte)(plumbing>>6),(plumbing&Flush)!=0,dt);
             if(wasRunning!=running) game.sounds.Shower(running);
-            game.Interior?.Tick(dt);
         }
 
         public float LoadKW
@@ -180,6 +187,7 @@ namespace Heliopause
                 if(IsOn("Ventilation")) total+=.12f;
                 if(IsOn("Instruments")) total+=.064f;
                 total+=.016f; // Engineering diagnostics stay live with the helm dark.
+                if(IsOn("Night")) total+=.012f;
                 if(IsOn("Tap")) total+=.09f;
                 foreach(var hob in hotplates) if(hob.enabled) total+=HobKW;
                 return total;
@@ -243,6 +251,7 @@ namespace Heliopause
         void Start()
         {
             block=new MaterialPropertyBlock();
+            Board=new TouchBoard(game);
             if(!game.Model) BindLights();
             effects=new Material(galley);
             void Bind(Renderer renderer,float mode)
@@ -279,9 +288,14 @@ namespace Heliopause
                 }
                 wet=new WetRoom(root,root,wetShader,game.suit,game.Interior);
                 WetMirror.Install(game);
+                Board.Fit(KestrelPlates.All,_=>root);
             }
             // The plumbing of a hull with a plan has no switches yet.
-            else if(game.Model) Panel=new DrayPanel(game,game.Model.Rig);
+            else if(game.Model)
+            {
+                Panel=new DrayPanel(game,game.Model.Rig);
+                if(game.Model.Rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,name=>string.IsNullOrEmpty(name) ? game.Model.Rig.Root : game.Model.Rig.Body(name));
+            }
             else
             {
                 if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
@@ -328,7 +342,18 @@ namespace Heliopause
 
         public void Toggle(string circuit)
         {
-            if(!game.Power.Live && circuit!="Toilet lid") return;
+            if(!game.Power.Live && circuit is not ("Toilet lid" or "Reactor")) return;
+            if(Board?.Work(circuit,false)==true) return;
+            if(circuit==TouchBoard.Room)
+            {
+                // Off, night, full and round again.
+                if(IsOn("Cabin")) { disabled.Add("Cabin"); disabled.Remove("Dark"); }
+                else if(IsOn("Night")) { disabled.Remove("Cabin"); disabled.Add("Dark"); }
+                else disabled.Add("Dark");
+                Apply();
+                Click(IsOn("Cabin") || IsOn("Night"));
+                return;
+            }
             if(circuit is "Tap" or "Basin tap" or "Shower" && !water.CanDraw) return;
             if(circuit=="Flush")
             {
@@ -341,7 +366,13 @@ namespace Heliopause
                 Apply();
             }
             if(circuit=="Shower") game.sounds.Shower(IsOn(circuit));
-            else if(game.Seat!=Expedition.Station.Helm) game.SwitchSound(IsOn(circuit));
+            if(circuit!="Toilet lid") Click(IsOn(circuit));
+        }
+
+        // The seat has a sound of its own for its keys.
+        void Click(bool on)
+        {
+            if(game.Seat!=Expedition.Station.Helm && game.sounds) game.sounds.Panel(on);
         }
 
         // A half-degree deadband prevents heater chatter. The same relay
@@ -367,9 +398,10 @@ namespace Heliopause
         void LateUpdate()
         {
             if(game.Halted || game.Lost) return;
-            game.Interior?.Tick(Time.deltaTime);
             Panel?.Tick(Time.deltaTime);
             wet?.Tick(Time.deltaTime);
+            Board?.Tick();
+            TouchPlate.Tick(Time.deltaTime,game.Crew?.Visiting==true ? .8f : 0);
         }
 
         internal void AddFixture(string circuit,Vector3 center,Vector3 size) =>
@@ -391,6 +423,8 @@ namespace Heliopause
         {
             bool live=game.Power.Live;
             var ray=new Ray(eye,direction);
+            // A dead plate has nothing to say, the starter of the reactor apart.
+            if(Board?.Target(ray) is string plate) return live || plate=="Reactor" ? plate : null;
             string choice=null;
             float distance=2.05f;
             wet?.Test(ray,live,ref choice,ref distance);

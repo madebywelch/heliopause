@@ -12,7 +12,7 @@ namespace Heliopause
         const float PlugOut=.135f, PlugAft=1.24f;
         ShipRig hoist;
         BoxCollider plugLeaf;
-        ControlPanel panel;
+        TouchPlate panel;
         Vector3 stairFoot;
 
         internal bool Hoisted => hoist!=null;
@@ -29,7 +29,7 @@ namespace Heliopause
             plugLeaf.transform.SetParent(game.hatch,false);
             plugLeaf.transform.localPosition=door.transform.localPosition;
             plugLeaf.size=door.size;
-            panel=new ControlPanel(rig.Root,rig.Plan.Door("Crew door").panels);
+            panel=new TouchPlate(rig.Root,rig.Plan.Door("Crew door").panels,Sign.Door);
             deck=rig.Solid("Stair","Steps");
             stairFoot=rig.Plan.stair.foot;
             pitch=0;
@@ -77,7 +77,7 @@ namespace Heliopause
             game.hatch.localPosition=Plug(Mathf.SmoothStep(0,1,t));
             game.seal.enabled=t<.98f;
             plugLeaf.enabled=!game.seal.enabled;
-            panel.Show(t);
+            panel.Show(t,Deployment is >0 and <1);
         }
 
         bool HoistHits(float lift)

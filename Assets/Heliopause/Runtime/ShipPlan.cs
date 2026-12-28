@@ -76,7 +76,17 @@ namespace Heliopause
             public Vector3 grip;
         }
 
+        // Touch plates that work the ship from her rooms, see TouchBoard. The ones of
+        // doors and ramps stand at their openings. up is the top of the symbols.
+        [Serializable] public sealed class Plate
+        {
+            public string name,body;
+            public Vector3 center,normal,up;
+            public string[] fields;
+        }
+
         public Body[] bodies;
+        public Plate[] touchPlates;
         public Touch[] touch;
         public Solid[] colliders,sweep,underside;
         public Leg[] legs;

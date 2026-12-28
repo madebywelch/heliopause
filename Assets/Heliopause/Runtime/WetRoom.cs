@@ -11,6 +11,7 @@ namespace Heliopause
         const float FlushSeconds=2.4f;
         static readonly float[] Temperatures={18,33,39};
         static readonly string[] Settings={"COOL","WARM","HOT"};
+        // Touch plates work the water of the Kestrel. Only the old rig has knobs.
         readonly Joint heat, valve, lid, button;
         readonly Material water;
         readonly Mesh streams;
@@ -193,9 +194,6 @@ namespace Heliopause
             if(kestrel)
             {
                 rose=new(-2.912f,1.959f,-2.296f);
-                heat=new Joint(cabin,"Heat",interior.Envelope("Heat").center,.032f,interior);
-                valve=new Joint(cabin,"Flow",interior.Envelope("Flow").center,.032f,interior);
-                button=new Joint(cabin,"Flush",interior.Envelope("Flush").center,.023f,interior);
                 lid=new Joint(cabin,"Lid",new(-3.398f,.455f,-4.647f),.005f,interior,Vector3.back);
             }
             else
@@ -235,7 +233,7 @@ namespace Heliopause
         public void Test(Ray ray,bool live,ref string nearest,ref float range)
         {
             lid.Test(ray,"Toilet lid",ref nearest,ref range);
-            if(!live) return;
+            if(!live || kestrel) return;
             heat.Test(ray,"Shower temperature",ref nearest,ref range);
             valve.Test(ray,"Shower",ref nearest,ref range);
             button.Test(ray,"Flush",ref nearest,ref range);
@@ -297,10 +295,10 @@ namespace Heliopause
             // A visitor holds the final pose until the captain clears the
             // flush bit. A late snapshot must not restart the animation.
             flush=Mathf.Max(flushing?.001f:0,flush-dt);
-            heat.Pose(heatAngle);
-            valve.Pose(flowAngle);
+            heat?.Pose(heatAngle);
+            valve?.Pose(flowAngle);
             lid.Pose((kestrel?-91:-94)*Mathf.SmoothStep(0,1,travel));
-            button.Pose(0,.008f*Mathf.Clamp01(flush*6)*Mathf.Clamp01((FlushSeconds-flush)*12));
+            button?.Pose(0,.008f*Mathf.Clamp01(flush*6)*Mathf.Clamp01((FlushSeconds-flush)*12));
             // Let the last droplets finish their flight after the valve closes.
             if(running) tail=0;
             else tail=Mathf.Min(1,tail+dt/.51f);

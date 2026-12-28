@@ -120,19 +120,19 @@ def slab(name,center,size,mat,axis=2,r=.019,n=4):
 
 def mechanisms():
     def mixer(x,y,z,w,d,h):
-        if 3.38<y<3.466 and 1.091<z<1.15 and .08<abs(x-2.296)<.18:
-            return 'Flow' if x<2.296 else 'Heat'
+        # Every control of the ship is a touch plate, see KestrelPlates.cs. The
+        # knobs go with their collars and leave the body of the mixer clean.
+        if 3.38<y<3.50 and 1.07<z<1.15 and .08<abs(x-2.296)<.18:return False
 
     def toilet(x,y,z,w,d,h):
         if abs(y-3.33)<.003 and .421<z<.435:return False
         if x<4.8 and z>.447 and y<3.3:return 'Lid'
-        if y>3.448 and .92<z<.98 and w<.15:return 'Flush'
+        if y>3.448 and .92<z<.98 and w<.15:return False
 
     def vanity(x,y,z,w,d,h):
         if y<3.04 and w<.76 and .295<z<.725:return 'Vanity'+str(int(z>.54))
         if .51<z<.52 and w>.9:return False
-        if 1.088<z<1.116 and 3.42<y<3.50 and abs(x-3.552)>.14:
-            return 'WashTap' if x<3.552 else 'WashTemp'
+        if 1.07<z<1.13 and 3.42<y<3.56 and .14<abs(x-3.552)<.24:return False
 
     def entry(x,y,z,w,d,h):
         if .22<z<.236 and d>.92:return False
@@ -150,9 +150,8 @@ def mechanisms():
             if 0<=i<8:
                 if 3<=i<=6:return 'Pan'+str(i)+str(0 if z<.45 else 1 if z<.674 else 2)
                 return 'Galley'+str(i)
-        if -4.09<x<-4 and 1<z<1.08 and y>3:return 'Tap'
-        if .93<z<.96 and 2.61<y<2.66 and w<.075:
-            return 'Forward' if x<-1.77 else 'Aft'
+        if -4.09<x<-4 and 1<z<1.08 and y>3:return False
+        if .93<z<.96 and 2.61<y<2.66 and w<.075:return False
 
     def pantry(x,y,z,w,d,h):
         # Remove solid proxies behind all faces. New carcasses have usable shelves.
@@ -314,20 +313,14 @@ def doors(steel,enamel,trim,shadow,teal):
         for h in (base-.008,top+.008):
             plate(None,0,0,h,4*width,.015,.015,steel,.006)
 
-    # Power breaker and live engineering display on the axial pressure case.
+    # Live engineering display on the axial pressure case, and the recess of the
+    # plate that opens the drive circuit.
     for x,w,d,h,mat in [(9.303,.754,.076,.381,shadow),(9.261,.722,.025,.356,steel),
                         (9.24,.704,.024,.337,teal)]:
         slab(None,(x,0,1.048),(d,w,h),mat,0,.064)
     slab(None,(9.224,.091,1.048),(.013,.492,.268),shadow,0,.019)
     slab(None,(9.216,-.239,1.048),(.046,.151,.238),steel,0,.034)
     slab(None,(9.201,-.239,1.048),(.018,.109,.203),shadow,0,.028)
-    slab(None,(9.172,-.239,1.048),(.036,.074,.036),steel,1,.018)
-    for s in (-1,1):
-        slab(None,(9.172,-.239+s*.061,1.048),(.036,.016,.036),steel,1,.018)
-        slab("Isolator",(9.172,-.239+s*.045,1.048),(.036,.014,.036),trim,1,.018)
-        slab("Isolator",(9.105,-.239+s*.045,1.048),(.117,.014,.019),steel,1,.009)
-    slab("Isolator",(9.048,-.239,1.048),(.036,.132,.036),trim,1,.017)
-    slab("Isolator",(9.048,-.239,1.048),(.04,.085,.04),teal,1,.018)
 
 
 def prepare():

@@ -119,7 +119,7 @@ namespace Heliopause
         {
             readonly ShipRig hull;
             readonly BoxCollider leaf;
-            readonly ControlPanel panel;
+            readonly TouchPlate panel;
             internal readonly float Half;
             public Transform Root {get;}
 
@@ -132,7 +132,7 @@ namespace Heliopause
                 Root.SetParent(hull.Root,false);
                 Root.localPosition=Vector3.forward*opening.center.z;
                 leaf=hull.Solid("Hold door","Hold door leaf");
-                panel=new ControlPanel(hull.Root,opening.panels);
+                panel=new TouchPlate(hull.Root,opening.panels,Sign.Door);
                 Pose(0);
             }
 

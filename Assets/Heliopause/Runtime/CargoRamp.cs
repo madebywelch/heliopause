@@ -11,8 +11,8 @@ namespace Heliopause
         // Beside the opening, inside and outside, where the hauler has hers.
         static readonly ShipPlan.Panel[] panels={ new(){position=new(2.180f,1.20f,-16.94f),normal=Vector3.left}, new(){position=new(2.404f,.20f,-17.60f),normal=Vector3.back} };
         // Where a hand or an eye goes for them.
-        public static Vector3 InsideButton => panels[0].position+panels[0].normal*ControlPanel.Front;
-        public static Vector3 OutsideButton => panels[1].position+panels[1].normal*ControlPanel.Front;
+        public static Vector3 InsideButton => panels[0].position+panels[0].normal*TouchPlate.Front;
+        public static Vector3 OutsideButton => panels[1].position+panels[1].normal*TouchPlate.Front;
         const float Run=7.28f, Step=.041f, Stroke=1.38f, Reach=2.9f;
         const float Horizontal=.54f, PanelStart=.064f, PanelEnd=Run-4*Stroke;
         static float HalfSpan(int panel) => 1.918f-panel*.0325f;

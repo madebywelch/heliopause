@@ -1,3 +1,9 @@
+0088
+- Glass touch plates replace the buttons at every door and ramp
+- Kestrel: no more knobs, taps or levers, every control is lit glass
+- One field for the cabin lamps: off, night and full
+- A plate glows when pressed and turns amber when it cannot
+
 0087
 - Quit anywhere: you wake where you were, in orbit, air, sea or bunk
 - Your ship flies on along its orbit while you are away

@@ -302,7 +302,7 @@ namespace Heliopause
                 // The ramp only stays down where the ship stands.
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
-                Switches=game.systems.SwitchState, Crane=game.Cargo.Crane!=null,
+                Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Crane!=null,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings)
             };
         }
@@ -310,7 +310,7 @@ namespace Heliopause
         internal readonly void Restore(Expedition game)
         {
             if(!Present || game.Hull.Plan==null) return;
-            game.systems.FollowSwitches((ushort)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
+            game.systems.FollowSwitches((uint)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
             game.systems.Panel?.Restore(Wipers);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
             game.Cargo.Restore(Crane && hook.Valid ? hook : null);

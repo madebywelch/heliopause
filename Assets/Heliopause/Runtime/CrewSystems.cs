@@ -11,7 +11,7 @@ namespace Heliopause
     {
         sealed class State
         {
-            internal ushort Switches;
+            internal uint Switches;
             internal float Celsius;
             internal byte Flags;
             internal int Revision;
@@ -20,7 +20,7 @@ namespace Heliopause
 
             internal bool Capture(Expedition game)
             {
-                ushort switches=game.systems.SwitchState;
+                uint switches=game.systems.SwitchState;
                 byte flags=(byte)((game.Bay.Isolated?1:0)|(game.Power.Live?2:0));
                 float temperature=game.systems.Temperature;
                 bool changed=game.joinery.CaptureFittings(Fittings);
@@ -33,7 +33,7 @@ namespace Heliopause
 
             internal byte[] Encode()
             {
-                using var stream=new MemoryStream(7+Fittings.Length);
+                using var stream=new MemoryStream(9+Fittings.Length);
                 using var output=new BinaryWriter(stream);
                 output.Write(Switches);
                 output.Write(Celsius);
@@ -72,11 +72,11 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             int count=game.joinery.FittingCount;
-            if(reader.BaseStream.Length-reader.BaseStream.Position!=7+count) return Verdict.Malformed;
-            ushort switches=reader.ReadUInt16();
+            if(reader.BaseStream.Length-reader.BaseStream.Position!=9+count) return Verdict.Malformed;
+            uint switches=reader.ReadUInt32();
             float temperature=reader.ReadSingle();
             byte flags=reader.ReadByte();
-            if((switches&~CabinSystems.SwitchMask(Pilot(source)?.Hull))!=0 || !(temperature is >=-273.15f and <=1000) ||
+            if((switches&~(uint)CabinSystems.SwitchMask(Pilot(source)?.Hull))!=0 || !(temperature is >=-273.15f and <=1000) ||
                 flags>3) return Verdict.Malformed;
             // A visiting player cannot publish the borrowed deck. The host
             // passes on only what it accepted, perhaps long after they left.
@@ -119,8 +119,9 @@ namespace Heliopause
         internal bool IsOn(int peer,string circuit,bool fallback)
         {
             if(!ships.TryGetValue(peer,out var state)) return fallback;
+            if(circuit=="Night") return (state.Flags&2)!=0 && !IsOn(peer,"Cabin",true) && !IsOn(peer,"Dark",false);
             int index=CabinSystems.SwitchIndex(circuit);
-            return index<0 ? fallback : (state.Flags&2)!=0 && (state.Switches&(1<<index))!=0;
+            return index<0 ? fallback : (state.Flags&2)!=0 && (state.Switches&(1u<<index))!=0;
         }
 
         internal bool TryBlind(int peer,int index,out float progress)

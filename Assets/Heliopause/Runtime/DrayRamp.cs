@@ -18,7 +18,7 @@ namespace Heliopause
         readonly Transform inner,outer,toe;
         readonly BoxCollider[] leaves;
         readonly string[] rams;
-        readonly ControlPanel panel;
+        readonly TouchPlate panel;
         readonly float inside;
         readonly float slope;
         readonly Collider[] near=new Collider[48];
@@ -36,7 +36,7 @@ namespace Heliopause
             toe=rig.Body("Ramp toe");
             rams=rig.Links("Ramp ram");
             var places=rig.Plan.Door("Ramp").panels;
-            panel=new ControlPanel(rig.Root,places,contacts);
+            panel=new TouchPlate(rig.Root,places,Sign.Ramp,contacts);
             foreach(var place in places) inside=Mathf.Max(inside==0 ? float.NegativeInfinity : inside,place.position.z);
             slope=rig.Plan.ramp.slope;
             leaves=contacts ? new[]{ rig.Solid("Ramp inner","Ramp inner leaf"),rig.Solid("Ramp outer","Ramp outer leaf"),rig.Solid("Ramp toe","Ramp toe") } :

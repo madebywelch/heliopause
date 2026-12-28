@@ -629,6 +629,8 @@ namespace Heliopause
             bool click=!weatherInput && (!Build.Active && !Cutter.Ready && !Foam.Ready && k.Down(Act.Click) ||
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
+            // The glass answers the finger, whatever the ship makes of it.
+            if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active && TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward)) && sounds) sounds.Panel(true);
             if (Seat==Station.Helm)
             {
                 if(!weatherInput && !Exterior) Target=pointer.Use(this,k);
@@ -805,6 +807,7 @@ namespace Heliopause
                 if(AimLadder()) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
                 bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(contact && TouchPlate.Passed(ray,surface.collider)) return;
                 bool hit=contact && surface.distance<=2.45f;
                 // Once retracted the door is inside its pocket. Keep the aperture
                 // addressable, but never let the use ray pass through a partition.

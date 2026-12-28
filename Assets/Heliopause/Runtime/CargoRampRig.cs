@@ -10,7 +10,7 @@ namespace Heliopause
         static readonly Quaternion Across=Quaternion.Euler(0,90,0);
         readonly Transform[] flights=new Transform[5];
         readonly Link[] links=new Link[4];
-        ControlPanel panel;
+        TouchPlate panel;
         readonly List<Stamp> parts=new();
         // Boots and wheels meet the walk. The drawn slides hang a little lower
         // than it once their toe has sunk into the ground.
@@ -76,7 +76,7 @@ namespace Heliopause
                 Contact(Root,new(s*2.05f,1.31f,-17.45f),new(.30f,2.58f,.30f));
             interlock=Contact(Root,new(0,1.28f,-17.48f),new(3.8f,2.52f,.08f));
 
-            panel=new ControlPanel(Root,panels,contacts);
+            panel=new TouchPlate(Root,panels,Sign.Ramp,contacts);
 
             Upper(c);
             top=Cast("Stern / Upper leaf",c).Instance(Root);
