@@ -33,7 +33,10 @@ namespace Heliopause
         const BindingFlags Instance=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
         const BindingFlags Static=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.FlattenHierarchy;
         static string Folder=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK");
-        static string Wished=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_VIEWS")??"";
+        static string Requested=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_VIEWS")??"";
+        // Opt into a matched capture of the original ground without a saved flight.
+        static string Wished=>Requested.StartsWith("legacy:",StringComparison.Ordinal) ||
+            Requested.StartsWith("relief:",StringComparison.Ordinal) ? Requested[7..] : Requested;
         // "bare:" in front of any views takes the suit off first.
         static string Only=>Wished.StartsWith("bare:",StringComparison.Ordinal)?Wished[5..]:Wished;
         static Expedition game;
@@ -45,6 +48,7 @@ namespace Heliopause
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
+            ReliefMap.NewFlight=Requested.StartsWith("legacy:",StringComparison.Ordinal) ? 0 : ReliefMap.Current;
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;
                 // A machine that has not seen this ground shader yet compiles it for ten minutes.

@@ -43,8 +43,8 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=3;
-        internal int Number,Dock;
+        internal const int Layout=4;
+        internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
         internal bool Resumed;
         internal uint Seed;
@@ -59,6 +59,7 @@ namespace Heliopause
             w.Int(ref m.Number,1,65535);
             w.Int(ref m.Dock,1,65535);
             w.Flag(ref m.Resumed);
+            w.Int(ref m.Terrain,0,ReliefMap.Current);
             w.Number(ref m.Seed);
             const double grain=1d/(1<<20);
             w.Step(ref m.Epoch,0,1e10,grain);
@@ -66,6 +67,7 @@ namespace Heliopause
             int berths=w.Reading?0:m.Berths.Length;
             w.Int(ref berths,2,4095);
             if(!w.Ok) return;
+            if(m.Dock>=berths) { w.Refuse(); return; }
             if(w.Reading)
             {
                 m.Berths=new Vector2Int[berths];
@@ -251,7 +253,7 @@ namespace Heliopause
             var sites=LandingSite.Berths;
             member.Roster.Berths=sites.Length;
             var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=BinarySystem.Time,Weather=weatherLead,
-                Berths=sites,Ground=CrewGround.Survey() };
+                Terrain=ReliefMap.Revision,Berths=sites,Ground=CrewGround.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
             CrewWelcome.Walk(w,ref welcome);
@@ -292,9 +294,19 @@ namespace Heliopause
             var w=reader.Read(packet,1);
             CrewWelcome.Walk(w,ref welcome);
             if(!w.Finished) return false;
+            int previous=ReliefMap.Revision;
+            // A reconnect keeps the running world. A first visit can change
+            // the title's terrain, but never reinterpret a saved flight.
+            if(Returning ? welcome.Terrain!=previous : !GuestFlight(welcome,Saved(false),out coming))
+            {
+                Fail("This crew flight belongs to a different version of Vesper.");
+                return true;
+            }
+            if(!Returning) game.SelectTerrain(welcome.Terrain);
             int world=CrewGround.Compare(welcome.Ground,CrewGround.Survey(),out int differing,out float worst);
             if(world>=0)
             {
+                if(!Returning) game.SelectTerrain(previous);
                 Fail($"{OceanWorld.Name(world)} has different ground on the host. Use the same download.");
                 return true;
             }

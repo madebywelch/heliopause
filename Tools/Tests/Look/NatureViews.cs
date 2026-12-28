@@ -11,6 +11,59 @@ namespace Heliopause
     // is to see. One frame a minute, and a few of them in full size.
     public static partial class LookViews
     {
+        // The same launch seed, weather and ship-relative cameras, once with
+        // each version of the ground. Request legacy:vesper-relief for the original.
+        [LookView("vesper-survey")]
+        static IEnumerator VesperSurvey(Vector3 spot,Vector3 light) => VesperRelief(spot,light);
+
+        [LookView("vesper-relief")]
+        static IEnumerator VesperRelief(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            var plants=game.weather.GetComponent<FloraField>();
+            if(Wanted("vesper-survey"))
+                typeof(Expedition).GetMethod("MoveSite",Instance).Invoke(game,new object[]{LandingSite.First});
+            var site=LandingSite.Current;
+            Debug.Log($"LOOK Vesper start {site.East},{site.North} deck={site.Deck} height={OceanWorld.Height(site.East,site.North)}");
+            if(site.World!=0 || !site.Valid || site.Normal.y<.94f)
+                throw new InvalidOperationException("No safe Vesper landing for the preview.");
+            var inverse=Quaternion.Inverse(game.Rotation);
+            var up=inverse*Vector3.up;
+            var home=Place(site.East,site.North,site.Deck);
+            for(int i=0;i<100;i++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            plants.Refresh(true);
+            Debug.Log($"LOOK Vesper plants {plants.Count(0)}, {plants.Count(1)}, {plants.Count(2)}, {plants.Count(3)}, {plants.Count(4)}");
+            if(Wanted("vesper-survey"))
+            {
+                yield return Still("vesper-iron",KestrelHelm.Seat+KestrelHelm.Eye,home+inverse*new Vector3(0,1,34),up,58);
+                yield return Still("vesper-reef",home+inverse*new Vector3(9,2,18),home+inverse*new Vector3(0,.4f,30),up,55);
+            }
+            yield return Still("vesper-coast",home+inverse*new Vector3(-18,9,-24),home+inverse*new Vector3(6,3,12),up,54);
+            yield return Still("vesper-ridge",home+inverse*new Vector3(-2,3,12),home+inverse*new Vector3(-2,5,56),up,52);
+            yield return Still("vesper-wood",home+inverse*new Vector3(20,5,-27),home+inverse*new Vector3(-2,2,6),up,55);
+            yield return Still("vesper-bow",home+inverse*new Vector3(21,4,19),home+inverse*new Vector3(-5,1,-2),up,55);
+            yield return Photograph("vesper-basin",home+inverse*new Vector3(24,93,-98),home+inverse*new Vector3(-33,23,100),59);
+            game.enabled=false;
+            yield return Still("vesper-valley",home+inverse*new Vector3(4,370,-440),home+inverse*new Vector3(0,0,125),up,60);
+            game.enabled=true;
+            // Ground views leave the pilot outside. Board before moving the hull.
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            if(!game.SealDoors()) throw new InvalidOperationException("Preview hull could not seal.");
+            yield return Frames(120);
+            var radial=OceanWorld.Point(site.Latitude,site.Longitude)/(float)OceanWorld.Radius+Vector3.up;
+            Station(0,radial,1450);
+            for(int i=0; i<360 && !game.steps.Stowed; i++) yield return Frames(1);
+            yield return Chase();
+            yield return Hull("vesper-flight");
+            Set("Exterior",false);
+        }
+
         // A naturally seeded bank. Shoot across the mat at ankle height in daylight.
         [LookView("lumen-moss")]
         static IEnumerator LumenMoss(Vector3 spot,Vector3 light) => LumenBank(false);

@@ -143,7 +143,7 @@ namespace Heliopause
                     climate=Habitat.Sample(east,north,ground,Vector3.up);
                 }
                 float mist=air.Coverage*Mathf.InverseLerp(air.CloudBase-200,air.CloudBase+100,height);
-                float dew=Mathf.InverseLerp(.27f,.72f,climate.Moisture)*(1-Mathf.InverseLerp(0,600,height-climate.Elevation));
+                float dew=Mathf.InverseLerp(.27f,.72f,climate.Moisture)*(1-Mathf.InverseLerp(0,600,height-climate.Ground));
                 damp=Math.Max(Math.Max(air.Rain,mist),game.Afloat?1:dew*.8f)*
                     (1-Mathf.InverseLerp(air.CloudTop,air.CloudTop+300,height));
             }

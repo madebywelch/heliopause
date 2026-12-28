@@ -149,6 +149,7 @@ namespace Heliopause
             bool onGear=game.GearDown && game.damage.LegsIntact>=3 && (pose*Vector3.up).y>.82f;
             var wind=game.weather.Airflow.Wind;
             double east=flight.Latitude*OceanWorld.Radius, north=flight.Longitude*OceanWorld.Radius;
+            float near=OceanWorld.Shoulder(east,north), datum=OceanWorld.Broad(east,north);
             var offset=Vector3.zero;
             var start=offset;
             float last=0;
@@ -161,7 +162,8 @@ namespace Heliopause
                 float air=Squall.DensityAt(Mathf.Max(0,y));
                 var g=Vector3.down*Orbit.GravityAt(y);
                 var trim=game.Holding ? -ProximityFlight.Drag(wind,air,pose,dragScale) : Vector3.zero;
-                float h=Mathf.Max(0,y-deck*(1-Mathf.InverseLerp(.6f*band,band,y)));
+                float leave=Mathf.InverseLerp(.6f*band,band,y-near);
+                float h=Mathf.Max(0,y-(deck*(1-leave)+datum*leave));
                 spool=DriveResponse.Step(spool,game.EngineOn,step);
                 var thrust=ProximityFlight.Thrust(pose,input,limit,game.Holding,v,g,h,air,step,trim,spool,accelerationScale,dragScale,game.Boosting);
                 var dv=(g+thrust+ProximityFlight.Drag(wind-v,air,pose,dragScale))*step;
@@ -180,7 +182,7 @@ namespace Heliopause
                     water=Mathf.Lerp(flight.WaveHeight,water,t*.5f);
                 deck=sea ? water : floor+depth;
                 bool contact=y<=deck;
-                if(height<OceanWorld.LocalRange && (i%4==0 || contact || t+step>horizon))
+                if(height-near<OceanWorld.LocalRange && (i%4==0 || contact || t+step>horizon))
                 {
                     if(!synced) { Physics.SyncTransforms(); synced=true; }
                     float hit=Obstacle(start,offset-start,t-last,inverse);

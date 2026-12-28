@@ -100,6 +100,13 @@ namespace Heliopause
         uint siteSeed;
         public string JourneyError {get;private set;}
 
+        // A new crew visits its host's homes. A new solo flight starts
+        // afresh, even if the menu has prepared an older ship to resume.
+        internal static int TerrainFor(Departure action) =>
+            action is Departure.Crew or Departure.Resume ? Journey.Terrain : ReliefMap.NewFlight;
+
+        internal void SelectTerrain(int revision) => weather.SelectTerrain(revision);
+
         // What the next scene starts with.
         void Order(Departure action,ShipType ship,uint seed)
         {
@@ -111,7 +118,7 @@ namespace Heliopause
         bool PrepareFlight(Departure action,ShipType ship,uint seed)
         {
             if(!AtTitle || Crew.Connecting || nextSite.HasValue) return false;
-            if(Fleet.Active==ship && siteSeed==seed && !spent) return true;
+            if(Fleet.Active==ship && siteSeed==seed && !spent && TerrainFor(action)==ReliefMap.Revision) return true;
             Order(action,ship,seed);
             SceneManager.LoadScene(gameObject.scene.buildIndex);
             return false;

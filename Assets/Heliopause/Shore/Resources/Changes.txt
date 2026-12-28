@@ -1,3 +1,11 @@
+0124
+- Start a new flight to explore Vesper's ridges, valleys and bays
+- Follow the new iron trail from Swift in New journey
+- Continue keeps the original ground under your ship and buildings
+- Guests land on the same terrain as their host
+- Forests follow the slopes and grass fades into distant meadows
+- Grass stays clear of steel pads and returns when you lift them
+
 0123
 - Change suits instantly at the rail or in a closet
 - Recover gear from an older save at Swift's suit rail with F

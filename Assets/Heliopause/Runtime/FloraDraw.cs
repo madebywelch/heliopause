@@ -59,6 +59,7 @@ namespace Heliopause
             public SunClock sun;
             public double now;
             public float near,mid,far;
+            public bool meadow;
             public int species,firstLine,patches;
 
             public void Execute()
@@ -126,7 +127,8 @@ namespace Heliopause
                 if(range>=limit || !survey && !view.Visible(delta,distance,margin,shadows)) return false;
                 float reach=math.sqrt(range)/far;
                 // A ragged limit keeps the meadow from ending on an arc.
-                if(species==3) reach/=.80f+.20f*math.frac(plant.site*.754878f);
+                if(meadow) reach/=math.lerp(SedgeInner/SedgeOuter,1,Hash01(plant.lineageSite));
+                else if(species==3) reach/=.80f+.20f*math.frac(plant.site*.754878f);
                 float coverage=1-Blend(.75f,1,reach);
                 // Stagger late arrivals per plant, not per square. The opening
                 // frame and plants prepared before the approach are complete.
@@ -301,6 +303,8 @@ namespace Heliopause
             {
                 int count=0;
                 float now=Time.unscaledTime,half=layer.side*.5f;
+                bool meadow=field.Meadow(species);
+                float reach=meadow?SedgeOuter:layer.far;
                 // Everything within the sphere around a patch has to pass, so
                 // widen the test by its radius along and across the view cone.
                 float spread=1+field.view.cone.magnitude;
@@ -318,7 +322,7 @@ namespace Heliopause
                     if(species!=0)
                     {
                         float x=Mathf.Max(0,Mathf.Abs(centre.x)-half),z=Mathf.Max(0,Mathf.Abs(centre.z)-half);
-                        if(x*x+z*z>=layer.far*layer.far) continue;
+                        if(x*x+z*z>=reach*reach) continue;
                     }
                     float margin=species==0?35+20:species==1?5:species==2?2.4f:1.6f, shadow=layer.mid*1.1f+radius;
                     if(field.shut || field.view.cone!=Vector3.zero &&
@@ -330,7 +334,7 @@ namespace Heliopause
                 handle=new Sprout {
                     posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
                     ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
-                    near=layer.near*Shape,mid=layer.mid*Shape,far=layer.far*(species==0?1:Distance), // a skyline keeps its trees
+                    near=layer.near*Shape,mid=layer.mid*Shape,far=reach*(species==0?1:Distance),meadow=meadow,
                     species=species,firstLine=species*LinesPerSpecies,sun=field.sun,now=field.game.EcologyTime,
                     patches=count
                 }.Schedule();

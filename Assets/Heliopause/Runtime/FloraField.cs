@@ -53,7 +53,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted,cut,trodden,shy;
+            public bool recovering,disturbed,submitted,cut,trodden,shy,refill;
             public float born,cover,litter,low,high;
             public double nextGrowth;
             public int first;
@@ -208,6 +208,12 @@ namespace Heliopause
         }
 
         internal const int TreeSide=64,TreeRows=7,BedSide=16,BedRows=11,GrassSide=8,GrassRows=22;
+        // Give each sedge its own horizon. E[r²] over 19..41 m matches the
+        // previous 27.2..34 m, keeping the average number of drawn roots.
+        // The existing 13 x 13 patch window reaches at least 48 m on each side.
+        const float SedgeInner=19, SedgeOuter=41;
+        bool Meadow(int species) => species==3 && Highland(world);
+
         readonly Layer[] layers={
             new(0,TreeSide,TreeRows,35,100),new(1,32,8,18,50),new(2,BedSide,BedRows,12,30),new(3,GrassSide,GrassRows,8,17),
             new(4,8,4,6,14)
@@ -497,7 +503,12 @@ namespace Heliopause
         {
             if(world!=planet || ImpactField.Slumping) return;
             Tremor.Feel(x,z,radius+9,true);
-            for(int species=0;species<layers.Length;species++)
+            Disturb(x,z,radius,false);
+        }
+
+        void Disturb(double x,double z,float radius,bool refill)
+        {
+            for(int species=refill?1:0;species<layers.Length;species++)
             {
                 var layer=layers[species];
                 float edge=radius+layer.side*.5f+(species==0?16:1.5f);
@@ -512,9 +523,38 @@ namespace Heliopause
                     }
                     if(Math.Abs(x-(patch.x+.5)*layer.side)>edge) continue;
                     double dz=Math.IEEERemainder(z-(patch.z+.5)*layer.side,2*Math.PI*Radius);
-                    if(Math.Abs(dz)<=edge) patch.disturbed=true;
+                    if(Math.Abs(dz)>edge) continue;
+                    if(refill) patch.refill=true;
+                    else patch.disturbed=true;
                 }
             }
+        }
+
+        // Only installed plates count. A tuft has several spreading tillers
+        // and a mat has runners. Let both grow shorter as they reach steel,
+        // leaving room for the outer shoots to bend in a gust.
+        internal static float RimScale(int world,double east,double north,int species,float scale)
+        {
+            if(species<2 || Homes.Ledger==null) return scale;
+            var sites=Homes.Ledger.Sites;
+            float reach=species switch { 2=>1.1f, 3=>.65f, _=>.5f };
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
+                if(site.Anchor.World!=world || site.Pads.Count==0 || Math.Abs(east-site.Anchor.East)>140) continue;
+                float gap=site.Paved(site.Local(east,north));
+                scale=Mathf.Min(scale,Mathf.Max(0,gap-.02f)/reach);
+            }
+            return scale;
+        }
+
+        // A saved or remote pad can arrive whole. When it comes up, sow
+        // low cover again from the same seeds and browsing records as a load.
+        internal void Paving(HomeSite site,Vector3 centre,bool lifted)
+        {
+            if(site.Anchor.World!=world) return;
+            site.Plan(centre,out double x,out double z);
+            Disturb(x,z,PadWork.Half*Mathf.Sqrt(2)+.5f,lifted);
         }
 
         void Reground(Patch patch,Layer layer,int species)
@@ -536,7 +576,13 @@ namespace Heliopause
                             || !RootZone(x,z,floor,plant.scale);
                     }
                     plant.ground=floor;
-                    plant.root.y=floor-Burial(species)*plant.scale;
+                    float limit=RimScale(world,x,z,species,plant.adultScale);
+                    if(limit<plant.adultScale)
+                    {
+                        plant.adultScale=limit;
+                        Resize(ref plant,species);
+                    }
+                    else plant.root.y=floor-Burial(species)*plant.scale;
                 }
                 if(!gone) continue;
                 Retire(ref plant);
@@ -639,7 +685,7 @@ namespace Heliopause
             patch.z=j;
             patch.count=0;
             patch.recovering=false;
-            patch.disturbed=false;
+            patch.refill=patch.disturbed=false;
             patch.shy=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=0;a<n*n;a++)
@@ -680,7 +726,8 @@ namespace Heliopause
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite, adultScale=scale, remaining=1,
+                    site=a, line=line, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
+                    adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
                     ground=y, root=new Vector3(u,y,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
@@ -1031,7 +1078,7 @@ namespace Heliopause
             // immediate collision neighbourhood ahead of all visual requests.
             var eye=draw?new Vector2((float)(east-targetX)+camera.x,(float)(north-targetZ)+camera.z):Vector2.zero;
             var ahead=Vector2.ClampMagnitude(new Vector2(view.cone.x,view.cone.z),1)*Mathf.Min(12,side);
-            float cap=layer.far+side*.8f, prefetch=layer.far+side*1.65f;
+            float cap=(Meadow(species)?SedgeOuter:layer.far)+side*.8f, prefetch=layer.far+side*1.65f;
             // Limit catch-up after a large clock jump, independently of
             // the terrain-streaming budget and camera visibility.
             int queued=0,refreshes=4;
@@ -1044,7 +1091,8 @@ namespace Heliopause
                 if(patch.x==i && patch.z==j)
                 {
                     layer.settled++;
-                    if(patch.disturbed) Reground(patch,layer,species);
+                    if(patch.refill) Grow(patch,i,j,species,layer);
+                    else if(patch.disturbed) Reground(patch,layer,species);
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {
@@ -1157,9 +1205,10 @@ namespace Heliopause
             var velocity=game.Local.Velocity;
             east=game.Latitude*Radius;
             north=game.SurfaceAngle*Radius;
-            draw&=height<LocalRange && HasLife(World);
+            float above=height-Shoulder(east,north);
+            draw&=above<LocalRange && HasLife(World);
             if(forest.gameObject.activeSelf!=draw) forest.gameObject.SetActive(draw);
-            if(!NearApproach(height,velocity) || !HasLife(World))
+            if(!NearApproach(above,velocity) || !HasLife(World))
             {
                 if(height<6000) Canopy(east,north,false);
                 return;
@@ -1186,7 +1235,7 @@ namespace Heliopause
             view=viewer?Sightlines.Narrow(game.Rotation*viewer.transform.rotation,window,
                 Sightlines.Full(viewer.fieldOfView,viewer.aspect)):default;
             nearParams.shadowCastingMode=hidden?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.On;
-            var target=Approach(east,north,height,velocity);
+            var target=Approach(east,north,above,velocity);
             var observer=game.weather.GroundObserver;
             target.east+=observer.x;
             target.north+=observer.y;

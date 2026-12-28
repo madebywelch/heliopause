@@ -63,8 +63,6 @@ namespace Heliopause
             BindCabin(cabin);
             StormSound = new StormAudio(outside,rain,fans);
             (outside,rain) = (StormSound.Wind,StormSound.Rain);
-            var shelf = landscape.Find("Basalt shelf");
-            islands = new IslandStream(shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial);
             shower.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = shower.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -73,6 +71,17 @@ namespace Heliopause
             var shape = shower.shape;
             shape.scale = new Vector3(Span,1,Span);
             shower.GetComponent<ParticleSystemRenderer>().minParticleSize = .00155f;
+        }
+
+        // A host may be flying over a different Vesper from the title.
+        // Drain tile workers before changing the sampler they consult.
+        internal void SelectTerrain(int revision)
+        {
+            if (islands != null && revision == ReliefMap.Revision) return;
+            islands?.Dispose();
+            ReliefMap.Use(revision);
+            var shelf = landscape.Find("Basalt shelf");
+            islands = new IslandStream(shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial);
         }
 
         // Fit the rain and the sky to this ship, one heavy piece for each call.
@@ -350,6 +359,9 @@ namespace Heliopause
             float sunlight = star.Brightness*star.Visibility*(1-.68f*beamCoverage)*(1-.6f*white);
             float strength = Mathf.Lerp(.73f,1.66f,Mathf.Lerp(clearBeam,1,space));
             daylight.intensity = Mathf.Min(10,strength*sunlight*(1+1.19f*fair)) + air.Flash*game.Settings.Flash*3;
+            if (OceanWorld.Highland(OceanWorld.World))
+                HillShade.Apply(daylight,game.Latitude*OceanWorld.Radius+GroundObserver.x,
+                    game.SurfaceAngle*OceanWorld.Radius+GroundObserver.y,altitude,star.Direction,Time.deltaTime);
             // Express the incoming light in ship space, including bank and pitch.
             var upAxis = Mathf.Abs(elevation)>.998f ? Vector3.forward : Vector3.up;
             daylight.transform.rotation = inverse*Quaternion.LookRotation(-star.Direction,upAxis);
@@ -429,6 +441,11 @@ namespace Heliopause
             if(pressureShell) BindShell();
         }
 
+        // The last save still needs the live revision during OnApplicationQuit.
+        // Release the survey after the tile workers have stopped reading it.
+        bool quitting;
+        void OnApplicationQuit() => quitting=true;
+
         void OnDestroy()
         {
             if(pressureShell) Destroy(pressureShell);
@@ -439,6 +456,7 @@ namespace Heliopause
             fronts.Dispose();
             Crash.Dispose();
             islands?.Dispose();
+            if (quitting) ReliefMap.Release();
             Snow?.Dispose();
         }
 

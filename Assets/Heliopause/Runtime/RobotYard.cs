@@ -19,6 +19,8 @@ namespace Heliopause
             internal readonly float[] Base=new float[2];
             internal readonly SnowLoad[] Snow=new SnowLoad[PadWork.Plates+2]; // Since each plate lies there, the two stacks last.
             internal bool Met;
+            internal Vector3 Centre;
+            internal ushort Paved;
             internal Light Lines;
             internal int Drawn=-1;
             internal float Checked=-9, Level;
@@ -249,7 +251,15 @@ namespace Heliopause
             absent.Clear();
             foreach(var id in yard.Models.Keys) if(!site.Crews.ContainsKey(id)) absent.Add(id);
             foreach(var id in yard.Pads.Keys) if(!site.Pads.ContainsKey(id)) absent.Add(id);
-            foreach(var id in absent) yard.Drop(id);
+            foreach(var id in absent)
+            {
+                if(yard.Pads.TryGetValue(id,out var old) && old.Paved!=0)
+                {
+                    if(!grass) grass=game.weather.GetComponent<FloraField>();
+                    if(grass) grass.Paving(site,old.Centre,true);
+                }
+                yard.Drop(id);
+            }
             yard.Slabs.Clear();
             yard.Beads.Clear();
             foreach(var pair in site.Pads) if(site.Fittings.TryGetValue(pair.Key,out var f)) Plates(v,yard.Of(pair.Key),pair.Key,pair.Value,f,dt);
@@ -274,6 +284,18 @@ namespace Heliopause
         // Plates that lie, those that wait beside the pad and the lines of light where some are still to come.
         void Plates(View v,RobotYard.Pad seen,ushort id,PadWork pad,in HomeFitting f,float dt)
         {
+            // A host mows each plate at delivery. A guest receives a mask
+            // and a save can already have plates down on the first frame.
+            if(seen.Paved!=pad.Laid)
+            {
+                seen.Centre=f.Position;
+                if(!Host || seen.Paved==0)
+                {
+                    if(!grass) grass=game.weather.GetComponent<FloraField>();
+                    if(grass) grass.Paving(v.Site,seen.Centre,(seen.Paved&~pad.Laid)!=0);
+                }
+                seen.Paved=pad.Laid;
+            }
             int lies=pad.Laid;
             Span<int> pile=stackalloc int[2] { pad.Pile[0], pad.Pile[1] };
             foreach(var crew in v.Site.Crews.Values)

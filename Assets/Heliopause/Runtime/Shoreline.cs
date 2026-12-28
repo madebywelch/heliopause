@@ -25,7 +25,7 @@ namespace Heliopause
 
         // The tile being surveyed and the rows of its lattice already sampled.
         const int RowsAtOnce = 13;
-        static (int world, uint seed, int x, int z) subject;
+        static (int world, ulong seed, int x, int z) subject;
         static int row;
 
         static float Column(double east, double north, float footprint = 0) =>
@@ -54,7 +54,7 @@ namespace Heliopause
                     coast[k] = new Vector2(Range, Blend(open, Sites, k % side * Spacing / SiteSpacing, k / side * Spacing / SiteSpacing));
                 return true;
             }
-            if (subject != (World, Seed(World), x, z)) (subject, row) = ((World, Seed(World), x, z), 0);
+            if (subject != (World, GroundKey(World), x, z)) (subject, row) = ((World, GroundKey(World), x, z), 0);
             int until = Mathf.Min(Lattice, row + RowsAtOnce);
             for (int j = row; j < until; j++)
             for (int i = 0; i < Lattice; i++)

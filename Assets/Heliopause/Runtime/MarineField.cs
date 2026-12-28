@@ -54,6 +54,7 @@ namespace Heliopause
         readonly Plane[] planes=new Plane[6];
         int world=-1,search;
         uint seed;
+        int terrain;
         double east,north,eyeX,eyeZ;
         float height;
         Quaternion inverse;
@@ -298,11 +299,11 @@ namespace Heliopause
             height=game.Local.Position.y;
             var observer=game.weather.GroundObserver;
             double x=east+observer.x,z=north+observer.y;
-            if(world!=World || seed!=Seed(World) || Square(x-eyeX,z-eyeZ)>Reach*Reach)
+            if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision || Square(x-eyeX,z-eyeZ)>Reach*Reach)
             {
                 Count=search=0;
                 world=World;
-                seed=Seed(World);
+                seed=Seed(World); terrain=ReliefMap.Revision;
             }
             eyeX=x;eyeZ=z;
             inverse=Quaternion.Inverse(game.Rotation);

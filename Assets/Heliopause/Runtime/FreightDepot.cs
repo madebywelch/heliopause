@@ -19,7 +19,7 @@ namespace Heliopause
             System.Array.Clear(orders,0,orders.Length);
             System.Array.Clear(counters,0,counters.Length);
             foreach(var s in sites) s?.Due.Clear();
-            if(!game.InOrbit && game.Altitude<OceanWorld.LocalRange)
+            if(!game.InOrbit && game.OverGround<OceanWorld.LocalRange)
                 foreach(var pin in game.Guidance.Terminals)
                 {
                     if(!InRange(game,FreightRoute.Offset(game,pin.x,pin.z))) continue;
@@ -311,7 +311,7 @@ namespace Heliopause
                 Distance=delta.magnitude;
                 // Leave the physical cabinet in place after handoff until
                 // it leaves the local terrain ring. No popping underfoot.
-                if(game.InOrbit || game.Altitude>=OceanWorld.LocalRange || World!=OceanWorld.World || !InRange(game,delta))
+                if(game.InOrbit || game.OverGround>=OceanWorld.LocalRange || World!=OceanWorld.World || !InRange(game,delta))
                 {
                     if(Root.gameObject.activeSelf) Root.gameObject.SetActive(false);
                     World=-1;

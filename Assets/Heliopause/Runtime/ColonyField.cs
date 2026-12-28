@@ -73,6 +73,7 @@ namespace Heliopause
         LifeSite? fixture;
         int active,threatened,world=-1;
         uint seed;
+        int terrain;
         float survey;
         int felt;
         Mesh mound,plug;
@@ -605,11 +606,11 @@ namespace Heliopause
         internal void Tick(FaunaModels models,float dt,bool draw,double shipE,double shipN,float shipY,double eyeE,double eyeN,Quaternion inverse,float power,bool walking,Vector3 pilot)
         {
             Drawn=0;
-            if(world!=World || seed!=Seed(World))
+            if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision)
             {
                 active=0;
                 Silence();
-                (world,seed)=(World,Seed(World));
+                (world,seed,terrain)=(World,Seed(World),ReliefMap.Revision);
                 survey=0;
             }
             if(dt>0 && (survey-=dt)<=0)

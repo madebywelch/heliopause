@@ -18,11 +18,11 @@ Shader "Heliopause/System Chart"
             float4 _FlightPosition;
             #include "../../Shaders/Airless.hlsl"
             #include "../../Shaders/CloudBanks.hlsl"
-            // The chart has no 3D weather lookup. Metal strips the texture,
-            // so the snow maps need the equivalent standalone sampler here.
+            // Snow needs its own sampler if Metal strips the weather volume.
             #define sampler_WeatherVolume sampler_LinearRepeat
             #include "../../Shaders/SnowField.hlsl"
             #undef sampler_WeatherVolume
+            #include "../Highland.hlsl"
 
             #define STAR 5
             float4 _Bodies[STAR], _RingLimit[STAR+1], _RingX[STAR+1], _RingY[STAR+1], _RingW[STAR+1];
@@ -113,9 +113,13 @@ Shader "Heliopause/System Chart"
                 float3 p=(n-float3(0,1,0))*Radius;
                 float3 q=Domain(p,id);
                 float mass=Continent(q);
-                float h=Ground(q,mass,id,footprint);
+                float3 district;
+                Upland upland;
+                float h=Land(n,q,mass,id,footprint,district,upland);
                 float relief=Field(RotateBand(q)*.000064);
-                float3 land=RegionalPalette(q,TerrainPalette(mass,h,relief,id),h,id);
+                float3 land;
+                [branch] if (Highland(id)) land=HighlandDisc(n,q,upland,footprint);
+                else land=RegionalPalette(q,TerrainPalette(mass,h,relief,id),h,id,district);
                 float3 sea=_SeaMineral[(int)id].rgb*lerp(float3(.004,.058,.158),float3(.006,.097,.074),Biome(id));
                 sea*=.72+.55*relief+.46*smoothstep(-31,2,h);
                 sea=lerp(sea,IceTint*(.8+.4*relief),.92*SeaIce(id,ClimateLatitude(n,id),LandWarmth(q,Climate(q,id),footprint)));

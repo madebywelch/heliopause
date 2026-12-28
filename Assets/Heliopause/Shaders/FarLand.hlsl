@@ -71,6 +71,13 @@ float3 FarPlants(float3 q, float h, float spread, float detail, float world, flo
     return lerp(rock,leaves,.11*green*ForestDensity(w,bands,hold));
 }
 
+// Even where the mesh no longer reaches, ranges shade each other and
+// sheltered valleys see less of the sky. Match the near horizon.
+float3 HighlandRadiance(Upland u, float3 bounce, float3 sun, float elevation, float facing)
+{
+    return bounce*u.open+float3(.013,.018,.032)+sun*smoothstep(-.03,.05,elevation)*saturate(1.25*facing)*u.sun;
+}
+
 // Light that leaves the datum at p towards the eye. Shade is the shadow of
 // clouds that are not drawn with their own.
 float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float shade)
@@ -80,9 +87,17 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     float3 q = Domain(p,world);
     float mass = Continent(q);
     // Ground() drops a band well before its waves are too small for a pixel.
-    DunePoint at = (DunePoint)0;
-    [branch] if (world==1) at = DuneSphere(p);
-    float dunes, sand, ground = Ground(q,mass,world,.6*see,at,district,dunes,sand)+.13;
+    bool highland = Highland(world);
+    Upland upland = (Upland)0;
+    float dunes = 0, ground;
+    [branch] if (highland) ground = Land(n,q,mass,world,see,district,upland)+.13;
+    else
+    {
+        DunePoint at = (DunePoint)0;
+        [branch] if (world==1) at = DuneSphere(p);
+        float sand;
+        ground = Ground(q,mass,world,.6*see,at,district,dunes,sand)+.13;
+    }
     // Dunes stand in rows with flooded flats between them.
     float spread = lerp(GroundLost(.6*see),21,dunes);
     // Lakes and islands by the thousand are noise to the eye. Let them melt into
@@ -107,17 +122,27 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
         // The mean height of the part that is dry. A share that was only spread
         // for the eye must not grow mountains.
         float swell = .8*min(loose,42), dry = .5*(ground+sqrt(ground*ground+swell*swell));
-        rock = RegionalPalette(q,TerrainPalette(mass,dry,detail,world),dry,world,district)*(.56+.35*detail);
-        rock = FarPlants(q,dry,spread,detail,world,see,rock);
+        [branch] if (highland) rock = HighlandDisc(n,q,upland,see);
+        else
+        {
+            rock = RegionalPalette(q,TerrainPalette(mass,dry,detail,world),dry,world,district)*(.56+.35*detail);
+            rock = FarPlants(q,dry,spread,detail,world,see,rock);
+        }
         rock = SnowOver(rock,ReadSnow(n,world),SnowWarmer(q,dry,float3(0,1,0),0,0,see,float3(0,1,0)),1,strata);
-        rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(n,world)+(strata-.5)*.11)*(1-Biome(world)));
+        if (!highland) rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(n,world)+(strata-.5)*.11)*(1-Biome(world)));
     }
 
     float illumination = Insolation(n,world);
     float3 tint = SolarTint(up,dust);
     float direct = smoothstep(-.02,.13,up)*saturate(.32+1.20*up);
-    float3 incident = SkyIllumination(up)*(.36+.21*saturate(up))*saturate(.03+illumination)
-                    + tint*direct*illumination*(.70-.55*shade)+float3(.013,.018,.032);
+    float3 bounce = SkyIllumination(up)*(.36+.21*saturate(up))*saturate(.03+illumination);
+    float3 incident = bounce+tint*direct*illumination*(.70-.55*shade)+float3(.013,.018,.032);
+    [branch] if (highland && land>0)
+    {
+        float slope = dot(HighlandNormal(n,upland),axis);
+        float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),up,slope);
+        incident = lerp(incident,slopes,land);
+    }
     float3 color = lerp(water,rock,land)*incident;
 
     // The sun on the waves: Cox and Munk's slopes, rougher where the wind is up.

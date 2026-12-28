@@ -1,0 +1,105 @@
+#pragma kernel Fill
+#pragma kernel Globe
+#pragma kernel Shade
+#include "../../Shaders/Relief.hlsl"
+
+// Fills the nested maps that every view of Vesper reads. One texel is one
+// lattice point of its level, so a point never changes as the eye moves.
+RWTexture2DArray<float> _Heights;
+RWTexture2DArray<float4> _Covers;
+int4 _Origin;       // whole kilometres of the level's centre
+float4 _Rest, _East, _Up, _North; // remainder, and the tangent frame there
+float4 _Frame;      // sine and cosine of its latitude, texel in metres
+int4 _Corner;       // first lattice point of this rectangle, level, texels a side
+int4 _Centre;       // lattice point under the origin
+
+[numthreads(8,8,1)]
+void Fill(uint3 id : SV_DispatchThreadID)
+{
+    int2 lattice = _Corner.xy+int2(id.xy);
+    float2 a = float2(lattice-_Centre.xy)*(_Frame.z/ReliefRadius);
+    // Offsets from the centre in its own frame. Half angles keep the small
+    // differences that a cosine near one would lose.
+    float2 half2 = sin(a*.5);
+    float lat = _Frame.y*cos(a.x)-_Frame.x*sin(a.x), fall = 2*half2.y*half2.y;
+    float3 d = ReliefRadius*float3(sin(a.x)+lat*_Frame.x*fall,-2*half2.x*half2.x-lat*_Frame.y*fall,lat*sin(a.y));
+    Place p;
+    p.cell = _Origin.xyz;
+    p.f = _Rest.xyz;
+    p = Move(p,_East.xyz*d.x+_Up.xyz*d.y+_North.xyz*d.z);
+    Terrain s = Survey(p,normalize(float3(p.cell)*1024+p.f),_Frame.z);
+    uint3 texel = uint3(uint2(lattice)&uint(_Corner.w-1),_Corner.z);
+    _Heights[texel] = s.height;
+    // The square root gives low ground most of the eight bits.
+    _Covers[texel] = float4(sqrt(saturate((s.height-s.floor)/4000)),saturate(s.flow),saturate(s.cut*.5+.5),0);
+}
+
+// The whole planet at 2.6 km, for discs, charts and the far side of an orbit.
+RWTexture2DArray<float2> _Planet;
+float4 _Turn; // sine and cosine of the map's turn, faces a side
+
+[numthreads(8,8,1)]
+void Globe(uint3 id : SV_DispatchThreadID)
+{
+    float2 uv = (id.xy+.5)*(2/_Turn.z)-1;
+    float3 n = id.z==0 ? float3(1,-uv.y,-uv.x) : id.z==1 ? float3(-1,-uv.y,uv.x) : id.z==2 ? float3(uv.x,1,uv.y)
+        : id.z==3 ? float3(uv.x,-1,-uv.y) : id.z==4 ? float3(uv.x,-uv.y,1) : float3(-uv.x,-uv.y,-1);
+    n = normalize(n);
+    n.yz = float2(n.y*_Turn.y-n.z*_Turn.x,n.y*_Turn.x+n.z*_Turn.y);
+    Place p;
+    p.cell = 0;
+    p.f = 0;
+    float3 whole = floor(n*(ReliefRadius/1024));
+    p.cell = int3(whole);
+    p.f = n*ReliefRadius-whole*1024;
+    Terrain s = Survey(p,n,2600);
+    _Planet[id] = float2(s.height,s.height-s.floor);
+}
+
+// Sunlight and open sky over each second texel, walked outwards from it. The
+// walk moves to a coarser level as it goes, so a range casts its evening
+// shadow over the ground at the player's feet as well.
+Texture2DArray<float> _Ground;
+RWTexture2DArray<float2> _Shades;
+float4 _Sun;         // east, north and up
+int4 _Windows[10];   // first and last lattice point that hold ground
+
+float Rise(int2 at, float2 way, float t, int level)
+{
+    int up = clamp(int(log2(max(1,t*(1.0/40)))),0,9-level);
+    [loop] while (up<9-level && _Windows[level+up].z<_Windows[level+up].x) up++;
+    int2 to = (at+int2(round(way*t)))>>up;
+    int4 w = _Windows[level+up];
+    return _Ground.Load(int4(uint2(clamp(to,w.xy,w.zw))&uint(_Corner.w-1),level+up,0));
+}
+
+[numthreads(8,8,1)]
+void Shade(uint3 id : SV_DispatchThreadID)
+{
+    int level = _Corner.z;
+    int2 at = _Corner.xy+int2(id.xy)*2;
+    float texel = _Frame.z, h = Rise(at,0,0,level);
+    float flat = max(1e-4,length(_Sun.xy)), steep = _Sun.z/flat, blocked = -1, t = 1.3;
+    float2 way = _Sun.xy/flat;
+    for (int i=0; i<40; i++)
+    {
+        float far = t*texel;
+        blocked = max(blocked,(Rise(at,way,t,level)-far*far/(2*ReliefRadius)-h)/far-steep);
+        t *= 1.21;
+    }
+    float open = 0;
+    for (int k=0; k<8; k++)
+    {
+        float2 side; sincos(k*.785398163+.3,side.y,side.x);
+        float lift = 0;
+        t = 1.6;
+        for (int j=0; j<6; j++)
+        {
+            lift = max(lift,(Rise(at,side,t,level)-h)/(t*texel));
+            t *= 2.4;
+        }
+        open += 1/(1+lift*lift);
+    }
+    uint3 cell = uint3((uint2(at)&uint(_Corner.w-1))>>1,level);
+    _Shades[cell] = float2(1-smoothstep(-.03,.03,blocked),open/8);
+}

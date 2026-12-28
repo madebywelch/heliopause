@@ -34,14 +34,14 @@ namespace Heliopause
         static int Girdle(int world) => (int)(Around(world)/Cell+.5);
         static double Pitch(int world) => Around(world)/Girdle(world);
 
-        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int x,int z),Lode?> found=new();
-        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int3 cell),Camp[]> camps=new();
+        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,ulong seed,int x,int z),Lode?> found=new();
+        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,ulong seed,int3 cell),Camp[]> camps=new();
         // Tiles are built on other threads and ask for the same ground. The lock is
         // held for one cell at a time, so that nobody waits long.
         [NoAutoStaticsCleanup] static readonly object gate=new();
         [NoAutoStaticsCleanup] static Camp[] close=Array.Empty<Camp>();
         [NoAutoStaticsCleanup] static readonly List<Lode> aimed=new();
-        [NoAutoStaticsCleanup] static (int world,uint seed,int3 cell) gathered=(-1,0,default);
+        [NoAutoStaticsCleanup] static (int world,ulong seed,int3 cell) gathered=(-1,0,default);
 
         internal static float Draw(ref uint state)
         {
@@ -224,7 +224,7 @@ namespace Heliopause
         // cuts the cubes, which leaves one for every 67 square kilometres.
         internal static Camp[] In(int world,int3 cell)
         {
-            var key=(world,Seed(world),cell);
+            var key=(world,GroundKey(world),cell);
             lock(gate) if(camps.TryGetValue(key,out var list)) return list;
             var made=new List<Camp>();
             uint id=Hash(unchecked((uint)cell.x*1597334677u+(uint)cell.y*3812015801u+(uint)cell.z*2798796415u),Seed(world));
@@ -255,7 +255,7 @@ namespace Heliopause
         internal static Camp[] Camps(int world,double x,double z)
         {
             var cell=(int3)floor(OnSphere(world,x,z)/CampSide);
-            var key=(world,Seed(world),cell);
+            var key=(world,GroundKey(world),cell);
             lock(gate) if(gathered.Equals(key)) return close;
             var around=new List<Camp>();
             for(int i=-1;i<=1;i++)
@@ -287,7 +287,7 @@ namespace Heliopause
             int girdle=Girdle(world);
             j=(int)(((long)j%girdle+girdle)%girdle);
             if(j>girdle/2) j-=girdle;
-            var key=(world,Seed(world),i,j);
+            var key=(world,GroundKey(world),i,j);
             lock(gate) if(found.TryGetValue(key,out var known)) return known;
             Lode? lode=null;
             uint seed=Hash(SiteSeed(world,i,j),0x51ed270bu), state=seed;

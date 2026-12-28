@@ -140,20 +140,24 @@ namespace Heliopause
             Verify(AudioListener.volume==0,"silent after connection");
             if(crew.MenuOpen) crew.CloseMenu();
             var seed=typeof(CrewSession).GetField("seed",BindingFlags.Instance|BindingFlags.NonPublic)?.GetValue(crew);
-            Debug.Log($"CREW SESSION {Role} seed={seed} name={crew.Name} peer={crew.LocalPeer}");
+            Debug.Log($"CREW SESSION {Role} seed={seed} name={crew.Name} peer={crew.LocalPeer} terrain={ReliefMap.Revision}");
             if(IsHost && announce) File.WriteAllText(Path.Combine(Run,"listening"),"");
         }
 
         // A host can resume a landed flight before the first guest calls.
         IEnumerator LandedHost()
         {
+            NetChecks.Terrain(Verify);
+            int terrain=ReliefMap.NewFlight;
             if(IsHost)
             {
                 yield return Connect(announce:false);
                 yield return Wait("host ready to leave on land",()=>!game.Boarding && crew.Me.Frame.Landed);
                 var sites=LandingSite.Berths;
                 crew.Disconnect();
+                Verify(Journey.Shelf(Role+".Host")?.Latest?.Terrain==terrain,"the crew save keeps its original terrain");
                 yield return Title();
+                game.SelectTerrain(terrain==0 ? 1 : 0);
                 yield return Connect(continuing:true);
                 Verify(sites.AsSpan().SequenceEqual(LandingSite.Berths),"continued flight keeps its original landing clearings");
                 var home=LandingSite.Current;
@@ -163,7 +167,12 @@ namespace Heliopause
                 Verify(moved.East==other.East && moved.North==other.North && LandingSite.Current.Equals(home) &&
                     LandingSite.ReservationEpoch==epoch,"recovering a ship elsewhere keeps the shared terrain claims");
             }
-            else yield return Connect();
+            else
+            {
+                game.SelectTerrain(terrain==0 ? 1 : 0);
+                yield return Connect();
+            }
+            Verify(ReliefMap.Revision==terrain,"the continued crew returns to its saved terrain from a different title");
             yield return Wait("both pilots admitted after Continue",()=>crew.Pilots.Length==2,60);
             var captain=Find(0);
             var visitor=Find(1);

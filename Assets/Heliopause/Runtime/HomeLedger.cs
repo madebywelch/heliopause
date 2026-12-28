@@ -178,7 +178,7 @@ namespace Heliopause
         }
 
         // Metres to the nearest plate that lies.
-        float Paved(Vector2 p)
+        internal float Paved(Vector2 p)
         {
             float gap=float.PositiveInfinity;
             foreach(var pair in Pads)

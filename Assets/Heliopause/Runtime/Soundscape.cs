@@ -477,7 +477,7 @@ namespace Heliopause
             {
                 scan=.12f;
                 // Nothing on the ground carries to a ship this high.
-                if(game.Local.Position.y>LocalRange-140) { here=default; Array.Clear(target,0,Layers); }
+                if(game.Local.Position.y-Shoulder(game.Latitude*Radius,game.SurfaceAngle*Radius)>LocalRange-140) { here=default; Array.Clear(target,0,Layers); }
                 else
                 {
                     Sense(ear,game.Rotation,Quaternion.Inverse(game.Rotation),.12f);

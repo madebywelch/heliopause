@@ -65,7 +65,7 @@ namespace Heliopause
         public static int Moon(int world) => System.Array.FindIndex(Bodies, b => b.Host == world);
         internal static Body Shape(int world) => Bodies[world];
 
-        public static float Summit => Bodies[World].Summit;
+        public static float Summit => Highland(World) ? 5400 : Bodies[World].Summit;
         internal static float ContactHeight => Bodies[World].Contact;
         public static float LocalRange => ContactHeight + 220;
         // How much higher all of that begins than on the planets.

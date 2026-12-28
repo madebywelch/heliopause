@@ -10,6 +10,7 @@ float4 _Weather[WORLDS], _Aerosols; // advected coordinates in metres, column hu
 float4 _MarineFog;           // matching streamed terrain extinction and color
 float4 _AirMass;             // xy wind in east/north metres per second, time, local air density
 float4 _SphereOrigin, _SphereEast, _SphereNorth, _CloudLayer, _WindDrift;
+#include "Upland.hlsl"
 TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 // Direction to the emitter in the shared planet frame. The eye sees a
 // different angular diameter as it moves away from the binary.
@@ -148,13 +149,15 @@ float3 HazeRadiance(float3 direction)
 // behind it. The deeper layer tints everything beyond a couple of kilometres.
 float AirHaze(float distanceToSurface, float rayY, float height)
 {
+    // Only the highland profile has long sightlines between mountain ranges.
+    float2 haze = Highland(_WorldVariant) ? float2(.00007,.000016) : float2(.00022,.00008);
     float2 low = max(0,height)/float2(170,1400);
     float2 rise = max(0,height+rayY*distanceToSurface)/float2(170,1400)-low;
     rise += abs(rise)<.001 ? .002 : 0;
     // Take the density at each end, not their ratio. Looking down from 15 km
     // the ratio passes the largest float and turns the whole planet into NaN.
     float2 mean = (exp(-low)-exp(-low-rise))/rise;
-    return 1-exp(-distanceToSurface*_AirMass.w*dot(mean,float2(.00022,.00008))*(1+Aerosol(_WorldVariant)));
+    return 1-exp(-distanceToSurface*_AirMass.w*dot(mean,haze)*(1+Aerosol(_WorldVariant)));
 }
 
 // Shared background radiance for the sky, exposed water and wet rock. At low

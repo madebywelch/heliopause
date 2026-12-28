@@ -357,6 +357,12 @@ namespace Heliopause
             float top=first.Position.y+site.Pads[first.Id].Lift*.001f;
             Require(Mathf.Abs(top-second.Position.y-site.Pads[second.Id].Lift*.001f)<.001f,"the two sections meet on one plane");
             Require(Ledger.Stock(0)+site.Stock==afterPair,"staking a strip spends no crates");
+            float Grass(float x,float z)
+            {
+                site.Plan(first.Position+first.Rotation*new Vector3(x,0,z),out double e,out double n);
+                return FloraField.RimScale(site.Anchor.World,e,n,3,1);
+            }
+            Require(Grass(-3.15f,0)==1 && Grass(0,7)==1,"a planned strip leaves the meadow at full height");
             var wanted=new HomeEdit { Action=HomeAction.Strip, Kind=HomeKind.Pad, Spot=first, Anchor=site.Anchor };
             using(var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(CrewHomes.Encode(wanted))))
             {
@@ -399,6 +405,7 @@ namespace Heliopause
             HomeRecord.Restore(saved,Ledger,0,game.Home);
             site=Yard;
             Require(Laid()==count && Pair().Pad==ids[1] && Steel()==afterPair,"Continue restores both stages and the paid plate on the rack");
+            Require(Grass(-3.15f,0) is >0 and <.4f && Grass(-3.85f,0)==1,"grass tapers only beside laid steel after a load");
             var full=CrewHomes.Encode(site,default,null,null,true);
             var works=RobotCode.Write(site);
             var guest=new HomeLedger();
@@ -415,10 +422,12 @@ namespace Heliopause
             yield return Hurry(360,()=>Laid()==32 && Pair().Idle);
             Debug.Log($"LOOK strip complete {Laid()} {Tell(site)}");
             Require(Laid()==32 && Pair().Idle && Ledger.Stock(0)+site.Stock==0,"the 32 plates take exactly 960 kg and both robots park");
+            Require(Grass(3.15f,9.15f) is >0 and <.4f && Grass(0,7)==0 && Grass(4,9)==1,"the outer corner stays clear without stripping its neighbours");
             yield return View("home-strip",site,first.Position+first.Rotation*new Vector3(-11,8,-5),first.Position+first.Rotation*Vector3.forward*3,52,false);
             foreach(ushort id in ids)
                 Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Fitting=id, Found=HomeKind.Pad },Free,out _)==HomeRefusal.None,"one section comes up");
             Require(Ledger.Stock(0)+site.Stock==afterPair,"taking up the strip returns exactly 32 plates");
+            Require(Grass(-3.15f,0)==1 && Grass(0,7)==1,"lifting the strip releases both the rim and the ground under the steel");
         }
 
         static IEnumerator Robots()

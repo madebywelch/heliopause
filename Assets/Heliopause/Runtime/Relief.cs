@@ -1,0 +1,389 @@
+using System;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using static Unity.Mathematics.math;
+
+namespace Heliopause
+{
+    // One cell of the baked map, as the shaders read it too.
+    struct ReliefNode { public float x, y, z, height; public uint width, pack, next; }
+
+    // Vesper's landform. Relief.hlsl holds the same text and explains it.
+    // Every height follows from the shipped map and the place alone, so all
+    // machines stand on the same ground without exchanging it.
+    [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
+    struct Relief : IJobParallelFor
+    {
+        internal struct Place { public int3 cell; public float3 f; }
+        internal struct Terrain { public float height, floor, flow, cut; }
+        struct Chart { public float height, local, moist; public float3 slope; }
+
+        internal const int N = 512, G = 6, M = N + 2 * G;
+        internal const float Drowned = 100;
+        const float ValleyWidth = .30f, ValleyCrest = .75f, ValleyRise = .70f, LeastRise = 60;
+        const float HillHeight = 340;
+        const float RiverWidth = 3.2f, Meander = .16f;
+        const float Tau = 6.28318531f;
+        const uint X = 1597334677u, Y = 3812015801u, Z = 2798796415u;
+
+        [ReadOnly] internal NativeArray<ReliefNode> nodes;
+        [ReadOnly] internal NativeArray<uint> apron;
+        [ReadOnly] internal NativeArray<float2> columns;
+        [ReadOnly] internal NativeArray<double2> points; // east and north arc metres
+        [WriteOnly] internal NativeArray<Terrain> ground;
+        internal float radius, cell, width; // of the baked planet, of one map cell, of a sample
+
+        public void Execute(int i)
+        {
+            ground[i] = Read(points[i].x, points[i].y);
+        }
+
+        // Workers, the flight thread and the tiled job all use the same Burst
+        // trigonometry. Managed math alone differed by fractions of a millimetre.
+        [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
+        internal static void Point(ref Relief source, double east, double north, out Terrain sample) =>
+            sample = source.Read(east, north);
+
+        readonly Terrain Read(double east, double north)
+        {
+            double lat = east / radius, lon = north / radius, c = cos(lat);
+            return Survey(double3(sin(lat), c * cos(lon), c * sin(lon)), width);
+        }
+
+        static float Ease(float a, float b, float x) { x = saturate((x - a) / (b - a)); return x * x * (3 - 2 * x); }
+        static float Keep(float px, float wave) => 1 - Ease(.22f, .55f, px / wave);
+        static uint Mix32(uint h) { h = (h ^ (h >> 16)) * 0x7feb352du; h = (h ^ (h >> 15)) * 0x846ca68bu; return h ^ (h >> 16); }
+        static float Unit(uint h) => (Mix32(h) >> 8) * (1.0f / 16777216.0f);
+        static uint Key(int3 c, uint salt) => (uint)c.x * X + (uint)c.y * Y + (uint)c.z * Z + salt * 0x9e3779b9u;
+
+        static Place Move(Place p, float3 d)
+        {
+            p.f += d;
+            float3 k = floor(p.f * (1.0f / 1024));
+            p.cell += int3(k);
+            p.f -= k * 1024;
+            return p;
+        }
+
+        static void Lattice(in Place p, int level, uint salt, out int3 c, out float3 f)
+        {
+            if (level < 0)
+            {
+                int s = -level;
+                c = p.cell >> s;
+                f = (float3(p.cell - c * (1 << s)) + p.f * (1.0f / 1024)) / (1 << s);
+            }
+            else
+            {
+                int s = 1 << level;
+                float3 q = p.f * (s * (1.0f / 1024)), k = floor(q);
+                c = p.cell * s + int3(k);
+                f = q - k;
+            }
+            f += float3((salt * 37u) & 63u, (salt * 23u) & 63u, (salt * 47u) & 63u) * (1.0f / 64);
+            float3 w = floor(f);
+            c += int3(w);
+            f -= w;
+        }
+
+        static float3 Edge(uint k)
+        {
+            float a = (k & 1u) != 0 ? -1 : 1, b = (k & 2u) != 0 ? -1 : 1;
+            if (k < 4u || (k >> 1) == 6u) return float3(a, k < 4u ? b : 1, 0);
+            if (k < 8u) return float3(a, 0, b);
+            return k < 12u ? float3(0, a, b) : float3(0, -1, a);
+        }
+
+        static float4 Swell(in Place p, int level, uint salt)
+        {
+            Lattice(p, level, salt, out int3 c, out float3 f);
+            float3 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
+            uint k = Key(c, salt);
+            float4 r = 0;
+            for (uint i = 0; i < 8; i++)
+            {
+                uint x = i & 1, y = (i >> 1) & 1, z = i >> 2;
+                float3 e = Edge(Mix32(k + x * X + y * Y + z * Z) >> 28);
+                float v = dot(e, f - float3(x, y, z));
+                float a = x != 0 ? u.x : 1 - u.x, b = y != 0 ? u.y : 1 - u.y, d = z != 0 ? u.z : 1 - u.z;
+                float da = x != 0 ? du.x : -du.x, db = y != 0 ? du.y : -du.y, dd = z != 0 ? du.z : -du.z;
+                r += float4(e * (a * b * d) + v * float3(da * b * d, a * db * d, a * b * dd), v * a * b * d);
+            }
+            return r;
+        }
+
+        static float3 Drift(in Place p, int level, uint salt)
+        {
+            Lattice(p, level, salt, out int3 c, out float3 f);
+            float3 u = f * f * f * (f * (f * 6 - 15) + 10), r = 0;
+            uint k = Key(c, salt);
+            for (uint i = 0; i < 8; i++)
+            {
+                uint x = i & 1, y = (i >> 1) & 1, z = i >> 2;
+                uint h = Mix32(k + x * X + y * Y + z * Z);
+                float3 d = f - float3(x, y, z);
+                float w = (x != 0 ? u.x : 1 - u.x) * (y != 0 ? u.y : 1 - u.y) * (z != 0 ? u.z : 1 - u.z);
+                r += w * float3(dot(Edge(h >> 28), d), dot(Edge((h >> 24) & 15u), d), dot(Edge((h >> 20) & 15u), d));
+            }
+            return r;
+        }
+
+        static int CubeFace(float3 n)
+        {
+            float3 a = abs(n);
+            return a.x >= a.y && a.x >= a.z ? (n.x > 0 ? 0 : 1) : a.y >= a.z ? (n.y > 0 ? 2 : 3) : (n.z > 0 ? 4 : 5);
+        }
+
+        static float3 CubeUV(int face, float3 n)
+        {
+            float3 q = face < 2 ? float3(n.y, n.z, abs(n.x)) : face < 4 ? float3(n.x, n.z, abs(n.y)) : float3(n.x, n.y, abs(n.z));
+            return float3(atan(q.x / q.z) * 1.27323954f, atan(q.y / q.z) * 1.27323954f, q.z);
+        }
+
+        readonly uint NodeAt(int face, int i, int j) => apron[(face * M + j + G) * M + i + G];
+
+        readonly float Column(float guess, int ca, float fa, int cm, float fm, out int near)
+        {
+            near = clamp((int)floor(guess + .5f), -G, N + G - 1);
+            float2 t = columns[near + G];
+            float a = (float)ca * 1024 + fa, m = (float)cm * 1024 + fm;
+            float rest = ((float)ca - t.x * (float)cm) * 1024 + (fa - t.x * fm) - t.y * m;
+            return atan(rest / (m + (t.x + t.y) * a)) * (N * .636619772f);
+        }
+
+        readonly Chart ReadChart(Place p)
+        {
+            float3 n = normalize(float3(p.cell) * 1024 + p.f);
+            Chart o = default;
+            float band = 6.0f / N, sum = 0;
+            float3 a = abs(n);
+            float peak = max(a.x, max(a.y, a.z));
+            for (int axis = 0; axis < 3; axis++)
+            {
+                float m = axis == 0 ? a.x : axis == 1 ? a.y : a.z, along = axis == 0 ? n.x : axis == 1 ? n.y : n.z;
+                if (m < peak * .97f) continue;
+                int face = axis * 2 + (along > 0 ? 0 : 1);
+                float3 q = CubeUV(face, n);
+                if (max(abs(q.x), abs(q.y)) >= 1 + band) continue;
+                float w = Ease(0, 1, (1 + band - abs(q.x)) / (2 * band)) * Ease(0, 1, (1 + band - abs(q.y)) / (2 * band));
+                int side = along > 0 ? 1 : -1;
+                int cm = side * (axis == 0 ? p.cell.x : axis == 1 ? p.cell.y : p.cell.z);
+                float fm = side * (axis == 0 ? p.f.x : axis == 1 ? p.f.y : p.f.z);
+                float s = Column((q.x + 1) * .5f * N - .5f, axis == 0 ? p.cell.y : p.cell.x, axis == 0 ? p.f.y : p.f.x, cm, fm, out int i);
+                float t = Column((q.y + 1) * .5f * N - .5f, axis == 2 ? p.cell.y : p.cell.z, axis == 2 ? p.f.y : p.f.z, cm, fm, out int j);
+                if (s < 0) { s += 1; i--; }
+                if (t < 0) { t += 1; j--; }
+                float s1 = 1 - s, t1 = 1 - t;
+                float4 wx = float4(s1 * s1 * s1, 3 * s * s * s - 6 * s * s + 4, -3 * s * s * s + 3 * s * s + 3 * s + 1, s * s * s) / 6;
+                float4 wy = float4(t1 * t1 * t1, 3 * t * t * t - 6 * t * t + 4, -3 * t * t * t + 3 * t * t + 3 * t + 1, t * t * t) / 6;
+                float4 dx = float4(-s1 * s1, 3 * s * s - 4 * s, -3 * s * s + 2 * s + 1, s * s) * .5f;
+                float4 dy = float4(-t1 * t1, 3 * t * t - 4 * t, -3 * t * t + 2 * t + 1, t * t) * .5f;
+                float h = 0, l = 0, e = 0, hu = 0, hv = 0;
+                for (int b = 0; b < 4; b++)
+                for (int c = 0; c < 4; c++)
+                {
+                    ReliefNode node = nodes[(int)NodeAt(face, i - 1 + c, j - 1 + b)];
+                    float v = wx[c] * wy[b];
+                    h += v * node.height; hu += dx[c] * wy[b] * node.height; hv += wx[c] * dy[b] * node.height;
+                    l += v * (node.pack & 65535u) * .125f; e += v * (node.next >> 24) * (1.0f / 255);
+                }
+                float A = axis == 0 ? n.y : n.x, B = axis == 2 ? n.y : n.z, k = N * .636619772f / radius;
+                float ga = hu * k * m / (m * m + A * A), gb = hv * k * m / (m * m + B * B);
+                float gm = -(hu * k * A / (m * m + A * A) + hv * k * B / (m * m + B * B)) * (along > 0 ? 1 : -1);
+                o.slope += w * (axis == 0 ? float3(gm, ga, gb) : axis == 1 ? float3(ga, gm, gb) : float3(ga, gb, gm));
+                o.height += w * h; o.local += w * l; o.moist += w * e; sum += w;
+            }
+            o.height /= sum; o.local /= sum; o.moist /= sum;
+            o.slope /= sum;
+            o.slope -= n * dot(o.slope, n);
+            return o;
+        }
+
+        readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, out float bank, out float hold, out float away)
+        {
+            float3 wander = (Drift(p, -3, 20) + .5f * Drift(p, -2, 21)) * (1.0f / 1.75f);
+            if (px < 900) wander += Drift(p, -1, 22) * (.25f / 1.75f) * Keep(px, 2048);
+            wander *= cell * 2.2f * Meander;
+            wander -= n * dot(wander, n);
+            p = Move(p, wander);
+            float3 whole = float3(p.cell) * 1024, m = normalize(whole + p.f);
+            int face = CubeFace(m);
+            float3 q = CubeUV(face, m);
+            int ci = min((int)((q.x + 1) * .5f * N), N - 1), cj = min((int)((q.y + 1) * .5f * N), N - 1);
+            float ta = tan(q.x * .785398163f), tb = tan(q.y * .785398163f), tc = 1 + ta * ta + tb * tb;
+            float span = cell * min((1 + ta * ta) * sqrt(1 + tb * tb), (1 + tb * tb) * sqrt(1 + ta * ta)) / tc;
+            float amp = o.local, soft = 5 + .085f * amp, side = ValleyWidth * cell, damp = pow(max(o.moist, 1e-3f), .42f);
+            float low = max(o.height, 0) + (LeastRise + (1.15f + .75f * ValleyCrest) * ValleyRise * amp) * Ease(-20, 240, o.height) + 2;
+            float sum = 1, bed = max(o.height, 0), flow = 0, wetted = 0;
+            away = 4;
+            float3 slope = o.slope;
+            for (int b = -2; b <= 2; b++)
+            for (int a = -2; a <= 2; a++)
+            {
+                uint t = NodeAt(face, ci + a, cj + b);
+                ReliefNode A = nodes[(int)t];
+                uint down = A.next & 0xffffffu;
+                if (down == t) continue;
+                ReliefNode B = nodes[(int)down];
+                float3 pa = float3(A.x, A.y, A.z), ab = float3(B.x, B.y, B.z) - pa, ap = (whole - pa) + p.f;
+                float l2 = dot(ab, ab) + 1, u = saturate(dot(ap, ab) / l2);
+                float3 e = ap - ab * u;
+                e -= n * dot(e, n);
+                float d = sqrt(dot(e, e)) + .01f;
+                float reach = 1 - Ease(.95f, 1.19f, d / span);
+                if (reach <= 0) continue;
+                float ha = max(A.height, 0), hb = max(B.height, 0), v = u * u * (3 - 2 * u), z = lerp(ha, hb, v);
+                float rise = LeastRise + ValleyRise * lerp((float)(A.pack >> 16), (float)(B.pack >> 16), v) * .125f;
+                float size = lerp((float)(A.width & 65535u), (float)(B.width & 65535u), u) * (1.0f / 32);
+                float plain = lerp((float)(A.width >> 16), (float)(B.width >> 16), u * (1.6f - .6f * u)) * (1.0f / 128);
+                float W = RiverWidth * size, level = 1.1f * W + 22 * plain * saturate(90 / (rise + 25));
+                float r = max(0, d - level) / side, rq = sqrt(r * r + .012f), x = max(0, rq - .10954451f), dx = r / rq;
+                away = min(away, r);
+                float root = sqrt(sqrt(x)), fall = exp(-x * root);
+                float sharp = ValleyCrest * saturate(rise / 420), tilt = 2.4375f * ValleyWidth, steep = rise * tilt / side;
+                tilt /= sqrt(1 + 1.1f * steep * steep);
+                float y = lerp(1 - fall + .16f * x, tilt * x, sharp), dy = lerp(1.25f * root * fall + .16f, tilt, sharp) * dx / side;
+                float ch = saturate(1 - d / W), over = max(0, d / span - .95f) * 1.45f;
+                float top = z + rise * y - (.06f * W + .8f) * ch * (2 - ch) + 14000 * over * over * over - soft * log(reach);
+                float3 g = e * (rise * dy / d) + ab * ((hb - ha) / l2 * 6 * u * (1 - u));
+                float wet = saturate((size * damp - 2.94f) / .93f) * Ease(3.6f, 1.15f, d / W);
+                float run = Ease(1, 0, d / (46 * size + 1)) * saturate(log2(size + 1) * (1 / 5.9f));
+                float k;
+                if (top < low) { k = exp((top - low) / soft); sum = sum * k + 1; slope = slope * k + g; bed = bed * k + z; flow = flow * k + run; wetted = wetted * k + wet; low = top; }
+                else { k = exp((low - top) / soft); sum += k; slope += g * k; bed += z * k; flow += run * k; wetted += wet * k; }
+            }
+            low -= soft * log(sum);
+            o.height = lerp(o.height, low, land);
+            o.slope = lerp(o.slope, slope / sum, land);
+            s.floor = lerp(s.floor, bed / sum, land);
+            s.flow = saturate(flow) * land;
+            bank = low;
+            hold = saturate(wetted) * land;
+        }
+
+        static void Gullies(in Place p, float3 n, float px, float relief, float3 hill, ref float h, ref float3 g, ref float cut)
+        {
+            float s0 = length(g), gate = Ease(.012f, .36f, s0) * (1 - .25f * Ease(.8f, 1.6f, s0)), amp = 1;
+            for (int o = 0; o < 7; o++)
+            {
+                float S = 2048.0f / (1 << o), wave = S * (1 / 1.35f), keep = Keep(px, wave);
+                if (keep <= 0) break;
+                if (o == 2)
+                {
+                    g += hill;
+                    s0 = length(g);
+                    gate = Ease(.012f, .36f, s0) * (1 - .25f * Ease(.8f, 1.6f, s0));
+                }
+                float sl = length(g);
+                if (sl < 1e-4f) continue;
+                float3 s = cross(n, g) / sl;
+                Lattice(p, o - 1, (uint)(40 + o), out int3 c, out float3 f);
+                float3 u = f * f * (3 - 2 * f);
+                uint key = Key(c, (uint)(40 + o));
+                float cs = 0, sn = 0;
+                for (uint i = 0; i < 8; i++)
+                {
+                    uint x = i & 1, y = (i >> 1) & 1, z = i >> 2;
+                    float w = (x != 0 ? u.x : 1 - u.x) * (y != 0 ? u.y : 1 - u.y) * (z != 0 ? u.z : 1 - u.z);
+                    sincos(dot(f - float3(x, y, z), s) * (1.35f * Tau) + Tau * Unit(key + x * X + y * Y + z * Z), out float sa, out float ca);
+                    cs += w * ca; sn += w * sa;
+                }
+                float m = 1 / max(sqrt(cs * cs + sn * sn) + 1e-3f, .35f);
+                cs *= m; sn *= m;
+                float a = amp * wave * .105f * gate * Ease(.03f, .38f, sl) * keep * saturate(.35f + relief);
+                amp *= .74f;
+                float v = .65f * cs + .35f * (1 - 2 * sqrt(max(0, .5f * (1 - cs))));
+                h += a * v;
+                g -= s * (sn * a * (Tau / wave) * .8f);
+                cut += v * a / (wave * .115f + 1e-3f) * .5f;
+            }
+        }
+
+        static float Ridge(float4 n, float wide, float grain, out float3 d)
+        {
+            grain = min(.08f, 4 * grain);
+            float v = sqrt(n.w * n.w + .0012f + grain * grain), t = saturate(1 - (v - .0346410f) / wide), broad = sqrt(n.w * n.w + .016f);
+            d = n.xyz * (-2 * t * n.w / (broad * wide));
+            return t * t;
+        }
+
+        static float Hills(in Place q, float px, float relief, float open, out float3 g)
+        {
+            float4 swell = Swell(q, -2, 62);
+            float country = Swell(q, -5, 63).w, up = saturate((swell.w + .30f + .5f * country) / .62f), peak = up * up * (3 - 2 * up);
+            float a = Ridge(Swell(q, -2, 60), .24f, px / 4096, out float3 da), b = Ridge(Swell(q, -1, 61), .30f, px / 2048, out float3 db) * Keep(px, 2048);
+            float tall = HillHeight * (1 + .6f * country) * (1 - .8f * relief) * open * Keep(px, 4096), y = a + .8f * b * (.35f + .65f * a);
+            g = ((da * (1 + .52f * b) * (1.0f / 4096) + db * (.8f * (.35f + .65f * a) / 2048)) * peak
+                + swell.xyz * (y * 6 * up * (1 - up) / (.62f * 4096))) * tall;
+            return tall * peak * y;
+        }
+
+        static float3 Coastline(in Place p, float px)
+        {
+            float3 bend = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                float keep = Keep(px, 16384.0f / (1 << i));
+                if (keep <= 0) break;
+                bend += Drift(p, i - 4, (uint)(30 + i)) * (keep * (i == 0 ? 3600 : i == 1 ? 1950 : i == 2 ? 1000 : 500));
+            }
+            return bend;
+        }
+
+        readonly Terrain Survey(double3 up, float px)
+        {
+            Place p;
+            double3 q0 = up * (double)radius, whole = floor(q0 / 1024);
+            p.cell = int3(whole);
+            p.f = float3(q0 - whole * 1024);
+            float3 n = float3(up);
+            Terrain s = default;
+            float3 bend = Coastline(p, px);
+            Chart o = ReadChart(Move(p, bend));
+            float Hs = o.height, amp = o.local, land = Ease(-60, 15, Hs) * (1 - Ease(1150, 2300, px)), bank = 0, hold = 0, away = 4;
+            s.floor = max(Hs, 0);
+            if (land > 0) Valleys(Move(p, bend), n, px, land, ref o, ref s, out bank, out hold, out away);
+            float h = o.height, relief = saturate(amp / 900), sea = Ease(20, -80, Hs);
+            float3 g = o.slope;
+            Place q = Move(p, (Drift(p, -2, 80) + .5f * Drift(p, -1, 81)) * (2.0f / 3 * 720));
+            float3 hill = 0;
+            float knoll = sea < 1 && px < 2250 ? Hills(q, px, relief, (1 - sea) * lerp(1, Ease(.04f, .5f, away), land), out hill) : 0;
+            h += knoll;
+            if (sea < 1 && px < 840)
+            {
+                float hh = h, cut = 0, k = (1 - sea) * (1 - .8f * saturate(1.3f * s.flow));
+                float3 gg = g;
+                Gullies(p, n, px, saturate(relief + knoll / 180), hill, ref hh, ref gg, ref cut);
+                h = lerp(h, hh, k); g = lerp(g, gg, k); s.cut = cut * k;
+            }
+            else g += hill;
+            float s1 = min(1, dot(g, g));
+            relief = saturate(relief + knoll / 450);
+            if (px < 1140)
+            {
+                float a = .8f * .87f * (14 + 185 * relief) * (1 - .75f * sea), sum = 0, crest = saturate(.25f + (h - Hs + .2f * amp) / (amp * .8f + 60));
+                float ridged = .62f * relief + .2f;
+                float3 d = 0;
+                for (int i = 0; i < 9; i++)
+                {
+                    float keep = Keep(px, 2048.0f / (1 << i));
+                    if (keep <= 0) break;
+                    float4 c = Swell(q, i - 1, (uint)(100 + i));
+                    float v = sqrt(c.w * c.w + .006f);
+                    d += .62f * c.xyz * lerp(1, -2.2f * c.w / v, ridged);
+                    sum += a * keep * lerp(1, crest, i < 3 ? .5f : .9f) / (1 + dot(d, d) + .9f * s1) * lerp(c.w, .65f - 2.2f * v, ridged);
+                    a *= .5f;
+                }
+                h += sum * (1 - .85f * saturate(1.4f * s.flow));
+            }
+            if (px < 3000)
+                h += 95 * .7f * (1 - relief) * (1 - sea) * (1 - s.flow) * Ease(0, 160, Hs) * Keep(px, 8192)
+                    * max(-.2f, Swell(p, -3, 140).w);
+            s.height = lerp(h, bank, hold) - Drowned;
+            s.floor = max(0, s.floor - Drowned);
+            return s;
+        }
+    }
+}

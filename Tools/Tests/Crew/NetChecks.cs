@@ -292,6 +292,37 @@ namespace Heliopause
                 "ground a millimetre apart is counted, two centimetres apart names the planet");
             int distinct=new HashSet<float>(ours).Count;
             verify(distinct>ours.Length*3/4,$"{distinct} different heights stand for {ours.Length} samples");
+            Terrain(verify);
+        }
+
+        internal static void Terrain(Action<bool,string> check)
+        {
+            var writer=CrewWire.Writer(4096);
+            var welcome=new CrewWelcome { Number=1,Dock=1,Seed=23,Berths=new Vector2Int[2],Ground=CrewGround.Survey() };
+            var saved=new JourneyRecord { Seed=welcome.Seed };
+            for(int revision=0;revision<=ReliefMap.Current;revision++)
+            {
+                welcome.Terrain=revision;
+                CrewWelcome.Walk(writer.Write(),ref welcome);
+                var read=new CrewWire().Read(writer.Written.ToArray());
+                var guest=new CrewWelcome();
+                CrewWelcome.Walk(read,ref guest);
+                check(writer.Ok && read.Finished && guest.Terrain==revision && guest.Seed==welcome.Seed &&
+                    CrewGround.Compare(guest.Ground,welcome.Ground,out _,out _)==-1,$"the welcome carries terrain {revision} with the survey");
+                saved.Terrain=revision;
+                check(CrewSession.GuestFlight(guest,saved,out var same) && same==saved,"matching guest flight continues");
+                saved.Terrain=revision==0 ? 1 : 0;
+                check(!CrewSession.GuestFlight(guest,saved,out var wrong) && wrong==null,"a different terrain cannot reclaim that flight");
+                guest.Seed++;
+                check(CrewSession.GuestFlight(guest,saved,out var fresh) && fresh==null,"another session starts at the guest berth");
+            }
+            welcome.Terrain=ReliefMap.Current+1;
+            CrewWelcome.Walk(writer.Write(),ref welcome);
+            check(!writer.Ok,"an unknown terrain cannot be announced");
+            welcome.Terrain=0;
+            welcome.Dock=welcome.Berths.Length;
+            CrewWelcome.Walk(writer.Write(),ref welcome);
+            check(!writer.Ok,"the guest berth must exist before moving to the host's terrain");
         }
 
         // The wire as bytes. When a walk changes, raise the layout number next
@@ -334,7 +365,7 @@ namespace Heliopause
             CrewHello.Head(w.Write(),ref hello);
             uint head=Hash(w.Written);
             CrewHello.Rest(w,ref hello);
-            var welcome=new CrewWelcome { Number=1,Dock=2,Seed=3,Epoch=4,Weather=5,Berths=new Vector2Int[4],Ground=new float[CrewGround.Samples*OceanWorld.WorldCount] };
+            var welcome=new CrewWelcome { Number=1,Dock=2,Terrain=1,Seed=3,Epoch=4,Weather=5,Berths=new Vector2Int[4],Ground=new float[CrewGround.Samples*OceanWorld.WorldCount] };
             CrewWelcome.Walk(w.Write(),ref welcome);
             uint door=Hash(w.Written);
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
@@ -342,7 +373,8 @@ namespace Heliopause
             // takes one more bit. Build 0058 still called that 3.
             // Welcome 2: the number of landings is no longer four but sent along.
             // Frame 5 and welcome 3: a fifth world, and one that is wider.
-            const string golden="5:2d078694 4:a4d5dce1 3:254b1072 head:251fb4aa";
+            // Welcome 4: a returning flight retains its terrain revision.
+            const string golden="5:2d078694 4:a4d5dce1 4:a4634675 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

@@ -181,7 +181,7 @@ namespace Heliopause
             if(!AtTitle || Boarding || nextSite.HasValue || Crew.Connecting || Crew.MenuOpen) return;
             JourneyError=null;
             // Only another scene can hold another ship or a second session.
-            bool scene=ship!=Fleet.Active || spent;
+            bool scene=ship!=Fleet.Active || spent || TerrainFor(flight)!=ReliefMap.Revision;
             if(flight==Departure.Settle)
             {
                 if(!scene && (atPort || siteSeed!=seed)) MoveSite(seed);

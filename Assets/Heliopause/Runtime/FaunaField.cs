@@ -158,6 +158,7 @@ namespace Heliopause
 
         int world=-1,first;
         uint seed;
+        int terrain;
         double east,north,eyeX,eyeZ;
         float height,avoid;
         Vector3 pilot;
@@ -686,7 +687,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
-            if(game.InOrbit || game.Route.Active || game.Altitude>Ceiling || game.Lost || !HasFauna(World))
+            if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasFauna(World))
             {
                 if(world!=-1) Clear();
                 if(dt>0) Detector.Tick(game,this,dt);
@@ -696,10 +697,10 @@ namespace Heliopause
             north=game.SurfaceAngle*Radius;
             var observer=game.weather.GroundObserver;
             double x=east+observer.x,z=north+observer.y;
-            if(world!=World || seed!=Seed(World) || DistanceSq(x-eyeX,z-eyeZ)>Range*Range)
+            if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision || DistanceSq(x-eyeX,z-eyeZ)>Range*Range)
             {
                 if(world!=-1) Clear();
-                seed=Seed(World);
+                seed=Seed(World); terrain=ReliefMap.Revision;
                 world=World;
             }
             eyeX=x;

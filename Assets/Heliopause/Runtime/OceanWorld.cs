@@ -217,7 +217,8 @@ namespace Heliopause
             var domain = Domain(world);
             var q = PointOn(world, east / RadiusOf(world), north / RadiusOf(world)) * domain.w + (Vector3)domain;
             var geology = Geology(world);
-            float grade = Fade(.025f, .31f, 1 - normal.y);
+            height = AboveValley(world, east, north, height);
+            float grade = Fade(.025f, .31f, 1 - Footing(world, normal).y);
             float drainage = Noise(RotateBand(q) * .0175f);
             float bed = height / geology.w + .47f * drainage;
             float seam = 1 - Fade(.024f, .22f, Math.Abs(bed - (float)Math.Floor(bed) - .5f));
@@ -343,7 +344,7 @@ namespace Heliopause
 
         // Remote freight surveys must never switch the active simulation world.
         public static float IntactHeight(int world, double east, double north, float footprint) =>
-            Survey(world, east, north, footprint, out _, out _);
+            Highland(world) ? ReliefMap.Sample(east, north, footprint).height : Survey(world, east, north, footprint, out _, out _);
 
         // Share is how far the sand sea has replaced the older ground here.
         static float Survey(int world, double east, double north, float footprint, out float share, out float cover)

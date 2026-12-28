@@ -40,7 +40,8 @@ Shader "Heliopause/Wet Basalt"
             #include "Lens.hlsl"
             #include "Strata.hlsl"
             #include "Outcrop.hlsl"
-            TEXTURE2D(_Height); SAMPLER(sampler_Height);
+            // Same repeat, anisotropy and filtering as _BaseMap. Share its sampler to stay within 16.
+            TEXTURE2D(_Height);
 
             struct Vertex
             {
@@ -252,8 +253,8 @@ Shader "Heliopause/Wet Basalt"
                 float2 dy = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xz).rg * 2 - 1;
                 float2 dz = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xy).rg * 2 - 1;
                 float3 perturb = float3(0, dx.y, dx.x) * w.x + float3(dy.x,0,dy.y) * w.y + float3(dz.x,dz.y,0) * w.z;
-                float cavities = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .62).r;
-                float strata = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .078 + local.y * .14).r;
+                float cavities = SAMPLE_TEXTURE2D(_Height,sampler_BaseMap,local.xz * .62).r;
+                float strata = SAMPLE_TEXTURE2D(_Height,sampler_BaseMap,local.xz * .078 + local.y * .14).r;
                 strata = lerp(strata,rockTone,.35+.55*distant);
                 cavities = lerp(cavities,.52+.51*(gritBand.r-.5),.78*distant);
                 // Habitat supplies the same grass, exposed rock, fissure and soil
@@ -353,8 +354,8 @@ Shader "Heliopause/Wet Basalt"
                 if (_RockMinerals.w > .5) albedo *= _RockMinerals.rgb;
                 float gloss = lerp(.18*max(n.y,0),1,pool);
                 // Broad fractures remain visible beyond the reach of the close normal maps.
-                float veins = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.zy*float2(.086,.029)).r;
-                float bedding = SAMPLE_TEXTURE2D(_Height,sampler_Height,float2(local.z*.018,(local.y+local.z*.075)*.18)).r;
+                float veins = SAMPLE_TEXTURE2D(_Height,sampler_BaseMap,local.zy*float2(.086,.029)).r;
+                float bedding = SAMPLE_TEXTURE2D(_Height,sampler_BaseMap,float2(local.z*.018,(local.y+local.z*.075)*.18)).r;
                 float seam = smoothstep(.16,.81,veins*.72 + bedding*.46);
                 float tilt = dot(local.xz,float2(.03225,-.021)) + local.y*.76;
                 float cuts = tilt+.19*veins+.26*gritBand.r+.13*block.r;
@@ -399,12 +400,17 @@ Shader "Heliopause/Wet Basalt"
                     gloss *= 1-.58*deposit;
                 }
 
-                float woods = 0;
+                Upland upland = (Upland)0;
+                [branch] if (Highland(_WorldVariant))
+                    upland = ReadUpland(seaUV,float3(0,1,0),dist/max(1,_ScaledScreenParams.y));
+                float woods = 0, meadow = 0;
                 if (ground>0 && island>.5)
                 {
                     float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
                     float3 climate = Climate(regionPoint,_WorldVariant);
-                    float4 region = BiomeWeights(regionPoint,local.y,0,climate);
+                    float rise = local.y;
+                    [branch] if (Highland(_WorldVariant)) rise = LifeHeight(upland.rise);
+                    float4 region = BiomeWeights(regionPoint,rise,0,climate);
                     float3 bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
                     float3 hold = PlantHold(bands.z,ArcPoint(seaUV)/_SphereOrigin.w+float3(0,1,0),_WorldVariant,0);
                     woods = region.z*i.cover.x;
@@ -418,6 +424,19 @@ Shader "Heliopause/Wet Basalt"
                     tint = lerp(tint,lerp(tint,bedTone*bedHue,(.78-.24*turf)*lerp(.45,1,_WorldLiving[(int)_WorldVariant]))*lerp(.80,.56,_WorldLiving[(int)_WorldVariant]),bare*(1-.8*bands.x));
                     albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket)*(1-.62*turned));
                     gloss = lerp(gloss,.52,wash*region.w*soil*.72);
+                    // As individual ribbon sedges recede, the daylight catches
+                    // their tips. Groundwork carries their actual habitat weight.
+                    // These two fields already resolve tillers and tussocks at
+                    // different scales and filter down at grazing angles.
+                    [branch] if (Highland(_WorldVariant))
+                    {
+                        float head = smoothstep(.22,.80,.54*split.a+.34*block.r+.12*gritBand.a);
+                        float3 sedge = lerp(float3(.043,.071,.022),float3(.294,.388,.087),head);
+                        meadow = smoothstep(12,30,dist)*(1-smoothstep(74,165,dist));
+                        meadow *= turf*hold.z*(1-saturate(turned+pool))*(1-smoothstep(.42,.60,bands.x));
+                        albedo = lerp(albedo,sedge*(.75+.47*pores)*(1-.26*_RainAmount),meadow);
+                        gloss = lerp(gloss,.12,meadow);
+                    }
                 }
                 albedo = lerp(albedo,BeachSand[(int)_WorldVariant]*float3(1.05,1.25,.85)*(.6+.8*rockTone),.85*silt);
                 albedo = lerp(albedo,shore.sand,beach*(1-.55*turned));
@@ -561,6 +580,8 @@ Shader "Heliopause/Wet Basalt"
                 float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
                 float f0 = lerp(.041,.021,film);
                 float fresnel = F_Schlick(f0,saturate(dot(n,v)))*(1-sunk);
+                // Upright sedges hide the sky reflected by the flat bed.
+                fresnel *= 1-.78*meadow*(1-max(glaze,snow));
                 float3 daylight = GroundLight();
                 float3 skyColor = lerp(daylight*float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
                 // Sheltering under the fuselage removes most of the reflected skylight.
@@ -621,13 +642,25 @@ Shader "Heliopause/Wet Basalt"
                 if (blend > 0)
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
-                    float3 regional = RegionalRock(local.y,dist/max(1,_ScaledScreenParams.y),seaUV,
-                        ground>.5 ? slope : float3(1,0,0),false);
+                    float footprint = dist/max(1,_ScaledScreenParams.y);
+                    float3 regional;
+                    slope = ground>.5 ? slope : float3(1,0,0);
+                    [branch] if (Highland(_WorldVariant))
+                    {
+                        upland.height = local.y;
+                        regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false);
+                    }
+                    else regional = RegionalRock(local.y,footprint,seaUV,slope,false);
                     if (island<.5 && ground<.5) regional*=.54;
                     regional = lerp(regional,albedo,.85*vein.marked);
                     float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
-                    regional = RegionalLighting(lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare),facing,p)*lerp(1,open,cutShare);
+                    regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);
+                    // The last contact triangles share the light from the
+                    // hill map with the range mesh that continues them.
+                    regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p),upland)
+                        : RegionalLighting(regional,facing,p);
+                    regional *= lerp(1,open,cutShare);
                     regional = lerp(regional,HazeRadiance(PlanetVector(-v)),1-exp(-min(36,extinction*extinction)));
                     lit = lerp(lit,regional,blend);
                 }

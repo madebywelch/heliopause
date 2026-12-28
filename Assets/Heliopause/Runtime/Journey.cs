@@ -34,6 +34,10 @@ namespace Heliopause
 
         static JourneyRecord Latest => (store??=Open())?.Latest;
         public static bool Available => Latest!=null;
+        internal static int Terrain => Latest?.Terrain??ReliefMap.NewFlight;
+        // Crews can visit a different Vesper from the solo journey. Never
+        // project a landmark or a house through to that other surface.
+        static JourneyRecord Matching => Latest is { } data && data.Terrain==ReliefMap.Revision ? data : null;
         public static bool HasFlight => Available || store?.Problem!=null;
         public static ShipType SavedShip => Latest?.Hull;
         public static int Credits => Latest?.Credits??0;
@@ -98,7 +102,7 @@ namespace Heliopause
         public static bool Resume(Expedition game)
         {
             var data=Latest;
-            if(data==null || !Solo(game) || game==owner || data.Hull!=game.Hull ||
+            if(data==null || data.Terrain!=ReliefMap.Revision || !Solo(game) || game==owner || data.Hull!=game.Hull ||
                 !game.Manifest.Restore(data.Cargo,data.Credits,data.Focus)) return false;
             var flight=Carry();
             game.RestoreJourney(data,flight,ashore);
@@ -124,13 +128,13 @@ namespace Heliopause
             landed=dry;
         }
 
-        internal static System.Collections.Generic.List<SurfacePinRecord> Places => Latest?.SurfacePins;
+        internal static System.Collections.Generic.List<SurfacePinRecord> Places => Matching?.SurfacePins;
 
         // Places belong to the player, not to a flight. A crew session saves
         // nothing else, but a home named there is still home the next day.
         internal static void KeepPlaces(Expedition game)
         {
-            var state=Latest;
+            var state=Matching;
             if(state==null) return;
             game.Map.CapturePins(state);
             if(!store.Write(state)) game.CrewNotice(store.Problem);
@@ -138,11 +142,11 @@ namespace Heliopause
 
         // The world of a crew session is the host's own. Its homes go into the
         // solo flight that waits at home, and nothing else of the session does.
-        internal static HomeRecord Homes => Latest?.Homes;
-        internal static bool Keeps => Latest!=null;
+        internal static HomeRecord Homes => Matching?.Homes;
+        internal static bool Keeps => Matching!=null;
         internal static void KeepHomes(Expedition game,bool behind)
         {
-            if(Latest is not JourneyRecord data) return;
+            if(Matching is not JourneyRecord data) return;
             var state=data.Copy();
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             state.Homes.Stock=HomeRecord.Racks(state.Homes.Stock,HomeRecord.Kits(game.Pack.Store.Slots));
@@ -200,7 +204,7 @@ namespace Heliopause
             var ship=game.Hull;
             var state=new JourneyRecord
             {
-                Version=JourneyRecord.Schema, Seed=seed, Port=port,
+                Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port,
                 Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=GroundLog.Capture(),
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),

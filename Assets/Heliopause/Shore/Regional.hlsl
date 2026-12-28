@@ -12,6 +12,7 @@ float4 _FlightPosition;
 #include "Sand.hlsl"
 #include "Relief.hlsl"
 #include "../Shaders/Snow.hlsl"
+#include "Highland.hlsl"
 float4 _TerrainFocus;
 float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 float _GroundCoverage;
@@ -26,7 +27,7 @@ float ContactRange(float2 offset, float height)
     // under the last trees, then hand it over before the collider ring sleeps.
     // The flight transition is tied to sea level. Applying it on the ground
     // clips high terraces even when the camera is standing on the collider.
-    float level = _TerrainFocus.z-_GroundRise;
+    float level = _TerrainFocus.z-_GroundRise-_UplandGround.x;
     float flight = (level-12)*smoothstep(180,580,level);
     float vertical = max(abs(height-_TerrainFocus.z-_GroundObserver.y),flight);
     return length(float3(offset,.59*vertical));
@@ -244,10 +245,37 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     return lerp(rock,color,fade);
 }
 
+float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained)
+{
+    float3 q = Domain(p,_WorldVariant);
+    Slope s = SlopeOf(u,normal);
+    float4 kind; float2 climate; float3 hold;
+    float wood, eye = footprint*max(1,_ScaledScreenParams.y);
+    float near = 1-smoothstep(520,1500,eye);
+    float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold);
+    [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,u.height,footprint,normal);
+    [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold),near*(1-wood));
+    [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,u.height,normal,.7*kind.z,.5,footprint);
+    return rock;
+}
+
+float3 HighlandLight(float3 rock, float facing, float beam, Upland u)
+{
+    float open = lerp(.34,1,u.open*u.open);
+    float3 diffuse = GroundLight()*(.59-.12*saturate(-facing))*open;
+    return rock*(diffuse+.47*_UplandLight.rgb*beam*saturate(facing)*u.sun);
+}
+
 // Ground close by draws its own ore, so it asks for the land without it.
 float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool stained)
 {
     float3 offset = ArcOffset(xz), p = _SphereOrigin.xyz+offset;
+    [branch] if (Highland(_WorldVariant))
+    {
+        Upland u = ReadUpland(xz,normalize(p+float3(0,_SphereOrigin.w,0)),footprint);
+        u.height = h;
+        return UplandRock(p,footprint,xz,normal,u,stained);
+    }
     float3 q = Domain(p,_WorldVariant);
     float mass = Continent(q);
     float detail = Field(RotateBand(q)*.00027);

@@ -1,0 +1,145 @@
+#ifndef HELIOPAUSE_HIGHLAND
+#define HELIOPAUSE_HIGHLAND
+// What Vesper's slopes are made of, from a few metres off to the horizon. The
+// contact mesh, the ranges and the painted planet all read it, so no seam
+// shows where one hands over to the next.
+
+// Metres of ground, rise over the valley, slope. The normal is the real one.
+struct Slope { float height, rise, flow, cut, steep; float3 held; };
+
+Slope SlopeOf(Upland u, float3 normal)
+{
+    Slope s;
+    s.height = u.height; s.rise = LifeHeight(u.rise); s.flow = u.flow; s.cut = u.cut;
+    s.steep = normal.y; s.held = HeldSlope(normal);
+    return s;
+}
+
+// Dark slate, darker where water runs over it. Beds and joints break it up.
+float3 WetRock(float3 q, Slope s, float detail, float footprint)
+{
+    float grain = lerp(Field(q*.0023),.5,smoothstep(120,420,footprint));
+    float3 stone = lerp(float3(.040,.045,.050),float3(.118,.112,.100),.55*detail+.45*grain);
+    float bed = .5, cliff = .5;
+    [branch] if (footprint<60) bed = lerp(Field(float3(q.xz*.003,s.height*.045+2.6*grain)),.5,smoothstep(14,60,footprint));
+    // Thick beds still band a face ten kilometres off.
+    [branch] if (footprint<150) cliff = lerp(Field(float3(q.zx*.0009,s.height*.017+1.7*grain)),.5,smoothstep(50,150,footprint));
+    stone *= float3(.84,.96,1.06)*(.72+.56*bed)*(.70+.60*cliff);
+    float seep = saturate(-1.5*s.cut)*(1-smoothstep(.60,.86,s.steep));
+    stone *= 1-.48*seep;
+    // Weathered crests are paler, with lichen.
+    stone = lerp(stone,float3(.158,.156,.132),.45*smoothstep(.15,.9,s.cut)*smoothstep(.55,.8,s.steep));
+    return stone;
+}
+
+// Everything but the trees.
+float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands, float3 cover)
+{
+    float detail = Field(RotateBand(q)*.00027);
+    float patch = .5;
+    [branch] if (footprint<90) patch = lerp(Field(q*.019),.5,smoothstep(25,90,footprint));
+    // One set of mineral bands breaks up stone and turf alike, from a few
+    // metres to half a kilometre.
+    // Bedrock adds the ship's phase. Supply the displacement from it so
+    // the mineral bands stay on the same face when the ship moves.
+    float3 offset = q-Domain(_SphereOrigin.xyz,_WorldVariant);
+    float3 grit = Bedrock(offset,float3(1,1,1),s.height,footprint);
+    // Turf reaches up the gully floors and gives out on the ribs between them.
+    // A texel of the far maps averages a face with the ground below it, so
+    // the same face looks less steep from there.
+    float far = smoothstep(3,30,footprint);
+    float hold = smoothstep(.54,.73,s.steep+.10*(patch-.5)-(.05+.09*far)*s.cut-.055*far);
+    float3 turf = BiomeTint(region,0,bands,cover)*(.62+.50*detail+.34*(patch-.5));
+    turf *= (1-.24*saturate(-s.cut))*lerp(1,grit,.55);
+    hold *= smoothstep(.6,2.2,s.height);
+    float3 ground = turf;
+    [branch] if (hold<.999) ground = lerp(WetRock(q,s,detail,footprint)*grit,turf,hold);
+    // Rubble fans out of the gullies at the foot of a face.
+    float fan = smoothstep(.64,.72,s.steep)*(1-smoothstep(.80,.88,s.steep))*smoothstep(.10,.65,.45*(detail-.3)-s.cut)*smoothstep(10,18,s.rise);
+    ground = lerp(ground,float3(.150,.144,.130)*(.75+.5*patch),.62*fan);
+    // Shingle by the sea, and bars of it along the rivers.
+    float shore = (1-smoothstep(1.1,2.6+2.2*patch,s.height))*smoothstep(.80,.95,s.steep);
+    float bar = smoothstep(.62,.95,s.flow)*smoothstep(.35,.62,patch+.5*(s.flow-.7))*(1-smoothstep(25,90,footprint))*.7;
+    float3 shingle = lerp(float3(.118,.112,.098),float3(.235,.212,.168),patch)*lerp(.55,1,smoothstep(.1,1.4,s.height));
+    ground = lerp(ground,shingle,max(shore,bar*smoothstep(.93,.985,s.steep)));
+    // Snow lies where it is cold and not too steep, and blows off the ribs.
+    float snow = smoothstep(.36,.84,bands.x+.24*(patch-.5)-.16*s.cut+.10*(detail-.5))*smoothstep(.54,.76,s.steep);
+    return lerp(ground,float3(.70,.75,.80),snow);
+}
+
+// The share of ground under crowns, and their mean colour from afar.
+float WoodShare(float3 q, Slope s, float4 region, float2 bands, float footprint)
+{
+    float wild = .5;
+    [branch] if (footprint<220) wild = lerp(Field(q*.0061),.5,smoothstep(60,220,footprint));
+    float wood = saturate(1.35*region.z+.42*region.y-.55*region.x)*(1-bands.x)*(1-bands.y);
+    wood = smoothstep(.22,.55,wood+.55*(wild-.5)-.12*s.cut);
+    // The last trees stand in the gullies, so the edge of the wood is ragged.
+    float limit = s.rise+26*(wild-.5)+11*s.cut;
+    return wood*smoothstep(.61,.74,s.steep)*smoothstep(1.2,3,s.height)*(1-smoothstep(58,78,limit))*(1-.8*smoothstep(.7,.95,s.flow));
+}
+
+// Slopes from afar, with the woods painted on. near is the share of them that
+// the caller draws itself.
+float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover)
+{
+    float3 climateField = Climate(q,0);
+    kind = BiomeWeights(q,s.rise,footprint,climateField,0);
+    // Stands and pastures are a few hundred metres wide. From orbit they mix.
+    kind = lerp(kind,float4(.16,.30,.50,.04),smoothstep(70,240,footprint));
+    float3 bands = ThermalBands(q,s.height,0,climateField);
+    climate = bands.xy;
+    float3 up = (q-_TerrainDomain[0].xyz)/(_TerrainDomain[0].w*_WorldShape[0].x)+float3(0,1,0);
+    cover = PlantHold(bands.z,up,0,0);
+    wood = cover.x*WoodShare(q,s,kind,climate,footprint)*(1-near);
+    // Crowns too small to draw still darken the slope and catch the light.
+    float crown = .5;
+    [branch] if (footprint<14) crown = lerp(Field(q*.09),.5,smoothstep(3,14,footprint));
+    float stand = .5;
+    [branch] if (footprint<70) stand = lerp(Field(q*.021),.5,smoothstep(18,70,footprint));
+    return lerp(OpenSlope(q,s,footprint,kind,climate,cover),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
+}
+
+// Broken ground between a texel of the maps and a pixel, as an extra slope.
+// Steep faces are rough, valley floors are not.
+float2 Crags(float2 arc, float height, float2 slope, float footprint)
+{
+    float amount = smoothstep(.12,.55,length(slope))*smoothstep(.4,1.6,footprint)*(1-smoothstep(16,45,footprint));
+    [branch] if (amount<=0) return 0;
+    float mip = clamp(log2(max(.125,footprint)*.26),0,5), d = max(4,footprint);
+    // Ten periods fill the lattice of the finest map, so nothing slides.
+    float3 q = float3(_UplandPhase[0].xy*4+arc,height).xzy/409.6;
+    #define CRAG(o) dot(SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,q+(o)/409.6,mip).ra,float2(1,.6))
+    float h = CRAG(float3(0,0,0));
+    float2 g = float2(CRAG(float3(d,0,0))-h,CRAG(float3(0,0,d))-h);
+    #undef CRAG
+    return g*(22*amount/d);
+}
+
+// The painted planet has no mesh to ask. Give it the same ground.
+float Land(float3 n, float3 q, float mass, float world, float footprint, out float3 district, out Upland u)
+{
+    district = 0;
+    [branch] if (Highland(world))
+    {
+        [branch] if (_WorldVariant!=world || _SphereOrigin.w<=0) u = UplandGlobe(n,footprint);
+        else u = ReadUpland(UplandArc(n),n,footprint);
+        return u.height;
+    }
+    u = (Upland)0;
+    return Ground(q,mass,world,footprint,district);
+}
+
+float3 HighlandNormal(float3 n, Upland u)
+{
+    float3 north = normalize(float3(0,-n.z,n.y)+1e-6);
+    return normalize(n-u.slope.x*cross(n,north)-u.slope.y*north);
+}
+
+float3 HighlandDisc(float3 n, float3 q, Upland u, float footprint)
+{
+    float4 kind; float2 climate; float wood; float3 cover;
+    Slope s = SlopeOf(u,normalize(float3(-u.slope.x,1,-u.slope.y)));
+    return HighlandGround(q,s,footprint,0,kind,climate,wood,cover);
+}
+#endif

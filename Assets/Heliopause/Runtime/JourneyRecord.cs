@@ -17,7 +17,9 @@ namespace Heliopause
         // star, and orders are paid for the new distances. 10: the suit he wears and the closet.
         // 11: what robots have laid. 12: ore boxes and new journey progress. 13: liquid freight.
         // Builds that know less must see a newer flight instead of a broken one.
-        internal const int Schema=13, Sized=5;
+        // 14: the terrain on which the ship, homes and ore surveys stand.
+        internal const int Schema=14, Sized=5;
+        public int Terrain;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -106,6 +108,7 @@ namespace Heliopause
         internal void Resize()
         {
             if(Version is <1 or >=Sized) return;
+            using var survey=new ReliefMap.OriginalSurvey(true);
             Version=Sized;
             const double Former=1_700_000, Coast=100_000, Near=50_000;
             static bool Within(double east,double north,double reach) => Math.Abs(east)<reach && Math.Abs(north)<reach;
@@ -287,6 +290,7 @@ namespace Heliopause
             if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder) || !Wells.Valid(hull)) return false;
+            if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
             if(Version<1 || Version>Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&

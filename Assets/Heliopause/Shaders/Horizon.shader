@@ -30,6 +30,7 @@ Shader "Heliopause/Horizon"
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
             #include "SnowField.hlsl"
+            #include "../Shore/Highland.hlsl"
             #include "FarLand.hlsl"
             #include "Airless.hlsl"
             float4 _TerrainFocus;
@@ -103,14 +104,18 @@ Shader "Heliopause/Horizon"
                 // by 173 m at a 30 degree approach. Trace back up the sightline
                 // to its broad relief, then resolve fine erosion at the new site.
                 // Filter the first sample to keep scree from folding the image.
-                float reliefWeight = smoothstep(.08,.35,incidence)
-                    * smoothstep(280,1150,distanceToSea)*(1-smoothstep(23000,64000,distanceToSea));
+                bool highland = Highland(world);
+                // FarGround samples the datum. Ease the ranges back onto it
+                // before a single ridge can appear at both projected positions.
+                float fade = highland ? max(_FarShare,smoothstep(40,80,footprint)) : smoothstep(23000,64000,distanceToSea);
+                float reliefWeight = smoothstep(.08,.35,incidence)*smoothstep(280,1150,distanceToSea)*(1-fade);
                 float3 district = 0;
+                Upland upland = (Upland)0;
                 float ground = 0;
                 bool resolve = true;
                 [branch] if (reliefWeight>0)
                 {
-                    ground = Ground(q,mass,world,max(48,footprint),district)+.13;
+                    ground = Land(normal,q,mass,world,max(48,footprint),district,upland)+.13;
                     // Beyond the prefilter width, submerged terrain has no
                     // parallax shift. Keep this exact sample and its district.
                     resolve = footprint<48 || ground>0;
@@ -118,8 +123,9 @@ Shader "Heliopause/Horizon"
                     float3 shift = (view-normal*incidence)*offset;
                     p += shift;
                     q = Domain(Arrival(p,height,world),world);
+                    if (highland) normal = normalize(p+float3(0,Radius,0));
                 }
-                [branch] if (resolve) ground = Ground(q,mass,world,footprint,district)+.13;
+                [branch] if (resolve) ground = Land(normal,q,mass,world,footprint,district,upland)+.13;
                 float3 basinPoint = RotateBand(q);
                 float strata = Field(basinPoint*.00027);
                 float detail = strata;
@@ -172,7 +178,8 @@ Shader "Heliopause/Horizon"
                 // Four pixels cannot hold the lip of a terrace. Its light would
                 // spark along the edge at every step, so take it from the survey.
                 float known = (1-smoothstep(4500,5500,height))*(world==_WorldVariant && _PlanetDeparture.w<=0);
-                [branch] if (known*land>0 && distanceToSea<20000)
+                [branch] if (highland) raised = HighlandNormal(normal,upland);
+                else if (known*land>0 && distanceToSea<20000)
                 {
                     float3 d = p-_SphereOrigin.xyz;
                     float2 xz = float2(dot(d,_SphereEast.xyz),dot(d,_SphereNorth.xyz));
@@ -183,36 +190,40 @@ Shader "Heliopause/Horizon"
                 float3 rock = 0;
                 [branch] if (land>0)
                 {
-                    float ridge = .5;
-                    [branch] if (distant<1) ridge=Field(q*.0151);
-                    float outcrop = .52+.35*detail+.29*abs(ridge-.5)*lerp(1,nearSea,distant);
-                    rock = RegionalPalette(q,TerrainPalette(mass,ground,detail,world),ground,world,district);
-                    rock = Bedrock((Arrival(p,height,world)-_SphereOrigin.xyz)*_TerrainDomain[(int)world].w,rock,ground,footprint)*outcrop;
-                    float rift = Field(RotateBand(basinPoint)*.00051+detail*.41);
-                    float relief = strata;
-                    [branch] if (distanceToSea<54000)
-                        relief = lerp(Field(basinPoint*.00097),strata,smoothstep(6000,54000,distanceToSea));
-                    relief -= .5;
                     float slope = saturate(dot(normal,raised));
-                    float hills = clamp((facing-elevation)*(1.5+smoothstep(26,225,footprint)*5),-.37,.38);
-                    rock *= lerp(1,(.88+.23*rift+.13*abs(rift*2-1))*(.94+relief*(.32+.56*nearSea)+hills),distant);
-                    // An unresolved stand still colours the low, sheltered soil.
-                    // Integrate the same crown density used at the mesh boundary.
-                    float habitat = smoothstep(.40,.60,ground)*(1-smoothstep(44,49,ground))
-                        *smoothstep(.92,.95,slope)*(1-smoothstep(11,120,footprint));
-                    float wet = .45*WeatherDomain(world).w+.31*shelfTone+.24*plume-.28*abs(normal.x);
-                    float grove = smoothstep(.29,.63,wet)*(1-smoothstep(.59,.83,rift));
-                    float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
-                    if (ground>.1 && footprint<450)
+                    [branch] if (highland) rock = HighlandDisc(normal,q,upland,footprint);
+                    else
                     {
-                        float3 climate = Climate(q,world);
-                        float4 region = BiomeWeights(q,ground,footprint,climate);
-                        float3 bands = ThermalBands(q,ground,world,climate), hold = PlantHold(bands.z,normal,world,0);
-                        float coverage = smoothstep(.1,1.3,ground)*smoothstep(.61,.96,slope)*(1-smoothstep(160,450,footprint));
-                        rock = lerp(rock,BiomeTint(region,world,bands.xy,hold)*(.58+.71*detail),.76*coverage);
-                        rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands.xy,hold));
+                        float ridge = .5;
+                        [branch] if (distant<1) ridge=Field(q*.0151);
+                        float outcrop = .52+.35*detail+.29*abs(ridge-.5)*lerp(1,nearSea,distant);
+                        rock = RegionalPalette(q,TerrainPalette(mass,ground,detail,world),ground,world,district);
+                        rock = Bedrock((Arrival(p,height,world)-_SphereOrigin.xyz)*_TerrainDomain[(int)world].w,rock,ground,footprint)*outcrop;
+                        float rift = Field(RotateBand(basinPoint)*.00051+detail*.41);
+                        float relief = strata;
+                        [branch] if (distanceToSea<54000)
+                            relief = lerp(Field(basinPoint*.00097),strata,smoothstep(6000,54000,distanceToSea));
+                        relief -= .5;
+                        float hills = clamp((facing-elevation)*(1.5+smoothstep(26,225,footprint)*5),-.37,.38);
+                        rock *= lerp(1,(.88+.23*rift+.13*abs(rift*2-1))*(.94+relief*(.32+.56*nearSea)+hills),distant);
+                        // An unresolved stand still colours the low, sheltered soil.
+                        // Integrate the same crown density used at the mesh boundary.
+                        float habitat = smoothstep(.40,.60,ground)*(1-smoothstep(44,49,ground))
+                            *smoothstep(.92,.95,slope)*(1-smoothstep(11,120,footprint));
+                        float wet = .45*WeatherDomain(world).w+.31*shelfTone+.24*plume-.28*abs(normal.x);
+                        float grove = smoothstep(.29,.63,wet)*(1-smoothstep(.59,.83,rift));
+                        float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
+                        if (ground>.1 && footprint<450)
+                        {
+                            float3 climate = Climate(q,world);
+                            float4 region = BiomeWeights(q,ground,footprint,climate,world);
+                            float3 bands = ThermalBands(q,ground,world,climate), hold = PlantHold(bands.z,normal,world,0);
+                            float coverage = smoothstep(.1,1.3,ground)*smoothstep(.61,.96,slope)*(1-smoothstep(160,450,footprint));
+                            rock = lerp(rock,BiomeTint(region,world,bands.xy,hold)*(.58+.71*detail),.76*coverage);
+                            rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands.xy,hold));
+                        }
+                        rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(normal,world)+relief*.11)*(1-Biome(world)));
                     }
-                    rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(normal,world)+relief*.11)*(1-Biome(world)));
                     float3 upright = normalize(float3(0,1e-4,0)+float3(dot(raised,_SphereEast.xyz),max(.2,dot(raised,normal)),dot(raised,_SphereNorth.xyz)));
                     bool here = world==_WorldVariant && distanceToSea<20000;
                     rock = SnowOver(rock,ReadSnow(normal,world),SnowWarmer(q,ground,here ? upright : float3(0,1,0),
@@ -234,7 +245,12 @@ Shader "Heliopause/Horizon"
                 incident += float3(.013,.018,.032);
                 float3 lighting = lerp(GroundLight(),incident,smoothstep(260,1350,distanceToSea));
                 float3 local = TerrainLight(facing,(1-.68*shade)/(1-.68*_LocalSun.w));
-                color *= lerp(lighting,local,land*(1-distant));
+                [branch] if (highland)
+                {
+                    float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),elevation,facing);
+                    color *= lerp(lighting,slopes,land);
+                }
+                else color *= lerp(lighting,local,land*(1-distant));
                 // Weather keeps the spectrum available to 6.5 km. The
                 // independent slant cutoff also covers grazing surface views.
                 float weight = (1-smoothstep(2700,6400,height))*(1-smoothstep(4900,15700,distanceToSea));

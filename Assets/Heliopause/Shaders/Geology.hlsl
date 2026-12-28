@@ -29,7 +29,7 @@ float3 Climate(float3 q, float world)
 
 // Heath, meadow, woodland and marsh, from the same spherical fields as
 // Habitat and BiomeBlend. Filter the fine patch boundaries on orbital views.
-float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
+float4 BiomeWeights(float3 q, float h, float footprint, float3 climate, float world)
 {
     float3 r = RotateBand(q);
     float fine = 1-smoothstep(28,135,footprint);
@@ -37,10 +37,16 @@ float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
     [branch] if (fine>0) detail=lerp(.5,float2(Field(q*.0067),Field(r*.011)),fine);
     float rain = .5+(.68*Field(r*.00145)+.32*detail.x-.5)*(1-.5*climate.z)+.95*climate.y;
     float shelter = .62*Field(q*.0027)+.38*detail.y;
+    if (Highland(world)) { rain += .06; shelter += .13; }
     float marsh = smoothstep(.60,.82,rain)*(1-smoothstep(2,12,h));
     float heath = (1-marsh)*max(1-smoothstep(.20,.43,rain),smoothstep(42,81,h));
     float forest = (1-marsh-heath)*smoothstep(.38,.62,shelter)*smoothstep(.36,.57,rain);
     return float4(heath,max(0,1-marsh-heath-forest),forest,marsh);
+}
+
+float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
+{
+    return BiomeWeights(q,h,footprint,climate,_WorldVariant);
 }
 
 // Warm and cold air of the land as an index about 0: countries 95 km wide and, in
@@ -98,6 +104,12 @@ float3 BiomeTint(float4 weights, float world, float2 bands, float3 hold)
     {
         heath=float3(.50,.235,.098); meadow=float3(.565,.335,.150);
         wood=float3(.270,.128,.068); marsh=float3(.520,.400,.270);
+    }
+    else if (Highland(world))
+    {
+        // Moor, pasture, closed wood and sedge under a wet sky.
+        heath=float3(.118,.104,.054); meadow=float3(.092,.128,.040);
+        wood=float3(.034,.066,.030); marsh=float3(.056,.092,.048);
     }
     else if (world==2)
     {

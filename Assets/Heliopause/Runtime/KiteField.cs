@@ -153,6 +153,7 @@ namespace Heliopause
         readonly Plane[] planes=new Plane[6];
         int deathCount,colonyCount,scan,refresh,world=-1;
         uint seed;
+        int terrain;
         float reach=Sight,quiet=25,cue;
         AudioSource voice;
         AudioClip call;
@@ -758,7 +759,7 @@ namespace Heliopause
         {
             Shown=0;
             if(FaunaBuild.All[FaunaKinds.Galekite]==null) return;
-            if(world!=World || seed!=Seed(World)) { Clear(); world=World; seed=Seed(World); }
+            if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision) { Clear(); world=World; seed=Seed(World); terrain=ReliefMap.Revision; }
             double now=LifeClock.Now;
             if(dt>0) Survey(eyeX,eyeZ);
             if(dt>0) Lookout(field,now,dt);

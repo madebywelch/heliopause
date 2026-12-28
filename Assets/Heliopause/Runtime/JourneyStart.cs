@@ -47,27 +47,39 @@ namespace Heliopause
         // The number of the place where every new journey begins.
         internal const uint First=0x0F1257;
 
-        // Red rocks of iron stand in the windscreen, 43 m away. The nearest unknown ore is graphite, 260 m from the
-        // ship, for without it iron gives no steel and nobody gets on. Quartz lies 600 m away and copper 300
-        // behind it, all on Vesper. Found with the ore files of the game over 1.8 million places, chosen by
-        // pictures and by playing the first hours. The first that the ship can stand on is
-        // taken, for if the land ever changes a little, the next ones have iron in sight as well.
-        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-        static readonly (int east,int north)[] firsts={ (15824,18600), (3636,-39132), (59028,-5204) };
-        // Where the other three come out of the ground, in metres from the ship at each of these places. Each spot has
-        // hardly any soil over a metre and a half of ore or more, as far as there is one near.
-        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-        static readonly (string name,int east,int north)[][] finds=
+        // Surveyed iron in sight of the helm, then ore at the three map
+        // pins. The earlier sites are under water on the new Vesper. Keep
+        // both sets so a returning pilot can still identify the old marks.
+        readonly struct Start
         {
-            new[]{ ("Copper",-21,-905), ("Quartz",-44,-597), ("Graphite",-233,163) },
-            new[]{ ("Copper",422,143), ("Quartz",361,-504), ("Graphite",787,85) },
-            new[]{ ("Copper",-103,-358), ("Quartz",626,-82), ("Graphite",168,896) }
+            internal readonly int East,North;
+            internal readonly (string name,int east,int north)[] Marks;
+
+            internal Start(int east,int north,(int x,int z) copper,(int x,int z) quartz,(int x,int z) graphite)
+            {
+                (East,North)=(east,north);
+                Marks=new[]{ ("Copper",copper.x,copper.z), ("Quartz",quartz.x,quartz.z), ("Graphite",graphite.x,graphite.z) };
+            }
+        }
+
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Start[] original={
+            new(15824,18600,(-21,-905),(-44,-597),(-233,163)),
+            new(3636,-39132,(422,143),(361,-504),(787,85)),
+            new(59028,-5204,(-103,-358),(626,-82),(168,896))
         };
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Start[] uplands={
+            new(-20640,-64364,(-45,-423),(-434,260),(-250,-139)),
+            new(7460,46996,(512,-560),(-601,7),(343,-853)),
+            new(-35940,-44488,(562,-384),(-110,-144),(762,-350))
+        };
+        static Start[] Starts=>OceanWorld.Highland(0)?uplands:original;
         internal (string name,int east,int north)[] Finds
         {
             get
             {
-                for(int i=0;i<firsts.Length;i++) if(World==0 && firsts[i].east==East && firsts[i].north==North) return finds[i];
+                foreach(var site in Starts) if(World==0 && site.East==East && site.North==North) return site.Marks;
                 return Array.Empty<(string,int,int)>();
             }
         }
@@ -75,10 +87,10 @@ namespace Heliopause
         // The same as places on the globe, of one beginning or of all of them.
         internal static System.Collections.Generic.IEnumerable<(string name,double latitude,double longitude)> Showings(LandingSite? at)
         {
-            for(int i=0;i<firsts.Length;i++)
+            foreach(var site in Starts)
             {
-                if(at is { } here && (here.World!=0 || here.East!=firsts[i].east || here.North!=firsts[i].north)) continue;
-                foreach(var (name,east,north) in finds[i]) yield return (name,(firsts[i].east+east)/OceanWorld.RadiusOf(0),(firsts[i].north+north)/OceanWorld.RadiusOf(0));
+                if(at is { } here && (here.World!=0 || site.East!=here.East || here.North!=site.North)) continue;
+                foreach(var (name,east,north) in site.Marks) yield return (name,(site.East+east)/OceanWorld.RadiusOf(0),(site.North+north)/OceanWorld.RadiusOf(0));
             }
         }
 
@@ -86,7 +98,7 @@ namespace Heliopause
         {
             site=default;
             if(OceanWorld.World!=0) return false;
-            foreach(var (east,north) in firsts) if(Appraise(east,north,out site,out _)) return true;
+            foreach(var start in Starts) if(Appraise(start.East,start.North,out site,out _)) return true;
             Debug.LogWarning("No first place is fit to land on. The journey begins anywhere.");
             return false;
         }

@@ -30,14 +30,14 @@ namespace Heliopause
 
         internal readonly List<Find> Finds=new();
         readonly List<Lode> near=new();
-        (int world,uint seed,double x,double z,float reach) taken=(-1,0,0,0,0);
+        (int world,ulong seed,double x,double z,float reach) taken=(-1,0,0,0,0);
 
         internal void Look(double east,double north,float reach)
         {
             // It is worth another look after some way, or once it sees a quarter further.
-            if(taken.world==World && taken.seed==Seed(World) && Math.Abs(east-taken.x)<Refresh+.02f*reach && Math.Abs(north-taken.z)<Refresh+.02f*reach &&
+            if(taken.world==World && taken.seed==GroundKey(World) && Math.Abs(east-taken.x)<Refresh+.02f*reach && Math.Abs(north-taken.z)<Refresh+.02f*reach &&
                 reach<=taken.reach*1.25f && reach>=taken.reach*.6f) return;
-            taken=(World,Seed(World),east,north,reach);
+            taken=(World,GroundKey(World),east,north,reach);
             Finds.Clear();
             if(reach<=0) return;
             foreach(var camp in Strata.Camps(World,east,north))

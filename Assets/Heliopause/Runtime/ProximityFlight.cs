@@ -125,7 +125,7 @@ namespace Heliopause
 
         void Surface(Expedition game)
         {
-            if(Position.y>ContactBand) { elevation=0; return; }
+            if(Position.y-OceanWorld.Shoulder(east,north)>ContactBand) { elevation=OceanWorld.Ground(east,north); return; }
             Offshore=!OceanWorld.TryLand(east,north,out elevation,out groundNormal);
             if(!Offshore) return;
             elevation=OceanWorld.Waterline(east,north);
@@ -851,7 +851,7 @@ namespace Heliopause
 
         public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float limit,bool holding,
             float dt,Vector3 wind=default,double? epoch=null,float spool=1,float accelerationScale=1,float dragScale=1,
-            bool boost=false,float lift=float.PositiveInfinity,bool minding=false)
+            bool boost=false,float lift=float.PositiveInfinity,bool minding=false,float datum=0)
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
@@ -869,7 +869,7 @@ namespace Heliopause
                     v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
                 var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
                 var thrust=minding ? Mind(v,wind,gravity,Drag(wind-v,air,rotation,dragScale),air)*DriveResponse.Pressure(spool) :
-                    Thrust(rotation,input,limit,holding,v,gravity,height,air,dt,correction,spool,accelerationScale,dragScale,boost,lift);
+                    Thrust(rotation,input,limit,holding,v,gravity,Mathf.Max(0,height-datum),air,dt,correction,spool,accelerationScale,dragScale,boost,lift);
                 path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
             }
             int origin=path.World;
@@ -1011,15 +1011,18 @@ namespace Heliopause
                 correction=-Drag(wind,air,game.Rotation,dragScale);
                 Trim(game.Rotation,correction,Orbit.GravityAt(height));
             }
-            if(height>ContactBand+(Velocity.magnitude+MaxAcceleration*dt)*dt)
+            // Anticipate nearby cliffs for collision. Flight controls follow the
+            // broader terrain, so one peak cannot pump the throttle.
+            float datum=OceanWorld.Broad(east,north), near=OceanWorld.Shoulder(east,north);
+            if(height-near>ContactBand+(Velocity.magnitude+MaxAcceleration*dt)*dt)
             {
                 coast??=new Orbit(this);
                 CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,BinarySystem.Time,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding,datum);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;
-                Clearance=(float)altitudeMetres;
+                Clearance=(float)altitudeMetres-OceanWorld.Ground(east,north);
                 Velocity=coast.LocalVelocity;
                 AirborneSpin(game,Clearance,powered,air,Velocity,dt,dragScale);
                 return;
@@ -1045,7 +1048,8 @@ namespace Heliopause
             var lee=Offshore ? wind : wind*Mathf.SmoothStep(.15f,1,Clearance/3);
             // A ship that its legs carry again has not crashed any further.
             if(Ride(game,input,limit,dt,prior,mass,lee,correction)) { crashing=false; return; }
-            float relief=elevation*(1-Mathf.InverseLerp(ContactBand*.6f,ContactBand,height));
+            float leave=Mathf.InverseLerp(ContactBand*.6f,ContactBand,height-near);
+            float relief=elevation*(1-leave)+datum*leave;
             float h=Mathf.Max(0,height-relief);
             var gravity=Orbit.Pull(Latitude,Longitude,height);
             // Close to the ground the ship follows a flat map. The curvature it
@@ -1109,7 +1113,7 @@ namespace Heliopause
             }
             HullRest=false;
             crushDelay=Mathf.Max(0,crushDelay-dt);
-            if(height<ContactBand || height+move.y<ContactBand)
+            if(height-near<ContactBand || height-near+move.y<ContactBand)
             {
                 float force=hull.Resolve(game,prior,ref v,ref move,dt);
                 Impact=Mathf.Max(force,Impact);

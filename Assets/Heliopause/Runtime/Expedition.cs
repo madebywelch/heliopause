@@ -214,7 +214,9 @@ namespace Heliopause
             seed=nextSite??seed;
             nextSite=null;
             siteSeed=seed;
-            if(Application.isBatchMode || named && !preview || preview && nextDeparture!=Departure.Resume || !StandAtPort())
+            bool saved=nextDeparture==Departure.Resume || !Application.isBatchMode && !named && !preview && Journey.SavedShip==Hull;
+            SelectTerrain(saved ? Journey.Terrain : TerrainFor(nextDeparture));
+            if(!saved || !StandAtPort())
             {
                 var site=LandingSite.Find(seed);
                 Drill.Open(site);

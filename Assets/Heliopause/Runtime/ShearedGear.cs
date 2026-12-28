@@ -85,7 +85,7 @@ namespace Heliopause
             height+=velocity.y*dt;
             if(spin.sqrMagnitude>0)
                 rotation=Quaternion.AngleAxis(spin.magnitude*Mathf.Rad2Deg*dt,spin)*rotation;
-            if(height>OceanWorld.LocalRange || !OceanWorld.TryGround(east,north,out float floor)) return;
+            if(height-OceanWorld.Shoulder(east,north)>OceanWorld.LocalRange || !OceanWorld.TryGround(east,north,out float floor)) return;
 
             // Project each rigid section onto local up so a side or the end
             // of the shock can come to rest as the strut rolls.

@@ -82,6 +82,7 @@ namespace Heliopause
         // Tiles on their way. Four are enough for one new tile in every update.
         // The first one of all works for whoever cannot wait.
         readonly Groundwork hand;
+        readonly ReliefView ranges;
         readonly Groundwork[] crews = new Groundwork[4];
         int turn, frame;
         readonly Texture2D floor, shore;
@@ -112,6 +113,7 @@ namespace Heliopause
             basalt = new Material(material) { name = "Streamed basalt" };
             basalt.SetShaderPassEnabled("DepthOnly", false);
             region = new RegionalTerrain(material);
+            if (Highland(0)) ranges = ReliefView.Create();
             rocks = new DuneRocks(material);
             skin = new DuneSkin(material);
             carve = Carve;
@@ -400,7 +402,9 @@ namespace Heliopause
             var sun = RenderSettings.sun;
             dunes.Update(east, north, altitude, observer,
                 sun ? Quaternion.Inverse(inverse) * -sun.transform.forward : Vector3.up);
-            region.Update(east, north, altitude, inverse, dunes.Active, observer);
+            region.Update(east, north, altitude, inverse, dunes.Active, ranges != null && Highland(World), observer);
+            ranges?.Update(east, north, altitude, inverse, observer);
+            low -= Shoulder(east, north);
             dug.Update(east, north, altitude, observer);
             bool active = low < LocalRange;
             if (!active && root.gameObject.activeSelf)
@@ -414,7 +418,7 @@ namespace Heliopause
             // Move the same 49 slots to the estimated interception point.
             // Hidden geometry is prepared in that local frame. Once visible,
             // retain the ship as the origin even if the ring still leads it.
-            var target = Approach(east, north, altitude, velocity);
+            var target = Approach(east, north, altitude - Shoulder(east, north), velocity);
             var viewer = new Vector2(observer.x, observer.z);
             target.east += viewer.x;
             target.north += viewer.y;
@@ -464,7 +468,7 @@ namespace Heliopause
                     cell.Retire();
                     // Its thread has to come to an end before the slot is free.
                     if (cell.work != null) continue;
-                    if (low > Summit + 30 || !near)
+                    if (low > (Highland(World) ? 180 : Summit + 30) || !near)
                     {
                         if (Mathf.Abs(dx) > warm || Mathf.Abs(dz) > warm) continue;
                         if (gap < first.distance) first = (cell, i, j, gap);
@@ -772,6 +776,7 @@ namespace Heliopause
             ImpactField.Changed -= OnCrash;
             GroundLedger.Moved -= OnImpact;
             GroundLedger.Published -= OnDug;
+            ranges?.Dispose();
             region.Dispose();
             dunes.Dispose();
             crests.Dispose();

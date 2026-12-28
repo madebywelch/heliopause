@@ -10,7 +10,9 @@ namespace Heliopause
         // Fertile is ground that would carry turf if it were warm and the world alive,
         // Grass the turf that is there.
         internal readonly float Fertile;
-        public readonly float Grass, Rock, Cracks, Soil, Moisture, Wind, Elevation, Clearance, Up;
+        public readonly float Grass, Rock, Cracks, Soil, Moisture, Wind, Clearance, Up;
+        // Ground measures altitude. Elevation measures exposure above the valley floor.
+        public readonly float Ground, Elevation;
         // Solid rock at the surface. Rock above also counts flat ground that the
         // wind has scoured, which feeds no roots but is still packed dirt.
         internal readonly float Bedrock;
@@ -27,7 +29,8 @@ namespace Heliopause
             _ => Rock>.55f ? "Frozen rock" : Region.Marsh>.5f ? "Ice flats" : "Frost plain"
         };
         public readonly float Richness, Wetland;
-        readonly float grove, barren;
+        readonly float grove, barren, canopy;
+        internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
         readonly float warmth;
         // How far above its lowest foothold a blade stands here. On marsh
@@ -44,6 +47,8 @@ namespace Heliopause
         internal float Crowding(int kind)
         {
             float sparse=Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*(1-barren);
+            if(kind==0 && canopy>0) sparse=Mathf.Lerp(sparse,1,canopy);
+            if(kind==1 && Fringe>0) sparse=Mathf.Lerp(sparse,1,Fringe);
             if(Richness<=0) return sparse;
             float recruitment=kind switch
             {
@@ -92,13 +97,12 @@ namespace Heliopause
         {
             arid=Biome(World)==1;
             regolith=null;
-            Elevation=height;
             if(!HasAir(World))
             {
                 // Metres of fines, bare only where a wall sheds them.
                 var ground=Substrate(World,east,north,height,normal);
                 this=default;
-                Elevation=height;
+                Ground=Elevation=height;
                 Clearance=height;
                 Up=normal.y;
                 Rock=Mathf.Max(.05f,ground.y);
@@ -108,6 +112,10 @@ namespace Heliopause
                 return;
             }
             Clearance=height+OpenOcean.Draft-Waterline(east,north);
+            var bed=Substrate(World,east,north,height,normal);
+            Ground=height;
+            normal=Footing(World,normal);
+            Elevation=height=AboveValley(World,east,north,height,out float flow,out float cut);
             Up=normal.y;
             var p=Point(east/Radius,north/Radius);
             // Seeded spherical coordinates keep ecotones fixed through tile reloads,
@@ -119,10 +127,11 @@ namespace Heliopause
             float rain=.5f+(.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f)-.5f)*(1-.5f*climate.z)+.95f*climate.y;
             float lee=Noise(region*.011f);
             float shelter=.62f*Noise(q*.0027f)+.38f*lee;
+            bool highland=Highland(World);
+            if(highland) { rain+=.06f; shelter+=.13f; }
             Region=new BiomeBlend(rain,shelter,height);
             foothold=Clearance+.45f*Ramp(.26f,.60f,Region.Marsh);
-            Zone=new ThermalZone(World,WorldClimate.Slant(World,p),WorldClimate.Field(q,region,climate),height);
-            var bed=Substrate(World,east,north,height,normal);
+            Zone=new ThermalZone(World,WorldClimate.Slant(World,p),WorldClimate.Field(q,region,climate),Ground);
             float high=Ramp(14,83,height);
             // The upwind face sheds soil. Thin patches expose joints even
             // on level basalt where the surrounding ground carries turf.
@@ -131,12 +140,35 @@ namespace Heliopause
             Wind=Mathf.Clamp01(.12f+.62f*high+.40f*bed.y+.64f*facing);
             float fines=Noise(p*.133f+(Vector3)Domain(World)*.00091f);
             float scoured=1-Ramp(.18f,.43f,fines-.09f*Wind);
+            canopy=Fringe=0;
+            float retained=0;
+            if(highland)
+            {
+                // Follow the same streams and incised gullies that cut the land.
+                float drain=Mathf.Max(flow,Mathf.Clamp01(-cut));
+                float bank=Ramp(.3f,1.2f,Clearance)*(1-Ramp(5,13,Clearance));
+                float site=Ramp(.82f,.90f,Up)*Ramp(.25f,.7f,Clearance)*(1-Ramp(36,49,height))*
+                    (1-Zone.Frost)*(1-Zone.Heat)*(1-bed.y);
+                if(site>0)
+                {
+                    float stand=Noise(region*.0231f+new Vector3(31,7,19));
+                    float copse=Noise(q*.061f+new Vector3(5,43,11));
+                    float drive=.80f*Region.Woodland+.44f*drain+.34f*bank-.42f*Region.Heath-.30f*Region.Marsh
+                        -.62f*Ramp(.30f,.62f,Wind)+.62f*(.62f*stand+.38f*copse-.5f);
+                    canopy=site*Ramp(.26f,.34f,lee)*Ramp(.37f,.55f,drive);
+                    Fringe=site*(1-canopy)*Ramp(.20f,.42f,drive);
+                }
+                // Roots slow erosion in packed soil but never cover exposed bedrock.
+                float held=.92f*canopy;
+                scoured*=1-held;
+                retained=.09f*held+.06f*drain;
+            }
             Bedrock=bed.y;
             Rock=Mathf.Max(bed.y,scoured);
             Soil=Mathf.Clamp01(bed.x*(1-.83f*scoured)-.15f*Wind);
             float joint=1-Ramp(.015f,.08f,Mathf.Abs(fines-.265f));
             Cracks=Mathf.Max(bed.z,joint*scoured);
-            Moisture=Mathf.Clamp01(.48f*Rainfall(p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high);
+            Moisture=Mathf.Clamp01(.48f*Rainfall(p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high+retained);
             float turf=Ramp(.16f,.74f,Soil)*Ramp(arid?.17f:.30f,arid?.54f:.65f,Moisture);
             // Dunes move faster than turf can root. Shrubs hold on in the level
             // troughs, where the water table is near, and nothing on a slope.
@@ -196,6 +228,7 @@ namespace Heliopause
         {
             if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && Elevation<95)) return false;
             if(World==2) return species==3 && Grass>.19f;
+            if(species<4 && Zone.Frost>.6f && Highland(World)) return false;
             return species switch
             {
                 0 => Up>.92f && Elevation<49 && Clearance>.40f && Wind<.47f &&

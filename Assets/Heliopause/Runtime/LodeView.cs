@@ -18,7 +18,7 @@ namespace Heliopause
         [NoAutoStaticsCleanup] static readonly List<Vector2> falls=new();
         [NoAutoStaticsCleanup] static readonly List<GroundStroke> holes=new();
         [NoAutoStaticsCleanup] static readonly Vector4[] place=new Vector4[Most], plane=new Vector4[Most], kind=new Vector4[Most], trail=new Vector4[Most];
-        [NoAutoStaticsCleanup] static (int world,uint seed,double x,double z,(int,int) holes) taken=(-1,0,0,0,default);
+        [NoAutoStaticsCleanup] static (int world,ulong seed,double x,double z,(int,int) holes) taken=(-1,0,0,0,default);
         static int mains;
         static bool blank;
 
@@ -32,7 +32,7 @@ namespace Heliopause
 
         static void Gather(double x,double z)
         {
-            taken=(World,Seed(World),x,z,Holes);
+            taken=(World,GroundKey(World),x,z,Holes);
             shown.Clear();
             near.Clear();
             foreach(var camp in Strata.Camps(World,x,z))
@@ -101,7 +101,7 @@ namespace Heliopause
             }
             blank=false;
             double x=east+observer.x, z=north+observer.z;
-            if(taken.world!=World || taken.seed!=Seed(World) || Math.Abs(x-taken.x)>Refresh || Math.Abs(z-taken.z)>Refresh || taken.holes!=Holes) Gather(x,z);
+            if(taken.world!=World || taken.seed!=GroundKey(World) || Math.Abs(x-taken.x)>Refresh || Math.Abs(z-taken.z)>Refresh || taken.holes!=Holes) Gather(x,z);
             for(int i=0;i<shown.Count;i++)
             {
                 var lode=shown[i];

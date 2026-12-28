@@ -257,7 +257,7 @@ namespace Heliopause
         {
             float now=Time.unscaledTime;
             if(!publish || crew.Pilots.Length<2 || now<soon || game.Fauna==null ||
-                game.InOrbit || game.Lost || game.Route.Active || game.Altitude>370) return;
+                game.InOrbit || game.Lost || game.Route.Active || game.OverGround>370) return;
             bool whole=now>=next;
             soon=now+Alarmed;
             if(whole) next=now+Calm;

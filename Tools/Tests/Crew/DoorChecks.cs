@@ -51,7 +51,8 @@ namespace Heliopause
                     var m=new CrewWelcome();
                     var r=new CrewWire().Read(Answer,1);
                     CrewWelcome.Walk(r,ref m);
-                    return r.Finished && CrewGround.Compare(m.Ground,CrewGround.Survey(),out _,out _)<0 ? m.Number : -1;
+                    return r.Finished && m.Terrain==ReliefMap.Revision &&
+                        CrewGround.Compare(m.Ground,CrewGround.Survey(),out _,out _)<0 ? m.Number : -1;
                 }
             }
 

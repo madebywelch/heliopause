@@ -26,7 +26,13 @@ namespace Heliopause
         }
 
         public readonly int World;
-        readonly uint terrainSeed;
+        readonly ulong terrainSeed;
+        internal static void ForgetTerrain()
+        {
+            Current = default;
+            Reserve(null);
+            ReservationEpoch++;
+        }
         public readonly double East, North;
         public readonly float Deck;
         public readonly Vector3 Normal;
@@ -34,12 +40,12 @@ namespace Heliopause
         public double Latitude => East / OceanWorld.RadiusOf(World);
         public double Longitude => North / OceanWorld.RadiusOf(World);
         public Quaternion Pose => Quaternion.FromToRotation(Vector3.up, Normal);
-        public bool Valid => Normal.y > 0 && World == OceanWorld.World && terrainSeed == OceanWorld.Seed(World);
+        public bool Valid => Normal.y > 0 && World == OceanWorld.World && terrainSeed == OceanWorld.GroundKey(World);
 
         LandingSite(int world, double east, double north, float deck, Vector3 normal, Vector3 heading=default)
         {
             World = world;
-            terrainSeed = OceanWorld.Seed(World);
+            terrainSeed = OceanWorld.GroundKey(World);
             East = east;
             North = north;
             Deck = deck;
@@ -138,11 +144,17 @@ namespace Heliopause
             return Current = chosen;
         }
 
+        static int Axis(uint n) => ((int)(n & 32767) - 16384) * OceanWorld.Spacing;
+
         static LandingSite SurveyHome(uint sessionSeed)
         {
+            if (OceanWorld.Highland(OceanWorld.World))
+            {
+                var coast = SurveyCoast(sessionSeed);
+                if (coast.Valid) return coast;
+            }
             var chosen = default(LandingSite);
             float best = float.NegativeInfinity;
-            static int Axis(uint n) => ((int)(n & 32767) - 16384) * OceanWorld.Spacing;
 
             // All candidates are in the sunlit equatorial sector at departure.
             // Leave a cell margin for the first synchronous collision mesh.

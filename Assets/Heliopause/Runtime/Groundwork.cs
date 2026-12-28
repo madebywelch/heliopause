@@ -74,6 +74,8 @@ namespace Heliopause
                 if (whole)
                 {
                     tile.changed = tile.calm = tile.scatter = tile.undercut = false;
+                    if (Highland(tile.world))
+                        OceanWorld.Survey(heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
                     tile.before = null;
                     tile.since = float.NegativeInfinity;
                 }
@@ -243,7 +245,7 @@ namespace Heliopause
                 for (int j = 0; j < Padded; j++)
                 for (int i = 0; i < Padded; i++)
                 {
-                    float y = IntactHeight(x0 * (double)Side + (i - 1) * Spacing, z0 * (double)Side + (j - 1) * Spacing);
+                    float y = Highland(cell.world) ? heights[j * Padded + i] : IntactHeight(x0 * (double)Side + (i - 1) * Spacing, z0 * (double)Side + (j - 1) * Spacing);
                     heights[j * Padded + i] = y;
                     highest = Mathf.Max(highest, y);
                     lowest = Mathf.Min(lowest, y);

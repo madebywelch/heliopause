@@ -49,7 +49,7 @@ namespace Heliopause
                 if(bytes.Length!=size || !sha.ComputeHash(bytes).AsSpan().SequenceEqual(reader.ReadBytes(DigestSize)))
                     throw new InvalidDataException("Incomplete or damaged file");
                 var record=JsonUtility.FromJson<JourneyRecord>(Encoding.UTF8.GetString(bytes));
-                if(record!=null && (record.Hull==null || record.Version>JourneyRecord.Schema))
+                if(record!=null && (record.Hull==null || record.Version>JourneyRecord.Schema || record.Terrain>ReliefMap.Current))
                 {
                     // Loading a stale backup would let the next autosave
                     // overwrite a flight made by a newer installation.

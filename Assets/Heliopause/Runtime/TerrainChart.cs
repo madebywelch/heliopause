@@ -18,7 +18,7 @@ namespace Heliopause
         readonly Sample[] field=new Sample[Cache*Cache];
         readonly float[] relief=new float[Stride*Stride];
         int world=-1,weatherScan=-1;
-        uint seed;
+        ulong seed;
         float autoRange,interval=.5f;
 
         public float Range {get;private set;}
@@ -93,7 +93,7 @@ namespace Heliopause
                 return Color.Lerp(new(.006f,.016f,.035f),new(.015f,.11f,.16f),Mathf.Exp(height*.15f));
             if(height>datum) return Color.Lerp(new(.47f,.15f,.028f),new(.72f,.062f,.024f),(height-datum)*.032f);
             return Color.Lerp(new(.038f,.16f,.115f),new(.36f,.43f,.32f),
-                OceanWorld.HasSea(OceanWorld.World)?Mathf.Sqrt(height/85):(height-150)/400);
+                OceanWorld.HasSea(OceanWorld.World)?Mathf.Sqrt(height/(OceanWorld.Highland(OceanWorld.World)?2400:85)):(height-150)/400);
         }
 
         internal static Color WeatherTint(float storm)
@@ -172,7 +172,7 @@ namespace Heliopause
             }
             var air=weather?game.weather.Airflow:null;
             int scan=weather?(int)(air.Seconds*.5f):-1;
-            uint currentSeed=OceanWorld.Seed(OceanWorld.World);
+            ulong currentSeed=OceanWorld.GroundKey(OceanWorld.World);
             if(Range!=range || world!=OceanWorld.World || seed!=currentSeed || scan!=weatherScan)
             {
                 Range=range;

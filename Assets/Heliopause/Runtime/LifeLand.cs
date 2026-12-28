@@ -16,10 +16,8 @@ namespace Heliopause
         public static double Radius(int world) => OceanWorld.RadiusOf(world);
 
         static float Canopy(in Habitat h,double east,double north) => LifeNiche.Founding ? h.Crowding(0) : h.Abundance(0);
-        static float Fringe(double east,double north) => 0;
         static float Trail(double east,double north) => 999;
         static float Sand(in Habitat h) => h.Sand;
-        static float Life(double east,double north,float height) => height;
 
         // The ground at one point. Relief, Stream and Steep need the country
         // around it: LifeAtlas.Ground fills them where a survey exists.
@@ -33,7 +31,7 @@ namespace Heliopause
             float grade=Mathf.Sqrt(x*x+z*z);
             var h=Habitat.Sample(east,north,height,new Vector3(-x,1,-z)/Mathf.Sqrt(1+grade*grade));
             g.Height=height;
-            g.Life=Life(east,north,height);
+            g.Life=h.Elevation;
             g.Water=height+OpenOcean.Draft-Waterline(east,north);
             g.Slope=Mathf.Atan(grade)*Mathf.Rad2Deg;
             g.Bedrock=h.Bedrock;
@@ -43,7 +41,7 @@ namespace Heliopause
             g.Grass=LifeNiche.Founding ? h.Fertile : h.Grass;
             g.Fed=LifeNiche.Founding ? 1 : h.Turf;
             g.Canopy=Canopy(in h,east,north);
-            g.Fringe=Fringe(east,north);
+            g.Fringe=h.Fringe;
             g.Temperature=h.Zone.Temperature;
             g.Frost=h.Zone.Frost;
             g.Heat=h.Zone.Heat;

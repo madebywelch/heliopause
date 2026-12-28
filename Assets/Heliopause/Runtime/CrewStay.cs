@@ -22,6 +22,8 @@ namespace Heliopause
         JourneyRecord own;
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
+        // If the solo flight is on different terrain, retain this crew's own survey.
+        internal List<SurfacePinRecord> Landmarks => Journey.Keeps ? Journey.Places : coming?.SurfacePins;
         FlightRecord flight;
         JourneyStore notes;
         bool continuing,heard;
@@ -50,24 +52,31 @@ namespace Heliopause
         void Open()
         {
             coming=continuing ? Saved(true) : null;
+            if(continuing && coming==null) { Fail("The saved crew flight is no longer available."); return; }
             continuing=false;
-            notes=Notes(true);
-            if(coming==null) { seed=FreshSeed(); Begin(0,0,0,0,null); return; }
+            // A new crew can share this pilot's solo homes. A returning one
+            // must keep the terrain under its own landings and excavations.
+            game.SelectTerrain(coming?.Terrain??Journey.Terrain);
+            if(coming==null) { notes=Notes(true); seed=FreshSeed(); Begin(0,0,0,0,null); return; }
             seed=coming.Seed;
             flight=coming.Now.At(FlightRecord.Now);
             Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null);
+        }
+
+        internal static bool GuestFlight(in CrewWelcome welcome,JourneyRecord saved,out JourneyRecord flight)
+        {
+            flight=null;
+            if(saved==null || saved.Seed!=welcome.Seed) return true;
+            if(saved.Terrain!=welcome.Terrain) return false;
+            flight=saved;
+            return true;
         }
 
         // After the host's world is there and before anybody hears of it.
         void Reclaim()
         {
             game.Drill.Open(LandingSite.Host,IsHost ? coming?.Wells??default : default);
-            if(!IsHost)
-            {
-                coming=Saved(false) is { } data && data.Seed==seed ? data : null;
-                return;
-            }
-            if(coming==null) return;
+            if(!IsHost || coming==null) return;
             GroundLog.Restore(coming.Ground);
             LifeLedger.Load(coming.Life);
             game.SeekSky(coming.Weather,flight.Away);
