@@ -712,14 +712,18 @@ namespace Heliopause
 
         // Metres of water over the player's eye, negative above it.
         internal float Eye { get; private set; }=-100;
+        // The same over the helmet, which the view from behind a vehicle has left.
+        internal float Head { get; private set; }=-100;
 
         internal void Tick(float dt)
         {
             Eye=game.Outside ? Under(game.eyes.transform.position) : -100;
-            if(Eye>.05f)
+            var head=game.eyes.transform;
+            if(game.Behind && game.Mounted is { } ride) { head=ride.Helmet; Head=game.Outside ? Under(head.position) : -100; }
+            else Head=Eye;
+            if(Head>.05f)
             {
                 var lungs=game.Visor.Lungs;
-                var head=game.eyes.transform;
                 // The pack vents behind the collar, first one side then the other.
                 float side=Mathf.Sin(Time.time*.7f)>0?1:-1;
                 Breathe(head.position+head.right*(.19f*side)-head.up*.10f+head.forward*.02f,lungs.Flow,dt);

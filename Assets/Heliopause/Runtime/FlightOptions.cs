@@ -24,6 +24,9 @@ namespace Heliopause
         public bool reflections=true, haze=true, vignette=true;
         public float viewFoot=64, viewSeat, bob=100, ride=100;
         public int visor=2;
+        // Vehicles from outside, and how far away as a share of what suits each.
+        public bool behind;
+        public float trail=1;
         public bool lookInverted, wheelInverted, runToggle, crouchToggle, zoomToggle;
         public string keys="";
         public float weather=.85f, nature=.85f, cabin=.85f, breath=.85f, steps=.85f, warnings=.85f;
@@ -138,6 +141,7 @@ namespace Heliopause
             bob=Bounded(bob,100,0,100);
             ride=Bounded(ride,100,0,100);
             visor=Level(visor,3,2);
+            trail=Bounded(trail,1,.45f,2);
             weather=Bounded(weather,.85f);
             nature=Bounded(nature,.85f);
             cabin=Bounded(cabin,.85f);

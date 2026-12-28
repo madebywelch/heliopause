@@ -102,6 +102,7 @@ namespace Heliopause
 
         internal VehicleKind Kind;
         internal string Name,Callsign,Verb;
+        internal float Trail; // How far behind the driver the view from outside follows.
         internal float Sweep; // Half the width that combs through the plants.
         internal bool Straps; // Cases stay on the bed when the driver steps off.
         internal Wheel[] Wheels;
@@ -160,7 +161,7 @@ namespace Heliopause
         // Hard points shared with Tools/Blender/trike.py.
         internal static readonly VehicleSpec Trike=new VehicleSpec
         {
-            Kind=VehicleKind.Trike, Name="cargo trike", Callsign="Trike", Verb="Ride", Sweep=.5f, Dry=238, Air=1, RiderKg=128,
+            Kind=VehicleKind.Trike, Name="cargo trike", Callsign="Trike", Verb="Ride", Trail=4, Sweep=.5f, Dry=238, Air=1, RiderKg=128,
             Wheels=new[]
             {
                 new Wheel{X=0,Z=TrikeModel.HalfBase,Radius=TrikeModel.Radius,Half=.084f,Hub=22,Spring=10600,Bump=900,Rebound=1700,
@@ -214,7 +215,7 @@ namespace Heliopause
         // The Drover. 2.55 by 1.46 m, 340 kg with two cells and full bottles.
         internal static readonly VehicleSpec Drover=new VehicleSpec
         {
-            Kind=VehicleKind.Drover, Name="Drover", Callsign="Drover", Verb="Drive", Sweep=.7f, Straps=true, Dry=291, Air=1, RiderKg=128,
+            Kind=VehicleKind.Drover, Name="Drover", Callsign="Drover", Verb="Drive", Trail=6, Sweep=.7f, Straps=true, Dry=291, Air=1, RiderKg=128,
             Wheels=new[]{Corner(-.61f,.88f),Corner(.61f,.88f),Corner(-.61f,-.88f),Corner(.61f,-.88f)},
             // The motors sit in the hubs and the cells low amidships. The
             // driver leans back in front of a bed for two cases in tandem.

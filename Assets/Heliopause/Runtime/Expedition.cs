@@ -112,7 +112,7 @@ namespace Heliopause
             Station.Helm => Settings.viewSeat>0 ? Settings.viewSeat : Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(72,eyes.aspect),52,87),
             // Sitting by the window and riding have always seen a little more.
             Station.Window => Settings.viewFoot+2,
-            Station.Riding => Settings.viewFoot+12,
+            Station.Riding => Settings.behind ? Settings.viewFoot-8 : Settings.viewFoot+12,
             _ => Settings.viewFoot
         };
         // The suit's own little pump, at work in good open air, takes five times as long.
@@ -1665,7 +1665,7 @@ namespace Heliopause
             double pace=open?RefillTime/OpenRefill:HomeRoom!=null?Home.Here.Power.Share:1;
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             // Water squeezes the suit, and the regulator pays for it in gas.
-            double demand=OnSuit?dt*(Exposure.SuitDrain+Wading.Breath(Waters.Eye,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
+            double demand=OnSuit?dt*(Exposure.SuitDrain+Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
             demand=Tethered(dt,demand);
             if(OnSuit)
             {

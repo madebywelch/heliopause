@@ -130,7 +130,7 @@ namespace Heliopause
 
         void Wheels(Expedition game, float dt)
         {
-            if (game.Trike is not { Riding: true } trike || !trike.Root || trike.Inside) { axle = Vector3.zero; return; }
+            if (game.Mounted is not { } trike || !trike.Root || trike.Inside) { axle = Vector3.zero; return; }
             var root = trike.Root;
             var p = game.Rotation * root.position;
             var v = axle == Vector3.zero ? Vector3.zero : (p - axle) / dt;
@@ -141,7 +141,7 @@ namespace Heliopause
             var forward = game.Rotation * root.forward;
             for (; wheels >= 1; wheels--)
             {
-                var hub = p + game.Rotation * (root.right * ((random.Next(2) * 2 - 1) * .4f) - root.forward * .8f);
+                var hub = p + game.Rotation * (root.right * ((random.Next(2) * 2 - 1) * .5f * trike.Spec.Track) - root.forward * trike.Spec.HalfBase);
                 // The rooster tail leaves the tyre a little slower than it turns.
                 float share = .15f + .75f * Unit();
                 var fling = v * .25f - forward * (speed * .55f * share) + Vector3.up * (speed * .34f * share * Unit())

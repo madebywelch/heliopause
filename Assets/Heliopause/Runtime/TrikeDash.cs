@@ -38,7 +38,7 @@ namespace Heliopause
             }
             if(delivery==null && place==null) goal=Goal.Job;
             bool controls=k!=null && CanDrive && !game.weather.DebugPanel.Open;
-            var hit=dash.Aim(controls?k:null);
+            var hit=dash.Aim(controls && !game.Behind?k:null);
             bool click=controls && k.Down(Act.Click);
             bool Pressed(Act act,TrikeDash.Key pad) => controls && (k.Down(act) || click && hit==pad);
 

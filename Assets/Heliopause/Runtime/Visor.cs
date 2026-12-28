@@ -109,7 +109,7 @@ namespace Heliopause
             if(shower>0) drip=Repeat(drip+dt,3600);
             // Under water the glass is clear. It comes up streaming, the sheet
             // parts within seconds and leaves beads that dry or are wiped later.
-            bool under=game.Waters.Eye>.06f;
+            bool under=game.Waters.Head>.06f;
             if(under)
             {
                 Wetness=beads=soaked=1;
@@ -162,7 +162,7 @@ namespace Heliopause
         {
             // Only the wearer's own eye looks through it.
             int glassy=game.Settings.visor;
-            if(glassy==0 || Worn<=0 || game.Exterior || game.AtTitle || game.Lost || game.Pack.Scoped || !game.isActiveAndEnabled) return;
+            if(glassy==0 || Worn<=0 || game.Exterior || game.Behind || game.AtTitle || game.Lost || game.Pack.Scoped || !game.isActiveAndEnabled) return;
             pass??=new Pass();
             var glass=pass.Glass;
             float share=glassy==1?.5f:1;

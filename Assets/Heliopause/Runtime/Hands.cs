@@ -18,7 +18,7 @@ namespace Heliopause
         Place, TakeDown, TakeBack, Parts, NextPlace, TurnLeft, TurnRight, Colour, Copy, Free, Away,
         Steer, RollLeft, RollRight, Rise, Sink, Boost, Brake, Hover, Cruise, Leave, Gear, Engine, Warp, Level, Time, Pulse, LimitUp, LimitDown, Ramp,
         Reel, Still, SendOff,
-        Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal,
+        Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
         Grab
     }
@@ -109,7 +109,7 @@ namespace Heliopause
             new(Act.TurnRight,Ctx.Foot,Btn.Right,"Turn the case",0,g=>g.Stowing),
             new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch",0,g=>!g.Stowing),
-            new(Act.View,Ctx.Foot|Ctx.Seat,Btn.R3,"Outside camera"),
+            new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike,Btn.R3,"Outside camera"),
             // Earth mover
             new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),
             new(Act.Pour,Ctx.Earth,Btn.L2,"Give earth"),
@@ -151,7 +151,7 @@ namespace Heliopause
             new(Act.Engine,Ctx.Flight,Btn.Left,"Cut the engines",.8f,g=>g.EngineOn && g.Flying),
             new(Act.Warp,Ctx.Flight,Btn.Right,"Cancel the approach",0,g=>g.Route.Assisting),
             new(Act.Warp,Ctx.Flight,Btn.Right,"Warp",.6f,g=>!g.Route.Assisting),
-            new(Act.Pointer,Ctx.Helm|Ctx.Bike,Btn.Square,"Use the screens",0,g=>!g.pointer.Hot),
+            new(Act.Pointer,Ctx.Helm|Ctx.Bike,Btn.Square,"Use the screens",0,g=>!g.pointer.Hot && !g.Behind),
             new(Act.Pointer,Ctx.Aim|Ctx.Dash,Btn.Circle,"Back",0,g=>!g.pointer.MapFocused),
             new(Act.Click,Ctx.Aim|Ctx.Dash,Btn.Cross,"Press"),
             new(Act.Click,Ctx.Aim|Ctx.Dash,Btn.R1,"Press"),
@@ -183,6 +183,7 @@ namespace Heliopause
             new(Act.Lamp,Ctx.Trike,Btn.Up,"Headlight"),
             new(Act.Goal,Ctx.Trike,Btn.Right,"Next target"),
             new(Act.Page,Ctx.Trike,Btn.L1,"Navigation or life"),
+            new(Act.Distance,Ctx.Trike,Btn.Square,"Outside camera nearer, farther",0,g=>g.Behind),
             new(Act.Inspect,Ctx.Trike,Btn.R1,"Look closely"),
             // The list
             new(Act.LimitUp,Ctx.Flight,Btn.List,"Speed limit up"),
@@ -234,7 +235,7 @@ namespace Heliopause
             (Act.Leave,new[]{Key.F}), (Act.Gear,new[]{Key.L}), (Act.Engine,new[]{Key.I}), (Act.Warp,new[]{Key.J}),
             (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.Drive,new[]{Key.W}),
             (Act.Reverse,new[]{Key.S}), (Act.TrikeBrake,new[]{Key.Space}), (Act.Dismount,new[]{Key.F}), (Act.Power,new[]{Key.I}),
-            (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}),
+            (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}), (Act.Distance,new[]{Key.C}),
             (Act.Even,new[]{Key.R}), (Act.Wider,new[]{Key.RightBracket}), (Act.Narrower,new[]{Key.LeftBracket}), (Act.Grab,new[]{Key.F}),
             (Act.Ramp,new[]{Key.G}), (Act.Reel,new[]{Key.F}), (Act.SendOff,new[]{Key.Z}), (Act.Still,new[]{Key.LeftShift,Key.RightShift})
         };

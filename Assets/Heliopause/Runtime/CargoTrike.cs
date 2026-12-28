@@ -125,11 +125,13 @@ namespace Heliopause
                 vehicle.ServiceDisplay();
             }
             if(ride==null) return;
+            bool outside=LookFromBehind(ride,k,dt);
             if(k?.Pointing==true)
             {
                 float zoom=Zooming?27:ViewAngle;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,zoom,1-Mathf.Exp(-16*dt));
-                if(!pointer.Free && !HelmPointer.Option(k))
+                if(outside) { }
+                else if(!pointer.Free && !HelmPointer.Option(k))
                 {
                     var look=k.Glance(Settings,dt)*(eyes.fieldOfView/ViewAngle);
                     yaw=Mathf.Clamp(yaw+look.x,-172,172);
@@ -150,7 +152,8 @@ namespace Heliopause
                 if(!ride.Loose) Footprints.Roll(this,0,ride.Gear,dt);
                 var root=ride.Root;
                 transform.SetPositionAndRotation(root.position,root.rotation);
-                ride.PlaceEyes(eyes.transform,yaw,pitch,dt);
+                if(outside) ride.PlaceBehind(eyes.transform,eyes.fieldOfView,eyes.aspect,eyes.nearClipPlane,dt);
+                else ride.PlaceEyes(eyes.transform,yaw,pitch,dt);
                 Target=ride.Guide;
                 return;
             }

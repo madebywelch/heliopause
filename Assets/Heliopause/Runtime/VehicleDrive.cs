@@ -206,6 +206,7 @@ namespace Heliopause
             if(Loose) Tumble(dt);
             else Suspend(Weight(out var vertical)*Buoyed,vertical,dt);
             Frame.Pose();
+            dust?.Tick(0,dt);
             if(Left!=null && (Root.position!=place || Root.rotation!=facing)) Left=Perch.Capture(game,Root.position,Root.rotation);
         }
 

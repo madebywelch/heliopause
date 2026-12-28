@@ -1,3 +1,8 @@
+0084
+- V or R3 shows the trike and the Drover from behind, with you on it
+- Look around freely, wheel or C sets the distance
+- Wheels throw up sand and dust on dry, loose ground
+
 0083
 - The Dray's steps no longer stop you on the way down
 - Walk and run through your own mine without sticking or bouncing

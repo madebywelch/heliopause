@@ -65,6 +65,7 @@ After the last pickup is secure, guidance switches to the receiver automatically
 Aim at the trike in Sounder's hold and press **F**. A case in your hands locks onto the rear rack. You can drive around the hold in flight, in orbit or on the ground. Lower the stern ramp to drive onto dry land.
 
 - **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
+- **V** shows the trike or the Drover from behind and back. The mouse looks around, and the view swings back behind you as you drive on. The wheel brings it nearer or farther, and **C** steps through three distances. Speed, charge and air stand at the lower right. The game remembers the view you chose.
 - **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight, the place you follow and the ship. LIFE shows the nearest detected animal relative to the trike.
 - **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. The tires hold less on a light world. On Rime allow twice the distance to stop and a wider line through a turn. Stop with room to step off and press **F** to dismount.
 - The trike carries 20 minutes of air at normal demand, for planets where you need it. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
@@ -407,12 +408,12 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | Left stick | Walk, by degree | Go, back up, slide | Steer | Walk |
 | Press left stick | Run | Boost | | Run |
 | Right stick | Look | Steer | Look | Look |
-| Press right stick | Outside camera | Outside camera | | Copy a part |
+| Press right stick | Outside camera | Outside camera | Outside camera | Copy a part |
 | **R2** / **L2** | Use what you aim at / look closely | Up / down, by degree | Go / back up, by degree | Set, hold to draw a room / tap to take back, hold to take down |
 | **R1** / **L1** | Next / previous tool | Roll right / left | Look closely / life or navigation | Next place / hold for all parts |
 | **Cross** | Jump, swim up | Cruise | | Jump |
 | **Circle** | Crouch, sink | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
-| **Square** | Use | Use the screens | Use the display | Use, hold to close frames |
+| **Square** | Use | Use the screens | Use the display. In the outside view nearer or farther | Use, hold to close frames |
 | **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
 | Up | Inventory | Landing gear | Headlight | Colour |
 | Left | Hold for the hull scan | Engines, hold to cut them in flight | Motor | Turn the part |

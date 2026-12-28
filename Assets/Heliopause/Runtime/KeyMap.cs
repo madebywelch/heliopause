@@ -74,6 +74,7 @@ namespace Heliopause
             new(Place.Trike,"trike.lamp","Headlight",Key.L),
             new(Place.Trike,"trike.guide","Next target",Key.N),
             new(Place.Trike,"trike.page","Switch the display",Key.Tab),
+            new(Place.Trike,"trike.distance","Outside view nearer or farther",Key.C),
             new(Place.Trike,"trike.point","Pointer for the display",Key.LeftAlt),
             new(Place.Everywhere,"all.map","Star map",Key.M),
             new(Place.Everywhere,"all.mark","Mark this spot",Key.K),

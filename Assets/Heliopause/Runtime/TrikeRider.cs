@@ -10,7 +10,9 @@ namespace Heliopause
         readonly VehicleModel model;
         readonly Limb left,right;
         readonly SuitSkin skin;
-        readonly MeshRenderer wearer, dome;
+        readonly MeshRenderer wearer, dome, shell;
+        readonly Transform torso, helmet, chest;
+        float leaning;
         Respiration lungs;
         Quaternion lastTurn;
 
@@ -22,15 +24,16 @@ namespace Heliopause
             body.name=model.Spec.Callsign+" rider";
             body.SetLocalPositionAndRotation(seat.Body,Quaternion.identity);
             var suit=body.Find("Suit");
-            var torso=suit.Find("Spine");
+            torso=suit.Find("Spine");
             torso.localPosition=new(0,.875f,0);
-            torso.rotation=body.rotation*Quaternion.Euler(seat.Lean,0,0);
+            torso.rotation=Upright;
             model.Dress(torso);
-            var helmet=body.Find("PilotHelmet");
-            var chest=torso.Find("Chest");
+            helmet=body.Find("PilotHelmet");
+            chest=torso.Find("Chest");
             // Both were exported about one origin, so the ring stays locked on.
             helmet.SetPositionAndRotation(chest.position,chest.rotation);
-            SuitRig.SetHelmetView(helmet.GetComponent<MeshRenderer>(),peer>=0);
+            shell=helmet.GetComponent<MeshRenderer>();
+            SuitRig.SetHelmetView(shell,peer>=0);
             if(peer>=0) CrewSuit.Mark(body,peer);
             // The local rider shares the breath that fogs the player's glass.
             else
@@ -46,12 +49,32 @@ namespace Heliopause
             body.gameObject.SetActive(false);
         }
 
-        internal void Show(Transform fork,float shut=1)
+        Quaternion Upright => body.rotation*Quaternion.Euler(0,0,-leaning)*Quaternion.Euler(model.Spec.Seat.Lean,0,0);
+
+        // Degrees into a turn, for whoever sees the rider from outside. In the
+        // saddle the eye does not move with it, so there the chest stays put.
+        internal static float Lean(VehicleSpec spec,float speed,float steer)
+        {
+            float most=spec.Straps?4:8;
+            return Mathf.Clamp(3.2f*speed*speed*Mathf.Tan(steer*Mathf.Deg2Rad)/spec.Base,-most,most);
+        }
+
+        // Seen is false while the player looks out of this very helmet.
+        internal void Show(Transform fork,float shut=1,bool seen=true,float lean=0)
         {
             if(!body.gameObject.activeSelf)
             {
                 body.gameObject.SetActive(true);
                 model.Buckle(true);
+            }
+            SuitRig.SetHelmetView(shell,seen);
+            if(seen) lean=Mathf.Lerp(leaning,lean,1-Mathf.Exp(-6*Time.deltaTime));
+            bool moved=Mathf.Abs(lean-leaning)>.01f;
+            if(moved)
+            {
+                leaning=lean;
+                torso.rotation=Upright;
+                helmet.SetPositionAndRotation(chest.position,chest.rotation);
             }
             if(wearer) skin.Copy(wearer,dome);
             else
@@ -61,11 +84,13 @@ namespace Heliopause
             }
             left.Tread();
             right.Tread();
-            if(lastTurn==fork.localRotation) return;
+            if(lastTurn==fork.localRotation && !moved) return;
             lastTurn=fork.localRotation;
             left.Follow(fork);
             right.Follow(fork);
         }
+
+        internal Transform Head => helmet;
 
         internal void Hide()
         {

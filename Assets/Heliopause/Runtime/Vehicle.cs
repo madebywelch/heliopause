@@ -182,8 +182,9 @@ namespace Heliopause
             Filling ? $"Water in motors {100*flood.Motor:0}%     Turn back     F   Dismount" :
             Fitted==0 ? "No fuel cell fitted     W / S   Push     F   Dismount" :
             charge<=0 ? "Fuel cells flat     W / S   Push     F   Dismount" :
-            !Powered ? "I   Power on     Option   Display     F   Dismount" :
-            "W / S   Drive     A / D   Steer     Space   Brake     Option   Display     F   Dismount";
+            !Powered ? "I   Power on     "+Views+"     F   Dismount" :
+            "W / S   Drive     A / D   Steer     Space   Brake     "+Views+"     F   Dismount";
+        string Views => game.Behind ? "V   From the seat" : "Option   Display     V   From behind";
 
         internal Vehicle(Expedition game,VehicleModel frame,int serial)
         {
@@ -248,7 +249,7 @@ namespace Heliopause
             chassis.enabled=false;
             ShowFreight();
             if(game.pilot) rider??=new TrikeRider(game.pilot,Frame);
-            rider?.Show(Frame.Fork);
+            Seat();
             return true;
         }
 
@@ -338,7 +339,8 @@ namespace Heliopause
             if(Loose) Tumble(dt);
             else Drive(Pushed?drive:Throttle,turn,Braking,dt);
             Frame.Pose();
-            rider?.Show(Frame.Fork);
+            Seat();
+            (dust??=new WheelDust(game,this)).Tick(skid.magnitude,dt);
         }
 
         public void Dispose()
@@ -346,6 +348,7 @@ namespace Heliopause
             ImpactField.Changed-=Moved;
             GroundLedger.Published-=Moved;
             Tether.Dispose();
+            dust?.Dispose();
             DisposeDash();
             bays.Dispose();
             bed.Dispose();

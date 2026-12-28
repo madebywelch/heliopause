@@ -177,6 +177,7 @@ namespace Heliopause
                     o.Show=(s,v)=>s.viewSeat==0?"Automatic":$"{Across(s.viewSeat):0}°"),
             Slider(Camera,"bob","Head movement","How much the view gives with steps, landings and loads. Zero keeps it still.",Free,0,100,10,s=>s.bob,(s,v)=>s.bob=v),
             Slider(Camera,"ride","Vehicle movement","How much the view leans and bounces while you drive.",Free,0,100,10,s=>s.ride,(s,v)=>s.ride=v),
+            Choice(Camera,"behind","View in a vehicle","V or a push on the right stick switches it while you drive.",Free,new[]{"From the seat","From behind"},s=>s.behind?1:0,(s,v)=>s.behind=v==1),
             Choice(Camera,"visor","Visor effects","Breath fog and raindrops on your helmet glass.",Small,new[]{"Off","Light","Full"},s=>s.visor,(s,v)=>s.visor=v),
 
             Slider(Controls,"look","Look speed","How far the view turns when you move the mouse.",Free,.05f,.65f,.026f,
