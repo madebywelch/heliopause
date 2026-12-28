@@ -324,7 +324,9 @@ namespace Heliopause
 
         static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray};
         // The ships a pilot can pick, in the order the menu shows them.
-        static readonly ShipType[] offered={Kestrel,Sounder,Dray};
+        // The Sounder is retired since 0085. The Dray took her work. She only flies in
+        // journeys that began with her, and goes for good later.
+        static readonly ShipType[] offered={Kestrel,Dray};
         public static ReadOnlySpan<ShipType> All => all;
         public static ReadOnlySpan<ShipType> Offered => offered;
 

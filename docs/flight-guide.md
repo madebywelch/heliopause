@@ -34,7 +34,7 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 ![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
-**Kestrel** carries one case on the rack beside the side hatch. **Sounder** has three pallet stations in a walk-through hold. Use the arrows beside the ship's name on the title screen, or the left and right arrow keys, to switch between them. The figures next to the menu show size, weight, cargo, vehicles and seats. Each bar runs to the largest ship and the small marks are the others.
+Cargo stands anywhere on the decks of **Kestrel** and in the long hold of the **Dray**. **Sounder** is retired: the menu no longer offers her, and journeys that began with her go on. Use the arrows beside the ship's name on the title screen, or the left and right arrow keys, to switch between them. The figures next to the menu show size, weight, cargo, vehicles and seats. Each bar runs to the largest ship and the small marks are the others.
 
 ### Find the pickup from Vesper orbit
 

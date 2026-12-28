@@ -6,7 +6,7 @@ A first-person space exploration and survival game built in Unity. **Work in pro
 
 Your ship is also your home. Set a course from the helm and walk back to the galley while the engines run. On the ground, listen to rain on the hull as a storm moves across the valley.
 
-Carry a storm recorder to Ochre in Kestrel, or take three consignments in Sounder with a friend over LAN. A hard landing can damage the cargo, shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
+Carry a storm recorder to Ochre in Kestrel, or load the hold of the Dray with a friend over LAN. A hard landing can damage the cargo, shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
 
 <p>
   <img src="docs/images/cabin.webp" width="49%" alt="Looking through the cabin toward the flight deck on Vesper">

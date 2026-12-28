@@ -1,3 +1,7 @@
+0085
+- The Sounder is retired. The menu offers the Kestrel and the Dray
+- A flight you began with her still opens
+
 0084
 - V or R3 shows the trike and the Drover from behind, with you on it
 - Look around freely, wheel or C sets the distance
