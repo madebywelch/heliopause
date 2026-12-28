@@ -56,7 +56,11 @@ namespace Heliopause
         Vector3 right,up,toward;
         Vector2 angles,pan,start,last;
         Vector4 sun;
-        Vector2 globeAngles;
+        double2 globeAngles;
+        double3 globeRight,globeUp,globeNear;
+        // At the centre of Vesper, about 25 cm per chart pixel at full zoom.
+        const float GlobeLimit=32768;
+        public double GroundWidth=>OceanWorld.RadiusOf(FocusedWorld)*(Eye-Radius)*Area.width/(Focal*Radius);
         Vector2 OpticalAxis
         {
             get
@@ -108,7 +112,7 @@ namespace Heliopause
         public void Focus(int world,double latitude=0,double longitude=0)
         {
             FocusedWorld=world;
-            globeAngles=new((float)latitude,(float)longitude);
+            globeAngles=new(latitude,longitude);
             globeZoom=1;
             dragging=false;
             picked=Hover=-1;
@@ -162,7 +166,7 @@ namespace Heliopause
         // Bring a point to the centre without touching the zoom.
         public void Turn(double latitude,double longitude)
         {
-            globeAngles=new((float)latitude,(float)longitude);
+            globeAngles=new(latitude,longitude);
             dragging=false;
             Calculate();
         }
@@ -181,10 +185,13 @@ namespace Heliopause
             {
                 // In the shared planetary frame the north pole is +X. The
                 // forward ray goes through the selected surface coordinate.
-                float lat=globeAngles.x,lon=globeAngles.y;
-                right=new(0,-Mathf.Sin(lon),Mathf.Cos(lon));
-                toward=new(Mathf.Sin(lat),Mathf.Cos(lat)*Mathf.Cos(lon),Mathf.Cos(lat)*Mathf.Sin(lon));
-                up=Vector3.Cross(toward,right);
+                double lat=globeAngles.x,lon=globeAngles.y;
+                globeRight=new(0,-Math.Sin(lon),Math.Cos(lon));
+                globeNear=new(Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon));
+                globeUp=math.cross(globeNear,globeRight);
+                right=V(globeRight);
+                toward=V(globeNear);
+                up=V(globeUp);
                 bodies[FocusedWorld]=new(0,0,Eye,Radius);
                 Array.Clear(tags,0,tags.Length);
                 return;
@@ -320,19 +327,50 @@ namespace Heliopause
             return new Vector3(uv.x,uv.y,1).normalized;
         }
 
-        public bool Surface(Vector2 cursor,out double latitude,out double longitude)
+        // Unit surface normal in the globe frame (right, up, toward us).
+        // Keep the chart in doubles until the final pixel, especially near a pole.
+        bool GlobeNormal(Vector2 cursor,out double3 n)
+        {
+            var offset=cursor-Area.center;
+            var ray=math.normalize(new double3(offset.x,-offset.y,Focal));
+            double chord=Radius*Radius-Eye*Eye*math.lengthsq(ray.xy);
+            n=default;
+            if(chord<0) return false;
+            double distance=Eye*ray.z-Math.Sqrt(chord);
+            n=new double3(ray.xy*distance,Eye-ray.z*distance)/Radius;
+            return true;
+        }
+
+        public bool Surface(Vector2 cursor,out double latitude,out double longitude,bool clip=true)
         {
             latitude=longitude=0;
-            if(FocusedWorld<0 || !Area.Contains(cursor)) return false;
-            var ray=Ray(cursor);
-            var body=bodies[FocusedWorld];
-            float t=Entry(ray,body);
-            if(!float.IsFinite(t)) return false;
-            var n=(t*ray-(Vector3)body).normalized;
-            var point=right*n.x-up*n.y-toward*n.z;
-            latitude=Math.Asin(Math.Clamp(point.x,-1,1));
+            if(FocusedWorld<0 || clip && !Area.Contains(cursor) || !GlobeNormal(cursor,out var n)) return false;
+            var point=globeRight*n.x+globeUp*n.y+globeNear*n.z;
+            latitude=Math.Atan2(point.x,math.length(point.yz));
             longitude=Math.Atan2(point.z,point.y);
             return true;
+        }
+
+        void ZoomGlobe(Vector2 pointer,float wheel)
+        {
+            float next=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.22f),.6f,GlobeLimit);
+            // Zooming back out keeps the centre fixed as the globe shrinks.
+            if(next<=globeZoom || !Surface(pointer,out double lat,out double lon))
+            {
+                globeZoom=next;
+                return;
+            }
+            globeZoom=next;
+            if(!GlobeNormal(pointer,out var n)) return;
+
+            // Undo the new ray's latitude and longitude offsets. North stays up.
+            // In the meridian plane, sin(lat) = n.y*cos(tilt) + n.z*sin(tilt).
+            double radius=Math.Cos(lat);
+            double meridian=Math.Sqrt(Math.Max(0,radius*radius-n.x*n.x));
+            double tilt=Math.Atan2(Math.Sin(lat),meridian)-Math.Atan2(n.y,n.z);
+            double around=Math.Atan2(n.x,meridian);
+            globeAngles=new(tilt,lon-around);
+            Calculate();
         }
 
         public int Hit(Vector2 cursor)
@@ -340,8 +378,8 @@ namespace Heliopause
             if(!Area.Contains(cursor)) return -1;
             for(int i=0;i<Count;i++) if(tags[i].Contains(cursor)) return i;
 
+            if(FocusedWorld>=0) return GlobeNormal(cursor,out _)?FocusedWorld:-1;
             var ray=Ray(cursor);
-            if(FocusedWorld>=0) return float.IsFinite(Entry(ray,bodies[FocusedWorld]))?FocusedWorld:-1;
             int hit=-1;
             float depth=float.PositiveInfinity;
             for(int i=0;i<=Count;i++)
@@ -357,7 +395,7 @@ namespace Heliopause
         public int Input(Vector2 pointer,bool press,bool held,bool released,float wheel)
         {
             if(FocusedWorld>=0 && Area.Contains(pointer) && wheel!=0)
-                globeZoom=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.22f),.6f,40);
+                ZoomGlobe(pointer,wheel);
             else if(Area.Contains(pointer) && wheel!=0 && Family>=0)
             {
                 pairScale=Mathf.Clamp(pairScale*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,2);
@@ -418,8 +456,8 @@ namespace Heliopause
             if(FocusedWorld>=0)
             {
                 delta*=Eye/(Focal*Radius);
-                globeAngles.x=Mathf.Clamp(globeAngles.x+delta.y,-Mathf.PI*.5f,Mathf.PI*.5f);
-                globeAngles.y=Mathf.Repeat(globeAngles.y-delta.x+Mathf.PI,2*Mathf.PI)-Mathf.PI;
+                globeAngles.x=Math.Clamp(globeAngles.x+delta.y,-Math.PI*.5,Math.PI*.5);
+                globeAngles.y=Math.IEEERemainder(globeAngles.y-delta.x,2*Math.PI);
                 Calculate();
                 return;
             }
@@ -518,15 +556,16 @@ namespace Heliopause
 
         // Inverse of Surface. Test against the camera, not the hemisphere
         // through the centre, so points at the far limb stay occluded.
-        public bool ProjectSurface(double lat,double lon,out Vector2 point)
+        public bool ProjectSurface(double lat,double lon,out Vector2 point,bool clip=true)
         {
             point=default;
             if(FocusedWorld<0) return false;
-            var normal=Axis(V(new double3(Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon))));
-            var position=(Vector3)bodies[FocusedWorld]+normal*Radius;
-            if(Vector3.Dot(position,normal)>=0) return false;
-            point=Project(position);
-            return Area.Contains(point);
+            var normal=new double3(Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon));
+            double near=math.dot(normal,globeNear);
+            if(near*Eye<=Radius) return false;
+            double scale=(double)Focal*Radius/(Eye-near*Radius);
+            point=Area.center+new Vector2((float)(scale*math.dot(normal,globeRight)),(float)(-scale*math.dot(normal,globeUp)));
+            return !clip || Area.Contains(point);
         }
 
         Vector4 Depot(Expedition game)
@@ -593,6 +632,7 @@ namespace Heliopause
             Graphics.Blit(Texture2D.whiteTexture,frame,material);
             RenderTexture.active=saved;
             GUI.DrawTexture(Area,frame);
+            game.Map.GroundChart(game);
             if(!showShip) return;
             label??=new GUIStyle(GUIStyle.none) {font=game.avionics.Typeface,fontSize=14,alignment=TextAnchor.MiddleCenter};
             var tint=GUI.color;

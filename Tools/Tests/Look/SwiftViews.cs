@@ -67,10 +67,117 @@ namespace Heliopause
                 game.Limiter==limit && !game.EngineOn,"Esc returns straight to flight");
         }
 
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=swift-roof-drop
+        static IEnumerator SwiftRoofDrop()
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+            var window=game.Skylight;
+            var feet=game.Feet;
+            var body=game.transform;
+            var eye=game.eyes.transform;
+            var motor=game.GetComponent<CharacterController>();
+            var middle=window.Middle;
+            void Check(bool ok,string message)
+            {
+                if(!ok) throw new InvalidOperationException($"{message} at {body.position:F3}, eyes {eye.position:F3}, prompt {game.Prompt}");
+                Debug.Log($"LOOK Swift roof {message} at {body.position:F3}");
+            }
+            void PlaceAt(Vector3 at,float yaw=0,float pitch=0)
+            {
+                Board(at,yaw,pitch);
+                feet.Reset();
+            }
+            game.enabled=true;
+            window.Settle(false);
+            PlaceAt(middle+.18f*Vector3.up,0,84);
+            yield return Frames(24);
+            Check(game.Outside && feet.Grounded && game.Prompt.Contains("Open roof window"),"closed pane supports the pilot");
+            yield return Tap(Key.E);
+            yield return Frames(90);
+            Check(window.Aperture==1 && !game.Outside && feet.Grounded && body.position.y<1,"opening underfoot drops the pilot onto the bunk");
+            Save("swift-roof-bunk");
+            yield return Tap(Key.E);
+            Check(feet.AtWindow,"the bunk is within reach of the frame");
+            Press(Key.S);
+            yield return Frames(55);
+            Press();
+            yield return Frames(12);
+            Check(!feet.AtWindow && feet.Grounded && body.position.y<.1f,"step down from bunk");
+            IEnumerator Climb(bool up)
+            {
+                Look(middle);
+                yield return Frames(3);
+                Look(middle);
+                yield return Frames(3);
+                Check(game.Prompt.Contains(up ? "Climb out" : "Climb in"),$"climb offered, gaze {eye.forward:F3}");
+                yield return Tap(Key.E);
+                Check(feet.AtWindow,"take hold");
+                var key=up ? Key.W : Key.S;
+                float high=0,shift=0,spin=0;
+                var paused=Vector3.zero;
+                for(int i=0;i<150 && feet.AtWindow;i++)
+                {
+                    var from=body.position;
+                    var start=eye.position;
+                    var turn=eye.rotation;
+                    if(i==35) { paused=from; Press(); }
+                    else if(i==42) Press(up ? Key.S : Key.W);
+                    else if(i==0 || i==48) Press(key);
+                    if(i==42) Check((from-paused).magnitude<.001f,"pause on the frame");
+                    if(i==48) Check((from-paused).magnitude>.15f,"reverse on the frame");
+                    yield return Frames(1);
+                    high=Mathf.Max(high,Vector3.Distance(from,body.position));
+                    shift=Mathf.Max(shift,Vector3.Distance(start,eye.position));
+                    spin=Mathf.Max(spin,Quaternion.Angle(turn,eye.rotation));
+                    if(!motor.enabled || !eye.IsChildOf(body) || game.ChangingSeat || Physics.CheckCapsule(
+                        body.position+body.up*(motor.radius+.01f),body.position+body.up*(motor.height-motor.radius+.01f),
+                        motor.radius-motor.skinWidth-.001f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                        throw new InvalidOperationException($"Window clearance at {body.position:F3}");
+                    if(i==35) Save(up ? "swift-roof-up" : "swift-roof-down");
+                }
+                Press();
+                var last=eye.rotation;
+                yield return Frames(16);
+                Check(Quaternion.Angle(last,eye.rotation)<4,"no forced turn at the edge");
+                Check(high<.09f && shift<.16f && spin<5,$"continuous climb feet={high:F3} eyes={shift:F3} angle={spin:F2}");
+                Check(!feet.AtWindow && feet.Grounded && game.Outside==up,up ? "standing on roof" : "standing in cabin");
+            }
+            yield return Climb(true);
+            yield return Climb(false);
+            Check(!window.Occupied(body.position,motor.height,motor.radius),"floor clear of moving pane");
+            PlaceAt(window.Above,-90,56);
+            yield return Frames(15);
+            Check(feet.Grounded && game.Outside,"rim stays solid");
+            var record=Journey.Portrait(game);
+            record.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
+            var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(record));
+            Check(copy.Valid() && copy.Now.Present,"synthetic flight record");
+            window.Settle(false);
+            game.RestoreJourney(copy,copy.Now);
+            yield return Frames(12);
+            Check(window.Aperture==1 && game.Outside && feet.Grounded,"open roof after Continue");
+            Face(-90,56);
+            Press(Key.W);
+            yield return Frames(17);
+            Press();
+            yield return Frames(50);
+            Check(feet.Grounded && !game.Outside && body.position.y<1,"walk through the open pane");
+            Check(window.Occupied(body.position,motor.height,motor.radius),"pilot blocks pane on bunk");
+            yield return Tap(Key.E);
+            Press(Key.W);
+            yield return Frames(16);
+            Press();
+            Check(feet.AtWindow && body.position.y>1.2f,"held above bunk");
+            yield return Tap(Key.E);
+            yield return Frames(36);
+            Check(!feet.AtWindow && feet.Grounded && body.position.y<1,"release drops back on bunk");
+        }
+
         // The Swift that landed on the site, from the cameras of her drawing. Eyes and targets are metres in the
         // drawing's frame, with Y counted from level ground. "swift" takes them all.
         static IEnumerator Van()
         {
+            if(Only=="swift-roof-drop") { yield return SwiftRoofDrop(); yield break; }
             if(Only=="swift-air")
             {
                 yield return SwiftAir();

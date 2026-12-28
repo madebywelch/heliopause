@@ -16,6 +16,9 @@ namespace Heliopause
         // In the order they were made. At most one on each world is followed.
         readonly List<Landmark>[] pins=new List<Landmark>[OceanWorld.WorldCount];
         readonly int[] followed=NoneFollowed();
+        // An unsaved destination can override guidance without displacing
+        // a place or changing the saved selection when the list is full.
+        readonly Landmark?[] temporary=new Landmark?[OceanWorld.WorldCount];
         readonly List<(int world,int index,Landmark place,bool followed)> deleted=new();
         readonly PlaceSigns signs=new();
         internal PlaceSigns Signs => signs;
@@ -32,6 +35,7 @@ namespace Heliopause
             internal int World,Index;     // Index is -1 for a crew mate's place.
             internal string Owner;
             internal Landmark Place;
+            internal HomeSite Home;
             internal double Metres;       // Negative on another world.
             internal string Hint;         // What to do about something left behind.
         }
@@ -52,6 +56,7 @@ namespace Heliopause
         // The card. A new place exists while it is being named, and Escape
         // takes it away again, along with any change to what is followed.
         int cardWorld,cardIndex=-1,followedBefore=-1;
+        Landmark? temporaryBefore;
         bool fresh,copied,wholeName;
         // The key that opened the card. Its repeats are not part of the name.
         Act? opener;
@@ -78,18 +83,40 @@ namespace Heliopause
         internal string PinName(int world,int index) => pins[world][index].Name;
         internal int Followed(int world) => (uint)world<followed.Length ? followed[world] : -1;
 
+        internal Landmark? Guidance(int world)
+        {
+            if((uint)world>=pins.Length) return null;
+            if(temporary[world] is Landmark home) return home;
+            return followed[world]>=0?pins[world][followed[world]]:null;
+        }
+
+        internal int GuidanceIndex(int world) => (uint)world<temporary.Length && temporary[world]==null?Followed(world):-1;
+
+        bool Active(in Row row) => temporary[row.World] is Landmark home
+            ? row.Home!=null && SameAnchor(row.Place,home)
+            : row.Index>=0 && followed[row.World]==row.Index;
+
         // Add a place, or return to one that is already there, and follow it.
         public bool SetSurfacePin(int world,double latitude,double longitude)
         {
             int index=AddPlace(world,new Landmark { Latitude=latitude,Longitude=longitude });
             if(index<0) return false;
+            temporary[world]=null;
             followed[world]=index;
             return true;
         }
 
         // The followed place, which the marker, the trike and the ship guide to.
-        public bool TrySurfacePin(int world,out double latitude,out double longitude) =>
-            TrySurfacePin(world,Followed(world),out latitude,out longitude);
+        public bool TrySurfacePin(int world,out double latitude,out double longitude)
+        {
+            if(Guidance(world) is Landmark place)
+            {
+                (latitude,longitude)=(place.Latitude,place.Longitude);
+                return true;
+            }
+            latitude=longitude=0;
+            return false;
+        }
 
         public bool TrySurfacePin(int world,int index,out double latitude,out double longitude)
         {
@@ -99,10 +126,15 @@ namespace Heliopause
             return true;
         }
 
-        public string FollowedName(int world) => Followed(world) is int i and >=0 ? pins[world][i].Name : "";
+        public string FollowedName(int world) => Guidance(world)?.Name??"";
 
         public bool ClearSurfacePin(int world)
         {
+            if((uint)world<temporary.Length && temporary[world]!=null)
+            {
+                temporary[world]=null;
+                return true;
+            }
             int index=Followed(world);
             if(index<0) return false;
             RemovePlace(world,index);
@@ -114,6 +146,7 @@ namespace Heliopause
             Release();
             foreach(var list in pins) list?.Clear();
             Array.Fill(followed,-1);
+            Array.Clear(temporary,0,temporary.Length);
             deleted.Clear();
             Changed();
         }
@@ -286,7 +319,12 @@ namespace Heliopause
             var place=pins[world][index];
             (cardWorld,cardIndex,fresh,copied)=(world,index,added,copy);
             followedBefore=followed[world];
-            if(follow) followed[world]=index;
+            temporaryBefore=temporary[world];
+            if(follow)
+            {
+                temporary[world]=null;
+                followed[world]=index;
+            }
             if(added) Keep(game);
             draft.Clear().Append(place.Name);
             caret=draft.Length;
@@ -414,25 +452,26 @@ namespace Heliopause
             game.SwitchSound(true);
         }
 
-        void Turn(int world,int index)
+        void Turn(int world,in Landmark place)
         {
             SelectedWorld=world;
-            if(!TrySurfacePin(world,index,out double lat,out double lon)) return;
-            if(FocusedWorld==world) plot.Turn(lat,lon);
-            else plot.Focus(world,lat,lon);
+            if(FocusedWorld==world) plot.Turn(place.Latitude,place.Longitude);
+            else plot.Focus(world,place.Latitude,place.Longitude);
         }
 
         internal void Follow(Expedition game,int world,int index)
         {
+            temporary[world]=null;
             followed[world]=index;
             Keep(game);
             game.SwitchSound(index>=0);
         }
 
         // Follow it, and plot the crossing when it lies on another world.
-        void Travel(Expedition game,int world,int index)
+        void Travel(Expedition game,int world,int index,Landmark? unsaved=null)
         {
-            followed[world]=index;
+            temporary[world]=unsaved;
+            if(unsaved==null) followed[world]=index;
             SelectedWorld=world;
             if((world!=OceanWorld.World || game.Route.InTransitSpace) && CanSet(game)) SetWaypoint(game);
             else game.SwitchSound(true);
@@ -498,7 +537,7 @@ namespace Heliopause
             {
                 var (world,index)=(cardWorld,cardIndex);
                 Commit(game);
-                if(followed[world]==index && world==OceanWorld.World) Follow(game,world,-1);
+                if(temporary[world]==null && followed[world]==index && world==OceanWorld.World) Follow(game,world,-1);
                 else Travel(game,world,index);
             }
             else if(Keeps.Contains(pointer)) { Commit(game); game.SwitchSound(true); }
@@ -524,6 +563,7 @@ namespace Heliopause
                 // It was added last, so the earlier numbers still hold.
                 RemovePlace(world,index);
                 followed[world]=followedBefore;
+                temporary[world]=temporaryBefore;
                 Keep(game);
             }
             game.SwitchSound(false);
@@ -531,6 +571,7 @@ namespace Heliopause
 
         // Every place the player may see on this world, or on all of them in
         // the system view. Nearest first, the followed one above the rest.
+        float settled=-99;
         void Survey(Expedition game)
         {
             rows.Clear();
@@ -541,6 +582,26 @@ namespace Heliopause
                 var crew=game.Crew?.Active==true?game.Crew.Get<CrewPlaces>():null;
                 if(crew!=null) foreach(var (owner,place) in crew.On(world))
                     if(!Known(world,place)) Include(game,world,-1,owner,place);
+            }
+            // A home costs no pin until selected. Reuse its anchor even
+            // after a save rounds the coordinates. Preserve custom names.
+            foreach(var home in game.Home.Ledger.Sites)
+            {
+                int world=home.Anchor.World;
+                if(!home.Standing || FocusedWorld>=0 && world!=FocusedWorld) continue;
+                double radius=OceanWorld.RadiusOf(world);
+                var place=new Landmark { Latitude=home.Anchor.East/radius, Longitude=home.Anchor.North/radius,
+                    Kind=PlaceKind.Home, Name=home.Name.Length>0?home.Name:"Home" };
+                int i=0;
+                for(;i<rows.Count;i++)
+                {
+                    var row=rows[i];
+                    if(row.World!=world || row.Index<0 || !SameAnchor(row.Place,place)) continue;
+                    row.Home=home;
+                    rows[i]=row;
+                    break;
+                }
+                if(i==rows.Count) Include(game,world,-1,null,place,"Click to guide me home     /     Right-click to name a place",home);
             }
             foreach(var (world,place,hint) in game.Strays())
                 if((FocusedWorld<0 || world==FocusedWorld) && Marked(world,place)<0) Include(game,world,-1,null,place,hint);
@@ -553,20 +614,26 @@ namespace Heliopause
         Comparison<Row> byDistance;
         int Nearer(Row a,Row b)
         {
-            int Rank(in Row r) => r.Index>=0 && followed[r.World]==r.Index?0:1;
+            int Rank(in Row r) => Active(r)?0:r.Home!=null?1:2;
             int order=Rank(a).CompareTo(Rank(b));
             if(order==0) order=(a.World==OceanWorld.World?0:1+a.World).CompareTo(b.World==OceanWorld.World?0:1+b.World);
             if(order==0) order=a.Metres.CompareTo(b.Metres);
             return order!=0?order:string.CompareOrdinal(a.Place.Name,b.Place.Name);
         }
 
+        // Allow disk roundoff, but a flag one centimetre away is distinct.
+        static bool SameAnchor(in Landmark a,in Landmark b) =>
+            Math.Abs(a.Latitude-b.Latitude)<1e-12 && Math.Abs(a.Longitude-b.Longitude)<1e-12;
+
         // Positions are rounded on the way to a crew mate, so a kept copy of
         // their place is the same place within a few centimetres.
+        static bool SamePosition(in Landmark a,in Landmark b) =>
+            Math.Abs(a.Latitude-b.Latitude)<1e-8 && Math.Abs(a.Longitude-b.Longitude)<1e-8;
+
         internal bool Known(int world,in Landmark place)
         {
             for(int i=0;i<SurfacePinCount(world);i++)
-                if(Math.Abs(pins[world][i].Latitude-place.Latitude)<1e-8 &&
-                    Math.Abs(pins[world][i].Longitude-place.Longitude)<1e-8) return true;
+                if(SamePosition(pins[world][i],place)) return true;
             return false;
         }
 
@@ -585,9 +652,9 @@ namespace Heliopause
             if(index>=0) RemovePlace(spot.World,index);
         }
 
-        void Include(Expedition game,int world,int index,string owner,in Landmark place,string hint=null) => rows.Add(new Row
+        void Include(Expedition game,int world,int index,string owner,in Landmark place,string hint=null,HomeSite home=null) => rows.Add(new Row
         {
-            Hint=hint,World=world,Index=index,Owner=owner,Place=place,
+            Home=home,Hint=hint,World=world,Index=index,Owner=owner,Place=place,
             Metres=world==OceanWorld.World?Away(game,place.Latitude,place.Longitude):-1
         });
 
@@ -674,12 +741,21 @@ namespace Heliopause
             if(hit>=0)
             {
                 var row=rows[hit];
+                if(row.Home!=null && row.Index<0 && SurfacePinCount(row.World)>=SurfacePinLimit)
+                {
+                    if(right) { Say("Places full. Click the home for temporary guidance."); return true; }
+                    if(hoverRow>=0) Turn(row.World,row.Place);
+                    Travel(game,row.World,-1,row.Place);
+                    Say("Places full. Guiding home temporarily. Free a place to save.");
+                    return true;
+                }
                 int index=Own(row);
                 if(index<0) return true;
-                bool active=followed[row.World]==index;
-                if(hoverRow>=0) Turn(row.World,index);
+                bool active=Active(row);
+                if(hoverRow>=0) Turn(row.World,row.Place);
                 bool copy=row.Index<0;
                 if(right) { game.SwitchSound(true); Name(game,row.World,index,copy,copy:copy); }
+                else if(row.Home!=null) Travel(game,row.World,index);
                 else if(!active || hoverRow<0) Follow(game,row.World,index);
                 return true;
             }
@@ -697,9 +773,16 @@ namespace Heliopause
                 game.SwitchSound(true);
                 return true;
             }
+            if(click && editPin.Contains(pointer) && temporary[world]!=null)
+            {
+                temporary[world]=null;
+                game.SwitchSound(false);
+                Say(followed[world]>=0?"Back to your saved place.":"Home guidance stopped.");
+                return true;
+            }
             if(click && editPin.Contains(pointer) && followed[world]>=0)
             {
-                Turn(world,followed[world]);
+                Turn(world,pins[world][followed[world]]);
                 Name(game,world,followed[world],false);
                 return true;
             }
@@ -720,6 +803,8 @@ namespace Heliopause
 
         void DrawPlaces(Expedition game)
         {
+            // Show current charge even for a home on another world.
+            if(Time.unscaledTime-settled>10) { settled=Time.unscaledTime; game.Home.Settle(); }
             Survey(game);
             captions.Clear();
             captions.Add(Board);
@@ -746,12 +831,21 @@ namespace Heliopause
                 var row=rows[i];
                 bool named=Editing(row), lead=i==hover || named;
                 var kind=named?draftKind:row.Place.Kind;
-                var tint=lead?Color.white:Landmark.Tint(kind);
+                var tint=lead?Color.white:row.Home!=null?gold:Landmark.Tint(kind);
                 string text=more>0?$"{row.Place.Name}   +{more}":row.Place.Name;
+                if(row.Home?.Power.Capacity>0) text+=$"    {row.Home.Power.Percent}%";
                 label.fontSize=13;
                 label.fontStyle=FontStyle.Normal;
                 float width=Measure(label,text)+14;
                 var box=new Rect(p.x+18,p.y-11,width,22);
+                float top=0;
+                bool local=row.Home!=null && plot.GroundWidth<1200 && roofline.TryGetValue(row.Home,out top);
+                if(local)
+                {
+                    box.x=Mathf.Clamp(p.x-width*.5f,plot.Area.xMin,plot.Area.xMax-width);
+                    box.y=Mathf.Min(top-27,p.y-42);
+                    if(box.y<plot.Area.yMin) box.y=p.y+20;
+                }
                 if(box.xMax>plot.Area.xMax || Overlaps(captions,box)) box.x=p.x-18-width;
                 if(!named && !Overlaps(captions,box))
                 {
@@ -759,8 +853,8 @@ namespace Heliopause
                     Fill(box,CabinLight.Overlay);
                     Text(new Rect(box.x+7,box.y,width,22),text,13,tint);
                 }
-                if(row.Index>=0 && followed[row.World]==row.Index) Ring(p,tint);
-                signs.Draw(p,lead?26:22,kind,tint);
+                if(Active(row)) Ring(p,tint);
+                signs.Draw(p,local?12:lead?26:22,kind,tint);
             }
             DrawList(game,hover);
             if(Naming) DrawCard(game);
@@ -776,7 +870,8 @@ namespace Heliopause
             var look=game.Rotation*game.eyes.transform.forward;
             var old=GUI.matrix;
             var ink=CabinLight.Alpha(CabinLight.Recess,.85f);
-            if(plot.ProjectSurface(lat+look.x*.002,lon+look.z*.002,out var ahead) && (ahead-p).sqrMagnitude>1e-6f)
+            double step=Math.Min(.002,plot.GroundWidth*.02/OceanWorld.Radius);
+            if(plot.ProjectSurface(lat+look.x*step,lon+look.z*step,out var ahead,false) && (ahead-p).sqrMagnitude>1e-6f)
             {
                 GUI.matrix=old*Matrix4x4.TRS(p,Quaternion.Euler(0,0,Mathf.Atan2(ahead.y-p.y,ahead.x-p.x)*Mathf.Rad2Deg),Vector3.one);
                 Fill(new Rect(5,-2.5f,18,5),ink);
@@ -913,7 +1008,7 @@ namespace Heliopause
                 var row=rows[i];
                 var r=RowAt(shown);
                 game.Hands.Offer(r);
-                bool active=row.Index>=0 && followed[row.World]==row.Index;
+                bool active=Active(row);
                 bool editing=Editing(row);
                 if(i==hover || editing) Fill(r,rule);
                 if(active) Fill(new Rect(r.x-8,r.y,3,r.height),aqua);
@@ -977,7 +1072,7 @@ namespace Heliopause
                 Button(ShareToggle,draftShared?"Shared with the crew":"Private    /    Share with the crew",size:14);
                 if(draftShared) Fill(new Rect(ShareToggle.x,ShareToggle.y,3,ShareToggle.height),gold);
             }
-            bool here=followed[cardWorld]==cardIndex;
+            bool here=temporary[cardWorld]==null && followed[cardWorld]==cardIndex;
             Button(Travels,cardWorld!=OceanWorld.World?$"Set course for {OceanWorld.Name(cardWorld)}":here?"Stop guiding me here":"Guide me here",size:15);
             Button(Keeps,"Enter   Save",true,true,15);
             Button(Discards,fresh?"Esc   Discard":"Delete",size:15);

@@ -127,11 +127,12 @@ namespace Heliopause
             int world=OceanWorld.World;
             double r=OceanWorld.Radius;
             bool any=game.Map.TrySurfacePin(world,out double followLat,out double followLon);
+            if(any) AddStop(game.Map.FollowedName(world).ToUpperInvariant(),followLat*r,followLon*r,Cyan,true,later*.5f);
             for(int i=0;any && i<game.Map.SurfacePinCount(world);i++)
             {
                 game.Map.TrySurfacePin(world,i,out double lat,out double lon);
-                bool followed=lat==followLat && lon==followLon;
-                AddStop(game.Map.PinName(world,i).ToUpperInvariant(),lat*r,lon*r,Cyan,followed,followed?later*.5f:later);
+                if(lat==followLat && lon==followLon) continue;
+                AddStop(game.Map.PinName(world,i).ToUpperInvariant(),lat*r,lon*r,Cyan,false,later);
             }
             var site=LandingSite.Current;
             if(site.Valid) AddStop("LANDING SITE",site.East,site.North,White,false,later);

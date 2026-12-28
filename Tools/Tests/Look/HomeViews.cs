@@ -45,6 +45,44 @@ namespace Heliopause
             Debug.Log("LOOK home PASS "+what);
         }
 
+        static IEnumerator RoofSwitch()
+        {
+            var window=game.Skylight;
+            var button=game.Model.Rig.Plan.Door(RoofWindow.Leaf).panels.Single().position;
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            Stand(new Vector3(-.15f,.025f,-2.45f));
+            yield return Settle(15);
+            IEnumerator PressSwitch(string label,bool airborne,bool before,bool after,string prompt)
+            {
+                yield return Aim(button);
+                var eye=game.eyes.transform;
+                var hit=Physics.Raycast(eye.position,eye.forward,out var contact,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                Debug.Log($"LOOK switch {label} button={button:F4} feet={game.transform.position:F3} eye={eye.position:F3} altitude={game.Local.Position.y:F2} aloft={game.Aloft} open={window.Open} aperture={window.Aperture:F3} hit={contact.collider?.name} prompt={game.Prompt}");
+                Require(game.Aloft==airborne && window.Open==before && window.Aperture==(before?1:0) && hit && window.Owns(contact.collider),label+" switch reachable");
+                keepsake("home-roof-"+label);
+                var shown=game.Prompt;
+                yield return Tap(Key.E);
+                Debug.Log($"LOOK switch {label} after E open={window.Open} message={game.Message}");
+                Require(window.Open==after && shown==prompt,label+" "+prompt);
+                for(int i=0;i<180 && window.Aperture!=(after?1:0);i++) yield return frames(1);
+                Require(window.Aperture==(after?1:0),label+" full travel");
+            }
+            const string open="E   Open roof window", close="E   Close roof window";
+            yield return PressSwitch("ground",false,false,true,open);
+            game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,489.56,Vector3.zero);
+            yield return PressSwitch("flight",true,true,false,close);
+            yield return PressSwitch("locked",true,false,false,"Land before you open the roof window");
+            // Park skips the descent. Allow the preceding refusal notice its usual lifetime.
+            for(int i=0;i<240 && game.Message.Length>0;i++) yield return frames(1);
+            game.Local.Park(LandingSite.Find(1));
+            Stand(new Vector3(-.15f,.025f,-2.96f));
+            yield return Settle(20);
+            Require(!game.Message.Contains("Land before you open"),"landing clears the previous notice");
+            yield return PressSwitch("landed",false,false,true,open);
+            yield return PressSwitch("sealed",false,true,false,close);
+        }
+
         public static IEnumerator Run(Expedition owner,string views,Func<string,Vector3,Vector3,float,IEnumerator> photograph,Func<string,IEnumerator> still,
             Func<int,IEnumerator> wait,Action<Key[]> keys,Action<float,float> look,Action<Vector3,float> stand,Action<double> skip,Func<double> low)
         {
@@ -65,6 +103,8 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
+            if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
+            if(only=="home-route-flight") { yield return RouteFlight(); yield break; }
             if(only=="home-robot-frame") { yield return FitFrame(); yield break; }
             if(only=="home-robot-pass") { yield return RobotPassing(); yield break; }
             if(only=="home-grade-pairs") { yield return GradePairs(); yield break; }
@@ -332,6 +372,148 @@ namespace Heliopause
             HomeSite site=null;
             Room(ref site,Find(4,2,2.2f,from:30),0,3,0,1,new Dictionary<ushort,HomeKind>{ [K(1,0,0,2)]=HomeKind.Door, [K(0,0,0,2)]=HomeKind.Window, [K(3,0,0,2)]=HomeKind.Window });
             return site;
+        }
+
+        // HELIOPAUSE_LOOK_VIEWS=home-route-flight, HELIOPAUSE_SHIP=Swift.
+        // Only the initial seat is staged. Use the actual controls and the HUD
+        // vector to come back once the home is outside its draw distance.
+        static IEnumerator RouteFlight()
+        {
+            Require(game.Hull==ShipType.Swift,"Swift");
+            var site=Cabin(game);
+            site.Name="Low Harbour";
+            int world=site.Anchor.World;
+            double radius=OceanWorld.Radius;
+            double lat=site.Anchor.East/radius,lon=site.Anchor.North/radius;
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            var map=game.Map;
+            map.ClearSurfacePins();
+            // The first flag is only a centimetre from the home.
+            double Offset(int i)=>(i+.01)/radius;
+            for(int i=0;i<StarMap.SurfacePinLimit;i++)
+                if(map.AddPlace(world,lat,lon+Offset(i),"Flag "+i,PlaceKind.Flag)!=i) throw new Exception("flag "+i);
+            Require(!map.SetSurfacePin(world,lat,lon+.001) && map.SetSurfacePin(world,lat,lon+Offset(0)),"manual list full");
+            typeof(Expedition).GetMethod("SetStation",Deep).Invoke(game,new object[]{Expedition.Station.Helm});
+            Time.captureDeltaTime=.075f;
+            yield return Settle(40);
+            if(!game.EngineOn) yield return Tap(Key.I);
+            yield return frames(100);
+            Require(game.DriveReady,"engine on "+game.Message);
+            float Range()=>Expedition.Course(game,game.Latitude,game.SurfaceAngle,lat,lon).magnitude;
+            IEnumerator Hold()
+            {
+                press(new[]{Key.X});
+                for(int i=0;i<130 && game.Local.Velocity.magnitude>.25;i++) yield return frames(1);
+                press(Array.Empty<Key>());
+                yield return frames(6);
+            }
+            press(new[]{Key.Space});
+            for(int i=0;i<420 && game.Altitude<350;i++) yield return frames(1);
+            yield return Hold();
+            Require(game.Hovering && game.Altitude>300,"airborne "+game.Altitude);
+            game.SetLimiter(Expedition.LimiterAt(230));
+            press(new[]{Key.W});
+            for(int i=0;i<500 && Range()<3000;i++) yield return frames(1);
+            yield return Hold();
+            Require(Range()>HomeField.Far,"beyond home visibility "+Range());
+            keepsake("flight-away");
+            IEnumerator Hit(Vector2 point)
+            {
+                var state=new MouseState {position=point};
+                InputSystem.QueueStateEvent(Mouse.current,state.WithButton(MouseButton.Left));
+                InputSystem.Update();
+                yield return frames(1);
+                InputSystem.QueueStateEvent(Mouse.current,new MouseState {position=point});
+                InputSystem.Update();
+                yield return frames(4);
+            }
+            bool Temporary()=>map.TrySurfacePin(world,out double a,out double b) && a==lat && b==lon &&
+                map.FollowedName(world)==site.Name && map.SurfacePinCount(world)==StarMap.SurfacePinLimit && map.GuidanceIndex(world)<0;
+            IEnumerator Select(bool checkStop=false)
+            {
+                yield return Tap(Key.M);
+                Require(map.Open,"chart opens");
+                // The saved selection is first, followed by the home.
+                yield return Hit(map.RowPixels(Temporary()?0:1).center);
+                Require(Temporary(),"temporary route to exact anchor "+map.FollowedName(world));
+                keepsake(Range()>HomeField.Far?"flight-selection":"flight-reselect");
+                if(checkStop)
+                {
+                    yield return Hit(map.EditPinButton.center);
+                    Require(map.FollowedName(world)=="Flag 0","Stop returns to previous marker");
+                    yield return Hit(map.RowPixels(1).center);
+                    Require(Temporary() && map.ClearSurfacePin(world) && map.FollowedName(world)=="Flag 0","clear leaves saved marker");
+                    yield return frames(2);
+                    yield return Hit(map.RowPixels(1).center);
+                    Require(Temporary(),"reselect");
+                }
+                yield return Tap(Key.M);
+                yield return frames(4);
+            }
+            yield return Tap(Key.M);
+            yield return Hit(map.RowPixels(0).center);
+            yield return Hit(map.EditPinButton.center);
+            Require(map.Naming,"edit saved flag");
+            yield return Hit(map.KindPixels(PlaceKind.Camp).center);
+            yield return Tap(Key.Enter);
+            Require(map.Place(world,0).Kind==PlaceKind.Camp,"edit retained");
+            yield return Hit(map.EditPinButton.center);
+            yield return Hit(map.DiscardButton.center);
+            Require(map.SurfacePinCount(world)==23 && !map.TrySurfacePin(world,out _,out _),"deleted saved flag");
+            yield return Tap(Key.Z);
+            Require(map.SurfacePinCount(world)==24 && map.FollowedName(world)=="Flag 0","undo restored selection");
+            yield return Tap(Key.M);
+            yield return Select(true);
+            var record=Journey.Portrait(game);
+            var port=LandingSite.Current;
+            record.Port=new Mooring { World=port.World,East=port.East,North=port.North,Deck=port.Deck,Pose=port.Pose };
+            string root=System.IO.Path.Combine(folder,"route-flight");
+            Require(new JourneyStore(root).Write(record),"write synthetic flight");
+            var restored=new JourneyStore(root).Latest;
+            Require(restored?.Homes?.Sites?.Length==1,"reload home ledger");
+            map.RestorePins(restored.SurfacePins);
+            Require(restored.SurfacePins.Count==StarMap.SurfacePinLimit && map.FollowedName(world)=="Flag 0" &&
+                map.Place(world,0).Kind==PlaceKind.Camp && !Temporary(),"reload kept saved selection, no temporary record");
+            for(int i=0;i<StarMap.SurfacePinLimit;i++)
+                if(map.PinName(world,i)!="Flag "+i || Math.Abs(map.Place(world,i).Longitude-lon-Offset(i))>1e-12)
+                    throw new Exception("lost flag "+i);
+            Require(!map.SetSurfacePin(world,lat,lon+.001),"24 intact, no free slot");
+            yield return Select();
+            yield return frames(10);
+            keepsake("flight-guide");
+            Vector3 Bearing()
+            {
+                if(!hud.SurfacePin(out var pin)) throw new InvalidOperationException("No Swift HUD pin "+game.Message);
+                // Strip altitude in the gravity frame, even when the cockpit
+                // is pitched. The remaining components drive strafe and thrust.
+                return Vector3.ProjectOnPlane(pin,Quaternion.Inverse(game.Rotation)*Vector3.up);
+            }
+            float start=Range();
+            var keys=new List<Key>(2);
+            bool braking=false;
+            for(int i=0;i<1150;i++)
+            {
+                var pin=Bearing();
+                float gap=new Vector2(pin.x,pin.z).magnitude;
+                if(i%100==0) Debug.Log($"LOOK route return {i} actual={Range():F1} hud={pin} alt={game.Altitude:F1} velocity={game.Local.Velocity}");
+                if(gap<3) break;
+                if(gap<32 && !braking) { braking=true; yield return Hold(); continue; }
+                game.SetLimiter(Expedition.LimiterAt(Mathf.Clamp(gap*.36f,10,170)));
+                keys.Clear();
+                if(Mathf.Abs(pin.x)>Mathf.Max(1,.16f*gap)) keys.Add(pin.x>0?Key.D:Key.A);
+                if(Mathf.Abs(pin.z)>Mathf.Max(1,.16f*gap)) keys.Add(pin.z>0?Key.W:Key.S);
+                press(keys.ToArray());
+                yield return frames(1);
+            }
+            yield return Hold();
+            Require(Range()<12,$"Swift returned from {start:F2} m to {Range():F2} m horizontally");
+            yield return Select();
+            press(new[]{Key.C});
+            for(int i=0;i<480 && game.Altitude>55;i++) yield return frames(1);
+            yield return Hold();
+            keepsake("flight-return");
+            Require(Bearing().magnitude<15 && Range()<15 && game.Hovering && game.Altitude<85,$"home below Swift {Range():F2} m at altitude {game.Altitude:F2}");
         }
 
         static void Clear()

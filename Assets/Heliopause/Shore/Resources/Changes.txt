@@ -1,3 +1,12 @@
+0152
+- Click your house on the planet map or in Places to navigate home
+- Scroll in to see your house footprint, trees and elevation contours
+- Right-click the ground to place a precise marker
+- With all 24 places full, home guidance lasts for this session
+- Vesper gets less rain and fog, with intense local storms
+- Walk through Swift's open roof or grip the rim to climb
+- Close the roof in flight and land before opening it again
+
 0151
 - Nudge builders aside with a trike or a ship
 - A hard hit can tip a builder onto its side

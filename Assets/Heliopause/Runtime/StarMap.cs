@@ -84,6 +84,10 @@ namespace Heliopause
             clickWorld=-1;
             plot.Reset();
             plot.ReleaseFrame();
+            if(contours) UnityEngine.Object.Destroy(contours);
+            contours=null;
+            view=default;
+            roofline.Clear();
         }
 
         public void Dispose()
@@ -407,6 +411,236 @@ namespace Heliopause
             return true;
         }
 
+        // Sample in the same chart pixels as Surface and ProjectSurface. A chart
+        // belongs to one camera pose. Never slide old relief under a moving pin.
+        const int Columns=96, Lines=54, Block=8, Stride=Columns+1;
+        readonly float[] heights=new float[Stride*(Lines+1)];
+        Texture2D contours;
+        int sampled,painted;
+        float low,high,interval;
+        double moved;
+        (int world,double lat,double lon,double width,int cuts,int impacts,int felled) view;
+
+        static float Graduations(float span)
+        {
+            float unit=Mathf.Pow(10,Mathf.Floor(Mathf.Log10(span)));
+            return span>=5*unit?5*unit:span>=2*unit?2*unit:unit;
+        }
+
+        readonly Stand[] trees=new Stand[192];
+        readonly Dictionary<HomeSite,float> roofline=new();
+        FloraField forest;
+
+        void Relief(Expedition game,Rect area)
+        {
+            if(FocusedWorld!=OceanWorld.World || !plot.Surface(area.center,out double lat,out double lon)) return;
+            if(!forest && game.weather) forest=game.weather.GetComponent<FloraField>();
+            var next=(FocusedWorld,lat,lon,plot.GroundWidth,GroundLedger.Count,ImpactField.Version,forest?forest.Felled:0);
+            if(view!=next)
+            {
+                view=next;
+                sampled=painted=0;
+                low=float.PositiveInfinity;
+                high=float.NegativeInfinity;
+                moved=Time.unscaledTimeAsDouble;
+            }
+            if(Time.unscaledTimeAsDouble-moved<.08) return;
+
+            // Budget the expensive ground probes and raster separately. Once
+            // complete, a stationary chart takes a single textured rectangle.
+            if(sampled<heights.Length)
+            {
+                double radius=OceanWorld.Radius;
+                float step=(float)(view.width/Columns);
+                double deadline=Time.realtimeSinceStartupAsDouble+.0008;
+                do
+                {
+                    var point=area.position+new Vector2((sampled%Stride)*area.width/Columns,(sampled/Stride)*area.height/Lines);
+                    if(!plot.Surface(point,out double a,out double b,false)) return;
+                    double x=a*radius,z=b*radius;
+                    float y=step<=OceanWorld.Spacing && OceanWorld.TryFloor(x,z,out float floor)?floor:OceanWorld.ChartHeight(x,z,step);
+                    heights[sampled++]=y;
+                    low=Mathf.Min(low,y);
+                    high=Mathf.Max(high,y);
+                }
+                while(sampled<heights.Length && (sampled%16!=0 || Time.realtimeSinceStartupAsDouble<deadline));
+                if(sampled<heights.Length) return;
+                interval=Graduations(Mathf.Max(.5f,(high-low)/7));
+            }
+            const int width=Columns*Block,height=Lines*Block;
+            if(!contours)
+                contours=new Texture2D(width,height,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
+            if(painted<height)
+            {
+                var data=contours.GetRawTextureData<Color32>();
+                bool sea=OceanWorld.HasSea(FocusedWorld);
+                double deadline=Time.realtimeSinceStartupAsDouble+.0008;
+                do
+                {
+                    int row=painted/Block*Stride, offset=(height-1-painted)*width;
+                    float v=(painted%Block+.5f)/Block;
+                    for(int i=0;i<Columns;i++)
+                    {
+                        int j=row+i;
+                        float a=heights[j],b=heights[j+1],c=heights[j+Stride],d=heights[j+Stride+1];
+                        float left=a+(c-a)*v,right=b+(d-b)*v,dx=right-left;
+                        for(int x=0;x<Block;x++)
+                        {
+                            float u=(x+.5f)/Block,y=left+dx*u,dy=(c-a)*(1-u)+(d-b)*u;
+                            float slope=Mathf.Max(.001f,Mathf.Sqrt(dx*dx+dy*dy));
+                            float edge=Mathf.Abs(y-interval*Mathf.Round(y/interval))*Block/slope;
+                            byte ink=slope<=.001f?(byte)0:(byte)(Mathf.Clamp01(.96f-edge)*91);
+                            data[offset++]=sea && y<0?new Color32(31,101,123,119):
+                                ink>0?new Color32(179,212,181,ink):
+                                new Color32(8,23,21,(byte)Mathf.Clamp(55+36*(dx+dy)/slope,0,110));
+                        }
+                    }
+                    painted++;
+                }
+                while(painted<height && Time.realtimeSinceStartupAsDouble<deadline);
+                if(painted<height) return;
+                // A small crown marks each nearby standing tree at its actual
+                // root. Listen reads the live patches and omits felled trees.
+                int count=forest && view.width<=850?forest.Listen(game.transform.position,320,trees):0;
+                for(int i=0;i<count;i++)
+                {
+                    var tree=trees[i];
+                    if(!plot.ProjectSurface(tree.East/OceanWorld.Radius,tree.North/OceanWorld.Radius,out var root)) continue;
+                    var uv=Rect.PointToNormalized(area,root);
+                    int x0=(int)(uv.x*width),y0=(int)((1-uv.y)*height);
+                    int size=Mathf.Clamp(Mathf.RoundToInt((float)(tree.Height*.16*width/view.width)),2,7);
+                    for(int y=-size;y<=size;y++)
+                        for(int x=-size;x<=size;x++)
+                        {
+                            int d=x*x+y*y;
+                            if(d>size*size || (uint)(x+x0)>=width || (uint)(y+y0)>=height) continue;
+                            data[(y+y0)*width+x+x0]=d>(size-1)*(size-1)?new Color32(8,28,25,224):
+                                y>x?new Color32(71,131,66,202):new Color32(12,53,34,209);
+                        }
+                }
+                contours.Apply(false);
+            }
+            GUI.DrawTexture(area,contours);
+        }
+
+        internal void GroundChart(Expedition game)
+        {
+            roofline.Clear();
+            if(FocusedWorld<0 || plot.GroundWidth>3000) return;
+            Rect area=plot.Area;
+            Relief(game,area);
+            float metres=(float)(plot.GroundWidth/area.width);
+            float step=Graduations(185*metres),bar=step/metres;
+            double radius=OceanWorld.RadiusOf(FocusedWorld);
+            var old=GUI.matrix;
+            Span<uint> floors=stackalloc uint[HomeShape.Decks];
+            foreach(var site in game.Home.Ledger.Sites)
+            {
+                if(site.Anchor.World!=FocusedWorld ||
+                    !plot.ProjectSurface(site.Anchor.East/radius,site.Anchor.North/radius,out var origin,false)) continue;
+                var nearest=new Vector2(Mathf.Clamp(origin.x,area.xMin,area.xMax),Mathf.Clamp(origin.y,area.yMin,area.yMax));
+                if((origin-nearest).sqrMagnitude*metres*metres>140*140) continue;
+                float top=area.yMax;
+                Vector2 Corner(Vector2 p)
+                {
+                    site.Plan(new Vector3(p.x,0,p.y),out double e,out double n);
+                    plot.ProjectSurface(e/radius,n/radius,out var point,false);
+                    return point;
+                }
+                void Tile(Vector2 start,Vector2 across,Vector2 along,Color color,int nx=1,int nz=1)
+                {
+                    var a=Corner(start);
+                    Grid(a,(Corner(across)-a)/nx,(Corner(along)-a)/nz,color,nx,nz);
+                }
+                void Grid(Vector2 a,Vector2 u,Vector2 v,Color color,int nx,int nz)
+                {
+                    var b=u*nx;
+                    var c=v*nz;
+                    var lo=a+Vector2.Min(b,Vector2.zero)+Vector2.Min(c,Vector2.zero);
+                    var hi=a+Vector2.Max(b,Vector2.zero)+Vector2.Max(c,Vector2.zero);
+                    if(lo.x>=area.xMax || lo.y>=area.yMax || hi.x<=area.x || hi.y<=area.y) return;
+                    // A rotated GUI matrix also rotates the viewport clip. Split
+                    // only grids on its edge and show complete cells there.
+                    if(!area.Contains(lo) || !area.Contains(hi))
+                    {
+                        if(nx>=nz && nx>1)
+                        {
+                            int n=nx/2;
+                            Grid(a,u,v,color,n,nz);
+                            Grid(a+u*n,u,v,color,nx-n,nz);
+                        }
+                        else if(nz>1)
+                        {
+                            int n=nz/2;
+                            Grid(a,u,v,color,nx,n);
+                            Grid(a+v*n,u,v,color,nx,nz-n);
+                        }
+                        return;
+                    }
+                    top=Mathf.Min(top,lo.y);
+                    GUI.matrix=old*new Matrix4x4(new(u.x,u.y,0,0),new(v.x,v.y,0,0),new(0,0,1,0),new(a.x,a.y,0,1));
+                    Fill(new Rect(0,0,nx,nz),field);
+                    Fill(new Rect(.05f,.05f,nx-.10f,nz-.10f),color);
+                    for(int i=1;i<nx;i++) Fill(new Rect(i-.05f,0,.1f,nz),field);
+                    for(int j=1;j<nz;j++) Fill(new Rect(0,j-.05f,nx,.1f),field);
+                }
+                // Count stacked decks once. Draw a rectangular floor as one
+                // grid so a large room takes one draw per row and column.
+                floors.Clear();
+                foreach(var part in site.Parts.Values)
+                    if(!part.Framed && HomeShape.Legged(part.Kind))
+                        floors[HomeShape.Z(part.Key)]|=1u<<HomeShape.X(part.Key);
+                for(int z=0;z<floors.Length;z++)
+                    for(int x=0;floors[z]!=0;x++)
+                    {
+                        if((floors[z]&(1u<<x))==0) continue;
+                        int right=x+1;
+                        while((floors[z]&(1u<<right))!=0) right++;
+                        uint strip=(1u<<right)-(1u<<x);
+                        int end=z;
+                        while(end<floors.Length && (floors[end]&strip)==strip) floors[end++]&=~strip;
+                        var cell=HomeShape.Centre(HomeShape.Key(x,z,HomeShape.Ground,HomeShape.Floor));
+                        var corner=new Vector2(cell.x,cell.z)-Vector2.one*(HomeShape.Cell/2);
+                        Tile(corner,corner+Vector2.right*(HomeShape.Cell*(right-x)),corner+Vector2.up*(HomeShape.Cell*(end-z)),gold,right-x,end-z);
+                    }
+                foreach(var (key,pad) in site.Pads)
+                    if(pad.Laid!=0 && site.Fittings.TryGetValue(key,out var fit))
+                    {
+                        if(pad.Full && pad.Shape==0)
+                        {
+                            const int n=PadWork.Row;
+                            Tile(pad.PlateGrid(fit,0,0),pad.PlateGrid(fit,n,0),pad.PlateGrid(fit,0,n),aqua,n,n);
+                            continue;
+                        }
+                        for(int i=0;i<PadWork.Plates;i++)
+                            if(pad.Has(i))
+                            {
+                                int x=i%PadWork.Row,z=i/PadWork.Row;
+                                Tile(pad.PlateGrid(fit,x,z),pad.PlateGrid(fit,x+1,z),pad.PlateGrid(fit,x,z+1),aqua);
+                            }
+                    }
+                if(top<area.yMax) roofline[site]=top;
+            }
+            GUI.matrix=old;
+            // The shared globe frame points north at the top of the chart.
+            bool ready=FocusedWorld==OceanWorld.World && painted==Lines*Block;
+            float legend=ready?142:0;
+            var panel=new Rect(area.xMax-bar-100-legend,area.yMax-58,bar+84+legend,42);
+            Fill(panel,CabinLight.Overlay);
+            float x0=panel.x+52,y0=panel.y+29;
+            Text(new Rect(panel.x+7,panel.y+1,28,20),"N",13,aqua,TextAnchor.MiddleCenter,true);
+            Fill(new Rect(panel.x+20,panel.y+20,2,14),aqua);
+            for(int i=0;i<5;i++) Fill(new Rect(panel.x+20-i,panel.y+19+i,2+i*2,1),aqua);
+            Text(new Rect(x0,panel.y+1,bar,23),$"{step:0.##} m",14,paper,TextAnchor.MiddleCenter);
+            Fill(new Rect(x0,y0,bar,2),paper);
+            for(int i=0;i<=2;i++) Fill(new Rect(x0+bar*.5f*i-1,y0-4,2,7),paper);
+            if(ready)
+            {
+                Fill(new Rect(x0+bar+17,panel.y+8,1,26),rule);
+                Text(new Rect(x0+bar+28,panel.y,legend,42),$"{interval:0.##} m contours",14,paper);
+            }
+        }
+
         void Fill(Rect rect,Color tint)
         {
             GUI.color=tint;
@@ -463,7 +697,6 @@ namespace Heliopause
                         Button(reset,FocusedWorld>=0 && StarPlot.Group(FocusedWorld)>=0?direct?"Back":"Esc    Back":
                             FocusedWorld<0 && plot.Family<0?"Reset view":direct?"System":"Esc    System");
                         plot.Draw(Scale,SelectedWorld,LocalGuidance(game)?OceanWorld.World:game.Route.TargetWorld,game,suit?.42f:0);
-                        DrawHomes(game);
                     }
                     DrawLabels(game);
                     DrawInspector(game);
@@ -484,24 +717,6 @@ namespace Heliopause
                 var ink=pass==0?CabinLight.Alpha(CabinLight.Recess,.90f):Color.white;
                 Fill(new Rect(pointer.x-long_,pointer.y-wide/2,2*long_,wide),ink);
                 Fill(new Rect(pointer.x-wide/2,pointer.y-long_,wide,2*long_),ink);
-            }
-        }
-
-        // Homes come from their own list and use up none of the pins.
-        float settled=-99;
-        void DrawHomes(Expedition game)
-        {
-            // The charge shown is the charge now, also of a home a world away.
-            if(Time.unscaledTime-settled>10) { settled=Time.unscaledTime; game.Home.Settle(); }
-            foreach(var site in game.Home.Ledger.Sites)
-            {
-                if(site.Anchor.World!=FocusedWorld || !site.Standing ||
-                    !plot.ProjectSurface(site.Anchor.East/OceanWorld.RadiusOf(FocusedWorld),site.Anchor.North/OceanWorld.RadiusOf(FocusedWorld),out var p)) continue;
-                Fill(new Rect(p.x-7,p.y-4,14,9),gold);
-                for(int i=0;i<5;i++) Fill(new Rect(p.x-9+i*2,p.y-5-i,18-i*4,1.2f),gold);
-                Fill(new Rect(p.x-2,p.y,4,5),field);
-                string charge=site.Power.Capacity>0?$"    {site.Power.Percent}%":"";
-                Text(new Rect(p.x+13,p.y-14,260,26),(site.Name.Length>0?site.Name:"Home")+charge,14,gold);
             }
         }
 
@@ -602,7 +817,8 @@ namespace Heliopause
                 under>=0?"Click to follow     /     Right-click to edit":
                 "Right-click to name a place     /     Drag to turn     /     Scroll to zoom";
             Text(new Rect(Left,749,538,40),game.Hands.Say(guide),15,muted);
-            string scale=FocusedWorld>=0?"15° grid":plot.Ahead>60?$"In {Hours(plot.Ahead)}":plot.Family>=0?"True to scale":"Worlds enlarged";
+            string scale=FocusedWorld>=0?(plot.Zoom>40?$"{Range(plot.GroundWidth)} across":"15° grid"):
+                plot.Ahead>60?$"In {Hours(plot.Ahead)}":plot.Family>=0?"True to scale":"Worlds enlarged";
             if(plot.Ahead>60) DrawAhead();
             Text(new Rect(567,749,313,40),$"{plot.Zoom:0.0}×    /    {scale}",15,muted,TextAnchor.MiddleRight);
         }
@@ -692,32 +908,49 @@ namespace Heliopause
             Read(431,sunlit?"Sun sets":"Sun rises",$"in {Hours(turn)}",sunlit?paper:gold);
             Fill(new Rect(929,466,302,1),rule);
             bool drop=target && CanDrop(game);
-            Button(set,drop?"Drop waypoint":target?"Waypoint set":local && home?away?"Tracking case":"Tracking depot":"Set waypoint",
-                drop || CanSet(game) && !target && !(local && home));
+            bool canSet=CanSet(game);
             bool jumpable=CanJump(game);
             bool marker=home && local && !route.OrbitalHop;
             bool secure=marker && !away && pickup && cargo.Stage!=FreightStage.Pickup;
-            string action=marker?(away?"Show case":secure?"Show ship":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
-            Button(jump,action,marker || jumpable,true);
+            string homeHint=null;
+            if(home && FocusedWorld==world && !FreightOpen && !Naming && !local && !route.DestinationSet &&
+                !route.Active && !route.Assisting && !canSet && !jumpable && !game.Manifest.Unsecured)
+            {
+                var guide=Guidance(world);
+                if(temporary[world]!=null) homeHint="Follow the marker or press Stop";
+                else if(guide?.Kind==PlaceKind.Home) homeHint="Follow the marker or Edit to stop";
+                else if(!guide.HasValue && rows.Exists(r=>r.Home!=null && r.World==OceanWorld.World))
+                    homeHint="Select a home to start guidance";
+                if(homeHint!=null)
+                    Text(new Rect(set.x,set.y,jump.xMax-set.x,set.height),temporary[world]!=null?"Temporary home route":
+                        guide.HasValue?"Guiding you home":"Home guidance",16,aqua,TextAnchor.MiddleCenter,true);
+            }
+            if(homeHint==null)
+            {
+                Button(set,drop?"Drop waypoint":target?"Waypoint set":local && home?away?"Tracking case":"Tracking depot":"Set waypoint",
+                    drop || canSet && !target && !(local && home));
+                string action=marker?(away?"Show case":secure?"Show ship":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
+                Button(jump,action,marker || jumpable,true);
+            }
             string hint=suit && !marker && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
                 home && local && route.OrbitalHop ? game.pointer.Hint(game,true):
                 secure?"Secure the case before liftoff":
                 marker ? (game.FreightLanded?"Follow the marker on foot":"Follow the marker to land") :
                 game.Manifest.Unsecured?"A case is still in hand":
                 home && FreightOpen?"Reserve freight for pickup":
+                homeHint!=null?homeHint:
                 home?"Select another world":!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);
             Text(new Rect(929,714,302,28),game.Hands.Say(hint),15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
             if(FocusedWorld>=0 && !FreightOpen && !Naming)
             {
-                if(TrySurfacePin(FocusedWorld,out var lat,out var lon))
+                if(Guidance(FocusedWorld) is Landmark place)
                 {
-                    var place=pins[FocusedWorld][followed[FocusedWorld]];
                     signs.Draw(new Vector2(938,768),20,place.Kind,Landmark.Tint(place.Kind));
-                    string far=home && !route.Active?Range(Away(game,lat,lon)):"";
+                    string far=home && !route.Active?Range(Away(game,place.Latitude,place.Longitude)):"";
                     Text(new Rect(955,750,124,36),Fit(place.Name,122,14,false),14,aqua);
                     Text(new Rect(1080,750,69,36),far,13,muted,TextAnchor.MiddleRight);
-                    Button(editPin,"Edit");
+                    Button(editPin,temporary[FocusedWorld]!=null?"Stop":"Edit");
                 }
                 else Text(new Rect(929,750,302,36),"Point at the surface for weather",15,muted,TextAnchor.MiddleCenter);
             }

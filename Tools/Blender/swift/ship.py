@@ -65,6 +65,7 @@ def can(X, Y, Z, g=0.0):
 quarter = lambda X, Y, Z, g=0.0: where(np.abs(X) > 1, rect(Y + .30 * (Z - 2.4), Z, 2.05, 2.45, .60 + g, .41 + g, .20))
 galley = lambda X, Y, Z, g=0.0: where(X < -1, rect(Y, Z, -.41, 2.52, .60 + g, .33 + g, .16))
 berth = lambda X, Y, Z, g=0.0: where(X < -1, rect(Y, Z, -2.74, 2.36, .56 + g, .27 + g, .16))
+ROOF_SWING = 96    # Fold into the cabin so the pane can open under a pair of boots.
 sky_ = lambda X, Y, Z, g=0.0: where(Z > 2.7, rect(X, Y, -.72, -2.72, .36 + g, .56 + g, .14))
 PANES = (can, quarter, galley, berth, sky_); OPEN = (arch, door) + PANES
 
@@ -164,8 +165,11 @@ def panes(roof=0.0):
     m = hull.surf(.004); m.cut(lambda X, Y, Z: lo(can(X, Y, Z) + .03, .026 - np.abs(X), Y - 1.5)); m.emit("dark2", "Hull", "Post"); m.rim(.075, "dark2", "Hull", "Post edge"); m.P -= m.N * .075; m.emit("dark2", "Hull", "Post back", True)
     # The roof window over the bunk is also the second way out: two hinges and a catch one pulls from inside
     for y in (-2.98, -2.46): o = V((-.72 - .40, y, hull.top(y, -1.12))); d = facing(*o); t.cyl(o + d * .022 - Y * .06, o + d * .022 + Y * .06, .016, "bright", 16)
-    yh = -2.72; o = V((-1.12, yh, hull.top(yh, -1.12))) + facing(-1.12, yh, hull.top(yh, -1.12)) * .022; a = V((-1.12, -2.46, hull.top(-2.46, -1.12))); c = V((-1.12, -2.98, hull.top(-2.98, -1.12))); body("Roof window").matrix_local = Matrix.Translation(o) @ Matrix.Rotation(-radians(72) * roof, 4, (a - c).normalized()) @ Matrix.Translation(-o)
-    xk = -.30; zk = hull.top(yh, xk) - SKIN; plate(V((xk, yh, zk)) - facing(xk, yh, hull.top(yh, xk)) * .002, -facing(xk, yh, hull.top(yh, xk)), Y, [], "Roof window")
+    yh = -2.72; o = V((-1.12, yh, hull.top(yh, -1.12))) + facing(-1.12, yh, hull.top(yh, -1.12)) * .022; a = V((-1.12, -2.46, hull.top(-2.46, -1.12))); c = V((-1.12, -2.98, hull.top(-2.98, -1.12))); body("Roof window").matrix_local = Matrix.Translation(o) @ Matrix.Rotation(radians(ROOF_SWING) * roof, 4, (a - c).normalized()) @ Matrix.Translation(-o)
+    # The lining between the forward seal and cabin rib stays clear of the ceiling light.
+    xk, yk = -.37, -2.065
+    normal = -facing(xk, yk, hull.top(yk, xk))
+    plate(V((xk, yk, hull.top(yk, xk, SKIN))) + normal * .002, normal, Y, [], "Roof window")
     if roof: ro = body("Roof window").matrix_local; [t.cyl(V((-.98, y, hull.top(y, -.98) - .05)), ro @ V((-.62, y, hull.top(y, -.62) - .045)), .011, "bright", 14) for y in (-3.22, -2.22)]
 
 

@@ -331,7 +331,7 @@ namespace Heliopause
             var r=new Rect(624,596,500,48);
             string range=distance<1000?$"{distance:0} m":$"{distance/1000:0.#} km";
             string label=$"{game.Map.Place(world,lead).Name}     /     {OceanWorld.Name(world)}     /     {range}";
-            if(game.Map.Followed(world)==lead) Text(r.x,r.y+8,"Following     "+label,17,water,r.width,true);
+            if(game.Map.GuidanceIndex(world)==lead) Text(r.x,r.y+8,"Following     "+label,17,water,r.width,true);
             else if(KitButton(r,"Follow     "+label)) game.Map.Follow(game,world,lead);
         }
 

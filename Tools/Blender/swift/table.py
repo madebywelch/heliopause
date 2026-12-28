@@ -53,6 +53,30 @@ def inertia():
     return dict(x=round(x), y=round(y), z=round(z))
 
 
+def roof(plan):
+    """Only the hinged pane spans the hole above the bunk. Cut back the fixed roof strips to its four edges."""
+    pane = next(o for o in plan["openings"] if o["name"] == "Roof window")
+    def edges(part, axis):
+        mid, half = part["center"][axis], .5 * part["size"][axis]
+        return mid - half, mid + half
+    left, right = edges(pane, "x")
+    aft, fore = edges(pane, "z")
+    def cut(plate):
+        if plate["name"] != "Cabin overhead":
+            yield plate
+            return
+        x, u = edges(plate, "x")
+        z, v = edges(plate, "z")
+        if u <= left or x >= right or v <= aft or z >= fore:
+            yield plate
+            return
+        for l, r, a, b in ((x, u, z, aft), (x, u, fore, v), (x, left, max(z, aft), min(v, fore)), (right, u, max(z, aft), min(v, fore))):
+            if l < r and a < b:
+                yield dict(plate, center=dict(plate["center"], x=r4((l+r)/2), z=r4((a+b)/2)), size=dict(plate["size"], x=r4(r-l), z=r4(b-a)))
+    plan["colliders"] = [piece for plate in plan["colliders"] for piece in cut(plate)]
+    plan["colliders"].append(dict(name=pane["name"], shape="box", center=pane["center"], size=pane["size"], rotation=spin((0, (1, 0, 0))), body=pane["body"], use="solid", room=""))
+
+
 def write(out, low, high, levels):
     kg, y0, z0 = balance(); fy = W.LEGS[0][3][1]; ay = W.LEGS[1][3][1]; fore = (y0 - ay) / (fy - ay); arm = lambda p: way((p[0], p[1] - y0, p[2] - z0))
     outlet = lambda n, b, p, a, r, kn: dict(name=n, body=b, ratedKN=kn, point=pt(p), axis=unit(a), radius=r, arm=arm(p)); legs = []
@@ -97,4 +121,5 @@ def write(out, low, high, levels):
         states=[dict(name=n, values=[round(s[c], 5) for c in M.CHANNELS]) for n, s in M.STATES.items()], orders=[dict(name=n, steps=[dict(set=[dict(channel=c, to=v) for c, v in q.items()]) for q in rows]) for n, rows in M.ORDERS.items()],
         holds=[{"channel": c, "from": round(a, 4), "to": round(b, 4), "needs": o, "min": round(x, 4), "max": round(y, 4)} for (c, a, b), (o, x, y) in M.HOLDS],
         colliders=[solid(s) for s in S.SOLIDS], sweep=[solid(s) for s in S.SWEEP], underside=[solid(s) for s in S.UNDER], levels=levels)
+    roof(plan)
     p = out / "SwiftPlan.json"; p.write_text(json.dumps(plan, separators=(",", ":"))); print("PLAN", p.stat().st_size, "bytes,", *(f"{len(plan[k])} {k}," for k in ("motion", "channels", "holds", "colliders", "sweep", "lamps", "screens", "touchPlates", "touch")), f"{kg} kg, middle {y0:.3f} {z0:.3f}", flush=True)

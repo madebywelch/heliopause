@@ -269,10 +269,10 @@ namespace Heliopause
         // BankCover in CloudBanks.hlsl samples this same advected column.
         // The storm sets the regional humidity. Passing cells can leave
         // breaks in a front and carry showers across otherwise dry ground.
-        static float BankCover(Vector3 layer, float storm, Vector3 shift)
+        static float BankCover(Vector3 layer, float storm, Vector3 shift, out float mass)
         {
             Vector3 p = RotateBand(layer);
-            float mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f + shift);
+            mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f + shift);
             return Fade(.36f, .66f, mass + .46f * (storm - .5f));
         }
 
@@ -324,7 +324,7 @@ namespace Heliopause
                 storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
             var test=WeatherDebug.On(world,seconds);
             float blend=test?.Blend(location,ref storm)??0;
-            coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds));
+            coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds), out float mass);
             if (field.reach > 0)
                 coverage = (1 - field.Eye) * Mathf.Max(coverage, .98f * Fade(.16f, .71f, field.band));
             float bottom = 2040 - 660 * humidity - 845 * storm;
@@ -343,6 +343,13 @@ namespace Heliopause
             test?.Apply(blend,ref coverage,ref gust,ref wind);
             float rain = Fade(.60f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
                        * (.56f + .44f * gust);
+            // On Vesper a wet cell only pours where the cloud above it is thick.
+            // A placed front takes over smoothly at its existing boundary.
+            if (world == 0)
+            {
+                float shower = Fade(.43f, .71f, cell) * Fade(.43f, .71f, mass);
+                rain *= Mathf.Lerp(shower, 1, blend);
+            }
             // Wet cells carry a descending cold pool. The advancing edge
             // accelerates outflow and veers across the prevailing wind. Leave
             // the eye and vortex winds to their resolved circulation model.

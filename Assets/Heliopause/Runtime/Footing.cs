@@ -123,9 +123,9 @@ namespace Heliopause
         }
 
         bool parted;
-        public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true ||
+        public bool GravityWalk => !AtWindow && (game.steps.Overturned || game.Fall?.Afoot==true ||
             !game.Hovering && !game.InOrbit && !game.WaterSite && (game.steps.Steep(body.position) ||
-            (game.Rotation*Vector3.up).y<.9999f && (game.Outside || AcrossSill()));
+            (game.Rotation*Vector3.up).y<.9999f && (game.Outside || AcrossSill())));
 
         // On a steep wreck, standing the capsule upright pushes the boots a few
         // centimetres back over the lip. Keep the same down until the heels clear it.
@@ -168,7 +168,9 @@ namespace Heliopause
                 var ahead=Quaternion.Inverse(Facing(0))*body.forward;
                 if(new Vector2(ahead.x,ahead.z).sqrMagnitude>.01f) yaw=Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg;
                 var look=Quaternion.Inverse(Facing(yaw))*seen*Vector3.forward;
-                pitch=Mathf.Clamp(-Mathf.Atan2(look.y,Mathf.Max(.01f,look.z))*Mathf.Rad2Deg,-30,45);
+                // Keep looking at the roof opening on either side of it.
+                bool roof=AtWindow || windowExit!=0 || game.Skylight?.Over(body.position)==true && !game.Crew.Visiting;
+                pitch=Mathf.Clamp(-Mathf.Atan2(look.y,Mathf.Max(.01f,look.z))*Mathf.Rad2Deg,roof ? -84 : -30,roof ? 85 : 45);
                 body.rotation=Facing(yaw);
                 lean=Quaternion.Inverse(body.rotation)*stood;
                 roll=Quaternion.Inverse(body.rotation)*seen*Quaternion.Inverse(Quaternion.Euler(pitch,0,0));
@@ -339,6 +341,8 @@ namespace Heliopause
         public void Reset()
         {
             climber?.Leave(false);
+            if(AtWindow) DropWindow();
+            windowExit=0;
             Grounded = Climbing = false;
             Land();
             Resize(0);
@@ -548,6 +552,11 @@ namespace Heliopause
         internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
+            if(AtWindow && ClimbWindow(input.z,jumpPressed,control,dt)) return;
+            // Finish the last pull on firm footing. A held key should not turn
+            // into a stride straight back into the opening.
+            if(windowExit*input.z>0) input.z=0;
+            else windowExit=0;
             if (Rungs.Tick(input,fast,control && jumpPressed,control,dt)) return;
             if(Rungs.Braced) input.z=0;
             bool gravityWalk=GravityWalk;
@@ -789,6 +798,8 @@ namespace Heliopause
             float dy = supported ? -Mathf.Max(.025f, step.magnitude * .7f) :
                 beaching>0 || Water>.05f ? VerticalSpeed*dt : (VerticalSpeed - .5f * gravity * dt) * dt;
             var before = body.position;
+            if(dy<0 && game.Skylight!=null && !game.Crew.Visiting)
+                step=game.Skylight.ThroughFrame(before,step,motor.radius+motor.skinWidth);
             var flags = soft ? soil.Move(step,dy,supported,gravity,dt) : gravityWalk ? gravityMotor.Move(step,dy,offset) : motor.Move(step+up*dy);
             // A turning builder can enter the capsule between sweeps. Dug ground
             // also sweeps above a 60 cm step, almost the full height of the tracks.
@@ -1026,6 +1037,8 @@ namespace Heliopause
         {
             var forward = step.normalized;
             var to = body.position + step + forward * .12f;
+            // Walking into the open roof is a deliberate step down.
+            if(game.Skylight!=null && !game.Crew.Visiting && game.Skylight.Over(to)) return true;
             // Water within a stride below catches whoever steps off an edge.
             if (game.Waters.Under(to-body.up*.5f)>0) return true;
             // A tilted capsule rides higher above the middle of the tread

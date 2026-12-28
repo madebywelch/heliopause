@@ -39,10 +39,9 @@ namespace Heliopause
             placeTags.Add(freight.icon);
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
-            int world=OceanWorld.World,index=game.Map.Followed(world);
-            if(index>=0 && SurfacePin(out var point))
+            int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
+            if(game.Map.Guidance(world) is Landmark place && SurfacePin(out var point))
             {
-                var place=game.Map.Place(world,index);
                 if(Vector3.Distance(point,game.eyes.transform.position)>Arrived)
                 {
                     var tint=Landmark.Tint(place.Kind);
@@ -139,14 +138,14 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 float d=At(i).magnitude;
-                if(i==game.Map.Followed(world) || d>=closest || d<9) continue;
+                if(i==game.Map.GuidanceIndex(world) || d>=closest || d<9) continue;
                 closest=d;
                 nearest=i;
             }
             for(int i=0;i<count;i++)
             {
                 var at=At(i);
-                if(i==game.Map.Followed(world) || at.sqrMagnitude>88*88) continue;
+                if(i==game.Map.GuidanceIndex(world) || at.sqrMagnitude>88*88) continue;
                 var place=game.Map.Place(world,i);
                 var tint=Landmark.Tint(place.Kind);
                 foreach(var stroke in Landmark.Sign(place.Kind))

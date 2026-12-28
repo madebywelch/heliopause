@@ -588,16 +588,25 @@ namespace Heliopause
 
         IEnumerator Roof()
         {
+            IEnumerator Climb(bool up)
+            {
+                yield return Use(game.Skylight.Middle,up ? "Climb out through the roof" : "Climb in");
+                Note(game.Feet.AtWindow,"hands on the window frame");
+                if(ByPad) left=up ? Vector2.up : Vector2.down;
+                else held.Add(up ? Key.W : Key.S);
+                yield return Until(()=>!game.Feet.AtWindow,5,"boots clear of the frame");
+                Rest();
+                yield return Wait(.5f);
+            }
+
             yield return Walk(-.15f,-2.45f);
             yield return Use(Plate("Roof window"),"Open roof window");
             yield return Until(() => game.Skylight.Aperture==1,5,"the roof window opens");
             yield return Shot("roof-window");
-            yield return Use(game.Skylight.Middle,"Climb out through the roof");
-            yield return Wait(3);
+            yield return Climb(true);
             Note(game.Outside && game.Feet.Grounded && game.transform.position.y>2,"the pilot stands on the roof");
             yield return Shot("on-the-roof");
-            yield return Use(game.Skylight.Middle,"Climb in");
-            yield return Wait(3);
+            yield return Climb(false);
             Note(!game.Outside && game.Feet.Grounded,"and in the cabin again");
             yield return Use(Plate("Roof window"),"Close roof window");
             yield return Until(() => game.Skylight.Aperture==0,5,"it shuts");

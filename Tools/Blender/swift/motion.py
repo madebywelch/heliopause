@@ -44,7 +44,7 @@ def build():
         ch = n.lower()
         channel(ch, 0, 1, 0, 1.1)
         body(n, slide(ch, ax, 0, d, .09, 1), slide(ch, away, 0, .009, 0, .09))
-    channel("roof window", 0, 1, 0, 2.5); a, o = W.roof_hinge(); body("Roof window", turn("roof window", a, o, 0, -72))
+    channel("roof window", 0, 1, 0, 2.5); a, o = W.roof_hinge(); body("Roof window", turn("roof window", a, o, 0, W.ROOF_SWING))
     for n, _ in W.TOUCH:
         channel(n.lower(), 0, 1, 0, .7)
         if n == W.STORE["name"]: body(n, slide(n.lower(), Y, 0, W.STORE["travel"]))
