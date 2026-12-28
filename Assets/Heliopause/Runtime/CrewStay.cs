@@ -22,6 +22,8 @@ namespace Heliopause
         JourneyRecord own;
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
+        // CrewMortality must set the local ledger aside before loading this one.
+        internal string ResumingLife => IsHost ? coming?.Life : null;
         // If the solo flight is on different terrain, retain this crew's own survey.
         internal List<SurfacePinRecord> Landmarks => Journey.Keeps ? Journey.Places : coming?.SurfacePins;
         FlightRecord flight;
@@ -79,7 +81,6 @@ namespace Heliopause
             game.weather.GetComponent<FloraField>()?.RestoreDamage(IsHost ? coming?.PlantDamage : null);
             if(!IsHost || coming==null) return;
             GroundLog.Restore(coming.Ground);
-            LifeLedger.Load(coming.Life);
             game.SeekSky(coming.Weather,flight.Away);
         }
 
@@ -111,6 +112,9 @@ namespace Heliopause
             }
             if(IsHost && Visiting)
             {
+                // The ship is parked. Its pilot still owns the live world.
+                own.Ground=GroundLog.Capture();
+                own.Life=LifeLedger.Save();
                 own.Wells=game.Drill.Capture();
                 own.PlantDamage=game.weather.GetComponent<FloraField>()?.CaptureDamage();
             }

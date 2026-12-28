@@ -37,21 +37,11 @@ namespace Heliopause
             return seat!=default;
         }
 
-        public static bool Exit(Expedition game,CharacterController motor,out Vector3 feet)
+        public static bool Exit(Expedition game,out Vector3 feet)
         {
             // The knee space between settee and tea table is too narrow for
             // the standing capsule. Test the aisle and the open end in turn.
             var seat=game.transform.position;
-            float radius=motor.radius+motor.skinWidth+.01f;
-            bool Clear(Vector3 p)
-            {
-                foreach(var peer in game.Crew.Pilots)
-                    if(game.Crew.Active && peer!=game.Crew.Me && peer.Aboard==game.Crew.Me.Aboard &&
-                       (peer.Frame.Feet-p).sqrMagnitude<.76f*.76f) return false;
-                return !Physics.CheckCapsule(p+Vector3.up*radius,
-                    p+Vector3.up*(game.Feet.StandingHeight-radius),radius,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            }
             feet=default;
             // Nearest first, and never one across the other seat's knees.
             var exits=(Vector3[])(Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeExits.Clone();
@@ -61,8 +51,12 @@ namespace Heliopause
                 if(Same(seat,Fore) && exit.z==Aft.z || Same(seat,Aft) && exit.z==Fore.z) continue;
                 // Nor through a wall or into another room.
                 if(seat.x*exit.x<0 || (seat-exit).sqrMagnitude>2.4f*2.4f) continue;
-                feet=exit;
-                if(Clear(feet)) return true;
+                if(!game.Feet.TryStand(exit,out feet)) continue;
+                bool taken=false;
+                foreach(var peer in game.Crew.Pilots)
+                    if(game.Crew.Active && peer!=game.Crew.Me && peer.Aboard==game.Crew.Me.Aboard &&
+                       (peer.Frame.Feet-feet).sqrMagnitude<.76f*.76f) taken=true;
+                if(!taken) return true;
             }
             return false;
         }

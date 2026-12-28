@@ -57,6 +57,9 @@ namespace Heliopause
         {
             var options=Parse("");
             if(Windows) options.Choose(Automatic);
+            // The software limiter can wait a second refresh on Metal. Pace
+            // new Mac installs against the display when the rate divides it.
+            else if(Application.platform==RuntimePlatform.OSXPlayer) options.vsync=true;
             return options;
         }
 

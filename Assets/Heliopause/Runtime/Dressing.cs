@@ -24,8 +24,10 @@ namespace Heliopause
         // He needs a suit here and has none on.
         internal bool Choking { get; private set; }
         internal float Distress => Max(1-Breath,.85f*Abs(Warmth));
-        // What a suit pays in air for the weather, the cold and the heat, on top of the breath.
-        internal float SuitLoad => Exposure.SuitDrain;
+        // The regulator and every endurance display share the extra cost
+        // of the weather and the water over the helmet.
+        internal float SuitLoad => Exposure.SuitDrain+(Waters.Head>0 && Outside ?
+            Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure)-1 : 0);
 
         // RefreshAir has just said whether this breath has to come from a suit.
         void Breathe()

@@ -255,17 +255,32 @@ namespace Heliopause
         // Where a reel sits on the front of the belt, for a suit at this pose.
         internal Vector3 Buckle(Vector3 waist,Quaternion wear) => rig?.Buckle ?? waist+wear*SuitRig.Belt;
 
-        // Whoever sits or lies gets up, whatever a crash has made of the room. The nearest
-        // place in sight with a floor under it and room for a body, standing or bent. A
-        // buckled deck once held a pilot in the chair because of one plate behind it.
-        internal Vector3 Somewhere(Vector3 near)
+        // Furniture defines the aisle in deck coordinates. Find what actually
+        // supports the boots there, including a dented plate or the headliner.
+        internal bool TryStand(Vector3 at,out Vector3 feet) => TryStand(at,StandingHeight,out feet);
+
+        bool TryStand(Vector3 at,float tall,out Vector3 feet)
         {
-            var up=game.steps.Overturned ? LocalUp : Vector3.up;
-            var eye=game.eyes.transform.position;
-            var along=Vector3.ProjectOnPlane(Vector3.back,up).normalized;
+            bool roof=game.steps.Overturned;
+            var up=roof ? LocalUp : Vector3.up;
+            if(roof && Fleet.Active.Deck is ShipType.Layout deck) at.y=deck.Overhead;
             float radius=motor.radius+motor.skinWidth;
             const int Mask=Physics.DefaultRaycastLayers;
             const QueryTriggerInteraction Solid=QueryTriggerInteraction.Ignore;
+            feet=at;
+            if(!Physics.SphereCast(at+up*(radius+.75f),radius,-up,out var floor,1.6f,Mask,Solid) ||
+                Vector3.Dot(floor.normal,up)<.7f) return false;
+            feet=at+up*(.75f-floor.distance+.02f);
+            if(Physics.CheckCapsule(feet+up*(radius+.01f),feet+up*(tall-radius),radius,Mask,Solid)) return false;
+            return !Physics.Linecast(game.eyes.transform.position,feet+up*Mathf.Min(1.1f,tall-.1f),Mask,Solid);
+        }
+
+        // If the usual spot is obstructed, try nearby places in sight, standing
+        // first. A buckled plate once held a pilot in the chair after a crash.
+        internal Vector3 Somewhere(Vector3 near)
+        {
+            var up=game.steps.Overturned ? LocalUp : Vector3.up;
+            var along=Vector3.ProjectOnPlane(Vector3.back,up).normalized;
             foreach(float tall in new[]{StandingHeight,1.15f})
             for(int ring=0;ring<6;ring++)
             for(int way=0;way<(ring==0?1:12);way++)
@@ -273,12 +288,7 @@ namespace Heliopause
                 // Aft first, then to both sides.
                 float turn=(way+1)/2*(way%2==0?30:-30);
                 var at=near+Quaternion.AngleAxis(turn,up)*along*(.25f*ring);
-                if(!Physics.SphereCast(at+up*(radius+.75f),radius,-up,out var floor,1.6f,Mask,Solid) || Vector3.Dot(floor.normal,up)<.5f) continue;
-                var feet=at+up*(.75f-floor.distance+.02f);
-                if(Physics.CheckCapsule(feet+up*(radius+.01f),feet+up*(tall-radius),radius,Mask,Solid)) continue;
-                // Never through a wall.
-                if(Physics.Linecast(eye,feet+up*Mathf.Min(1.1f,tall-.1f),Mask,Solid)) continue;
-                return feet;
+                if(TryStand(at,tall,out var feet)) return feet;
             }
             return near;
         }

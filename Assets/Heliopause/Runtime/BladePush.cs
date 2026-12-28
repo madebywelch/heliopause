@@ -11,7 +11,7 @@ namespace Heliopause
     {
         internal const float Reach=.78f;
         readonly int world, records, changes;
-        readonly double3 high,low;
+        readonly double3 high,low,along;
         readonly bool varyWidth;
         readonly Dictionary<float,GroundChange> cuts=new(), fills=new();
         GroundChange wish, cut, fill;
@@ -38,6 +38,7 @@ namespace Heliopause
             }
             high=Point(top);
             low=Point(bottom);
+            along=math.normalizesafe(new double3(low.x-high.x,0,low.z-high.z));
             Probe();
         }
 
@@ -50,7 +51,19 @@ namespace Heliopause
             if(!Fresh || probe>=80) { Done=true; return; }
             int i=probe/2;
             bool digging=probe++%2==0;
-            if(digging)
+            // Within one centimetre of tolerance a full bite at either
+            // corner can make the next bed steep. Keep the first ten widths
+            // inside the run. Leave another 10 cm for the 7 cm pile to spread.
+            if(varyWidth && high.y-low.y<=PadWork.Uneven+.01f && i<10)
+            {
+                float width=.20f+i*.01f;
+                wish=digging
+                    ? new GroundChange(GroundKind.Dig,GroundForm.Passage,high+along*width-new double3(0,.04,0),
+                        default,width,0,0,world)
+                    : new GroundChange(GroundKind.Fill,GroundForm.Pad,low-along*(width+.10)+new double3(0,.07,0),
+                        default,width,.20f,0,world);
+            }
+            else if(digging)
                 wish=new GroundChange(GroundKind.Dig,GroundForm.Passage,high-new double3(0,.07+.01*(i/10),0),
                     default,.18f+i%10*.01f,0,0,world);
             // For a linked strip or an edge vary the fill

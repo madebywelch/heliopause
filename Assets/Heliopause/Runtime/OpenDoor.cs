@@ -352,7 +352,10 @@ namespace Heliopause
             bool visiting=Crew?.Visiting==true;
             Recovery=1.5f;
             called=0;
-            EnterAisle(default,visiting);
+            // Use the occupied deck just as on initial boarding. The captain
+            // may be standing where the visitor would normally wake up.
+            var captain=visiting ? Crew.Pilot(Crew.Me.Aboard) : null;
+            EnterAisle(captain?.Frame.Feet??default,visiting);
             Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up."),6);
         }
 

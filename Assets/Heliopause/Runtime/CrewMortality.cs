@@ -40,7 +40,8 @@ namespace Heliopause
         internal CrewMortality(CrewSession crew,Expedition game):base(crew,game)
         {
             own=LifeLedger.Save();
-            LifeLedger.Clear();
+            if(!LifeLedger.Load(crew.ResumingLife))
+                Debug.LogWarning("The crew's herd history could not be read. The herds start from the world seed.");
         }
 
         // Crews can stand on two worlds. Read the calendar of the one in question.

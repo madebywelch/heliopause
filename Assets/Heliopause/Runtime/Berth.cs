@@ -100,7 +100,7 @@ namespace Heliopause
         public void Stand()
         {
             if (Moving) return;
-            if (!FindExit()) exit = game.Feet.Somewhere(exit);
+            exit = game.Feet.Somewhere(exit);
             Begin(true);
         }
 
@@ -129,21 +129,22 @@ namespace Heliopause
 
             elapsed += dt;
             float t = Mathf.SmoothStep(0, 1, elapsed / (rising ? .54f : .66f));
-            yaw = rising ? aisle * 90 : viewYaw;
+            yaw = rising ? aisle * (game.steps.Overturned ? -90 : 90) : viewYaw;
             pitch = rising ? 7 : -3;
-            var end = rising ? exit + new Vector3(aisle * .11f, 1.62f, 0) : pillow;
+            var facing = rising ? game.Feet.Facing(yaw) : Quaternion.Euler(0, yaw, 0);
+            var end = rising ? exit + facing * new Vector3(0, 1.62f, .11f) : pillow;
             // Sit at the open edge before rolling onto the pillow. The arch
             // stays below the linen lockers and inboard of the reading light.
             var p = Vector3.Lerp(Vector3.Lerp(start, edge, t), Vector3.Lerp(edge, end, t), t);
-            eye.SetPositionAndRotation(p, Quaternion.Slerp(startLook, Quaternion.Euler(pitch, yaw, 0), t));
+            eye.SetPositionAndRotation(p, Quaternion.Slerp(startLook, facing * Quaternion.Euler(pitch, 0, 0), t));
             if (t < 1) return false;
             Moving = false;
             if (rising)
             {
-                game.transform.SetPositionAndRotation(exit, Quaternion.Euler(0, yaw, 0));
+                game.transform.SetPositionAndRotation(exit, facing);
                 eye.localPosition = new Vector3(0, 1.62f, .11f);
                 eye.localRotation = Quaternion.Euler(pitch, 0, 0);
-                motor.enabled = true;
+                motor.enabled = !game.Feet.GravityWalk;
                 game.Feet.Reset();
             }
             if (game.suit) game.suit.gameObject.SetActive(true);

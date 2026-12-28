@@ -14,6 +14,79 @@ namespace Heliopause
     // the pull to a second pilot who is parked beside, log skips the pictures and stay leaves the walk out.
     public static partial class CrashChecks
     {
+        // crash-seats stages the occupied furniture in an already settled wreck.
+        // From the Stand key onward the ordinary controls have to do the work.
+        static IEnumerator Seats(Expedition e)
+        {
+            var plan=Fleet.Active.Deck;
+            var body=e.transform;
+            var motor=e.GetComponent<CharacterController>();
+            var site=LandingSite.Current;
+            int failures=0;
+            foreach(bool inverted in new[]{false,true})
+            {
+                e.damage.Service();
+                if(inverted)
+                {
+                    e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+plan.Overhead,Vector3.zero);
+                    e.StopTurn(Quaternion.Euler(0,0,180));
+                    typeof(ProximityFlight).GetProperty("HullRest").SetValue(e.Local,true);
+                    typeof(ProximityFlight).GetProperty("Active").SetValue(e.Local,false);
+                }
+                e.damage.Contact(new(0,plan.Overhead,plan.BerthApproach.z),Vector3.down,28,0);
+                e.weather.Simulate(e,1f/30);
+                Physics.SyncTransforms();
+                yield return Wait(.8f);
+                foreach(var (name,seat) in new[]{("bench",plan.LoungeAft),("fore",plan.LoungeFore),("bunk",plan.BerthApproach)})
+                {
+                    if(!float.IsFinite(seat.x)) continue;
+                    bool bunk=name=="bunk";
+                    if(bunk)
+                    {
+                        e.Bunk.Sleep(seat);
+                        typeof(Expedition).GetProperty("Seat").SetValue(e,Expedition.Station.Berth);
+                    }
+                    else
+                    {
+                        typeof(Expedition).GetField("windowSeat",Hidden).SetValue(e,seat);
+                        Call(e,"SetStation",Expedition.Station.Window);
+                    }
+                    yield return Wait(.2f);
+                    var eye=e.eyes.transform.position;
+                    float jump=0;
+                    Keys(Key.E);
+                    for(int frame=0;frame<26;frame++)
+                    {
+                        yield return null;
+                        if(frame==0) Keys();
+                        var next=e.eyes.transform.position;
+                        jump=Mathf.Max(jump,Vector3.Distance(next,eye));
+                        eye=next;
+                    }
+                    var up=inverted?e.Feet.LocalUp:Vector3.up;
+                    var start=body.position;
+                    bool walking=e.Seat==Expedition.Station.Walking && e.Feet.Grounded && !e.Outside &&
+                        e.steps.Overturned==inverted && Vector3.Dot(up,body.up)>.99f && motor.enabled!=inverted;
+                    bool Supported(float side) => Physics.Raycast(start+body.right*side+.13f*up,-up,out var hit,.24f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.collider!=motor && Vector3.Dot(hit.normal,up)>.65f;
+                    bool left=Supported(-.105f),right=Supported(.105f);
+                    float offset=Vector3.ProjectOnPlane(start-seat,up).magnitude;
+                    typeof(Expedition).GetField("yaw",Hidden).SetValue(e,bunk?180f:0f);
+                    Keys(Key.W);
+                    yield return Wait(.62f);
+                    Keys();
+                    var end=body.position;
+                    float walked=Vector3.ProjectOnPlane(end-start,up).magnitude;
+                    bool passed=walking && left && right && jump<.4f && offset<2.45f && walked>.52f &&
+                        e.Feet.Grounded && !e.Outside && e.damage.Integrity<100;
+                    if(!passed) failures++;
+                    Debug.Log($"LOOK SEAT {(passed?"PASS":"FAIL")} {Fleet.Active.Name} {(inverted?"roof":"deck")} {name}: hull {e.damage.Integrity:F1}, roll {e.Bank:F0}, stand {walking}, feet {left}/{right}, at {start:F3}, offset {offset:F2}, peak eye step {jump:F3}, walked {walked:F2} to {end:F3}, grounded {e.Feet.Grounded}, outside {e.Outside}");
+                    yield return Wait(.15f);
+                }
+            }
+            if(failures>0) throw new InvalidOperationException($"{failures} occupied seats failed in {Fleet.Active.Name}");
+        }
+
         static void Keys(params Key[] down)
         {
             InputSystem.QueueStateEvent(Keyboard.current,new KeyboardState(down));

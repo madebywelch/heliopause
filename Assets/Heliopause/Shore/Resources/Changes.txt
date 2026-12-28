@@ -1,3 +1,12 @@
+0140
+- Shift-click to grade a Dray strip near the slope limit
+- Stand from a bench or bunk in an overturned wreck
+- Walk beside the forward glass on Kestrel and Sounder
+- Watch the suit timer adjust to water pressure
+- Wake beside the captain after losing consciousness on a visit
+- Resume a crew flight with craters and wildlife changes intact
+- On Mac, try Match the screen in Display for smoother camera swaps
+
 0139
 - Land across the joints of a sloped steel pad
 - Walk across the plates after the builders leave

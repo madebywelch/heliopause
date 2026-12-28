@@ -1569,7 +1569,7 @@ namespace Heliopause
             p.Text(141,68,PowerRate(net),18,net<0?Cyan:White,false,91);
             p.Text(-224,37,game.Settings.Heat(game.systems.Fahrenheit),20,White);
             p.Text(-132,37,$"{pressure:0} kPa",20,pressure<80?Gold:White);
-            string air=game.OnSuit ? $"SUIT {TimeLeft(game.SuitSeconds)}" :
+            string air=game.OnSuit ? $"SUIT {TimeLeft(game.Walk.AirLeft)}" :
                 game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {cabinAir:0}%";
             Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:cabinAir<85 && !game.OpenAir?Gold:White;
             p.Text(-6,37,air,18,oxygen,false,109);

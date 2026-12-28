@@ -58,6 +58,23 @@ namespace Heliopause
                 }
             }
 
+            // Positions reached by walking from the centre aisle to the glazing.
+            foreach(float side in new[]{-1f,1f})
+            {
+                Require(At(new(side*3.11f,.018f,7.51f))==Room.Cabin &&
+                    At(new(side*3.02f,.019f,7.68f))==Room.Cabin,$"{ship.name} deck beside glass {side}");
+                Require(!At(new(side*3.6f,.018f,7.68f)).HasValue,$"{ship.name} outside the coaming {side}");
+            }
+            foreach(var pane in KestrelHull.Glass)
+            {
+                if(pane.center.z<5.2f) continue;
+                var across=pane.rotation*Vector3.forward*.20f;
+                Require(At(pane.center-across)==Room.Cabin && !At(pane.center+across).HasValue,
+                    $"{ship.name} pressure across the windscreen at {pane.center}");
+            }
+            Require(At(new(0,2.32f,7.75f))==Room.Cabin && !At(new(0,2.71f,7.75f)).HasValue,
+                $"{ship.name} inverted feet and roof");
+
             Probe(Control.Hatch,new(KestrelWalk.Seal,1,KestrelWalk.Entrance),Vector3.right);
             Probe(Control.WetRoom,Centre("Privacy0"),Vector3.right);
             Probe(Control.Engineering,Centre("Bay0"),Vector3.forward);

@@ -178,7 +178,10 @@ namespace Heliopause
         public bool DoorOpen => SideHatchOpen || RampUnsealed;
         public float HatchAperture => Mathf.SmoothStep(0,1,slide);
         public string Prompt { get; private set; } = "";
-        public string Message => Time.time < until ? notice : "";
+        const string LowAir="of suit air left";
+        // Conditions can change the regulator draw while the warning is up.
+        public string Message => Time.time>=until ? "" : notice!=LowAir ? notice :
+            OnSuit ? $"{Avionics.TimeLeft(Walk.AirLeft)} {LowAir}" : "";
         public Orbit Path { get; private set; } = new();
         public int Warp { get; private set; } = 1;
         public float Progress => Mathf.Clamp01(Altitude/ProximityFlight.OrbitHeight);
@@ -1111,7 +1114,7 @@ namespace Heliopause
             Vector3 helmExit=default;
             bool lounge=Seat==Station.Window && Model && KestrelLounge.Contains(windowSeat);
             if(next==Station.Walking && (Seat==Station.Helm || Model && Seat==Station.Window) &&
-                !(lounge && !steps.Overturned ? KestrelLounge.Exit(this,motor,out helmExit) :
+                !(lounge ? KestrelLounge.Exit(this,out helmExit) :
                     Feet.TryExit(!Hands.Leftward,out helmExit)))
                 helmExit=Feet.Somewhere(lounge ? motor.transform.position : steps.Overturned || !Model ? eyes.transform.position-Feet.LocalUp*.9f : KestrelWalk.HelmExit);
             standing=0;
@@ -1130,7 +1133,7 @@ namespace Heliopause
             var feet = Model ? (walking ? helmExit : helm ? KestrelHelm.Seat : windowSeat)
                                : walking ? (Seat == Station.Helm ? helmExit : new Vector3(0,.035f,-1.82f))
                                : (helm ? new Vector3(0,0,2.32f) : new Vector3(.37f,0,-2.06f));
-            yaw = walking ? (lounge?-90:180) : helm ? 0 : Model ? WindowYaw : 63;
+            yaw = walking ? (lounge ? steps.Overturned ? 90 : -90 : 180) : helm ? 0 : Model ? WindowYaw : 63;
             if(walking) windowSeat=KestrelLounge.Aft;
             pitch = walking ? 6 : helm ? HelmPitch : 0;
             motor.enabled = false;
@@ -1788,7 +1791,7 @@ namespace Heliopause
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             // Water squeezes the suit, and the regulator pays for it in gas.
             // Nobody breathes behind the loading view.
-            double demand=OnSuit && !Boarding?dt*(SuitLoad+Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
+            double demand=OnSuit && !Boarding?dt*(1+SuitLoad)+Feet.TakeVented():0;
             demand=Tethered(dt,demand);
             if(OnSuit)
             {
@@ -1807,7 +1810,7 @@ namespace Heliopause
                 else if(!scant && left<Spacewalk.Recall(outfit) && !Walk.Floating && Pack.Reserve<=0)
                 {
                     scant=true;
-                    Notify($"{Avionics.TimeLeft(left)} of suit air left",5);
+                    Notify(LowAir,5);
                 }
             }
             else if(RefillingSuit)

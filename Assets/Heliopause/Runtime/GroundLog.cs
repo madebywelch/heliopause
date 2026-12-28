@@ -83,6 +83,10 @@ namespace Heliopause
         // Under a megabyte, or some four hours with a cutter that never rests.
         internal const int Limit=32768;
         [NoAutoStaticsCleanup] internal static readonly List<GroundRecord> Order=new();
+        // Even a replacement appends a record. Until the next append or
+        // reset, queued and later saves can share one immutable string.
+        static string captured;
+        static int capturedCount;
 
         // CrewSession owns the replica and detaches it when the session ends.
         [NoAutoStaticsCleanup] internal static CrewTerrain Network;
@@ -114,6 +118,8 @@ namespace Heliopause
         internal static void Reset()
         {
             Order.Clear();
+            captured=null;
+            capturedCount=0;
             PackIce.Clear();
             ImpactField.Clear();
             GroundLedger.Clear();
@@ -127,6 +133,7 @@ namespace Heliopause
         internal static string Capture()
         {
             if(Order.Count==0) return "";
+            if(capturedCount==Order.Count) return captured;
             using var bytes=new MemoryStream(1+Order.Count*GroundRecord.Most);
             using var w=new BinaryWriter(bytes);
             w.Write(Saved);
@@ -141,7 +148,9 @@ namespace Heliopause
                 if(between && i+1<Order.Count && Order[i+1] is { Crash:true } after && after.World==record.World && after.Slot==record.Slot) continue;
                 record.Write(w);
             }
-            return Convert.ToBase64String(bytes.GetBuffer(),0,(int)bytes.Length);
+            captured=Convert.ToBase64String(bytes.GetBuffer(),0,(int)bytes.Length);
+            capturedCount=Order.Count;
+            return captured;
         }
 
         internal static bool Parse(string saved,List<GroundRecord> into)

@@ -58,6 +58,27 @@ namespace Heliopause
             }
         }
 
+        const float ShellHalf=.09f, Coaming=.22f, GlassStart=5.2f, GlassOffset=.072f;
+
+        // The side sheets lean in and the bow rakes aft. Split the thickness of
+        // the actual windscreen so feet on either face see the right air, even
+        // on a capsized ship. Both sides use the same mirrored pane planes.
+        static class Windscreen
+        {
+            internal static readonly Plane[] Starboard=Planes();
+            static Plane[] Planes()
+            {
+                var planes=new List<Plane>();
+                foreach(var pane in KestrelHull.Glass)
+                {
+                    if(pane.center.z<GlassStart || pane.center.x<0) continue;
+                    var normal=pane.rotation*Vector3.forward;
+                    planes.Add(new Plane(normal,pane.center+normal*GlassOffset));
+                }
+                return planes.ToArray();
+            }
+        }
+
         internal static bool Outside(Vector3 feet,bool stern)
         {
             float x=feet.x,z=feet.z;
@@ -68,15 +89,23 @@ namespace Heliopause
             if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
             if(z < -1.36f)
                 return feet.y>2.17f || x < -3.66f || x>(z < -2.9f ? Seal : 3.67f);
+            if(feet.y>Headroom(z)+.1f) return true;
+            feet.x=Mathf.Abs(x);
+            if(z>=GlassStart && feet.y>Coaming)
+            {
+                foreach(var plane in Windscreen.Starboard)
+                    if(plane.GetSide(feet)) return true;
+                return false;
+            }
+            // The controller already keeps the pilot clear of the wall.
+            // A second allowance for the shoulders puts a strip of deck outside.
             for(int i=Cabin+3;i<Stations.Length;i++)
             {
                 var a=Stations[i-1];
                 var b=Stations[i];
                 if(z>b.z) continue;
                 float t=Mathf.InverseLerp(a.z,b.z,z);
-                // Boots inside stay a shoulder's width off the wall. Whoever stands on the
-                // flank of a wreck, in the recess of a window, is a little within its outline.
-                return Mathf.Abs(x)>Mathf.Lerp(a.beam,b.beam,t)-.55f || feet.y>Headroom(z)+.1f;
+                return feet.x>Mathf.Lerp(a.beam,b.beam,t)-ShellHalf;
             }
             return true;
         }
@@ -153,11 +182,11 @@ namespace Heliopause
                 // pane planes down to the coaming, leaving a walkable foredeck.
                 foreach(var pane in KestrelHull.Glass)
                 {
-                    if(pane.center.z<5.2f) continue;
+                    if(pane.center.z<GlassStart) continue;
                     var frame=new GameObject("Windscreen").transform;
                     frame.SetParent(root,false);
                     frame.localRotation=pane.rotation;
-                    frame.localPosition=pane.center+pane.rotation*Vector3.forward*.072f;
+                    frame.localPosition=pane.center+pane.rotation*Vector3.forward*GlassOffset;
                     frame.gameObject.AddComponent<BoxCollider>().size=new(pane.size.x+.018f,pane.size.y+.04f,.116f);
                 }
                 for(int i=Cabin+1;i<Stations.Length;i++)
@@ -193,8 +222,8 @@ namespace Heliopause
                         if(walls)
                             Block("Shoulder",new Vector3(side*(reach+extra*.5f),.5f*(lower+top+.05f),mid),
                                 new(extra,top+.05f-lower,b.z-a.z));
-                        Wall("Pressure shell",side*(a.beam-.09f),a.z,side*(b.beam-.09f),b.z,
-                            0,mid>=5.2f?.22f:top,.18f);
+                        Wall("Pressure shell",side*(a.beam-ShellHalf),a.z,side*(b.beam-ShellHalf),b.z,
+                            0,mid>=GlassStart?Coaming:top,2*ShellHalf);
                     }
                 }
                 // The engine room is a narrow tube. WalkHull fills everything
