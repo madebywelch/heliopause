@@ -19,7 +19,8 @@ namespace Heliopause
         Steer, RollLeft, RollRight, Rise, Sink, Boost, Brake, Hover, Cruise, Leave, Gear, Engine, Warp, Level, Time, Pulse, LimitUp, LimitDown, Ramp,
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal,
-        Dig, Pour
+        Dig, Pour,
+        Grab
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -35,8 +36,8 @@ namespace Heliopause
     public enum Ctx
     {
         None=0, Foot=1, Build=2, Kit=4, Flight=8, Aim=16, Trike=32, Dash=64, Seat=128, Map=256, Card=512, Typing=1024,
-        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072,
-        Feet=Foot|Build|Kit, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space, Listed=Feet|Flight|Trike|Seat|Space,
+        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144,
+        Feet=Foot|Build|Kit, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space|Crane, Listed=Feet|Flight|Trike|Seat|Space,
         Focus=Menu|Title|Pack|Panel, Any=World|Map|Card|Typing|Focus|Lost|Entry
     }
 
@@ -106,7 +107,7 @@ namespace Heliopause
             new(Act.Pack,Ctx.Foot|Ctx.Space,Btn.Up,"Inventory"),
             new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan"),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch"),
-            new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Flight,Btn.R3,"Outside camera"),
+            new(Act.View,Ctx.Foot|Ctx.Seat,Btn.R3,"Outside camera"),
             new(Act.Dig,Ctx.Foot,Btn.R2,"Cut the ground",Quick,g=>g.Cutter?.Free==true),
             new(Act.Pour,Ctx.Foot,Btn.Square,"Pour the spoil back",Quick,g=>g.Cutter?.Free==true && g.Cutter.Hopper>.02f),
             // Builder and shelter kit
@@ -124,6 +125,9 @@ namespace Heliopause
             new(Act.Free,Ctx.Build|Ctx.Kit,Btn.Circle,"Hold for a new home"),
             // At the helm
             new(Act.Steer,Ctx.Flight,Btn.RS,"Steer"),
+            // The same thumb looks around while it presses the stick.
+            new(Act.Inspect,Ctx.Flight,Btn.R3,"Hold to look around",0,g=>!g.Exterior),
+            new(Act.View,Ctx.Flight,Btn.R3,"Outside camera",Tap),
             new(Act.Rise,Ctx.Helm,Btn.R2,"Up"),
             new(Act.Sink,Ctx.Helm,Btn.L2,"Down"),
             new(Act.RollLeft,Ctx.Flight,Btn.L1,"Roll left"),
@@ -158,6 +162,12 @@ namespace Heliopause
             new(Act.RollLeft,Ctx.Space,Btn.L1,"Roll left"),
             new(Act.RollRight,Ctx.Space,Btn.R1,"Roll right"),
             new(Act.Inspect,Ctx.Space,Btn.Right,"Look closely"),
+            // At the control of the crane
+            new(Act.Grab,Ctx.Crane,Btn.Square,"Grab, let go"),
+            new(Act.Rise,Ctx.Crane,Btn.R2,"Hook up"),
+            new(Act.Sink,Ctx.Crane,Btn.L2,"Hook down"),
+            new(Act.Use,Ctx.Crane,Btn.Circle,"Leave the control"),
+            new(Act.Inspect,Ctx.Crane,Btn.L1,"Look closely"),
             // Trike and Drover
             new(Act.Drive,Ctx.Bike,Btn.R2,"Go"),
             new(Act.Reverse,Ctx.Bike,Btn.L2,"Back up"),
@@ -217,7 +227,7 @@ namespace Heliopause
             (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.Drive,new[]{Key.W}),
             (Act.Reverse,new[]{Key.S}), (Act.TrikeBrake,new[]{Key.Space}), (Act.Dismount,new[]{Key.F}), (Act.Power,new[]{Key.I}),
             (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}),
-            (Act.Dig,new[]{Key.G}), (Act.Pour,new[]{Key.X}),
+            (Act.Dig,new[]{Key.G}), (Act.Pour,new[]{Key.X}), (Act.Grab,new[]{Key.F}),
             (Act.Ramp,new[]{Key.G}), (Act.Reel,new[]{Key.F}), (Act.SendOff,new[]{Key.Z}), (Act.Still,new[]{Key.LeftShift,Key.RightShift})
         };
         internal static readonly int Acts=Enum.GetValues(typeof(Act)).Length;
@@ -239,7 +249,7 @@ namespace Heliopause
 
         static ButtonControl MouseButton(Act act) => Mouse.current is not Mouse mouse ? null : act switch
         {
-            Act.Click or Act.Place=>mouse.leftButton, Act.Inspect or Act.Edit=>mouse.rightButton, _=>null
+            Act.Click or Act.Place or Act.Grab=>mouse.leftButton, Act.Inspect or Act.Edit=>mouse.rightButton, _=>null
         };
 
         static bool Shift => Board is Keyboard k && KeyMap.Shift(k);
@@ -288,6 +298,17 @@ namespace Heliopause
             {
                 var keys=new Vector3(Pair(Key.D,Key.A),0,Pair(Key.W,Key.S));
                 return keys!=Vector3.zero ? keys.normalized : (Context & Ctx.Feet)!=0 ? new Vector3(left.x,0,left.y) : Vector3.zero;
+            }
+        }
+        // The crane: across and away in the plane of the deck, the hook up and down.
+        internal Vector3 Haul
+        {
+            get
+            {
+                bool stick=(Context & Ctx.Crane)!=0;
+                var go=stick ? Curve(left,.5f) : Vector2.zero;
+                float keys=(Board is Keyboard k && k[Key.Space].isPressed?1:0)-(Board is Keyboard b && (b[Key.LeftCtrl].isPressed || b[Key.C].isPressed)?1:0);
+                return new(Either(Pair(Key.D,Key.A),go.x),Either(keys,stick?right2-left2:0),Either(Pair(Key.W,Key.S),go.y));
             }
         }
         // To the side somebody steps to when they leave the chair.
@@ -349,7 +370,7 @@ namespace Heliopause
         const float LookAcross=205, LookUp=135;
         public Vector2 Gaze(FlightSettings settings,float dt)
         {
-            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space))==0) return Vector2.zero;
+            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space|Ctx.Crane))==0) return Vector2.zero;
             var look=Curve(right,.62f)*(settings.padLook*dt);
             return new Vector2(look.x*LookAcross,look.y*LookUp*(settings.padInvertLook?-1:1));
         }

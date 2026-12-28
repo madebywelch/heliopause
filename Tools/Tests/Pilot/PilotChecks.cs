@@ -422,13 +422,20 @@ namespace Heliopause
             yield return Walk(.06f,7.6f);
             yield return Walk(.1f,9.9f);
             yield return Shot("cell");
+            yield return Use(new(.94f,1.87f,9.9f),"Sit at the table");
+            yield return Until(() => game.Seat==Expedition.Station.Window,3,"the pilot sits at the table");
+            yield return Wait(.5f);
+            yield return Shot("table");
+            yield return Tap(Key.E,Btn.Square);
+            yield return Until(() => game.Seat==Expedition.Station.Walking,3,"and stands up again");
+            yield return Wait(.6f);
             yield return Walk(.15f,10.75f);
-            yield return Use(new(-.52f,2.6f,10.8f),"Open toilet");
-            yield return Until(() => game.joinery.WetAperture==1,4,"the toilet opens");
+            yield return Use(new(-.52f,2.6f,10.8f),"Open store room");
+            yield return Until(() => game.joinery.WetAperture==1,4,"the store room opens");
             yield return Walk(-.86f,10.78f);
-            yield return Shot("toilet");
+            yield return Shot("store");
             yield return Walk(.15f,10.78f);
-            yield return Use(new(-.458f,2.58f,11.227f),"Close toilet");
+            yield return Use(new(-.45f,2.57f,10.3f),"Close store room");
             yield return Walk(.05f,12.9f);
             yield return Shot("cab");
             yield return Walk(.1f,9.9f);
@@ -445,7 +452,7 @@ namespace Heliopause
         IEnumerator Ramp()
         {
             yield return Walk(1.2f,-6.6f);
-            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,20,"the ramp comes down");
             yield return Walk(0,-7);
             yield return Aim(new Vector3(0,.3f,-30));
@@ -459,7 +466,7 @@ namespace Heliopause
             yield return Walk(0,-7.0f);
             yield return Walk(1.2f,-6.4f);
             Note(!game.Outside,"back up the ramp");
-            yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
             yield return Until(() => game.CargoRamp.Safe,20,"the ramp shuts");
             yield return Walk(0,3.4f);
             yield return Walk(0,5.6f);
@@ -468,7 +475,7 @@ namespace Heliopause
         IEnumerator CrewDoor()
         {
             yield return Walk(-1.3f,6.5f);
-            yield return Use(new(-2.48f,1.2f,6.5f),"Open hatch");
+            yield return Use(new(-2.21f,1.17f,7.28f),"Open hatch");
             yield return Until(() => game.HatchAperture==1,5,"the crew door opens");
             yield return Shot("crew-door");
             yield return Walk(-4.7f,6.5f);
@@ -841,7 +848,7 @@ namespace Heliopause
             yield return Until(() => game.Bay.CargoDoor.Aperture==1,6,"the hold door opens beside it");
             yield return Walk(0,3.4f);
             yield return Walk(1.2f,-6.6f);
-            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,60,"the ramp opens in the air");
             yield return Walk(0,-6);
             yield return Aim(new Vector3(0,-3,-30));
@@ -906,7 +913,7 @@ namespace Heliopause
             if(!game.CargoRamp.Open)
             {
                 yield return Walk(1.2f,-6.6f);
-                yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+                yield return Use(new(2.17f,1.17f,-8.305f),"stern");
                 yield return Until(() => game.CargoRamp.Open,60,"the ramp opens again");
             }
             yield return Walk(0,-7);
@@ -977,7 +984,7 @@ namespace Heliopause
             yield return Wait(2.5f);
             yield return Walk(0,3.4f);
             yield return Walk(1.2f,-6.6f);
-            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,25,"the ramp comes down on the slope");
             yield return Walk(0,-7);
             yield return Walk(0,game.CargoRamp.Tip.z-2.5f,.4f);
@@ -985,7 +992,7 @@ namespace Heliopause
             yield return Walk(0,-7);
             yield return Walk(1.2f,-6.4f);
             Note(!game.Outside,"and up again");
-            yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
             yield return Until(() => game.CargoRamp.Safe,25,"it shuts");
             Note((game.Local.Position-before).magnitude<1,$"she has not slid, {(game.Local.Position-before).magnitude:F2} m");
             yield return Helm();
@@ -1044,13 +1051,13 @@ namespace Heliopause
             yield return Wait(2.5f);
             yield return Walk(0,3.4f);
             yield return Walk(1.2f,-6.6f);
-            yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+            yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,40,"the ramp opens on the sea");
             yield return Walk(0,-6);
             yield return Aim(new Vector3(0,0,-30));
             yield return Shot("sea-ramp");
             yield return Walk(1.2f,-6.4f);
-            yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+            yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
             yield return Until(() => game.CargoRamp.Safe,40,"and shuts");
             yield return Helm();
             yield return Engines();
@@ -1210,7 +1217,7 @@ namespace Heliopause
                 yield return Wait(3);
                 yield return Walk(0,3.4f);
                 yield return Walk(1.2f,-6.6f);
-                yield return Use(new(2.168f,1.6f,-7.788f),"stern");
+                yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             }
             yield return Clock(() => game.ObservedRamp.Open,40,"both see her ramp open");
             if(!Hosting)
@@ -1223,7 +1230,7 @@ namespace Heliopause
                 yield return Walk(0,-7);
                 yield return Walk(1.2f,-6.4f);
                 Note(!game.Outside,"and up again");
-                yield return Use(new(2.168f,1.6f,-7.788f),"Raise and seal");
+                yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
             }
             yield return Clock(() => game.ObservedRamp.Safe,40,"both see it shut");
             if(!Hosting)

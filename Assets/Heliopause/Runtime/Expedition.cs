@@ -161,8 +161,8 @@ namespace Heliopause
         SuitFinish suitFinish;
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
-        float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home }
+        float WindowYaw => Model ? KestrelLounge.Yaw : 69;
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane }
         Use focus;
 
         void Start()
@@ -244,7 +244,6 @@ namespace Heliopause
 
         public ShipType PreviewShip => chosen??Fleet.Active;
         internal bool CanChooseShip => Model && AtTitle;
-        public bool StormDeparture { get; private set; }
         public bool AtTitle { get; private set; }
         public bool TitleSettings { get; set; }
         Vector3 cabinEye;
@@ -263,25 +262,34 @@ namespace Heliopause
             SetPaused(true);
             if(suit) suit.gameObject.SetActive(false);
             if(pilot) pilot.gameObject.SetActive(false);
-            SelectDeparture(false);
+            MeetWeather();
             OpenPicture();
         }
 
-        public void SelectDeparture(bool storm)
+        // A flight begins in the weather that its landing site has at that hour. Only
+        // the checks choose: a site they name comes with its calm hour, or its storm.
+        static bool? staged;
+        const int Day=86400;
+        void MeetWeather()
         {
-            if(!AtTitle) return;
-            StormDeparture=storm;
             weather.StormSound.Stop();
             weather.shower.Clear();
-            weather.Airflow.StartAt(storm,Latitude,SurfaceAngle);
-            if(view) view.Weather(storm);
+            bool? storm=staged ?? (System.Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")!=null || Application.isBatchMode ? false : null);
+            if(storm is bool chosen) weather.Airflow.StartAt(chosen,Latitude,SurfaceAngle);
+            else weather.Airflow.Seek(OceanWorld.SiteSeed(OceanWorld.World,unchecked((int)siteSeed),97)%Day,0,OceanWorld.Point(Latitude,SurfaceAngle));
+        }
+
+        public void StageWeather(bool storm)
+        {
+            staged=storm;
+            if(AtTitle) MeetWeather();
         }
 
         public void BeginSession()
         {
             if(!AtTitle) return;
-            // Time spent reading the controls cannot consume a break in the storm.
-            SelectDeparture(StormDeparture);
+            // Time spent reading the controls does not count.
+            MeetWeather();
             AtTitle=TitleSettings=false;
             appeared=Time.time;
             if(Boarding) eyes.enabled=true; else ClosePicture();
@@ -481,7 +489,8 @@ namespace Heliopause
                 else { Marine.Tick(0); Fauna.Tick(0); }
                 return;
             }
-            if(!weatherInput && k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
+            if(Craning && !Paused && !weatherInput && k.Down(Act.Menu) && Hands.Backing) LeaveCrane();
+            else if(!weatherInput && k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
             if (Paused)
             {
                 if(Crew.Active && !Lost) { Simulate(null,Time.deltaTime); return; }
@@ -551,8 +560,9 @@ namespace Heliopause
                         Leveling=false;
                     }
                     mouseAim=Vector2.ClampMagnitude(mouseAim+new Vector2(look.x,look.y*(Settings.inverted?1:-1)),36);
-                    yaw=Mathf.LerpAngle(yaw,0,1-Mathf.Exp(-8*dt));
-                    pitch=Mathf.Lerp(pitch,HelmPitch,1-Mathf.Exp(-8*dt));
+                    float back=1-Mathf.Exp(-Homing(dt)*dt);
+                    yaw=Mathf.LerpAngle(yaw,0,back);
+                    pitch=Mathf.Lerp(pitch,HelmPitch,back);
                 }
                 else if(Walk.Floating) Walk.Look(new Vector2(look.x,rise));
                 else if(Fall.Loose) Fall.Look(new Vector2(look.x,rise));
@@ -568,6 +578,7 @@ namespace Heliopause
                 yaw+=pointer.Pan.x*dt;
                 pitch=Mathf.Clamp(pitch-pointer.Pan.y*dt,-60,60);
             }
+            if(Craning && DriveCrane(k,dt,!weatherInput)) { Simulate(k,dt); return; }
             if (!Exterior && Afloat && Seat==Station.Window &&
                 k.Down(Act.Stir))
                 SetStation(Station.Walking);
@@ -608,7 +619,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -623,7 +634,9 @@ namespace Heliopause
             {
                 if (k.Down(Act.Engine)) HelmAction("Engine");
                 if (k.Down(Act.Cruise)) HelmAction("Cruise");
-                if(!weatherInput) ScrollLimiter(k);
+                Peek(k);
+                if(cruiseHeard!=Cruising) sounds.Cruise(cruiseHeard=Cruising);
+                if(!weatherInput && !Peeking) ScrollLimiter(k);
                 if(k.Down(Act.Gear)) HelmAction("Gear");
                 if(k.Down(Act.Ramp)) HelmAction("Ramp");
                 if (k.Down(Act.Leave)) SetStation(Station.Walking);
@@ -762,6 +775,7 @@ namespace Heliopause
                 if(AimWreck(ray)) return;
                 // Full hands have prompts of their own, and in the sea they must not hide the way out.
                 if(Feet.Water>.05f && AimLadder()) return;
+                if(AimCrane(ray)) return;
                 if(AimCell(ray)) return;
                 if(AimBed(ray) || AimVehicle(ray)) return;
                 if(AimFreight(ray)) return;
@@ -825,7 +839,7 @@ namespace Heliopause
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;
                     focus=Use.Desk;
-                    Prompt="E   Sit on the settee";
+                    Prompt=Hull.Plan!=null ? "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")
@@ -871,6 +885,7 @@ namespace Heliopause
                 case Use.ClimbIn: ClimbIn(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
+                case Use.Crane: TakeCrane(); break;
                 case Use.Home: HandleHome(); break;
                 case Use.Hatch:
                     if(Crew.Visiting) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard);
@@ -1012,6 +1027,7 @@ namespace Heliopause
             if(next!=Seat) sounds.Chair(!walking);
             bool slowing=Seat==Station.Helm && walking && Powered && (InOrbit ? !Path.OrbitSafe : Hovering) &&
                 !Cruising && !Holding && !Route.Active && !Route.Assisting && PilotSpeed>SlowestCruise;
+            if(helm && Seat!=next) { OfferLook(); cruiseHeard=Cruising; }
             Seat = next;
             eyes.fieldOfView = ViewAngle;
             motor.enabled = walking && !Feet.GravityWalk;

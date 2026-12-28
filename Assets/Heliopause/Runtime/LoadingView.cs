@@ -145,7 +145,7 @@ namespace Heliopause
             {
                 // After a loss there was no menu, so it comes up with the picture.
                 float risen=Mathf.Clamp01(shown*2);
-                Name(w,h,(way?.Ship ?? hull.Ship).Masthead,risen);
+                Name(w,h,(way?.Ship ?? plate.Ship).Masthead,risen);
                 if(way!=null) List(way,w,h,ListAlpha*risen);
             }
             if(black>0 && stage==Stage.Black && Event.current.type==EventType.Repaint) Fill(0,0,w,h,new Color(0,0,0,black));

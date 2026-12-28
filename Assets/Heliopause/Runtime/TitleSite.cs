@@ -58,7 +58,6 @@ namespace Heliopause
             }
             else if(Model) view=TitleView.Open(Fleet.Active);
             if(!view) return;
-            view.Weather(StormDeparture);
             // The site prepares around the cabin, where the flight begins.
             eyes.enabled=false;
         }
@@ -150,7 +149,7 @@ namespace Heliopause
             Local.Park(site);
             StopTurn(site.Pose);
             Sun=SolarSystem.Observe(this);
-            weather.Airflow.StartAt(StormDeparture,Latitude,SurfaceAngle);
+            MeetWeather();
             Forget();
             atPort=false;
         }

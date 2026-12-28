@@ -25,10 +25,15 @@ namespace Heliopause
             // Water up the body of a wader, and over the ears.
             public float Wading, Fathoms;
             public float Wind, Rain, Height, Land;
+            // The wind without its gusts, and how far this ground stands above the rest.
+            public float Steady, Bare;
             public float Rock, Soil, Edge, Loose, Snow, Sward;
             public float Shore, Swell, Water;
             public float Cover, Crown;
             public Vector4 TreeRange, TreeHeight, TreeWind;
+            // How far leaves and blades are stirred by a gust that passes now.
+            public float Stir;
+            public Vector4 TreeStir;
         }
 
         static float Rise(float from,float to,float v) => Mathf.Clamp01((v-from)/(to-from));
@@ -47,8 +52,8 @@ namespace Heliopause
             float land=ground*s.Land;
             float rain=Mathf.Sqrt(Mathf.Clamp01(s.Rain));
 
-            gain[(int)Layer.Rock]=.58f*land*s.Rock*Mathf.Pow(Rise(2.5f,17,s.Wind),.9f)*(.55f+.45f*s.Edge);
-            gain[(int)Layer.Whistle]=.34f*land*s.Rock*s.Edge*Ease(9,21,s.Wind);
+            gain[(int)Layer.Rock]=.58f*land*s.Rock*StormAudio.Blow(s.Steady,s.Bare)*(.55f+.45f*s.Edge);
+            gain[(int)Layer.Whistle]=.34f*land*s.Rock*s.Edge*Ease(15,25,s.Steady);
             for(int i=0;i<Trees;i++)
             {
                 float height=s.TreeHeight[i];
@@ -57,13 +62,13 @@ namespace Heliopause
                 // about half its height and fades out by sixty metres.
                 float near=Mathf.Min(1,(1.2f+.42f*height)/Mathf.Max(.1f,s.TreeRange[i]));
                 float size=Mathf.Lerp(.55f,1,Rise(2,9,height));
-                gain[(int)Layer.Canopy+i]=.92f*open*size*near*(1-Ease(32,60,s.TreeRange[i]))*
+                gain[(int)Layer.Canopy+i]=.51f*s.TreeStir[i]*open*size*near*(1-Ease(32,60,s.TreeRange[i]))*
                     Mathf.Pow(Rise(.8f,15,s.TreeWind[i]),.8f)*(1-.25f*rain);
             }
-            gain[(int)Layer.Grass]=.33f*land*s.Sward*Mathf.Pow(Rise(1.2f,14,s.Wind),.85f)*(1-.4f*rain);
+            gain[(int)Layer.Grass]=.26f*s.Stir*land*s.Sward*Mathf.Pow(Rise(1.2f,14,s.Wind),.85f)*(1-.4f*rain);
             // Grains leave the ground above a threshold and rain pins them.
-            gain[(int)Layer.Sand]=.46f*land*s.Loose*Ease(5,15,s.Wind)*(1-Ease(0,.12f,s.Rain));
-            gain[(int)Layer.Snow]=.40f*land*s.Snow*Ease(3.5f,13,s.Wind)*(1-Ease(.02f,.25f,s.Rain));
+            gain[(int)Layer.Sand]=.46f*land*s.Loose*Ease(12,24,s.Steady)*(1-Ease(0,.12f,s.Rain));
+            gain[(int)Layer.Snow]=.40f*land*s.Snow*Ease(12,24,s.Steady)*(1-Ease(.02f,.25f,s.Rain));
             float sea=Mathf.Clamp01(s.Swell/.9f);
             gain[(int)Layer.Surf]=.85f*open*s.Water*sea*(1-Ease(35,120,s.Height))*
                 (1-Ease(90,170,s.Shore))/(1+s.Shore/16);
@@ -104,6 +109,12 @@ namespace Heliopause
         readonly System.Random random=new(8861);
 
         const int Bearings=16, Plots=5;
+        readonly float[] drops=new float[Bearings];
+        // The bank of air over each tree and, last, over the grass.
+        readonly float[] pressed=new float[Trees+1];
+        readonly uint[] rooted=new uint[Trees];
+        float stirAge=Stirring, stirRest;
+        int stirred;
         readonly (double east,double north,float open)[] shore=new (double,double,float)[Bearings];
         readonly (float rock,float soil,float snow,float loose,float edge)[] plots=new (float,float,float,float,float)[Plots];
         Surroundings here;
@@ -118,6 +129,8 @@ namespace Heliopause
         public int Playing { get; private set; }
         // Wind over the listener once a hull or a rock face is upwind of them.
         public float Lee => lee;
+        // How much of the open sky reaches the listener past the earth overhead.
+        public float Sky { get; private set; }=1;
         public Vector3 Shoreline => surfAt;
         // The transfer every other outdoor voice shares.
         // Water between the ear and the air keeps all but the lowest of it.
@@ -208,7 +221,8 @@ namespace Heliopause
             here=default;
             world=-1;
             scan=0;
-            lee=1;
+            lee=Sky=1;
+            stirAge=Stirring;
             Playing=0;
         }
 
@@ -281,6 +295,16 @@ namespace Heliopause
             bool jumped=Math.Abs(east-lastEast)+Math.Abs(north-lastNorth)>25;
             for(int i=0;i<(jumped?Plots:1);i++) Survey(plot=(plot+1)%Plots,east,north);
             for(int i=0;i<(jumped?Bearings:1);i++) Coast(bearing=(bearing+1)%Bearings,east,north,wet);
+            // A summit or a ridge has lower ground around it. A slope has as much above.
+            for(int i=0;i<(jumped?Bearings:1);i++)
+            {
+                int way=(bearing+i)%Bearings;
+                float angle=way*2*Mathf.PI/Bearings, x=Mathf.Cos(angle), z=Mathf.Sin(angle);
+                float Drop(float r) => floor-Mathf.Max(Floor(east+x*r,north+z*r),-OpenOcean.Draft);
+                drops[way]=.5f*(Drop(90)+Drop(240));
+            }
+            float drop=0;
+            foreach(float d in drops) drop+=d/Bearings;
             lastEast=east;
             lastNorth=north;
 
@@ -289,10 +313,12 @@ namespace Heliopause
             here.Rain=air.Rain;
             bool walking=game.Outside && !game.Exterior;
             // Earth overhead shuts the weather out as well as a hull does.
-            here.Exposure=game.weather.StormSound.Exposure*(walking?Mathf.Lerp(.05f,1,GroundLedger.Sky(east,height,north)):1);
+            Sky=walking?Mathf.Lerp(.05f,1,GroundLedger.Sky(east,height,north)):1;
+            here.Exposure=game.weather.StormSound.Exposure*Sky;
             here.Helmet=walking?game.Visor.Worn:0;
             here.Land=wet?0:1;
             here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));
+            here.Bare=Ease(10,38,drop)*(1-Ease(5,38,here.Height));
             // On foot a passing crest can cover the dome for a moment.
             here.Submerged=walking ? Rise(-.03f,.08f,game.Waters.Eye) : wet && height<-OpenOcean.Draft ? 1 : 0;
             here.Wading=walking ? game.Waters.Depth(game.transform.position) : 0;
@@ -326,10 +352,12 @@ namespace Heliopause
             cover=Mathf.Lerp(cover,roof,jumped?1:ease);
             here.Cover=cover;
             here.Wind=speed*lee*(1+.7f*banks.At(east,north,air.Drift));
+            here.Steady=game.weather.StormSound.Settled*lee;
             windward=speed>.1f ? inverse*(flow/-speed) : windward;
 
             here.Sward=here.Land>0 && here.Height<14 ? flora.Sward(ear) : 0;
             Crowns(ear,air,speed);
+            Stir(banks.At(east,north,air.Drift),air,dt);
             Waterline(ear,inverse,east,north,height,air);
         }
 
@@ -365,6 +393,42 @@ namespace Heliopause
                 float across=new Vector2(overhead.x,overhead.z).magnitude;
                 here.Crown=Mathf.Max(here.Crown,1-Ease(.2f*tree.Height,.6f*tree.Height+1.5f,across));
             }
+        }
+
+        // The front of a passing gust stirs one crown, or the grass, for a moment.
+        // Then everything is still again until the next.
+        const float Stirring=2.2f, Front=.08f;
+        void Stir(float pressure,Squall air,float dt)
+        {
+            stirAge+=dt;
+            stirRest-=dt;
+            int reached=-1;
+            float nearest=float.PositiveInfinity;
+            for(int i=0;i<=Trees;i++)
+            {
+                bool grass=i==Trees;
+                if(!grass && trees[i].Height==0) { rooted[i]=0; continue; }
+                float now=grass ? pressure : banks.At(trees[i].East,trees[i].North,air.Drift);
+                float wind=grass ? here.Wind : here.TreeWind[i], range=grass ? 6 : trees[i].Range;
+                bool front=pressed[i]<Front && now>=Front && wind>2 && (grass ? here.Sward>.05f : rooted[i]==trees[i].Site);
+                pressed[i]=now;
+                if(!grass) rooted[i]=trees[i].Site;
+                if(!front || range>=nearest) continue;
+                nearest=range;
+                reached=i;
+            }
+            if(reached>=0 && stirRest<=0)
+            {
+                stirred=reached;
+                stirAge=0;
+                stirRest=6+7*(float)random.NextDouble();
+            }
+            // Nothing of it comes through a wall.
+            float x=stirAge/Stirring;
+            float strength=x>=1 ? 0 : Ease(0,.3f,x)*(1-Ease(.3f,1,x))*Ease(.15f,.5f,here.Exposure);
+            here.Stir=stirred==Trees ? strength : 0;
+            here.TreeStir=default;
+            if(stirred<Trees) here.TreeStir[stirred]=strength;
         }
 
         // Surf comes from the side the water is on. In a cove it surrounds the

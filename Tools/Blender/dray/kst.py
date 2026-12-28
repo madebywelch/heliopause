@@ -46,7 +46,7 @@ def pack(ship, wear=None, refine=0.0, marks=False):
 
 
 STRUCTURE = {"Spine", "Fore frame", "Arms", "Winches", "Keel", "Sill", "Stern frame", "Crew door frame", "Service walk", "Cable tray"}
-SHELL = {"Hold belly", "Hold skin", "Hold roof", "Shield", "Bumper", "Nacelles", "Pumps", "Chamber", "Reactor", "Radiators", "Bottles", "Pipes", "Stowage", "Marks", "Name", "Jets", "Structure"}
+SHELL = {"Hold belly", "Hold skin", "Hold roof", "Bumper", "Nacelles", "Pumps", "Chamber", "Reactor", "Radiators", "Bottles", "Pipes", "Jets", "Structure"}
 REFINE = {"chassis", "chassis2", "armour", "armour2", "slate", "slate2", "graphite", "orange", "tread", "teal", "bone", "cast", "steel", "hliner", "hrib", "deck", "grip", "hteal", "hoist", "cream", "sage", "trim", "lino", "oak", "bench", "board", "board2", "board3", "hide", "blanket"}
 
 

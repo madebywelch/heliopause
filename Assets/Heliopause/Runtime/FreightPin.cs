@@ -56,7 +56,7 @@ namespace Heliopause
             {
                 bool strapped=held==null && job.Stage==FreightStage.Strapped && job.PickupLeg;
                 bool store=strapped || held!=null && (job.PickupLeg || !parked);
-                bool unload=parked && held==null && job.Stage==FreightStage.Secured && game.Depot.Terminal(job.Slot);
+                bool unload=parked && held==null && job.Stage is FreightStage.Secured or FreightStage.Deck && game.Depot.Terminal(job.Slot);
                 if((riding || strapped) && (store || unload) && game.Outside && game.CargoRamp is SternGate ramp)
                 {
                     point=ramp.Walkable?ramp.Tip:ramp.Sill;
@@ -67,7 +67,7 @@ namespace Heliopause
                 if(store || unload)
                 {
                     bool bay=manifest.Capacity>1;
-                    point=game.ObservedHull.Bay(job.Slot);
+                    point=job.Stage==FreightStage.Deck ? job.Rest : game.ObservedHull.Bay(job.Slot);
                     label=(store?"SECURE":"UNLOAD")+(bay?"   "+game.ObservedHull.Berth.ToUpperInvariant()+" ":"   RACK ")+(job.Slot+1);
                     return true;
                 }

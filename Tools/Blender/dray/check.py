@@ -278,7 +278,7 @@ def routes(mesh, plan):
             for (x1, y1), (x2, y2) in zip(P, P[1:]):
                 if y <= y2: t = max(0, min(1, (y - y1) / max(1e-6, y2 - y1))); return x1 + (x2 - x1) * t * t * (3 - 2 * t)
             return P[-1][0]
-        boxes = [(f"the crate on stand {i + 1}", x, y, CRATE, CRATE, DECK + SOLE, DECK + SOLE + CRATE) for i, (x, y) in enumerate(STANDS)] + [(o, *q["at"], q["size"][0], q["size"][1], DECK, DECK + q["size"][2]) for o, q in others]
+        boxes = [(f"the crate on stand {i + 1}", x, y, CRATE, CRATE, DECK, DECK + CRATE) for i, (x, y) in enumerate(STANDS)] + [(o, *q["at"], q["size"][0], q["size"][1], DECK, DECK + q["size"][2]) for o, q in others]
         for i in range(401):
             y = -17.5 + (P[-1][1] + 17.5) * i / 400; lift = lambda q: DECK if q >= y0 else max(0.0, DECK + (q - y0) * slope); zf, zr = lift(y + l * .36), lift(y - l * .36)
             yaw = atan2(x_at(y - l * .36) - x_at(y + l * .36), l * .72); R = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(atan2(zf - zr, l * .72), 3, "X"); c = V(((x_at(y + l * .36) + x_at(y - l * .36)) / 2, y, (zf + zr) / 2))
@@ -319,7 +319,7 @@ def hoist(mesh, plan):
     keep = Meshes.__new__(Meshes); keep.v = {k: v for k, v in mesh.v.items() if not k.startswith(("Hoist", "Stand"))}; keep.t = mesh.t; tree, _ = whole(keep, plan, ramp=1.0); c = CRATE / 2
     sling = seat.z - .45 - CRATE                                                # a crate in short slings under the raised hook
     for n, x, y in places[1:]:
-        way = [(0.30, h["reachAft"], sling), (0.30, y, sling), (x, y, sling), (x, y, DECK + SOLE + .015)]
+        way = [(0.30, h["reachAft"], sling), (0.30, y, sling), (x, y, sling), (x, y, DECK + .015)]
         for a, b in zip(way, way[1:]):
             for i in range(25):
                 o = V(a).lerp(V(b), i / 24)
@@ -327,7 +327,7 @@ def hoist(mesh, plan):
                     for v in (-1, -.5, 0, .5, 1):
                         for w in (0, .5, 1):
                             q = tree.find_nearest(o + V((u * c, v * c, w * CRATE))); d = q[3]
-                            if o.z < DECK + SOLE + .05 and w == 0: continue           # it is meant to land
+                            if o.z < DECK + .05 and w == 0: continue           # it is meant to land
                             if d < worst: worst, where = d, f"{n} at {tuple(round(k, 2) for k in q[0])}"
     report(not bad and worst > .04, f"the hook reaches the head of the ramp and the middle of all {len(plan['stands'])} stands {bad}, a crate on its way there stays {worst:.2f} m clear, tightest on the way to {where}")
 

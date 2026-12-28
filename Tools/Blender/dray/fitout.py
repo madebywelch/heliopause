@@ -92,7 +92,7 @@ class Fitout(Fit):
             for s in (-1, 1): at.lathe((a + s * e[0], b + s * e[1], c), (0, 0, 1), [(0, 0), (.012, 0), (.012, .003), (0, .004)], mat, 12, r=0)
 
     def chest(self, name, at, a1, a2, b1, b2, d, mat, cols, front=None, t=.016, pull="csteel", inner="trim", tier=2, top=True):
-        """A cupboard: carcass, then one front to a cell. cols is [(width share, [(height share, kind, label), ...]), ...] from the left and from the bottom."""
+        """A cupboard: carcass, then one front to a cell. cols is [(width share, [(height share, kind), ...]), ...] from the left and from the bottom."""
         k, front = self.k, front or mat
         g = .0035
         with k.on(tier=tier, r=.003):
@@ -111,11 +111,11 @@ class Fitout(Fit):
                 f = b + (b2 - b1) * r[0] / H
                 if j:
                     with k.on(tier=1, r=.002): at.box(a + (t if not i else t / 2), e - (t if i == len(cols) - 1 else t / 2), b - t / 2, b + t / 2, -d + .010, -.021, mat)
-                n += 1; self.front(f"{name} {n}", at, a + g, e - g, b + g, f - g, d - .012, r[1], r[2] if len(r) > 2 else "", r[3] if len(r) > 3 else front, pull, inner, t)
+                n += 1; self.front(f"{name} {n}", at, a + g, e - g, b + g, f - g, d - .012, r[1], front, pull, inner, t)
                 b = f
             a = e
 
-    def front(self, name, at, a1, a2, b1, b2, d, kind, label, mat, pull, inner, t):
+    def front(self, name, at, a1, a2, b1, b2, d, kind, mat, pull, inner, t):
         k, w, h = self.k, a2 - a1, b2 - b1
         if kind == "open": return
         face = lambda: at.box(a1, a2, b1, b2, -.018, 0, mat, .004)
@@ -127,7 +127,7 @@ class Fitout(Fit):
         cx, cy, pw = (a1 + a2) / 2, (b1 + b2) / 2, min(.17, w * .45)
         if kind == "drawer":
             y = b2 - min(.055, h * .32); out = round(d * .82, 3)
-            self.part(name, at(cx, cy, 0), "slide", at.n, 0, out, at(cx, y, .03), "Open " + (label or "drawer"))
+            self.part(name, at(cx, cy, 0), "slide", at.n, 0, out, at(cx, y, .03), "Open drawer")
             with k.on(body=name, tier=1):
                 face(); self.pull(at, cx, y, pw, 0, pull)
                 e = t + .004; s1, s2, z1, z2 = a1 + e, a2 - e, b1 + t * .5 + .010, b1 + max(.05, h * .72)
@@ -139,7 +139,7 @@ class Fitout(Fit):
             elif drop: piv, ax, grip = (cx, b1, 0), at.u, (cx, b2 - .045, .03)
             elif left: piv, ax, grip = (a1, cy, 0), at.v * -1, (a2 - .045, cy, .03)
             else: piv, ax, grip = (a2, cy, 0), at.v, (a1 + .045, cy, .03)
-            self.part(name, at(*piv), "hinge", ax, 0, 88 if drop else 86 if flap else 100, at(*grip), "Open " + (label or "locker"))
+            self.part(name, at(*piv), "hinge", ax, 0, 88 if drop else 86 if flap else 100, at(*grip), "Open locker")
             with k.on(body=name, tier=1):
                 face()
                 self.pull(at, grip[0], grip[1], min(.14, h * .4) if not (flap or drop) else pw, 0, pull, not (flap or drop))
@@ -147,20 +147,12 @@ class Fitout(Fit):
                     m = .035
                     if w > .2 and h > .2 and not (flap or drop):
                         for q in ((a1 + m, a2 - m, b1 + m, b1 + m + .006), (a1 + m, a2 - m, b2 - m - .006, b2 - m), (a1 + m, a1 + m + .006, b1 + m, b2 - m), (a2 - m - .006, a2 - m, b1 + m, b2 - m)): at.box(*q, 0, .0025, mat, .001)
-        if label and h > .07:
-            with k.on(body=name, tier=0): at.text(label.upper(), a1 + .026, b1 + .022, .013, "cink" if mat in ("cream", "hliner") else "cmark", .001, 0)
 
     # ---------------------------------------------------------------- controls
     def plate(self, at, a, b, w, h, c=0.0, mat="panel", t=.018, r=.012, bolt=True, tier=1):
         """A panel standing off its wall."""
         with self.k.on(tier=tier, r=.003): at.slab(at.round(a, b, w, h, r), c, c + t, mat)
         if bolt: at.bolts([(a + i * (w / 2 - .014), b + j * (h / 2 - .014)) for i in (-1, 1) for j in (-1, 1)], c + t, .0045)
-
-    def button(self, at, a, b, r=.014, mat="hand", name=None, label="", c=0.0):
-        k = self.k
-        with k.on(tier=0, r=.002): at.lathe((a, b, c), (0, 0, 1), [(r * 1.05, 0), (r * 1.45, 0), (r * 1.45, .006), (r * 1.05, .006)], "hsteel", 20, True)
-        if name: self.part(name, at(a, b, c), "slide", at.n * -1, 0, .005, at(a, b, c + .012), label, "button")
-        with k.on(tier=0, r=.002, body=name): at.lathe((a, b, c), (0, 0, 1), [(0, 0), (r, 0), (r, .012), (0, .013)], mat, 20)
 
     def toggle(self, at, a, b, name=None, label="", c=0.0, mat="csteel", s=1.0):
         k = self.k
@@ -174,24 +166,6 @@ class Fitout(Fit):
         if name: self.part(name, at(a, b, c), "hinge", at.n, 0, 270, at(a, b, c + .02), label, "knob")
         with k.on(tier=0, r=.0015, body=name):
             at.lathe((a, b, c), (0, 0, 1), [(0, 0), (r * 1.15, 0), (r, .005), (r * .92, .020), (0, .020)], mat, 18); at.box(a - .001, a + .001, b, b + r * .85, c + .020, c + .0212, "cmark", 0)
-
-    def dial(self, at, a, b, r, label, name=None, value=.5, c=0.0, face="cream", ink="cink"):
-        """A needle that works without power. One full sweep is 240 degrees."""
-        k = self.k
-        with k.on(tier=1, r=.002):
-            at.lathe((a, b, c), (0, 0, 1), [(0, 0), (r * 1.12, 0), (r * 1.12, .016), (r * .98, .022), (r * .98, .010), (0, .010)], "csteel", 32)
-            at.lathe((a, b, c + .0101), (0, 0, 1), [(r * .97, 0), (0, .0002)], face, 32, r=0)
-        with k.on(tier=0):
-            for i in range(25):
-                q = radians(210 - i * 10); l = .20 if i % 6 == 0 else .10
-                p1, p2 = [(a + cos(q) * r * f, b + sin(q) * r * f) for f in (.90 - l, .90)]; w = r * (.028 if i % 6 == 0 else .014); d = (-sin(q) * w, cos(q) * w)
-                k.poly([at(p1[0] - d[0], p1[1] - d[1], c + .0108), at(p2[0] - d[0], p2[1] - d[1], c + .0108), at(p2[0] + d[0], p2[1] + d[1], c + .0108), at(p1[0] + d[0], p1[1] + d[1], c + .0108)], ink if i < 20 else "hand")
-            at.text(label, a, b - r * .45, r * .20, ink, c + .0110)
-        n = name or label
-        self.part("Needle " + n, at(a, b, c + .013), "hinge", at.n * -1, 0, 240, None, label, "needle", value=value)
-        q = At(k, at(a, b, c + .0135), at.u * cos(radians(120)) + at.v * sin(radians(120)), at.u * -sin(radians(120)) + at.v * cos(radians(120)))
-        with k.on(body="Needle " + n, tier=0, r=0):
-            q.slab([(-.010, -r * .16), (.010, -r * .16), (.0022, r * .80), (-.0022, r * .80)] if r > .05 else [(-.0035, -r * .18), (.0035, -r * .18), (.0010, r * .80), (-.0010, r * .80)], 0, .0012, "hand"); q.lathe((0, 0, 0), (0, 0, 1), [(0, 0), (r * .09, 0), (r * .09, .003), (0, .003)], "crubber", 12)
 
     def display(self, name, at, a, b, w, h, page, c=0.0, bezel=.014, mat="panel", deep=.030, tier=1):
         """A screen with its labels and empty gauges printed in light. The game draws the values between them."""
@@ -211,36 +185,11 @@ class Fitout(Fit):
         if feet:
             for p, q in ((pts[0], pts[1]), (pts[-1], pts[-2])): d = (V(q) - V(p)).normalized(); at.lathe(p, d, [(0, 0), (r * 2, 0), (r * 2, .006), (0, .007)], "hsteel", 14, r=0)
 
-    # ---------------------------------------------------------------- loose things that are always there
-    def bottle(self, at, a, b, r, h, mat="hand", c=0.0, bands=2):
-        """A gas bottle standing in clips against its wall."""
-        k = self.k; o = c + r + .025
-        with k.on(tier=1, r=.004): at.lathe((a, b, o), (0, 1, 0), [(0, 0), (r * .8, 0), (r, r * .2), (r, h - r * .9), (r * .75, h - r * .28), (r * .3, h - .01), (r * .3, h + .03), (0, h + .03)], mat, 24)
-        with k.on(tier=0, r=.002):
-            at.lathe((a, b + h + .03, o), (0, 1, 0), [(0, 0), (r * .22, 0), (r * .30, .02), (r * .30, .05), (0, .052)], "hsteel", 14); at.cyl((a, b + h + .055, o), (a + r * .9, b + h + .055, o), .006, "hsteel", 8)
-            for i in range(bands):
-                y = b + h * (.25 + .45 * i); at.lathe((a, y, o), (0, 1, 0), [(r + .001, -.012), (r + .005, -.012), (r + .005, .012), (r + .001, .012)], "hgun", 24, True)
-        with k.on(tier=1, r=.002):
-            for i in range(bands): y = b + h * (.25 + .45 * i); at.box(a - r * .5, a + r * .5, y - .02, y + .02, c, c + .030, "hgun")
-
-    def coil(self, at, a, b, w, h, mat, turns=5, r=.007, hook="hsteel", rnd=None):
-        """Rope, strap or hose hung in loops on a hook."""
-        k, rnd = self.k, rnd or random.Random(int(a * 977 + b * 131))
-        with k.on(tier=1):
-            for i in range(turns if k.lod == 0 else 1):                     # from the next room the loops are one thick hank
-                q = [rnd.uniform(-1, 1) for _ in range(6)] if k.lod == 0 else [0] * 6; W, H = w / 2 * (1 - .05 * abs(q[0])), h * (1 - .10 * abs(q[1])); g = r if k.lod == 0 else r * 1.15 * turns ** .5; c = .020 + i * r * 1.6 if k.lod == 0 else .020 + turns * r * .8; o = b - .006 + .007 + g * .9
-                at.tube([(a, o, c), (a + W * .45, b - .012, c), (a + W * .90, b - H * .25, c + .004 * q[2]), (a + W, b - H * .62, c + .006 * q[3]), (a + W * .45 * q[4] * .3, b - H, c + .006 * q[5]), (a - W, b - H * .62, c + .006 * q[2]), (a - W * .90, b - H * .25, c - .003 * q[3]), (a - W * .45, b - .012, c), (a, o, c)], g, mat, 7, None, 5)
-            at.tube([(a, b - .02, -.012), (a, b - .006, .012), (a, b - .006, .04 + turns * r * 1.6), (a, b + .035, .055 + turns * r * 1.6)], .007, hook, 8, .012)
-
-    def mug(self, p, mat="china", r=.040, h=.088, turn=0.0):
-        k, p = self.k, V(p)
-        with k.on(tier=0, r=.0015):
-            k.lathe(p, Z, [(0, 0), (r * .8, 0), (r, .008), (r, h), (r - .004, h), (r - .004, .010), (0, .010)], mat, 22); q = Matrix.Rotation(turn, 3, "Z")
-            k.tube([p + q @ V((r - .002, 0, h * .82)), p + q @ V((r + .026, 0, h * .74)), p + q @ V((r + .024, 0, h * .32)), p + q @ V((r - .002, 0, h * .24))], .0052, mat, 7, 4)
-
-    def book(self, p, size, mat, yaw=0.0, paper="paper"):
-        k, R = self.k, Matrix.Rotation(yaw, 3, "Z"); w, d, h = size; p = V(p)
-        with k.on(tier=0, r=.0012): k.box(p + V((0, 0, h / 2)), (w - .006, d - .008, h - .005), paper, R, 0); k.box(p + V((0, 0, .0015)), (w, d, .003), mat, R); k.box(p + V((0, 0, h - .0015)), (w, d, .003), mat, R); k.box(p + R @ V((-w / 2 + .0015, 0, h / 2)), (.003, d, h), mat, R)
+    # ---------------------------------------------------------------- upholstery
+    def padding(self, at, a1, a2, rows, c):
+        """Stuffed panels one above the other, held by a flat steel frame."""
+        for b1, b2 in zip(rows, rows[1:]): at.soft(a1 + .012, a2 - .012, b1 + .010, b2 - .010, c - .010, c + .034, "quilt", .020, .008)
+        for q in ((a1 - .012, a1 + .012, rows[0], rows[-1]), (a2 - .012, a2 + .012, rows[0], rows[-1]), (a1, a2, rows[0] - .012, rows[0] + .010), (a1, a2, rows[-1] - .010, rows[-1] + .012)): at.box(*q, c - .002, c + .012, "hgun")
 
     def cushion(self, at, a1, a2, b1, b2, c1, c2, mat="hide", seams=0, r=.035, thread="belt"):
         """Stuffed panels sewn side by side."""

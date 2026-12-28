@@ -41,11 +41,14 @@ namespace Heliopause
             public Vector3 point,axis,arm;
         }
 
+        // Where a control sits on its wall, and the way it faces.
+        [Serializable] public sealed class Panel { public Vector3 position,normal; }
+
         [Serializable] public sealed class Opening
         {
             public string name,body;
             public Vector3 center,size;
-            public Vector3[] controls;
+            public Panel[] panels;
         }
 
         [Serializable] public sealed class Fold { public float t,inner,outer,bridge; }
@@ -57,13 +60,6 @@ namespace Heliopause
             public string name,page,body;
             public Vector3 center,right,up,normal;
             public float width,height;
-        }
-
-        [Serializable] public sealed class Berth
-        {
-            public string name;
-            public Vector3 position,size;
-            public Vector3[] path;
         }
 
         [Serializable] public sealed class Lamp
@@ -91,7 +87,8 @@ namespace Heliopause
         public Weight balance;
         public Screen[] screens;
         public Lamp[] lamps;
-        public Berth[] berths;
+        // Only the hauler's screens stand elsewhere than her model has them.
+        internal DrayBinnacle Binnacle { get; private set; }
 
         // Read once. The tables never change while the game runs.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -107,6 +104,7 @@ namespace Heliopause
             Resources.UnloadAsset(text);
             if(plan.bodies is not {Length:>0} || plan.colliders is not {Length:>0} || plan.sweep is not {Length:>0} || plan.legs is not {Length:4})
                 throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
+            if(name==ShipType.Dray.Plan) plan.Binnacle=new(plan,ShipType.Dray.Deck.Helm+ShipType.Dray.Deck.Eye);
             return known[name]=plan;
         }
 

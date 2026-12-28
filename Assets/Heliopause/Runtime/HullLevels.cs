@@ -56,7 +56,7 @@ namespace Heliopause
         {
             "Dray/Hold inside" or "Dray/Hold inside bolts" or "Dray/Lamps hold"=>Part.Hold,
             "Dray/Lock inside" or "Dray/Lock inside bolts" or "Dray/Lamps lock" or "Dray/Lamps bench"=>Part.Lock,
-            "Dray/Toilet inside" or "Dray/Lamps toilet"=>Part.Toilet,
+            "Dray/Toilet inside" or "Dray/Lamps toilet" or "Dray/Blind toilet"=>Part.Toilet,
             // The board in the lock and the panel in the cab are one group.
             "Dray/Screens"=>part.Parent=="" ? Part.Lock : Part.Cabin,
             _=>Part.Cabin

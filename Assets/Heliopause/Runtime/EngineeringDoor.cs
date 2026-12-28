@@ -16,7 +16,7 @@ namespace Heliopause
         readonly float plane, middle, halfWidth;
         // A hull with a plan has its own leaf, and switches beside the doorway.
         readonly ShipRig rig;
-        readonly BoxCollider[] switches;
+        readonly ControlPanel panel;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
         readonly Mesh casing, leaf;
@@ -59,7 +59,8 @@ namespace Heliopause
                 root.localPosition=opening.center;
                 slide=Motor(root);
                 leaves[0]=rig.Solid("Cell door","Cell door leaf");
-                switches=rig.Switches(rig.Root,"Cell door");
+                panel=new ControlPanel(rig.Root,opening.panels);
+                panel.Show(0);
                 return;
             }
             plane=PlaneFor(game.Interior!=null);
@@ -96,7 +97,7 @@ namespace Heliopause
 
         bool Contact(RaycastHit hit) => hit.collider &&
             (hit.collider.transform==root || hit.collider==leaves[0] || hit.collider==leaves[1] ||
-             switches!=null && System.Array.IndexOf(switches,hit.collider)>=0);
+             panel?.Owns(hit.collider)==true);
 
         public bool CanUse(RaycastHit hit) => Contact(hit) && hit.distance<=1.75f &&
             !game.Outside && game.Feet.Grounded;
@@ -161,6 +162,7 @@ namespace Heliopause
             if(rig!=null)
             {
                 rig.Slide("Cell door",RigTravel*Aperture);
+                panel.Show(progress);
                 return;
             }
             var offset=game.Interior!=null?LeafOffset(progress):Vector3.right*(.25f+Travel*Aperture);

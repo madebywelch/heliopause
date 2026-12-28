@@ -3356,10 +3356,29 @@ namespace Heliopause
                 yield break;
             }
 
+            if(Only=="panel")
+            {
+                Place(new Vector3(-10.5f,0,3),200);
+                yield return Frames(60);
+                yield return Panels();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The hauler has its own rooms, and its last views are in the air.
             if(Only.StartsWith("dray",StringComparison.Ordinal))
             {
                 yield return Hauler();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // A berth in the dunes for the menu.
+            if(Only.StartsWith("menu-",StringComparison.Ordinal))
+            {
+                yield return Menu();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

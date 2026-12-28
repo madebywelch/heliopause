@@ -847,7 +847,7 @@
   {
    "name": "Cab and cell",
    "slot": "Cabin",
-   "freeVolume": 38.9,
+   "freeVolume": 39.2,
    "boxes": [
     {
      "center": {
@@ -890,7 +890,7 @@
   {
    "name": "Works lock",
    "slot": "Engineering",
-   "freeVolume": 32.8,
+   "freeVolume": 35.4,
    "boxes": [
     {
      "center": {
@@ -909,7 +909,7 @@
   {
    "name": "Toilet",
    "slot": "Washroom",
-   "freeVolume": 2.4,
+   "freeVolume": 2.2,
    "boxes": [
     {
      "center": {
@@ -928,7 +928,7 @@
   {
    "name": "Hold",
    "slot": "Hold",
-   "freeVolume": 158.5,
+   "freeVolume": 158.9,
    "boxes": [
     {
      "center": {
@@ -966,16 +966,30 @@
     "z": 0.0
    },
    "travel": "out 0.135 m, then aft 1.24 m",
-   "controls": [
+   "panels": [
     {
-     "x": -2.56,
-     "y": 1.05,
-     "z": 7.72
+     "position": {
+      "x": -2.505,
+      "y": 1.2,
+      "z": 7.72
+     },
+     "normal": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     },
     {
-     "x": -2.2,
-     "y": 1.2,
-     "z": 7.4
+     "position": {
+      "x": -2.245,
+      "y": 1.2,
+      "z": 7.28
+     },
+     "normal": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     }
    ],
    "modelledBy": "outside",
@@ -1001,46 +1015,54 @@
     "z": -1.0
    },
    "travel": "see ramp.schedule",
-   "controls": [
+   "panels": [
     {
-     "x": 2.3,
-     "y": 1.13,
-     "z": -8.8
+     "position": {
+      "x": 2.42,
+      "y": 0.2,
+      "z": -9.0
+     },
+     "normal": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     }
     },
     {
-     "x": -2.3,
-     "y": 1.13,
-     "z": -8.8
+     "position": {
+      "x": -2.42,
+      "y": 0.2,
+      "z": -9.0
+     },
+     "normal": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     }
     },
     {
-     "x": 2.168,
-     "y": 1.685,
-     "z": -7.7879
+     "position": {
+      "x": 2.2,
+      "y": 1.2,
+      "z": -8.305
+     },
+     "normal": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     },
     {
-     "x": 2.168,
-     "y": 1.6,
-     "z": -7.7879
-    },
-    {
-     "x": 2.168,
-     "y": 1.505,
-     "z": -7.7879
-    },
-    {
-     "x": -2.168,
-     "y": 1.685,
-     "z": -7.7879
-    },
-    {
-     "x": -2.168,
-     "y": 1.6,
-     "z": -7.7879
-    },
-    {
-     "x": -2.168,
-     "y": 1.505,
-     "z": -7.7879
+     "position": {
+      "x": -2.2,
+      "y": 1.2,
+      "z": -8.305
+     },
+     "normal": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     }
    ],
    "modelledBy": "outside",
@@ -1066,26 +1088,30 @@
     "z": 1.0
    },
    "travel": "slides to starboard 1.3 m into a pocket",
-   "controls": [
+   "panels": [
     {
-     "x": 0.975,
-     "y": 1.2,
-     "z": 4.47
+     "position": {
+      "x": 0.83,
+      "y": 1.2,
+      "z": 4.5
+     },
+     "normal": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     }
     },
     {
-     "x": 1.065,
-     "y": 1.2,
-     "z": 4.47
-    },
-    {
-     "x": 1.065,
-     "y": 1.2,
-     "z": 4.73
-    },
-    {
-     "x": 0.975,
-     "y": 1.2,
-     "z": 4.73
+     "position": {
+      "x": 0.83,
+      "y": 1.2,
+      "z": 4.7
+     },
+     "normal": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     }
     }
    ],
    "modelledBy": "inside",
@@ -1111,26 +1137,30 @@
     "z": 1.0
    },
    "travel": "slides to port 1.12 m behind a case",
-   "controls": [
+   "panels": [
     {
-     "x": 0.715,
-     "y": 1.14,
-     "z": 7.755
+     "position": {
+      "x": 0.76,
+      "y": 1.2,
+      "z": 7.785
+     },
+     "normal": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     }
     },
     {
-     "x": 0.805,
-     "y": 1.14,
-     "z": 7.755
-    },
-    {
-     "x": -0.47,
-     "y": 2.52,
-     "z": 8.2
-    },
-    {
-     "x": -0.47,
-     "y": 2.52,
-     "z": 8.29
+     "position": {
+      "x": -0.5,
+      "y": 1.82,
+      "z": 8.245
+     },
+     "normal": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     }
    ],
    "modelledBy": "inside",
@@ -1156,16 +1186,30 @@
     "z": 0.0
    },
    "travel": "slides aft 0.76 m into a pocket",
-   "controls": [
+   "panels": [
     {
-     "x": -0.458,
-     "y": 2.58,
-     "z": 11.227
+     "position": {
+      "x": -0.48,
+      "y": 2.6,
+      "z": 10.3
+     },
+     "normal": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     },
     {
-     "x": -0.582,
-     "y": 2.58,
-     "z": 11.227
+     "position": {
+      "x": -0.56,
+      "y": 2.6,
+      "z": 10.3
+     },
+     "normal": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
     }
    ],
    "modelledBy": "inside",
@@ -1191,26 +1235,6 @@
     "z": 13.25
    },
    "yaw": 0
-  },
-  {
-   "name": "Loadmaster",
-   "position": {
-    "x": -1.01,
-    "y": 1.4,
-    "z": 13.32
-   },
-   "eye": {
-    "x": -1.01,
-    "y": 2.6,
-    "z": 13.24
-   },
-   "exit": {
-    "x": -0.1,
-    "y": 1.4,
-    "z": 13.35
-   },
-   "yaw": 0,
-   "needs": "Jump seat"
   },
   {
    "name": "Table bench",
@@ -1273,78 +1297,6 @@
    "z": 11.7
   }
  },
- "suits": [
-  {
-   "position": {
-    "x": -1.8,
-    "y": 0.04,
-    "z": 5.03
-   },
-   "yaw": 0
-  },
-  {
-   "position": {
-    "x": -1.08,
-    "y": 0.04,
-    "z": 5.03
-   },
-   "yaw": 0
-  }
- ],
- "cells": [
-  {
-   "position": {
-    "x": -1.0975,
-    "y": 0.45,
-    "z": 7.468
-   },
-   "size": {
-    "x": 0.6,
-    "y": 0.24,
-    "z": 0.32
-   },
-   "yaw": 0
-  },
-  {
-   "position": {
-    "x": -1.0975,
-    "y": 0.74,
-    "z": 7.468
-   },
-   "size": {
-    "x": 0.6,
-    "y": 0.24,
-    "z": 0.32
-   },
-   "yaw": 0
-  },
-  {
-   "position": {
-    "x": -1.0975,
-    "y": 1.03,
-    "z": 7.468
-   },
-   "size": {
-    "x": 0.6,
-    "y": 0.24,
-    "z": 0.32
-   },
-   "yaw": 0
-  },
-  {
-   "position": {
-    "x": -1.0975,
-    "y": 1.32,
-    "z": 7.468
-   },
-   "size": {
-    "x": 0.6,
-    "y": 0.24,
-    "z": 0.32
-   },
-   "yaw": 0
-  }
- ],
  "hoist": {
   "bridge": "Hoist bridge",
   "trolley": "Hoist trolley",
@@ -1391,54 +1343,6 @@
  },
  "touch": [
   {
-   "name": "Hold door, hold side open",
-   "label": "Open hold door",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Hold door, hold side open",
-   "grip": {
-    "x": 0.975,
-    "y": 1.2,
-    "z": 4.47
-   }
-  },
-  {
-   "name": "Hold door, hold side shut",
-   "label": "Shut hold door",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Hold door, hold side shut",
-   "grip": {
-    "x": 1.065,
-    "y": 1.2,
-    "z": 4.47
-   }
-  },
-  {
-   "name": "Hold door, lock side open",
-   "label": "Open hold door",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Hold door, lock side open",
-   "grip": {
-    "x": 1.065,
-    "y": 1.2,
-    "z": 4.73
-   }
-  },
-  {
-   "name": "Hold door, lock side shut",
-   "label": "Shut hold door",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Hold door, lock side shut",
-   "grip": {
-    "x": 0.975,
-    "y": 1.2,
-    "z": 4.73
-   }
-  },
-  {
    "name": "Hoist pendant",
    "label": "Take the hoist control",
    "room": "Hold",
@@ -1448,174 +1352,6 @@
     "x": 1.52,
     "y": 1.45,
     "z": 4.44
-   }
-  },
-  {
-   "name": "Ramp down, inside starboard",
-   "label": "Lower the ramp",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Ramp down, inside starboard",
-   "grip": {
-    "x": 2.168,
-    "y": 1.685,
-    "z": -7.7879
-   }
-  },
-  {
-   "name": "Ramp up, inside starboard",
-   "label": "Raise the ramp",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Ramp up, inside starboard",
-   "grip": {
-    "x": 2.168,
-    "y": 1.6,
-    "z": -7.7879
-   }
-  },
-  {
-   "name": "Ramp stop, inside starboard",
-   "label": "Stop the ramp",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Ramp stop, inside starboard",
-   "grip": {
-    "x": 2.168,
-    "y": 1.505,
-    "z": -7.7879
-   }
-  },
-  {
-   "name": "Ramp down, inside port",
-   "label": "Lower the ramp",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Ramp down, inside port",
-   "grip": {
-    "x": -2.168,
-    "y": 1.685,
-    "z": -7.7879
-   }
-  },
-  {
-   "name": "Ramp up, inside port",
-   "label": "Raise the ramp",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Ramp up, inside port",
-   "grip": {
-    "x": -2.168,
-    "y": 1.6,
-    "z": -7.7879
-   }
-  },
-  {
-   "name": "Ramp stop, inside port",
-   "label": "Stop the ramp",
-   "room": "Hold",
-   "kind": "button",
-   "body": "Ramp stop, inside port",
-   "grip": {
-    "x": -2.168,
-    "y": 1.505,
-    "z": -7.7879
-   }
-  },
-  {
-   "name": "Charge plug drover",
-   "label": "Charge plug",
-   "room": "Hold",
-   "kind": "tool",
-   "body": "Charge plug drover",
-   "grip": {
-    "x": -2.1,
-    "y": 1.075,
-    "z": -3.1607
-   }
-  },
-  {
-   "name": "Charge plug trike",
-   "label": "Charge plug",
-   "room": "Hold",
-   "kind": "tool",
-   "body": "Charge plug trike",
-   "grip": {
-    "x": -2.1,
-    "y": 1.075,
-    "z": 3.825
-   }
-  },
-  {
-   "name": "Stand 1 lock inner",
-   "label": "Lock stand 1",
-   "room": "Hold",
-   "kind": "lock",
-   "body": "Stand 1 lock inner",
-   "grip": {
-    "x": 0.79,
-    "y": 0.13,
-    "z": 2.9
-   }
-  },
-  {
-   "name": "Stand 1 lock outer",
-   "label": "Lock stand 1",
-   "room": "Hold",
-   "kind": "lock",
-   "body": "Stand 1 lock outer",
-   "grip": {
-    "x": 2.05,
-    "y": 0.13,
-    "z": 2.9
-   }
-  },
-  {
-   "name": "Stand 2 lock inner",
-   "label": "Lock stand 2",
-   "room": "Hold",
-   "kind": "lock",
-   "body": "Stand 2 lock inner",
-   "grip": {
-    "x": 0.79,
-    "y": 0.13,
-    "z": 1.15
-   }
-  },
-  {
-   "name": "Stand 2 lock outer",
-   "label": "Lock stand 2",
-   "room": "Hold",
-   "kind": "lock",
-   "body": "Stand 2 lock outer",
-   "grip": {
-    "x": 2.05,
-    "y": 0.13,
-    "z": 1.15
-   }
-  },
-  {
-   "name": "Stand 3 lock inner",
-   "label": "Lock stand 3",
-   "room": "Hold",
-   "kind": "lock",
-   "body": "Stand 3 lock inner",
-   "grip": {
-    "x": 0.79,
-    "y": 0.13,
-    "z": -0.6
-   }
-  },
-  {
-   "name": "Stand 3 lock outer",
-   "label": "Lock stand 3",
-   "room": "Hold",
-   "kind": "lock",
-   "body": "Stand 3 lock outer",
-   "grip": {
-    "x": 2.05,
-    "y": 0.13,
-    "z": -0.6
    }
   },
   {
@@ -1631,243 +1367,99 @@
    }
   },
   {
-   "name": "Crew door open, inside",
-   "label": "Open the crew door",
-   "room": "Works lock",
-   "kind": "button",
-   "body": "Crew door open, inside",
-   "grip": {
-    "x": -2.203,
-    "y": 1.315,
-    "z": 7.345
-   }
-  },
-  {
-   "name": "Crew door shut, inside",
-   "label": "Shut the crew door",
-   "room": "Works lock",
-   "kind": "button",
-   "body": "Crew door shut, inside",
-   "grip": {
-    "x": -2.203,
-    "y": 1.315,
-    "z": 7.42
-   }
-  },
-  {
-   "name": "Lock air",
-   "label": "Fill or empty the lock",
-   "room": "Works lock",
-   "kind": "button",
-   "body": "Lock air",
-   "grip": {
-    "x": -2.203,
-    "y": 1.315,
-    "z": 7.495
-   }
-  },
-  {
-   "name": "Crew door crank",
-   "label": "Crank the crew door by hand",
-   "room": "Works lock",
-   "kind": "crank",
-   "body": "Crew door crank",
-   "grip": {
-    "x": -2.17,
-    "y": 0.86,
-    "z": 7.49
-   }
-  },
-  {
-   "name": "Suit 1 hose",
-   "label": "Charge suit 1",
-   "room": "Works lock",
-   "kind": "tool",
-   "body": "Suit 1 hose",
-   "grip": {
-    "x": -2.09,
-    "y": 1.565,
-    "z": 4.79
-   }
-  },
-  {
-   "name": "Suit 1",
-   "label": "Put on suit 1",
-   "room": "Works lock",
-   "kind": "suit",
-   "body": "",
-   "grip": {
-    "x": -1.8,
-    "y": 1.3,
-    "z": 5.25
-   }
-  },
-  {
-   "name": "Suit 2 hose",
-   "label": "Charge suit 2",
-   "room": "Works lock",
-   "kind": "tool",
-   "body": "Suit 2 hose",
-   "grip": {
-    "x": -1.37,
-    "y": 1.565,
-    "z": 4.79
-   }
-  },
-  {
-   "name": "Suit 2",
-   "label": "Put on suit 2",
-   "room": "Works lock",
-   "kind": "suit",
-   "body": "",
-   "grip": {
-    "x": -1.08,
-    "y": 1.3,
-    "z": 5.25
-   }
-  },
-  {
    "name": "Bench 1",
-   "label": "Open Fixings",
+   "label": "Open drawer",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 1",
    "grip": {
     "x": 1.505,
     "y": 0.358,
-    "z": 7.0695
+    "z": 7.0443
    }
   },
   {
    "name": "Bench 2",
-   "label": "Open Seals",
+   "label": "Open drawer",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 2",
    "grip": {
     "x": 1.505,
     "y": 0.6217,
-    "z": 7.0695
+    "z": 7.0443
    }
   },
   {
    "name": "Bench 3",
-   "label": "Open Hand tools",
+   "label": "Open drawer",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 3",
    "grip": {
     "x": 1.505,
     "y": 0.8195,
-    "z": 7.0695
+    "z": 7.0443
    }
   },
   {
    "name": "Bench 4",
-   "label": "Open Pipe",
+   "label": "Open drawer",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 4",
    "grip": {
     "x": 1.505,
     "y": 0.358,
-    "z": 6.6085
+    "z": 6.533
    }
   },
   {
    "name": "Bench 5",
-   "label": "Open Cable",
+   "label": "Open drawer",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 5",
    "grip": {
     "x": 1.505,
     "y": 0.6217,
-    "z": 6.6085
+    "z": 6.533
    }
   },
   {
    "name": "Bench 6",
-   "label": "Open Measuring",
+   "label": "Open drawer",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 6",
    "grip": {
     "x": 1.505,
     "y": 0.8195,
-    "z": 6.6085
+    "z": 6.533
    }
   },
   {
    "name": "Bench 7",
-   "label": "Open Oils",
+   "label": "Open locker",
    "room": "Works lock",
    "kind": "touch",
    "body": "Bench 7",
    "grip": {
     "x": 1.505,
     "y": 0.489,
-    "z": 6.3295
+    "z": 6.2288
    }
   },
   {
-   "name": "Bench stool",
-   "label": "Pull out the stool",
+   "name": "Bench 8",
+   "label": "Open locker",
    "room": "Works lock",
-   "kind": "seat",
-   "body": "Bench stool",
+   "kind": "touch",
+   "body": "Bench 8",
    "grip": {
     "x": 1.505,
-    "y": 0.6,
-    "z": 5.5
-   }
-  },
-  {
-   "name": "Spanners",
-   "label": "Take the spanners",
-   "room": "Works lock",
-   "kind": "tool",
-   "body": "",
-   "grip": {
-    "x": 2.185,
-    "y": 1.74,
-    "z": 6.95
-   }
-  },
-  {
-   "name": "Hammer",
-   "label": "Take the hammer",
-   "room": "Works lock",
-   "kind": "tool",
-   "body": "",
-   "grip": {
-    "x": 2.185,
-    "y": 1.44,
-    "z": 6.78
-   }
-  },
-  {
-   "name": "Torque wrench",
-   "label": "Take the torque wrench",
-   "room": "Works lock",
-   "kind": "tool",
-   "body": "",
-   "grip": {
-    "x": 2.185,
-    "y": 1.6,
-    "z": 6.25
-   }
-  },
-  {
-   "name": "Electric driver",
-   "label": "Take the electric driver",
-   "room": "Works lock",
-   "kind": "tool",
-   "body": "",
-   "grip": {
-    "x": 2.185,
-    "y": 1.5,
-    "z": 6.03
+    "y": 0.489,
+    "z": 5.0985
    }
   },
   {
@@ -1878,20 +1470,8 @@
    "body": "",
    "grip": {
     "x": 1.945,
-    "y": 1.955,
+    "y": 1.985,
     "z": 7.21
-   }
-  },
-  {
-   "name": "Vice bar",
-   "label": "Turn the vice",
-   "room": "Works lock",
-   "kind": "crank",
-   "body": "Vice bar",
-   "grip": {
-    "x": 1.37,
-    "y": 1.005,
-    "z": 6.52
    }
   },
   {
@@ -1919,104 +1499,8 @@
    }
   },
   {
-   "name": "Circuit lift",
-   "label": "Lift circuit",
-   "room": "Works lock",
-   "kind": "switch",
-   "body": "Circuit lift",
-   "grip": {
-    "x": 1.555,
-    "y": 1.975,
-    "z": 7.61
-   }
-  },
-  {
-   "name": "Circuit drive",
-   "label": "Drive circuit",
-   "room": "Works lock",
-   "kind": "switch",
-   "body": "Circuit drive",
-   "grip": {
-    "x": 1.68,
-    "y": 1.975,
-    "z": 7.61
-   }
-  },
-  {
-   "name": "Circuit cabin",
-   "label": "Cabin circuit",
-   "room": "Works lock",
-   "kind": "switch",
-   "body": "Circuit cabin",
-   "grip": {
-    "x": 1.805,
-    "y": 1.975,
-    "z": 7.61
-   }
-  },
-  {
-   "name": "Circuit hold",
-   "label": "Hold circuit",
-   "room": "Works lock",
-   "kind": "switch",
-   "body": "Circuit hold",
-   "grip": {
-    "x": 1.93,
-    "y": 1.975,
-    "z": 7.61
-   }
-  },
-  {
-   "name": "Main switch",
-   "label": "Main switch",
-   "room": "Works lock",
-   "kind": "switch",
-   "body": "Main switch",
-   "grip": {
-    "x": 1.04,
-    "y": 1.58,
-    "z": 7.58
-   }
-  },
-  {
-   "name": "Breaker door",
-   "label": "Breakers",
-   "room": "Works lock",
-   "kind": "door2",
-   "body": "Breaker door",
-   "grip": {
-    "x": 1.24,
-    "y": 1.42,
-    "z": 7.565
-   }
-  },
-  {
-   "name": "Cell door, lock side open",
-   "label": "Open cell door",
-   "room": "Works lock",
-   "kind": "button",
-   "body": "Cell door, lock side open",
-   "grip": {
-    "x": 0.715,
-    "y": 1.14,
-    "z": 7.755
-   }
-  },
-  {
-   "name": "Cell door, lock side shut",
-   "label": "Shut cell door",
-   "room": "Works lock",
-   "kind": "button",
-   "body": "Cell door, lock side shut",
-   "grip": {
-    "x": 0.805,
-    "y": 1.14,
-    "z": 7.755
-   }
-  },
-  {
    "name": "Wardrobe 1",
-   "label": "Open Boots",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Wardrobe 1",
@@ -2028,7 +1512,7 @@
   },
   {
    "name": "Wardrobe 2",
-   "label": "Open Tools",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Wardrobe 2",
@@ -2040,7 +1524,7 @@
   },
   {
    "name": "Wardrobe 3",
-   "label": "Open Clothes",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Wardrobe 3",
@@ -2052,7 +1536,7 @@
   },
   {
    "name": "Wardrobe 4",
-   "label": "Open Laundry",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Wardrobe 4",
@@ -2064,7 +1548,7 @@
   },
   {
    "name": "Wardrobe 5",
-   "label": "Open Papers",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Wardrobe 5",
@@ -2076,7 +1560,7 @@
   },
   {
    "name": "Wardrobe 6",
-   "label": "Open Stores",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Wardrobe 6",
@@ -2087,32 +1571,8 @@
    }
   },
   {
-   "name": "Cell door, crew side open",
-   "label": "Open cell door",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Cell door, crew side open",
-   "grip": {
-    "x": -0.47,
-    "y": 2.52,
-    "z": 8.2
-   }
-  },
-  {
-   "name": "Cell door, crew side shut",
-   "label": "Shut cell door",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Cell door, crew side shut",
-   "grip": {
-    "x": -0.47,
-    "y": 2.52,
-    "z": 8.29
-   }
-  },
-  {
    "name": "Galley 1",
-   "label": "Open Cold",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley 1",
@@ -2124,7 +1584,7 @@
   },
   {
    "name": "Galley 2",
-   "label": "Open Pans",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley 2",
@@ -2136,7 +1596,7 @@
   },
   {
    "name": "Galley 3",
-   "label": "Open Dry food",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley 3",
@@ -2148,7 +1608,7 @@
   },
   {
    "name": "Galley 4",
-   "label": "Open Cutlery",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley 4",
@@ -2160,91 +1620,19 @@
   },
   {
    "name": "Galley 5",
-   "label": "Open Waste",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley 5",
    "grip": {
     "x": -0.69,
-    "y": 1.713,
-    "z": 12.4632
-   }
-  },
-  {
-   "name": "Galley 6",
-   "label": "Open Oven",
-   "room": "Cab and cell",
-   "kind": "touch",
-   "body": "Galley 6",
-   "grip": {
-    "x": -0.69,
-    "y": 2.2155,
-    "z": 12.4632
-   }
-  },
-  {
-   "name": "Galley tap spout",
-   "label": "Swing the spout",
-   "room": "Cab and cell",
-   "kind": "tap",
-   "body": "Galley tap spout",
-   "grip": {
-    "x": -1.159,
-    "y": 2.5,
-    "z": 11.535
-   }
-  },
-  {
-   "name": "Galley tap",
-   "label": "Water",
-   "room": "Cab and cell",
-   "kind": "tap",
-   "body": "Galley tap",
-   "grip": {
-    "x": -1.295,
-    "y": 2.362,
-    "z": 11.61
-   }
-  },
-  {
-   "name": "Hob 1",
-   "label": "Hob plate 1",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Hob 1",
-   "grip": {
-    "x": -0.875,
-    "y": 2.326,
-    "z": 12.405
-   }
-  },
-  {
-   "name": "Hob 2",
-   "label": "Hob plate 2",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Hob 2",
-   "grip": {
-    "x": -0.875,
-    "y": 2.326,
-    "z": 12.595
-   }
-  },
-  {
-   "name": "Kettle",
-   "label": "Take the kettle",
-   "room": "Cab and cell",
-   "kind": "tool",
-   "body": "Kettle",
-   "grip": {
-    "x": -1.04,
-    "y": 2.515,
-    "z": 12.405
+    "y": 1.877,
+    "z": 12.6515
    }
   },
   {
    "name": "Galley locker 1",
-   "label": "Open Plates",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley locker 1",
@@ -2256,7 +1644,7 @@
   },
   {
    "name": "Galley locker 2",
-   "label": "Open Tea",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley locker 2",
@@ -2268,7 +1656,7 @@
   },
   {
    "name": "Galley locker 3",
-   "label": "Open Food",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Galley locker 3",
@@ -2292,7 +1680,7 @@
   },
   {
    "name": "Bunk 1",
-   "label": "Open Linen",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bunk 1",
@@ -2304,7 +1692,7 @@
   },
   {
    "name": "Bunk 2",
-   "label": "Open Books",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bunk 2",
@@ -2316,7 +1704,7 @@
   },
   {
    "name": "Bunk 3",
-   "label": "Open Clothes",
+   "label": "Open drawer",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bunk 3",
@@ -2352,7 +1740,7 @@
   },
   {
    "name": "Bunk locker 1",
-   "label": "Open Personal",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bunk locker 1",
@@ -2364,7 +1752,7 @@
   },
   {
    "name": "Bunk locker 2",
-   "label": "Open Medical",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bunk locker 2",
@@ -2376,7 +1764,7 @@
   },
   {
    "name": "Bunk locker 3",
-   "label": "Open Spare",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bunk locker 3",
@@ -2388,7 +1776,7 @@
   },
   {
    "name": "Bench front",
-   "label": "Open Pots",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
    "body": "Bench front",
@@ -2459,135 +1847,63 @@
    }
   },
   {
-   "name": "Toilet door, outside",
-   "label": "Toilet door",
-   "room": "Toilet",
-   "kind": "button",
-   "body": "Toilet door, outside",
-   "grip": {
-    "x": -0.458,
-    "y": 2.58,
-    "z": 11.227
-   }
-  },
-  {
    "name": "Toilet lamp, outside",
-   "label": "Toilet lamp",
+   "label": "Store lamp",
    "room": "Toilet",
    "kind": "switch",
-   "body": "Cab",
+   "body": "Toilet lamp, outside",
    "grip": {
-    "x": -0.465,
-    "y": 2.5,
-    "z": 11.227
-   }
-  },
-  {
-   "name": "Toilet door, inside",
-   "label": "Toilet door",
-   "room": "Toilet",
-   "kind": "button",
-   "body": "Toilet door, inside",
-   "grip": {
-    "x": -0.582,
-    "y": 2.58,
+    "x": -0.438,
+    "y": 2.8,
     "z": 11.227
    }
   },
   {
    "name": "Toilet lamp, inside",
-   "label": "Toilet lamp",
+   "label": "Store lamp",
    "room": "Toilet",
    "kind": "switch",
-   "body": "Cab",
+   "body": "Toilet lamp, inside",
    "grip": {
-    "x": -0.575,
-    "y": 2.5,
+    "x": -0.602,
+    "y": 2.8,
     "z": 11.227
    }
   },
   {
-   "name": "Toilet lid",
-   "label": "Lift the lid",
-   "room": "Toilet",
-   "kind": "lid",
-   "body": "Toilet lid",
-   "grip": {
-    "x": -0.915,
-    "y": 1.845,
-    "z": 10.22
-   }
-  },
-  {
-   "name": "Flush",
-   "label": "Flush",
-   "room": "Toilet",
-   "kind": "button",
-   "body": "Flush",
-   "grip": {
-    "x": -1.065,
-    "y": 2.26,
-    "z": 9.812
-   }
-  },
-  {
-   "name": "Basin",
-   "label": "Fold out the basin",
-   "room": "Toilet",
-   "kind": "basin",
-   "body": "Basin",
-   "grip": {
-    "x": -0.94,
-    "y": 2.525,
-    "z": 11.115
-   }
-  },
-  {
-   "name": "Basin tap",
-   "label": "Water",
-   "room": "Toilet",
-   "kind": "button",
-   "body": "Basin tap",
-   "grip": {
-    "x": -0.84,
-    "y": 2.585,
-    "z": 11.195
-   }
-  },
-  {
-   "name": "Mirror 1",
+   "name": "Store locker 1",
    "label": "Open locker",
    "room": "Toilet",
    "kind": "touch",
-   "body": "Mirror 1",
+   "body": "Store locker 1",
    "grip": {
-    "x": -1.1115,
-    "y": 3.02,
-    "z": 11.09
+    "x": -1.1965,
+    "y": 1.7765,
+    "z": 10.03
    }
   },
   {
-   "name": "Shower head",
-   "label": "Take the shower",
+   "name": "Store locker 2",
+   "label": "Open locker",
    "room": "Toilet",
-   "kind": "tool",
-   "body": "Shower head",
+   "kind": "touch",
+   "body": "Store locker 2",
    "grip": {
-    "x": -1.2791,
-    "y": 2.8238,
-    "z": 10.97
+    "x": -1.1965,
+    "y": 2.7565,
+    "z": 10.03
    }
   },
   {
-   "name": "Shower tap",
-   "label": "Shower",
+   "name": "Store chest 1",
+   "label": "Open locker",
    "room": "Toilet",
-   "kind": "knob",
-   "body": "Shower tap",
+   "kind": "touch",
+   "body": "Store chest 1",
    "grip": {
-    "x": -1.3871,
-    "y": 2.1186,
-    "z": 11.06
+    "x": -1.1965,
+    "y": 1.89,
+    "z": 11.015
    }
   },
   {
@@ -2669,19 +1985,7 @@
    "kind": "switch",
    "body": "Start core",
    "grip": {
-    "x": -0.832,
-    "y": 1.9368,
-    "z": 14.6572
-   }
-  },
-  {
-   "name": "Start pumps",
-   "label": "Pumps",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Start pumps",
-   "grip": {
-    "x": -0.745,
+    "x": -0.822,
     "y": 1.9368,
     "z": 14.6572
    }
@@ -2693,7 +1997,7 @@
    "kind": "switch",
    "body": "Start port",
    "grip": {
-    "x": -0.658,
+    "x": -0.702,
     "y": 1.9368,
     "z": 14.6572
    }
@@ -2705,7 +2009,7 @@
    "kind": "switch",
    "body": "Start stbd",
    "grip": {
-    "x": -0.571,
+    "x": -0.582,
     "y": 1.9368,
     "z": 14.6572
    }
@@ -2723,159 +2027,15 @@
    }
   },
   {
-   "name": "Brake",
-   "label": "Parking brake",
+   "name": "Circuit drive",
+   "label": "Drive circuit",
    "room": "Cab and cell",
-   "kind": "lever",
-   "body": "Brake",
+   "kind": "switch",
+   "body": "Circuit drive",
    "grip": {
     "x": -0.597,
-    "y": 1.9274,
+    "y": 1.9284,
     "z": 14.4574
-   }
-  },
-  {
-   "name": "Radio volume",
-   "label": "Radio volume",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Radio volume",
-   "grip": {
-    "x": -0.832,
-    "y": 1.8946,
-    "z": 14.2486
-   }
-  },
-  {
-   "name": "Radio channel",
-   "label": "Radio channel",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Radio channel",
-   "grip": {
-    "x": -0.722,
-    "y": 1.8946,
-    "z": 14.2486
-   }
-  },
-  {
-   "name": "Screens left",
-   "label": "Change the port screens",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Screens left",
-   "grip": {
-    "x": -0.632,
-    "y": 1.8946,
-    "z": 14.2486
-   }
-  },
-  {
-   "name": "Screens right",
-   "label": "Change the starboard screens",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Screens right",
-   "grip": {
-    "x": -0.542,
-    "y": 1.8946,
-    "z": 14.2486
-   }
-  },
-  {
-   "name": "Clamp lever 1",
-   "label": "Clamp 1",
-   "room": "Cab and cell",
-   "kind": "lever",
-   "body": "Clamp lever 1",
-   "grip": {
-    "x": 0.552,
-    "y": 2.0026,
-    "z": 14.5794
-   }
-  },
-  {
-   "name": "Clamp lock 1",
-   "label": "Lock clamp 1",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Clamp lock 1",
-   "grip": {
-    "x": 0.552,
-    "y": 1.8935,
-    "z": 14.4138
-   }
-  },
-  {
-   "name": "Clamp lever 2",
-   "label": "Clamp 2",
-   "room": "Cab and cell",
-   "kind": "lever",
-   "body": "Clamp lever 2",
-   "grip": {
-    "x": 0.652,
-    "y": 2.0026,
-    "z": 14.5794
-   }
-  },
-  {
-   "name": "Clamp lock 2",
-   "label": "Lock clamp 2",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Clamp lock 2",
-   "grip": {
-    "x": 0.652,
-    "y": 1.8935,
-    "z": 14.4138
-   }
-  },
-  {
-   "name": "Clamp lever 3",
-   "label": "Clamp 3",
-   "room": "Cab and cell",
-   "kind": "lever",
-   "body": "Clamp lever 3",
-   "grip": {
-    "x": 0.752,
-    "y": 2.0026,
-    "z": 14.5794
-   }
-  },
-  {
-   "name": "Clamp lock 3",
-   "label": "Lock clamp 3",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Clamp lock 3",
-   "grip": {
-    "x": 0.752,
-    "y": 1.8935,
-    "z": 14.4138
-   }
-  },
-  {
-   "name": "Clamp lever 4",
-   "label": "Clamp 4",
-   "room": "Cab and cell",
-   "kind": "lever",
-   "body": "Clamp lever 4",
-   "grip": {
-    "x": 0.852,
-    "y": 2.0026,
-    "z": 14.5794
-   }
-  },
-  {
-   "name": "Clamp lock 4",
-   "label": "Lock clamp 4",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Clamp lock 4",
-   "grip": {
-    "x": 0.852,
-    "y": 1.8935,
-    "z": 14.4138
    }
   },
   {
@@ -2886,32 +2046,44 @@
    "body": "Ramp switch",
    "grip": {
     "x": 0.552,
-    "y": 1.9194,
-    "z": 14.2426
+    "y": 1.9282,
+    "z": 14.4524
    }
   },
   {
-   "name": "Hoist power",
-   "label": "Hoist power",
+   "name": "Wiper switch",
+   "label": "Wipers",
    "room": "Cab and cell",
    "kind": "switch",
-   "body": "Hoist power",
+   "body": "Wiper switch",
    "grip": {
-    "x": 0.722,
-    "y": 1.9194,
-    "z": 14.2426
+    "x": 0.672,
+    "y": 1.9222,
+    "z": 14.4527
    }
   },
   {
-   "name": "Hold air",
-   "label": "Empty or fill the hold",
+   "name": "Cab heat",
+   "label": "Cab heat",
    "room": "Cab and cell",
-   "kind": "button",
-   "body": "Hold air",
+   "kind": "knob",
+   "body": "Cab heat",
+   "grip": {
+    "x": 0.762,
+    "y": 1.9034,
+    "z": 14.4585
+   }
+  },
+  {
+   "name": "Panel light",
+   "label": "Screens",
+   "room": "Cab and cell",
+   "kind": "knob",
+   "body": "Panel light",
    "grip": {
     "x": 0.852,
-    "y": 1.8864,
-    "z": 14.244
+    "y": 1.9034,
+    "z": 14.4585
    }
   },
   {
@@ -2922,8 +2094,8 @@
    "body": "Lamps head",
    "grip": {
     "x": 0.552,
-    "y": 1.905,
-    "z": 14.043
+    "y": 1.9146,
+    "z": 14.2728
    }
   },
   {
@@ -2933,9 +2105,9 @@
    "kind": "switch",
    "body": "Lamps work",
    "grip": {
-    "x": 0.652,
-    "y": 1.905,
-    "z": 14.043
+    "x": 0.627,
+    "y": 1.9146,
+    "z": 14.2728
    }
   },
   {
@@ -2945,9 +2117,9 @@
    "kind": "switch",
    "body": "Lamps hold",
    "grip": {
-    "x": 0.752,
-    "y": 1.905,
-    "z": 14.043
+    "x": 0.702,
+    "y": 1.9146,
+    "z": 14.2728
    }
   },
   {
@@ -2957,250 +2129,58 @@
    "kind": "switch",
    "body": "Lamps lock",
    "grip": {
-    "x": 0.852,
-    "y": 1.905,
-    "z": 14.043
+    "x": 0.777,
+    "y": 1.9146,
+    "z": 14.2728
    }
   },
   {
-   "name": "Overhead head",
-   "label": "Head lamps",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead head",
-   "grip": {
-    "x": -0.265,
-    "y": 3.1452,
-    "z": 14.378
-   }
-  },
-  {
-   "name": "Overhead work",
-   "label": "Work lamps",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead work",
-   "grip": {
-    "x": -0.159,
-    "y": 3.1452,
-    "z": 14.378
-   }
-  },
-  {
-   "name": "Overhead boom",
-   "label": "Boom lamps",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead boom",
-   "grip": {
-    "x": -0.053,
-    "y": 3.1452,
-    "z": 14.378
-   }
-  },
-  {
-   "name": "Overhead cab",
+   "name": "Lamps cab",
    "label": "Cab lamps",
    "room": "Cab and cell",
    "kind": "switch",
-   "body": "Overhead cab",
+   "body": "Lamps cab",
    "grip": {
-    "x": 0.053,
-    "y": 3.1452,
-    "z": 14.378
+    "x": 0.852,
+    "y": 1.9146,
+    "z": 14.2728
    }
   },
   {
-   "name": "Overhead wiper",
-   "label": "Wipers",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead wiper",
-   "grip": {
-    "x": 0.159,
-    "y": 3.1452,
-    "z": 14.378
-   }
-  },
-  {
-   "name": "Overhead demist",
-   "label": "Window heat",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead demist",
-   "grip": {
-    "x": 0.265,
-    "y": 3.1452,
-    "z": 14.378
-   }
-  },
-  {
-   "name": "Overhead cool",
-   "label": "Radiators",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead cool",
-   "grip": {
-    "x": -0.265,
-    "y": 3.099,
-    "z": 14.4778
-   }
-  },
-  {
-   "name": "Overhead shield",
-   "label": "Reactor shield",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead shield",
-   "grip": {
-    "x": -0.159,
-    "y": 3.099,
-    "z": 14.4778
-   }
-  },
-  {
-   "name": "Overhead batt",
-   "label": "Batteries",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead batt",
-   "grip": {
-    "x": -0.053,
-    "y": 3.099,
-    "z": 14.4778
-   }
-  },
-  {
-   "name": "Overhead cross",
-   "label": "Bus tie",
-   "room": "Cab and cell",
-   "kind": "switch",
-   "body": "Overhead cross",
-   "grip": {
-    "x": 0.053,
-    "y": 3.099,
-    "z": 14.4778
-   }
-  },
-  {
-   "name": "Cab heat",
-   "label": "Cab heat",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Cab heat",
-   "grip": {
-    "x": 0.175,
-    "y": 3.1189,
-    "z": 14.4871
-   }
-  },
-  {
-   "name": "Panel light",
-   "label": "Panel light",
-   "room": "Cab and cell",
-   "kind": "knob",
-   "body": "Panel light",
-   "grip": {
-    "x": 0.27,
-    "y": 3.1189,
-    "z": 14.4871
-   }
-  },
-  {
-   "name": "Drop all button",
-   "label": "Drop all pods",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Drop all button",
-   "grip": {
-    "x": -0.2,
-    "y": 3.0716,
-    "z": 14.6084
-   }
-  },
-  {
-   "name": "Drop all cover",
-   "label": "Lift the cover",
-   "room": "Cab and cell",
-   "kind": "cover",
-   "body": "Drop all cover",
-   "grip": {
-    "x": -0.2,
-    "y": 3.0333,
-    "z": 14.6293
-   }
-  },
-  {
-   "name": "Fire button",
-   "label": "Fire bottles",
-   "room": "Cab and cell",
-   "kind": "button",
-   "body": "Fire button",
-   "grip": {
-    "x": 0.0,
-    "y": 3.0716,
-    "z": 14.6084
-   }
-  },
-  {
-   "name": "Fire cover",
-   "label": "Lift the cover",
-   "room": "Cab and cell",
-   "kind": "cover",
-   "body": "Fire cover",
-   "grip": {
-    "x": 0.0,
-    "y": 3.0333,
-    "z": 14.6293
-   }
-  },
-  {
-   "name": "Cab tools",
-   "label": "Open Tools",
+   "name": "Cab locker 1",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
-   "body": "Cab tools",
+   "body": "Cab locker 1",
    "grip": {
     "x": 1.015,
-    "y": 1.744,
-    "z": 13.34
+    "y": 1.7868,
+    "z": 13.0385
    }
   },
   {
-   "name": "Cab charts",
-   "label": "Open Charts",
+   "name": "Cab locker 2",
+   "label": "Open locker",
    "room": "Cab and cell",
    "kind": "touch",
-   "body": "Cab charts",
+   "body": "Cab locker 2",
    "grip": {
     "x": 1.015,
-    "y": 3.01,
-    "z": 13.34
-   }
-  },
-  {
-   "name": "Jump seat",
-   "label": "Fold down the seat",
-   "room": "Cab and cell",
-   "kind": "seat",
-   "body": "Jump seat",
-   "grip": {
-    "x": -1.01,
-    "y": 2.24,
-    "z": 13.195
+    "y": 2.7368,
+    "z": 13.0385
    }
   }
  ],
  "screens": [
   {
-   "name": "Power board screen",
-   "page": "power",
-   "room": "Works lock",
-   "body": "",
+   "name": "Clock",
+   "page": "clock",
+   "room": "Cab and cell",
+   "body": "Cab",
    "center": {
-    "x": 1.2,
-    "y": 2.07,
-    "z": 7.6415
+    "x": 0.702,
+    "y": 1.8914,
+    "z": 14.6591
    },
    "right": {
     "x": 1.0,
@@ -3209,16 +2189,16 @@
    },
    "up": {
     "x": 0.0,
-    "y": 1.0,
-    "z": 0.0
+    "y": 0.04207,
+    "z": 0.99911
    },
    "normal": {
     "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
+    "y": 0.99911,
+    "z": -0.04207
    },
-   "width": 0.42,
-   "height": 0.3
+   "width": 0.3,
+   "height": 0.12
   },
   {
    "name": "Screen port 1",
@@ -3387,149 +2367,6 @@
    },
    "width": 0.205,
    "height": 0.36
-  },
-  {
-   "name": "Clock",
-   "page": "clock",
-   "room": "Cab and cell",
-   "body": "Cab",
-   "center": {
-    "x": 0.225,
-    "y": 3.083,
-    "z": 14.6137
-   },
-   "right": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "up": {
-    "x": 0.0,
-    "y": 0.41982,
-    "z": -0.90761
-   },
-   "normal": {
-    "x": 0.0,
-    "y": -0.90761,
-    "z": -0.41982
-   },
-   "width": 0.15,
-   "height": 0.06
-  }
- ],
- "stands": [
-  {
-   "position": {
-    "x": 1.42,
-    "y": 0.1,
-    "z": 2.9
-   },
-   "size": {
-    "x": 1.2,
-    "y": 1.2,
-    "z": 1.2
-   },
-   "maxKg": 750
-  },
-  {
-   "position": {
-    "x": 1.42,
-    "y": 0.1,
-    "z": 1.15
-   },
-   "size": {
-    "x": 1.2,
-    "y": 1.2,
-    "z": 1.2
-   },
-   "maxKg": 750
-  },
-  {
-   "position": {
-    "x": 1.42,
-    "y": 0.1,
-    "z": -0.6
-   },
-   "size": {
-    "x": 1.2,
-    "y": 1.2,
-    "z": 1.2
-   },
-   "maxKg": 750
-  }
- ],
- "berths": [
-  {
-   "name": "Drover",
-   "position": {
-    "x": -1.2,
-    "y": 0.0,
-    "z": -3.9
-   },
-   "size": {
-    "x": 1.46,
-    "y": 1.86,
-    "z": 2.55
-   },
-   "yaw": 0,
-   "path": [
-    {
-     "x": -0.55,
-     "y": 0.0,
-     "z": -8.64
-    },
-    {
-     "x": -0.55,
-     "y": 0.0,
-     "z": -7.8
-    },
-    {
-     "x": -1.2,
-     "y": 0.0,
-     "z": -4.6
-    },
-    {
-     "x": -1.2,
-     "y": 0.0,
-     "z": -3.9
-    }
-   ]
-  },
-  {
-   "name": "Trike",
-   "position": {
-    "x": -0.95,
-    "y": 0.0,
-    "z": 2.75
-   },
-   "size": {
-    "x": 1.01,
-    "y": 1.81,
-    "z": 2.12
-   },
-   "yaw": 0,
-   "path": [
-    {
-     "x": 0.15,
-     "y": 0.0,
-     "z": -8.64
-    },
-    {
-     "x": 0.15,
-     "y": 0.0,
-     "z": -1.2
-    },
-    {
-     "x": -0.95,
-     "y": 0.0,
-     "z": 2.6
-    },
-    {
-     "x": -0.95,
-     "y": 0.0,
-     "z": 2.75
-    }
-   ]
   }
  ],
  "ramp": {
@@ -3882,17 +2719,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": 0.4403,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": 0.4405,
+    "y": 5.5448,
+    "z": 8.6541
    },
    "direction": {
-    "x": 0.0167,
-    "y": -0.27548,
-    "z": 0.96116
+    "x": 0.03593,
+    "y": -0.34709,
+    "z": 0.93714
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -3910,17 +2747,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": 1.1007,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": 1.1013,
+    "y": 5.5448,
+    "z": 8.654
    },
    "direction": {
-    "x": 0.04171,
-    "y": -0.27528,
-    "z": 0.96046
+    "x": 0.08953,
+    "y": -0.34592,
+    "z": 0.93398
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -3938,17 +2775,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": 1.7611,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": 1.7621,
+    "y": 5.5448,
+    "z": 8.6539
    },
    "direction": {
-    "x": 0.06664,
-    "y": -0.27491,
-    "z": 0.95916
+    "x": 0.14236,
+    "y": -0.34378,
+    "z": 0.9282
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -3966,17 +2803,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": 2.2615,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": 2.2627,
+    "y": 5.5449,
+    "z": 8.6538
    },
    "direction": {
-    "x": 0.08546,
-    "y": -0.27452,
-    "z": 0.95778
+    "x": 0.18162,
+    "y": -0.34154,
+    "z": 0.92215
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -3994,17 +2831,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": -0.4403,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": -0.4405,
+    "y": 5.5448,
+    "z": 8.6541
    },
    "direction": {
-    "x": -0.0167,
-    "y": -0.27548,
-    "z": 0.96116
+    "x": -0.03593,
+    "y": -0.34709,
+    "z": 0.93714
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -4022,17 +2859,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": -1.1007,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": -1.1013,
+    "y": 5.5448,
+    "z": 8.654
    },
    "direction": {
-    "x": -0.04171,
-    "y": -0.27528,
-    "z": 0.96046
+    "x": -0.08953,
+    "y": -0.34592,
+    "z": 0.93398
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -4050,17 +2887,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": -1.7611,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": -1.7621,
+    "y": 5.5448,
+    "z": 8.6539
    },
    "direction": {
-    "x": -0.06664,
-    "y": -0.27491,
-    "z": 0.95916
+    "x": -0.14236,
+    "y": -0.34378,
+    "z": 0.9282
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -4078,17 +2915,17 @@
    "kind": "work",
    "label": "Brow flood",
    "position": {
-    "x": -2.2615,
-    "y": 6.0053,
-    "z": 8.6863
+    "x": -2.2627,
+    "y": 5.5449,
+    "z": 8.6538
    },
    "direction": {
-    "x": -0.08546,
-    "y": -0.27452,
-    "z": 0.95778
+    "x": -0.18162,
+    "y": -0.34154,
+    "z": 0.92215
    },
-   "radius": 0.085,
-   "cone": 42,
+   "radius": 0.075,
+   "cone": 58,
    "kilolumen": 9,
    "finish": "Dray lamp / clear lens",
    "body": "",
@@ -6150,9 +4987,9 @@
    "kind": "room",
    "label": "Toilet",
    "position": {
-    "x": -0.94,
+    "x": -0.915,
     "y": 3.355,
-    "z": 11.185
+    "z": 11.197
    },
    "direction": {
     "x": 0.0,
@@ -6622,121 +5459,6 @@
    "room": "Hold"
   },
   {
-   "name": "Case stand 1",
-   "shape": "box",
-   "center": {
-    "x": 1.42,
-    "y": 0.05,
-    "z": 2.9
-   },
-   "size": {
-    "x": 1.2,
-    "y": 0.1,
-    "z": 1.2
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "floor",
-   "room": "Hold"
-  },
-  {
-   "name": "Case stand 2",
-   "shape": "box",
-   "center": {
-    "x": 1.42,
-    "y": 0.05,
-    "z": 1.15
-   },
-   "size": {
-    "x": 1.2,
-    "y": 0.1,
-    "z": 1.2
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "floor",
-   "room": "Hold"
-  },
-  {
-   "name": "Case stand 3",
-   "shape": "box",
-   "center": {
-    "x": 1.42,
-    "y": 0.05,
-    "z": -0.6
-   },
-   "size": {
-    "x": 1.2,
-    "y": 0.1,
-    "z": 1.2
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "floor",
-   "room": "Hold"
-  },
-  {
-   "name": "Suit rack",
-   "shape": "box",
-   "center": {
-    "x": -1.4675,
-    "y": 0.975,
-    "z": 5.01
-   },
-   "size": {
-    "x": 1.465,
-    "y": 1.95,
-    "z": 0.62
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "solid",
-   "room": "Works lock"
-  },
-  {
-   "name": "Bench stool",
-   "shape": "box",
-   "center": {
-    "x": 1.7,
-    "y": 0.32,
-    "z": 5.5
-   },
-   "size": {
-    "x": 0.32,
-    "y": 0.64,
-    "z": 0.32
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "Bench stool",
-   "use": "solid",
-   "room": "Works lock"
-  },
-  {
    "name": "Bench",
    "shape": "box",
    "center": {
@@ -6760,30 +5482,7 @@
    "room": "Works lock"
   },
   {
-   "name": "Things on the bench",
-   "shape": "box",
-   "center": {
-    "x": 1.8975,
-    "y": 1.12,
-    "z": 5.93
-   },
-   "size": {
-    "x": 0.695,
-    "y": 0.4,
-    "z": 1.5
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "solid",
-   "room": "Works lock"
-  },
-  {
-   "name": "Power board",
+   "name": "Cabinet",
    "shape": "box",
    "center": {
     "x": 1.51,
@@ -6894,29 +5593,6 @@
     "w": 1
    },
    "body": "Cell door",
-   "use": "solid",
-   "room": "Works lock"
-  },
-  {
-   "name": "Cell rack",
-   "shape": "box",
-   "center": {
-    "x": -1.0975,
-    "y": 0.865,
-    "z": 7.484
-   },
-   "size": {
-    "x": 0.72,
-    "y": 1.07,
-    "z": 0.368
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
    "use": "solid",
    "room": "Works lock"
   },
@@ -7427,17 +6103,17 @@
    "room": "Toilet"
   },
   {
-   "name": "Toilet bowl",
+   "name": "Store locker",
    "shape": "box",
    "center": {
-    "x": -0.915,
-    "y": 1.625,
-    "z": 9.97
+    "x": -0.905,
+    "y": 2.475,
+    "z": 9.85
    },
    "size": {
-    "x": 0.41,
-    "y": 0.45,
-    "z": 0.54
+    "x": 0.69,
+    "y": 2.15,
+    "z": 0.3
    },
    "rotation": {
     "x": 0,
@@ -7450,17 +6126,17 @@
    "room": "Toilet"
   },
   {
-   "name": "Basin folded",
+   "name": "Store chest",
    "shape": "box",
    "center": {
-    "x": -0.94,
-    "y": 2.38,
-    "z": 11.17
+    "x": -0.905,
+    "y": 1.875,
+    "z": 11.135
    },
    "size": {
-    "x": 0.42,
-    "y": 0.48,
-    "z": 0.11
+    "x": 0.69,
+    "y": 0.95,
+    "z": 0.18
    },
    "rotation": {
     "x": 0,
@@ -7542,30 +6218,7 @@
    "room": "Cab and cell"
   },
   {
-   "name": "Overhead panel",
-   "shape": "box",
-   "center": {
-    "x": 0.0,
-    "y": 3.305,
-    "z": 14.5
-   },
-   "size": {
-    "x": 0.68,
-    "y": 0.49,
-    "z": 0.44
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "Cab",
-   "use": "solid",
-   "room": "Cab and cell"
-  },
-  {
-   "name": "Electronics rack",
+   "name": "Cab locker",
    "shape": "box",
    "center": {
     "x": 1.2525,
@@ -7576,29 +6229,6 @@
     "x": 0.435,
     "y": 1.98,
     "z": 0.74
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "Cab",
-   "use": "solid",
-   "room": "Cab and cell"
-  },
-  {
-   "name": "Jump seat back",
-   "shape": "box",
-   "center": {
-    "x": -1.01,
-    "y": 2.1,
-    "z": 13.05
-   },
-   "size": {
-    "x": 0.5,
-    "y": 1.4,
-    "z": 0.14
    },
    "rotation": {
     "x": 0,
@@ -8442,8 +7072,8 @@
    "name": "Stair rail",
    "shape": "box",
    "center": {
-    "x": -3.3337,
-    "y": -0.314,
+    "x": -3.3338,
+    "y": -0.3141,
     "z": 6.9462
    },
    "size": {
@@ -8465,8 +7095,8 @@
    "name": "Stair rail",
    "shape": "box",
    "center": {
-    "x": -3.3337,
-    "y": -0.314,
+    "x": -3.3338,
+    "y": -0.3141,
     "z": 6.0538
    },
    "size": {
@@ -9106,53 +7736,7 @@
    "room": ""
   },
   {
-   "name": "Battery box starboard",
-   "shape": "box",
-   "center": {
-    "x": 1.535,
-    "y": 0.22,
-    "z": 11.625
-   },
-   "size": {
-    "x": 0.73,
-    "y": 0.84,
-    "z": 1.93
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "solid",
-   "room": ""
-  },
-  {
-   "name": "Bottle rack starboard",
-   "shape": "box",
-   "center": {
-    "x": 1.395,
-    "y": 0.25,
-    "z": 13.465
-   },
-   "size": {
-    "x": 0.35,
-    "y": 0.84,
-    "z": 1.43
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "solid",
-   "room": ""
-  },
-  {
-   "name": "Cell lockers starboard",
+   "name": "Cell fairing starboard",
    "shape": "box",
    "center": {
     "x": 1.57,
@@ -9171,29 +7755,6 @@
     "w": 1
    },
    "body": "Cab",
-   "use": "solid",
-   "room": ""
-  },
-  {
-   "name": "Flank locker starboard",
-   "shape": "box",
-   "center": {
-    "x": 2.75,
-    "y": 1.34,
-    "z": -6.23
-   },
-   "size": {
-    "x": 0.46,
-    "y": 0.74,
-    "z": 0.94
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
    "use": "solid",
    "room": ""
   },
@@ -9313,53 +7874,7 @@
    "room": ""
   },
   {
-   "name": "Battery box port",
-   "shape": "box",
-   "center": {
-    "x": -1.535,
-    "y": 0.22,
-    "z": 11.625
-   },
-   "size": {
-    "x": 0.73,
-    "y": 0.84,
-    "z": 1.93
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "solid",
-   "room": ""
-  },
-  {
-   "name": "Bottle rack port",
-   "shape": "box",
-   "center": {
-    "x": -1.395,
-    "y": 0.25,
-    "z": 13.465
-   },
-   "size": {
-    "x": 0.35,
-    "y": 0.84,
-    "z": 1.43
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "solid",
-   "room": ""
-  },
-  {
-   "name": "Cell lockers port",
+   "name": "Cell fairing port",
    "shape": "box",
    "center": {
     "x": -1.57,
@@ -9378,29 +7893,6 @@
     "w": 1
    },
    "body": "Cab",
-   "use": "solid",
-   "room": ""
-  },
-  {
-   "name": "Flank locker port",
-   "shape": "box",
-   "center": {
-    "x": -2.75,
-    "y": 1.34,
-    "z": -6.23
-   },
-   "size": {
-    "x": 0.46,
-    "y": 0.74,
-    "z": 0.94
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
    "use": "solid",
    "room": ""
   },
@@ -9622,7 +8114,7 @@
     "z": 14.293
    },
    "size": {
-    "x": 3.104,
+    "x": 2.48,
     "y": 1.078,
     "z": 3.146
    },
@@ -9637,7 +8129,7 @@
    "room": ""
   },
   {
-   "name": "Batteries",
+   "name": "Keel aft",
    "shape": "box",
    "center": {
     "x": 0.0,
@@ -9645,7 +8137,7 @@
     "z": 10.345
    },
    "size": {
-    "x": 3.784,
+    "x": 2.57,
     "y": 1.078,
     "z": 4.75
    },
@@ -9710,12 +8202,12 @@
    "shape": "box",
    "center": {
     "x": 0.0,
-    "y": 3.8285,
+    "y": 3.8155,
     "z": 14.5885
    },
    "size": {
     "x": 3.86,
-    "y": 0.717,
+    "y": 0.691,
     "z": 3.737
    },
    "rotation": {
@@ -9806,7 +8298,7 @@
     "z": 10.711
    },
    "size": {
-    "x": 3.99,
+    "x": 3.68,
     "y": 0.747,
     "z": 4.018
    },
@@ -9917,13 +8409,13 @@
    "shape": "box",
    "center": {
     "x": -0.003,
-    "y": 4.418,
-    "z": 8.4
+    "y": 4.413,
+    "z": 8.3785
    },
    "size": {
     "x": 4.894,
-    "y": 1.864,
-    "z": 1.4
+    "y": 1.854,
+    "z": 1.357
    },
    "rotation": {
     "x": 0,
@@ -9936,17 +8428,17 @@
    "room": ""
   },
   {
-   "name": "Shield",
+   "name": "Brow",
    "shape": "box",
    "center": {
-    "x": 0.0,
-    "y": 5.439,
-    "z": 8.4065
+    "x": -0.307,
+    "y": 5.618,
+    "z": 8.192
    },
    "size": {
-    "x": 6.76,
-    "y": 1.378,
-    "z": 1.413
+    "x": 5.414,
+    "y": 0.936,
+    "z": 0.984
    },
    "rotation": {
     "x": 0,
@@ -9963,13 +8455,13 @@
    "shape": "box",
    "center": {
     "x": 4.096,
-    "y": 4.1505,
-    "z": 8.396
+    "y": 4.0845,
+    "z": 8.36
    },
    "size": {
     "x": 3.288,
-    "y": 1.899,
-    "z": 1.392
+    "y": 1.767,
+    "z": 1.32
    },
    "rotation": {
     "x": 0,
@@ -9986,13 +8478,13 @@
    "shape": "box",
    "center": {
     "x": -4.095,
-    "y": 4.1505,
-    "z": 8.396
+    "y": 4.0845,
+    "z": 8.36
    },
    "size": {
     "x": 3.29,
-    "y": 1.899,
-    "z": 1.392
+    "y": 1.767,
+    "z": 1.32
    },
    "rotation": {
     "x": 0,
@@ -10751,7 +9243,7 @@
     "z": 14.293
    },
    "size": {
-    "x": 3.024,
+    "x": 2.4,
     "y": 0.05,
     "z": 3.066
    },
@@ -10766,7 +9258,7 @@
    "room": ""
   },
   {
-   "name": "Batteries underside",
+   "name": "Keel aft underside",
    "shape": "box",
    "center": {
     "x": 0.0,
@@ -10774,7 +9266,7 @@
     "z": 10.345
    },
    "size": {
-    "x": 3.704,
+    "x": 2.49,
     "y": 0.05,
     "z": 4.67
    },
@@ -10912,7 +9404,7 @@
     "z": 10.711
    },
    "size": {
-    "x": 3.91,
+    "x": 3.6,
     "y": 0.05,
     "z": 3.938
    },
@@ -15003,180 +13495,6 @@
    "rest": 0
   },
   {
-   "name": "Hold door, hold side open",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 0.975,
-    "y": 1.2,
-    "z": 4.482
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Hold door, hold side shut",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 1.065,
-    "y": 1.2,
-    "z": 4.482
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Needle Hold door, hold side",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": 1.02,
-    "y": 1.355,
-    "z": 4.469
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0.5
-  },
-  {
-   "name": "Hold door, lock side open",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 1.065,
-    "y": 1.2,
-    "z": 4.718
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Hold door, lock side shut",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 0.975,
-    "y": 1.2,
-    "z": 4.718
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Needle Hold door, lock side",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": 1.02,
-    "y": 1.355,
-    "z": 4.731
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0.5
-  },
-  {
    "name": "Hoist pendant",
    "kind": "slide",
    "parent": "",
@@ -15206,180 +13524,6 @@
    "rest": 0
   },
   {
-   "name": "Ramp down, inside starboard",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 2.18,
-    "y": 1.685,
-    "z": -7.7879
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Ramp up, inside starboard",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 2.18,
-    "y": 1.6,
-    "z": -7.7879
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Ramp stop, inside starboard",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 2.18,
-    "y": 1.505,
-    "z": -7.7879
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Ramp down, inside port",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": -2.18,
-    "y": 1.685,
-    "z": -7.7879
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Ramp up, inside port",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": -2.18,
-    "y": 1.6,
-    "z": -7.7879
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Ramp stop, inside port",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": -2.18,
-    "y": 1.505,
-    "z": -7.7879
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
    "name": "Ramp bridge",
    "kind": "hinge",
    "parent": "",
@@ -15396,238 +13540,6 @@
    },
    "min": 0,
    "max": 92,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Charge plug drover",
-   "kind": "slide",
-   "parent": "",
-   "role": "tool",
-   "pivot": {
-    "x": -2.148,
-    "y": 1.075,
-    "z": -3.1607
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.09,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Charge plug trike",
-   "kind": "slide",
-   "parent": "",
-   "role": "tool",
-   "pivot": {
-    "x": -2.148,
-    "y": 1.075,
-    "z": 3.825
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.09,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Stand 1 lock inner",
-   "kind": "hinge",
-   "parent": "",
-   "role": "lock",
-   "pivot": {
-    "x": 0.808,
-    "y": 0.05,
-    "z": 2.9
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 58,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Stand 1 lock outer",
-   "kind": "hinge",
-   "parent": "",
-   "role": "lock",
-   "pivot": {
-    "x": 2.032,
-    "y": 0.05,
-    "z": 2.9
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 58,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Stand 2 lock inner",
-   "kind": "hinge",
-   "parent": "",
-   "role": "lock",
-   "pivot": {
-    "x": 0.808,
-    "y": 0.05,
-    "z": 1.15
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 58,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Stand 2 lock outer",
-   "kind": "hinge",
-   "parent": "",
-   "role": "lock",
-   "pivot": {
-    "x": 2.032,
-    "y": 0.05,
-    "z": 1.15
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 58,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Stand 3 lock inner",
-   "kind": "hinge",
-   "parent": "",
-   "role": "lock",
-   "pivot": {
-    "x": 0.808,
-    "y": 0.05,
-    "z": -0.6
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 58,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Hold",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Stand 3 lock outer",
-   "kind": "hinge",
-   "parent": "",
-   "role": "lock",
-   "pivot": {
-    "x": 2.032,
-    "y": 0.05,
-    "z": -0.6
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 58,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -15757,238 +13669,6 @@
    "rest": 0
   },
   {
-   "name": "Needle Outside pressure",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": -2.202,
-    "y": 1.455,
-    "z": 7.358
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0.1
-  },
-  {
-   "name": "Needle Lock pressure",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": -2.202,
-    "y": 1.455,
-    "z": 7.498
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0.6
-  },
-  {
-   "name": "Crew door open, inside",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": -2.215,
-    "y": 1.315,
-    "z": 7.345
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Crew door shut, inside",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": -2.215,
-    "y": 1.315,
-    "z": 7.42
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Lock air",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": -2.215,
-    "y": 1.315,
-    "z": 7.495
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Crew door crank",
-   "kind": "hinge",
-   "parent": "",
-   "role": "crank",
-   "pivot": {
-    "x": -2.211,
-    "y": 0.86,
-    "z": 7.42
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 720,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Suit 1 hose",
-   "kind": "slide",
-   "parent": "",
-   "role": "tool",
-   "pivot": {
-    "x": -2.09,
-    "y": 1.565,
-    "z": 4.77
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 0.1,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Suit 2 hose",
-   "kind": "slide",
-   "parent": "",
-   "role": "tool",
-   "pivot": {
-    "x": -1.37,
-    "y": 1.565,
-    "z": 4.77
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 0.1,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
    "name": "Bench 1",
    "kind": "slide",
    "parent": "",
@@ -15996,7 +13676,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.2582,
-    "z": 7.0695
+    "z": 7.0443
    },
    "axis": {
     "x": -1.0,
@@ -16025,7 +13705,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.5483,
-    "z": 7.0695
+    "z": 7.0443
    },
    "axis": {
     "x": -1.0,
@@ -16054,7 +13734,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.7791,
-    "z": 7.0695
+    "z": 7.0443
    },
    "axis": {
     "x": -1.0,
@@ -16083,7 +13763,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.2582,
-    "z": 6.6085
+    "z": 6.533
    },
    "axis": {
     "x": -1.0,
@@ -16112,7 +13792,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.5483,
-    "z": 6.6085
+    "z": 6.533
    },
    "axis": {
     "x": -1.0,
@@ -16141,7 +13821,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.7791,
-    "z": 6.6085
+    "z": 6.533
    },
    "axis": {
     "x": -1.0,
@@ -16170,7 +13850,7 @@
    "pivot": {
     "x": 1.535,
     "y": 0.489,
-    "z": 5.9435
+    "z": 5.6671
    },
    "axis": {
     "x": 0.0,
@@ -16192,80 +13872,22 @@
    "rest": 0
   },
   {
-   "name": "Bench stool",
-   "kind": "slide",
-   "parent": "",
-   "role": "seat",
-   "pivot": {
-    "x": 1.655,
-    "y": 0.0,
-    "z": 5.5
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.55,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Vice jaw",
-   "kind": "slide",
-   "parent": "",
-   "role": "tool",
-   "pivot": {
-    "x": 1.5,
-    "y": 1.005,
-    "z": 6.52
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.1,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Vice bar",
+   "name": "Bench 8",
    "kind": "hinge",
-   "parent": "Vice jaw",
-   "role": "crank",
+   "parent": "",
+   "role": "touch",
    "pivot": {
-    "x": 1.44,
-    "y": 1.005,
-    "z": 6.52
+    "x": 1.535,
+    "y": 0.489,
+    "z": 5.6601
    },
    "axis": {
-    "x": 1.0,
-    "y": 0.0,
+    "x": 0.0,
+    "y": 1.0,
     "z": 0.0
    },
    "min": 0,
-   "max": 720,
+   "max": 100,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -16337,267 +13959,6 @@
    "rest": 0
   },
   {
-   "name": "Needle Board core",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": 1.6,
-    "y": 2.14,
-    "z": 7.642
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0.62
-  },
-  {
-   "name": "Needle Board bus a",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": 1.76,
-    "y": 2.14,
-    "z": 7.642
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0.55
-  },
-  {
-   "name": "Needle Board bus b",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": 1.92,
-    "y": 2.14,
-    "z": 7.642
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0.57
-  },
-  {
-   "name": "Circuit lift",
-   "kind": "hinge",
-   "parent": "",
-   "role": "switch",
-   "pivot": {
-    "x": 1.555,
-    "y": 1.975,
-    "z": 7.646
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Circuit drive",
-   "kind": "hinge",
-   "parent": "",
-   "role": "switch",
-   "pivot": {
-    "x": 1.68,
-    "y": 1.975,
-    "z": 7.646
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Circuit cabin",
-   "kind": "hinge",
-   "parent": "",
-   "role": "switch",
-   "pivot": {
-    "x": 1.805,
-    "y": 1.975,
-    "z": 7.646
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Circuit hold",
-   "kind": "hinge",
-   "parent": "",
-   "role": "switch",
-   "pivot": {
-    "x": 1.93,
-    "y": 1.975,
-    "z": 7.646
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Main switch",
-   "kind": "hinge",
-   "parent": "",
-   "role": "switch",
-   "pivot": {
-    "x": 1.04,
-    "y": 1.4,
-    "z": 7.625
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 150,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Breaker door",
-   "kind": "hinge",
-   "parent": "",
-   "role": "door2",
-   "pivot": {
-    "x": 2.069,
-    "y": 1.42,
-    "z": 7.583
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -1.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 88,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
    "name": "Cell door",
    "kind": "slide",
    "parent": "",
@@ -16625,93 +13986,6 @@
    "step": 0,
    "follows": "",
    "rest": 0
-  },
-  {
-   "name": "Cell door, lock side open",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 0.715,
-    "y": 1.14,
-    "z": 7.767
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Cell door, lock side shut",
-   "kind": "slide",
-   "parent": "",
-   "role": "button",
-   "pivot": {
-    "x": 0.805,
-    "y": 1.14,
-    "z": 7.767
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 1.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Needle Cell door, lock side",
-   "kind": "hinge",
-   "parent": "",
-   "role": "needle",
-   "pivot": {
-    "x": 0.76,
-    "y": 1.295,
-    "z": 7.754
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Works lock",
-   "step": 0,
-   "follows": "",
-   "rest": 0.5
   },
   {
    "name": "Wardrobe 1",
@@ -16888,151 +14162,6 @@
    "rest": 0
   },
   {
-   "name": "Needle Oxygen",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "needle",
-   "pivot": {
-    "x": -0.487,
-    "y": 2.64,
-    "z": 8.735
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0.7
-  },
-  {
-   "name": "Needle Water tank",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "needle",
-   "pivot": {
-    "x": -0.487,
-    "y": 2.64,
-    "z": 9.3
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0.45
-  },
-  {
-   "name": "Cell door, crew side open",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -0.482,
-    "y": 2.52,
-    "z": 8.2
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Cell door, crew side shut",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -0.482,
-    "y": 2.52,
-    "z": 8.29
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Needle Cell door, crew side",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "needle",
-   "pivot": {
-    "x": -0.469,
-    "y": 2.675,
-    "z": 8.245
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 240,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0.5
-  },
-  {
    "name": "Galley 1",
    "kind": "hinge",
    "parent": "Cab",
@@ -17150,187 +14279,13 @@
   },
   {
    "name": "Galley 5",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "touch",
-   "pivot": {
-    "x": -0.72,
-    "y": 1.6307,
-    "z": 12.4632
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.425,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Galley 6",
    "kind": "hinge",
    "parent": "Cab",
    "role": "touch",
    "pivot": {
     "x": -0.72,
-    "y": 1.775,
-    "z": 12.4632
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 88,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Galley tap spout",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "tap",
-   "pivot": {
-    "x": -1.295,
-    "y": 2.371,
-    "z": 11.535
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -1.0,
-    "z": 0.0
-   },
-   "min": -70,
-   "max": 70,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Galley tap",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "tap",
-   "pivot": {
-    "x": -1.295,
-    "y": 2.345,
-    "z": 11.552
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 40,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Hob 1",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "knob",
-   "pivot": {
-    "x": -0.875,
-    "y": 2.306,
-    "z": 12.405
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -1.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 270,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Hob 2",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "knob",
-   "pivot": {
-    "x": -0.875,
-    "y": 2.306,
-    "z": 12.595
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -1.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 270,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Kettle",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "tool",
-   "pivot": {
-    "x": -1.04,
-    "y": 2.307,
-    "z": 12.405
+    "y": 1.877,
+    "z": 12.2298
    },
    "axis": {
     "x": 0.0,
@@ -17338,7 +14293,7 @@
     "z": 0.0
    },
    "min": 0,
-   "max": 0.2,
+   "max": 100,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -17816,101 +14771,14 @@
    "rest": 0
   },
   {
-   "name": "Toilet door, outside",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -0.47,
-    "y": 2.58,
-    "z": 11.227
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Toilet",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Toilet door, inside",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -0.57,
-    "y": 2.58,
-    "z": 11.227
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Toilet",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Toilet lid",
+   "name": "Toilet lamp, outside",
    "kind": "hinge",
    "parent": "Cab",
-   "role": "lid",
+   "role": "switch",
    "pivot": {
-    "x": -0.915,
-    "y": 1.824,
-    "z": 9.845
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 88,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Toilet",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Flush",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -1.065,
-    "y": 2.26,
-    "z": 9.8
+    "x": -0.4668,
+    "y": 2.8,
+    "z": 11.227
    },
    "axis": {
     "x": 0.0,
@@ -17918,7 +14786,7 @@
     "z": -1.0
    },
    "min": 0,
-   "max": 0.005,
+   "max": 36,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -17932,43 +14800,14 @@
    "rest": 0
   },
   {
-   "name": "Basin",
+   "name": "Toilet lamp, inside",
    "kind": "hinge",
    "parent": "Cab",
-   "role": "basin",
+   "role": "switch",
    "pivot": {
-    "x": -0.94,
-    "y": 2.2,
-    "z": 11.2
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 82,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Toilet",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Basin tap",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -0.84,
-    "y": 2.585,
-    "z": 11.207
+    "x": -0.5732,
+    "y": 2.8,
+    "z": 11.227
    },
    "axis": {
     "x": 0.0,
@@ -17976,7 +14815,7 @@
     "z": 1.0
    },
    "min": 0,
-   "max": 0.005,
+   "max": 36,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -17990,18 +14829,18 @@
    "rest": 0
   },
   {
-   "name": "Mirror 1",
+   "name": "Store locker 1",
    "kind": "hinge",
    "parent": "Cab",
    "role": "touch",
    "pivot": {
-    "x": -0.7235,
-    "y": 3.02,
-    "z": 11.12
+    "x": -0.5985,
+    "y": 1.7765,
+    "z": 10.0
    },
    "axis": {
     "x": 0.0,
-    "y": -1.0,
+    "y": 1.0,
     "z": 0.0
    },
    "min": 0,
@@ -18019,22 +14858,22 @@
    "rest": 0
   },
   {
-   "name": "Shower head",
-   "kind": "slide",
+   "name": "Store locker 2",
+   "kind": "hinge",
    "parent": "Cab",
-   "role": "tool",
+   "role": "touch",
    "pivot": {
-    "x": -1.3324,
-    "y": 2.8567,
-    "z": 10.97
+    "x": -0.5985,
+    "y": 2.7565,
+    "z": 10.0
    },
    "axis": {
-    "x": 0.05372,
-    "y": 0.99856,
+    "x": 0.0,
+    "y": 1.0,
     "z": 0.0
    },
-   "min": -0.55,
-   "max": 0.16,
+   "min": 0,
+   "max": 100,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -18048,22 +14887,22 @@
    "rest": 0
   },
   {
-   "name": "Shower tap",
+   "name": "Store chest 1",
    "kind": "hinge",
    "parent": "Cab",
-   "role": "knob",
+   "role": "touch",
    "pivot": {
-    "x": -1.4071,
-    "y": 2.1197,
-    "z": 11.06
+    "x": -0.5985,
+    "y": 1.89,
+    "z": 11.045
    },
    "axis": {
-    "x": -0.99856,
-    "y": 0.05372,
+    "x": 0.0,
+    "y": -1.0,
     "z": 0.0
    },
    "min": 0,
-   "max": 270,
+   "max": 100,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -18285,36 +15124,7 @@
    "parent": "Cab",
    "role": "switch",
    "pivot": {
-    "x": -0.832,
-    "y": 1.9009,
-    "z": 14.6587
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Start pumps",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.745,
+    "x": -0.822,
     "y": 1.9009,
     "z": 14.6587
    },
@@ -18343,7 +15153,7 @@
    "parent": "Cab",
    "role": "switch",
    "pivot": {
-    "x": -0.658,
+    "x": -0.702,
     "y": 1.9009,
     "z": 14.6587
    },
@@ -18372,7 +15182,7 @@
    "parent": "Cab",
    "role": "switch",
    "pivot": {
-    "x": -0.571,
+    "x": -0.582,
     "y": 1.9009,
     "z": 14.6587
    },
@@ -18425,370 +15235,22 @@
    "rest": 0
   },
   {
-   "name": "Brake",
-   "kind": "slide",
+   "name": "Circuit drive",
+   "kind": "hinge",
    "parent": "Cab",
-   "role": "lever",
+   "role": "switch",
    "pivot": {
     "x": -0.597,
-    "y": 1.8834,
-    "z": 14.4593
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.99911,
-    "z": -0.04207
-   },
-   "min": 0,
-   "max": 0.03,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Radio volume",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "knob",
-   "pivot": {
-    "x": -0.832,
-    "y": 1.8746,
-    "z": 14.2495
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 270,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Radio channel",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "knob",
-   "pivot": {
-    "x": -0.722,
-    "y": 1.8746,
-    "z": 14.2495
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 270,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Screens left",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "knob",
-   "pivot": {
-    "x": -0.632,
-    "y": 1.8746,
-    "z": 14.2495
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 270,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Screens right",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "knob",
-   "pivot": {
-    "x": -0.542,
-    "y": 1.8746,
-    "z": 14.2495
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 270,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lever 1",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "lever",
-   "pivot": {
-    "x": 0.552,
-    "y": 1.8627,
-    "z": 14.5853
+    "y": 1.8924,
+    "z": 14.4589
    },
    "axis": {
     "x": -1.0,
     "y": 0.0,
     "z": 0.0
    },
-   "min": -28,
-   "max": 28,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lock 1",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": 0.552,
-    "y": 1.8816,
-    "z": 14.4143
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
    "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lever 2",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "lever",
-   "pivot": {
-    "x": 0.652,
-    "y": 1.8627,
-    "z": 14.5853
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": -28,
-   "max": 28,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lock 2",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": 0.652,
-    "y": 1.8816,
-    "z": 14.4143
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lever 3",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "lever",
-   "pivot": {
-    "x": 0.752,
-    "y": 1.8627,
-    "z": 14.5853
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": -28,
-   "max": 28,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lock 3",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": 0.752,
-    "y": 1.8816,
-    "z": 14.4143
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lever 4",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "lever",
-   "pivot": {
-    "x": 0.852,
-    "y": 1.8627,
-    "z": 14.5853
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": -28,
-   "max": 28,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Clamp lock 4",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": 0.852,
-    "y": 1.8816,
-    "z": 14.4143
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 0.005,
+   "max": 36,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -18808,8 +15270,8 @@
    "role": "switch",
    "pivot": {
     "x": 0.552,
-    "y": 1.8834,
-    "z": 14.2441
+    "y": 1.8922,
+    "z": 14.4539
    },
    "axis": {
     "x": -1.0,
@@ -18831,449 +15293,14 @@
    "rest": 0
   },
   {
-   "name": "Hoist power",
+   "name": "Wiper switch",
    "kind": "hinge",
    "parent": "Cab",
    "role": "switch",
    "pivot": {
-    "x": 0.722,
-    "y": 1.8834,
-    "z": 14.2441
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Hold air",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": 0.852,
-    "y": 1.8744,
-    "z": 14.2445
-   },
-   "axis": {
-    "x": 0.0,
-    "y": -0.99911,
-    "z": 0.04207
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Lamps head",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.552,
-    "y": 1.8738,
-    "z": 14.0443
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Lamps work",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.652,
-    "y": 1.8738,
-    "z": 14.0443
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Lamps hold",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.752,
-    "y": 1.8738,
-    "z": 14.0443
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Lamps lock",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.852,
-    "y": 1.8738,
-    "z": 14.0443
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead head",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.265,
-    "y": 3.1757,
-    "z": 14.3921
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead work",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.159,
-    "y": 3.1757,
-    "z": 14.3921
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead boom",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.053,
-    "y": 3.1757,
-    "z": 14.3921
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead cab",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.053,
-    "y": 3.1757,
-    "z": 14.3921
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead wiper",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.159,
-    "y": 3.1757,
-    "z": 14.3921
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead demist",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.265,
-    "y": 3.1757,
-    "z": 14.3921
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead cool",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.265,
-    "y": 3.1295,
-    "z": 14.4919
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead shield",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.159,
-    "y": 3.1295,
-    "z": 14.4919
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead batt",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": -0.053,
-    "y": 3.1295,
-    "z": 14.4919
-   },
-   "axis": {
-    "x": -1.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "min": 0,
-   "max": 36,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Overhead cross",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "switch",
-   "pivot": {
-    "x": 0.053,
-    "y": 3.1295,
-    "z": 14.4919
+    "x": 0.672,
+    "y": 1.891,
+    "z": 14.454
    },
    "axis": {
     "x": -1.0,
@@ -19300,14 +15327,14 @@
    "parent": "Cab",
    "role": "knob",
    "pivot": {
-    "x": 0.175,
-    "y": 3.1371,
-    "z": 14.4955
+    "x": 0.762,
+    "y": 1.8834,
+    "z": 14.4593
    },
    "axis": {
     "x": 0.0,
-    "y": 0.90761,
-    "z": 0.41982
+    "y": -0.99911,
+    "z": 0.04207
    },
    "min": 0,
    "max": 270,
@@ -19329,14 +15356,14 @@
    "parent": "Cab",
    "role": "knob",
    "pivot": {
-    "x": 0.27,
-    "y": 3.1371,
-    "z": 14.4955
+    "x": 0.852,
+    "y": 1.8834,
+    "z": 14.4593
    },
    "axis": {
     "x": 0.0,
-    "y": 0.90761,
-    "z": 0.41982
+    "y": -0.99911,
+    "z": 0.04207
    },
    "min": 0,
    "max": 270,
@@ -19353,51 +15380,22 @@
    "rest": 0
   },
   {
-   "name": "Drop all button",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": -0.2,
-    "y": 3.0825,
-    "z": 14.6135
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.90761,
-    "z": 0.41982
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Drop all cover",
+   "name": "Lamps head",
    "kind": "hinge",
    "parent": "Cab",
-   "role": "cover",
+   "role": "switch",
    "pivot": {
-    "x": -0.2,
-    "y": 3.0962,
-    "z": 14.579
+    "x": 0.552,
+    "y": 1.8835,
+    "z": 14.2741
    },
    "axis": {
-    "x": 1.0,
+    "x": -1.0,
     "y": 0.0,
     "z": 0.0
    },
    "min": 0,
-   "max": 85,
+   "max": 36,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -19411,51 +15409,109 @@
    "rest": 0
   },
   {
-   "name": "Fire button",
-   "kind": "slide",
-   "parent": "Cab",
-   "role": "button",
-   "pivot": {
-    "x": 0.0,
-    "y": 3.0825,
-    "z": 14.6135
-   },
-   "axis": {
-    "x": 0.0,
-    "y": 0.90761,
-    "z": 0.41982
-   },
-   "min": 0,
-   "max": 0.005,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Fire cover",
+   "name": "Lamps work",
    "kind": "hinge",
    "parent": "Cab",
-   "role": "cover",
+   "role": "switch",
    "pivot": {
-    "x": 0.0,
-    "y": 3.0962,
-    "z": 14.579
+    "x": 0.627,
+    "y": 1.8835,
+    "z": 14.2741
    },
    "axis": {
-    "x": 1.0,
+    "x": -1.0,
     "y": 0.0,
     "z": 0.0
    },
    "min": 0,
-   "max": 85,
+   "max": 36,
+   "toward": "",
+   "point": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "mate": "",
+   "room": "Cab and cell",
+   "step": 0,
+   "follows": "",
+   "rest": 0
+  },
+  {
+   "name": "Lamps hold",
+   "kind": "hinge",
+   "parent": "Cab",
+   "role": "switch",
+   "pivot": {
+    "x": 0.702,
+    "y": 1.8835,
+    "z": 14.2741
+   },
+   "axis": {
+    "x": -1.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "min": 0,
+   "max": 36,
+   "toward": "",
+   "point": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "mate": "",
+   "room": "Cab and cell",
+   "step": 0,
+   "follows": "",
+   "rest": 0
+  },
+  {
+   "name": "Lamps lock",
+   "kind": "hinge",
+   "parent": "Cab",
+   "role": "switch",
+   "pivot": {
+    "x": 0.777,
+    "y": 1.8835,
+    "z": 14.2741
+   },
+   "axis": {
+    "x": -1.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "min": 0,
+   "max": 36,
+   "toward": "",
+   "point": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "mate": "",
+   "room": "Cab and cell",
+   "step": 0,
+   "follows": "",
+   "rest": 0
+  },
+  {
+   "name": "Lamps cab",
+   "kind": "hinge",
+   "parent": "Cab",
+   "role": "switch",
+   "pivot": {
+    "x": 0.852,
+    "y": 1.8835,
+    "z": 14.2741
+   },
+   "axis": {
+    "x": -1.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "min": 0,
+   "max": 36,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -19527,22 +15583,22 @@
    "rest": 0
   },
   {
-   "name": "Cab tools",
-   "kind": "slide",
+   "name": "Cab locker 1",
+   "kind": "hinge",
    "parent": "Cab",
    "role": "touch",
    "pivot": {
     "x": 1.045,
-    "y": 1.652,
-    "z": 13.34
+    "y": 1.7868,
+    "z": 13.6865
    },
    "axis": {
-    "x": -1.0,
-    "y": 0.0,
+    "x": 0.0,
+    "y": 1.0,
     "z": 0.0
    },
    "min": 0,
-   "max": 0.295,
+   "max": 100,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -19556,51 +15612,22 @@
    "rest": 0
   },
   {
-   "name": "Cab charts",
+   "name": "Cab locker 2",
    "kind": "hinge",
    "parent": "Cab",
    "role": "touch",
    "pivot": {
     "x": 1.045,
-    "y": 3.139,
-    "z": 13.34
+    "y": 2.7368,
+    "z": 13.6865
    },
    "axis": {
     "x": 0.0,
-    "y": 0.0,
-    "z": -1.0
-   },
-   "min": 0,
-   "max": 86,
-   "toward": "",
-   "point": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "mate": "",
-   "room": "Cab and cell",
-   "step": 0,
-   "follows": "",
-   "rest": 0
-  },
-  {
-   "name": "Jump seat",
-   "kind": "hinge",
-   "parent": "Cab",
-   "role": "seat",
-   "pivot": {
-    "x": -1.01,
-    "y": 1.855,
-    "z": 13.13
-   },
-   "axis": {
-    "x": 1.0,
-    "y": 0.0,
+    "y": 1.0,
     "z": 0.0
    },
    "min": 0,
-   "max": 90,
+   "max": 100,
    "toward": "",
    "point": {
     "x": 0.0,
@@ -19617,25 +15644,25 @@
  "levels": [
   {
    "asset": "Dray",
-   "triangles": 1221776,
-   "batches": 587,
+   "triangles": 1127954,
+   "batches": 520,
    "fromMetres": 0
   },
   {
    "asset": "DrayNear",
-   "triangles": 265888,
-   "batches": 149,
+   "triangles": 248220,
+   "batches": 140,
    "fromMetres": 30
   },
   {
    "asset": "DrayFar",
-   "triangles": 27932,
-   "batches": 92,
+   "triangles": 26746,
+   "batches": 91,
    "fromMetres": 110
   },
   {
    "asset": "DrayVeryFar",
-   "triangles": 5004,
+   "triangles": 4932,
    "batches": 16,
    "fromMetres": 400
   }
@@ -19841,19 +15868,19 @@
  "roomLevels": [
   {
    "asset": "DrayInside",
-   "triangles": 864602,
-   "batches": 477,
+   "triangles": 681696,
+   "batches": 262,
    "fromMetres": 0
   },
   {
    "asset": "DrayInsideNear",
-   "triangles": 117070,
-   "batches": 273,
+   "triangles": 91790,
+   "batches": 222,
    "fromMetres": 12
   },
   {
    "asset": "DrayInsideFar",
-   "triangles": 7612,
+   "triangles": 7408,
    "batches": 23,
    "fromMetres": 60
   }

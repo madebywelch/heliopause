@@ -1,3 +1,13 @@
+0074
+- The Dray is cleared out: no dead gadgets, no text, a clear hold
+- Drive her crane: E at the yellow control, WASD, Space, Ctrl, F
+- Map and flight screens stand in view from her seat
+- Hold right mouse at the helm to look around. Cruise (Z) clicks
+- Wind is silent in fair weather, you hear it in storms and on peaks
+- A ship knocked into a spin catches herself in a few seconds
+- New menu: your ship in the dunes at low sun, no weather choice
+- One button with a state lamp for ramps and hatches on three ships
+
 0073
 - Snow stays out of closed shelters and blows in at an open door
 - Craters in snow no longer flicker: bare earth walls, snow in patches

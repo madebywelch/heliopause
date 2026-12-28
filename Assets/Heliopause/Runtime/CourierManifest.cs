@@ -5,8 +5,9 @@ namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
     public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife }
-    public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground }
-    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift }
+    // Deck is loose on the floor of the hold, Hoisted is on the hook of the crane.
+    public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted }
+    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Put, Hook, Unhook }
 
     [Serializable]
     public sealed class Shipment
@@ -24,13 +25,16 @@ namespace Heliopause
         public bool Afield;
         // Where it stands while it is on the ground or with such a vehicle.
         [SerializeField] internal Perch Spot;
+        // Where it stands loose in the hold, on the deck of the ship.
+        [SerializeField] internal Vector3 Rest;
+        [SerializeField] internal Quaternion Turn;
         internal bool Away => Stage==FreightStage.Ground || Afield && Stage==FreightStage.Strapped;
         // Older receipts and ordinary ground dispatches pin the terminal only.
         public bool PickupApron;
         public double PickupLZEast => PickupApron?PickupEast-FreightRoute.Apron:PickupEast;
         public bool PickupLeg => Stage==FreightStage.Pickup || Stage!=FreightStage.Secured && !LoadedOnce;
-        // Aboard and fit to travel, in its bay or on a vehicle in the hold.
-        internal bool Stowed => Stage==FreightStage.Secured || Stage==FreightStage.Strapped && LoadedOnce && !Afield;
+        // Aboard, in its bay, on a vehicle in the hold, on the hook or loose on the deck.
+        internal bool Stowed => Stage is FreightStage.Secured or FreightStage.Deck or FreightStage.Hoisted || Stage==FreightStage.Strapped && LoadedOnce && !Afield;
         public int NextWorld => Away?Spot.World:PickupLeg?Origin:Destination;
         // One sealed batch occupies one rack. Keep the wire and save format
         // stable by deriving its contents from the validated product.
@@ -156,7 +160,8 @@ namespace Heliopause
                 if(job==null) continue;
                 if((uint)job.Slot>=capacity || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
                     job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
-                    (uint)job.Stage>(uint)FreightStage.Ground || job.Away && !job.Spot.Valid || job.Stage==FreightStage.Strapped &&
+                    (uint)job.Stage>(uint)FreightStage.Hoisted || job.Stage>=FreightStage.Deck && (capacity!=3 || !job.LoadedOnce) ||
+                    job.Stage==FreightStage.Deck && !Lies(job.Rest,job.Turn) || job.Away && !job.Spot.Valid || job.Stage==FreightStage.Strapped &&
                         (capacity!=3 || (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage) ||
                     (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
                     !Coordinates(job.Origin,job.PickupEast,job.PickupNorth) || !Coordinates(job.Destination,job.DropEast,job.DropNorth))
@@ -168,6 +173,7 @@ namespace Heliopause
                     var other=jobs[j];
                     if(other!=null && (other.Slot==job.Slot || other.Id==job.Id ||
                         job.Carrier>=0 && other.Carrier==job.Carrier ||
+                        job.Stage==FreightStage.Hoisted && other.Stage==job.Stage ||
                         job.Stage==FreightStage.Strapped && other.Stage==job.Stage && other.Bed==job.Bed)) return false;
                 }
                 count++;
@@ -342,7 +348,7 @@ namespace Heliopause
             var job=this[slot];
             if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
                 peer!=game.FreightPeer && game.Crew?.Active!=true ||
-                action!=FreightAction.Secure && !game.FreightLanded) return false;
+                action!=FreightAction.Secure && !(action==FreightAction.Lift && job.Stage==FreightStage.Deck) && !game.FreightLanded) return false;
             bool carrying=job.Stage==FreightStage.Carried && job.Carrier==peer;
             bool firstLoad=action==FreightAction.Secure && !job.LoadedOnce;
             switch(action)
@@ -383,8 +389,8 @@ namespace Heliopause
                     job.Carrier=-1;
                     break;
                 case FreightAction.Lift:
-                    if(job.Stage!=FreightStage.Ground || job.Spot.Sunk || CarriedBy(peer)!=null) return false;
-                    game.Map.Collected(job.Spot,job.Product);
+                    if(job.Stage is not (FreightStage.Ground or FreightStage.Deck) || job.Stage==FreightStage.Ground && job.Spot.Sunk || CarriedBy(peer)!=null) return false;
+                    if(job.Stage==FreightStage.Ground) game.Map.Collected(job.Spot,job.Product);
                     job.Stage=FreightStage.Carried;
                     job.Carrier=peer;
                     break;

@@ -53,26 +53,6 @@ namespace Heliopause
             }
         }
 
-        static void Console(FreightCasting c)
-        {
-            c.Body(Rubber,new(0,39,-6),240,356,14,27,4);
-            c.Body(Alloy,new(0,39,-37),228,346,52,22,10);
-            c.Body(Dark,new(0,37,-67),202,314,11,15,4);
-            c.Body(Chrome,new(0,0,-74),172,172,10,86,4);
-            c.Body(Rubber,new(0,0,-81),160,160,12,80,3);
-            c.Body(Rescue,new(0,0,-92),132,132,18,66,6);
-            for(int s=-1;s<=1;s+=2)
-            {
-                c.Body(Alloy,new(s*101,6,-84),17,215,60,8,4);
-                c.Body(Dark,new(s*29,-3,-102),7,48,3,3,1);
-                c.Body(Dark,new(s*16,3,-102),34,7,3,3,1,Quaternion.Euler(0,0,s*39));
-                foreach(int y in new[]{-111,189})
-                    c.Body(Chrome,new(s*94,y,-65),11,11,8,5.5f,1);
-            }
-            c.Body(Dark,new(0,-26,-102),62,7,3,3,1);
-            c.Body(Dark,new(0,11,-102),7,39,3,3,1);
-        }
-
         static void Upper(FreightCasting c)
         {
             c.Body(Alloy,new(0,-448,-102),3830,817,204,32,12);

@@ -12,17 +12,20 @@ namespace Heliopause
         public static bool Contains(Vector3 feet) => Same(feet,Aft) || Same(feet,Fore);
         public static bool Same(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<=.001f*.001f;
 
+        public static float Yaw => (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeYaw;
+
         public static bool Aim(Ray ray,out Vector3 seat)
         {
             seat=default;
             if(ray.direction.y>=-.08f) return false;
             // The walking collider stands proud of the actual upholstery.
             // Require the sight line to land on the exposed cushion itself.
-            float distance=(.4775f-ray.origin.y)/ray.direction.y;
+            float distance=(Aft.y+.5545f-ray.origin.y)/ray.direction.y;
             if(distance<=0 || distance>3.1f) return false;
             var p=ray.GetPoint(distance);
-            seat=p.z<3.18f?Aft:Fore;
-            return p.x is >=2.39f and <=2.84f && Mathf.Abs(p.z-seat.z)<.38f;
+            seat=(p-Fore).sqrMagnitude<(p-Aft).sqrMagnitude ? Fore : Aft;
+            var on=Quaternion.Euler(0,-Yaw,0)*(p-seat);
+            return on.z is >=-.166f and <=.284f && Mathf.Abs(on.x)<.38f;
         }
 
         public static bool Exit(Expedition game,CharacterController motor,out Vector3 feet)
@@ -40,10 +43,15 @@ namespace Heliopause
                     p+Vector3.up*(game.Feet.StandingHeight-radius),radius,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             }
-            feet=new Vector3(.67f,.045f,seat.z);
-            if(Clear(feet)) return true;
-            feet=new Vector3(1.91f,.045f,4.60f);
-            return Clear(feet);
+            feet=default;
+            // Nearest first, and never one across the other seat's knees.
+            foreach(var exit in (Fleet.Active.Deck??ShipType.Kestrel.Deck).LoungeExits)
+            {
+                if(Same(seat,Fore) && exit.z==Aft.z || Same(seat,Aft) && exit.z==Fore.z) continue;
+                feet=exit;
+                if(Clear(feet)) return true;
+            }
+            return false;
         }
     }
 }

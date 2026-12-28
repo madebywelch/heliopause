@@ -387,22 +387,6 @@ namespace Heliopause
             yield return Shot("2-title");
             yield return Tap(Btn.Circle);
             Require(!game.TitleSettings,"Circle on the title itself does nothing");
-            // To the storm button at the lower right, with the stick this time.
-            for(int i=0;i<12 && !game.StormDeparture;i++)
-            {
-                left=new(0,-1);
-                Send();
-                yield return Frames(2);
-                Rest();
-                yield return Frames(2);
-                // The third ship stands to the right of it.
-                if(!Over("Storm")) yield return Tap(Btn.Right);
-                if(Over("Storm")) yield return Tap(Btn.Cross);
-            }
-            Require(game.StormDeparture,"the stick and Cross choose the storm");
-            yield return Tap(Btn.Left);
-            yield return Tap(Btn.Cross);
-            Require(!game.StormDeparture,"and fair weather beside it");
             for(int i=0;i<12 && !game.Boarding;i++)
             {
                 if(Over("New")) yield return Tap(Btn.Cross);

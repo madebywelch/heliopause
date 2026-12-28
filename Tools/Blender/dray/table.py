@@ -107,8 +107,8 @@ def colliders(rooms):
         for a, b, r in ((.30, 1.2, .62), (1.2, 2.5, 1.0), (2.5, 4.08, 1.30)): out.append(box(f"Bell {n}", s * NAC["x"] - r * .92, s * NAC["x"] + r * .92, BELL["pivot"] - a, BELL["pivot"] - b, NAC["z"] - r * .92, NAC["z"] + r * .92, f"Bell {n}"))
     # What a walking pilot can bump into outside
     for s, n in ((1, "starboard"), (-1, "port")):
-        add(f"Keel rail {n}", s * .93, s * 1.17, L1, 16.36, 1.02, 1.42); add(f"Battery box {n}", s * 1.17, s * 1.90, 10.66, 12.59, 1.05, 1.89); add(f"Bottle rack {n}", s * 1.22, s * 1.57, 12.75, 14.18, 1.08, 1.92)
-        add(f"Cell lockers {n}", s * 1.24, s * 1.90, 8.76, 12.56, 2.33, 2.98, body="Cab"); add(f"Flank locker {n}", s * 2.52, s * 2.98, -6.70, -5.76, 2.22, 2.96); add(f"Ramp ram {n}", s * 2.62, s * 2.86, -8.72, -6.54, 1.32, 1.66)
+        add(f"Keel rail {n}", s * .93, s * 1.17, L1, 16.36, 1.02, 1.42)
+        add(f"Cell fairing {n}", s * 1.24, s * 1.90, 8.76, 12.56, 2.33, 2.98, body="Cab"); add(f"Ramp ram {n}", s * 2.62, s * 2.86, -8.72, -6.54, 1.32, 1.66)
         # The kerb along the walls stops at the crew door, or a pilot trips over it on the way in.
         for part, y0, y1, z in ((("", H0, L1, 1.48),) if s > 0 else ((", aft of the door", H0, dy0, 1.48), (", in the door", dy0, dy1, DECK), (", ahead of the door", dy1, L1, 1.48))):
             add(f"Sill {n}{part}", s * 2.12, s * 2.66, y0, y1, .93, z)
@@ -130,12 +130,12 @@ def free(name, blocks, boxes):
     return round(total, 1)
 
 
-REGIONS = [("Bumper", -2.3, 2.3, 15.98, 17.4, .8, 2.0), ("Keel", -2.0, 2.0, 12.72, 15.98, .8, 2.10), ("Batteries", -2.0, 2.0, 7.95, 12.72, .8, 2.10),
+REGIONS = [("Bumper", -2.3, 2.3, 15.98, 17.4, .8, 2.0), ("Keel", -2.0, 2.0, 12.72, 15.98, .8, 2.10), ("Keel aft", -2.0, 2.0, 7.95, 12.72, .8, 2.10),
            ("Cab nose", -1.2, 1.2, 15.40, 17.0, 2.10, 4.72), ("Cab", -1.8, 1.8, 12.72, 15.40, 2.10, 5.10), ("Cab brow", -2.0, 2.0, 12.72, 16.9, 4.72, 5.6), ("Boom starboard", 1.85, 2.7, 14.6, 15.4, 3.3, 5.0), ("Boom port", -2.7, -1.85, 14.6, 15.4, 3.3, 5.0),
            ("Cell", -1.72, 1.72, 7.95, 12.72, 2.30, 5.40), ("Cell lockers", -2.1, 2.1, 8.70, 12.72, 2.30, 3.05),
            ("Hold low", -2.72, 2.72, -8.40, 7.95, .8, 2.60), ("Hold high", -2.72, 2.72, -8.40, 7.95, 2.60, 4.30), ("Hold roof", -2.35, 2.35, -8.40, 7.75, 4.30, 4.78),
            ("Stern frame", -2.90, 2.90, -8.95, -8.40, .8, 4.60),
-           ("Fore frame centre", -2.45, 2.45, 7.70, 9.10, 4.70, 6.60), ("Shield", -3.4, 3.4, 7.70, 9.15, 6.0, 7.40), ("Fore frame starboard", 2.45, 5.8, 7.70, 9.10, 4.45, 6.35), ("Fore frame port", -5.8, -2.45, 7.70, 9.10, 4.45, 6.35),
+           ("Fore frame centre", -2.45, 2.45, 7.70, 9.10, 4.70, 6.60), ("Brow", -3.4, 3.4, 7.70, 9.15, 6.4, 7.40), ("Fore frame starboard", 2.45, 5.8, 7.70, 9.10, 4.45, 6.35), ("Fore frame port", -5.8, -2.45, 7.70, 9.10, 4.45, 6.35),
            ("Fore leg starboard", 4.55, 5.55, 7.68, 8.72, 2.4, 4.62), ("Fore leg port", -5.55, -4.55, 7.68, 8.72, 2.4, 4.62),
            ("Leg brace starboard", 4.90, 5.40, 6.2, 7.70, 3.2, 4.7), ("Leg brace port", -5.40, -4.90, 6.2, 7.70, 3.2, 4.7), ("Leg brace root starboard", 4.90, 5.50, 4.80, 6.2, 3.9, 5.5), ("Leg brace root port", -5.50, -4.90, 4.80, 6.2, 3.9, 5.5),
            ("Spine fore", -1.52, 2.0, -3.1, 7.70, 4.72, 6.80), ("Spine aft", -1.52, 2.0, -13.6, -3.1, 4.72, 6.80), ("Service walk", -2.52, -1.52, -4.6, 7.75, 6.05, 7.55)] + [
@@ -199,11 +199,10 @@ def build(s, batches, levels, rooms, inner):
     leg = lambda i, L: dict(name=L["name"], mark=f"L{corner(L)}", sole=vec((L["x"], L["y"], 0)), socket=vec((L["x"], L["y"], L["top"])), ankle=vec((L["x"], L["y"], FOOT["ankle"])), axis=way((0, 0, 1)), footRadius=FOOT["radius"], unloadedTravel=FOOT["droop"], bumpTravel=FOOT["bump"], stroke=round(FOOT["droop"] + FOOT["bump"], 3), retract=L["up"], tilt=FOOT["tilt"],
                             loadEmpty=round((b0["fore"] if L["fore"] else 1 - b0["fore"]) / 2, 3), loadFull=round((b1["fore"] if L["fore"] else 1 - b1["fore"]) / 2, 3), tube=f"Leg tube {L['name']}", piston=f"Leg piston {L['name']}", foot=f"Leg foot {L['name']}", linkUpper=f"Leg link upper {L['name']}", linkLower=f"Leg link lower {L['name']}", linkLength=LINK["l"])
     dy = DOOR["y"]
-    opening = lambda name, a, b, c, size, n, travel, controls, owner, body="": dict(name=name, roomA=a, roomB=b, center=vec(c), size=way(size), normal=way(n), travel=travel, controls=[vec(q) for q in controls], modelledBy=owner, body=body)
-    grips = lambda *w: [t["grip"] for t in rooms.touches if t["name"].startswith(w)]
+    opening = lambda name, a, b, c, size, n, travel, controls, owner, body="": dict(name=name, roomA=a, roomB=b, center=vec(c), size=way(size), normal=way(n), travel=travel, panels=[dict(position=vec(p), normal=way(n)) for p, n in controls], modelledBy=owner, body=body)
+    # The game mounts the same panel beside every door, on both faces of its wall. Here is where.
+    beside = GATE["x"] + .07 + .14; stern = HOLD[0] + .095
     room = lambda name, at, *boxes: dict(name=name, slot=at, freeVolume=free(name, rooms.blocks, boxes), boxes=[{k: q[k] for k in ("center", "size")} for q in (box("", *e) for e in boxes)])
-    stand = lambda x, y: dict(position=vec((x, y, DECK + SOLE)), size=way((1.20, 1.20, 1.20)), maxKg=750)
-    vehicle = lambda n, d, yaw: dict(name=n, position=vec((*d["at"], DECK)), size=way(d["size"]), yaw=yaw, path=[vec((*p, DECK)) for p in ((d["path"][0][0], HOLD[0] - .24), *d["path"], d["at"])])
     return dict(
         format="DrayPlan 1", frame="X starboard, Y up from the hold floor, Z ahead. Metres, kilograms, degrees. Parked on level ground, ramp shut.",
         ship=dict(id=3, name="Dray", role="Hauler", workingName=True, size=dict(x=round(max(hi[0], -lo[0]) * 2, 2), y=round(hi[2], 2), z=round(hi[1] - lo[1], 2)), groundY=-DECK, bow=round(hi[1], 3), stern=round(lo[1], 3), dryKg=b0["mass"], fullKg=b1["mass"], holdKg=4000, podKg=POD["gross"], stowage="3 stands, 2 vehicles, 4 clamps", sweepRadius=round(float(np.linalg.norm(cloud - (0, 0, DECK), axis=1).max()), 2)),
@@ -214,20 +213,18 @@ def build(s, batches, levels, rooms, inner):
         gimbal=dict(mainDegrees=BELL["swing"], liftDegrees=LIFT[0]["swing"], trimEmpty=round(trim(), 2), trimHold=round(trim(CARGO[1:]), 2), trimPods=round(trim(CARGO[:1]), 2), trimFull=round(trim(CARGO), 2)),
         rooms=[room("Cab and cell", "Cabin", (-1.33, 1.33, 9.61, CAB_Y, CAB, CREW_CEIL), (-1.50, 1.50, CAB_Y, 15.3, CAB, CREW_CEIL), (-1.25, 1.25, 7.77, 9.61, DECK + .9, CREW_CEIL)), room("Works lock", "Engineering", (-CLEAR, CLEAR, LOCK[0], 7.70, DECK, CEIL)),
                room("Toilet", "Washroom", (-1.33, WC["x"][0], *WC["y"], CAB, CREW_CEIL)), room("Hold", "Hold", (-CLEAR, CLEAR, HOLD[0], HOLD[1], DECK, CEIL))],
-        openings=[opening("Crew door", "Works lock", "", (-2.51, sum(dy) / 2, sum(DOOR["z"]) / 2), (.10, dy[1] - dy[0], DOOR["z"][1] - DOOR["z"][0]), (-1, 0, 0), "out 0.135 m, then aft 1.24 m", [(-2.56, 7.72, 2.30), (-2.20, 7.40, 2.45)], "outside", "Crew door"),
-                  opening("Ramp", "Hold", "", (0, RAMP["y"] + .10, (DECK + 4.08) / 2), (2 * RAMP["half"], .12, 4.08 - DECK), (0, -1, 0), "see ramp.schedule", [(2.30, HOLD[0] - .40, 2.38), (-2.30, HOLD[0] - .40, 2.38)] + grips("Ramp down", "Ramp up", "Ramp stop"), "outside", "Ramp inner"),
-                  opening("Hold door", "Hold", "Works lock", (0, sum(GATE["leaf"]) / 2, (DECK + GATE["top"]) / 2), (2 * GATE["x"], .07, GATE["top"] - DECK), (0, 1, 0), f"slides to starboard {GATE['slide']} m into a pocket", grips("Hold door,"), "inside", "Hold door"),
-                  opening("Cell door", "Works lock", "Cab and cell", (sum(PASS["x"]) / 2, sum(CELLDOOR["leaf"]) / 2, sum(PASS["z"]) / 2), (PASS["x"][1] - PASS["x"][0], .045, PASS["z"][1] - PASS["z"][0]), (0, 1, 0), f"slides to port {-CELLDOOR['slide']} m behind a case", grips("Cell door,"), "inside", "Cell door"),
-                  opening("Toilet door", "Cab and cell", "Toilet", (sum(WC["x"]) / 2, sum(WC["door"]) / 2, CAB + 1.0), (.03, WC["door"][1] - WC["door"][0], 2.0), (-1, 0, 0), f"slides aft {-WC['slide']} m into a pocket", grips("Toilet door,"), "inside", "Toilet door")],
-        seats=[dict(name="Pilot", position=vec((*SEAT, CAB)), eye=vec(EYE), exit=vec((0, 13.25, CAB)), yaw=0), dict(name="Loadmaster", position=vec((-1.01, 13.32, CAB)), eye=vec((-1.01, 13.24, CAB + 1.20)), exit=vec((-.10, 13.35, CAB)), yaw=0, needs="Jump seat"),
+        openings=[opening("Crew door", "Works lock", "", (-2.51, sum(dy) / 2, sum(DOOR["z"]) / 2), (.10, dy[1] - dy[0], DOOR["z"][1] - DOOR["z"][0]), (-1, 0, 0), "out 0.135 m, then aft 1.24 m", [((-2.505, 7.72, DECK + 1.20), (-1, 0, 0)), ((-2.245, dy[1] + .20, DECK + 1.20), (1, 0, 0))], "outside", "Crew door"),
+                  opening("Ramp", "Hold", "", (0, RAMP["y"] + .10, (DECK + 4.08) / 2), (2 * RAMP["half"], .12, 4.08 - DECK), (0, -1, 0), "see ramp.schedule", [((s * 2.42, RAMP["y"] - .36, 1.45), (0, -1, 0)) for s in (1, -1)] + [((s * 2.20, stern, DECK + 1.20), (-s, 0, 0)) for s in (1, -1)], "outside", "Ramp inner"),
+                  opening("Hold door", "Hold", "Works lock", (0, sum(GATE["leaf"]) / 2, (DECK + GATE["top"]) / 2), (2 * GATE["x"], .07, GATE["top"] - DECK), (0, 1, 0), f"slides to starboard {GATE['slide']} m into a pocket", [((beside, HOLD[1], DECK + 1.20), (0, -1, 0)), ((beside, LOCK[0], DECK + 1.20), (0, 1, 0))], "inside", "Hold door"),
+                  opening("Cell door", "Works lock", "Cab and cell", (sum(PASS["x"]) / 2, sum(CELLDOOR["leaf"]) / 2, sum(PASS["z"]) / 2), (PASS["x"][1] - PASS["x"][0], .045, PASS["z"][1] - PASS["z"][0]), (0, 1, 0), f"slides to port {-CELLDOOR['slide']} m behind a case", [((PASS["x"][1] + .16, 7.785, DECK + 1.20), (0, -1, 0)), ((-.500, 8.245, CAB + .42), (1, 0, 0))], "inside", "Cell door"),
+                  opening("Toilet door", "Cab and cell", "Toilet", (sum(WC["x"]) / 2, sum(WC["door"]) / 2, CAB + 1.0), (.03, WC["door"][1] - WC["door"][0], 2.0), (-1, 0, 0), f"slides aft {-WC['slide']} m into a pocket", [((WC["x"][1], WC["door"][0] - .12, CAB + 1.20), (1, 0, 0)), ((WC["x"][0], WC["door"][0] - .12, CAB + 1.20), (-1, 0, 0))], "inside", "Toilet door")],
+        seats=[dict(name="Pilot", position=vec((*SEAT, CAB)), eye=vec(EYE), exit=vec((0, 13.25, CAB)), yaw=0),
                dict(name="Table bench", position=vec((.94, 9.86, CAB)), eye=vec((.94, 9.84, CAB + 1.18)), exit=vec((.18, 10.0, CAB)), yaw=0), dict(name="End of the bunk", position=vec((.92, 10.98, CAB + .10)), eye=vec((.92, 11.00, CAB + 1.28)), exit=vec((.18, 11.0, CAB)), yaw=180)],
         spawn=vec((0, 6.4, DECK + .06)), bunk=dict(position=vec((.985, sum(BUNK["y"]) / 2, CAB + BUNK["top"])), head=vec((.985, BUNK["y"][1] - .27, CAB + BUNK["top"] + .10)), approach=vec((.18, 11.7, CAB))),
-        suits=[dict(position=vec(q["position"]), yaw=q["yaw"]) for q in rooms.places["suits"]], cells=[dict(position=vec(q["position"]), size=way(q["size"]), yaw=q["yaw"]) for q in rooms.places["cells"]],
         hoist=dict(bridge="Hoist bridge", trolley="Hoist trolley", hook="Hoist hook", chain="Hoist chain", seatAtRest=vec(rooms.places["hoist"]["seat"]), runways=[dict(aft=vec(a), fore=vec(b)) for a, b in rooms.places["hoist"]["beams"]],
                    reachAft=round(CRANE["run"][0] + CRANE["hook"], 3), reachFore=round(CRANE["run"][1] + CRANE["hook"], 3), reachPort=CRANE["cross"][0], reachStarboard=CRANE["cross"][1], drop=HOIST["drop"], linkStep=HOIST["pitch"], maxKg=1000),
         touch=[dict(name=t["name"], label=t["label"], room=t["room"], kind=t["kind"], body=t["body"], grip=vec(t["grip"])) for t in rooms.touches],
         screens=[dict(name=q["name"], page=q["page"], room=q["room"], body=q["body"], center=vec(q["p"]), right=way(q["u"]), up=way(q["v"]), normal=way(q["n"]), width=round(q["w"], 4), height=round(q["h"], 4)) for q in rooms.screens],
-        stands=[stand(*p) for p in STANDS], berths=[vehicle("Drover", DROVER, 0), vehicle("Trike", TRIKE, 0)],
         ramp=dict(slope=RAMP["slope"], width=round(2 * RAMP["clear"], 3), hinge=vec((0, RAMP["y"], RAMP["z"])), toe=vec((0, RAMP["y"] - (sum(RAMP["l"]) + RAMP["toe"]) * cos(radians(RAMP["slope"])), 0)), reachesGroundFrom=-7, reachesGroundTo=7, schedule=[dict(t=round(i / 20, 2), inner=round(90 - a, 2), outer=round(180 - a + b, 2), bridge=ramp_bridge(a)) for i in range(21) for a, b in [ramp_pose(i / 20)]]),
         stair=dict(top=vec((STAIR["x"] - .02, STAIR["y"], STAIR["top"])), foot=vec((STAIR["x"] - .10 - STAIR["run"], STAIR["y"], 0)), stowed=STAIR["up"], reachDown=STAIR["down"], body="Stair"),
         clamps=[dict(number=i + 1, spreader=f"Spreader {i + 1}", podTop=vec((cx, cy, POD["top"])), podSize=way((POD["w"], POD["l"], POD["h"])), pins=[vec((cx + e * POD["pin_x"], cy + v * POD["pin_y"], POD["pin"])) for e, v in ((1, 1), (1, -1), (-1, 1), (-1, -1))], drop=SPREADER["drop"], groundDrop=round(POD["top"] - POD["h"] - .12, 3), clawOpen=CLAW["open"], maxKg=POD["gross"], claws=[f"Claw {i + 1}.{j}" for j in (1, 2, 3, 4)]) for i, (cx, cy, _) in enumerate(STATIONS)],

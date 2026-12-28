@@ -31,8 +31,6 @@ class Machinery(Fit):
         with k.on(group="Gear", tier=1, r=.004):          # wear pads around the mouth
             for a in (-1, 1):
                 k.span(x + a * .240, x + a * .275, y - .18, y + .18, low - .025, low + .05, "steel"); k.span(x - .18, x + .18, y + a * .240, y + a * .275, low - .025, low + .05, "steel")
-            k.box((x + s * .302, y, low + .33), (.010, .34, .22), "slate2")
-        k.text(f"L{corner(L)}", (x + s * .307, y, low + .33), Y * s, Z, .13, "mark", .002)
         # Inner tube with a bearing collar
         tt = low + (.62 if L["fore"] else .52)
         with k.on(group="Gear", body=tube, tier=3, r=.012):
@@ -46,9 +44,6 @@ class Machinery(Fit):
                 k.span(x - .150, x - .110, y + a * .226, y + a * .232, 1.20, tt - .1, "chrome"); k.span(x + .110, x + .150, y + a * .226, y + a * .232, 1.20, tt - .1, "chrome")
         with k.on(group="Gear", body=tube):
             k.bolts([(x + a, y + b, .985) for a in (-.23, .23) for b in (-.23, .23)], -Z, .016)
-            for j in range(7):                              # how far the tube is out, readable from the ground
-                k.rect((x + s * .2262, y - .075, 1.32 + .10 * j), Y * s, Z, .12 if j % 2 else .20, .014, "mark", .001)
-            k.text("1.5", (x + s * .2262, y + .115, 1.52), Y * s, Z, .055, "mark", .001); k.text("2.0", (x + s * .2262, y + .115, 1.92), Y * s, Z, .055, "mark", .001)
         # Jacks either side pull the tube up
         for a in (-1, 1):
             yy = y + a * .425
@@ -216,12 +211,6 @@ class Machinery(Fit):
             k.box((L["x"] - s * .325, L["y"], 2.74), (.03, .30, .34), "chassis")
             k.beam((L["x"] - s * .05, L["y"] + .32, 2.86), (s * 2.62, HOLD[0] - .10, 3.86), .11, .14, "chassis")
             k.box((s * 2.62, HOLD[0] - .10, 3.86), (.06, .26, .34), "chassis")
-        with k.on(group="Marks", tier=1):
-            d = V((-s * .7071, 0, .7071)); f = V((cx + s * (h - cut / 2), -8.55, cz + h - cut / 2)); n = V((s, 0, 1)).normalized()
-            with k.on(tier=2): k.text("DRAY", f + n * .0555, Y * s, d, .36, "ink", .002 if k.lod < 2 else .014)
-            d = V((s * .7071, 0, .7071)); f = V((cx + s * (h - cut / 2), -7.15, cz - h + cut / 2)); n = V((s, 0, -1)).normalized()
-            k.text("EXHAUST\n40 M", f + n * .0555 + d * .11, Y * s, d, .15, "ink", .002)
-            k.text(f"LIFT {RATED['lift'] / 9.81:.0f} T", (s * 5.6425, LEGS[0]["y"], 5.10), Y * s, Z, .10, "ink", .002); k.text("EACH ENGINE", (s * 5.6425, LEGS[0]["y"], 4.95), Y * s, Z, .055, "ink", .002)
         for y in (-6.45, -9.25):
             self.lamp("marker", (cx + s * (h + .0875), y, cz + .78), (cx + s * 9, y, cz + .78), .030, "amber", .1, 150, "Nacelle marker", bezel=False)
         for y, z, to, pw in ((-8.35, 3.36, (s * 1.0, -11.6, .4), 6), (-12.25, 3.34, (s * 1.7, -16.0, 0), 9)):
@@ -246,21 +235,13 @@ class Machinery(Fit):
     def dress(self, at, n, w, L, W, kind, mat, s):
         """What a plate this size carries: stiffeners, a cover somebody opens, a vent, a mended corner."""
         k = self.k; u = Y; v = w; R = basis(u, v); g = "Nacelles"; up = 1 if w.z > .2 else -1
-        if kind == 0:                                 # pressed stiffeners
+        if kind < 2:                                  # pressed stiffeners
             with k.on(group=g, tier=1, r=.007):
                 for b in (-.27, 0, .27): k.box(at(0, b * W, .060), (L * .74, .060, .024), mat, R)
-        elif kind == 1:                               # hinged cover
-            a, b = .33, .24
-            with k.on(group=g, tier=1, r=.006): k.box(at(.12, 0, .056), (2 * a + .05, 2 * b + .05, .010), "rubber", R); k.box(at(.12, 0, .062), (2 * a, 2 * b, .022), "armour" if mat == "armour2" else "armour2", R)
-            for e in (-.20, .20): self.hinge(at(.12 + e, b * up - .01 * up, .073), u, n, .12); self.latch(at(.12 + e, -b * up + .05 * up, .073), w, n)
-            k.bolts([at(.12 + e, z, .073) for e in (-.29, 0, .29) for z in (-.20, .20)], n, .008)
-            self.run_off(at(.12 - a, -b * up, .055), at(.12 + a, -b * up, .055), .5, 1); k.wear("touch", at(-.05, -b * up, .07), at(.3, -b * up, .07), .14, .7)
         elif kind == 2:                               # small vent and a lifting eye
             self.louvre(at(.22, .05 * up, .055), u * (1 if u.cross(w).dot(n) > 0 else -1), w, .46, .30, 5, .035)
             with k.on(group=g, tier=1, r=.005): k.box(at(-.36, 0, .060), (.20, .14, .014), "steel", R); k.torus(at(-.36, 0, .095), u, .042, .011, "steel", 20, 8)
             k.bolts([at(-.36 + e, z, .067) for e in (-.075, .075) for z in (-.045, .045)], n, .010); self.run_off(at(0, -.14 * up, .055), at(.44, -.14 * up, .055), .5, 1); self.run_off(at(-.45, -.07 * up, .055), at(-.27, -.07 * up, .055), .6, 1)
-        with k.on(group=g, tier=0, r=.003): k.box(at(-L * .30, W * .33, .0565), (.16, .055, .005), "steel", R)      # data plate
-        k.bolts([at(-L * .30 + e, W * .33, .059) for e in (-.070, .070)], n, .005)
 
     def pumps(self, s):
         """Open pump bay. Two turbopumps, preburner, valves and bottles, and every pipe goes from something to something."""
@@ -474,7 +455,6 @@ class Machinery(Fit):
         with k.on(group=g, body=b):
             for e in (1, -1):
                 k.bolts([(cx + e * .875, cy + y + q, z) for y in (-1.10, -.42, .42, 1.10) for q in (-.04, .04) for z in (z0 + .05, z1 - .05)], X * e, .012)
-            with k.on(group="Marks"): self.boxed(str(n), (cx + s * .8755, cy, z0 + .10), Y * s, Z, .105, "mark")
             self.lamp("work", (cx, cy + .42, z0 - .02), (cx, cy + .9, 0), .045, power=2, cone=110, label=f"Clamp {n}")
         for j, (e, v) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
             x, y = cx + e * S["fall_x"], cy + v * S["fall_y"]
@@ -493,7 +473,6 @@ class Machinery(Fit):
                 for w in (-1, 1):                       # cast bosses around both pins and a rib down the back
                     k.ring((px + w * .0775, py, CLAW["z"]), X, .062, .034, .014, "orange", 20); k.ring((px + w * .0775, py, CLAW["z"] - CLAW["ram_b"]), X, .042, .020, .014, "orange", 18)
                     k.span(px + w * .0735, px + w * .082, py + v * .122, py + v * .140, CLAW["z"] + L + .10, CLAW["z"] - .06, "orange")
-                    k.text("1.3 T", (px + w * .0745, py + v * .045, CLAW["z"] - .345), Y * w, Z, .034, "ink", .0008)
                 k.cyl((px - .085, py, CLAW["z"] - CLAW["ram_b"]), (px + .085, py, CLAW["z"] - CLAW["ram_b"]), .018, "steel", 14)
             k.wear("cargo", (px, py - v * .04, POD["pin"] - .06), None, .17, 1, body=c); k.wear("oil", (px, py, CLAW["z"]), None, .12, .75, body=c); k.wear("oil", (px, py, CLAW["z"] - CLAW["ram_b"]), None, .08, .7, body=c)
             with k.on(group=g, body=b, tier=1, r=.005):    # bearing block on the beam

@@ -20,7 +20,7 @@ class Ship(Structure, Hull, Machinery, Systems):
     def __init__(self, lod=0):
         super().__init__(lod); self.merge = JOIN if lod in (1, 2) else {}
         for step in (self.spine, self.portal, self.arms, self.keel, self.hold, self.door, self.stair, self.stern, self.cab, self.legs, self.engines, self.lifts, self.stations, self.jets,
-                     self.bottles, self.reactor, self.radiators, self.walk, self.stowage):
+                     self.bottles, self.reactor, self.radiators, self.walk):
             step()
         self.park()
 

@@ -57,7 +57,6 @@ EYE = (0.0, 14.22, CAB + 1.24)
 
 # ---------------------------------------------------------------- inside
 SUIT = dict(tall=1.79, r=0.285, step=0.25, eye=1.62, shoulder=(0.19, 1.45), reach=0.76)     # the game's capsule, and the arm of the suit
-SOLE = 0.10                                                                # a case stand is this high, so a crate rests at DECK + SOLE
 PASS = dict(x=(-0.48, 0.60), z=(1.46, 3.72), hull=(-0.62, 0.74, 1.40, 3.88))                # doorway from the lock to the steps, and the hole for it in the hull
 GATE = dict(x=0.62, top=3.40, leaf=(4.565, 4.635), slide=1.30)             # hold door, runs in a pocket in the bulkhead
 CELLDOOR = dict(leaf=(7.700, 7.745), slide=-1.12)
@@ -69,7 +68,6 @@ BUNK = dict(x=0.56, y=(10.76, 12.70), top=0.56)
 GALLEY = dict(x=-0.72, y=(11.275, 12.70), top=0.90)
 TABLE = dict(x=(0.64, 1.216), y=(10.08, 10.66), top=0.72)
 BENCH = dict(x=1.50, y=(5.05, 7.30), top=0.92)
-HANGERS = [(-1.80, 5.03), (-1.08, 5.03)]                                   # two suits, facing forward
 # Bridge crane over the load side: two runways under the roof beams, a girder that rolls along the ship and a hoist that
 # rolls across it. The hook hangs aft of the girder, so it reaches the head of the ramp. y and x are its places at rest.
 RUNWAY = dict(x=(-0.62, 1.60), y=(-8.33, 4.42), z=(3.895, 4.05))

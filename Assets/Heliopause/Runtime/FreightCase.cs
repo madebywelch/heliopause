@@ -162,6 +162,7 @@ namespace Heliopause
             body.Dispose();
             meter.Dispose();
             abrasion.Dispose();
+            ControlPanel.Dispose();
             body=meter=abrasion=default;
             if(finishes==null) return;
             foreach(var m in finishes) Object.Destroy(m);

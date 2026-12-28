@@ -220,8 +220,10 @@ namespace Heliopause
             swish=Voice("Home turbine");
             swish.loop=true;
             swish.minDistance=1.5f;
-            swish.maxDistance=15;
+            swish.maxDistance=10;
             swish.rolloffMode=AudioRolloffMode.Linear;
+            // A new source starts at full volume, which would sound until it had faded.
+            fan.volume=swish.volume=0;
         }
 
         Transform Root

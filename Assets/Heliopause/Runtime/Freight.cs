@@ -24,7 +24,7 @@ namespace Heliopause
         bool AimFreight(Ray ray)
         {
             if(!Model || Freight==null) return false;
-            if(Outside && AimCase(ray)) return true;
+            if(AimLoose(ray) || Outside && AimCase(ray)) return true;
             string text;
             bool hit=Outside ? Depot.Aim(this,ray,out freightSlot,out freightAction,out text)
                 : Rack.Aim(this,ray,out freightSlot,out freightAction,out text);
@@ -57,7 +57,8 @@ namespace Heliopause
         void HandleFreight()
         {
             if(freightSlot<0) return;
-            bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed)
+            bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed,freightRest)
+                : freightAction==FreightAction.Put ? Manifest.Handle(this,freightSlot,freightAction,FreightPeer,freightRest)
                 : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed,freightSpot);
             if(!success) SwitchSound(false);
             else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
@@ -82,7 +83,6 @@ namespace Heliopause
         internal enum Departure { Title, Solo, Resume, Crew }
         static Departure nextDeparture;
         static uint? nextSite;
-        static bool nextStorm;
         uint siteSeed;
         public string JourneyError {get;private set;}
 
@@ -98,7 +98,6 @@ namespace Heliopause
         void Order(Departure action,ShipType ship,uint seed)
         {
             nextSite=seed;
-            nextStorm=StormDeparture;
             nextDeparture=action;
             Fleet.Select(ship);
         }
@@ -138,8 +137,6 @@ namespace Heliopause
         void ShowDeparture()
         {
             OpenTitle();
-            if(nextStorm) SelectDeparture(true);
-            nextStorm=false;
             var action=nextDeparture;
             nextDeparture=Departure.Title;
             var carried=WayIn.Carried;

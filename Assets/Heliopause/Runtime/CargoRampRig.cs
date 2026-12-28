@@ -6,11 +6,11 @@ namespace Heliopause
 {
     public sealed partial class CargoRamp
     {
-        const int Rubber=0, Alloy=1, Shell=2, Rescue=3, Chrome=4, Dark=5, Lamp=6;
+        const int Rubber=0, Alloy=1, Shell=2, Rescue=3, Chrome=4, Dark=5;
         static readonly Quaternion Across=Quaternion.Euler(0,90,0);
         readonly Transform[] flights=new Transform[5];
         readonly Link[] links=new Link[4];
-        readonly MeshRenderer[] status=new MeshRenderer[2];
+        ControlPanel panel;
         readonly List<Stamp> parts=new();
         // Boots and wheels meet the walk. The drawn slides hang a little lower
         // than it once their toe has sunk into the ground.
@@ -23,7 +23,6 @@ namespace Heliopause
         MeshRenderer lenses;
         BoxCollider interlock;
         public override BoxCollider Interlock => interlock;
-        int signal=-1;
 
         // Pivots and stroke in deck metres. The stamp library is in mm.
         readonly struct Link
@@ -77,18 +76,7 @@ namespace Heliopause
                 Contact(Root,new(s*2.05f,1.31f,-17.45f),new(.30f,2.58f,.30f));
             interlock=Contact(Root,new(0,1.28f,-17.48f),new(3.8f,2.52f,.08f));
 
-            Console(c);
-            var control=Cast("Stern / Guarded call station",c);
-            c.Body(Lamp,new(0,144,-74),128,14,7,6,2);
-            var indicator=Cast("Stern / Latch indication",c);
-            for(int i=0;i<2;i++)
-            {
-                var button=control.Instance(Root);
-                button.localRotation=i==0?Across:Quaternion.identity;
-                button.localPosition=(i==0?InsideButton:OutsideButton)+button.localRotation*Vector3.forward*.101f;
-                Contact(button,new(0,.04f,-.031f),new(.227f,.356f,.062f));
-                status[i]=indicator.Instance(button).GetComponent<MeshRenderer>();
-            }
+            panel=new ControlPanel(Root,panels,contacts);
 
             Upper(c);
             top=Cast("Stern / Upper leaf",c).Instance(Root);
@@ -178,10 +166,7 @@ namespace Heliopause
             // The pressure leaf doubles as the first tread. Once level,
             // the segment colliders carry walkers through the remaining stroke.
             if(interlock) interlock.enabled=Moving && !Walkable;
-            int next=Moving?9:Open?6:7;
-            if(next==signal) return;
-            signal=next;
-            foreach(var lamp in status) lamp.sharedMaterial=FreightCase.Palette[signal];
+            panel.Show(Progress);
         }
 
         void Teardown()

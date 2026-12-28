@@ -63,18 +63,10 @@ class Systems(Fit):
             for s in (1, -1):                      # four brackets from the end posts of the spine
                 for q in (5.20, 6.08): k.span(s * .90, s * 1.10, y + .015, y + .13, q - .05, q + .05, "chassis"); k.cyl((0, y - .02, 5.65), (0, y - .11, 5.65), .47, "cast", 40)
         with k.on(group="Reactor", tier=1, r=.006):
-            k.cyl((0, y - .10, 5.65), (0, y - .145, 5.65), .40, "orange", 40)
-            k.cyl((0, y - .14, 5.65), (0, y - .148, 5.65), .062, "ink", 24)
-            f = y - .1465
-            for j in range(3):
-                a0 = pi / 2 + j * tau / 3
-                p = [(.10, a0 - .52 + 1.04 * i / 8) for i in range(9)] + [(.28, a0 + .52 - 1.04 * i / 8) for i in range(9)]
-                k.poly([V((r * cos(q), f, 5.65 + r * sin(q))) for r, q in (p[::-1])], "ink", .001)
+            k.cyl((0, y - .10, 5.65), (0, y - .145, 5.65), .40, "armour2", 40)
             k.box((0, y + .02, 4.94), (1.9, .06, .10), "chassis")
         k.bolts([(.90 * a, y - .025, 5.65 + .52 * b) for a in (-1, -.5, .5, 1) for b in (-1, 1)] + [(a, y - .025, 5.65 + b) for a in (-.90, .90) for b in (-.18, .18)], -Y, .017)
         k.bolts([(.435 * cos(j * tau / 16), y - .11, 5.65 + .435 * sin(j * tau / 16)) for j in range(16)], -Y, .016)
-        with k.on(group="Marks", tier=1):
-            k.text("CORE", (-.68, y - .025, 6.02), X, Z, .10, "ink", .002); k.text("30 M", (.70, y - .025, 6.02), X, Z, .10, "ink", .002)      # up in the corners, where the lid hides them from nobody
         for s in (1, -1):
             self.lamp("marker", (s * 1.15, SPINE["nodes"][0] - .0003, 6.40), (s * 1.15, -30, 6.40), .034, "red", .2, 160, "Stern marker", bezel=False)
         self.lamp("beacon", (0, -13.30, 6.530), (0, -13.30, 9), .045, "red", 1, 180, "Stern beacon")
@@ -162,29 +154,3 @@ class Systems(Fit):
         for s in (1, -1):
             for i, m in enumerate(("cable", "orange", "cable", "copper")):
                 r = .018 + .004 * (i % 2); z = 4.489 + r; self.run([(s * (.30 + .11 * i), 7.30, z), (s * (.30 + .11 * i), -7.6, z), (s * (.42 + .11 * i), -8.3, z)], r, m, base=-Z, every=1.1643, bend=.2)      # they lie on the ribs of the roof
-
-    def stowage(self):
-        """What a working ship hangs outside, only where no pod ever swings."""
-        k = self.k
-        for s in (1, -1):
-            x = s * 2.53
-            for y1, y2, m in ((-6.40, -5.80, "teal"),):
-                self.locker(s * 2.4955, x + s * .40, y1 - .28, y2 + .02, 2.24, 2.94, s, m)
-            for i in range(5):
-                yy = -8.10 + .28 * i
-                with k.on(group="Stowage", tier=1):
-                    k.cyl((s * 2.49, yy, 3.42), (x + s * .15, yy, 3.45), .012, "steel", 8)
-                    w = i % 2
-                    q = .013 if w else .020; t = 3.449 + q; k.tube([(x + s * .085, yy, t), (x + s * .090, yy - .055, 3.41), (x + s * .095, yy - .085, 3.0), (x + s * .095, yy, 2.50 + .06 * (i % 3)), (x + s * .095, yy + .085, 3.0), (x + s * .090, yy + .055, 3.41), (x + s * .085, yy, t)], q, "steel" if w else "strap", 7, 5)
-            with k.on(group="Stowage", tier=1, r=.005):
-                y = .333                              # hose reel in the middle of its bay, the end led down to a coupling
-                k.lathe((s * 2.49, y, 2.95), X * s, [(0, 0), (.07, 0), (.07, .06), (.27, .062), (.27, .085), (.148, .095), (.148, .185), (.27, .195), (.27, .22), (0, .22)], "graphite", 28)
-                for i in range(3 if k.lod == 0 else 1):
-                    k.torus((s * (2.600 + .030 * i), y, 2.95), X, .167 + .03 * (i % 2), .018 if k.lod == 0 else .045, "rubber", 28, 8)
-                k.tube([(s * 2.63, y + .19, 2.92), (s * 2.63, y + .21, 2.5), (s * 2.615, y + .14, 2.17), (s * 2.60, y + .02, 1.98), (s * 2.545, y - .04, 1.86)], .016, "rubber", 8, 5)
-                k.lathe((s * 2.498, y - .06, 1.84), X * s, [(0, 0), (.07, 0), (.07, .012), (.040, .016), (.040, .060), (0, .062)], "steel", 20)
-            k.wear("touch", (s * 2.6, .30, 1.86), None, .16, .9)
-            with k.on(group="Marks", tier=1):
-                for y, a in ((3.825, "1" if s > 0 else "2"), (-1.997, "3" if s > 0 else "4")):
-                    with k.on(tier=2): k.text(a, (s * (2.520 if k.lod < 2 else 2.500), y, 2.72), Y * s, Z, 1.05, "mark", .002 if k.lod < 2 else .012, weight=.15)
-                    k.text("HANGING LOAD\nKEEP CLEAR", (s * 2.508, y, 3.92), Y * s, Z, .075, "mark", .002)

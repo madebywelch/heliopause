@@ -3,6 +3,7 @@ using System.Collections;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
@@ -36,10 +37,151 @@ namespace Heliopause
 
         static void Say(string label,bool passed) => Expect(passed,"nav "+label);
 
+        static void Rub(Vector2 travel,bool right,float wheel=0,bool left=false)
+        {
+            if(Mouse.current==null) InputSystem.AddDevice<Mouse>();
+            var state=new MouseState { delta=travel, scroll=new Vector2(0,wheel) };
+            if(right) state=state.WithButton(MouseButton.Right);
+            if(left) state=state.WithButton(MouseButton.Left);
+            InputSystem.QueueStateEvent(Mouse.current,state);
+            InputSystem.Update();
+        }
+
+        // What the pilot sees with the head at rest and while the right button looks
+        // around. HELIOPAUSE_LOOK_VIEWS=navseat with HELIOPAUSE_SHIP for each hull.
+        static IEnumerator FromTheSeat()
+        {
+            Rub(Vector2.zero,false);
+            if(game.Hull.Plan!=null) yield return Photograph("nav-seat-0-cab",new(0,3.0f,13.0f),new(0,2.35f,16),78,true);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Frames(20);
+            yield return Helm("seat-1-parked-hint");
+            yield return Frames(300);
+            yield return Helm("seat-1-parked");
+            double noon=BinarySystem.Time;
+            BinarySystem.Reset(noon+SolarSystem.Period*.5);
+            yield return Frames(90);
+            yield return Helm("seat-1-parked-night");
+            BinarySystem.Reset(noon);
+            yield return Frames(90);
+            game.Map.SetCourse(game,1);
+            yield return Tap(Key.I);
+            yield return Frames(200);
+            var refused=(AudioSource)typeof(VesselAudio).GetField("cruise",Instance).GetValue(game.GetComponent<VesselAudio>());
+            yield return Tap(Key.Z);
+            Say($"no click for cruise on the ground, {game.Message}",!game.Cruising && !refused.isPlaying && !refused.clip);
+            for(int i=0;i<240;i++) { Press(Key.Space); yield return Frames(1); }
+            for(int i=0;i<120;i++) { Press(Key.W); yield return Frames(1); }
+            Press();
+            yield return Helm("seat-2-low");
+            var nose=game.Attitude;
+            float Pitch() => Mathf.DeltaAngle(0,game.eyes.transform.localEulerAngles.x);
+            float home=Pitch(), wide=game.eyes.fieldOfView;
+            for(int i=0;i<30;i++) { Rub(new Vector2(-4,-5),true); yield return Frames(1); }
+            for(int i=0;i<30;i++) { Rub(Vector2.zero,true); yield return Frames(1); }
+            float down=Pitch();
+            Say($"looks down with the button held, {home:0.0} to {down:0.0}",down>home+20);
+            Say($"keeps the width of the view, {wide:0.0} and {game.eyes.fieldOfView:0.0}",Mathf.Abs(wide-game.eyes.fieldOfView)<1);
+            Say($"leaves the ship alone, {nose} and {game.Attitude}",(nose-game.Attitude).magnitude<3);
+            yield return Helm("seat-3-looking-down");
+            for(int i=0;i<4;i++) { Rub(Vector2.zero,true,1); yield return Frames(1); }
+            for(int i=0;i<20;i++) { Rub(Vector2.zero,true); yield return Frames(1); }
+            Say("the wheel leans closer",game.eyes.fieldOfView<wide-8);
+            yield return Helm("seat-3-wheel");
+            Rub(Vector2.zero,false);
+            for(int i=0;i<60;i++) { yield return Frames(1); if(i is 2 or 8 or 20 or 59) Debug.Log($"LOOK nav back after {i}: {Pitch():0.0}"); }
+            Say("comes back",Mathf.Abs(Pitch()-home)<1);
+
+            for(int i=0;i<30;i++) { Rub(new Vector2(-6,0),true); yield return Frames(1); }
+            Rub(Vector2.zero,true);
+            yield return Helm("seat-3-looking-left");
+            Rub(Vector2.zero,false);
+            yield return Frames(60);
+
+            // The pointer reaches the pages at their new place.
+            var mfd=game.avionics.transform.Find("MFD 0");
+            var ray=new Ray(game.eyes.transform.position,mfd.position-game.eyes.transform.position);
+            Say("the pointer finds the navigation page",game.avionics.MapHit(ray.origin,ray.direction,out _));
+            Say("and it is in the view",new Rect(0,0,1,1).Contains(game.eyes.WorldToViewportPoint(mfd.position)));
+            foreach(string page in new[]{"WeatherChart","LifeMap"})
+            {
+                typeof(Avionics).GetProperty(page).SetValue(game.avionics,true);
+                yield return Helm("seat-4-"+page.ToLowerInvariant());
+                typeof(Avionics).GetProperty(page).SetValue(game.avionics,false);
+            }
+            for(int i=0;i<90;i++)
+            {
+                Press(Key.LeftAlt);
+                Vector2 tab=game.eyes.WorldToScreenPoint(mfd.TransformPoint(-.035f,.123f,0));
+                Rub((tab-game.pointer.Cursor)*(i<4 ? 0 : .15f),false);
+                yield return Frames(1);
+            }
+            Say($"Option brings the pointer to the world page, {game.Target}",game.Target=="World survey");
+            Rub(Vector2.zero,false,0,true);
+            yield return Frames(1);
+            Rub(Vector2.zero,false);
+            yield return Frames(10);
+            Say("and a click opens it",game.avionics.WorldSurvey);
+            yield return Helm("seat-4-pointer");
+            typeof(Avionics).GetProperty("WorldSurvey").SetValue(game.avionics,false);
+            Press();
+            yield return Frames(5);
+
+            // One click for cruise, a lower one when it ends.
+            var click=(AudioSource)typeof(VesselAudio).GetField("cruise",Instance).GetValue(game.GetComponent<VesselAudio>());
+            yield return Tap(Key.Z);
+            Say($"cruise clicks, {game.Cruising} at {click.pitch:0.00}",game.Cruising && click.isPlaying && click.pitch>1);
+            yield return Frames(60);
+            Say("once",!click.isPlaying);
+            yield return Tap(Key.Z);
+            Say($"its end clicks lower, {game.Cruising} at {click.pitch:0.00}",!game.Cruising && click.isPlaying && click.pitch<1);
+            yield return Frames(30);
+
+            // The same look with a controller: the right stick, pressed.
+            var pad=InputSystem.AddDevice<Gamepad>();
+            void Thumb(Vector2 tilt,bool pressed)
+            {
+                var state=new GamepadState { rightStick=tilt };
+                if(pressed) state=state.WithButton(GamepadButton.RightStick);
+                InputSystem.QueueStateEvent(pad,state);
+                InputSystem.Update();
+            }
+            nose=game.Attitude;
+            for(int i=0;i<25;i++) { Thumb(new Vector2(0,i<3?0:-.8f),true); yield return Frames(1); }
+            Say($"the pressed stick looks down, {Pitch():0.0}",Pitch()>home+15 && !game.Exterior && (nose-game.Attitude).magnitude<3);
+            for(int i=0;i<50;i++) { Thumb(new Vector2(0,-.8f),false); yield return Frames(1); }
+            Say($"and does not steer until it is let go of, {Pitch():0.0}, {nose} and {game.Attitude}",Mathf.Abs(Pitch()-home)<1.5f && (nose-game.Attitude).magnitude<3);
+            Thumb(Vector2.zero,false);
+            yield return Frames(3);
+            typeof(Expedition).GetField("looked",Instance).SetValue(game,false);
+            typeof(Expedition).GetMethod("OfferLook",Instance).Invoke(game,null);
+            yield return Helm("seat-4-pad-hint");
+            Thumb(Vector2.zero,true); yield return Frames(3); Thumb(Vector2.zero,false); yield return Frames(3);
+            Say("a tap still goes outside",game.Exterior);
+            Thumb(Vector2.zero,true); yield return Frames(3); Thumb(Vector2.zero,false); yield return Frames(3);
+            Say("and back",!game.Exterior);
+            InputSystem.RemoveDevice(pad);
+            yield return Frames(5);
+            // A controller that goes away pauses the game.
+            game.SetPaused(false);
+            yield return Frames(5);
+            double lat=game.Latitude,lon=game.SurfaceAngle;
+            Fly(new Orbit(lon-.04,lat-.02,0));
+            game.StopTurn(Quaternion.Euler(8,20,0));
+            yield return Frames(40);
+            yield return Helm("seat-5-orbit");
+            Fly(new Orbit(lon+Math.PI*.9,-.2,0));
+            yield return Frames(20);
+            yield return Helm("seat-6-orbit-night");
+            Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+            EditorApplication.Exit(failed?1:0);
+        }
+
         static IEnumerator Navigation()
         {
             deadline+=1500;
             game.GetComponent<Instruments>().enabled=true;
+            if(Only=="navseat") { yield return FromTheSeat(); yield break; }
             typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
             yield return Frames(30);
             var route=game.Route;

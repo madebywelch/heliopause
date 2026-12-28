@@ -4,7 +4,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    public sealed class FreightRack : System.IDisposable
+    public sealed partial class FreightRack : System.IDisposable
     {
         static readonly Vector3 Face=new(0,-.198f,-.159f);
         static readonly Quaternion Tilt=Quaternion.Euler(28,0,0);
@@ -22,13 +22,19 @@ namespace Heliopause
         // A place that takes a pallet, not only a case.
         bool Large => cargo!=null || rig!=null;
         internal DrayCrane Crane => crane;
-        // A save may name a stop before the first frame has built the crane.
-        int parked;
-        internal void Restore(int stop)
+        // A save may name a place before the first frame has built the crane.
+        CranePose? left;
+        internal void Restore(CranePose? at)
         {
-            parked=stop;
-            crane?.Settle(stop);
+            left=at;
+            Park();
         }
+        void Park()
+        {
+            if(left is CranePose at) crane?.Settle(at);
+        }
+        // The deck under a guest is the captain's. His own crane waits as he left her.
+        bool own=true;
         bool owner;
         ShipType ship;
 
@@ -60,8 +66,8 @@ namespace Heliopause
             rig=bodies;
             if(rig!=null)
             {
-                crane=new DrayCrane(rig,model,ship);
-                if(owner) crane.Settle(parked);
+                crane=new DrayCrane(rig,model);
+                if(owner) Park();
                 tray=DrayCrane.Crate();
                 cells=new CellDock(game.Cells,frame,owner,ship.Garage.Cells);
                 Dogs();
@@ -131,8 +137,8 @@ namespace Heliopause
             root.name="Cradle "+(index+1);
             if(crate)
             {
-                root.localPosition=ship.Bay(index)+Vector3.up*DrayCrane.Rise;
-                root.localRotation=Quaternion.Euler(0,90,0);
+                root.localPosition=Stand(index);
+                root.localRotation=Quaternion.Euler(0,StandTurn,0);
                 if(owner)
                 {
                     var contact=root.gameObject.AddComponent<BoxCollider>();
@@ -174,7 +180,8 @@ namespace Heliopause
             var panel=item.Label;
             bool locked=job?.Stage==FreightStage.Secured;
             var text=job==null?"AVAILABLE":job.Away?"LEFT OUTSIDE":job.Stage==FreightStage.Pickup?"RESERVED":
-                locked?OceanWorld.Name(job.Destination).ToUpperInvariant():job.Stage==FreightStage.Strapped?"ON DROVER":"IN HAND";
+                locked?OceanWorld.Name(job.Destination).ToUpperInvariant():job.Stage==FreightStage.Strapped?"ON DROVER":
+                job.Stage==FreightStage.Deck?"ON THE FLOOR":job.Stage==FreightStage.Hoisted?"ON THE HOOK":"IN HAND";
             typeface.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 %",64);
             ink.mainTexture=typeface.material.mainTexture;
             Color glow=locked?condition<100?new(1,.30f,.11f):new(.32f,1,.77f):new(1,.68f,.29f);
@@ -205,6 +212,7 @@ namespace Heliopause
         {
             if(!game.Model) return;
             owner=true;
+            this.game=game;
             var ledger=game.Freight;
             // Visiting crews use the captain's layout.
             if(!frame || ship!=game.ObservedHull) Install(game,game.weather.transform,game.ObservedHull,game.Crew?.Deck ? game.Crew.Deck : game.Model,(game.Crew?.Deck ? game.Crew.Deck : game.Model).Rig);
@@ -213,7 +221,19 @@ namespace Heliopause
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
             if(!visible) return;
             cargo?.Lighting(game);
-            Refresh(ledger,game.Crew?.Visiting==true?game.Crew.Me.Aboard:game.FreightPeer,dt);
+            bool home=game.Crew?.Visiting!=true;
+            if(own!=home && crane!=null)
+            {
+                if(own) left=crane.Pose; else Park();
+            }
+            own=home;
+            if(crane!=null)
+            {
+                crane.Touches??=(at,half,turn) => Touches(game,at,half,turn);
+                crane.Out=game.FreightLanded && game.ObservedRamp is { Open:true };
+                if(home) Rest(game,dt);
+            }
+            Refresh(game,ledger,game.Crew?.Visiting==true?game.Crew.Me.Aboard:game.FreightPeer,dt);
         }
 
         // A remote model receives geometry and labels only. The local player
@@ -221,13 +241,21 @@ namespace Heliopause
         internal void Present(Expedition game,Transform parent,KestrelModel model,CourierManifest remote,int peer,float dt,ShipRig bodies=null)
         {
             if(!frame) Install(game,parent,model.Type,model,bodies);
-            Refresh(remote,peer,dt);
+            Refresh(game,remote,peer,dt);
         }
 
-        void Refresh(CourierManifest ledger,int peer,float dt)
+        void Refresh(Expedition game,CourierManifest ledger,int peer,float dt)
         {
             cells?.Tick(peer,dt);
-            crane?.Tick(dt);
+            if(crane!=null)
+            {
+                var hooked=ledger?.Hooked;
+                // It hangs the way it stood.
+                if(hooked!=null && drawn.TryGetValue(hooked.Id,out var stood) && stood.Stage!=FreightStage.Hoisted) crane.Take(stood.Turn);
+                crane.Load=hooked?.Kilograms??0;
+                if(!(owner && game.Craning) && game.Crew?.Active==true && game.Crew.Get<CrewCrane>() is CrewCrane others && others.Seen(peer,out var there)) crane.Follow(there,dt);
+                else crane.Tick(dt);
+            }
             for(int i=0;i<ship.Bays;i++)
             {
                 var item=slots[i]??=BuildSlot(i);
@@ -236,8 +264,6 @@ namespace Heliopause
                 int health=job==null?0:RoundToInt(job.Condition*100);
                 if(item.Condition!=health || item.Id!=job?.Id || item.Stage!=(job?.Stage??default))
                 {
-                    // Nothing moves for what already stood there when it was first seen.
-                    if(crane!=null && item.Condition>=0 && locked!=(item.Stage==FreightStage.Secured)) crane.Serve(i);
                     item.Condition=health;
                     item.Id=job?.Id;
                     item.Stage=job?.Stage??default;
@@ -245,7 +271,7 @@ namespace Heliopause
                     if(locked) FreightCase.Condition(item.Case,job.Condition,job.Kind);
                     Lettering(item,i,job,health);
                 }
-                crane?.Grip(i,locked,dt);
+                if(crane!=null) Lay(game,item,i,job,peer,dt);
                 float goal=locked?1:0;
                 if(item.Stroke==goal && item.Left.localPosition.x!=0) continue;
                 item.Stroke=MoveTowards(item.Stroke,goal,dt/.23f);
@@ -288,6 +314,8 @@ namespace Heliopause
                 else if(job.Away) prompt=$"{rack}   {job.Contents} was left on {OceanWorld.Name(job.Spot.World)}";
                 else if(job.Stage==FreightStage.Strapped) prompt=$"{rack}   {job.Contents} is strapped to the Drover";
                 else if(job.Stage==FreightStage.Carried) prompt=$"{rack}   Crew carrying {job.Contents}";
+                else if(job.Stage==FreightStage.Deck) prompt=$"{rack}   {job.Contents} stands on the floor";
+                else if(job.Stage==FreightStage.Hoisted) prompt=$"{rack}   {job.Contents} hangs on the crane";
                 else if(!game.FreightLanded) prompt=$"{rack}   Land before releasing {job.Contents}";
                 else
                 {
@@ -316,8 +344,12 @@ namespace Heliopause
             }
             cells?.Dispose();
             cells=null;
+            if(crane!=null && owner && own) left=crane.Pose;
             crane?.Dispose();
             crane=null;
+            System.Array.Clear(loose,0,loose.Length);
+            System.Array.Clear(solid,0,solid.Length);
+            drawn.Clear();
             rig=null;
             cargo=null;
             task=overhead=null;

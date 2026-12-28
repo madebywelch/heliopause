@@ -204,7 +204,7 @@ namespace Heliopause
         // The cabin asks for its furniture and its ceiling by these names.
         static string Named(string name) => name switch
         {
-            "Pilot seat"=>"Helm", "Bunk"=>"Berth", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
+            "Pilot seat"=>"Helm", "Bunk"=>"Berth", "Dinette bench"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
         };
 
         // Boxes and capsules only. The terrain solver takes every mesh for ground.
@@ -244,32 +244,6 @@ namespace Heliopause
             foreach(var shape in Body(body).GetComponentsInChildren<BoxCollider>(true))
                 if(shape.name==name) return shape;
             throw new InvalidOperationException($"No solid {name} on {body}");
-        }
-
-        // One pad around the buttons on each face of a door's bulkhead. They are
-        // 9 cm apart, too small to aim at from a walk.
-        internal BoxCollider[] Switches(Transform frame,string door)
-        {
-            var plates=new List<Bounds>();
-            foreach(var spot in Plan.Door(door).controls)
-            {
-                int near=plates.FindIndex(p=>p.SqrDistance(spot)<.12f*.12f);
-                if(near<0) { plates.Add(new Bounds(spot,Vector3.zero)); continue; }
-                var plate=plates[near];
-                plate.Encapsulate(spot);
-                plates[near]=plate;
-            }
-            var pads=new List<BoxCollider>();
-            foreach(var plate in plates)
-            {
-                var pad=new GameObject(door+" switch").AddComponent<BoxCollider>();
-                pad.transform.SetParent(frame,false);
-                pad.transform.localPosition=plate.center;
-                // One of them sits a hand's breadth behind the face of its wall.
-                pad.size=plate.size+new Vector3(.08f,.20f,.17f);
-                pads.Add(pad);
-            }
-            return pads.ToArray();
         }
     }
 }

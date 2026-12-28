@@ -119,8 +119,15 @@ namespace Heliopause
             Latch(game,live);
             Steps();
             // Buttons can change what a stick does, so this comes last.
-            steering=live && game.Steerable && Context==Ctx.Flight;
+            // A stick that looked around has to be let go of before it steers again.
+            bool looking=Context==Ctx.Flight && kept[(int)Act.Inspect];
+            if(looking) looked=true;
+            else if(right==Vector2.zero) looked=false;
+            else if(looked) right=Vector2.zero;
+            steering=live && !looking && game.Steerable && Context==Ctx.Flight;
         }
+
+        bool looked;
 
         void Find()
         {
@@ -167,7 +174,7 @@ namespace Heliopause
         {
             Expedition.Station.Helm=>point && !game.Exterior ? Ctx.Aim : Ctx.Flight,
             Expedition.Station.Riding=>point ? Ctx.Dash : Ctx.Trike,
-            Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
+            Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : game.Craning ? Ctx.Crane : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
             _=>Ctx.Seat
         };
 
@@ -216,7 +223,7 @@ namespace Heliopause
             var c=Control(pad,b);
             if(c==null) return false;
             // Half way down for a trigger, and clearly up before it counts again.
-            if(b is Btn.L2 or Btn.R2) return c.ReadValue()>(fingers[(int)b].Down?.12f:(Context & (Ctx.Helm|Ctx.Bike))!=0?.08f:.38f);
+            if(b is Btn.L2 or Btn.R2) return c.ReadValue()>(fingers[(int)b].Down?.12f:(Context & (Ctx.Helm|Ctx.Bike|Ctx.Crane))!=0?.08f:.38f);
             // A tap can begin and end between two frames.
             return c.isPressed || c.wasPressedThisFrame;
         }

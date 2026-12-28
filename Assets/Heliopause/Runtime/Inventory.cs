@@ -195,7 +195,7 @@ namespace Heliopause
         {
             if(Carrying(game)) held=false;
             Scoped=Equipped && held && Handy(game) && !game.Paused;
-            if(!Scoped) return held?Zoomed:normal;
+            if(!Scoped) return held?game.Peeking?Mathf.Lerp(normal,Zoomed,game.PeekZoom):Zoomed:normal;
             // Magnification scales the focal length, not the field angle.
             return 2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(normal*Mathf.Deg2Rad*.5f)/Magnification);
         }

@@ -30,7 +30,7 @@ namespace Heliopause
         int stairMotion;
 
         Expedition game;
-        AudioSource fabric, relay, door, starter, takeoff, crossing, transit, water, music;
+        AudioSource fabric, relay, cruise, door, starter, takeoff, crossing, transit, water, music;
         AudioLowPassFilter ventWalls;
         AudioSource entry, compressor, valve, vent, carriage, collision, thermal, mounts;
         AudioSource crank;
@@ -96,6 +96,7 @@ namespace Heliopause
             hull.transform.SetParent(transform,false);
             fabric=Voice();
             relay=Voice();
+            cruise=Voice();
             door=Voice(on:hull);
             starter=Voice(on:hull);
             crank=Voice(on:hull);
@@ -190,6 +191,8 @@ namespace Heliopause
             var clip=(!engaged ? released : physical && relayOn ? relays : pressed).Next();
             if(Listening && clip) relay.Strike(clip);
         }
+        // One dry click says that cruise has been accepted, a lower one that it ended.
+        public void Cruise(bool set) => Cue(cruise,panelOff,set?1.08f:.88f);
         // The public clip is always the take in use.
         public void Hatch(bool opening)
         {
@@ -588,7 +591,7 @@ namespace Heliopause
             }
             if(valve.clip) valve.volume=outside?0:.29f*settings.cabin;
             fabric.volume=.64f*settings.steps*cabin;
-            relay.volume=.74f*settings.cabin*cabin;
+            relay.volume=cruise.volume=.74f*settings.cabin*cabin;
             door.volume=.74f*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,game.ObservedHull.Air.Entry));
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
@@ -653,7 +656,7 @@ namespace Heliopause
             cells=null;
             smoke?.Dispose();
             smoke=null;
-            foreach(var source in new[]{fabric,relay,door,starter,crank,takeoff,crossing,transit,water,music,entry,compressor,valve,carriage,collision,thermal,mounts,stairs,handling,bowl})
+            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,entry,compressor,valve,carriage,collision,thermal,mounts,stairs,handling,bowl})
             {
                 source.Stop();
                 source.clip=null;

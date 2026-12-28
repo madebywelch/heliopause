@@ -25,7 +25,7 @@ The export writes the files below to `Assets/Heliopause/Models/Resources`. Add `
 - `plan.py` has every size. Change a number there first. The shell, the check and the table all read it.
 - `structure.py` spine, fore frame, arms, winches, keel, bumper. `hull.py` hold skin, crew door, stair, ramp, cab. `machinery.py` legs, engines, lift units, clamps, jets. `systems.py` bottles, reactor, radiators, pipes, tray, walk.
 - `kit.py` turns solids into triangles. `hardware.py` has latches, rams, lamps and saddles. `finish.py` names the finishes so that `HullFinish.cs` classifies them as it stands.
-- `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, galley, bunk, table, toilet) and `cockpit.py`. `fitout.py` is their joinery: cupboards, drawers, switches, dials, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
+- `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, worktop, bunk, table, store) and `cockpit.py`. `fitout.py` is their joinery: cupboards, drawers, switches, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
 - `check_parts.py` looks at every level for parts that hang in the air and for two finishes in one plane. It runs alone in two minutes: `-P Tools/Blender/dray/check_parts.py`.
 - `pose.py` turns a flight state into one matrix for each moving part. The game does the same sums from the table.
 - `table.py` writes the table. `kst.py` reads and writes the two binary formats.
@@ -36,6 +36,8 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 
 ## Rules the shape follows
 
+- Nothing is painted with words or numbers, and nothing is drawn that a player cannot use. The rules for every ship are in internal/knowledge/SHIP-RULES.md. Only live screens carry text.
+- The control beside a door or a ramp is not in the model. `table.py` says where it sits (`openings`, `panels`) and `ControlPanel.cs` mounts the same one on every ship.
 - Pods hang by four pins and touch nothing else. A claw swings along the ship, because there are only 12 cm between a pod and the door track.
 - No pipe crosses a gimbal. The chamber turns in a ball and is fed through its centre.
 - The crew door slides, it does not swing: the stair, the fore pod and the lift nozzle leave no room for a leaf.

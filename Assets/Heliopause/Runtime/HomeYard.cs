@@ -760,7 +760,7 @@ namespace Heliopause
             {
                 var v=order[0];
                 var ear=game.eyes.transform.position;
-                float nearest=15*15;
+                float nearest=10*10;
                 foreach(var m in v.Movers)
                 {
                     if(m.Part!=Part.Rotor) continue;
@@ -770,11 +770,12 @@ namespace Heliopause
                     nearest=range;
                     swish.transform.position=at;
                     float turn=m.Rate/1250;
-                    gain=.13f*Clamp01(turn*1.4f);
+                    gain=.06f*Clamp01(turn*turn);
                     swish.pitch=Clamp(.45f+.95f*turn,.45f,1.3f);
                 }
             }
-            gain*=game.Settings.cabin;
+            // A shut ship keeps it out.
+            gain*=game.Settings.cabin*(game.weather.StormSound?.Exposure ?? 1);
             swish.volume=MoveTowards(swish.volume,gain,dt*.25f);
             if(swish.volume>0)
             {

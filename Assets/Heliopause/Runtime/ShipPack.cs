@@ -55,7 +55,7 @@ namespace Heliopause
 
         // Touches no engine object. overlay names a file that lists what it takes
         // the place of in its donor. worn is the wear map beside it, or null.
-        internal ShipPack(byte[] packed,byte[] worn,bool overlay)
+        internal ShipPack(byte[] packed,byte[] worn,bool overlay,DrayBinnacle binnacle=null)
         {
             data=Unpack(packed);
             uint magic=(uint)Int();
@@ -88,6 +88,7 @@ namespace Heliopause
                 piece.Faces=Skip(piece.Indices*4);
                 piece.Veneer=grain[piece.Finish].sqrMagnitude>0;
                 if(piece.Veneer) piece.Grain=Map(grain[piece.Finish],piece);
+                if(piece.Parent=="Cab") binnacle?.Move(MemoryMarshal.Cast<byte,Vector3>(data.AsSpan(piece.Start,piece.Vertices*24)));
                 Narrow(piece);
                 Measure(piece);
                 Pieces.Add(piece);
@@ -321,8 +322,13 @@ namespace Heliopause
                 var bytes=asset.bytes;
                 Resources.UnloadAsset(asset);
                 var worn=Map(map);
-                return Task.Run(()=>new ShipPack(bytes,worn,overlay));
+                var binnacle=Fitted(name);
+                return Task.Run(()=>new ShipPack(bytes,worn,overlay,binnacle));
             }
+
+            // Whose rooms these are. The plan loads on the main thread.
+            static DrayBinnacle Fitted(string name) =>
+                name.StartsWith(ShipType.Dray.Fitout,StringComparison.Ordinal) ? ShipPlan.Load(ShipType.Dray.Plan).Binnacle : null;
 
             static byte[] Map(TextAsset map)
             {
@@ -343,7 +349,7 @@ namespace Heliopause
                 }
                 var asset=Resources.Load<TextAsset>(name);
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
-                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),overlay); }
+                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),overlay,Fitted(name)); }
                 finally { Resources.UnloadAsset(asset); }
             }
 

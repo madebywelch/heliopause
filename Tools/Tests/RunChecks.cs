@@ -1525,10 +1525,9 @@ namespace Heliopause
             // Only place the ship in the hover test pose once thrust is live.
             e.Local.Park(LandingSite.Current);
             e.OpenTitle();
-            e.SelectDeparture(true);
-            e.SelectDeparture(false);
+            e.StageWeather(false);
             e.BeginSession();
-            Check(!e.StormDeparture && e.weather.Airflow.Rain<.01f,"switching back to Fair starts a dry flight");
+            Check(e.weather.Airflow.Rain<.01f,"a calm hour starts a dry flight");
             // Select a passing shower from the real forecast, then move
             // only the listener. This works across different session seeds.
             Vector3 rainSite=default;
@@ -4769,11 +4768,11 @@ namespace Heliopause
             var position=e.Local.Position;
             e.OpenTitle();
             var air=e.weather.Airflow;
-            Check(!e.StormDeparture && air.Rain<.01f && air.Coverage<.5f && e.Sun.Flux>0,
-                $"Fair opens in sunlight with {air.Coverage:P0} cloud and {air.Rain:P0} rain");
-            e.SelectDeparture(true);
-            Check(e.StormDeparture && air.Rain>.3f && air.Coverage>.5f,
-                $"Storm previews {air.Coverage:P0} cloud and {air.Rain:P0} rain");
+            Check(air.Rain<.01f && air.Coverage<.5f && e.Sun.Flux>0,
+                $"A calm hour opens in sunlight with {air.Coverage:P0} cloud and {air.Rain:P0} rain");
+            e.StageWeather(true);
+            Check(air.Rain>.3f && air.Coverage>.5f,
+                $"A storm shows {air.Coverage:P0} cloud and {air.Rain:P0} rain");
             Check(e.AtTitle && e.Paused && AudioListener.pause && Time.timeScale==0 &&
                 (!TitleView.Current || !e.eyes.enabled) && Vector3.Distance(start,e.eyes.transform.position)<.15f,
                 "the title pauses flight and power, and never draws the landing site");
@@ -4793,16 +4792,16 @@ namespace Heliopause
             yield return null;
             Check(e.AtTitle && e.TitleSettings && e.Paused,"Shift Escape opens settings over the save replacement prompt");
             yield return Tap(Key.Escape);
-            Check(e.AtTitle && !e.TitleSettings && e.Paused && e.StormDeparture &&
+            Check(e.AtTitle && !e.TitleSettings && e.Paused && air.Rain>.3f &&
                 e.PowerPercent==battery && e.Local.Position==position,
-                "one Escape returns to the selected departure without a stale replacement prompt");
+                "one Escape returns to the title without a stale replacement prompt");
             yield return Tap(Key.Enter);
             Check(e.Boarding && e.AtTitle && e.Paused,"Enter begins the landing survey while flight is paused");
             // After a change to a large shader the first frame waits minutes for its compiler.
             double entryDeadline=Time.realtimeSinceStartupAsDouble+900;
             while(e.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
             Check(!e.Boarding && !e.AtTitle && !e.Paused && !AudioListener.pause && Time.timeScale==1 &&
-                e.StormDeparture && air.Rain>.3f && e.eyes.enabled && e.Seat==Expedition.Station.Walking &&
+                air.Rain>.3f && e.eyes.enabled && e.Seat==Expedition.Station.Walking &&
                 e.suit.gameObject.activeSelf && Vector3.Distance(start,e.eyes.transform.position)<.15f,
                 "Enter starts a playable session at the cabin camera"+(e.Boarding?", waits for "+e.Waiting:""));
         }

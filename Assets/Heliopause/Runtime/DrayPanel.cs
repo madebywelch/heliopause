@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The switches, levers and gauges that a hull with a plan has in its rooms.
+    // The switches and levers that a hull with a plan has in its rooms.
     // Each does what the same switch does elsewhere in the ship, so a lamp has one
     // state however many ways there are to reach it. What has no machine behind it
     // yet offers nothing to the hand.
@@ -24,24 +24,17 @@ namespace Heliopause
         // Every touch in DrayPlan.json that works something. Rests is the state in
         // which the switch lies as it was modelled.
         static readonly (string touch,string act,bool rests)[] works={
-            ("Lamps head","Landing",true), ("Overhead head","Landing",true), ("Lamps work","Work",true), ("Overhead work","Work",true),
-            ("Overhead boom","Work",true), ("Lamps hold","Hold",true), ("Lamps lock","Deck",true), ("Bench lamp","Deck",true), ("Overhead cab","Cab",true),
+            ("Lamps head","Landing",true), ("Lamps work","Work",true), ("Lamps hold","Hold",true), ("Lamps lock","Deck",true), ("Bench lamp","Deck",true), ("Lamps cab","Cab",true),
             ("Cell lamps switch","Cabin",true), ("Night lamps switch","Cabin",true), ("Galley lamp","Galley",true), ("Table lamp","Chart",true),
             ("Reading lamp","Reading",true), ("Toilet lamp, outside","Washroom",true), ("Toilet lamp, inside","Washroom",true),
-            ("Fan switch","Ventilation",true), ("Cab heat","Heater",false), ("Panel light","Instruments",true),
-            ("Circuit cabin","Cabin",true), ("Circuit hold","Hold",true), ("Circuit drive","Drive",true), ("Main switch","Reactor",true),
+            ("Fan switch","Ventilation",true), ("Cab heat","Heater",false), ("Panel light","Instruments",true), ("Circuit drive","Drive",true),
             ("Start core","Reactor",true), ("Start port","Engine",false), ("Start stbd","Engine",false),
-            ("Leg lever","Gear",true), ("Ramp switch","Ramp",false), ("Overhead wiper","Wipers",false), ("Hoist pendant","Crane",true)
+            ("Leg lever","Gear",true), ("Ramp switch","Ramp",false), ("Wiper switch","Wipers",false)
         };
-
-        // Needles go round 240 degrees for one and two thirds of an atmosphere.
-        const float Dial=240/168f;
-        static readonly string[] needles={"Outside pressure","Lock pressure","Hold door, hold side","Hold door, lock side","Cell door, lock side","Cell door, crew side","Oxygen","Water tank","Board core"};
 
         readonly Expedition game;
         readonly ShipRig rig;
         readonly List<Spot> spots=new();
-        readonly float[] shown=new float[needles.Length];
         bool wipers;
         float sweep;
 
@@ -53,7 +46,7 @@ namespace Heliopause
             {
                 var touch=rig.Plan.Find(rig.Plan.touch,t=>t.name==name,name);
                 // Rockers in a wall belong to the cab and do not move by themselves.
-                bool moves=touch.body!="" && touch.body!="Cab" && act is not ("Reading" or "Crane");
+                bool moves=touch.body!="" && touch.body!="Cab" && act is not "Reading";
                 var body=moves ? rig.Plan.Find(rig.Plan.bodies,b=>b.name==touch.body,touch.body) : null;
                 spots.Add(new Spot{ Body=moves ? touch.body : null,Act=act,Frame=rig.Body(touch.body),Grip=touch.grip,
                     Throw=body==null ? 0 : body.name=="Cab heat" ? 120 : body.max!=0 ? body.max : body.min,Rests=rests });
@@ -63,7 +56,7 @@ namespace Heliopause
         bool On(string act) => act switch
         {
             "Drive"=>!game.Bay.Isolated, "Reactor"=>game.Power.Reactor?.Enabled==true, "Engine"=>game.EngineOn, "Gear"=>game.GearDown,
-            "Ramp"=>game.ObservedRamp is { Safe:false }, "Wipers"=>wipers, "Crane"=>true, _=>game.systems.IsOn(act)
+            "Ramp"=>game.ObservedRamp is { Safe:false }, "Wipers"=>wipers, _=>game.systems.IsOn(act)
         };
 
         string Label(string act)
@@ -74,10 +67,10 @@ namespace Heliopause
                 "Drive"=>"Drive circuit    "+(On(act) ? "CLOSED" : "OPEN"),
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
                 "Gear"=>game.GearDown ? "Raise the legs" : "Lower the legs", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
-                "Wipers"=>"Wipers    "+state, "Crane"=>game.Rack.Crane is DrayCrane crane ? "Send the crane to the "+crane.Name(crane.Next) : null,
+                "Wipers"=>"Wipers    "+state,
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state, "Deck"=>"Lock lamps    "+state,
                 "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cell lamps    "+state, "Chart"=>"Table lamp    "+state, "Reading"=>"Reading lamp    "+state,
-                "Washroom"=>"Toilet lamp    "+state, "Galley"=>"Galley lamp    "+state, "Ventilation"=>"Fan    "+state,
+                "Washroom"=>"Store lamp    "+state, "Galley"=>"Galley lamp    "+state, "Ventilation"=>"Fan    "+state,
                 "Heater"=>"Heating    "+state, "Instruments"=>"Screens    "+state, _=>null
             };
         }
@@ -122,7 +115,6 @@ namespace Heliopause
                 case "Drive": game.Bay.Isolate(); break;
                 case "Reactor": game.Bay.ToggleReactor(false); break;
                 case "Wipers": if(game.Power.Live) { wipers=!wipers; game.SwitchSound(wipers); } break;
-                case "Crane": if(game.Power.Live && game.Rack.Crane is DrayCrane crane) { crane.Send(crane.Next); game.SwitchSound(true); } break;
                 default:
                     game.systems.Toggle(act);
                     if(seated) game.SwitchSound(game.systems.IsOn(act));
@@ -160,25 +152,6 @@ namespace Heliopause
                 rig.Turn("Wiper port",angle);
                 rig.Turn("Wiper starboard",angle);
             }
-            for(int i=0;i<needles.Length;i++)
-            {
-                float goal=Mathf.Clamp(Value(i),0,240);
-                // A gauge hangs a little behind and never trembles.
-                if(Mathf.Abs(goal-shown[i])<.8f) continue;
-                shown[i]=Mathf.Lerp(shown[i],goal,1-Mathf.Exp(-4*dt));
-                rig.Turn("Needle "+needles[i],shown[i]);
-            }
-        }
-
-        float Value(int needle)
-        {
-            var air=game.Atmosphere;
-            float hold=air.Pressure(ShipAir.Room.Cargo), room=air.Pressure(ShipAir.Room.Engineering), cell=air.Pressure(ShipAir.Room.Cabin);
-            return needle switch
-            {
-                0=>Dial*game.AmbientPressure, 1=>Dial*room, 2 or 3=>Dial*Mathf.Abs(hold-room), 4 or 5=>Dial*Mathf.Abs(room-cell),
-                6=>2.4f*game.CabinOxygen, 7=>240*(float)(game.systems.Water.Fresh/WaterState.FreshCapacity), _=>240*(game.Power.Reactor?.Heat??0)
-            };
         }
 
         internal bool Wipers => wipers;

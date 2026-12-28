@@ -323,7 +323,7 @@ namespace Heliopause
                 string contents=cargo.Units>1?$"{cargo.Product}  ×{cargo.Units}":cargo.Product;
                 Text(new Rect(150,row.y,178,32),contents,15,tint,bold:focus);
                 string state=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?OceanWorld.Name(cargo.Origin)+" depot":
-                    cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Strapped":"Secured")}   {cargo.Condition:0%}";
+                    cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Strapped":cargo.Stage==FreightStage.Deck?"Loose in the hold":cargo.Stage==FreightStage.Hoisted?"On the crane":"Secured")}   {cargo.Condition:0%}";
                 Text(new Rect(331,row.y,143,32),state,16,cargo.Stowed?tint:gold);
                 Text(new Rect(480,row.y,82,32),OceanWorld.Name(cargo.Destination),16,tint);
                 Amount(row,552,cargo.Value,cargo.Condition<.99f?gold:tint);
@@ -476,7 +476,7 @@ namespace Heliopause
             {
                 string slot=game.Hull.BerthTitle+" "+(cargo.Slot+1);
                 string status=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Late, left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
-                    cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{(cargo.Stage==FreightStage.Strapped?"Drover":slot)}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
+                    cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{(cargo.Stage==FreightStage.Strapped?"Drover":cargo.Stage==FreightStage.Deck?"Loose in the hold":cargo.Stage==FreightStage.Hoisted?"On the crane":slot)}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
                 Line(63,status,16,cargo.PickupLeg || cargo.Away?gold:aqua);
                 Button(Dispatch,suit?"Freight orders at the helm":"Manage freight",!suit,true);
             }

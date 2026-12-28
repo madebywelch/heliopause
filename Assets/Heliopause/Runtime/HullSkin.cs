@@ -48,7 +48,7 @@ namespace Heliopause
         internal override bool Fixed(KestrelModel.Part part) => part.Parent is "" or "Cab" && !part.Gathered && !Clear(part) && !Inside(part) &&
             part.Path is not ("Dray/Gear" or "Dray/Lift" or "Dray/Springs" or "Dray/Chamber");
         internal override bool Plate(KestrelModel.Part part) => Armour(part) &&
-            part.Path is "Dray/Hold skin" or "Dray/Nacelles" or "Dray/Cab" or "Dray/Shield" or "Dray/Hold roof" && part.Parent is "" or "Cab";
+            part.Path is "Dray/Hold skin" or "Dray/Nacelles" or "Dray/Cab" or "Dray/Hold roof" && part.Parent is "" or "Cab";
         internal override bool Shell(KestrelModel.Part part) => Armour(part) && part.Path is "Dray/Hold skin" or "Dray/Cab" or "Dray/Hold roof" && part.Parent is "" or "Cab";
         internal override bool Girder(KestrelModel.Part part) => part.Path is "Dray/Spine" or "Dray/Fore frame" or "Dray/Arms" or "Dray/Keel" or "Dray/Sill" or "Dray/Stern frame";
         internal override bool Weathers(KestrelModel.Part part) => Plate(part);
@@ -59,6 +59,7 @@ namespace Heliopause
         internal override bool Lining(KestrelModel.Part part) => false;
 
         internal static bool Inside(KestrelModel.Part part) => part.Path.Contains(" inside",StringComparison.Ordinal) ||
-            part.Path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || part.Path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside";
+            part.Path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || part.Path.StartsWith("Dray/Blind ",StringComparison.Ordinal) ||
+            part.Path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside";
     }
 }

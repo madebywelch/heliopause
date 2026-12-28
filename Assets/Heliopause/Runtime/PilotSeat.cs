@@ -13,7 +13,7 @@ namespace Heliopause
         bool? reclined;
 
         public static Quaternion Facing(Vector3 feet) => KestrelLounge.Contains(feet) ?
-            Quaternion.Euler(0,-90,0):Quaternion.identity;
+            Quaternion.Euler(0,KestrelLounge.Yaw,0):Quaternion.identity;
 
         public static PilotSeat Install(Expedition game)
         {

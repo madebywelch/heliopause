@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // The screens of the hauler that belong to no flight instrument: what she
-    // carries, her stern, the power board in the lock and the clock. All of them
+    // carries, her stern, her doors and the clock. All of them
     // only read. Drawn four times a second and only with somebody near.
     internal sealed class DrayScreens : IDisposable
     {
@@ -21,7 +21,7 @@ namespace Heliopause
             this.game=game;
             this.typeface=typeface;
             this.ink=ink;
-            (string screen,string page)[] pages={ ("Screen port 1","load"),("Rear view port","stern"),("Rear view starboard","doors"),("Power board screen","power"),("Clock","clock") };
+            (string screen,string page)[] pages={ ("Screen port 1","load"),("Rear view port","stern"),("Rear view starboard","doors"),("Clock","clock") };
             screens=Array.ConvertAll(pages,entry=>
             {
                 var glass=rig.Plan.Find(rig.Plan.screens,s=>s.name==entry.screen,entry.screen);
@@ -54,7 +54,6 @@ namespace Heliopause
                         case "load": Load(panel,half); break;
                         case "stern": Stern(panel,half); break;
                         case "doors": Doors(panel,half); break;
-                        case "power": Power(panel,half); break;
                         case "clock":
                             // Hours of the ship, from the same clock as the planets.
                             long minutes=(long)(BinarySystem.Time/60);
@@ -116,7 +115,7 @@ namespace Heliopause
             Row(p,half,half.y-76,"SLOPE",gate==null || gate.Safe ? "-" : $"{gate.SlopeDegrees:0}",White);
             Row(p,half,half.y-100,"HOLD KPA",$"{game.Atmosphere.Pressure(ShipAir.Room.Cargo):0}",White);
             var crane=game.Rack.Crane;
-            Row(p,half,half.y-124,"CRANE",crane==null ? "-" : crane.Moving ? "MOVING" : crane.Name(crane.Stop).ToUpperInvariant(),White);
+            Row(p,half,half.y-124,"CRANE",crane==null ? "-" : crane.Moving ? "MOVING" : crane.Load>0 ? "LOADED" : "FREE",White);
             for(int i=0;i<game.Vehicles.Count;i++)
             {
                 var vehicle=game.Vehicles[i];
@@ -135,24 +134,6 @@ namespace Heliopause
             Row(p,half,half.y-158,"LOCK KPA",$"{game.Atmosphere.Pressure(ShipAir.Room.Engineering):0}",White);
             Row(p,half,half.y-182,"OUT KPA",$"{game.AmbientPressure:0}",White);
             Row(p,half,half.y-216,"HULL",$"{game.damage.Integrity:0}%",game.damage.Integrity<100 ? Gold : Teal);
-        }
-
-        void Power(Panel p,Vector2 half)
-        {
-            Title(p,half,"POWER");
-            var core=game.Power.Reactor;
-            (string name,float share,string text,Color tint)[] bars={
-                ("CORE",(core?.OutputKW??0)/Reactor.BoostKW,$"{core?.OutputKW??0:0} KW",Teal),
-                ("BATTERY",game.PowerPercent/100,$"{game.PowerPercent:0}%",game.PowerPercent<20 ? Gold : Teal),
-                ("DRIVE",game.EngineOn ? game.Output : 0,game.EngineOn ? $"{100*game.Output:0}%" : "OFF",Teal),
-                ("HEAT",core?.Heat??0,$"{100*(core?.Heat??0):0}%",core?.Heat>.7f ? Gold : Teal) };
-            for(int i=0;i<bars.Length;i++)
-            {
-                float y=half.y-42-22*i;
-                p.Text(-half.x+10,y-4,bars[i].name,11,Muted,false,46);
-                Gauge(p,-38,y,82,8,bars[i].share,bars[i].tint);
-                p.Text(51,y-4,bars[i].text,11,White,false,44);
-            }
         }
 
         public void Dispose() { foreach(var (panel,_,_) in screens) panel.Dispose(); }

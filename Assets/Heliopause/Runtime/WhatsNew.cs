@@ -16,6 +16,8 @@ namespace Heliopause
         GUIStyle text;
         List<(string build,List<string> lines)> builds;
         internal bool Open { get; private set; }
+        // The menu keeps to the newest build, so that its picture stays free.
+        bool older;
 
         public static List<(string build,List<string> lines)> Read(string source)
         {
@@ -35,14 +37,16 @@ namespace Heliopause
 
         void Update()
         {
-            if(game.Hands.Down(Act.News) && !game.AtTitle && !game.Boarding && !game.Writing && GetComponent<Instruments>()?.Capturing!=true)
-                Open=!Open;
+            if(!game.Hands.Down(Act.News) || game.Boarding || game.Writing || GetComponent<Instruments>()?.Capturing==true) return;
+            if(!game.AtTitle) Open=!Open;
+            else if(!game.TitleSettings && game.Crew?.MenuOpen!=true) older=!older;
         }
 
         void OnGUI()
         {
-            if(Event.current.type!=EventType.Repaint || !(Open || game.AtTitle && !game.TitleSettings) ||
-                game.Crew?.MenuOpen==true) return;
+            // Only the line in the menu can be pressed. The list itself is drawn and no more.
+            bool paint=Event.current.type==EventType.Repaint;
+            if(!(paint || game.AtTitle) || !(Open || game.AtTitle && !game.TitleSettings) || game.Crew?.MenuOpen==true) return;
             var picture=game.AtTitle ? game.Picture : null;
             float seen=picture ? picture.MenuAlpha*picture.RestAlpha : game.Boarding ? 0 : 1;
             if(seen<=0) return;
@@ -54,18 +58,38 @@ namespace Heliopause
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             float left=Screen.width/scale-Width-18;
             // Once without drawing, to size the panel to its text.
-            float bottom=Lay(left,40,false);
-            GUI.color=new Color(Panel.r,Panel.g,Panel.b,Panel.a*seen);
-            GUI.DrawTexture(new Rect(left,40,Width,bottom-40+10),Texture2D.whiteTexture);
-            GUI.color=new Color(1,1,1,seen);
-            Lay(left,40,true);
-            GUI.color=Color.white;
+            float bottom=Lay(left,40,false)+10;
+            const float row=30;
+            bool more=game.AtTitle && !game.Boarding && !game.Hands.TitleAsks && builds.Count>1;
+            if(paint)
+            {
+                GUI.color=new Color(Panel.r,Panel.g,Panel.b,Panel.a*seen);
+                GUI.DrawTexture(new Rect(left,40,Width,bottom-40+(more ? row : 0)),Texture2D.whiteTexture);
+                GUI.color=new Color(1,1,1,seen);
+                Lay(left,40,true);
+                GUI.color=Color.white;
+            }
+            if(!more) return;
+            var r=new Rect(left,bottom,Width,row);
+            game.Hands.Offer(r);
+            if(paint)
+            {
+                bool hover=game.Hands.On(r);
+                string words=older ? "Newest build only" : "Older builds";
+                if(!game.Hands.OnPad) words=KeyMap.Tell(words+"   /   Y");
+                GUI.color=new Color(Water.r,Water.g,Water.b,(hover ? .16f : .05f)*seen);
+                GUI.DrawTexture(r,Texture2D.whiteTexture);
+                GUI.color=new Color(1,1,1,seen);
+                Line(left+14,bottom+4,words,14,hover ? Frost : Water,true);
+                GUI.color=Color.white;
+            }
+            if(game.Hands.Push(r)) older=!older;
         }
 
         float Lay(float left,float y,bool draw)
         {
             y=Line(left+14,y+9,game.AtTitle?"What is new":game.Hands.Say("What is new   /   Y closes"),15,Water,draw)+3;
-            for(int i=0;i<builds.Count && i<Shown;i++)
+            for(int i=0;i<builds.Count && i<(game.AtTitle && !older ? 1 : Shown);i++)
             {
                 y=Line(left+14,y+4,"Build "+builds[i].build,14,i==0?Frost:Water,draw);
                 foreach(var line in builds[i].lines) y=Line(left+24,y,"·  "+line,14,Frost,draw);

@@ -34,22 +34,17 @@ class Hull(Fit):
                 c = (RIBS[i] + RIBS[i + 1]) / 2
                 k.span(-.52, .52, c - .36, c + .36, .950, .970, "armour2" if i % 3 else "orange")
                 k.bolts([(a, c + b, .950) for a in (-.47, 0, .47) for b in (-.31, .31)], -Z, .012)
-                for e in (-1, 1): self.latch((e * .30, c, .950), Y, -Z)
             for x, y in ((-1.80, 6.6), (1.80, 6.6), (-1.80, -7.4), (1.80, -7.4)):
                 k.lathe((x, y, .969), -Z, [(0, 0), (.15, 0), (.15, .046), (.11, .056), (0, .046)], "chassis", 24)
         for i, x in ((3, -.75), (10, .75)):
             self.lamp("work", (x, RIBS[i] + .20, .945), (x, RIBS[i] + .20, 0), .045, power=2, cone=130, label="Belly")
-        with k.on(group="Marks", tier=1):
-            for i in (4, 9): k.text("DRAIN BEFORE\nOPENING", (0, (RIBS[i] + RIBS[i + 1]) / 2, .950), -X, Y, .075, "ink", .002)
-            for x, y in ((-1.80, 6.6), (1.80, 6.6), (-1.80, -7.4), (1.80, -7.4)): k.text("JACK", (x, y + .24, .968), -X, Y, .07, "mark", .002)
         for s in (1, -1):
             for y in (-7.2, -4.4, -1.4, 2.0, 5.0): k.wear("cargo", (s * 2.55, y - .5, 1.0), (s * 2.55, y + .4, .98), .13, .75)      # what boots, chains and stones do to a sill
             for a, b in zip(RIBS, RIBS[1:]): self.run_off((s * 2.55, a + .12, 1.205), (s * 2.55, b - .12, 1.205), .27, .55 + .45 * abs(sin(a * 7 + s)))
-            # Lift pads and tie rings along the sill
+            # Lift pads along the sill
             for y in (6.9, 1.0, -.95, -5.9):
                 with k.on(group="Sill", tier=1, r=.005):
                     k.span(s * 2.55, s * 2.572, y - .22, y + .22, .96, 1.18, "chassis")
-                    k.torus((s * 2.605, y, 1.05), Y, .050, .013, "steel", 18, 8); k.box((s * 2.585, y, 1.10), (.03, .07, .05), "steel")
                 k.bolts([(s * 2.572, y + p, z) for p in (-.17, .17) for z in (1.0, 1.14)], X * s, .015)
             self.flank(s)
             with k.on(group="Hold skin", tier=3, r=0):      # gas tight wall behind the plates
@@ -88,93 +83,29 @@ class Hull(Fit):
             with k.on(group="Hold skin", tier=1, r=.006):
                 k.span(s * 2.505, s * 2.650, y - .12, y + .12, 1.212, 1.47, "chassis"); k.box((s * 2.605, y, 4.04), (.06, .20, .12), "slate2")
             k.bolts([(s * 2.650, y + p, 1.35 + q) for p in (-.08, .08) for q in (-.075, .075)], n, .016)
-        with k.on(group="Hold skin", tier=1, r=.003):
-            end = door[0] - 1.45 if port else LOCK[1] - .4
-            k.tube([(s * 2.680, HOLD[0] + .15, 2.06), (s * 2.680, end, 2.06)], .020, "steel", 8)      # lashing rail
-            for y in RIBS:
-                if y < end and y > HOLD[0] + .1:
-                    k.box((s * 2.652, y, 2.06), (.055, .05, .06), "cast")
         if port:
             self.doorwall(DOOR["y"])
 
-    # What each bay carries, from the stern forward. A yard repairs one plate at a time, so no two neighbours are alike
-    LOW = {1: "vent box plain couplings strap plain vent hose step cover couplings plain cover vent".split(), -1: "cover plain vent step box couplings plain hose strap vent cover".split()}
-    HIGH = {1: "press press press hatch patch number press press hatch dent number press press press".split(), -1: "press press press hatch dent number patch press press press number".split()}
+    # Two bays a side breathe and one has taken a knock. The rest is the same pressed plate
+    VENTS, DENT = (3, 8), {1: 9, -1: 5}
 
     def bay(self, s, a, b, i):
         """One bay of pressed plate. The pressing stiffens it, the plate carries only itself."""
         k, n, u = self.k, X * s, Y * s
-        m = ("slate", "slate", "slate2", "slate", "slate")[(i * 2 + (s > 0)) % 5]; high, low = self.HIGH[s][i], self.LOW[s][i]
+        m = ("slate", "slate", "slate2", "slate", "slate")[(i * 2 + (s > 0)) % 5]; dent = i == self.DENT[s]
         x, c, w = s * 2.500, (a + b) / 2, b - a - .14
         with k.on(group="Hold skin", tier=2, r=.008):
             k.span(s * 2.44, x + s * .008, a + .070, b - .070, 1.225, 1.635, "slate2")
             k.span(s * 2.44, x + s * .008, a + .070, b - .070, 3.655, 4.11, "slate2")
-            if high != "dent" or k.lod: k.span(s * 2.44, x, a + .070, b - .070, 1.65, 3.64, m)
-        if high == "dent" and k.lod == 0: self.dent(s, a + .070, b - .070, 1.65, 3.64, m, random.Random(i))
-        if high in ("press", "patch") or high == "hatch":
+            if not dent or k.lod: k.span(s * 2.44, x, a + .070, b - .070, 1.65, 3.64, m)
+        if dent and k.lod == 0: self.dent(s, a + .070, b - .070, 1.65, 3.64, m, random.Random(i))
+        if not dent:
             with k.on(group="Hold skin", tier=1, r=.012):
-                for t in range(4):
-                    q = a + .07 + w * (t + .5) / 4; top = 2.12 if high == "hatch" else 3.49
-                    if low not in ("couplings", "cover", "box") or high != "hatch": k.span(x - s * .010, x + s * .022, q - w * .068, q + w * .068, 1.80 if low in ("plain", "vent", "step", "strap", "hose") else 2.02, top, m)
-        if high == "number":                         # a smooth field for the number of the clamp overhead
-            with k.on(group="Hold skin", tier=1, r=.012): k.span(x - s * .010, x + s * .020, a + .14, b - .14, 1.98, 3.49, m)
-        if high == "hatch":
-            y1, y2, z1, z2 = c - .40, c + .40, 2.22, 3.44
-            with k.on(group="Hold skin", tier=1, r=.006): k.span(x - s * .004, x + s * .010, y1 - .025, y2 + .025, z1 - .025, z2 + .025, "rubber"); k.span(x, x + s * .024, y1, y2, z1, z2, "slate2"); k.span(x + s * .02, x + s * .034, y1 + .09, y2 - .09, z1 + .34, z2 - .10, "slate2")
-            with k.on(group="Hold skin"):
-                for z in (z1 + .16, z2 - .16): self.hinge((x + s * .024, y1 + .02, z), Z, n, .16)
-                for z in (z1 + .20, z2 - .20): self.latch((x + s * .024, y2 - .06, z), Y, n)
-                self.grab((x + s * .024, y2 - .06, 2.72), (x + s * .024, y2 - .06, 2.94), n, .055, .010, "orange", 0)
-            k.bolts([(x + s * .024, y, z) for y in (y1 + .04, y2 - .04) for z in (z1 + .04, (z1 + z2) / 2, z2 - .04)], n, .009)
-            with k.on(group="Marks", tier=0): k.text("CLAMP LINES\nVENT FIRST" if s > 0 else "BUS BARS\nMAIN OFF FIRST", (x + s * .024, c - .02, z1 + .17), u, Z, .045, "mark", .002)
-            k.wear("touch", (x, y2 - .06, 2.5), (x, y2 - .06, 3.2), .14, .8); self.run_off((x, y1, z1 - .02), (x, y2, z1 - .02), .55, .8)
-        if high == "patch":                          # somebody backed into it once
-            p, q = c - .06 * s, 2.86
-            with k.on(group="Hold skin", tier=1, r=.004): k.prism([(p - .36, q - .30), (p - .28, q - .38), (p + .30, q - .38), (p + .36, q - .32), (p + .36, q + .34), (p + .28, q + .40), (p - .30, q + .40), (p - .36, q + .34)], "x", x + s * .018, x + s * .028, "armour2")
-            k.bolts([(x + s * .028, p + .325 * e, q + z) for e in (-1, 1) for z in seams(-.27, .30, 6)] + [(x + s * .028, p + y, q + z) for y in seams(-.24, .24, 5) for z in (-.345, .365)], n, .008)
-            self.run_off((x, p - .34, q - .38), (x, p + .34, q - .38), .9, 1)
-        # Between knee and shoulder, where a pilot walks past
-        k_, kick = x + s * .008, 1.43
-        if low == "vent":
+                for t in range(4): q = a + .07 + w * (t + .5) / 4; k.span(x - s * .010, x + s * .022, q - w * .068, q + w * .068, 1.80, 3.49, m)
+        if i in self.VENTS:
+            k_, kick = x + s * .008, 1.43
             with k.on(group="Hold skin"): self.louvre((k_, c, kick), u, Z, .78, .30, 6, .045)
             self.run_off((k_, c - .38, 1.30), (k_, c + .38, 1.30), .30, 1); k.wear("heat", (k_, c - .3, 1.62), (k_, c + .3, 1.62), .22, .55, body="")
-        elif low == "cover":
-            with k.on(group="Hold skin", tier=1, r=.005): k.prism([(c - .33, 1.74), (c - .29, 1.70), (c + .29, 1.70), (c + .33, 1.74), (c + .33, 1.93), (c + .29, 1.97), (c - .29, 1.97), (c - .33, 1.93)], "x", x - s * .002, x + s * .016, "armour2" if i % 2 else "slate2")
-            with k.on(group="Hold skin", tier=0, r=.002):
-                for e in (-.28, -.10, .10, .28):
-                    for z in (1.725, 1.945): k.lathe((x + s * .016, c + e, z), n, [(0, 0), (.015, 0), (.015, .005), (0, .006)], "steel", 12); k.box((x + s * .0220, c + e, z), (.002, .020, .004), "dark", Matrix.Rotation(e * 5, 3, "X"))
-                k.tube([(x + s * .016, c - .07, 1.84), (x + s * .052, c - .07, 1.84), (x + s * .052, c + .07, 1.84), (x + s * .016, c + .07, 1.84)], .007, "steel", 8, bend=.02)
-            with k.on(group="Marks", tier=0): k.text(("FILTER", "PUMP", "DRAIN")[i % 3], (x + s * .016, c + .19 * s, 1.835), u, Z, .035, "ink" if i % 2 else "mark", .002)
-            k.wear("touch", (x, c - .1, 1.84), (x, c + .1, 1.84), .13, .8); self.run_off((x, c - .32, 1.70), (x, c + .32, 1.70), .42, 1)
-        elif low == "couplings":
-            with k.on(group="Hold skin", tier=1, r=.004): k.span(x - s * .002, x + s * .015, c - .34, c + .34, 1.70, 1.97, "armour2")
-            for e, m2, t in ((-.23, "orange", "28 V"), (0, "teal", "AIR"), (.23, "steel", "WATER")):
-                o = V((x + s * .015, c + e, 1.86))
-                with k.on(group="Hold skin", tier=1, r=.003): k.lathe(o, n, [(0, 0), (.066, 0), (.066, .010), (.046, .014), (.046, .034), (0, .034)], "steel", 24); k.lathe(o + n * .030, n, [(0, 0), (.053, 0), (.053, .032), (.044, .040), (0, .040)], m2, 24)
-                with k.on(group="Hold skin", tier=0, r=.002):
-                    for q in range(3): k.box(o + n * .071, (.003, .016, .078), "graphite", Matrix.Rotation(q * tau / 3 + e, 3, "X")) if q == 0 else None
-                    k.tube([o + n * .045 + Z * .052, o + n * .050 + Z * .075 + Y * .03, o + n * .020 + Z * .070 + Y * .062, o + Z * .060 + Y * .066], .0035, "steel", 6, 4)
-                with k.on(group="Marks", tier=0): k.text(t, o - Z * .115, u, Z, .030, "ink", .002)
-                k.wear("touch", o + n * .05, None, .08, .9); k.wear("oil", o - Z * .05, None, .07, .55)
-            k.bolts([(x + s * .015, c + e, z) for e in (-.315, .315) for z in (1.725, 1.945)], n, .008); self.run_off((x, c - .32, 1.72), (x, c + .32, 1.72), .45, 1)
-        elif low == "box":
-            with k.on(group="Hold skin", tier=1, r=.008): k.span(x - s * .002, x + s * .105, c - .25, c + .25, 1.69, 1.96, "teal"); k.span(x + s * .10, x + s * .118, c - .235, c + .235, 1.705, 1.945, "teal")
-            with k.on(group="Hold skin"):
-                self.latch((x + s * .118, c, 1.925), Z, n)
-                for e in (-.16, .16): self.hinge((x + s * .116, c + e, 1.71), Y, n, .09)
-            with k.on(group="Marks", tier=0): k.text("SHACKLES" if s > 0 else "CHAIN", (x + s * .118, c, 1.80), u, Z, .036, "mark", .002)
-            k.wear("touch", (x + s * .12, c - .1, 1.92), (x + s * .12, c + .1, 1.92), .12, .9); self.run_off((x, c - .25, 1.70), (x, c + .25, 1.70), .40, .9)
-        elif low == "step":                          # a pocket for a boot and a bar for a glove
-            with k.on(group="Hold skin", tier=1, r=.004):
-                for q in ((-.21, -.18, 1.31, 1.55), (.18, .21, 1.31, 1.55), (-.18, .18, 1.31, 1.34), (-.18, .18, 1.52, 1.55)): k.span(k_ - s * .002, k_ + s * .045, c + q[0], c + q[1], q[2], q[3], "graphite")
-                k.rect((k_, c, 1.43), u, Z, .37, .19, "dark", .001); k.cyl((k_ + s * .030, c - .19, 1.46), (k_ + s * .030, c + .19, 1.46), .012, "orange", 10)
-            k.wear("touch", (k_ + s * .04, c - .16, 1.46), (k_ + s * .04, c + .16, 1.46), .09, 1)
-        elif low == "strap":                         # two load straps thrown over the lashing rail
-            for e, l, m2 in ((-.20, .46, "strap"), (.06, .58, "strap")):
-                y = c + e
-                with k.on(group="Hold skin", tier=1, r=0):
-                    k.beam((s * 2.703, y, 2.083), (s * 2.703, y + .015, 2.06 - l), .050, .004, m2, n); k.beam((s * 2.656, y, 2.083), (s * 2.660, y - .02, 2.06 - l * .8), .050, .004, m2, n); k.box((s * 2.680, y, 2.082), (.050, .050, .004), m2)
-                with k.on(group="Hold skin", tier=0, r=.004): k.box((s * 2.714, y + .012, 2.06 - l * .55), (.022, .066, .13), "steel"); k.box((s * 2.728, y + .012, 2.06 - l * .55 + .03), (.012, .060, .10), "graphite")
         k.bolts([(x, a + .070 + e, z) for e in (.03, b - a - .17) for z in seams(1.72, 3.57, 5)], n, .010)
         k.bolts([(x + s * .008, a + .070 + w * t / 3 * .94 + .03 * w, z) for t in range(4) for z in (1.27, 1.59, 3.70, 4.06)], n, .010)
         r = random.Random(i * 7 + s)                 # rain takes the dust down from every joint, not everywhere the same
@@ -221,13 +152,6 @@ class Hull(Fit):
         k.wear("touch", (-2.70, d[0] - 1.1, 1.08), (-2.70, d[1], 1.08), .07, .7)
         self.grab((-2.505, 7.56, 1.75), (-2.505, 7.56, 2.75), -X, .085)
         self.grab((-2.505, d[0] - .02, 3.62 + .20), (-2.505, d[1] + .02, 3.62 + .20), -X, .06, .010, "steel")
-        # Call panel ahead of the frame, at glove height from the stair
-        with k.on(group="Crew door frame", tier=1, r=.005):
-            k.box((-2.525, 7.72, 2.34), (.06, .17, .30), "graphite"); k.box((-2.558, 7.72, 2.40), (.010, .12, .10), "dark")
-            k.cyl((-2.555, 7.695, 2.27), (-2.572, 7.695, 2.27), .020, "orange", 14); k.cyl((-2.555, 7.745, 2.27), (-2.572, 7.745, 2.27), .016, "green", 12)
-        k.wear("touch", (-2.55, 7.70, 2.28), None, .16, 1)
-        with k.on(group="Marks", tier=1):
-            k.text("LOCK", (-2.5055, 7.62, 3.12), -Y, Z, .11, "mark"); k.text("PLUG DOOR\nSLIDES AFT", (-2.5055, 5.46, 2.72), -Y, Z, .055, "mark")
         yc = sum(d) / 2
         with k.on(group="Crew door frame", tier=1, r=.006):
             k.box((-2.552, yc, 3.98), (.10, .34, .11), "graphite")
@@ -251,13 +175,10 @@ class Hull(Fit):
             k.span(X1, X1 - .014, a + .14, b - .14, z0 + .16, 2.18, "slate"); k.span(X1, X1 - .014, a + .14, b - .14, 2.24, z1 - .52, "armour2")
             k.span(X0, X0 + .020, a + .05, b - .05, z0 + .05, z1 - .05, "slate2")
         with k.on(group="Crew door", body=n, tier=1, r=.004):
-            # Port light in a bolted ring, handwheel for when the power is gone
+            # Port light in a bolted ring
             k.lathe((X1, yc, 3.02), -X, [(.115, -.012), (.175, -.012), (.175, .016), (.115, .010)], "graphite", 28, True)
             k.disc((X1 - .002, yc, 3.02), -X, .117, "glass", 28)
-            k.torus((X1 - .052, yc, 2.52), X, .135, .012, "orange", 28, 8); k.lathe((X1 - .014, yc, 2.52), -X, [(0, 0), (.045, 0), (.040, .040), (0, .044)], "steel", 18)
-            for t in range(3):
-                q = t * tau / 3 + .4
-                k.beam((X1 - .046, yc, 2.52), (X1 - .052, yc + .13 * cos(q), 2.52 + .13 * sin(q)), .020, .010, "orange", X)
+            k.span(X1 - .012, X1 - .016, yc - .20, yc + .20, 2.44, 2.60, "dark"); k.span(X1 - .014, X1 - .030, yc - .15, yc + .15, 2.505, 2.535, "steel")
             for y in (a + .20, b - .20):         # trolley arms reach up into the track
                 k.span(X1, X1 - .065, y - .045, y + .045, z1 - .20, z1 - .10, "steel"); k.span(X1 - .045, X1 - .065, y - .045, y + .045, z1 - .10, 3.63, "steel"); k.span(X1 - .045, X1 - .092, y - .035, y + .035, 3.630, 3.676, "steel")
         with k.on(body=n, group="Crew door"):
@@ -317,8 +238,6 @@ class Hull(Fit):
         with k.on(group="Stern frame", tier=1, r=.004):
             for s in (1, -1):
                 k.span(s * 1.975, s * 1.995, y - .30, y - .02, 1.28, 4.155, "rubber")            # gasket land
-                k.box((s * 2.30, y - .375, 2.45), (.19, .035, .36), "graphite"); k.box((s * 2.30, y - .395, 2.54), (.13, .008, .10), "dark")
-                k.cyl((s * 2.26, y - .390, 2.38), (s * 2.26, y - .406, 2.38), .020, "green", 14); k.cyl((s * 2.34, y - .390, 2.38), (s * 2.34, y - .406, 2.38), .020, "orange", 14)
                 k.span(s * 2.05, s * 2.55, y - .375, y - .36, 3.20, 3.95, "chassis")
                 k.box((s * 1.42, y - .40, 4.31), (.24, .08, .14), "graphite")
             k.span(-1.97, 1.97, y - .32, y - .02, 4.155, 4.170, "rubber")
@@ -326,14 +245,12 @@ class Hull(Fit):
         for s in (1, -1):
             self.run_off((s * 2.0, y - .36, 4.49), (s * 2.6, y - .36, 4.49), .7, .9); self.run_off((s * 2.05, y - .375, 3.20), (s * 2.55, y - .375, 3.20), 1.1, 1); self.run_off((s * 2.60, y - .33, 4.49), (s * 2.60, y, 4.49), 1.2, .8)
             k.wear("cargo", (s * 2.0, y - .36, 1.0), (s * 2.0, y - .36, 2.6), .12, .85)
-            k.wear("touch", (s * 2.30, y - .39, 2.40), None, .20, 1); k.wear("touch", (s * 1.99, y - .2, 1.3), (s * 1.99, y - .2, 2.3), .20, .9)
+            k.wear("touch", (s * 1.99, y - .2, 1.3), (s * 1.99, y - .2, 2.3), .20, .9)
             k.bolts([(s * x, y - .375, z) for x in (2.10, 2.50) for z in (3.26, 3.58, 3.89)], -Y, .016)
             k.bolts([(s * x, y - .36, z) for x in (2.08, 2.54) for z in (1.06, 1.30, 1.75, 2.95, 4.12, 4.40)], -Y, .018)
             self.lamp("work", (s * 1.42, y - .48, 4.31), (s * 1.15, y - 4.4, .3), .070, power=9, cone=95, label="Ramp flood")
             # Clearance light at each corner so a driver can judge the width in the dark
             self.lamp("marker", (s * 2.12, y - .362, 1.62), (s * 2.12, y - 5, 1.62), .026, "amber", .1, 150, "Ramp edge", bezel=False)
-        with k.on(group="Marks", tier=1):
-            k.text("MAX 2.5 M", (0, y - .36, 4.31), X, Z, .17, "ink"); k.text("HOLD\nMAX\n4 T", (2.30, y - .375, 3.74), X, Z, .115, "ink")
         self.ramp()
 
     def ramp(self):
@@ -493,20 +410,6 @@ class Hull(Fit):
             self.facet([C(0, s), B(0, s), B(1, s), C(1, s)], .10, "armour2")
             self.facet([C(1, s), B(1, s), B(2, s), C(2, s)], .10, "armour", (.075, .60, .10, .925))
             self.facet([C(2, s), B(2, s), B(3, s), C(3, s)], .10, "armour2")
-            # Side plate detail: vent, step socket, data plate
-            self.louvre((s * 1.6965, 13.36, 3.52), Y * s, V((-s * .062, 0, 1)), .30, .46, 6, .035)
-            with k.on(tier=0, r=.004):
-                k.box((s * 1.664, 13.36, 4.05), (.014, .30, .20), "armour2", Matrix.Rotation(-s * .062, 3, "Y"))
-            # Avionics hatch below the side pane, tow eye, wash rail
-            a, b, c, e = B(0, s), C(0, s), C(1, s), B(1, s); q = lambda u, v: lerp(lerp(a, b, u), lerp(e, c, u), v); nn = V((s * .9576, 0, -.288)).normalized()
-            h = [q(u, v) for u, v in ((.26, .22), (.74, .22), (.74, .82), (.26, .82))]
-            if normal(h).dot(nn) < 0: h.reverse()
-            with k.on(tier=1, r=.005): k.slab(h, .014, "armour")
-            k.bolts([lerp(h[i], h[(i + 1) % 4], t) + (sum(h, V()) / 4 - lerp(h[i], h[(i + 1) % 4], t)).normalized() * .035 + nn * .014 for i in range(4) for t in (0, .33, .66)], nn, .009)
-            for u in (.36, .64): self.latch(q(u, .76) + nn * .014, q(0, 1) - q(0, 0), nn)
-            with k.on(group="Marks", tier=1):
-                w = (q(0, 1) - q(0, 0)).normalized()
-                k.text("AVIONICS", q(.5, .50) + nn * .014, Y * s, w, .06, "ink", .002); k.text("NO STEP", q(.5, .10), Y * s, w, .05, "ink", .003)
         with k.on(tier=2, r=.008):
             k.span(-1.40, 1.40, CAB_Y + .02, 14.66, 2.165, 2.197, "graphite"); k.prism([(-1.32, CAB_Y), (1.32, CAB_Y), (1.32, 14.40), (.72, 15.20), (-.72, 15.20), (-1.32, 14.40)], "z", 5.15, 5.215, "slate2")
         # Nose floor pan, forward of the springs
@@ -566,21 +469,9 @@ class Hull(Fit):
                     if not win:
                         c = sum(q, V()) / 4
                         k.bolts([lerp(c, lerp(q[j], q[(j + 1) % 4], t), .93) for j in range(4) for t in ([.05, .37, .68] if (q[j] - q[(j + 1) % 4]).length > .9 else [.05, .55])], nn, .012)
-            # Lockers hang below the bunk, opened from the ground
-            for a, b, m in ((8.76, 9.76, "slate2"), (9.82, 11.10, "teal"), (11.16, 12.56, "bone")):
-                self.locker(s * 1.385, s * 1.84, a, b, 2.33, 2.98, s, m)       # stops inside the wall, short of the room
+            # One long tank fairing below the bunk
+            with k.on(tier=2, r=.030): k.span(s * 1.385, s * 1.84, 8.76, 12.56, 2.33, 2.98, "slate2")       # stops inside the wall, short of the room
             self.louvre((s * 1.5145, 8.34, 3.62), Y * s, V((-s * .052, 0, 1)), .66, .62, 7, .05)
-            # Air and power umbilical socket
-            with k.on(tier=1, r=.005):
-                k.lathe((s * 1.512, 11.24, 3.36), X * s, [(0, 0), (.15, 0), (.15, .055), (.10, .075), (0, .08)], "orange", 24)
-                k.tube([(s * 1.59, 11.24, 3.36), (s * 1.64, 11.5, 3.22), (s * 1.64, 12.2, 3.20), (s * 1.55, 12.70, 3.45)], .021, "cable", 8, 5)
-            k.wear("touch", (s * 1.58, 11.24, 3.36), None, .2, .9)
-            self.grab((s * 1.465, 10.0, 4.50), (s * 1.465, 12.6, 4.50), V((s * 1, 0, .12)), .085)
-            for i in range(9):
-                z = 1.55 + i * .36
-                if z < 2.35: continue
-                x = 1.861 if z < 2.98 else 1.54 - (z - 3.10) * .053 if z < 4.62 else 1.40
-                self.rung((s * x, 9.60, z), (s * x, 9.24, z), X * s, .12)
         # Apron under the stair well and the belly plates
         with k.on(tier=3, r=.006):
             for s in (1, -1):
@@ -588,11 +479,6 @@ class Hull(Fit):
                 k.slab(q if s > 0 else q[::-1], .035, "graphite")
             k.slab([(1.25, y0 + .028, 1.50), (-1.25, y0 + .028, 1.50), (-1.25, 8.60, 1.50), (1.25, 8.60, 1.50)], .03, "graphite"); k.slab([(1.25, 8.60, 1.50), (-1.25, 8.60, 1.50), (-1.25, 9.90, 2.31), (1.25, 9.90, 2.31)], .03, "graphite")
             k.span(-1.27, 1.27, 9.88, 12.72, 2.30, 2.345, "graphite")
-        with k.on(group="Marks", tier=1):
-            for s in (1, -1):
-                u = Y * s
-                k.text("CREW 2", (s * 1.5235, 10.54, 3.42), u, V((-s * .053, 0, 1)), .085, "ink", .002)
-                k.text("AIR", (s * 1.5265, 10.95, 3.36), u, V((-s * .053, 0, 1)), .07, "ink", .002)
 
     def roof(self):
         k = self.k
@@ -601,16 +487,7 @@ class Hull(Fit):
         k.plates((-1.15, CELL_Y[0] + .06, 5.045), X, Y, [0, 1.15, 2.30], [0, 1.50, 3.05, 4.62], .026, ["armour2", "armour"], .012, .011, back=0)
         with k.on(tier=1):
             k.plates((-1.24, CAB_Y + .04, 5.215), X, Y, [0, 1.24, 2.48], [0, 1.38], .026, ["armour", "armour2"], .012, .011)
-        with k.on(tier=1, r=.005):
-            k.lathe((0, 11.30, 5.071), Z, [(0, 0), (.42, 0), (.42, .05), (.36, .085), (0, .095)], "slate2", 36); k.torus((0, 11.30, 5.20), Z, .15, .012, "orange", 24, 8); k.cyl((0, 11.30, 5.15), (0, 11.30, 5.20), .03, "steel", 12)
-            for t in range(3):
-                q = t * tau / 3; k.beam((0, 11.30, 5.195), (.145 * cos(q), 11.30 + .145 * sin(q), 5.20), .02, .01, "orange")
-            k.box((.62, 13.55, 5.30), (.50, .62, .15), "graphite"); k.lathe((.62, 13.55, 5.375), Z, [(0, 0), (.19, 0), (.19, .02), (.16, .035), (0, .035)], "slate2", 28)
-            for s in (1, -1):
-                k.cyl((s * 1.06, 13.1, 5.24), (s * 1.06, 13.1 - .12, 6.02), .007, "cable", 6); k.cyl((s * 1.06, 13.1, 5.235), (s * 1.06, 13.1, 5.31), .020, "graphite", 10)
-        k.bolts([(.39 * cos(t * tau / 10), 11.30 + .39 * sin(t * tau / 10), 5.121) for t in range(10)], Z, .012)
         for s in (1, -1):
-            self.grab((s * 1.04, 9.10, 5.071), (s * 1.04, 12.5, 5.071), Z, .16, .015)
             self.lamp("work", (s * .92, 14.72, 5.31), (s * 1.9, 42, 1.0), .075, power=8, cone=36, label="Cab flood")
             with k.on(tier=0, r=.003):
                 k.box((s * .92, 14.69, 5.235), (.05, .06, .05), "graphite")

@@ -10,13 +10,18 @@ namespace Heliopause
         internal const float Reach=4.5f;
 
         Vector3 outlet;
-        readonly Transform reel,port,plug,stored;
+        readonly Transform reel,plate,port,plug,stored;
         readonly TrikeHose hose=new();
-        readonly Stamp wall,receiver,connector;
+        readonly Stamp wall,bracket,receiver,connector;
         bool connected;
         Vector3 last;
 
-        internal void Hang(Vector3 at) => reel.localPosition=outlet=at;
+        // Upright its plate lies flat on a post, across it on a strip of wall.
+        internal void Hang(Vector3 at,bool post)
+        {
+            reel.localPosition=outlet=at;
+            plate.localRotation=post ? Quaternion.Euler(0,0,90) : Quaternion.identity;
+        }
 
         // Use the actual deployed length, including the downward bend
         // before the dry-break plug. Do not feed a hose through the saddle.
@@ -54,10 +59,6 @@ namespace Heliopause
             var casting=new FreightCasting();
             var side=Quaternion.Euler(0,90,0);
             var up=Quaternion.Euler(-90,0,0);
-            // Bolt the reel bracket to the flat strip between the overhead
-            // louvers and the canted pressure liner.
-            casting.Body(Ink,new(0,105,-275),320,108,10,23,3);
-            casting.Body(Alloy,new(0,105,-265),312,102,17,22,5);
             casting.Body(Alloy,new(0,116,-160),135,58,205,24,7);
             casting.Body(Ink,new(0,112,-103),173,148,121,53,9,side);
             casting.Body(Alloy,new(0,96,-13),137,137,120,60,9,side);
@@ -66,8 +67,6 @@ namespace Heliopause
                 casting.Body(Alloy,new(s*65,112,-103),175,175,17,87.5f,4,side);
                 casting.Body(Steel,new(s*75,112,-103),63,63,15,31.5f,4,side);
                 casting.Body(Ink,new(s*83,112,-103),35,35,9,17.5f,3,side);
-                for(int k=-1;k<=1;k+=2)
-                    casting.Body(Steel,new(s*129,105+27*k,-254),16,16,13,8,2);
             }
             casting.Body(Ink,new(0,37,0),79,79,29,39.5f,4,up);
             casting.Body(Lock,new(0,26,0),74,74,16,37,3,up);
@@ -76,6 +75,15 @@ namespace Heliopause
             wall=new Stamp("Service reel",casting);
             reel=wall.Instance(deck);
             reel.SetLocalPositionAndRotation(outlet,side);
+            // The bracket that carries it, bolted down at both ends.
+            casting=new FreightCasting();
+            casting.Body(Ink,new(0,0,-275),320,108,10,23,3);
+            casting.Body(Alloy,new(0,0,-265),312,102,17,22,5);
+            for(int s=-1;s<=1;s+=2)
+                for(int k=-1;k<=1;k+=2) casting.Body(Steel,new(s*129,27*k,-254),16,16,13,8,2);
+            bracket=new Stamp("Service bracket",casting);
+            plate=bracket.Instance(reel);
+            plate.localPosition=new(0,.105f,0);
 
             casting=new FreightCasting();
             casting.Body(Alloy,new(0,0,-129),163,79,42,24,6);
@@ -129,6 +137,7 @@ namespace Heliopause
             hose.Dispose();
             if(reel) Object.Destroy(reel.gameObject);
             wall.Dispose();
+            bracket.Dispose();
             receiver.Dispose();
             connector.Dispose();
         }

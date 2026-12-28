@@ -12,7 +12,7 @@ namespace Heliopause
         const float PlugOut=.135f, PlugAft=1.24f;
         ShipRig hoist;
         BoxCollider plugLeaf;
-        BoxCollider[] switches;
+        ControlPanel panel;
         Vector3 stairFoot;
 
         internal bool Hoisted => hoist!=null;
@@ -29,7 +29,7 @@ namespace Heliopause
             plugLeaf.transform.SetParent(game.hatch,false);
             plugLeaf.transform.localPosition=door.transform.localPosition;
             plugLeaf.size=door.size;
-            switches=rig.Switches(rig.Root,"Crew door");
+            panel=new ControlPanel(rig.Root,rig.Plan.Door("Crew door").panels);
             deck=rig.Solid("Stair","Steps");
             stairFoot=rig.Plan.stair.foot;
             pitch=0;
@@ -42,8 +42,8 @@ namespace Heliopause
         // as from a wreck.
         internal bool Stranded => hoist!=null && Grounded && sampled && (Parked || Fallback || pathBlocked);
 
-        // A switch beside the crew door, on either face of the wall.
-        internal bool IsSwitch(Collider hit) => hoist!=null && (hit==plugLeaf || System.Array.IndexOf(switches,hit)>=0);
+        // The control beside the door, on either face of the wall, or its open leaf.
+        internal bool IsSwitch(Collider hit) => panel?.Owns(hit)==true || hoist!=null && hit==plugLeaf;
 
         // The treads stand too steep for the walking capsule. Whoever sets foot
         // on them climbs by the same sweep as on a banked hull.
@@ -77,6 +77,7 @@ namespace Heliopause
             game.hatch.localPosition=Plug(Mathf.SmoothStep(0,1,t));
             game.seal.enabled=t<.98f;
             plugLeaf.enabled=!game.seal.enabled;
+            panel.Show(t);
         }
 
         bool HoistHits(float lift)

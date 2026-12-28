@@ -101,7 +101,8 @@ namespace Heliopause
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
             new("Homes",Flow.Log,Writer.Host,2,(c,g)=>new CrewHomes(c,g)),
-            new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g))
+            new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g)),
+            new("Crane",Flow.State,Writer.Owner,1,(c,g)=>new CrewCrane(c,g),250)
         };
 
         const int Header=7, MaxRecord=16384;

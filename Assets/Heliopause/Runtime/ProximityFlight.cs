@@ -1129,6 +1129,9 @@ namespace Heliopause
             Clearance=Mathf.Max(0,(float)altitudeMetres-floor);
         }
 
+        // The fastest a blow may set the hull turning, in radians per second: 80 degrees.
+        const float Whirl=1.4f;
+
         void AirborneSpin(Expedition game,float gap,bool powered,float air,Vector3 velocity,float dt,float dragScale)
         {
             // The wind at the centre already drives translation. Only the
@@ -1160,7 +1163,10 @@ namespace Heliopause
                 return;
             }
             quietTime=0;
-            AngularVelocity*=Mathf.Exp(-dt*(powered ? 1.8f : .1f*air));
+            // Flywheels on the battery catch a tumble within a few seconds, with the
+            // drive dead and no air to brake it. A ship that whirls on for ever is
+            // unplayable, and the flicker of ground and sky can harm people.
+            AngularVelocity*=Mathf.Exp(-dt*(powered ? 1.8f : Mathf.Max(.5f,.1f*air)));
             if(AngularVelocity.sqrMagnitude<.0001f && gap>.4f) ClearContact();
         }
 
@@ -1299,7 +1305,7 @@ namespace Heliopause
                 if(recoil>0) velocity-=bed*recoil;
                 omega/=1+.055f*impulse;
             }
-            AngularVelocity=Tumbling ? Vector3.ClampMagnitude(omega,3.5f)*Mathf.Exp(-.85f*dt) : Vector3.zero;
+            AngularVelocity=Tumbling ? Vector3.ClampMagnitude(omega,Whirl)*Mathf.Exp(-.85f*dt) : Vector3.zero;
             return Mathf.Clamp01((stemMass>0?severity:speed)/12);
         }
 

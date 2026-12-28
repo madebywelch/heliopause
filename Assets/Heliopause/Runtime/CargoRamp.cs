@@ -8,15 +8,18 @@ namespace Heliopause
     public sealed partial class CargoRamp : SternGate
     {
         public static readonly Vector3 Hinge = new(0,.02f,-17.60f);
-        public static readonly Vector3 InsideButton = new(2.079f,1.20f,-16.94f);
-        public static readonly Vector3 OutsideButton = new(2.404f,.25f,-17.701f);
+        // Beside the opening, inside and outside, where the hauler has hers.
+        static readonly ShipPlan.Panel[] panels={ new(){position=new(2.180f,1.20f,-16.94f),normal=Vector3.left}, new(){position=new(2.404f,.20f,-17.60f),normal=Vector3.back} };
+        // Where a hand or an eye goes for them.
+        public static Vector3 InsideButton => panels[0].position+panels[0].normal*ControlPanel.Front;
+        public static Vector3 OutsideButton => panels[1].position+panels[1].normal*ControlPanel.Front;
         const float Run=7.28f, Step=.041f, Stroke=1.38f, Reach=2.9f;
         const float Horizontal=.54f, PanelStart=.064f, PanelEnd=Run-4*Stroke;
         static float HalfSpan(int panel) => 1.918f-panel*.0325f;
         private protected override float Duration => 4.5f;
         private protected override float Level => 0;
         internal override Vector3 Sill => Hinge;
-        internal override float Switch => InsideButton.z;
+        internal override float Switch => panels[0].position.z;
         internal override Vector2 Portal => new(1.90f,2.60f);
         // Degrees below the deck, from the steepest climb to the steepest descent.
         internal const float Highest=-28, Lowest=35;
@@ -27,6 +30,7 @@ namespace Heliopause
         Quaternion previousTilt;
         float previousSlide;
         int motionFrame=-1;
+        bool posed;
 
         public CargoRamp(Transform ship,bool contacts=true):base(contacts)
         {
@@ -93,21 +97,7 @@ namespace Heliopause
             return carry.sqrMagnitude>1e-12f;
         }
 
-        public static bool WithinReach(Vector3 eye) =>
-            (eye.z>Hinge.z?eye-InsideButton:eye-OutsideButton).sqrMagnitude<=Reach*Reach;
-
-        public override bool Aim(Ray ray)
-        {
-            if(!contacts || disposed || !Root.gameObject.activeInHierarchy) return false;
-            var eye=Root.InverseTransformPoint(ray.origin);
-            if(!WithinReach(eye)) return false;
-            bool inside=eye.z>Hinge.z;
-            var to=Root.TransformPoint(inside?InsideButton:OutsideButton)-ray.origin;
-            float along=Vector3.Dot(to,ray.direction);
-            if(along<=0 || (to-ray.direction*along).sqrMagnitude>.185f*.185f) return false;
-            return !Physics.Raycast(ray.origin,to.normalized,to.magnitude-.02f,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-        }
+        public override bool Aim(Ray ray) => contacts && !disposed && Root.gameObject.activeInHierarchy && panel.Aim(ray,Reach);
 
         internal override void LightWork(bool deck)
         {
@@ -130,7 +120,8 @@ namespace Heliopause
         public override void Pose(float progress,float slopeDegrees)
         {
             if(disposed || !float.IsFinite(progress) || !float.IsFinite(slopeDegrees)) return;
-            if(signal>=0 && Progress==progress && SlopeDegrees==slopeDegrees) return;
+            if(posed && Progress==progress && SlopeDegrees==slopeDegrees) return;
+            posed=true;
             motionFrame=Walkable && progress>Progress ? Time.frameCount : -1;
             previousTilt=Tilt;
             previousSlide=SlideSpacing;

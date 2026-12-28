@@ -119,7 +119,7 @@ namespace Heliopause
         {
             readonly ShipRig hull;
             readonly BoxCollider leaf;
-            readonly BoxCollider[] switches;
+            readonly ControlPanel panel;
             internal readonly float Half;
             public Transform Root {get;}
 
@@ -132,12 +132,16 @@ namespace Heliopause
                 Root.SetParent(hull.Root,false);
                 Root.localPosition=Vector3.forward*opening.center.z;
                 leaf=hull.Solid("Hold door","Hold door leaf");
-                switches=hull.Switches(hull.Root,"Hold door");
+                panel=new ControlPanel(hull.Root,opening.panels);
                 Pose(0);
             }
 
-            public bool Target(Collider hit) => hit==leaf || System.Array.IndexOf(switches,hit)>=0;
-            public void Pose(float stroke) => hull.Slide("Hold door",RigTravel*Mathf.SmoothStep(0,1,stroke));
+            public bool Target(Collider hit) => hit==leaf || panel.Owns(hit);
+            public void Pose(float stroke)
+            {
+                hull.Slide("Hold door",RigTravel*Mathf.SmoothStep(0,1,stroke));
+                panel.Show(stroke);
+            }
         }
 
         // Nearby peer hulls use the same physical gate, without a second

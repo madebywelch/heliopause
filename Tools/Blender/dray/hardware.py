@@ -52,25 +52,6 @@ class Fit:
                 k.cyl(q, q + n * .008, r * 2.2, "steel", 12)
         k.wear("touch", lerp(a, b, .2) + n * out, lerp(a, b, .8) + n * out, .06, .9)
 
-    def rung(self, a, b, n, out=0.13):
-        k = self.k
-        self.grab(a, b, n, out, .014, "steel")
-        k.wear("touch", lerp(a, b, .1) + V(n) * out, lerp(a, b, .9) + V(n) * out, .05, 1)
-
-    def latch(self, p, u, n, s=1.0):
-        k, p, u, n = self.k, V(p), V(u).normalized(), V(n).normalized()
-        R = basis(u, n.cross(u))
-        with k.on(tier=0, r=.003):
-            k.box(p + n * .008 * s, (.085 * s, .050 * s, .016 * s), "graphite", R)
-            k.box(p + n * .021 * s + u * .010 * s, (.060 * s, .024 * s, .012 * s), "orange", R)
-        k.wear("touch", p, None, .09 * s, .7)
-
-    def hinge(self, p, axis, n, l=0.10):
-        k, p, a, n = self.k, V(p), V(axis).normalized(), V(n).normalized()
-        with k.on(tier=0, r=.002):
-            k.cyl(p - a * l / 2 + n * .010, p + a * l / 2 + n * .010, .011, "steel", 10)
-            k.box(p + n * .004, (l * .9, .055, .008), "steel", basis(a, n.cross(a)))
-
     def louvre(self, o, u, v, w, h, n, depth=0.05, mat="graphite", slat="slate2"):
         """Framed vent. The blades lean so rain and grit run off."""
         k, o, u, v = self.k, V(o), V(u).normalized(), V(v).normalized()
@@ -88,22 +69,6 @@ class Fit:
             B = R @ Matrix.Rotation(radians(38), 3, "X")
             for i in range(n):
                 k.box(o + v * (-h / 2 + t + pitch * (i + .5)) + d * depth * .5, (w - 2 * t, min(pitch * 1.05, depth * 1.1), .006), slat, B, 0)
-
-    def locker(self, x1, x2, y1, y2, z1, z2, s, mat, body=None):
-        """Outside locker with a lipped lid facing side s."""
-        k = self.k
-        x = max(x1, x2) if s > 0 else min(x1, x2)
-        with k.on(tier=2, r=.010):
-            k.span(x1, x2, y1, y2, z1, z2, mat)
-        with k.on(tier=1, r=.006):
-            k.span(x, x + s * .022, y1 + .035, y2 - .035, z1 + .035, z2 - .035, mat)
-        with k.on(tier=0, r=.003):
-            k.span(x + s * .020, x + s * .032, y1 + .11, y2 - .11, z1 + .16, z2 - .13, "slate2" if mat != "slate2" else "graphite")
-        for y in (y1 + .16, y2 - .16):
-            self.latch((x + s * .022, y, z2 - .075), Z, X * s)
-            self.hinge((x + s * .018, y, z1 + .035), Y, X * s, .12)
-        k.bolts([(x + s * .022, y, z) for y in (y1 + .06, y2 - .06) for z in seams(z1 + .07, z2 - .07, max(1, int((z2 - z1) / .28)))], X * s, .010)
-        k.wear("touch", (x, (y1 + y2) / 2 - .2, z2 - .06), (x, (y1 + y2) / 2 + .2, z2 - .06), .22, .55)
 
     def clamp(self, p, d, r, base, mat="steel"):
         """Saddle that holds a pipe to the structure behind it. base points at that structure."""

@@ -69,6 +69,9 @@ namespace Heliopause
             public Vector3 HelmExit {get;private set;}
             public Vector3 LoungeAft {get;private set;}
             public Vector3 LoungeFore {get;private set;}
+            // Which way the benches face, and where one stands up from them.
+            internal float LoungeYaw {get;private set;}
+            internal Vector3[] LoungeExits {get;private set;}
             public Vector3 BerthApproach {get;private set;}
             // Where one lies: the eyes, the feet, and the edge to sit on in
             // between, which way the sleeper looks and which way the aisle is.
@@ -87,6 +90,7 @@ namespace Heliopause
                 Spawn=new(0,.06f,4.4f), Beside=new(0,.04f,6),
                 Helm=new(.91f,0,8.83f), Eye=new(0,1.35f,.09f), HelmExit=new(0,.045f,8.54f),
                 LoungeAft=new(2.674f,-KestrelLounge.Drop,2.7775f), LoungeFore=new(2.674f,-KestrelLounge.Drop,3.5825f),
+                LoungeYaw=-90, LoungeExits=new Vector3[]{ new(.67f,.045f,2.7775f),new(.67f,.045f,3.5825f),new(1.91f,.045f,4.60f) },
                 BerthApproach=new(-1.28f,.03f,6.77f),
                 Pillow=new(-2.27f,.97f,7.42f), Foot=new(-2.384f,.733f,5.922f), Edge=new(-1.837f,1.42f,6.87f), Window=247, Aisle=1,
                 Overhead=2.34f, Aft=7.48f
@@ -95,8 +99,9 @@ namespace Heliopause
             {
                 Spawn=new(0,.06f,6.4f), Beside=new(0,.06f,5.3f),
                 Helm=new(0,1.4f,14.05f), Eye=new(0,1.24f,.17f), HelmExit=new(0,1.415f,13.25f),
-                // No settee. Nobody can stand at infinity.
-                LoungeAft=Vector3.positiveInfinity, LoungeFore=Vector3.positiveInfinity,
+                // One bench at the table. Nobody can stand at infinity.
+                LoungeAft=new(.94f,1.4f-KestrelLounge.Drop,9.86f), LoungeFore=Vector3.positiveInfinity,
+                LoungeExits=new Vector3[]{ new(.18f,1.415f,9.95f),new(.12f,1.415f,10.6f),new(.12f,1.415f,11.4f) },
                 BerthApproach=new(.18f,1.415f,11.7f),
                 Pillow=new(.985f,2.32f,12.43f), Foot=new(1.02f,2.087f,10.93f), Edge=new(.55f,2.74f,11.88f), Window=113, Aisle=-1,
                 Overhead=3.5f, Aft=12.4f
@@ -341,7 +346,7 @@ namespace Heliopause
             Walls=new DrayWalls(), Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.HaulerPorts, Outlets=KestrelDrives.HaulerOutlets,
             LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new HaulerGear(), Skin=HullSkin.Hauler,
             ShellKind=3, ShellRows=1152,
-            bays=new Vector3[]{new(1.42f,.1f,2.9f),new(1.42f,.1f,1.15f),new(1.42f,.1f,-.6f)},
+            bays=new Vector3[]{new(1.42f,0,2.9f),new(1.42f,0,1.15f),new(1.42f,0,-.6f)},
             loading=new(new(-2.2f,0,-8.5f),new(2.2f,2.8f,4.5f)), Stowage="3 crane stands", Garage=VehicleHold.Hauler,
             Purpose="A hauler for heavy loads, with a crane of her own"
         };

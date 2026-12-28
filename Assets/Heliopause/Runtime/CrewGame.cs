@@ -43,7 +43,7 @@ namespace Heliopause
                 QueryTriggerInteraction.Ignore);
             float clear=hit?surface.distance:reach;
             return Model && steps.ReachShutter(ray,clear,outside) ||
-                hit && surface.collider==seal && clear<=2.45f ||
+                hit && (surface.collider==seal || steps.IsSwitch(surface.collider)) && clear<=2.45f ||
                 open && Mathf.Abs(ray.direction.x)>.35f && steps.HatchBounds.IntersectRay(ray,out float d) &&
                 d>0 && d<2.45f && (!hit || clear>d);
         }

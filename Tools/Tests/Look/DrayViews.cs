@@ -47,6 +47,23 @@ namespace Heliopause
             yield return Look("dray-hold",new(-.9f,1.62f,4.1f),new(.2f,.95f,-6),74);
             yield return Look("dray-steps-back",new(.1f,3.0f,11.6f),new(.1f,1.9f,7),74);
             yield return Look("dray-lock-aft",new(.2f,1.62f,7.2f),new(0,1.2f,4),78);
+            // The corners that the views above do not reach.
+            yield return Look("dray-bench",new(-.5f,1.62f,5.2f),new(2.2f,1.0f,6.6f),74);
+            yield return Look("dray-lock-port",new(1.2f,1.62f,7.0f),new(-2.2f,1.1f,4.9f),70);
+            yield return Look("dray-helm",new(0,2.62f,13.9f),new(0,1.75f,14.6f),88);
+            yield return Look("dray-overhead",new(0,2.64f,14.0f),new(0,3.4f,14.9f),84);
+            yield return Look("dray-cab-aft",new(0,3.0f,14.5f),new(0,2.3f,11.5f),84);
+            yield return Look("dray-galley",new(.35f,3.02f,11.2f),new(-1.2f,2.3f,12.2f),74);
+            yield return Look("dray-table",new(-.1f,3.02f,11.3f),new(.95f,2.2f,9.9f),74);
+            yield return Look("dray-store",new(-.70f,3.0f,10.75f),new(-1.05f,2.2f,9.9f),84);
+            yield return Look("dray-hold-fore",new(-.6f,1.62f,-2.5f),new(.2f,1.3f,4.4f),70);
+            yield return Look("dray-hold-port",new(1.2f,1.62f,1.5f),new(-2.2f,1.5f,3.2f),70);
+            yield return Look("dray-hold-floor",new(-.4f,2.3f,4.0f),new(.3f,0,-1.5f),74);
+            yield return Look("dray-flank",new(-15,ground+1.9f,-3),new(0,1.6f,0),62);
+            yield return Look("dray-flank-starboard",new(15,ground+1.9f,-1),new(0,1.6f,1),62);
+            yield return Look("dray-nose",new(11.5f,ground+1.6f,21),new(0,2.4f,9),62);
+            yield return Look("dray-nose-port",new(-10.5f,ground+1.6f,17),new(0,1.6f,10),62);
+            if(Asked("dray-panel")) yield return Panels();
             // Where one level of detail hands over to the next.
             foreach(float away in new[]{31f,112,410})
                 yield return Look($"dray-far-{away:0}",new(-6.5f-away,ground+4,14),new(0,2,0),away>300 ? 7 : away>100 ? 18 : 48);
@@ -110,6 +127,36 @@ namespace Heliopause
                 yield return Hands(2.2f,Key.W);
                 yield return Moving("dray-aloft",new(-21,4,27),new(0,1.8f,0),50);
                 yield return Moving("dray-aloft-below",new(16,-5,-24),new(0,2,-2),52);
+            }
+        }
+
+        // Every control beside a ramp or a door, near and from a few steps away.
+        // "panel" takes them on the ship that is loaded.
+        static IEnumerator Panels()
+        {
+            int n=0;
+            foreach(var part in UnityEngine.Object.FindObjectsByType<LODGroup>())
+            {
+                if(part.name!="Control panel" || !part.transform.IsChildOf(game.weather.transform) && !part.transform.IsChildOf(game.transform.root)) continue;
+                var at=part.transform;
+                Debug.Log($"PANEL {n} at {at.position} facing {-at.forward}");
+                var way=-at.forward;
+                var side=Vector3.Cross(Vector3.up,way);
+                yield return Photograph($"panel-{n}-near",at.position+way*.62f+side*.16f+Vector3.up*.12f,at.position,46,true);
+                yield return Photograph($"panel-{n}-far",at.position+way*(Mathf.Abs(way.z)>.5f ? 2.6f : 1.7f)+side*.9f+Vector3.up*.45f,at.position,62,true);
+                // What a hand finds there, from where somebody would stand.
+                var feet=at.position+way*.95f;
+                if(Physics.Raycast(feet+Vector3.up*.1f,Vector3.down,out var floor,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) feet=floor.point+Vector3.up*.05f;
+                var body=game.GetComponent<CharacterController>();
+                body.enabled=false;
+                game.transform.position=feet;
+                body.enabled=true;
+                yield return Frames(20);
+                var eye=game.eyes.transform;
+                eye.rotation=Quaternion.LookRotation(at.position-eye.position);
+                typeof(Expedition).GetMethod("Aim",Instance).Invoke(game,null);
+                Debug.Log($"PANEL {n} from {game.transform.position} finds '{game.Prompt}'");
+                n++;
             }
         }
 

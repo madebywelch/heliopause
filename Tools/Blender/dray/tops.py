@@ -83,7 +83,7 @@ if __name__=='__main__':
     plan=json.load(open(MODELS/'DrayPlan.json'))
     # Girders and nacelles are solid to walkers all the way down, or a suit
     # could squeeze in under their top.
-    whole=[(s['center'],s['size']) for s in plan['sweep'] if s['name'].startswith(('Spine','Fore frame','Shield','Nacelle','Engine cage'))]
+    whole=[(s['center'],s['size']) for s in plan['sweep'] if s['name'].startswith(('Spine','Fore frame','Nacelle','Engine cage'))]
     rows=[]
     for l,r,t,a,f in boxes(closed(heights())):
         bottom=t-DEEP

@@ -8,7 +8,7 @@ using Debug=UnityEngine.Debug;
 
 namespace Heliopause
 {
-    // The title picture at fixed moments, both ships, the storm, the way in and
+    // The title picture at fixed moments, every ship, the way in and
     // a run of single frames. HELIOPAUSE_LOOK_VIEWS=title takes the main set, and
     // title-NAME picks from it. Seconds go in a name such as title-at-150.
     // title-tour goes through the menu as an impatient player would, and
@@ -34,16 +34,21 @@ namespace Heliopause
                 string part=name.Replace("title-","").Replace("-menu","");
                 hud.enabled=menu;
                 if(all)
-                    foreach(int at in new[]{0,60,150,270,420,570}) yield return Moment(view,"title-"+Stamp(at),at);
+                    foreach(int at in new[]{0,40,80,120}) yield return Moment(view,"title-"+Stamp(at),at);
                 else if(part.StartsWith("at-"))
                     foreach(var at in part[3..].Split('-')) yield return Moment(view,"title-"+Stamp(int.Parse(at))+(menu?"-menu":""),int.Parse(at));
                 else if(part=="other")
                 {
-                    var ship=game.PreviewShip==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel;
-                    game.ChooseShip(ship);
-                    // Past the closer look that follows a choice.
-                    yield return Wait(13);
-                    yield return Moment(view,"title-"+ship.Name+(menu?"-menu":""),0);
+                    foreach(var ship in ShipType.Offered.ToArray())
+                    {
+                        if(ship==game.PreviewShip) continue;
+                        game.ChooseShip(ship);
+                        // The change itself, halfway.
+                        for(double end=EditorApplication.timeSinceStartup+.22;EditorApplication.timeSinceStartup<end;) yield return Frames(1);
+                        Save("title-to-"+ship.Name);
+                        yield return Wait(2);
+                        yield return Moment(view,"title-"+ship.Name+(menu?"-menu":""),0);
+                    }
                 }
                 else if(part=="tour") yield return Tour(view,hud);
                 else if(part=="still")
@@ -55,23 +60,22 @@ namespace Heliopause
                     lens.enabled=true;
                 }
                 else if(part.StartsWith("wait-")) yield return Leave(view,hud,float.Parse(part[5..]));
-                else if(part=="close")
+                else if(part=="cost")
                 {
-                    var ship=game.PreviewShip==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel;
-                    game.ChooseShip(ship);
-                    yield return Wait(3);
-                    Save("title-close-"+ship.Name);
-                    yield return Wait(10);
+                    var lens=view.GetComponent<Camera>();
+                    yield return Cost("the picture behind the menu",()=>lens.enabled=true,()=>lens.enabled=false);
+                    lens.enabled=true;
                 }
-                else if(part=="storm")
+                else if(part=="older")
                 {
-                    game.SelectDeparture(true);
-                    view.Clock=0;
-                    // The first flash answers the click. Catch it at its height.
-                    var bolts=(Vector4[])typeof(TitleView).GetField("bolts",Instance).GetValue(view);
-                    for(int i=0;i<2000 && bolts[0].w<.17f;i++) yield return Frames(1);
-                    Save("title-storm");
-                    game.SelectDeparture(false);
+                    hud.enabled=true;
+                    Press(Key.Y);
+                    yield return Frames(1);
+                    Press();
+                    yield return Settle("title-older");
+                    Press(Key.Y);
+                    yield return Frames(1);
+                    Press();
                 }
                 else if(part.StartsWith("clip"))
                 {
@@ -207,7 +211,6 @@ namespace Heliopause
             yield return Frames(14);
             view.Clock=at;
             yield return Settle(label);
-            Debug.Log(FormattableString.Invariant($"LOOK {label} star {view.StarHeight:F2}"));
         }
     }
 }

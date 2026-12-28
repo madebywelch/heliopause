@@ -178,11 +178,11 @@ namespace Heliopause
             var shader=Resources.Load<Shader>("Title");
             Require(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"title shader available");
             var site=LandingSite.Current;
-            bool storm=game.StormDeparture;
+            float weather=game.weather.Airflow.Seconds;
             game.RequestNew();
             yield return Arrive(false);
             Require(!TitleView.Current.Drawing,"the picture is gone at the cut");
-            Require(game.StormDeparture==storm && LandingSite.Current.East==site.East &&
+            Require(Mathf.Abs(game.weather.Airflow.Seconds-weather)<5 && LandingSite.Current.East==site.East &&
                 LandingSite.Current.North==site.North && OceanWorld.TryFloor(site.East,site.North,out _),
                 "landing, forecast and terrain support survived the change of scene");
             yield return Aftermath();
@@ -368,7 +368,7 @@ namespace Heliopause
             var before=game;
             var terrain=game.weather.landscape;
             var site=LandingSite.Current;
-            bool storm=game.StormDeparture;
+            float weather=game.weather.Airflow.Seconds;
             var eye=game.eyes.transform;
             var position=eye.position;
             var rotation=eye.rotation;
@@ -391,7 +391,7 @@ namespace Heliopause
             Require(eye.position==position && eye.rotation==rotation,"the cabin camera stayed fixed");
             Require(TitleView.Current.Drawing && TitleView.Current.Ship==ship,"the picture shows the chosen ship");
             Require(terrain==game.weather.landscape && LandingSite.Current.East==site.East &&
-                LandingSite.Current.North==site.North && game.StormDeparture==storm,"site and weather stayed live");
+                LandingSite.Current.North==site.North && game.weather.Airflow.Seconds==weather,"site and weather stayed live");
         }
 
         void CheckRig(ShipType expected)
@@ -471,17 +471,11 @@ namespace Heliopause
                 game.weather.GetComponentsInChildren<Collider>(true).Length==contacts,"choosing a ship leaves the rig alone");
             yield return Shot("Alternate");
             yield return Switch(original,2);
-            game.SelectDeparture(true);
-            yield return Shot("OriginalStorm");
-            yield return Switch(other,3);
-            yield return Shot("Storm");
-            yield return Switch(original,4);
-            game.SelectDeparture(false);
             yield return Shot("OriginalAgain");
             yield return Settle();
             yield return Fail();
             yield return Cancel(other);
-            if(game.PreviewShip!=other) yield return Switch(other,5);
+            if(game.PreviewShip!=other) yield return Switch(other,3);
             yield return EnterWorld();
             yield return null;
             yield return null;

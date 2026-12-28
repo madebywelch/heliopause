@@ -208,17 +208,12 @@ namespace Heliopause
             if(SessionItem(x,top+112,"Controls & settings")) { OpenTitleSettings(); return; }
             if(SessionItem(x,top+168,"Quit")) { Quit(); return; }
 
-            float second=x+ChoiceWidth+6;
             if(game.CanChooseShip)
             {
-                Text(x,h-266,"S H I P    /    New sessions",14,water,MenuWidth);
-                ShipRow(x,h-228,preview);
+                Text(x,h-164,"S H I P    /    New sessions",14,water,MenuWidth);
+                ShipRow(x,h-126,preview);
                 Figures(Mathf.Max(w*.28f,x+MenuWidth+38),w,h-262,preview);
             }
-            Text(x,h-146,"V E S P E R",14,water,ChoiceWidth);
-            Text(second,h-146,$"Wind  {game.weather.Airflow.SurfaceWind.magnitude:0} m/s",14,frost,ChoiceWidth,true);
-            if(DepartureChoice(x,h-110,"Fair weather",!game.StormDeparture)) game.SelectDeparture(false);
-            if(DepartureChoice(second,h-110,"Storm front",game.StormDeparture)) game.SelectDeparture(true);
         }
 
         // One ship at a time, so that any number of them fits the same row.
@@ -299,17 +294,6 @@ namespace Heliopause
             0=>f.Size.z, 1=>f.EmptyKg, 2=>f.FullKg, 3=>f.CargoKg, 4=>f.Vehicles, _=>f.Seats
         };
 
-        bool DepartureChoice(float x,float y,string label,bool selected)
-        {
-            var r=new Rect(x,y,ChoiceWidth,44);
-            game.Hands.Offer(r);
-            bool hover=game.Hands.On(r);
-            Fill(x,y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.73f));
-            Fill(x,r.yMax-2,r.width,2,selected?amber:hover?water:line);
-            Text(x,y+6,label,16,selected || hover?frost:muted,r.width,true);
-            return game.Hands.Push(r) && !selected;
-        }
-
         void Quit()
         {
             game.Settings.Save();
@@ -354,12 +338,15 @@ namespace Heliopause
 
         void DriveDisplay(float w,float h)
         {
-            // The screens of a hull with a plan sit below the view, so its speed and height always stand here.
-            bool blind=game.ObservedHull.Plan!=null;
+            // With its screens dark a hull with a plan has no other speed and height.
+            // On the ground the line says what to do next.
+            bool hauler=game.ObservedHull.Plan!=null, still=!(game.InOrbit || game.Hovering || game.Afloat);
+            bool blind=hauler && (still || game.Exterior || !game.Power.Live || !game.systems.IsOn("Instruments"));
             if(game.Route.Active || game.pointer.Free || (!blind && !game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
                 !game.ThrustCut && !game.LimitReached && !game.CrewOutside && !game.Settings.speedStrip && Time.unscaledTime>=revealDriveUntil)) return;
             const float width=216;
-            float x=w-width-40, y=h-91;
+            // Her screens fill both lower corners, so it stands between them.
+            float x=hauler && !game.Exterior ? (w-width)*.5f : w-width-40, y=h-91;
             float speed=game.PilotSpeed;
             bool engine=game.EngineOn, flying=game.InOrbit || game.Hovering || game.Afloat;
             var accent=!engine ? muted : game.Boosting || game.ThrustCut || game.CrewOutside ? amber : water;

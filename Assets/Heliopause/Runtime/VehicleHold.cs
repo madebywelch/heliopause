@@ -32,6 +32,8 @@ namespace Heliopause
         }
 
         internal Pose Berth(VehicleSpec spec) => berths[(int)spec.Kind];
+        // Whether the reels hang on the ribs or on a strip along the wall.
+        internal bool Posts => hauler;
         internal Vector3 Outlet(VehicleSpec spec) => outlets[(int)spec.Kind];
 
         // The far edge of the lowered ramp. An observer knows only the stroke and
@@ -68,9 +70,9 @@ namespace Heliopause
         };
 
         // The trike goes in first, to the front wall, and the Drover last. Either
-        // can leave past the other, and both leave the stands to starboard free.
+        // can leave past the other, and both leave the floor to starboard free.
         internal static readonly VehicleHold Hauler=new(new(new(-.95f,0,2.75f),Quaternion.identity),new(new(-1.2f,0,-3.9f),Quaternion.identity),
-            new(-1.84f,2.02f,2.72f),new(-1.84f,2.02f,-4.32f),true)
+            new(-1.92f,1.87f,3.243f),new(-1.92f,1.87f,-3.743f),true)
         {
             Deck=0, Lane=1.6f, Wall=2.12f, Middle=new(-7.2f,3.4f), Ends=new(-8.35f,4.35f), Fore=4.6f, Track=2.2f,
             Hinge=new(0,-.17f,-8.64f), Cells=new(-1.98f,1.24f,-.55f)

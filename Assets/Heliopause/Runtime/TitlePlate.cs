@@ -1,0 +1,39 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // One ship at her berth between the dunes, as the game itself drew it. The
+    // picture comes with the depth behind every pixel, so that a camera can move
+    // a little in front of it. Tools/Title/bake.sh makes both files.
+    public sealed class TitlePlate : IDisposable
+    {
+        // The lens that took it: degrees from top to bottom, width over height, metres
+        // to the ship, on which the slow camera turns, and what the nearest depth means.
+        public const float Lens=37.95f, Aspect=3584f/1936, Berth=54, Nearest=4;
+        // Height of the lens over the sand at the ship and how far it looks down.
+        public const float Eye=7.2f, Fall=3.8f;
+
+        public readonly ShipType Ship;
+        internal readonly Texture2D Colour, Depth;
+
+        internal static (ResourceRequest colour,ResourceRequest depth) Request(ShipType ship) =>
+            (Resources.LoadAsync<Texture2D>("Title/"+ship.Name),Resources.LoadAsync<Texture2D>("Title/"+ship.Name+"Depth"));
+
+        internal TitlePlate(ShipType ship)
+        {
+            Ship=ship;
+            Colour=Resources.Load<Texture2D>("Title/"+ship.Name);
+            Depth=Resources.Load<Texture2D>("Title/"+ship.Name+"Depth");
+            // A missing picture is a build fault.
+            if(!Colour || !Depth) throw new FileNotFoundException($"Missing Resources/Title/{ship.Name}. Run Tools/Title/bake.sh.");
+        }
+
+        public void Dispose()
+        {
+            Resources.UnloadAsset(Colour);
+            Resources.UnloadAsset(Depth);
+        }
+    }
+}

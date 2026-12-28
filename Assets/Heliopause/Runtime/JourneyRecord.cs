@@ -242,6 +242,7 @@ namespace Heliopause
                 if(cargo==null || cargo.Carrier>0 ||
                     cargo.Stage==FreightStage.Secured && !cargo.LoadedOnce ||
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
+                    cargo.Stage>=FreightStage.Deck && hull.Plan==null ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
             return new CourierManifest().Restore(Cargo,Credits,capacity,Focus);
         }
@@ -253,7 +254,11 @@ namespace Heliopause
     internal struct VesselRecord
     {
         public bool Present, Ramp, Wipers, HoldDoor, CellDoor, Drive;
-        public int Switches, Crane;
+        public int Switches;
+        // Where the crane was left. A case may hang on her.
+        public bool Crane;
+        public Vector3 Hook;
+        public float HookTurn;
         public string Fittings;
 
         internal static VesselRecord Capture(Expedition game)
@@ -261,12 +266,14 @@ namespace Heliopause
             if(game.Hull.Plan==null || !game.Model || game.Crew?.Visiting==true) return default;
             var fittings=new byte[game.joinery.FittingCount];
             game.joinery.CaptureFittings(fittings);
+            var hook=game.Rack.Crane?.Pose??default;
             return new VesselRecord
             {
                 // The ramp only stays down where the ship stands.
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
-                Switches=game.systems.SwitchState, Crane=game.Rack.Crane?.Stop??0, Fittings=Convert.ToBase64String(fittings)
+                Switches=game.systems.SwitchState, Crane=game.Rack.Crane!=null,
+                Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings)
             };
         }
 
@@ -275,7 +282,8 @@ namespace Heliopause
             if(!Present || game.Hull.Plan==null) return;
             game.systems.FollowSwitches((ushort)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
             game.systems.Panel?.Restore(Wipers);
-            game.Rack.Restore(Crane);
+            var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
+            game.Rack.Restore(Crane && hook.Valid ? hook : null);
             if(HoldDoor && game.Bay.CargoDoor is { Open:false } hold) hold.Toggle();
             if(CellDoor && !game.Bay.Door.Open) game.Bay.Door.Toggle();
             if(Drive && !game.Bay.Isolated) game.Bay.Isolate();

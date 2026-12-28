@@ -29,6 +29,10 @@ namespace Heliopause
         }
 
         internal int Number(int receiver) => serial*Receivers+receiver;
+        // For the crane: the receivers of a vehicle that stands still, in the world.
+        internal int Count => open && frame.Spec.Straps && frame.Root.gameObject.activeInHierarchy ? cases.Length : 0;
+        internal Transform Mount(int receiver) => frame.Mounts[receiver];
+        internal bool Free(int receiver) => !(load[receiver]>0);
 
         // Open for hands while it stands still with nobody in the seat. Lent is
         // the case a rider of the trike takes along and has in hand again after.

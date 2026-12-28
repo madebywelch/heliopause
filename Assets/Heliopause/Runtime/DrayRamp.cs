@@ -18,7 +18,8 @@ namespace Heliopause
         readonly Transform inner,outer,toe;
         readonly BoxCollider[] leaves;
         readonly string[] rams;
-        readonly Vector3[] buttons;
+        readonly ControlPanel panel;
+        readonly float inside;
         readonly float slope;
         readonly Collider[] near=new Collider[48];
         readonly RaycastHit[] surfaces=new RaycastHit[24];
@@ -34,7 +35,9 @@ namespace Heliopause
             outer=rig.Body("Ramp outer");
             toe=rig.Body("Ramp toe");
             rams=rig.Links("Ramp ram");
-            buttons=rig.Plan.Door("Ramp").controls;
+            var places=rig.Plan.Door("Ramp").panels;
+            panel=new ControlPanel(rig.Root,places,contacts);
+            foreach(var place in places) inside=Mathf.Max(inside==0 ? float.NegativeInfinity : inside,place.position.z);
             slope=rig.Plan.ramp.slope;
             leaves=contacts ? new[]{ rig.Solid("Ramp inner","Ramp inner leaf"),rig.Solid("Ramp outer","Ramp outer leaf"),rig.Solid("Ramp toe","Ramp toe") } :
                 System.Array.Empty<BoxCollider>();
@@ -56,12 +59,12 @@ namespace Heliopause
         private protected override float Level => slope;
         internal override Vector2 Foot => new(.15f,HalfWidth);
         internal override Vector3 Sill => rig.Plan.ramp.hinge;
-        internal override float Switch => buttons[2].z;
+        internal override float Switch => inside;
         internal override Vector2 Portal => new(1.96f,2.83f);
         public override bool Walkable => Progress>=Flat;
         public override BoxCollider Interlock => Safe && contacts ? leaves[0] : null;
 
-        public override bool Blocked(Vector3 p) => Mathf.Abs(p.x)<2.35f && p.z is <-8.2f and >-15.2f && p.y is <2.9f and >-4;
+        public override bool Blocked(Vector3 p) => Mathf.Abs(p.x)<2.27f && p.z is <-8.2f and >-15.2f && p.y is <2.9f and >-4;
 
         public override bool BlocksLowering(Vector3 feet)
         {
@@ -102,19 +105,7 @@ namespace Heliopause
             return carry.sqrMagnitude>1e-12f;
         }
 
-        public override bool Aim(Ray ray)
-        {
-            if(!contacts || disposed || !Root.gameObject.activeInHierarchy) return false;
-            foreach(var button in buttons)
-            {
-                var to=rig.Root.TransformPoint(button)-ray.origin;
-                float along=Vector3.Dot(to,ray.direction);
-                if(to.sqrMagnitude>2.9f*2.9f || along<=0 || (to-ray.direction*along).sqrMagnitude>.2f*.2f) continue;
-                if(!Physics.Raycast(ray.origin,to.normalized,to.magnitude-.05f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return true;
-            }
-            return false;
-        }
+        public override bool Aim(Ray ray) => contacts && !disposed && Root.gameObject.activeInHierarchy && panel.Aim(ray,2.9f);
 
         // Solid things in the way of the leaves, or the soil itself. The hull's
         // own boxes and the crew do not count, and only ground is a mesh.
@@ -226,6 +217,7 @@ namespace Heliopause
             Aperture=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.45f,Progress));
             Apply(Progress,SlopeDegrees);
             Tip=Lip();
+            panel.Show(Progress);
         }
     }
 }

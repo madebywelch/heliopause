@@ -84,12 +84,15 @@ namespace Heliopause
                 return side<.41f+.5f*y ? 1 : side<.535f+.73f*y || side>.83f ? 0 : x<0 ? 2 : 3;
             }
 
+            // The hauler's screens stand before the lower part of her side panes.
+            static float Sill(float x) => Mathf.Abs(x)<.36f ? -.31f : -.22f;
+
             int Pane(Vector2 pixel)
             {
                 var d=Ray(pixel);
                 if(d.z<=0) return 0;
                 float x=d.x/d.z, y=d.y/d.z;
-                if(Fleet.Active.Plan!=null) return Mathf.Abs(y)>.29f ? 0 : Bay(x,y);
+                if(Fleet.Active.Plan!=null) return y>.29f || y<Sill(x)+.02f ? 0 : Bay(x,y);
                 if(Kestrel.Active ? y<-.17f || y>.155f : y<-.04f || y>.35f) return 0;
                 int pane=Bay(x,y);
                 return !Kestrel.Active && pane==1 && y<=.35f*x-.06f ? 0 : pane;
@@ -102,7 +105,7 @@ namespace Heliopause
                 var d=Ray(pixel);
                 if(d.z<=0) return false;
                 float x=d.x/d.z, y=d.y/d.z;
-                if(Fleet.Active.Plan!=null) return Mathf.Abs(y)<.31f && Mathf.Abs(x)<1.05f;
+                if(Fleet.Active.Plan!=null) return y<.31f && y>Sill(x) && Mathf.Abs(x)<1.05f;
                 if(!Kestrel.Active) return y>-.08f && y<.46f && Mathf.Abs(x)<.84f;
                 // The starboard pane is the nearest and reaches higher and
                 // lower. Sounder's own nose stands in the one ahead.

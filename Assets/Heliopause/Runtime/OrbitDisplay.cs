@@ -119,7 +119,7 @@ namespace Heliopause
             {
                 var job=manifest[i];
                 bool pickup=job?.Stage==FreightStage.Pickup;
-                if(job?.NextWorld!=OceanWorld.World || !pickup && job.Stage!=FreightStage.Secured) continue;
+                if(job?.NextWorld!=OceanWorld.World || !pickup && job.Stage is not (FreightStage.Secured or FreightStage.Deck or FreightStage.Hoisted)) continue;
                 bool focus=job==manifest.Focus;
                 AddStop(pickup?"PICKUP":"DELIVERY",pickup?job.PickupLZEast:job.DropEast-FreightRoute.Apron,
                     pickup?job.PickupNorth:job.DropNorth,Gold,focus,focus?0:later);

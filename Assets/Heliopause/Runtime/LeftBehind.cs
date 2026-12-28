@@ -293,6 +293,7 @@ namespace Heliopause
         // The case in hand, and the ground in front of it.
         void AimGround(Ray ray,Shipment held)
         {
+            if(AimDeck(ray,held)) return;
             if(!Outside || !FreightLanded || !Cases.Floor(ray,out freightSpot)) return;
             (focus,freightSlot,freightAction)=(Use.Freight,held.Slot,FreightAction.SetDown);
             Prompt+="     E   Set down";

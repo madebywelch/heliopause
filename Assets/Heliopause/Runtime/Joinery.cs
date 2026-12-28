@@ -108,10 +108,10 @@ namespace Heliopause
             var opening=rig.Plan.Door("Toilet door");
             var shape=rig.Solid("Toilet door","Toilet door leaf");
             var moving=new List<Part>{ new Part{shape=shape,closed=new Bounds(opening.center,opening.size),origin=shape.transform.position,orientation=shape.transform.rotation,
-                slide=Vector3.back*RigTravel,title="toilet",axis=Vector3.up,bathroom=true} };
+                slide=Vector3.back*RigTravel,title="store room",axis=Vector3.up,bathroom=true} };
             foreach(var touch in rig.Plan.touch)
             {
-                if(touch.kind!="touch" && touch.name is not ("Table" or "Jump seat" or "Bench stool") || moving.Count>CutterFittings) continue;
+                if(touch.kind!="touch" && touch.name!="Table" || moving.Count>CutterFittings) continue;
                 var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==touch.body,touch.body);
                 Bounds? extent=null;
                 foreach(var whole in model.Parts)
@@ -133,17 +133,17 @@ namespace Heliopause
                 var part=new Part{ shape=target,closed=closed,orientation=Quaternion.identity,body=body.name,travel=travel,
                     title=touch.label.StartsWith("Open ",StringComparison.Ordinal) ? touch.label[5..].ToLowerInvariant() : body.name.ToLowerInvariant(),
                     axis=body.axis,angle=turns ? travel : 0,hinge=turns ? body.pivot : default,slide=turns ? default : body.axis*travel };
-                (part.forth,part.back)=body.name switch { "Table"=>("Fold the table away","Fold the table out"),
-                    "Jump seat"=>("Fold the seat down","Fold the seat up"), "Bench stool"=>("Pull out the stool","Push the stool in"), _=>(null,null) };
+                if(body.name=="Table") (part.forth,part.back)=("Fold the table away","Fold the table out");
                 moving.Add(part);
             }
             parts=moving.ToArray();
             toilet=rig;
-            switches=rig.Switches(rig.Body("Cab"),"Toilet door");
+            panel=new ControlPanel(rig.Body("Cab"),opening.panels);
+            panel.Show(0);
             IndexParts();
         }
         ShipRig toilet;
-        BoxCollider[] switches;
+        ControlPanel panel;
 
         internal void BindInterior(KestrelInterior cabin)
         {
@@ -288,12 +288,11 @@ namespace Heliopause
             }
             if (toilet!=null)
             {
-                foreach (var pad in switches)
-                    if (pad.Raycast(ray,out var hit,best))
-                    {
-                        best=hit.distance;
-                        choice=panels[0];
-                    }
+                if (Physics.Raycast(ray,out var hit,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && panel.Owns(hit.collider))
+                {
+                    best=hit.distance;
+                    choice=panels[0];
+                }
             }
             else if (Kestrel.Active)
                 foreach (var jamb in PrivacyJambs)
@@ -424,7 +423,11 @@ namespace Heliopause
             if (toilet!=null)
             {
                 float stroke=Mathf.SmoothStep(0,1,progress);
-                if (part.body==null) toilet.Slide("Toilet door",RigTravel*stroke);
+                if (part.body==null)
+                {
+                    toilet.Slide("Toilet door",RigTravel*stroke);
+                    panel.Show(progress);
+                }
                 else if (part.angle!=0) toilet.Turn(part.body,part.travel*stroke);
                 else toilet.Slide(part.body,part.travel*stroke);
                 return;
