@@ -49,12 +49,15 @@ namespace Heliopause
             public readonly float[] height=new float[MostHoles];
             public readonly byte[] owner=new byte[MostHoles],first=new byte[13];
             public readonly Matrix4x4[] mounds=new Matrix4x4[MostHoles];
+            public readonly bool[] lost=new bool[MostHoles]; // Somebody dug it away
+            public SunClock sun;
             public readonly Pip[] pip=new Pip[Most];
             public float reach;
             public bool sky,ground; // What it is afraid of now
+            public double quake; // Until then the ground shakes and nobody stops to look
             public double since,last,nose; // When fear began, when it last had cause, when the next nose may show
             public Vector2 danger;
-            public bool pups,shut; // Litters are out, or nobody is
+            public bool pups,shut; // Litters are out, or the frost keeps everybody in
             public LifeSeason season;
         }
 
@@ -63,16 +66,16 @@ namespace Heliopause
         readonly Expedition game;
         readonly FaunaField field;
         readonly Town[] towns={new(),new()};
-        readonly Matrix4x4[] shown=new Matrix4x4[MostHoles];
+        readonly Matrix4x4[] shown=new Matrix4x4[MostHoles],stopped=new Matrix4x4[MostHoles];
         readonly Threat[] threats=new Threat[12];
         readonly Vector4[] planes=new Vector4[6];
         readonly Plane[] frustum=new Plane[6];
         LifeSite? fixture;
         int active,threatened,world=-1;
         uint seed;
-        float survey,sunless;
-        bool night;
-        Mesh mound;
+        float survey;
+        int felt;
+        Mesh mound,plug;
         Material soil,hide;
         RenderParams render;
         AudioSource voice;
@@ -104,9 +107,10 @@ namespace Heliopause
             fixture=null;
             Silence();
             if(mound) Object.Destroy(mound);
+            if(plug) Object.Destroy(plug);
             if(soil) Object.Destroy(soil);
             if(voice) Object.Destroy(voice.gameObject);
-            mound=null; soil=null; voice=null;
+            mound=plug=null; soil=null; voice=null;
         }
 
         void Silence() { if(voice) voice.Stop(); chirpsLeft=0; }
@@ -213,8 +217,79 @@ namespace Heliopause
                     burrow=(byte)b,litter=(byte)(k+1),bold=Roll(key,210+(uint)b,(uint)k),length=17,phase=Roll(key,220,(uint)b),
                     scale=Life*.46f*Lerp(.92f,1.08f,Roll(key,211+(uint)b,(uint)k)),bout=int.MinValue,roll=Roll(key,212+(uint)b,(uint)k)
                 };
-            (t.sky,t.ground,t.since,t.last,t.nose)=(false,false,0,-1e9,0);
+            (t.sky,t.ground,t.since,t.last,t.nose,t.quake)=(false,false,0,-1e9,0,-1e9);
+            t.sun=SunClock.At(t.east,t.north,t.height[0],LifeClock.Now);
+            Undermine(t);
             active++;
+        }
+
+        // --- Day and night ---
+
+        // They are home before the sun is gone and come out when it has warmed the
+        // mounds. The shy ones go first, the lookouts last. A litter keeps together.
+        static float Early(Town t,in Pip p) => p.litter>0 ? 2400+600*Roll(t.key,330,p.burrow) : 300+2100*(1-p.bold);
+        static float Late(Town t,in Pip p) => p.litter>0 ? 1800+900*Roll(t.key,331,p.burrow) : 180+1500*(1-p.bold);
+        internal static bool Abed(Town t,in Pip p,double when) => t.shut || !t.sun.Out(when,Late(t,in p),Early(t,in p));
+
+        // When the last one is in, they stop the mouth with earth from below. That
+        // keeps the warmth in and the weasels out.
+        internal static float Stopped(Town t,int hole,double now)
+        {
+            float own=600*Roll(t.key,340,(uint)hole);
+            return t.sun.Away(now,60+.2f*own,-420-own,90,60);
+        }
+
+        // Holes that a tool, a wheel or a hull has taken away. Everybody reads the same ledger.
+        static void Undermine(Town t)
+        {
+            for(int h=0;h<t.holes;h++) t.lost[h]=GroundLedger.Disturbed(t.east+t.hole[h].x,t.north+t.hole[h].y);
+        }
+
+        // The nth door of a burrow, or the next one that is still open.
+        static int Door(Town t,int burrow,int n)
+        {
+            int door=t.first[burrow],doors=t.first[burrow+1]-door;
+            for(int k=0;k<doors;k++) if(!t.lost[door+(n+k)%doors]) return door+(n+k)%doors;
+            return door+n%doors;
+        }
+
+        // Digging is felt through the ground by those who sit in it. Steps are
+        // seen and heard already, see Watch.
+        void Shudder(double now)
+        {
+            while(Tremor.Next(ref felt,out var beat))
+            {
+                if(!beat.Digging) continue;
+                for(int k=0;k<active;k++)
+                {
+                    var t=towns[k];
+                    var at=new Vector2((float)(beat.East-t.east),(float)(beat.North-t.north));
+                    if(at.magnitude>t.reach+beat.Reach+12) continue;
+                    Undermine(t);
+                    t.danger=at;
+                    t.last=now;
+                    t.quake=now+6;
+                    if(t.ground || t.sky) continue;
+                    Alarm(t,false,now);
+                    (t.ground,t.since)=(true,now);
+                }
+            }
+        }
+
+        // The nearest opening to a point on the ground.
+        internal bool Opening(double e,double n,out bool closed)
+        {
+            closed=false;
+            for(int k=0;k<active;k++)
+            {
+                var t=towns[k];
+                var at=new Vector2((float)(e-t.east),(float)(n-t.north));
+                int h=NearestHole(t,at);
+                if(t.lost[h] || (t.hole[h]-at).sqrMagnitude>.45f*.45f) continue;
+                closed=Stopped(t,h,LifeClock.Now)>.5f;
+                return true;
+            }
+            return false;
         }
 
         // --- The timetable ---
@@ -225,22 +300,23 @@ namespace Heliopause
         {
             ref var p=ref t.pip[i];
             uint id=(uint)i,turn=(uint)n;
-            int door=t.first[p.burrow],doors=t.first[p.burrow+1]-door;
+            int doors=t.first[p.burrow+1]-t.first[p.burrow];
+            bool abed=Abed(t,in p,(n-p.phase*64)*p.length);
             if(p.litter>0)
             {
                 // The row comes and goes together.
-                int hole=door+(int)(doors*Roll(t.key,300,p.burrow));
+                int hole=Door(t,p.burrow,(int)(doors*Roll(t.key,300,p.burrow)));
                 var along=Bearing(Tau*Roll(t.key,301,p.burrow));
                 at=t.hole[hole]+along*.34f+new Vector2(along.y,-along.x)*((p.litter-3.5f)*.125f);
-                work=t.shut || (turn+p.burrow)%5==0?Work.Under:Roll(t.key,302+id,turn)<.35f?Work.Forage:Work.Stand;
+                work=abed || (turn+p.burrow)%5==0?Work.Under:Roll(t.key,302+id,turn)<.35f?Work.Forage:Work.Stand;
                 if(work==Work.Under) at=t.hole[hole];
                 return;
             }
             float roll=Roll(t.key,400+id,turn);
-            int home=door+(int)(doors*Roll(t.key,500+id,turn>>1));
+            int home=Door(t,p.burrow,(int)(doors*Roll(t.key,500+id,turn>>1)));
             at=t.hole[home];
             work=Work.Under;
-            if(t.shut || roll<.13f) return;
+            if(abed || roll<.13f) return;
             if((i*7+(n%12+12))%12==0)
             {
                 at+=Bearing(Tau*Roll(t.key,600+id,turn))*.30f;
@@ -357,6 +433,7 @@ namespace Heliopause
             float near=float.MaxValue;
             for(int h=0;h<t.holes;h++)
             {
+                if(t.lost[h]) continue;
                 float d=(t.hole[h]-at).sqrMagnitude;
                 if(d<near) (near,best)=(d,h);
             }
@@ -409,7 +486,7 @@ namespace Heliopause
             ref var p=ref t.pip[i];
             float close=float.MaxValue;
             for(int k=0;k<threatened;k++) if(!threats[k].sky) close=Min(close,(threats[k].at-p.at).sqrMagnitude);
-            bool near=close<Bolt*Bolt;
+            bool near=close<Bolt*Bolt || now<t.quake;
             float reaction=.06f+.30f*p.roll+.003f*(t.danger-p.at).magnitude;
             bool aware=now-t.since>reaction;
             switch(p.mode)
@@ -444,7 +521,7 @@ namespace Heliopause
                     if(t.sky || t.ground) { p.wait=Max(p.wait,Wait(in p)); break; }
                     p.wait-=dt;
                     // One nose at a time, the boldest first.
-                    if(p.wait>0 || now<t.nose || t.shut) break;
+                    if(p.wait>0 || now<t.nose || Abed(t,in p,now)) break;
                     t.nose=now+1.1+1.6*p.roll;
                     p.mode=Mode.Nose;
                     p.wait=3+4*(1-p.bold);
@@ -474,6 +551,8 @@ namespace Heliopause
                     break;
                 case Mode.Returning:
                     if((t.sky || t.ground) && aware) { p.hole=NearestHole(t,p.at); p.mode=t.sky || near?Mode.Bolting:Mode.Upright; break; }
+                    // Nobody rejoins a timetable that has everybody in bed.
+                    if(Abed(t,in p,now)) { p.hole=NearestHole(t,p.at); p.mode=Mode.Bolting; break; }
                     // The timetable has gone on without it. Catch up.
                     var here=p;
                     Timetable(t,i,now);
@@ -537,17 +616,20 @@ namespace Heliopause
             {
                 survey=.8f;
                 Survey(eyeE,eyeN);
-                night=active>0 && SolarSystem.Observe(game).Direction.y<-.05f;
             }
             if(active==0) return;
             double now=LifeClock.Now;
+            if(dt>0) Shudder(now);
             for(int k=0;k<active;k++)
             {
                 var t=towns[k];
                 if(dt>0)
                 {
                     var season=LifeClock.Season(t.key,now,out _);
-                    t.shut=night || season==LifeSeason.Hard && Frozen(t);
+                    if(t.sun.Stale(now)) t.sun=SunClock.At(t.east,t.north,t.height[0],now);
+                    t.shut=season==LifeSeason.Hard && Frozen(t);
+                    // A clock that was set back leaves no fear from the future.
+                    if(t.last>now || t.since>now) (t.sky,t.ground,t.since,t.last,t.nose,t.quake)=(false,false,0,-1e9,0,-1e9);
                     Watch(t,shipE,shipN,shipY,power,walking,pilot);
                     Frighten(t,now);
                     for(int i=0;i<t.pips;i++) Act(t,i,now,dt);
@@ -573,6 +655,7 @@ namespace Heliopause
             if(!mound)
             {
                 mound=Mound();
+                plug=Burrows.Plug();
                 var shader=Resources.Load<Shader>("Burrow");
                 hide=Resources.Load<Material>("StonepipSkin"); // The one that the rig draws with
                 soil=new Material(shader) {enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
@@ -588,17 +671,22 @@ namespace Heliopause
                 var t=towns[k];
                 var origin=inverse*new Vector3((float)(t.east-shipE),-shipY,(float)(t.north-shipN));
                 if((eye-origin).sqrMagnitude>(Seen+t.reach)*(Seen+t.reach)) continue;
-                int visible=0;
+                int visible=0,plugs=0;
+                double now=LifeClock.Now;
                 var frame=Matrix4x4.TRS(origin,inverse,Vector3.one);
                 for(int h=0;h<t.holes;h++)
                 {
                     var at=origin+inverse*new Vector3(t.hole[h].x,t.height[h],t.hole[h].y);
-                    if((at-eye).sqrMagnitude<Seen*Seen && Inside(at,.8f)) shown[visible++]=frame*t.mounds[h];
+                    if(t.lost[h] || (at-eye).sqrMagnitude>=Seen*Seen || !Inside(at,.8f)) continue;
+                    shown[visible++]=frame*t.mounds[h];
+                    float full=Stopped(t,h,now);
+                    if(full>0) stopped[plugs++]=shown[visible-1]*Matrix4x4.TRS(Vector3.up*(.020f-.055f*(1-full)),Quaternion.identity,Vector3.one);
                 }
                 if(visible>0)
                 {
                     render.worldBounds=new Bounds(origin+inverse*Vector3.up*t.height[0],Vector3.one*(2*t.reach+40));
                     Graphics.RenderMeshInstanced(render,mound,0,shown,visible);
+                    if(plugs>0) Graphics.RenderMeshInstanced(render,plug,0,stopped,plugs);
                 }
                 for(int i=0;i<t.pips && Drawn<Most;i++)
                 {
@@ -759,7 +847,7 @@ namespace Heliopause
         {
             const int sides=22;
             float[] radii={0,.030f,.060f,.074f,.098f,.150f,.235f,.330f,.420f};
-            float[] rise={-.004f,-.002f,.020f,.046f,.066f,.060f,.036f,.012f,-.018f};
+            float[] rise={.006f,.007f,.020f,.046f,.066f,.060f,.036f,.012f,-.018f};
             var points=new Vector3[radii.Length*sides];
             var colours=new Color[points.Length];
             for(int r=0;r<radii.Length;r++)

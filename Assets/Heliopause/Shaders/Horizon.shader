@@ -206,10 +206,10 @@ Shader "Heliopause/Horizon"
                     {
                         float3 climate = Climate(q,world);
                         float4 region = BiomeWeights(q,ground,footprint,climate);
-                        float2 bands = ThermalBands(q,ground,world,climate);
+                        float3 bands = ThermalBands(q,ground,world,climate), hold = PlantHold(bands.z,normal,world,0);
                         float coverage = smoothstep(.1,1.3,ground)*smoothstep(.61,.96,slope)*(1-smoothstep(160,450,footprint));
-                        rock = lerp(rock,BiomeTint(region,world,bands)*(.58+.71*detail),.76*coverage);
-                        rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands));
+                        rock = lerp(rock,BiomeTint(region,world,bands.xy,hold)*(.58+.71*detail),.76*coverage);
+                        rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands.xy,hold));
                     }
                     rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(normal,world)+relief*.11)*(1-Biome(world)));
                 }

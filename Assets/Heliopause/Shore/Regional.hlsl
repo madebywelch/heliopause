@@ -177,7 +177,7 @@ float CanopyHabitat(float3 root, float h, float3 normal, out float soil, out flo
         *smoothstep(arid?.40:.53,arid?.44:.57,water);
 }
 
-float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye, float4 region, float2 bands)
+float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye, float4 region, float2 bands, float3 hold)
 {
     // Match the ellipsoidal reach of the last 3D tree mesh. The regional
     // terrain and horizon handle the final blend at the top of the approach.
@@ -185,7 +185,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float fade = smoothstep(.75*_CanopyPatch.w,_CanopyPatch.w,reach);
     fade *= smoothstep(.92,.95,normal.y);
     fade *= smoothstep(.40,.60,h+_SurfDomain.x)*(1-smoothstep(44,49,h));
-    if (fade<=0 || _CanopyPatch.z<=0) return rock;
+    if (fade<=0 || _CanopyPatch.z<=0 || hold.x<=0) return rock;
 
     float2 local = xz+_CanopyPatch.xy;
     float2 delta = 0, site = 0;
@@ -196,7 +196,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     if (detail>0) delta = CanopyRoot(local,fidelity,site,record);
     float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_SphereEast.x))*detail;
     float soil, stress;
-    float suitable = CanopyHabitat(root,h,normal,soil,stress)*ForestDensity(region,bands);
+    float suitable = CanopyHabitat(root,h,normal,soil,stress)*ForestDensity(region,bands,hold);
     float resolved = step(.5,record)*fidelity;
     float standing = lerp(suitable,step(2,record),resolved);
     // Integrate unresolved crown area over the candidate cell as detail fades.
@@ -256,13 +256,13 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool sta
     float distanceToEye = footprint*max(1,_ScaledScreenParams.y);
     float3 climate = Climate(q,_WorldVariant);
     float4 region = BiomeWeights(q,h,footprint,climate);
-    float2 bands = ThermalBands(q,h,_WorldVariant,climate);
+    float3 bands = ThermalBands(q,h,_WorldVariant,climate), hold = PlantHold(bands.z,normalize(p),_WorldVariant,0);
     float lowland = smoothstep(.1,1.3,h)*smoothstep(.61,.96,normal.y);
-    rock = lerp(rock,BiomeTint(region,_WorldVariant,bands)*(.58+.71*detail),.76*lowland);
+    rock = lerp(rock,BiomeTint(region,_WorldVariant,bands.xy,hold)*(.58+.71*detail),.76*lowland);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,h,footprint,normal);
     float grains = stained ? BlackSand(q,h) : 0;
     [branch] if (grains>0) rock = lerp(rock,float3(.045,.041,.055),grains*SandLaminae(p,h,footprint)*smoothstep(.80,.96,normal.y));
-    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);
+    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold);
     return _Snow.x>.004 ? SnowOnLand(rock,h,normal.y,detail) : rock;
 }
 

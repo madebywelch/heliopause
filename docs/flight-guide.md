@@ -108,14 +108,13 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 
 ### Trade and prices
 
-Compare **Cost**, **Payout** and **Net** before accepting. These are full-condition prices in credits for one case from Vesper to Ochre. Other routes and native species vary.
+Compare **Cost**, **Payout** and **Net** before accepting. These are full-condition prices in credits for one case from Vesper to Ochre. Other routes vary. Medicine is sold on Vesper only, because nothing grows on the other worlds, and Wildlife waits for a second living world. An order you already hold for either still pays.
 
 | Offer | Contents | Cost | Payout | Net |
 | --- | --- | ---: | ---: | ---: |
 | Dispatch | Storm recorder | 0 | 1,200 | 1,200 |
 | Trade | Desalination cells | 560 | 2,360 | 1,800 |
 | Medicine | 40 Lantern Mat doses | 480 | 2,320 | 1,840 |
-| Wildlife | 4 Reedhart embryos | 0 | 1,660 | 1,660 |
 | Premium | 100 Veil resin capsules | 900 | 7,700 | 6,800 |
 
 **Reserve** commits a free order. For **Buy**, verify the product name and click **Pay** with the quoted amount. Both actions mark the pickup terminal. To cancel an uncollected orbital booking, choose **Cancel** and confirm. For a case already collected, return it to the original terminal first. Damage reduces the refund.
@@ -294,6 +293,10 @@ Press **Tab** to open the pack. Drag items between the storage slots and the num
 
 - A line of pale or stained rock is the tip of a larger body. Loose stones of the same rock lie downhill from it, so walk up the trail. Metals change toward the middle of a copper field: silver and gold at the rim, then zinc and lead, then copper. A crash or a hole cuts into the same bodies and shows what lies below. Large hills of ore keep level places between their blocks where you can land. The [earth mover](#dig-the-ground) breaks it out.
 - Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
+- All plants and animals live on Vesper. Ochre, Lumen, Rime and Cinder are bare: rock, sand, silt, mud and ice.
+- Where Vesper gets colder the trees go first, then the ferns, then the grass. Where the ground stays frozen there is only rock and snow.
+- **Brook Lantern Mats** in Vesper's wet hollows feel your steps. They fold up, slide into the ground and shut a lid. Stand still for a minute and they come up again. They also go down before sunset and stay down for the night. Aim the scanner at a lid to learn who lives below.
+- **Stonepips** are in their burrows before the sun is gone, the lookouts last, and stop the holes with earth. Dig near a town and all of them run.
 - Plants progress from sprout to juvenile, mature and senescent. Check their role and need for light, water and minerals. Fungi need water and litter. Look for pale, dwarf or broad forms. Revisit a grazed patch to watch its remaining forage recover.
 
 Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away. The ship is heavy too. Its landing shoes and the toe of Sounder’s ramp press into sand, mud and snow, less into soil and turf, and only scratch bare rock. The marks stay behind when you leave and fade like your own.

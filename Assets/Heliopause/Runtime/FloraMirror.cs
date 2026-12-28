@@ -46,6 +46,7 @@ namespace Heliopause
                     for(int i=0;i<patch.count;i++)
                     {
                         ref var plant=ref plants[i];
+                        if(plant.shy && Shy.Hidden(in plant,in sun,game.EcologyTime)>.3f) continue;
                         var p=plant.root+offset;
                         var delta=p-eye;
                         float square=delta.sqrMagnitude;

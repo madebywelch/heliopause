@@ -299,6 +299,23 @@ namespace Heliopause
             var hit=stones[nearest];
             var p=game.Rotation*hit.point;
             double east=game.Latitude*OceanWorld.Radius+p.x, north=game.SurfaceAngle*OceanWorld.Radius+p.z;
+            // A mouth in the ground tells who lives below while nobody is to be seen.
+            if(limit<=12)
+            {
+                if(!flora) flora=game.weather.GetComponent<FloraField>();
+                if(flora && flora.Opening(east,north,out var plant,out bool down))
+                {
+                    (Name,Detail)=(plant,down?"Drawn into the ground":"The mouth of its tube");
+                    Read(limit);
+                    return;
+                }
+                if(OceanWorld.HasLife(OceanWorld.World) && game.Fauna.Colonies.Opening(east,north,out down))
+                {
+                    (Name,Detail)=("Stonepip burrow",down?"Stopped from within. They sleep":"Somebody is at home");
+                    Read(limit);
+                    return;
+                }
+            }
             Matter ore;
             float grade;
             if(hit.collider.name=="Fractured basalt")

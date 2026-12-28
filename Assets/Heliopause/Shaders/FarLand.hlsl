@@ -64,11 +64,12 @@ float3 FarPlants(float3 q, float h, float spread, float detail, float world, flo
     float land = saturate(1+4*baseTemp), t = baseTemp+land*(.88*field.z*calm.y+.80*climate.x)-.62*latitude-.002*max(0,h), stray = land*.88*gone.z*calm.y;
     // Snow lies in drifts and hollows. Far off the bare ground between dims it.
     float2 bands = float2((1-Soft(.18,.38,t,stray))*lerp(1,.62,smoothstep(90,600,see)),Soft(.70,.88,t,stray));
-    float3 tint = BiomeTint(w,world,bands)*(.58+.71*detail);
+    float3 hold = PlantHold(t,(q-domain.xyz)/(domain.w*Radius)+float3(0,1,0),world,stray);
+    float3 tint = BiomeTint(w,world,bands,hold)*(.58+.71*detail);
     float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
     float green = Soft(.1,1.3,h,.35*spread);
     rock = lerp(rock,tint,.76*green);
-    return lerp(rock,leaves,.11*green*ForestDensity(w,bands));
+    return lerp(rock,leaves,.11*green*ForestDensity(w,bands,hold));
 }
 
 // Light that leaves the datum at p towards the eye. Shade is the shadow of

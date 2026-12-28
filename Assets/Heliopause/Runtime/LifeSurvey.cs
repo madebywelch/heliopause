@@ -704,7 +704,7 @@ namespace Heliopause
                 wood=species switch {Sailback=>LifeNiche.Open,Reedhart=>.42f,Riftstalker or Ferndiver=>2,Ledgehorn=>.24f,_=>.33f};
                 low=species switch {Tidecrown=>-.66f,Reedhart=>.30f,Riftstalker=>1.5f,_=>.7f};
                 high=species==Tidecrown?10:float.MaxValue; // Waders keep to the flats
-                cold=species!=Frostback?-1:World==3?.57f:.67f;
+                cold=species==Frostback && LifeNiche.Founding ? .67f : -1;
             }
             // Climate changes along a path too.
             internal bool Allows(double east,double north)

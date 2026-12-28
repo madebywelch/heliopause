@@ -30,9 +30,9 @@ namespace Heliopause
         static readonly Body[] Bodies =
         {
             new() { Radius = 2_000_000 }, // Vesper
-            new() { Radius = OchreRadius, Summit = 240 }, // Ochre, where sandstone outgrows the strata
-            new() { Radius = 2_600_000 }, // Lumen
-            new() { Radius = 1_100_000, Host = 2 }, // Rime
+            new() { Radius = OchreRadius, Summit = 240, Life = false }, // Ochre, where sandstone outgrows the strata
+            new() { Radius = 2_600_000, Life = false }, // Lumen
+            new() { Radius = 1_100_000, Host = 2, Life = false }, // Rime
             new() { Radius = 400_000, Summit = 700, Contact = 970, Parking = 45_000, Deep = 120_000, Ceiling = 10_000, // Cinder
                 Air = false, Sea = false, Life = false, Parent = 0, Host = 0 }
         };
@@ -55,6 +55,8 @@ namespace Heliopause
         }
         public static bool HasAir(int world) => Bodies[world].Air;
         public static bool HasSea(int world) => Bodies[world].Sea;
+        // Plants and animals belong to the world that made them. A world without its
+        // own is bare: no field grows, no ground is painted green, nobody lives there.
         public static bool HasLife(int world) => Bodies[world].Life;
         public static int Parent(int world) => Bodies[world].Parent;
         public static int Host(int world) => Bodies[world].Host;

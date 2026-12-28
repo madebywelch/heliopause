@@ -20,7 +20,7 @@ namespace Heliopause
     // drink, worn path and ground over 40 degrees.
     internal struct LifeGround
     {
-        public float Height,Life,Water,Slope,Relief,Bedrock,Soil,Cracks,Moisture,Grass,Canopy,Fringe,Temperature,Frost,Heat,Wind,Sand,Stream,Trail,Steep;
+        public float Height,Life,Water,Slope,Relief,Bedrock,Soil,Cracks,Moisture,Grass,Fed,Canopy,Fringe,Temperature,Frost,Heat,Wind,Sand,Stream,Trail,Steep;
     }
 
     internal struct LifeSite

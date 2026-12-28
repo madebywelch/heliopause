@@ -2,6 +2,8 @@
 #define HELIOPAUSE_GEOLOGY
 #include "Dunes.hlsl"
 float4 _TerrainDomain[WORLDS], _Geology[WORLDS];
+float _WorldLiving[WORLDS]; // 1 where plants colour the ground, from OceanWorld.HasLife
+float4 _WorldNight[WORLDS]; // Axis of the way round the sun, half the depth of the night in degrees. See PlantLine.cs
 float4 _BedrockPhase[4]; // Where the ship stands in each texture of Bedrock
 float4 _SeaMinerals, _RockMinerals, _SeaMineral[WORLDS], _RockMineral[WORLDS];
 
@@ -42,39 +44,61 @@ float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
 }
 
 // Match ThermalZone and WorldClimate on the planet sphere, across all LODs.
-float2 ThermalBands(float3 q, float h, float world, float3 climate)
+// Frost, heat and the index itself.
+float3 ThermalBands(float3 q, float h, float world, float3 climate)
 {
     float4 domain = _TerrainDomain[(int)world];
     float latitude = ClimateLatitude((q-domain.xyz)/(domain.w*_WorldShape[(int)world].x)+float3(0,1,0),world);
     float baseTemp = _WorldClimate[(int)world].x;
     float t = baseTemp+saturate(1+4*baseTemp)*(.88*(Field(RotateBand(q)*.00063)-.5)*(1-.66*climate.z)+.80*climate.x)-.62*latitude-.002*max(0,h);
-    return float2(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t));
+    return float3(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t),t);
 }
 
-float ForestDensity(float4 weights, float2 bands)
+// Share of trees, ferns and turf that the cold leaves standing, on a world with
+// plants. Up is the radial there, and stray how far the index strays in a pixel.
+// Match PlantLine.cs.
+float3 PlantHold(float t, float3 up, float world, float stray)
 {
-    return dot(weights,float4(.04,.12,1,.07))*(1-bands.x-bands.y)+dot(bands,float2(.025,.015));
+    float4 night = _WorldNight[(int)world];
+    float low = dot(up,night.xyz), warmth = -35+80*t-night.w*sqrt(saturate(1-low*low)), wide = 80*stray;
+    return _WorldLiving[(int)world]*smoothstep(float3(2,0,-5)-wide,float3(8,5.5,1)+wide,warmth);
 }
 
-float3 BiomeTint(float4 weights, float world, float2 bands)
+float ForestDensity(float4 weights, float2 bands, float3 hold)
+{
+    return hold.x*(dot(weights,float4(.04,.12,1,.07))*(1-bands.x-bands.y)+dot(bands,float2(.025,.015)));
+}
+
+float3 BiomeTint(float4 weights, float world, float2 bands, float3 hold)
 {
     // Warm dry heath, flowering grass, shaded understory and dark wet sedges.
     float3 heath = float3(.39,.23,.146), meadow = float3(.293,.335,.089);
     float3 wood = float3(.052,.122,.077), marsh = float3(.055,.207,.189);
+    // Nothing grows on the others. The same fields sort their loose ground:
+    // dry silt, blown sand, gravel in the lee and mud or salt in the wet.
     if (world==1)
     {
-        heath=float3(.52,.24,.092); meadow=float3(.59,.41,.112);
-        wood=float3(.248,.068,.038); marsh=float3(.239,.227,.081);
+        heath=float3(.50,.235,.098); meadow=float3(.565,.335,.150);
+        wood=float3(.270,.128,.068); marsh=float3(.520,.400,.270);
     }
     else if (world==2)
     {
-        heath=float3(.383,.205,.306); meadow=float3(.167,.383,.29);
-        wood=float3(.056,.121,.155); marsh=float3(.063,.264,.321);
+        heath=float3(.420,.385,.335); meadow=float3(.340,.318,.278);
+        wood=float3(.225,.220,.210); marsh=float3(.150,.143,.130);
     }
     else if (world==3)
     {
-        heath=float3(.52,.60,.63); meadow=float3(.33,.381,.292);
-        wood=float3(.124,.186,.216); marsh=float3(.18,.283,.363);
+        heath=float3(.52,.60,.63); meadow=float3(.41,.47,.50);
+        wood=float3(.185,.232,.262); marsh=float3(.18,.283,.363);
+    }
+    if (_WorldLiving[(int)world]>0)
+    {
+        // What the cold has cleared shows its scree and grey silt.
+        wood = lerp(meadow,wood,.5*(hold.x+hold.y));
+        heath = lerp(float3(.33,.285,.235),heath,hold.z);
+        meadow = lerp(float3(.285,.255,.215),meadow,hold.z);
+        wood = lerp(float3(.225,.205,.180),wood,hold.z);
+        marsh = lerp(float3(.150,.143,.130),marsh,hold.z);
     }
     float3 mild = weights.x*heath+weights.y*meadow+weights.z*wood+weights.w*marsh;
     float3 frost = lerp(float3(.49,.64,.73),float3(.81,.86,.88),weights.x);

@@ -339,7 +339,7 @@ namespace Heliopause
                         var line=lines[plant.line];
                         float size=plant.scale*line.Length;
                         // A higher grazing jaw needs a taller plant.
-                        if(size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any) continue;
+                        if(size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any || plant.shy) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
                         float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size-(.32f+3*density)*plant.ecology.Forage;
                         if(line.Variant==(int)(p.Id%FloraLineage.Varieties)) cost-=.12f;

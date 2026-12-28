@@ -42,6 +42,18 @@ namespace Heliopause
         // day, whatever the hour.
         static LandingSite NearLife(LandingSite chosen)
         {
+            if(!OceanWorld.HasLife(OceanWorld.World)) { Array.Clear(list,0,Listed); return chosen; }
+            LifeAtlas.Forget();
+            LifeNiche.Founding=true;
+            try { chosen=Beside(chosen); }
+            finally { LifeNiche.Founding=false; LifeAtlas.Forget(); }
+            // The herds that are really there should stand about when the door opens.
+            LifeAtlas.Survey(LifeAtlas.DemeAt(chosen.East,chosen.North));
+            return chosen;
+        }
+
+        static LandingSite Beside(LandingSite chosen)
+        {
             float best=0;
             found.Clear();
             for(int i=0;i<Listed && list[i].site.Valid;i++)

@@ -90,7 +90,7 @@ namespace Heliopause
                     : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when);
                 plant.ecology=Live(in plant,now);
                 plant.harm=default;
-                if(marked)
+                if(marked && !plant.shy)
                 {
                     Injure(ref plant,patch,layer.side,species,now);
                     patch.trodden|=plant.harm.Any;

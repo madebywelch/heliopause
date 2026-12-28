@@ -234,7 +234,7 @@ namespace Heliopause
             var names=new (string,string)[OceanWorld.WorldCount];
             for(int i=0;i<names.Length;i++)
             {
-                if(!OceanWorld.HasLife(i)) continue;
+                if(!OceanWorld.HasAir(i)) continue;
                 string herb=FloraLineage.For(i,Shipment.MedicinalSpecies,0).SpeciesName;
                 string animal=new FaunaContact{Species=i}.Name;
                 names[i]=(herb,animal[0]+animal.Substring(1).ToLowerInvariant());
@@ -264,8 +264,8 @@ namespace Heliopause
                     int price=560+origin*130;
                     return (goods,price,price+fee*((destination-origin+4)%4==1?3:2)/2);
                 // Nothing grows without air, and no nursery lies there.
-                case FreightKind.Medicinal when !OceanWorld.HasLife(origin):
-                case FreightKind.Wildlife when !OceanWorld.HasLife(origin) || !OceanWorld.HasLife(destination):
+                case FreightKind.Medicinal when !OceanWorld.HasAir(origin):
+                case FreightKind.Wildlife when !OceanWorld.HasAir(origin) || !OceanWorld.HasAir(destination):
                     return default;
                 case FreightKind.Medicinal:
                     int dose=12+origin*2;
@@ -282,8 +282,18 @@ namespace Heliopause
             }
         }
 
+        // What lives on no world any more is not sold there. An order taken before
+        // that keeps its terms, or the flight that carries it would not open.
+        static bool Sold(int origin,int destination,FreightKind kind) => kind switch
+        {
+            FreightKind.Medicinal=>OceanWorld.HasLife(origin),
+            FreightKind.Wildlife=>OceanWorld.HasLife(origin) && OceanWorld.HasLife(destination),
+            _=>true
+        };
+
         public static Shipment Offer(int origin,int destination,FreightKind kind)
         {
+            if(!Sold(origin,destination,kind)) return null;
             var offer=Terms(origin,destination,kind);
             return offer.Fee==0 ? null : new Shipment {Origin=origin,Destination=destination,Kind=kind,
                 Name=offer.Name,Cost=offer.Cost,Fee=offer.Fee};
@@ -304,7 +314,7 @@ namespace Heliopause
         {
             var offer=Terms(OceanWorld.World,destination,kind);
             if(!game.Hull.Carries) return "No room for cargo";
-            if(offer.Fee==0) return destination==OceanWorld.World?"Choose another world":"Not traded here";
+            if(offer.Fee==0 || !Sold(OceanWorld.World,destination,kind)) return destination==OceanWorld.World?"Choose another world":"Not traded here";
             if(Count>=Capacity) return $"{Limit} orders are open";
             if(Credits<offer.Cost) return "Insufficient credits";
             return Booking(game);

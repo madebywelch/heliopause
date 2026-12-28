@@ -143,17 +143,22 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     float size = .027, weight = .8;
     [loop] for (int k=0; k<4; ++k)
     {
-        float seen = 1-smoothstep(.16,.5,footprint/size);
+        // The widest size is soft lumps. With gaps of its own it draws a maze.
+        float seen = 1-smoothstep(k==0 ? .05 : .16,k==0 ? .22 : .5,footprint/size);
         turned = mul(turn,turned);
         back = mul(turn,back);
         float3 n = Crumb(turned/size+.34*push+k*17.3);
         push = n.zy;
-        float side = n.x<.5 ? -1 : 1;
-        grain += (abs(2*n.x-1)-.42)*weight*seen;
+        float side = k>0 && n.x<.5 ? -1 : 1;
+        grain += (k>0 ? abs(2*n.x-1)-.42 : .8*(n.x-.5))*weight*seen;
         slope += side*mul(n.yz,back)*seen*(k==0 ? .20 : .30);
         size *= .42;
         weight *= .95;
     }
+    // On bare ground clods lie in patches, with crust and silt between them.
+    float strewn = lerp(.12+.88*smoothstep(.32,.68,.65*Crumb(xz/.83).x+.35*Crumb(xz.yx/.29+5.3).x),1,turf);
+    grain *= strewn;
+    slope *= strewn;
     // Washed sand is too fine to lie in clods.
     o.slope = slope*(1-.88*packed)*(.55+.45*loose)*(1-.80*sand);
     o.tone = max(.2,1+grain*(.42+.20*loose)*(1-.7*packed)*(1-.72*sand));

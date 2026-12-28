@@ -380,7 +380,7 @@ Shader "Heliopause/Wet Basalt"
                 float fault = fissures*saturate(joint+.41*fine);
                 float sediment = ground*smoothstep(.06,.38,i.cover.w)*fissures*cliff;
                 float stain = sediment*smoothstep(.16,.54,joint+.43*fine+.26*split.g);
-                albedo *= lerp(1,float3(.44,.58,.38),stain*(1-Biome(_WorldVariant)));
+                albedo *= lerp(1,float3(.44,.58,.38),stain*_WorldLiving[(int)_WorldVariant]);
                 float earth = (.45+1.22*pores)*shade*(1-.33*_RainAmount)*(1-.66*pool);
                 albedo = lerp(lerp(albedo,loam*earth,soil),organic*earth,turf);
                 // Turned soil is damp and dark. Packing closes its pores.
@@ -403,15 +403,16 @@ Shader "Heliopause/Wet Basalt"
                     float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
                     float3 climate = Climate(regionPoint,_WorldVariant);
                     float4 region = BiomeWeights(regionPoint,local.y,0,climate);
-                    float2 bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
+                    float3 bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
+                    float3 hold = PlantHold(bands.z,ArcPoint(seaUV)/_SphereOrigin.w+float3(0,1,0),_WorldVariant,0);
                     float wash = smoothstep(.1,1.3,local.y)*smoothstep(.61,.96,i.normal.y);
-                    float3 tint = BiomeTint(region,_WorldVariant,bands)*(.52+.87*lightGrain);
+                    float3 tint = BiomeTint(region,_WorldVariant,bands.xy,hold)*(.52+.87*lightGrain);
                     // The regional tint averages leaves and soil. Up close the
                     // leaves are plants, so show the darker bed between them.
                     float bare = 1-smoothstep(18,110,dist);
                     float bedTone = dot(tint,float3(.30,.59,.11));
                     float3 bedHue = lerp(float3(1.30,.95,.60),float3(1.42,.89,.50),Biome(_WorldVariant));
-                    tint = lerp(tint,lerp(tint,bedTone*bedHue,.78-.24*turf)*.56,bare*(1-.8*bands.x));
+                    tint = lerp(tint,lerp(tint,bedTone*bedHue,(.78-.24*turf)*lerp(.45,1,_WorldLiving[(int)_WorldVariant]))*lerp(.80,.56,_WorldLiving[(int)_WorldVariant]),bare*(1-.8*bands.x));
                     albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket)*(1-.62*turned));
                     gloss = lerp(gloss,.52,wash*region.w*soil*.72);
                 }
@@ -505,7 +506,7 @@ Shader "Heliopause/Wet Basalt"
                 float soaked = max(max(tide.damp*(.72+.28*block.r),max(tide.sheen,puddle)),max(.9*spots,smoothstep(0,.01,tide.thickness)));
                 float porous = lerp(.36,.56,soil)*(1-.8*silt);
                 albedo *= 1-porous*soaked;
-                albedo = lerp(albedo,albedo*float3(.70,.86,.62),(1-ground)*soaked*smoothstep(.42,.70,mineral.g)*.8);
+                albedo = lerp(albedo,albedo*float3(.70,.86,.62),(1-ground)*soaked*smoothstep(.42,.70,mineral.g)*.8*_WorldLiving[(int)_WorldVariant]);
                 gloss = lerp(gloss,.30,.7*tide.damp*(1-blanket*.4));
                 gloss = max(gloss,.80*glaze+.15*tide.film)*(1-sunk);
                 // Bubbles ride on the water and not down in the print below it.

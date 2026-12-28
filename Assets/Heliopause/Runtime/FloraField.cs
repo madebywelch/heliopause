@@ -43,6 +43,9 @@ namespace Heliopause
             public FloraHarm harm;
             public int line, site;
             public byte drawn;
+            // See FloraShy.cs. The moments are seconds of the shared clock.
+            public bool shy;
+            public double felt,until;
             // One more than its index in trunks. Workers cannot hold objects.
             public int solid;
         }
@@ -50,7 +53,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted,cut,trodden;
+            public bool recovering,disturbed,submitted,cut,trodden,shy;
             public float born,cover,litter,low,high;
             public double nextGrowth;
             public int first;
@@ -237,6 +240,8 @@ namespace Heliopause
         internal void Step(Vector3 sole,Vector3 forward,bool remote=false)
         {
             pressure.Step(game,sole,forward);
+            var at=game.Rotation*sole;
+            Tremor.Feel(game.Latitude*Radius+at.x,game.SurfaceAngle*Radius+at.z,!remote && game.Feet?.Pace>3.4f?Tremor.Run:Tremor.Step);
             if(!remote) Tread(sole,forward);
         }
         Texture2D canopy;
@@ -490,6 +495,7 @@ namespace Heliopause
         void Impact(int planet,double x,double z,float radius)
         {
             if(world!=planet || ImpactField.Slumping) return;
+            Tremor.Feel(x,z,radius+9,true);
             for(int species=0;species<layers.Length;species++)
             {
                 var layer=layers[species];
@@ -633,6 +639,7 @@ namespace Heliopause
             patch.count=0;
             patch.recovering=false;
             patch.disturbed=false;
+            patch.shy=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=0;a<n*n;a++)
             {
@@ -669,8 +676,10 @@ namespace Heliopause
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
                 approaching[line]=true;
+                bool shy=line<LineCount && Hides(in lines[line]);
+                patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, lineageSite=lineageSite, adultScale=scale, remaining=1,
+                    site=a, line=line, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite, adultScale=scale, remaining=1,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
                     ground=y, root=new Vector3(u,y,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
@@ -973,7 +982,7 @@ namespace Heliopause
                     for(int i=0;i<patch.count;i++)
                     {
                         ref var plant=ref plants[i];
-                        if(plant.drawn==0) continue;
+                        if(plant.drawn==0 || plant.shy && Shy.Hidden(in plant,in sun,game.EcologyTime)>.3f) continue;
                         var relative=plant.root+offset-origin;
                         float along=Mathf.Clamp(Vector3.Dot(direction,relative),0,nearest);
                         float reach=(species==0?19:pad)*plant.scale;
@@ -1181,11 +1190,14 @@ namespace Heliopause
             target.east+=observer.x;
             target.north+=observer.y;
             for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,draw);
+            Keep(game.EcologyTime);
+            Shudder(game.EcologyTime);
             if(draw)
             {
                 for(int i=0;i<layers.Length;i++) soils[i].Begin(this,layers[i],i,camera);
                 JobHandle.ScheduleBatchedJobs();
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
+                Mouths(camera,inv,game.EcologyTime);
                 shreds.Draw(game,inv,east,north,height,farParams);
             }
             if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
@@ -1217,6 +1229,7 @@ namespace Heliopause
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             shreds.Clear();
+            ForgetDoors();
             if(canopy) Destroy(canopy);
             if(forest) Destroy(forest.gameObject);
         }

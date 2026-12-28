@@ -7,6 +7,9 @@ namespace Heliopause
     // foliage but cannot change which plants grew here.
     public readonly struct Habitat
     {
+        // Fertile is ground that would carry turf if it were warm and the world alive,
+        // Grass the turf that is there.
+        internal readonly float Fertile;
         public readonly float Grass, Rock, Cracks, Soil, Moisture, Wind, Elevation, Clearance, Up;
         // Solid rock at the surface. Rock above also counts flat ground that the
         // wind has scoured, which feeds no roots but is still packed dirt.
@@ -15,16 +18,29 @@ namespace Heliopause
         public readonly BiomeBlend Region;
         public readonly ThermalZone Zone;
         readonly string regolith; // What airless ground is called
-        public string BiomeName => regolith ?? BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        public string BiomeName => regolith ?? (!HasLife(World) ? Bare : null) ?? BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        // The ground alone, where nothing grows.
+        string Bare => World switch
+        {
+            1 => Sand>.5f ? "Sand sea" : Rock>.55f ? "Stone desert" : Region.Marsh>.5f ? "Salt pan" : Zone.Heat>.5f ? "Sun flats" : "Gravel plain",
+            2 => Zone.Frost>.5f ? "Snowfield" : Rock>.55f ? "Bare rock" : Region.Marsh>.5f ? "Mud flats" : "Silt plain",
+            _ => Rock>.55f ? "Frozen rock" : Region.Marsh>.5f ? "Ice flats" : "Frost plain"
+        };
         public readonly float Richness, Wetland;
         readonly float grove, barren;
+        // See PlantLine. The degrees that decide what can grow.
+        readonly float warmth;
         // How far above its lowest foothold a blade stands here. On marsh
         // the reeds go on into the shallows.
         readonly float foothold;
 
         // Recruitment only fills vacant viable sites. Keep the existing seed
         // stream, landing clearances and maximum number of roots per cell.
-        internal float Abundance(int kind)
+        internal float Abundance(int kind) => Crowding(kind)*PlantLine.Hold(kind,warmth);
+        // The turf that the cold leaves standing, whatever the soil.
+        internal float Turf => PlantLine.Hold(3,warmth);
+        // The same if no place were too cold for it.
+        internal float Crowding(int kind)
         {
             float sparse=Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*(1-barren);
             if(Richness<=0) return sparse;
@@ -38,7 +54,9 @@ namespace Heliopause
             };
             return Mathf.Lerp(sparse,1,Richness*recruitment);
         }
-        internal float Stature(int kind) => PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        // The last ones before the cold stay low.
+        internal float Stature(int kind) => PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*
+            Mathf.Lerp(.55f,1,PlantLine.Hold(kind,warmth));
         readonly bool arid;
         internal readonly int Variety;
         // The ground shader takes zero grass, rock and cracks for a rock stack,
@@ -133,13 +151,15 @@ namespace Heliopause
                 turf*=1-barren;
                 barren*=.955f;
             }
-            Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,foothold)*(1-high);
+            Fertile=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,foothold)*(1-high);
+            warmth=PlantLine.Warmth(World,in Zone,p);
+            Grass=HasLife(World)?Fertile*PlantLine.Hold(3,warmth):0;
 
             // Shared spherical fields place fern thickets in sheltered groves
             // and open swathes of ground cover between them. Lumen favours
             // water-retaining lowlands while Vesper favours deeper forest.
             Wetland=Mathf.Max(Region.Marsh,World==2 ? (1-Ramp(3,18,height))*Moisture : 0);
-            Richness=arid?0:Grass*(1-Zone.Frost-Zone.Heat)*(1-Region.Heath)*
+            Richness=arid || !HasLife(World)?0:Fertile*(1-Zone.Frost-Zone.Heat)*(1-Region.Heath)*
                 (1-Ramp(.22f,.58f,Wind))*Ramp(.40f,.64f,Moisture+.11f*Wetland);
             grove=Ramp(.26f,.70f,.46f*lee+.34f*fines+.20f*Region.Woodland);
 
@@ -161,8 +181,8 @@ namespace Heliopause
                 if(!Suitable(4)) return 0;
                 float pocket=Mathf.Min(Cracks,3.6f*(1-Rock)+1.35f*Soil);
                 float water=Mathf.InverseLerp(arid?.44f:.54f,arid?.62f:.76f,Moisture);
-                float capacity=pocket*water*(1-.8f*Wind);
-                return capacity>.72f?3:capacity>.55f?2:1;
+                float capacity=pocket*water*(1-.8f*Wind)*PlantLine.Hold(4,warmth);
+                return capacity>.72f?3:capacity>.55f?2:capacity>0?1:0;
             }
         }
 

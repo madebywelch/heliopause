@@ -34,7 +34,7 @@ namespace Heliopause
             public quaternion turn;
             public Vector2 brush;
             public Vector4 life;
-            public float scale,coverage,mix;
+            public float scale,coverage,mix,hidden;
             public int batch,contact;
         }
 
@@ -56,6 +56,8 @@ namespace Heliopause
             public PlantView view;
             public quaternion inverse;
             public float3 camera;
+            public SunClock sun;
+            public double now;
             public float near,mid,far;
             public int species,firstLine,patches;
 
@@ -114,6 +116,8 @@ namespace Heliopause
                 shoot=default;
                 bool harmed=bed.trodden && plant.harm.Any;
                 if(harmed && plant.harm.lost>.95f) return false;
+                float hidden=plant.shy ? Shy.Hidden(in plant,in sun,now) : 0;
+                if(hidden>.9f) return false;
                 float3 delta=p-camera;
                 float distance=math.lengthsq(delta);
                 // Tree crowns viewed from above retain their silhouette well
@@ -146,7 +150,7 @@ namespace Heliopause
                     contact=k+1;
                 }
                 shoot=new Shoot {
-                    root=p,turn=turn,scale=plant.scale,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
+                    root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
                     batch=(plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
                     life=new Vector4(plant.ecology.Age,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation,
                         plant.remaining,plant.ecology.Growth)
@@ -169,7 +173,14 @@ namespace Heliopause
                 life.ResizeUninitialized(total);
                 foreach(var shoot in shoots)
                 {
-                    Matrix4x4 pose=float4x4.TRS(math.rotate(inverse,shoot.root),math.mul(inverse,shoot.turn),shoot.scale);
+                    float3 root=shoot.root,size=shoot.scale;
+                    if(shoot.hidden>0)
+                    {
+                        Shy.Pose(shoot.hidden,out float fold,out float tall,out float sink);
+                        size*=new float3(fold,tall,fold);
+                        root-=math.rotate(shoot.turn,new float3(0,sink*shoot.scale,0));
+                    }
+                    Matrix4x4 pose=float4x4.TRS(math.rotate(inverse,root),math.mul(inverse,shoot.turn),size);
                     for(int next=0;next<2;next++)
                     {
                         float weight=shoot.coverage*(next==0?1-shoot.mix:shoot.mix);
@@ -320,7 +331,7 @@ namespace Heliopause
                     posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
                     ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
                     near=layer.near*Shape,mid=layer.mid*Shape,far=layer.far*(species==0?1:Distance), // a skyline keeps its trees
-                    species=species,firstLine=species*LinesPerSpecies,
+                    species=species,firstLine=species*LinesPerSpecies,sun=field.sun,now=field.game.EcologyTime,
                     patches=count
                 }.Schedule();
             }

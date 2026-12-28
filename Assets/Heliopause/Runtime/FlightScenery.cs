@@ -35,8 +35,8 @@ namespace Heliopause
         static readonly double3x3 Turn = new(.36,.48,-.80, -.80,.60,0, .48,.64,.60);
         static readonly int Shape = Shader.PropertyToID("_WorldShape"), Rise = Shader.PropertyToID("_GroundRise");
         static readonly int PlanetLight = Shader.PropertyToID("_PlanetLight"), PlanetTint = Shader.PropertyToID("_PlanetTint");
-        static readonly Vector4[] shape = new Vector4[Count], climate = new Vector4[Count];
-        static readonly float[] order = new float[Count];
+        static readonly Vector4[] shape = new Vector4[Count], climate = new Vector4[Count], night = new Vector4[Count];
+        static readonly float[] order = new float[Count], living = new float[Count];
         internal static Vector4[] Transits => transit;
         internal static int Nearest => (int)order[Count-1];
 
@@ -48,8 +48,12 @@ namespace Heliopause
                 shape[i]=new((float)OceanWorld.RadiusOf(i),OceanWorld.HasAir(i)?1:0,OceanWorld.HasSea(i)?1:0,
                     shape[i].w>0?shape[i].w:1);
                 climate[i]=WorldClimate.Poles(i);
+                night[i]=PlantLine.Shade(i);
+                living[i]=OceanWorld.HasLife(i)?1:0;
             }
             Shader.SetGlobalVectorArray("_WorldClimate",climate);
+            Shader.SetGlobalFloatArray("_WorldLiving",living);
+            Shader.SetGlobalVectorArray("_WorldNight",night);
             Shader.SetGlobalVectorArray(Shape,shape);
             Shader.SetGlobalFloat(Rise,OceanWorld.Rise);
             Shader.SetGlobalInteger("_AirlessSeed",unchecked((int)OceanWorld.Seed(OceanWorld.PlanetCount)));

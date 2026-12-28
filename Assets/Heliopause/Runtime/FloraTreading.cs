@@ -153,6 +153,8 @@ namespace Heliopause
                     {
                         ref var plant=ref plants[i];
                         if(plant.root.x<l || plant.root.x>r || plant.root.z<b || plant.root.z>t) continue;
+                        // Down its tube before the boot is.
+                        if(plant.shy) continue;
                         bool dead=plant.harm.Dead;
                         float stood=1-plant.harm.Lie(now);
                         Injure(ref plant,patch,side,species,now);
