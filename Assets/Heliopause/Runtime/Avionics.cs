@@ -1173,6 +1173,7 @@ namespace Heliopause
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
             else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
             else if(!engine) { cue="I   START ENGINE"; color=Gold; }
+            else if(game.Local.Embedded) { cue=game.Local.Breakout>0?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?

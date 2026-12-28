@@ -26,6 +26,7 @@ namespace Heliopause
             internal readonly List<Plate> open=new();
             internal readonly HullWound[] holes;
             readonly HullWound[] breaks;
+            readonly HullWalls walls;
 
             // The same hash as Scatter in HullSurface.hlsl.
             static float Scatter(float x,float y)
@@ -61,6 +62,7 @@ namespace Heliopause
 
             internal Tears(HullPlating hull,HullWound[] wounds)
             {
+                walls=hull.walls;
                 holes=Array.FindAll(wounds,w=>w.torn && !w.mended);
                 breaks=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Frame && !w.mended);
                 var violent=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Blow && w.speed>=12 || w.kind==HullWound.Kind.Frame);
@@ -79,6 +81,7 @@ namespace Heliopause
                             Vector3 a=shape.p[face[j]],b=shape.p[face[j+1]],c=shape.p[face[j+2]];
                             var p=(a+b+c)/3;
                             var n=(shape.n[face[j]]+shape.n[face[j+1]]+shape.n[face[j+2]]).normalized;
+                            if(!walls.Outer(p,n)) continue;
                             var key=Key(p,n,out float shift);
                             if(!plates.TryGetValue(key,out var plate))
                                 plates[key]=plate=new Plate { side=key.Item2, zA=Station(key.Item1), zB=Station(key.Item1+1),
@@ -162,7 +165,7 @@ namespace Heliopause
             }
 
             internal Plate Find(Vector3 p,Vector3 n) =>
-                open.Count>0 && plates.TryGetValue(Key(p,n,out _),out var plate) && (plate.gone || plate.angle>0) ? plate : null;
+                open.Count>0 && walls.Outer(p,n.normalized) && plates.TryGetValue(Key(p,n,out _),out var plate) && (plate.gone || plate.angle>0) ? plate : null;
 
             // Fittings point every way, so go by where they sit.
             internal Plate Under(Vector3 p)

@@ -22,6 +22,46 @@ float4 Scatter(float2 cell)
     return frac((p.xxyz+p.yzzw)*p.zywx);
 }
 
+// The stone of one cell, or its shadow. Top is the highest one here so far.
+void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, float2 sun, float seen)
+{
+    float4 h = Scatter(cell);
+    if (h.z>cover) return;
+    float4 k = Scatter(cell+71.7);
+    float2 d = p-cell-.18-.64*h.xy;
+    float c = cos(6.283*k.x), s = sin(6.283*k.x);
+    // Cover varies across a stone. Shrink it instead of slicing it off.
+    float radius = lerp(.12,.42,k.y*k.y)*smoothstep(0,.35,1-h.z/cover);
+    float2 stretch = float2(1,1.25+.7*k.z);
+    float2 q = float2(c*d.x+s*d.y,c*d.y-s*d.x)*stretch;
+    // Broken faces: a few straight cuts keep the outline from being an egg.
+    float facet = max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
+        max(dot(q,float2(-.42,-.91)),dot(q,float2(.62,-.78))));
+    float r = lerp(length(q),facet*1.04,.55)/radius;
+    float rise = radius*(.38+.34*k.w);
+    if (r<1)
+    {
+        float dome = sqrt(1-r*r*.92)*rise;
+        if (dome<=top) return;
+        top = dome;
+        float2 g = normalize(q+1e-5)*(-r*rise/(radius*max(.32,sqrt(1-r*r*.92))));
+        g *= stretch;
+        float edge = smoothstep(1,.86,r)*seen;
+        o.slope = lerp(o.slope,float2(c*g.x-s*g.y,s*g.x+c*g.y),edge);
+        o.stone = lerp(o.stone,1,edge);
+        float3 mineral = lerp(float3(.62,.66,.72),float3(1.28,1.17,1.02),k.z);
+        o.tone = lerp(o.tone,mineral*(.62+.62*h.w),edge);
+        o.shade *= 1-.8*seen*(1-edge)*step(.9,r);
+        return;
+    }
+    // The stone's own shadow, thrown away from the sun across the bed.
+    float2 e = d+sun*rise*.62;
+    e = float2(c*e.x+s*e.y,c*e.y-s*e.x)*stretch;
+    float cast = 1-smoothstep(.62,1.02,length(e)/radius);
+    float seat = 1-smoothstep(1,1.55,r);
+    o.shade *= 1-seen*max(.78*cast,.34*seat)*step(top,0);
+}
+
 void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, float footprint)
 {
     float seen = 1-smoothstep(.10,.32,footprint/spacing);
@@ -29,45 +69,19 @@ void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, f
     float2 p = xz/spacing, id = floor(p);
     float top = 0;
     [loop] for (int j=-1; j<=1; ++j)
-    [loop] for (int i=-1; i<=1; ++i)
-    {
-        float2 cell = id+float2(i,j);
-        float4 h = Scatter(cell);
-        if (h.z>cover) continue;
-        float4 k = Scatter(cell+71.7);
-        float2 d = p-cell-.18-.64*h.xy;
-        float c = cos(6.283*k.x), s = sin(6.283*k.x);
-        // Cover varies across a stone. Shrink it instead of slicing it off.
-        float radius = lerp(.12,.42,k.y*k.y)*smoothstep(0,.35,1-h.z/cover);
-        float2 stretch = float2(1,1.25+.7*k.z);
-        float2 q = float2(c*d.x+s*d.y,c*d.y-s*d.x)*stretch;
-        // Broken faces: a few straight cuts keep the outline from being an egg.
-        float facet = max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
-            max(dot(q,float2(-.42,-.91)),dot(q,float2(.62,-.78))));
-        float r = lerp(length(q),facet*1.04,.55)/radius;
-        float rise = radius*(.38+.34*k.w);
-        if (r<1)
-        {
-            float dome = sqrt(1-r*r*.92)*rise;
-            if (dome<=top) continue;
-            top = dome;
-            float2 g = normalize(q+1e-5)*(-r*rise/(radius*max(.32,sqrt(1-r*r*.92))));
-            g *= stretch;
-            float edge = smoothstep(1,.86,r)*seen;
-            o.slope = lerp(o.slope,float2(c*g.x-s*g.y,s*g.x+c*g.y),edge);
-            o.stone = lerp(o.stone,1,edge);
-            float3 mineral = lerp(float3(.62,.66,.72),float3(1.28,1.17,1.02),k.z);
-            o.tone = lerp(o.tone,mineral*(.62+.62*h.w),edge);
-            o.shade *= 1-.8*seen*(1-edge)*step(.9,r);
-            continue;
-        }
-        // The stone's own shadow, thrown away from the sun across the bed.
-        float2 e = d+sun*rise*.62;
-        e = float2(c*e.x+s*e.y,c*e.y-s*e.x)*stretch;
-        float cast = 1-smoothstep(.62,1.02,length(e)/radius);
-        float seat = 1-smoothstep(1,1.55,r);
-        o.shade *= 1-seen*max(.78*cast,.34*seat)*step(top,0);
-    }
+    [loop] for (int i=-1; i<=1; ++i) Stone(o,top,p,id+float2(i,j),cover,sun,seen);
+}
+
+// The same stones without a shadow, in a real loop. For the walls of a pit and
+// the line above a vein, which few pixels show. Nine copies of a stone for each
+// size there took the shader compiler two minutes more.
+void BuriedStones(inout Litter o, float2 xz, float spacing, float cover, float footprint)
+{
+    float seen = 1-smoothstep(.10,.32,footprint/spacing);
+    if (seen<=0 || cover<=.01) return;
+    float2 p = xz/spacing, id = floor(p);
+    float top = 0;
+    [loop] for (int n=0; n<9; ++n) Stone(o,top,p,id+float2(n%3-1,n/3-1),cover,0,seen);
 }
 
 void Stems(inout Litter o, float2 xz, float spacing, float cover, float footprint)

@@ -77,11 +77,31 @@ namespace Heliopause
         // The selection changes before the outgoing scene's last frame.
         internal readonly float[] grade=new float[System.Math.Max(legacyStations.Length,KestrelHull.StationCapacity)];
         internal readonly float[] pad=new float[4];
-        // The highest inter-station contact is a rigid bearing, including
-        // when comparing alternative roll and pitch angles at rest.
-        internal Vector3 crestPoint;
-        internal float crestLevel=float.NegativeInfinity;
-        internal float CrestFloor(Vector3 up) => crestLevel-Vector3.Dot(up,crestPoint);
+        // A point of the hull, and the height of what stands below it.
+        internal struct Crest
+        {
+            internal Vector3 Point,Normal;
+            internal float Level;
+        }
+        // The highest inter-station contact and the rocks are rigid bearings,
+        // including when comparing alternative roll and pitch angles at rest.
+        internal readonly System.Collections.Generic.List<Crest> crests=new();
+        // A boulder is below the hull or a shoe.
+        internal bool onRock;
+        internal float CrestFloor(Vector3 up) => CrestFloor(up,out _);
+        internal float CrestFloor(Vector3 up,out Crest highest)
+        {
+            float floor=float.NegativeInfinity;
+            highest=default;
+            foreach(var crest in crests)
+            {
+                float level=crest.Level-Vector3.Dot(up,crest.Point);
+                if(level<=floor) continue;
+                floor=level;
+                highest=crest;
+            }
+            return floor;
+        }
 
         // Force units are the parked load on one strut of an empty ship. The
         // gas is charged for local gravity before a descent, so every world

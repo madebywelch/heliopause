@@ -503,6 +503,19 @@ namespace Heliopause
                 Press();
             }
             if(Wants("trike")) yield return Ride();
+            if(Wants("dig"))
+            {
+                // Beside whole ground first, then a pit with a rim, as a pilot digs it.
+                float side=-RenderSettings.sun.transform.forward.x>0 ? 1 : -1;
+                Leg("before digging");
+                Stand(Ground(new Vector3(side*22,0,6))+Vector3.up*.05f,0);
+                yield return For(8,t=>Face(28*Mathf.Sin(t*.6f),50+12*Mathf.Sin(t*.25f)));
+                Leg("dig");
+                yield return For(40,t=>{ Face(28*Mathf.Sin(t*.6f),50+12*Mathf.Sin(t*.25f)); Press(Key.G); });
+                Press();
+                Leg("beside a pit");
+                yield return For(8,t=>Face(28*Mathf.Sin(t*.6f),30+12*Mathf.Sin(t*.25f)));
+            }
             if(Wants("dunes"))
             {
                 Desert();
@@ -1047,8 +1060,9 @@ namespace Heliopause
             return all;
         }
 
-        // The same hard arrival three times: with cold shaders, in the hole that
-        // it left, and beside it with a hull that is already torn.
+        // The same hard arrival three times, and the pull out of the ground after
+        // each: with cold shaders, in the hole that it left, and beside it with
+        // a hull that is already torn.
         IEnumerator Crash()
         {
             // The climb and the survey can end anywhere, with the drive running.
@@ -1077,6 +1091,20 @@ namespace Heliopause
                 for(float t=0;t<8 && (t<3 || !game.damage.skin.Settled);t+=Time.unscaledDeltaTime) yield return null;
                 if(ImpactField.Count<k) throw new InvalidOperationException("The ship did not reach the ground");
                 Debug.Log(FormattableString.Invariant($"PERF crash {k} active {game.Local.Active} speed {game.PilotSpeed:F0} hull {game.damage.Integrity:F0}% strokes {ImpactField.Count}"));
+                // Out again with nothing but Space, and the earth that comes down after her.
+                game.damage.Patch();
+                game.HelmAction("Engine");
+                yield return For(5);
+                Leg("pull "+k);
+                float held=0;
+                for(;held<40 && game.Local.Embedded;held+=Time.unscaledDeltaTime) { Press(Key.Space); yield return null; }
+                bool free=!game.Local.Embedded;
+                Leg("falling "+k);
+                yield return For(.5f);
+                Press();
+                yield return For(4);
+                Debug.Log(FormattableString.Invariant($"PERF pull {k} free {free} after {held:F1} s"));
+                game.HelmAction("Engine");
             }
         }
 

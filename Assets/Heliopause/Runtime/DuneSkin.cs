@@ -52,6 +52,10 @@ namespace Heliopause
             material.SetFloat(Cut, 0);
         }
 
+        // Added to the second number at every corner of a square that somebody has
+        // dug open. DugGround draws those, and the skin leaves them out.
+        public const float Open = 1000;
+
         // Gives this grid the metre lattice of every hole that it covers, which the
         // four-metre bed cannot hold. Each tile fills in its own part. Lay returns
         // false for a tile that is whole.

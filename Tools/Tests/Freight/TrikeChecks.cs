@@ -113,7 +113,8 @@ namespace Heliopause
             yield return new WaitForSeconds(.2f);
 
             // Drive the actual virtual pointer over the lamp pad. Speed gain is
-            // nonlinear, so approach in small relative steps under the threshold.
+            // nonlinear, so approach in small relative steps under the threshold,
+            // for a time and not for a number of frames, which a fast machine runs through.
             var lens=trike.Model.Fork.Find("Trike instruments");
             Input(default,Key.LeftAlt);
             yield return null;

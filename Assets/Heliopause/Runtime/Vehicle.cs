@@ -203,6 +203,7 @@ namespace Heliopause
             chassis=frame.Contact();
             flora=game.weather.GetComponent<FloraField>();
             ImpactField.Changed+=Moved;
+            GroundLedger.Published+=Moved;
             Tether=new TrikeTether(game,this);
             Coat=new SnowCoat(Root,true);
             bays=new VehicleCells(game.Cells,frame,game.FreightPeer,serial);
@@ -350,6 +351,7 @@ namespace Heliopause
         public void Dispose()
         {
             ImpactField.Changed-=Moved;
+            GroundLedger.Published-=Moved;
             Tether.Dispose();
             DisposeDash();
             bays.Dispose();

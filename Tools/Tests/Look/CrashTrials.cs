@@ -1,0 +1,463 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace Heliopause
+{
+    // One crash from the fall to the empty pit, flown and walked with real keys.
+    // crash-trial-slope-roll-150 names a ground (also slope, coast and home), a way in and
+    // a speed. Cold holds Space from the moment the engine is switched on, save writes the
+    // journey half way out and loads it, again falls into the same pit once more, peer shows
+    // the pull to a second pilot who is parked beside, log skips the pictures and stay leaves the walk out.
+    public static partial class CrashChecks
+    {
+        static void Keys(params Key[] down)
+        {
+            InputSystem.QueueStateEvent(Keyboard.current,new KeyboardState(down));
+            InputSystem.Update();
+        }
+
+        static IEnumerator Tap(Key key)
+        {
+            // Input is stepped by hand, so a key counts as new until the next step.
+            Keys(key);
+            yield return null;
+            Keys();
+            yield return null;
+        }
+
+        // A bank that a ship cannot stand on, and a beach with the sea ahead.
+        static bool FindEdge(string ground,out double x,out double z)
+        {
+            OceanWorld.World=0;
+            x=z=0;
+            for(int i=0;i<200000;i++)
+            {
+                uint h=OceanWorld.SiteSeed(0,5119,i);
+                x=((int)(h&32767)-16384)*4;
+                z=((int)((h>>16)&32767)-16384)*4;
+                if(!OceanWorld.TryLand(x,z,out float deck,out var up)) continue;
+                if(ground=="coast")
+                {
+                    if(deck>6 || !OceanWorld.TryLand(x,z-40,out _,out _) || OceanWorld.Height(x,z+18)>-1.5f) continue;
+                    return true;
+                }
+                if(deck<9 || deck>120 || up.y is >.88f or <.78f || !OceanWorld.TryLand(x,z+25,out _,out var far) || far.y is >.90f or <.76f ||
+                    !OceanWorld.TryLand(x,z-25,out _,out var near) || near.y is >.90f or <.76f || GroundMatter.Bedrock(0,x,z,deck,up)>.3f) continue;
+                return true;
+            }
+            return false;
+        }
+
+        // Two rooms beside the place where the ship comes down.
+        static HomeSite Settlement(Expedition e)
+        {
+            const BindingFlags any=BindingFlags.Static|BindingFlags.NonPublic;
+            typeof(HomeViews).GetField("game",any).SetValue(null,e);
+            e.Home.Ledger.Provision(0,50000);
+            var anchor=typeof(HomeViews).GetMethod("Find",any).Invoke(null,new object[]{2,1,1.6f,0f,0f,11f,17f,false});
+            var with=new object[]{null,anchor,0,1,0,0,null,true,0};
+            typeof(HomeViews).GetMethod("Room",any).Invoke(null,with);
+            return (HomeSite)with[0];
+        }
+
+        static IEnumerator Drop(Expedition e,double x,double z,float speed,float pitch,float path,float roll)
+        {
+            e.damage.Service();
+            Call(e,"SetStation",Expedition.Station.Helm);
+            typeof(Expedition).GetProperty("GearDown").SetValue(e,false);
+            if(e.EngineOn) e.HelmAction("Engine");
+            float a=path*Mathf.Deg2Rad;
+            var velocity=new Vector3(0,-speed*Mathf.Sin(a),speed*Mathf.Cos(a));
+            OceanWorld.TryLand(x,z,out float deck,out _);
+            float height=Mathf.Max(24,-velocity.y*.45f),lead=velocity.z*height/-velocity.y;
+            void Enter(Vector3 v)
+            {
+                e.Local.ManualEntry(x/OceanWorld.Radius,(z-lead)/OceanWorld.Radius,deck+height,v);
+                e.StopTurn(Quaternion.Euler(pitch,0,roll));
+            }
+            Enter(Vector3.zero);
+            for(int i=0;i<60;i++) e.weather.Simulate(e,.0001f);
+            for(int i=0;i<20;i++) yield return null;
+            Enter(velocity);
+            e.weather.DebugPanel.Set(e,WeatherPreset.Clear);
+            yield return Rest(e);
+        }
+
+        // Corners of the ground that reach into the cabin, where they would push the crew
+        // about. A steep wall may leave the odd splinter just inside the plates.
+        static int Soiled(Expedition e,out string where)
+        {
+            int found=0;
+            where="";
+            foreach(var ground in UnityEngine.Object.FindObjectsByType<MeshCollider>())
+            {
+                if(ground.name!="Ocean island" || !ground.sharedMesh || (ground.bounds.center-Vector3.up).magnitude>ground.bounds.extents.magnitude+30) continue;
+                var frame=ground.transform.localToWorldMatrix;
+                var points=ground.sharedMesh.vertices;
+                foreach(int i in ground.sharedMesh.triangles)
+                {
+                    var p=frame.MultiplyPoint3x4(points[i]);
+                    if(p.y is <.1f or >1.9f || !HullForm.Current.Inside(p,.45f)) continue;
+                    if(found++%400==0 && where.Length<160) where+=$" {p:F2}";
+                }
+            }
+            return found;
+        }
+
+        // A tile that was dug up and then lent to intact ground elsewhere must not
+        // keep the numbers that move its corners.
+        static void Lent(string label)
+        {
+            int tiles=0,ragged=0;
+            float most=0;
+            var late=new System.Collections.Generic.List<Vector4>();
+            foreach(var shape in UnityEngine.Object.FindObjectsByType<MeshFilter>())
+            {
+                var mesh=shape.sharedMesh;
+                if(shape.name!="Ocean island" || !mesh || !mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord2)) continue;
+                mesh.GetUVs(2,late);
+                tiles++;
+                bool bad=false;
+                foreach(var v in late)
+                {
+                    bad|=!(Mathf.Abs(v.x)<=1.01f && v.y is >=0 and <1.4f && Mathf.Abs(v.z)<60 && v.w>=0 && v.w<=Time.time+.2f);
+                    if(float.IsFinite(v.z)) most=Mathf.Max(most,Mathf.Abs(v.z));
+                }
+                if(bad) ragged++;
+            }
+            Judge(ragged==0,$"{label} {ragged} of {tiles} tiles with a moving surface hold nonsense, at most {most:G3} m");
+        }
+
+        static float Under(Expedition e)
+        {
+            var p=e.Rotation*e.transform.position;
+            return OceanWorld.TryFloor(e.Latitude*OceanWorld.Radius+p.x,e.SurfaceAngle*OceanWorld.Radius+p.z,out float y) ? p.y+e.Local.Position.y-y : float.NaN;
+        }
+
+        static void Put(Expedition e,Vector3 feet,float yaw,float pitch)
+        {
+            var motor=e.GetComponent<CharacterController>();
+            motor.enabled=false;
+            e.transform.position=feet;
+            typeof(Expedition).GetField("yaw",Hidden).SetValue(e,yaw);
+            typeof(Expedition).GetField("pitch",Hidden).SetValue(e,pitch);
+            e.Feet.Reset();
+            motor.enabled=true;
+            Physics.SyncTransforms();
+        }
+
+        // Down the hold and over the end of the ramp with W, whatever lies there.
+        static IEnumerator Stroll(Expedition e,Camera shoot,string label,bool quiet)
+        {
+            Call(e,"SetStation",Expedition.Station.Walking);
+            if(!e.RampRequested) e.ToggleCargoRamp();
+            yield return Wait(9);
+            Put(e,new Vector3(.4f,1.15f,e.CargoRamp.Sill.z+5)-(e.Feet.GravityWalk ? Quaternion.Inverse(e.Rotation)*Vector3.up : Vector3.up),180,8);
+            yield return Wait(1);
+            yield return null;
+            var eyes=e.eyes.transform;
+            var (look,at)=(eyes.rotation,eyes.position);
+            float turn=0,step=0,below=0;
+            string when="";
+            bool left=false;
+            Keys(Key.W);
+            for(float until=Time.time+7;Time.time<until;)
+            {
+                yield return null;
+                float swing=Quaternion.Angle(look,eyes.rotation);
+                if(swing>turn) (turn,when)=(swing,$"at {e.transform.position:F1}, {7-until+Time.time:F1} s, unsteady {e.Feet.Unsteady:F2}, gravity {e.Feet.GravityWalk}");
+                step=Mathf.Max(step,Vector3.Distance(at,eyes.position));
+                (look,at)=(eyes.rotation,eyes.position);
+                if(e.Outside && !left)
+                {
+                    left=true;
+                    if(!quiet) yield return shoot(label+"-ramp",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+                    (look,at)=(eyes.rotation,eyes.position);
+                }
+                if(e.Outside && Under(e) is < 0 and float deep) below=Mathf.Min(below,deep);
+            }
+            Keys();
+            yield return Wait(1);
+            Judge(turn<12 && step<.6f && below>-.35f,$"{label} ramp: view turns at most {turn:F1} degrees and moves {step*100:F0} cm in a frame, {(e.Outside ? "outside" : "aboard")} at {e.transform.position:F1}, grounded {e.Feet.Grounded}, feet {Under(e):F2} m over the ground and never lower than {below:F2}, ramp blocked {e.RampBlocked}, most {when}");
+            if(!quiet) yield return shoot(label+"-strolled",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+            Put(e,Kestrel.Spawn,0,4);
+            if(e.RampRequested) e.ToggleCargoRamp();
+            yield return Wait(3);
+        }
+
+        // Look at the hatch and press E until the pilot is through, both ways.
+        static IEnumerator Through(Expedition e,Camera shoot,string label,bool quiet)
+        {
+            Call(e,"SetStation",Expedition.Station.Walking);
+            yield return Wait(.5f);
+            // In a ship that lies on its back or its side he stands on what is below.
+            Put(e,Door(e,1.3f,1.15f)-(e.Feet.GravityWalk ? Quaternion.Inverse(e.Rotation)*Vector3.up : Vector3.up),90*e.Hull.Entry.Out,4);
+            var eyes=e.eyes.transform;
+            yield return Wait(1);
+            void Aim(Vector3 at)
+            {
+                var way=Quaternion.Inverse(e.Feet.Facing(0))*(at-e.eyes.transform.position).normalized;
+                typeof(Expedition).GetField("yaw",Hidden).SetValue(e,Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg);
+                typeof(Expedition).GetField("pitch",Hidden).SetValue(e,-Mathf.Asin(way.y)*Mathf.Rad2Deg);
+            }
+            foreach(bool out_ in new[]{true,false})
+            {
+                string said="";
+                int presses=0;
+                for(;presses<6 && e.Outside!=out_;presses++)
+                {
+                    if(out_) Aim(Door(e,2.5f,1.1f));
+                    yield return Wait(.3f);
+                    said+=$" [{e.Prompt}]";
+                    if(e.Prompt.Length==0)
+                    {
+                        foreach(var near in Physics.OverlapSphere(eyes.position,1.2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) said+=" "+near.name;
+                        Physics.Raycast(eyes.position,eyes.forward,out var hit,3);
+                        said+=$" | {e.transform.position:F2} sees {(hit.collider ? hit.collider.name : "nothing")} at {hit.distance:F2}";
+                    }
+                    yield return Tap(Key.E);
+                    yield return Wait(.2f);
+                    for(int i=0;i<300 && (e.ChangingSeat || e.DiggingOut);i++) yield return null;
+                    if(e.Message.Length>0) said+=$" ({e.Message})";
+                }
+                var stood=e.transform.position;
+                float steep=OceanWorld.TryLand(e.Latitude*OceanWorld.Radius+(e.Rotation*stood).x,e.SurfaceAngle*OceanWorld.Radius+(e.Rotation*stood).z,out _,out var normal) ? normal.y : 0;
+                yield return Wait(1.2f);
+                float over=Under(e);
+                said+=$", set down at {stood:F1} on a slope of {steep:F2}";
+                Judge(e.Outside==out_ && e.Feet.Grounded && (!out_ || over is >-.3f and <3),
+                    $"{label} hatch {(out_ ? "out" : "in")}: {presses} presses, at {e.transform.position:F1}, grounded {e.Feet.Grounded}, {over:F2} m over the ground, cover {e.HatchCover:F2}, read{said}");
+                if(!quiet) yield return shoot($"{label}-{(out_ ? "outside" : "aboard")}",eyes.position,
+                    out_ ? e.weather.transform.TransformPoint(Door(e,3f,1f)) : eyes.position+eyes.forward,eyes.up,64);
+                if(e.Outside!=out_) { Put(e,Kestrel.Spawn,0,4); yield break; }
+                if(!out_) yield break;
+                // Away from the hull on his own feet.
+                stood=e.transform.position;
+                Keys(Key.W);
+                yield return Wait(3);
+                Keys();
+                Judge((e.transform.position-stood).magnitude>1.5f,$"{label} walks {(e.transform.position-stood).magnitude:F1} m away from the hatch");
+                var motor=e.GetComponent<CharacterController>();
+                Put(e,stood,0,4);
+                motor.enabled=!e.Feet.GravityWalk;
+            }
+        }
+
+        // The journey as the disk would have it, put back into the same game.
+        static void Reload(Expedition e,string label)
+        {
+            var port=new Mooring { World=OceanWorld.World,East=e.Latitude*OceanWorld.Radius,North=e.SurfaceAngle*OceanWorld.Radius,
+                Deck=e.Local.Position.y,Pose=e.Rotation,Buried=e.Local.Embedded };
+            typeof(Journey).GetField("port",Hidden|BindingFlags.Static).SetValue(null,port);
+            var record=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(Journey.Portrait(e)));
+            float share=e.Local.Buried,deck=e.Local.Position.y,solid=Solid(e,port.East,port.North);
+            int strokes=ImpactField.Count;
+            e.RestoreJourney(record);
+            float now=Solid(e,port.East,port.North);
+            Judge(e.Local.Embedded==port.Buried && Mathf.Abs(e.Local.Buried-share)<.03f && Mathf.Abs(e.Local.Position.y-deck)<.02f && ImpactField.Count==strokes && Mathf.Abs(now-solid)<8,
+                $"{label} loaded: buried {share:P0} and now {e.Local.Buried:P0}, {e.Local.Position.y-deck:F2} m higher, strokes {strokes} and {ImpactField.Count}, solid {solid:F0} and {now:F0} m³");
+        }
+
+        // I, then Space or W, held until she hovers.
+        static IEnumerator Free(Expedition e,Camera shoot,string label,Key key,bool cold,bool save,bool quiet)
+        {
+            double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
+            Call(e,"SetStation",Expedition.Station.Helm);
+            e.damage.Patch();
+            Judge(Soiled(e,out string there)<4,label+" no ground stands in the cabin before the pull"+there);
+            float before=Solid(e,x,z),share=e.Local.Buried,whole=share*HullForm.Current.volume,ground=e.Local.Position.y+e.Local.SurfaceRise;
+            if(!e.EngineOn) yield return Tap(Key.I);
+            if(!e.EngineOn) { Judge(false,$"{label} the engine starts with I, hull {e.damage.Integrity:F0}%, power {e.Power.Live}, seat {e.Seat}, says '{e.Message}'"); yield break; }
+            if(!cold) while(e.EngineSpool<1) yield return null;
+            float start=Time.time,last=e.Local.Position.y,jump=0,slack=0,speed=0,hull=e.damage.Integrity;
+            var redraw=e.gameObject.AddComponent<Redraw>();
+            redraw.game=e;
+            bool shot=quiet,held=true;
+            string read="";
+            Keys(key);
+            while(e.Local.Embedded && Time.time-start<40)
+            {
+                yield return null;
+                float rise=e.Local.Position.y-last;
+                last=e.Local.Position.y;
+                jump=Mathf.Max(jump,Mathf.Abs(rise));
+                slack=Mathf.Max(slack,speed-e.Local.Breakout);
+                speed=e.Local.Breakout;
+                if(Time.time-start>.6f && read=="") read=e.Stuck;
+                if(!shot && e.Local.Buried<.55f*share)
+                {
+                    shot=true;
+                    var turn=Quaternion.Inverse(e.Rotation);
+                    float top=ground-e.Local.Position.y,at=Time.time;
+                    yield return shoot(label+"-half",turn*(new Vector3(18,11,-19)+Vector3.up*top),turn*(new Vector3(0,2,0)+Vector3.up*top),turn*Vector3.up,58);
+                    start+=Time.time-at;
+                }
+                if(save && held && e.Local.Buried<.6f*share)
+                {
+                    Keys();
+                    held=false;
+                    float at=Time.time;
+                    while(e.Local.Active && Time.time-at<8) yield return null;
+                    Reload(e,label);
+                    yield return Wait(.5f);
+                    if(!e.EngineOn) yield return Tap(Key.I);
+                    if(!e.EngineOn) { Judge(false,$"{label} the engine starts again after loading, says '{e.Message}'"); yield break; }
+                    while(e.EngineSpool<1) yield return null;
+                    start+=Time.time-at;
+                    (last,speed)=(e.Local.Position.y,0);
+                    Keys(key);
+                }
+            }
+            float took=Time.time-start;
+            bool free=!e.Local.Embedded;
+            yield return Wait(.6f);
+            Keys();
+            yield return Wait(4);
+            float after=Solid(e,x,z);
+            Judge(free && e.Hovering && !e.Local.Embedded && Mathf.Abs(after-before)<Mathf.Max(25,.05f*whole) && jump<.45f && slack<.3f && e.damage.Integrity>=hull-1,
+                $"{label} free {free} after {took:F1} s with {key}{(cold ? " and a cold engine" : "")}, earth {before:F0} m³ before and {after:F0} after a hull of {whole:F0} m³, longest step {jump*100:F0} cm, slackens {slack:F2} m/s, hull {hull:F0}% and {e.damage.Integrity:F0}%, hovers {e.Hovering} at {e.PilotSpeed:F1} m/s, read '{read}'");
+            UnityEngine.Object.Destroy(redraw);
+            e.Local.ManualEntry((x+45)/OceanWorld.Radius,(z+10)/OceanWorld.Radius,Mathf.Max(e.Local.Position.y,ground)+9,Vector3.zero);
+            yield return Wait(1);
+            int lost=Leaks(e,x,z,14,out float off);
+            Judge(lost==0,$"{label}: {lost} rays fall through the pit, the rest meet it within {off*100:F1} cm");
+            Lent(label);
+            if(quiet) yield break;
+            var inverse=Quaternion.Inverse(e.Rotation);
+            OceanWorld.TryFloor(x,z,out float floor);
+            var pit=new Vector3((float)(x-e.Latitude*OceanWorld.Radius),floor-e.Local.Position.y,(float)(z-e.SurfaceAngle*OceanWorld.Radius));
+            yield return shoot(label+"-pit",inverse*(pit+new Vector3(17,14,-13)),inverse*pit,inverse*Vector3.up,60);
+            float wall=OceanWorld.TryFloor(x+5,z-5,out float side) ? side-floor : 0;
+            yield return shoot(label+"-pit-in",inverse*(pit+new Vector3(5,wall+1.8f,-5)),inverse*pit,inverse*Vector3.up,72);
+        }
+
+        // What a second pilot sees who is parked beside: the same pull once more, with this
+        // ship out of the way and another one going up along the recorded path.
+        static IEnumerator Watched(Expedition e,Camera shoot,string label)
+        {
+            double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
+            string ground=GroundLog.Capture();
+            var path=new System.Collections.Generic.List<(Vector3 at,Quaternion pose,Vector3 velocity,GroundStroke? stroke,bool left)>();
+            float level=e.Local.Position.y;
+            e.damage.Patch();
+            Call(e,"SetStation",Expedition.Station.Helm);
+            if(!e.EngineOn) e.HelmAction("Engine");
+            while(e.EngineSpool<1) yield return null;
+            Keys(Key.Space);
+            for(float until=float.PositiveInfinity,start=Time.time;Time.time<until && Time.time-start<40;)
+            {
+                yield return null;
+                if(!e.Local.Embedded && until>1e9f) until=Time.time+2.5f;
+                GroundStroke? now=ImpactField.TryPress(OceanWorld.World,x,z,30,out var press) ? press : null;
+                path.Add((new Vector3((float)(e.Latitude*OceanWorld.Radius-x),e.Local.Position.y-level,(float)(e.SurfaceAngle*OceanWorld.Radius-z)),e.Rotation,e.Local.Velocity,now,!now.HasValue));
+            }
+            Keys();
+            GroundLog.Restore(ground);
+            GroundStroke last=default;
+            if(!ImpactField.TryPress(OceanWorld.World,x,z,30,out last)) { Debug.LogError(label+" has no hull in the ground"); yield break; }
+            e.Local.ManualEntry((x-32)/OceanWorld.Radius,(z+4)/OceanWorld.Radius,level+e.Local.SurfaceRise+16,Vector3.zero);
+            e.StopTurn(Quaternion.identity);
+            var store=new GameObject("Peer model");
+            var model=KestrelModel.Load(store.transform,Fleet.Active);
+            KestrelDrives.BuildPorts(model,model.transform);
+            store.SetActive(false);
+            var redraw=e.gameObject.AddComponent<Redraw>();
+            redraw.game=e;
+            using(var other=new CrewShip(e,model))
+            {
+                int shown=0;
+                for(int i=-40;i<path.Count;i++)
+                {
+                    var step=path[Mathf.Max(0,i)];
+                    // Holds its place, whatever the wind does.
+                    e.Local.ManualEntry((x-32)/OceanWorld.Radius,(z+4)/OceanWorld.Radius,level+16,Vector3.zero);
+                    e.StopTurn(Quaternion.identity);
+                    if(step.stroke is GroundStroke s && s.Opening && s.enter!=last.enter) { ImpactField.Lay(OceanWorld.World,s); last=s; }
+                    else if(step.left && last.op==GroundStroke.Op.Press) { ImpactField.Lay(OceanWorld.World,last.Vacate(OceanWorld.World)); last=default; }
+                    var at=step.at+new Vector3(32,-16,-4);
+                    bool sunk=e.Local.Sunk(e.Rotation,HullForm.Current,at,step.pose);
+                    if(sunk) HullForm.Current.ShowNeighbour(at,step.pose); else HullForm.HideNeighbour();
+                    e.weather.Crash.Neighbour(e,HullForm.Current,at,step.pose,step.velocity,sunk,1/30f);
+                    other.Show(at,step.pose,true,0,1,1/30f,lights:true);
+                    yield return null;
+                    if(i<0 || i<shown*path.Count/6) continue;
+                    var place=at-step.at;
+                    yield return shoot($"{label}-watched-{shown++}",place+new Vector3(-17,11,-20),place+new Vector3(0,3,0),Vector3.up,58);
+                }
+            }
+            HullForm.HideNeighbour();
+            UnityEngine.Object.Destroy(redraw);
+            UnityEngine.Object.Destroy(store);
+        }
+
+        static IEnumerator Trial(Expedition e,Camera shoot,Predicate<string> has,string label,float speed)
+        {
+            var (way,pitch,path,roll)=has("flat") ? ("flat",4f,20f,0f) : has("belly") ? ("belly",0,84,0) : has("roll") ? ("roll",12,40,115) : ("nose",70,72,0);
+            double x,z;
+            string ground=has("slope") ? "slope" : has("coast") ? "coast" : has("sand") ? "sand" : has("dune") ? "dune" : has("snow") ? "snow" : has("rock") ? "rock" : "soil";
+            ImpactField.Reset();
+            if(ground is "slope" or "coast" ? !FindEdge(ground,out x,out z) : !Find(ground,ground switch { "sand"=>1,"dune"=>1,"snow"=>3,_=>0 },out x,out z))
+            {
+                Debug.LogError("No site for "+label);
+                yield break;
+            }
+            HomeSite home=null;
+            if(has("home"))
+            {
+                yield return Drop(e,x,z,11,0,86,0);
+                ImpactField.Reset();
+                home=Settlement(e);
+            }
+            bool quiet=has("log");
+            for(int round=0;round<(has("again") ? 2 : 1);round++)
+            {
+                string name=round==0 ? label : label+"-again";
+                yield return Drop(e,x,z,speed,pitch,path,roll);
+                Tell(e,name);
+                Judge(float.IsFinite(e.Local.Position.y) && !e.Lost && (e.Local.Embedded || !e.Local.Active),name+" came to rest");
+                int soiled=Soiled(e,out string where);
+                Judge(soiled<4,$"{name} no ground stands in the cabin, {soiled} corners{where}, wreck {Wreck.Active}");
+                if(!quiet)
+                {
+                    var turn=Quaternion.Inverse(e.Rotation);
+                    float top=OceanWorld.TryFloor(e.Local.Latitude*OceanWorld.Radius,e.Local.Longitude*OceanWorld.Radius,out float y) ? y-e.Local.Position.y : 0;
+                    yield return shoot(name+"-dust",turn*(new Vector3(-24,11,-22)+Vector3.up*top),turn*(new Vector3(0,1,0)+Vector3.up*top),turn*Vector3.up,56);
+                    for(int i=0;i<900 && e.weather.Crash.DustCount>0;i++) e.weather.Crash.Tick(e,1f/20);
+                    yield return shoot(name+"-rest",turn*(new Vector3(-24,11,-22)+Vector3.up*top),turn*(new Vector3(0,1,0)+Vector3.up*top),turn*Vector3.up,56);
+                }
+                if(has("peer")) { yield return Watched(e,shoot,name); yield break; }
+                if(home!=null)
+                {
+                    yield return Wait(2);
+                    HomeLedger.Relief(home,HomeShape.Key(16,16,2,0),e.Home,out float low,out float high);
+                    Debug.Log($"LOOK {name} home level {home.Anchor.Level:F2}, ground under it {low:F2} to {high:F2}, parts {home.Parts.Count}, unsettled {home.Unsettled}");
+                    var turn=Quaternion.Inverse(e.Rotation);
+                    var there=new Vector3((float)(home.Anchor.East-e.Latitude*OceanWorld.Radius),home.Anchor.Level-e.Local.Position.y+1.5f,(float)(home.Anchor.North-e.SurfaceAngle*OceanWorld.Radius));
+                    var side=Vector3.Cross(Vector3.up,there).normalized;
+                    var redraw=e.gameObject.AddComponent<Redraw>();
+                    redraw.game=e;
+                    if(!quiet) yield return shoot(name+"-home",turn*(there*1.25f+side*13+Vector3.up*4),turn*(there*.75f),turn*Vector3.up,64);
+                    UnityEngine.Object.Destroy(redraw);
+                }
+                if(!has("stay"))
+                {
+                    if(e.CargoRamp!=null) yield return Stroll(e,shoot,name,quiet);
+                    if(e.Local.Embedded) yield return Through(e,shoot,name,quiet);
+                }
+                if(e.Local.Embedded) yield return Free(e,shoot,name,round==0 ? Key.Space : Key.W,has("cold")!=(round==1),has("save"),quiet);
+                else Debug.Log($"LOOK {name} lies free, nothing holds her");
+            }
+            for(int k=1;k<=3;k++)
+            {
+                OceanWorld.TryLand(x+260*k,z,out float far,out _);
+                e.Local.ManualEntry((x+260*k)/OceanWorld.Radius,z/OceanWorld.Radius,Mathf.Max(far,0)+30,Vector3.zero);
+                yield return Wait(1.5f);
+                Lent($"{label} {260*k} m away");
+            }
+        }
+    }
+}

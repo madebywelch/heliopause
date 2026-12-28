@@ -196,7 +196,8 @@ namespace Heliopause
                 Squall.Flow(OceanWorld.World)*(float)game.EcologyTime : Airflow.Drift);
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
-            Rain(game, relativeWind, inverse, air.Rain, dt);
+            bool roofed = onFoot && GroundLedger.Cover(east + observer.x, height + observer.y, north + observer.z) > 0;
+            Rain(game, relativeWind, inverse, roofed ? 0 : air.Rain, dt);
 
             float flash = air.Flash*game.Settings.Flash;
             float bottom = air.CloudBase, top = air.CloudTop;
@@ -230,6 +231,7 @@ namespace Heliopause
             float surfaceLevel = dry ? height - 100 : game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
             float seaDistance = height + OpenOcean.Draft - surfaceLevel;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
+            Shader.SetGlobalVector("_SnowPlane", new Vector4(up.x, up.y, up.z, height + OpenOcean.Draft - OceanWorld.Waterline(east, north)));
 
             LightSky(game,air,column,inverse,eyeAltitude,space,dust);
             fronts.Render(game,Airflow);

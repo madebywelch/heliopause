@@ -232,7 +232,12 @@ namespace Heliopause
             game.Rest(rotation*Quaternion.Inverse(SeaRotation));
             crushDelay=Mathf.Max(0,crushDelay-dt);
             scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
-            if(Active) Impact=Mathf.Max(Impact,hull.Resolve(game,prior,ref v,ref move,dt));
+            if(Active)
+            {
+                Impact=Mathf.Max(Impact,hull.Resolve(game,prior,ref v,ref move,dt));
+                // A trunk or a rock face beside the hull has stopped it from rocking on.
+                if(Quaternion.Angle(game.Rotation,rotation)>.05f) sway=Vector3.zero;
+            }
             east+=move.x;
             north+=move.z;
             altitudeMetres+=move.y;

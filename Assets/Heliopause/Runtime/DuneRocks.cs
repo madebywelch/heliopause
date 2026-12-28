@@ -42,6 +42,7 @@ namespace Heliopause
             readonly int[] first = new int[Kinds], count = new int[Kinds];
             readonly List<Vector3> hull = new();
             readonly List<int> faces = new();
+            readonly List<(int faces, Vector3 root)> solids = new(); // Where the faces of each begin
             GraphicsBuffer buffer;
             Piece[] all = Array.Empty<Piece>();
 
@@ -61,6 +62,7 @@ namespace Heliopause
                 }
                 hull.Clear();
                 faces.Clear();
+                solids.Clear();
             }
 
             // Root, half extents, turn and tilt. Solid pieces also block a boot. A piece
@@ -73,10 +75,32 @@ namespace Heliopause
                     shift = shift, reach = reach, sand = kind == Kind.Drift ? 1 : 0 });
                 if (!solid) return;
                 int start = hull.Count;
+                solids.Add((faces.Count, root));
                 var turn = Matrix4x4.Rotate(Quaternion.Euler(0, -yaw * Mathf.Rad2Deg, 0) * Quaternion.Euler(lean * Mathf.Rad2Deg, 0, 0));
                 var (points, order) = kind == Kind.Ledge ? (slab, slabFaces) : (stones[shape], stoneFaces);
                 foreach (var p in points) hull.Add(root + turn.MultiplyPoint3x4(Vector3.Scale(p, size)));
                 foreach (int i in order) faces.Add(start + i);
+            }
+
+            // Takes away every piece whose ground is gone. True if one of them
+            // was in the way of a boot.
+            public bool Sink(Func<float, float, bool> gone)
+            {
+                int taken = 0;
+                for (int k = 0; k < Kinds; k++) taken += lists[k].RemoveAll(piece => gone(piece.p.x, piece.p.z));
+                if (taken == 0) return false;
+                Upload();
+                int kept = faces.Count;
+                for (int i = solids.Count - 1; i >= 0; i--)
+                {
+                    var (first, root) = solids[i];
+                    if (!gone(root.x, root.z)) continue;
+                    int count = (i + 1 < solids.Count ? solids[i + 1].faces : faces.Count) - first;
+                    faces.RemoveRange(first, count);
+                    solids.RemoveAt(i);
+                    for (int n = i; n < solids.Count; n++) solids[n] = (solids[n].faces - count, solids[n].root);
+                }
+                return faces.Count != kept;
             }
 
             public void Upload()

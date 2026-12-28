@@ -29,6 +29,8 @@ namespace Heliopause
         internal abstract float Clearance(Vector3 point);
         // Distance to the hatch and the glazing, which hold their shape.
         internal abstract float Openings(Vector3 point);
+        // Whether a sheet of the shell with this normal is a plate of the skin.
+        internal virtual bool Outer(Vector3 point,Vector3 normal) => true;
         // Colliders for walking, in and out.
         internal abstract void Build(Transform ship);
     }
@@ -47,6 +49,15 @@ namespace Heliopause
         internal override bool Stern(Vector3 seal) => seal.z<-17;
         internal override float Clearance(Vector3 point) => KestrelLiner.Clearance(point,stern);
         internal override float Openings(Vector3 point) => KestrelLiner.Openings(point);
+        // The hold has a double wall. Its inner sheet shows between the ribs and is
+        // no plate: torn, it would curl through the deck and the door frame.
+        internal override bool Outer(Vector3 p,Vector3 n)
+        {
+            if(!stern || p.z>=-9.35f || n.z<-.7f) return true;
+            var beside=p-KestrelLiner.Inside(p,false,true);
+            beside.z=0;
+            return beside.sqrMagnitude>4e-4f && Vector3.Dot(n,beside.normalized)>-.3f;
+        }
         internal override void Build(Transform ship) => KestrelWalk.Build(ship,stern);
     }
 }

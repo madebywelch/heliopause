@@ -277,7 +277,7 @@ namespace Heliopause
             double east=game.Latitude*Radius+eye.x, north=game.SurfaceAngle*Radius+eye.z;
             float height=game.Local.Position.y+eye.y;
             float floor=Floor(east,north);
-            bool wet=floor<-OpenOcean.Draft;
+            bool wet=floor<-OpenOcean.Draft && !OceanWorld.DryPit(east,north);
             bool jumped=Math.Abs(east-lastEast)+Math.Abs(north-lastNorth)>25;
             for(int i=0;i<(jumped?Plots:1);i++) Survey(plot=(plot+1)%Plots,east,north);
             for(int i=0;i<(jumped?Bearings:1);i++) Coast(bearing=(bearing+1)%Bearings,east,north,wet);
@@ -287,8 +287,9 @@ namespace Heliopause
             var air=game.weather.LocalAir;
             here.Density=air.Density;
             here.Rain=air.Rain;
-            here.Exposure=game.weather.StormSound.Exposure;
             bool walking=game.Outside && !game.Exterior;
+            // Earth overhead shuts the weather out as well as a hull does.
+            here.Exposure=game.weather.StormSound.Exposure*(walking?Mathf.Lerp(.05f,1,GroundLedger.Sky(east,height,north)):1);
             here.Helmet=walking?game.Visor.Worn:0;
             here.Land=wet?0:1;
             here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));

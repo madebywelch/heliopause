@@ -7,9 +7,9 @@ namespace Heliopause
 {
     // One change to the ground: a round-ended tool drawn along a straight line,
     // from where it entered to where it stopped. Crashes, digging, blasting and
-    // building up are all strokes. The meaning is a volume, so a deeper voxel
-    // layer can replay the same list. Today it is read as a height field.
-    // Heights add up, so the order of arrival never changes the ground.
+    // building up are all strokes. It is read as a height field, and the volume
+    // of GroundField starts from that. Heights add up, so among themselves these
+    // strokes give one ground in any order. GroundLog orders them with the rest.
     //
     // Stored, sent and saved in whole centimetres, 26 bytes in the layout that
     // the shared ground log uses for its other records. Every machine therefore
@@ -21,7 +21,10 @@ namespace Heliopause
         {
             Scar=4,  // Bowl with a fixed rim, from contact too light to plough.
             Furrow,  // Open trench. Its spoil lies on both banks.
-            Press,   // The tool is still in the ground. Soil has closed round it.
+            // The tool is still in the ground and soil has closed round it. While
+            // it is pulled out, enter is the share of the heap that still stands
+            // against it, and depth is that of the pit which opens beneath.
+            Press,
             Pit      // Open hole with slumped walls. Negative depth builds up.
         }
 
@@ -40,8 +43,20 @@ namespace Heliopause
         internal const int Bytes = 26;
         const float Agreement = .03f; // Metres. Less than a boot sole.
         const float ScarReach = 1.6f; // 1.46 / (1 - .085) bounds the rough rim.
+        // Shape of the pit that a hull leaves: depth at the near end, and what
+        // stays on the banks when the rest has run back into the hole.
+        const float Shallow = 191 / 255f, Kept = .8f;
 
-        internal float Extent => length + (op == Op.Scar ? ScarReach * radius : radius + reach);
+        internal float Extent => length + (op == Op.Scar ? ScarReach * radius : radius + reach + (Opening ? depth : 0));
+        internal bool Opening => op == Op.Press && enter < 1;
+        // Nobody digs with this taper, so such a pit is known to come from a hull.
+        bool Left => op == Op.Pit && enter == Shallow;
+        // Half width and banks as the tool itself made them.
+        internal float Girth => Left ? radius - depth : radius;
+        internal float Thrown => Left ? swell / Kept : swell;
+        // Share of the depth at the near end. A pit no longer than it is wide has
+        // none of it, or its floor would break off in a step.
+        internal float Taper => op != Op.Press && !Left ? enter : 1 - (1 - Shallow) * Mathf.Min(1, .5f * length / Girth);
 
         internal GroundStroke(Op op, int world, double east, double north, float depth, float radius,
             Vector2 axis, float length, float enter = 1, float swell = 0, float reach = 0, uint? time = null) :
@@ -92,8 +107,9 @@ namespace Heliopause
         internal static GroundStroke Read(BinaryReader r, int world) => new((Op)r.ReadByte(), world, r.ReadInt32(), r.ReadInt32(),
             r.ReadInt16(), r.ReadInt16(), r.ReadInt16(), r.ReadInt16(), r.ReadUInt16(), r.ReadByte(), r.ReadUInt32(), r.ReadUInt16());
 
-        // The hole a hull leaves takes the place of the stroke that held it.
-        internal bool Replaces(in GroundStroke o) => op == Op.Pit && o.op == Op.Press && east == o.east && north == o.north;
+        // The hole a hull leaves takes the place of the stroke that held it, and so
+        // does every state on the way there.
+        internal bool Replaces(in GroundStroke o) => op is Op.Pit or Op.Press && o.op == Op.Press && east == o.east && north == o.north;
 
         // Fields add, so a stroke can grow by one that lies on it. The sum has to
         // agree with the two on every node of the metre lattice that carries
@@ -122,13 +138,57 @@ namespace Heliopause
             return true;
         }
 
-        // The tool has left. Loose walls run down until they rest, so the hole
-        // is wider and shallower than the hull that made it. Whatever was dug
-        // here before is part of it.
-        internal GroundStroke Vacate(int world, float dug = 0)
+        // The same hull, or the place where it was, without a trace on the land.
+        internal GroundStroke Quiet(int world) => op == Op.Press ?
+            new(op, world, east, north, depth, radius, axis, length, 1, time: time) : new(op, world, east, north, .01f, 1, axis, 0, time: time);
+
+        // The tool lets go. The walls run down into the hole that it leaves until
+        // they rest, and what lay round it goes with them. Earth is only moved: the
+        // pit is as deep as it takes to hold what the tool held, in cubic metres.
+        internal GroundStroke Loosen(int world, float held)
         {
-            float sink = Mathf.Max(.2f, Mathf.Min(.62f * depth, .9f * radius + .22f * depth) - dug);
-            return new GroundStroke(Op.Pit, world, east, north, sink, radius + sink, axis, length, .75f, swell * .8f, reach);
+            float before = Net(radius, 0, swell, true), low = .05f, high = 60;
+            for (int i = 0; i < 18; i++)
+            {
+                float middle = .5f * (low + high);
+                if (Net(radius + middle, middle, Kept * swell, false) > before - held) low = middle;
+                else high = middle;
+            }
+            return new GroundStroke(op, world, east, north, high, radius, axis, length, 1, swell, reach, time);
+        }
+
+        // Cubic metres that run back into the hole on the way from the heap to the pit.
+        internal float Loose => Net(radius, 0, swell, true) - Net(radius + depth, depth, Kept * swell, false);
+
+        // On the way out, with this share of the heap still standing.
+        internal GroundStroke Slump(int world, float share) =>
+            new(op, world, east, north, depth, radius, axis, length, Mathf.Min(share, 254 / 255f), swell, reach, time);
+
+        internal GroundStroke Vacate(int world) =>
+            new(Op.Pit, world, east, north, depth, radius + depth, axis, length, Shallow, Kept * swell, reach);
+
+        // Volume above the old surface less the hole below it.
+        float Net(float radius, float depth, float swell, bool press)
+        {
+            const int slices = 6;
+            float near = press ? 1 : Taper;
+            float all = Across(radius, depth, swell, 1, press, true) + Across(radius, depth, swell, near, press, true);
+            for (int i = 0; i < slices && length > 0; i++)
+                all += Across(radius, depth, swell, Mathf.Lerp(1, near, (i + .5f) / slices), press, false) * length / slices;
+            return all;
+        }
+
+        // The section across the stroke, or half a turn of it about one end.
+        float Across(float radius, float depth, float swell, float share, bool press, bool round)
+        {
+            const int rings = 28;
+            float span = Span(radius, share), sum = 0, step = (span + reach) / rings;
+            for (int i = 0; i < rings; i++)
+            {
+                float d = (i + .5f) * step;
+                sum += share * (swell * Banked(d / span, d - span, press) - depth * Hole(d / span, press)) * (round ? Mathf.PI * d : 2) * step;
+            }
+            return sum;
         }
 
         // Height that spreads a volume of spoil over the banks of this stroke.
@@ -205,21 +265,34 @@ namespace Heliopause
                 intensity = Mathf.Max(intensity, Mathf.Clamp01((bowl + .70f * rim) * Mathf.Sqrt(fade)));
                 return;
             }
-            float share = Mathf.Lerp(1, enter, t), span = radius * (.35f + .65f * Mathf.Sqrt(share));
             float d = q.magnitude;
-            if (d >= span + reach) return;
+            if (d >= Extent - length) return;
+            float along = d > .01f ? Vector2.Dot(q, axis) / d : 0;
             // The crust breaks into plates two metres across, with steep edges,
             // over slumps of a few metres. Both are fixed to the planet.
             float plate = Mathf.Sin(1.7f * a + 6.3f * seed + 1.2f * Mathf.Sin(.9f * b)) * Mathf.Sin(2.1f * b - 4.1f * seed + 1.1f * Mathf.Sin(1.1f * a));
             float rough = .75f * plate / (Mathf.Abs(plate) + .25f) + .4f * Mathf.Sin(.63f * a + .41f * b + 9 * seed);
-            float edge = d / span * (1 + .07f * rough);
-            float hole = op == Op.Press ? 0 : 1 - Ramp((edge - .35f) / .73f);
-            float bank = Bank(Mathf.Max(0, d - span) / Mathf.Max(reach, .001f), op == Op.Press);
-            if (op != Op.Press) bank *= Ramp((edge - .5f) * 2);
-            float throwOut = d > .01f ? 1 + .3f * Vector2.Dot(q, axis) / d : 1;
-            offset += share * (swell * bank * throwOut * (1 + .42f * rough) - depth * hole);
-            intensity = Mathf.Max(intensity, Mathf.Clamp01(Mathf.Max(hole, 1.6f * bank) * Mathf.Min(1, 1.3f * Mathf.Sqrt(share))));
+            if (op != Op.Press) { Add(d, along, rough, radius, depth, swell, Mathf.Lerp(1, Taper, t), 1, false, ref offset, ref intensity); return; }
+            float turned = 0;
+            Add(d, along, rough, radius, 0, swell, 1, enter, true, ref offset, ref turned);
+            if (Opening) Add(d, along, rough, radius + depth, depth, Kept * swell, Mathf.Lerp(1, Taper, t), 1 - enter, false, ref offset, ref turned);
+            intensity = Mathf.Max(intensity, turned);
         }
+
+        void Add(float d, float along, float rough, float radius, float depth, float swell, float share, float weight, bool press, ref float offset, ref float intensity)
+        {
+            float span = Span(radius, share);
+            if (d >= span + reach) return;
+            float edge = d / span * (1 + .07f * rough), hole = Hole(edge, press), bank = Banked(edge, d - span, press);
+            offset += weight * share * (swell * bank * (1 + .3f * along) * (1 + .42f * rough) - depth * hole);
+            float turned = Mathf.Clamp01(Mathf.Max(hole, 1.6f * bank) * Mathf.Min(1, 1.3f * Mathf.Sqrt(share)));
+            intensity = op == Op.Press ? intensity + weight * turned : Mathf.Max(intensity, turned);
+        }
+
+        static float Span(float radius, float share) => radius * (.35f + .65f * Mathf.Sqrt(share));
+        float Banked(float edge, float beyond, bool press) =>
+            Bank(Mathf.Max(0, beyond) / Mathf.Max(reach, .001f), press) * (press ? 1 : Ramp((edge - .5f) * 2));
+        static float Hole(float edge, bool press) => press ? 0 : 1 - Ramp((edge - .35f) / .73f);
 
         static float Ramp(float t)
         {

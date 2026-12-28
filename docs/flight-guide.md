@@ -314,6 +314,16 @@ When power runs short, charging stops first, then the lamps go out, then the air
 
 At any freight terminal, open **M**, choose **Freight** and buy 250 kg of building stock for 300 credits. A ship holds 1,200 kg.
 
+### Dig the ground
+
+The ground cutter is an experiment and may change. Stand outside with empty hands. Hold **G** to cut where you look and **X** to pour the spoil back. A blue beam shows how wide the cutter bites. It turns red out of reach, and a line of text says why nothing happens.
+
+- Rock stands. A bank of soil or sand slides down to its angle of rest. A roof does not fall on you.
+- The hopper holds 40 m³. Once it is full you can go on cutting, but the rest is lost.
+- The cutter works down to 100 m. It refuses the clearing of a freight terminal and the date line, and earth never lands on a pilot, a ship or its open ramp.
+- A parked ship settles or falls when you take the ground from under it.
+- Pits and heaps stay in your save. In a crew the host decides every cut, so all of you stand on the same ground.
+
 ## Engineering
 
 Each ship starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. Arming overdrive leaves the core cool at idle. Demand above 650 kW heats it in proportion to the extra power drawn. Full boost from cold lasts 40 seconds. When the limit trips, watch for smoke at the outlets and the aft console. The vent hisses within five meters of the console. Normal generation continues through the one-minute cooldown.
@@ -357,6 +367,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | F4 | Test menu: local weather, more building stock and three ways to walk | Test menu: local weather and more building stock |
 | U | Take a picture and show its number | Take a picture and show its number |
 | Y | Show what is new in this build | Show what is new in this build |
+| Hold G | Experiment: with empty hands, cut the ground where you look. X pours the spoil back | |
 | Tab | Inventory | Life scan |
 | M | Open or close the star map | Open or close the star map and freight board |
 | K | Mark the spot you stand on | Mark the ground below the ship |
@@ -425,9 +436,11 @@ Cutting the engines leaves gravity and air resistance acting on the ship. A nose
 
 A hard ground strike cuts thrust. The engines stay on and **Space** or **H** brings the lift back. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way. A hard crash drives the ship into soil, sand or snow and leaves it there. A ship that hits a cliff falls out of it.
 
-To leave a buried ship, look at the hatch and press **E**. The first press digs away any ground that covers it, the next takes you out. Press **E** beside the wreck to climb aboard again. If the frame has failed, press **F** at the hatch to brace it. Then start the engines and hold **Space** until the hull pulls free and levels out. **Shift** pulls harder.
+To leave a buried ship, look at the hatch and press **E**. If earth holds it shut, the first press digs and the next squeezes you out through the gap. Press **E** beside the wreck to climb in again the same way. If the frame has failed, press **F** at the hatch to brace it. Then start the engines and hold **Space** until the hull has pulled free and levels out. A line at the helm says what to press. There is no need to rock the ship. She creeps at first and comes faster as the ground gives way, later when she lies deeper. **Shift** pulls harder. If you let go she stays where she is, and you can go on from there. Earth on her deck rides up with her and pours off, and the banks run down into the hole.
 
 You can climb all over the ship, however it lies. Boots hold on slopes up to 60 degrees, and you slide down anything steeper. Face an edge up to 2.3 m above you and press **Space** to pull yourself up.
+
+You can also dig the ship out with the [ground cutter](#dig-the-ground). The less soil lies against the hull, the more easily it pulls free. Once its sides are clear, it settles on the floor of your pit.
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 

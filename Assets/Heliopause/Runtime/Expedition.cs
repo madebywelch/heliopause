@@ -35,6 +35,7 @@ namespace Heliopause
         public bool Holding {get;private set;}
         public bool Leveling {get; private set;}
         public HeldTools Tools {get;private set;}
+        internal GroundTool Cutter {get;private set;}
         public StormExposure Exposure {get;}=new();
         internal Visor Visor {get;}=new();
         Waters waters;
@@ -43,7 +44,7 @@ namespace Heliopause
         public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
         public double SurfaceAngle => InOrbit?Path.Angle:Local.Longitude;
-        public bool ChangingSeat => standing>0 || Bunk?.Moving==true;
+        public bool ChangingSeat => standing>0 || digging>0 || Passing || Bunk?.Moving==true;
         public void SwitchSound(bool engaged)
         {
             if(sounds) sounds.Panel(engaged,Seat!=Station.Helm);
@@ -164,7 +165,7 @@ namespace Heliopause
         void Start()
         {
             OceanWorld.World=0;
-            ImpactField.Reset();
+            GroundLog.Reset();
             BinarySystem.Reset();
             // Prepare the landing that the session will use. An explicit seed
             // reproduces a flight without changing the planet.
@@ -227,6 +228,8 @@ namespace Heliopause
             StartHome();
             Lookout=new Lookout(this);
             Tools=new HeldTools(this);
+            Cutter=new GroundTool(this);
+            Cutter.Said+=text=>Notify(text);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
                 weather.Airflow.StartAt(true,Latitude,SurfaceAngle);
@@ -384,6 +387,7 @@ namespace Heliopause
             mist?.Dispose();
             foreach(var item in castoffs) item.Dispose();
             Cells?.Dispose();
+            Cutter?.Dispose();
             Visor.Dispose();
             waters?.Dispose();
             pilotSeat?.Dispose();
@@ -577,9 +581,10 @@ namespace Heliopause
             if(Walk.Floating) Walk.Steer(k,!weatherInput);
             else if(!Fall.Loose)
             {
-                if(Seat!=Station.Berth) transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
+                if(Seat==Station.Walking) { if(!Passing) Feet.Face(ref yaw,ref pitch); }
+                else if(Seat!=Station.Berth) transform.rotation=Quaternion.Euler(0,yaw,0);
                 if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
-                if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
+                if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
                 Fall.Depart();
             }
@@ -694,11 +699,14 @@ namespace Heliopause
                 eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t));
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
+            if(digging>0) Dig(dt);
+            if(Passing) Pass(dt);
             Marine.Tick(dt);
             Fauna.Tick(dt);
             Home.Tick(dt);
             TickFreight(dt);
             Pack.Tick(this,dt);
+            Cutter.Tick(k,dt);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
@@ -1244,7 +1252,7 @@ namespace Heliopause
             EngineSpool=DriveResponse.Step(EngineSpool,EngineOn,dt);
             bool pilot=k!=null && Seat==Station.Helm;
             float lift=pilot?k.Climb:0;
-            if(lift>0 && !InOrbit && !Hovering && DriveReady) Lift(k.Down(Act.Rise));
+            if((lift>0 || Local.Embedded && pilot && k.Go>0) && !InOrbit && !Hovering && DriveReady) Lift(k.Down(Act.Rise));
             if(pilot && k.Down(Act.Rise)) ThrustCut=false;
             Guard(pilot?k:null);
             bool water=Waterborne;
@@ -1329,7 +1337,7 @@ namespace Heliopause
             var input=new Vector3(side,lift,axis!=0 ? axis : Cruising && !Holding && !Local.Lifting && !Local.Sprung ? 1 : 0);
             FlightInput=input;
             Boost(control && k.Held(Act.Boost) && !Route.Assisting && !Planted(input) &&
-                (input!=Vector3.zero || Holding && PilotSpeed>1),
+                (input!=Vector3.zero || Holding && (PilotSpeed>1 || Local.Embedded)),
                 pilot && k.Down(Act.Boost));
             if(Cruising) SetPace(axis>0 || Boosting);
             ExplainBoost(control && k.Held(Act.Boost) && !Route.Assisting && !Holding && input==Vector3.zero,dt);
@@ -1630,6 +1638,8 @@ namespace Heliopause
             double east=Latitude*OceanWorld.Radius+offset.x;
             double north=SurfaceAngle*OceanWorld.Radius+offset.z;
             float bed=OceanWorld.TryFloor(east,north,out float found) ? found : OceanWorld.ChartHeight(east,north);
+            // Somebody in a tunnel has not fallen through its roof.
+            bed=GroundLedger.Floor(east,altitude+.5f,north,bed);
             if(altitude>bed-3 && (altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-Wading.DeepestSuit ||
                OceanWorld.DryPit(east,north))) return;
             if(!visiting) open=false;

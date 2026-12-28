@@ -116,6 +116,8 @@ namespace Heliopause
             if(Root.gameObject.activeSelf!=InView) Root.gameObject.SetActive(InView);
             bool ground=OceanWorld.TryFloor(spot.East,spot.North,out float floor) && InView;
             if(InView) Root.SetPositionAndRotation(at.position,at.rotation);
+            // Where somebody has dug, the floor is solid only once the volume is laid.
+            ground&=near || !GroundLedger.Opened(spot.World,spot.East,spot.North,4) || DugGround.Laid;
             bool arriving=ground && !near;
             near=chassis.enabled=ground;
             if(arriving) Arrive(floor);
@@ -128,7 +130,7 @@ namespace Heliopause
             contact.Reset();
             Frame.Springs.Forget();
             var spot=Left.Value;
-            if(Mathf.Abs(floor-spot.Level)>6)
+            if(Mathf.Abs(GroundLedger.Floor(spot.East,spot.Level+.5f,spot.North,floor)-spot.Level)>6)
             {
                 spot.Ground(0);
                 Left=spot;

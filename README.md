@@ -21,7 +21,7 @@ Carry a storm recorder to Ochre in Kestrel, or take three consignments in Sounde
 
 The editor shows the original ship until you press Play. Both ships load from the included Blender exports. Press **M** at the helm to [take a freight job](docs/flight-guide.md#carry-a-dispatch). Press **Esc** for controls and settings.
 
-[Flight guide](docs/flight-guide.md) · [Development and testing](docs/development.md) · [Art and sound credits](docs/credits.md)
+[Flight guide](docs/flight-guide.md) · [Development and testing](docs/development.md) · [Changeable ground](docs/ground.md) · [Art and sound credits](docs/credits.md)
 
 ## License
 

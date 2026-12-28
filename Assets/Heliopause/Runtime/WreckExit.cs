@@ -3,8 +3,8 @@ using UnityEngine;
 namespace Heliopause
 {
     // Ways out of a ship that lies in the ground, and back into it. The hatch is
-    // always one of them: soil against it can be dug away, and a line covers a
-    // drop or a wall that no staircase fits.
+    // always one of them: soil against it can be dug away, a gap can be squeezed
+    // through, and a line covers a drop or a wall that no staircase fits.
     public sealed partial class Expedition
     {
         // The line from the hatch ends where a climber finds footing. That is
@@ -27,22 +27,39 @@ namespace Heliopause
             }
         }
 
+        // What the pilot of a buried ship can do, for as long as the ground holds her.
+        internal string Stuck
+        {
+            get
+            {
+                if(!Local.Embedded || Seat!=Station.Helm || Lost || Crew.Visiting) return "";
+                if(damage.FrameFailed) return "Buried, and the frame is broken    /    Brace it at the hatch with F first";
+                if(!DriveReady) return $"Buried {100*Local.Buried:0}%    /    I   Start the engine    /    then hold Space to pull free";
+                if(EngineSpool<.6f && Local.Given<=0) return "The engine is coming up    /    Hold Space to pull free";
+                string harder=Boosting ? "" : PowerPercent<BoostReserve ? "" : Mass.AccelerationScale<.8f ? "    /    Heavy ship. Shift pulls harder"+(Hull.Loads ? ", less cargo helps" : "") : "    /    Shift pulls harder";
+                if(Local.Breakout<=0) return $"Buried {100*Local.Buried:0}%    /    Hold Space to pull free{harder}";
+                return (Local.Given<1 ? $"The ground gives way {100*Local.Given:0}%" : "Coming free")+(Holding ? "" : "    /    Keep holding")+harder;
+            }
+        }
+
         bool AimWreck(Ray ray)
         {
             if(!(Local.Embedded || steps.Stranded) || Hovering || Crew.Visiting) return false;
+            float cover=HatchCover;
             if(Outside)
             {
                 if(steps.Ready && !steps.Fallback || !NearHatch()) return false;
-                focus=Use.ClimbIn;
-                Prompt="E   Climb aboard";
+                focus=cover>Passable ? Use.Dig : Use.ClimbIn;
+                Prompt=cover>Passable ? $"E   Dig     {cover:0.0} m of {Cover} over the hatch" :
+                    HatchCrowded ? "E   Squeeze in through the gap" : "E   Climb aboard";
                 return true;
             }
             if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 hit.collider!=seal) return false;
-            if(steps.Ready && !steps.Fallback && HatchCover<=.25f) return false;
-            bool blocked=HatchCover>.25f;
-            focus=blocked ? Use.Dig : Use.ClimbOut;
-            Prompt=blocked ? $"E   Dig out     {HatchCover:0.0} m of ground over the hatch" : "E   Climb out";
+            if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
+            focus=cover>Passable ? Use.Dig : Use.ClimbOut;
+            Prompt=cover>Passable ? $"E   Dig     {cover:0.0} m of {Cover} holds the hatch shut" :
+                HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
             if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
         }
@@ -66,6 +83,11 @@ namespace Heliopause
             return true;
         }
 
+        // Earth that a pilot can still get past.
+        const float Passable=.25f;
+        string Cover => OceanWorld.World==3 ? "snow" : GroundMatter.Sandy(OceanWorld.World,Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) ? "sand" : "earth";
+        bool HatchCrowded => Mathf.Max(Local.SoilOver(Rotation,HatchSill),Local.SoilOver(Rotation,HatchHead))>-.3f;
+
         // Anyone standing on the ground beside the wreck can reach the line.
         bool NearHatch()
         {
@@ -74,7 +96,7 @@ namespace Heliopause
             // Beside a ship that lies free, only from where the line hangs.
             if(!Local.Embedded) return away<4.5f;
             if(away<ShortLine || away>40) return away<ShortLine;
-            if(line==0 || lineStrokes!=ImpactField.Count || lineCrash!=Local.Crashes) Measure(FindFooting(out var feet)?feet:HatchSill);
+            if(line==0 || lineStrokes!=GroundLog.Order.Count || lineCrash!=Local.Crashes) Measure(FindFooting(out var feet)?feet:HatchSill);
             return away<line;
         }
 
@@ -82,15 +104,141 @@ namespace Heliopause
         {
             var run=Rotation*(feet-HatchSill);
             line=Mathf.Max(ShortLine,new Vector2(run.x,run.z).magnitude+4);
-            lineStrokes=ImpactField.Count;
+            lineStrokes=GroundLog.Order.Count;
             lineCrash=Local.Crashes;
         }
 
+        // The earth goes in three scoops, and the hatch gives with the last one.
+        const int Scoops=3;
+        const float Scoop=.34f;
+        float digging, deep;
+        internal bool DiggingOut => digging>0;
+        int dug;
+
         void DigOut()
         {
-            if(!Local.DigOut(Rotation,HatchSill,Hull.Side.Out)) { ClimbOut(); return; }
+            deep=HatchCover;
+            if(!Local.DigOut(Rotation,HatchSill,Hull.Side.Out,deep,1f/Scoops))
+            {
+                Notify(CargoRamp!=null ? "Solid ground holds the hatch. Try the stern ramp" : "Solid ground holds the hatch. Pull the ship free");
+                return;
+            }
+            dug=0;
+            digging=Scoops*Scoop;
+            scooped=eyes.transform.rotation;
+            Scooped();
+        }
+        Quaternion scooped;
+
+        void Scooped()
+        {
+            dug++;
+            sounds.Scrape(1);
+            weather.Crash.Crumble(this,HatchMiddle+Hull.Side.Out*.7f,10);
+        }
+
+        Vector3 HatchMiddle => .5f*(HatchSill+HatchHead);
+
+        // The first person is thrown forward with each scoop and draws it back.
+        void Dig(float dt)
+        {
+            digging=Mathf.Max(0,digging-dt);
+            float gone=Scoops*Scoop-digging,stroke=Mathf.Repeat(gone/Scoop,1);
+            if(dug<Scoops && gone>=dug*Scoop)
+            {
+                Local.DigOut(Rotation,HatchSill,Hull.Side.Out,deep,1f/Scoops);
+                Scooped();
+            }
+            float reach=Mathf.Sin(Mathf.PI*stroke)*Mathf.Min(1,digging/.15f);
+            var way=(HatchMiddle-eyes.transform.position).normalized;
+            eyes.transform.SetPositionAndRotation(transform.TransformPoint(new Vector3(0,Height,.11f))+way*(.16f*reach)-transform.up*(.10f*reach),
+                scooped*Quaternion.Euler(6*reach,0,(dug%2==0?3:-3)*reach));
+            if(digging>0) return;
             sounds.Hatch(true);
-            Notify("Hatch forced. Ground cleared.");
+            Notify(HatchCover>Passable ? $"{HatchCover:0.0} m of {Cover} still lies on the hatch" : "The hatch is clear enough to squeeze through");
+        }
+
+        // The way through the hatch, from where the pilot stands to where he will.
+        struct WayThrough
+        {
+            internal Vector3 eye,feet,gap,end;
+            internal Quaternion look,turn,facing;
+            internal float yaw,pitch,time,span;
+            internal int pulls;
+        }
+        WayThrough passage;
+        bool Passing => passage.span>0;
+
+        // The door slides out of the way first. A long line or a deep hole takes longer.
+        const float DoorSlide=.3f;
+
+        void Squeeze(Vector3 feet,bool into)
+        {
+            doorsLocked=false;
+            RequestHatch(true);
+            var gap=HatchMiddle;
+            // Through whatever the earth has left open.
+            float least=float.PositiveInfinity;
+            for(int i=0;i<9;i++)
+            {
+                var p=HatchSill+new Vector3(-.9f*Hull.Side.Out.x,.45f+.5f*(i/3),.4f*(i%3-1));
+                float over=Local.SoilOver(Rotation,p)+.3f*(p-HatchMiddle).magnitude;
+                if(over<least) { least=over; gap=p; }
+            }
+            var up=into ? Vector3.up : Quaternion.Inverse(Rotation)*Vector3.up;
+            float heading=(Quaternion.Inverse(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.LookRotation(
+                Vector3.ProjectOnPlane(into ? -Hull.Side.Out : feet-HatchSill,up))).eulerAngles.y;
+            passage=new WayThrough { eye=eyes.transform.position, look=eyes.transform.rotation, feet=transform.position, turn=transform.rotation, gap=gap,
+                end=feet, yaw=heading, pitch=into ? 4 : -4, span=Mathf.Clamp(.68f+.06f*(feet-transform.position).magnitude,.8f,1.9f),
+                facing=(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.Euler(0,heading,0) };
+            Feet.Reset();
+            motor.enabled=false;
+            if(suit) suit.gameObject.SetActive(false);
+        }
+
+        void Pass(float dt)
+        {
+            ref var p=ref passage;
+            p.time+=dt;
+            float u=Mathf.Clamp01((p.time-DoorSlide)/p.span);
+            // Hand over hand, in three pulls.
+            float s=Mathf.Clamp01(Mathf.SmoothStep(0,1,u)-.012f*Mathf.Sin(6*Mathf.PI*u));
+            if(p.pulls<3 && u>.05f+.3f*p.pulls)
+            {
+                p.pulls++;
+                sounds.Scrape(.7f);
+                if(HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
+            }
+            var through=(p.end.x>p.feet.x ? Vector3.right : Vector3.left);
+            Vector3 Way(Vector3 from,Vector3 by,Vector3 to)
+            {
+                float k=s<.5f ? 2*s : 2*s-1,near=Mathf.Min((by-from).magnitude,(to-by).magnitude);
+                var pull=through*near;
+                return s<.5f ? Hermite(from,Vector3.zero,by,pull,k) : Hermite(by,pull,to,Vector3.zero,k);
+            }
+            var top=p.end+p.facing*new Vector3(0,Height,.11f);
+            transform.SetPositionAndRotation(Way(p.feet,p.gap-Vector3.up*.55f,p.end),Quaternion.Slerp(p.turn,p.facing,s));
+            var ahead=Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
+            var final=p.facing*Quaternion.Euler(p.pitch,0,0);
+            var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(DoorSlide+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
+            float effort=Mathf.Sin(Mathf.PI*u);
+            eyes.transform.SetPositionAndRotation(Way(p.eye,p.gap,top),look*Quaternion.Euler(2*effort*Mathf.Sin(6*Mathf.PI*u),0,5*effort*Mathf.Sin(3*Mathf.PI*u)));
+            if(u<1) return;
+            (yaw,pitch)=(p.yaw,p.pitch);
+            p.span=0;
+            transform.position=p.end;
+            Feet.Reset();
+            transform.rotation=Feet.Facing(yaw);
+            eyes.transform.SetLocalPositionAndRotation(new Vector3(0,Height,.11f),Quaternion.Euler(pitch,0,0));
+            motor.enabled=!Feet.GravityWalk;
+            if(suit) suit.gameObject.SetActive(true);
+            RefreshAir();
+        }
+
+        static Vector3 Hermite(Vector3 a,Vector3 u,Vector3 b,Vector3 v,float t)
+        {
+            float q=t*t,c=q*t;
+            return (2*c-3*q+1)*a+(c-2*q+t)*u+(3*q-2*c)*b+(c-q)*v;
         }
 
         // First dry, level ground away from the hatch, clear of the hull.
@@ -102,6 +250,15 @@ namespace Heliopause
             way.Normalize();
             double east=Latitude*OceanWorld.Radius,north=SurfaceAngle*OceanWorld.Radius;
             var inverse=Quaternion.Inverse(Rotation);
+            // The slope of the land knows nothing of a trench a few steps wide. In a deep
+            // one the pilot would hang between its wall and the hull.
+            bool Rises(float x,float z,float top,float steep)
+            {
+                float most=.5f*Mathf.Sqrt(1/(steep*steep)-1);
+                for(int k=0;k<4;k++)
+                    if(!OceanWorld.TryGround(east+x+(k<2 ? k-.5f : 0),north+z+(k<2 ? 0 : k-2.5f),out float side) || Mathf.Abs(side-top)>most) return true;
+                return false;
+            }
             for(float steep=.72f;steep>.2f;steep-=.24f)
             for(float reach=2.5f;reach<=34;reach+=1)
             for(int i=0;i<9;i++)
@@ -109,7 +266,7 @@ namespace Heliopause
                 var turn=Quaternion.AngleAxis((i+1)/2*(i%2==0?22:-22),Vector3.up)*way;
                 var p=sill+turn*reach;
                 if(!OceanWorld.TryGround(east+p.x,north+p.z,out float top) ||
-                    !OceanWorld.TryLand(east+p.x,north+p.z,out _,out var normal) || normal.y<steep) continue;
+                    !OceanWorld.TryLand(east+p.x,north+p.z,out _,out var normal) || normal.y<steep || Rises(p.x,p.z,top,steep)) continue;
                 feet=inverse*new Vector3(p.x,top-Local.Position.y+.06f,p.z);
                 var up=inverse*Vector3.up;
                 if(!Beyond(feet) || Physics.CheckCapsule(feet+up*(motor.radius+.12f),feet+up*(Feet.StandingHeight-motor.radius),
@@ -124,28 +281,30 @@ namespace Heliopause
 
         void ClimbOut()
         {
-            if(!FindFooting(out var feet)) { Notify("No footing outside the hatch"); return; }
+            if(!FindFooting(out var feet))
+            {
+                Notify(CargoRamp!=null ? "No footing outside the hatch. Try the stern ramp" : "No footing outside the hatch. Pull the ship free");
+                return;
+            }
             Measure(feet);
-            // The door opens for the climb and shuts once the pilot is through.
-            doorsLocked=false;
-            RequestHatch(true);
-            Feet.Reset();
-            motor.enabled=false;
-            transform.position=feet;
-            var look=Quaternion.Inverse(Rotation)*Vector3.up;
-            yaw=(Quaternion.Inverse(GravityMotor.Level(look))*Quaternion.LookRotation(
-                Vector3.ProjectOnPlane(feet-HatchSill,look))).eulerAngles.y;
-            transform.rotation=Feet.Facing(yaw);
-            pitch=-6;
-            motor.enabled=!Feet.GravityWalk;
-            Recovery=.8f;
+            Squeeze(feet,false);
         }
 
         void ClimbIn()
         {
-            sounds.Hatch(true);
-            EnterAisle(default,Crew.Visiting);
-            Recovery=.8f;
+            // A ship that lies in the ground is squeezed into. One afloat is climbed into.
+            if(!Local.Embedded)
+            {
+                sounds.Hatch(true);
+                EnterAisle(default,Crew.Visiting);
+                Recovery=.8f;
+                return;
+            }
+            // Just inside the door, or further in where something stands there.
+            var feet=Model ? new Vector3(1.5f*Hull.Entry.Out,.04f,Hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
+            if(Physics.CheckCapsule(feet+Vector3.up*(motor.radius+.06f),feet+Vector3.up*(Feet.StandingHeight-motor.radius),motor.radius,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) feet=Model ? Kestrel.Spawn : new Vector3(0,.035f,-1.82f);
+            Squeeze(feet,true);
         }
     }
 }

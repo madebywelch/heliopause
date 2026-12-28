@@ -18,7 +18,8 @@ namespace Heliopause
         Place, TakeDown, TakeBack, Parts, NextPlace, TurnLeft, TurnRight, Colour, Copy, Free, Away,
         Steer, RollLeft, RollRight, Rise, Sink, Boost, Brake, Hover, Cruise, Leave, Gear, Engine, Warp, Level, Time, Pulse, LimitUp, LimitDown, Ramp,
         Reel, Still, SendOff,
-        Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal
+        Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal,
+        Dig, Pour
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -106,6 +107,8 @@ namespace Heliopause
             new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan"),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch"),
             new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Flight,Btn.R3,"Outside camera"),
+            new(Act.Dig,Ctx.Foot,Btn.R2,"Cut the ground",Quick,g=>g.Cutter?.Free==true),
+            new(Act.Pour,Ctx.Foot,Btn.Square,"Pour the spoil back",Quick,g=>g.Cutter?.Free==true && g.Cutter.Hopper>.02f),
             // Builder and shelter kit
             new(Act.Place,Ctx.Build|Ctx.Kit,Btn.R2,"Set. Hold to draw a room"),
             new(Act.TakeDown,Ctx.Build|Ctx.Kit,Btn.L2,"Hold to take down"),
@@ -214,6 +217,7 @@ namespace Heliopause
             (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.Drive,new[]{Key.W}),
             (Act.Reverse,new[]{Key.S}), (Act.TrikeBrake,new[]{Key.Space}), (Act.Dismount,new[]{Key.F}), (Act.Power,new[]{Key.I}),
             (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}),
+            (Act.Dig,new[]{Key.G}), (Act.Pour,new[]{Key.X}),
             (Act.Ramp,new[]{Key.G}), (Act.Reel,new[]{Key.F}), (Act.SendOff,new[]{Key.Z}), (Act.Still,new[]{Key.LeftShift,Key.RightShift})
         };
         internal static readonly int Acts=Enum.GetValues(typeof(Act)).Length;

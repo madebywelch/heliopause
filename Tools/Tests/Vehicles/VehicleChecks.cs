@@ -76,6 +76,7 @@ namespace Heliopause
             // Without its weight the ship stands a hair higher on its legs.
             for(int i=0;i<150;i++) yield return null;
             yield return Recorded();
+            Slant();
             game.Trike.Return();
             game.Trike.RestoreCharge(Vehicle.BatteryKWh);
             game.Drover.Return();

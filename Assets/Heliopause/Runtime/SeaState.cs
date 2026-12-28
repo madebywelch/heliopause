@@ -200,6 +200,7 @@ namespace Heliopause
                 ground = OceanWorld.ChartHeight(east,north);
             float standing = OceanWorld.Waterline(east,north);
             depth = standing - OpenOcean.Draft - ground;
+            if (depth > 0 && OceanWorld.DryPit(east,north)) { depth = 0; return standing; }
             var coast = OceanWorld.Coast(east,north);
             float shore = ShoreWave(point,depth,coast);
             // Over dry sand this is the level of the sheet that washes it.

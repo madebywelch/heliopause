@@ -407,6 +407,17 @@ namespace Heliopause
             }
             float left=Read(yard,.05f).low, beside=Read(away,.05f,false).low;
             Require(left>-.004f && kept<-.02f && beside<.8f*kept,$"a hole dug through a track leaves {-1000*left:F0} mm of it, and {-1000*beside:F0} of {-1000*kept:F0} mm beyond the hole");
+            // So does ground that a cutter takes away.
+            double e=game.Latitude*OceanWorld.Radius+away.x, n=game.SurfaceAngle*OceanWorld.Radius+away.y;
+            Require(GroundLedger.Submit(new GroundChange(GroundKind.Dig,e,OceanWorld.Height(e,n)-.2,n,default,.6f)),"a cutter bites into the other track");
+            for(float until=Time.time+6;Time.time<until;)
+            {
+                game.weather.Simulate(game,.0001f);
+                yield return frames(1);
+            }
+            left=Read(away,.05f,false).low;
+            beside=Read(away+new Vector2(2.7f,0),.05f,false).low;
+            Require(left>-.004f && beside<-.02f,$"a cutter leaves {-1000*left:F0} mm of the track in its pit, and {-1000*beside:F0} mm beside it");
             ImpactField.Reset();
 
             // Drawing allocates nothing either.

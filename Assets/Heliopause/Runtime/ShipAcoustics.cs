@@ -475,7 +475,8 @@ namespace Heliopause
                 game.InOrbit?0:(sky.Wind-game.Local.Velocity).magnitude,game.Output*Mathf.Clamp01(game.Translation.magnitude),
                 game.Afloat?1:0);
             // Weight coming onto the legs works the frame for a few seconds.
-            float creaking=stress.Creaks+.7f*settling*settling;
+            // So does the ground that will not let go of a buried hull.
+            float creaking=stress.Creaks+.7f*settling*settling+1.6f*game.Local.Straining;
             if(Chance(stress.Ticks+.5f*settling,dt))
             {
                 // Metal nearest the drives gave up its heat last.

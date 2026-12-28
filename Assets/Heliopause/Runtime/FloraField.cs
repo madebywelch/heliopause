@@ -436,6 +436,7 @@ namespace Heliopause
         // second gouge in elevation without restoring the displaced plants.
         static bool Scoured(double x,double z)
         {
+            if(GroundLedger.Disturbed(x,z)) return true;
             float amount=ImpactField.Intensity(x,z);
             return amount>.02f || amount>0 && Mathf.Abs(ImpactField.Sample(x,z))>.01f;
         }
@@ -488,7 +489,7 @@ namespace Heliopause
         // sweep, when the terrain has published its replacement surface.
         void Impact(int planet,double x,double z,float radius)
         {
-            if(world!=planet) return;
+            if(world!=planet || ImpactField.Slumping) return;
             for(int species=0;species<layers.Length;species++)
             {
                 var layer=layers[species];
@@ -518,7 +519,8 @@ namespace Heliopause
                 ref var plant=ref patch.plants[i];
                 double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
                 bool gone=Scoured(x,z) || Homes.Overgrown(world,x,z,species);
-                if(!gone && TryFloor(x,z,out var floor))
+                // In an opened square the turf that is left has not moved.
+                if(!gone && (species==0 || !GroundLedger.Open(x,z)) && TryFloor(x,z,out var floor))
                 {
                     if(species==0)
                     {
@@ -618,6 +620,9 @@ namespace Heliopause
             return lineage;
         }
 
+        readonly List<Lode> lodes=new();
+        static float Hash01(uint state) => (state*2654435769u>>8)*(1f/16777216);
+
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
             int n=layer.rows;
@@ -628,6 +633,7 @@ namespace Heliopause
             patch.count=0;
             patch.recovering=false;
             patch.disturbed=false;
+            Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=0;a<n*n;a++)
             {
                 int row=a/n,col=a%n;
@@ -635,6 +641,8 @@ namespace Heliopause
                 double e=x+u,b=z+v;
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
+                // Metal in the soil keeps most plants off the line of a vein.
+                if(lodes.Count>0 && Strata.Outcrop(e,b,y,lodes)>.25f+.7f*Hash01(state)) continue;
                 // Thin viable sites with an independent stream so the surviving
                 // plants keep the same scale, yaw and family at every detail level.
                 var habitat=Habitat.Sample(e,b,y,normal);
@@ -1079,10 +1087,12 @@ namespace Heliopause
 
         static Vector4 Axis(Vector3 axis,double phase) => new(axis.x,axis.y,axis.z,(float)(phase%2048));
 
+        static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.Plants");
         // Behind the title a finished site has nothing left to grow or draw.
         void LateUpdate()
         {
             if(game.SiteStands) return;
+            using var _=Cost.Auto();
             bool hurry=game.Boarding;
             if(hurry && !game.PlantsTurn) return;
             int rounds=hurry ? 4 : 1;
@@ -1181,6 +1191,7 @@ namespace Heliopause
         void OnEnable()
         {
             ImpactField.Changed+=Impact;
+            GroundLedger.Published+=Impact;
             Homes.Cleared+=Impact;
         }
 
@@ -1188,6 +1199,7 @@ namespace Heliopause
         {
             ImpactField.Changed-=Impact;
             Homes.Cleared-=Impact;
+            GroundLedger.Published-=Impact;
             pressure.Reset();
             Shader.SetGlobalFloat("_CanopySpan",0);
             if(forest) forest.gameObject.SetActive(false);

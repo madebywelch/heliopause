@@ -27,6 +27,7 @@ namespace Heliopause
             readonly List<Vertex> vertices=new();
             readonly List<List<int>> faces=new() { new(),new(),new() };
             readonly List<Material> trim=new();
+            readonly List<Vector3> roots=new();
             readonly List<(int part,int slot,int from,Bounds box)> near=new();
 
             internal Inside(KestrelModel.Part[] parts,Shape[] shapes,Material[] looks)
@@ -65,7 +66,7 @@ namespace Heliopause
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
                 var paint=new List<Material> { null,null,null };
                 paint.AddRange(trim);
-                return new Cut { vertices=vertices,faces=faces.ToArray(),bounds=bounds,paint=paint.ToArray(),state=state };
+                return new Cut { vertices=vertices,faces=faces.ToArray(),bounds=bounds,paint=paint.ToArray(),state=state,roots=roots };
             }
 
             void Collect(float z)
@@ -320,6 +321,7 @@ namespace Heliopause
                 float floor=Mathf.Abs(from.p.x)<2.5f ? 1.98f : 1.35f;
                 float fall=Mathf.Min(.35f+.6f*luck,from.p.y-floor);
                 if(fall<.08f) return;
+                roots.Add(from.p);
                 var start=from.p-from.n*.01f+Vector3.forward*(.10f*(luck-.5f));
                 var sway=from.n*(.05f+.10f*luck)+Vector3.forward*(.16f*(Mathf.Repeat(luck*7,1)-.5f));
                 float radius=index%3==0 ? .014f : .008f;

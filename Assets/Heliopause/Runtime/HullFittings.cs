@@ -15,6 +15,7 @@ namespace Heliopause
             readonly Tears tears;
             readonly List<Vertex> vertices=new();
             readonly List<int>[] faces={ new(),new(),new() };
+            readonly List<Vector3> roots=new();
             const int Bare=0,Dark=1,Paint=2;
 
             internal Fittings(HullPlating hull,HullWound[] wounds,Tears tears)
@@ -37,7 +38,7 @@ namespace Heliopause
                 }
                 var bounds=new Bounds(vertices.Count>0 ? vertices[0].p : Vector3.zero,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
-                return new Cut { vertices=vertices,faces=faces,bounds=bounds };
+                return new Cut { vertices=vertices,faces=faces,bounds=bounds,roots=roots };
             }
 
             int Point(Vector3 p,Vector3 n,byte crush=0)
@@ -97,18 +98,37 @@ namespace Heliopause
                 }
             }
 
+            // Whole skin at this place and a hand's breadth to every side of it.
+            bool Anchored(Plate plate,Vector3 at,out Vector3 rest)
+            {
+                bool Skinned(Vector3 p,out Vector3 found) => hull.Trace(p+plate.normal*.45f,-plate.normal,.9f,true,out found) && tears.Find(found,plate.normal)==null;
+                if(!Skinned(at,out rest)) return false;
+                var across=Vector3.Cross(plate.normal,Vector3.forward).normalized*.05f;
+                return Skinned(at+Vector3.forward*.05f,out _) && Skinned(at-Vector3.forward*.05f,out _) && Skinned(at+across,out _) && Skinned(at-across,out _);
+            }
+
             void Cables(Plate plate)
             {
                 var random=new System.Random((int)(plate.centre.z*911+plate.centre.y*353+plate.centre.x*127));
                 float Next(float a,float b) => Mathf.Lerp(a,b,(float)random.NextDouble());
                 if(!plate.gone && plate.angle<.55f) return;
                 var across=plate.side<2 ? Vector3.up : Vector3.right;
+                Vector2 half=.5f*new Vector2(plate.zB-plate.zA,plate.uB-plate.uA);
+                var middle=new Vector3(plate.side<2 ? plate.centre.x : .5f*(plate.uA+plate.uB),plate.side<2 ? .5f*(plate.uA+plate.uB) : plate.centre.y,.5f*(plate.zA+plate.zB));
                 int count=plate.gone ? 4 : 2;
                 for(int i=0;i<count;i++)
                 {
-                    var rest=plate.centre+Vector3.forward*(Next(-.33f,.33f)*(plate.zB-plate.zA))+across*(Next(-.33f,.33f)*(plate.uB-plate.uA));
-                    var start=Skin(rest)-plate.normal*.12f;
-                    var throwing=(plate.normal*Next(.18f,.42f)+Vector3.forward*Next(-.25f,.25f)+across*Next(-.12f,.12f));
+                    // They ran behind the skin and come out from under the sheets that
+                    // are left round the hole. Past the edge of a doorway or the stern
+                    // there is no sheet, and nothing to hang from.
+                    int edge=(int)Next(0,3.99f);
+                    float run=Next(-.7f,.7f), throwOut=Next(.18f,.42f);
+                    var way=(edge<2 ? Vector3.forward : across)*(edge%2==0 ? 1 : -1);
+                    var rim=middle+way*((edge<2 ? half.x : half.y)+.07f)+(edge<2 ? across*(run*half.y) : Vector3.forward*(run*half.x));
+                    if(!Anchored(plate,rim,out var rest)) continue;
+                    roots.Add(rest);
+                    var start=Skin(rest)-plate.normal*Mathf.Clamp(.5f*hull.walls.Clearance(rest),.02f,.05f);
+                    var throwing=plate.normal*throwOut-way*Next(.18f,.34f)+(edge<2 ? across : Vector3.forward)*Next(-.12f,.12f);
                     float fall=Next(.15f,.55f);
                     var path=new Vector3[11];
                     for(int k=0;k<path.Length;k++)

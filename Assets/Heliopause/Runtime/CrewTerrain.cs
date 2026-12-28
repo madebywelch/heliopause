@@ -1,47 +1,58 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // The host owns the ground. Guests report contact impulses, and the strokes
-    // their own ships ploughed, and see both once the host has put them in order.
-    // A stroke is 29 bytes with its world and its place in the list, and goes to
-    // each pilot once. The host alone decides what replaces what. A late join
-    // first gets the ground as it is. A still world sends nothing.
+    // The host owns the ground. Guests report contact impulses, the strokes
+    // their own ships ploughed and the bites their pilots would like to take.
+    // The host checks each, gives it a place in the one order of GroundLog and
+    // sends the same record to everybody, the author included, who sees it only
+    // then. A late join gets the order from its start. What a cutter brought up
+    // stays on the host's account of that pilot, who gets a copy to read. A
+    // still world sends nothing.
     internal sealed class CrewTerrain : CrewReplica
     {
-        const int Batch=96, MarkBytes=GroundStroke.Bytes+3, StrikeBytes=54, StrokeBytes=GroundStroke.Bytes+5;
+        const int Batch=96, Head=6, Receipt=11, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+5;
+        // Behind a list from the owner, this many records go in each frame.
+        const int Pace=16;
+        // One tool makes two strokes a second. The rest is a margin for lag.
+        const float Rate=4, Burst=12;
+        const byte Slip=0x80;       // Marks a receipt, which is not part of the order
+
         sealed class Cursor
         {
-            internal readonly Queue<(int world,int slot,GroundStroke mark)> due=new();
+            internal int sent;
             internal uint request;
             // Requests may be missing after a broken line, never repeated.
             internal bool gap;
+            internal float credit=Burst, hopper;
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
         readonly Queue<byte[]> pending=new();
-        readonly (int world,int slot,GroundStroke mark)[] incoming=new (int,int,GroundStroke)[Batch];
+        readonly Queue<GroundRecord> arrived=new();
+        readonly GroundRecord[] incoming=new GroundRecord[Batch];
+        // Hull strokes of each world, those that still wait included.
+        readonly int[] marks=new int[WorldCount], checkedMarks=new int[WorldCount];
+        // A guest's order holds what the host has told him and nothing else. After
+        // a broken line the host may tell it again from the start.
+        int Known => GroundLog.Order.Count+arrived.Count;
         uint submitted;
         float listening;
         internal bool Host => crew.IsHost;
 
         internal CrewTerrain(CrewSession crew,Expedition game):base(crew,game)
         {
-            ImpactField.Network=this;
+            GroundLog.Network=this;
         }
 
         public override void Dispose()
         {
-            if(ImpactField.Network==this) ImpactField.Network=null;
-        }
-
-        internal void Accepted(int world,int slot,in GroundStroke mark)
-        {
-            foreach(var cursor in cursors.Values) cursor.due.Enqueue((world,slot,mark));
+            if(GroundLog.Network==this) GroundLog.Network=null;
         }
 
         bool Submit(int size,Action<BinaryWriter> body)
@@ -72,15 +83,32 @@ namespace Heliopause
             w.Write((byte)((gear?1:0)|(scrape?2:0)));
         });
 
-        internal bool Propose(int world,GroundStroke stroke) => Submit(StrokeBytes,w=>
+        internal bool Propose(int world,GroundStroke stroke) => Submit(WishBytes,w=>
         {
             w.Write((byte)world);
             stroke.Write(w);
         });
 
+        internal bool Propose(int world,GroundChange change) => Submit(WishBytes,w=>
+        {
+            w.Write((byte)world);
+            change.Write(w);
+        });
+
         internal override void Tick(float dt,bool publish)
         {
             listening+=dt;
+            foreach(var cursor in cursors.Values) cursor.credit=Mathf.Min(Burst,cursor.credit+Rate*dt);
+            // A long list goes in as fast as its blocks can be thinned. Nobody
+            // who joins late waits in one long frame for years of digging.
+            for(int i=0;i<Pace && arrived.Count>0 && !GroundLedger.Behind;i++)
+            {
+                bool old=arrived.Count>8;
+                var record=arrived.Dequeue();
+                GroundLog.Take(record,old);
+                // The history of a late join arrives silently.
+                if(record.Crash && !old && listening>3) game.weather.Crash.Echo(game,record.World,record.Stroke);
+            }
             if(!publish) return;
             if(!Host)
             {
@@ -97,6 +125,7 @@ namespace Heliopause
             var cursor=Track(peer);
             cursor.request=before?.request??0;
             cursor.gap=cursor.request!=0;
+            cursor.hopper=before?.hopper??0;
             Flush(peer,cursor);
         }
 
@@ -104,79 +133,66 @@ namespace Heliopause
 
         Cursor Track(int peer)
         {
-            if(cursors.TryGetValue(peer,out var cursor)) return cursor;
-            cursors.Add(peer,cursor=new Cursor());
-            foreach(var mark in ImpactField.Everything()) cursor.due.Enqueue(mark);
+            if(!cursors.TryGetValue(peer,out var cursor)) cursors.Add(peer,cursor=new Cursor());
             return cursor;
         }
 
         void Flush(int peer,Cursor cursor)
         {
-            int n=Math.Min(Batch,cursor.due.Count);
-            if(n==0) return;
-            using var bytes=new MemoryStream(1+n*MarkBytes);
+            int n=Math.Min(Batch,GroundLog.Order.Count-cursor.sent);
+            if(n<=0) return;
+            using var bytes=new MemoryStream(Head+n*GroundRecord.Most);
             using var w=new BinaryWriter(bytes);
+            w.Write((byte)GroundChange.Version);
             w.Write((byte)n);
-            for(int i=0;i<n;i++)
-            {
-                var (world,slot,mark)=cursor.due.Dequeue();
-                w.Write((byte)world);
-                w.Write((ushort)slot);
-                mark.Write(w);
-            }
+            w.Write(cursor.sent);
+            for(int i=0;i<n;i++) GroundLog.Order[cursor.sent+i].Write(w);
+            cursor.sent+=n;
             Send(bytes.ToArray(),peer);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             long length=reader.BaseStream.Length-reader.BaseStream.Position;
-            if(Host) return source>0 && (length==StrikeBytes || length==StrokeBytes) ?
-                Request(source,reader,length==StrokeBytes) : Verdict.Malformed;
-            if(source!=0 || length<1) return Verdict.Malformed;
-            int count=reader.ReadByte();
-            if(count is <1 or >Batch || length!=1+MarkBytes*count) return Verdict.Malformed;
-            Span<int> known=stackalloc int[WorldCount];
-            for(int i=0;i<WorldCount;i++) known[i]=ImpactField.Strokes(i);
+            if(Host) return source>0 && length is StrikeBytes or WishBytes ?
+                Request(source,reader,length==WishBytes) : Verdict.Malformed;
+            if(source!=0 || length<Head) return Verdict.Malformed;
+            byte version=reader.ReadByte();
+            if(version==(GroundChange.Version|Slip)) return length is >=Receipt and <=Receipt+Words && Read(reader,(int)length-Receipt) ? Verdict.Applied : Verdict.Malformed;
+            int count=reader.ReadByte(), start=reader.ReadInt32();
+            if(version!=GroundChange.Version || count is <1 or >Batch || start<0 || start>Known ||
+                length<Head+count*GroundRecord.Least || length>Head+count*GroundRecord.Most) return Verdict.Malformed;
+            // Nothing touches terrain until every record in this batch validates.
+            if(arrived.Count==0) for(int i=0;i<WorldCount;i++) marks[i]=ImpactField.Strokes(i);
+            marks.CopyTo(checkedMarks,0);
             for(int i=0;i<count;i++)
-            {
-                int world=reader.ReadByte();
-                int slot=reader.ReadUInt16();
-                if(world>=WorldCount || slot>known[world] || slot>=ImpactField.Limit) return Verdict.Malformed;
-                if(slot==known[world]) known[world]++;
-                var mark=GroundStroke.Read(reader,world);
-                if(!mark.Valid) return Verdict.Malformed;
-                incoming[i]=(world,slot,mark);
-            }
-            // Nothing touches terrain until every mark in this batch validates.
-            for(int i=0;i<count;i++)
-            {
-                var (world,slot,mark)=incoming[i];
-                // The same ground a second time, after a broken line.
-                if(ImpactField.Has(world,slot,mark)) continue;
-                ImpactField.Apply(world,slot,mark);
-                // The history of a late join arrives silently.
-                if(listening>3) game.weather.Crash.Echo(game,world,mark);
-            }
+                if(!GroundRecord.Read(reader,checkedMarks,out incoming[i])) return Verdict.Malformed;
+            if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+            checkedMarks.CopyTo(marks,0);
+            for(int i=Math.Min(count,Known-start);i<count;i++) arrived.Enqueue(incoming[i]);
             return Verdict.Applied;
         }
 
-        Verdict Request(int source,BinaryReader reader,bool ploughed)
+        Verdict Request(int source,BinaryReader reader,bool wish)
         {
             uint sequence=reader.ReadUInt32();
             int world=reader.ReadByte();
             if(world>=WorldCount) return Verdict.Malformed;
             GroundStroke stroke=default;
+            GroundChange change=default;
             double x,z;
             var velocity=Vector3.zero;
             var normal=Vector3.up;
             float penetration=0,impulse=0;
             byte flags=0;
-            if(ploughed)
+            bool ploughed=false;
+            if(wish)
             {
-                stroke=GroundStroke.Read(reader,world);
-                x=stroke.east;
-                z=stroke.north;
-                if(!stroke.Valid) return Verdict.Malformed;
+                ploughed=(reader.ReadByte()&15)>=(int)GroundStroke.Op.Scar;
+                reader.BaseStream.Position--;
+                if(ploughed) stroke=GroundStroke.Read(reader,world);
+                if(ploughed ? !stroke.Valid : !GroundChange.Read(reader,out change)) return Verdict.Malformed;
+                (x,z)=ploughed ? (stroke.east,stroke.north) : (change.X,change.Z);
             }
             else
             {
@@ -198,6 +214,7 @@ namespace Heliopause
             if(sequence!=cursor.request+1 && !cursor.gap) return Verdict.Malformed;
             cursor.gap=false;
             cursor.request=sequence;
+            if(wish && !ploughed) return Bite(source,world,cursor,pilot,change);
             var f=pilot.Frame;
             if(pilot.Aboard!=source || f.World!=world || f.InTransfer || f.Orbit) return Verdict.Ignored;
             // The accompanying pose is post-impact. Allow for hull length
@@ -216,6 +233,61 @@ namespace Heliopause
             if(ImpactField.Lay(world,stroke)!=ImpactField.Laid.Done) return Verdict.Ignored;
             game.weather.Crash.Echo(game,world,stroke);
             return Verdict.Applied;
+        }
+
+        // A stroke that is out of reach or too soon is dropped in silence.
+        Verdict Bite(int source,int world,Cursor cursor,CrewPilot pilot,in GroundChange c)
+        {
+            if(Vessel(source) is not CrewPilot deck || cursor.credit<1) return Verdict.Ignored;
+            cursor.credit--;
+            var f=deck.Frame;
+            if(f.World!=world || f.InTransfer || f.Orbit || !pilot.Frame.Outside) return Verdict.Ignored;
+            var eye=f.Rotation*(pilot.Frame.Feet+Vector3.up*1.6f);
+            var place=new Unity.Mathematics.double3(f.Latitude*Radius+eye.x,f.Altitude+eye.y,f.Longitude*Radius+eye.z);
+            if(!GroundTool.Allowed(c,place,cursor.hopper)) return Verdict.Ignored;
+            var kind=c.Kind;
+            // The load is spent on the way, so two quick pours cannot share it.
+            float load=kind==GroundKind.Fill?GroundJudge.Volume(c.Radius,0):0;
+            cursor.hopper-=load;
+            GroundJudge.Ask(world,new GroundChange(kind,c.X,c.Y,c.Z,c.Run,c.Radius,GroundTool.Clock(game),false,c.Added),got=>
+            {
+                cursor.hopper+=load;
+                GroundTool.Bank(ref cursor.hopper,got);
+                if(crew.IsHost && Pilot(source)!=null) Send(Write(got,cursor.hopper,kind),source);
+            });
+            return Verdict.Applied;
+        }
+
+        static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind)
+        {
+            using var bytes=new MemoryStream(Receipt);
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)(GroundChange.Version|Slip));
+            w.Write((byte)kind);
+            w.Write((byte)got.best);
+            w.Write((byte)Mathf.RoundToInt(255*Mathf.Clamp01(got.grade)));
+            w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(hopper*100),0,65535));
+            w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt((got.Volume+got.poured)*100),0,65535));
+            w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(got.ore*1000),0,65535));
+            // Why nothing happened, in the words the host would read himself.
+            w.Write(got.refusal!=null);
+            if(got.refusal!=null) w.Write(Encoding.ASCII.GetBytes(got.refusal),0,Math.Min(Words,got.refusal.Length));
+            return bytes.ToArray();
+        }
+
+        bool Read(BinaryReader r,int words)
+        {
+            var kind=(GroundKind)r.ReadByte();
+            var got=new GroundJudge.Yield { best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
+            float held=r.ReadUInt16()*.01f, moved=r.ReadUInt16()*.01f;
+            got.ore=r.ReadUInt16()*.001f;
+            byte refused=r.ReadByte();
+            if(kind>GroundKind.Fill || got.best>Matter.Gold || refused>1 || refused==0 && words>0) return false;
+            if(refused==1) got.refusal=Encoding.ASCII.GetString(r.ReadBytes(words));
+            if(kind==GroundKind.Fill) got.poured=moved;
+            else got.rock=Mathf.Max(0,moved-got.ore);
+            game.Cutter.Receipt(got,held,kind);
+            return true;
         }
     }
 }

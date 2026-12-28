@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using UnityEngine;
 
 namespace Heliopause
@@ -75,9 +76,9 @@ namespace Heliopause
                 }
                 var live=Field();
                 int kept=ImpactField.Count;
-                string saved=ImpactField.Capture();
-                ImpactField.Restore(saved);
-                Require(ImpactField.Count==kept && ImpactField.Capture()==saved && System.MemoryExtensions.SequenceEqual<float>(live,Field()),
+                string saved=GroundLog.Capture();
+                GroundLog.Restore(saved);
+                Require(ImpactField.Count==kept && GroundLog.Capture()==saved && System.MemoryExtensions.SequenceEqual<float>(live,Field()),
                     $"{kept} strokes on worked ground come back exactly");
                 Require(jump<=.031f && (!tool || kept<80),$"one growing stroke moves the ground by {jump*100:F1} cm at most, {kept} strokes kept");
             }
@@ -93,6 +94,84 @@ namespace Heliopause
             Require(OceanWorld.TryLand(site.East,site.North,out float deck,out _) && deck+LandingGear.Feet[0].y<-20 &&
                 OceanWorld.DryPit(site.East,site.North),"a hole below the level of the sea is still land");
             ImpactField.Reset();
+        }
+
+        // Hold Space and nothing else. The hull comes out in one movement that only
+        // grows, the ground follows it step by step in the place of the one stroke, and
+        // no earth is lost or made, also when the pull is broken off, saved and resumed.
+        static void CheckPull(Expedition game,Mooring port)
+        {
+            const System.Reflection.BindingFlags any=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic;
+            void Set(string name,object value) => typeof(Expedition).GetProperty(name,any).SetValue(game,value);
+            var flight=game.Local;
+            bool ran=game.EngineOn;
+            float spool=game.EngineSpool;
+            game.damage.Patch();
+            Set("EngineOn",true);
+            Set("EngineSpool",1f);
+            Set("ThrustCut",false);
+            float Solid()
+            {
+                double sum=0;
+                for(double x=port.East-45;x<=port.East+45;x++) for(double z=port.North-45;z<=port.North+45;z++) sum+=ImpactField.Sample(x,z);
+                double east=flight.Latitude*OceanWorld.Radius,north=flight.Longitude*OceanWorld.Radius;
+                return (float)sum-HullForm.Current.Settle(game.Rotation,(x,z)=>
+                    (OceanWorld.TryFloor(east+x,north+z,out float y) ? y : OceanWorld.Height(east+x,north+z))-flight.Position.y).volume;
+            }
+            int strokes=ImpactField.Count;
+            float before=Solid(), whole=flight.Buried, fastest=0, jump=0, least=1, edge=0, clock=0;
+            float Bank() => ImpactField.Sample(port.East+9,port.North);
+            string slack=null;
+            void Pull(Func<bool> until)
+            {
+                float bank=Bank();
+                for(int i=0;i<60*40 && !until();i++)
+                {
+                    float was=flight.Breakout;
+                    if(!flight.Active) flight.Lift();
+                    flight.Tick(game,Vector3.up,1f/60,game.Rotation);
+                    clock+=1f/60;
+                    if(!flight.Embedded) break;
+                    fastest=Mathf.Max(fastest,flight.Breakout);
+                    if(flight.Breakout<was-.001f && slack==null) slack=$"{was:F2} to {flight.Breakout:F2} m/s after {clock:F1} s";
+                    jump=Mathf.Max(jump,flight.Breakout/60);
+                    edge=Mathf.Max(edge,Mathf.Abs(Bank()-bank));
+                    bank=Bank();
+                    if(ImpactField.TryPress(port.World,port.East,port.North,30,out var held)) least=Mathf.Min(least,held.enter);
+                }
+            }
+            Pull(()=>flight.Buried<.5f*whole);
+            Require(flight.Embedded && least is >.2f and <.9f && slack==null,$"half way out {least:P0} of the heap still stands and the pull never slackens, {slack??"it only grows"}");
+            for(int i=0;i<240 && flight.Active;i++) flight.Tick(game,Vector3.zero,1f/60,game.Rotation);
+            Require(flight.Embedded && !flight.Active,"eased off, the ship lies still where she is");
+            float share=flight.Buried, half=Solid(), deck=flight.Position.y, floor=ImpactField.Sample(port.East,port.North);
+            Require(Mathf.Abs(half-before)<.10f*Mathf.Abs(before)+25,$"half way out the ground holds {half:F0} m³ against {before:F0} before");
+            string ground=GroundLog.Capture();
+            var mid=new Mooring { World=port.World,East=flight.Latitude*OceanWorld.Radius,North=flight.Longitude*OceanWorld.Radius,Deck=deck,Pose=game.Rotation,Buried=true };
+            GroundLog.Restore(ground);
+            flight.Park(LandingSite.Recover(mid));
+            game.StopTurn(mid.Pose);
+            flight.Restore(mid.Pose);
+            Require(flight.Embedded && Mathf.Abs(flight.Buried-share)<.03f && Mathf.Abs(ImpactField.Sample(port.East,port.North)-floor)<.01f,
+                $"a save in the middle of it keeps ship and ground, {flight.Buried:P0} against {share:P0}");
+            Set("EngineOn",true);
+            Set("EngineSpool",1f);
+            Pull(()=>!flight.Embedded);
+            float after=Solid();
+            Require(!flight.Embedded && clock is >2 and <16,$"Space alone frees the ship in {clock:F1} s, at {fastest:F1} m/s in the end");
+            Require(jump<.2f && edge<.5f,$"no step is longer than {jump*100:F0} cm for the hull and {edge*100:F0} cm for the heap beside it");
+            Require(!ImpactField.TryPress(port.World,port.East,port.North,30,out _) && ImpactField.Count==strokes &&
+                ImpactField.Sample(port.East,port.North)<-.5f,"the hole a hull leaves takes the place of the stroke that held it");
+            Require(Mathf.Abs(after-before)<.05f*Mathf.Max(100,Mathf.Abs(before)),$"no earth is lost: {before:F0} m³ before, {after:F0} m³ after");
+            // The way out was many records. A save keeps the first and the last of them.
+            int order=GroundLog.Order.Count;
+            string told=GroundLog.Capture();
+            float hole=ImpactField.Sample(port.East,port.North), bank2=Bank();
+            GroundLog.Restore(told);
+            Require(GroundLog.Order.Count<order && GroundLog.Capture()==told && ImpactField.Count==strokes &&
+                ImpactField.Sample(port.East,port.North)==hole && Bank()==bank2,$"a save of {order} records keeps {GroundLog.Order.Count} and the same ground");
+            Set("EngineOn",ran);
+            Set("EngineSpool",spool);
         }
 
         // Dive into the ground, save, forget the ground, and come back to the
@@ -112,13 +191,32 @@ namespace Heliopause
             float share=flight.Buried, deck=flight.Position.y;
             var port=new Mooring { World=OceanWorld.World, East=flight.Latitude*OceanWorld.Radius,
                 North=flight.Longitude*OceanWorld.Radius, Deck=deck, Pose=pose, Buried=flight.Embedded };
-            string ground=ImpactField.Capture();
-            Require(port.Valid && ImpactField.Parse(ground,null) && ground.Length>0,"a buried mooring and its ground are valid in a save");
-            Require(ImpactField.Parse(null,null) && !ImpactField.Parse("AAAA",null),"older journeys load and a damaged ground is refused");
+            string ground=GroundLog.Capture();
+            Require(port.Valid && GroundLog.Parse(ground,null) && ground.Length>0,"a buried mooring and its ground are valid in a save");
+            Require(GroundLog.Parse(null,null) && !GroundLog.Parse("AAAA",null),"older journeys load and a damaged ground is refused");
             ImpactField.Reset();
             flight.ManualEntry(site.Latitude,site.Longitude,site.Deck,Vector3.zero);
             Require(!flight.Embedded && ImpactField.Count==0,"a new flight has neither wreck nor hole");
-            ImpactField.Restore(ground);
+            // Saves of builds 0049 to 0057: a world and a hull stroke each, and nothing else.
+            var before=new System.Collections.Generic.List<GroundStroke>();
+            var now=new System.Collections.Generic.List<GroundRecord>();
+            GroundLog.Parse(ground,now);
+            using(var old=new System.IO.MemoryStream())
+            {
+                using var w=new System.IO.BinaryWriter(old);
+                foreach(var record in now)
+                {
+                    if(!record.Crash || record.Slot!=before.Count) continue;
+                    w.Write(record.World);
+                    record.Stroke.Write(w);
+                    before.Add(record.Stroke);
+                }
+                string text=System.Convert.ToBase64String(old.ToArray());
+                var read=new System.Collections.Generic.List<GroundRecord>();
+                Require(before.Count>0 && GroundLog.Parse(text,read) && read.Count==before.Count && read.TrueForAll(r=>r.Crash) &&
+                    read[^1].Slot==before.Count-1 && !GroundLog.Parse(text[..^4],null),$"the ground of an older build loads, {before.Count} strokes");
+            }
+            GroundLog.Restore(ground);
             flight.Park(LandingSite.Recover(port));
             game.StopTurn(port.Pose);
             flight.Restore(port.Pose);
@@ -131,9 +229,7 @@ namespace Heliopause
             float over=flight.SoilOver(pose,sill);
             if(over>0) Require(flight.DigOut(pose,sill,Vector3.right) && flight.SoilOver(pose,sill)<over-.2f*over,
                 $"digging lowers {over:F1} m of ground over the hatch to {flight.SoilOver(pose,sill):F1} m");
-            ImpactField.Lay(port.World,press.Vacate(port.World));
-            Require(!ImpactField.TryPress(port.World,port.East,port.North,20,out _) &&
-                ImpactField.Sample(press.east,press.north)<-2,"the hole a hull leaves takes the place of the stroke that held it");
+            CheckPull(game,port);
             ImpactField.Reset();
             game.damage.Service();
             LandingSite.Recover(new Mooring { World=site.World,East=site.East,North=site.North,Deck=site.Deck,Pose=site.Pose });

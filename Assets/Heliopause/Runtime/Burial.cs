@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -58,6 +59,9 @@ namespace Heliopause
         internal bool InGround => Embedded || Ploughing && soil.Started || carried;
         // The hull moves through ground that has no hole for its cabin yet.
         internal bool Passing => Ploughing && soil.Started || Embedded && loosened || carried;
+        // It is being pulled out, by this pilot or by the captain of the ship.
+        internal bool Opening => Embedded ? loosened :
+            carried && ImpactField.TryPress(OceanWorld.World,east,north,HullForm.Current.reach,out var press) && press.Opening;
         // The hull is tearing the ground open at this moment.
         internal bool Digging => Ploughing && soil.Touching || carried && Velocity.sqrMagnitude>100;
         internal float Buried { get; private set; }
@@ -83,6 +87,8 @@ namespace Heliopause
         Vector3 wayOut;
         (double x,double z,float reach) held;
         float drawn;
+        // Dug out all round. Seconds since the soil in the hull's place was let go.
+        float loose=-1;
 
         // Principal moments per kilogram, the same ones that contact uses.
         static Vector3 Inertia => Fleet.Active==ShipType.Sounder ? new(95,102,14) : Fleet.Active.Inertia;
@@ -327,7 +333,10 @@ namespace Heliopause
             Embedded=HullRest=true;
             Active=lifting=settling=Ploughing=BrokeLoose=loosened=false;
             Velocity=Vector3.zero;
-            Clearance=CourseChange=liftStroke=Breakout=drawn=0;
+            Clearance=CourseChange=liftStroke=Breakout=drawn=give=pull=0;
+            // What tools did here before counts too, and is measured once more when
+            // the banks round the hull have come to rest. A loaded save does the same.
+            dugSeen=0;
             HoldNormal=groundNormal=Vector3.up;
             wayOut=Escape(pose);
             held=(east+rest.centre.x,ImpactField.Wrap(north+rest.centre.y),rest.half+8);
@@ -339,13 +348,8 @@ namespace Heliopause
         {
             // The ground now stands higher by what this hull pushed up. How deep it
             // lies was counted from the surface before that.
-            bool own=ImpactField.TryPress(OceanWorld.World,east,north,HullForm.Current.reach,out var press);
-            var rest=Measure(pose,(x,z)=>
-            {
-                float swell=0,ignored=0;
-                if(own) press.Sample(east+x,north+z,ref swell,ref ignored);
-                return CurrentSurface(x,z)-swell;
-            });
+            held=(east,north,HullForm.Current.reach);
+            var rest=Measure(pose,OwnSurface());
             if(rest.share<.002f) return;
             Hold(pose,rest);
             Wreck.Lie(east,altitudeMetres,north,pose);
@@ -377,6 +381,100 @@ namespace Heliopause
         float CurrentSurface(float x,float z) => (OceanWorld.TryFloor(east+x,north+z,out float y) ? y :
             OceanWorld.Height(east+x,north+z))-(float)altitudeMetres;
 
+        // What the record says stands here. The tiles and the volume follow it by
+        // some frames, and a hull measured against the old ones would lie too high.
+        float Recorded(double x,double z,out float land)
+        {
+            if(!GroundLedger.Open(x,z))
+                return land=OceanWorld.TryLand(x,z,out float deck,out _) ? deck+LandingGear.Feet[0].y : OceanWorld.Height(x,z);
+            land=GroundLedger.Land(OceanWorld.World,x,z);
+            return GroundLedger.Top(x,z,land);
+        }
+
+        // The same without the soil that this hull pushed up. Where somebody has
+        // dug, that soil is gone or was never part of the floor. A hull on its way
+        // out lies in the ground as that is now.
+        Func<float,float,float> OwnSurface()
+        {
+            bool own=ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out var press) && !press.Opening;
+            // Asked for every layer of every column of the hull, which in a level
+            // hull all lie above each other. One answer per quarter metre will do.
+            var known=new Dictionary<(int,int),float>();
+            return (x,z)=>
+            {
+                var cell=(Mathf.RoundToInt(x*4),Mathf.RoundToInt(z*4));
+                if(known.TryGetValue(cell,out float level)) return level;
+                x=cell.Item1*.25f;
+                z=cell.Item2*.25f;
+                float swell=0,ignored=0;
+                level=Recorded(east+x,north+z,out float land);
+                if(own && level>land-.05f) press.Sample(east+x,north+z,ref swell,ref ignored);
+                return known[cell]=level-(float)altitudeMetres-swell;
+            };
+        }
+
+        // Somebody digs at a ship that lies in the ground. The deck below it
+        // carries it, and only soil against its sides and its back holds it. Once
+        // that is cleared away it is a wreck on open ground like any other, which
+        // settles, slides or falls into the hole below.
+        void Undermine(Expedition game,float dt)
+        {
+            if(loose>=0)
+            {
+                // A guest waits for the host, and the colliders of the new ground
+                // follow the record by some frames.
+                loose+=dt;
+                if(loose<.25f || loose<4 && (!DugGround.Idle || ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out _))) return;
+                loose=-1;
+                Embedded=HullRest=loosened=false;
+                Buried=BurialDepth=SurfaceRise=0;
+                Active=toppling=Tumbling=true;
+                Velocity=AngularVelocity=Vector3.zero;
+                Clearance=0;
+                return;
+            }
+            if(!GroundLedger.Stirred(ref dugSeen,east,north,HullForm.Current.reach+4)) return;
+            float grip=Grip(game.Rotation);
+            if(grip<=.25f)
+            {
+                Loosen(game);
+                if(rift.Valid) ImpactField.Lay(OceanWorld.World,rift.Vacate(OceanWorld.World));
+                whole=0;
+                loose=0;
+                return;
+            }
+            // How deep the hull lies takes milliseconds to measure, so only once
+            // the banks have come to rest.
+            if(dugSeen<GroundLedger.Current.shown) return;
+            var rest=Measure(game.Rotation,OwnSurface());
+            Buried=rest.share*grip;
+            BurialDepth=rest.depth;
+            SurfaceRise=Mathf.Max(0,Recorded(east,north,out _)-(float)altitudeMetres);
+        }
+
+        // How much of the soil that closed round the sides and the back of the
+        // hull still lies against them. A hull on the floor of a pit was never in
+        // the ground that somebody had taken away before.
+        float Grip(Quaternion pose)
+        {
+            float all=0,touched=0;
+            bool pit=ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out var press,out float sunk) && Mathf.Abs(sunk)>.3f;
+            var skin=HullForm.Current.skin;
+            for(int i=0;i<skin.Length;i+=7)
+            {
+                var way=pose*skin[i].normal;
+                var p=pose*skin[i].point+.25f*way;
+                double x=east+p.x,z=north+p.z,y=altitudeMetres+p.y;
+                float swell=0,ignored=0;
+                if(pit) press.Sample(x,z,ref swell,ref ignored);
+                // Close to the surface the clods decide whether soil touches.
+                if(way.y<-.5f || GroundLedger.Land(OceanWorld.World,x,z)-(pit ? swell+sunk : 0)<y+.3f) continue;
+                all+=skin[i].area;
+                if(GroundLedger.Gap(x,y,z) is not float gap || gap<0) touched+=skin[i].area;
+            }
+            return all>0 ? touched/all : 1;
+        }
+
         // Whichever end or side of the hull points most nearly at the sky.
         static Vector3 Escape(Quaternion pose)
         {
@@ -393,64 +491,118 @@ namespace Heliopause
             return best;
         }
 
-        // The drives pull the hull back along the hole it made. Soil gives way
-        // slowly at first and then runs off as more of the ship comes clear.
+        // The drives pull the hull back along the hole it made, in one movement
+        // that starts at a creep and grows. The ground lets go the later the deeper
+        // the hull lies, and all of it follows in small steps of one stroke.
         void Extract(Expedition game,Vector3 input,float dt,ShipMass mass)
         {
             Clearance=0;
-            if(!game.Powered || input.y<0 || input.y==0 && input.z<=0 && !game.Holding)
+            bool pulling=game.Powered && input.y>=0 && (input.y>0 || input.z>0 || game.Holding);
+            pull=pulling ? (game.Boosting ? 1.7f : 1)*Mathf.Lerp(.3f,1,game.EngineSpool)*mass.AccelerationScale : 0;
+            if(pulling)
             {
-                // Eased off. The loose soil settles against the hull again.
-                Breakout=Mathf.MoveTowards(Breakout,0,dt*4);
-                liftStroke=0;
-                Velocity=Vector3.zero;
-                if(Breakout>0) return;
-                Active=lifting=false;
-                if(loosened) Pack(game.Rotation);
-                return;
+                loose=-1;
+                if(!loosened) Loosen(game);
+                give=Mathf.Min(1,give+dt*pull/(1.2f+3.4f*grip));
+                Breakout=Mathf.MoveTowards(Breakout,.04f+(1.6f+6.5f*(1-Buried))*give*give*give,dt*pull*(.4f+5.5f*give));
             }
-            liftStroke=Mathf.Min(1,liftStroke+dt*Mathf.Lerp(.45f,1,game.EngineSpool)/(.9f+2.4f*Buried));
-            if(liftStroke<1) return;
-            if(!loosened) Loosen();
-            float pull=(game.Boosting ? 7 : 4.5f)*mass.AccelerationScale/(1+3*Buried);
-            Breakout=Mathf.MoveTowards(Breakout,2+7*(1-Buried),pull*dt);
+            // Eased off. It stays where it is, and the soil settles against it again.
+            else Breakout=Mathf.MoveTowards(Breakout,0,dt*(2+3*Breakout));
             var move=wayOut*(Breakout*dt);
             east+=move.x;
             north+=move.z;
             altitudeMetres+=move.y;
             Velocity=wayOut*Breakout;
-            var rest=Measure(game.Rotation,CurrentSurface);
-            Buried=rest.share;
-            BurialDepth=rest.depth;
-            SurfaceRise=Mathf.Max(0,CurrentSurface(0,0));
+            // Cameras outside ride on this, and the ground goes in steps.
+            SurfaceRise=Mathf.Lerp(SurfaceRise,Mathf.Max(0,CurrentSurface(0,0)),1-Mathf.Exp(-6*dt));
             game.weather.Crash.Shed(game,Breakout,dt);
+            // Measured in one frame and laid in the next, so that no frame pays for both.
+            Sag();
+            slumped+=dt;
+            bool rests=!pulling && Breakout<=0;
+            if(slumped>=.25f || rests) Slump(game);
+            if(rests)
+            {
+                // Clear of the ground there is nothing left to lie in.
+                if(Buried<=.002f) { Release(false); return; }
+                Active=lifting=false;
+                Sag();
+                Pack(game.Rotation);
+                return;
+            }
             // Keep pulling until the hull can swing level over the hole.
-            drawn=rest.share>.002f ? 0 : drawn+Breakout*dt;
-            if(drawn<4) return;
-            Embedded=HullRest=loosened=false;
-            BrokeLoose=true;
-            lifting=true;
+            drawn=Buried>.002f ? 0 : drawn+Breakout*dt;
+            if(drawn>=4) Release(true);
         }
 
-        // The hull starts to move. The soil slumps into a hole with a floor, and
-        // the shader keeps it out of the moving cabin.
-        void Loosen()
+        void Sag()
+        {
+            if(next is GroundStroke step && ImpactField.Lay(OceanWorld.World,step)!=ImpactField.Laid.Refused)
+            {
+                standing=step.op==GroundStroke.Op.Press ? step.enter : 0;
+                if(step.op==GroundStroke.Op.Pit) whole=0;
+            }
+            next=null;
+        }
+
+        void Release(bool rising)
+        {
+            next=null;
+            if(whole>0) ImpactField.Lay(OceanWorld.World,rift.Vacate(OceanWorld.World));
+            Embedded=HullRest=loosened=false;
+            whole=give=pull=0;
+            BrokeLoose=true;
+            lifting=rising;
+        }
+
+        // How hard the frame is worked while the ground still holds.
+        internal float Straining => Embedded && Active ? Mathf.Clamp01(1.2f*pull)*(1-.7f*give) : 0;
+        internal float Given => give;
+        float give, pull, grip, slumped, whole, standing;
+        GroundStroke rift;
+        GroundStroke? next;
+
+        // The hull starts to move. The shader keeps the soil out of its cabin from
+        // here on. What the hull held open is measured now, and the pit that it will
+        // leave is as large as that and no larger.
+        void Loosen(Expedition game)
         {
             loosened=true;
             Wreck.Clear();
-            if(ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out var press))
+            grip=Buried;
+            slumped=0;
+            whole=0;
+            if(ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out rift))
             {
-                float around=ImpactField.Sample(press.east,press.north),own=0,ignored=0;
-                press.Sample(press.east,press.north,ref own,ref ignored);
-                ImpactField.Lay(OceanWorld.World,press.Vacate(OceanWorld.World,Mathf.Max(0,own-around)));
+                standing=rift.enter;
+                if(!rift.Opening) rift=rift.Loosen(OceanWorld.World,Measure(game.Rotation,CurrentSurface).volume);
+                whole=rift.Loose;
             }
-            ImpactField.Refresh(OceanWorld.World,east,north,HullForm.Current.reach);
+            ImpactField.Refresh(OceanWorld.World,east,north,HullForm.Current.reach,true);
+        }
+
+        // The ground follows the hull. As much of it as the hull has come out of the
+        // hole goes back in, less what still rides on the deck. The ground that sinks
+        // sets more of the hull free, so each step goes a little beyond the difference.
+        void Slump(Expedition game)
+        {
+            slumped=0;
+            var rest=Measure(game.Rotation,CurrentSurface);
+            Buried=rest.share;
+            BurialDepth=rest.depth;
+            if(whole<=0) return;
+            float left=standing-1.3f*(standing-(rest.volume-game.weather.Crash.Load)/whole)-(standing>.95f ? .02f*give : 0);
+            // A guest whose wishes pile up asks again with the next step.
+            if(Buried<=.002f && standing<=.02f) next=rift.Vacate(OceanWorld.World);
+            else if(left<standing-.012f) next=rift.Slump(OceanWorld.World,Mathf.Max(0,left));
         }
 
         // The pull was broken off, and the ship lies in its hole as it is now.
         void Pack(Quaternion pose)
         {
             loosened=false;
+            // She lies higher now, so what tools cleared away here counts anew.
+            dugSeen=0;
             Wreck.Lie(east,altitudeMetres,north,pose);
             ImpactField.Refresh(OceanWorld.World,east,north,HullForm.Current.reach);
         }
@@ -475,9 +627,14 @@ namespace Heliopause
         // whether the sill or the head of the hatch is the deeper of the two.
         internal bool DigOut(Quaternion pose,Vector3 sill,Vector3 outward)
         {
+            float deep=Mathf.Max(SoilOver(pose,sill),SoilOver(pose,sill+Vector3.up*1.9f));
+            return deep>0 && DigOut(pose,sill,outward,deep,1);
+        }
+
+        // One scoop takes a share of what lay there before the first.
+        internal bool DigOut(Quaternion pose,Vector3 sill,Vector3 outward,float deep,float part)
+        {
             var head=sill+Vector3.up*1.9f;
-            float deep=Mathf.Max(SoilOver(pose,sill),SoilOver(pose,head));
-            if(deep<=0) return false;
             var p=pose*(.5f*(sill+head));
             var way=pose*outward;
             var flat=new Vector2(way.x,way.z);
@@ -486,16 +643,17 @@ namespace Heliopause
             var far=new Vector2(p.x,p.z)+flat*.8f;
             // The stroke ends at the sill, its deepest point, and starts outside.
             return ImpactField.Lay(OceanWorld.World,new GroundStroke(GroundStroke.Op.Pit,OceanWorld.World,
-                east+far.x,ImpactField.Wrap(north+far.y),deep+.5f,2.4f+.38f*deep,-flat,run,.10f,
-                .10f*deep,2+.6f*deep))!=ImpactField.Laid.Refused;
+                east+far.x,ImpactField.Wrap(north+far.y),part*(deep+.5f),2.4f+.38f*deep,-flat,run,.10f,
+                part*.10f*deep,2+.6f*deep))!=ImpactField.Laid.Refused;
         }
 
         void Unearth()
         {
             if(Embedded) Wreck.Clear();
             Embedded=Ploughing=BrokeLoose=toppling=crashing=loosened=carried=false;
+            loose=-1;
             folds=0;
-            Buried=BurialDepth=SurfaceRise=Breakout=0;
+            Buried=BurialDepth=SurfaceRise=Breakout=give=pull=0;
         }
     }
 }

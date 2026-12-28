@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -4503,7 +4504,8 @@ namespace Heliopause
                 "one Escape returns to the selected departure without a stale replacement prompt");
             yield return Tap(Key.Enter);
             Check(e.Boarding && e.AtTitle && e.Paused,"Enter begins the landing survey while flight is paused");
-            double entryDeadline=Time.realtimeSinceStartupAsDouble+60;
+            // After a change to a large shader the first frame waits minutes for its compiler.
+            double entryDeadline=Time.realtimeSinceStartupAsDouble+900;
             while(e.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
             Check(!e.Boarding && !e.AtTitle && !e.Paused && !AudioListener.pause && Time.timeScale==1 &&
                 e.StormDeparture && air.Rain>.3f && e.eyes.enabled && e.Seat==Expedition.Station.Walking &&
@@ -4957,6 +4959,105 @@ namespace Heliopause
                 Approach(758336,660940);
             }
             finally { ImpactField.Reset(); OceanWorld.World=origin; }
+        }
+
+        // Holds C over a boulder, and the nose down into one. The ship used to stop at
+        // the first touch and hang there with the key held, and a part that only turned
+        // went into the rock, because a collider that is off is never inside anything.
+        static IEnumerator CheckBoulders(Expedition e)
+        {
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|
+                System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+            var stations=(Vector3[])typeof(ProximityFlight).Assembly.GetType("Heliopause.LandingSupport").GetProperty("Stations",hidden).GetValue(null);
+            void Put(string name,object value) => typeof(Expedition).GetProperty(name).GetSetMethod(true).Invoke(e,new[]{value});
+            float before=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/60;
+            e.damage.Service();
+            Station(e,Expedition.Station.Helm);
+            if(!e.EngineOn) e.HelmAction("Engine");
+            yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
+            var stone=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stone.name="Fractured basalt";
+            Object.DestroyImmediate(stone.GetComponent<BoxCollider>());
+            stone.AddComponent<MeshCollider>().sharedMesh=stone.GetComponent<MeshFilter>().sharedMesh;
+            var rock=stone.transform;
+            // The stone stands on the pad, below this point of the hull.
+            void Over(Vector3 at,Vector3 size,float height)
+            {
+                Press();
+                rock.SetParent(null,true);
+                e.damage.Service();
+                Put("ThrustCut",false);
+                Put("Holding",false);
+                Put("GearDown",true);
+                e.StopTurn(Quaternion.identity);
+                AtLandingSite(e,height);
+                for(int i=0;i<10;i++) e.weather.Simulate(e,.0001f);
+                Physics.SyncTransforms();
+                var ground=Array.Find(Physics.RaycastAll(at+Vector3.up*9,Vector3.down,60),h=>h.collider.name=="Ocean island");
+                rock.SetPositionAndRotation(ground.point+Vector3.up*(.5f*size.y-.3f),Quaternion.identity);
+                rock.localScale=size;
+                // It belongs to the ground and turns with it.
+                rock.SetParent(ground.collider.transform,true);
+                Physics.SyncTransforms();
+            }
+            // How far the underside is in the stone, in metres.
+            float Inside()
+            {
+                float worst=0;
+                foreach(var p in stations)
+                {
+                    var q=rock.InverseTransformPoint(p);
+                    var size=rock.lossyScale;
+                    worst=Mathf.Max(worst,Mathf.Min((.5f-Mathf.Abs(q.x))*size.x,Mathf.Min((.5f-Mathf.Abs(q.y))*size.y,(.5f-Mathf.Abs(q.z))*size.z)));
+                }
+                return worst;
+            }
+            try
+            {
+                foreach(var (part,at,size) in new[]{("belly",new Vector3(0,0,1),new Vector3(2.4f,2.4f,2.4f)),("wing",new Vector3(4.6f,0,-9.5f),new Vector3(2,3.2f,2)),
+                    ("bow",new Vector3(0,0,10.5f),new Vector3(2,3,2)),("foot",LandingGear.Feet[1],new Vector3(3,1.6f,3))})
+                {
+                    Over(at,size,5);
+                    Press(Key.C);
+                    float seconds=0;
+                    for(;seconds<25 && e.Local.Active;seconds+=1f/60) yield return null;
+                    Press();
+                    bool down=!e.Local.Active;
+                    for(int i=0;i<300;i++) yield return null;
+                    float depth=Inside(),tilt=Vector3.Angle(e.Rotation*Vector3.up,Vector3.up),swing=0;
+                    var (place,pose)=(e.Local.Position,e.Rotation);
+                    for(int i=0;i<60;i++)
+                    {
+                        yield return null;
+                        swing=Mathf.Max(swing,(e.Local.Position-place).magnitude+Quaternion.Angle(pose,e.Rotation)*.1f);
+                    }
+                    Check(down && !e.Lost && depth<.12f && swing<.02f,
+                        $"held C sets the ship down with a boulder under the {part} after {seconds:F1} s, tilted {tilt:F0} degrees, {depth:F2} m into the rock, and it lies still within {swing*1000:F0} mm");
+                    Press(Key.Space);
+                    for(int i=0;i<360;i++) yield return null;
+                    Check(e.Local.Position.y>place.y+3,$"and it lifts off again, {e.Local.Position.y-place.y:F0} m in 6 s");
+                }
+                Over(new Vector3(0,0,12.6f),new Vector3(3,3.6f,3),3.2f);
+                float start=Inside(),deepest=0;
+                Press(Key.DownArrow);
+                for(int i=0;i<180;i++)
+                {
+                    yield return null;
+                    deepest=Mathf.Max(deepest,Inside());
+                }
+                Press();
+                Check(start<.01f && deepest<.3f,$"a nose that is pushed down stops at the boulder below it, {deepest:F2} m inside at most, {e.Attitude.y:F0} degrees down");
+            }
+            finally
+            {
+                Press();
+                Time.captureDeltaTime=before;
+                Object.Destroy(stone);
+                e.damage.Service();
+                e.StopTurn(Quaternion.identity);
+                AtLandingSite(e,4);
+            }
         }
 
         // The mirror draws copies of the fixed parts, and one part can carry the
@@ -5500,11 +5601,13 @@ namespace Heliopause
             Check(faults.Count==0,"every action has a key and a button on the controller"+string.Join(". ",faults));
             CheckFreight(e);
             CheckGeneratedStart(e);
+            CheckGroundChanges();
             if(Kestrel.Active)
             {
                 yield return CheckTitle(e);
                 yield return CheckKestrel(e);
                 CheckTiltedContact(e);
+                yield return CheckBoulders(e);
                 InputSystem.RemoveDevice(keyboard);
                 SessionState.SetBool(Running,false);
                 Debug.Log("PASS completed");
@@ -7743,6 +7846,164 @@ namespace Heliopause
                 "no Ochre hazards carry over to Vesper");
         }
 
+        // The volume under Tools/Tests/Ground has its own runs with pictures.
+        // Here the shared rules must hold beside everything else in the game.
+        static void CheckGroundChanges()
+        {
+            var site=LandingSite.Current;
+            double x=site.East+90, z=site.North+40;
+            float turf=OceanWorld.Height(x,z);
+            GroundLedger.Reset();
+            Check(GroundLedger.Count==0 && GroundLedger.Top(x,z,turf)==turf && !GroundLedger.Open(x,z),
+                "untouched ground answers from its seed alone");
+            Check(!GroundLedger.Submit(new GroundChange(GroundKind.Fill,x,turf,z,default,2)) && GroundLedger.Count==0,
+                "a heap of nothing is refused");
+            var bite=new GroundChange(GroundKind.Dig,x,turf-1,z,default,1.5f);
+            Check(GroundLedger.Submit(bite) && GroundLedger.Count==1 && OceanWorld.Height(x,z)<turf-2.1f,
+                $"a stroke opens the ground to {OceanWorld.Height(x,z)-turf:F2} m");
+            var heap=new GroundChange(GroundKind.Fill,x,turf+1.2f,z,default,1.8f,added:Matter.Spoil);
+            Check(GroundLedger.Submit(heap) && OceanWorld.Height(x,z)>turf+.6f,"spoil fills the hole and stands above it");
+            Check(GroundLedger.Submit(bite) && OceanWorld.Height(x,z)<turf-2.1f,"changes apply in their order");
+            GroundLedger.Reset();
+            Check(OceanWorld.Height(x,z)==turf,"a new session starts on whole ground");
+            CheckGroundRules(x,z);
+        }
+
+        // What must hold for the shared ground whatever else changes. The
+        // slower trials with pictures are in Tools/Tests/Ground.
+        static void CheckGroundRules(double x,double z)
+        {
+            float turf=OceanWorld.Height(x,z);
+            int planet=OceanWorld.World;
+            static GroundChange Dig(double x,double y,double z,float radius,Unity.Mathematics.float3 run=default) => new(GroundKind.Dig,x,y,z,run,radius);
+
+            // This all happens within one frame, so every bank is still at the
+            // start of its slide. A late guest gets the list when it has ended.
+            // Both must come to the same bounds and the same opened squares.
+            for(int i=0;i<30;i++)
+            {
+                GroundLedger.Submit(Dig(x+i%6*.7-2,turf-.3f-i*.1f,z+i%5*.8-2,.8f,new Unity.Mathematics.float3(.6f,-.4f,0)));
+                if(i%10==9) GroundLedger.Submit(new GroundChange(GroundKind.Fill,x+3,turf+1,z,default,1.4f,added:Matter.Spoil));
+            }
+            var script=new List<GroundChange>(GroundLedger.Log(planet));
+            var open=new HashSet<(int x,int z)>(GroundLedger.Current.open);
+            var shapes=new List<GroundOp>(GroundLedger.Current.ops);
+            GroundLedger.Reset();
+            foreach(var change in script) GroundLedger.Apply(planet,change,true);
+            bool same=GroundLedger.Current.open.SetEquals(open);
+            for(int i=0;i<shapes.Count;i++)
+            {
+                var (a,b)=(shapes[i],GroundLedger.Current.ops[i]);
+                same&=a.low.Equals(b.low) && a.high.Equals(b.high) && a.side==b.side && a.loose==b.loose && a.top==b.top;
+            }
+            Check(same,$"{script.Count} strokes in one frame and after the banks have settled decide the same");
+            float last=OceanWorld.Height(x,z);
+            bool climbs=true;
+            for(float r=.4f;r<9;r+=.2f)
+            {
+                float y=OceanWorld.Height(x-r,z);
+                climbs&=y>last-.45f;
+                last=y;
+            }
+            Check(climbs && Mathf.Abs(OceanWorld.Height(x-12,z)-OceanWorld.IntactHeight(x-12,z))<.05f,"the settled bank climbs back to the turf");
+            GroundLedger.Reset();
+
+            // A bore in rock leaves the turf alone, however long it is.
+            GroundLedger.Submit(Dig(x,turf-40,z,1.4f,new Unity.Mathematics.float3(6,0,0)));
+            Check(GroundLedger.Current.ops[0].side==0 && GroundLedger.Current.open.Count==0 && GroundLedger.Current.chunks.Count<=12,
+                $"a gallery 40 m down wakes {GroundLedger.Current.chunks.Count} chunks and no turf");
+            // Another world's strokes must not take the plants of this one.
+            int other=(planet+1)%OceanWorld.WorldCount;
+            GroundLedger.Apply(other,Dig(x,OceanWorld.IntactHeight(other,x,z,0)-.5,z,1),true);
+            bool bare=true;
+            foreach(var node in GroundLedger.For(other).nodes.Values) bare&=node.cover.Equals(Unity.Mathematics.float4.zero);
+            GroundLedger.Arrive(GroundLedger.For(other));
+            Check(bare && GroundLedger.For(other).nodes.Count==0 && GroundLedger.For(other).open.Count>0,"a stroke on another world paints nothing until somebody arrives there");
+            GroundLedger.Reset();
+
+            var first=GroundJudge.Now(planet,Dig(x,turf-.6,z,.8f));
+            Check(first.Volume>.8f && GroundJudge.Now(planet,Dig(x,turf-.6,z,.8f)).Volume==0 && GroundLedger.Count<=5,
+                $"a bite frees {first.Volume:F2} m3 once and nothing the second time");
+            GroundLedger.Reset();
+            for(int i=0;i<20;i++) GroundJudge.Now(planet,GroundJudge.Heap(x,OceanWorld.Height(x,z),z,1,0,0,0));
+            float crest=OceanWorld.Height(x,z)-turf;
+            Check(crest>1 && crest<2.2f,$"20 m3 poured on one spot stand {crest:F2} m high");
+            GroundLedger.Reset();
+
+            var peak=Dig(x,4770.25,z,1);
+            Check(peak.Valid && Mathf.Abs(peak.Y-4770.25f)<.006f && !Dig(x,25000,z,1).Valid && !Dig(x,0,z,1,new Unity.Mathematics.float3(400,0,0)).Valid,
+                "the record holds a mountain top and refuses what does not fit");
+            CheckWorkedPlace(planet,x,z,turf,Dig);
+            var eye=new Unity.Mathematics.double3(x,turf+1.6,z);
+            bool Reach(double east,double height,float radius,Unity.Mathematics.float3 run=default) => GroundTool.Allowed(Dig(east,height,z,radius,run),eye,0);
+            Check(Reach(x+2,turf,.8f) && !Reach(x+40,turf,.8f) && !Reach(x+1,turf-200,.8f) && !Reach(x+2,turf,2) &&
+                !Reach(x+2,turf,.8f,new Unity.Mathematics.float3(9,0,0)),"a guest digs within reach of his own tool only");
+            var pour=GroundJudge.Heap(x+2,turf,z,.6f,0,0,0);
+            Check(GroundTool.Allowed(pour,eye,1) && !GroundTool.Allowed(pour,eye,.2f),"a guest pours what he has dug");
+        }
+
+        // Hulls and cutters in one place. One order holds both, and the ground
+        // that follows from it is the same when it is read again.
+        static void CheckWorkedPlace(int planet,double x,double z,float turf,Func<double,double,double,float,Unity.Mathematics.float3,GroundChange> dig)
+        {
+            GroundStroke Hull(GroundStroke.Op op,double east,double north,float depth,float radius) =>
+                new(op,planet,east,north,depth,radius,Vector2.up,4,1,.8f,5,0);
+            // A hull that comes down on the floor of a pit goes through that floor.
+            for(int i=0;i<4;i++) GroundLedger.Submit(dig(x-3+2*i,turf-1.5,z,2.2f,new Unity.Mathematics.float3(0,-1.5f,0)));
+            float floor=OceanWorld.Height(x,z), rim=OceanWorld.Height(x+9,z);
+            Check(ImpactField.Lay(planet,Hull(GroundStroke.Op.Pit,x,z,2,4))==ImpactField.Laid.Done && OceanWorld.Height(x,z)<floor-1.7f,
+                $"a hull takes the floor of a pit from {turf-floor:F1} m to {turf-OceanWorld.Height(x,z):F1} m");
+            // A tunnel that nobody can see from above lies open once a crater reaches it.
+            double y=turf-7, far=z+40;
+            GroundLedger.Submit(dig(x-4,y,far,1.5f,new Unity.Mathematics.float3(8,0,0)));
+            bool hidden=!GroundLedger.Open(x,far) && GroundLedger.Cover(x,(float)y,far)>3;
+            ImpactField.Lay(planet,Hull(GroundStroke.Op.Pit,x,far+2,6.4f,6));
+            Check(hidden && GroundLedger.Open(x,far) && OceanWorld.Height(x,far)<y-1.2,"a crater breaks into the tunnel below it and one looks down to its floor");
+            // The hull leaves, and with it the soil that stood in its place.
+            double side=x+40;
+            ImpactField.Lay(planet,Hull(GroundStroke.Op.Press,side,z,5,3));
+            for(int i=-1;i<=1;i+=2) for(int k=0;k<4;k++)
+                GroundLedger.Submit(dig(side+4.4*i,turf-1-k*1.5,z-6,1.6f,new Unity.Mathematics.float3(0,0,10)));
+            float core=OceanWorld.Height(side,z-2);
+            ImpactField.TryPress(planet,side,z,2,out var press);
+            ImpactField.Lay(planet,press.Vacate(planet));
+            Check(OceanWorld.Height(side,z-2)<core-3.5f,$"no core stays behind where a hull was dug out, {core-OceanWorld.Height(side,z-2):F1} m lower");
+
+            // Without the two seconds in which fresh banks slide, since all of
+            // this happens within one frame.
+            float[] Heights()
+            {
+                var heights=new float[3*60*60];
+                for(int i=0;i<heights.Length;i++)
+                {
+                    int part=i/3600, n=i%3600;
+                    double e=(part==2?side:x)-15+n%60*.5, k=(part==1?far:z)-15+n/60*.5;
+                    if(!GroundLedger.TryField(e,k,out var field)) { heights[i]=OceanWorld.Height(e,k); continue; }
+                    field.rest=true;
+                    heights[i]=field.Ask(GroundField.Query.Top,e,k);
+                }
+                return heights;
+            }
+            var before=Heights();
+            var open=new HashSet<(int x,int z)>(GroundLedger.Current.open);
+            var shapes=new List<GroundOp>(GroundLedger.Current.ops);
+            int records=GroundLog.Order.Count;
+            string saved=GroundLog.Capture();
+            GroundLog.Restore(saved);
+            bool same=GroundLedger.Current.open.SetEquals(open) && shapes.Count==GroundLedger.Current.ops.Count && GroundLog.Capture()==saved;
+            for(int i=0;i<shapes.Count && same;i++)
+            {
+                var (a,b)=(shapes[i],GroundLedger.Current.ops[i]);
+                same=a.low.Equals(b.low) && a.high.Equals(b.high) && a.side==b.side && a.loose==b.loose && a.top==b.top;
+            }
+            var after=Heights();
+            int moved=0;
+            for(int i=0;i<after.Length;i++) if(after[i]!=before[i]) moved++;
+            Check(same && moved==0,$"{records} records of hulls and cutters give the same ground again, {moved} of {after.Length} heights differ");
+            GroundLog.Reset();
+            Check(ImpactField.Count==0 && GroundLedger.Count==0 && GroundLog.Order.Count==0,"one new start clears both");
+        }
+
         static void CheckImpactScars(Expedition e)
         {
             // Repeat the same two descents on independent generated clearings.
@@ -7924,14 +8185,38 @@ namespace Heliopause
                 for(int i=0;i<120;i++) flight.Tick(e,Vector3.zero,1f/60,e.Rotation);
                 Check(!flight.Active && flight.HullRest && flight.Position==rest && !e.Lost && !e.damage.Debris,
                     "a buried ship lies still and its pilot is alive");
-                double beside=Math.Round(flight.Latitude*OceanWorld.Radius)+3,along=Math.Round(flight.Longitude*OceanWorld.Radius);
+                // On one side the way it took stays half open.
+                double beside=0,along=0;
                 float buried=float.NegativeInfinity;
-                for(int i=0;i<16;i++) for(int far=0;far<5;far++) buried=Mathf.Max(buried,ImpactField.Sample(beside-3+(3+far)*Math.Cos(i*Math.PI/8),along+(3+far)*Math.Sin(i*Math.PI/8)));
+                for(int i=-3;i<=3;i+=3)
+                for(int j=-3;j<=3;j+=3)
+                {
+                    double x=Math.Round(flight.Latitude*OceanWorld.Radius)+i,z=Math.Round(flight.Longitude*OceanWorld.Radius)+j;
+                    float level=ImpactField.Sample(x,z);
+                    if(level>buried) (buried,beside,along)=(level,x,z);
+                }
                 Check(buried>.05f && ImpactField.Count<=4,$"soil stands {buried:F2} m above the old ground against the hull");
                 // The cabin is cut out of the ground. As soon as the hull moves
                 // there has to be a floor under the opening.
                 double middle=Math.Round(flight.Latitude*OceanWorld.Radius),centre=Math.Round(flight.Longitude*OceanWorld.Radius);
-                typeof(ProximityFlight).GetMethod("Loosen",hidden).Invoke(flight,null);
+                bool ran=e.EngineOn;
+                float spool=e.EngineSpool;
+                void Drive(bool on,float share)
+                {
+                    typeof(Expedition).GetProperty("EngineOn").SetValue(e,on);
+                    typeof(Expedition).GetProperty("EngineSpool").SetValue(e,share);
+                }
+                typeof(Expedition).GetProperty("ThrustCut").SetValue(e,false);
+                Drive(true,1);
+                float seconds=0,creep=0;
+                for(;Held() && seconds<30;seconds+=1f/60)
+                {
+                    if(!flight.Active) flight.Lift();
+                    flight.Tick(e,Vector3.up,1f/60,e.Rotation);
+                    if(seconds<.5f) creep=Mathf.Max(creep,Number(flight,"Breakout"));
+                }
+                Drive(ran,spool);
+                Check(!Held() && seconds is >2 and <14 && creep<.5f,$"held Space pulls the ship out in {seconds:F1} s, at first with no more than {creep:F2} m/s");
                 for(int i=0;i<40;i++) e.weather.Simulate(e,.0001f);
                 Physics.SyncTransforms();
                 float deepest=0;
@@ -7951,16 +8236,14 @@ namespace Heliopause
                     solid|=hit.collider.name=="Ocean island" && hit.distance is >1.8f and <2.2f;
                 Check(deepest<-1.5f && solid,$"breaking loose opens a pit {-deepest:F1} m deep with solid ground at its bottom");
                 buried=ImpactField.Sample(beside,along);
-                string Save() => (string)typeof(ImpactField).GetMethod("Capture",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,null);
-                void Load(string text) => typeof(ImpactField).GetMethod("Restore",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{text});
-                string saved=Save();
+                string saved=GroundLog.Capture();
                 int count=ImpactField.Count;
                 ImpactField.Reset();
                 Check(ImpactField.Sample(beside,along)==0,"a new flight starts on whole ground");
-                Load(saved);
-                Check(ImpactField.Count==count && ImpactField.Sample(beside,along)==buried && Save()==saved,
+                GroundLog.Restore(saved);
+                Check(ImpactField.Count==count && ImpactField.Sample(beside,along)==buried && GroundLog.Capture()==saved,
                     $"{count} strokes come back from {saved.Length} characters exactly as they were");
-                Load(null);
+                GroundLog.Restore(null);
                 // Hundreds of blows on one spot grow deeper, not longer.
                 for(int i=0;i<200;i++) ImpactField.Strike(site.East+40+i%3*.2,site.North,new Vector3(0,-9,0),Vector3.up,.4f);
                 for(int i=0;i<200;i++)

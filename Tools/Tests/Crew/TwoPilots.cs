@@ -1552,6 +1552,7 @@ namespace Heliopause
             }
             yield return Sync("departure");
             if(!IsHost) yield return Connect();
+            else StartCoroutine(DigMeanwhile());
             yield return Roster();
             ChatReturned();
             yield return Exchange("again",ChatText.Global,true);

@@ -522,6 +522,36 @@ namespace Heliopause
             flight.ManualEntry(site.Latitude,site.Longitude,site.Deck+24,new Vector3(0,-78,45));
             for(int i=0;i<900 && !flight.Embedded;i++) flight.Tick(game,Vector3.zero,1f/60,game.Rotation);
             Require(flight.Embedded && game.FreightLanded && game.damage.Scour.Any,"a hard arrival leaves the ship in the ground and its skin scoured");
+            // The crew has dug beside the hull and heaped the earth up behind it,
+            // outside the clearing of the freight terminal.
+            double x=0,z=0;
+            for(int i=0;i<64;i++)
+            {
+                float far=14+4*(i/16);
+                x=flight.Latitude*OceanWorld.Radius+far*Math.Cos(i*Math.PI/8);
+                z=flight.Longitude*OceanWorld.Radius+far*Math.Sin(i*Math.PI/8);
+                if(LandingSite.Freight?.Clear(x,z,14)!=true) break;
+            }
+            float turf=OceanWorld.Height(x,z);
+            for(int i=0;i<4;i++) GroundJudge.Now(OceanWorld.World,new GroundChange(GroundKind.Dig,x,turf-.5-i*.8,z,new Unity.Mathematics.float3(2,-.4f,1),1.1f));
+            GroundJudge.Now(OceanWorld.World,GroundJudge.Heap(x+9,OceanWorld.Height(x+9,z),z,12,0,0,0));
+            // Once its banks have slid, which takes two seconds that pass between
+            // no two lines of this check.
+            float[] Lie()
+            {
+                var heights=new float[41*41];
+                for(int i=0;i<heights.Length;i++)
+                {
+                    double e=x-10+i%41*.5,n=z-10+i/41*.5;
+                    if(!GroundLedger.TryField(e,n,out var field)) { heights[i]=OceanWorld.Height(e,n); continue; }
+                    field.rest=true;
+                    heights[i]=field.Ask(GroundField.Query.Top,e,n);
+                }
+                return heights;
+            }
+            var ground=Lie();
+            int records=GroundLog.Order.Count,bites=GroundLedger.Count;
+            Require(bites>=5 && ground[20*41+20]<turf-2,$"{bites} bites and heaps lie beside the wreck, {turf-ground[20*41+20]:F1} m deep");
             Journey.Save(game);
             var saved=new JourneyStore(DirectoryPath).Latest;
             Require(saved.Port.Buried && saved.Version==JourneyRecord.Schema+1 && saved.Ground.Length>0 && saved.Strikes.Length>1,
@@ -538,6 +568,17 @@ namespace Heliopause
                 Mathf.Abs(flight.Buried-share)<.06f && ImpactField.Count==strokes && game.damage.Scour.Equals(wear) &&
                 Mathf.Abs(game.damage.Integrity-integrity)<.01f && game.damage.LegsIntact==legs,
                 $"continue finds the wreck in its hole, {flight.Buried:P0} in the ground after {share:P0}, with {legs} legs and {integrity:F0}% hull");
+            var again=Lie();
+            Require(GroundLog.Order.Count==records && GroundLedger.Count==bites && System.MemoryExtensions.SequenceEqual<float>(ground,again),
+                $"continue finds the pit and the heap beside it as they were, {records} records in {saved.Ground.Length} characters");
+            // Years of digging have to fit into the file as well.
+            var crater=GroundLog.Order.Find(r=>r.Crash);
+            while(!GroundLog.Full) GroundLog.Order.Add(crater);
+            saved.Ground=GroundLog.Capture();
+            GroundLog.Order.RemoveRange(records,GroundLog.Order.Count-records);
+            Require(new JourneyStore(DirectoryPath).Write(saved) && new JourneyStore(DirectoryPath).Latest?.Ground==saved.Ground,
+                $"a full ground log of {GroundLog.Limit} records and {saved.Ground.Length} characters is saved and read again");
+            Journey.Save(game);
             saved.Port.Buried=false;
             Require(!saved.Valid(),"that version is only for a ship in the ground");
         }

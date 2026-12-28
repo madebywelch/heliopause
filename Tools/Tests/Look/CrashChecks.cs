@@ -10,14 +10,18 @@ namespace Heliopause
     // a way in and a speed, such as crash-soil-hard-90. Whatever it leaves out is
     // taken from the matrix of five grounds, three ways and four speeds. Adding
     // log skips the pictures, exit also gets out, climbs back and pulls free,
-    // cost measures. crash-cliff flies into steep faces, crash-trike buries the
+    // cost measures. Pull holds Space until she is free and weighs the earth, film shows
+    // it and ease lets go again and again. Hatch digs and squeezes out and in.
+    // crash-pits looks for holes in pits of every depth, crash-cables for cables that
+    // hang from nothing, crash-owner puts back the Sounder of the first crash at home,
+    // with film, ease, steps or hatch. crash-cliff flies into steep faces, crash-trike buries the
     // wheels of a parked trike and its owner. Several views are separated by commas. Copied into an isolated project by render.sh.
-    public static class CrashChecks
+    public static partial class CrashChecks
     {
         public delegate IEnumerator Camera(string label,Vector3 eye,Vector3 target,Vector3 up,float fov);
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
 
-        static bool Find(string ground,int world,out double x,out double z)
+        internal static bool Find(string ground,int world,out double x,out double z)
         {
             OceanWorld.World=world;
             x=z=0;
@@ -42,9 +46,9 @@ namespace Heliopause
             return false;
         }
 
-        static IEnumerator Fall(Expedition e,double x,double z,float speed,float pitch,float path,float roll=0)
+        internal static IEnumerator Fall(Expedition e,double x,double z,float speed,float pitch,float path,float roll=0,bool fresh=true)
         {
-            ImpactField.Reset();
+            if(fresh) GroundLog.Reset();
             e.damage.Service();
             typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(e,new object[]{Expedition.Station.Helm});
             typeof(Expedition).GetProperty("GearDown").SetValue(e,speed<30 && pitch==0);
@@ -80,7 +84,7 @@ namespace Heliopause
         static float worst;
         static int bent;
 
-        static void Tell(Expedition e,string label)
+        internal static void Tell(Expedition e,string label)
         {
             var f=e.Local;
             var nose=e.Rotation*Vector3.forward;
@@ -159,6 +163,32 @@ namespace Heliopause
                 e.weather.Simulate(e,.0001f);
                 Debug.Log(FormattableString.Invariant($"LOOK cost stroke {k}: {clock.Elapsed.TotalMilliseconds-before:F1} ms to publish the ground, idle {before:F1} ms"));
             }
+            ImpactField.Reset();
+            // The same for each step of the ground while a hull is pulled out.
+            var press=new GroundStroke(GroundStroke.Op.Press,OceanWorld.World,east,north,13,4.5f,Vector2.up,3,1,1.3f,11);
+            ImpactField.Lay(OceanWorld.World,press);
+            for(int i=0;i<10;i++) e.weather.Simulate(e,.0001f);
+            press=press.Loosen(OceanWorld.World,480);
+            double all=0,most=0;
+            for(int k=1;k<=10;k++)
+            {
+                var idle=System.Diagnostics.Stopwatch.StartNew();
+                e.weather.Simulate(e,.0001f);
+                double before=idle.Elapsed.TotalMilliseconds;
+                ImpactField.Lay(OceanWorld.World,press.Slump(OceanWorld.World,1-.1f*k));
+                // The tiles are laid one in a frame, and their clods after them.
+                double took=0;
+                for(int i=0;i<10;i++)
+                {
+                    var clock=System.Diagnostics.Stopwatch.StartNew();
+                    e.weather.Simulate(e,.0001f);
+                    double frame=clock.Elapsed.TotalMilliseconds-before;
+                    took+=frame;
+                    most=Math.Max(most,frame);
+                }
+                all+=took;
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK cost of a step of the pull: {all/10:F1} ms on average over all its frames, {most:F1} ms in the longest frame"));
             ImpactField.Reset();
         }
 
@@ -301,6 +331,399 @@ namespace Heliopause
             if(e.EngineOn) e.HelmAction("Engine");
         }
 
+        // Things that the ship draws anew in every frame stay in a picture for which
+        // it stands still.
+        sealed class Redraw : MonoBehaviour
+        {
+            internal Expedition game;
+            void LateUpdate() { if(!game.enabled) { game.weather.Crash.Tick(game,1e-6f); game.Home.Draw(); } }
+        }
+
+        static IEnumerator Wait(float seconds) { for(float until=Time.time+seconds;Time.time<until;) yield return null; }
+        static object Call(Expedition e,string name,params object[] with) => typeof(Expedition).GetMethod(name,Hidden).Invoke(e,with);
+
+        // Earth above the old surface less what is missing and what the hull takes up.
+        static float Solid(Expedition e,double x,double z)
+        {
+            double sum=0;
+            for(double i=x-45;i<=x+45;i++) for(double j=z-45;j<=z+45;j++) sum+=ImpactField.Sample(i,j);
+            return (float)sum-HullForm.Current.Settle(e.Rotation,(px,pz)=>(OceanWorld.TryFloor(e.Latitude*OceanWorld.Radius+px,
+                e.SurfaceAngle*OceanWorld.Radius+pz,out float y)?y:0)-e.Local.Position.y).volume;
+        }
+
+        // Down onto a pit in a fine grid. Every ray has to meet the ground where the
+        // ground says that it is. A hole in the mesh lets it through.
+        static int Leaks(Expedition e,double x,double z,float radius,out float worst)
+        {
+            Physics.SyncTransforms();
+            int lost=0;
+            worst=0;
+            var inverse=Quaternion.Inverse(e.Rotation);
+            for(float i=-radius;i<=radius;i+=.31f)
+            for(float j=-radius;j<=radius;j+=.31f)
+            {
+                double east=x+i,north=z+j;
+                if(!OceanWorld.TryFloor(east,north,out float floor)) continue;
+                var p=new Vector3((float)(east-e.Latitude*OceanWorld.Radius),floor-e.Local.Position.y,(float)(north-e.SurfaceAngle*OceanWorld.Radius));
+                float best=float.PositiveInfinity;
+                foreach(var hit in Physics.RaycastAll(inverse*(p+Vector3.up*3),inverse*Vector3.down,9,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(hit.collider.name=="Ocean island") best=Mathf.Min(best,Mathf.Abs(hit.distance-3));
+                if(best>.08f) lost++;
+                else worst=Mathf.Max(worst,best);
+            }
+            return lost;
+        }
+
+        static void Judge(bool well,string what)
+        {
+            if(well) Debug.Log("LOOK pass "+what);
+            else Debug.LogError("LOOK fail "+what);
+        }
+
+        // Pits of every depth on every ground, from above and from the rim, and the
+        // place of a wreck that settled again and again on its way out.
+        static IEnumerator Pits(Expedition e,Camera shoot,(string,int)[] grounds,Predicate<string> has,bool quiet)
+        {
+            foreach(var (ground,world) in grounds)
+            {
+                if(!has(ground) && Array.Exists(grounds,g=>has(g.Item1))) continue;
+                if(!Find(ground,world,out double x,out double z)) { Debug.LogError("No "+ground+" site"); continue; }
+                foreach(float depth in new[]{1f,3,7,15,30})
+                {
+                    ImpactField.Reset();
+                    typeof(Expedition).GetProperty("GearDown").SetValue(e,false);
+                    OceanWorld.TryLand(x,z,out float deck,out _);
+                    float radius=2+1.6f*depth,away=radius+34;
+                    void Hang() { e.Local.ManualEntry((x-away)/OceanWorld.Radius,z/OceanWorld.Radius,deck+22,Vector3.zero); e.StopTurn(Quaternion.identity); }
+                    Hang();
+                    e.weather.DebugPanel.Set(e,WeatherPreset.Clear);
+                    e.enabled=false;
+                    for(int i=0;i<70;i++) e.weather.Simulate(e,.0001f);
+                    ImpactField.Lay(world,new GroundStroke(GroundStroke.Op.Pit,world,x,z,depth,radius,Vector2.up,depth,.75f,.12f*depth,3+depth));
+                    // The hull that made it lies in the hole, moves, lies again and is gone.
+                    for(int k=0;k<4;k++)
+                    {
+                        float floor=deck-depth*(1-.2f*k);
+                        Wreck.Lie(x+k,floor,z,Quaternion.Euler(50,20*k,0));
+                        ImpactField.Refresh(world,x,z,HullForm.Current.reach);
+                        for(int i=0;i<12;i++) e.weather.Simulate(e,.0001f);
+                        Wreck.Clear();
+                        ImpactField.Refresh(world,x,z,HullForm.Current.reach);
+                        for(int i=0;i<12;i++) e.weather.Simulate(e,.0001f);
+                    }
+                    string label=$"crash-pits-{ground}-{depth:0}";
+                    int lost=Leaks(e,x,z,Mathf.Min(radius+3,24),out float off);
+                    Judge(lost==0,$"{label}: {lost} rays fall through the ground, the rest meet it within {off*100:F1} cm");
+                    if(!quiet)
+                    {
+                        OceanWorld.TryFloor(x,z,out float bottom);
+                        var pit=new Vector3(away,bottom-e.Local.Position.y,0);
+                        for(float until=Time.time+ImpactField.Ease+.3f;Time.time<until;) { e.weather.Simulate(e,.0001f); yield return null; }
+                        yield return shoot(label+"-high",pit+new Vector3(.1f,12+2.4f*radius,-.1f),pit,Vector3.forward,54);
+                        yield return shoot(label+"-near",pit+new Vector3(.4f*radius,1.7f+.4f*depth,-.4f*radius),pit,Vector3.up,74);
+                    }
+                    e.enabled=true;
+                }
+            }
+            ImpactField.Reset();
+        }
+
+        // Every loose cable of a broken ship hangs from metal that is there, with the
+        // doors shut and open, wherever she was hit.
+        static IEnumerator Cables(Expedition e,Camera shoot,bool quiet)
+        {
+            var parts=e.weather.GetComponentInChildren<KestrelModel>(true).Parts;
+            var meshes=new System.Collections.Generic.Dictionary<Mesh,(Vector3[] p,int[] t)>();
+            float Off(Vector3 root)
+            {
+                float best=9;
+                foreach(var part in parts)
+                {
+                    if(!part.Renderer || !part.Renderer.enabled || !part.Transform.gameObject.activeInHierarchy) continue;
+                    var frame=part.Transform.localToWorldMatrix;
+                    var local=frame.inverse.MultiplyPoint3x4(root);
+                    if(part.Mesh.bounds.SqrDistance(local)>=Mathf.Min(best*best,.2f)) continue;
+                    if(!meshes.TryGetValue(part.Mesh,out var m)) meshes[part.Mesh]=m=(part.Mesh.vertices,part.Mesh.triangles);
+                    for(int i=0;i<m.t.Length;i+=3) best=Mathf.Min(best,Gap(local,m.p[m.t[i]],m.p[m.t[i+1]],m.p[m.t[i+2]]));
+                }
+                return best;
+            }
+            static float Gap(Vector3 p,Vector3 a,Vector3 b,Vector3 c)
+            {
+                var n=Vector3.Cross(b-a,c-a);
+                float area=n.magnitude;
+                if(area>1e-9f)
+                {
+                    n/=area;
+                    float d=Vector3.Dot(p-a,n);
+                    var q=p-n*d;
+                    if(Vector3.Dot(Vector3.Cross(b-a,q-a),n)>=0 && Vector3.Dot(Vector3.Cross(c-b,q-b),n)>=0 && Vector3.Dot(Vector3.Cross(a-c,q-c),n)>=0) return Mathf.Abs(d);
+                }
+                float Side(Vector3 u,Vector3 v) { var w=v-u; return (p-u-w*Mathf.Clamp01(Vector3.Dot(p-u,w)/Mathf.Max(1e-9f,w.sqrMagnitude))).magnitude; }
+                return Mathf.Min(Side(a,b),Mathf.Min(Side(b,c),Side(c,a)));
+            }
+            var slide=typeof(Expedition).GetField("slide",Hidden);
+            void Doors(float open)
+            {
+                slide.SetValue(e,open);
+                Call(e,"MoveHatch");
+                e.CargoRamp?.Pose(open,-18*open);
+                Physics.SyncTransforms();
+            }
+            int total=0,loose=0,places=0;
+            bool sounder=Fleet.Active.Stern;
+            e.enabled=false;
+            for(float z=sounder ? -17.7f : -12;z<14;z+=2.6f)
+            for(int side=0;side<5;side++)
+            {
+                float turn=(side*72+13*z)*Mathf.Deg2Rad;
+                var out_=new Vector3(Mathf.Cos(turn),Mathf.Sin(turn),0);
+                e.damage.Service();
+                var skin=HullForm.Current.skin;
+                var at=skin[0];
+                foreach(var s in skin)
+                    if((s.point-new Vector3(0,1,z)-3*out_).sqrMagnitude<(at.point-new Vector3(0,1,z)-3*out_).sqrMagnitude && Vector3.Dot(s.normal,out_)>.3f) at=s;
+                e.damage.Contact(at.point,-at.normal,99,0);
+                e.damage.Contact(at.point+Vector3.forward*2,-at.normal,30,0);
+                for(int i=0;i<4000 && !e.damage.skin.Settled;i++) yield return null;
+                yield return null;
+                places++;
+                var plating=e.damage.skin.Plating;
+                foreach(float open in new[]{0f,1})
+                {
+                    Doors(open);
+                    foreach(var (roots,where) in new[]{(plating.hungOutside,"outside"),(plating.hungInside,"in the cabin")})
+                    foreach(var root in roots)
+                    {
+                        total++;
+                        float off=Off(root);
+                        if(off<.06f) continue;
+                        loose++;
+                        if(loose<20) Debug.Log($"LOOK cable {where} at {root:F2}, doors {(open>0 ? "open" : "shut")}, is {off*100:F0} cm from anything, hit at {at.point:F1}");
+                    }
+                    if(!quiet && sounder && open>0 && z<-17 && side%3==0)
+                    {
+                        yield return shoot($"crash-cables-stern-{side}",new(.6f,1.65f,-16.4f),new(1.3f,2.2f,-18.4f),Vector3.up,74);
+                        yield return shoot($"crash-cables-behind-{side}",new(5,2.4f,-23),new(0,1.4f,-17),Vector3.up,52);
+                    }
+                }
+                Doors(0);
+                if(side==4) Debug.Log($"LOOK cables up to station {z:F1}: {total-loose} of {total} hang from the ship");
+            }
+            e.damage.Service();
+            e.enabled=true;
+            Judge(loose==0 && total>100,$"crash-cables: {total-loose} of {total} cables hang from the ship after {places} hits, with the doors shut and open");
+        }
+
+        // A place at the side door, metres out from the middle of the ship and up.
+        static Vector3 Door(Expedition e,float across,float up) => new(across*e.Hull.Entry.Out,up,e.Hull.Entry.Z);
+
+        // The Sounder that the owner drove into the ground, in his own hole. Another
+        // ship is hit where her own skin lies nearest.
+        static IEnumerator Owned(Expedition e)
+        {
+            const double x=28257.337,z=-10451.4907;
+            ImpactField.Reset();
+            e.damage.Service();
+            if(e.EngineOn) e.HelmAction("Engine");
+            OceanWorld.World=0;
+            ImpactField.Lay(0,new GroundStroke(GroundStroke.Op.Press,0,28257.27,-10450.82,13.61f,4.48f,Vector2.up,.09f,1,1.28f,11.59f));
+            var pose=new Quaternion(.45245f,-.041635f,.02015f,.89059f).normalized;
+            e.Local.Park(LandingSite.Recover(new Mooring { World=0,East=x,North=z,Deck=4.8415f,Pose=pose,Buried=true }));
+            e.StopTurn(pose);
+            e.Local.Restore(pose);
+            foreach(var (p,n,speed) in new[]{ (new Vector3(-1.25f,.16f,15.5f),Vector3.back,99.3f),(new(-3.25f,2.36f,-5.75f),new(0,-.76f,-.65f),27.4f),
+                (new(-2.75f,-.25f,13.5f),Vector3.back,85.8f),(new(-1.75f,4.09f,-9.75f),new(.77f,-.64f,0),27.6f),(new(1.75f,2.65f,-17.75f),new(0,-.76f,.64f),20.1f),
+                (new(-6.25f,3.85f,-10.25f),new(.61f,-.79f,0),25.4f) })
+            {
+                var hit=p;
+                if(!e.Hull.Stern)
+                {
+                    var skin=HullForm.Current.skin;
+                    hit=skin[0].point;
+                    foreach(var s in skin) if((s.point-p).sqrMagnitude<(hit-p).sqrMagnitude) hit=s.point;
+                }
+                e.damage.Contact(hit,n,speed,0);
+            }
+            e.weather.DebugPanel.Set(e,WeatherPreset.Clear);
+            yield return Wait(3);
+            for(int i=0;i<4000 && !e.damage.skin.Settled;i++) yield return null;
+        }
+
+        // Space, held until she is out. Film shows it, ease lets go again and again.
+        static IEnumerator Pull(Expedition e,Camera shoot,string label,bool film,bool ease)
+        {
+            double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
+            Call(e,"SetStation",Expedition.Station.Helm);
+            Debug.Log($"LOOK {label} the pilot reads: {e.Stuck}");
+            e.damage.Patch();
+            Debug.Log($"LOOK {label} the pilot reads: {e.Stuck}");
+            e.HelmAction("Engine");
+            while(e.EngineSpool<1) yield return null;
+            Debug.Log($"LOOK {label} the pilot reads: {e.Stuck}");
+            if(film)
+            {
+                // What he sees from the chair, with the line that says what to press.
+                var hud=e.GetComponent<Instruments>();
+                hud.enabled=true;
+                yield return Wait(.3f);
+                var eyes=e.eyes.transform;
+                yield return shoot(label+"-told",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+                hud.enabled=false;
+            }
+            float ground=e.Local.Position.y+e.Local.SurfaceRise,before=Solid(e,x,z),whole=e.Local.Buried*HullForm.Current.volume,start=Time.time,paused=0,shot=0,said=0,worst=0,sum=0;
+            int frame=0,frames=0;
+            var redraw=e.gameObject.AddComponent<Redraw>();
+            redraw.game=e;
+            float Clock() => Time.time-start-paused;
+            e.HelmAction("Hover");
+            float turned=Clock();
+            while(e.Local.Embedded && Clock()<60)
+            {
+                yield return null;
+                float now=Clock();
+                worst=Mathf.Max(worst,Time.unscaledDeltaTime*1000);
+                sum+=Time.unscaledDeltaTime*1000;
+                frames++;
+                if(ease && now-turned>(e.Holding ? 1.6f : .7f)) { e.HelmAction("Hover"); turned=now; }
+                if(now-said>.5f)
+                {
+                    said=now;
+                    ImpactField.TryPress(OceanWorld.World,x,z,30,out var held);
+                    Debug.Log($"LOOK {label} {now:F1} s: {e.Local.Breakout:F2} m/s, height {e.Local.Position.y:F1}, buried {e.Local.Buried:P0}, heap {held.enter:P0}, on deck {e.weather.Crash.Load:F1} m³, solid {Solid(e,x,z):F0} m³ | {e.Stuck}");
+                }
+                if(!film || now-shot<.7f) continue;
+                var turn=Quaternion.Inverse(e.Rotation);
+                float rise=ground-e.Local.Position.y,held0=Time.time;
+                yield return shoot($"{label}-film-{frame++}",turn*(new Vector3(17,11,21)+Vector3.up*rise),turn*(new Vector3(0,2,0)+Vector3.up*rise),turn*Vector3.up,58);
+                paused+=Time.time-held0;
+                shot=Clock();
+            }
+            float after=Solid(e,x,z),took=Clock();
+            Judge(!e.Local.Embedded && Mathf.Abs(after-before)<.03f*whole,
+                $"{label}: free after {took:F1} s, earth {before:F0} m³ before and {after:F0} m³ after a hull of {whole:F0} m³, frames {sum/frames:F0} ms, worst {worst:F0}");
+            yield return Wait(4);
+            e.Local.ManualEntry((x+45)/OceanWorld.Radius,(z+10)/OceanWorld.Radius,e.Local.Position.y+4,Vector3.zero);
+            yield return Wait(1);
+            int lost=Leaks(e,x,z,14,out float off);
+            Judge(lost==0,$"{label}: {lost} rays fall through the pit, the rest meet it within {off*100:F1} cm");
+            var inverse=Quaternion.Inverse(e.Rotation);
+            OceanWorld.TryFloor(x,z,out float floor);
+            var pit=new Vector3((float)(x-e.Latitude*OceanWorld.Radius),floor-e.Local.Position.y,(float)(z-e.SurfaceAngle*OceanWorld.Radius));
+            yield return shoot(label+"-pit-high",inverse*(pit+new Vector3(3,38,-3)),inverse*pit,inverse*Vector3.forward,52);
+            yield return shoot(label+"-pit-side",inverse*(pit+new Vector3(14,13,-10)),inverse*pit,inverse*Vector3.up,58);
+            yield return shoot(label+"-pit-in",inverse*(pit+new Vector3(4,3,-4)),inverse*pit,inverse*Vector3.up,70);
+            UnityEngine.Object.Destroy(redraw);
+            e.HelmAction("Engine");
+        }
+
+        // From the hold onto the ramp of the tilted wreck and back, over its edge, and
+        // through the hatch. No frame may turn the view by more than a quick glance.
+        static IEnumerator Steps(Expedition e,Camera shoot)
+        {
+            Call(e,"SetStation",Expedition.Station.Walking);
+            if(!e.RampRequested) e.ToggleCargoRamp();
+            yield return Wait(9);
+            e.enabled=false;
+            var motor=e.GetComponent<CharacterController>();
+            float yaw=180,pitch=8;
+            const float dt=1f/60;
+            foreach(var (name,start,heading,stride,frames,fast) in new[]{
+                ("out",new Vector3(.4f,.05f,e.CargoRamp.Sill.z+2),180f,Vector3.forward,190,false),("back",Vector3.zero,0,Vector3.forward,230,false),
+                ("aside",new(1.2f,.05f,e.CargoRamp.Sill.z+1.4f),180,new Vector3(.45f,0,.9f).normalized,150,true) })
+            {
+                if(start!=Vector3.zero)
+                {
+                    motor.enabled=false;
+                    e.transform.position=start;
+                    e.Feet.Reset();
+                    (yaw,pitch)=(heading,8);
+                }
+                // Back with the eyes on the sky, which must not turn the way round.
+                else (yaw,pitch)=(yaw+180,-60);
+                var eyes=e.eyes.transform;
+                e.Feet.Face(ref yaw,ref pitch);
+                eyes.localRotation=e.Feet.Gaze(pitch);
+                yield return null;
+                var look=eyes.rotation;
+                var at=eyes.position-e.transform.position;
+                float turn=0,step=0,all=0,lean=0;
+                var stance=e.Feet.Stance;
+                int changes=0,shown=0;
+                bool outside=e.Outside;
+                for(int i=0;i<frames;i++)
+                {
+                    e.Feet.Face(ref yaw,ref pitch);
+                    e.Feet.Walk(stride,fast,false,false,dt,true);
+                    eyes.localRotation=e.Feet.Gaze(pitch);
+                    turn=Mathf.Max(turn,Quaternion.Angle(look,eyes.rotation));
+                    step=Mathf.Max(step,Vector3.Distance(at,eyes.position-e.transform.position));
+                    if(name=="back" && outside!=e.Outside && changes<9) Debug.Log($"LOOK steps {i}: {(e.Outside?"outside":"aboard")} at {e.transform.position:F3} grounded {e.Feet.Grounded} vertical {e.Feet.VerticalSpeed:F2} yaw {yaw:F0} pitch {pitch:F0} gravity {e.Feet.GravityWalk}");
+                    all+=Quaternion.Angle(look,eyes.rotation);
+                    lean=Mathf.Max(lean,Quaternion.Angle(stance,e.Feet.Stance));
+                    stance=e.Feet.Stance;
+                    (look,at)=(eyes.rotation,eyes.position-e.transform.position);
+                    if(outside!=e.Outside) { outside=!outside; changes++; }
+                    if(e.Feet.Unsteady>0 && shown<4 && e.Feet.Unsteady<.95f-.3f*shown)
+                        yield return shoot($"crash-steps-{name}-{shown++}",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+                    if(i%3==0) yield return null;
+                }
+                Judge(turn<4 && lean<5 && step<.16f && changes>0,$"crash-steps {name}: at most {turn:F1} degrees and {step*100:F0} cm of the eye over the feet in a frame, {all:F0} degrees in all, the body others see at most {lean:F1} in a frame, {changes} changes of up, ends {(e.Outside ? "outside" : "aboard")} at {e.transform.position:F1}");
+            }
+            motor.enabled=false;
+            e.transform.position=Kestrel.Spawn;
+            e.Feet.Reset();
+            motor.enabled=true;
+            e.enabled=true;
+            if(e.RampRequested) e.ToggleCargoRamp();
+        }
+
+        // Dig, squeeze out, look back and squeeze in, frame by frame.
+        static IEnumerator Hatch(Expedition e,Camera shoot,string label)
+        {
+            var redraw=e.gameObject.AddComponent<Redraw>();
+            redraw.game=e;
+            Call(e,"SetStation",Expedition.Station.Walking);
+            yield return Wait(1);
+            var motor=e.GetComponent<CharacterController>();
+            motor.enabled=false;
+            e.transform.position=Door(e,1.55f,.04f);
+            typeof(Expedition).GetField("yaw",Hidden).SetValue(e,90f*e.Hull.Entry.Out);
+            typeof(Expedition).GetField("pitch",Hidden).SetValue(e,4f);
+            motor.enabled=true;
+            for(int k=0;k<10;k++) yield return null;
+            Debug.Log($"LOOK {label} cover {e.HatchCover:F2} prompt '{e.Prompt}'");
+            var eyes=e.eyes.transform;
+            IEnumerator Act(string name,string method)
+            {
+                var (at,look)=(eyes.position,eyes.rotation);
+                float step=0,turn=0,clock=0;
+                int shown=0;
+                Call(e,method);
+                for(int i=0;i<400 && (i<2 || e.ChangingSeat);i++)
+                {
+                    yield return null;
+                    clock+=Time.deltaTime;
+                    step=Mathf.Max(step,Vector3.Distance(at,eyes.position));
+                    turn=Mathf.Max(turn,Quaternion.Angle(look,eyes.rotation));
+                    (at,look)=(eyes.position,eyes.rotation);
+                    if(clock<.12f+.3f*shown) continue;
+                    yield return shoot($"{label}-{name}-{shown++}",eyes.position,eyes.position+eyes.forward,eyes.up,64);
+                }
+                Judge(clock is >.5f and <2.2f && step<1.1f && turn<24,$"{label} {name}: {clock:F2} s, at most {step*100:F0} cm and {turn:F0} degrees in a frame of 1/30 s, {(e.Outside ? "outside" : "aboard")} at {e.transform.position:F1}, cover {e.HatchCover:F2}, says '{e.Message}' and '{e.Prompt}'");
+            }
+            if(e.HatchCover>.25f) yield return Act("dig","DigOut");
+            yield return Act("out","ClimbOut");
+            yield return Wait(1);
+            Judge(e.Outside && e.Feet.Grounded,label+" the pilot stands outside");
+            yield return shoot(label+"-outside",eyes.position,e.weather.transform.TransformPoint(Door(e,3f,1f)),eyes.up,64);
+            Debug.Log($"LOOK {label} outside prompt '{e.Prompt}'");
+            yield return Act("in","ClimbIn");
+            yield return Wait(1);
+            Judge(!e.Outside && e.Feet.Grounded,label+" the pilot is back aboard");
+            UnityEngine.Object.Destroy(redraw);
+        }
+
         public static IEnumerator Visit(Expedition e,string only,Camera shoot)
         {
             var grounds=new[]{("soil",0),("sand",1),("dune",1),("rock",0),("snow",3)};
@@ -313,6 +736,21 @@ namespace Heliopause
             var words=view.Split('-');
             bool Has(string word) => Array.IndexOf(words,word)>=0;
             bool quiet=Has("log");
+            if(Has("trial")) { yield return Trial(e,shoot,Has,view,Array.Find(words,w=>float.TryParse(w,out _)) is string pace ? float.Parse(pace) : 90); continue; }
+            if(Has("pits")) { yield return Pits(e,shoot,grounds,Has,quiet); continue; }
+            if(Has("cables")) { yield return Cables(e,shoot,quiet); continue; }
+            if(Has("owner"))
+            {
+                yield return Owned(e);
+                var turn=Quaternion.Inverse(e.Rotation);
+                float over=e.Local.SurfaceRise;
+                yield return shoot("crash-owner",turn*(new Vector3(-22,10,-15)+Vector3.up*over),turn*(Vector3.up*(over+2)),turn*Vector3.up,58);
+                Debug.Log($"LOOK earth at the windows: {(GameObject.Find("Soil at the glass") is GameObject sheet && sheet ? sheet.GetComponent<MeshFilter>().sharedMesh.vertexCount : 0)} corners");
+                if(Has("steps")) yield return Steps(e,shoot);
+                if(Has("hatch")) yield return Hatch(e,shoot,"crash-owner-hatch");
+                if(Has("film") || Has("ease")) yield return Pull(e,shoot,"crash-owner"+(Has("ease")?"-ease":""),Has("film"),Has("ease"));
+                continue;
+            }
             if(Has("cliff")) { yield return Cliffs(e,shoot,quiet); continue; }
             if(Has("trike")) { yield return Bystanders(e,shoot); continue; }
             float named=0;
@@ -342,6 +780,8 @@ namespace Heliopause
                     var f=e.Local;
                     string label=$"crash-{ground}-{way}-{speed:0}";
                     Tell(e,label);
+                    if(Has("pull") && f.Embedded) { yield return Pull(e,shoot,label,Has("film"),Has("ease")); continue; }
+                    if(Has("hatch")) { yield return Hatch(e,shoot,label); continue; }
                     if(Has("exit")) { yield return Leave(e,shoot,label); continue; }
                     if(quiet) continue;
                     var inverse=Quaternion.Inverse(e.Rotation);

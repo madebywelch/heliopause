@@ -1,0 +1,516 @@
+using System;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using static Unity.Mathematics.math;
+
+namespace Heliopause
+{
+    struct GroundOp
+    {
+        public double x, z;
+        public float y, radius, settle;
+        public float3 run, low, high;   // Bounds of the bore or the heap
+        // A bore that reaches loose ground also moves the bank above it, this
+        // far to the side and between these heights. Zero where rock holds.
+        public float side, loose, top;
+        public GroundKind kind;
+        public bool level;
+
+        // The bank by itself, and then everything that the stroke can touch.
+        public readonly void Bank(out float3 least,out float3 most)
+        {
+            least=min(0,run)-side;
+            most=max(0,run)+side;
+            least.y=loose;
+            most.y=top;
+        }
+
+        public readonly void Reach(out float3 least,out float3 most)
+        {
+            (least,most)=(low,high);
+            if(side<=0) return;
+            Bank(out var under,out var over);
+            least=min(least,under);
+            most=max(most,over);
+        }
+    }
+
+    // One corner of the four metre lattice that also carries the terrain.
+    struct GroundNode
+    {
+        public float height, soil, rock;    // Share of bedrock in the turf, as GroundMatter has it
+        public float3 normal;
+        public float4 cover;
+    }
+
+    // Signed distance to the ground, negative inside it. The untouched planet
+    // supplies the first value from its own height function. Each change then
+    // cuts or adds in order. Both the mesh and every query read this one field.
+    // A point reads only the list of its own four metre block, so the cost of
+    // an answer does not grow with what was dug elsewhere or long ago.
+    struct GroundField
+    {
+        public const int Spacing=OceanWorld.Spacing, Block=4, Split=8, Cells=Split*Split*Split;
+        // Angles of rest. A bank of undisturbed earth holds a little steeper
+        // than the same earth once it has been dug and poured.
+        public const float Bank=.87f, Heap=.61f;
+        // Every block knows all strokes within this distance of its border. An
+        // open cell has no wall within the other one.
+        public const float Near=.8f, Clear=.4f;
+
+        [ReadOnly] public NativeArray<GroundOp> ops;
+        [ReadOnly] public NativeArray<int> ids;     // Strokes of each block, in order
+        [ReadOnly] public NativeArray<int3> blocks; // Where that list starts, its length, and its open cells or -1
+        // For each half metre cell of a crowded block: nought, or one more than the
+        // place in the list from which strokes still count. Before it is air.
+        [ReadOnly] public NativeArray<int> voids;
+        [ReadOnly] public NativeArray<GroundNode> nodes;
+        // What hulls did to the land, on its own metre lattice. Empty where nothing struck.
+        [ReadOnly] public NativeArray<float> scars;
+        public int3 origin, size;                   // Of the blocks
+        public int x, z, side, scarX, scarZ, scarSide;
+        public bool rest;                           // Ask for the shape after every bank has come to rest
+
+        internal struct Column
+        {
+            public float height, head, steep;  // Surface, top of the rock, vertical to true distance
+            public float moved;                // How far hulls have raised or lowered that surface
+            public float2 grade;
+        }
+
+        internal struct Sample
+        {
+            public float distance, touch;   // To the ground, and to the nearest cut
+            public bool spoil;
+        }
+
+        // The same diagonal as the terrain triangles. A smooth height would
+        // leave a sliver between the two meshes along every ridge.
+        static float3 Corners(float a,float b,float c,float d,float u,float v) => u+v<=1
+            ? float3(a+u*(b-a)+v*(c-a),b-a,c-a)
+            : float3(d+(u-1)*(d-c)+(v-1)*(d-b),d-c,d-b);
+
+        void Cell(double east,double north,out int k,out float u,out float v)
+        {
+            double a=east/Spacing-x, b=north/Spacing-z;
+            int i=clamp((int)Math.Floor(a),0,side-2), j=clamp((int)Math.Floor(b),0,side-2);
+            u=saturate((float)(a-i));
+            v=saturate((float)(b-j));
+            k=j*side+i;
+        }
+
+        public Column At(double east,double north)
+        {
+            Cell(east,north,out int k,out float u,out float v);
+            var a=nodes[k]; var b=nodes[k+1]; var c=nodes[k+side]; var d=nodes[k+side+1];
+            var h=Corners(a.height,b.height,c.height,d.height,u,v);
+            h.yz/=Spacing;
+            float moved=0;
+            if(scars.Length>0)
+            {
+                double p=east-scarX, q=north-scarZ;
+                int i=(int)Math.Floor(p), j=(int)Math.Floor(q);
+                if(i>=0 && j>=0 && i<scarSide-1 && j<scarSide-1)
+                {
+                    int n=j*scarSide+i;
+                    var shift=Corners(scars[n],scars[n+1],scars[n+scarSide],scars[n+scarSide+1],(float)(p-i),(float)(q-j));
+                    h+=shift;
+                    moved=shift.x;
+                }
+            }
+            return new Column { height=h.x, grade=h.yz, steep=rsqrt(1+lengthsq(h.yz)), moved=moved,
+                head=h.x-Corners(a.soil,b.soil,c.soil,d.soil,u,v).x };
+        }
+
+        public void Paint(double east,double north,out float3 normal,out float4 cover,out float rock)
+        {
+            Cell(east,north,out int k,out float u,out float v);
+            var a=nodes[k]; var b=nodes[k+1]; var c=nodes[k+side];
+            float w=1-u-v;
+            if(w<0)
+            {
+                a=nodes[k+side+1];
+                (b,c)=(c,b);
+                (u,v)=(1-u,1-v);
+                w=1-u-v;
+            }
+            normal=normalize(w*a.normal+u*b.normal+v*c.normal);
+            cover=w*a.cover+u*b.cover+v*c.cover;
+            rock=w*a.rock+u*b.rock+v*c.rock;
+            if(scars.Length==0) return;
+            // The central difference that IslandStream.ImpactPatch lights its
+            // metre lattice with, or a crater would show the edge of a square.
+            double p=east-scarX, q=north-scarZ;
+            int i=(int)Math.Floor(p), j=(int)Math.Floor(q);
+            if(i<1 || j<1 || i>=scarSide-2 || j>=scarSide-2) return;
+            float along=(float)(p-i), aside=(float)(q-j);
+            var field=scars;
+            int row=scarSide;
+            float2 Slope(int n) => .5f*float2(field[n+1]-field[n-1],field[n+row]-field[n-row]);
+            int at=j*scarSide+i;
+            var near=along+aside<=1?(1-along-aside)*Slope(at)+along*Slope(at+1)+aside*Slope(at+scarSide):
+                (along+aside-1)*Slope(at+scarSide+1)+(1-along)*Slope(at+scarSide)+(1-aside)*Slope(at+1);
+            normal.xz-=normal.y*near;
+            normal=normalize(normal);
+        }
+
+        static float Hash(int3 p) => (hash(p)>>8)*(1f/16777216);
+
+        // Straight between random heights, so its slopes are flat facets.
+        static float Joint(double at,int set)
+        {
+            double cell=Math.Floor(at);
+            return lerp(Hash(int3((int)cell,set,17)),Hash(int3((int)cell+1,set,17)),(float)(at-cell))-.5f;
+        }
+
+        // Rock parts along its bedding and two steep joint sets. Three facets
+        // that cross give the broken blocks of a real face without a texture.
+        // The spacings divide the 4 km that the shader wraps at.
+        static float Facets(double east,float y,double north,float size)
+        {
+            double bed=.125*east+.98*y-.075*north, across=.71*east-.09*y+.69*north, along=-.66*east+.16*y+.73*north;
+            return size*(Joint(bed/.625,1)+1.1f*Joint(across/.8,2)+1.1f*Joint(along,3)
+                +.45f*Joint(across/.27+.6*bed,4)+.45f*Joint(along/.31-.4*bed,5));
+        }
+
+        static float Clods(double east,float y,double north,float size)
+        {
+            // Turned, or the lumps of a long heap line up in rows.
+            (east,north)=(.79*east-.61*north+.23*y,.61*east+.79*north);
+            double i=Math.Floor(east), j=Math.Floor(y), k=Math.Floor(north);
+            var f=float3((float)(east-i),(float)(y-j),(float)(north-k));
+            f=f*f*(3-2*f);
+            var p=int3((int)i,(int)j,(int)k);
+            float Row(int b,int c) => lerp(Hash(p+int3(0,b,c)),Hash(p+int3(1,b,c)),f.x);
+            return size*(lerp(lerp(Row(0,0),Row(1,0),f.y),lerp(Row(0,1),Row(1,1),f.y),f.z)-.5f);
+        }
+
+        // Roughness belongs to the place, not to the stroke, so one sample is
+        // enough for every stroke that comes near it. Most need none.
+        internal struct Grain
+        {
+            bool rock, soil;
+            float facets, clods, slide;
+
+            internal float Facets(double x,float y,double z)
+            {
+                if(!rock) { facets=GroundField.Facets(x,y,z,1); rock=true; }
+                return facets;
+            }
+
+            internal float Clods(double x,float y,double z,out float slides)
+            {
+                if(!soil)
+                {
+                    clods=GroundField.Clods(x/.41,y/.41f,z/.41,1);
+                    // Slides leave a ragged edge, a few metres to a bay, and
+                    // lumps between.
+                    slide=GroundField.Clods(x/1.9,y/3.1f,z/1.9,.34f)+GroundField.Clods(x/.55,y/.55f,z/.55,.15f);
+                    soil=true;
+                }
+                slides=slide;
+                return clods;
+            }
+        }
+
+        internal static float Box(float3 p,in GroundOp op)
+        {
+            float d=length(max(0,max(op.low-p,p-op.high)));
+            if(op.side<=0) return d;
+            op.Bank(out var low,out var high);
+            return min(d,length(max(0,max(low-p,p-high))));
+        }
+
+        // Where a cone of loose ground starts from along a stroke. The span
+        // is limited to the part that has actually reached the loose layer.
+        static float Foot(float3 p,in GroundOp op,float rise,float sine,float cosine,float from,float to)
+        {
+            float run=length(op.run.xz);
+            if(run<.01f) return rise>0?from:to;
+            var axis=op.run.xz/run;
+            float along=dot(p.xz,axis), aside=abs(p.x*axis.y-p.z*axis.x);
+            float k=rise*cosine/(run*sine);
+            float w=abs(k)<.999f?aside*k*rsqrt(1-k*k):k*1e6f;
+            return clamp((along-w)/run,from,to);
+        }
+
+        internal static float Cut(float3 p,in GroundOp op,double east,float y,double north,in Column c,bool spoil,ref Grain grain)
+        {
+            float square=lengthsq(op.run);
+            float t=square>1e-6f?saturate(dot(p,op.run)/square):0;
+            var q=p-op.run*t;
+            float ball=length(q)-op.radius;
+            bool solid=y<c.head && !spoil;
+            float amount=min(solid?.30f:.10f,op.radius*(solid?.24f:.20f)), rough=0, slides=0;
+            if(abs(ball)<1 || !solid)
+                rough=amount*(solid?grain.Facets(east,y,north):grain.Clods(east,y,north,out slides));
+            ball+=rough;
+            // A digger levels its floor, so that boots and wheels can use it,
+            // and squares off both ends. A round end would sink a step into
+            // the slope that the stroke before it has left.
+            if(op.level)
+            {
+                float flat=lengthsq(op.run.xz), along=flat>.3f*square?dot(p.xz,op.run.xz)/flat:t;
+                float over=(max(-along,along-1))*sqrt(flat)-.25f*op.radius;
+                ball=max(ball,max(along*op.run.y-p.y-op.radius*.62f+.14f*rough,over+.3f*rough));
+            }
+            if(solid) return ball;
+
+            sincos(lerp(1.48f,spoil?Heap:Bank,op.settle),out float sine,out float cosine);
+            // Earth above a bore stays up only while rock carries it.
+            float from=0, to=1, roof=c.head-op.y-.95f*op.radius;
+            if(!spoil)
+            {
+                if(abs(op.run.y)<.001f) { if(roof>0) return ball; }
+                else if(op.run.y>0) from=roof/op.run.y;
+                else to=roof/op.run.y;
+                if(from>=1 || to<=0) return ball;
+                from=max(from,0);
+                to=min(to,1);
+            }
+            q=p-op.run*Foot(p,op,op.run.y,sine,cosine,from,to);
+            float edge=length(q.xz), reach=op.radius, up=c.head-(y-q.y);
+            if(!spoil && up>-op.radius*cosine)
+                reach=sqrt(max(0,op.radius*op.radius-up*up))*sine-up*cosine;
+            if(edge*cosine+q.y*sine<0) return ball;
+            return min(ball,edge*sine-q.y*cosine-reach+slides*min(1,1.2f*op.radius));
+        }
+
+        // The foot of a heap lies on the lowest ground that it covers, which
+        // whoever pours it has measured, so its flat underside never shows.
+        internal static float Pile(float3 p,in GroundOp op,double east,float y,double north)
+        {
+            sincos(Heap,out float sine,out float cosine);
+            var q=p-op.run*Foot(p,op,-op.run.y,sine,cosine,0,1);
+            float slope=sqrt(lengthsq(q.xz)+Blunt*op.radius*op.radius)*sine+q.y*cosine;
+            return max(slope+Clods(east/.6,y/.6f,north/.6,.16f)+Clods(east/.23,y/.23f,north/.23,.05f),
+                -p.y-op.radius*(sine/cosine)-Bury);
+        }
+
+        internal const float Blunt=.03f, Bury=.15f;
+
+        // The list that holds this point and the part of it that counts here.
+        bool Find(double east,float y,double north,out int at,out int end,out bool open)
+        {
+            at=end=0;
+            open=false;
+            if(blocks.Length==0) return false;
+            var block=int3((int)Math.Floor(east/Block),(int)floor(y/Block),(int)Math.Floor(north/Block));
+            var b=block-origin;
+            if(any(b<0) || any(b>=size)) return false;
+            var list=blocks[(b.y*size.z+b.z)*size.x+b.x];
+            at=list.x;
+            end=at+list.y;
+            if(list.z<0) return list.y>0;
+            const int fine=Split/Block;
+            var cell=clamp(int3((int)((east-block.x*(double)Block)*fine),(int)((y-block.y*Block)*fine),(int)((north-block.z*(double)Block)*fine)),0,Split-1);
+            int born=voids[list.z+(cell.y*Split+cell.z)*Split+cell.x];
+            open=born>0;
+            if(open) at+=born-1;
+            return true;
+        }
+
+        bool Changed(int3 b)
+        {
+            if(any(b<0) || any(b>=size)) return false;
+            var list=blocks[(b.y*size.z+b.z)*size.x+b.x];
+            return list.y>0 || list.z>=0;
+        }
+
+        // Whether any stroke can matter within reach of a place.
+        internal bool Bare(double east,float y,double north,float reach)
+        {
+            if(blocks.Length==0) return true;
+            var low=int3((int)Math.Floor((east-reach)/Block),(int)floor((y-reach)/Block),(int)Math.Floor((north-reach)/Block))-origin;
+            var high=int3((int)Math.Floor((east+reach)/Block),(int)floor((y+reach)/Block),(int)Math.Floor((north+reach)/Block))-origin;
+            for(int j=low.y;j<=high.y;j++)
+            for(int k=low.z;k<=high.z;k++)
+            for(int i=low.x;i<=high.x;i++)
+                if(Changed(int3(i,j,k))) return false;
+            return true;
+        }
+
+        public Sample Evaluate(double east,float y,double north,in Column c)
+        {
+            var s=new Sample { distance=(y-c.height)*c.steep, touch=1e3f };
+            if(!Find(east,y,north,out int at,out int end,out bool open)) return s;
+            if(open) { s.distance=Clear; s.touch=0; }
+            var grain=new Grain();
+            for(int i=at;i<end;i++)
+            {
+                var op=ops[ids[i]];
+                if(rest) op.settle=1;
+                var p=float3((float)(east-op.x),y-op.y,(float)(north-op.z));
+                float bound=Box(p,op);
+                if(op.kind==GroundKind.Fill)
+                {
+                    float d=bound>.6f?bound:Pile(p,op,east,y,north);
+                    s.touch=min(s.touch,d);
+                    if(d>=s.distance) continue;
+                    s.spoil|=d<=0 && s.distance>0;
+                    s.distance=d;
+                    continue;
+                }
+                float cut=bound>.6f?bound:Cut(p,op,east,y,north,c,s.spoil,ref grain);
+                s.touch=min(s.touch,cut);
+                if(-cut>s.distance)
+                {
+                    s.distance=-cut;
+                    s.spoil&=cut>=0;
+                }
+            }
+            return s;
+        }
+
+        public float Distance(double east,float y,double north) => Evaluate(east,y,north,At(east,north)).distance;
+
+        // The caller has just found the surface here, so the value is close to
+        // zero and one more sample per axis is enough.
+        public float3 Gradient(double east,float y,double north,float here,float e) =>
+            normalizesafe(float3(Distance(east+e,y,north)-here,Distance(east,y+e,north)-here,Distance(east,y,north+e)-here),float3(0,1,0));
+
+        // The highest solid surface in a column, which is what a landing leg,
+        // an animal or a root meets first.
+        public float Top(double east,double north)
+        {
+            var c=At(east,north);
+            var b=int3((int)Math.Floor(east/Block),size.y-1,(int)Math.Floor(north/Block))-int3(origin.x,0,origin.z);
+            if(blocks.Length==0) return c.height;
+            while(b.y>=0 && !Changed(b)) b.y--;
+            if(b.y<0) return c.height;
+            float y=max(c.height,(origin.y+b.y+1)*Block)+.2f, low=origin.y*Block;
+            for(int i=0;i<2000 && y>low;i++)
+            {
+                b.y=(int)floor(y/Block)-origin.y;
+                if(!Changed(b))
+                {
+                    // Plain air or plain rock. Cross it in one step.
+                    float bed=(b.y+origin.y)*Block;
+                    if(y<=c.height) return y;
+                    if(c.height>=bed) return c.height;
+                    y=bed-.001f;
+                    continue;
+                }
+                var s=Evaluate(east,y,north,c);
+                float d=min(Near,s.distance);
+                // Where nothing was cut, the answer is the turf to the last bit.
+                if(d<=.004f) return s.touch>.2f && abs(y-c.height)<.01f?c.height:y-d;
+                y-=max(.6f*d,.01f);
+            }
+            return y;
+        }
+
+        // Share of open sky, by the narrowest gap along each ray. Six rays lie
+        // almost flat and carry the daylight that a tunnel mouth lets in.
+        public float Sky(double east,float y,double north)
+        {
+            float sum=0, total=0;
+            for(int i=0;i<13;i++)
+            {
+                float3 d=float3(0,1,0);
+                if(i>0)
+                {
+                    sincos(i*PI/3+(i>6?.82f:.3f),out float s,out float k);
+                    d=i>6?float3(.985f*k,.17f,.985f*s):float3(.77f*k,.64f,.77f*s);
+                }
+                float weight=(.12f+d.y)*(i>6?.5f:1);
+                total+=weight;
+                float t=.18f, open=1;
+                for(int step=0;step<14 && t<15 && open>.03f;step++)
+                {
+                    // Beyond this a block may know nothing of its neighbour.
+                    float gap=min(Near,Distance(east+d.x*t,y+d.y*t,north+d.z*t));
+                    // Inside a pit made of many bites the distance never exceeds
+                    // one bite, so a wide cone would find the open pit narrow.
+                    open=min(open,saturate(gap/min(t*.42f,.4f)));
+                    t+=max(gap*.9f,.15f+.14f*t);
+                }
+                sum+=weight*open;
+            }
+            return sum/total;
+        }
+
+        // How close a new stroke comes to the surface of one terrain square.
+        float Lid(double east,double north,in GroundOp op)
+        {
+            float near=1e3f;
+            for(int a=0;a<=2;a++)
+            for(int b=0;b<=2;b++)
+            {
+                double px=east+a*2, pz=north+b*2;
+                var c=At(px,pz);
+                var p=float3((float)(px-op.x),c.height-op.y,(float)(pz-op.z));
+                float bound=Box(p,op);
+                var grain=new Grain();
+                near=min(near,bound>.6f?bound:op.kind==GroundKind.Fill?Pile(p,op,px,c.height,pz):
+                    min(Cut(p,op,px,c.height,pz,c,false,ref grain),Cut(p,op,px,c.height,pz,c,true,ref grain)));
+            }
+            return near;
+        }
+
+        [BurstCompile(FloatPrecision.Standard,FloatMode.Strict)]
+        internal struct Lids : IJob
+        {
+            [ReadOnly] internal GroundField field;
+            internal GroundOp op;
+            internal NativeArray<float> near;
+            public void Execute()
+            {
+                int wide=field.side-1;
+                for(int n=0;n<near.Length;n++) near[n]=field.Lid((field.x+n%wide)*(double)Spacing,(field.z+n/wide)*(double)Spacing,op);
+            }
+        }
+
+        // Whether the surface itself has moved here. A heap can start just
+        // above the turf that it buries.
+        internal bool Moved(double east,double north,out bool still)
+        {
+            var c=At(east,north);
+            float touch=Evaluate(east,c.height,north,c).touch, shift=abs(Top(east,north)-c.height);
+            still=touch>.4f && shift<.004f;
+            return touch<.12f || shift>.10f;
+        }
+
+        // One question from the main thread, answered by the compiled code that
+        // the meshes use. The managed version is some thirty times slower.
+        [BurstCompile(FloatPrecision.Standard,FloatMode.Strict)]
+        struct Question : IJob
+        {
+            [ReadOnly] internal GroundField field;
+            internal Query kind;
+            internal double x, z;
+            internal float y;
+            internal NativeArray<float> answer;
+            public void Execute()
+            {
+                answer[0]=kind switch
+                {
+                    Query.Top=>field.Top(x,z),
+                    Query.Gap=>field.Distance(x,y,z),
+                    _=>field.Sky(x,y,z)
+                };
+            }
+        }
+
+        internal enum Query { Top, Sky, Gap }
+
+        internal float Ask(Query kind,double x,double z,float y=0)
+        {
+            using var answer=new NativeArray<float>(1,Allocator.TempJob);
+            new Question { field=this, kind=kind, x=x, y=y, z=z, answer=answer }.Run();
+            return answer[0];
+        }
+
+        public void Dispose()
+        {
+            if(ops.IsCreated) ops.Dispose();
+            if(ids.IsCreated) ids.Dispose();
+            if(blocks.IsCreated) blocks.Dispose();
+            if(voids.IsCreated) voids.Dispose();
+            if(nodes.IsCreated) nodes.Dispose();
+            if(scars.IsCreated) scars.Dispose();
+        }
+    }
+}

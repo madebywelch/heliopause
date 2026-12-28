@@ -182,15 +182,17 @@ namespace Heliopause
             var origin=Find(me.Aboard);
             var observer=game.Crew.Berth;
             foreach(var view in views) view.Deck(this,origin,observer,dt);
-            Wrecks();
+            Wrecks(dt);
             foreach(var view in views)
                 view.Person(this,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),observer,dt,blend);
             Rank();
         }
 
         // Soil would fill the cabin of a neighbour's wreck, seen through its glass.
-        // Keep it out of the nearest one.
-        void Wrecks()
+        // Keep it out of the nearest one. Earth rides up on its deck and falls off,
+        // which goes on for a while after it is out of the ground.
+        View muddy;
+        void Wrecks(float dt)
         {
             View wreck=null;
             float nearest=120;
@@ -204,6 +206,9 @@ namespace Heliopause
                 }
             if(wreck!=null) HullForm.Of(wreck.Pilot.Hull).ShowNeighbour(wreck.position,wreck.rotation);
             else HullForm.HideNeighbour();
+            if(wreck!=null || !views.Contains(muddy)) muddy=wreck;
+            if(muddy!=null && !game.weather.Crash.Neighbour(game,HullForm.Of(muddy.Pilot.Hull),muddy.position,muddy.rotation,
+                muddy.Pilot.Frame.Velocity,muddy==wreck,dt)) muddy=null;
         }
 
         public void Dispose()

@@ -189,6 +189,7 @@ namespace Heliopause
             Homes.Ledger=Ledger;
             Ledger.Changed+=Edited;
             ImpactField.Changed+=Excavated;
+            GroundLedger.Published+=Excavated;
             AudioSource Voice(string name)
             {
                 var source=new GameObject(name).AddComponent<AudioSource>();
@@ -235,6 +236,7 @@ namespace Heliopause
         {
             Ledger.Changed-=Edited;
             ImpactField.Changed-=Excavated;
+            GroundLedger.Published-=Excavated;
             Shader.SetGlobalFloat("_HomeNear",0);
             foreach(var v in views.Values) Release(v);
             views.Clear();

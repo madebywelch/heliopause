@@ -16,6 +16,7 @@ namespace Heliopause
         HullDamage owner;
         // A complete model wears separate sheets for every finish.
         HullPlating plating;
+        internal HullPlating Plating => plating;
         KestrelModel bound;
         internal Vector3? ContactPoint { get; private set; }
 

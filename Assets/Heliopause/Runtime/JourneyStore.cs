@@ -11,8 +11,9 @@ namespace Heliopause
     // splice today's balance into yesterday's list of undelivered parcels.
     internal sealed class JourneyStore
     {
-        // Room for the longest ground history beside the flight itself.
-        const int DigestSize=32, Limit=1024*1024;
+        // Room for the longest ground history beside the flight itself. A full
+        // GroundLog takes 1.2 MB of text.
+        const int DigestSize=32, Limit=2*1024*1024;
         readonly string file;
         // What the disk holds. Nobody reads it while a write is under way.
         internal JourneyRecord Latest { get { Finish(); return latest; } }

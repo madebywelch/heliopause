@@ -219,16 +219,37 @@ namespace Heliopause
             // One that lies where it fell may fall on.
             if(Loose) { still=0; return; }
             if(Aloft || OnDeck(Root.position)) return;
+            // One that still stands stays, or it would climb out of a tunnel.
+            contact.Reset();
+            if(SeatWheels(Root.position,Root.rotation,dt,out var here,out _) && (here-Root.position).sqrMagnitude<.01f) { contact.Commit(); return; }
             for(float away=0;away<=7;away+=.5f)
                 for(int i=0;i<(away==0?1:8);i++)
                 {
                     var side=Vector3.ProjectOnPlane(Quaternion.AngleAxis(45*i,Root.up)*Root.right,GravityUp)*away;
                     contact.Reset();
-                    if(!SeatWheels(Root.position+side,Root.rotation,dt,out var seat,out var rotation,12)) continue;
+                    ceiling=Overhead(Root.position+side,away==0?12:2.5f);
+                    bool found=SeatWheels(Root.position+side,Root.rotation,dt,out var seat,out var rotation,12);
+                    ceiling=float.PositiveInfinity;
+                    if(!found) continue;
                     Root.SetPositionAndRotation(Vector3.MoveTowards(Root.position,seat,6*dt),Quaternion.RotateTowards(Root.rotation,rotation,120*dt));
                     contact.Commit();
                     return;
                 }
+        }
+
+        // How far over the wheels the ground can start. Soil that has come over
+        // them counts, but where there is air the wheels are under a roof.
+        float ceiling=float.PositiveInfinity;
+        float Overhead(Vector3 wheels,float most)
+        {
+            var p=game.Rotation*wheels;
+            double east=game.Latitude*OceanWorld.Radius+p.x, north=game.SurfaceAngle*OceanWorld.Radius+p.z, height=game.Local.Position.y+p.y;
+            for(float up=.3f;up<most;up+=.3f)
+            {
+                if(GroundLedger.Gap(east,height+up,north) is not float air) return 12;
+                if(air>0) return up+.1f;
+            }
+            return most;
         }
 
         void Drive(float power,float turn,bool brake,float dt)
@@ -411,14 +432,19 @@ namespace Heliopause
             return false;
         }
 
-        // Metres above the still sea.
-        float Above(Vector3 p) => game.Local.Position.y+(game.Rotation*p).y;
+        // Metres above the still sea. Inland a pit stays dry, however far below it its floor lies.
+        float Above(Vector3 p)
+        {
+            p=game.Rotation*p;
+            float y=game.Local.Position.y+p.y;
+            return y<0 && OceanWorld.DryPit(game.Latitude*OceanWorld.Radius+p.x,game.SurfaceAngle*OceanWorld.Radius+p.z) ? 0 : y;
+        }
 
         bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,bool wheel=false,float deeper=0)
         {
             contact=default;
-            float nearest=reach*2+deeper;
-            int count=Physics.RaycastNonAlloc(p+up*reach,-up,hits,nearest,Physics.DefaultRaycastLayers,
+            float over=Mathf.Min(reach,ceiling), nearest=over+reach+deeper;
+            int count=Physics.RaycastNonAlloc(p+up*over,-up,hits,nearest,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
             if(count==hits.Length) return false;
             bool found=false;
@@ -461,8 +487,7 @@ namespace Heliopause
                 if(c==chassis || c.transform==game.transform || Road(c) || Ramp?.SupportsWheels(c)==true || Fold(c)) continue;
                 // Match the query height to the chassis proxy, which sits
                 // lower for walking players and is disabled while riding.
-                if(!Physics.ComputePenetration(chassis,center-attitude*chassis.center,attitude,
-                    c,c.transform.position,c.transform.rotation,out normal,out _))
+                if(!HullSweep.Inside(chassis,center-attitude*chassis.center,attitude,c,out normal,out _))
                     normal=(center-c.bounds.ClosestPoint(center)).normalized;
                 return true;
             }

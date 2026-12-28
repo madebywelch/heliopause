@@ -194,6 +194,31 @@ namespace Heliopause
             Object.DestroyImmediate(road);
         }
 
+        // A knock against a slanting wall has to come from its face. The box that asks
+        // is off while somebody rides, and Unity then answers that nothing touches.
+        static void Slant()
+        {
+            var trike=game.Trike;
+            var chassis=(BoxCollider)typeof(Vehicle).GetField("chassis",Hidden).GetValue(trike);
+            bool solid=chassis.enabled;
+            var turn=Quaternion.Euler(0,28,0);
+            var face=turn*Vector3.back;
+            var shape=trike.Spec.Shape;
+            var wall=new GameObject("Trial wall",typeof(BoxCollider));
+            wall.GetComponent<BoxCollider>().size=new(6,3,1);
+            wall.transform.SetPositionAndRotation(new Vector3(70,24,40),turn);
+            Physics.SyncTransforms();
+            float reach=.5f+Mathf.Abs(face.x)*shape.Half.x+Mathf.Abs(face.z)*shape.Half.z-.05f;
+            var asked=new object[]{wall.transform.position+face*reach-Vector3.up*shape.Lift,Quaternion.identity,null};
+            chassis.enabled=false;
+            bool hit=(bool)typeof(Vehicle).GetMethod("Obstructed",Hidden).Invoke(trike,asked);
+            var normal=(Vector3)asked[2];
+            Require(hit && !chassis.enabled && Vector3.Dot(normal,face)>.998f,
+                FormattableString.Invariant($"a wall that slants 28 degrees pushes a ridden trike back along its face, {normal:F2} for {face:F2}"));
+            chassis.enabled=solid;
+            Object.DestroyImmediate(wall);
+        }
+
         static IEnumerator Recorded()
         {
             var trace=new List<float[]>();

@@ -42,6 +42,7 @@ namespace Heliopause
         Vector3 slope,waterVelocity;
         float minimumDepth;
         float elevation;
+        int dugSeen;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
         public Vector3 HoldNormal { get; private set; }=Vector3.up;
         public Vector3 HoldJets { get; private set; }
@@ -866,6 +867,11 @@ namespace Heliopause
             if(Embedded)
             {
                 if(Active) Extract(game,input,dt,load??game.Mass);
+                else
+                {
+                    give=Mathf.MoveTowards(give,0,dt*.08f);
+                    Undermine(game,dt);
+                }
                 return;
             }
             if(Waterborne)
@@ -901,15 +907,30 @@ namespace Heliopause
             {
                 if(!game.InOrbit)
                 {
-                    // Freight rolling aboard or a lost leg disturbs a ship
-                    // that has already come to rest.
-                    bool shifted=hull.SupportChanged(game);
+                    // Freight rolling aboard, a lost leg or a hole dug beside
+                    // it disturbs a ship that has already come to rest.
+                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=hull.SupportChanged(game) || dug;
                     if(shifted || Mathf.Abs(mass.Kilograms-seatedMass)>3) Seated=false;
                     if(shifted || Sprung && !Seated)
                     {
                         Physics.SyncTransforms();
                         Surface(game);
                         hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
+                        // One that leans on boulders lies as still as one on its side.
+                        if(!Sprung && !HullRest && hull.Wedged(prior,out var held))
+                        {
+                            HullRest=true;
+                            game.StopTurn(held*Quaternion.Inverse(SeaRotation));
+                        }
+                    }
+                    // Somebody has dug the ground away. Fall as from any height.
+                    float drop=dug ? Position.y-hull.Floor(game,elevation,groundNormal) : 0;
+                    if(drop>.12f)
+                    {
+                        Active=true;
+                        Clearance=drop;
+                        Velocity=Vector3.zero;
+                        return;
                     }
                     if(Ride(game,default,0,dt,prior,mass,default,default)) { crashing=false; return; }
                     // A wreck settles on what is left. Ease it both ways, as a
@@ -951,6 +972,7 @@ namespace Heliopause
             }
 
             coast=null;
+            hull.Stir();
             Physics.SyncTransforms();
             Surface(game);
             // Loaded struts set the pose, so only the ground under them matters.
@@ -1027,6 +1049,9 @@ namespace Heliopause
             {
                 float force=hull.Resolve(game,prior,ref v,ref move,dt);
                 Impact=Mathf.Max(force,Impact);
+                // Who comes down on a steep face leans on it with all the weight, so the
+                // ship tips and slides. Held upright it hung there with C pressed.
+                if(input.y<0 && hull.Leaning) Tumbling=true;
             }
             east+=move.x;
             north+=move.z;
@@ -1035,6 +1060,9 @@ namespace Heliopause
             int section=0;
             float floor=Offshore ? elevation :
                 hull.GroundContact(game,groundNormal,elevation,out point,out normal,out section);
+            // Pressed into steep ground the hull keeps a speed that it cannot fly. What
+            // counts there is whether it still gets anywhere.
+            bool stuck=(input.y<0 || !powered) && move.sqrMagnitude<.16f*dt*dt && Quaternion.Angle(prior,game.Rotation)<7*dt;
             if(sag>0)
             {
                 floor=Mathf.Max(floor-sag,Mathf.Min(floor,hull.Keel(game,elevation)));
@@ -1070,10 +1098,18 @@ namespace Heliopause
                 else if(!(lifting && v.y>0))
                 {
                     lifting=false;
-                    SolidContact(game,point,normal,section,ref v,dt,penetration);
+                    SolidContact(game,point,normal,section,ref v,dt,penetration,stuck);
                 }
             }
-            else AirborneSpin(game,(float)altitudeMetres-floor,powered,air,v,dt,dragScale);
+            else
+            {
+                // Two steep faces can hold the hull between them above any floor. When
+                // it no longer moves there with C pressed or the drive off, it lies there.
+                float time=Tumbling && hull.Leaning && stuck ? quietTime+dt : 0;
+                AirborneSpin(game,(float)altitudeMetres-floor,powered,air,v,dt,dragScale);
+                quietTime=time;
+                if(time>1.5f) Lie(ref v,(game.Rotation*Vector3.up).y<.82f);
+            }
             Velocity=v;
             Clearance=Mathf.Max(0,(float)altitudeMetres-floor);
         }
@@ -1274,7 +1310,7 @@ namespace Heliopause
             ImpactField.Strike(x,z,slip,normal,depth,impulse,gear,scrape);
         }
 
-        void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt,float penetration)
+        void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt,float penetration,bool stuck)
         {
             float approach=-Vector3.Dot(v,normal);
             bool supported=normal.y>.88f;
@@ -1291,17 +1327,23 @@ namespace Heliopause
                 Contacts.Add(game,"Ground",game.Rotation*(bearing??point),approach);
                 Impact=Mathf.Max(Impact,Hit(game,bearing??point,normal,section,1,ref v,dt,
                     soil:game.Rotation*bearing,penetration:penetration,loadCenter:point));
-                bool quiet=supported && v.sqrMagnitude<.16f && AngularVelocity.sqrMagnitude<.0144f;
+                bool quiet=v.sqrMagnitude<.16f && AngularVelocity.sqrMagnitude<.0144f || stuck && !supported;
                 quietTime=quiet?quietTime+dt:0;
-                if(quietTime<.35f) return;
+                // A slope that is too steep to stand on can still hold a ship that lies on it.
+                if(quietTime<(supported?.35f:1.5f)) return;
             }
             else ContactSpeed=approach;
-            ClearContact();
-            ResetTrim();
             // Only lock a wreck on its side or roof. An upright vessel must
             // still settle onto the keel and surviving struts. Freezing the
             // first quiet pose leaves it balanced on one engine or one toe.
-            HullRest=!upright;
+            Lie(ref v,!upright || !supported);
+        }
+
+        void Lie(ref Vector3 v,bool locked)
+        {
+            ClearContact();
+            ResetTrim();
+            HullRest=locked;
             Active=crashing=false;
             v=Vector3.zero;
         }

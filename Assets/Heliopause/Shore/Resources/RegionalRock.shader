@@ -42,13 +42,14 @@ Shader "Heliopause/Regional rock"
                 float extent = max(abs(offset.x),abs(offset.y));
                 // Use the same terrain data through the overlap. Beyond the
                 // contact lattice take no more detail than the grid can hold.
-                float h;
-                if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
-                    h = SeaBed(xz).x;
-                else h = ReliefHeight(xz,offset,(extent+_RegionalBands.y)/_RegionalBands.x)
-                       + FindExcavation(xz).delta;
+                float h, dug = FindExcavation(xz).delta;
+                bool bed = _FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5);
+                h = bed ? SeaBed(xz).x : ReliefHeight(xz,offset,(extent+_RegionalBands.y)/_RegionalBands.x)+dug;
                 // Hold the coarse grid just beneath the collidable coverage.
                 float range = ContactRange(offset,h);
+                // That bed ends at the level of the sea. Under a deeper pit the grid
+                // would lie on its floor as a patch of meadow.
+                if (bed) h += min(0,dug)*(1-RegionalBlend(range));
                 float under = 4*(1-RegionalBlend(range));
                 float y = h-dot(offset,offset)/3400000-under;
                 o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));

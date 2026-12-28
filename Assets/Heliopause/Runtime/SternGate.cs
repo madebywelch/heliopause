@@ -33,8 +33,10 @@ namespace Heliopause
 
         private protected readonly bool contacts;
         private protected bool disposed;
-        // The struts have moved the deck since the toe was fitted.
+        // The struts have moved the deck since the toe was fitted, or somebody
+        // has dug or poured near it.
         bool shifted;
+        int dug;
         float fitted;
         bool measured;
 
@@ -67,6 +69,14 @@ namespace Heliopause
         internal virtual void Depart(Expedition game) {}
         internal virtual float Drop(Vector3 deck) => 0;
 
+        // Hinge and far edge of the open ramp of any ship, from what crews send.
+        internal static (Vector3 sill,Vector3 tip) Line(ShipType ship,float progress,float slope)
+        {
+            if(ship.Plan==null) return (CargoRamp.Hinge,CargoRamp.TipAt(progress,slope,out _,out _));
+            var ramp=ShipPlan.Load(ship.Plan).ramp;
+            return (ramp.hinge,ramp.hinge+Quaternion.Euler(ramp.slope-slope,0,0)*(ramp.toe-ramp.hinge));
+        }
+
         // Only something solid in the way keeps it shut. Anywhere but on settled
         // ground it runs out as far as it does over level ground.
         public bool CanDeploy(Expedition game)
@@ -93,7 +103,8 @@ namespace Heliopause
                 (fitted,measured)=(SlopeDegrees,true);
             }
             if(Safe) shifted=false;
-            else if(!game.Local.Settled || game.Aloft) shifted=true;
+            else if(!game.Local.Settled || game.Aloft || GroundLedger.Stirred(ref dug,game.Latitude*OceanWorld.Radius,
+                game.SurfaceAngle*OceanWorld.Radius,30)) shifted=true;
             // Freight changes the ride height. Follow it with the toe once
             // the deck is still and nobody is on or under the ramp. One that was open
             // in the air comes down level and finds the ground the same way.

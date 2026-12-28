@@ -7,6 +7,7 @@ Shader "Heliopause/Dune skin"
     {
         _BaseMap ("Rock", 2D) = "gray" {}
         _Micro ("Rock normals (linear)", 2D) = "gray" {}
+        [HideInInspector] _DuneCuts ("Holes", 2D) = "black" {}
     }
     SubShader
     {
@@ -24,37 +25,54 @@ Shader "Heliopause/Dune skin"
         #include "../ContactSurface.hlsl"
         float _SkinQuads;
         // One texel for every corner: metres from the four-metre bed to the finer
-        // ground of a hole, and how far the ground has been moved there.
+        // ground of a hole, and how far the ground has been moved there, plus a
+        // thousand at each corner of a square that has been dug open.
         TEXTURE2D(_DuneCuts);
         float _DuneCut; // 1 while any of this ground has been moved
 
         float2 Cut(int2 at) { return LOAD_TEXTURE2D(_DuneCuts,clamp(at,0,(int)_SkinQuads)).rg; }
+        float Shift(int2 at) { float moved = Cut(at).g; return moved>500 ? moved-1000 : moved; }
 
-        // The slope that the move has added comes back as well, and whether this is
-        // a hole in ground that was dry.
-        float3 SkinPoint(uint id, out float3 turned)
+        // The volume draws a square that somebody has opened. A quad of this grid
+        // belongs to one if all of its corners do.
+        void ClipDug(float2 xz)
+        {
+            [branch] if (_DuneCut>0)
+            {
+                int2 at = (int2)floor(((xz-_DuneSkin.xy)/_DuneSkin.z+1)*.5*_SkinQuads);
+                clip(500-min(min(Cut(at).g,Cut(at+int2(1,0)).g),min(Cut(at+int2(0,1)).g,Cut(at+1).g)));
+            }
+        }
+
+        // The slope that the move has added comes back as well, whether the
+        // four-metre bed is bent here, and whether this is a hole in dry ground.
+        float3 SkinPoint(uint id, out float4 turned)
         {
             uint wide = (uint)_SkinQuads+1;
             int2 at = int2(id%wide,id/wide);
             float2 xz = _DuneSkin.xy+(at*(2/_SkinQuads)-1)*_DuneSkin.z, cut = 0;
+            float moved = 0;
             turned = 0;
             [branch] if (_DuneCut>0)
             {
                 cut = Cut(at);
-                turned.xy = .5*float2(Cut(at+int2(1,0)).g-Cut(at-int2(1,0)).g,Cut(at+int2(0,1)).g-Cut(at-int2(0,1)).g);
+                moved = Shift(at);
+                turned.z = saturate(50*(abs(cut.x)+abs(moved)));
+                turned.xy = .5*float2(Shift(at+int2(1,0))-Shift(at-int2(1,0)),Shift(at+int2(0,1))-Shift(at-int2(0,1)));
             }
             float height = SkinHeight(xz,cut);
-            turned.z = cut.y!=0 && height-cut.y>-_SurfDomain.x ? 1 : 0;
+            turned.w = moved!=0 && height-moved>-_SurfDomain.x ? 1 : 0;
             return float3(xz.x,height,xz.y);
         }
-        float3 SkinPoint(uint id) { float3 ignored; return SkinPoint(id,ignored); }
+        float3 SkinPoint(uint id) { float4 ignored; return SkinPoint(id,ignored); }
 
         // The maps still have the slope of the whole dune. A hole adds its own.
-        float3 SkinNormal(float2 at, float2 turned, out float moved)
+        float3 SkinNormal(float2 at, float4 turned, out float moved)
         {
             float2 dx = ddx(at), dy = ddy(at), slope = SeaBed(at).yz;
-            moved = smoothstep(.02,.12,dot(turned,turned)*4);
-            [branch] if (moved>0) slope = lerp(slope,ReadDunes(at,dx,dy).slope+turned,moved);
+            moved = smoothstep(.02,.12,dot(turned.xy,turned.xy)*4);
+            // A bent bed shows its triangles, also beside the hole.
+            [branch] if (turned.z>0) slope = lerp(slope,ReadDunes(at,dx,dy).slope+turned.xy,turned.z);
             return normalize(float3(-slope.x,1,-slope.y));
         }
         ENDHLSL
@@ -77,7 +95,7 @@ Shader "Heliopause/Dune skin"
                 float4 clip : SV_POSITION;
                 float3 p : TEXCOORD0;
                 float3 local : TEXCOORD1;
-                float3 turned : TEXCOORD2;
+                float4 turned : TEXCOORD2;
             };
 
             Vertex Vert(uint id : SV_VertexID)
@@ -92,10 +110,11 @@ Shader "Heliopause/Dune skin"
             half4 Frag(Vertex i) : SV_Target
             {
                 ClipHull(i.p);
+                ClipDug(i.local.xz);
                 float dist = distance(_WorldSpaceCameraPos,i.p);
                 // The sand sea runs on under the real one, which has to cover it here
                 // as it covers the ground in Basalt.shader.
-                ClipContact(i.local.xz,i.local.y,dist,i.turned.z);
+                ClipContact(i.local.xz,i.local.y,dist,i.turned.w);
                 SandScene scene = (SandScene)0;
                 scene.view = DuneDirection(GetWorldSpaceNormalizeViewDir(i.p));
                 scene.sun = DuneDirection(_MainLightPosition.xyz);
@@ -103,7 +122,7 @@ Shader "Heliopause/Dune skin"
                 scene.height = i.local.y;
                 float2 at = i.local.xz;
                 float moved;
-                float3 bed = SkinNormal(at,i.turned.xy,moved);
+                float3 bed = SkinNormal(at,i.turned,moved);
                 scene.tread = FindImpression(at,bed,scene.view,scene.sun,dist);
                 at += scene.tread.slide;
                 scene.normal = bed;
@@ -132,13 +151,16 @@ Shader "Heliopause/Dune skin"
             {
                 float4 clip : SV_POSITION;
                 float3 p : TEXCOORD0;
+                float2 at : TEXCOORD1;
             };
 
             Vertex Vert(uint id : SV_VertexID)
             {
                 Vertex o;
                 float3 up = mul((float3x3)_DuneFrame,float3(0,1,0));
-                o.p = mul(_DuneFrame,float4(SkinPoint(id),1)).xyz;
+                float3 local = SkinPoint(id);
+                o.at = local.xz;
+                o.p = mul(_DuneFrame,float4(local,1)).xyz;
                 o.clip = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.p,up,_LightDirection)));
                 return o;
             }
@@ -146,6 +168,7 @@ Shader "Heliopause/Dune skin"
             half4 Frag(Vertex i) : SV_Target
             {
                 ClipHull(i.p);
+                ClipDug(i.at);
                 return 0;
             }
             ENDHLSL
@@ -165,7 +188,7 @@ Shader "Heliopause/Dune skin"
                 float4 clip : SV_POSITION;
                 float3 local : TEXCOORD0;
                 float3 p : TEXCOORD1;
-                float3 turned : TEXCOORD2;
+                float4 turned : TEXCOORD2;
             };
 
             Vertex Vert(uint id : SV_VertexID)
@@ -180,9 +203,10 @@ Shader "Heliopause/Dune skin"
             half4 Frag(Vertex i) : SV_Target
             {
                 ClipHull(i.p);
-                ClipContact(i.local.xz,i.local.y,distance(_WorldSpaceCameraPos,i.p),i.turned.z);
+                ClipDug(i.local.xz);
+                ClipContact(i.local.xz,i.local.y,distance(_WorldSpaceCameraPos,i.p),i.turned.w);
                 float moved;
-                return half4(PackNormalWSToTexture(mul((float3x3)_DuneFrame,SkinNormal(i.local.xz,i.turned.xy,moved))),0);
+                return half4(PackNormalWSToTexture(mul((float3x3)_DuneFrame,SkinNormal(i.local.xz,i.turned,moved))),0);
             }
             ENDHLSL
         }

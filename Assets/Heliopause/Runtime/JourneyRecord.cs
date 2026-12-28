@@ -50,7 +50,7 @@ namespace Heliopause
         public float Erosion;
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
-        // Every stroke in the ground, on every world, and how deep the hull went
+        // Everything that has moved the ground, on every world, in its order, and how deep the hull went
         // through it. Older saves have neither.
         public string Ground;
         public HullDamage.ScourRecord Scour;
@@ -74,7 +74,7 @@ namespace Heliopause
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
             int capacity=hull.Bays;
             if(Version<1 || Version>SchemaFor(Ship,Port.Buried,Cargo) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
-                !ImpactField.Parse(Ground,null) || !Scour.Valid ||
+                !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
                   Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&

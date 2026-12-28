@@ -72,7 +72,10 @@ namespace Heliopause
         internal void Ground(float above)
         {
             if(!OceanWorld.TryLand(World,East,North,out float deck,out var normal)) { Level=Under; return; }
-            Level=deck+LandingGear.Feet[0].y+above;
+            float land=deck+LandingGear.Feet[0].y;
+            // What stands in a tunnel or on the floor of a pit stays down there.
+            if(World==OceanWorld.World) land=GroundLedger.Floor(East,Level+.5f,North,GroundLedger.Top(East,North,land));
+            Level=land+above;
             Pose=(Quaternion.FromToRotation(Pose*Vector3.up,normal)*Pose).normalized;
         }
 
@@ -105,6 +108,7 @@ namespace Heliopause
         {
             this.game=game;
             ImpactField.Changed+=Moved;
+            GroundLedger.Published+=Moved;
         }
 
         // Ground that rises or sinks takes the case along.
@@ -185,6 +189,7 @@ namespace Heliopause
         public void Dispose()
         {
             ImpactField.Changed-=Moved;
+            GroundLedger.Published-=Moved;
             foreach(var view in views.Values) if(view.Root) Object.Destroy(view.Root.gameObject);
             views.Clear();
         }

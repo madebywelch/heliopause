@@ -1,11 +1,12 @@
 Shader "Heliopause/Packed soil"
 {
-    // Flying clods, and the soil that stands against a buried window. There the
-    // first texture channel holds the depth of each corner below the surface.
+    // Flying clods, the soil that stands against a buried window and the earth that
+    // a hull carries on its deck. The first texture channel holds the depth of each
+    // corner below the surface, or how thick the earth lies.
     Properties
     {
         _Tint ("Soil, linear", Vector) = (.108,.071,.043,1)
-        _Pressed ("Against glass", Float) = 0
+        _Pressed ("Against glass 1, on the hull -1, on one of another class -2", Float) = 0
     }
     SubShader
     {
@@ -17,6 +18,7 @@ Shader "Heliopause/Packed soil"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "../../Shaders/MarineSky.hlsl"
+        #include "../ShipVolume.hlsl"
         CBUFFER_START(UnityPerMaterial)
         float4 _Tint;
         float _Pressed;
@@ -32,7 +34,7 @@ Shader "Heliopause/Packed soil"
             o.world = TransformObjectToWorld(i.p.xyz);
             o.clip = TransformWorldToHClip(o.world);
             o.n = TransformObjectToWorldNormal(i.n);
-            o.local = _Pressed>.5 ? i.p.xyz : i.p.xyz*.4+GetObjectToWorldMatrix()._m03_m13_m23*.07;
+            o.local = _Pressed!=0 ? i.p.xyz : i.p.xyz*.4+GetObjectToWorldMatrix()._m03_m13_m23*.07;
             o.depth = i.depth.x;
             return o;
         }
@@ -43,6 +45,8 @@ Shader "Heliopause/Packed soil"
             grit = .55*grit+.45*SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.zxy*3.7+.2*grit.arg);
             // The line against the pane is as ragged as the clods that made it.
             if (_Pressed>.5) clip(i.depth+.34*(grit.g-.5)+.12*(grit.a-.5));
+            // On the deck it ends at the plates, and thins out into crumbs.
+            if (_Pressed<-.5) clip(min(_Pressed<-1.5 ? 1 : HullDistance(i.local),i.depth+.32*(grit.g-.62)));
             return grit;
         }
         ENDHLSL
@@ -63,6 +67,13 @@ Shader "Heliopause/Packed soil"
                 float3 n = normalize(front ? i.n : -i.n);
                 n = normalize(n+.9*(grit.arg-.5));
                 float3 soil = _Tint.rgb*(.45+1.25*grit.r)*(1-.45*smoothstep(.5,.25,grit.b));
+                if (_Pressed<-.5)
+                {
+                    // A heap is seen from further off than a clod. Give it hollows.
+                    float4 heap = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.yxz*.19);
+                    n = normalize(n+1.5*(heap.gbr-.5));
+                    soil *= .62+.76*heap.a;
+                }
                 float3 light;
                 if (_Pressed>.5)
                 {

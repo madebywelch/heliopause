@@ -3445,6 +3445,7 @@ namespace Heliopause
             // Flies into the ground again and again, so it runs alone too.
             if(Only.StartsWith("crash",StringComparison.Ordinal))
             {
+                deadline+=2400;
                 yield return CrashChecks.Visit(game,Only,Still);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
@@ -3578,6 +3579,18 @@ namespace Heliopause
             }
 
             yield return Gear();
+            // Cuts the landing site open, so it also runs alone.
+            if(Only.StartsWith("dig",StringComparison.Ordinal))
+            {
+                static bool Pick(string label) => Only=="dig" || Only.StartsWith("dig-trial") || Only.StartsWith("dig-wreck") || Wanted(label);
+                yield return Only.StartsWith("dig-break") ? GroundBreaks.Visit(game,Only,Still) :
+                    Only.StartsWith("dig-wreck") ? GroundWrecks.Visit(game,Only,Still) :
+                    DigViews.Visit(game,Only,(label,eye,target,fov)=>Pick(label)?Photograph(label,eye,target,fov):Frames(1),Place);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             yield return Hold("cabin");
             foreach(int percent in new[]{88,70})
             {

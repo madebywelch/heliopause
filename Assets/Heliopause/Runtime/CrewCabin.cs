@@ -49,7 +49,7 @@ namespace Heliopause
                 Power=PowerPercent, Draw=PowerDraw,
                 ReactorOn=core?.Enabled??false, ReactorBoost=core?.Overdrive??false,
                 ReactorCooling=core?.Cooling??false, ReactorHeat=core?.Heat??0, ReactorKW=core?.OutputKW??0,
-                Feet=feet, Facing=seated?PilotSeat.Facing(feet):transform.rotation,
+                Feet=feet, Facing=seated?PilotSeat.Facing(feet):Seat==Station.Walking?Feet.Stance:transform.rotation,
                 Walking=walkingVelocity, Pitch=pitch, Seated=seated,
                 Crouched=Feet.Crouched, Outside=Outside, Lost=Lost,
                 Floating=Walk.Floating || Fall.Loose, Hauling=Walk.Hauling, Gripping=Walk.Gripping, Rail=(int)Walk.Line.On, Line=Walk.Line.On==Lifeline.Rail.None?0:Mathf.Min(64,Walk.Line.Out)

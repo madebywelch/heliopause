@@ -15,6 +15,7 @@ struct Excavation
     float2 track;
     float seed;
     float rock;  // share of bedrock where the stroke ended
+    float split; // open cracks round a hull that is being pulled out
 };
 
 float SpoilBank(float e, bool press)
@@ -22,7 +23,8 @@ float SpoilBank(float e, bool press)
     return (press ? 1.35-.35*smoothstep(0,1,e*4) : .72+.28*smoothstep(0,1,e*7))*(1-smoothstep(0,1,e));
 }
 
-// Mirror GroundStroke.Sample. The physical grid and its height atlas have already
+// Mirror GroundStroke.Sample, where the heap and the pit of a hull on its way out
+// are two strokes. The physical grid and its height atlas have already
 // been displaced. Only the independent approach mesh needs delta again.
 Excavation FindExcavation(float2 xz)
 {
@@ -53,10 +55,14 @@ Excavation FindExcavation(float2 xz)
             hit.delta += share*(spoil.y*bank*throwOut*(1+.42*rough)-mark.z*hole);
             // Loose soil was flung out in rays, so the turned ground has no
             // clean outline.
-            float way = atan2(o.y,o.x), ray = .5+.5*sin(way*9+.6*back+furrow.w*40+.8*d/span)*sin(way*5-.37*back-furrow.w*23);
+            float way = atan2(o.y,o.x), ray = .5+.5*sin(way*9+.6*back+furrow.w*40+.3*d)*sin(way*5-.37*back-furrow.w*23);
             float fling = (d-span)/max(spoil.z,.001);
             float fringe = lerp(1,.25+1.5*ray,smoothstep(.10,.75,fling));
             float thrown = .62*ray*ray*smoothstep(1.8,.5,fling)*step(.01,bank+fling);
+            // The ground round a hull that strains to get out opens in rings. A heap
+            // has no depth, and its number says how wide they gape.
+            if (press && mark.z>0) hit.split = max(hit.split,mark.z*smoothstep(.75,.1,fling)*
+                (1-smoothstep(.03,.085,abs(frac(.42*d+.10*rough+.16*sin(way*3+furrow.w*9))-.5))));
             float turned = saturate(max(max(hole,1.6*bank*fringe),thrown)*min(1,1.3*sqrt(share)));
             if (turned<=hit.exposure) continue;
             hit.exposure = turned;
@@ -139,6 +145,7 @@ float4 ExcavatedStone(float3 at, float footprint, float bedrock, bool lump, floa
         float4 patchy = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p.yxz/23+hit.seed*.7,max(0,lod-1));
         float clods = smoothstep(.36,.70,.55*split.a+.45*dust.r);
         float3 soil = lerp(damp,dry,saturate(.45*clods+.20*hit.rim+.9*(patchy.r-.42)))*(.62+.80*grain)*(1-.38*chips)*(1-.30*gouge);
+        soil *= 1-.8*hit.split*(1-smoothstep(.05,.4,footprint));
         float torn = smoothstep(.17,.30,hit.exposure*(.35+1.3*grain)+.10*(dust.b-.5));
         return float4(lerp(soil,stone,bedrock),lerp(torn,cover,bedrock));
     }

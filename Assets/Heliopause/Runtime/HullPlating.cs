@@ -102,6 +102,7 @@ namespace Heliopause
             internal List<int>[] faces;
             internal Bounds bounds;
             internal Material[] paint; // cabin trim only
+            internal List<Vector3> roots; // what each loose cable hangs from, on the whole ship
         }
 
         readonly List<Sheet> sheets=new();
@@ -123,6 +124,7 @@ namespace Heliopause
         HullDamage.ScourRecord scoured;
         Material primer,dark,brace,girder,cavity,strap;
         Sheet loose,trim;
+        internal readonly List<Vector3> hungOutside=new(),hungInside=new();
         readonly KestrelModel cabin;
         KestrelModel.Part[] linings;
         Shape[] rooms;
@@ -170,7 +172,7 @@ namespace Heliopause
             preload=Task.Run(()=>Parallel.For(0,plates.Count,Share,i=>plates[i].shape=new Shape(data[i])));
         }
 
-        void Loaded()
+        internal void Loaded()
         {
             if(!sourced || preload==null) return;
             preload.Wait();
@@ -277,6 +279,15 @@ namespace Heliopause
             Changed();
             contact+=Displacement(contact);
             return true;
+        }
+
+        // Height of the plates over a point of the plan. Any thread may ask once the
+        // shapes are loaded.
+        internal bool Deck(Vector3 plan,out float height)
+        {
+            bool found=Trace(new Vector3(plan.x,9,plan.z),Vector3.down,12,false,out var point);
+            height=point.y;
+            return found;
         }
 
         internal bool Surface(Vector3 from,Vector3 way,out Vector3 point)
@@ -463,6 +474,8 @@ namespace Heliopause
             {
                 bool inside=cut.paint!=null;
                 ref var own=ref (inside ? ref trim : ref loose);
+                (inside ? hungInside : hungOutside).Clear();
+                (inside ? hungInside : hungOutside).AddRange(cut.roots);
                 Drop(ref own);
                 if(cut.vertices.Count==0 || !root) return;
                 var child=new GameObject(inside ? "Sprung cabin trim" : "Hull wreckage");

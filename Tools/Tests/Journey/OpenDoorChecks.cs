@@ -63,6 +63,7 @@ namespace Heliopause
         }
 
         // What Expedition does with a pilot on foot and no keys, in the same order.
+        static int lived;
         static void Live(Expedition game,float seconds,Vector3 walk=default,bool crouch=false,Func<bool> until=null,bool rise=false)
         {
             for(float t=0;t<seconds && until?.Invoke()!=true;t+=Tick)

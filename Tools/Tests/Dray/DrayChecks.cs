@@ -725,6 +725,8 @@ namespace Heliopause
         static void Set(string name,object value) => typeof(Expedition).GetProperty(name,Hidden).SetValue(game,value);
         static void Aisle() => typeof(Expedition).GetMethod("EnterAisle",Hidden).Invoke(game,new object[]{Vector3.zero,false});
 
+        static bool Aboard() => game.Prompt.Contains("Climb aboard") || game.Prompt.Contains("Squeeze in") || game.Prompt.Contains("E   Dig");
+
         // Whatever a crash leaves of the ship, nobody stays shut in it or out of it.
         static IEnumerator Wreck()
         {
@@ -750,16 +752,16 @@ namespace Heliopause
                 // Down the steps where they are steps, to the door in the lock.
                 yield return Aim(new(-2.48f,1.2f,6.5f));
                 string way=game.Prompt;
-                if(way.Contains("Climb out") || way.Contains("Dig out"))
+                if(way.Contains("Climb out") || way.Contains("Squeeze out") || way.Contains("E   Dig"))
                 {
-                    for(int i=0;i<4 && !game.Outside;i++) { yield return Tap(Key.E); yield return Wait(1.5f); }
+                    for(int i=0;i<8 && !game.Outside;i++) { yield return Tap(Key.E); yield return Wait(2.5f); }
                     Require(game.Outside,$"'{way}' leads out {name}");
                     yield return Wait(2);
                     Require(game.Feet.Grounded,"onto firm ground");
                     yield return Aim(Ship.Side.Sill+Vector3.up*.8f);
                     // The line was let down for as far as it had to be.
-                    Require(game.Prompt.Contains("Climb aboard") || !game.Local.Embedded && (game.transform.position-Ship.Side.Sill).magnitude>4,"the door takes the pilot back in");
-                    if(!game.Prompt.Contains("Climb aboard"))
+                    Require(Aboard() || !game.Local.Embedded && (game.transform.position-Ship.Side.Sill).magnitude>4,"the door takes the pilot back in");
+                    if(!Aboard())
                     {
                         var motor=game.GetComponent<CharacterController>();
                         var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
@@ -768,9 +770,8 @@ namespace Heliopause
                         yield return Wait(1);
                         yield return Aim(Ship.Side.Sill);
                     }
-                    Require(game.Prompt.Contains("Climb aboard"),"from below the door");
-                    yield return Tap(Key.E);
-                    yield return Wait(1);
+                    Require(Aboard(),"from below the door");
+                    for(int i=0;i<4 && game.Outside;i++) { yield return Tap(Key.E); yield return Wait(2.5f); }
                     Require(!game.Outside && !game.Lost,"and back in");
                 }
                 else Require(way.Contains("Open hatch") || way.Contains("Deploying") || way.Contains("Lower"),$"the door itself opens {name}");

@@ -1,3 +1,12 @@
+0068
+- Dig with empty hands: hold G to cut, X to pour. Pad: R2 and Square
+- Trenches, pits and tunnels stay, are saved and shared with friends
+- Buried? Hold Space and she comes free, no more rocking
+- The earth slides off the hull and stays in and around the pit
+- Dig and squeeze through a blocked hatch
+- Down on a boulder, the ship settles, tips over or slides off
+- Wings and nose no longer pass into rocks when the ship turns
+
 0067
 - The Dray: a hauler 34 metres long. Pick her in the menu
 - She has a lock, a cab with steps, and a ramp in two leaves

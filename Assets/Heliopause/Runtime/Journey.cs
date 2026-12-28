@@ -161,7 +161,7 @@ namespace Heliopause
             var state=new JourneyRecord
             {
                 Seed=seed, Port=port,
-                Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=ImpactField.Capture(),
+                Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=GroundLog.Capture(),
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
                 Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
@@ -188,7 +188,7 @@ namespace Heliopause
         const double LeastWaking=60;
         internal void RestoreJourney(JourneyRecord state)
         {
-            ImpactField.Restore(state.Ground);
+            GroundLog.Restore(state.Ground);
             var site=LandingSite.Recover(state.Port);
             BinarySystem.Reset(state.Epoch);
             if(!LifeLedger.Load(state.Life)) Debug.LogWarning("The herds of this journey could not be read. They live on as the seed has them.");

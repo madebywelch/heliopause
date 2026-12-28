@@ -89,8 +89,9 @@ namespace Heliopause
         readonly LandingSupport support=new();
         int sampledMask=-1;
         bool fitted,keelRest;
-        Vector3 crestNormal;
-        MeshCollider lastIsland;
+        // What each shoe met at the start of the step, a boulder included. The
+        // published ground that is read after the move has no stones in it.
+        readonly float[] tread=new float[4];
         float timberLevel=float.NegativeInfinity;
         Vector3 timberPoint;
         Quaternion sampledPose;
@@ -121,7 +122,7 @@ namespace Heliopause
         // that frame even when testing the translated, rotated end pose.
         Quaternion terrainPose;
         double terrainEast,terrainNorth;
-        float terrainHeight;
+        float terrainHeight,terrainElevation;
 
         float Deck(double east,double north,out Vector3 normal)
         {
@@ -133,8 +134,29 @@ namespace Heliopause
             return OceanWorld.TryLand(east,north,out float deck,out normal) ? deck : float.NegativeInfinity;
         }
 
+        // How high the load has come to lie, in metres, and the pose it lies in.
+        float lain=float.PositiveInfinity;
+        Quaternion lainPose;
+        internal void Stir() => lain=float.PositiveInfinity;
+
+        // A ship that leans over on boulders finds the next one only when it gets
+        // there. It may sink on and on but never climb, so there it stays. Without
+        // this it rocked between two of them for ever, or was lifted by the next.
+        internal bool Wedged(Quaternion pose,out Quaternion held)
+        {
+            held=lainPose;
+            if(!support.onRock) return false;
+            support.Height(Quaternion.Inverse(pose)*Vector3.up,sampledMask,out float energy);
+            float height=energy/(4*support.load)+terrainElevation;
+            if(height>=lain+.01f) return true;
+            lain=Mathf.Min(lain,height);
+            lainPose=pose;
+            return false;
+        }
+
         internal void Carry(in ShipMass mass)
         {
+            if(Mathf.Abs(support.load-mass.StrutLoad)+Mathf.Abs(support.trim-mass.Trim)>.003f) Stir();
             support.load=mass.StrutLoad;
             support.trim=mass.Trim;
         }
@@ -155,6 +177,27 @@ namespace Heliopause
         internal float Keel(Expedition game,float elevation) =>
             elevation+Belly(Quaternion.Inverse(game.Rotation)*Vector3.up,elevation);
 
+        enum Matter : byte { Other, Ground, Rock }
+        // Reading a name makes garbage, so ask every collider once.
+        readonly System.Collections.Generic.Dictionary<Collider,Matter> matter=new();
+        Matter Of(Collider c)
+        {
+            if(matter.TryGetValue(c,out var kind)) return kind;
+            if(matter.Count>=256) matter.Clear();
+            return matter[c]=c.name switch { "Ocean island" => Matter.Ground, "Fractured basalt" => Matter.Rock, _ => Matter.Other };
+        }
+
+        bool RockNear(Vector3 center,Vector3 half,Quaternion orientation)
+        {
+            int count;
+            while((count=Physics.OverlapBoxNonAlloc(center,half,contacts,orientation,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==contacts.Length)
+                System.Array.Resize(ref contacts,2*count);
+            for(int i=0;i<count;i++)
+                if(Of(contacts[i])==Matter.Rock) return true;
+            return false;
+        }
+
         void FindCrest(double east,double north,float elevation)
         {
             // Translate the trial footprint into the still-live collider frame.
@@ -164,34 +207,75 @@ namespace Heliopause
             var start=inverse*new Vector3((float)(east-terrainEast),elevation+lift-terrainHeight,(float)(north-terrainNorth));
             var down=inverse*Vector3.down;
             var turn=inverse*sampledPose;
-            float nearest=float.PositiveInfinity;
-            foreach(var strip in Kestrel.Active ? KestrelHull.Underside : underside)
+            float deck=sampledPosition.y-elevation;
+            // The nearest thing of one kind that this much of the hull meets on its way down.
+            void Cast(in Bounds part,float above,float reach,bool rocks,ref float nearest,ref LandingSupport.Crest crest)
             {
                 int count;
-                while((count=Physics.BoxCastNonAlloc(start+turn*strip.center,strip.extents,down,hits,turn,lift+2+Mathf.Max(0,elevation-sampledPosition.y),
+                while((count=Physics.BoxCastNonAlloc(start+turn*part.center+down*(lift-above),part.extents,down,hits,turn,reach,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
                     System.Array.Resize(ref hits,2*count);
                 for(int i=0;i<count;i++)
                 {
                     var hit=hits[i];
-                    if(hit.distance<=0 || hit.distance>=nearest || hit.collider is not MeshCollider mesh) continue;
-                    // Rocks and timber already have their own impulse response.
-                    if(mesh!=lastIsland)
-                    {
-                        if(mesh.name!="Ocean island") continue;
-                        lastIsland=mesh;
-                    }
-                    nearest=hit.distance;
-                    support.crestPoint=Quaternion.Inverse(turn)*(hit.point-start-down*hit.distance);
-                    support.crestLevel=lift-hit.distance+(sampledPose*support.crestPoint).y;
-                    crestNormal=terrainPose*hit.normal;
+                    float fall=lift-above+hit.distance;
+                    if(hit.distance<=0 || fall>=nearest || hit.collider is not MeshCollider mesh) continue;
+                    // Timber already has its own impulse response.
+                    if(Of(mesh)!=(rocks ? Matter.Rock : Matter.Ground)) continue;
+                    nearest=fall;
+                    crest.Point=Quaternion.Inverse(turn)*(hit.point-start-down*fall);
+                    crest.Level=lift-fall+(sampledPose*crest.Point).y;
+                    crest.Normal=terrainPose*hit.normal;
                 }
             }
+            float ground=float.PositiveInfinity;
+            var keel=default(LandingSupport.Crest);
+            var strips=Kestrel.Active ? KestrelHull.Underside : underside;
+            foreach(var strip in strips)
+                Cast(strip,lift,lift+2+Mathf.Max(0,elevation-sampledPosition.y),false,ref ground,ref keel);
+            if(float.IsFinite(ground)) support.crests.Add(keel);
+            // The published ground has no boulders in it, so the stations do not know
+            // them. Each part of the hull keeps the one below it, or the ship would
+            // rock from one to the next for ever. What stands higher than a step
+            // against the hull is a wall.
+            const float step=.5f;
+            if(!RockNear(start+down*(lift-deck+1),new(SweepRadius,3.5f,SweepRadius),turn)) return;
+            void Bear(System.ReadOnlySpan<Bounds> parts)
+            {
+                foreach(var part in parts)
+                {
+                    float nearest=float.PositiveInfinity;
+                    var stone=default(LandingSupport.Crest);
+                    Cast(part,deck+step,step+3,true,ref nearest,ref stone);
+                    if(!float.IsFinite(nearest)) continue;
+                    support.crests.Add(stone);
+                    support.onRock=true;
+                }
+            }
+            Bear(strips);
+            Bear(Hull);
+            Bear(Fairings);
+        }
+
+        // The first solid thing below a shoe is a rock.
+        bool OnStone(Vector3 foot)
+        {
+            const float above=1.5f;
+            int count;
+            while((count=Physics.BoxCastNonAlloc(foot+Vector3.up*above,new Vector3(.44f,.02f,.7f),Vector3.down,hits,Quaternion.identity,above+.6f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
+                System.Array.Resize(ref hits,2*count);
+            Collider first=null;
+            float nearest=float.PositiveInfinity;
+            for(int i=0;i<count;i++)
+                if(hits[i].distance<nearest && hits[i].collider is MeshCollider) (nearest,first)=(hits[i].distance,hits[i].collider);
+            return first && Of(first)==Matter.Rock;
         }
 
         void Sample(Expedition game,Quaternion pose,float elevation,bool shoes)
         {
             var flight=game.Local;
+            if(sampledMask!=Supports(game)) Stir();
             sampledMask=Supports(game);
             sampledPosition=flight.Position;
             sampledPose=pose;
@@ -204,21 +288,29 @@ namespace Heliopause
                 return Deck(east+offset.x,north+offset.z,out _)-elevation;
             }
             var vertical=Quaternion.Inverse(pose)*Vector3.up;
+            support.onRock=false;
             for(int i=0;i<4;i++)
             {
                 if((sampledMask&(1<<i))==0) continue;
                 var foot=LandingGear.Feet[i];
-                support.pad[i]=Level(foot);
-                if(!shoes || vertical.y<.74f || sampledPosition.y-elevation>3) continue;
+                float bare=support.pad[i]=Level(foot);
+                if(shoes) tread[i]=float.NegativeInfinity;
+                else support.pad[i]=Mathf.Max(bare,tread[i]-elevation);
+                support.onRock|=support.pad[i]>bare+.1f;
+                if(!shoes || vertical.y<.74f) continue;
+                // Above this only a rock can carry a shoe. A tree top does not.
+                if(sampledPosition.y-elevation>3 && !OnStone(foot)) continue;
                 // Keep the swept shoe limits in the original collider frame.
                 float travel=LandingGear.GroundLimit(foot+Vector3.up*LandingGear.AnkleHeight,ref hits,out _);
                 float contact=sampledPosition.y-elevation+Vector3.Dot(vertical,foot)-foot.y-travel*vertical.y;
                 support.pad[i]=Mathf.Max(support.pad[i],contact);
+                tread[i]=contact+elevation;
+                support.onRock|=contact>bare+.1f;
             }
             for(int i=0;i<LandingSupport.Stations.Length;i++)
                 support.grade[i]=Level(LandingSupport.Stations[i]);
             if(!float.IsFinite(support.grade[0])) support.grade[0]=0;
-            support.crestLevel=float.NegativeInfinity;
+            support.crests.Clear();
             if(vertical.y>.74f) FindCrest(east,north,elevation);
         }
 
@@ -228,6 +320,7 @@ namespace Heliopause
             terrainEast=game.Local.Latitude*OceanWorld.Radius;
             terrainNorth=game.Local.Longitude*OceanWorld.Radius;
             terrainHeight=game.Local.Position.y;
+            terrainElevation=elevation;
             Sample(game,prior,elevation,true);
             if(!fitted || !level || (prior*Vector3.up).y<.74f) return;
             var up=support.Rest(sampledMask);
@@ -283,13 +376,13 @@ namespace Heliopause
             if(!fitted) return floor;
 
             var up=Quaternion.Inverse(pose)*Vector3.up;
-            if(float.IsFinite(support.crestLevel) && floor==elevation+support.CrestFloor(up))
+            if(support.crests.Count>0 && floor==elevation+support.CrestFloor(up,out var crest))
             {
-                localPoint=support.crestPoint;
+                localPoint=crest.Point;
                 var offset=pose*localPoint;
                 GroundBearing=localPoint;
                 contactNormal=BearingNormal(flight.Latitude*OceanWorld.Radius+offset.x,
-                    flight.Longitude*OceanWorld.Radius+offset.z,crestNormal);
+                    flight.Longitude*OceanWorld.Radius+offset.z,crest.Normal);
                 return floor;
             }
             localPoint=support.Contact(up,sampledMask,floor-elevation,out section,out var bearing);
@@ -329,6 +422,17 @@ namespace Heliopause
         readonly Renderer[][] suspension=new Renderer[4][];
         Vector3 timberNormal;
 
+        // Unity answers no for a collider that is switched off, even about its own
+        // shape. Switch the box on for the question only, so nothing else meets it.
+        internal static bool Inside(BoxCollider box,Vector3 at,Quaternion pose,Collider other,out Vector3 way,out float depth)
+        {
+            bool solid=box.enabled;
+            box.enabled=true;
+            bool inside=Physics.ComputePenetration(box,at,pose,other,other.transform.position,other.transform.rotation,out way,out depth);
+            box.enabled=solid;
+            return inside;
+        }
+
         // The central windscreen rakes 45 degrees. Its lateral sheets
         // narrow toward the prow. Each strip spans a measured section of
         // the glazing, expressed at z-y=3.2 as (half beam, y+z).
@@ -363,9 +467,13 @@ namespace Heliopause
             return false;
         }
 
+        // The last sweep met ground or rock that is too steep to carry the ship.
+        internal bool Leaning { get; private set; }
+
         public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt)
         {
             timberLevel=float.NegativeInfinity;
+            Leaning=false;
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             var inverse=Quaternion.Inverse(prior);
             var startPose=Quaternion.identity;
@@ -384,22 +492,23 @@ namespace Heliopause
             float limit=1,closing=0;
             int part=-1;
             Vector3 point=default,normal=default;
-            Collider obstacle=null,lastCollider=null;
-            bool terrainFace=false,glazing=false;
+            Collider obstacle=null;
+            bool glazing=false;
+            // The top of a rock carries the ship like the ground does. As a rigid
+            // wall it stopped every descent and left the hull hanging on it.
+            bool bearing=fitted && (prior*Vector3.up).y>.74f;
             var rake=Quaternion.AngleAxis(45,Vector3.right);
-            bool Grade(Collider c,Vector3 n,Vector3 point)
+            bool Grade(Collider c,Vector3 n,Vector3 point,int id)
             {
                 // Soil and the stones in it give way to a hull that is about to
                 // plough. GroundPlough resists it instead of a rigid face.
                 if(game.Local.Ploughing && c.name is ("Ocean island" or "Fractured basalt")) return true;
                 float up=(prior*n).y;
                 if(up<=.12f) return false;
-                if(c!=lastCollider)
-                {
-                    terrainFace=c.name=="Ocean island";
-                    lastCollider=c;
-                }
-                if(!terrainFace || up>.74f) return terrainFace;
+                var kind=Of(c);
+                // A shoe also stands on the edge of one.
+                if(kind==Matter.Rock) return bearing && up>(id>0 ? .12f : .74f);
+                if(kind!=Matter.Ground || up>.74f) return kind==Matter.Ground;
                 // A steep cut in yielding soil remains part of the support
                 // solve. Treating it as a second rigid wall launches skids.
                 if(ImpactField.Count==0) return false;
@@ -466,7 +575,7 @@ namespace Heliopause
                     float travel=delta.magnitude;
                     void Hit(Collider c,float when,Vector3 p,Vector3 n,float speed)
                     {
-                        if(when>limit || speed<=0 || Grade(c,n,p)) return;
+                        if(when>limit || speed<=0 || Grade(c,n,p,id)) return;
                         limit=when;
                         part=id;
                         normal=n;
@@ -498,6 +607,8 @@ namespace Heliopause
                     }
                     // Casts ignore initial overlaps and do not rotate the box.
                     // Test the end pose explicitly so even a pure roll is bounded.
+                    // A ship that only moves is free to leave what it touches.
+                    if(angle<.001f) continue;
                     var endPose=rotated ? to*alignment : to;
                     int count;
                     while((count=Physics.OverlapBoxNonAlloc(start+delta,half,contacts,endPose,
@@ -507,10 +618,12 @@ namespace Heliopause
                     {
                         if(contacts[j] is not MeshCollider mesh) continue;
                         probe.size=size;
-                        if(!Physics.ComputePenetration(probe,start+delta,endPose,mesh,mesh.transform.position,mesh.transform.rotation,
-                            out var outwards,out float depth) || depth<.0001f || Grade(mesh,outwards,start+delta)) continue;
-                        bool wasTouching=Physics.ComputePenetration(probe,start,rotated ? from*alignment : from,mesh,mesh.transform.position,mesh.transform.rotation,
-                            out _,out float previous);
+                        if(!Inside(probe,start+delta,endPose,mesh,out var outwards,out float depth) || depth<.0001f || Grade(mesh,outwards,start+delta,id)) continue;
+                        // The ground is a skin that is open below. A box that is deep in it
+                        // is told to leave downwards, which is no blow from above.
+                        if((prior*outwards).y<0 && Of(mesh)==Matter.Ground) continue;
+                        // Only the turn counts. The cast has judged the way there.
+                        bool wasTouching=Inside(probe,start+translation/steps,rotated ? from*alignment : from,mesh,out _,out float previous);
                         float extra=depth-(wasTouching?previous:0);
                         if(extra<=.00001f) continue;
                         // A minimum translation vector gives a support plane,
@@ -607,6 +720,7 @@ namespace Heliopause
                 float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,
                     closing,stemMass,prior*pose,soil);
                 impact=Mathf.Max(impact,force);
+                Leaning|=soil.HasValue && (prior*normal).y>.12f;
 
                 if(limit>=1) break;
                 if(stemMass>0)

@@ -84,17 +84,19 @@ namespace Heliopause
             if(!Terrain(hit.collider)) return new(Kind.None);
             var point=game.Rotation*hit.point;
             float height=game.Local.Position.y+point.y;
+            double east=game.Latitude*OceanWorld.Radius+point.x, north=game.SurfaceAngle*OceanWorld.Radius+point.z;
             // Both the survey shelf and streamed islands bake Habitat.Cover
             // into TEXCOORD1. Use the painted triangle's interpolated grass
             // and rock. Outcrops have no such channel and are solid.
             var mesh=((MeshCollider)hit.collider).sharedMesh;
             float rise=game.Waters.Rise(hit.point,out float reach);
+            // The floor of a hole dug inland is dry, however deep it lies.
+            if(rise<0 && OceanWorld.DryPit(east,north)) rise=100;
             if(!mesh || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(rise<0 ? Kind.Shallow : Kind.Rock);
             // Loose sand lies under the water. It takes a sole and not its tread.
             if(rise<0) return new(Kind.Shallow,.7f,.3f,.6f);
             var cover=hit.textureCoord2;
-            var place=Habitat.Sample(game.Latitude*OceanWorld.Radius+point.x,
-                game.SurfaceAngle*OceanWorld.Radius+point.z,height,game.Rotation*hit.normal);
+            var place=Habitat.Sample(east,north,height,game.Rotation*hit.normal);
             // Rain that is falling now softens bare earth within minutes.
             // The green cast of the paint is thin soil over most of a dry world.
             // Only standing blades have roots that carry a wheel.

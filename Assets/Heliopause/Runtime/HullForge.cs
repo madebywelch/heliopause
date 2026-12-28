@@ -259,7 +259,7 @@ namespace Heliopause
                     var plate=tears.Find(p,n);
                     float eaten=(vertices[a].wear.b+vertices[b].wear.b+vertices[c].wear.b)/765f;
                     bool hole=tears.Pierced(p) || tears.Eaten(eaten,p);
-                    if(plate==null && !hole) { Add(slot,a,b,c); continue; }
+                    if(plate==null && !hole || !walls.Outer(p,n.normalized)) { Add(slot,a,b,c); continue; }
                     Behind(a,b,c,plate);
                     if(hole || plate.gone) continue;
                     int x=Lift(a,plate),y=Lift(b,plate),z=Lift(c,plate);

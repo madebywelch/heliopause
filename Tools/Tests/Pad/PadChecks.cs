@@ -330,6 +330,7 @@ namespace Heliopause
             yield return Trike();
             yield return Drover();
             yield return Builder();
+            yield return Digging();
             yield return Devices();
             yield return Pause();
             yield return Outing();
@@ -1485,6 +1486,25 @@ namespace Heliopause
             Rest();
             yield return Frames(3);
             Require(game.Build.Kind==kind && !game.Build.Choosing,$"and letting go takes {HomeWheel.Name(kind)}");
+        }
+
+        // With nothing else in his hands a pilot has the cutter.
+        IEnumerator Digging()
+        {
+            var way=game.eyes.transform.forward;
+            way.y=0;
+            yield return Aim(game.transform.position+way.normalized*2.6f);
+            Require(game.Cutter.Free && game.Cutter.Hopper==0,"empty hands on open ground can cut");
+            yield return Tap(Btn.R2);
+            yield return Frames(30);
+            Require(game.Cutter.Hopper==0,"a short press of R2 cuts nothing");
+            yield return Keep(Btn.R2,2);
+            yield return Until(() => game.Cutter.Hopper>.1f,10,"holding R2 cuts the ground");
+            float load=game.Cutter.Hopper;
+            // Beside the hole, whose floor is out of reach by now.
+            yield return Aim(game.transform.position+Quaternion.Euler(0,55,0)*way.normalized*3);
+            yield return Keep(Btn.Square,2);
+            yield return Until(() => game.Cutter.Hopper<load-.1f,10,"holding Square pours it back");
         }
 
         // The middle of a wall, from the corner that its key names.

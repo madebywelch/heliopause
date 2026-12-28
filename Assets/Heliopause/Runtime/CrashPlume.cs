@@ -39,6 +39,11 @@ namespace Heliopause
         int warmed;
         BuriedPanes panes;
 
+        // Earth on the deck of this ship and of the nearest wreck of somebody else.
+        HullLoad own, other;
+        float falling;
+        internal float Load => own?.Volume ?? 0;
+
         internal int DustCount => dustCount;
         internal int ClodCount => clodCount;
         internal float Trauma => trauma;
@@ -49,7 +54,7 @@ namespace Heliopause
         {
             var loose=world switch
             {
-                0 => new Color(.125f,.086f,.055f),
+                0 => new Color(.146f,.112f,.078f),
                 1 => new Color(.34f,.165f,.075f),
                 2 => new Color(.150f,.118f,.082f),
                 _ => new Color(.62f,.68f,.74f)
@@ -57,6 +62,9 @@ namespace Heliopause
             loose=Color.Lerp(loose,new Color(.47f,.225f,.072f),OceanWorld.SandAt(world,east,north).loose);
             return Color.Lerp(loose,new Color(.20f,.21f,.215f),rock);
         }
+
+        // Lumps and heaps are lit without the bounce of the ground around them.
+        static Color Lit(Color tint) => Color.Lerp(tint,Color.white*tint.grayscale,.25f)*1.4f;
 
         void Ready()
         {
@@ -167,7 +175,7 @@ namespace Heliopause
         void Colour(int planet,float rock)
         {
             var tint=Tint(planet,east,north,rock);
-            soil.SetVector("_Tint",tint);
+            soil.SetVector("_Tint",Lit(tint));
             var pale=planet==3 ? new Color(.70f,.80f,.92f) : Color.Lerp(tint,Color.white,.10f)*2.3f;
             powder.SetVector("_Powder",new Vector4(pale.r,pale.g,pale.b,planet==3?1:.8f));
         }
@@ -206,9 +214,9 @@ namespace Heliopause
             var flight=game.Local;
             Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
             Colour(OceanWorld.World,0);
-            trickle=Mathf.Max(trickle,.8f);
-            trauma=Mathf.Max(trauma,.28f+.03f*speed);
-            carry+=dt*26;
+            trickle=Mathf.Max(trickle,.4f+.4f*Mathf.Min(1,speed));
+            trauma=Mathf.Max(trauma,.16f+.16f*flight.Straining+.05f*Mathf.Min(3,speed));
+            carry+=dt*(6+20*Mathf.Min(1,speed));
             for(;carry>=1;carry--)
             {
                 var skin=HullForm.Current.skin;
@@ -222,10 +230,71 @@ namespace Heliopause
             }
         }
 
+        // Crumbs that a crew brings down with its hands, at a point of the ship.
+        internal void Crumble(Expedition owner,Vector3 point,int lumps)
+        {
+            game=owner;
+            Ready();
+            var flight=game.Local;
+            Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
+            Colour(world,0);
+            trickle=Mathf.Max(trickle,.35f);
+            var p=Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y)+game.Rotation*point;
+            for(int i=0;i<lumps && clodCount<Clods;i++)
+                clods[clodCount++]=new Parcel { p=p+.45f*UnityEngine.Random.insideUnitSphere,v=.9f*UnityEngine.Random.insideUnitSphere+Vector3.up*.5f,
+                    size=.04f+.16f*Unit()*Unit(),seed=Unit(),life=60 };
+            if(dustCount<Puffs) dust[dustCount++]=new Parcel { p=p,v=Vector3.up*.3f,life=1.6f+Unit(),size=.7f,seed=Unit(),load=.35f };
+        }
+
+        // What lies on the deck rides up with it, slides and pours off. For the ship
+        // of another pilot the pose is given in the axes of this one.
+        void Carry(ref HullLoad load,HullForm form,Vector3 at,Quaternion turn,Vector3 velocity,bool rising,float dt)
+        {
+            if(form.Rough && (rising || game.Local.Embedded) && game.damage.skin && form==HullForm.Of(Fleet.Active)) form.Refine(game.damage.skin.Plating);
+            if(!rising && !(load?.Volume>0)) return;
+            if(load?.For(form)!=true) { load?.Dispose(); load=new HullLoad(form); }
+            var flight=game.Local;
+            var pose=game.Rotation*turn;
+            if(rising && Time.frameCount%3==0) load.Lift(p=>flight.SoilOver(game.Rotation,at+turn*p));
+            var origin=Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y)+game.Rotation*at;
+            // The wind of the flight takes it along as well.
+            var up=(Quaternion.Inverse(pose)*(Vector3.up-.04f*Vector3.ClampMagnitude(velocity,60))).normalized;
+            load.Slide(up,rising || velocity.sqrMagnitude>1,dt,(point,volume)=>
+            {
+                falling+=volume;
+                // One large lump and some crumbs for so much earth, more of it in each
+                // when a lot comes down at once.
+                float part=.015f+.12f*Unit()*Unit()+.25f*clodCount/Clods;
+                if(falling<part) return;
+                falling=Mathf.Min(falling-part,1);
+                var p=origin+pose*point;
+                for(int i=0;i<4 && clodCount<Clods;i++)
+                    clods[clodCount++]=new Parcel { p=p+.3f*UnityEngine.Random.insideUnitSphere,v=velocity+(.4f+.5f*i)*UnityEngine.Random.insideUnitSphere,
+                        size=Mathf.Pow(part,1/3f)*(i==0 ? 1 : .25f+.35f*Unit()),seed=Unit(),life=60 };
+                if(dustCount<Puffs && Unit()<.5f) dust[dustCount++]=new Parcel { p=p,v=velocity+Vector3.down,
+                    life=3+4*Unit(),size=1.1f+1.6f*Unit(),seed=Unit(),load=.45f };
+            });
+            load.Draw(Matrix4x4.TRS(at,turn,Vector3.one),Lit(Tint(OceanWorld.World,flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,0)));
+        }
+
+        // The nearest ship of another pilot that is or was in the ground. False once
+        // nothing is left on it.
+        internal bool Neighbour(Expedition owner,HullForm form,Vector3 at,Quaternion turn,Vector3 velocity,bool sunk,float dt)
+        {
+            game=owner;
+            Ready();
+            var middle=owner.Rotation*at;
+            bool rising=sunk && ImpactField.TryPress(OceanWorld.World,owner.Latitude*OceanWorld.Radius+middle.x,
+                owner.SurfaceAngle*OceanWorld.Radius+middle.z,form.reach,out var press) && press.Opening;
+            if(rising) { Move(owner.Latitude*OceanWorld.Radius,owner.SurfaceAngle*OceanWorld.Radius,owner.Local.Position.y,OceanWorld.World); Colour(world,0); }
+            Carry(ref other,form,at,turn,velocity,rising,dt);
+            return sunk || other?.Volume>0;
+        }
+
         // Another pilot's stroke has just arrived. Raise its cloud here as well.
         internal void Echo(Expedition owner,int planet,in GroundStroke stroke)
         {
-            if(planet!=OceanWorld.World || owner.InOrbit || stroke.op is not (GroundStroke.Op.Press or GroundStroke.Op.Furrow)) return;
+            if(planet!=OceanWorld.World || owner.InOrbit || stroke.Opening || stroke.op is not (GroundStroke.Op.Press or GroundStroke.Op.Furrow)) return;
             double dx=stroke.east-owner.Latitude*OceanWorld.Radius, dz=ImpactField.Wrap(stroke.north-owner.SurfaceAngle*OceanWorld.Radius);
             if(dx*dx+dz*dz>3000d*3000) return;
             game=owner;
@@ -260,6 +329,8 @@ namespace Heliopause
                     carry=0;
                 }
             }
+            if(game.InOrbit) { own?.Drop(); other?.Drop(); }
+            else Carry(ref own,HullForm.Current,Vector3.zero,Quaternion.identity,flight.Velocity,flight.Opening,dt);
             Sound(dt);
             var g=Vector3.down*Orbit.GravityAt(0);
             float air=Mathf.Max(.03f,Squall.DensityAt(0));
@@ -288,6 +359,17 @@ namespace Heliopause
                 lump.v+=g*dt-lump.v*(.06f*air*dt);
                 lump.p+=lump.v*dt;
                 if(!OceanWorld.TryFloor(east+lump.p.x,north+lump.p.z,out float floor) || lump.p.y+height>floor+.15f*lump.size) continue;
+                // On a steep bank it rolls on down.
+                if(lump.age<9 && OceanWorld.TryFloor(east+lump.p.x+.7,north+lump.p.z,out float across) && OceanWorld.TryFloor(east+lump.p.x,north+lump.p.z+.7,out float along))
+                {
+                    var fall=new Vector3(floor-across,0,floor-along)/.7f;
+                    if(fall.sqrMagnitude>.36f)
+                    {
+                        lump.p.y=floor+.2f*lump.size-(float)height;
+                        lump.v=Vector3.ClampMagnitude(new Vector3(lump.v.x,0,lump.v.z)*.7f+fall*1.6f,3.4f)+Vector3.up*(.5f*lump.seed);
+                        continue;
+                    }
+                }
                 // It lands, stays for a while and works into the loose ground.
                 lump.p.y=floor+.15f*lump.size-(float)height;
                 lump.v=Vector3.zero;
@@ -440,6 +522,8 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Shake;
             RenderPipelineManager.endCameraRendering-=Still;
             panes?.Dispose();
+            own?.Dispose();
+            other?.Dispose();
             if(!cloud) return;
             Object.Destroy(rumble.clip);
             Object.Destroy(grind.clip);
@@ -466,10 +550,58 @@ namespace Heliopause
 
         void Touched(int world,double x,double z,float radius) => dirty=true;
 
+        // A ship with a table of her own parts has no list of panes. There the outer
+        // faces of the drawn glass carry the sheet.
+        readonly System.Collections.Generic.List<(Vector3 at,Vector3 out_)> glass=new();
+        readonly System.Collections.Generic.List<int> faces=new();
+        void Against(Expedition game)
+        {
+            if(glass.Count==0)
+            {
+                var seat=game.Hull.Deck.Helm+Vector3.up;
+                var known=new System.Collections.Generic.Dictionary<Vector3,int>();
+                foreach(var part in game.Model.Parts)
+                {
+                    if(part.Material!="K / silica laminate") continue;
+                    Vector3[] p=part.Mesh.vertices, n=part.Mesh.normals;
+                    var corner=part.Mesh.triangles;
+                    for(int i=0;i<corner.Length;i+=3)
+                    {
+                        var middle=(p[corner[i]]+p[corner[i+1]]+p[corner[i+2]])/3;
+                        var face=(n[corner[i]]+n[corner[i+1]]+n[corner[i+2]]).normalized;
+                        if(Vector3.Dot(face,(middle-seat).normalized)<.2f) continue;
+                        for(int k=0;k<3;k++)
+                        {
+                            var at=p[corner[i+k]];
+                            if(!known.TryGetValue(at,out int index))
+                            {
+                                known[at]=index=glass.Count;
+                                glass.Add((at+.012f*face,face));
+                            }
+                            faces.Add(index);
+                        }
+                    }
+                }
+            }
+            bool buried=false;
+            foreach(var (at,out_) in glass)
+            {
+                float over=game.Local.SoilOver(game.Rotation,at);
+                buried|=over>-.3f;
+                points.Add(at);
+                normals.Add(-out_);
+                depths.Add(new Vector2(over,0));
+            }
+            if(buried) { indices.AddRange(faces); return; }
+            points.Clear();
+            normals.Clear();
+            depths.Clear();
+        }
+
         internal void Tick(Expedition game)
         {
             var flight=game.Local;
-            bool wanted=Kestrel.Active && Fleet.Active.Plan==null && (flight.Embedded || flight.InGround && !flight.Digging);
+            bool wanted=Kestrel.Active && (flight.Embedded || flight.InGround && !flight.Digging);
             Shader.SetGlobalFloat("_HullBuried",flight.InGround ? 1 : 0);
             if(!wanted)
             {
@@ -482,6 +614,8 @@ namespace Heliopause
                 listening=true;
                 ImpactField.Changed+=Touched;
             }
+            // The last scoop clears the window.
+            if(game.DiggingOut) return;
             // The new ground is published over the next few frames.
             if(!dirty && flight.Breakout==0 && Time.frameCount%30!=0) return;
             dirty=false;
@@ -502,8 +636,15 @@ namespace Heliopause
             depths.Clear();
             indices.Clear();
             var pose=game.Rotation;
-            foreach(var pane in KestrelHull.Glass)
+            // The boarding recess has no glass. Its window looks out through the open
+            // end, where the earth stands as it does against a pane.
+            bool drawn=Fleet.Active.Plan!=null;
+            if(drawn) Against(game);
+            int panes=drawn ? 0 : KestrelHull.Glass.Length;
+            bool recess=!drawn && !game.Outside && !game.SideHatchOpen;
+            for(int k=0;k<(recess ? panes+1 : panes);k++)
             {
+                var pane=k<panes ? KestrelHull.Glass[k] : (center:new Vector3(4.3f,.92f,KestrelWalk.Entrance),size:new Vector3(1.9f,2.5f,0),rotation:Quaternion.LookRotation(Vector3.right));
                 var out_=pane.rotation*Vector3.forward;
                 float half=.5f*pane.size.z+.09f;
                 int first=points.Count;
@@ -513,6 +654,7 @@ namespace Heliopause
                 {
                     var p=pane.center+pane.rotation*new Vector3((i/(float)Across-.5f)*pane.size.x,(j/(float)Up-.5f)*pane.size.y,half);
                     float over=flight.SoilOver(pose,p);
+                    if(k==panes) over=Mathf.Max(over,flight.SoilOver(pose,p+out_));
                     buried|=over>-.3f;
                     points.Add(p);
                     normals.Add(-out_);

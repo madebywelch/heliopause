@@ -1,0 +1,190 @@
+# Changeable ground
+
+[Heliopause](../README.md) · [Development](development.md) · [Flight guide](flight-guide.md)
+
+Players will dig, tunnel, build up and mine every world. This page records how, what it costs, what the prototype does today and what is still open.
+
+## Decision
+
+The planet stays a function of seed and place. Where somebody has dug, and only there, the terrain mesh is left out in 4 m squares and a volume takes its place. The volume is a signed distance: the terrain function with its craters first, then an ordered list of 26 byte strokes that cut or add. It is meshed with dual contouring in 8 m chunks at five cell sizes.
+
+| | Height edits only | Volume everywhere | **Height field, volume where dug** |
+|---|---|---|---|
+| Tunnel, overhang, roof | Never | Yes | Yes |
+| Steepest wall | One cell wide, so 79° for 5 m at a 1 m grid | Vertical | Vertical, edges stay sharp |
+| Untouched planet, stored | 0 | 0 if recomputed. 2.3 PB for each metre of depth at 25 cm if stored | 0 |
+| Untouched ground, running cost | 0 | About 0.2 s of worker time and 400,000 triangles again for every 8 m walked, before colliders (worked out from the chunk times below) | 0. Not one chunk or job exists |
+| Work for one bite | A few hundred heights | 1 to 8 chunks | 1 to 8 chunks |
+| Stored for one change | 4 B for each square metre at 1 m, 256 B at hand scale | 26 B or the voxels | 26 B, 8 B compressed |
+| Seam to the old terrain | None needed | None, but the old terrain, its colliders, plants and distance blend must all be replaced | One border, on terrain edges |
+
+Height edits fail the first requirement, a tunnel with a roof. A volume everywhere pays all day for a feature that is used in a few places, and would replace terrain that four teams build on. The hybrid needs one careful border and gives both.
+
+Dual contouring, not marching cubes: it puts a vertex where the planes of a cell meet, so broken rock keeps its edges. A chunk beside a coarser one uses the vertices of the parent cells along the border. Both chunks compute them from the same planet coordinates, so nothing is stitched. The ground run pairs every triangle edge to prove it.
+
+## How it works
+
+| File | Role |
+|---|---|
+| `GroundLog` | The one order of every change to the ground, by hulls and by tools. Saves it, loads it and hands it on |
+| `GroundChange` | The record of a tool: 26 bytes in integers. Encode, decode, validate |
+| `GroundStroke`, `ImpactField` | The record of a hull and the height field that these add up to |
+| `GroundLedger` | The ordered list of each world, the short list of each 4 m block, and every question about it: `Top`, `Cover`, `Sky`, `Disturbed` |
+| `GroundJudge` | For the owner of the ground: what a stroke frees, where poured earth comes to rest, which loose pieces fall |
+| `GroundField` | The distance at a point. Terrain, then strokes, slumps and joints |
+| `GroundThinning` | Which strokes still shape a block |
+| `GroundContour` | One chunk to a mesh, as a compiled job |
+| `DugGround` | Which chunks exist, at what size, and when they appear |
+| `Strata`, `Strata.hlsl` | Soil depth, veins, seams and placers. Mirrored for the picture |
+| `GroundTool` | First cutter, and the rules for what one tool may do |
+| `CrewTerrain` | The host orders and sends, guests ask |
+
+**Soil and rock.** The loose layer is 0.2 to 2 m thick, deeper in hollows and thin on slopes. A dune is sand for 12 m down. Rock stands and breaks along one bedding plane and two joint sets. A bank of earth slides to 50° within two seconds and poured spoil rests at 35°. The slump is part of the shape of the stroke, not a simulation, so it needs no messages and is the same everywhere. Earth over a tunnel stays up while rock carries it and falls in where the bore reaches the soil. A bore in rock moves nothing but itself, however deep it lies.
+
+**The same for everybody.** Everything that is kept follows from the order of the list and from the shape that each stroke comes to rest in: its bounds, the opened squares, the short lists. The clock decides nothing. A guest who gets the whole list in one frame ends up on the same ground, to the last bit, as the host who lived through it.
+
+**Crowded places.** Every 4 m block keeps its own list. After each 24 new strokes a worker finds out which of them still shape a surface there. The others are dropped from that block, and half metre cells that lie well inside the air are marked as open. So an answer costs what the surface nearby costs, not what the past costs. This replaces the baked voxels of the first plan. It loses no sharp edge, and only specks of about 10 cm go with it.
+
+**Pouring.** Loose earth first rolls down to where it can lie. Then a cone rises there until the air that it fills holds the load. More earth on a heap raises that heap: the larger cone takes the place of the smaller one. The foot lies on the lowest ground that it covers.
+
+**Loose pieces.** After a hand stroke a worker looks round the cut for pieces that hang in the air or hold on by a blade thinner than 17 cm. Each falls as one more small stroke in the list, so nobody else has to look for it, and it belongs to the digger.
+
+**Ore.** Two thirds of the 128 m cells hold one steep vein: copper, quartz or gold, 0.2 to 0.9 m thick, one in three cut by the surface. Flat iron seams reach 180 to 440 m and start 7 m down. Gold grains lie on the bedrock along the shore and on the floor of any valley, however high. Grade follows shoots down the dip and rises with depth. Nothing is stored. Above a vein the turf thins, the soil turns rusty, pale quartz lies about and copper leaves green stains.
+
+**Appearing.** A stroke marks the chunks it touches. Workers contour them and bake their colliders. The main thread starts no further step in a frame once 0.7 ms are spent. Colliders go in one at a time, then the whole place changes its picture in one frame. The hole in the terrain opens after the volume is there, and plants, stones and parked ships hear about it at that moment. The same path changes the cell sizes as a pilot walks: 12.5 cm for the pilot's chunk and those around it, then 25 cm, 50 cm, 1 m and 2 m.
+
+**Everything else.** `TryFloor`, `TryGround`, `TryLand` and `Height` answer with the dug surface. Plants on moved ground are gone. Stones drop with the ground under them. A parked ship falls when the ground under its feet is dug away. Boots print on tunnel floors. Wind and rain fade with the share of sky at the ear, rain stops under a roof, and a work light comes on.
+
+## Hulls and cutters in one place
+
+A crash moves the height of the land. A tool cuts or fills its volume, which starts from that height. Both are records of one order in `GroundLog`, and its owner is whoever owns the ground: the host today, a region server later. Two lists cannot do this, however well each is ordered. A crater decides how far the bank over a tunnel slides and which squares open above it, so the two lists would have to reach everybody in the same mixture, which is one list.
+
+- **When a hull lands on dug ground,** `GroundLedger.Struck` measures every tool stroke near it again, in the old order: how far its bank slides, which blocks have to know it and which squares lie open. So a crater that reaches a tunnel opens it.
+- **A hull stroke counts from the land** and knows nothing of a pit that is already there. Where somebody has dug, the owner adds the same hole to the volume as the next records (`GroundLog.Deepen`). A ship ploughs through the floor of a pit or through a heap, and no core of soil stays where a hull has left. More than 1.5 m down in a pit the land above is left out, so the turf round its rim does not move with a hull on the floor.
+- **A buried ship is held by the soil against its sides and its back.** After each stroke near it the share that still lies there is measured. It makes the ship lighter to pull free. Below a quarter she is let go and settles on what is under her. A tunnel through the rock below does not move her.
+- **A hull that is pulled out** changes one stroke in small steps, 10 to 20 records from the first movement to the hole. Each moves the land at once, for everybody. The tool strokes near it are measured again only after the first and the last, and the volume gets its hole with the last. So a step costs little, and a save can leave out the steps between that nothing else followed (`GroundLog.Capture`). On the floor of a pit the steps leave no record at all, since the turf round the rim must not follow.
+- **One picture.** Beside a pit the terrain tiles wait with a crater until the volume has it too, so no gap opens between them. Elsewhere the picture of a tile follows a hull over 0.4 s. The volume cannot, so beside one the tiles change at once too. The cabin of a wreck stays empty in both. In a dune the fine sand skin leaves the opened squares out.
+- **How deep a wreck lies** follows from the records and not from the tiles, which show a change some frames later. So she counts as equally buried after the crash and after loading.
+- **Saves of builds 0049 to 0057** hold hull strokes only and no order. `GroundLog.Parse` tells them by their first byte and reads them as the start of the order.
+- **A question that a crash overtakes** is asked again. `GroundJudge` never pays for ground that a hull has just thrown out.
+
+The two-player check lets a hull and a cutter meet three times, pit first, crater first and both at once, and compares the order, every kept stroke and the ground to the last bit, then once more after the guest has left and come back.
+
+### What the meshes carry
+
+| Channel | Terrain tiles and clods | Volume |
+| --- | --- | --- |
+| `COLOR` | Rock tone, wetness, one for streamed ground | The same, wetness replaced by bedrock, dry floor in alpha |
+| `TEXCOORD1` | Habitat cover | The same |
+| `TEXCOORD2` | Bedrock, then 1 for a dry floor, 1.3 on the wall of a hole, 2 for a clod | Depth below the surface, loose layer, 3 plus the hidden share of the sky, spoil |
+| `TEXCOORD3` | Slope of the height that is still to go, that height, time of the change | Not there |
+
+`TEXCOORD0` and `TEXCOORD4` to `TEXCOORD7` are free. The last two numbers of `TEXCOORD2` are free on tiles as long as the third stays below 2.5, which marks the volume. A mesh without a channel hands the shader another one in its place, so a new one needs values that tell it apart, and `IslandStream.Publish` has to clear the old layout of a reused tile.
+
+## Around ships, depots and the date line
+
+- Poured earth stops short of pilots, hulls, landing gear and a stern ramp that is down. It may lie on the roof over a pilot in a tunnel. A parked trike rides up on it.
+- The foot of an open ramp follows the ground when somebody digs or pours there.
+- No stroke reaches into the clearing of a depot, neither with its far end nor with the bank that slides after a deep cut.
+- Tools refuse the last 60 m on both sides of the date line. The count of metres starts again there, and no lattice of blocks fits on both sides, so a pit across it would be cut in two. Hulls still plough across.
+- A site that is out of sight costs nothing until somebody comes near.
+
+## Numbers
+
+Measured on the farm (M5 Ultra, editor, machines shared with other teams at loads of 40 to 140). Trust the growth inside a run, not the absolute values. The target Mac has not been measured.
+
+**The test site:** a pit of 8 by 9 m, a 20 m ramp and a 16 m tunnel, dug at two strokes a second.
+
+| | |
+|---|---|
+| Ground moved | 349 m³ solid, 436 m³ as loose spoil |
+| Records | 47, 1,222 bytes, 359 bytes compressed |
+| Main thread for the mesh | 0.13 to 0.24 ms mean, 0.8 to 6.9 ms worst of about 420 frames, over five runs |
+| Main thread for one bite | 0.09 to 0.17 ms mean, 0.4 to 0.6 ms worst |
+| From the wish to the owner's answer | 20 to 29 ms mean, on a worker |
+| From the answer to the new mesh and collider | 40 to 70 ms for one bite, 65 to 120 ms for a tunnel stroke |
+| One chunk on one worker, best case | 2.7 ms at 12.5 cm, 0.5 at 25 cm, 0.1 at 50 cm |
+| Whole site near the pilot | 64,000 triangles |
+| Open edges between chunks, six observer distances, all five sizes | 0 |
+| Rays from above through 9,250 points of the site | 0 fell through, 11 met the mesh more than 20 cm from the field |
+
+**One hole, 2,000 random bites by hand** (11 m wide, 11 m deep, 1,140 m³):
+
+| Bites before | Answer | Main thread: judge, mesh, plants, worst frame of each | Longest list of a block | Before this change |
+|---|---|---|---|---|
+| 0 (idle) | | 0, 0.2, 10.6 ms | | |
+| 100 | 24 ms | 0.4, 0.9, 7.2 ms | 70 | 4 ms in the frame of the bite at 50 |
+| 300 | 23 ms | 0.4, 1.1, 8.0 ms | 184 | 28 ms in the frame |
+| 1,000 | 19 ms | 0.5, 0.9, 8.1 ms | 459 | 131 ms in the frame |
+| 2,000 | 19 ms | 0.8, 1.0, 8.9 ms | 576 | not reached |
+
+These are from the quietest full run. In a second one, on a machine so busy that the average frame took twice as long, single frames reached 16 ms for the judge, 10 ms for the mesh and 74 ms for the plants. Standing on whole ground for 3,600 frames gave plant updates of up to 45 ms by themselves, so the farm cannot settle the question of hitches. The target Mac has to.
+
+The mesh follows within 0.2 to 0.7 s in that hole, all of it on workers. Random bites leave far more facets than an orderly digger does. One bite in about 1.2 shook loose a piece that became a second record. Nothing larger than 20 cm was left hanging in the air.
+
+**A shaft to 60 m with galleries:** a stroke costs the same at 60 m as at 10 m. The worst plant update is 6.5 ms, as on whole ground, where it was 251 ms. The mesh takes 0.3 ms at worst, where it was 31 ms. 49 chunks exist, where there were 990.
+
+## Many players
+
+| State | Owner | Sent | Cost |
+|---|---|---|---|
+| Ground changes | Host today, region server later. Never a client | Accepted strokes in order, to everybody near | 26 B each. A digger makes two a second, so 52 B/s for each listener, and up to twice that while pieces break loose |
+| A wish to dig or pour | The guest | The same 26 B, one at a time | Dropped unless the pilot is outside, both ends are within the reach of his hand in three dimensions, girth and length fit the tool, and he stays under 4 strokes a second |
+| A guest's hopper | The host | A receipt to that guest: what came out, ore and grade, what he holds, and why if nothing happened | 11 B for each stroke, and the sentence of a refusal |
+| Shape, slump, ore, stains, plants | Nobody. Derived | Nothing | 0 |
+
+Two players dig the same spot: the owner takes one first. He measures the second stroke against the ground that the first one left, pays only for what was still there, and drops a stroke that frees nothing. Everybody replays one order, so everybody ends with the same ground. A late arrival gets the list from the start, a few strokes in each frame. A pour that would bury a pilot, a ship or a freight terminal is refused, and so is a pour from an empty hopper.
+
+For years of play the list itself has to end. A region server can drop every stroke that no block keeps any more, and send the short lists of the blocks instead of the history. The result is the same ground to the last bit. That snapshot is not built. In the crowded hole above, the history is 103 kB before compression.
+
+A guest's wish and the strokes of a guest's own hull use the same message. The host gives both their place in [the one order](#hulls-and-cutters-in-one-place).
+
+## Try it
+
+On foot with empty hands: hold **G** to cut where you look, **X** to pour the spoil back. A blue beam shows how wide the cutter bites. It turns red where it does not reach, and a line of text says why nothing happens.
+
+```sh
+HELIOPAUSE_LOOK_VIEWS=dig bash Tools/Tests/Look/render.sh "$PWD" /tmp/ground
+HELIOPAUSE_LOOK_VIEWS=dig-trial-crowd-deep bash Tools/Tests/Look/render.sh "$PWD" /tmp/trial
+```
+
+The first digs a pit, a ramp and a tunnel through a vein beside the landing site, walks down it, photographs it, and checks the seams, the wire format and a replay. The second runs single cases from `GroundTrials`: `record`, `replay`, `crowd`, `deep`, `keys`, `pour`, `guest` and `ship`. `dig-trial` runs all of them. The flight suite and the [two-player check](../Tools/Tests/Crew/README.md) cover the rules in the game.
+
+## Limits
+
+- One session holds 32,768 changes, some four hours with a cutter that never rests. After that the ground refuses more. Saving crowded places as their short lists would lift that.
+- A light touch that only scars the ground (`Scar`) leaves no mark on the floor of a pit.
+- Dug sand holds a bank of 50° like damp earth. Dry sand does not run back into the pit yet.
+- Rock never caves in, however wide the roof. Slumped earth counts as dug and goes to the digger.
+- A full hopper (40 m³) does not stop the cutter. What does not fit is lost.
+- A heap can also fill a tunnel that runs less than 15 cm below its foot.
+- Pits below sea level stay dry.
+- A pit fades from about 260 m and is gone at 363 m, with the terrain that it is cut into. Pictures from 120 and 240 m show no seam. Large earthworks need a height overlay for the distance.
+- Suits and tools in a tunnel still take the light of the open sky. Only the ground darkens.
+- A ship knows the highest ground only. One that comes to rest with her bow in the mouth of a tunnel is eased up on its roof, by a metre in the slope check. One that slides against the wall of a deep pit, while the floor is dug from under her in large strokes, can be lifted onto its rim.
+- Animals know the surface, not tunnels. The trike has not been tried on dug ground.
+- The host can judge only strokes on the world where he is.
+- Placers find valleys from the ground around them. The home team's river map will know better.
+
+## Next
+
+1. Sand that runs back to its angle of rest, under tools, boots and engine wash.
+2. Save and send crowded places as their short lists instead of their history.
+3. A cutter as a belt tool, with a power limit for each kind of rock, and ore as freight.
+4. Mean height change for each 4 m square, sent with the region, so that quarries and dams show from the air.
+5. Water: a table under the ground, and pits that fill.
+6. Roof stability: measure the free span once per stroke and drop what cannot hold as a second record. The search for loose pieces is the start of it.
+
+## For the owner to decide
+
+Settled for now: no digging on freight terminals, 100 m deep, no roof falls on a player, pits stay dry, a full hopper does not stop the cutter, and the tool is marked as an experiment.
+
+| Question | Recommendation |
+|---|---|
+| Where may a player dig? | Anywhere except on the clearings of freight terminals, which are refused today. Later 60 m around public landing sites, and land claims |
+| How deep? | 100 m at first. Tested to 60 m. Neither the format nor the cost sets a limit |
+| Does the ground heal? | Yes, where nobody has a claim: hand-sized holes in a month, the rest within a year. Claims and tunnels in use stay |
+| Can a roof fall on a player? | Not yet. First as a warning sound and dust, later as a real risk for wide roofs in poor rock |
+| How common is ore? | Ten times rarer than in the prototype, which has a vein about every 150 m so that it can be judged |
+| Should pits below the water table flood? | Yes, with the water work |
+| Do G and X go into the next release? | Yes, marked as an experiment. Real digging finds problems that pictures do not |

@@ -16,12 +16,24 @@ namespace Heliopause
         const double Period = 2 * Math.PI * Radius;
         // Strokes that already meet on one tile before near twins are combined.
         const int Crowded = 24;
-        // 29 bytes each. A save or a late join stays below a quarter megabyte.
         internal const int Limit = 8192;
+        const float Rim = 1.5f; // Metres that a floor lies below the land around it, to be another ground.
         public static event Action<int,double,double,float> Changed;
-
-        // CrewSession owns the replica and detaches it when the session ends.
-        [NoAutoStaticsCleanup] internal static CrewTerrain Network;
+        // The picture of the ground follows a change over this many seconds, so it
+        // slumps and swells instead of jumping. Boots and wheels stand on the new
+        // ground at once.
+        internal const float Ease = .4f;
+        internal static float Stirred { get; private set; } = float.NegativeInfinity;
+        // Ground that comes from a save or a long list has lain like that all along.
+        internal static void Still() => Stirred = float.NegativeInfinity;
+        // One of many small steps while a hull is pulled out. What stands on the
+        // ground follows with the first and the last of them.
+        internal static bool Slumping { get; set; }
+        // Ground under a hull on its way out, which that hull does not rest on. Its
+        // tiles are laid one in a frame, and all of them are seen to move from the
+        // same moment on, when the last one is there.
+        internal static bool Calm { get; private set; }
+        const float Laying = .1f;
 
         // Index marks only in affected tiles. Ordinary terrain samples avoid
         // scanning a planet's history even after long flights and revisits.
@@ -31,6 +43,9 @@ namespace Heliopause
             internal readonly Dictionary<(int,int), List<int>> tiles = new();
             internal readonly Dictionary<(int,int), List<int>> regions = new();
             readonly List<float> rock = new();
+            // How far below the land the floor was that a hull came to rest on.
+            // Somebody may have dug there. It follows from the order of the log.
+            internal readonly Dictionary<int, float> sunk = new();
 
             // Bedrock where a stroke ended, looked up once for the shader.
             internal float Rock(int world, int id)
@@ -38,8 +53,11 @@ namespace Heliopause
                 while (rock.Count <= id) rock.Add(-1);
                 if (rock[id] >= 0) return rock[id];
                 var mark = marks[id];
-                if (!TryLand(world, mark.east, mark.north, out float deck, out var normal)) return rock[id] = 0;
-                return rock[id] = GroundMatter.Bedrock(world, mark.east, mark.north, deck + LandingGear.Feet[0].y, normal);
+                // The land as it was made. The side of a hole is steep, but its
+                // soil is no rock for that.
+                float H(int a, int b) => IntactHeight(world, mark.east + a * Spacing, mark.north + b * Spacing, 0);
+                var normal = new Vector3(H(-1, 0) - H(1, 0), 2 * Spacing, H(0, -1) - H(0, 1)).normalized;
+                return rock[id] = GroundMatter.Bedrock(world, mark.east, mark.north, H(0, 0), normal);
             }
 
             // The owner of the ground chose the slot. Everybody else, a save
@@ -100,7 +118,10 @@ namespace Heliopause
         static Surface Current => ForWorld(World);
         static Surface ForWorld(int world) => planets.Count != 0 && planets.TryGetValue((world,Seed(world)), out var p) ? p : null;
         public static int Count => Current?.marks.Count ?? 0;
-        public static void Reset()
+        // A new flight starts on whole ground, without craters and without pits.
+        public static void Reset() => GroundLog.Reset();
+
+        internal static void Clear()
         {
             Wreck.Clear();
             if (planets.Count == 0) return;
@@ -145,12 +166,13 @@ namespace Heliopause
         }
 
         public static float Sample(double east, double north) => Read(World, east, north, out _);
+        internal static float Sample(int world, double east, double north) => Read(world, east, north, out _);
 
         // Off-stream contact must agree with the one-metre triangles cut
         // into the four-metre bed by IslandStream.ImpactPatch.
         internal static float Contact(int world, double east, double north, ref float dx, ref float dz)
         {
-            if (planets.Count == 0 || world != World && Network == null) return 0;
+            if (planets.Count == 0 || world != World && GroundLog.Network == null) return 0;
             double x = Math.Floor(east), z = Math.Floor(north);
             if (!Intersects(world, x, z, x + 1, z + 1)) return 0;
             float u = (float)(east - x), v = (float)(north - z);
@@ -245,14 +267,29 @@ namespace Heliopause
         internal static Laid Lay(int world, in GroundStroke stroke)
         {
             if (!stroke.Valid) return Laid.Refused;
-            if (Network != null && !Network.Host) return Network.Propose(world, stroke) ? Laid.Asked : Laid.Refused;
+            if (GroundLog.Guest) return GroundLog.Network.Propose(world, stroke) ? Laid.Asked : Laid.Refused;
             var surface = ForWorld(world);
             int slot = 0;
             var mark = stroke;
             if (surface != null) slot = surface.Choose(world, stroke, out mark);
-            if (slot == Strokes(world) && Total() >= Limit) return Laid.Refused;
-            Apply(world, slot, mark);
-            Network?.Accepted(world, slot, mark);
+            if (GroundLog.Full || slot == Strokes(world) && Total() >= Limit) return Laid.Refused;
+            GroundStroke? held = slot < Strokes(world) && mark.Replaces(surface.marks[slot]) ? surface.marks[slot] : null;
+            List<GroundChange> cuts = null;
+            bool floor = false;
+            if (GroundLedger.Opened(world, stroke.east, stroke.north, stroke.Extent))
+            {
+                float sunk = held == null ? GroundLedger.Sunk(world, stroke, out float least) : least = surface.sunk.GetValueOrDefault(slot);
+                cuts = GroundLog.Deepen(world, stroke, held, sunk);
+                floor = least > Rim;
+            }
+            // There a hull on its way out leaves nothing behind until it is gone. Then
+            // its whole hole is cut at once.
+            if (floor && stroke.Opening) return Laid.Done;
+            // On the floor of a pit only the volume changes. The turf round its rim
+            // keeps its shape, and the record that holds the hull says no more.
+            if (floor && (held != null || mark.op == GroundStroke.Op.Press)) mark = mark.Quiet(world);
+            if (!floor || held != null || mark.op == GroundStroke.Op.Press) GroundLog.Take(new GroundRecord(world, slot, mark));
+            if (cuts != null) foreach (var cut in cuts) GroundLedger.Submit(world, cut);
             return Laid.Done;
         }
 
@@ -265,13 +302,6 @@ namespace Heliopause
             return total;
         }
 
-        internal static IEnumerable<(int world, int slot, GroundStroke stroke)> Everything()
-        {
-            for (int i = 0; i < WorldCount; i++)
-                if (ForWorld(i) is Surface surface)
-                    for (int k = 0; k < surface.marks.Count; k++) yield return (i, k, surface.marks[k]);
-        }
-
         internal static IEnumerable<GroundStroke> Around(int x, int z)
         {
             var surface = Current;
@@ -280,13 +310,22 @@ namespace Heliopause
         }
 
         // The ground is the same but what stands in it has changed.
-        internal static void Refresh(int world, double east, double north, float radius) =>
+        internal static void Refresh(int world, double east, double north, float radius, bool calm = false)
+        {
+            GroundLedger.Struck(world, east, Wrap(north), radius, false);
+            Calm = calm;
             Changed?.Invoke(world, east, Wrap(north), radius);
+            Calm = false;
+        }
 
         // The stroke that holds a hull resting here.
-        internal static bool TryPress(int world, double east, double north, float radius, out GroundStroke press)
+        internal static bool TryPress(int world, double east, double north, float radius, out GroundStroke press) =>
+            TryPress(world, east, north, radius, out press, out _);
+
+        internal static bool TryPress(int world, double east, double north, float radius, out GroundStroke press, out float sunk)
         {
             press = default;
+            sunk = 0;
             var surface = ForWorld(world);
             double best = radius * radius;
             if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(north))), out var ids)) return false;
@@ -297,61 +336,37 @@ namespace Heliopause
                 if (mark.op != GroundStroke.Op.Press || d >= best) continue;
                 best = d;
                 press = mark;
+                sunk = surface.sunk.GetValueOrDefault(id);
             }
             return press.Valid;
         }
 
-        // Replicas, saves and local strokes all take this path.
-        internal static bool Has(int world, int slot, in GroundStroke stroke) =>
-            ForWorld(world) is Surface surface && slot < surface.marks.Count && surface.marks[slot].Equals(stroke);
-
+        // GroundLog hands over every stroke in its turn.
         internal static void Apply(int world, int slot, in GroundStroke stroke)
         {
             var surface = ForWorld(world);
             if (surface == null) planets.Add((world,Seed(world)), surface = new Surface());
-            var old = slot < surface.marks.Count ? surface.marks[slot] : stroke;
+            bool known = slot < surface.marks.Count;
+            var old = known ? surface.marks[slot] : stroke;
+            // One of the states between the first movement of a hull and its hole.
+            bool step = known && stroke.Opening && old.Opening;
+            if (!known || !stroke.Opening)
+            {
+                surface.sunk.Remove(slot);
+                if (stroke.op == GroundStroke.Op.Press && GroundLedger.Opened(world, stroke.east, stroke.north, stroke.Extent))
+                    surface.sunk.Add(slot, GroundLedger.Sunk(world, stroke, out _));
+            }
             surface.Put(slot, stroke);
             double dx = old.east - stroke.east, dz = Wrap(old.north - stroke.north);
-            Changed?.Invoke(world, stroke.east, stroke.north, Mathf.Max(stroke.Extent, old.Extent) + (float)Math.Sqrt(dx * dx + dz * dz));
-        }
-
-        // Base64 keeps a long history compact inside the JSON journey.
-        internal static string Capture()
-        {
-            using var bytes = new System.IO.MemoryStream();
-            using var w = new System.IO.BinaryWriter(bytes);
-            foreach (var (world, _, stroke) in Everything())
-            {
-                w.Write((byte)world);
-                stroke.Write(w);
-            }
-            return Convert.ToBase64String(bytes.ToArray());
-        }
-
-        internal static bool Parse(string saved, List<(int, GroundStroke)> into)
-        {
-            if (string.IsNullOrEmpty(saved)) return true; // Journeys written before strokes.
-            const int size = GroundStroke.Bytes + 1;
-            var bytes = new byte[saved.Length];
-            if (!Convert.TryFromBase64String(saved, bytes, out int length) || length % size != 0 || length > size * Limit) return false;
-            using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(bytes, 0, length));
-            for (int left = length / size; left > 0; left--)
-            {
-                int world = r.ReadByte();
-                if (world >= WorldCount) return false;
-                var stroke = GroundStroke.Read(r, world);
-                if (!stroke.Valid) return false;
-                into?.Add((world, stroke));
-            }
-            return true;
-        }
-
-        internal static void Restore(string saved)
-        {
-            Reset();
-            var strokes = new List<(int world, GroundStroke stroke)>();
-            if (!Parse(saved, strokes)) return;
-            foreach (var (world, stroke) in strokes) Apply(world, Strokes(world), stroke);
+            float reach = Mathf.Max(stroke.Extent, old.Extent) + (float)Math.Sqrt(dx * dx + dz * dz);
+            GroundLedger.Struck(world, stroke.east, stroke.north, reach, true, step);
+            Slumping = step;
+            Calm = stroke.Opening || old.Opening;
+            // The volume beside a pit has no memory and changes in one frame, so the
+            // tiles there change with it. Eased, they would stand apart until then.
+            Stirred = GroundLedger.Waits(world, stroke.east, stroke.north, reach) ? float.NegativeInfinity : Time.time + (Calm ? Laying : 0);
+            Changed?.Invoke(world, stroke.east, stroke.north, reach);
+            Slumping = Calm = false;
         }
 
         // The shader needs only the nearest visible cuts. Query the local
@@ -373,20 +388,42 @@ namespace Heliopause
                     float dx = x - observer.x, dz = z - observer.z;
                     float distance = dx * dx + dz * dz;
                     if (distance > Region * Region || (count == Visible && distance >= distances[count - 1])) continue;
-                    int slot = Mathf.Min(count, Visible - 1);
-                    while (slot > 0 && distances[slot - 1] > distance)
+                    float kind = (float)mark.op - (float)GroundStroke.Op.Scar + .9f * surface.Rock(World, id);
+                    var furrow = new Vector4(mark.axis.x, mark.axis.y, mark.length, mark.seed);
+                    if (mark.op == GroundStroke.Op.Press)
                     {
-                        distances[slot] = distances[slot - 1];
-                        impacts[slot] = impacts[slot - 1];
-                        furrows[slot] = furrows[slot - 1];
-                        spoils[slot] = spoils[slot - 1];
-                        slot--;
+                        // The heap that still stands. Cracks open in it with the first
+                        // movement and go under as it sinks.
+                        // Sand runs together as fast as it opens.
+                        float held = mark.enter, strain = Mathf.SmoothStep(0, 1, (1 - held) / .05f) * Mathf.SmoothStep(0, 1, held / .4f) *
+                            (GroundMatter.Sandy(World, mark.east, mark.north) ? .1f : .85f);
+                        Show(new Vector4(x, z, strain, mark.radius), new Vector4(kind, held * mark.swell, mark.reach, 1));
+                        if (!mark.Opening) continue;
+                        mark = mark.Vacate(World);
+                        kind++;
+                        Show(new Vector4(x, z, (1 - held) * mark.depth, mark.radius), new Vector4(kind, (1 - held) * mark.swell, mark.reach, mark.Taper));
+                        continue;
                     }
-                    distances[slot] = distance;
-                    impacts[slot] = new Vector4(x, z, mark.depth, mark.radius);
-                    furrows[slot] = new Vector4(mark.axis.x, mark.axis.y, mark.length, mark.seed);
-                    spoils[slot] = new Vector4((float)mark.op - (float)GroundStroke.Op.Scar + .9f * surface.Rock(World, id), mark.swell, mark.reach, mark.enter);
-                    if (count < Visible) count++;
+                    Show(new Vector4(x, z, mark.depth, mark.radius), new Vector4(kind, mark.swell, mark.reach, mark.Taper));
+
+                    void Show(Vector4 impact, Vector4 spoil)
+                    {
+                        if (count == Visible && distance >= distances[count - 1]) return;
+                        int slot = Mathf.Min(count, Visible - 1);
+                        while (slot > 0 && distances[slot - 1] > distance)
+                        {
+                            distances[slot] = distances[slot - 1];
+                            impacts[slot] = impacts[slot - 1];
+                            furrows[slot] = furrows[slot - 1];
+                            spoils[slot] = spoils[slot - 1];
+                            slot--;
+                        }
+                        distances[slot] = distance;
+                        impacts[slot] = impact;
+                        furrows[slot] = furrow;
+                        spoils[slot] = spoil;
+                        if (count < Visible) count++;
+                    }
                 }
             }
             return count;
@@ -395,6 +432,7 @@ namespace Heliopause
         public static void Upload(double east, double north, Vector3 observer)
         {
             int count = Collect(east, north, observer);
+            Shader.SetGlobalVector("_GroundClock", new Vector4(Time.time, 1 / Ease));
             Shader.SetGlobalInteger("_ImpactCount", count);
             if (count == 0) return;
             Shader.SetGlobalVectorArray("_Impact", impacts);

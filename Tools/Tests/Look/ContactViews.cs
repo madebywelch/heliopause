@@ -70,9 +70,201 @@ namespace Heliopause
             }
         }
 
+        // How far a ledge or a boulder stands in the hull, from the underside up.
+        static float Buried(out Vector3 where)
+        {
+            float worst=0;
+            where=default;
+            foreach(var p in LandingSupport.Stations)
+                if(Felt(p+Plumb*3,-Plumb,3,out var hit) && 3-hit.distance>worst) (worst,where)=(3-hit.distance,p);
+            return worst;
+        }
+
+        // A boulder or a ledge that stands clear of the ground, and the ship over it.
+        static bool Outcrop(System.Random random,int world,float least,float most,out double east,out double north,out float rise,out float ground)
+        {
+            OceanWorld.World=world;
+            for(int k=0;k<4000;k++)
+            {
+                double x=Math.Round((random.NextDouble()-.5)*1e6),z=Math.Round((random.NextDouble()-.5)*1e6);
+                if(!OceanWorld.TryLand(x,z,out ground,out var up) || ground<12 || up.y<.96f || world==1 && OceanWorld.SandAt(world,x,z).share<.5f) continue;
+                game.StopTurn(Quaternion.identity);
+                Glide(x,z,ground+14,Vector3.zero,30);
+                Physics.SyncTransforms();
+                float best=0;
+                Vector3 at=default;
+                for(int i=-14;i<=14;i++) for(int j=-14;j<=14;j++)
+                {
+                    var from=new Vector3(i,30,j);
+                    if(!Felt(from,Vector3.down,80,out var hit) || hit.collider.name!="Fractured basalt" || !OceanWorld.TryFloor(x+i,z+j,out float floor)) continue;
+                    float high=game.Local.Position.y+hit.point.y-floor;
+                    if(high>best && high<most) (best,at)=(high,hit.point);
+                }
+                if(best<least) continue;
+                (east,north,rise)=(x+at.x,z+at.z,best);
+                return true;
+            }
+            (east,north,rise,ground)=(0,0,0,0);
+            return false;
+        }
+
+        static string State()
+        {
+            var f=game.Local;
+            float buried=Buried(out var where);
+            var touch=f.Contacts.Count>0 ? f.Contacts.Latest()[0].What : "nothing";
+            return FormattableString.Invariant($"active {f.Active} sprung {f.Sprung} tumbling {f.Tumbling} hull {f.HullRest} load {f.StrutLoad:F2} clear {f.Clearance:F2} v {f.Velocity:F2} spin {f.AngularVelocity.magnitude:F2} tilt {Vector3.Angle(Plumb,Vector3.up):F1} buried {buried:F2} at {where:F1} legs {game.damage.LegsIntact} hull {game.damage.Integrity:F0}% last touch {touch}");
+        }
+
+        // contacts-rest-WORLD-ROCKS: holds C over a rock below the belly, a foot, the
+        // bow and a wing until the ship stands or a minute is over.
+        static IEnumerator Settling()
+        {
+            deadline+=6000;
+            var words=Only.Split('-');
+            int world=int.Parse(words[2]), rocks=int.Parse(words[3]);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Tap(Key.I);
+            yield return Frames(100);
+            var random=new System.Random(4242+world);
+            var stations=new (string name,Vector3 at)[]{("belly",new(0,0,0)),("foot",LandingGear.Feet[1]),("bow",new(0,0,10.5f)),("wing",new(4.6f,0,-9.5f)),("flank",new(3.2f,0,3))};
+            int stuck=0,all=0;
+            for(int n=0;n<rocks;n++)
+            {
+                bool found=Outcrop(random,world,n%2==0?1.1f:.35f,n%2==0?4:1.1f,out double x,out double z,out float rise,out float ground);
+                if(!found) { Debug.Log("LOOK rest no rock"); yield break; }
+                foreach(var (name,at) in stations)
+                {
+                    if(words.Length>6 && (words[5]!=n.ToString() || words[6]!=name)) continue;
+                    game.damage.Service();
+                    Press();
+                    if(!game.EngineOn) game.HelmAction("Engine");
+                    Set(game,"GearDown",true);
+                    game.StopTurn(Quaternion.identity);
+                    OceanWorld.TryLand(x-at.x,z-at.z,out float deck,out _);
+                    Glide(x-at.x,z-at.z,Mathf.Max(deck,ground)+rise+4,Vector3.zero,2);
+                    yield return Frames(60);
+                    Set(game,"ThrustCut",false);
+                    game.StopTurn(Quaternion.identity);
+                    Glide(x-at.x,z-at.z,Mathf.Max(deck,ground)+rise+4,Vector3.zero,2);
+                    Press(Key.C);
+                    float still=0,time=0,first=-1;
+                    var mark=game.Local.Position;
+                    var face=game.Rotation;
+                    int before=game.Local.Contacts.Count;
+                    for(;time<60 && game.Local.Active && !game.Lost;time+=1f/30)
+                    {
+                        yield return Frames(1);
+                        if((game.Local.Position-mark).magnitude>.05f || Quaternion.Angle(face,game.Rotation)>.5f) { still=0; mark=game.Local.Position; face=game.Rotation; }
+                        else still+=1f/30;
+                        if(first<0 && game.Local.Contacts.Count>before) first=time;
+                        if(still>10) break;
+                    }
+                    string end=game.Lost?"LOST":!game.Local.Active?"STANDS":still>10?"HOVERS":"MOVES";
+                    all++;
+                    if(end is "HOVERS" or "MOVES" or "LOST") stuck++;
+                    string state=State();
+                    // What it rests on must still hold a second later, without the key.
+                    Press();
+                    var rested=game.Local.Position;
+                    float jump=0,late=0;
+                    for(int i=0;i<300;i++)
+                    {
+                        var (was,held)=(game.Local.Position,game.Rotation);
+                        yield return Frames(1);
+                        float moved=(game.Local.Position-was).magnitude+Quaternion.Angle(held,game.Rotation)*.2f;
+                        jump=Mathf.Max(jump,moved);
+                        if(i>=240) late=Mathf.Max(late,moved);
+                        if(i>=288 && late>.04f) Debug.Log(FormattableString.Invariant($"LOOK restless {game.Local.Position.y:F3} m {game.Attitude:F2} bank {game.Bank:F2}, {State()}"));
+                    }
+                    end+=FormattableString.Invariant($" (step {jump:F3}, late {late:F4})");
+                    var lying=game.Local.Position;
+                    float inside=Buried(out _), on=(lying-rested).magnitude, lean=Vector3.Angle(Plumb,Vector3.up);
+                    if(words.Length>4) yield return Still($"rest-{world}-{n}-{name}",Quaternion.Inverse(game.Rotation)*new Vector3(17,3,15),new Vector3(0,-.6f,0),52);
+                    Press(Key.Space);
+                    for(int i=0;i<300;i++)
+                    {
+                        yield return Frames(1);
+                        if(i%30==29 && game.Local.Position.y-lying.y<2) Debug.Log(FormattableString.Invariant($"LOOK held down after {i} at {game.Local.Position:F3} {game.Rotation.eulerAngles:F1}, lifting {game.Local.Lifting}, {State()}"));
+                    }
+                    Press();
+                    if(game.Local.Position.y-lying.y<2) yield return Still($"held-{world}-{n}-{name}",Quaternion.Inverse(game.Rotation)*new Vector3(-17,3,15),new Vector3(0,-.6f,0),52);
+                    Debug.Log(FormattableString.Invariant($"LOOK rest world {world} rock {n} rise {rise:F2} under {name}: {end} after {time:F1} s, {state}; then {on:F2} m on, buried {inside:F2}, tilt {lean:F0}, SPACE takes it up {game.Local.Position.y-lying.y:F1} m"));
+                }
+            }
+            Debug.Log($"LOOK rest world {world}: {stuck} of {all} never came down");
+            // What reading the ground costs in one frame of a low flight over rocks.
+            Glide(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,OceanWorld.TryLand(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,out float low,out _)?low+1.5f:2,Vector3.zero,2);
+            Physics.SyncTransforms();
+            var sweep=new HullSweep();
+            for(int pass=0;pass<3;pass++)
+            {
+                var up=Vector3.up;
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<200;i++) sweep.FitLandingPlane(game,game.Rotation,low,ref up,false);
+                Debug.Log(FormattableString.Invariant($"LOOK rest cost {clock.Elapsed.TotalMilliseconds/200:F3} ms for one look at the ground"));
+            }
+        }
+
+        // contacts-turn-WORLD-PLACES: turns and rolls low over rocks and against banks.
+        static IEnumerator Turning()
+        {
+            deadline+=6000;
+            var words=Only.Split('-');
+            int world=int.Parse(words[2]), places=int.Parse(words[3]);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Tap(Key.I);
+            yield return Frames(100);
+            var random=new System.Random(977+world);
+            float worst=0;
+            for(int n=0;n<places;n++)
+            {
+                if(!Outcrop(random,world,1.4f,5,out double x,out double z,out float rise,out float ground)) { Debug.Log("LOOK turn no rock"); yield break; }
+                // Beside the wing that comes round, and below the one that goes down.
+                foreach(var (name,at,key) in new[]{("yaw",new Vector3(7.5f,0,-7),Key.LeftArrow),("yaw back",new Vector3(-7.5f,0,-7),Key.RightArrow),("roll",new Vector3(5,0,-9),Key.E),("nose",new Vector3(0,0,11),Key.DownArrow)})
+                {
+                    game.damage.Service();
+                    Press();
+                    if(!game.EngineOn) game.HelmAction("Engine");
+                    OceanWorld.TryLand(x-at.x,z-at.z,out float deck,out _);
+                    float height=name.StartsWith("yaw") ? deck+.9f : ground+rise+3;
+                    game.StopTurn(Quaternion.identity);
+                    Glide(x-at.x,z-at.z,height,Vector3.zero,2);
+                    yield return Frames(60);
+                    Set(game,"ThrustCut",false);
+                    game.StopTurn(Quaternion.identity);
+                    Glide(x-at.x,z-at.z,height,Vector3.zero,2);
+                    float deepest=Buried(out _),start=deepest,turned=0;
+                    int shook=0,when=-1;
+                    var pose=game.Rotation;
+                    float before=0;
+                    Vector3 part=default;
+                    Press(key);
+                    for(int i=0;i<150;i++)
+                    {
+                        yield return Frames(1);
+                        float step=Quaternion.Angle(pose,game.Rotation);
+                        turned+=step;
+                        if(step>.3f && before<.02f && i>5) shook++;
+                        before=step;
+                        pose=game.Rotation;
+                        float b=Buried(out var p);
+                        if(b>deepest) (deepest,part,when)=(b,p,i);
+                    }
+                    Press();
+                    worst=Mathf.Max(worst,deepest-start);
+                    Debug.Log(FormattableString.Invariant($"LOOK turn world {world} rock {n} rise {rise:F2} {name}: at most {deepest:F2} m inside at {part:F1} in frame {when}, {start:F2} at the start, turned {turned:F0} deg, {shook} starts and stops; {State()}"));
+                    if(words.Length>4) yield return Still($"turn-{world}-{n}-{name.Replace(' ','-')}",Quaternion.Inverse(game.Rotation)*new Vector3(17,5,-20),new Vector3(0,0,-5),52);
+                }
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK turn world {world}: at most {worst:F2} m"));
+        }
+
         static IEnumerator Contacts()
         {
             if(Only=="contacts-outrun") { yield return Outrun(); yield break; }
+            if(Only.StartsWith("contacts-rest",StringComparison.Ordinal)) { yield return Settling(); yield break; }
+            if(Only.StartsWith("contacts-turn",StringComparison.Ordinal)) { yield return Turning(); yield break; }
             deadline+=3000;
             typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
             yield return Tap(Key.I);

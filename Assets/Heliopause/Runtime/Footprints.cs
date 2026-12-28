@@ -35,7 +35,7 @@ namespace Heliopause
             public double east,north;
             public Vector2 toe;
             public float level,depth,life,seed,born,runny;
-            public bool left;
+            public bool left, under;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -65,7 +65,7 @@ namespace Heliopause
         float refresh, faded, wait, late, unsettled;
         int farSeen, wideSeen, dentSeen;
         int Version => ruts.Version+dents.Version;
-        bool dirty, rolled, passing, washing, turn;
+        bool dirty, rolled, passing, washing, turn, below;
 
         public int Count { get; private set; }
         public int Total => Left+Right;
@@ -104,7 +104,7 @@ namespace Heliopause
             }
 
             internal void Draw(CommandBuffer commands,Material sole,MaterialPropertyBlock block,GraphicsBuffer strikes,
-                Print[] trail,int oldest,int theirs,Stamp4[] batch,int offset,Ruts ruts,int deep,Dents dents)
+                Print[] trail,int oldest,int theirs,Stamp4[] batch,int offset,Ruts ruts,int deep,Dents dents,bool under)
             {
                 int count=0;
                 float reach=span*.5f+.5f;
@@ -116,7 +116,7 @@ namespace Heliopause
                     bool own=j==Others || i<Own && (trail[mine].life<=0 || trail[other].life>0 && trail[mine].born<=trail[other].born);
                     if(own) i++; else j++;
                     ref var p=ref trail[own ? mine : other];
-                    if(p.life<=0) continue;
+                    if(p.life<=0 || p.under!=under) continue;
                     float x=(float)(p.east-east), z=(float)Math.IEEERemainder(p.north-north,2*Math.PI*OceanWorld.Radius);
                     if(Mathf.Abs(x)>reach || Mathf.Abs(z)>reach) continue;
                     order[count]=p.born;
@@ -143,7 +143,8 @@ namespace Heliopause
                     while(older<count && order[older]<=time) older++;
                     Strikes(older);
                 }
-                int dent=dents.Next(-1,east,north,reach);
+                // No wheel or keel has been in a tunnel yet. Their marks lie on the roof.
+                int dent=under ? -1 : dents.Next(-1,east,north,reach);
                 void Heavy(float time)
                 {
                     for(;dent>=0 && dents.At(dent).born<=time;dent=dents.Next(dent,east,north,reach))
@@ -153,7 +154,7 @@ namespace Heliopause
                     }
                     Before(time);
                 }
-                for(int b=ruts.First(east,north,reach,deep);b>=0;b=ruts.Next(b,east,north,reach))
+                for(int b=under ? -1 : ruts.First(east,north,reach,deep);b>=0;b=ruts.Next(b,east,north,reach))
                 {
                     Heavy(ruts.Born(b));
                     ruts.Draw(commands,b,east,north,span,span/size);
@@ -202,14 +203,19 @@ namespace Heliopause
             far=new Map("Impressions nearby",FarSpan,FarSize,FarMap,FarFrame);
         }
 
-        void OnEnable() => ImpactField.Changed+=Turned;
+        void OnEnable()
+        {
+            ImpactField.Changed+=Turned;
+            GroundLedger.Published+=Turned;
+        }
 
         // Tiles publish the new ground over the next moments, so keep looking.
         void Turned(int world,double x,double z,float radius) { if(world==planet) unsettled=3; }
 
-        // A hull, a blade or falling soil has moved the ground since.
+        // A hull, a blade or falling soil has moved the ground since. A print on
+        // the floor of a tunnel is measured there and not against the roof.
         static bool Gone(double east,double north,float level) =>
-            OceanWorld.TryFloor(east,north,out float now) && Mathf.Abs(now-level)>.05f;
+            OceanWorld.TryFloor(east,north,out float now) && Mathf.Abs(now-level)>.05f && !GroundLedger.Carries(east,level,north);
 
         // Returns the depth of the new print, so the boot can stand in it.
         public static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left) =>
@@ -252,7 +258,7 @@ namespace Heliopause
             Tide();
             var p=game.Rotation*hit.point;
             float level=p.y+game.Local.Position.y;
-            if(Clearance(p)<-Scour.Deepest) return 0;
+            if(!OceanWorld.DryPit(East+p.x,North+p.z) && Clearance(p)<-Scour.Deepest) return 0;
             if(field) field.Step(hit.point,forward,remote);
             if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
             var normal=game.Rotation*hit.normal;
@@ -275,7 +281,7 @@ namespace Heliopause
             if(trail[slot].life<=0) Count++;
             trail[slot]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
                 life=1, seed=Mathf.Repeat(Total*.618034f,1), born=Time.time,
-                runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left };
+                runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left, under=GroundLedger.Cover(east,level,north)>0 };
             if(!remote) { next=(next+1)%Own; dirty=true; return depth; }
             theirs=Own+(theirs+1-Own)%Others;
             allowance--;
@@ -312,7 +318,7 @@ namespace Heliopause
                     var offset=new Vector3((float)(p.east-East),0,
                         (float)Math.IEEERemainder(p.north-North,2*Math.PI*OceanWorld.Radius));
                     // Beyond the loaded coast there is no sea level to compare.
-                    float clearance=offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
+                    float clearance=!OceanWorld.DryPit(p.east,p.north) && offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
                     float taken=refresh*Scour.Rate(clearance);
                     washing|=clearance<0;
                     p.life-=wear+taken;
@@ -344,6 +350,10 @@ namespace Heliopause
             ruts.Upload();
             var eye=game.Rotation*game.eyes.transform.position;
             double x=East+eye.x, z=North+eye.z;
+            // The maps are flat. In a tunnel they hold the prints on its floor,
+            // and outside those on the ground above it.
+            bool under=GroundLedger.Cover(x,game.Local.Position.y+eye.y,z)>0;
+            if(under!=below) { below=under; dirty=true; }
             // A fresh ribbon starts under the wheels, where only the near map
             // is read. The broad maps take turns to catch up behind the rider.
             bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z) || bare;
@@ -364,10 +374,10 @@ namespace Heliopause
                 commands.Clear();
                 dents.Begin();
                 dentSeen=dents.Version;
-                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,theirs,batch,0,ruts,Buried,dents);
+                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,theirs,batch,0,ruts,Buried,dents,under);
                 if(broad || dirty)
                 {
-                    far.Draw(commands,sole,block,strikes,trail,next,theirs,batch,Capacity,ruts,Ruts.Blocks,dents);
+                    far.Draw(commands,sole,block,strikes,trail,next,theirs,batch,Capacity,ruts,Ruts.Blocks,dents,under);
                     farSeen=Version;
                     late=0;
                     passing=false;
@@ -389,6 +399,7 @@ namespace Heliopause
         void OnDisable()
         {
             ImpactField.Changed-=Turned;
+            GroundLedger.Published-=Turned;
             Shader.SetGlobalVector(NearFrame,Vector4.zero);
             Shader.SetGlobalVector(FarFrame,Vector4.zero);
             Ruts.Unbind();

@@ -92,6 +92,58 @@ namespace Heliopause
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
 
+        // Aboard, up is the deck's. Outside it is gravity's, and between the two a
+        // tilted ship would swing the view round in one frame. The feet change over
+        // at once. The suit and the eyes follow over the next steps: the gaze stays
+        // where it is as far as that is no strain, and the horizon comes level under it.
+        readonly Transform balance;
+        Quaternion lean=Quaternion.identity, roll=Quaternion.identity;
+        Vector3 slip; // Where the feet were set down anew, in ship axes
+        float unsteady;
+        Vector3 trod;
+        bool free, placed;
+        internal Quaternion Stance => balance.rotation;
+        internal float Unsteady => unsteady;
+
+        internal void Face(ref float yaw,ref float pitch)
+        {
+            // Whoever is put somewhere else looks where he is told to look.
+            if((body.position-trod).sqrMagnitude>1) placed=false;
+            trod=body.position;
+            if(GravityWalk!=free && placed)
+            {
+                var seen=game.eyes.transform.rotation;
+                var stood=balance.rotation;
+                free=!free;
+                // The way ahead stays the way ahead. Taken from a gaze at the sky it
+                // could turn round, and the walker would go back and forth in the door.
+                var ahead=Quaternion.Inverse(Facing(0))*body.forward;
+                if(new Vector2(ahead.x,ahead.z).sqrMagnitude>.01f) yaw=Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg;
+                var look=Quaternion.Inverse(Facing(yaw))*seen*Vector3.forward;
+                pitch=Mathf.Clamp(-Mathf.Atan2(look.y,Mathf.Max(.01f,look.z))*Mathf.Rad2Deg,-30,45);
+                body.rotation=Facing(yaw);
+                lean=Quaternion.Inverse(body.rotation)*stood;
+                roll=Quaternion.Inverse(body.rotation)*seen*Quaternion.Inverse(Quaternion.Euler(pitch,0,0));
+                slip*=Mathf.SmoothStep(0,1,unsteady);
+                unsteady=1;
+            }
+            body.rotation=Facing(yaw);
+            if(!placed) unsteady=0;
+            free=GravityWalk;
+            placed=true;
+            Sway();
+        }
+
+        void Sway()
+        {
+            float s=Mathf.SmoothStep(0,1,unsteady);
+            balance.SetPositionAndRotation(body.position+slip*s,body.rotation*Quaternion.Slerp(Quaternion.identity,lean,s));
+        }
+
+        // Of the head on that body.
+        internal Quaternion Gaze(float pitch) => unsteady<=0 ? Quaternion.Euler(pitch,0,0) :
+            Quaternion.Inverse(balance.localRotation)*Quaternion.Slerp(Quaternion.identity,roll,Mathf.SmoothStep(0,1,unsteady))*Quaternion.Euler(pitch,0,0);
+
         // What the legs were doing when the deck ended.
         internal Vector3 Momentum => momentum+body.up*Mathf.Clamp(VerticalSpeed,-1.2f,1.2f);
         internal float Falling => Grounded ? 0 : airTime;
@@ -125,6 +177,10 @@ namespace Heliopause
 
         void Rest()
         {
+            placed=false;
+            unsteady=0;
+            slip=Vector3.zero;
+            balance.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             direction=momentum=Heave=Vector3.zero;
             hold=stagger=Trail=0;
             driven=false;
@@ -173,12 +229,16 @@ namespace Heliopause
             standingCenter = motor.center;
             body = game.transform;
             suit = game.suit;
+            balance = new GameObject("Balance").transform;
+            balance.SetParent(body,false);
+            game.eyes.transform.SetParent(balance,false);
+            if (suit) suit.SetParent(balance,false);
             if (suit)
             {
                 // CharacterController stops a skin width short of the floor.
                 // Offset the rig so both soles rest on the support plane.
                 SuitRest = suit.localPosition + Vector3.up * (motor.center.y - motor.height * .5f - motor.skinWidth);
-                rig = new SuitRig(body, suit, SuitRest);
+                rig = new SuitRig(balance, suit, SuitRest);
                 ShowHelmet(game.Exterior);
             }
 
@@ -206,8 +266,8 @@ namespace Heliopause
             Reset();
             if (!suit) return;
             suit.localPosition = SuitRest;
-            rig.Left.RestArms(body);
-            rig.Right.RestArms(body);
+            rig.Left.RestArms(balance);
+            rig.Right.RestArms(balance);
         }
 
         // Test the full rounded top of the capsule, including the skin margin.
@@ -379,7 +439,10 @@ namespace Heliopause
             if (gravityWalk && motor.enabled)
             {
                 motor.enabled=false;
+                var stood=body.position;
                 if(Grounded) gravityMotor.Settle(stepOffset);
+                slip+=stood-body.position;
+                if(unsteady>0) Sway();
             }
             else if (!gravityWalk && !motor.enabled) motor.enabled=true;
             if (gravityWalk && !Climbing) gravityMotor.PushOut();
@@ -574,7 +637,7 @@ namespace Heliopause
             // actual terrain triangle. Leave stairs, ramps and the deck alone.
             // A crash nearby can also push the ground up over someone's head.
             if (outside && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
-                TerrainGap(body.position,out float separation) && separation<=0 &&
+                Sunk(body.position,out float separation) &&
                 -separation<=(ImpactField.Count>0 ? 12 : stepOffset+Vector3.Distance(before,body.position)))
             {
                 // The controller keeps its own place and would undo a longer lift.
@@ -617,6 +680,7 @@ namespace Heliopause
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
             float actual = distance / dt;
             Pace = actual;
+            unsteady = Mathf.Max(0, unsteady - dt/1.4f - distance/3);
             compression *= Mathf.Exp(-14 * dt);
             float climbed = Vector3.Dot(body.position-before,up);
             // Never for a jump, a fall or a lift out of the ground.
@@ -742,6 +806,24 @@ namespace Heliopause
             double east = ship.latitude*OceanWorld.Radius+local.x, north = ship.angle*OceanWorld.Radius+local.z;
             if (!OceanWorld.TryFloor(east,north,out var floor) && !OceanWorld.TryGround(east,north,out floor)) return false;
             gap = ship.height + local.y - floor + motor.center.y - motor.height*.5f - motor.skinWidth;
+            return true;
+        }
+
+        // Whether the feet are in the ground, and how far below its surface. In
+        // a tunnel that is the floor there and not the turf over the roof.
+        bool Sunk(Vector3 point, out float gap)
+        {
+            if (!TerrainGap(point,out gap) || gap>0) return false;
+            var p = game.Rotation*point;
+            double east = game.Latitude*OceanWorld.Radius+p.x, north = game.SurfaceAngle*OceanWorld.Radius+p.z;
+            float feet = game.Local.Position.y + p.y + motor.center.y - motor.height*.5f - motor.skinWidth;
+            for (float rise = 0; rise < 2.5f && -gap > rise; rise += .1f)
+            {
+                if (GroundLedger.Gap(east,feet+rise,north) is not float air) return true;
+                if (air < 0) continue;
+                gap = -rise;
+                return rise > 0;
+            }
             return true;
         }
 

@@ -36,7 +36,7 @@ Raise the layout or version number next to any walk or channel whose bytes chang
 
 - **Stream**: sampled over and over. A stalled peer skips it. Animals, fish, boot prints.
 - **State**: the newest value wins, but it is sent once, when it changes. Give the row a reach and the host keeps the newest record of each pilot. Whoever comes that near gets it, however old it is, so nobody misses one by arriving late. Do that only if every record says all there is to say. Damage, gear, switches, vehicles, shared places. A pilot may have several records in one channel, one for each vehicle for example. Then override `Slot`. What stands far from its owner, such as a vehicle that was left behind, says so in `Apart` and reaches everybody. Without a reach every record goes to everybody at once. Fuel cells.
-- **Log**: every record counts, in order. Changes to the ground, felled trees, deaths, homes. A newcomer gets the history in pieces, after everything that is happening now. New records of that channel wait behind it. Send them in the host's name. Whoever asked for one may have left before a newcomer gets to it, and a guest closes the line on a record about nobody.
+- **Log**: every record counts, in order. Changes to the ground, felled trees, deaths.
 
 ### Verdicts
 

@@ -10,6 +10,7 @@ float4 _Snow;     // on open ground in the cold, Celsius at the sea, share since
 #ifndef HELIOPAUSE_AERIAL_PERSPECTIVE
 float4 _SnowCoat; // own hull, its drives, flakes in the air, drops on warm glass
 #endif
+float4 _SnowPlane; // height above the sea, also over a pit where _WaterPlane is lowered
 float4 _SnowUp;   // up in the scene, how hard the wind drives it
 float4 _SnowWay;  // downwind in the scene, metres a second
 float4x4 _SnowToRoof;
@@ -108,7 +109,6 @@ float3 SnowRelief(float3 dx, float3 dy, float3 n, float height, float pixel)
 }
 
 #ifdef HELIOPAUSE_HULL_SURFACE
-float4 _WaterPlane;
 // Ship, trike and freight. Bit 30 of the renderer's value marks something that
 // travels and brings its own depth, bit 29 one with no rooms. All else belongs to the ship on which the
 // player stands, or has stood beside it since before the snow.
@@ -132,7 +132,7 @@ void SnowOnHull(float3 p, float3 local, float3 n, inout SurfaceData s, inout flo
         // The skin around the drives warms with them.
         depth = lerp(_SnowCoat.x,_SnowCoat.y,smoothstep(2.9,3.5,abs(p.x))*smoothstep(-5,-7.5,p.z));
         float3 q = _SnowToRoof._44<.5 ? 9 : mul(_SnowToRoof,float4(p,1)).xyz;
-        if (any(abs(q-.5)>.51)) depth = _Shelter>0 ? 0 : _Snow.x*SnowChill(dot(_WaterPlane,float4(p,1)));
+        if (any(abs(q-.5)>.51)) depth = _Shelter>0 ? 0 : _Snow.x*SnowChill(dot(_SnowPlane,float4(p,1)));
         if (_Shelter<0) depth = 0;
     }
     float3 dx = ddx(p), dy = ddy(p);

@@ -35,6 +35,8 @@ namespace Heliopause
 
         internal readonly Skin[] skin;
         readonly Column[] columns;
+        // Height of the deck over each half metre of the outline, NaN beside it.
+        internal readonly float[] top = new float[Wide * Long];
         internal readonly float volume, reach;
 
         static HullForm surveyor;
@@ -46,14 +48,16 @@ namespace Heliopause
         internal static HullForm Of(ShipType ship)
         {
             if (!Kestrel.Active) return surveyor ??= new(HullSweep.Hull, HullSweep.Fairings);
-            if (!forms.TryGetValue(ship, out var form)) forms[ship] = form = new(ship.Form.Hull, ship.Form.Fairings);
+            if (!forms.TryGetValue(ship, out var form)) forms[ship] = form = new(ship.Form.Hull, ship.Form.Fairings, ship.Plan != null ? ship.Walls : null);
             return form;
         }
         readonly Bounds[] cabin;
 
-        HullForm(ReadOnlySpan<Bounds> body, ReadOnlySpan<Bounds> wings)
+        HullForm(ReadOnlySpan<Bounds> body, ReadOnlySpan<Bounds> wings, HullWalls rooms = null)
         {
+            // An open frame holds air only in the boxes round its rooms.
             cabin = body.ToArray();
+            if (rooms != null) cabin = Array.FindAll(cabin, b => !rooms.Outside(b.center));
             var span = new Dictionary<(int,int), Vector2>();
             void Raster(ReadOnlySpan<Bounds> boxes)
             {
@@ -92,12 +96,35 @@ namespace Heliopause
             }
             skin = faces.ToArray();
             columns = cells.ToArray();
+            Array.Fill(top, float.NaN);
+            foreach (var c in columns) if (Slot(c) is int slot and >= 0) top[slot] = c.high;
             foreach (var s in skin) reach = Mathf.Max(reach, s.point.magnitude);
         }
 
         // Lowest and highest point of the hull over each half metre. The ground
         // shader keeps the soil out of another pilot's wreck with it.
-        const int Wide = 32, Long = 80;
+        // The boxes of the sweep stand off the plates by up to a few decimetres, and
+        // earth that lies on the deck would float or sink in. Look the plates up once,
+        // on a worker, while the ship still lies in the ground.
+        internal bool Rough { get; private set; } = true;
+        internal void Refine(HullPlating plates)
+        {
+            Rough = false;
+            if (!Kestrel.Active || plates == null) return;
+            plates.Loaded();
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                foreach (var c in columns)
+                    if (Slot(c) is int slot and >= 0) top[slot] = plates.Deck(new Vector3(c.x, 0, c.z), out float y) ? y : float.NaN;
+            });
+        }
+
+        internal const int Wide = 32, Long = 80;
+        static int Slot(in Column c)
+        {
+            int i = Mathf.FloorToInt(c.x / Cell) + Wide / 2, k = Mathf.FloorToInt(c.z / Cell) + Long / 2;
+            return i >= 0 && k >= 0 && i < Wide && k < Long ? k * Wide + i : -1;
+        }
         Texture2D outline;
         static readonly int Near = Shader.PropertyToID("_WreckNear"), Nearby = Shader.PropertyToID("_WreckNearby"), Outline = Shader.PropertyToID("_WreckOutline");
         internal static void HideNeighbour() => Shader.SetGlobalFloat(Nearby, 0);
@@ -111,8 +138,7 @@ namespace Heliopause
                 Array.Fill(span, new half2(new float2(100, -100)));
                 foreach (var c in columns)
                 {
-                    int i = Mathf.FloorToInt(c.x / Cell) + Wide / 2, k = Mathf.FloorToInt(c.z / Cell) + Long / 2;
-                    if (i >= 0 && k >= 0 && i < Wide && k < Long) span[k * Wide + i] = new half2(new float2(c.low, c.high));
+                    if (Slot(c) is int slot and >= 0) span[slot] = new half2(new float2(c.low, c.high));
                 }
                 outline.SetPixelData(span, 0);
                 outline.Apply(false, true);
@@ -181,12 +207,18 @@ namespace Heliopause
             }
             float angle = .5f * Mathf.Atan2(2 * xz, xx - zz);
             rest.axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            // The hole is centred between the ends of the hull. Its mean lies off
+            // the middle, and the hole would reach past one end by twice that.
+            Vector2 low = Vector2.zero, high = Vector2.zero, across = new Vector2(-rest.axis.y, rest.axis.x);
             foreach (var p in ring)
             {
-                var d = p - rest.centre;
-                rest.half = Mathf.Max(rest.half, Mathf.Abs(Vector2.Dot(d, rest.axis)));
-                rest.width = Mathf.Max(rest.width, Mathf.Abs(d.y * rest.axis.x - d.x * rest.axis.y));
+                var d = new Vector2(Vector2.Dot(p - rest.centre, rest.axis), Vector2.Dot(p - rest.centre, across));
+                low = Vector2.Min(low, d);
+                high = Vector2.Max(high, d);
             }
+            rest.centre += rest.axis * (.5f * (low.x + high.x)) + across * (.5f * (low.y + high.y));
+            rest.half = .5f * (high.x - low.x);
+            rest.width = .5f * (high.y - low.y);
             // Nothing shows of a hull that has gone right under.
             rest.width = Mathf.Max(ring.Count > 0 ? 1.2f : 4, rest.width);
             rest.half = Mathf.Max(rest.width, rest.half);

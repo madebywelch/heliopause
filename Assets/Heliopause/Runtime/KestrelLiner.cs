@@ -66,7 +66,15 @@ namespace Heliopause
 
         // Room behind a point on the skin before metal would show in the cabin.
         internal static float Clearance(Vector3 p,bool freight) =>
-            Mathf.Min(Mathf.Min((p-Inside(p,false,freight)).magnitude-.08f,Lining(p)-.02f),Openings(p));
+            Mathf.Min(Mathf.Min((p-Inside(p,false,freight)).magnitude-.08f,Lining(p)-.02f),Mathf.Min(Openings(p),freight ? Stern(p) : float.PositiveInfinity));
+
+        // The hold stays open to the very end. Round its mouth the room behind the
+        // skin is only what lies beside it, or bent ribs come out over the ramp.
+        static float Stern(Vector3 p)
+        {
+            float beside=Mathf.Max(Mathf.Abs(p.x)-2.18f,Mathf.Max(.02f-p.y,p.y-2.65f));
+            return p.z<-17 && beside>0 ? Mathf.Max(0,beside-.04f) : float.PositiveInfinity;
+        }
 
         // Distance to the hatch and the glazing, which hold their shape.
         internal static float Openings(Vector3 p)

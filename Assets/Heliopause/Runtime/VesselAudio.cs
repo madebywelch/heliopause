@@ -206,6 +206,9 @@ namespace Heliopause
         // Drawers, lockers and cargo are wood and steel, not a relay.
         internal void Locker(bool opening) => Handle((opening?lockerOpen:lockerClose).Next(),.52f);
         internal void Partition(bool opening) => Handle(Leaf(opening),.40f);
+        // A glove or a knee in loose earth.
+        internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
+        Takes scrapes;
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next(),.78f);
 
         void Handle(AudioClip clip,float gain)

@@ -1,9 +1,41 @@
 #ifndef HELIOPAUSE_CONTACT_SURFACE
 #define HELIOPAUSE_CONTACT_SURFACE
 
+// TEXCOORD2 of dug ground: metres below the untouched surface, thickness of
+// the loose layer, three plus the hidden share of the sky, and spoil. A mesh
+// without that channel hands the shader another one in its place, whose
+// values stay below two.
+bool Dug(float4 ground)
+{
+    return ground.z>2.5;
+}
+
+float CutDepth(float4 ground)
+{
+    return Dug(ground) ? max(0,ground.x) : 0;
+}
+
+// What the tiles know about ground that a hull has moved: the share of bedrock,
+// then one for a floor that is dry below the sea and two for a loose clod. Dug
+// ground keeps both with its paint.
+float2 Broken(float4 ground, float4 weather)
+{
+    return Dug(ground) ? float2(weather.g,step(.9,weather.a)) : ground.xy;
+}
+
+// Ground that a hull has just moved is seen on its way, over a moment. Its
+// TEXCOORD3 holds the slope of the height that it has yet to lose, that height
+// and when it was moved. A mesh without the channel hands over another one here
+// as well, whose last value stays at one or below and is long past.
+float4 _GroundClock;
+float GroundLag(float since)
+{
+    return saturate(1-(_GroundClock.x-since)*_GroundClock.y);
+}
+
 // The colour, depth and normal passes must place every vertex and clip every
 // pixel alike, or occlusion flickers wherever the two surfaces disagree.
-float3 ContactSurface(float3 position, float4 weather)
+float3 ContactSurface(float3 position, float4 weather, float4 ground)
 {
     float3 world = TransformObjectToWorld(position);
     // Blend the contact surface onto the next triangle size.
@@ -23,7 +55,8 @@ float3 ContactSurface(float3 position, float4 weather)
             if (extent>180) parent = lerp(parent,ParentBed(xz,16),smoothstep(180,254,extent));
             if (parent>-96)
             {
-                position.y = lerp(position.y,parent-.12,morph);
+                // Dug ground keeps its depth below the surface that it belongs to.
+                position.y = lerp(position.y,parent-.12-(Dug(ground) ? ground.x : 0),morph);
                 world = TransformObjectToWorld(position);
             }
         }

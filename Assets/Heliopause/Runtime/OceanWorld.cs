@@ -323,11 +323,12 @@ namespace Heliopause
         public static float Height(double east, double north, float footprint = 0)
         {
             float ground = IntactHeight(east, north, footprint);
-            return footprint >= 200 ? ground :
-                ground + ImpactField.Sample(east, north) * (1 - Fade(16, 200, footprint));
+            if (footprint >= 200) return ground;
+            ground += ImpactField.Sample(east, north) * (1 - Fade(16, 200, footprint));
+            return footprint < 16 ? GroundLedger.Top(east, north, ground) : ground;
         }
 
-        internal static float IntactHeight(double east, double north, float footprint = 0) =>
+        public static float IntactHeight(double east, double north, float footprint = 0) =>
             IntactHeight(World, east, north, footprint);
 
         // Remote freight surveys must never switch the active simulation world.
@@ -431,12 +432,23 @@ namespace Heliopause
                 if (!TryLand(east, north, out float deck, out _)) return false;
                 elevation = deck + LandingGear.Feet[0].y;
             }
-            return elevation >= -OpenOcean.Draft || ImpactField.Count > 0 && TryLand(east, north, out _, out _);
+            return elevation >= -OpenOcean.Draft || DryPit(east, north);
         }
 
-        // The floor of a hole that reaches below the level of the sea.
-        internal static bool DryPit(double east, double north) => ImpactField.Count > 0 &&
-            TryGround(east, north, out float floor) && floor < Waterline(east, north) - OpenOcean.Draft;
+        // Dry land that a hull or a tool has opened. The sea cannot run through
+        // solid ground, so the hole does not fill, however deep it goes.
+        // A tool can leave a tunnel below a roof. The hole of a hull is open, and
+        // waves still wash one whose floor lies above the water.
+        internal static bool DryPit(double east, double north)
+        {
+            float level = Waterline(east, north) - OpenOcean.Draft;
+            if (!GroundLedger.Open(east, north))
+            {
+                if (ImpactField.Count == 0 || !ImpactField.Intersects(east - 1, north - 1, east + 1, north + 1)) return false;
+                if (TryFloor(east, north, out float floor) && floor >= level) return false;
+            }
+            return IntactHeight(east, north) > level;
+        }
 
         public static bool TryLand(double east, double north, out float deck, out Vector3 normal) =>
             TryLand(World, east, north, out deck, out normal);
@@ -471,6 +483,14 @@ namespace Heliopause
             float intact = y;
             y += ImpactField.Contact(world, east, north, ref dx, ref dz);
             if (Math.Max(y, intact) < -OpenOcean.Draft) return false;
+            if (GroundLedger.Open(world, east, north))
+            {
+                const float Reach = .4f;
+                float Dug(double e, double n) => GroundLedger.Top(world, e, n, y);
+                dx = (Dug(east + Reach, north) - Dug(east - Reach, north)) * Spacing / (2 * Reach);
+                dz = (Dug(east, north + Reach) - Dug(east, north - Reach)) * Spacing / (2 * Reach);
+                y = Dug(east, north);
+            }
             deck = y - LandingGear.Feet[0].y;
             normal = new Vector3(-dx, Spacing, -dz).normalized;
             return true;
