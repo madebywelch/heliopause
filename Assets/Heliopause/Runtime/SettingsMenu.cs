@@ -475,7 +475,7 @@ namespace Heliopause
             float done=game.GetComponent<PictureOptions>()?.Judge?.Progress??0;
             Fill(40,y,RowsLeft+RowsWidth-40,2,line);
             Fill(40,y,(RowsLeft+RowsWidth-40)*done,2,water);
-            Text(40,y+8,"Measuring this Mac. The picture will jump for a few seconds.",15,water,640);
+            Text(40,y+8,$"Measuring this {FlightSettings.Machine}. The picture will jump for a few seconds.",15,water,640);
         }
 
         bool FootButton(Rect r,string label,bool primary=false,bool warn=false)
@@ -534,7 +534,7 @@ namespace Heliopause
             confirmReset=false;
             before=null;
             if(page==SettingsTable.Keys) { KeyMap.Reset(game.Settings); keyNote=null; return; }
-            var plain=new FlightSettings();
+            var plain=FlightSettings.Fresh();
             bool full=game.Settings.fullscreen;
             foreach(var option in SettingsTable.All)
             {

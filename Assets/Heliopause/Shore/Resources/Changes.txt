@@ -1,3 +1,9 @@
+0094
+- Take the crane control off the wall, its glass shows a live picture
+- Drive the crane from straight above, V goes back to your own eyes
+- Hold F over a case to grab and lift it, hold F again to set it down
+- A lit outline shows where the load will stand, or says NO ROOM
+
 0093
 - Building stock stands in the ship store as crates you can drag
 - Click sends one crate, Shift and click all, the wheel sets how many

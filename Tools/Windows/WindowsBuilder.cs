@@ -1,0 +1,39 @@
+using System;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Heliopause
+{
+    // Tools/Windows/build.sh copies this file into a copy of the project. What it sets
+    // stays there, so the project and the Mac player never see it.
+    public static class WindowsBuilder
+    {
+        public static void Build()
+        {
+            var path=Environment.GetEnvironmentVariable("WINDOWS_EXE");
+            if(string.IsNullOrEmpty(path)) throw new InvalidOperationException("Use Tools/Windows/build.sh");
+            if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone,BuildTarget.StandaloneWindows64))
+                throw new InvalidOperationException("This Unity has no Windows Build Support (Mono)");
+            var apis=(Environment.GetEnvironmentVariable("WINDOWS_APIS") is { Length:>0 } chosen ? chosen : "Direct3D12,Vulkan")
+                .Split(',').Select(Enum.Parse<GraphicsDeviceType>).ToArray();
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,apis);
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);
+            // Two copies would write one save.
+            PlayerSettings.forceSingleInstance=true;
+            var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=path,
+                target=BuildTarget.StandaloneWindows64, options=
+                    // A release player traces nothing.
+                    Environment.GetEnvironmentVariable("WINDOWS_RECORD")=="1" ? BuildOptions.Development : BuildOptions.None
+            });
+            if(report.summary.result!=BuildResult.Succeeded) throw new InvalidOperationException("Windows build failed");
+            Debug.Log($"PASS built Windows player for {string.Join(" and ",apis)}");
+            Debug.Log("PASS completed");
+        }
+    }
+}

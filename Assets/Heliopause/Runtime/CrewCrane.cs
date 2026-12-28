@@ -27,6 +27,8 @@ namespace Heliopause
             return -1;
         }
 
+        internal bool Holds(int peer) => peer!=crew.LocalPeer && states.TryGetValue(peer,out var state) && state.Driver==peer;
+
         // Her pose, unless this machine is the one that knows it.
         internal bool Seen(int ship,out CranePose pose)
         {

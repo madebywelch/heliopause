@@ -106,15 +106,15 @@ namespace Heliopause
         }
 
         public static readonly Option[] All={
-            Choice(Display,"preset","Quality","Sets every picture option in one go. High is made for an M5 Max.",Some,Named,
+            Choice(Display,"preset","Quality","Sets every picture option in one go. High "+(FlightSettings.Windows?"needs a strong graphics card.":"is made for an M5 Max."),Some,Named,
                 s=>s.preset==Custom?-1:Array.IndexOf(Named,s.preset),(s,v)=>s.Choose(Named[v])).With(o=>
                 {
                     o.Risky=true;
                     o.Show=(s,v)=>s.preset;
                     o.Note=s=>s.preset!=Automatic ? null : s.Unmeasured ?
-                        "Measures this Mac for a few seconds the next time you pause outside the main menu." : s.measured;
+                        $"Measures this {FlightSettings.Machine} for a few seconds the next time you pause outside the main menu." : s.measured;
                 }),
-            Choice(Display,"frames","Frames per second","More pictures each second look smoother, but the Mac gets hotter and louder.",Much,
+            Choice(Display,"frames","Frames per second",$"More pictures each second look smoother, but the {FlightSettings.Machine} gets hotter and louder.",Much,
                 new[]{"30","60","90","120","No limit"},s=>Array.IndexOf(Rates,s.frames),(s,v)=>
                 {
                     s.frames=Rates[v];

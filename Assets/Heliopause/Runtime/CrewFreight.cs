@@ -101,9 +101,9 @@ namespace Heliopause
         bool Near(in CrewFrame frame,int slot,FreightAction action,int bed,Vector3 stand)
         {
             if(frame.Seated) return false;
-            // The control of the crane is in the hold, and her hook is wherever she is.
+            // Whoever has the control of the crane stands somewhere in the hold, and her hook is wherever she is.
             if(action is FreightAction.Hook or FreightAction.Unhook)
-                return !frame.Outside && game.Cargo.Crane is DrayCrane crane && (crane.Control-frame.Feet-Vector3.up*1.4f).sqrMagnitude<2.6f*2.6f;
+                return !frame.Outside && game.Cargo.Crane!=null && game.ObservedHull.Air.At(frame.Feet)==ShipAir.Room.Cargo;
             if(action is FreightAction.Strap or FreightAction.Unstrap)
             {
                 // The captain and the guest both know the vehicle by its last pose.

@@ -114,7 +114,7 @@ namespace Heliopause
         internal static void Mask(Expedition game,Camera camera)
         {
             // The light meter's check blanks the whole view.
-            if(camera.cullingMask==0) return;
+            if(camera.cullingMask==0 || game.CraneSeen) return;
             int mask=camera.cullingMask | Outdoors;
             if(Of(game,camera).Empty) mask&=Shaded(game,camera) ? ~(1<<Sea) : ~Outdoors;
             camera.cullingMask=mask;

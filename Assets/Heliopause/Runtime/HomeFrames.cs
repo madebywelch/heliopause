@@ -549,7 +549,7 @@ namespace Heliopause
         }
 
         string Waiting(HomeSite home,int n,int kg) => $"{n} frame{(n==1?" waits":"s wait")}    {kg:N0} kg to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
-        string Joined => $"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(Application.platform==RuntimePlatform.OSXPlayer || Application.platform==RuntimePlatform.OSXEditor?"Option":"Alt")} to start a new one";
+        string Joined => $"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(FlightSettings.Windows?"Alt":"Option")} to start a new one";
 
         // What a room says before anybody has let go.
         string Sketch() => room.Count==0?"This one stands already. Pull past its edge":

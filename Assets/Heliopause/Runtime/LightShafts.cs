@@ -37,7 +37,7 @@ namespace Heliopause
 
         void Begin(ScriptableRenderContext context,Camera camera)
         {
-            if(!game || camera!=game.eyes || !game.Settings.haze || game.Waters.Eye>0) return;
+            if(!game || camera!=game.eyes || !game.Settings.haze || game.Waters.Eye>0 || game.CraneSeen) return;
             var sun=game.weather.daylight;
             var air=game.weather.LocalAir;
             float haze=game.weather.Airflow.Density*(.0009f+.009f*Mathf.Clamp01(air.Rain+air.Coverage*air.Storm));

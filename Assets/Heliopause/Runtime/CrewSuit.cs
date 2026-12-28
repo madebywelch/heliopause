@@ -31,7 +31,7 @@ namespace Heliopause
         readonly Expedition game;
         int peer;
         Transform instruments;
-        readonly Transform[] tools=new Transform[Items.Count];
+        readonly Transform[] tools=new Transform[Items.Count+1];
         Tool held;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
@@ -314,7 +314,8 @@ namespace Heliopause
         {
             if(!palm) return;
             var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
-            Hold(job==null && !working && walking.gameObject.activeInHierarchy?state.Held:Tool.None,state.Scoped);
+            bool control=game.Crew?.Get<CrewCrane>()?.Holds(peer)==true;
+            Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped);
             if(job==null)
             {
                 if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);
@@ -380,7 +381,7 @@ namespace Heliopause
                 if(item!=Tool.None)
                 {
                     ref var model=ref tools[(int)item];
-                    if(!model) model=game.Tools.Remote(item,instruments);
+                    if(!model) model=item==CraneRemote.Held?CraneRemote.Copy(instruments):game.Tools.Remote(item,instruments);
                     model.gameObject.SetActive(true);
                 }
             }

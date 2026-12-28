@@ -146,7 +146,7 @@ namespace Heliopause
         }
 
         static bool Carrying(Expedition game) =>
-            game.Freight?.CarriedBy(game.FreightPeer)!=null || game.Cells?.Held!=null || game.Home?.Carried!=null;
+            game.Freight?.CarriedBy(game.FreightPeer)!=null || game.Cells?.Held!=null || game.Home?.Carried!=null || game.Craning;
 
         bool Bound(Tool item)
         {

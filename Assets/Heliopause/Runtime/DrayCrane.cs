@@ -24,7 +24,7 @@ namespace Heliopause
     // The bridge crane under the hauler's roof. She moves only while somebody has her
     // control. The girder reaches to port on a boom that slides out of it, and the
     // runways slide out over the ramp.
-    sealed class DrayCrane : System.IDisposable
+    sealed class DrayCrane : ICrane, System.IDisposable
     {
         const float Travel=1.15f, Cross=.75f, Hoist=.85f, Link=.06f;
         // Where the model has the hook, starboard and ahead, and the height of its seat.
@@ -56,6 +56,19 @@ namespace Heliopause
         internal Vector3 Trolley => rig.Root.TransformPoint(pose.At.x,Seat+.4f,pose.At.y);
         // The control on the forward wall, on the deck of the ship.
         internal readonly Vector3 Control;
+        public Transform Deck => rig.Root;
+        // Its grip stands in the cradle on the wall.
+        public Pose Holder => new(new Vector3(1.52f,1.348f,4.452f),Quaternion.identity);
+        // Over the drum. The housing of the lens hangs beside it.
+        public Vector3 Lens => new(pose.At.x,2.62f,pose.At.y);
+        public Rect Reach => Rect.MinMaxRect(Least.x,Out ? Least.y : Sill,Most.x,Most.y);
+        public Rect Room => Rect.MinMaxRect(-2.2f,-8.5f,2.2f,4.5f);
+        public float Cut => 2.19f;
+        bool ICrane.Out => Out;
+        // Whether somebody has taken the control off the wall.
+        internal bool Empty { set { if(control.gameObject.activeSelf==value) control.gameObject.SetActive(!value); } }
+        readonly Transform control;
+        readonly Stamp eye;
         // What hangs on the hook, in kilograms, or nothing.
         internal float Load;
         // The asked speed along each axis of the ship, up in the middle, for one frame.
@@ -86,6 +99,22 @@ namespace Heliopause
             c.Body(Alloy,default,84,116,4000,10,4);
             rail=new Stamp("Crane runway",c);
             for(int i=0;i<2;i++) rails[i]=rail.Instance(bridge.parent);
+            // The box with push buttons that the model still has makes room for the
+            // control of today. Once moved it is no longer part of its neighbours' mesh.
+            rig.Slide("Hoist pendant",.001f);
+            rig.Body("Hoist pendant").gameObject.SetActive(false);
+            control=CraneRemote.Copy(rig.Root);
+            control.SetLocalPositionAndRotation(Holder.position,Holder.rotation);
+            // The lens on the trolley, with a ring of light round it.
+            c=new FreightCasting();
+            var down=Quaternion.Euler(-90,0,0);
+            c.Body(Alloy,new(0,70,0),46,70,120,8,3,down);
+            c.Body(Boot,new(0,10,0),84,84,34,16,5,down);
+            c.Body(6,new(0,-8,0),66,66,3,33,1,down);
+            c.Body(Boot,new(0,-9,0),52,52,5,26,1,down);
+            c.Body(Ink,new(0,-13,0),34,34,8,17,3,down);
+            eye=new Stamp("Crane lens",c);
+            eye.Instance(rig.Body("Hoist trolley")).localPosition=new(Parked.x+.02f,2.37f,Parked.y+.13f);
             Draw();
         }
 
@@ -221,8 +250,8 @@ namespace Heliopause
 
         // The case that hangs on the hook.
         internal static Pose Case(in CranePose p) => new(Below(p,Hang),Leaning(p)*Quaternion.Euler(0,p.Turn,0));
-        internal Pose Case() => Case(pose);
-        internal Vector3 Hook => Below(pose,0);
+        public Pose Case() => Case(pose);
+        public Vector3 Hook => Below(pose,0);
 
         // The empty hook comes to rest with its seat at the grip of a case.
         static readonly Vector3 Slack=Vector3.one*.024f;
@@ -274,6 +303,8 @@ namespace Heliopause
             foreach(var link in links) if(link) Object.Destroy(link.gameObject);
             if(boom) Object.Destroy(boom.gameObject);
             foreach(var part in rails) if(part) Object.Destroy(part.gameObject);
+            if(control) Object.Destroy(control.gameObject);
+            eye.Dispose();
             arm.Dispose();
             rail.Dispose();
         }

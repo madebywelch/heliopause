@@ -113,7 +113,7 @@ namespace Heliopause
             float budget=Budget(frames);
             int rate=frames>0?frames:60;
             if(preset==FlightSettings.Standard && !float.IsNaN(cost[0]))
-                return $"Low took {cost[0]:0.0} ms and High {cost[preset]:0.0}, so something else keeps this Mac busy. High stays. Try again later.";
+                return $"Low took {cost[0]:0.0} ms and High {cost[preset]:0.0}, so something else keeps this {FlightSettings.Machine} busy. High stays. Try again later.";
             string took=$"{name} took {cost[preset]:0.0} ms here. {rate} pictures a second allow {budget:0.0}.";
             return preset==cost.Length-1 ? took+" There is room for the best." :
                 preset==0 && cost[0]>budget ? took+" The picture size will help out." :

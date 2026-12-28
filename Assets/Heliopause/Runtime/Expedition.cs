@@ -366,7 +366,7 @@ namespace Heliopause
         void OnApplicationFocus(bool focused)
         {
             if(Application.isBatchMode) return;
-            if(Application.platform==RuntimePlatform.OSXPlayer)
+            if(FlightSettings.Desktop)
                 PictureOptions.Pace(Settings,focused);
             if(focused) return;
             SetPointer(true);
@@ -395,6 +395,7 @@ namespace Heliopause
             Build?.Draw();
             Lookout?.Prepare();
             Tools?.Tick(Time.deltaTime);
+            SeeCrane(Time.deltaTime);
             if(!AtTitle) Walk?.Draw(Time.deltaTime);
             Debris.Draw(this);
         }
@@ -404,6 +405,7 @@ namespace Heliopause
             if(Model) KestrelHelm.Unmount();
             Depot.Dispose();
             cases?.Dispose();
+            ForgetCrane();
             Cargo.Dispose();
             garage?.Dispose();
             CargoRamp?.Dispose();
@@ -513,8 +515,7 @@ namespace Heliopause
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
-            if(Craning && !Paused && !weatherInput && k.Down(Act.Menu) && Hands.Backing) LeaveCrane();
-            else if(!weatherInput && k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
+            if(!weatherInput && k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
             if (Paused)
             {
                 if(Crew.Active && !Lost) { Simulate(null,Time.deltaTime); return; }
@@ -548,7 +549,7 @@ namespace Heliopause
                 bool accepted=steps.Toggle();
                 Notify(accepted ? steps.Requested?"Deploying ramp":"Retracting ramp" : steps.HatchHint,1.5f);
             }
-            if(!Outside && Seat!=Station.Berth && !ChangingSeat && !damage.Surveying && k.Down(Act.View))
+            if(!Outside && Seat!=Station.Berth && !ChangingSeat && !Craning && !damage.Surveying && k.Down(Act.View))
             {
                 pointer.Release();
                 Exterior=!Exterior;
@@ -588,6 +589,8 @@ namespace Heliopause
                     yaw=Mathf.LerpAngle(yaw,0,back);
                     pitch=Mathf.Lerp(pitch,HelmPitch,back);
                 }
+                // The mouse has nothing to turn while he looks through the lens of the crane.
+                else if(CraneDriving) {}
                 else if(Walk.Floating) Walk.Look(new Vector2(look.x,rise));
                 else if(Fall.Loose) Fall.Look(new Vector2(look.x,rise));
                 else if(!ChangingSeat)
@@ -602,7 +605,7 @@ namespace Heliopause
                 yaw+=pointer.Pan.x*dt;
                 pitch=Mathf.Clamp(pitch-pointer.Pan.y*dt,-60,60);
             }
-            if(Craning && DriveCrane(k,dt,!weatherInput)) { Simulate(k,dt); return; }
+            if(DriveCrane(k,dt,!weatherInput)) { Simulate(k,dt); return; }
             if (!Exterior && Afloat && Seat==Station.Window &&
                 k.Down(Act.Stir))
                 SetStation(Station.Walking);
@@ -678,6 +681,7 @@ namespace Heliopause
                 Journey.Save(this);
                 Notify(damage.CanSeal?"Frame braced. Full service on the freight board.":"Frame braced. The holes are still open: foam them by hand.");
             }
+            OfferCrane();
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) UseVehicle();

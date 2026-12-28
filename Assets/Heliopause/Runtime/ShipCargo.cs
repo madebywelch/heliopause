@@ -519,6 +519,32 @@ namespace Heliopause
         // The case whose grip is within reach of the hook, on the deck or on a vehicle.
         internal Shipment Below(Vector3 hook) => Nearest(hook+Vector3.down*DrayCrane.Hang,false,true,out _,out _);
 
+        // The case that the hook would find if it came down here, however high it is.
+        internal Shipment Under(Vector3 hook,out Pose place) => Nearest(hook+Vector3.down*DrayCrane.Hang,false,false,out place,out _);
+
+        // The height of what lies straight below a point, in ship axes.
+        internal float Ground(Vector3 from)
+        {
+            if(!frame) return 0;
+            float near=12;
+            int n=Physics.RaycastNonAlloc(new Ray(frame.TransformPoint(from),-frame.up),below,near,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<n;i++) if(Solid(below[i].collider,null)) near=Min(near,below[i].distance);
+            return from.y-near;
+        }
+
+        // Where a case on the hook would stand if it came straight down, and whether it can.
+        internal bool Landing(Shipment job,Pose from,out Pose rest)
+        {
+            Physics.SyncTransforms();
+            Nearest(from.position,true,false,out var bed,out int number);
+            if(number>=0) { rest=bed; return true; }
+            rest=new Pose(from.position,(Quaternion.FromToRotation(from.rotation*Vector3.up,Vector3.up)*from.rotation).normalized);
+            if(!Fits(rest,job,out float drop) || drop>6) { rest.position.y=Ground(rest.position)+Feet; return false; }
+            rest.position.y-=drop-.003f;
+            items.TryGetValue(job.Id,out var item);
+            return !Away(rest.position) && Fits(rest,job,out _) && (rest.position.z<ship.Aft.Sill.z || Stands(rest,item));
+        }
+
         // The free bed of a vehicle that takes the case on the hook here.
         internal bool BedAt(Vector3 at,out int bed)
         {

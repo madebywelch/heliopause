@@ -269,14 +269,14 @@ namespace Heliopause
         {
             Key.LeftShift => "Shift", Key.RightShift => "Right Shift",
             Key.LeftCtrl => "Ctrl", Key.RightCtrl => "Right Ctrl",
-            Key.LeftAlt => "Option", Key.RightAlt => "Right Option",
+            Key.LeftAlt => FlightSettings.Windows?"Alt":"Option", Key.RightAlt => FlightSettings.Windows?"Right Alt":"Right Option",
             Key.LeftBracket => "[", Key.RightBracket => "]", Key.Backslash => "\\", Key.Slash => "/",
             Key.Semicolon => ";", Key.Quote => "'", Key.Comma => ",", Key.Period => ".",
             Key.Minus => "-", Key.Equals => "=", Key.Backquote => "`",
             // Short, because it has to fit where one letter was.
             >=Key.Numpad0 and <=Key.Numpad9 => $"Num {(int)key-(int)Key.Numpad0}",
             Key.NumpadPlus => "Num +", Key.NumpadMinus => "Num -", Key.NumpadMultiply => "Num *", Key.NumpadDivide => "Num /",
-            Key.NumpadPeriod => "Num .", Key.NumpadEquals => "Num =", Key.ScrollLock => "Scroll", Key.ContextMenu => "Menu", Key.NumLock => "Clear",
+            Key.NumpadPeriod => "Num .", Key.NumpadEquals => "Num =", Key.ScrollLock => "Scroll", Key.ContextMenu => "Menu", Key.NumLock => FlightSettings.Windows?"Num Lock":"Clear",
             Key.PageUp => "Page up", Key.PageDown => "Page down", Key.Escape => "Esc",
             >=Key.Digit1 and <=Key.Digit9 => ((int)key-(int)Key.Digit1+1).ToString(), Key.Digit0 => "0",
             _ => key.ToString()
@@ -310,11 +310,12 @@ namespace Heliopause
         // The text as it should read with the keys the player chose.
         internal static string Tell(string text)
         {
-            if(!Changed || string.IsNullOrEmpty(text) || text[0]==Told) return text;
+            if(!Changed && !FlightSettings.Windows || string.IsNullOrEmpty(text) || text[0]==Told) return text;
+            if(!Changed) return Alt(text);
             if(told.TryGetValue(text,out var known)) return known;
             // Hints with running numbers in them would fill the memory.
             if(told.Count>400) told.Clear();
-            return told[text]=Tell(text,here==Place.Off ? seat : here);
+            return told[text]=Alt(Tell(text,here==Place.Off ? seat : here));
         }
 
         internal static string Tell(string text,Place place) => hint.Replace(text,m =>
@@ -340,6 +341,12 @@ namespace Heliopause
                 }
             return m.Value;
         });
+
+        // The hints are written for a Mac. A keyboard for Windows prints Alt on
+        // that key. Most texts do not name it and cost one search.
+        static readonly Regex option=new(@"\b(?:Option|OPTION|Opt)\b",RegexOptions.CultureInvariant);
+        internal static string Alt(string text) => !FlightSettings.Windows || text.IndexOf("opt",StringComparison.OrdinalIgnoreCase)<0 ? text :
+            option.Replace(text,m=>m.Value=="OPTION"?"ALT":"Alt");
 
         static bool Ends(string text,int at) => text[at] is '/' or ',' || text[at]=='.' && (at+1==text.Length || text[at+1]==' ');
     }

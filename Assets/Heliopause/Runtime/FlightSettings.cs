@@ -16,13 +16,19 @@ namespace Heliopause
         public float padLook=1, padSteer=1;
         public bool padInvertLook, padInvertSteer;
 
+        // Where the keys, the window and the words for the machine differ from a Mac.
+        internal static readonly bool Windows=Application.platform is RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor;
+        internal static string Machine => Windows?"PC":"Mac";
+        // A player with a window of its own, on either system.
+        internal static bool Desktop => Application.platform is RuntimePlatform.OSXPlayer or RuntimePlatform.WindowsPlayer;
+
         // Batch runs exercise real sources and mixers. Mute only the final
         // output, including play-on-awake sources before the first scene.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void PreparePlayer()
         {
             if(Application.isBatchMode) { AudioListener.volume=0; return; }
-            if(Application.platform!=RuntimePlatform.OSXPlayer) return;
+            if(!Desktop) return;
             var chosen=Read();
             PictureOptions.Pace(chosen,true);
             // Direct launches and macOS session restore can bypass the
@@ -43,7 +49,16 @@ namespace Heliopause
 
         public void ApplyVolume() => AudioListener.volume=Application.isBatchMode?0:volume;
 
-        public static FlightSettings Read() => Parse(PlayerPrefs.GetString(Key,""));
+        public static FlightSettings Read() => PlayerPrefs.GetString(Key,"") is { Length:>0 } saved ? Parse(saved) : Fresh();
+
+        // High is what an M5 Max draws with ease. Nobody knows which card is in a
+        // PC, so a new pilot there starts with Automatic, which measures it.
+        internal static FlightSettings Fresh()
+        {
+            var options=Parse("");
+            if(Windows) options.Choose(Automatic);
+            return options;
+        }
 
         public static FlightSettings Parse(string saved)
         {

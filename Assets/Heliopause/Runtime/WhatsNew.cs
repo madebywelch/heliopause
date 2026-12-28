@@ -92,7 +92,7 @@ namespace Heliopause
             for(int i=0;i<builds.Count && i<(game.AtTitle && !older ? 1 : Shown);i++)
             {
                 y=Line(left+14,y+4,"Build "+builds[i].build,14,i==0?Frost:Water,draw);
-                foreach(var line in builds[i].lines) y=Line(left+24,y,"·  "+line,14,Frost,draw);
+                foreach(var line in builds[i].lines) y=Line(left+24,y,"·  "+KeyMap.Alt(line),14,Frost,draw);
             }
             return y;
         }

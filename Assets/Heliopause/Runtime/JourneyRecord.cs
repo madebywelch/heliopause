@@ -287,6 +287,8 @@ namespace Heliopause
         public int Switches;
         // Where the crane was left. A case may hang on her.
         public bool Crane;
+        // Her control was in his hand.
+        public bool Control;
         public Vector3 Hook;
         public float HookTurn;
         public string Fittings;
@@ -302,7 +304,7 @@ namespace Heliopause
                 // The ramp only stays down where the ship stands.
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
-                Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Crane!=null,
+                Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Crane!=null, Control=game.Craning,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings)
             };
         }
@@ -314,6 +316,7 @@ namespace Heliopause
             game.systems.Panel?.Restore(Wipers);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
             game.Cargo.Restore(Crane && hook.Valid ? hook : null);
+            game.CraneKept=Crane && Control;
             if(HoldDoor && game.Bay.CargoDoor is { Open:false } hold) hold.Toggle();
             if(CellDoor && !game.Bay.Door.Open) game.Bay.Door.Toggle();
             if(Drive && !game.Bay.Isolated) game.Bay.Isolate();

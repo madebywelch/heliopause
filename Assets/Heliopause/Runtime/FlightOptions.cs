@@ -28,6 +28,8 @@ namespace Heliopause
         public bool behind;
         public float trail=1;
         public bool lookInverted, wheelInverted, runToggle, crouchToggle, zoomToggle;
+        // Who takes the control of a crane keeps his own eyes, and does not look through her lens.
+        public bool craneEyes;
         public string keys="";
         public float weather=.85f, nature=.85f, cabin=.85f, breath=.85f, steps=.85f, warnings=.85f;
         public bool mono;
@@ -77,11 +79,12 @@ namespace Heliopause
             reflections=p.Reflections; haze=p.Haze; floor=p.Floor; size=p.Size;
         }
 
-        // Automatic draws High until this Mac has been measured.
+        // Automatic draws High until this Mac has been measured, and Medium on a PC.
+        static string Unsure => Windows?"Medium":"High";
         internal void Choose(string name)
         {
             preset=name;
-            if(Named(name==Automatic ? level.Length>0?level:"High" : name) is {} chosen) Take(chosen);
+            if(Named(name==Automatic ? level.Length>0?level:Unsure : name) is {} chosen) Take(chosen);
         }
 
         internal bool Unmeasured => preset==Automatic && level.Length==0;

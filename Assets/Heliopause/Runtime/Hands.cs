@@ -171,11 +171,11 @@ namespace Heliopause
             new(Act.RollRight,Ctx.Space,Btn.R1,"Roll right"),
             new(Act.Inspect,Ctx.Space,Btn.Right,"Look closely"),
             // At the control of the crane
-            new(Act.Grab,Ctx.Crane,Btn.Square,"Grab, let go"),
+            new(Act.Grab,Ctx.Crane,Btn.Square,"Hold to grab, to set down"),
             new(Act.Rise,Ctx.Crane,Btn.R2,"Hook up"),
             new(Act.Sink,Ctx.Crane,Btn.L2,"Hook down"),
-            new(Act.Use,Ctx.Crane,Btn.Circle,"Leave the control"),
-            new(Act.Inspect,Ctx.Crane,Btn.L1,"Look closely"),
+            new(Act.Use,Ctx.Crane,Btn.Circle,"Put the control back"),
+            new(Act.View,Ctx.Crane,Btn.R3,"Your own eyes, to walk"),
             // Trike and Drover
             new(Act.Drive,Ctx.Bike,Btn.R2,"Go"),
             new(Act.Reverse,Ctx.Bike,Btn.L2,"Back up"),

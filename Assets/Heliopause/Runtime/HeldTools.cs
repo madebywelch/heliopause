@@ -368,10 +368,13 @@ namespace Heliopause
             bool free=Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
             // Whatever both hands are needed for comes first.
-            bool spare=free && !line && job==null && game.Cells.Held==null && !game.Cells.Grasp(out _);
+            bool spare=free && !line && job==null && !game.CraneInHand && game.Cells.Held==null && !game.Cells.Grasp(out _);
             if(!spare) wipe.End();
             bool laden=cells.Tick(free && job==null,dt);
             laden|=line && !laden && job==null && cells.Line(game.Walk);
+            // The control of the crane is no item, and it fills the right hand.
+            bool control=game.CraneInHand && free && !laden && job==null;
+            laden|=control;
             var desired=Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
             // The glove comes down from the visor before it takes a tool.
             if(wipe.Active && desired!=Current && desired!=Tool.None)
@@ -402,6 +405,7 @@ namespace Heliopause
             wipe.Tick(spare,Current,dt);
             bool used=Visible || job!=null || laden || wipe.Side>0;
             if(mount.gameObject.activeSelf!=used) mount.gameObject.SetActive(used);
+            if(control) { game.HoldCrane(mount,hand,dt); return; }
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
             if(Current==Tool.Mover) { Move(dt); return; }

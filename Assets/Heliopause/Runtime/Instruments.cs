@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0093";
+        public const string BuildNumber="0094";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -300,6 +300,13 @@ namespace Heliopause
             if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(h);
             if(chosen.captions && game.Warning.Text.Length>0) Strip(game.Warning.Text,112,w);
             if(bare) { Dangers(w,helm,panels); return; }
+            if(game.CraneSeen)
+            {
+                // Everything else on the screen belongs to a place that he does not look at.
+                Strip(game.Prompt,h-57,w);
+                Dangers(w,false,false);
+                return;
+            }
             if(game.Pack.Scanner.Operating && !game.Exterior) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
             else if(game.Behind) RideDisplay(w,h);

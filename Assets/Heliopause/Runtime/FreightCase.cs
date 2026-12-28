@@ -207,6 +207,7 @@ namespace Heliopause
             meter.Dispose();
             abrasion.Dispose();
             TouchPlate.Dispose();
+            CraneRemote.Dispose();
             lamp.Dispose();
             outline.Dispose();
             body=meter=abrasion=lamp=outline=default;

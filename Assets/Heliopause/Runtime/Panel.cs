@@ -136,6 +136,8 @@ namespace Heliopause
             foreach(var ch in text)
             {
                 if(!font.GetCharacterInfo(ch,out var g,64)) continue;
+                // A blank has a place in the atlas too, and its neighbours showed there as dots.
+                if(ch==' ') { x+=(g.advance+2)*scale; continue; }
                 float x0=x+g.minX*scale, x1=x+g.maxX*scale;
                 float y0=y+g.minY*scale, y1=y+g.maxY*scale;
                 Quad(new(x0,y1),new(x1,y1),new(x1,y0),new(x0,y0),c);
