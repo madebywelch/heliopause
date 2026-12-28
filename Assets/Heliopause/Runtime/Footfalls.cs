@@ -166,6 +166,7 @@ namespace Heliopause
             if (suit.enabled) loud *= .9f;
             // The first step on a new world stands alone.
             else if (GroundBed.Terrain(hit.collider) && game.sounds && game.sounds.Landfall()) loud *= 1.6f;
+            loud *= Outfits.Of(game.Outfit).Loud;
             voice.volume = bank.gain * loud;
             voice.clip = clip;
             voice.timeSamples = bank.lead;

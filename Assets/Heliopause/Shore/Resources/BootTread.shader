@@ -95,7 +95,8 @@ Shader "Heliopause/Boot tread"
                     +.30*exp(-240*(p.y-.15)*(p.y-.15));
                 float wall = max(.004,.8*texel);
                 float inside = 1-smoothstep(-wall,wall*.75,edge);
-                float tread = 1-smoothstep(-max(.0016,.5*texel),max(.0024,.6*texel),lug);
+                // Below zero it was a foot in a sock, which has no lugs.
+                float tread = v.shape.y<0 ? .55 : 1-smoothstep(-max(.0016,.5*texel),max(.0024,.6*texel),lug);
                 float floorY = -v.shape.x*(load*(.66+.34*tread)+.10*clod+.07*crumb);
 
                 // Displaced soil stands around the edge, highest where the toe

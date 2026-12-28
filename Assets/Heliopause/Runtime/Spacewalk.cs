@@ -27,7 +27,10 @@ namespace Heliopause
         const float Jet=.62f, Arrest=1.1f, Pull=1.3f, Push=1.7f;
         // Start home with enough left for the longest way round the hull, for the
         // door to close and for the room to fill.
-        internal const float Recall=120, Caution=180;
+        // A thin suit holds little, and would be fetched before it is out. It has to do with a
+        // quarter of its tank.
+        internal static float Recall(Outfit worn) => Mathf.Min(120,.25f*(float)Outfits.Of(worn).Tank);
+        internal static float Caution(Outfit worn) => 1.5f*Recall(worn);
         // Where the air is thinner than this a line holds, on Vesper from 12 km up. From
         // there down a suit falls at 41 m/s and slower, meets the sea at a survivable
         // 23 m/s and is there in seven minutes. From higher up its own air would end first.
@@ -138,7 +141,7 @@ namespace Heliopause
         float Sill => Line.Ship.Aft.Sill.z;
 
         // Seconds of suit air at the rate it is really going.
-        internal float AirLeft => game.SuitSeconds/(1+game.Exposure.SuitDrain);
+        internal float AirLeft => game.SuitSeconds/(1+game.SuitLoad);
 
         // Whether the crew wants this door open. One on its way shut takes no hook.
         bool Kept(Rail rail) => rail==Rail.Hatch ? game.HatchRequested :
@@ -225,7 +228,7 @@ namespace Heliopause
             var feet=body.position;
             bool sill=Line.On==Rail.Stern ? game.ObservedRamp?.Blocked(feet)==true : game.InHatch(feet);
             // On the treads or in the doorway the air runs out just the same.
-            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched) && (game.Outside || sill) || game.Route.Active && game.Outside)
+            if((AirLeft<Recall(game.Outfit) || game.UntilAir<Expedition.Fetched) && (game.Outside || sill) || game.Route.Active && game.Outside)
             {
                 Fetch();
                 return;
@@ -412,7 +415,7 @@ namespace Heliopause
             Attitude(dt);
             Follow(dt);
             if(!game.InOrbit && Grounding()) return;
-            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched || game.Route.Active) && Line.On!=Rail.None) Returning=true;
+            if((AirLeft<Recall(game.Outfit) || game.UntilAir<Expedition.Fetched || game.Route.Active) && Line.On!=Rail.None) Returning=true;
             // Out of reach, or at the end of the air, with nobody to come back.
             if(Left && (at.sqrMagnitude>Gone*Gone || AirLeft<30)) { game.Rescue(); return; }
             // Nothing the pilot holds down may keep the reel from its work.

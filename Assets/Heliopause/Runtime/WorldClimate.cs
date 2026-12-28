@@ -295,9 +295,5 @@ namespace Heliopause
 
         // What a room costs to keep between 5 and 35 degrees, over the power of its air.
         public static float Keep(float celsius) => Mathf.Clamp((5-celsius)/40,0,2)+Mathf.Clamp((celsius-35)/30,0,2);
-
-        // What a suit has to work against, 1 at the edge of what is deadly.
-        public static float Strain(float celsius) => Mathf.Max(
-            Mathf.Clamp((celsius-42)/(DeadlyHeat-42),0,3),Mathf.Clamp((-20-celsius)/(-20-DeadlyCold),0,3));
     }
 }

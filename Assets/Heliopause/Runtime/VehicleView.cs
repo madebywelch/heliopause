@@ -19,7 +19,11 @@ namespace Heliopause
         }
 
         internal Transform Helmet => rider?.Head ?? Frame.Body;
-        void Seat() => rider?.Show(Frame.Fork,1,Beheld,Beheld?TrikeRider.Lean(Spec,speed,steer):0);
+        void Seat()
+        {
+            rider?.Wear(game.Suits,game.Outfit);
+            rider?.Show(Frame.Fork,1,Beheld,Beheld?TrikeRider.Lean(Spec,speed,steer):0);
+        }
 
         // The next change to this view starts right behind the seat again.
         internal void LeaveView() => chase=null;

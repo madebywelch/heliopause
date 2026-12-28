@@ -92,7 +92,7 @@ namespace Heliopause
             new("Wildlife",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewWildlife(c,g)),
             new("Marine",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewMarine(c,g)),
             new("Tracks",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewTracks(c,g),100),
-            new("Gear",Flow.State,Writer.Owner,4,(c,g)=>new CrewGear(c,g),250),
+            new("Gear",Flow.State,Writer.Owner,5,(c,g)=>new CrewGear(c,g),250),
             new("Systems",Flow.State,Writer.Owner,1,(c,g)=>new CrewSystems(c,g),2200),
             new("Damage",Flow.State,Writer.Owner,3,(c,g)=>new CrewDamage(c,g),2200),
             new("Trikes",Flow.State,Writer.Owner,4,(c,g)=>new CrewTrikes(c,g),2200),
@@ -100,11 +100,12 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,5,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,6,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,1,(c,g)=>new CrewChat(c,g)),
             new("Crane",Flow.State,Writer.Owner,1,(c,g)=>new CrewCrane(c,g),250),
             new("Foam",Flow.Log,Writer.Owner,1,(c,g)=>new CrewFoam(c,g)),
-            new("Makers",Flow.State,Writer.Owner,1,(c,g)=>new CrewMakers(c,g),250)
+            new("Makers",Flow.State,Writer.Owner,1,(c,g)=>new CrewMakers(c,g),250),
+            new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g))
         };
 
         const int Header=7, MaxRecord=16384;

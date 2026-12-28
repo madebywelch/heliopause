@@ -62,6 +62,7 @@ namespace Heliopause
             hand.AddComponent<MeshFilter>().sharedMesh = glove;
             var renderer = hand.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = fabrics;
+            HeldHand.On(hand,label.StartsWith("Left"),false);
             return renderer;
         }
 

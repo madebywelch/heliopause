@@ -1026,7 +1026,7 @@ namespace Heliopause
             if(no==HomeRefusal.None) no=Pay(site,edit.Peer,HomeShape.Kg(edit.Kind),world);
             if(no!=HomeRefusal.None) return no;
             site.Fittings[id]=spot;
-            if(HomeShape.Opens(edit.Kind)) site.Lockers[id]=new ItemStore(ItemStore.Locker);
+            if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;
             change.Fitting=id;
             return HomeRefusal.None;
         }

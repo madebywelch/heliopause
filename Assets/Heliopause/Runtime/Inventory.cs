@@ -11,7 +11,7 @@ namespace Heliopause
 
         internal double FillSuit(double available)
         {
-            if(!Inventory.OnFoot(this) || Paused!=Pack.Open || AtTitle) return 0;
+            if(!Inventory.OnFoot(this) || Paused!=Pack.Open || AtTitle || Outfit==Outfit.None) return 0;
             double accepted=Math.Min(SuitCapacity-suitSeconds,available);
             if(accepted>0)
             {
@@ -35,14 +35,22 @@ namespace Heliopause
         // Vertical view with the button held. Only the monocular goes further.
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
-        // The numbers are saved and sent. 8 to 10 are kept for the suits, 11 for the refill of the foam.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, FoamCharge=11, Lamp=24, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
+        // The numbers are saved and sent.
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
         // What lies open beside the pack: ship stores or a locker.
         internal ItemStore Beside { get; private set; }
         internal string BesideName { get; private set; }
+        Outfit outfit=Outfit.Field;
+
+        // Another suit has other pockets. What lies in one that is gone stays until it is taken out.
+        internal void Fit(Outfit worn)
+        {
+            outfit=worn;
+            CountStored();
+        }
         internal HomeSite LockerSite { get; private set; }
         internal ushort Locker { get; private set; }
         // The furnace whose door is open, and the printer that the pilot stands at.
@@ -124,6 +132,7 @@ namespace Heliopause
         void LoadBelt()
         {
             Store.Clear();
+            Store.Open=Outfits.Pockets(outfit,0);
             for(int i=1;i<Items.Count;i++) Store.Slots[i-1]=ItemStack.Of((Tool)i);
             Selected=0;
             CountStored();
@@ -132,9 +141,16 @@ namespace Heliopause
         void CountStored()
         {
             counted=Store.Revision;
-            int n=0;
-            for(int i=BeltSize;i<SlotCount;i++) if(!Store.Slots[i].Empty) n++;
-            StoredCount=$"{n} / {SlotCount-BeltSize}";
+            // A packed suit fills its place and shuts the last free one.
+            uint open=Outfits.Pockets(outfit,0);
+            int bags=0;
+            foreach(var s in Store.Slots) if(Outfits.Is(s.Item)) bags++;
+            for(int i=SlotCount-1;i>=0 && bags>0;i--)
+                if((open>>i&1)!=0 && Store.Slots[i].Empty) { open&=~(1u<<i); bags--; }
+            Store.Open=open;
+            int n=0, places=Outfits.Of(outfit).Pack;
+            for(int i=BeltSize;i<SlotCount;i++) if(!Store.Slots[i].Empty) n+=Outfits.Is(Store.Slots[i].Item)?2:1;
+            StoredCount=$"{n} / {places}";
             Weight=$"{Store.Kg:0.0} kg";
         }
 
@@ -192,7 +208,7 @@ namespace Heliopause
         }
 
         internal static bool OnFoot(Expedition game) => game.Seat==Expedition.Station.Walking &&
-            !game.ChangingSeat && !game.Exterior && !game.Lost && !game.AtTitle;
+            !game.ChangingSeat && !game.Exterior && !game.Lost && !game.AtTitle && !game.Dressing;
 
         // A tool can be raised from the helm and the lounge as well as on foot.
         internal static bool Handy(Expedition game) => OnFoot(game) ||
@@ -278,6 +294,12 @@ namespace Heliopause
             if(Carry(from,to,count) is bool carried) return carried;
             if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j)) return false;
             var item=a.Slots[i].Item;
+            if(a!=b && b==Store && Outfits.Is(item))
+            {
+                int free=0;
+                for(int k=0;k<SlotCount;k++) if(Store.Slots[k].Empty && Store.Takes(k,item)) free++;
+                if(free<2) return false;
+            }
             if(a!=b && Remote!=null) return Remote(from,to);
             if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
             if(item==Tool.Cartridge) transferEnd=0;
@@ -299,14 +321,16 @@ namespace Heliopause
                 if(Single(slot)) SendOne(slot); else SendAcross(slot);
                 return;
             }
-            if(slot>=BeltSize)
+            if(slot>=BeltSize && !Outfits.Is(this[slot]))
             {
-                int free=Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Empty);
+                int free=-1;
+                for(int i=BeltSize-1;i>=0;i--) if(Store.Slots[i].Empty && Store.Takes(i,this[slot])) free=i;
                 if(free>=0 && BeginDrag(slot)) Drop(free);
                 return;
             }
 
             var item=this[slot];
+            if(Outfits.Is(item)) { Close(game); game.Unpack(slot); return; }
             if(item==Tool.Cartridge)
             {
                 double accepted=game.FillSuit(Reserve);
@@ -402,6 +426,14 @@ namespace Heliopause
                 if(at<0 || this[at] is not (Tool.None or Tool.Cartridge) && !Stuff.Loose(this[at])) break;
             }
             if(at!=held) Use(game,at<0?held:at);
+        }
+
+        internal void Unhang(Expedition game,ItemStore closet)
+        {
+            if(Open) return;
+            Show(game);
+            Beside=closet;
+            BesideName="Suit closet";
         }
 
         internal void Unlock(Expedition game,HomeSite site,ushort locker)
@@ -528,6 +560,8 @@ namespace Heliopause
             {
                 var item=kit[i];
                 bool empty=item==Inventory.Tool.None,held=!empty && item==kit.Held;
+                // Only the places that the worn suit has.
+                if(empty && !kit.Store.Takes(i,Inventory.Tool.Kit)) continue;
                 float x=start+64*i;
                 var r=new Rect(x,y,60,51);
                 Plate(r,held?Burnished:new Color(.008f,.009f,.01f,empty?.45f:.86f));
@@ -548,6 +582,8 @@ namespace Heliopause
             var stack=kit.At(i);
             var item=stack.Item;
             bool empty=stack.Empty;
+            bool shut=i<Inventory.SlotCount && !kit.Store.Takes(i,Inventory.Tool.Kit);
+            if(shut && empty) return;
             bool ghost=kit.Moving && kit.Dragging==i && kit.Amount>=kit.Crates(i);
             bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
             bool selected=kit.Selected==i && !ghost;
@@ -567,6 +603,8 @@ namespace Heliopause
                 return;
             }
             KitImage(item,belt?new Rect(x+8,y+12,70,64):i>=Inventory.StripStart?new Rect(x+6,y+3,60,46):new Rect(x+5*size,y+6*size,74*size,71*size));
+            // No pocket any more. It can only be taken out.
+            if(shut) Plate(r,new Color(.004f,.005f,.006f,.55f));
             if(held) Fill(x+31,y+2,22,3,Brass);
             int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
             bool part=kit.Crated(i,out var shelf,out int crate) && shelf.Part(crate);
@@ -576,10 +614,10 @@ namespace Heliopause
                 Fill(x+14*size,r.yMax-4,56*size,2,Lip);
                 Fill(x+14*size,r.yMax-4,56*size*shelf.Rest/Items.KitKg,2,Brass);
             }
-            if(item==Inventory.Tool.Cartridge)
+            if(Items.Tank(item) is >0 and double tank)
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
-                Fill(x+14*size,r.yMax-8,56*size*(float)(stack.Charge/Items.Bottle),2,Brass);
+                Fill(x+14*size,r.yMax-8,56*size*(float)(stack.Charge/tank),2,Brass);
             }
             else if(item==Inventory.Tool.Foam)
             {
@@ -601,15 +639,21 @@ namespace Heliopause
             if(!emblem) emblem=Insignia();
             GUI.DrawTexture(new Rect(31,17,52,52),emblem);
             Text(97,20,"Inventory",30,Ivory,265);
-            Text(824,15,"Suit oxygen",16,SteelText,175);
-            Text(1044,11,kit.Supply,21,Ivory,80,true);
-            Fill(824,55,300,4,Lip);
-            Fill(824,55,3*game.Air,4,game.Air<25?Brass:Ivory);
+            if(game.Outfit!=Outfit.None)
+            {
+                Text(824,15,"Suit oxygen",16,SteelText,175);
+                Text(1044,11,kit.Supply,21,Ivory,80,true);
+                Fill(824,55,300,4,Lip);
+                Fill(824,55,3*game.Air,4,game.Air<25?Brass:Ivory);
+            }
             Fill(36,86,1088,1,Lip);
             Fill(790,109,1,524,Lip);
-            Text(36,99,"Pack",20,Ivory,120);
-            Text(150,102,kit.Weight,15,SteelText,100);
-            Text(664,102,kit.StoredCount,15,SteelText,93,true);
+            if(Outfits.Of(game.Outfit).Pack>0)
+            {
+                Text(36,99,"Pack",20,Ivory,120);
+                Text(150,102,kit.Weight,15,SteelText,100);
+                Text(664,102,kit.StoredCount,15,SteelText,93,true);
+            }
             Text(36,434,"Quick access",20,Ivory,230);
             Text(533,437,"Keys 1 to 8, on foot or seated",15,SteelText,224,true);
             bool two=kit.Beside!=null;
@@ -657,7 +701,7 @@ namespace Heliopause
             Text(1044,362,$"{about.Kg:0.0} kg",15,SteelText,80,true);
             Text(824,393,oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,Brass,301);
             Paragraph(new Rect(824,430,300,92),kit.Delivery??about.Purpose,15,SteelText);
-            string action=stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
+            string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
                 Text(824,574,action,17,SteelText,300,true);

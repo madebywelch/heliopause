@@ -202,6 +202,14 @@ namespace Heliopause
         // Nothing floats any more, so the hands hang from the sleeves again.
         internal void Bare() => rig?.Bare();
 
+        // Both hands at places in front of the body, while a suit is put on.
+        internal void Handle(Vector3 left,Vector3 right,float weight)
+        {
+            if(rig==null || !(weight>0)) return;
+            rig.Left.Hold(balance,left,weight);
+            rig.Right.Hold(balance,right,weight);
+        }
+
         // Where a reel sits on the front of the belt, for a suit at this pose.
         internal Vector3 Buckle(Vector3 waist,Quaternion wear) => rig?.Buckle ?? waist+wear*SuitRig.Belt;
 
@@ -482,15 +490,16 @@ namespace Heliopause
             bool outside = game.Outside;
             bool old = Style == WalkStyle.Old;
             if (Hoist(body.TransformDirection(input),control,dt)) return;
-            float walk = outside ? 2.65f : 1.76f, sprint = fast ? outside ? GroundSprint : DeckSprint : walk;
+            ref readonly var worn = ref Outfits.Of(game.Outfit);
+            float walk = (outside ? 2.65f : 1.76f) * worn.Pace, sprint = fast ? (outside ? GroundSprint : DeckSprint) * worn.Pace : walk;
             // 24 kg on one arm still walks. It does not sprint.
             if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) sprint *= .72f;
             // The earth mover opens the way no faster than this, and leans on whoever holds it.
             if (outside && game.Cutter is { Doing: GroundTool.Work.Bore } mover) walk = sprint = Mathf.Min(walk,mover.Pace);
             // With no key held this is what the legs could do. A current is measured against it.
             // Heat stroke or frost in the legs.
-            walk *= game.Elements.Vigour;
-            sprint *= game.Elements.Vigour;
+            walk *= game.Vigour;
+            sprint *= game.Vigour;
             float speed = old || input==Vector3.zero ? sprint : Legs.Pace(input,walk,sprint);
             Vector3 travelDirection = body.TransformDirection(input);
             // In orbit the deck's own field reaches the treads outside the doors.
@@ -538,7 +547,7 @@ namespace Heliopause
             {
                 if (!low && needed > 0 && Headroom(needed) < needed) low = true;
                 Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
-                speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
+                speed = Mathf.Lerp(speed, (outside ? 1.45f : 1.02f) * worn.Pace, stance);
             }
             if (soft && supported) speed *= soil.Pace(travelDirection);
             else if (outside && supported && !old && !gravityWalk) speed *= Uphill(travelDirection);
@@ -649,7 +658,7 @@ namespace Heliopause
                 }
                 else if (leaping) rise = 1;
                 // Legs push equally hard anywhere and leave the ground at one speed.
-                else rise = Headroom(outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f);
+                else rise = Headroom((outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f) * worn.Jump);
                 if (rise > .045f)
                 {
                     VerticalSpeed = leaping && !Climbing ? Spring(outside,soft,gravity,Mathf.Max(.02f,soft ? 1 : Headroom(outside ? Highest : .42f))) :
@@ -815,6 +824,9 @@ namespace Heliopause
             {
                 rig.Left.Sag = game.ObservedRamp?.Drop(rig.Left.Sole) ?? 0;
                 rig.Right.Sag = game.ObservedRamp?.Drop(rig.Right.Sole) ?? 0;
+                rig.Left.Foam = Foam(rig.Left);
+                rig.Right.Foam = Foam(rig.Right);
+                float Foam(SuitRig.Limb leg) => Grounded && leg.Floor.colliderEntityId != default ? game.Foam?.Depth(leg.Floor.point) ?? 0 : 0;
             }
             // Boots, hips and eye are one body. The slider only decides how much
             // of the sway and of a landing reaches the eye. Climbing a step in
@@ -1063,6 +1075,8 @@ namespace Heliopause
             internal float Sink { get; set; }
             // How much lower the drawn ramp is than the solid one.
             internal float Sag { get; set; }
+            // Sealing foam on the floor under it. Rays go through foam.
+            internal float Foam { get; set; }
             bool onSoil;
             public RaycastHit Floor { get; private set; }
             public Vector3 Knee => knee.position;
@@ -1105,6 +1119,45 @@ namespace Heliopause
             {
                 arm.rotation = body.rotation * Quaternion.Euler(22, 0, 0);
                 elbow.localRotation = Quaternion.Euler(23 + side, 0, 0);
+            }
+
+            // The highest thing a boot is set on rather than against.
+            const float High = .24f;
+            bool placed;
+            float raised;
+            readonly Vector2[] under = new Vector2[4];
+
+            // A sole is stiff. It lies on the two highest points under it, one before
+            // the ankle and one behind, whatever the rest of it hangs over: a sill,
+            // the edge of a step, a lump.
+            void Rest(Transform body, Vector3 axis, float probe, float middle, ref float correction, ref Vector3 normal)
+            {
+                int n = 0;
+                under[n++] = new Vector2(.02f,probe-middle);
+                for (int i = 0; i < 3; i++)
+                {
+                    float along = i == 0 ? -.095f : i == 1 ? .115f : .195f;
+                    if (Physics.Raycast(body.TransformPoint(foot+axis*along)+body.up*probe,-body.up,out var hit,2*probe-.02f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Vector3.Dot(hit.normal,body.up) > .5f && hit.distance > .01f)
+                        under[n++] = new Vector2(along,probe-hit.distance);
+                }
+                if (n < 2) return;
+                float best = float.NegativeInfinity, slope = 0;
+                const float ankle = .02f;
+                for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    if (under[i].x > ankle || under[j].x <= ankle) continue;
+                    float rise = Mathf.Clamp((under[j].y-under[i].y)/(under[j].x-under[i].x),-.55f,.55f);
+                    // A slope too steep for the ankle leaves the lower end in the air.
+                    float at = Mathf.Max(under[i].y+rise*(ankle-under[i].x),under[j].y+rise*(ankle-under[j].x));
+                    if (at > best) (best,slope) = (at,rise);
+                }
+                if (float.IsNegativeInfinity(best)) return;
+                correction = best-slope*ankle;
+                // Across the boot the floor under its middle decides.
+                var across = Vector3.Cross(Vector3.up,axis);
+                normal = (Vector3.up-axis*slope+across*Mathf.Clamp(Vector3.Dot(normal,across)/Mathf.Max(.5f,normal.y),-.45f,.45f)).normalized;
             }
 
             void ClearBoot(Transform body, Vector3 end)
@@ -1173,10 +1226,19 @@ namespace Heliopause
                         foot += adjust;
                         foot.y += correction-Vector3.Dot(adjust,grade);
                     }
-                    else foot.y += Mathf.Clamp(correction,-.12f,.13f);
+                    else
+                    {
+                        Rest(body,axis,probe,floor.distance,ref correction,ref normal);
+                        correction += Foam;
+                        // It is set down there, not switched there.
+                        raised = placed ? Mathf.MoveTowards(raised,Mathf.Clamp(correction,-.18f,High),4*Time.deltaTime) : Mathf.Clamp(correction,-.18f,High);
+                        placed = true;
+                        foot.y += raised;
+                    }
                 }
                 else
                 {
+                    placed = false;
                     Floor = default;
                     OnStair = onSoil = false;
                 }
@@ -1250,6 +1312,18 @@ namespace Heliopause
                 Wear(palm,Glove.Shape.Flat,Glove.Shape.Flat,0,weight);
             }
 
+            // The wrist at a place in front of the body, the elbow out and down.
+            internal void Hold(Transform body,Vector3 at,float weight)
+            {
+                float upperArm=elbow.localPosition.magnitude, lowerArm=Wrist.localPosition.magnitude;
+                var to=body.TransformPoint(at)-arm.position;
+                float reach=Mathf.Clamp(to.magnitude,.16f,upperArm+lowerArm-.004f);
+                var axis=to.normalized;
+                var pole=Vector3.ProjectOnPlane(body.right*(side*.62f)-body.up,axis).normalized;
+                float along=(upperArm*upperArm-lowerArm*lowerArm+reach*reach)/(2*reach);
+                Bend(body.rotation,arm.position+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperArm*upperArm-along*along)),arm.position+axis*reach,weight);
+            }
+
             void Bend(Quaternion trunk,Vector3 joint,Vector3 wrist,float weight)
             {
                 Quaternion shoulder=arm.rotation, fore=elbow.rotation;
@@ -1298,7 +1372,7 @@ namespace Heliopause
                 elbow.localRotation = Quaternion.Euler((-11*weight - 19*airborne - 30*crouch)*free,0,0);
                 Wrist.localRotation = Quaternion.identity;
                 var target = foot - body.InverseTransformPoint(thigh.position);
-                float length = Mathf.Clamp(target.magnitude, OnStair ? .21f : .55f - .37f * crouch, upper.magnitude + lower.magnitude);
+                float length = Mathf.Clamp(target.magnitude, OnStair ? .21f : .55f - .37f * crouch - Mathf.Max(0,raised-.08f), upper.magnitude + lower.magnitude);
                 Vector3 axis = target.normalized;
                 float along = (upper.sqrMagnitude - lower.sqrMagnitude + length * length) / (2 * length);
                 Vector3 bend = Vector3.ProjectOnPlane(boot*Vector3.forward,axis).normalized;

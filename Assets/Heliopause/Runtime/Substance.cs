@@ -42,6 +42,10 @@ namespace Heliopause
             void Row(Tool item,string name,string purpose,string spec,int limit,float kg) => rows[(int)item]=new Items.Info(name,purpose,spec,limit,kg);
             // It goes into the socket of a ship and never into a can.
             Row(Tool.FoamCharge,"Foam refill","Press it into the foam socket of the ship. It gives one full can.","One can of foam",6,1.9f);
+            // Every ship brings its own, so nobody is handed one.
+            Row(Tool.CabinSuit,"Cabin suit","Thin and light, for the hours at the helm. Its hood folds out by itself when the air goes. Takes two places.","4 minutes   /   -5 to 38 °C",1,5.5f);
+            Row(Tool.FieldSuit,"Field suit","For long walks where it is mild. Takes two places.","10 minutes   /   -25 to 50 °C",1,14);
+            Row(Tool.ColdSuit,"Deep cold suit","For nights on ice and for open space. Heavy, slow and full of pockets. Takes two places.","20 minutes   /   -130 to 45 °C",1,31);
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Runs on the suit",1,.7f);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
             Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);

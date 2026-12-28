@@ -63,7 +63,7 @@ namespace Heliopause
             float legs=walking?.95f*Pow(game.Feet.Pace/Footing.GroundSprint,1.5f):0;
             // A case or a storm makes a walk harder. Neither is a run.
             float work=legs+(carrying?.15f:0)+.05f*game.Exposure.SuitDrain;
-            work=Max(work,game.Walk.Effort);
+            work=Max(Max(work,game.Walk.Effort),.75f*game.Distress);
             if(legs<Respiration.Easy) work=Min(work,Respiration.Easy);
             float outside=game.AmbientPressure;
             if(game.Bleeding) Lungs.Settle(game.Atmosphere.Pressure(game.AirRoom));
@@ -77,17 +77,22 @@ namespace Heliopause
             // first breath of anything else.
             float before=Height;
             float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
+            // The shower of the washroom is a warm rain on whoever stands under it.
+            if(!game.Outside && game.systems && game.systems.DeflectedJets>0) shower=Max(shower,.9f);
             // Flakes in the face bring the glass down as rain does. On the warm
             // dome they melt and leave a few drops.
             float flakes=game.Outside && game.weather.Snow is { } snow ? snow.Air.Fall*(1-(game.weather.Surroundings?.Here.Cover ?? 0)) : 0;
             float feet=!game.Outside?0:walking?game.Feet.Water:game.Seat==Expedition.Station.Riding?game.Trike.Depth-RideHeight:0;
             bool needed=guard.Step(dt,shower+flakes) | wader.Step(feet) | game.OnSuit | Wiping;
-            if(hinge.Step(dt,needed))
+            // Nobody has glass to shut who wears no suit, or is halfway into one.
+            bool bare=PilotBody.Undressed || game.Dressing;
+            needed&=!bare;
+            if(hinge.Step(dt,needed) && !bare)
             {
                 if(!needed) Opened=Time.time;
-                if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(needed);
+                if(!game.Exterior && !bare && game.sounds) game.sounds.Suit.Latch(needed);
             }
-            Worn=hinge.Shut;
+            Worn=bare?0:hinge.Shut;
             // How far the rim runs while a shutter is open. On the way down that
             // would smear it to nothing, and it should be seen to shut.
             haste=Min(.09f,Abs(Height-before)/(150*dt));

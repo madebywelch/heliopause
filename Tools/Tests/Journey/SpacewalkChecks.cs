@@ -152,7 +152,7 @@ namespace Heliopause
                 Put(game,tread);
                 walk.Tick(Tick);
                 Require(walk.State==Phase.Clipped,$"on the line at {tread.x:F1} m");
-                Field(game,"suitSeconds",Spacewalk.Recall-1d);
+                Field(game,"suitSeconds",Spacewalk.Recall(Outfit.Field)-1d);
                 float taken=Fetched(game);
                 Require(!game.Outside && game.Recovery==0 && !game.HatchRequested && taken<12,
                     $"standing at {tread.x:F1} m with the air running out, they are on the deck and the hatch is shutting after {taken:F1} s");
@@ -354,7 +354,7 @@ namespace Heliopause
                 walk.Tick(Tick);
                 if(adrift) walk.Begin(new Vector3(.4f,.3f,-2.5f));
                 for(int i=0;i<60*10 && adrift;i++) walk.Tick(Tick);
-                Field(game,"suitSeconds",Spacewalk.Recall-1d);
+                Field(game,"suitSeconds",Spacewalk.Recall(Outfit.Field)-1d);
                 float taken=Fetched(game);
                 Require(!game.Outside && game.Recovery==0 && !game.RampRequested && taken<30 && !game.CargoRamp.Blocked(game.transform.position),
                     $"{(adrift?"adrift":"standing on the ramp")} behind the stern with the air running out, they are in and the ramp is rising after {taken:F1} s");

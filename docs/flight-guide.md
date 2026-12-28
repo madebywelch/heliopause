@@ -288,7 +288,7 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 Press **Space** to jump toward the bed or across a gap. Your knees bend first and take the landing. On Vesper a tap lifts your boots 45 cm, a press 65 cm and holding the key almost 90 cm. A run-up adds a little height and a lot of distance. Outside, jump at an edge up to 1.3 m above your boots and keep going toward it: you catch it and pull yourself up in one motion, out of your own pit, onto a rock or onto your house. From the ground that reaches almost 2 m. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
-Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
+Press **Tab** to open the pack. Drag items between the storage slots and the numbered quick slots that your suit has. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach. Aim it at bare rock or stained ground within 64 m, or at the wall of a pit, to name the ore and see its grade. Over a bleached hillside it reads ALTERED: there is no ore at the surface, but there may be a stock below.
 
@@ -525,7 +525,23 @@ You can breathe in a sealed ship or home with enough oxygen, and outside where t
 
 The limit is 15.9 kPa of oxygen, as on a pass at 2,400 m on Earth. Coming down again, the visor opens about 250 m lower than it shut. It is always shut in space, and in the water from the waist down to the moment you step out. In good air the suit refills slowly, in five minutes, and an open hatch or door does no harm. A closed home on Vesper or Lumen still keeps out weather and animals and refills the suit much faster with an air unit.
 
-The suit supplies **10 minutes** of oxygen where you cannot breathe: outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
+### Suits and closets
+
+Every ship has a **suit closet**: in the lock of the Dray and of the Turnstone, beside the side door of the Kestrel and the Sounder. Look at it and its door rolls up. **E** on a suit puts it on and hangs up the one you wear. **E** on an empty hanger takes your suit off. **F** opens the shelf behind the suits. What no longer fits into your pockets lies there and comes back when you put the larger suit on again.
+
+| | Air | Good from / to | Places | |
+|---|---|---|---|---|
+| **Cabin suit** | 4 minutes | -5 to 38 °C | 4 + 4 | Thin and quick, on in three seconds. Its hood lies rolled in the collar and folds out by itself |
+| **Field suit** | 10 minutes | -25 to 50 °C | 8 + 20 | The one you start in |
+| **Deep cold suit** | 20 minutes | -130 to 45 °C | 8 + 24 | Heavy and slow, eight seconds to put on. The Kestrel, the Dray and the Turnstone carry one |
+
+- Outside its range a suit heats or cools itself with your air, and the display shows how much faster it goes. Far outside you get cold or hot all the same.
+- **Without a suit** you walk a little faster and nearly without a sound, with two things in your hands. Where there is no air at all you have about 12 seconds, and about a minute where the air is only bad. Cold and heat take longer. Your view closes in and your breath gets short before the end. A door that leads out into such a place says so once. The second press opens it.
+- **Packed.** Drag a suit from its hanger into your pack to carry it. It takes two places. Choose it there and press **Put on** to change where you stand.
+- **At home.** The builder has a suit closet among the living parts (hold **Q**).
+- Friends see what you wear, and you can take a suit from the closet of a friend's ship while you are aboard.
+
+The suit supplies its oxygen where you cannot breathe: outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 
 ## Fly with friends
 

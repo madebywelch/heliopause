@@ -25,7 +25,7 @@ namespace Heliopause
             var walk=game.Walk;
             if(walk.Left) return;
             float left=walk.AirLeft;
-            bool low=left<Spacewalk.Caution;
+            bool low=left<Spacewalk.Caution(game.Outfit);
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
             float x=31,y=h-105;
             bool tied=walk.Line.On!=Lifeline.Rail.None;
@@ -45,7 +45,7 @@ namespace Heliopause
                 walk.Load>.6f*Spacewalk.Strength?amber:muted,105,true);
             if(walk.State==Spacewalk.Phase.Boarding) return;
 
-            if(walk.Returning) Strip(game.Route.Active?"Warp. The reel is bringing you in.":walk.AirLeft<Spacewalk.Recall?"Suit air low. The reel is bringing you in.":!game.InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.",30,w);
+            if(walk.Returning) Strip(game.Route.Active?"Warp. The reel is bringing you in.":walk.AirLeft<Spacewalk.Recall(game.Outfit)?"Suit air low. The reel is bringing you in.":!game.InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.",30,w);
             else if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Hold F to haul in",30,w);
             string help=walk.Returning || walk.Hauling ? null :
                 !tied ? "Use the air jets to reach the hatch" :
@@ -60,7 +60,7 @@ namespace Heliopause
         bool LineClipped(float w,float h,bool free)
         {
             float left=game.Walk.AirLeft;
-            bool low=left<Spacewalk.Caution;
+            bool low=left<Spacewalk.Caution(game.Outfit);
             if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Step back inside",30,w);
             if(game.Outside && !low && free) Strip("Line on        Space   Push off where you look",h-128,w);
             return low;

@@ -464,7 +464,7 @@ namespace Heliopause
         IEnumerator DrillerRooms()
         {
             yield return Until(() => game.Local.Seated,10,"the ship stands");
-            yield return Walk(1.35f,5.9f);
+            yield return Walk(1.35f,5.5f);
             yield return Aim(new Vector3(.9f,1.2f,4));
             yield return Shot("lock");
             yield return Walk(1.35f,4.95f);

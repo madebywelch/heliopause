@@ -412,7 +412,7 @@ namespace Heliopause
             // A wearer never sees their own helmet, except in here.
             game.suit.GetComponentsInChildren(suit);
             foreach(var part in suit)
-                if(part.enabled && part.shadowCastingMode==ShadowCastingMode.ShadowsOnly) Submit(part,Matrix4x4.identity);
+                if(part.enabled && !part.forceRenderingOff && part.shadowCastingMode==ShadowCastingMode.ShadowsOnly) Submit(part,Matrix4x4.identity);
             return true;
         }
 

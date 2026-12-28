@@ -199,6 +199,8 @@ namespace Heliopause
                 Attach("Boot"+i,"boot drawer",Vector3.left*.432f);
                 Attach("Side"+i,"sideboard drawer",Vector3.forward*.381f);
                 Attach("Locker"+i,"equipment locker",default,74,new(2.818f,0,-1.4835f-.455f*i));
+                // The suit closet stands in the place of these six. They keep their numbers for the crew.
+                moving.Find(p=>p.shape.name=="Boot"+i).shape.enabled=moving[^1].shape.enabled=false;
                 Attach("Upper"+i,"sideboard locker",default,82,new(3.4045f-.701f*i,0,-.655f));
                 Attach("Tall"+i,"galley locker",default,-82,new(-2.807f,0,1.8555f-.697f*i));
             }

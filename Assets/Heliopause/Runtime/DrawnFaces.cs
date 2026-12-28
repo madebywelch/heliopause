@@ -132,6 +132,22 @@ namespace Heliopause
             thing=null;
         }
 
+        // The closet of the cutters empties the lockers it stands in, and some trims are lines.
+        // Such a mesh cannot be baked. The first real face settles it, so large ones cost nothing.
+        static bool Faced(Mesh mesh)
+        {
+            for(int i=0;i<mesh.subMeshCount;i++)
+            {
+                if(mesh.GetIndexCount(i)<3 || mesh.GetTopology(i)!=MeshTopology.Triangles) continue;
+                if(mesh.vertexCount>600) return true;
+                var points=mesh.vertices;
+                var faces=mesh.GetTriangles(i);
+                for(int f=0;f<faces.Length;f+=3)
+                    if(Vector3.Cross(points[faces[f+1]]-points[faces[f]],points[faces[f+2]]-points[faces[f]]).sqrMagnitude>1e-10f) return true;
+            }
+            return false;
+        }
+
         void Bake()
         {
             var meshes=new HashSet<EntityId>();
@@ -217,7 +233,7 @@ namespace Heliopause
 
         void Add(Transform part,Mesh mesh,bool thing=false)
         {
-            if(!mesh || !mesh.isReadable || mesh.vertexCount<3 || part.GetComponentInParent<RollerBlind>(true)) return;
+            if(!mesh || !mesh.isReadable || mesh.vertexCount<3 || !Faced(mesh) || part.GetComponentInParent<RollerBlind>(true)) return;
             // Parts mostly lie in the axes of the body they hang on.
             var body=part;
             if(part.parent && part.localPosition==Vector3.zero && part.localRotation==Quaternion.identity && part.localScale==Vector3.one) body=part.parent;

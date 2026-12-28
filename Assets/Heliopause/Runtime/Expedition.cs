@@ -124,7 +124,7 @@ namespace Heliopause
         public string Target { get; private set; }
         // Structural failure cuts propulsion. Only an opening vents the cabin.
         // The crew can still watch the wreck settle and attempt a repair.
-        public bool Lost => damage.Debris || crushed || OnSuit && suitSeconds<=0;
+        public bool Lost => damage.Debris || crushed;
         bool crushed;
         internal void CrashKilled() => crushed=true;
 
@@ -144,9 +144,11 @@ namespace Heliopause
             _ => Settings.viewFoot
         };
         // The suit's own little pump, at work in good open air, takes five times as long.
-        const double SuitCapacity=600, RefillTime=60, OpenRefill=300, CabinEndurance=600;
+        const double RefillTime=60, OpenRefill=300, CabinEndurance=600;
+        double SuitCapacity => Outfits.Of(outfit).Tank;
         const float MinimumAir=OutsideAir.Least;
-        double suitSeconds=SuitCapacity, cabinOxygen=100;
+        double suitSeconds=Items.Bottle, cabinOxygen=100;
+        bool scant; // He has been told how little air is left.
         public float Air => (float)(100*suitSeconds/SuitCapacity);
         public float SuitSeconds => (float)suitSeconds;
         // The last breath is left to the suit, which reaches for a spare cartridge then.
@@ -193,7 +195,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? KestrelLounge.Yaw : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Rungs, Printer, Foam }
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Rungs, Printer, Foam, Closet }
         Use focus;
 
         void Start()
@@ -234,6 +236,7 @@ namespace Heliopause
             Feet=new Footing(this,motor);
             Walk=new Spacewalk(this,motor);
             Fall=new Overboard(this,motor);
+            PilotBody.Install(this);
             if(Model && suit) pilotSeat=PilotSeat.Install(this);
             if(suit) suitSkin=new SuitSkin(suit);
             if(pilot) pilotSkin=new SuitSkin(pilot);
@@ -261,6 +264,7 @@ namespace Heliopause
             if(!Model) ShipDetail.Install(this);
             Cells=new FuelCells(this);
             StartHome();
+            if(suit) StartCloset();
             Lookout=new Lookout(this);
             Tools=new HeldTools(this);
             Cutter=new GroundTool(this);
@@ -326,6 +330,9 @@ namespace Heliopause
             AtTitle=TitleSettings=false;
             appeared=Time.time;
             if(Boarding) eyes.enabled=true; else ClosePicture();
+            Wear(Outfit.Field);
+            (Breath,suitSeconds)=(1,SuitCapacity);
+            FurnishCloset();
             Pack.Reset();
             Route.LeaveOrbit();
             eyes.transform.SetLocalPositionAndRotation(cabinEye,cabinLook);
@@ -452,6 +459,7 @@ namespace Heliopause
             Visor.Dispose();
             waters?.Dispose();
             pilotSeat?.Dispose();
+            Suits?.Dispose();
             suitFinish?.Dispose();
             Fauna?.Dispose();
             Bay?.Dispose();
@@ -652,9 +660,9 @@ namespace Heliopause
             {
                 if(Seat==Station.Walking) { if(!Passing) Feet.Face(ref yaw,ref pitch); }
                 else if(Seat!=Station.Berth) transform.rotation=Quaternion.Euler(0,yaw,0);
-                if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
+                if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior && !Dressing);
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
-                Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
+                Walk.Depart(Seat==Station.Walking && !ChangingSeat && !Dressing && k.Down(Act.Jump));
                 Fall.Depart();
             }
             if(k.Down(Act.SendOff)) SendOn();
@@ -676,7 +684,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -712,6 +720,7 @@ namespace Heliopause
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) UseVehicle();
+            else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
             Simulate(k,dt);
         }
@@ -759,6 +768,7 @@ namespace Heliopause
             weather.Simulate(this,calm);
             Fall.Tick(calm);
             Elements.Tick(this,calm);
+            Swoon(calm);
             Exposure.Tick(this,calm);
             Waters.Tick(calm);
             Visor.Tick(this,dt);
@@ -769,6 +779,10 @@ namespace Heliopause
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
             Joints?.Tick(this,dt);
             UpdateView(dt);
+            TickChange(dt);
+            closets.Follow(this,dt);
+            closets.Tick(dt);
+            Shiver();
             Bay.Tick(dt);
             if(standing>0)
             {
@@ -841,6 +855,7 @@ namespace Heliopause
                 if(AimBed(ray) || AimVehicle(ray) || AimReel(ray)) return;
                 if(AimPrinter(ray)) return;
                 if(AimFreight(ray)) return;
+                if(AimCloset(ray)) return;
                 if(AimHome(ray)) return;
                 if(AimLadder() || AimRungs(ray)) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
@@ -944,8 +959,10 @@ namespace Heliopause
 
         void Interact()
         {
+            if(Dressing) return;
             switch (focus)
             {
+                case Use.Closet: UseCloset(); break;
                 case Use.Dig: DigOut(); break;
                 case Use.ClimbOut: ClimbOut(); break;
                 case Use.ClimbIn: ClimbIn(); break;
@@ -964,7 +981,7 @@ namespace Heliopause
                 case Use.Isolator: Bay.Toggle(); break;
                 case Use.Stern:
                     if(Crew.Visiting) { if(ObservedRamp is { Open:true } || Dare(ShipAir.Room.Cargo)) Crew.RequestRamp(); }
-                    else ToggleCargoRamp();
+                    else if(RampRequested || !Heed()) ToggleCargoRamp();
                     break;
                 case Use.Vehicle: UseVehicle(); break;
                 case Use.CargoDoor:
@@ -1033,6 +1050,7 @@ namespace Heliopause
 
         void ToggleHatch(bool guest=false)
         {
+            if(!open && !guest && Heed()) return;
             if(!open && Aloft) { OpenToSpace(null,guest); return; }
             if(!open && !steps.CanOpen)
             {
@@ -1723,6 +1741,7 @@ namespace Heliopause
             bool visiting=Crew?.Visiting==true;
             if(!visiting) SimulateAir(dt);
             RefreshAir();
+            TickBody(dt);
             bool pumping=Pumping;
             sounds.CabinCycle(Atmosphere.Pumping(AirRoom),Atmosphere.Oxygen(AirRoom)>=MinimumAir);
             bool open=OpenAir;
@@ -1733,7 +1752,7 @@ namespace Heliopause
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             // Water squeezes the suit, and the regulator pays for it in gas.
             // Nobody breathes behind the loading view.
-            double demand=OnSuit && !Boarding?dt*(Exposure.SuitDrain+Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
+            double demand=OnSuit && !Boarding?dt*(SuitLoad+Wading.Breath(Waters.Head,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
             demand=Tethered(dt,demand);
             if(OnSuit)
             {
@@ -1745,11 +1764,14 @@ namespace Heliopause
                     Notify("Spare air open",3);
                     SwitchSound(true);
                 }
-                if(suitSeconds<=0 && !InOrbit && Exposure.SuitDrain>0)
+                if(suitSeconds<=0) Faint("Your air ran out.");
+                // On a line the display of the line says it.
+                float left=Walk.AirLeft;
+                if(left>Spacewalk.Caution(outfit)) scant=false;
+                else if(!scant && left<Spacewalk.Recall(outfit) && !Walk.Floating && Pack.Reserve<=0)
                 {
-                    suitSeconds=LeastWaking;
-                    Elements.Faint(this);
-                    return;
+                    scant=true;
+                    Notify($"{Avionics.TimeLeft(left)} of suit air left",5);
                 }
             }
             else if(RefillingSuit)

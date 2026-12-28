@@ -108,6 +108,7 @@ namespace Heliopause
             model.Type=Type;
             model.Rig=Rig;
             model.Unpack(asset);
+            SuitClosets.MakeRoom(model);
             foreach(var part in model.parts)
             {
                 part.Veiled=true;
@@ -134,6 +135,7 @@ namespace Heliopause
                 if(type.Donor==null) model.Unpack(type.Model,false,preview);
                 else if(!preview) model.Unpack(type.Donor.Model,true);
                 if(type.Fitout!=null && !preview) model.Unpack(type.Fitout);
+                if(!preview) SuitClosets.MakeRoom(model);
                 if(type.Plan==null) return model;
                 foreach(var part in model.parts) model.Rig.Hang(part);
                 if(type.Channels)

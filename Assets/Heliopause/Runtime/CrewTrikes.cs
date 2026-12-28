@@ -489,6 +489,7 @@ namespace Heliopause
                 {
                     rider??=new TrikeRider(game.pilot,model,owner.Peer);
                     glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(owner.Peer)!=false);
+                    rider.Wear(game.Suits,game.Crew.Get<CrewGear>()?.Worn(owner.Peer)??Outfit.Field,owner.Peer);
                     rider.Show(model.Fork,glass.Shut,true,TrikeRider.Lean(model.Spec,pose.Speed,pose.Steer));
                 }
                 else rider?.Hide();

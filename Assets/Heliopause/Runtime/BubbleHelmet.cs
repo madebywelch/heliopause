@@ -25,8 +25,32 @@ namespace Heliopause
         // The rig above the neck. It carries every limb of the same wearer.
         internal Transform Wearer => transform.parent;
 
-        void OnEnable() => Worn.Add(this);
+        // What this copy of the suit is. Only the hard domes are mirrors.
+        internal Outfit Style { get; private set; }=Outfit.Field;
+        bool Mirrors => Style is Outfit.Field or Outfit.Cold;
+        void OnEnable() { if(Mirrors) Worn.Add(this); }
         void OnDisable() => Worn.Remove(this);
+
+        internal void Become(Outfit outfit)
+        {
+            if(Style==outfit) return;
+            Worn.Remove(this);
+            Style=outfit;
+            if(isActiveAndEnabled && Mirrors) Worn.Add(this);
+        }
+
+        // How far the glass is up. The hood of the cabin suit rolls into its collar,
+        // and whoever wears nothing shows his face.
+        internal float Up { get; private set; }
+        internal void Open(float up)
+        {
+            Up=up;
+            bool bare=Style==Outfit.None, soft=Style==Outfit.Cabin;
+            if(Head) Head.enabled=bare || up>0;
+            bool shown=!bare && !(soft && up>=1);
+            if(Dome.enabled!=shown) Dome.enabled=shown;
+            if(Collar.enabled==bare) Collar.enabled=!bare;
+        }
 
         // The exported helmet keeps its object, pivot and shadow mode. Only the
         // shape changes, and the ring moves to a child the wearer can see.
@@ -51,9 +75,8 @@ namespace Heliopause
             ring.transform.SetParent(mount,false);
             ring.AddComponent<MeshFilter>().sharedMesh=collar;
             ring.AddComponent<MeshRenderer>().sharedMaterials=layers;
-            var hood=new Lathe();
-            Hood(hood);
-            var skull=hood.Build(Face,local.inverse,paint,out layers);
+            // The man who wears it looks out once the glass is up.
+            var skull=ManModel.Get().Face(local.inverse,out layers);
             var head=new GameObject(Face){layer=mount.gameObject.layer};
             head.transform.SetParent(mount,false);
             head.AddComponent<MeshFilter>().sharedMesh=skull;
@@ -95,77 +118,6 @@ namespace Heliopause
                 new(-.0076f,1.4364f),new(-.0088f,1.4382f),new(-.0108f,1.4392f));
         }
 
-        // A close knitted hood, as pilots wear under a helmet. Turn 0 faces ahead
-        // and s runs from the crown to the throat.
-        static Vector3 Skull(float turn,float s)
-        {
-            float t=PI*Lerp(.004f,.86f,s), down=Cos(t), ring=Sin(t), ahead=Cos(turn), side=Sin(turn);
-            float y=1.598f+.116f*down;
-            float jaw=SmoothStep(0,1,InverseLerp(-.05f,-.95f,down)), back=Clamp01(-ahead), front=Clamp01(ahead);
-            float wide=.0775f*(1-.27f*jaw), deep=front>0?.096f*(1-.07f*jaw):.101f*(1-.34f*jaw);
-            var p=new Vector3(wide*ring*side,y,.002f+deep*ring*ahead);
-            // Knit spans the brow, the nose and the lips without a crease.
-            static float Bump(float at,float middle,float width) { at=(at-middle)/width; return Exp(-at*at); }
-            float x=Abs(p.x);
-            p.z+=front*(.019f*Bump(y,1.573f,.017f)*Bump(x,0,.013f)+.009f*Bump(y,1.592f,.016f)*Bump(x,0,.010f)
-                +.006f*Bump(y,1.535f,.013f)*Bump(x,0,.024f)+.007f*Bump(y,1.503f,.013f)*Bump(x,0,.022f)
-                +.004f*Bump(y,1.632f,.012f)*Bump(x,.026f,.030f)-.006f*Bump(y,1.553f,.015f)*Bump(x,.042f,.018f));
-            p.z-=back*.012f*jaw*Bump(y,1.515f,.02f);
-            return p;
-        }
-
-        // The cap, a few millimetres of padding over the skull.
-        static Vector3 Cap(float turn,float s,float thick)
-        {
-            var p=Skull(turn,s);
-            return p+(p-new Vector3(0,1.590f,0)).normalized*(.0034f*thick);
-        }
-
-        static void Hood(Lathe to)
-        {
-            // A padded cap to the brow, thinner knit over the face and the throat.
-            to.Skin("SuitShell",56,24,(turn,s)=>Cap(turn,.47f*s,1));
-            to.Skin("SuitFlex",56,26,(turn,s)=>Skull(turn,.45f+.55f*s));
-            to.Skin("Bone",56,3,(turn,s)=>Cap(turn,.462f+.012f*s,1.35f));
-            // Below the chin it widens into a dam that closes the ring, so the
-            // suit under it stays dry and dark.
-            to.Skin("SuitFlex",48,14,(turn,s)=>{
-                float wide=s*s*s*s, fold=.0022f*Sin(9*PI*s)*wide;
-                return new Vector3(Lerp(.051f,.139f,wide)*Sin(turn),Lerp(1.535f,1.4315f,1-(1-s)*(1-s))+fold,Lerp(-.012f,.014f,wide)+Lerp(.054f,.143f,wide)*Cos(turn));
-            });
-            // One wide pane before both eyes in a soft frame. It rests on the
-            // cheeks and the bridge of the nose.
-            static Vector3 Pane(float turn,float s,float grow,float proud)
-            {
-                float u=turn/PI-1, v=2*s-1, a=u*(1.12f+grow*8);
-                float y=1.603f-v*(.0245f+grow)+.006f*u*u+.009f*Exp(-u*u*130)*Clamp01(v);
-                float lift=proud*Sqrt(Clamp01(1-Pow(Abs(v),7)))*Sqrt(Clamp01(1-Pow(Abs(u),12)));
-                return new Vector3((.0745f+lift)*Sin(a),y,.006f+(.0925f+lift)*Cos(a));
-            }
-            to.Skin("Rubber",48,14,(turn,s)=>Pane(turn,s,.0048f,.0125f));
-            to.Skin("Shield",48,14,(turn,s)=>Pane(turn,s,0,.0162f));
-            foreach(float side in new[]{-1f,1f})
-            {
-                var ear=new Vector3(side*.0715f,1.583f,-.010f);
-                var away=new Vector3(side,.02f,-.04f).normalized;
-                to.Turn("Rubber",ear,away,30,.0022f,new(-.004f,.0335f),new(.0105f,.0335f),new(.0105f,0));
-                to.Turn("HullDark",ear,away,30,.0025f,new(.008f,.0275f),new(.0168f,.0255f),new(.0168f,0));
-            }
-            // The boom of the microphone, from the right ear to the lips.
-            static Vector3 Boom(float s)
-            {
-                float q=1-s;
-                return q*q*q*new Vector3(.0850f,1.572f,.004f)+3*q*q*s*new Vector3(.0960f,1.522f,.062f)+
-                    3*q*s*s*new Vector3(.0560f,1.520f,.110f)+s*s*s*new Vector3(.0190f,1.531f,.1130f);
-            }
-            to.Skin("Black",8,20,(turn,s)=>{
-                var along=(Boom(s+.01f)-Boom(s-.01f)).normalized;
-                var x=Vector3.Cross(along,Vector3.up).normalized;
-                float r=s>.86f?.0052f*Sqrt(Clamp01(1-Pow((s-.93f)/.0705f,2)))+.0002f:.0016f;
-                return Boom(s)+r*(x*Cos(turn)-Vector3.Cross(x,along)*Sin(turn));
-            });
-        }
-
         // From the underside of the ring down to the cloth it is sewn to. The
         // hem follows the chest, which falls away below the chin.
         static Vector3 Yoke(float turn,float s,float lift)
@@ -182,6 +134,12 @@ namespace Heliopause
             // Out from the bore of the seal, up from the deck, in metres.
             static Vector2 At(float x,float y) => new(x,y);
             const int around=72;
+            // A dam widens from under the chin and closes the ring, so the suit
+            // below it stays dry and dark.
+            to.Skin("SuitFlex",48,14,(turn,s)=>{
+                float wide=s*s*s*s, fold=.0022f*Sin(9*PI*s)*wide;
+                return new Vector3(Lerp(.051f,.139f,wide)*Sin(turn),Lerp(1.535f,1.4315f,1-(1-s)*(1-s))+fold,Lerp(-.012f,.014f,wide)+Lerp(.054f,.143f,wide)*Cos(turn));
+            });
             // A ribbed gaiter runs down to the chest, where a stitched hem of
             // suit cloth holds it. Its lowest rib turns in under the hem.
             to.Skin("Gaiter",around,21,(turn,s)=>Yoke(turn,.76f*s,.0036f*Abs(Sin(3.5f*PI*s))));

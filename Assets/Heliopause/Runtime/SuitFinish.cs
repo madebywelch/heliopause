@@ -17,6 +17,8 @@ namespace Heliopause
         readonly Dictionary<string,Material> layers=new(StringComparer.Ordinal);
         readonly List<UnityEngine.Object> owned=new();
         readonly Shader shader;
+        // Object space of every part to the rest pose, in metres.
+        internal Matrix4x4 Pose { get; private set; }
 
         internal SuitFinish(Transform suit)
         {
@@ -26,6 +28,7 @@ namespace Heliopause
             var rest=Matrix4x4.Rotate(Quaternion.Euler(0,180,0))*suit.worldToLocalMatrix;
             // Every part was exported about the same origin.
             var pose=rest*suit.Find("SuitHelmet").localToWorldMatrix;
+            Pose=pose;
             foreach(var part in suit.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var slots=part.sharedMaterials;
@@ -37,10 +40,30 @@ namespace Heliopause
             Glove.Fit(suit,name=>Layer(name,pose),rest,owned);
         }
 
-        Material Layer(string name,Matrix4x4 pose)
+        // The same cloth and metal in the colours of another suit.
+        internal Material Coat(Outfit outfit,string name) => Layer(name,Pose,outfit);
+
+        static Color? Dye(Outfit outfit,string name) => (outfit,name) switch
         {
-            if(layers.TryGetValue(name,out var layer) || Look(name) is not var (kind,color,smooth,metal)) return layer;
-            layers[name]=layer=new Material(shader) {name=name,hideFlags=HideFlags.HideAndDontSave};
+            // Slate, so that it does not read as the field suit from afar.
+            (Outfit.Cabin,"SuitShell")=>new Color32(74,88,96,255),
+            (Outfit.Cabin,"SuitFlex")=>new Color32(34,38,43,255),
+            (Outfit.Cabin,"Bone")=>new Color32(58,56,52,255),
+            (Outfit.Cabin,"GlovePad")=>new Color32(70,68,64,255),
+            // Rust red is found in snow and in the dark.
+            (Outfit.Cold,"SuitShell")=>new Color32(150,72,30,255),
+            (Outfit.Cold,"SuitFlex")=>new Color32(46,48,50,255),
+            (Outfit.Cold,"Bone")=>new Color32(70,63,52,255),
+            _=>null
+        };
+
+        Material Layer(string name,Matrix4x4 pose,Outfit outfit=Outfit.Field)
+        {
+            var dye=Dye(outfit,name);
+            string key=dye.HasValue?name+(int)outfit:name;
+            if(layers.TryGetValue(key,out var layer) || Look(name) is not var (kind,color,smooth,metal)) return layer;
+            color=dye??color;
+            layers[key]=layer=new Material(shader) {name=name,hideFlags=HideFlags.HideAndDontSave};
             layer.SetFloat(KindId,(int)kind);
             layer.SetColor(ColorId,color);
             layer.SetFloat(SmoothId,smooth);
@@ -89,7 +112,9 @@ namespace Heliopause
     {
         readonly MeshRenderer[] parts;
         readonly BubbleHelmet[] domes;
+        readonly Func<Outfit> Worn;
         uint cloth, glass;
+        Outfit style=Outfit.Field;
 
         internal SuitSkin(Transform suit)
         {
@@ -98,6 +123,7 @@ namespace Heliopause
                     part.name.StartsWith("Left",StringComparison.Ordinal) && !part.name.EndsWith("grip",StringComparison.Ordinal) ||
                     part.name.StartsWith("Right",StringComparison.Ordinal) && !part.name.EndsWith("grip",StringComparison.Ordinal));
             domes=suit.GetComponentsInChildren<BubbleHelmet>(true);
+            Worn=()=>domes.Length>0?domes[0].Style:Outfit.Field;
             Show(default,0,false,1);
         }
 
@@ -110,19 +136,22 @@ namespace Heliopause
         }
 
         // Follow another copy of the same wearer.
-        internal void Copy(MeshRenderer chest,MeshRenderer dome) => Set(chest.GetShaderUserValue() & ~(1u<<25),dome ? dome.GetShaderUserValue() : 1u<<31);
+        internal void Copy(MeshRenderer chest,MeshRenderer dome) => Set(chest.GetShaderUserValue() & ~(1u<<25),
+            !dome ? 1u<<31 : dome.TryGetComponent<BubbleHelmet>(out var worn) && worn.Style==Outfit.Cabin ? 1u<<31 | (uint)RoundToInt(255*worn.Up)<<16 : dome.GetShaderUserValue());
 
         void Set(uint value,uint pane)
         {
-            if(value==cloth && pane==glass) return;
-            (cloth,glass)=(value,pane);
+            var suit=Worn();
+            if(value==cloth && pane==glass && suit==style) return;
+            (cloth,glass,style)=(value,pane,suit);
             // Nobody can look into a closed dome, so nothing is drawn in there.
-            foreach(var dome in domes) if(dome && dome.Head) dome.Head.enabled=(pane & 255u<<16)!=0;
+            foreach(var dome in domes) if(dome) dome.Open(((pane>>16) & 255u)/255f);
             // Only the chest swells and carries the collar under the neck ring.
             // The other parts move with the rig. No snow lies on a face.
             foreach(var part in parts) if(part) part.SetShaderUserValue(part.name switch
             {
-                "Chest"=>value | 1u<<25, "PilotHelmet" or "SuitHelmet"=>pane, BubbleHelmet.Face=>value & ~0xFF00FFu, _=>value & ~255u
+                // Only the field suit has a collar that has to lie flat under the ring.
+                "Chest"=>suit==Outfit.Field?value | 1u<<25:value, "PilotHelmet" or "SuitHelmet"=>suit==Outfit.Cabin?value & ~255u:pane, BubbleHelmet.Face=>value & ~0xFF00FFu, _=>value & ~255u
             });
         }
     }

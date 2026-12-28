@@ -265,8 +265,6 @@ namespace Heliopause
             {
                 Box("Entry mat",1.019f,2.424f,.018f,.034f,-4.92f,-3.263f);
                 Box("Stowage return",2.579f,3.62f,0,2.1f,-2.947f,-2.89f);
-                Box("Life jackets",2.812f,3.617f,.018f,2.05f,-2.879f,-1.47f);
-                Box("Changing seat",2.614f,3.547f,.018f,.526f,-2.863f,-1.462f);
                 Box("Washroom deck",-3.575f,-1.135f,.017f,.026f,-5.31f,-1.59f);
                 Box("Shower grate",-3.458f,-1.423f,.026f,.07f,-2.903f,-1.644f);
                 Box("Washroom bulkhead",-3.64f,-1.14f,.018f,2.099f,-1.61f,-1.47f);

@@ -187,7 +187,7 @@ namespace Heliopause
             if(from<SlotCount && to<SlotCount) return null;
             if(!stock) // Out of the pack. In a locker of a home a crate joins the stock of that home.
             {
-                if(from>=SlotCount) return null;
+                if(from>=SlotCount || Beside?.Hangers>0) return null;
                 if(!onto) { if(LockerSite==null || Yard==null) return false; b=Yard; j=-1; }
                 else if(b==Racks && j<Beside.Slots.Length && !Beside.Slots[j].Empty) j=-1;
                 b.Expect(j);
@@ -260,7 +260,7 @@ namespace Heliopause
             int limit=Items.Of(item).Limit;
             // The host of another home hands over whole stacks and never tops one up.
             if(Remote==null) for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Item==item && Beside.Slots[i].Count<limit) return SlotCount+i;
-            for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Empty && (Racks==null || Racks.Count[i]==0)) return SlotCount+i;
+            for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Empty && Beside.Takes(i,item) && (Racks==null || Racks.Count[i]==0)) return SlotCount+i;
             return -1;
         }
 
@@ -271,11 +271,11 @@ namespace Heliopause
             var item=At(slot).Item;
             if(slot>=SlotCount)
             {
-                int free=Remote!=null && item!=Tool.Kit?Array.FindIndex(Store.Slots,BeltSize,s=>s.Empty):Store.Room(item,BeltSize);
+                int free=Remote!=null && item!=Tool.Kit?Store.Free(item,BeltSize):Store.Room(item,BeltSize);
                 if(free<0) { user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return false; }
                 return Shift(slot,free,n);
             }
-            if(item!=Tool.Kit) return BesideRoom(item) is int at && at>=0 && Shift(slot,at,n);
+            if(item!=Tool.Kit || Beside.Hangers>0) return BesideRoom(item) is int at && at>=0 && Shift(slot,at,n);
             var shelf=Racks??Yard;
             if(shelf==null) return false;
             int j=Array.FindIndex(shelf.Count,c=>c is >0 and <CrateShelf.Stack);

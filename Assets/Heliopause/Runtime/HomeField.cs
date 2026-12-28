@@ -381,6 +381,43 @@ namespace Heliopause
             return Quaternion.Inverse(facing)*(world-at);
         }
 
+        // The nearest place in an own home with air, power and a shut door, if it is nearer
+        // than that. Beside the bunk where there is one.
+        internal bool Refuge(float within,out Vector3 feet,out float heading)
+        {
+            const float radius=.36f;
+            (feet,heading)=(default,0);
+            foreach(var v in order)
+            {
+                if(!v.Awake || !v.Root) break;
+                if(v.Site.Owner!=game.FreightPeer || (v.Root.position-game.transform.position).magnitude>=within || v.Site.Power.Share<.5f) continue;
+                float best=float.PositiveInfinity;
+                var bed=v.Site.Find(HomeKind.Bunk,out var bunk) ? bunk.Position : Vector3.zero;
+                foreach(var gas in v.Site.Air.Rooms)
+                {
+                    if(gas.Exposed || !OutsideAir.Breathable((float)gas.Oxygen,(float)gas.Pressure,false)) continue;
+                    foreach(var cell in gas.Room.Cells)
+                        for(int i=0;i<9;i++)
+                        {
+                            var p=HomeShape.Centre(cell)+new Vector3(.8f*(i%3-1),0,.8f*(i/3-1));
+                            float far=(p-bed).sqrMagnitude;
+                            if(far>=best || v.Site.RoomAt(p+Vector3.up*.35f)!=gas.Room) continue;
+                            var at=v.Root.TransformPoint(p);
+                            var up=v.Root.up;
+                            if(!Physics.Raycast(at+up*.5f,-up,out var floor,.9f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                            at=floor.point+up*.03f;
+                            if(Physics.CheckCapsule(at+up*(radius+.06f),at+up*(1.8f-radius),radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                            (best,feet)=(far,at);
+                        }
+                }
+                if(best>1e9f) continue;
+                var to=v.Root.TransformPoint(bed)-feet;
+                heading=Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg;
+                return true;
+            }
+            return false;
+        }
+
         internal View Of(HomeSite site) => site!=null && views.TryGetValue(site,out var v)?v:null;
 
         // Every change goes through here, alone or in a crew.
@@ -943,8 +980,9 @@ namespace Heliopause
                 float dim=Dim(site,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out var cell)?cell:(ushort)0,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out _));
                 var room=Sides(dim,dim);
                 float warm=Bounce(site,cell,dim>0);
-                // A furnace moves and glows, so it is drawn by a model of its own.
-                if(f.Kind!=HomeKind.Furnace) Add(HomeParts.Of(f.Kind),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                // A furnace moves and glows, and a closet opens and shows what hangs in it,
+                // so each is a thing of its own.
+                if(f.Kind is not (HomeKind.Furnace or HomeKind.Closet)) Add(HomeParts.Of(f.Kind),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
                 if(Solids(f,out var block)) v.Blocks.Add(block);
@@ -972,10 +1010,10 @@ namespace Heliopause
                 HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
-                HomeKind.Furnace=>new(.5f,.66f,.44f), _=>default
+                HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.66f,.44f), _=>default
             };
             if(bulk==default) return false;
-            block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
+            block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,f.Kind==HomeKind.Closet?0:-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
             return true;
         }
 

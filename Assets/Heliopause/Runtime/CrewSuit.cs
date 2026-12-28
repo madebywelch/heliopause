@@ -134,10 +134,23 @@ namespace Heliopause
             Hide();
             peer=wearer;
             body.name="Crew "+peer;
-            Mark(body,peer);
+            Dress(worn);
             lungs=new Respiration(peer);
             gloves=null;
             rope.Rest();
+        }
+
+        // The suit that this member has on. A copy starts in whatever the local one wears.
+        Outfit worn=Outfit.Field;
+        bool dressed;
+        void Dress(Outfit outfit)
+        {
+            if(dressed && worn==outfit) { Mark(body,peer); return; }
+            (worn,dressed)=(outfit,true);
+            game.Suits?.Dress(walking,outfit);
+            game.Suits?.Dress(seatedPilot,outfit);
+            game.Suits?.Hands(body,outfit);
+            Mark(body,peer);
         }
 
         // Take over a stride that the crowd has kept.
@@ -158,6 +171,8 @@ namespace Heliopause
             bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut)
         {
             if(!body) return;
+            var outfit=game.Crew?.Get<CrewGear>()?.Worn(peer)??Outfit.Field;
+            if(!dressed || worn!=outfit) Dress(outfit);
             body.SetPositionAndRotation(feet,facing);
             // Two players can occupy the same patch of deck. Keep the local
             // camera outside the helmet lining, including just after boarding.

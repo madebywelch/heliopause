@@ -32,6 +32,7 @@ namespace Heliopause
             chest=torso.Find("Chest");
             // Both were exported about one origin, so the ring stays locked on.
             helmet.SetPositionAndRotation(chest.position,chest.rotation);
+            PilotBody.Recline(suit,0);
             shell=helmet.GetComponent<MeshRenderer>();
             SuitRig.SetHelmetView(shell,peer>=0);
             if(peer>=0) CrewSuit.Mark(body,peer);
@@ -47,6 +48,16 @@ namespace Heliopause
             left=new Limb(body,suit,model,"Left",-1);
             right=new Limb(body,suit,model,"Right",1);
             body.gameObject.SetActive(false);
+        }
+
+        // The copy was made in what he wore on his first ride.
+        Outfit? worn;
+        internal void Wear(SuitModel suits,Outfit outfit,int peer=-1)
+        {
+            if(worn==outfit || suits==null) return;
+            worn=outfit;
+            suits.Dress(body,outfit);
+            if(peer>=0) CrewSuit.Mark(body,peer);
         }
 
         Quaternion Upright => body.rotation*Quaternion.Euler(0,0,-leaning)*Quaternion.Euler(model.Spec.Seat.Lean,0,0);

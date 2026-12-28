@@ -13,8 +13,8 @@ namespace Heliopause
             if(ship==ShipType.Kestrel) pose=new(new(1.56f,.952f,-1.441f),Quaternion.Euler(0,180,0));
             // On the workbench in the hauler's lock, under its hood. The lamp keeps the other end.
             else if(ship==ShipType.Dray) pose=new(new(2.165f,.92f,6.72f),Quaternion.Euler(0,-90,0));
-            // Over the bench in the driller's lock. Its hoses end at the ceiling.
-            else if(ship==ShipType.Turnstone) pose=new(new(1.45f,1.02f,6.66f),Quaternion.Euler(0,180,0));
+            // On the workbench in the driller's workshop. The suits hang in her lock.
+            else if(ship==ShipType.Turnstone) pose=new(new(-.52f,.92f,6.58f),Quaternion.Euler(0,180,0));
             else { pose=default; return false; }
             return true;
         }

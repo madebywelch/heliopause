@@ -12,11 +12,11 @@ namespace Heliopause
         // 2: up to 24 named places on a world. 3: a ship after the Sounder, or one
         // in the ground. 4: a case left on the ground. All of them on worlds of
         // one size. 5: every world has a size of its own. 6: cases stand anywhere in
-        // the ship. 7: the flight itself, as it was when the pilot left. 8: what
-        // a furnace holds and what the pilot has learned. 9: every planet has a ring of its own round the star, and
-        // orders are paid for the new distances. Builds that know less must see a
+        // the ship. 7: the flight itself, as it was when the pilot left. 8: what a furnace
+        // holds and what the pilot has learned. 9: every planet has a ring of its own round the
+        // star, and orders are paid for the new distances. 10: the suit he wears and the closet. Builds that know less must see a
         // newer flight instead of a broken one.
-        internal const int Schema=9, Sized=5;
+        internal const int Schema=10, Sized=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -31,6 +31,10 @@ namespace Heliopause
         public ItemStack[] Pack, Stores;
         // The last tool of the list that this pilot has been handed.
         public int Issued;
+        // What he wears, counted from 1, and what hangs and lies in the closet of the
+        // ship. Older saves have neither. They come back in the field suit.
+        public int Worn;
+        public ItemStack[] Closet;
         public HomeRecord Homes;
         public int Selected;
         public double Suit, Oxygen;
@@ -281,7 +285,8 @@ namespace Heliopause
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
                   Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&
                   Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
-                  Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
+                  Suit>=0 && Suit<=Outfits.LargestTank && Worn is >=0 and <=Outfits.Count &&
+                  (!(Closet?.Length>0) || ItemStore.Valid(Closet,ItemStore.Locker)) && Oxygen is >=0 and <=100 && Credits>=0) ||
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
                 !Trike.Valid(hull.Garage) || !Drover.Valid(hull.Garage,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Trodden?.Length>FloraTread.Capacity ||
@@ -800,7 +805,7 @@ namespace Heliopause
             for(int i=0;i<bytes.Length;i+=FittingBytes)
             {
                 if(!Read(bytes[i..],out var f) || f.Id==0 || !site.Fittings.TryAdd(f.Id,f)) return false;
-                if(HomeShape.Opens(f.Kind)) site.Lockers[f.Id]=new ItemStore(ItemStore.Locker);
+                if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers[f.Id]=store;
             }
             return true;
         }

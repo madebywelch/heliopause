@@ -41,7 +41,11 @@ namespace Heliopause
         };
 
         internal static int Count => table.Length;
-        // Materials, ores and what only a printer makes have a table of their own.
+        // What a thing holds when it is full, in seconds of breathing.
+        internal static double Tank(Tool item) => item==Tool.Cartridge?Bottle:Outfits.Is(item)?Outfits.Of(Outfits.Worn(item)).Tank:0;
+        // The amount in it is saved and sent.
+        internal static bool Charged(Tool item) => item is Tool.Kit or Tool.Foam or >=Tool.Ore || Tank(item)>0;
+        // Materials, ores, suits and what only a printer makes have a table of their own.
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
 
@@ -54,7 +58,7 @@ namespace Heliopause
                 from==to && slot==target || count<=0) return false;
             ref var a=ref from.Slots[slot];
             ref var b=ref to.Slots[target];
-            if(a.Empty) return false;
+            if(a.Empty || !to.Takes(target,a.Item) || !b.Empty && b.Item!=a.Item && !from.Takes(slot,b.Item)) return false;
             count=Math.Min(count,a.Count);
             // What a stack of kits has used goes along in equal parts.
             double share=a.Charge*count/a.Count;
@@ -101,10 +105,14 @@ namespace Heliopause
         internal readonly bool Empty => Item==Tool.None;
         internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 :
             Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
-            (Item switch { Tool.Cartridge=>Charge is >=0 and <=Items.Bottle, Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, Tool.Foam=>Charge is >=0 and <=Items.Can,
-                >=Tool.Ore=>Charge>=0 && Charge<=Count*Stuff.Richest+1e-6, _=>Charge==0 });
+            (Item switch
+            {
+                Tool.Cartridge or Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit=>Charge>=0 && Charge<=Items.Tank(Item),
+                Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, Tool.Foam=>Charge is >=0 and <=Items.Can,
+                >=Tool.Ore=>Charge>=0 && Charge<=Count*Stuff.Richest+1e-6, _=>Charge==0
+            });
         internal static ItemStack Of(Tool item,int count=1) =>
-            new() { Item=item, Count=(byte)count, Charge=item==Tool.Cartridge?Items.Bottle:0 };
+            new() { Item=item, Count=(byte)count, Charge=Items.Tank(item) };
     }
 
     internal sealed class ItemStore
@@ -112,8 +120,16 @@ namespace Heliopause
         internal const int Pack=32, Ship=24, Locker=24;
         internal readonly ItemStack[] Slots;
         internal int Revision;
+        // The first places of a closet are hangers.
+        internal readonly int Hangers;
+        // One bit for every place that takes something. A pack has as many as the suit has pockets.
+        internal uint Open=uint.MaxValue;
 
-        internal ItemStore(int size) => Slots=new ItemStack[size];
+        internal ItemStore(int size,int hangers=0) => (Slots,Hangers)=(new ItemStack[size],hangers);
+        internal static ItemStore Closet() => new(Locker,3);
+
+        // What lies in a place that is shut can still be taken out of it.
+        internal bool Takes(int slot,Tool item) => (Open>>slot&1)!=0 && (slot>=Hangers || Outfits.Is(item));
 
         internal bool Empty => Used==0;
         internal int Used
@@ -146,12 +162,13 @@ namespace Heliopause
         {
             int limit=Items.Of(item).Limit;
             for(int i=0;i<Slots.Length;i++) if(Slots[i].Item==item && Slots[i].Count<limit) return i;
-            return Free(first);
+            return Free(item,first);
         }
-        internal int Free(int first=0)
+        // An empty place that takes it.
+        internal int Free(Tool item,int first=0)
         {
-            for(int i=first;i<Slots.Length;i++) if(Slots[i].Empty) return i;
-            for(int i=0;i<first;i++) if(Slots[i].Empty) return i;
+            for(int i=first;i<Slots.Length;i++) if(Slots[i].Empty && Takes(i,item)) return i;
+            for(int i=0;i<first;i++) if(Slots[i].Empty && Takes(i,item)) return i;
             return -1;
         }
 
@@ -175,7 +192,7 @@ namespace Heliopause
         internal int Fits(Tool item)
         {
             int limit=Items.Of(item).Limit, n=0;
-            foreach(var s in Slots) n+=s.Empty?limit:s.Item==item?limit-s.Count:0;
+            for(int i=0;i<Slots.Length;i++) n+=Slots[i].Empty?Takes(i,item)?limit:0:Slots[i].Item==item?limit-Slots[i].Count:0;
             return n;
         }
 
@@ -185,7 +202,7 @@ namespace Heliopause
             int limit=Items.Of(item).Limit, left=count;
             for(;left>0;slot=-1)
             {
-                if((uint)slot>=(uint)Slots.Length || !Slots[slot].Empty && (Slots[slot].Item!=item || Slots[slot].Count>=limit)) slot=Room(item,first);
+                if((uint)slot>=(uint)Slots.Length || (Slots[slot].Empty ? !Takes(slot,item) : Slots[slot].Item!=item || Slots[slot].Count>=limit)) slot=Room(item,first);
                 if(slot<0) break;
                 int n=Math.Min(left,limit-Slots[slot].Count);
                 var fresh=ItemStack.Of(item,n);

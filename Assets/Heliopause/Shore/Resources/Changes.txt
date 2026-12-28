@@ -1,3 +1,12 @@
+0108
+- Suit closets in every ship and at home: E puts a suit on or off
+- New cabin suit and deep cold suit: own air, warmth, pockets, pace
+- Under the suit there is now a man, in shirt, shorts and socks
+- Without a suit you are quick and quiet, but cold and vacuum hurt
+- Too cold, too hot or no air: you faint and wake up aboard or at home
+- Rime needs the deep cold suit, the field suit lasts a few minutes
+- The shower wets you and your suit, and drops run down the visor
+
 0107
 - Doors of a buried ship open onto a wall of earth, sand or snow
 - Some of it falls in, and you can dig your way out through it

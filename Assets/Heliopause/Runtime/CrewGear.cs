@@ -17,6 +17,7 @@ namespace Heliopause
             public Tool Equipped,Held;
             public double Suit;
             public bool Scoped,OnSuit,Refilling;
+            public Outfit Outfit;
             public Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
             public readonly double Reserve
@@ -42,7 +43,7 @@ namespace Heliopause
             {
                 get
                 {
-                    if(Selected>=Inventory.SlotCount || !(Suit is >=0 and <=Expedition.CrewSuitCapacity) || OnSuit && Refilling ||
+                    if(Selected>=Inventory.SlotCount || !Outfits.Known(Outfit) || !(Suit>=0 && Suit<=Outfits.Of(Outfit).Tank) || OnSuit && Outfit==Outfit.None || OnSuit && Refilling ||
                         !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
                         Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
                         Scoped && Held!=Tool.Monocular) return false;
@@ -54,7 +55,7 @@ namespace Heliopause
 
             public readonly bool Same(in State other,bool air=true)
             {
-                if(Pack==null || other.Pack==null || Selected!=other.Selected || Held!=other.Held || Scoped!=other.Scoped || Equipped!=other.Equipped ||
+                if(Pack==null || other.Pack==null || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || Scoped!=other.Scoped || Equipped!=other.Equipped ||
                     OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
@@ -68,7 +69,7 @@ namespace Heliopause
             // machine closes the door on a guest who runs out of it.
             public readonly bool News(in State told,double since)
             {
-                if(!Same(told,false) || Suit<Spacewalk.Recall!=told.Suit<Spacewalk.Recall) return true;
+                if(!Same(told,false) || Suit<Spacewalk.Recall(Outfit)!=told.Suit<Spacewalk.Recall(told.Outfit)) return true;
                 bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
                 return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
             }
@@ -81,7 +82,7 @@ namespace Heliopause
                 writer.Write(Selected);
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
-                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)));
+                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3));
                 writer.Write(Suit);
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
@@ -98,12 +99,12 @@ namespace Heliopause
             {
                 writer.Write((byte)stack.Item);
                 writer.Write(stack.Count);
-                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam or >=Tool.Ore) writer.Write(stack.Charge);
+                if(Items.Charged(stack.Item)) writer.Write(stack.Charge);
             }
             internal static ItemStack Stack(BinaryReader reader)
             {
                 var stack=new ItemStack { Item=(Tool)reader.ReadByte(), Count=reader.ReadByte() };
-                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam or >=Tool.Ore) stack.Charge=reader.ReadDouble();
+                if(Items.Charged(stack.Item)) stack.Charge=reader.ReadDouble();
                 return stack;
             }
 
@@ -117,6 +118,7 @@ namespace Heliopause
                 state.Scoped=(flags&1)!=0;
                 state.OnSuit=(flags&2)!=0;
                 state.Refilling=(flags&4)!=0;
+                state.Outfit=(Outfit)(flags>>3);
                 state.Suit=reader.ReadDouble();
                 state.Pack=new ItemStack[ItemStore.Pack];
                 int last=-1;
@@ -129,7 +131,7 @@ namespace Heliopause
                     state.Pack[slot]=Stack(reader);
                     if(state.Pack[slot].Empty) return false;
                 }
-                return flags<8 && state.Valid && reader.BaseStream.Position==reader.BaseStream.Length;
+                return state.Valid && reader.BaseStream.Position==reader.BaseStream.Length;
             }
         }
 
@@ -152,6 +154,8 @@ namespace Heliopause
 
         // Somebody we have heard nothing from yet keeps the visor shut.
         internal bool Sealed(int peer) => !active.TryGetValue(peer,out var gear) || gear.OnSuit;
+        // Until a pilot has said what he wears, he wears what everybody starts in.
+        internal Outfit Worn(int peer) => active.TryGetValue(peer,out var gear)?gear.Outfit:Outfit.Field;
         internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
 
         static byte[] Encode(Kind kind,in State state)
@@ -230,11 +234,11 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
-        internal const double CrewSuitCapacity=SuitCapacity;
         internal double CrewSuitSeconds => suitSeconds;
         internal void RestoreGear(in CrewGear.State state)
         {
             if(Pack.Open) Pack.Close(this);
+            Wear(state.Outfit);
             Pack.RestoreGear(state);
             suitSeconds=state.Suit;
         }
@@ -249,7 +253,7 @@ namespace Heliopause
             {
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)Math.Min(Selected,SlotCount-1), Equipped=equipped, Held=hand,
                 Scoped=Scoped && hand==Tool.Monocular,
-                Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
+                Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }
 

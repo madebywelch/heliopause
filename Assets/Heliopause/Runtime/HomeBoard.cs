@@ -456,18 +456,27 @@ namespace Heliopause
                 if(thing.Kind==HomeKind.PowerPost) { HandlePost(site); return; }
                 if(HomeShape.Opens(thing.Kind))
                 {
-                    Pack.Unlock(this,site,homeFitting);
-                    if(Pack.LockerSite==null) return;
-                    if(Crew?.Active==true && !Crew.IsHost) Pack.Remote=Crew.Get<CrewHomes>().Swap;
-                    Home.Lockers(true,homeView.Root.TransformPoint(thing.Position+Vector3.up));
+                    OpenLocker(site,homeFitting);
+                    if(Pack.LockerSite!=null) Home.Lockers(true,homeView.Root.TransformPoint(thing.Position+Vector3.up));
                     return;
                 }
                 edit.State=(byte)(thing.State^HomeFitting.On);
             }
-            else if(site.Parts.TryGetValue(homeKey,out var part)) edit.State=(byte)(part.State^HomePart.Open);
+            else if(site.Parts.TryGetValue(homeKey,out var part))
+            {
+                // One word before the first step out into a place his clothes are no good for.
+                if(!part.Is(HomePart.Open) && Home.Indoors && homeView.Doors.Exists(d=>d.Key==homeKey && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)) && Heed()) return;
+                edit.State=(byte)(part.State^HomePart.Open);
+            }
             else return;
             var no=Home.Submit(edit);
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+        }
+
+        internal void OpenLocker(HomeSite site,ushort locker)
+        {
+            Pack.Unlock(this,site,locker);
+            if(Pack.LockerSite!=null && Crew?.Active==true && !Crew.IsHost) Pack.Remote=Crew.Get<CrewHomes>().Swap;
         }
 
         internal void LockerShut(HomeSite site,ushort locker)

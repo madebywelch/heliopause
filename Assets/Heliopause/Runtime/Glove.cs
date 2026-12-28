@@ -119,10 +119,13 @@ namespace Heliopause
                 at[i]=place.MultiplyPoint3x4(p);
                 normal[i]=place.MultiplyVector(n).normalized;
             }
-            var mesh=Surface("Pressure glove",at,normal,1,place.determinant<0);
+            var mesh=Surface("Pressure glove "+(int)shape,at,normal,1,place.determinant<0);
             mesh.UploadMeshData(true);
             return mesh;
         }
+
+        // What a cast is closed on, for the bare hand that may take its place.
+        internal static Shape ShapeOf(Mesh cast) => cast && cast.name.Length>0 && cast.name[^1]-'0' is >=0 and <Shapes and var shape ? (Shape)shape : Shape.Handle;
 
         // Cloth and rubber are drawn from where a point lies on the open glove, so
         // nothing swims when a finger bends. SuitSurface knows it by the 2.
@@ -208,6 +211,7 @@ namespace Heliopause
             readonly GameObject root;
             readonly Transform[] parts=new Transform[Bones];
             readonly bool left;
+            readonly HeldHand held;
 
             internal Hand(Transform wrist,bool left)
             {
@@ -227,6 +231,7 @@ namespace Heliopause
                 skin.rootBone=root.transform;
                 skin.localBounds=new Bounds(new Vector3(0,0,.07f),Vector3.one*.36f);
                 root.SetActive(false);
+                held=HeldHand.On(root,left,true);
             }
 
             // A suit can be copied while its wearer is at work.
@@ -242,6 +247,7 @@ namespace Heliopause
                 var cuff=Quaternion.Inverse(palm)*forearm;
                 cuff.x*=side;
                 Bend(a,b,t,Quaternion.FromToRotation(Vector3.forward,cuff));
+                (held.Open,held.Shut,held.Closed)=(a,b,t);
                 root.transform.SetPositionAndRotation(joint-palm*new Vector3(side*Wrist.x,Wrist.y,Wrist.z),palm);
                 for(int i=0;i<Bones;i++)
                 {

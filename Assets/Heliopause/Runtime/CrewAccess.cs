@@ -33,7 +33,7 @@ namespace Heliopause
             {
                 if(!Active || Visiting || Get<CrewGear>() is not CrewGear gear) return false;
                 foreach(var p in Pilots)
-                    if(Guest(p,Me) && !p.Frame.Outside && gear.For(p.Peer) is { OnSuit:true, Suit:<Spacewalk.Recall }) return true;
+                    if(Guest(p,Me) && !p.Frame.Outside && gear.For(p.Peer) is { OnSuit:true } worn && worn.Suit<Spacewalk.Recall(worn.Outfit)) return true;
                 return false;
             }
         }

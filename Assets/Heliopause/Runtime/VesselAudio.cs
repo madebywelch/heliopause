@@ -605,7 +605,7 @@ namespace Heliopause
                 while(fauna==null) Prepare();
                 Drive.Tick(Time.deltaTime);
                 var lungs=game.Visor.Lungs;
-                Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
+                if(!PilotBody.Undressed || game.Distress>.1f) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
                 cells??=new CellVoices(game,this);

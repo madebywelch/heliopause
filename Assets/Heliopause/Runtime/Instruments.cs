@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0107";
+        public const string BuildNumber="0108";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -283,19 +283,14 @@ namespace Heliopause
             {
                 if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
                 Fill(0,0,w,h,new Color(.043f,.019f,.015f,.58f));
-                string cause=game.Air<=0?"SUIT OXYGEN DEPLETED":string.IsNullOrEmpty(game.damage.Fault)?
+                string cause=string.IsNullOrEmpty(game.damage.Fault)?
                     "PRESSURE HULL LOST":game.damage.Fault.ToUpperInvariant();
                 Text(0,h/2-60,cause,32,amber,w,true);
                 Text(0,h/2+4,"Enter    Restart flight       /       Esc    Menu",18,frost,w,true);
                 return;
             }
             if(game.damage.Surveying) { DrawDamageSurvey(w,h); return; }
-            // The dark comes and goes with the pulse before it stays.
-            if (game.Elements.Haze>0)
-            {
-                float haze=game.Elements.Haze,beat=.5f+.5f*Mathf.Sin(Time.time*5.2f);
-                Fill(0,0,w,h,new Color(game.Elements.Hot?.05f:0,0,game.Elements.Hot?0:.02f,haze*haze*(.30f+.32f*beat)));
-            }
+            if(!game.Exterior) DrawBody(w,h);
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
@@ -322,7 +317,7 @@ namespace Heliopause
             if(game.Walk.Floating)
             {
                 LineDisplay(w,h);
-                if(!game.Walk.Returning && !(game.SuitSeconds<Spacewalk.Caution) && game.Message.Length>0) Strip(game.Message,30,w);
+                if(!game.Walk.Returning && !(game.SuitSeconds<Spacewalk.Caution(game.Outfit)) && game.Message.Length>0) Strip(game.Message,30,w);
                 return;
             }
             bool onFoot=Inventory.OnFoot(game), airless=false;

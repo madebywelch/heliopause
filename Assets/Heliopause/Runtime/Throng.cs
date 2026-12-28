@@ -29,7 +29,8 @@ namespace Heliopause
         // Then one figure for every class of ship, by its number.
         internal const int People=0, Trikes=1;
         internal static int Vessel(ShipType ship) => Trikes+ship.Id;
-        static readonly int Figures=Vessel(ShipType.All[^1])+1;
+        // And one for whoever wears no suit.
+        static readonly int Bare=Vessel(ShipType.All[^1])+1, Figures=Bare+1;
         const int Levels=6, Card=5, Hidden=255;
         const float Change=.3f; // seconds for one level to give way to the next
 
@@ -37,7 +38,8 @@ namespace Heliopause
         // for the owner's window. 100 is a person 180 pixels tall, 12 m away.
         static readonly float[][] Reach=
         {
-            new[]{250f,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0} // every ship
+            new[]{250f,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0}, // every ship
+            new[]{250f,96,40,0,0} // no suit
         };
         // Beyond this many at a level, everyone's hand-over moves closer.
         static readonly float[] Room={10,40,150,1e9f,1e9f,1e9f};
@@ -53,7 +55,7 @@ namespace Heliopause
             internal int Id, Figure, Row, Due, Span, Stamp;
             internal byte Level, Last, Shade, Flip, Raised;
             internal uint Lamps;
-            internal bool Used, Fresh, Crouched, Grounded, Outside, Standing, Seen, Drawn, Posed;
+            internal bool Used, Fresh, Crouched, Grounded, Outside, Standing, Seen, Drawn, Posed, Person;
         }
 
         readonly Expedition game;
@@ -199,7 +201,10 @@ namespace Heliopause
                     else if(!tab) used[i]=Paint(layers[i]);
                     else if(!tabs.TryGetValue(name,out used[i])) tabs[name]=used[i]=Paint(layers[i],true);
                 }
-                var pose=Array.Find(layers,m=>m && m.HasProperty("_Rest")).GetMatrix("_Rest");
+                // A face has paints of its own. It hangs in the dome, whose glass knows its place.
+                var known=Array.Find(layers,m=>m && m.HasProperty("_Rest"));
+                if(!known) known=part.transform.parent.GetComponent<MeshRenderer>().sharedMaterial;
+                var pose=known.GetMatrix("_Rest");
                 source.Add((part.GetComponent<MeshFilter>().sharedMesh,pose,(byte)bone,used,dome));
             }
             Vector3 V(float x,float y,float z) => new(x,y,z);
@@ -216,6 +221,21 @@ namespace Heliopause
                 limbs.Add((SuitPose.Boot+k,J(SuitPose.Boot)+V(0,-.09f,-.1f),J(SuitPose.Boot)+V(0,-.09f,.2f),4));
             }
             return new ThrongFigure("Crowd suit",new(){Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
+        }
+
+        // The man without a suit, standing on the same bones.
+        void Undress()
+        {
+            if(figures[Bare]!=null || refused[Bare]) return;
+            refused[Bare]=true;
+            try
+            {
+                var source=new List<(Mesh,Matrix4x4,byte,byte[],bool)>();
+                foreach(var (mesh,bone,coats) in PilotBody.Pieces()) source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coats,m=>Paint(m)),false));
+                figures[Bare]=new ThrongFigure("Crowd without suits",new(){Whole=true,Targets=new[]{5000,2400,900}},source);
+                Bind();
+            }
+            catch(Exception error) { Debug.LogError($"Nobody in the crowd is seen without a suit. {error}"); }
         }
 
         // Rigid parts of another model, all seen from one frame.
@@ -251,11 +271,14 @@ namespace Heliopause
         // is a complete suit right now. Their stride is kept up to date for the
         // moment they step back into the crowd.
         internal void Walk(int id,int peer,Vector3 feet,Quaternion facing,Vector3 velocity,float pitch,
-            bool crouched,bool grounded,bool outside,bool drawn,float shut=1)
+            bool crouched,bool grounded,bool outside,bool drawn,float shut=1,Outfit outfit=Outfit.Field)
         {
             int at=Enter(id,People);
             if(at<0) return;
+            if(outfit==Outfit.None) Undress();
             ref var b=ref Ref(at);
+            b.Figure=outfit==Outfit.None && Ready(Bare)?Bare:People;
+            b.Person=true;
             b.At=feet;
             b.Turn=facing;
             b.Travel=math.rotate(math.conjugate(facing),velocity);
@@ -282,6 +305,7 @@ namespace Heliopause
             b.At=at;
             b.Turn=turn;
             b.Drawn=b.Standing=b.Outside=true;
+            b.Person=figure==People;
             b.Stamp=frame;
             b.Radius=radius;
             b.Middle=middle;
@@ -471,14 +495,14 @@ namespace Heliopause
                 bool can=b.Drawn && (ready>>b.Figure&1)!=0;
                 seen&=can;
                 cast&=can;
-                float size=focus/math.max(.3f,b.Near-(b.Figure==People?0:b.Radius*.7f));
+                float size=focus/math.max(.3f,b.Near-(b.Person?0:b.Radius*.7f));
                 int level=forced>=0?forced:Choose(b.Figure,size,b.Level==Hidden?9:b.Level);
                 if(!seen || !b.Seen || b.Level==Hidden) { b.Level=(byte)level; b.Share=1; }
                 else if(level!=b.Level && b.Share>=1) { b.Last=b.Level; b.Level=(byte)level; b.Share=0; }
                 b.Share=math.min(1,b.Share+dt/Change);
                 b.Seen=seen;
                 // A shadow has no use for a finer shape than its map can hold.
-                b.Shade=(byte)(cast?b.Figure!=People?math.min(level+1,3):b.Near<5?math.max(level,1):b.Near<16?2:b.Near<42?3:4:Hidden);
+                b.Shade=(byte)(cast?!b.Person?math.min(level+1,3):b.Near<5?math.max(level,1):b.Near<16?2:b.Near<42?3:4:Hidden);
 
                 if(!b.Standing) Stride(ref b,seen || cast || b.Near<40,level);
                 else { b.Blend=1; b.Flip=1; }
@@ -487,7 +511,7 @@ namespace Heliopause
                 int next=b.Row+(b.Flip==0?Bones:0), last=b.Row+(b.Flip==0?0:Bones);
                 if(b.Standing) next=last=b.Row;
                 float swell=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
-                uint worn=(b.Figure==People?1u<<31:0) | (b.Outside?1u<<24:0) | b.Lamps<<26 | (uint)b.Raised<<16 | (uint)(b.Outside?255*wet+.5f:0)<<8 | (uint)(255*math.saturate(swell*.5f)+.5f);
+                uint worn=(b.Person?1u<<31:0) | (b.Outside?1u<<24:0) | b.Lamps<<26 | (uint)b.Raised<<16 | (uint)(b.Outside?255*wet+.5f:0)<<8 | (uint)(255*math.saturate(swell*.5f)+.5f);
                 rows[4*i]=new float4(b.At,0);
                 rows[4*i+1]=b.Turn.value;
                 rows[4*i+2]=new float4(math.asfloat(worn),2*last,2*next,b.Blend);
@@ -611,7 +635,7 @@ namespace Heliopause
             if(!reachTable.IsCreated)
             {
                 reachTable=new(Figures*5,Allocator.Persistent);
-                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[math.min(f,Trikes+1)][l];
+                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f==Bare?3:math.min(f,Trikes+1)][l];
                 roomTable=new(Room,Allocator.Persistent);
             }
             Slopes(eyes.transform.position);
@@ -652,7 +676,7 @@ namespace Heliopause
                     bool flat=f==People && l==Card;
                     var level=flat?null:figures[f].Levels[math.min(l,figures[f].Levels.Length-1)];
                     var mesh=flat?quad:level.Mesh;
-                    bool close=f==People && l<2;
+                    bool close=(f==People || f==Bare) && l<2;
                     var block=blocks[k];
                     block.SetInteger("_CrowdFirst",first);
                     block.SetBuffer("_CrowdDraws",shown);

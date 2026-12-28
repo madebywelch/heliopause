@@ -208,6 +208,8 @@ namespace Heliopause
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
             game.Goods.Capture(state);
+            state.Closet=(ItemStack[])game.Closet.Slots.Clone();
+            state.Worn=1+(int)game.Outfit;
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             game.damage.Capture(state);
             state.Foam=game.Foam.Capture();
@@ -263,6 +265,8 @@ namespace Heliopause
             if(Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
                 (pickup.PickupApron || pickup.Origin==state.Target)) Map.SetCourse(this,state.Target);
             Power.Restore(state);
+            suitSeconds=Outfits.LargestTank;
+            Wear(state.Worn>0?(Outfit)(state.Worn-1):Outfit.Field);
             Pack.Restore(state);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
@@ -275,7 +279,8 @@ namespace Heliopause
                 if(!double.IsNaN(site.Epoch)) site.Clock(site.Epoch+flight.Away,System.Math.Max(0,site.Weather+sky-state.Weather));
             // The doors are shut, but a ship that was open to space has to fill first. The
             // last save before somebody suffocates would suffocate them every time.
-            suitSeconds=System.Math.Max(state.Suit,LeastWaking);
+            if(!(state.Closet?.Length>0) || !Closet.Load(state.Closet)) FurnishCloset();
+            suitSeconds=System.Math.Min(SuitCapacity,System.Math.Max(state.Suit,LeastWaking));
             weather.Airflow.Seek(sky,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
             Foam.Restore(state.Foam);

@@ -521,7 +521,7 @@ namespace Heliopause
                 game.Home.Reaches(source,site,thing.Position);
             if(put)
             {
-                if(open && store.Slots[slot].Empty) { store.Slots[slot]=stack; store.Revision++; }
+                if(open && store.Slots[slot].Empty && store.Takes(slot,stack.Item)) { store.Slots[slot]=stack; store.Revision++; }
                 else Send(Hand(own,stack),source);
                 return true;
             }
@@ -671,7 +671,7 @@ namespace Heliopause
             {
                 if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;
                 site.Fittings[f.Id]=f;
-                if(HomeShape.Opens(f.Kind)) site.Lockers.TryAdd(f.Id,new ItemStore(ItemStore.Locker));
+                if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers.TryAdd(f.Id,store);
             }
             for(int n=r.ReadByte();n>0;n--) { ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
             if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);

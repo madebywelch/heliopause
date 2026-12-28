@@ -63,7 +63,8 @@ namespace Heliopause
             if(!(dt>0) || !float.IsFinite(dt) || game.Halted && game.Crew?.Active!=true || game.AtTitle || game.Lost) return;
             if(game.InOrbit || game.Route.Active)
             {
-                Acid=HullAcid=SuitDose=SuitDrain=Tornado=Hurricane=gustTime=0;
+                Acid=HullAcid=SuitDose=Tornado=Hurricane=gustTime=0;
+                SuitDrain=game.Elements.Drain;
                 WindLoad=gust=Vector3.zero;
                 Sheltered=!game.Outside;
                 return;

@@ -112,8 +112,8 @@ def drill_room():
 
 
 def lock():
-    b, f = Bit("Lock", .008, 2), Bit("Lock small", .004, 1)
-    b.box((1.45, 6.38, F1 + .22), (1.6, .46, .44), "teal2"); b.box((1.45, 6.38, F1 + .46), (1.62, .48, .05), "wood")
+    f = Bit("Lock small", .004, 1)
+    # The game stands the suit closet against the forward bulkhead, see SuitClosets.Berth
     tube_light(f, (.75, 5.9, CE - .03), (1.75, 5.9, CE - .03)); tube_light(f, (.75, 4.75, CE - .03), (1.75, 4.75, CE - .03)); shine("Lock", (1.25, 5.9, CE - .09), (0, 0, -1), .9, .08, 26); shine("Lock", (1.25, 4.6, CE - .09), (0, .2, -1), .9, .08, 18)
     for y in (4.40, 5.72): xx = hull.half(y, 2.2, F.SKIN) - .03; f.tube([(xx + .02, y, 1.95), (xx - .05, y, 1.97), (xx - .05, y, 2.55), (xx + .02, y, 2.57)], .015, "orange2", 10, 3)
 

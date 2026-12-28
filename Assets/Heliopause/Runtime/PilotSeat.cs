@@ -8,6 +8,7 @@ namespace Heliopause
         internal static readonly Vector3 Neck=new(0,1.18f,-.044f);
         readonly Transform body;
         readonly MeshRenderer helmet;
+        readonly BubbleHelmet dome;
         readonly Arm left, right;
         readonly Mesh glove;
         bool? reclined;
@@ -36,6 +37,7 @@ namespace Heliopause
             spine.rotation=seat.rotation*Quaternion.Euler(-12,0,0);
             helmet.SetParent(seat,true);
             helmet.RotateAround(seat.TransformPoint(Neck),seat.right,12);
+            PilotBody.Recline(suit,12);
             game.pilot=seat;
             return new PilotSeat(seat,ToolGrip.MakeGlove());
         }
@@ -47,6 +49,7 @@ namespace Heliopause
             this.body=body;
             this.glove=glove;
             helmet=body.Find("PilotHelmet").GetComponent<MeshRenderer>();
+            dome=helmet.GetComponent<BubbleHelmet>();
             left=new Arm(body,-1,glove);
             right=new Arm(body,1,glove);
         }
@@ -68,9 +71,31 @@ namespace Heliopause
                 PlantBoot(body,suit,"Left",-1,lounge);
                 PlantBoot(body,suit,"Right",1,lounge);
             }
+            // A table may be folded away while somebody sits at it.
+            if(lounge && Time.time>=due)
+            {
+                due=Time.time+.25f;
+                (left.Table,right.Table)=externalDeck ? (null,null) : (Table(-1),Table(1));
+                PilotBody.Lap(body.Find("Suit"),left.Table==null,right.Table==null);
+            }
+            left.Lift=right.Lift=dome ? dome.Style switch { Outfit.Cabin=>-.045f, Outfit.Cold=>.02f, _=>0 } : 0;
             bool controls=!lounge;
             left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge);
             right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge);
+        }
+
+        float due;
+
+        // The nearest top in front of the lap that a hand can lie on: how high it is
+        // and where its edge begins, seen from the feet.
+        Vector2? Table(int side)
+        {
+            for(float ahead=.24f;ahead<=.56f;ahead+=.04f)
+                if(Physics.Raycast(body.TransformPoint(side*.20f,1.16f,ahead),-body.up,out var top,.58f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                    Vector3.Dot(top.normal,body.up)>.95f && !top.collider.bounds.Contains(body.TransformPoint(0,.45f,.05f)))
+                    // The box of the chair he sits in is no table.
+                    return new Vector2(1.16f-top.distance,ahead-.04f);
+            return null;
         }
 
         public void Dispose()
@@ -102,9 +127,14 @@ namespace Heliopause
 
         sealed class Arm
         {
+            // Half the thickness of the cuff ring.
+            const float Rest=.052f;
             readonly int side;
             readonly Transform shoulder, elbow, wrist, grip;
             readonly Renderer open;
+            internal Vector2? Table;
+            // The gloves lie on the knee pads and not in them. Every suit has others.
+            internal float Lift;
 
             public Arm(Transform body,int side,Mesh mesh)
             {
@@ -150,16 +180,20 @@ namespace Heliopause
                     }
                     cuff=grip.TransformPoint(ToolGrip.Cuff);
                 }
-                else cuff=lounge?body.TransformPoint(side*.162f,.750f,.287f):body.TransformPoint(side*.349f,.803f,.183f);
+                // The heel of the hand and the tips of the fingers touch the top, and the
+                // sleeve lies over its edge.
+                else if(lounge && Table is {} top) cuff=body.TransformPoint(side*.185f,top.x+Rest,Mathf.Max(.36f,top.y+.13f));
+                else cuff=lounge?body.TransformPoint(side*.158f,.830f+Lift,.262f):body.TransformPoint(side*.349f,.803f,.183f);
                 var local=body.InverseTransformPoint(cuff);
                 var joint=lounge ? new Vector3(side*.273f,.788f,.034f) :
                     new Vector3(side*.332f,.818f,Mathf.Clamp(local.z-.268f,-.099f,-.05f));
+                if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+Rest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
                 Reach(body,shoulder,elbow,body.TransformPoint(joint));
                 Reach(body,elbow,wrist,cuff);
                 if(!control)
                 {
                     var palm=Quaternion.FromToRotation(new Vector3(-side*.11f,-.91f,.41f),Vector3.forward);
-                    var rest=lounge ? Quaternion.Euler(10,-side*17,side*82):Quaternion.Euler(0,0,side*81);
+                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,-side*20,side*88) : lounge ? Quaternion.Euler(3,-side*12,side*84):Quaternion.Euler(0,0,side*81);
                     wrist.rotation=body.rotation*rest*palm;
                 }
             }

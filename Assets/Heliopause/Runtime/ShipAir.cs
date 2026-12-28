@@ -366,7 +366,7 @@ namespace Heliopause
         OutsideAir hullAir, headAir;
         internal ref readonly OutsideAir HullAir => ref hullAir;
         // This breath comes from the open air, out there or through a door.
-        internal bool OpenAir => !OnSuit && (HomeRoom is HomeAir.Gas gas ? gas.Exposed && Home.Fresh :
+        internal bool OpenAir => !OnSuit && !Choking && (HomeRoom is HomeAir.Gas gas ? gas.Exposed && Home.Fresh :
             Outside || hullAir.Good && (Atmosphere.Exposed(AirRoom) || Atmosphere.Leaking(AirRoom)));
         internal float OpenOxygen => Outside?headAir.Oxygen:hullAir.Oxygen;
         // The sea, half a hand before it reaches the chin.
@@ -415,7 +415,7 @@ namespace Heliopause
             hullAir.Read(OceanWorld.World,Altitude,weather.Airflow,InOrbit || WaterSite && Local.WaveHeight-Local.Position.y>2,hullAir.Good);
             cabinOxygen=Atmosphere.Oxygen(room);
             float pressure=Atmosphere.Pressure(room);
-            bool bare=!OnSuit;
+            bool bare=!OnSuit && !Choking;
             if(HomeRoom is HomeAir.Gas gas)
             {
                 cabinOxygen=gas.Oxygen;
@@ -437,6 +437,7 @@ namespace Heliopause
                     Bay.CargoDoor?.Aperture??0,joinery.WetAperture);
                 OnSuit=NeedsSuit(Atmosphere.Exposed(room) && !hullAir.Good,breath,pressure,bare);
             }
+            Breathe();
             damage.ReadPressure(pressure,AmbientPressure);
         }
     }

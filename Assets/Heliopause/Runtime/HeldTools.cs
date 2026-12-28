@@ -16,7 +16,7 @@ namespace Heliopause
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
         readonly Transform[] items=new Transform[Stuff.Range];
         readonly Mesh[] meshes=new Mesh[Stuff.Range];
-        readonly Material[] finishes=new Material[10];
+        readonly Material[] finishes=new Material[13];
         readonly Material ink;
         readonly Texture2D[] portraits=new Texture2D[Stuff.Range];
         readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Stuff.Range];
@@ -83,6 +83,9 @@ namespace Heliopause
             Finish(Shine,"Lamp glass",0xfff1d2,0,.8f);
             finishes[Shine].EnableKeyword("_EMISSION");
             finishes[Shine].SetColor("_EmissionColor",new Color(1,.9f,.72f)*6);
+            Finish(Slate,"Cabin suit cloth",0x4a5860,0,.16f);
+            Finish(Fawn,"Field suit cloth",0x7c776b,0,.16f);
+            Finish(Rust,"Cold suit cloth",0x96481e,0,.16f);
             var builder=new Casting();
             for(int i=1;i<items.Length;i++)
             {
@@ -743,7 +746,7 @@ namespace Heliopause
             }
         }
 
-        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9;
+        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9,Slate=10,Fawn=11,Rust=12;
 
         sealed partial class Casting : FreightCasting
         {
@@ -766,6 +769,9 @@ namespace Heliopause
                     case Tool.Mover: Mover(); break;
                     case Tool.Lamp: Lantern(); break;
                     case Tool.FoamCharge: Refill(); break;
+                    case Tool.CabinSuit: Garment(Slate,.78f); break;
+                    case Tool.FieldSuit: Garment(Fawn,.92f); break;
+                    case Tool.ColdSuit: Garment(Rust,1.12f); break;
                 }
                 mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -1043,6 +1049,27 @@ namespace Heliopause
                     Body(Rubber,new(s*66,-20,-61),18,12,3,3,1);
                     for(int h=-1;h<=1;h+=2) Body(Steel,new(s*110,-52+h*104,0),16,16,112,6,3);
                 }
+            }
+
+            // A suit rolled into a bag of its own cloth, strapped twice.
+            void Garment(int cloth,float fat)
+            {
+                float w=214*fat, l=128*fat;
+                for(int i=0;i<5;i++)
+                {
+                    float at=(i-2)*62f, waist=1-.035f*(i-2)*(i-2);
+                    Body(cloth,new(0,-46+at,0),w*waist,l*waist,70,54*fat,24,Vertical);
+                }
+                for(int h=-1;h<=1;h+=2)
+                {
+                    Body(Rubber,new(0,-46+h*84,0),(w+7)*.97f,(l+7)*.97f,26,56*fat,2,Vertical);
+                    Body(Steel,new(34,-46+h*84,-l*.5f-3),42,34,7,6,2);
+                    Body(Rubber,new(34,-46+h*84,-l*.5f-7),24,14,4,3,1);
+                }
+                Body(Alloy,new(0,118,0),104,46,14,20,5,Vertical);
+                Body(Rubber,new(0,146,0),92,22,16,9,5);
+                for(int s=-1;s<=1;s+=2) Body(Rubber,new(s*42,130,0),14,44,18,6,4);
+                Body(AmberSeal,new(-52*fat,-46,-l*.5f-1),38,30,4,5,1.4f);
             }
 
             void Flask()

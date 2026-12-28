@@ -73,7 +73,7 @@ Shader "Heliopause/Suit"
                 float4 tag : TEXCOORD0; // bone, paint
                 uint id : SV_InstanceID;
             #else
-                float4 laid : TEXCOORD0; // a glove, laid open: metres, and 2
+                float4 laid : TEXCOORD0; // a glove, laid open: metres, and 2. 3 is cloth with folds of its own
                 float3 laidN : TEXCOORD1;
             #endif
         };
@@ -129,8 +129,8 @@ Shader "Heliopause/Suit"
             #else
                 o.p=TransformObjectToWorld(p);
                 o.n=TransformObjectToWorldNormal(v.n);
-                o.bent=v.laid.w>1.5;
-                if(o.bent) { o.rest=v.laid.xyz; o.restN=v.laidN; }
+                o.bent=v.laid.w>2.5?2:v.laid.w>1.5?1:0;
+                if(o.bent==1) { o.rest=v.laid.xyz; o.restN=v.laidN; }
             #endif
             // The ribs lift the front and sides between the belt and the neck
             // ring. Straps and plates ride on the same smooth displacement.
@@ -442,7 +442,7 @@ Shader "Heliopause/Suit"
                 #endif
                 Wear worn=Worn();
                 #if !CROWD
-                    worn.suit=worn.suit && !i.bent;
+                    worn.suit=worn.suit && i.bent!=1;
                 #endif
                 float3 v=GetWorldSpaceNormalizeViewDir(i.p);
                 #ifdef _CROWD_FAR
@@ -457,13 +457,17 @@ Shader "Heliopause/Suit"
                 Finish f=Material(i.rest,restN,footprint,worn,bend);
                 float3x3 rest=(float3x3)_Rest;
                 float3 slope=f.slope;
-                if(worn.suit && (_Kind<.5 || _Kind>3.5 && _Kind<4.5)) slope+=restN-Limb(i.rest,restN);
+                bool faceted=worn.suit && (_Kind<.5 || _Kind>3.5 && _Kind<4.5);
+                #if !CROWD
+                    faceted=faceted && i.bent<1.5;
+                #endif
+                if(faceted) slope+=restN-Limb(i.rest,restN);
                 slope-=restN*dot(slope,restN);
                 float3 os=worn.suit?mul(slope,rest)/sqrt(max(1.e-8,dot(rest[0],rest[0]))):slope;
                 float3 tilt=TURN(os);
                 #if !CROWD
                     // Each finger has turned its own way since it lay flat.
-                    if(i.bent)
+                    if(i.bent==1)
                     {
                         float3 axis=cross(restN,n);
                         tilt=slope+cross(axis,slope)+cross(axis,cross(axis,slope))/max(.05,1+dot(restN,n));

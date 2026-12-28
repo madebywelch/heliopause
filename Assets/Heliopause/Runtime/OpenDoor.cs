@@ -257,7 +257,7 @@ namespace Heliopause
         // breathing the end of their suit air in an open ship, asked for or not.
         void Homeward()
         {
-            bool away=CrewOutside || Walk.Floating && !Walk.Left, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall || Crew?.Gasping==true);
+            bool away=CrewOutside || Walk.Floating && !Walk.Left, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall(Outfit) || Crew?.Gasping==true);
             if(manned && !away && !Walk.Left && !Outside || InOrbit && gasping && (open || RampRequested)) homeward=true;
             manned=away;
             if(!Aloft || away || !open && !RampRequested) homeward=false;
@@ -347,13 +347,13 @@ namespace Heliopause
         internal void Face(float heading) => yaw=Mathf.DeltaAngle(0,heading);
 
         // The picture is black while it happens, and a line says what did.
-        internal void Rescue(string why=null)
+        internal void Rescue(string why=null,bool aboard=false)
         {
             bool visiting=Crew?.Visiting==true;
             Recovery=1.5f;
             called=0;
             EnterAisle(default,visiting);
-            Notify((why==null ? "" : why+" ")+"The ship picked you up.",6);
+            Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up."),6);
         }
 
         // The ship comes when E is held, never for a tap. It gets dark first.

@@ -127,7 +127,7 @@ namespace Heliopause
 
         // Behind the glass every breath is close. In the open nobody hears their
         // own until a hard run or a crash, and then only a few, at arm's length.
-        float Near => Mathf.Lerp(Mathf.Max(.5f*fright,.16f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.95f,effort))),1,visor);
+        float Near => Mathf.Lerp(Mathf.Max(.5f*fright,.16f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.95f,effort)),.7f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.6f,game.Distress))),1,visor);
 
         void Turn()
         {
@@ -213,6 +213,16 @@ namespace Heliopause
             fabric.clip=cloth.Next();
             fabric.volume=.11f*game.Settings.steps;
             fabric.pitch=1.12f;
+            if(fabric.clip) fabric.Play();
+        }
+
+        // Cloth drawn over an arm or a shoulder.
+        internal void Rustle(float pitch)
+        {
+            if(game.Exterior || owner.Playing>=VesselAudio.Voices) return;
+            fabric.clip=cloth.Next();
+            fabric.volume=.24f*game.Settings.steps;
+            fabric.pitch=pitch*.86f;
             if(fabric.clip) fabric.Play();
         }
 

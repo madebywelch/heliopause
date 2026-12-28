@@ -286,7 +286,8 @@ namespace Heliopause
             ref int slot=ref remote ? ref theirs : ref next;
             if(trail[slot].life<=0) Count++;
             trail[slot]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
-                life=1, seed=Mathf.Repeat(Total*.618034f,1), born=Time.time,
+                life=1, seed=Mathf.Repeat(Total*.618034f,1)-(!remote && PilotBody.Undressed?1:0), // Below zero is a sock.
+                born=Time.time,
                 runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left, under=GroundLedger.Cover(east,level,north)>0 };
             if(!remote) { next=(next+1)%Own; dirty=true; return depth; }
             theirs=Own+(theirs+1-Own)%Others;

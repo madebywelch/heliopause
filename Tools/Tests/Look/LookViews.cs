@@ -33,7 +33,9 @@ namespace Heliopause
         const BindingFlags Instance=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
         const BindingFlags Static=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.FlattenHierarchy;
         static string Folder=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK");
-        static string Only=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_VIEWS")??"";
+        static string Wished=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_VIEWS")??"";
+        // "bare:" in front of any views takes the suit off first.
+        static string Only=>Wished.StartsWith("bare:",StringComparison.Ordinal)?Wished[5..]:Wished;
         static Expedition game;
         static EditorWindow view;
         static Keyboard keys;
@@ -3256,6 +3258,7 @@ namespace Heliopause
             Debug.Log($"LOOK {SystemInfo.graphicsDeviceName} sun={RenderSettings.sun?.transform.forward} world={OceanWorld.World}");
             var light=-RenderSettings.sun.transform.forward;
             float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
+            if(Wished!=Only) { Strip(game.suit,Outfit.None); Strip(game.pilot,Outfit.None); }
 
             if(Only.StartsWith("title"))
             {
@@ -3593,6 +3596,16 @@ namespace Heliopause
             {
                 Helmet(false);
                 yield return SnowChecks.Run(game,Only,Frames,Save);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // The man without his suit, in every place he can be.
+            if(Only.StartsWith("body",StringComparison.Ordinal))
+            {
+                deadline+=2400;
+                yield return Bodies(sunward);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

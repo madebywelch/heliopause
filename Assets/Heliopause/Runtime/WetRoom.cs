@@ -87,6 +87,7 @@ namespace Heliopause
             // have already passed them and the live interception count is zero.
             if(!near && !trackingSuit) return;
             trackingSuit=near;
+            girth=PilotBody.Undressed ? .8f : 1;
             if(near)
                 for(int i=0;i<centers.Length;i++)
                 {
@@ -114,6 +115,9 @@ namespace Heliopause
             water.SetVectorArray(NormalId,normals);
         }
 
+        // Without the suit he is as much thinner.
+        float girth=1;
+
         // First intersection on a short segment of a ballistic jet. Only the
         // nearest surface receives spray. Nothing continues to the grate behind it.
         bool Contact(Vector3 a,Vector3 b,out Vector3 point,out Vector3 normal,out float t)
@@ -124,7 +128,7 @@ namespace Heliopause
             t=1;
             for(int i=0;i<centers.Length;i++)
             {
-                float r=suitParts[i].radius;
+                float r=girth*suitParts[i].radius;
                 Vector3 center=centers[i];
                 if(center.y-r>a.y || center.y+r<b.y) continue;
                 Vector3 d=center-a;

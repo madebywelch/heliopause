@@ -426,8 +426,6 @@ walk Lounge arch box 0 0 0 size 2.988 2.171 0.155 at 2.187 1.0855 -1.3615 turned
 walk Lounge lintel box 0 0 0 size 1.4 0.381 0.25 at 0 2.2395 -1.315 turned 0 0 0
 walk Entry mat box 0 0 0 size 1.405 0.016 1.657 at 1.7215 0.026 -4.0915 turned 0 0 0
 walk Stowage return box 0 0 0 size 1.041 2.1 0.057 at 3.0995 1.05 -2.9185 turned 0 0 0
-walk Life jackets box 0 0 0 size 0.805 2.032 1.409 at 3.2145 1.034 -2.1745 turned 0 0 0
-walk Changing seat box 0 0 0 size 0.933 0.508 1.401 at 3.0805 0.272 -2.1625 turned 0 0 0
 walk Washroom deck box 0 0 0 size 2.44 0.009 3.72 at -2.355 0.0215 -3.45 turned 0 0 0
 walk Shower grate box 0 0 0 size 2.035 0.044 1.259 at -2.4405 0.048 -2.2735 turned 0 0 0
 walk Washroom bulkhead box 0 0 0 size 2.5 2.081 0.14 at -2.39 1.0585 -1.54 turned 0 0 0

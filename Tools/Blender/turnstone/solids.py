@@ -108,7 +108,7 @@ def rooms():
     w = F.WCDOOR["x"]; box("Toilet door", w[0] - .015, w[1] + .015, F.WC["y"][1] + .004, F.WC["y"][1] + .036, F2 + .01, F.WCDOOR["top"], body="Toilet door")
     o = F.OUTER; box("Crew door", 2.55, 2.66, o["y"] - o["hy"] + .015, o["y"] + o["hy"] - .015, o["z"] - o["hz"] + .015, o["z"] + o["hz"] - .015, body="Crew door")
     # Lock and workshop
-    box("Lock bench", .65, 2.25, 6.15, 6.61, F1, F1 + .485, room="Lock"); box("Workbench", -.95, .27, 6.04, 6.66, F1, F1 + .92, room="Shop"); box("Spares", -1.16, -.29, 4.18, 4.47, F1, F1 + .55, room="Shop")
+    box("Workbench", -.95, .27, 6.04, 6.66, F1, F1 + .92, room="Shop"); box("Spares", -1.16, -.29, 4.18, 4.47, F1, F1 + .55, room="Shop")
     # Cab
     box("Helm", -.27, .27, 8.97, 9.60, F2, F2 + .46, room="Cab"); box("Helm back", -.26, .26, 8.92, 9.12, F2 + .4, F2 + 1.30, room="Cab"); both("Side console", .48, .86, 8.98, 10.03, F2, F2 + .605, room="Cab"); both("Dash", .28, .86, 9.99, 10.64, F2, F2 + .72, room="Cab"); box("Well screen", -.18, .18, 9.97, 10.26, F2 + .30, F2 + .55, room="Cab")
     box("Galley", -1.92, -1.31, 7.70, 8.70, F2, F2 + .91, room="Cab"); box("Table", 1.31, 1.93, 8.65, 9.15, F2 + .66, F2 + .74, room="Cab")

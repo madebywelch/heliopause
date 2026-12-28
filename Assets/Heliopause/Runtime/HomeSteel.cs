@@ -27,8 +27,21 @@ namespace Heliopause
                 case Part.FrameWindow: Window(); break;
                 case Part.FrameDoor: Door(); break;
                 case Part.FrameRoof: Roof(); break;
+                case Part.Closet: Closet(); break;
                 default: Rim(); break;
             }
+        }
+
+        // The outline of SuitCloset with its curtain down.
+        void Closet()
+        {
+            const float w=710, d=350, h=2040;
+            void Box(Vector3 low,Vector3 high) => Bar(new((low.x+high.x)/2,low.y,(low.z+high.z)/2),new((low.x+high.x)/2,high.y,(low.z+high.z)/2),Vector3.right,high.x-low.x,high.z-low.z);
+            foreach(int s in new[]{-1,1}) Box(new(s<0?-w:w-34,0,-d),new(s<0?-w+34:w,h,d));
+            Box(new(-w,1800,-d),new(w,h,d));
+            Box(new(-w,0,-d),new(w,90,d));
+            Box(new(-w+30,90,-d),new(w-30,1800,-d+24));
+            for(int i=0;i<20;i++) Box(new(-w+34,92+85.5f*i,d-44),new(w-34,92+85.5f*i+79,d-28));
         }
 
         void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 normal,int finish)
