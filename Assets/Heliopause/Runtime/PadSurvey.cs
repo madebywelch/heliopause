@@ -72,6 +72,19 @@ namespace Heliopause
             return Lerp(Lerp(height[i,j],height[i+1,j],x-i),Lerp(height[i,j+1],height[i+1,j+1],x-i),z-j)-Site.Anchor.Level;
         }
 
+        Vector2Int strip=new(-1,-1);
+        internal bool Selected => strip.x>=0;
+        internal Vector3 Start => new(strip.x*6+3,0,strip.y*12+3);
+
+        internal void Select(Vector3 p)
+        {
+            var next=Valid && p.x>=0 && p.z>=0 && p.x<Width/6*6 && p.z<Length/12*12?
+                new Vector2Int(FloorToInt(p.x/6),FloorToInt(p.z/12)):new Vector2Int(-1,-1);
+            if(strip==next) return;
+            strip=next;
+            Revision++;
+        }
+
         internal void Trace(RobotYard.Light lines)
         {
             Func<Vector2,float> ground=Ground;
@@ -79,6 +92,15 @@ namespace Heliopause
             {
                 float diff=.5f*(height[x,z]+height[i,j])-Level;
                 Color tint=!Valid || diff>.04f?HomeField.Amber:diff<-.04f?new Color(.14f,.74f,1):HomeField.Lamplight;
+                if(Selected)
+                {
+                    int a=strip.x*4,b=strip.y*8;
+                    if(x>=a && z>=b && i<=a+4 && j<=b+8 && (x==i && (x==a || x==a+4) || z==j && (z==b || z==b+8)))
+                    {
+                        tint=new Color(.06f,1,.45f);
+                        outer=true;
+                    }
+                }
                 lines.Line(new Vector2(x,z)*Step,new Vector2(i,j)*Step,outer?.09f:.05f,outer?.13f:0,tint*(outer?.72f:.36f),ground);
             }
             for(int x=0;x<=across;x++) for(int z=0;z<=along;z++)
@@ -95,8 +117,33 @@ namespace Heliopause
         bool dragging;
         internal bool DrawingSurvey => Active && Paving && survey!=null;
         internal PadSurvey Grade { get; private set; }
-        internal string SurveySize => $"{survey.Width} x {survey.Length} m";
-        internal int SurveyKg => survey.Kg;
+        const int StripKg=2*PadWork.Plates*Items.KitKg;
+        internal string SurveySize => survey.Selected?"6 x 12 m":$"{survey.Width} x {survey.Length} m";
+        internal int SurveyKg => survey.Selected?StripKg:survey.Kg;
+
+        // The second click names a highlighted 6 x 12 m strip inside the
+        // stakes. Nothing is ordered by the click that set the first corner.
+        void OrderStrip()
+        {
+            var start=survey.Start;
+            Field.Locate(survey.Site,out var at,out var facing);
+            var home=Yard(at+facing*start);
+            if(home==draft) home.Anchor=survey.Site.Anchor;
+            var local=Field.Into(home,at+facing*start);
+            home.Plan(local,out double e,out double n);
+            if(!Field.Ground(home.Anchor.World,e,n,out float y)) { Refuse(HomeRefusal.Water); return; }
+            local.y=y-home.Anchor.Level;
+            var fitting=new HomeFitting { Kind=HomeKind.Pad, Mount=HomeMount.Ground };
+            fitting.Set(local,survey.Site.Anchor.Heading-home.Anchor.Heading);
+            var edit=new HomeEdit { Action=HomeAction.Strip, Kind=HomeKind.Pad, Peer=game.FreightPeer, Site=home.Id,
+                Anchor=home.Anchor, Revision=home.Revision, Spot=fitting };
+            var no=Send(edit);
+            if(no!=HomeRefusal.None) return;
+            if(home==draft) draft=null;
+            if(!Guest) game.CrewNotice(Served(home,fitting,out _)?"Two sections queued. Each takes 16 crates":"Two sections marked. Set the robots nearby");
+            Grade=survey=null;
+            spent=true;
+        }
 
         bool SurveyPad(Hands k,Ray ray)
         {
@@ -149,13 +196,22 @@ namespace Heliopause
                     }
                 }
                 survey.Measure(Field,false);
+                survey.Select(!dragging && !Wheel.Open && Earth(ray,out var ground)?Field.Into(survey.Site,ground.point):-Vector3.one);
+                if(survey.Selected && !spent && !Busy && k.Down(Act.Place))
+                {
+                    OrderStrip();
+                    if(survey==null) { Card=Note=Keys=""; return true; }
+                }
             }
-            Card=$"{survey.Name} survey    {SurveySize}    {survey.Plates} plates    {SurveyKg:N0} kg";
+            Card=survey.Selected?$"Landing strip    {SurveySize}    {2*PadWork.Plates} plates    {SurveyKg:N0} kg":
+                $"{survey.Name} survey    {SurveySize}    {survey.Plates} plates    {SurveyKg:N0} kg";
             Note=Grade==null?"Click a corner to mark the full size, or drag right and ahead in 3 m steps":
                 !survey.Valid?"Water or missing ground inside the outline. Clear it and choose dry land.":
+                survey.Selected?$"{survey.Name} survey    {survey.Width} x {survey.Length} m    Earth mover    R level":
                 $"Amber cut {survey.Cut:F1} m³     Blue fill {survey.Fill:F1} m³     Level {survey.Level:F2} m";
             Keys=Grade==null?$"T {(survey.Width==15?"Dray survey":"6 m pad")}     Wheel turn     Hold Q parts":
-                dragging?"Let go to pin the survey":(survey.Valid?"Earth mover    R level    Cut before filling     ":"")+"T clear survey";
+                dragging?"Let go to pin the survey":survey.Selected?"Click to order the green strip in two stages     T clear survey":
+                (survey.Valid?"Earth mover    R level    "+(survey.Length>=12?"Aim inside to order a strip     ":""):"")+"T clear survey";
             return true;
         }
 
@@ -171,6 +227,7 @@ namespace Heliopause
             if(!(DrawingSurvey && !Wheel.Open) && game.Cutter?.Ready!=true) return;
             Field.Locate(Grade.Site,out var at,out var facing);
             if((game.eyes.transform.position-at).sqrMagnitude>120*120) return;
+            if(!DrawingSurvey) Grade.Select(-Vector3.one);
             Grade.Measure(Field,false);
             Field.ShowSurvey(Grade,at,facing);
         }

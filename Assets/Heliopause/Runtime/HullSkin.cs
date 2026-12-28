@@ -35,10 +35,15 @@ namespace Heliopause
 
         // What is fixed to the rooms and bends with their walls. Moving things and
         // the small bodies that a rig gathers keep their shape.
-        internal virtual bool Indoors(KestrelModel.Part part) => (Is(part,"Kestrel/Interior") || Is(part,"Kestrel/Engineering") || part.Path=="Kestrel/Pressure deck") &&
+        internal virtual bool Indoors(KestrelModel.Part part) => Sheltered(part.Path) &&
             part.Parent=="" && !Clear(part) && !part.Name.StartsWith("Kestrel moving",StringComparison.Ordinal) &&
             !part.Name.Contains("suspension chair",StringComparison.Ordinal) && !part.Name.Contains("| Throttle",StringComparison.Ordinal) &&
             !part.Name.Contains("| Stick",StringComparison.Ordinal) && !part.Name.Contains("Control bearings",StringComparison.Ordinal);
+        // The room is known before the mesh receives its paint. Shared
+        // hardware can have an outdoor finish on one side of the glass.
+        internal virtual bool Sheltered(string path) => path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
+            path.StartsWith("Kestrel/Engineering",StringComparison.Ordinal) || path=="Kestrel/Pressure deck";
+
         // For a hull with a plan: rooms and what stands in them, the room that the pilot
         // looks out of, and the shell round its windows.
         internal virtual bool Within(KestrelModel.Part part) => false;
@@ -75,9 +80,10 @@ namespace Heliopause
         internal override bool Lookout(KestrelModel.Part part) => part.Path is "Dray/Cab inside" or "Dray/Cell inside";
         internal override bool Bow(KestrelModel.Part part) => part.Path=="Dray/Cab";
 
-        internal static bool Inside(KestrelModel.Part part) => part.Path.Contains(" inside",StringComparison.Ordinal) ||
-            part.Path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || part.Path.StartsWith("Dray/Blind ",StringComparison.Ordinal) ||
-            part.Path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside";
+        internal static bool Inside(KestrelModel.Part part) => Hauler.Sheltered(part.Path);
+        internal override bool Sheltered(string path) => path.Contains(" inside",StringComparison.Ordinal) ||
+            path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || path.StartsWith("Dray/Blind ",StringComparison.Ordinal) ||
+            path is "Dray/Steps" or "Dray/Screens" or "Dray/Inside";
     }
 
     // The driller's rooms are groups of their own. All paint on her bow, waist and
@@ -96,7 +102,8 @@ namespace Heliopause
         internal override bool Engine(KestrelModel.Part part) => false;
         internal override bool Glass(KestrelModel.Part part) => Clear(part) && Bow(part);
         internal override bool Lining(KestrelModel.Part part) => false;
-        internal override bool Within(KestrelModel.Part part) => part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or
+        internal override bool Within(KestrelModel.Part part) => Sheltered(part.Path);
+        internal override bool Sheltered(string path) => path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or
             "Turnstone/Toilet" or "Turnstone/Shop door" or "Turnstone/Pool door" or "Turnstone/Toilet door" or "Turnstone/Toilet lid" or "Turnstone/Drill seat" or "Turnstone/Stick" or "Turnstone/Throttle";
         internal override bool Indoors(KestrelModel.Part part) => part.Parent=="" && !Clear(part) && part.Material is not (TurnstoneModel.Glass or TurnstoneModel.Liquid) &&
             part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or "Turnstone/Toilet" or "Turnstone/Well";
@@ -108,7 +115,7 @@ namespace Heliopause
     sealed class VanSkin : HullSkin
     {
         static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Belly" or "Swift/Bell";
-        static bool Inside(KestrelModel.Part part) => part.Path.EndsWith(" inside",StringComparison.Ordinal);
+        internal override bool Sheltered(string path) => path.EndsWith(" inside",StringComparison.Ordinal);
 
         internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) && !part.Material.StartsWith("Swift lamp",StringComparison.Ordinal);
         internal override bool Plate(KestrelModel.Part part) => part.Parent=="" && part.Path=="Swift/Shell" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
@@ -119,8 +126,8 @@ namespace Heliopause
         internal override bool Engine(KestrelModel.Part part) => part.Path=="Swift/Engines" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
         internal override bool Glass(KestrelModel.Part part) => Clear(part) && part.Path=="Swift/Glass";
         internal override bool Lining(KestrelModel.Part part) => false;
-        internal override bool Within(KestrelModel.Part part) => Inside(part);
-        internal override bool Indoors(KestrelModel.Part part) => Inside(part) && part.Parent=="" && !Clear(part);
+        internal override bool Within(KestrelModel.Part part) => Sheltered(part.Path);
+        internal override bool Indoors(KestrelModel.Part part) => Within(part) && part.Parent=="" && !Clear(part);
         internal override bool Lookout(KestrelModel.Part part) => part.Path=="Swift/Helm inside";
         internal override bool Bow(KestrelModel.Part part) => part.Path=="Swift/Glass";
     }

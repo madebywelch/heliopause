@@ -15404,19 +15404,19 @@
  "roomLevels": [
   {
    "asset": "DrayInside",
-   "triangles": 716568,
+   "triangles": 716996,
    "batches": 233,
    "fromMetres": 0
   },
   {
    "asset": "DrayInsideNear",
-   "triangles": 102736,
+   "triangles": 103144,
    "batches": 219,
    "fromMetres": 12
   },
   {
    "asset": "DrayInsideFar",
-   "triangles": 11524,
+   "triangles": 11920,
    "batches": 24,
    "fromMetres": 60
   }

@@ -1,3 +1,10 @@
+0122
+- Pin a survey and click a green 6 x 12 m strip to order two sections
+- Both robots lay 32 plates from 960 kg of building stock
+- Save mid-build and return to the plate a robot was carrying
+- Keep frost off Swift's window returns and all four cabin interiors
+- Seal the gaps around Dray's steps and cockpit lining
+
 0121
 - Choose New journey for a Swift and iron ore in Vesper's valley
 - Choose Free flight to try the builder robots with a full pack

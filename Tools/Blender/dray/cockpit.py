@@ -28,7 +28,7 @@ class CabRoom(Fitout):
         inn = lambda p: self.inset(p)
         with k.on(tier=2, r=.008):
             for s in (1, -1):
-                for a, b, w in ((NOSE(1, s), NOSE(2, s), .085), (CORNER(1, s), CORNER(2, s), .095), (NOSE(0, s), NOSE(1, s), .070), (CORNER(0, s), CORNER(1, s), .080), (NOSE(1, s), CORNER(1, s), .070), (CORNER(1, s), REAR(1, s), .075), (NOSE(2, s), CORNER(2, s), .070), (CORNER(2, s), REAR(2, s), .070)):
+                for a, b, w in ((NOSE(1, s), NOSE(2, s), .085), (CORNER(1, s), CORNER(2, s), .095), (NOSE(0, s), NOSE(1, s), .136), (CORNER(0, s), CORNER(1, s), .080), (NOSE(1, s), CORNER(1, s), .070), (CORNER(1, s), REAR(1, s), .075), (NOSE(2, s), CORNER(2, s), .070), (CORNER(2, s), REAR(2, s), .070)):
                     a, b = inn(a), inn(b); m = (a + b) / 2; k.beam(a, b, w, .036, "trim", m - V((0, 13.6, 3.8)))
             for i, w in ((1, .070), (2, .075)): a, b = inn(NOSE(i, -1)), inn(NOSE(i, 1)); k.beam(a, b, w, .036, "trim", (a + b) / 2 - V((0, 13.6, 3.8)))
         # No plate of the outer skin shows in a room: the brow above the panes gets the same lining, down the sides as well

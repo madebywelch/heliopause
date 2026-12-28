@@ -380,7 +380,9 @@ For your first pad, choose **Free flight** or gather **720 kg of building stock*
 1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robots** and press **2**. Release **Q** and click level ground within 60 m of Swift. The pair and charger cost 240 kg and need power from the ship or a nearby home.
 2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The pair lays 16 steel plates for another 480 kg. If you run short, the robots park until you bring more stock.
 
-To survey a larger site first, tap **T** with Pad selected. Tap once for Kestrel or twice for Dray. Click to mark the full footprint or drag in 3 m steps. The estimate costs no stock. Use **R** on the earth mover to level the ground, cutting amber areas and filling blue ones. Tap **T** again after Dray to return to the 6 m construction tool. The large outlines are for surveying only.
+To survey a larger site first, tap **T** with Pad selected. Tap once for Kestrel or twice for Dray. Click to mark the full footprint or drag in 3 m steps. The estimate costs no stock. Use **R** on the earth mover to level the ground, cutting amber areas and filling blue ones. Tap **T** again after Dray to return to the 6 m construction tool.
+
+To order two sections together, point inside the survey stakes and click a green **6 × 12 m strip**. The pair lays 32 plates in sequence using **960 kg** of stock. You can save during construction and continue from the last plate.
 
 The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 

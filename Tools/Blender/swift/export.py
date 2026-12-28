@@ -69,6 +69,10 @@ def gather(level):
             for g, p, q in parts:
                 if not len(p): continue
                 while g in alike: g = alike[g]
+                # The jamb runs from the weather seal to the lining, behind the
+                # glass. Keep the outer bead exposed and this return dry, even
+                # where the next level would merge both into one finish.
+                if not whole and n in ("Reveal", "Post edge", "Sash edge", "Door edge"): g = IN[str(k)]
                 if g is None or whole and level > 3 and inner: continue
                 bb = FAR_BODY(b) if whole else b; md = p.mean(1); ids = np.zeros(len(p), int)
                 if whole: paths = np.full(len(p), "Swift/Afar", object)

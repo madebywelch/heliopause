@@ -128,13 +128,54 @@ namespace Heliopause
             game.enabled=false;
         }
 
+        // A paint can be used on both sides of a door. Check the material
+        // that the renderer received, across every assembled level of detail.
+        static void CabinCoats()
+        {
+            int inside=0, outside=0;
+            var leaks=new HashSet<string>();
+            var jambs=new HashSet<string>();
+            var frames=new HashSet<string>();
+            foreach(var model in game.Model.GetComponentsInChildren<KestrelModel>(true))
+            {
+                var skin=model.Type.Skin;
+                foreach(var part in model.Parts)
+                {
+                    var paint=part.Renderer.sharedMaterial;
+                    if(!paint || !paint.HasProperty("_Shelter")) continue;
+                    bool bare=paint.GetFloat("_Shelter")<=0;
+                    bool room=skin.Within(part) || model.Type.Plan==null && skin.Indoors(part);
+                    // The exposed bead and the dry return travel with the window,
+                    // including the two that move independently of the shell.
+                    if(part.Path is "Swift/Trim" or "Swift/Roof window" or "Swift/Door")
+                    {
+                        if(part.Material=="Swift cabin trim / Enamel") { jambs.Add(part.Path); room=true; }
+                        if(bare && part.Material=="Swift frames  /  Gear  /  Enamel") frames.Add(part.Path);
+                    }
+                    if(room)
+                    {
+                        inside++;
+                        if(bare || paint.GetFloat("_Field")>0 || skin.Weathers(part))
+                            leaks.Add(part.Path+" / "+part.Material);
+                    }
+                    else if(skin.Weathers(part) && bare) outside++;
+                }
+            }
+            if(Fleet.Active==ShipType.Swift)
+                Require(jambs.Count==3 && frames.SetEquals(jambs),$"Swift fixed, roof and door windows have {jambs.Count} dry jambs and {frames.Count} exposed frames");
+            Require(inside>0 && outside>0 && leaks.Count==0,
+                $"{Fleet.Active.Name} weather stays outside, {inside} room finishes, {outside} weathered plates, leaks {leaks.Count} {string.Join(", ",leaks)}");
+        }
+
         static IEnumerator Hulls()
         {
             if(!only.Contains("snow-sides")) yield break;
             var cold=RimeSite(1,24);
             yield return Park(cold);
             yield return Sun(24);
-            if(Wanted("snow-sides"))
+            bool cabin=Wanted("snow-sides-cabin");
+            if(cabin) CabinCoats();
+            if(cabin || Wanted("snow-sides"))
             {
                 Front(WeatherPreset.Rain,14);
                 yield return Run(60);
@@ -149,6 +190,15 @@ namespace Heliopause
                 game.StopTurn(cold.Pose*Quaternion.Euler(0,across,0));
                 yield return Run(40);
                 Bare();
+                if(cabin)
+                {
+                    yield return Aboard("bare");
+                    Weathered(10);
+                    Require(Sides.sqrMagnitude>.01f && Snow.Hull>.01f,$"snow and wind reached the hull, sides {Sides:F2} depth {Snow.Hull:F2}");
+                    yield return Aboard("10min");
+                    yield return Round("10min");
+                    yield break;
+                }
                 yield return Round("0min");
                 Weathered(2);
                 yield return Round("2min");

@@ -282,7 +282,11 @@ namespace Heliopause
                 if(Type.Plan!=null && (piece.Empty || piece.Parent==ShipPlan.Stair)) continue;
                 if(hullOnly && !HullPath(piece.Path) || shared && replaced.Contains((piece.Path,piece.Name,piece.Finish))) continue;
                 var material=finishes[piece.Finish];
-                if(HullFinish.Engineering(piece.Name,material.name) is {} place && ageing.TryGetValue(material.name,out var create))
+                var site=HullFinish.Engineering(piece.Name,material.name);
+                if(!site.HasValue && Type.Skin.Sheltered(piece.Path) &&
+                    HullFinish.Site(material.name) is HullFinish.Place.Skin or HullFinish.Place.Gear or HullFinish.Place.Drive)
+                    site=HullFinish.Place.Cabin;
+                if(site is {} place && ageing.TryGetValue(material.name,out var create))
                 {
                     if(!aged.TryGetValue((material.name,place),out var dull))
                     {

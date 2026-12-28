@@ -258,9 +258,7 @@ namespace Heliopause
                 foreach(var pair in site.Pads)
                 {
                     if(pair.Value.Full || next!=0 && pair.Key>next || !site.Fittings.TryGetValue(pair.Key,out var f) || (f.Position-charger.Position).magnitude>HomeLedger.Hose) continue;
-                    bool taken=false;
-                    foreach(var other in site.Crews.Values) taken|=other!=crew && other.Pad==pair.Key;
-                    if(!taken) next=pair.Key;
+                    if(site.Available(crew,f)) next=pair.Key;
                 }
                 if(next!=crew.Pad)
                 {
@@ -281,7 +279,7 @@ namespace Heliopause
             for(int half=0;half<2;half++)
                 for(int order=0;order<RobotPlan.Orders;order++)
                     if(!pad.Has(RobotPlan.Plate(half,order)) && !OnRack(crew,half,order)) need[half]++;
-            int ready=Min(Ledger.Plates(site,this),need[0]+need[1]);
+            int ready=Min(site.ForCrew(crew,Ledger.Plates(site,this)),need[0]+need[1]);
             int left=Min(need[0],ready-Min(need[1],ready/2)), right=ready-left;
             if(pad.Pile[0]!=left || pad.Pile[1]!=right) { (pad.Pile[0],pad.Pile[1])=((byte)left,(byte)right); crew.Revision++; }
         }
@@ -390,7 +388,7 @@ namespace Heliopause
             float share=leg.Seconds>0?Min(1,u.Time/leg.Seconds):1;
             if(leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
             {
-                if(Host && !Ledger.Fetch(site,this)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
+                if(Host && (pad==null || pad.Pile[u.Half]==0 || !Ledger.Fetch(site,this))) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
                 u.Laden=true;
                 if(pad!=null) pad.Sided=true;
                 if(Host) { Touch(); crew.Revision++; }

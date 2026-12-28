@@ -210,10 +210,13 @@ Shader "Heliopause/Hull surface"
                 float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeShift);
                 rest.xz+=home.xz;
                 #endif
+                // The underside stays dry even when we flip its normal for lighting.
+                half room=Room(i.world,i.local);
+                bool behind=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.12;
+                bool sheltered=behind || room>.05;
                 #ifdef _CRUMPLED
-                // Where plates are missing, the opposite side shows its inside.
-                bool within=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.15;
-                if(within) { normal=-normal; i.wear.yw=i.way.w=0; }
+                if(behind) normal=-normal;
+                if(sheltered) { i.wear.yzw=0; i.way.w=0; }
                 Wear wear;
                 wear.crush=i.wear.x; wear.scrape=i.wear.y; wear.eaten=i.wear.z; wear.soil=i.wear.w;
                 wear.way=i.way.xyz; wear.burnt=i.way.w;
@@ -221,9 +224,9 @@ Shader "Heliopause/Hull surface"
                 #else
                 Wear wear=(Wear)0;
                 #endif
-                SurfaceData s=Finish(rest,normal,i.uv,open,wear,i.used);
+                SurfaceData s=Finish(rest,normal,i.uv,open,wear,i.used,sheltered);
                 #ifdef _CRUMPLED
-                if(within)
+                if(behind)
                 {
                     // Anticorrosive primer, as on the frames.
                     s.albedo=half3(.10,.118,.056)*(.75+.5*dot(s.albedo,.333));
@@ -231,20 +234,18 @@ Shader "Heliopause/Hull surface"
                     s.smoothness=.3;
                 }
                 #endif
-                half room=Room(i.world,i.local);
                 #if defined(UNITY_INSTANCING_ENABLED)
                 // A closed room has no sky to mirror either.
                 s.occlusion*=1-.8*room;
                 s.emission=homeGlow;
                 #endif
 
-                // Skin is drawn from both sides. Rain and snow stay on the outer one.
-                bool behind=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.12;
+                // WetHull takes screen derivatives, before any per-pixel selection.
                 [branch] if(_Field>0)
                 {
                     SurfaceData wet=s;
                     WetHull(i.world,wet);
-                    if(!behind) s=wet;
+                    if(!sheltered) s=wet;
                 }
 
                 InputData d=(InputData)0;
@@ -261,7 +262,7 @@ Shader "Heliopause/Hull surface"
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
-                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,s,d.normalWS);
+                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),sheltered,s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
                 d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
                 d.normalizedScreenSpaceUV=screen;

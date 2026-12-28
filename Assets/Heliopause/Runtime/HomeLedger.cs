@@ -10,7 +10,7 @@ namespace Heliopause
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -480,7 +480,7 @@ namespace Heliopause
             site=Find(edit.Site);
             if(edit.Site==0)
             {
-                if(edit.Action is not (HomeAction.Place or HomeAction.Bundle or HomeAction.Set) || !edit.Anchor.Valid) return HomeRefusal.Changed;
+                if(edit.Action is not (HomeAction.Place or HomeAction.Bundle or HomeAction.Set or HomeAction.Strip) || !edit.Anchor.Valid) return HomeRefusal.Changed;
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
@@ -501,12 +501,13 @@ namespace Heliopause
                 HomeAction.Cable=>Cable(site,edit,world,ref change),
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
+                HomeAction.Strip=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
             };
             if(no!=HomeRefusal.None) return no;
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
-            if(edit.Action is HomeAction.Place or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
+            if(edit.Action is HomeAction.Place or HomeAction.Strip or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
             // A shelter opens with the charge that it was folded with.
             if(edit.Action==HomeAction.Bundle)
                 foreach(var part in Kit(edit.Key,edit.Amount&3,edit.Amount>>2&3))

@@ -184,7 +184,11 @@ class HoldRoom(Fitout):
             for s in (1, -1): k.span(s * 1.997, s * 2.42, y + .0205, y + .028, DECK - .02, 4.180, "hrib")
             k.span(-2.42, 2.42, y + .0205, y + .028, 4.172, 4.340, "hrib")
         with k.on(tier=2, r=0):
-            for s in (1, -1): k.span(s * 1.9615, s * 1.999, y - .0205, y + .029, DECK - .03, 4.160, "hrubber")
+            # The lip sits just forward of the folded side rails. It closes
+            # their running clearance without entering the swept volume.
+            for s in (1, -1):
+                lip = [(1.9615, -.0205), (1.999, -.0205), (1.999, .029), (1.942, .029), (1.942, .009), (1.9615, .009)]
+                k.prism([(s * x, y + dy) for x, dy in lip], "z", DECK - .03, 4.160, "hrubber")
             k.span(-1.97, 1.97, y - .0205, y + .029, 4.1535, 4.176, "hrubber"); k.span(-1.875, 1.875, y - .0545, y - .010, 4.018, 4.174, "hrubber"); k.span(-1.955, 1.955, y - .0545, y - .040, 1.05, 1.165, "hrubber")
 
     def hold_front(self):

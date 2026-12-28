@@ -112,7 +112,7 @@ half3 Temper(half heat)
     return lerp(c,half3(.42,.42,.44),smoothstep(.74,.95,heat));
 }
 
-SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
+SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bool sheltered)
 {
     float3 dx=ddx_fine(p), dy=ddy_fine(p);
     float3 bx=ddx_fine(n), by=ddy_fine(n);
@@ -184,7 +184,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
     metal=max(metal,make.b);
 
     float grime=0, soot=0, runs=0;
-    [branch] if(_Plating>0)
+    [branch] if(_Plating>0 && !sheltered)
     {
         Sheet s=Plates(p,n,pixel,.007*wear.crush*wear.crush);
         float2 run=float2(p.z,p.y);
@@ -204,7 +204,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
         coat*=1-s.gap;
         roughness=lerp(roughness,.8,s.gap);
     }
-    [branch] if(_Field>0)
+    [branch] if(_Field>0 && !sheltered)
     {
         // Landing jets throw dust over the keel and bake the skin around
         // the nozzles. Positions are the outlets in KestrelDrives.
@@ -311,7 +311,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
     roughness+=.22*rub;
     coat*=1-saturate(bare+.7*rub);
 
-    [branch] if(_Eroded>0 && _Plating>0)
+    [branch] if(_Eroded>0 && _Plating>0 && !sheltered)
     {
         // Acid and heat take the paint from exposed faces first and leave
         // dull, pitted metal with a stained edge.
@@ -323,7 +323,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
         metal=max(metal*(1-bald),.55*bald);
         coat*=1-max(bald,stain);
     }
-    [branch] if(_ScourDust.a>0)
+    [branch] if(_ScourDust.a>0 && !sheltered)
     {
         // Skin that went through the ground lost its paint in long scratches
         // and holds the soil. Splashes reach a little above that line.

@@ -166,11 +166,21 @@ class LockRoom(Fitout):
             for a, b in ((x0 - .070, x0 - .040), (x1 + .040, x1 + .070)): k.span(a, b, 7.862, 7.906, z0 - .020, z1 + .078, "hgun")
             k.span(x0 - .070, x1 + .070, 7.862, 7.906, z1 + .040, z1 + .078, "hgun")
         with k.on(tier=1, r=0):
-            q = lambda e, y: [V((x, y, zz)) for x, zz in ((x0 - .055 - e, z0 + .02 - e), (x1 + .055 + e, z0 + .02 - e), (x1 + .055 + e, z1 + .06 + e), (x0 - .055 - e, z1 + .06 + e))]
-            fold = ((.0, 7.900), (.0, 7.908), (.05, 7.918), (.05, 7.926), (.004, 7.936), (.004, 7.944), (.05, 7.954), (.05, 7.962), (.0, 7.972), (.0, 7.996))
-            k.loft([q(e, y) for e, y in fold] + [q(e + .006, y) for e, y in fold[::-1]], "hrubber", False, True)      # it has two sides, for whoever stands in it
+            # Land the second fold inside the sprung frame before its aft edge.
+            # Its upturned foot laps the moving riser, even at full extension.
+            def q(e, y, turn):
+                lo, hi = z0 + .02 - e + turn, z1 + .06 + e
+                left, right = x0 - .055 - e, x1 + .055 + e
+                return [V((x, y, zz)) for x, zz in ((left, lo), (right, lo), (right, hi), (left, hi))]
+            fold = ((0, 7.900, 0), (0, 7.908, 0), (.05, 7.917, 0), (.05, 7.923, 0), (.004, 7.931, 0), (.004, 7.936, 0),
+                    (.05, 7.944, 0), (.05, 7.950, 0), (0, 7.959, 0), (0, 7.973, .110), (0, 7.996, .110))
+            k.loft([q(*f) for f in fold] + [q(e + .006, y, t) for e, y, t in fold[::-1]], "hrubber", False, True)
             k.span(x0 - .05, x1 + .05, 7.758, 7.903, DECK, z0 - .011, "hgun")                                        # under the sill, beside the first step
         a, b = CELLDOOR["leaf"]; w = x1 - x0
+        # A rebated stop seals the leading edge. Leave 1 mm for the leaf to slide free.
+        with k.on(tier=2, r=.0015):
+            k.prism([(x1 + .019, a - .004), (x1 + .042, a - .004), (x1 + .042, b + .018),
+                     (x1 + .005, b + .018), (x1 + .005, b + .001), (x1 + .019, b + .001)], "z", z0, z1 + .003, "hrubber")
         D = self.part("Cell door", ((x0 + x1) / 2, (a + b) / 2, (z0 + z1) / 2), "slide", -X, 0, -CELLDOOR["slide"], None, "Cell door", "door")
         with k.on(body=D, tier=2, r=.005): k.span(x0 - .022, x1 + .018, a, b, z0 + .008, z1 + .022, "hteal")
         with k.on(body=D, tier=1, r=.004):

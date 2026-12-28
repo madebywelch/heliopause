@@ -92,10 +92,10 @@ namespace Heliopause
             Require(ShipType.Find(3)==Ship && ShipType.Named("Dray")==Ship && Ship.Id==3,"ship number 3 is the Dray");
             Require(JourneyRecord.Schema>4,"every ship is written in a version that older builds refuse, so none reads the Dray as a Kestrel");
             Require(Ship.Garage==VehicleHold.Hauler && Near(plan.ramp.hinge,Ship.Garage.Hinge),"vehicles drive in over the hinge of the ramp");
-            foreach(var (berth,spec) in new[]{(plan.berths[0],VehicleSpec.Drover),(plan.berths[1],VehicleSpec.Trike)})
+            foreach(var spec in new[]{VehicleSpec.Drover,VehicleSpec.Trike})
             {
                 var at=Ship.Garage.Start(spec);
-                Require(berth.name==spec.Callsign.Replace("Cargo ","") && Near(berth.position,at.position),berth.name+" stands where the table has it");
+                Require(at.position.x<0 && (spec==VehicleSpec.Trike ? at.position.z>0 : at.position.z<0),spec.Callsign+" starts to port with a clear lane to starboard");
                 Require(Ship.Garage.Holds(spec,at.position,at.rotation) && Ship.Garage.Serves(spec,at.position,at.rotation),"within reach of its line");
                 Require(!VehicleHold.Freighter.Holds(spec,at.position,at.rotation),"and not where a Sounder has room");
             }
@@ -126,8 +126,11 @@ namespace Heliopause
             var fore=plan.Find(plan.jets,j=>j.name=="LateralFore","fore side jet");
             var aft=plan.Find(plan.jets,j=>j.name=="LateralAft","aft side jet");
             Require(Near(Arm(plan.lift[0],plan.lift[2]),Ship.LiftArms) && Near(Arm(fore,aft),Ship.SideArms),"the mixer knows the arms of this ship");
-            var toilet=plan.Door("Toilet door");
-            Require(Near(toilet.center,new Vector3(-.52f,2.4f,10.795f)) && Near(plan.Door("Hold door").center.z,4.6f) && Near(plan.Door("Cell door").center.z,7.723f),"doors stand in their bulkheads");
+            foreach(var door in Ship.Air.Doors.ToArray().Where(d=>d.B.HasValue))
+            {
+                var opening=plan.Door(door.Leaf);
+                Require(Near(opening.center.x,door.Sill.x) && Near(opening.center.z,door.Sill.z),door.Leaf+" stands in its bulkhead");
+            }
         }
 
         // Which rooms anybody can see from where, and no level that flutters.
@@ -219,15 +222,17 @@ namespace Heliopause
         // on the stick can feel, and still able to fly.
         static void Weight()
         {
-            ShipMass Load(float kilograms) => new(Ship,WaterState.Full,0,kilograms-Ship.DryKg-WaterState.FreshCapacity);
-            Vector3 Rise(ShipMass mass) => ProximityFlight.Thrust(Quaternion.identity,Vector3.up,1000,false,Vector3.zero,Vector3.down*9.81f,20,1,1f/60,
-                Vector3.zero,1,mass.AccelerationScale,mass.DragScale,false,mass.Lift)+Vector3.down*9.81f;
-            Vector3 Hover(ShipMass mass) => ProximityFlight.Thrust(Quaternion.identity,Vector3.zero,1000,true,Vector3.zero,Vector3.down*9.81f,20,1,1f/60,
-                Vector3.zero,1,mass.AccelerationScale,mass.DragScale,false,mass.Lift)+Vector3.down*9.81f;
-            Require(Rise(Load(90000)).y<0 && Hover(Load(90000)).y<0,"ninety tonnes do not fly");
-            Require(Mathf.Abs(Hover(Load(78000)).y)<.01f && Rise(Load(78000)).y is >0 and <.6f,"seventy eight tonnes hover and barely climb");
+            double radius=OceanWorld.RadiusOf(0);
+            var gravity=Vector3.down*(float)(BinarySystem.Mu(0)/(radius*radius));
+            ShipMass Load(float kilograms) => new(Ship,WaterState.Full,0,kilograms-Ship.ParkedKg);
+            Vector3 Rise(ShipMass mass) => ProximityFlight.Thrust(Quaternion.identity,Vector3.up,1000,false,Vector3.zero,gravity,20,1,1f/60,
+                Vector3.zero,1,mass.AccelerationScale,mass.DragScale,false,mass.Lift)+gravity;
+            Vector3 Hover(ShipMass mass) => ProximityFlight.Thrust(Quaternion.identity,Vector3.zero,1000,true,Vector3.zero,gravity,20,1,1f/60,
+                Vector3.zero,1,mass.AccelerationScale,mass.DragScale,false,mass.Lift)+gravity;
+            Require(Rise(Load(90000)).y<0 && Hover(Load(90000)).y<0,"ninety tonnes do not fly on Vesper");
+            Require(Mathf.Abs(Hover(Load(78000)).y)<.01f && Rise(Load(78000)).y is >0 and <.6f,"seventy eight tonnes hover and barely climb on Vesper");
             var kestrel=new ShipMass(ShipType.Kestrel,WaterState.Full,0,0);
-            var empty=Load(Ship.DryKg+WaterState.FreshCapacity);
+            var empty=Load(Ship.ParkedKg);
             var full=Load(38000);
             Require(float.IsPositiveInfinity(kestrel.Lift) && kestrel.AccelerationScale==1 && kestrel.TurnScale==1,"Kestrel's engines have no new limit");
             Require(Rise(empty).y>Rise(full).y && Rise(full).y>Rise(Load(58000)).y && Rise(Load(58000)).y>1.5f,"freight costs climb, and a full ship still climbs");
@@ -297,6 +302,8 @@ namespace Heliopause
             for(float t=0;t<seconds && !done();t+=Frame) { Input(); yield return null; }
             Require(done(),check);
         }
+
+        static Vector3 Panel(string door,int side) => game.Model.Rig.Plan.Door(door).panels[side].position;
 
         static IEnumerator Use(Vector3 point,string prompt)
         {
@@ -395,6 +402,7 @@ namespace Heliopause
             // Failure paths first: nothing opens from across the room.
             yield return Walk(-1.2f,6.1f);
             yield return Aim(new(.06f,1.3f,7.72f));
+            Require(!game.Prompt.Contains("Open engineering door"),"the cell door stays out of reach across the lock");
             yield return Walk(.0f,6.0f);
             yield return Aim(new(.06f,1.3f,7.72f));
             Require(game.Prompt.Contains("Open engineering door"),"the cell door is in reach from the lock");
@@ -405,15 +413,17 @@ namespace Heliopause
             Require(game.Bay.Door.Open,"it does not close on somebody in the doorway");
             yield return Walk(.1f,9.9f);
             Require(game.transform.position.y is >1.36f and <1.46f && game.AirRoom==Room.Cabin,"seven steps lead up to the crew");
-            yield return Use(new(-.47f,2.52f,8.25f),"Close engineering door");
+            yield return Walk(.06f,8.95f);
+            yield return Use(Panel("Cell door",1),"Close engineering door");
             yield return Until(()=>game.Bay.Door.Aperture==0,3,"the cell door shuts behind the pilot");
             yield return Walk(.15f,10.75f);
-            yield return Use(new(-.52f,2.6f,10.8f),"Open toilet");
+            var washroom=Panel("Toilet door",0);
+            yield return Use(washroom,"Open washroom");
             yield return Until(()=>game.joinery.WetAperture==1,3,"the toilet opens");
             yield return Walk(-.86f,10.78f);
             Require(game.AirRoom==Room.WetRoom,"the toilet is a room of its own");
             yield return Walk(.15f,10.78f);
-            yield return Use(new(-.458f,2.58f,11.227f),"Close toilet");
+            yield return Use(washroom,"Close washroom");
             yield return Until(()=>game.joinery.WetAperture==0,3,"and closes again");
             yield return Walk(.05f,12.95f);
             yield return Use(KestrelHelm.Seat+Vector3.up*.8f,"Take the helm");
@@ -423,12 +433,13 @@ namespace Heliopause
             yield return Wait(.6f);
             Require(game.Seat==Expedition.Station.Walking && !game.ChangingSeat && game.AirRoom==Room.Cabin,"and gets up again");
             yield return Walk(.1f,9.9f);
-            yield return Use(new(-.47f,2.52f,8.25f),"Open engineering door");
+            yield return Walk(.06f,8.95f);
+            yield return Use(Panel("Cell door",1),"Open engineering door");
             yield return Until(()=>game.Bay.Door.Aperture==1,3,"the cell door opens from the crew's side");
             yield return Walk(.06f,8.6f);
-            yield return Walk(.06f,6.2f);
+            yield return Walk(.06f,6.6f);
             Require(game.transform.position.y<.06f && game.AirRoom==Room.Engineering,"back down in the lock");
-            yield return Use(new(.76f,1.14f,7.755f),"Close engineering door");
+            yield return Use(Panel("Cell door",0),"Close engineering door");
         }
 
         static IEnumerator Ramp()
@@ -438,13 +449,13 @@ namespace Heliopause
             yield return Until(()=>game.Bay.CargoDoor.Aperture==1,3,"the hold door slides into its bulkhead");
             yield return Walk(0,3.4f);
             Require(game.AirRoom==Room.Cargo,"the hold is a room of its own");
-            yield return Use(new(1.02f,1.2f,4.47f),"Close cargo bulkhead");
+            yield return Use(Panel("Hold door",0),"Close cargo bulkhead");
             yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"the hold door shuts");
             Require(!game.RampRequested && !game.CargoRamp.Aim(new Ray(game.eyes.transform.position,Vector3.back)),"no switch reaches across the hold");
             // Standing on the sill, inside, is safe while it opens.
             yield return Walk(1.2f,-6.6f);
             Capture("hold");
-            yield return Use(new(2.168f,1.6f,-7.788f),"Lower stern ramp");
+            yield return Use(Panel("Ramp",2),"Lower stern ramp");
             Require(game.RampRequested,"the ramp starts down");
             yield return Until(()=>game.CargoRamp.Progress>.3f,6,"its leaves unfold");
             Require(!game.CargoRamp.Walkable && Pressure(Room.Cargo)<101.2f,"nobody can walk on a folding ramp, and the hold is open to the weather");
@@ -463,12 +474,12 @@ namespace Heliopause
             Require(game.Feet.Grounded && game.Outside && !game.CargoRamp.IsRider(game.transform.position),"and steps off onto the ground");
             // Under the leaves nobody may raise it.
             yield return Walk(0,-13);
-            yield return Aim(new(2.3f,1.13f,-8.8f));
+            yield return Aim(Panel("Ramp",0));
             Require(game.RampBlocked,"a pilot on the ramp keeps it down");
             yield return Walk(0,tip.z-1.4f);
             yield return Walk(3.4f,tip.z-.8f);
             yield return Walk(3.3f,-10.4f);
-            yield return Use(new(2.3f,1.13f,-8.8f),"Raise and seal");
+            yield return Use(Panel("Ramp",0),"Raise and seal");
             yield return Until(()=>game.CargoRamp.Safe,12,"the switch on the stern post raises it");
         }
 
@@ -479,68 +490,67 @@ namespace Heliopause
             return false;
         }
 
-        static float Angle(string body) => Quaternion.Angle(Quaternion.identity,game.Model.Rig.Body(body).localRotation);
-
-        // Switches, a drawer, a case on a stand and the crane over it.
+        // Switches, a drawer, a case on the open deck and the crane over it.
         static IEnumerator Hands()
         {
             var levels=game.Model.GetComponent<HullLevels>();
-            yield return Walk(1.15f,6.7f);
-            yield return Use(new(1.93f,1.98f,7.61f),"Hold lamps");
-            Require(!game.systems.IsOn("Hold") && !Lit("Hold port 3") && Lit("Lock overhead port fore"),"the board in the lock puts the hold out and nothing else");
-            yield return Wait(.4f);
-            Require(Near(Angle("Circuit hold"),36,.5f) && Near(Angle("Lamps hold"),36,.5f),"every switch of that circuit lies over");
-            var set=game.Model.Parts.First(p=>p.Gathered && p.Path=="Dray/Lock inside" && game.Model.Rig.Pieces(p).Any(q=>q.Parent=="Circuit hold"));
-            Require(game.Model.Rig.Pieces(set).Where(q=>q.Parent=="Circuit hold").All(q=>!q.Idle) && !set.Idle,"and is drawn by itself, the others with their board");
-            yield return Use(new(1.93f,1.98f,7.61f),"Hold lamps");
-            yield return Wait(.4f);
-            Require(game.systems.IsOn("Hold") && Lit("Hold port 3") && Near(Angle("Circuit hold"),0,.5f) && game.Model.Rig.Pieces(set).Where(q=>q.Parent=="Circuit hold").All(q=>q.Idle),"and back");
-            var plan=game.Model.Rig.Plan;
+            var rig=game.Model.Rig;
+            var plan=rig.Plan;
             var drawer=plan.Find(plan.touch,t=>t.name=="Bench 2","drawer");
+            var slide=plan.Find(plan.bodies,b=>b.name==drawer.body,drawer.body);
+            var set=game.Model.Parts.First(p=>p.Gathered && rig.Pieces(p).Any(q=>q.Parent==drawer.body));
+            bool Parked(bool idle) => !set.Idle && rig.Pieces(set).Where(q=>q.Parent==drawer.body).All(q=>q.Idle==idle);
             yield return Walk(.45f,6.6f);
-            yield return Use(drawer.grip,"Open seals");
-            yield return Until(()=>game.Model.Rig.Body("Bench 2").localPosition.magnitude>.45f,2,"a drawer of the bench runs out");
-            yield return Use(drawer.grip+Vector3.left*.49f,"Close seals");
-            yield return Until(()=>game.Model.Rig.Body("Bench 2").localPosition.magnitude==0,2,"and in");
+            yield return Use(drawer.grip,"Open drawer");
+            var stroke=slide.max*slide.axis;
+            yield return Until(()=>Near(rig.Body(drawer.body).localPosition,stroke),2,"the bench drawer runs to its stop");
+            Require(Parked(false),"the open drawer is drawn separately from the bench");
+            yield return Use(drawer.grip+stroke,"Close drawer");
+            yield return Until(()=>Near(rig.Body(drawer.body).localPosition,Vector3.zero) && Parked(true),2,"the closed drawer is drawn with its neighbours again");
             Capture("lock-lit");
 
             yield return Walk(0,5.6f);
             yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
             yield return Until(()=>game.Bay.CargoDoor.Aperture==1,3,"into the hold");
             yield return Walk(.1f,3.6f);
-            yield return Use(new(1.02f,1.2f,4.47f),"Close cargo bulkhead");
+            yield return Use(Panel("Hold door",0),"Close cargo bulkhead");
             yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"its door shuts");
             yield return Wait(.6f);
             Require(game.VesselLights.Capturing || levels.Shown==(HullLevels.Part.All&~HullLevels.Part.Out),$"every room is drawn and the hull outside is not, {levels.Shown}");
-            var crane=game.Rack.Crane;
+            var lamps=plan.Find(plan.touchPlates,p=>p.name=="Hold lamps","hold lights");
+            bool deck=game.systems.IsOn("Deck");
+            yield return Use(lamps.center,"Hold lamps");
+            yield return Until(()=>!game.systems.IsOn("Hold") && !Lit("Hold port 3"),2,"the hold plate puts out its lamps");
+            Require(game.systems.IsOn("Deck")==deck,"the lock keeps its own lighting");
+            yield return Use(lamps.center,"Hold lamps");
+            yield return Until(()=>game.systems.IsOn("Hold") && Lit("Hold port 3"),2,"the hold lights come back");
+            var crane=game.Cargo.Crane;
             Require(crane!=null && !crane.Moving,"the crane waits at the front wall");
             var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
             (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
             Require(game.Manifest.Restore(new[]{job},1200,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
-            yield return Aim(new(.4f,1.4f,-2));
-            Require(game.Prompt.Contains("Stand 1"),$"the prompt names its stand, '{game.Prompt}'");
             float light=game.Mass.Kilograms;
             yield return Walk(.15f,2.9f);
-            yield return Use(new(.86f,.50f,2.9f),"on stand 1");
-            Require(game.Manifest[0].Stage==FreightStage.Secured && game.Mass.Kilograms>=light,"a case goes onto the stand");
-            yield return Wait(.2f);
-            Require(!crane.Moving,"the crane waits for somebody to drive it");
+            var floor=new Vector3(1.23f,0,2.42f);
+            yield return Use(floor,"Set down");
             yield return Wait(.6f);
-            Require(Near(Angle("Stand 1 lock inner"),58,.5f) && Near(Angle("Stand 1 lock outer"),58,.5f) && Near(Angle("Stand 2 lock inner"),0,.5f),"two locks hold the crate, those of an empty stand lie open");
-            yield return Use(new(.86f,.50f,2.9f),"Release");
-            yield return Until(()=>Near(Angle("Stand 1 lock inner"),0,.5f),2,"they let go of it");
+            var caseOnDeck=game.Manifest[0];
+            Require(caseOnDeck.Stage==FreightStage.Secured && game.Mass.Kilograms>=light,"the ship carries the case");
+            Require(Near(caseOnDeck.Rest,floor+Vector3.up*ShipCargo.Feet,.12f),"the case rests on the part of the deck the pilot chose");
+            Require(!crane.Moving,"the crane waits for somebody to drive it");
+            yield return Use(caseOnDeck.Rest,"Pick up");
             Require(game.Manifest.CarriedBy(game.FreightPeer)!=null,"and it is in hand again");
             game.Manifest.Restore(Array.Empty<Shipment>(),1200,0);
             yield return Until(()=>!crane.Moving,8,"the crane comes to rest");
             yield return Walk(.6f,3.9f);
-            yield return Use(new(1.52f,1.45f,4.44f),"Drive the crane");
+            yield return Use(crane.Control,"Take the crane control");
             Require(game.Craning,"the box on the wall takes its controls");
             yield return Tap(Key.E);
             yield return Walk(.1f,3.7f);
-            yield return Use(new(.975f,1.2f,4.47f),"Open cargo bulkhead");
+            yield return Use(Panel("Hold door",0),"Open cargo bulkhead");
             yield return Until(()=>game.Bay.CargoDoor.Aperture==1,3,"and back to the lock");
             yield return Walk(0,5.6f);
-            yield return Use(new(1.065f,1.2f,4.73f),"Close cargo bulkhead");
+            yield return Use(Panel("Hold door",1),"Close cargo bulkhead");
             yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"with the hold shut");
         }
 
@@ -572,11 +582,11 @@ namespace Heliopause
         static IEnumerator Vehicles()
         {
             var (trike,rover)=(game.Trike,game.Drover);
-            Require(trike?.Docked==true && rover?.Docked==true && !trike.Crowded && !rover.Crowded,"trike and Drover stand in their berths");
+            Require(trike?.Docked==true && rover?.Docked==true && !trike.Crowded && !rover.Crowded,"trike and Drover have room on the deck");
             Require(game.Cells.Ledger.All.Count>=4,"with their fuel cells");
             var home=(rover.Root.position,rover.Root.rotation);
             yield return Walk(3.3f,-10.4f);
-            yield return Use(new(2.3f,1.13f,-8.8f),"Lower stern ramp");
+            yield return Use(Panel("Ramp",0),"Lower stern ramp");
             yield return Until(()=>game.CargoRamp.Open,12,"the ramp comes down for the vehicles");
             yield return Walk(3.4f,game.CargoRamp.Tip.z-1.4f);
             yield return Walk(0,game.CargoRamp.Tip.z-1.4f);
@@ -609,7 +619,7 @@ namespace Heliopause
             yield return Walk(0,end-1.4f);
             yield return Walk(3.4f,end-.8f);
             yield return Walk(3.3f,-10.4f);
-            yield return Use(new(2.3f,1.13f,-8.8f),"Raise and seal");
+            yield return Use(Panel("Ramp",0),"Raise and seal");
             yield return Until(()=>game.CargoRamp.Safe,12,"the ramp shuts behind both of them");
         }
 
@@ -625,7 +635,7 @@ namespace Heliopause
             Capture("stair");
             // The switch hangs on the wall ahead of the stair, within reach of the ground.
             yield return Walk(-4.3f,7.75f);
-            yield return Use(new(-2.56f,1.05f,7.72f),"Open hatch");
+            yield return Use(Panel("Crew door",0),"Open hatch");
             yield return Until(()=>game.HatchAperture==1,4,"the plug comes out and runs aft");
             Require(!game.seal.enabled && Near(game.hatch.localPosition,new Vector3(-.135f,0,-1.24f),.01f),"the crew door stands beside its opening");
             yield return Walk(-4.6f,6.5f);
@@ -634,7 +644,7 @@ namespace Heliopause
             yield return Until(()=>game.HatchAperture==0,6,"the door shuts behind them");
             yield return Until(()=>Pressure(Room.Engineering)>100 && !game.OnSuit,40,"the lock fills again");
             // Out again, and in by the lever inside.
-            yield return Use(new(-2.2f,1.3f,7.42f),"Open hatch");
+            yield return Use(Panel("Crew door",1),"Open hatch");
             yield return Until(()=>game.HatchAperture==1,4,"it opens from the inside");
             yield return Walk(-4.7f,6.5f);
             Require(game.Outside && game.Feet.Grounded && game.transform.position.y<-.9f,"and lets the pilot down to the ground");
@@ -754,7 +764,9 @@ namespace Heliopause
                     var door=root.GetComponentsInChildren<Transform>(true).First(t=>t.name=="Crew door" && t.childCount>0);
                     Require(Near(door.localPosition,new Vector3(-.135f,0,-1.24f),.01f),"its crew door stands open");
                     var hold=root.GetComponentsInChildren<Transform>(true).First(t=>t.name=="Hold door" && t.childCount>0);
-                    Require(Near(hold.localPosition.x,CargoDoor.RigTravel,.01f),"and so does its hold door");
+                    var plan=ShipPlan.Load(type.Plan);
+                    var leaf=plan.Find(plan.bodies,b=>b.name==plan.Door("Hold door").body,"hold door slide");
+                    Require(leaf.max>0 && Near(hold.localPosition,leaf.axis*leaf.max,.01f),"and so does its hold door");
                     var jets=shown.Where(r=>r.name=="Plasma").ToArray();
                     Require(jets.Length==2 && jets.All(j=>Near(Mathf.Abs(root.InverseTransformPoint(j.transform.position).x),4.72f,.05f)),"two flames leave its two bells");
                 }

@@ -15,16 +15,21 @@ class CellRoom(Fitout):
 
     def skin(self, at, us, vs, mat, skip=(), t=.012, r=.003, screws=True, gap=.0018):
         """Panels on a wall frame, their faces flush with it."""
+        # Seat the panel reveals on recessed strips. Horizontal strips lap the
+        # bends in the hull, vertical ones tuck behind those at each crossing.
+        with self.k.on(tier=2, r=0):
+            for v in vs: at.box(us[0], us[-1], v - .009, v + .009, -.010, -.007, "crubber")
+            for u in us[1:-1]: at.box(u - .009, u + .009, vs[0], vs[-1], -.012, -.009, "crubber")
         for i, (a, b) in enumerate(zip(us, us[1:])):
             for j, (c, d) in enumerate(zip(vs, vs[1:])):
                 if (i, j) in skip: continue
                 with self.k.on(tier=2, r=r): at.box(a + gap, b - gap, c + gap, d - gap, -t - .0006, 0, mat[j % len(mat)] if isinstance(mat, (list, tuple)) else mat)
                 if screws and b - a > .12 and d - c > .10: at.bolts([(x, y) for x in (a + .022, b - .022) for y in (c + .022, d - .022)], 0, .0045, "csteel")
 
-    def pane(self, at, a1, a2, b1, b2, mat="trim"):
+    def pane(self, at, a1, a2, b1, b2, sill, head, mat="trim"):
         """Reveal and frame of a window that the shell already has."""
         with self.k.on(tier=1, r=.004):
-            for q in ((a1 - .03, a1, b1 - .03, b2 + .03), (a2, a2 + .03, b1 - .03, b2 + .03), (a1, a2, b1 - .03, b1), (a1, a2, b2, b2 + .03)): at.box(*q, -.022, .008, mat)
+            for q in ((a1 - .03, a1, sill, head), (a2, a2 + .03, sill, head), (a1, a2, sill, b1), (a1, a2, b2, head)): at.box(*q, -.022, .008, mat)
 
     def sleeve(self, s, y1, y2, win, t=.10):
         """Lines the hole that hull.cell cuts into its plate for a window, from the seal of the glass to the wall, and fills its cut corners behind the square frame."""
@@ -55,20 +60,24 @@ class CellRoom(Fitout):
         with k.on(tier=0, r=.002):
             for y in (9.62, 10.76, 11.86): k.span(-1.20, 1.20, y - .012, y + .012, top - .006, top, "trim")
         for s in (1, -1):
-            ya = 9.64 if s > 0 else WC["niche"][0]
+            # Bury the bevel inside the transverse wall on both sides.
+            ya = 9.63 if s > 0 else WC["niche"][0] - .015
+            edge = s * LINER[0][0]
+            with k.on(tier=2, r=0): k.span(edge - .012, edge + .012, ya, y1, z - .012, z - .004, "crubber")
             at = lambda i: self.slope(s, i, ya, y1)
             A = lambda *ys: sorted((y1 - y if s > 0 else y - ya) for y in ys)
             low, h = at(0); self.skin(low, A(ya, 11.18, y1), [0, h], "cream", screws=False)
             w, h = at(1); b = lambda q: (q - 3.13) / (4.58 - 3.13) * h
             # Two windows a side: a small one by the table and the toilet, a larger one over bunk and sink
-            wins = [(10.26, 10.82, 3.738, 4.286), (11.532, 12.379, 3.678, 4.377)]
+            wins = [(10.26, 10.82, 3.750, 4.266, 3.720, 4.296), (11.532, 12.379, 3.695, 4.354, 3.65, 4.40)]
             us = A(ya, 10.23, 10.85, 11.502, 12.409, y1); vs = [0, b(3.65), b(4.40), h]
             if s > 0: self.skin(w, us, vs, ["cream", "quilt", "cream"], {(1, 1), (3, 1)}, screws=True)
             else: self.skin(w, us, vs, "cream", {(1, 1), (3, 1)})
             self.sleeve(s, 11.24, 9.84, (.30, .70, .42, .78)); self.sleeve(s, 12.70, 11.24, (.22, .80, .38, .84))
-            for a1, a2, z1, z2 in wins: q = A(a1, a2); self.pane(w, q[0], q[1], b(z1), b(z2))
+            for a1, a2, z1, z2, sill, head in wins:
+                q = A(a1, a2); self.pane(w, q[0], q[1], b(z1), b(z2), b(sill), b(head))
             with k.on(tier=1, r=.002):                                        # fillers above and below the small window
-                q = A(10.23, 10.85); w.box(q[0], q[1], b(3.65), b(3.708), -.012, 0, "cream"); w.box(q[0], q[1], b(4.316), b(4.40), -.012, 0, "cream")
+                q = A(10.23, 10.85); w.box(q[0], q[1], b(3.65), b(wins[0][4]), -.012, 0, "cream"); w.box(q[0], q[1], b(wins[0][5]), b(4.40), -.012, 0, "cream")
             up, h = at(2); self.skin(up, A(ya, 11.18, y1), [0, h], "cream", screws=False)
         # Light: two long strips on their own switch, dim ones for the night
         up = At(k, (0, 0, top), Y, X)
@@ -159,7 +168,7 @@ class CellRoom(Fitout):
     def dinette(self):
         """Room for two: one on the bench, one on the end of the bunk. The leaf hangs down when nobody eats."""
         k, z, T = self.k, CAB, TABLE; (x0, x1), (y0, y1), h = T["x"], T["y"], T["top"]
-        with k.on(tier=2, r=.004): k.prism([(.630, z), (1.250, z), (1.412, 3.13), (1.338, 4.58), (1.212, CREW_CEIL), (.630, CREW_CEIL)], "y", 9.606, 9.645, "cream")
+        with k.on(tier=2, r=.004): k.prism([(.630, z), *((x + .006, h) for x, h in LINER), (.630, CREW_CEIL)], "y", 9.606, 9.645, "cream")
         at = At(k, (1.25, 10.02, z), -X)                                          # bench, facing forward. a runs to port
         with k.on(tier=2, r=.004): at.box(.010, .610, 0, .37, -.37, -.352, "sage"); at.box(.010, .026, 0, .37, -.352, -.02, "sage"); at.box(.594, .610, 0, .37, -.352, -.02, "sage")
         with k.on(tier=2, r=0): at.box(.018, .602, 0, .070, -.055, -.040, "trim")          # toe board, so nobody looks under the seat
@@ -186,7 +195,7 @@ class CellRoom(Fitout):
     def washroom(self):
         """A wet cell as on a boat: toilet and sink stand in the shower. Behind a sliding door, with room to turn between them."""
         k, z, W = self.k, CAB, WC; (xi, xo), (y0, y1), (d0, d1), (n0, nx) = W["x"], W["y"], W["door"], W["niche"]; top, head = CREW_CEIL, z + 2.0
-        hull = lambda a, b, x: k.prism([(-1.250, z), (x, z), (x, top), (-1.212, top), (-1.338, 4.58), (-1.412, 3.13)][::-1], "y", a, b, "cream")
+        hull = lambda a, b, x: k.prism([(-u - .006, h) for u, h in LINER] + [(x, top), (x, z)], "y", a, b, "cream")
         with k.on(tier=2, r=.003):
             for x1, x2 in ((xo - .014, xo), (xi, xi + .014)):
                 k.span(x1, x2, y0 - .06, d0, z, top, "cream"); k.span(x1, x2, d1, y1 + .04, z, top, "cream"); k.span(x1, x2, d0, d1, head, top, "cream")

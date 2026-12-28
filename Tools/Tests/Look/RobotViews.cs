@@ -156,6 +156,115 @@ namespace Heliopause
             Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==steel && b.Grade==null,"clearing both surveys leaves stock intact");
         }
 
+        static IEnumerator Strip()
+        {
+            Clear();
+            BinarySystem.Reset(dusk()-900);
+            yield return frames(10);
+            var draft=new HomeSite { Anchor=Find(3,5,.21f,0,0,20,40) };
+            Vector3 On(float x,float z)
+            {
+                var p=new Vector3(x,0,z);
+                draft.Plan(p,out double e,out double n);
+                if(game.Home.Ground(OceanWorld.World,e,n,out float y)) p.y=y-draft.Anchor.Level;
+                return World(draft,p);
+            }
+            place(On(0,-3),0);
+            yield return Settle(30);
+            yield return Tap(Key.Digit4);
+            yield return Take(HomeKind.Charger);
+            yield return Aim(On(4.5f,-4));
+            Require(game.Build.Ready,$"ship powers a charger near the survey, {game.Build.Why}");
+            yield return Click();
+            var site=Yard;
+            int afterPair=Ledger.Stock(0);
+            Require(afterPair==32*Items.KitKg,"the starter has exactly 32 crates after buying the charger");
+            yield return Take(HomeKind.Pad);
+            yield return Aim(On(0,0));
+            yield return Tap(Key.T);
+            yield return Click();
+            var b=game.Build;
+            Require(b.Grade?.Valid==true,"the Kestrel survey is on dry land");
+            yield return Aim(On(2,2));
+            Debug.Log($"LOOK stage '{b.Keys}'");
+            Require(b.Card.Contains("32 plates") && b.SurveyKg==960,"a second click offers a two-stage order");
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return hold("home-strip-order");
+            hud.enabled=false;
+            yield return Click();
+            yield return frames(3);
+            Require(site.Pads.Count==2,$"one click books both sections, {b.Last}");
+            var ids=site.Pads.Keys.OrderBy(i=>i).ToArray();
+            var first=site.Fittings[ids[0]];
+            var second=site.Fittings[ids[1]];
+            float top=first.Position.y+site.Pads[first.Id].Lift*.001f;
+            Require(Mathf.Abs(top-second.Position.y-site.Pads[second.Id].Lift*.001f)<.001f,"the two sections meet on one plane");
+            Require(Ledger.Stock(0)+site.Stock==afterPair,"staking a strip spends no crates");
+            var wanted=new HomeEdit { Action=HomeAction.Strip, Kind=HomeKind.Pad, Spot=first, Anchor=site.Anchor };
+            using(var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(CrewHomes.Encode(wanted))))
+            {
+                reader.ReadByte();
+                Require(CrewHomes.Decode(reader,out var heard) && heard.Action==HomeAction.Strip && heard.Spot.Equals(first),"the two-stage order crosses the wire");
+                Require(Ledger.Commit(heard,Free,out _)==HomeRefusal.Room && Ledger.Sites.Count==1,"a simultaneous order from a new site cannot reserve the same space");
+            }
+            var fresh=new HomeLedger();
+            var blocker=new HomeEdit { Kind=HomeKind.Pad, Spot=second, Anchor=site.Anchor };
+            Require(fresh.Commit(blocker,Free,out var occupied)==HomeRefusal.None,"a second pilot got the far half first");
+            wanted.Site=occupied.Id;
+            Require(fresh.Commit(wanted,Free,out _)==HomeRefusal.Room && occupied.Pads.Count==1 && occupied.Fittings.Count==1,"a blocked far half leaves the near half unreserved");
+            wanted.Amount=3;
+            Require(fresh.Commit(wanted,Free,out _)==HomeRefusal.Changed,"unsupported lengths fail closed");
+            var reservation=new HomeSite();
+            reservation.Fittings[first.Id]=first;
+            reservation.Pads[first.Id]=new PadWork();
+            var earlier=new RobotCrew(17) { Pad=first.Id };
+            var other=new RobotCrew(18) { Pad=second.Id };
+            reservation.Crews.Add(earlier.Id,earlier);
+            reservation.Crews.Add(other.Id,other);
+            Require(!reservation.Available(other,first) && !reservation.Available(other,second),"the second pair cannot reserve the same work or drive across the first pair");
+            Require(reservation.ForCrew(other,16)==0 && reservation.ForCrew(other,17)==1,"two chargers cannot claim the same stack");
+            earlier.Units[0].Laden=true;
+            Require(reservation.ForCrew(other,16)==1,"the carried plate is not charged twice");
+            earlier.Pad=0;
+            Require(reservation.Available(other,second),"the next stage opens after the first crew parks");
+            yield return Tap(Key.Digit4);
+            place(On(-5,3),70);
+            yield return frames(5);
+            RobotCrew Pair() => site.Crews.Values.First();
+            int Laid() => site.Pads.Values.Sum(p=>p.Count);
+            int Steel() => Ledger.Stock(0)+site.Stock+(Laid()+Pair().Units.Count(u=>u.Laden))*Items.KitKg;
+            yield return Hurry(360,()=>site.Pads[ids[0]].Full && Pair().Pad==ids[1] && Pair().Units.Any(u=>u.Laden));
+            Debug.Log($"LOOK strip handoff {Laid()} {Tell(site)}");
+            Require(site.Pads[ids[0]].Full && Pair().Pad==ids[1] && Pair().Units.Any(u=>u.Laden),"the pair transfers to the second section carrying a paid plate");
+            Require(Steel()==afterPair,"debit matches installed and carried plates");
+            int count=Laid();
+            var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Yard;
+            Require(Laid()==count && Pair().Pad==ids[1] && Steel()==afterPair,"Continue restores both stages and the paid plate on the rack");
+            var full=CrewHomes.Encode(site,default,null,null,true);
+            var works=RobotCode.Write(site);
+            var guest=new HomeLedger();
+            var copy=new HomeSite { Id=site.Id, Anchor=site.Anchor };
+            Require(HomeCode.Fittings(copy,HomeCode.Fittings(site)) && full.AsSpan(full.Length-works.Length).SequenceEqual(works) && RobotCode.Read(copy,works) &&
+                copy.Pads[ids[0]].Full && copy.Crews[Pair().Id].Pad==ids[1],"the guest snapshot retains both stages at handoff");
+            guest.Adopt(copy,Free);
+            yield return Hurry(50,()=>Laid()>count);
+            using(var wire=new System.IO.BinaryReader(new System.IO.MemoryStream(CrewHomes.Robots(site,Pair()))))
+            {
+                wire.ReadByte();
+                Require(Laid()>count && CrewHomes.Hears(guest,wire) && copy.Pads[ids[1]].Laid==site.Pads[ids[1]].Laid && copy.Pads[ids[0]].Full,"live progress updates the right stage for a guest");
+            }
+            yield return Hurry(360,()=>Laid()==32 && Pair().Idle);
+            Debug.Log($"LOOK strip complete {Laid()} {Tell(site)}");
+            Require(Laid()==32 && Pair().Idle && Ledger.Stock(0)+site.Stock==0,"the 32 plates take exactly 960 kg and both robots park");
+            yield return View("home-strip",site,first.Position+first.Rotation*new Vector3(-11,8,-5),first.Position+first.Rotation*Vector3.forward*3,52,false);
+            foreach(ushort id in ids)
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Fitting=id, Found=HomeKind.Pad },Free,out _)==HomeRefusal.None,"one section comes up");
+            Require(Ledger.Stock(0)+site.Stock==afterPair,"taking up the strip returns exactly 32 plates");
+        }
+
         static IEnumerator Robots()
         {
             Clear();
