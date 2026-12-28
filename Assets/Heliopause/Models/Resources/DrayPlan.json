@@ -3669,62 +3669,6 @@
   },
   {
    "kind": "work",
-   "label": "Boom flood",
-   "position": {
-    "x": 2.4228,
-    "y": 2.6071,
-    "z": 14.9098
-   },
-   "direction": {
-    "x": 0.25414,
-    "y": -0.26097,
-    "z": -0.93129
-   },
-   "radius": 0.055,
-   "cone": 55,
-   "kilolumen": 5,
-   "finish": "Dray lamp / clear lens",
-   "body": "Cab",
-   "room": "",
-   "circuit": "",
-   "up": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "width": 0,
-   "height": 0
-  },
-  {
-   "kind": "work",
-   "label": "Boom flood",
-   "position": {
-    "x": -2.4228,
-    "y": 2.6071,
-    "z": 14.9098
-   },
-   "direction": {
-    "x": -0.25414,
-    "y": -0.26097,
-    "z": -0.93129
-   },
-   "radius": 0.055,
-   "cone": 55,
-   "kilolumen": 5,
-   "finish": "Dray lamp / clear lens",
-   "body": "Cab",
-   "room": "",
-   "circuit": "",
-   "up": {
-    "x": 0.0,
-    "y": 0.0,
-    "z": 0.0
-   },
-   "width": 0,
-   "height": 0
-  },
-  {
-   "kind": "work",
    "label": "Leg Fore port",
    "position": {
     "x": -4.9496,
@@ -8183,7 +8127,7 @@
     "z": 14.06
    },
    "size": {
-    "x": 3.544,
+    "x": 3.49,
     "y": 2.989,
     "z": 2.68
    },
@@ -8206,55 +8150,9 @@
     "z": 14.5885
    },
    "size": {
-    "x": 3.86,
+    "x": 3.822,
     "y": 0.691,
     "z": 3.737
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "sweep",
-   "room": ""
-  },
-  {
-   "name": "Boom starboard",
-   "shape": "box",
-   "center": {
-    "x": 2.195,
-    "y": 2.87,
-    "z": 14.953
-   },
-   "size": {
-    "x": 0.69,
-    "y": 1.396,
-    "z": 0.316
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "sweep",
-   "room": ""
-  },
-  {
-   "name": "Boom port",
-   "shape": "box",
-   "center": {
-    "x": -2.195,
-    "y": 2.87,
-    "z": 14.953
-   },
-   "size": {
-    "x": 0.69,
-    "y": 1.396,
-    "z": 0.316
    },
    "rotation": {
     "x": 0,
@@ -9312,55 +9210,9 @@
     "z": 14.06
    },
    "size": {
-    "x": 3.464,
+    "x": 3.41,
     "y": 0.05,
     "z": 2.6
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "underside",
-   "room": ""
-  },
-  {
-   "name": "Boom starboard underside",
-   "shape": "box",
-   "center": {
-    "x": 2.195,
-    "y": 2.197,
-    "z": 14.953
-   },
-   "size": {
-    "x": 0.61,
-    "y": 0.05,
-    "z": 0.236
-   },
-   "rotation": {
-    "x": 0,
-    "y": 0,
-    "z": 0,
-    "w": 1
-   },
-   "body": "",
-   "use": "underside",
-   "room": ""
-  },
-  {
-   "name": "Boom port underside",
-   "shape": "box",
-   "center": {
-    "x": -2.195,
-    "y": 2.197,
-    "z": 14.953
-   },
-   "size": {
-    "x": 0.61,
-    "y": 0.05,
-    "z": 0.236
    },
    "rotation": {
     "x": 0,
@@ -15644,19 +15496,19 @@
  "levels": [
   {
    "asset": "Dray",
-   "triangles": 1127954,
+   "triangles": 1125122,
    "batches": 520,
    "fromMetres": 0
   },
   {
    "asset": "DrayNear",
-   "triangles": 248220,
+   "triangles": 247252,
    "batches": 140,
    "fromMetres": 30
   },
   {
    "asset": "DrayFar",
-   "triangles": 26746,
+   "triangles": 26622,
    "batches": 91,
    "fromMetres": 110
   },

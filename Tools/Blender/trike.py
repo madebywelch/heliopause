@@ -15,7 +15,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from trike_geometry import (  # noqa: E402
-    Field, bar, basis, bend, bolt, box, cap, coil, emit, faces, fillet, flat, flex, forward, hose, letter, line, loft,
+    Field, bar, basis, bend, bolt, box, cap, coil, emit, faces, fillet, flat, flex, forward, hose, line, loft,
     panel, profile, right, rod, round_, screw, seat, skin, slot, slots, solid, spin, sweep, up, verts, weld)
 
 DEST = Path(__file__).resolve().parents[2] / "Assets/Heliopause/Models/Resources/Trike.bytes"
@@ -60,19 +60,6 @@ def plug(p, axis, radius, collar=orange):
     for i in range(4):
         t = pi / 4 + i * pi / 2
         screw(steel, p + (u * cos(t) + v * sin(t)) * r * 1.32 + axis * 3.4, axis, 1.9, 6)
-
-
-def placard(field, u, v, w, h, lines, flip, turn=0):
-    """Riveted stainless data plate with raised text."""
-    skin(steel, field.raised(1.1), box(u, v, w, h, 3), roll=.5, depth=1.4)
-    for a in (-1, 1):
-        for b in (-1, 1):
-            n = field.normal(u, v)
-            p = field.at(u + a * (w / 2 - 4), v + b * (h / 2 - 4))
-            spin(alloy, p, n, [(.8, 1.9), (1.7, 1.7), (2.1, .8)], 8)
-    pitch = (h - 7) / len(lines)
-    for i, (text, size) in enumerate(lines):
-        letter(dark, text, field, u, v + h / 2 - 3.5 - pitch * (i + .5), size, 1.4, turn, flip)
 
 
 def fixings(field, points, r=3.6, mat=steel):
@@ -122,16 +109,6 @@ def tyre(half):
             e = half * .78
             lug(c, half, t, s, [(e, -28), (half + .5, -25), (half + .5, -3), (e, -3)])
             lug(c, half, t, s, [(e + 3, 6), (half - 1.5, 8), (half - 1.5, 22), (e + 3, 20)])
-    wall = line([(184, half - 9), (189, half - 6), (205, half - 4), (214, half - 1), (224, half + .6),
-                 (234, half + 1), (246, half - 1)])
-    for s in sides:
-        face = Field(lambda u, v, s=s: c + right * (s * wall(v)) +
-                     v * (up * cos(u / 225) + forward * sin(u / 225)), (s, 0, 0), (0, 225))
-        for k in range(2):
-            u = k * pi * 225
-            letter(shell, "HELIOPAUSE", face, u, 225, 21, 1.1, 0, s, True)
-            letter(alloy, "REGOLITH GRIP", face, u + 330, 229, 11, .3, 0, s)
-        letter(alloy, f"580 / {2 * half} R14  88Q  TUBELESS", face, 330, 214, 7.5, .3, 0, s)
 
 
 def rim(half):
@@ -230,9 +207,6 @@ def drive_wheel():
             t = (i + .5) * tau / 10
             cap(steel, a * 88 + 113 * (up * cos(t) + forward * sin(t)), a, 3.4)
         bolt(steel, a * 103.6, a, 2.6)
-        disc = Field(lambda u, v, s=s: Vector((s * 102.5, v * cos(u / 34), v * sin(u / 34))), a, (0, 34))
-        letter(steel, "HM-9  48 Nm", disc, 0, 34.5, 8, .25, 0, s)
-        letter(steel, "SEALED UNIT", disc, pi * 34, 34.5, 8, .25, 180, s)
 
 
 # Mudguards
@@ -296,7 +270,6 @@ def caliper(s):
     for k in (-28, 28):
         spin(steel, at.at(k, 8), (s, 0, 0), [(-1, 15), (1.5, 15), (2.5, 14), (2.5, 9), (0, 8)], 20)
         spin(dark, at.at(k, 8), (s, 0, 0), [(-1, 8.5), (.8, 8)], 12)
-    letter(shell, "HELIO", at, 0, 25.5, 9, .3, 0, s)
     # The bridge carries both halves over the disc, pads hang from two pins.
     for k in (-38, 0, 38):
         panel(orange, c + right * s * 84 + right * s * 4 + out * 27 + along * k, (34, 18, 9), 4, 2, right, along)
@@ -452,51 +425,22 @@ def controls(s):
     rod(alloy, well - up * 32, well - up * 10, 8, 1.5, 12)
     spin(steel, well - forward * 19.6, -forward, [(0, 8.5), (2, 8.5), (2.6, 7.6), (2.6, 6), (1, 5.6)], 18)
     spin(orange, well - forward * 19.6, -forward, [(0, 6), (1.4, 5.6)], 12)
-    letter(steel, "DOT 5.1", flat(well + up * 18.6, right, forward, up), 0, -9, 6.5, .2)
     pivot = perch + Vector((s * 10, -4, 36))
     spin(steel, pivot - up * 11, up, [(0, 6), (1, 7), (22, 7), (24, 5.4)], 14)
     lever = bend([pivot, (s * 246, 1067, 632), (s * 275, 1065, 641), (s * 372, 1064, 616)], 60)
     k = len(lever)
     hose(alloy, lever, [8 - 2.4 * j / k for j in range(k)], 12)
     spin(alloy, lever[-1] - right * s * 5, (s, 0, 0), [(0, 4), (2, 7), (6, 8.4), (10, 7), (12, 3)], 14)
-    # Switch pod under the thumb. Red kill rocker to starboard, lamp selector to port.
-    pod = Vector((s * 237, 1080, 562))
-    panel(dark, pod, (58, 62, 22), 14, 3.5, forward, up)
-    thumb = flat(pod - forward * 31.4, right, up, -forward)
-    rod(dark, pod - forward * 33, pod - forward * 20, 10.5, 2, 18)
-    panel(orange if s > 0 else steel, pod + Vector((0, 17, -31)), (13, 15, 7), 3, 1.5)
-    rod(steel, pod + Vector((0, 0, -30)), pod + Vector((0, 0, -37)), 5.5, 1.2, 14)
-    panel(rubber, pod + Vector((0, -17, -30)), (14, 9, 8), 3, 1.5)
-    letter(shell, "RUN" if s > 0 else "BEAM", thumb, 0, 27, 5.5, .2)
     # Handguard skin and its spine.
     bow = line([(224, 646), (262, 668), (320, 676), (372, 664), (404, 636)])
     plate = Field(lambda x, y: Vector((s * x, y, bow(x) - .004 * (y - 1066) ** 2)), forward, (320, 1066))
     drawn = fillet([(232, 1085), (246, 1040), (292, 1022), (380, 1026), (403, 1050), (398, 1090), (352, 1116),
                     (268, 1116)], 16, 15)
     skin(shell, plate, drawn, [slot(x, 1094, 22, 6, 62) for x in (290, 305, 320, 335, 350)], thick=3.2, roll=1.4, grid=18)
-    letter(dark, "07", plate, 356, 1062, 26, .35, 0, -s)
     hose(alloy, bend([(s * 389, 1080, 564), (s * 400, 1070, 596), (s * 396, 1062, 634), (s * 330, 1060, 664),
                       (s * 262, 1062, 656), (s * 222, 1072, 610)], 26), 6, 10)
     for x in (270, 378):
         cap(steel, plate.lift(x, 1062, -.4), plate.normal(x, 1062), 3.6)
-    # Mirror on a locking stem.
-        center = Vector((s * 304, 1226, 648))
-    look = (Vector((0, 1636, 70)) - center).normalized() + Vector((0, 0, -1))
-    look.normalize()
-    across = up.cross(look).normalized()
-    over = look.cross(across)
-    frame = [(-74, 24), (-60, 38), (56, 38), (70, 22), (62, -26), (44, -38), (-48, -38), (-66, -24)]
-    frame = [(x * s, y) for x, y in frame]
-    stem = bend([perch + Vector((s * 9, 20, 4)), (s * 230, 1150, 612), (s * 262, 1190, 672), center - look * 38,
-                 center - look * 18], 26)
-    hose(steel, stem, 5, 10)
-    spin(alloy, stem[0] - up * 4, up, [(0, 8), (2, -9), (10, -9), (12, 7)], 12, flats=6)
-    spin(rubber, stem[0] + up * 8, up, [(0, 8), (6, 7.4), (16, 5)], 12)
-    spin(rubber, center - look * 36, look, [(0, 9), (2, 11), (14, 12)], 16)
-    glass = flat(center - look * 3, across, over, look)
-    sweep(shell, [[center + look * d + across * p.x * k + over * p.y * k for p in fillet(frame, 14, None, 4)]
-                  for d, k in ((-24, .45), (-21, .66), (-13, .88), (-5, .98), (-1, 1), (1, .99), (1, .93), (-9, .92))])
-    skin(steel, glass, [p * .925 for p in fillet(frame, 14, None, 4)], roll=.8, depth=2)
 
 
 def headlamp():
@@ -562,7 +506,6 @@ def headlamp():
     for y, r in ((20, 14), (-20, 9)):
         spin(steel, (0, middle - 3 + y, 1003), forward, [(0, r + 3), (5, r + 3), (6, r + 2), (6, r), (3, r - 1)], 28)
         spin(dark, (0, middle - 3 + y, 1003), forward, [(0, r), (4, r - 1), (6.5, r * .6), (7.4, r * .2)], 24)
-    letter(shell, "NAV 2", flat((0, middle - 3, 1004.2), right, up, forward), 0, -36, 7, .2, 0, -1)
     # Horn below the shell.
     spin(dark, (0, 806, 902), forward, [(-20, 18), (-16, 34), (0, 37), (6, 37), (9, 33), (9, 27), (5, 24), (7, 10)], 32)
     panel(steel, (0, 836, 884), (24, 60, 3), 6, .8)
@@ -573,7 +516,6 @@ def fork_foot():
     field = guard((0, 290, 795), 192, -64, 44)
     for u in (-250, 170):
         fixings(field, [(u, 62), (u, -62)])
-    letter(dark, "TRANSIT 07", field, 118, 0, 25, .35, 90, -1)
     strap(field, -262, 86)
     for s in sides:
         slider(s)
@@ -710,9 +652,6 @@ def bodywork():
         vents = [slot(z, 652, 30, 7, 62) for z in (-400, -384, -368, -352)]
         skin(shell, skinfield, tail, lands(fix) + vents, grid=27)
         fixings(skinfield, fix)
-        letter(dark, "07", skinfield, -291, 612, 58, .35, 0, s)
-        letter(dark, "HELIOPAUSE", skinfield, 440, 767, 18, .35, 40, s)
-        letter(dark, "SURFACE TRANSIT", skinfield, 450, 755, 7.6, .35, 40, s)
         # Lifting rail on cast stand-offs, also a lashing point.
         rail = [(196, 568), (244, 587), (330, 634), (424, 712), (506, 790)]
         path = flex([skinfield.lift(z, y, 25) for z, y in rail], 6)
@@ -771,8 +710,6 @@ def bodywork():
     spin(dark, p, n, [(-3, 27), (7, 27), (9, 25), (9, 20), (6.5, 18), (6.5, 4)], 36)
     grip = forward - n * forward.dot(n)
     panel(orange, p + n * 11, (44, 9, 12), 3.5, 2, grip.normalized(), right)
-    letter(shell, "COOLANT", spine, 0, 366, 11, .3, 0, 1)
-    letter(shell, "TURN TO LOCK", spine, 0, 452, 6, .3, 0, 1)
     panel(rubber, spine.lift(0, 520, -1.5), (16, 47, 5), 6, 1.6, right, spine.slopes(0, 520)[1].normalized())
 
 
@@ -825,7 +762,6 @@ def saddle():
         n = (p - Vector((0, height(-330), -330))).normalized()
         tab = flat(p + n * 1.2, forward, forward.cross(n).normalized() * -s, n)
         skin(orange, tab, box(0, -6, 34, 17, 1.5), depth=1.4, roll=.4)
-        letter(dark, "SOUNDER", tab, 0, -6, 6.4, .2, 0, s)
 
 
 def gusset(points, x, s, thick=5):
@@ -866,8 +802,6 @@ def frame():
         for z in (632, 716):
             bolt(steel, (s * line([(590, 63.4), (640, 53.4), (700, 45.6), (795, 37)])(z), 844, z), (s, 0, 0), 6)
     spin(steel, (0, 850, 748), -right, [(43, 3), (44, 5), (48, -5), (52, 3), (55, 3), (57, 1.6)], 12, flats=6)
-    placard(flat((0, 891, 668), right, forward, up), 0, 0, 62, 34,
-            [("HELIOPAUSE YARDS", 6), ("TRK-1  No. 0007", 6.5), ("GVW 410 kg  9.6 kWh", 5.5)], 1)
 
 
 def powerpack():
@@ -889,7 +823,6 @@ def powerpack():
     plug(nose.at(-52, -56), forward, 13)
     hose(orange, flex([nose.at(-52, -56) + forward * 42, (-56, 306, 392), (-88, 250, 392), (-112, 236, 350)]), 8, 12)
     spin(steel, nose.at(48, -52), forward, [(-1, 24), (4, 24), (4, -19), (14, -19), (16, 15)], 24, flats=6)
-    placard(nose, 0, -84, 92, 22, [("96 V  2 x 4.8 kWh", 6), ("ISOLATE FIRST", 5.4)], -1)
     for s in sides:
         plate = flat((s * 146, 0, 0), forward, up, (s, 0, 0))
         bore = (-44, 392)
@@ -928,16 +861,12 @@ def powerpack():
         for i in range(8):
             t = (i + .5) * tau / 8
             cap(steel, o + a * 154 + 58 * (up * cos(t) + forward * sin(t)), a, 3)
-        seal = Field(lambda u, v, s=s: o + right * (s * 160) + v * (up * cos(u / 31) + forward * sin(u / 31)), a, (0, 31))
-        letter(orange, "HIGH VOLTAGE", seal, 0, 31, 8.4, .3, 0, s)
-        letter(dark, "IP 69", seal, pi * 31, 31, 8.4, .3, 180, s)
         # Sealed high voltage run from inverter to the fuel cell bays.
         entry = Vector((s * 156, 326, -106))
         plug(entry - right * s * 2, a, 10)
         hose(orange, flex([entry + a * 40, entry + a * 50 + up * 22 - forward * 8, (s * 196, 420, -146),
                            (s * 178, 478, -156), (s * 158, 512, -150)]), 7.4, 12)
         clip((s * 194, 424, -147), up, 7.4, (-s, 0, 0))
-        placard(plate, 190, 312, 78, 24, [("INVERTER 96 V DC", 6.4), ("COOLANT  EG 50 / 50", 5.6)], s)
         # Contactor box in the bay behind the inverter.
         crate = Vector((s * 128, 424, -262))
         panel(alloy, crate, (128, 96, 44), 10, 3, forward, up)
@@ -947,7 +876,6 @@ def powerpack():
         for z in (-50, 50):
             for y in (-34, 34):
                 cap(steel, crate + a * 27 + forward * z + up * y, a, 3)
-        letter(shell, "K1  96 V", flat(crate + a * 27.6, forward, up, a), 0, 24, 11, .2, 0, s)
         # Coolant hose with worm-drive clamps.
         coolant = flex([(s * 118, 498, 262), (s * 132, 522, 268), (s * 128, 548, 282), (s * 108, 566, 290)])
         hose(rubber, coolant, 13, 14)
@@ -1148,7 +1076,6 @@ def rack():
             for k in (-1, 0, 1):
                 u = 35 + (i - 3.5) * 20
                 panel(rubber, tread.lift(u, k * 54, .6), (44, 9, 3.6), 3, 1.1, right, tread.slopes(u, 0)[0].normalized())
-        letter(dark, "NO LASHING", field, -150, 0, 15, .35, -90, -1)
         rail = flat((s * 268, 0, 0), forward, up, (s, 0, 0))
         skin(alloy, rail, fillet([(-990, 640), (-540, 640), (-526, 664), (-540, 694), (-990, 694), (-1002, 668)], 9),
              [slot(z, 676, 34, 13) for z in (-970, -910, -765, -620, -560)] +
@@ -1192,8 +1119,6 @@ def rack():
         flap = Field(lambda x, y: Vector((x, y, -1109)), -forward, (x, 400))
         skin(rubber, flap, fillet([(x - 100, 318), (x + 100, 318), (x + 106, 506), (x - 106, 506)],
                                   16, 24), thick=6, roll=1.6, grid=24)
-        letter(rubber, "SOUNDER", flap, x, 380, 34, 1.6, 0, 1, True)
-        letter(rubber, "KEEP 12 M CLEAR", flap, x, 344, 13, 1.2, 0, 1, True)
         panel(alloy, (x, 492, -1112), (206, 20, 5), 4, 1.4)
         for dx in (-84, -28, 28, 84):
             bolt(steel, (x + dx, 492, -1114.6), -forward, 4.2)
@@ -1214,13 +1139,6 @@ def rack():
             bolt(steel, hook + up * y + forward * 1.6 - right * 14, -forward, 5)
         hose(orange, bend([hook + forward * 4, hook + Vector((0, 0, -34)), hook + Vector((0, 32, -34)),
                            hook + Vector((0, 32, -10))], 15), 7, 10)
-    # Machine plate between the receiver strips.
-    plate = flat((0, 672, -765), right, forward, up)
-    letter(dark, "RECEIVER A", plate, 0, 108, 20, .4)
-    letter(orange, "MAX 60 kg", plate, 0, -112, 20, .4)
-    tail = flat((0, 616, -986), right, up, -forward)
-    panel(alloy, (0, 616, -982), (56, 62, 9), 6, 2)
-    placard(tail.raised(.6), 0, 0, 52, 40, [("SR-07", 13), ("REG. SOUNDER", 5)], 1)
 
 
 def bottle(o, s):
@@ -1231,33 +1149,13 @@ def bottle(o, s):
                         (450, 67), (536, 67), (537, 66.2), (539, 66.2), (540, 67), (606, 67), (628, 63), (645, 53),
                         (657, 38), (662, 24)], 40)
     spin(orange, o, up, [(586, 67.1), (588, 67.6), (604, 67.6), (606, 67.1)], 40)
-    label = Field(lambda u, y: o + up * y + 67 * (right * s * cos(u / 67) + forward * sin(u / 67)), (s, 0, 0), (0, 490))
-    letter(dark, "O2", label, 0, 502, 40, .35, 0, s)
-    letter(dark, "BREATHING AIR", label, 0, 470, 10.5, .35, 0, s)
-    letter(dark, "300 bar  6.8 L  EXP 09/41", label, 0, 457, 6, .35, 0, s)
 
 
 def bottle_valve(o, s):
-    """Valve body, burst disc and a contents gauge that faces the rider."""
+    """Valve body and burst disc."""
     spin(orange, o, up, [(656, 31), (658, 33), (676, 33), (679, 30)], 36)
     rod(alloy, o + up * 676, o + up * 742, 19, 3, 20)
     panel(alloy, o + up * 712, (44, 30, 44), 8, 3)
-    face = (forward * .6 + right * s * .55 + up * .58).normalized()
-    dial = o + up * 706 + forward * 30 + right * s * 12
-    rod(steel, o + up * 706, dial, 5, 1, 10)
-    spin(steel, dial, face, [(-8, 15), (-6, 17), (3, 17), (4.4, 16), (4.4, 14), (2, 13.4)], 28)
-    spin(shell, dial, face, [(-2, 13.6), (2.1, 13.4)], 24)
-    across = up.cross(face).normalized()
-    over = face.cross(across)
-    clock = flat(dial + face * 2.1, across, over, face)
-    for k in range(9):
-        t = radians(-130 + k * 32.5)
-        q = Vector((sin(t), cos(t)))
-        panel(brake if k < 2 else dark, clock.at(q.x * 11, q.y * 11) + face * .2, (.9, 3.4, .5), .3, .1,
-              across * q.y - over * q.x, across * q.x + over * q.y, 1)
-    needle = Vector((.64, .77))
-    panel(orange, clock.at(needle.x * 4, needle.y * 4) + face * .7, (1.4, 13, .6), .5, .15,
-          across * needle.y - over * needle.x, across * needle.x + over * needle.y, 1)
     rod(brake, o + up * 716 - right * s * 20, o + up * 716 - right * s * 36, 7, 1.2, 6)
 
 

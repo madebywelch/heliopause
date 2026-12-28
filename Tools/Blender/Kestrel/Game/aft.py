@@ -176,6 +176,10 @@ def mechanisms():
     split("Galley | Lower",galley)
     split("Salon | Aft arch",pantry)
     split("Engine room   /",lambda x,y,z,w,d,h:False if x>5.53 and h>1.15 else None)
+    # Hooks, rail and towel had nothing to do aboard. The design scene keeps them.
+    split("Engine room   /   acoustic door pocket",lambda x,y,z,w,d,h:False if y<0 and w<.14 and
+        (1.6<z<1.76 and 5.15<x<5.28 and d<.1 or .9<z<.99 and 5.17<x<5.31 and h<.06) else None)
+    bpy.data.objects.remove(obj("Washroom   /   rail, folded hand towel"))
     split("Washroom   /   watertight",lambda x,y,z,w,d,h:False if abs(abs(x-3.31)-.64)<.055 and w<.051 else None)
     split("Aft pressure casing",lambda x,y,z,w,d,h:False if x<9.299 and abs(y)<.24 else None)
 

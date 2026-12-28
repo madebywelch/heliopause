@@ -318,7 +318,7 @@ namespace Heliopause
             Walls=new DrayWalls(), Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.HaulerPorts, Outlets=KestrelDrives.HaulerOutlets,
             LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new HaulerGear(), Skin=HullSkin.Hauler,
             ShellKind=3, ShellRows=1152,
-            Floor=new(.7f,.18f,-1.5f), Stowage="One open hold and a crane", Garage=VehicleHold.Hauler,
+            Floor=new(.7f,.18f,-1.5f), Stowage="A crane you drive", Garage=VehicleHold.Hauler,
             Purpose="A hauler for heavy loads, with a crane of her own"
         };
 

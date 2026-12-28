@@ -279,7 +279,7 @@ namespace Heliopause
             tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),new(-1.1f,2.35f,11.7f)):new(-1.2f,.8f,-1.17f),.6f));
             if(kestrel)
             {
-                fridge=Add(Loop("Cold store","Fridge",At(new(-2.35f,.22f,-.36f),new(-1.1f,1.75f,11.6f)),.7f));
+                if(!hauler) fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.7f));
                 basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),new(-1.2f,2.2f,10.2f)),.6f));
                 reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,Core),1.5f));
                 pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,Core),1));

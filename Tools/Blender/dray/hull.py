@@ -391,7 +391,7 @@ class Hull(Fit):
         k = self.k
         n = self.body("Cab", (0, 11.5, SPRING["z"][1]), "slide", "", axis=(0, 0, 1), min=-SPRING["travel"], max=SPRING["travel"], role="cab")
         with k.on(group="Cab", body=n):
-            self.front(); self.cell(); self.roof(); self.booms()
+            self.front(); self.cell(); self.roof()
 
     def front(self):
         k = self.k
@@ -492,18 +492,3 @@ class Hull(Fit):
             with k.on(tier=0, r=.003):
                 k.box((s * .92, 14.69, 5.235), (.05, .06, .05), "graphite")
             self.lamp("marker", (s * 1.3202, 14.0, 5.183), (s * 9, 14.0, 5.183), .022, "amber", .1, 150, "Cab marker", bezel=False)
-
-    def booms(self):
-        """Pods hide the ship's own stern from the seat, so two cameras stand out on booms."""
-        k = self.k
-        for s in (1, -1):
-            c = V((s * 2.42, 15.02, 4.20))
-            with k.on(tier=2, r=.010):
-                k.box(c, (.24, .15, .98), "slate2")
-            with k.on(tier=2, r=.006):
-                k.tube([(s * 1.60, 14.72, 4.66), (s * 2.30, 15.02, 4.80), (s * 2.42, 15.02, 4.64)], .028, "graphite", 10, bend=.10)
-                k.tube([(s * 1.70, 14.75, 3.40), (s * 2.30, 15.02, 3.58), (s * 2.42, 15.02, 3.74)], .022, "graphite", 10, bend=.08)
-            with k.on(tier=1, r=.006):
-                k.box(c + V((0, .083, 0)), (.20, .016, .90), "armour")
-                k.box(c + V((0, -.078, .20)), (.17, .010, .36), "dark"); k.lathe(c + V((0, -.074, -.12)), -Y, [(0, 0), (.055, 0), (.055, .03), (.042, .03), (.040, .012), (0, .012)], "graphite", 20)
-            self.lamp("work", c + V((0, -.100, -.34)), (s * 5.4, 4, .8), .055, power=5, cone=55, label="Boom flood")

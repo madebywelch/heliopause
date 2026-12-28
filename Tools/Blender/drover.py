@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trike  # noqa: E402
 import trike_geometry as geometry  # noqa: E402
 from trike_geometry import (  # noqa: E402
-    Field, bar, bend, bolt, box, cap, coarse, coil, fillet, flat, flex, forward, hose, letter, line, loft, panel,
+    Field, bar, bend, bolt, box, cap, coarse, coil, fillet, flat, flex, forward, hose, line, loft, panel,
     right, rod, round_, screw, seat, skin, slot, spin, sweep, up, weld)
 
 DEST = trike.DEST.with_name("Drover.bytes")
@@ -412,10 +412,6 @@ def nose():
     trike.fixings(lid, fix)
     # A rubber bead closes the cowl to the dash.
     hose(rubber, [lid.lift(x, 507, -1) for x in range(-216, 217, 12)], 5.5, 10)
-    letter(dark, "HELIOPAUSE", lid, 0, 1034, 30, .35, 180)
-    letter(orange, "DROVER", lid, 0, 1062, 15, .35, 180)
-    letter(dark, "08", lid, 0, 930, 76, .35, 180)
-    letter(dark, "SURFACE UTILITY", lid, 0, 640, 11, .35)
     for s in sides:
         # Dzus latches either side open the cowl on its front hinge.
         for z in (620, 780):
@@ -465,9 +461,7 @@ def steering_box(a):
     for x in range(-70, 50, 12):
         spin(alloy, (x, y - 2, z + 47), right, [(0, 22), (0, 26), (4, 26), (4, 22)], 28, True)
     panel(alloy, (74, y - 1, z + 22), (26, 58, 98), 12, 4)
-    back = flat((0, y + 3, z - 25.6), right, up, -forward)
     panel(alloy, (0, y + 3, z - 14), (112, 34, 22), 6, 2)
-    trike.placard(back, 0, 0, 100, 27, [("REAR STEER", 7), ("STAND CLEAR OF WHEELS", 5)], 1)
 
 
 def side_panels():
@@ -482,10 +476,6 @@ def side_panels():
             vents = [slot(z, 388, 58, 10, 62) for z in range(300, 401, 22)] if ahead else []
             skin(shell, wall, outline, trike.lands(fix) + vents, thick=3, roll=1.6, grid=26)
             trike.fixings(wall, fix)
-        letter(dark, "08", wall, -386, 490, 92, .35, 0, s)
-        letter(dark, "HELIOPAUSE", wall, 300, 516, 21, .35, 0, s)
-        letter(dark, "SURFACE UTILITY", wall, 300, 498, 8.4, .35, 0, s)
-        letter(orange, "DROVER", wall, 218, 460, 15, .35, 0, s)
 
 
 # Driver's place
@@ -528,7 +518,6 @@ def steering_wheel():
          [slot(s * 96, 4, 58, 15) for s in sides] + [slot(0, -56, 26, 11)], thick=7, roll=1.8)
     spin(alloy, at(0, 0), AXIS, [(0, 40), (8, 40), (18, 34), (20, 32)], 32)
     spin(orange, at(0, 0, 20), AXIS, [(-2, 26), (3, 26), (6, 20), (6, 3)], 28)
-    letter(dark, "HORN", flat(at(0, 0, 26.4), right, OVER, AXIS), 0, 0, 9, .2)
     for i in range(6):
         t = (i + .5) * tau / 6
         cap(steel, at(33 * cos(t), 33 * sin(t), 11), AXIS, 2.8)
@@ -560,23 +549,6 @@ def dash():
         panel(alloy, FACE - out * 46 + right * (i * 12 - 84), (3.2, 88, 16), 1.2, .5, right, over)
     for s in sides:
         panel(alloy, V((s * 88, 905, 478)), (9, 132, 40), 4, 2, right, up)
-        # Switch rail to starboard, isolator to port.
-        rail = V((s * 186, 866, 474))
-        panel(shell, rail, (96, 50, 34), 8, 3, right, over)
-        for x in (-41, 41):
-            screw(steel, rail + right * x + over * 16 + out * 16.4, out, 2.6)
-        rod(alloy, (s * 186, 850, 482), (s * 186, 830, 495), 8, 1, 12)
-    rail = V((0, 866, 474))
-    for i in range(4):
-        p = rail + right * (156 + i * 20) + out * 17 - over * 4
-        spin(steel, p, out, [(0, 7), (3, 7), (3, 4)], 14)
-        rod(steel, p, p + out * 15 + over * (5 if i % 2 else -5), 2.8, .8, 10)
-        letter(dark, ("LAMP", "BED", "BCN", "PWR")[i], flat(p, right, over, out), 0, 15, 5.6, .5)
-    p = rail - right * 186 + out * 17
-    spin(alloy, p, out, [(0, 19), (4, 19), (6, 16)], 28)
-    panel(orange, p + out * 13, (34, 11, 16), 4, 2.5, (right + over * .6).normalized(), (over - right * .6).normalized())
-    letter(dark, "ISOLATE", flat(p, right, over, out), -30, 0, 6, .5, 90)
-    letter(dark, "ON", flat(p, right, over, out), 31, 0, 7, .5)
     # Upper bearing hangs from the column bar.
     c = COLUMN + AXIS * 46
     spin(dark, c - AXIS * 15, AXIS, [(0, 18), (0, 27), (3, 30), (27, 30), (30, 27), (30, 18)], 28, True)
@@ -728,7 +700,6 @@ def cells():
                 [(-88, -112), (-62, -124), (56, -92), (64, 78), (-10, 134), (-46, 134), (-66, 76)], 12),
                 [slot(-6, -20, 70, 26, 90), round_(-6, 60, 14, 20)], thick=6, roll=1.4)
         panel(alloy, (s * (CELL.x - 4), CELL.y - 96, CELL.z), (104, 8, 396), 3, 1.5)
-        letter(shell, "CELL " + ("1" if s < 0 else "2"), flat((s * 347.4, 576, CELL.z), forward, up, (s, 0, 0)), 0, 0, 15, .4, 0, s)
         # High voltage lead to the inverter.
         trike.plug(V((s * 262, 444, CELL.z - 120)), (-s, 0, 0), 9)
         hose(orange, flex([(s * 222, 444, CELL.z - 120), (s * 212, 432, CELL.z - 160), (s * 236, 372, -290), (s * 250, 358, -350),
@@ -752,7 +723,6 @@ def powerpack():
         panel(alloy, (0, 503, -884 - i * 23), (318, 132, 6), 12, 1.4)
     back = flat((0, 503, -1068), right, up, -forward)
     skin(alloy, back, box(0, 0, 262, 124, 12), [round_(s * 66, 0, 46, 40) for s in sides], thick=8, roll=2)
-    letter(dark, "96 V", back, 0, 46, 11, .35)
     for s in sides:
         o = back.at(s * 66, 0)
         spin(dark, o + forward * 3, forward, [(0, 46), (24, 46)], 32)
@@ -801,7 +771,6 @@ def bed():
         for z in range(a + 30, b, 88):
             cap(steel, rail.at(z, 684), (s, 0, 0), 4.4)
         hose(orange, [(s * (BED_W + 1), 757, b - 10), (s * (BED_W + 1), 757, a + 10)], 5.5, 10)
-        letter(shell, "NO STEP", rail, b - 60, 708, 13, .4, 0, s)
         # Tail lamp under each corner: red marker and stop lamp, then the reversing lamp.
         o = V((s * 294, 640, -1238))
         panel(dark, o, (190, 52, 34), 15, 5)
@@ -821,7 +790,7 @@ def bed():
     holes = [fillet([(x - 26, y), (x, y - 15), (x + 26, y), (x, y + 15)], 3) for j, y in enumerate(range(724, 880, 38))
              for x in [k * 66 + (33 if j % 2 else 0) for k in range(-6, 6 + (j % 2 == 0))] if abs(x) < 350]
     skin(alloy, head, fillet([(-382, 668), (382, 668), (382, 860), (356, 902), (-356, 902), (-382, 860)], 16, 40), holes, thick=4, roll=1.2)
-    for z, mark in zip(RECEIVERS, "AB"):
+    for z in RECEIVERS:
         for s in sides:
             panel(steel, (s * 158, BED_Y + 14, z), (108, 28, 214), 9, 3)
             panel(rubber, (s * 158, BED_Y + 31, z), (92, 10, 200), 4, 2)
@@ -833,11 +802,8 @@ def bed():
                 rod(steel, at - forward * 38, at + forward * 38, 5.5, 1, 10)
                 for e in sides:
                     panel(alloy, at + V((0, -17, e * 33)), (26, 58, 6), 9, 1.5, right, up)
-        letter(dark, "RECEIVER " + mark, top, 0, z - mid + 62, 17, .4)
-        letter(orange, "MAX 60 kg", top, 0, z - mid - 74, 15, .4)
     # Tail beam with plate and two recovery hooks.
     panel(alloy, (0, 634, -1236), (250, 58, 18), 9, 3)
-    trike.placard(flat((0, 634, -1245.6), right, up, -forward), 0, 0, 96, 46, [("SR-08", 17), ("REG. SOUNDER", 6)], 1)
     for s in sides:
         hook = V((s * 92, 634, -1246))
         for x in (-14, 14):
@@ -951,7 +917,6 @@ def pedal(s):
     for i in range(7):
         panel(rubber if s > 0 else steel, c + SOLE * 4 + TOE * (i * 27 - 74), (86, 9, 4), 1.8, 1, right, TOE)
     rod(steel, right * -60, right * 60, 6, 1, 14)
-    letter(shell, "DRIVE" if s > 0 else "BRAKE", flat(c + SOLE * 4 - TOE * 90, right, TOE, SOLE), 0, 0, 10, .3)
 
 
 def pedal_feet():

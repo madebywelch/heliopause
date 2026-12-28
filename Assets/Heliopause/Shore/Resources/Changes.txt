@@ -1,3 +1,9 @@
+0078
+- Dray: the black mirrors in front of her side windows are gone
+- Trike, Drover, fuel cells: no printed words, numbers or dead dials
+- Kestrel and Sounder: hooks, towel and painted bay marks are gone
+- Her picture in the menu shows her as she is now
+
 0077
 - Set cargo down anywhere in any ship: turn it, stack it, move it
 - Park the Trike and the Drover anywhere, the hose reaches 8 m

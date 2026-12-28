@@ -1,4 +1,4 @@
-"""Sheet metal, castings, tube and lettering for the cargo trike.
+"""Sheet metal, castings and tube for the cargo trike.
 
 Millimetres on right, up and forward axes. A field maps two drawing coordinates
 to a pressed surface, so panels are laid out in elevation like a real drawing.
@@ -494,43 +494,4 @@ def skin(mat, field, outline, holes=(), depth=7, roll=1.4, grid=None, thick=None
             order = list(range(first, first + n))[::-1]
             polys += [tuple(order[i] for i in (tri if ccw else tri[::-1])) for tri in bottom]
         start += n
-    emit(mat, points, polys)
-
-
-glyphs = {}
-
-
-def outline_text(text, detail):
-    if (text, detail) not in glyphs:
-        curve = bpy.data.curves.new("Lettering", "FONT")
-        curve.body, curve.align_x, curve.align_y = text, "CENTER", "CENTER"
-        curve.resolution_u, curve.offset = detail, .012
-        obj = bpy.data.objects.new("Lettering", curve)
-        mesh = bpy.data.meshes.new_from_object(obj)
-        glyphs[text, detail] = ([v.co.to_2d() for v in mesh.vertices],
-                                [p.vertices[:] if p.normal.z > 0 else p.vertices[::-1] for p in mesh.polygons])
-        bpy.data.objects.remove(obj)
-        bpy.data.meshes.remove(mesh)
-        bpy.data.curves.remove(curve)
-    return glyphs[text, detail]
-
-
-def letter(mat, text, field, u, v, size, rise=.3, turn=0, flip=1, walls=False):
-    """Stencil or raised lettering laid onto a surface. Flip mirrors the reading direction."""
-    if size < 5 * slack:
-        return
-    pts, polys = outline_text(text, 2 if size <= 18 or slack else 5)
-    c, s = cos(radians(turn)), sin(radians(turn))
-    uv = [(u + (p.x * c * flip - p.y * s) * size, v + (p.x * s * flip + p.y * c) * size) for p in pts]
-    ccw = (flip > 0) == (field.sign > 0)
-    polys = [tuple(poly) if ccw else tuple(reversed(poly)) for poly in polys]
-    points = [field.lift(a, b, rise) for a, b in uv]
-    if walls:
-        n = len(points)
-        points += [field.lift(a, b, -.4) for a, b in uv]
-        border = {}
-        for poly in polys:
-            for a, b in zip(poly, poly[1:] + poly[:1]):
-                border[a, b] = True
-        polys += [(b, a, a + n, b + n) for a, b in border if (b, a) not in border]
     emit(mat, points, polys)

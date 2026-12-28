@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trike  # noqa: E402
 import trike_geometry as geometry  # noqa: E402
 from trike_geometry import (  # noqa: E402
-    bend, box, cap, fillet, flat, flex, forward, hose, letter, panel, profile, right, rod, round_, screw, skin,
+    bend, box, cap, fillet, flat, flex, forward, hose, panel, profile, right, rod, round_, screw, skin,
     slot, spin, sweep, up)
 
 DEST = trike.DEST.with_name("FuelCell.bytes")
@@ -97,7 +97,6 @@ def end_frame(s):
     # Elastomer corners take the drop. They stand proud of every casting.
     for y, z, a, b in ((-64, 42, 24, 20), (-64, -27, 24, 20), (64, 42, 24, 16), (64, -31, 24, 16)):
         panel(rubber, (s * 152.5, y + (-1.6 if y < 0 else 1.5), z), (24, a - 4, b), 5, 2.4, right, up)
-    letter(shell, "HC-1", at, 24, -62, 8, .3, 0, s)
 
 
 def armour():
@@ -119,15 +118,6 @@ def armour():
     # Blackened ribs between the light guides give each segment its own cell.
     for i in range(4):
         panel(dark, (WINDOW[0] + (i - 1.5) * STEP, WINDOW[1], -46.4), (2.4, 28, 5.2), .9, .5)
-    letter(dark, "FUEL CELL", at, -73, 2.4, 17.5, .35)
-    letter(dark, "4.8 kWh   96 V   24 kg", at, -73, -10.8, 8, .35)
-    # Bar code and serial, printed where a handheld reader finds them.
-    x = 12
-    for i, w in enumerate((2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 1, 2, 2, 1, 1, 3, 1, 2)):
-        if i % 2 == 0:
-            skin(dark, at.raised(.3), box(x + w * .6, 1, w * 1.2, 9.4, .2), depth=.3, roll=.1)
-        x += w * 1.2 + .3
-    letter(dark, "SN HC-0417-07", at, 36, -10, 7, .35)
     # Chevrons point the way the lever locks.
     for i in range(2):
         z = at.raised(.3)
@@ -159,7 +149,6 @@ def connector():
         for v in (-5, 5):
             panel(gold, ((i - 4.5) * 4, v, 49.4), (2.3, 5.6, 2.6), .7, .4)
     panel(dark, (0, 0, 49), (44, 3, 5), 1, .4)
-    letter(orange, "96 V DC", back.raised(5), 0, -35.4 + 11, 6.4, .3, 0, -1)
     # Service port and relief valve share the finned back, clear of the seal.
     spin(steel, (112, 24, 46), forward, [(0, 9), (2, 9), (3, -7), (6, -7), (6.8, 5)], 18, flats=6)
     spin(orange, (-112, 24, 46), forward, [(0, 8), (3.6, 8), (4.4, 7), (4.4, 3), (2, 2.4)], 20)
@@ -176,10 +165,6 @@ def cell():
         panel(rubber, (s * 96, -69, 10), (54, 78, 12), 6, 2.4, right, forward)
         for i in range(6):
             panel(rubber, (s * 96, -74.6, -20 + i * 12), (46, 5, 2.6), 1.4, .8, right, forward)
-    # Class plate under the fins, read when it lies on its back.
-    low = flat((0, -66, 12), right, forward, -up)
-    trike.placard(low, 0, 0, 96, 42, [("SOLID OXIDE  TYPE HC-1", 6.4), ("RECHARGE 96 V  60 A", 5.8),
-                                      ("DO NOT OPEN", 6.4)], -1)
 
 
 def bail():
@@ -223,7 +208,6 @@ def lever():
         eye = [(5.6 * cos(t), 5.6 * sin(t)) for t in (radians(-20 + i * 20) for i in range(11))]
         eye += [(-5.6, -8), (-2.6, -8), (-2.4, -4), (3, -4)]
         sweep(orange, [[LEVER + right * (s * 9 + x) - front * z + up * y for z, y in eye] for x in (-2.7, 2.7)])
-    letter(dark, "LOCK", at.raised(.2), 0, 11, 5.4, .25, 180, -1)
 
 
 def segments():
@@ -253,7 +237,6 @@ def receiver():
     for i in range(10):
         for v in (-5, 5):
             panel(gold, ((i - 4.5) * 4, v, 53.3), (1.9, 4.6, 1.4), .6, .3)
-    letter(orange, "96 V DC   KEEP DRY", face(58), 0, 60, 9, .35)
     for s in sides:
         # Side plates with a hardened runner and its lead-in ramp.
         at = flat((s * 175.6, 0, 0), forward, up, (-s, 0, 0))
@@ -328,11 +311,6 @@ def dock():
     for x in (-181, 181):
         for y in (170, 216):
             screw(steel, (x, y, -41.2), front, 2.6)
-    for i, (x, y) in enumerate(SLOTS):
-        letter(dark, str(i + 1), at, x - 194 if x < 0 else x + 194, y + 66, 22, .4)
-    letter(dark, "FUEL CELLS", at, 0, -246, 15, .4)
-    letter(orange, "SHIP BUS  96 V DC", at, -318, -246, 9, .4)
-    letter(dark, "SEAT UNTIL LATCHED", at, 318, -246, 9, .4)
     # Bus feed: isolator box on the cabinet, armoured conduit up the liner.
     panel(blue, (-300, 262, 58), (150, 70, 70), 12, 4)
     lid = face(21)
@@ -341,7 +319,6 @@ def dock():
     for a in sides:
         for b in sides:
             screw(steel, lid.lift(-300 + a * 57, 262 + b * 18, -1), front, 3.2)
-    letter(shell, "FC BUS", lid, -300, 262, 17, .35)
     for x, r, mat in ((-332, 15, orange), (-284, 11, alloy)):
         hose(mat, bend([(x, 290, 62), (x, 420, 62), (x, 640, 62), (x, 900, 62)], 30), r, 16)
         spin(steel, (x, 294, 62), up, [(0, r + 6), (4, r + 6), (6, -r - 5), (18, -r - 5), (20, r + 1)], 24, flats=6)

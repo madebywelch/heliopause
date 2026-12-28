@@ -278,7 +278,6 @@ namespace Heliopause
                 Box("Shower rose",-3.45f,-2.757f,1.948f,2.044f,-2.501f,-2.10f);
                 Box("Vanity",-3.504f,-2.978f,.24f,.89f,-4.04f,-3.045f);
                 Box("Toilet",-3.52f,-2.528f,.079f,.422f,-5.153f,-4.427f);
-                Box("Towel rail",-2.295f,-1.424f,.795f,1.354f,-5.312f,-5.123f);
                 Box("Engineering deck",-.80f,.80f,.015f,.048f,stern?-9.30f:-9.618f,-5.374f);
                 if(!stern) Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
                 Box("Engineering lintel",-.823f,.823f,2.024f,2.13f,-5.50f,-5.345f);
