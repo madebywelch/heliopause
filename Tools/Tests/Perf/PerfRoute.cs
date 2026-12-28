@@ -892,9 +892,6 @@ namespace Heliopause
                 ("Snow on the ground, ship and plants",on=>bare=!on)
             };
             Front(WeatherPreset.Squall);
-            // The front has stood here for a quarter of an hour, so look back again.
-            typeof(SnowCover).GetField("known",Hidden).SetValue(typeof(Snowfall).GetField("cover",Hidden).GetValue(game.weather.Snow),0);
-            typeof(Snowfall).GetField("known",Hidden).SetValue(game.weather.Snow,false);
             var ground=Ground(new Vector3(16,0,8))+Vector3.up*1.7f;
             foreach(var (place,eye,target) in new[]{("snow outside",ground,new Vector3(0,1.4f,0)),("snow away",ground,ground+new Vector3(30,-1,24)),
                 ("snow helm",new Vector3(0,1.55f,9.2f),new Vector3(0,.9f,24))})
@@ -1015,8 +1012,9 @@ namespace Heliopause
                 Leg("survey "+OceanWorld.Name(world));
                 BinarySystem.Reset(noon);
                 OceanWorld.World=world;
-                game.Local.Park(LandingSite.Find(1));
-                game.StopTurn(LandingSite.Current.Pose);
+                var clearing=SurveyLanding(world);
+                game.Local.Park(clearing);
+                game.StopTurn(clearing.Pose);
                 Sit(Expedition.Station.Helm);
                 yield return For(.5f);
                 Sit(Expedition.Station.Walking);
@@ -1053,15 +1051,17 @@ namespace Heliopause
                         yield return Look(3);
                         Press();
                     }
-                    game.Local.Park(LandingSite.Find(1));
-                    game.StopTurn(LandingSite.Current.Pose);
+                    game.Local.Park(clearing);
+                    game.StopTurn(clearing.Pose);
                     yield return For(.5f);
                 }
-                foreach(var sky in new[]{WeatherPreset.Clear,WeatherPreset.Rain}) yield return Wade(world,sky,noon,sky==WeatherPreset.Clear);
+                if(OceanWorld.HasSea(world))
+                    foreach(var sky in new[]{WeatherPreset.Clear,WeatherPreset.Rain}) yield return Wade(world,sky,noon,sky==WeatherPreset.Clear);
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
-                game.Local.Park(LandingSite.Find(1));
-                game.StopTurn(LandingSite.Current.Pose);
+                game.Local.Park(clearing);
+                game.StopTurn(clearing.Pose);
                 yield return For(.5f);
+                yield return Behind();
                 for(int slot=0;slot<3;slot++)
                 {
                     typeof(Inventory).GetMethod("Use",Hidden).Invoke(game.Pack,new object[]{game,slot});
@@ -1124,6 +1124,60 @@ namespace Heliopause
                 if(game.Route.Active) game.HelmAction("Jump");
                 home.SetValue(game,false);
             }
+        }
+
+        // The usual starter clearing requires grass. An airless moon only needs
+        // level ground, searched in the same spiral as the moon camera route.
+        static LandingSite SurveyLanding(int world)
+        {
+            if(OceanWorld.HasLife(world)) return LandingSite.Find(1);
+            for(int i=0;i<60000;i++)
+            {
+                double range=40+i*(1+.004*i),turn=i*2.39996323;
+                int x=(int)Math.Round(Math.Cos(turn)*range/4)*4,z=(int)Math.Round(Math.Sin(turn)*range/4)*4;
+                if(LandingSite.Survey(world,x,z,OceanWorld.Height(x,z),out var site,out _)) return site;
+            }
+            throw new InvalidOperationException("No level ground on "+OceanWorld.Name(world));
+        }
+
+        // The rider, both vehicles and the hold as only V shows them. Without these
+        // the first press after a new build compiled for more than a second.
+        IEnumerator Behind()
+        {
+            Sit(Expedition.Station.Walking);
+            foreach(var sky in new[]{WeatherPreset.Live,WeatherPreset.Clear,WeatherPreset.Rain})
+            {
+                if(!game.weather.DebugPanel.Supports(sky)) continue;
+                game.weather.DebugPanel.Set(game,sky);
+                float side=game.Hull.Size.x*.5f+8;
+                foreach(var ride in game.Vehicles)
+                {
+                    if(!ride.Available) continue;
+                    ride.Root.SetPositionAndRotation(Ground(new Vector3(side,0,-6))+Vector3.up*.05f,Quaternion.Euler(0,90,0));
+                    ride.Frame.Springs.Forget();
+                    side+=7;
+                    Stand(Ground(ride.Root.position-ride.Root.right*1.6f)+Vector3.up*.05f,180);
+                    yield return For(.4f);
+                    game.eyes.transform.rotation=Quaternion.LookRotation(ride.Root.position+Vector3.up*.6f-game.eyes.transform.position);
+                    Physics.SyncTransforms();
+                    game.Mount(ride);
+                    if(!ride.Riding) { Debug.Log($"PERF could not mount {ride.Spec.Callsign} on {OceanWorld.Name(OceanWorld.World)}"); continue; }
+                    yield return For(.4f);
+                    for(int i=0;i<2;i++) { yield return Tap(Key.V); yield return For(.8f); }
+                    ride.ReleaseRider();
+                    ride.Return();
+                    Sit(Expedition.Station.Walking);
+                }
+            }
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            if(game.Cargo.Crane is not DrayCrane crane) yield break;
+            Stand(new Vector3(0,crane.Control.y-1.3f,crane.Control.z),0);
+            yield return For(.4f);
+            typeof(Expedition).GetMethod("TakeCrane",Hidden).Invoke(game,null);
+            yield return For(.8f);
+            for(int i=0;i<2;i++) { yield return Tap(Key.V); yield return For(.8f); }
+            typeof(Expedition).GetMethod("LeaveCrane",Hidden).Invoke(game,null);
+            yield return For(.5f);
         }
 
         static List<ScriptableRendererFeature> Features(UniversalRenderPipelineAsset asset)

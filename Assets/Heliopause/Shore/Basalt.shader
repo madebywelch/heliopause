@@ -398,6 +398,7 @@ Shader "Heliopause/Wet Basalt"
                     gloss *= 1-.58*deposit;
                 }
 
+                float woods = 0;
                 if (ground>0 && island>.5)
                 {
                     float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
@@ -405,6 +406,7 @@ Shader "Heliopause/Wet Basalt"
                     float4 region = BiomeWeights(regionPoint,local.y,0,climate);
                     float3 bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
                     float3 hold = PlantHold(bands.z,ArcPoint(seaUV)/_SphereOrigin.w+float3(0,1,0),_WorldVariant,0);
+                    woods = region.z*i.cover.x;
                     float wash = smoothstep(.1,1.3,local.y)*smoothstep(.61,.96,i.normal.y);
                     float3 tint = BiomeTint(region,_WorldVariant,bands.xy,hold)*(.52+.87*lightGrain);
                     // The regional tint averages leaves and soil. Up close the
@@ -512,14 +514,25 @@ Shader "Heliopause/Wet Basalt"
                 // Bubbles ride on the water and not down in the print below it.
                 Lather foam = Foam(tide.foam,local.xz-tread.slide*tide.film,sunward,footprint);
                 float3 lamps = 0;
-                float snow = 0;
-                [branch] if (_Snow.x>.004)
+                float snow = 0, lying = 0;
+                [branch] if (SnowAbout(seaUV))
                 {
+                    // Every spot has its own snow, wherever the observer stands. South
+                    // slopes and rock are bare first, hollows and woods last.
+                    SnowMap fell = SnowAt(seaUV);
+                    lying = SnowDepth(fell,SnowWarmer(Domain(ArcPoint(seaUV),_WorldVariant),local.y,normalize(i.normal),
+                        ground>0 ? i.cover.y : 1,woods,footprint,SnowSun(_WorldVariant)));
+                    // The first flakes melt on stone, which keeps the warmth of the day.
+                    lying = max(0,lying-.16*i.cover.y*saturate(1-lying));
+                    // Thaw and rain leave the ground dark and full of water.
+                    float soak = fell.wet*open*smoothstep(.55,.90,n.y)*(1-cutShare);
+                    albedo *= 1-.8*porous*soak*(1-soaked);
+                    gloss = max(gloss,.42*soak*(1-.6*turf)*smoothstep(.30,.62,.6*fell.wet+.4*split.g));
                     // Prints press it down and show the ground through a thin
                     // cover. The ship keeps off whatever fell while it stood here.
                     // Freshly torn ground has swallowed the old snow. New snow
                     // settles on its shelves and slides off its steep walls.
-                    float depth = _Snow.x*SnowChill(local.y)
+                    float depth = lying
                         *lerp(1,SnowSky(p,1,InterleavedGradientNoise(i.positionCS.xy,0),true),_Snow.z)
                         *lerp(1,.11*smoothstep(.60,.94,normalize(i.normal).y),max(scar.a,cutShare));
                     float3 dx = ddx(local), dy = ddy(local);
@@ -597,7 +610,7 @@ Shader "Heliopause/Wet Basalt"
                 // Erosion faces and the ground beneath share one air column.
                 // Normal-dependent fog made dark ridges look suspended in haze.
                 color = lerp(color,FoamLight(daylight,_MainLightColor.rgb*beam*saturate(.25+.75*sunward.y),foam)+LampFoam(lamps,foam),foam.cover);
-                float drift = SnowDrift(seaUV,dist,v.y,dist*1.25/max(1,_ScreenParams.y))*SnowChill(local.y);
+                float drift = SnowDrift(seaUV,lying,dist,v.y,dist*1.25/max(1,_ScreenParams.y));
                 // The threads lie flat on the land. Down a steep wall they would run as
                 // long flickering streaks, and in a hole the wind does not reach them.
                 drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));

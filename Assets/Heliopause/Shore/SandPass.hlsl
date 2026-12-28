@@ -25,7 +25,7 @@ float SkinHeight(float2 xz, float2 cut)
 // Normal is the smooth one of the mesh, in the frame of the ground.
 float3 DuneSurface(DuneSample dune, float2 at, float2 dx, float2 dy, SandScene scene, float3 p, float3 normal, float2 screenUV)
 {
-    float3 color = ShadeSand(dune,at,dx,dy,scene);
+    float3 color = SnowOnDune(ShadeSand(dune,at,dx,dy,scene),at,scene.height,lerp(normalize(float3(-dune.slope.x,1,-dune.slope.y)),scene.normal,scene.form),scene.dist*PixelSpread(),scene.shadow);
     #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
         InputData inputData = (InputData)0;
         inputData.positionWS = p;

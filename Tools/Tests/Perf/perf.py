@@ -97,11 +97,11 @@ def play(app, out, patience=0):
 
 
 def survey(app, out, source):
-    # Both ships, because they draw different machinery. The second run adds
-    # what the first one met.
+    # Every ship, because they draw different machinery. Each run adds what the
+    # ones before it met.
     os.environ["HELIOPAUSE_PERF_LEGS"] = "cabin,foot,dig,climb,survey,crash"
     os.environ.pop("HELIOPAUSE_PERF_STATES", None)
-    for ship in ("Kestrel", "Sounder", "Dray"):
+    for ship in ("Kestrel", "Sounder", "Dray", "Turnstone"):
         os.environ["HELIOPAUSE_SHIP"] = ship
         play(app, out / ship, patience=1800)
         os.environ["HELIOPAUSE_PERF_STATES"] = str(out / ship / "Pipelines.graphicsstate")

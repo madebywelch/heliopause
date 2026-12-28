@@ -120,7 +120,7 @@ namespace Heliopause
             float shelter=.62f*Noise(q*.0027f)+.38f*lee;
             Region=new BiomeBlend(rain,shelter,height);
             foothold=Clearance+.45f*Ramp(.26f,.60f,Region.Marsh);
-            Zone=new ThermalZone(World,WorldClimate.Slant(World,p),WorldClimate.Field(region,climate),height);
+            Zone=new ThermalZone(World,WorldClimate.Slant(World,p),WorldClimate.Field(q,region,climate),height);
             var bed=Substrate(World,east,north,height,normal);
             float high=Ramp(14,83,height);
             // The upwind face sheds soil. Thin patches expose joints even

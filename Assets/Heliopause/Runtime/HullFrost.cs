@@ -180,7 +180,7 @@ namespace Heliopause
             float fall=aloft ? 0 : snow.Air.Fall, celsius=aloft ? -40 : snow.Air.Celsius;
             var past=aloft ? Vector3.zero : level*((parked ? air.SurfaceWind : air.Wind)-game.Local.Velocity);
             // Whoever wakes up or arrives in the snow finds what it has done so far.
-            float depth=Mathf.Min(1,snow.On(Mathf.Max(0,game.Local.Position.y)));
+            float depth=Mathf.Min(1,snow.Lying);
             if(!met && snow.Lying>0)
             {
                 met=true;

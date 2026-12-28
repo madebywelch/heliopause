@@ -4,8 +4,8 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // What falls and what lies at one place, worked out from the seed, the place
-    // and the clock. Every player finds the same snow and nothing is sent for it.
+    // What falls at one place, worked out from the seed, the place and the clock.
+    // SnowField knows what lies there. Every player finds the same snow and nothing is sent for it.
     internal readonly struct SnowReading
     {
         internal readonly float Celsius; // Air at this height
@@ -62,67 +62,12 @@ namespace Heliopause
         }
     }
 
-    // The fresh snow of the last hour at one place. The hour is cut at fixed
-    // moments of the shared clock, so it does not matter who arrived when.
-    internal sealed class SnowCover
+    static class SnowCover
     {
-        internal const int Slots=40;
-        internal const float Span=90;     // seconds
-        internal const float Gain=.005f;  // depth a second in the heaviest fall
-        internal const float Deep=1.6f;
+        internal const float Gain=SnowField.Gain, Deep=SnowField.Deep;
         // Smooth plating lets most flakes slide or blow on. A ship needs five
         // minutes of heavy snow to turn white, not two.
         internal const float Hold=.4f;
-        readonly float[] fell=new float[Slots];
-        long latest=long.MinValue;
-        int known, world=-1;
-        double east, north;
-
-        // One is a closed cover over level ground. It is given as cold ground
-        // keeps it. The shaders melt it where a slope or a valley is warmer.
-        internal float Depth { get; private set; }
-
-        internal static float Fell(int world,double east,double north,long slot,double? epoch=null)
-        {
-            var point=Point(east/Radius,north/Radius);
-            float seconds=slot*Span;
-            var front=new Squall.FrontReading(world,point,seconds,0);
-            var air=new SnowReading(world,east,north,0,0,seconds,front,epoch);
-            // Showers in mild air feed the snow on the hills around. Thin cloud
-            // there drops nothing that arrives.
-            return Mathf.Clamp01(front.Rain+air.Flurry*(1-front.Rain)*(1-SnowReading.Rise(2,9,air.Celsius)));
-        }
-
-        // Wind packs it and the sun takes it within the hour.
-        static float Weight(double age) => (float)Math.Min(1,age/Span)*Mathf.Exp((float)(-age/3000));
-
-        // A few moments a frame. Returns true once the whole hour is known.
-        internal bool Tick(int planet,double x,double z,double seconds,int work)
-        {
-            // Everyone within this square works out the very same numbers.
-            const double Cell=50;
-            x=Math.Round(x/Cell)*Cell;
-            z=Math.Round(z/Cell)*Cell;
-            // A fast ship finishes one square before it takes up the next.
-            if(known is >0 and <Slots && planet==world && Math.Abs(x-east)+Math.Abs(z-north)<2000) (x,z)=(east,north);
-            long now=(long)Math.Floor(seconds/Span);
-            // The sky runs ahead of the weather by as much for everybody.
-            double lead=Math.Round(BinarySystem.Time-seconds);
-            float Then(long s) => Fell(planet,x,z,s,lead+s*Span);
-            bool whole=known==Slots && planet==world && x==east && z==north && now>=latest && now-latest<Slots;
-            if(!whole && (now!=latest || planet!=world || x!=east || z!=north)) known=0;
-            // The hour is a ring that moves with the clock. Only new moments are read.
-            if(whole) for(long s=latest+1;s<=now;s++) fell[Ring(s)]=Then(s);
-            (world,east,north,latest)=(planet,x,z,now);
-            for(;known<Slots && work>0;known++,work--) fell[Ring(now-known)]=Then(now-known);
-            if(known<Slots) return false;
-            double sum=0;
-            for(int i=0;i<Slots;i++) sum+=fell[Ring(now-i)]*Weight(seconds-(now-i)*(double)Span);
-            Depth=Mathf.Min(Deep,(float)(sum*Gain*Span));
-            return true;
-        }
-
-        static int Ring(long slot) => (int)((slot%Slots+Slots)%Slots);
     }
 
     // Snow on something that moves. Falling, blowing off and melting are solved

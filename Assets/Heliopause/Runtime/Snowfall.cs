@@ -21,7 +21,7 @@ namespace Heliopause
             Course=Shader.PropertyToID("_FlakeCourse"), Holes=Shader.PropertyToID("_FlakeHoles");
         static readonly int[] Base={Shader.PropertyToID("_FlakeNear"),Shader.PropertyToID("_FlakeMiddle"),Shader.PropertyToID("_FlakeFar")};
 
-        readonly SnowCover cover=new();
+        readonly SnowField field=new();
         readonly double[] wander=new double[3];
         readonly Vector4[] holes=new Vector4[8];
         Material flakes;
@@ -38,7 +38,10 @@ namespace Heliopause
 
         internal readonly Shader Paint=Resources.Load<Shader>("HullSurface");
         internal SnowReading Air { get; private set; }
+        // Under the observer. Every other place has its own, see On.
         internal float Lying { get; private set; }
+        internal float Wet { get; private set; }
+        internal bool Ready => known;
         // Added to the marine extinction, per metre.
         internal float Veil { get; private set; }
         internal float Hull => hull.Depth;
@@ -46,13 +49,12 @@ namespace Heliopause
         // Flakes that melt on warm glass, as a share of heavy rain.
         internal float Melt => Air.Fall*.12f;
         // New snow swallows sound, in the air and even more on the ground.
-        internal float Hush => Mathf.Clamp01(.55f*Mathf.Min(1,Lying)*Chill(warmed)+.45f*Mathf.Sqrt(Air.Fall));
+        internal float Hush => Mathf.Clamp01(.55f*Mathf.Min(1,Lying)+.45f*Mathf.Sqrt(Air.Fall));
 
-        // Snow holds on level ground up to a degree or two above freezing.
-        internal static float Chill(float celsius) => 1-SnowReading.Rise(.5f,3.5f,celsius);
-
-        // Fresh snow under one spot, for boots and tyres. Height is the ground's.
-        internal float On(float height) => Lying*Chill(warmed-.16f*Mathf.Max(0,height));
+        // Snow and water in the ground of one spot of this world, for boots, tyres and
+        // ears. It is what the shaders draw there.
+        internal (float depth,float wet) On(double east,double north,float height,Vector3 normal,float rock=0,float shade=0) =>
+            field.Lie(east/Radius,north/Radius,SnowField.Warmer(east/Radius,north/Radius,height,normal,rock,shade));
 
         // Runs before anything asks for rain, because it says how much of it is snow.
         internal void Sense(Expedition game,Squall ship,Squall local,Vector3 observer,float altitude,float dt)
@@ -66,9 +68,10 @@ namespace Heliopause
                 (planet,known)=(World,false);
                 // Whoever wakes up on the ground elsewhere was parked there.
                 met=!game.FreightLanded;
-                Lying=look=0;
+                Lying=Wet=look=0;
             }
             (lastEast,lastNorth)=(east,north);
+            field.Tick(east/Radius,north/Radius,local.Seconds,dt);
             if(!near)
             {
                 Air=default;
@@ -83,10 +86,9 @@ namespace Heliopause
                     floor=Mathf.Max(0,Height(east,north));
                     Air=new SnowReading(World,east,north,floor,eye,local.Seconds,front);
                     warmed=SnowReading.Temperature(World,east,north,0,0);
+                    known=field.Ready;
+                    if(known) (Lying,Wet)=On(east,north,floor,Vector3.up);
                 }
-                bool settled=cover.Tick(World,east,north,local.Seconds,known ? 4 : 8);
-                if(settled) Lying=known ? Mathf.Lerp(Lying,cover.Depth,1-Mathf.Exp(-dt/4)) : cover.Depth;
-                known|=settled;
                 float s=Air.Fall, gale=SnowReading.Rise(9,24,front.SurfaceWind.magnitude);
                 Veil=front.Density*(.0028f*s+.010f*s*s+.022f*s*gale);
             }
@@ -106,7 +108,7 @@ namespace Heliopause
             if(!met && known)
             {
                 met=true;
-                if(parked) hull.Depth=drives.Depth=Mathf.Min(1,On(Mathf.Max(0,game.Local.Position.y)));
+                if(parked) hull.Depth=drives.Depth=Mathf.Min(1,Lying);
                 under=parked ? Lying : 0;
             }
             hull.Advance(dt,Air.Fall,wind,celsius,heat);
@@ -160,9 +162,7 @@ namespace Heliopause
             var wind=air.Wind;
             float speed=air.SurfaceWind.magnitude;
             var way=inverse*(speed>.01f ? air.SurfaceWind/speed : Vector3.forward);
-            // The planet drawn from orbit does not know last hour's weather.
-            float land=1-SnowReading.Rise(1400,3200,altitude);
-            Shader.SetGlobalVector(Ground,new Vector4(Lying*land,warmed,Lying>0 ? Mathf.Clamp01(under/Lying) : 0,Lying));
+            Shader.SetGlobalVector(Ground,new Vector4(Lying,warmed,Lying>0 ? Mathf.Clamp01(under/Lying) : 0,Lying));
             Shader.SetGlobalVector(Coats,new Vector4(hull.Depth,drives.Depth,Air.Fall,Melt));
             Shader.SetGlobalVector(Up,new Vector4(up.x,up.y,up.z,SnowReading.Rise(5,18,speed)));
             Shader.SetGlobalVector(Way,new Vector4(way.x,way.y,way.z,speed));
@@ -242,6 +242,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            field.Dispose();
             Hide();
             Board();
             if(flakes) UnityEngine.Object.Destroy(flakes);
@@ -283,7 +284,7 @@ namespace Heliopause
             {
                 met=true;
                 if((relative+air.Wind).sqrMagnitude<1) {
-                    load.Depth=Mathf.Min(1,snow.On(Mathf.Max(0,game.Local.Position.y)));
+                    load.Depth=Mathf.Min(1,snow.Lying);
                     drift=DriftLoad.After(Quaternion.Inverse(game.Rotation*body.rotation)*air.SurfaceWind,load.Depth);
                 }
             }

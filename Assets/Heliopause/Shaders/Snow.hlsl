@@ -6,7 +6,7 @@
 #ifndef HELIOPAUSE_MARINE_SKY
 TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 #endif
-float4 _Snow;     // on open ground in the cold, Celsius at the sea, share since the ship came
+float4 _Snow;     // where the observer is, for hulls; Celsius at the sea; share since the ship came
 #ifndef HELIOPAUSE_AERIAL_PERSPECTIVE
 float4 _SnowCoat; // own hull, its drives, flakes in the air, drops on warm glass
 #endif
@@ -16,7 +16,13 @@ float4 _SnowWay;  // downwind in the scene, metres a second
 float4x4 _SnowToRoof;
 TEXTURE2D(_SnowRoof);
 
+#ifndef HELIOPAUSE_SNOW_TINT
+#define HELIOPAUSE_SNOW_TINT
 static const float3 SnowTint = float3(.65,.695,.74);
+#endif
+#ifdef HELIOPAUSE_MARINE_SKY
+#include "SnowField.hlsl"
+#endif
 
 // One under open sky, zero beneath the ship. On open ground eddies carry flakes
 // in under the hull, further the higher it hangs. No room gets that allowance.
@@ -67,9 +73,6 @@ float SnowSky(float3 p, float rise, float swirl, bool ground)
     }
     return open;
 }
-
-// Metres of ground cool the air at the rate Habitat uses.
-float SnowChill(float height) { return 1-smoothstep(.5,3.5,_Snow.y-.16*max(0,height)); }
 
 struct SnowSkin
 {
@@ -211,7 +214,7 @@ void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s,
         depth = lerp(_SnowCoat.x,_SnowCoat.y,drive);
         float3 q = _SnowToRoof._44<.5 ? 9 : mul(_SnowToRoof,float4(p,1)).xyz;
         bool ship = !any(abs(q-.5)>.51);
-        if (!ship) depth = _Snow.x*SnowChill(dot(_SnowPlane,float4(p,1)));
+        if (!ship) depth = _Snow.x;
         // No room lets it in, whichever way its walls look.
         dry = dry || _Shelter!=0;
         if (dry) depth = 0;
@@ -255,13 +258,25 @@ void SnowOnHull(float3 p, float3 local, float3 n, bool dry, inout SurfaceData s,
 #endif
 
 #ifdef HELIOPAUSE_REGIONAL_TERRAIN
-// Seen from a distance the grain is gone and only the snowline is left.
-float3 SnowOnLand(float3 rock, float h, float rise, float tone)
+// The snow of one spot of the ground, by its metres east and north of the ship.
+SnowMap SnowAt(float2 xz) { return ReadSnow(ArcPoint(xz)/_SphereOrigin.w+float3(0,1,0),_WorldVariant); }
+
+// Seen from a distance the grain is gone.
+float3 SnowOnLand(float3 rock, float2 xz, float3 q, float h, float3 n, float shade, float tone, float footprint)
 {
-    float depth = _Snow.x*SnowChill(h+14*(tone-.5));
-    // Wind leaves old crust, fresh powder and thin places, so it is never one white.
-    float held = smoothstep(.10,.75,depth*smoothstep(.45,.92,rise)*1.75+.5*(tone-.5));
-    return lerp(rock,SnowTint*(.80+.34*tone),.90*held);
+    float bare = 1-smoothstep(.61,.96,n.y);
+    return SnowOver(rock,SnowAt(xz),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
+}
+
+// Dunes light themselves, so what lies on them comes with its own light.
+float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float footprint, float beam)
+{
+    [branch] if (!SnowAbout(xz)) return lit;
+    float3 q = Domain(ArcPoint(xz),_WorldVariant), sun = SnowSun(_WorldVariant);
+    float depth = SnowDepth(SnowAt(xz),SnowWarmer(q,h,n,0,0,footprint,sun));
+    [branch] if (depth<=.004) return lit;
+    float tone = Field(RotateBand(q)*.00027), fine = Field(q*.13)*(1-smoothstep(2,7,footprint));
+    return lerp(lit,SnowTint*(.80+.34*tone)*TerrainLight(dot(n,sun),beam),.93*SnowHeld(depth,n.y,lerp(tone,fine,.4)));
 }
 
 // Single crystals flash as the eye moves. Each cell of a fixed grid holds one,
@@ -285,9 +300,9 @@ float SnowGlint(float2 xz, float3 n, float3 l, float3 v, float footprint, float 
 
 // Loose snow runs over the ground in long threads once the wind is strong. The
 // value is how much of the ground it hides.
-float SnowDrift(float2 xz, float dist, float low, float footprint)
+float SnowDrift(float2 xz, float depth, float dist, float low, float footprint)
 {
-    float lift = smoothstep(6,15,length(_AirMass.xy))*saturate(1.5*_Snow.x)*saturate(1-3*_RainAmount);
+    float lift = smoothstep(6,15,length(_AirMass.xy))*saturate(1.5*depth)*saturate(1-3*_RainAmount);
     [branch] if (lift<=0) return 0;
     float2 way = _AirMass.xy/max(.1,length(_AirMass.xy)), q = xz-_WindDrift.xz*.7;
     q = float2(dot(q,way),dot(q,float2(-way.y,way.x)));

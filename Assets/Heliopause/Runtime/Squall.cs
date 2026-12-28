@@ -251,6 +251,14 @@ namespace Heliopause
             return coverage;
         }
 
+        // What comes down on a place, for the snow on the ground. It can be asked from any
+        // thread and leaves out the tropical storms, which bring none.
+        internal static (float rain,float storm,float cover) Falls(int world,Vector3 surfacePoint,float seconds)
+        {
+            var air=Sample(world,surfacePoint,seconds,out float cover,out _,out _,false);
+            return (air.Rain,air.Storm,cover);
+        }
+
         // Asks the world the player is on. FrontOn answers for all of them.
         internal static OchreStorms.Reading SurfaceHazard(Vector3 location, float seconds)
         {
@@ -276,7 +284,7 @@ namespace Heliopause
 
         static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
             Sample(int world, Vector3 location, float seconds, out float coverage,
-                out OchreStorms.Reading field, out float burst)
+                out OchreStorms.Reading field, out float burst, bool cyclones = true)
         {
             if (!HasAir(world))
             {
@@ -311,7 +319,7 @@ namespace Heliopause
             float storm = Fade(.51f, .86f, moisture + eyewall);
             var north = new Vector3(0, -up.z, up.y);
             north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
-            field = world == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
+            field = cyclones && world == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
             if (field.reach > 0)
                 storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
             var test=WeatherDebug.On(world,seconds);

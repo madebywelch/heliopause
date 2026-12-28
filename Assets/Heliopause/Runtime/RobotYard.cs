@@ -274,7 +274,17 @@ namespace Heliopause
             var turn=pad.Pose(f);
             var sky=game.weather.Snow;
             // Plates that lay here before anybody came have lain in the snow all along.
-            if(!seen.Met && sky!=null) { seen.Met=true; for(int i=0;i<PadWork.Plates;i++) if((lies>>i&1)!=0) seen.Snow[i].Depth=Min(1,sky.On(Max(0,v.Site.Anchor.Level))); }
+            if(!seen.Met && sky is { Ready:true })
+            {
+                seen.Met=true;
+                for(int i=0;i<PadWork.Plates;i++)
+                {
+                    if((lies>>i&1)==0) continue;
+                    var at=pad.Place(f,i);
+                    v.Site.Plan(at,out double east,out double north);
+                    seen.Snow[i].Depth=Min(1,sky.On(east,north,Max(0,v.Site.Anchor.Level+at.y),Vector3.up).depth);
+                }
+            }
             uint Coat(ref SnowLoad load)
             {
                 if(sky!=null && dt>0) load.Advance(dt,sky.Air.Fall,game.weather.Airflow.Wind.magnitude*.5f,sky.Air.Celsius,0);

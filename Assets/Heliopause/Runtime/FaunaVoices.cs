@@ -299,7 +299,8 @@ namespace Heliopause
             var up=game.Rotation*animal.Normal;
             float height=game.Local.Position.y+(game.Rotation*animal.Position).y;
             var ground=Habitat.Sample(animal.East,animal.North,height,up);
-            var bank=Hearing.Snow(ground)>.5f ? crust : ground.Clearance<.06f || ground.Moisture>.74f && ground.Soil>.3f ? wet :
+            float snow=game.weather.Snow?.On(animal.East,animal.North,height,up,ground.Rock).depth ?? 0;
+            var bank=Mathf.Max(Hearing.Snow(ground),snow)>.5f ? crust : ground.Clearance<.06f || ground.Moisture>.74f && ground.Soil>.3f ? wet :
                 ground.Rock>.5f ? firm : soft;
             return bank.Any && (bank!=firm || random.NextDouble()<.75) ? bank.Draw(random) : hoof;
         }

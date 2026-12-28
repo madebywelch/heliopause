@@ -252,7 +252,7 @@ namespace Heliopause
             bool outcrop=OverlapsRock(x,z,2.6f);
             float rock=Mathf.Max(ground.Rock,outcrop?.8f:0);
             // Little of it lies on a bare face, but it still blows across.
-            float snow=Mathf.Max(Hearing.Snow(ground),Mathf.Min(1,game.weather.Snow?.On(y) ?? 0))*(1-.45f*rock);
+            float snow=Mathf.Max(Hearing.Snow(ground),Mathf.Min(1,game.weather.Snow?.On(x,z,y,normal,ground.Rock,ground.Region.Woodland*ground.Grass).depth ?? 0))*(1-.45f*rock);
             float loose=world==1 ? (1-.62f*ground.Rock)*(1-ground.Grass)*(1-Ease(.42f,.68f,ground.Moisture))*(1-snow) : 0;
             plots[i]=(snow,loose);
         }

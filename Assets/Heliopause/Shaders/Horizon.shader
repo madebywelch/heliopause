@@ -29,6 +29,7 @@ Shader "Heliopause/Horizon"
             #include "TerrainNoise.hlsl"
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
+            #include "SnowField.hlsl"
             #include "FarLand.hlsl"
             #include "Airless.hlsl"
             float4 _TerrainFocus;
@@ -212,6 +213,10 @@ Shader "Heliopause/Horizon"
                         rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands.xy,hold));
                     }
                     rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(normal,world)+relief*.11)*(1-Biome(world)));
+                    float3 upright = normalize(float3(0,1e-4,0)+float3(dot(raised,_SphereEast.xyz),max(.2,dot(raised,normal)),dot(raised,_SphereNorth.xyz)));
+                    bool here = world==_WorldVariant && distanceToSea<20000;
+                    rock = SnowOver(rock,ReadSnow(normal,world),SnowWarmer(q,ground,here ? upright : float3(0,1,0),
+                        1-smoothstep(.61,.96,slope),0,footprint,here ? SnowSun(world) : float3(0,1,0)),slope,strata);
                 }
                 float3 color = lerp(water,rock,land);
                 color += float3(.014,.026,.034)*surf*(.32+.44*plume)*nearSea;
@@ -238,11 +243,11 @@ Shader "Heliopause/Horizon"
                 weight *= (1-smoothstep(5,16,pixel))*(1-land);
                 [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
                     color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,Arrival(p,height,world)),weight);
-                [branch] if (_WorldClimate[(int)world].x-.62*ClimateLatitude(normal,world)<.10)
+                [branch] if (_WorldClimate[(int)world].x-ThermalPolar*ClimateLatitude(normal,world)*ClimateLatitude(normal,world)<.75)
                 {
                     float leads = lerp(smoothstep(.22,.36,Field(q*.0125)),.94,smoothstep(12,70,footprint));
                     float3 lit = lerp(lighting,TerrainLight(elevation,(1-.68*shade)/(1-.68*_LocalSun.w)),1-distant);
-                    color = lerp(color,IceTint*(.88+.24*detail)*lit,SeaIce(world,ClimateLatitude(normal,world))*leads*(1-land));
+                    color = lerp(color,IceTint*(.88+.24*detail)*lit,SeaIce(world,ClimateLatitude(normal,world),LandWarmth(q,Climate(q,world),footprint))*leads*(1-land));
                 }
                 return color;
             }

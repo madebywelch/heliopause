@@ -263,7 +263,8 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool sta
     float grains = stained ? BlackSand(q,h) : 0;
     [branch] if (grains>0) rock = lerp(rock,float3(.045,.041,.055),grains*SandLaminae(p,h,footprint)*smoothstep(.80,.96,normal.y));
     rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold);
-    return _Snow.x>.004 ? SnowOnLand(rock,h,normal.y,detail) : rock;
+    [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,h,normal,.7*region.z,detail,footprint);
+    return rock;
 }
 
 float3 RegionalLighting(float3 rock, float facing, float3 pos)
@@ -311,7 +312,8 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
         scene.shadow = CloudBeam(pos);
         scene.ao = scene.tread.sun = scene.tread.sky = 1;
         scene.scar = scar;
-        rock = lerp(rock,ShadeSand(dune,xz,dx,dy,scene),dune.share);
+        float3 sand = SnowOnDune(ShadeSand(dune,xz,dx,dy,scene),xz,h,up,footprint,scene.shadow);
+        rock = lerp(rock,sand,dune.share);
     }
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));

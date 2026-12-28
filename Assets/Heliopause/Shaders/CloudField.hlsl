@@ -575,6 +575,10 @@ float2 LightPlane(float2 uv)
 // Optical depth from a point towards the sun and up to open sky.
 float2 CloudLight(float3 surface, float y)
 {
-    return LightDepth(CloudPlane(surface),y);
+    // Beyond the last light cell, clamping repeats the same shadow all
+    // the way to the horizon. Let the local shadow take over at the rim.
+    float2 plane = CloudPlane(surface);
+    float width = lerp(_CloudBefore.x,_CloudLee.w,_CloudBefore.y);
+    return LightDepth(plane,y)*(1-smoothstep(.72*width,width,length(plane)));
 }
 #endif

@@ -31,12 +31,16 @@ float3 SolarDirection(float world)
 // Sine of the latitude that counts for warmth, from the warm belt to a cold pole.
 float ClimateLatitude(float3 normal, float world) { return abs(dot(normal,_WorldClimate[(int)world].yzw)); }
 
+// What a pole is colder than the warm belt, as ThermalZone.Polar.
+static const float ThermalPolar = .50;
+
 // Share of the sea that is frozen over: all of Rime, and the high latitudes of
 // milder worlds. Match SeaIce in WorldClimate.cs.
 static const float3 IceTint = float3(.46,.545,.61);
-float SeaIce(float world, float latitude)
+// Warmth is that of the country, LandWarmth in Geology.hlsl.
+float SeaIce(float world, float latitude, float warmth)
 {
-    return 1-smoothstep(-.02,.10,_WorldClimate[(int)world].x-.62*latitude);
+    return 1-smoothstep(.12,.30,_WorldClimate[(int)world].x+saturate(1+4*_WorldClimate[(int)world].x)*warmth-ThermalPolar*latitude*latitude);
 }
 
 // Daylight that the air scatters, in proportion to the star over this world.

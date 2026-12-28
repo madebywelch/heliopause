@@ -61,9 +61,16 @@ namespace Heliopause
                 Noise(q*.0000023f+new Vector3(5,71,19))+.5f*Noise(r*.0000075f+new Vector3(43,61,2))-.75f,1);
         }
 
-        // Warm and cold air of the land, about .5. Match ThermalBands.
-        internal static float Field(Vector3 region,Vector3 climate) =>
-            .5f+(Noise(region*.00063f)-.5f)*(1-.66f*climate.z)+.80f/.88f*climate.x;
+        // Warm and cold air of the land in index, about 0. Match LandWarmth in
+        // Geology.hlsl. Countries some 95 km wide, 29 degrees from the coldest to the
+        // warmest, bent so that no border runs straight, and within them four degrees
+        // between one valley and the next. The warmth changes by .16 degrees in a kilometre
+        // on the whole and nowhere by more than one, so every border is a belt.
+        // The shift lays the countries of Vesper so that the first landing places and
+        // the homes that stand there keep the warmth they were settled with.
+        internal static float Field(Vector3 q,Vector3 r,Vector3 climate) =>
+            .36f*(Noise(r*.0000105f+new Vector3(16,57,28)+Vector3.one*(.5f*(Noise(q*.000021f)-.5f)))-.5f)*(1-.5f*climate.z)+
+            .055f*(Noise(q*.00015f)-.5f)+.80f*climate.x;
 
         // The cold poles lie where the sun never climbs high, which is over the axis
         // of the way round it. Vesper keeps those she was settled with: her days and
@@ -85,35 +92,40 @@ namespace Heliopause
         }
 
         // The climate of a place, the same for everybody and for years. Elevation
-        // is the ground above the sea: every metre costs .16 degrees.
+        // is the ground above the sea: a hundred metres cost two degrees.
         public static ThermalZone Zone(int world,double latitude,double longitude,float elevation)
         {
             var p=PointOn(world,latitude,longitude);
             var domain=Domain(world);
             var q=p*domain.w+(Vector3)domain;
             var r=RotateBand(q);
-            return new ThermalZone(world,Slant(world,p),Field(r,Region(p,q,r)),elevation);
+            return new ThermalZone(world,Slant(world,p),Field(q,r,Region(p,q,r)),elevation);
         }
 
         // Share of the sea that is frozen over. Match SeaIce in MarineSky.hlsl.
         public static float SeaIce(int world,double latitude,double longitude)
         {
             if(!HasSea(world)) return 0;
-            float t=Mathf.InverseLerp(-.02f,.10f,Base(world)-.62f*(float)Math.Abs(math.dot(Orbit.Radial(latitude,longitude),Axis(world))));
+            var p=PointOn(world,latitude,longitude);
+            var domain=Domain(world);
+            var q=p*domain.w+(Vector3)domain;
+            var r=RotateBand(q);
+            float land=Mathf.Clamp01(1+4*Base(world))*Field(q,r,Region(p,q,r));
+            float t=Mathf.InverseLerp(.12f,.30f,Base(world)+land-ThermalZone.Polar*Slant(world,p)*Slant(world,p));
             return 1-t*t*(3-2*t);
         }
 
         // The sun over a whole world at one second: the way to it, the axis it
         // turns about and how fast. No world spins, so a year is one turn.
-        struct Course
+        internal struct Path
         {
             internal double Epoch, Rate; // radians a second
             internal double3 Sun, Axis;
             internal float Season;       // degrees, from the real distance
         }
-        static readonly Course[] courses=new Course[WorldCount];
+        static readonly Path[] courses=new Path[WorldCount];
 
-        static ref readonly Course Over(int world,double epoch)
+        static ref readonly Path Over(int world,double epoch)
         {
             ref var c=ref courses[world];
             if(c.Epoch==epoch && c.Rate>0) return ref c;
@@ -183,13 +195,17 @@ namespace Heliopause
             public readonly double Sunrise, Sunset, Length;
             public bool Sunlit => Sunset<Sunrise;
             readonly float mean, height;
+            internal float Mean => mean;
+            internal float Height => height;
+            internal readonly double Epoch; // of the moment that seconds are counted from
             readonly double angle, rate;
 
-            internal Day(int world,float mean,float height,double angle,double rate) : this()
+            internal Day(int world,float mean,float height,double angle,double rate,double epoch,bool extremes=true) : this()
             {
-                (World,this.mean,this.height,this.angle,this.rate)=(world,mean,height,angle,rate);
+                (World,this.mean,this.height,this.angle,this.rate,Epoch)=(world,mean,height,angle,rate,epoch);
                 static double Ahead(double a) => a-2*Math.PI*Math.Floor(a/(2*Math.PI));
                 Length=2*Math.PI/rate;
+                if(!extremes) return;
                 Sunset=Ahead(Math.PI/2-angle)/rate;
                 Sunrise=Ahead(-Math.PI/2-angle)/rate;
                 Now=At(0);
@@ -237,16 +253,27 @@ namespace Heliopause
         }
 
         // Ground is metres above the sea.
-        public static Day DayAt(int world,double latitude,double longitude,float ground,double epoch)
+        public static Day DayAt(int world,double latitude,double longitude,float ground,double epoch) =>
+            DayAt(Over(world,epoch),world,latitude,longitude,ground,true);
+
+        // For other threads, which bring the way of the sun along: Over keeps the last one.
+        internal static Path Way(int world,double epoch) => Over(world,epoch);
+        // Most that the hour adds where the sun climbs to the zenith.
+        internal static float Peak(int world)
         {
-            ref readonly var c=ref Over(world,epoch);
+            float most=0;
+            for(int i=0;i<Turn;i++) most=Mathf.Max(most,Held(world,i*2*Math.PI/Turn));
+            return most;
+        }
+        internal static Day DayAt(in Path c,int world,double latitude,double longitude,float ground,bool extremes=false)
+        {
             var up=Orbit.Radial(latitude,longitude);
             var noon=up-c.Axis*math.dot(up,c.Axis);
             double height=math.length(noon);
             noon=height>1e-9 ? noon/height : math.normalize(math.cross(c.Axis,new double3(0,0,1)));
             double angle=Math.Atan2(math.dot(math.cross(noon,c.Sun),c.Axis),math.dot(noon,c.Sun));
             float mean=HasAir(world) ? Zone(world,latitude,longitude,Mathf.Max(0,ground)).Celsius+c.Season : 0;
-            return new Day(world,mean,(float)height,angle,c.Rate);
+            return new Day(world,mean,(float)height,angle,c.Rate,c.Epoch,extremes);
         }
 
         // Ground without air in so much light. It has no neighbour to share with.

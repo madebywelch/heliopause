@@ -465,7 +465,7 @@ namespace Heliopause
                 if(carry>=5)
                 {
                     Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
-                    Colour(world,flight.FurrowRock,game.weather.Snow?.On(Mathf.Max(0,flight.Position.y)) ?? 0);
+                    Colour(world,flight.FurrowRock,flight.FurrowSnow);
                     Throw(flight.Velocity.magnitude,carry/180,flight.FurrowMouth,flight.FurrowRock);
                     carry=0;
                 }

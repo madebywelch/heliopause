@@ -43,6 +43,19 @@ float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
     return float4(heath,max(0,1-marsh-heath-forest),forest,marsh);
 }
 
+// Warm and cold air of the land as an index about 0: countries 95 km wide and, in
+// them, a few degrees between one valley and the next. What a pixel this wide
+// cannot tell goes to the mean. Match Field in WorldClimate.cs.
+float LandWarmth(float3 q, float3 climate, float footprint)
+{
+    float2 keep = float2(1-smoothstep(19000,66000,footprint),1-smoothstep(1300,4600,footprint)), field = 0;
+    [branch] if (keep.x>0) field.x = (Field(RotateBand(q)*.0000105+float3(16,57,28)+.5*(Field(q*.000021)-.5))-.5)*keep.x;
+    [branch] if (keep.y>0) field.y = (Field(q*.00015)-.5)*keep.y;
+    return .36*field.x*(1-.5*climate.z)+.055*field.y+.80*climate.x;
+}
+// Two degrees in 100 m of height, as ThermalZone.Lapse.
+static const float ThermalLapse = .00025;
+
 // Match ThermalZone and WorldClimate on the planet sphere, across all LODs.
 // Frost, heat and the index itself.
 float3 ThermalBands(float3 q, float h, float world, float3 climate)
@@ -50,7 +63,7 @@ float3 ThermalBands(float3 q, float h, float world, float3 climate)
     float4 domain = _TerrainDomain[(int)world];
     float latitude = ClimateLatitude((q-domain.xyz)/(domain.w*_WorldShape[(int)world].x)+float3(0,1,0),world);
     float baseTemp = _WorldClimate[(int)world].x;
-    float t = baseTemp+saturate(1+4*baseTemp)*(.88*(Field(RotateBand(q)*.00063)-.5)*(1-.66*climate.z)+.80*climate.x)-.62*latitude-.002*max(0,h);
+    float t = baseTemp+saturate(1+4*baseTemp)*LandWarmth(q,climate,0)-ThermalPolar*latitude*latitude-ThermalLapse*max(0,h);
     return float3(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t),t);
 }
 

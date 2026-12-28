@@ -44,8 +44,11 @@ namespace Heliopause
             var r=RotateBand(q);
             float height=IntactHeight(world,east,north,120);
             float rain=.68f*Noise(r*.00145f)+.32f*Noise(q*.0067f);
-            var zone=new ThermalZone(Ancient(world),p.x/(float)RadiusOf(world),Noise(r*.00063f),height);
-            return new Cause(District(q,r,RotateBand(r)),rain,zone.Temperature,height);
+            // The climate of that age, written down as it was. It had cold and warm
+            // patches a mile wide and a zone for every hill, and the veins follow it.
+            float warm=Ancient(world);
+            warm+=Mathf.Clamp01(1+4*warm)*.88f*(Noise(r*.00063f)-.5f)-.62f*Mathf.Abs(p.x/(float)RadiusOf(world))-.002f*Mathf.Max(0,height);
+            return new Cause(District(q,r,RotateBand(r)),rain,Mathf.Clamp01(warm),height);
         }
     }
 }

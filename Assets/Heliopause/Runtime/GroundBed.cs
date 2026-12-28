@@ -100,13 +100,14 @@ namespace Heliopause
             // Rain that is falling now softens bare earth within minutes.
             // The green cast of the paint is thin soil over most of a dry world.
             // Only standing blades have roots that carry a wheel.
-            float water=place.Moisture+.3f*game.weather.LocalAir.Rain;
+            var (snow,wet)=game.weather.Snow?.On(east,north,height,game.Rotation*hit.normal,place.Rock,place.Region.Woodland*place.Grass) ?? default;
+            float water=place.Moisture+Mathf.Max(.3f*game.weather.LocalAir.Rain,.22f*wet);
             // Waves lay sand over all that crops out in their reach, wettest at
             // the water. Only marsh carries its sward down to it, as painted.
             float beach=(1-Ramp(.10f,.75f,rise-1.1f*reach))*(1-.85f*Ramp(.10f,.35f,cover.x)*(1-Ramp(0,.25f,rise)));
             float rock=1-beach, sand=.56f+.12f*(1-Ramp(.5f*reach,1.4f*reach+.05f,rise));
             return new(cover.x*rock*place.Abundance(3),place.Bedrock*rock,Mathf.Lerp(place.Soil,1,beach),Mathf.Lerp(water,Mathf.Max(water,sand),beach),
-                Mathf.Max(Hearing.Snow(place),game.weather.Snow?.On(height) ?? 0)*rock,(cover.y-place.Bedrock)*rock,cover.x*rock,place.Sand*rock);
+                Mathf.Max(Hearing.Snow(place),snow)*rock,(cover.y-place.Bedrock)*rock,cover.x*rock,place.Sand*rock);
         }
     }
 }

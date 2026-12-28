@@ -42,15 +42,14 @@ float GroundLost(float see) { return 3+8*smoothstep(35,120,see)+14*smoothstep(11
 float3 FarPlants(float3 q, float h, float spread, float detail, float world, float see, float3 rock)
 {
     float3 r = RotateBand(q);
-    float3 keep = float3(Seen(690,see),Seen(370,see),Seen(1590,see));
-    float3 field = 0;
+    float2 keep = float2(Seen(690,see),Seen(370,see));
+    float2 field = 0;
     [branch] if (keep.x>0) field.x = (Field(r*.00145)-.5)*keep.x;
     [branch] if (keep.y>0) field.y = (Field(q*.0027)-.5)*keep.y;
-    [branch] if (keep.z>0) field.z = (Field(r*.00063)-.5)*keep.z;
-    float3 gone = FieldSpread*(1-keep);
+    float2 gone = FieldSpread*(1-keep);
     float3 climate = Climate(q,world);
-    float2 calm = 1-float2(.5,.66)*climate.z;
-    float rain = .5+.68*field.x*calm.x+.95*climate.y, wet = calm.x*length(float2(.68*gone.x,.32*FieldSpread));
+    float calm = 1-.5*climate.z;
+    float rain = .5+.68*field.x*calm+.95*climate.y, wet = calm*length(float2(.68*gone.x,.32*FieldSpread));
     float shelter = .5+.62*field.y, close = length(float2(.62*gone.y,.38*FieldSpread));
     float4 w;
     w.w = Soft(.60,.82,rain,wet)*(1-Soft(2,12,h,spread));
@@ -61,7 +60,7 @@ float3 FarPlants(float3 q, float h, float spread, float detail, float world, flo
     float4 domain = _TerrainDomain[(int)world];
     float latitude = ClimateLatitude((q-domain.xyz)/(domain.w*Radius)+float3(0,1,0),world);
     float baseTemp = _WorldClimate[(int)world].x;
-    float land = saturate(1+4*baseTemp), t = baseTemp+land*(.88*field.z*calm.y+.80*climate.x)-.62*latitude-.002*max(0,h), stray = land*.88*gone.z*calm.y;
+    float t = baseTemp+saturate(1+4*baseTemp)*LandWarmth(q,climate,see)-ThermalPolar*latitude*latitude-ThermalLapse*max(0,h), stray = .02+ThermalLapse*spread;
     // Snow lies in drifts and hollows. Far off the bare ground between dims it.
     float2 bands = float2((1-Soft(.18,.38,t,stray))*lerp(1,.62,smoothstep(90,600,see)),Soft(.70,.88,t,stray));
     float3 hold = PlantHold(t,(q-domain.xyz)/(domain.w*Radius)+float3(0,1,0),world,stray);
@@ -99,7 +98,7 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
                         lerp(float3(.004,.055,.050),float3(.026,.205,.150),shallow*shallow),Biome(world));
     water *= (.90+.31*detail)*_SeaMineral[(int)world].rgb;
     // Leads of open water run through the pack where currents pull it apart.
-    float ice = SeaIce(world,ClimateLatitude(n,world))*(.80+.16*smoothstep(.2,.6,strata));
+    float ice = SeaIce(world,ClimateLatitude(n,world),LandWarmth(q,Climate(q,world),see))*(.80+.16*smoothstep(.2,.6,strata));
     water = lerp(water,IceTint*(.86+.3*detail),ice);
 
     float3 rock = 0;
@@ -110,6 +109,7 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
         float swell = .8*min(loose,42), dry = .5*(ground+sqrt(ground*ground+swell*swell));
         rock = RegionalPalette(q,TerrainPalette(mass,dry,detail,world),dry,world,district)*(.56+.35*detail);
         rock = FarPlants(q,dry,spread,detail,world,see,rock);
+        rock = SnowOver(rock,ReadSnow(n,world),SnowWarmer(q,dry,float3(0,1,0),0,0,see,float3(0,1,0)),1,strata);
         rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,ClimateLatitude(n,world)+(strata-.5)*.11)*(1-Biome(world)));
     }
 

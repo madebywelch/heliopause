@@ -826,6 +826,7 @@ Shader "Heliopause/Flora"
                 float4 crown : TEXCOORD6; // outward normal, shelter
                 nointerpolation float blade : TEXCOORD7;
                 half4 tint : COLOR;
+                half lying : TEXCOORD8; // snow on the ground at its foot
             };
 
             // Only the colour pass expands the four coincident tip vertices.
@@ -870,6 +871,10 @@ Shader "Heliopause/Flora"
                 o.tint.rgb *= (1+.17*dot(face,_FloraNorth.xyz))*(1+dot(face,_FloraEast.xyz)*half3(.24,.05,-.16));
                 if (v.blade.y < 0) TipDrop(o);
                 o.positionCS = TransformWorldToHClip(o.p);
+                // The leaves are cooler than the ground and whiten first.
+                [branch] if (SnowAbout(AirTangent(o.p).xz))
+                    o.lying = SnowDepth(ReadSnow(ArcPoint(AirTangent(o.p).xz)/_SphereOrigin.w+float3(0,1,0),_WorldVariant),
+                        -.6-.02*max(0,dot(_SnowPlane,float4(o.p,1))));
                 return o;
             }
 
@@ -1017,10 +1022,10 @@ Shader "Heliopause/Flora"
                 albedo *= 1-.16*wet-.21*bead;
                 float3 up = _FloraUp.xyz;
                 float shelter = i.crown.w;
-                [branch] if (_Snow.x>.004)
+                [branch] if (i.lying>.004)
                 {
                     // It weighs on whatever faces up, less inside a crown and in wind.
-                    float load = _Snow.x*SnowChill(dot(_SnowPlane,float4(i.p,1)))*(1-.7*shelter)*(1-.35*_SnowUp.w)
+                    float load = i.lying*(1-.7*shelter)*(1-.35*_SnowUp.w)
                         *lerp(1,SnowSky(i.p,1,0,false),_Snow.z);
                     float lump = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,i.local*3.1,log2(max(1,footprint*200))).g;
                     float held = smoothstep(.30,.62,load*1.35*smoothstep(.12,.70,dot(n,up))+(lump-.5)*.9)*saturate(load*10);

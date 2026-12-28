@@ -13,6 +13,8 @@ namespace Heliopause
         public bool Open { get; private set; }
         public WeatherPreset Selected { get; private set; }
         static WeatherDebug active;
+        // Goes up when a test front comes or goes, for whoever has worked ahead.
+        internal static int Version { get; private set; }
         int world;
         Vector3 site;
         Vector2 direction;
@@ -55,6 +57,7 @@ namespace Heliopause
             if(Selected==front.Preset && world==front.World && start==front.Start &&
                 east==front.East && north==front.North && direction.Equals(front.Direction)) return;
             active=this;
+            Version++;
             world=front.World;
             Selected=front.Preset;
             east=front.East;
@@ -85,6 +88,7 @@ namespace Heliopause
             if(active!=this) return;
             Selected=WeatherPreset.Live;
             active=null;
+            Version++;
             OchreStorms.Invalidate();
             Shader.SetGlobalVector("_TestSite",Vector4.zero);
         }

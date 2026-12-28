@@ -1,3 +1,9 @@
+0115
+- Fly back over a ridge and its snow stays where it fell
+- Warmer valleys and colder slopes shape snow and vegetation
+- Distant clouds lose the long streaks cast by nearby storms
+- Switching to the outside view on a Trike or Drover is faster
+
 0114
 - The Trike and Drover can jump a crest or drive off a ledge
 - Each planet's gravity carries you back down onto the suspension

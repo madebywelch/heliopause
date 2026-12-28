@@ -44,6 +44,7 @@ namespace Heliopause
         internal float Furrowing { get; private set; }
         internal Vector3 FurrowMouth { get; private set; }
         internal float FurrowRock { get; private set; }
+        internal float FurrowSnow { get; private set; }
 
         void Furrow(Expedition game,ref Vector3 v,Vector3 drive,Vector3 input,float press,Vector3 normal,in ShipMass mass,float floor,bool touched,float dt)
         {
@@ -73,7 +74,8 @@ namespace Heliopause
             var middle=pose*(share[4]>.5f ? belly : new Vector3(0,feet[0].y,LandingSupport.Midships));
             Survey(middle);
             float soft=bed.strength/(1+speed/bed.slip), flow=bed.bulk*speed*speed;
-            float powder=Powder*(1-FurrowRock)*(game.weather.Snow?.On(Mathf.Max(0,Position.y)) ?? 0)*PowderDensity*speed*speed;
+            FurrowSnow=game.weather.Snow?.On(bedEast,bedNorth,Mathf.Max(0,Position.y+middle.y),normal,FurrowRock).depth ?? 0;
+            float powder=Powder*(1-FurrowRock)*FurrowSnow*PowderDensity*speed*speed;
             var heart=new Vector3(0,type.Heart,LandingSupport.Midships+type.Balance);
             float total=0, deep=0, rate=1-Mathf.Exp(-dt/Bite);
             Vector3 push=default,turn=default;
