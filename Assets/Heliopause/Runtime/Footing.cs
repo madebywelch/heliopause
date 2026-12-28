@@ -43,7 +43,8 @@ namespace Heliopause
         // The least braking that stops short of what stands in the way, and how
         // long the legs still work off a hard landing.
         float hold, stagger, heading;
-        bool driven;
+        bool driven, glides;
+        const float Glide=.52f;
         internal WalkStyle Style { get; set; } = WalkStyle.New;
         // Where the load in a hand would rather be, in body axes, and how far
         // it trails a turn. Both run from -1 to 1.
@@ -169,6 +170,7 @@ namespace Heliopause
         internal void Leave()
         {
             Grounded=Climbing=sliding=false;
+            Land();
             Resize(0);
             Pace=VerticalSpeed=gait=stride=compression=airTime=0;
             Rest();
@@ -224,6 +226,7 @@ namespace Heliopause
             this.game = game;
             this.motor = motor;
             gravityMotor=new GravityMotor(motor,game);
+            soil=new SoilMotor(motor);
             stepOffset = motor.stepOffset;
             StandingHeight = motor.height;
             standingCenter = motor.center;
@@ -248,6 +251,7 @@ namespace Heliopause
         public void Reset()
         {
             Grounded = Climbing = false;
+            Land();
             Resize(0);
             Pace = VerticalSpeed = gait = stride = airborne = compression = airTime = 0;
             trim = beaching = Water = 0;
@@ -439,6 +443,10 @@ namespace Heliopause
         {
             if (dt <= 0) return;
             bool gravityWalk=GravityWalk;
+            // Dug ground has a way of walking of its own, whichever way the ship lies.
+            bool soft=SoftGround(), own=gravityWalk || soft;
+            if (soft) motor.enabled=false;
+            else soil.Forget();
             if (gravityWalk && motor.enabled)
             {
                 motor.enabled=false;
@@ -447,7 +455,7 @@ namespace Heliopause
                 slip+=stood-body.position;
                 if(unsteady>0) Sway();
             }
-            else if (!gravityWalk && !motor.enabled) motor.enabled=true;
+            else if (!own && haul<0 && !motor.enabled) motor.enabled=true;
             if (gravityWalk && !Climbing) gravityMotor.PushOut();
             // A crash drives the ground through the cabin, and a wreck that is pulled
             // out drags the cabin through it. Nobody aboard may ride up on it.
@@ -459,6 +467,7 @@ namespace Heliopause
             var up=body.up;
             bool outside = game.Outside;
             bool old = Style == WalkStyle.Old;
+            if (Hoist(body.TransformDirection(input),control,dt)) return;
             float walk = outside ? 2.65f : 1.76f, sprint = fast ? outside ? GroundSprint : DeckSprint : walk;
             // 24 kg on one arm still walks. It does not sprint.
             if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) sprint *= .72f;
@@ -487,13 +496,15 @@ namespace Heliopause
             float push = (ascend?1:0)-(crouch?1:0);
             if (Swimming) crouch = false;
             if (!Grounded && airTime == 0 && VerticalSpeed == 0)
-                Grounded = ((gravityWalk ? gravityMotor.Move(Vector3.zero,-.04f,0) : motor.Move(-up*.04f))
+                Grounded = ((soft ? soil.Move(Vector3.zero,-.04f,true,0,dt) : gravityWalk ? gravityMotor.Move(Vector3.zero,-.04f,0) : motor.Move(-up*.04f))
                     & CollisionFlags.Below) != 0;
-            bool supported = Grounded && load>0 && beaching<=0 && (gravityWalk || motor.isGrounded ||
+            bool supported = Grounded && load>0 && beaching<=0 && (own || glides || motor.isGrounded ||
                 outside && TerrainGap(body.position,out float gap) && Mathf.Abs(gap)<.002f);
             if (PullsUp(travelDirection,control && jumpPressed,control && ascend,supported,control,dt)) return;
             bool jump = supported && jumpPressed;
-            if (jump && Headroom(.18f) >= .18f)
+            // Whoever wades, floats or stands on the treads in orbit pushes off as before.
+            bool leaping = !old && Water<.35f && beaching<=0 && !game.InOrbit && !Climbing;
+            if (jump && (soft || Headroom(.18f) >= .18f))
             {
                 hauling = false;
                 Climbing = outside ? ClimbRamp(travelDirection) : !gravityWalk && ClimbBerth(travelDirection);
@@ -501,11 +512,18 @@ namespace Heliopause
                     Climbing = hauling = gravityMotor.Ledge(travelDirection.sqrMagnitude>0 ? travelDirection : body.forward,
                         HullReach,StandingHeight-CrouchDrop,out landing);
             }
+            if (leaping && !Climbing) jump = Wind(jumpPressed && control,ascend,supported,dt);
+            else if (wound>=0 || asked>0) (wound,asked) = (-1,0);
             bool low = Climbing || crouch;
             float needed = StandingHeight - motor.height;
-            if (!low && needed > 0 && Headroom(needed) < needed) low = true;
-            Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
-            speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
+            if (!low && !old && !Swimming && needed<=Bow+.01f+(soft ? 1 : 0)) Duck(momentum,soft,speed,dt,ref speed);
+            else
+            {
+                if (!low && needed > 0 && Headroom(needed) < needed) low = true;
+                Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
+                speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
+            }
+            if (soft && supported) speed *= soil.Pace(travelDirection);
             if (Water>0) speed = supported ? Wading.Pace(speed,Water,StandingHeight,trim,gravity,fast) :
                 Mathf.Min(speed,Wading.Swim(fast));
             var wind=SuitWind(game.Exposure.WindLoad,up,outside,stance);
@@ -553,7 +571,7 @@ namespace Heliopause
                 if (!old && jump && input!=Vector3.zero)
                     momentum=Vector3.MoveTowards(momentum,Vector3.ClampMagnitude(desired,Mathf.Max(walk,momentum.magnitude)),2);
                 if (input!=Vector3.zero)
-                    momentum=Vector3.MoveTowards(momentum,desired,Mathf.Min(3.2f,.30f*gravity)*dt);
+                    momentum=Vector3.MoveTowards(momentum,desired,(leapt && outside ? 1.6f : Mathf.Min(3.2f,.30f*gravity))*dt);
                 // A single missed contact on a stair is not free flight.
                 // Integrate a light gust only during a sustained jump or fall.
                 if(!supported && airTime>.08f) momentum+=wind*(.12f*dt);
@@ -596,7 +614,7 @@ namespace Heliopause
             // A probe can veto a footstep over a ledge. Once the boots leave
             // the ramp, only a collision can stop the jump.
             // Off the ground the edge of the treads is where walking ends and floating or falling starts.
-            if (outside && (!game.Aloft || game.Fall?.Afoot==true) && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
+            if (outside && !soft && (!game.Aloft || game.Fall?.Afoot==true) && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
                 step = momentum = Vector3.zero;
             // Nobody runs off the treads, a roof or down a hatch with the keys released.
             if (pushing && input == Vector3.zero && step.sqrMagnitude > 0 && Drops(body.position + step + momentum.normalized*.12f))
@@ -611,15 +629,18 @@ namespace Heliopause
                         edge=Mathf.Max(edge,Vector3.Dot(game.steps.RampTip-body.position,up)+.08f);
                     rise=edge+(hauling || game.steps.Overturned ? .14f : .15f);
                 }
+                else if (leaping) rise = 1;
                 // Legs push equally hard anywhere and leave the ground at one speed.
                 else rise = Headroom(outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f);
                 if (rise > .045f)
                 {
-                    VerticalSpeed = Mathf.Sqrt(2 * gravity * rise);
+                    VerticalSpeed = leaping && !Climbing ? Spring(outside,soft,gravity,Mathf.Max(.02f,soft ? 1 : Headroom(outside ? Highest : .42f))) :
+                        Mathf.Sqrt(2 * gravity * rise);
                     supported = false;
                     Jumps++;
                 }
             }
+            if (!supported) PushOn(ascend,outside,dt);
             float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)
@@ -631,19 +652,33 @@ namespace Heliopause
             float dy = supported ? -Mathf.Max(.025f, step.magnitude * .7f) :
                 beaching>0 || Water>.05f ? VerticalSpeed*dt : (VerticalSpeed - .5f * gravity * dt) * dt;
             var before = body.position;
-            var flags = gravityWalk ? gravityMotor.Move(step,dy,offset) : motor.Move(step+up*dy);
+            var flags = soft ? soil.Move(step,dy,supported,gravity,dt) : gravityWalk ? gravityMotor.Move(step,dy,offset) : motor.Move(step+up*dy);
             // CharacterController climbs steps automatically but can launch
             // off the descending sill in low gravity. Follow walkable drops
             // only within its step height, leaving genuine falls ballistic.
-            if (!gravityWalk && supported && (flags & CollisionFlags.Below) == 0 && step.sqrMagnitude > 0 &&
-                Physics.Raycast(body.position + up * .04f, -up, out var surface, stepOffset + .04f,
+            // A runner is over the next tread before he has come down from the last one,
+            // so he glides on over a drop of two and stays on his feet.
+            glides = false;
+            if (!own && supported && (flags & CollisionFlags.Below) == 0 && step.sqrMagnitude > 0 &&
+                Physics.Raycast(body.position + up * .04f, -up, out var surface, (old ? stepOffset : Glide) + .04f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Vector3.Dot(surface.normal,up) > .71f)
-                flags |= motor.Move(-up*stepOffset);
+            {
+                if (old) flags |= motor.Move(-up*stepOffset);
+                else
+                {
+                    // Already he comes down as steeply as a stair does. Faster than that,
+                    // he would drop and wait on every tread.
+                    float under = surface.distance-.05f;
+                    motor.Move(-up*Mathf.Min(under,step.magnitude*.03f+(step.magnitude*.8f+1.2f*dt)*Mathf.InverseLerp(.21f,.42f,under)));
+                    flags |= CollisionFlags.Below;
+                    glides = true;
+                }
+            }
             // A downward sweep can miss a one-sided mesh after the capsule
             // starts overlapping it. Catch only this step's crossing of the
             // actual terrain triangle. Leave stairs, ramps and the deck alone.
             // A crash nearby can also push the ground up over someone's head.
-            if (outside && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
+            if (outside && !soft && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
                 Sunk(body.position,out float separation) &&
                 -separation<=(ImpactField.Count>0 ? 12 : stepOffset+Vector3.Distance(before,body.position)))
             {
@@ -661,8 +696,9 @@ namespace Heliopause
                 Climbing = false;
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
-            if (gravityWalk && gravityMotor.Slipping) VerticalSpeed = Mathf.Max(VerticalSpeed,-GravityMotor.SlipSpeed);
-            if ((flags & CollisionFlags.Sides)!=0)
+            if (gravityWalk && !soft && gravityMotor.Slipping) VerticalSpeed = Mathf.Max(VerticalSpeed,-GravityMotor.SlipSpeed);
+            if (soft) momentum=soil.Kept(momentum);
+            else if ((flags & CollisionFlags.Sides)!=0)
             {
                 if (Water>.35f && beaching<=0 && input.z>0) Ashore(travelDirection);
                 // Sliding along a wall can preserve tangential motion, but
@@ -677,6 +713,8 @@ namespace Heliopause
                 if (into>0 && (!pushing || lift<Mathf.Max(.5f*lost.magnitude,.7f*along.magnitude)))
                     momentum-=lost.normalized*Mathf.Min(into,lost.magnitude/dt);
             }
+            if (leaping && outside && Catch(travelDirection,ascend)) supported = false;
+            Limber(dt);
             float impact = 0;
             // Falling in throws up a crown. A wave that climbs the legs does not.
             if (was<=.02f && Water>.02f && VerticalSpeed<-.5f) waters.Splash(body.position,momentum,-VerticalSpeed,.26f);
@@ -702,7 +740,7 @@ namespace Heliopause
                     compression = Mathf.Clamp01(-VerticalSpeed / 2);
                     phase = phase < 1 ? 1 : 0;
                     impact = .43f + .17f * compression;
-                    if (!old) knees.Land(-VerticalSpeed);
+                    if (!old) knees.Land(leapt ? -2.2f*VerticalSpeed : -VerticalSpeed);
                     if (VerticalSpeed < -3) stagger = .35f;
                 }
                 else if (actual > .05f)
@@ -737,7 +775,8 @@ namespace Heliopause
             }
             gait = Mathf.MoveTowards(gait,drive,dt / (drive > gait ? .155f : .36f));
             float weight = Mathf.SmoothStep(0,1,gait);
-            airborne = Grounded ? 0 : Mathf.Lerp(airborne, 1, 1 - Mathf.Exp(-15 * dt));
+            // Legs that have pushed are straight at first and draw up on the way.
+            airborne = Grounded ? 0 : Mathf.Lerp(airborne, 1, 1 - Mathf.Exp((leapt ? -2.6f : -15) * dt));
             // Extend the legs on approach so heel strike and landing sound
             // coincide even when stepping off a ledge onto a lower surface.
             if (VerticalSpeed < 0 && Physics.Raycast(body.position + up * .1f, -up,
@@ -755,9 +794,9 @@ namespace Heliopause
             // one glide takes motion away, so that always stays.
             float felt = old ? Mathf.Min(1,2*game.Settings.Motion) : game.Settings.Motion;
             if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,
-                old ? -.043f*compression : knees.Step-1.5f*knees.Bend,
+                old ? -.043f*compression : knees.Step-1.5f*knees.Bend-.13f*Dip,
                 // A runner leans into the start, the turn and the stop.
-                brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave) : Vector3.zero, breath:game.Visor.Lungs.Swell);
+                brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;
@@ -776,7 +815,7 @@ namespace Heliopause
             }
             if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f * felt,
                 1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight * felt
-                + (old ? -.023f * compression * felt : knees.Step - 1.5f * knees.Bend * felt), .11f + stance * .065f);
+                + (old ? -.023f * compression * felt : knees.Step - (1.5f * knees.Bend + .085f * Dip) * felt), .11f + stance * .065f);
         }
 
         // Somebody who lets go in front of a door, a panel or a wall brakes for it
@@ -949,7 +988,7 @@ namespace Heliopause
             (left?Left:Right).Press(body,at,outward,ahead,weight);
 
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0)
+            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -979,8 +1018,8 @@ namespace Heliopause
                 // The head turns inside the bubble. Only the soft neck gives a little.
                 if (pitch!=0) helmet.RotateAround(helmet.position+torso.up*1.40f,torso.right,pitch*NeckGive);
             }
-            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch, breath);
-            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch, breath);
+            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch, breath, arms);
+            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch, breath, arms);
         }
 
         public sealed class Limb
@@ -1214,7 +1253,7 @@ namespace Heliopause
             }
 
             public void Pose(Transform body, Vector3 rest, float wave, float forward, float lateral,
-                float weight, float airborne, float crouch, float breath)
+                float weight, float airborne, float crouch, float breath, float arms)
             {
                 var facing = body.rotation;
                 // Each breath lifts the shoulder from its bind point and eases
@@ -1224,7 +1263,7 @@ namespace Heliopause
                 float free = Physics.SphereCast(palm, .08f, body.forward, out var obstacle, .38f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     ? Mathf.InverseLerp(.18f, .38f, obstacle.distance) : 1;
-                float swing = wave*(18*forward+4*Mathf.Abs(lateral)) - 6*airborne + 9*crouch;
+                float swing = wave*(18*forward+4*Mathf.Abs(lateral)) - 6*airborne + 9*crouch + arms;
                 arm.rotation = facing * Quaternion.Euler(Mathf.Max(swing,swing*free)-.6f*breath,
                     5*lateral,side*(3*weight+7*airborne+.9f*breath) - 4*lateral*wave);
                 elbow.localRotation = Quaternion.Euler((-11*weight - 19*airborne - 30*crouch)*free,0,0);

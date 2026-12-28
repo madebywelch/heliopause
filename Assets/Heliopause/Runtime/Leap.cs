@@ -1,0 +1,197 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // A jump as a body does it: the knees bend, the legs push, the arms go along,
+    // and the boots land in bent knees. An edge that a jump reaches is caught and
+    // climbed in the same motion.
+    public sealed partial class Footing
+    {
+        // Seconds the knees take, how long before a landing Space already counts,
+        // and how long after an edge it still does.
+        const float Bend=.09f, Early=.18f, Late=.12f;
+        // Push of the legs in m/s: a tap, a jump, and what holding on adds to it. On
+        // Vesper that lifts the boots by 0.45, 0.6 and 0.9 m, and more where less pulls.
+        const float Tap=1.28f, Push=1.42f, More=.38f, Rising=.2f, Highest=2.4f;
+        const float Reachable=1.32f, Lowest=.38f, Bow=.26f;
+        float asked, wound=-1, thrust, left, dip, thrown;
+        bool leapt, tapped;
+        // An edge under way, from where, for how long and how far on.
+        Ledge edgeAhead;
+        Vector3 hung, stayed;
+        float haul=-1, hauled, clasp, stoop;
+        // Hands on an edge outside, for whoever wants to show it.
+        internal bool Hoisting => haul>=0;
+        readonly SoilMotor soil;
+
+        void Land()
+        {
+            asked=thrust=left=dip=thrown=stoop=0;
+            wound=haul=-1;
+            leapt=tapped=false;
+            if(clasp>0) rig?.Bare();
+            clasp=0;
+            soil?.Forget();
+        }
+
+        bool SoftGround()
+        {
+            if(Style==WalkStyle.Old || !game.Outside || game.InOrbit || game.Hovering || game.Afloat || game.WaterSite || game.steps.Overturned ||
+                game.Fall?.Afoot==true || Water>.05f || Climbing) return false;
+            var p=game.Rotation*body.position;
+            return GroundLedger.Worked(game.Latitude*OceanWorld.Radius+p.x,game.Local.Position.y+p.y+.5f,game.SurfaceAngle*OceanWorld.Radius+p.z) && soil.On();
+        }
+
+        // Says when the boots leave the ground. Space may come a little early or late.
+        bool Wind(bool pressed,bool holding,bool supported,float dt)
+        {
+            asked=pressed ? Early : Mathf.Max(0,asked-dt);
+            left=supported ? 0 : left+dt;
+            if(supported && thrust<=0) leapt=false;
+            if(wound<0)
+            {
+                if(asked<=0 || leapt || !(supported || left<Late && VerticalSpeed<=0)) return false;
+                asked=wound=0;
+                tapped=false;
+            }
+            tapped|=!holding;
+            wound+=dt;
+            if(wound<Bend) return false;
+            wound=-1;
+            leapt=true;
+            return true;
+        }
+
+        // Metres a second off the ground. Uphill the boots leave along the slope.
+        float Spring(bool outside,bool soft,float gravity,float headroom)
+        {
+            float speed=tapped ? Tap : Push;
+            if(outside)
+            {
+                speed+=.12f*Mathf.Clamp01(momentum.magnitude/GroundSprint);
+                speed=Mathf.Min(speed,Mathf.Sqrt(2*gravity*Highest));
+                if(!soft) speed=Mathf.Min(speed,Mathf.Sqrt(2*gravity*headroom));
+            }
+            // The deck pulls five times as hard, and so do the legs of its people.
+            else speed=Mathf.Min(speed*1.75f,Mathf.Sqrt(2*gravity*headroom));
+            thrust=tapped ? 0 : Rising;
+            thrown=1;
+            var rise=soft ? soil.Grade : Vector3.zero;
+            if(!soft && outside && Physics.Raycast(body.position+body.up*.3f,-body.up,out var ground,.7f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+            {
+                float up=Vector3.Dot(ground.normal,body.up);
+                if(up>.6f) rise=-Vector3.ProjectOnPlane(ground.normal,body.up)/up;
+            }
+            return speed+Mathf.Clamp(Vector3.Dot(momentum,rise),0,3);
+        }
+
+        // The legs go on thrust for as long as Space is held, for a moment.
+        void PushOn(bool holding,bool outside,float dt)
+        {
+            if(thrust<=0) return;
+            float t=Mathf.Min(dt,thrust);
+            thrust=holding && VerticalSpeed>0 ? thrust-t : 0;
+            if(thrust>0 || t<dt) VerticalSpeed+=(outside ? More : .3f)*t/Rising;
+        }
+
+        // Under a low roof he stoops as far as it takes and no farther. He looks for it
+        // a step ahead, and gets up again without haste.
+        void Duck(Vector3 way,bool soft,float pace,float dt,ref float speed)
+        {
+            // On the way up he draws in his legs before the roof is there.
+            // Under a lintel or a pipe he only bows his head. Lower places take the key.
+            float room=soil.Room(way,StandingHeight,soft,soft ? SoilMotor.Lowest : StandingHeight-Bow);
+            float fit=room<StandingHeight ? Mathf.Clamp01((StandingHeight-room+.07f*Mathf.Max(0,VerticalSpeed))/CrouchDrop) : 0;
+            float wanted=.5f-Mathf.Sin(Mathf.Asin(1-2*fit)/3);
+            // A damped spring. Only the way up into a roof is in a hurry.
+            float stiff=wanted<stance ? 6 : VerticalSpeed>0 ? 26 : soft ? 13 : 16;
+            int n=Mathf.Max(1,Mathf.CeilToInt(dt*120-.01f));
+            float next=stance, h=dt/n;
+            for(int i=0;i<n;i++)
+            {
+                stoop+=(stiff*stiff*(wanted-next)-2*stiff*stoop)*h;
+                next+=stoop*h;
+            }
+            if(Mathf.Abs(next-wanted)<.002f && Mathf.Abs(stoop)<.05f) (next,stoop)=(wanted,0);
+            Resize(Mathf.Clamp01(next));
+            speed=Mathf.Lerp(pace,Mathf.Min(pace,2.4f),Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,1,stance)));
+        }
+
+        void Limber(float dt)
+        {
+            dip=wound>=0 ? Mathf.MoveTowards(dip,1,dt/Bend) : Mathf.MoveTowards(dip,0,dt/.17f);
+            thrown*=Mathf.Exp(-dt/.4f);
+        }
+        float Dip => Mathf.SmoothStep(0,1,dip);
+
+        // In the air, with a wall ahead and its edge in reach of the hands.
+        bool Catch(Vector3 travel,bool holding)
+        {
+            if(haul>=0 || !leapt || Grounded || airTime<.03f || !(travel.sqrMagnitude>.04f || holding)) return false;
+            var way=travel.sqrMagnitude>.04f ? travel : body.forward;
+            if(!Ledge.Find(body.position,body.up,way,Lowest,Reachable,motor.radius,StandingHeight-CrouchDrop,out var found)) return false;
+            float rise=Vector3.Dot(found.Stand-body.position,body.up);
+            if(gravityMotor.Hull(found.Shape)) return false;
+            edgeAhead=found;
+            hung=stayed=body.position;
+            haul=0;
+            hauled=.34f+.36f*rise;
+            thrust=0;
+            wound=-1;
+            game.sounds.Scrape(.3f);
+            return true;
+        }
+
+        // One motion: up in front of the edge, then over it, knees first. Whatever
+        // has moved into the way meanwhile lets him go.
+        bool Hoist(Vector3 travel,bool control,float dt)
+        {
+            if(haul<0) return false;
+            if((body.position-stayed).sqrMagnitude>.01f || !game.Outside || game.steps.Overturned) { Land(); return false; }
+            if(motor.enabled) motor.enabled=false;
+            var up=body.up;
+            haul=Mathf.Min(1,haul+dt/hauled);
+            float rise=Vector3.Dot(edgeAhead.Stand-hung,up);
+            var level=Vector3.ProjectOnPlane(edgeAhead.Stand-hung,up);
+            // The boots clear the edge by a hand before they go over it.
+            float high=rise*Mathf.Sin(Mathf.Min(1,haul/.72f)*Mathf.PI*.5f)+.06f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((haul-.3f)/.7f));
+            var to=hung+up*high+level*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,1,haul));
+            body.position=to;
+            stayed=to;
+            Climbing=true;
+            Grounded=false;
+            VerticalSpeed=Pace=0;
+            airTime=0;
+            momentum=Vector3.zero;
+            Resize(Mathf.MoveTowards(stance,haul<.8f ? .85f : .35f,dt/.22f));
+            gait=Mathf.MoveTowards(gait,0,dt/.2f);
+            airborne=Mathf.Lerp(airborne,haul<.7f ? 1 : 0,1-Mathf.Exp(-12*dt));
+            Limber(dt);
+            knees.Tick(0,dt);
+            float felt=game.Settings.Motion;
+            if(suit) rig.Pose(phase,direction,stride,Mathf.SmoothStep(0,1,gait),0,stance,airborne,false,knees.Step-1.5f*knees.Bend,breath:game.Visor.Lungs.Swell);
+            bool on=Vector3.Dot(edgeAhead.Lip-body.position,up)>.12f;
+            clasp=Mathf.MoveTowards(clasp,on ? 1 : 0,dt/.12f);
+            var side=Vector3.Cross(edgeAhead.Out,edgeAhead.Ahead).normalized;
+            for(int i=0;i<2 && rig!=null;i++)
+                rig.Press(i==0,edgeAhead.Lip+edgeAhead.Ahead*.05f+side*(i==0 ? -.22f : .22f),edgeAhead.Out,edgeAhead.Ahead,Mathf.SmoothStep(0,1,clasp));
+            if(control) Eyes(felt);
+            if(haul<1) return true;
+            // Up, and on at the pace of somebody who gets to his feet.
+            haul=-1;
+            leapt=false;
+            Climbing=false;
+            Grounded=true;
+            soil.Forget();
+            if(rig!=null) rig.Bare();
+            clasp=0;
+            momentum=Vector3.ClampMagnitude(travel,1)*1.1f;
+            driven=travel!=Vector3.zero;
+            return true;
+        }
+
+        // Where the eyes are over the boots.
+        void Eyes(float felt) => game.eyes.transform.localPosition=new Vector3(0,
+            1.62f-(StandingHeight-motor.height)+knees.Step-(1.5f*knees.Bend+.085f*Dip)*felt,.11f+stance*.065f);
+    }
+}

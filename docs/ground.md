@@ -41,6 +41,8 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | `GroundLive` | Strokes that a hand is still working on |
 | `GroundStream`, `Digging.hlsl`, `MoverRig` | Grains, dust, sparks and sound, the light on the ground, the canister and its lamps |
 | `CrewTerrain` | The host orders and sends, guests ask |
+| `SoilMotor` | How a pilot walks where somebody has dug |
+| `Ledge`, `Leap` | The edge that a jump can catch, and the jump itself |
 
 **Soil and rock.** The loose layer is 0.2 to 2 m thick, deeper in hollows and thin on slopes. A dune is sand for 12 m down. Rock stands and breaks along one bedding plane and two joint sets. A bank of earth slides to 50° within two seconds and poured spoil rests at 35°. The slump is part of the shape of the stroke, not a simulation, so it needs no messages and is the same everywhere. Earth over a tunnel stays up while rock carries it and falls in where the bore reaches the soil. A bore in rock moves nothing but itself, however deep it lies.
 
@@ -61,6 +63,8 @@ Between two meshes the vertex shader (`DigStep`) lets the face run from where it
 **Ore.** Nineteen ores lie where the land gives a cause for them, as `Ore.cs` lists. A main body has small showings around it for kilometres, and as many again stay below. A hull, a cutter and the scanner all ask `Lode` at the same place, so they find the same. Gold grains lie on the bedrock along the shore and on the floor of any valley, however high. Grade follows shoots down the dip and rises with depth. Nothing is stored. Above a body the turf thins and the ground takes the colour of what weather makes of it. `dig-break-ore` cuts a trench across a reef and compares the scanner with the answer for a miner on its walls.
 
 **Appearing.** A stroke marks the chunks it touches. Workers contour them and bake their colliders. The main thread starts no further step in a frame once 0.7 ms are spent. Colliders go in one at a time, then the whole place changes its picture in one frame. The hole in the terrain opens after the volume is there, and plants, stones and parked ships hear about it at that moment. The same path changes the cell sizes as a pilot walks: 12.5 cm for the pilot's chunk and those around it, then 25 cm, 50 cm, 1 m and 2 m.
+
+**Walking in it.** A capsule that rests on facets trips over each of them, stops dead at a lump in the roof and climbs a wall in steps. So within 4 m of dug ground the body hangs over the floor instead. Nine rays give the mean height and slope under both boots, and only what stands higher than 42 cm can touch him. Walls count as upright, ease him aside from 5 cm away and leave him his pace when he brushes them. He looks a quarter of a second ahead for a low roof and stoops as far as it takes, down to 1.2 m. He walks up 40°, scrambles up a 50° bank and slides from 54°. A step costs 0.03 ms. The old walk (**F4**) keeps its capsule.
 
 **Everything else.** `TryFloor`, `TryGround`, `TryLand` and `Height` answer with the dug surface. Plants on moved ground are gone. Stones drop with the ground under them. A parked ship falls when the ground under its feet is dug away. Boots print on tunnel floors. Wind and rain fade with the share of sky at the ear, rain stops under a roof, and a work light comes on.
 

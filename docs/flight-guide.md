@@ -147,7 +147,7 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 
 All worlds circle one star, about 200,000 km out. Vesper and its moon Cinder fly in the middle, Ochre 139,000 km to one side, Lumen and Rime 180,000 km to the other. Rime and Lumen circle each other so closely that Lumen fills 20 degrees of Rime’s sky. A day lasts 110 hours everywhere. On a new journey the moon covers the star over the first landing after a little more than an hour, for ten minutes.
 
-You jump more than twice as high on Rime as on Vesper and take longer to come down. The map lists the size and gravity of each world.
+You jump over half as high again on Rime as on Vesper and take longer to come down. The map lists the size and gravity of each world.
 
 Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map before your eyes, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
 
@@ -265,7 +265,7 @@ Land on dry ground within 150 m of an active pickup or delivery. Before the last
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 
-Press **Space** to jump toward the bed or across a gap. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
+Press **Space** to jump toward the bed or across a gap. Your knees bend first and take the landing. On Vesper a tap lifts your boots 45 cm, a press 65 cm and holding the key almost 90 cm. A run-up adds a little height and a lot of distance. Outside, jump at an edge up to 1.3 m above your boots and keep going toward it: you catch it and pull yourself up in one motion, out of your own pit, onto a rock or onto your house. From the ground that reaches almost 2 m. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
 Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
 
@@ -363,7 +363,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Either Option or Alt | | Hold to use the pointer on panels and on worlds in space |
 | Hold right click | Inspect | Look around and inspect |
 | W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe, in the air and afloat |
-| Space | Jump, steer lightly with W A S D, climb aboard or up an edge of the hull, or swim up and float | Lift off or climb |
+| Space | Jump, hold for higher, catch an edge, steer lightly with W A S D, climb aboard or up an edge of the hull, or swim up and float | Lift off or climb |
 | Either Ctrl | Hold to crouch | Left Ctrl descends |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |

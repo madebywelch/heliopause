@@ -1,3 +1,9 @@
+0083
+- The Dray's steps no longer stop you on the way down
+- Walk and run through your own mine without sticking or bouncing
+- A real jump: knees bend, hold Space to go higher
+- Jump at an edge to catch it and climb out of your pit
+
 0082
 - Hard blows buckle floor and walls inward, no loose plate in the room
 - You can walk over a buckled floor, and foam sticks to it

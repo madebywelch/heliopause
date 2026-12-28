@@ -127,16 +127,17 @@ namespace Heliopause
         // A step the eyes have not caught up with yet.
         float step, shock, bend;
         // Metres above or below where the boots would put them.
-        internal float Step => step;
+        // It runs up to its limits softly, or the foot of a slope would jolt the eye.
+        internal float Step => step<0 ? -.12f*(float)System.Math.Tanh(-step/.12f) : .05f*(float)System.Math.Tanh(step/.05f);
         internal float Bend => bend;
 
-        // Two centimetres for each m/s, at most eight.
-        internal void Land(float speed) => shock=Min(.08f,.02f*speed)*1.93f;
+        // Two centimetres for each m/s, at most ten.
+        internal void Land(float speed) => shock=Min(.1f,.02f*speed)*1.93f;
 
         internal void Tick(float climbed,float dt)
         {
             float keep=Exp(-dt/Follow);
-            step=Clamp(step*keep-climbed*(Follow/dt)*(1-keep),-.12f,.05f);
+            step=Clamp(step*keep-climbed*(Follow/dt)*(1-keep),-.4f,.4f);
             float a=Exp(-dt/Up), b=Exp(-dt/Down);
             bend=bend*b+shock*Up/(Up-Down)*(a-b);
             shock*=a;
