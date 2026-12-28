@@ -118,6 +118,7 @@ namespace Heliopause
             Collider[] solids;
             bool solid,probed;
             int skin,fitout=2;
+            readonly List<RollerBlind> blinds;
             HullLevels.Part shown;
             FreightRack rack;
             float lastFold=-1,lastDoor=-1;
@@ -126,6 +127,7 @@ namespace Heliopause
             internal DrayPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 rig=new ShipRig(owner.root,ShipPlan.Load(model.Type.Plan));
+                blinds=RollerBlind.Fit(rig);
                 foreach(var part in model.Parts)
                 {
                     if(HaulerSkin.Inside(part) || part.Path=="Dray/Gear" && part.Parent!="") continue;
@@ -219,13 +221,16 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 if(ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope) ramp.Pose(frame.RampProgress,frame.RampSlope);
-                Detail(HullLevels.Seen(HullLevels.Part.Out,lastDoor>0 || HullLevels.Close(owner.root,owner.game),!ramp.Safe,
-                    frame.CargoDoorProgress>0,frame.BayProgress>0,frame.WetProgress>0));
+                Detail(HullLevels.Seen(lastDoor>0 || HullLevels.Close(owner.root,owner.game),!ramp.Safe,
+                    frame.CargoDoorProgress>0,frame.BayProgress>0));
                 if(fitout>1) return;
                 if((shown&HullLevels.Part.Hold)!=0) (rack??=new()).Present(owner.game,owner.root,model,manifest,peer,dt,rig);
                 rig.Slide("Cell door",EngineeringDoor.RigTravel*Mathf.SmoothStep(0,1,frame.BayProgress));
                 rig.Slide("Hold door",CargoDoor.RigTravel*Mathf.SmoothStep(0,1,frame.CargoDoorProgress));
                 rig.Slide("Toilet door",Joinery.RigTravel*Mathf.SmoothStep(0,1,frame.WetProgress));
+                var systems=owner.game.Crew.Get<CrewSystems>();
+                for(int i=0;i<blinds.Count;i++)
+                    blinds[i].Pose(systems!=null && systems.TryBlind(peer,i,out float drawn) ? drawn : blinds[i].Progress);
             }
         }
     }

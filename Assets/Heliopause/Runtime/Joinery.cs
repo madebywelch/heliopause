@@ -18,7 +18,9 @@ namespace Heliopause
         // lockers do not open sends as many zeros, so all of them agree on the size.
         internal const int CutterFittings=35;
         internal const float RigTravel=.76f;
-        internal int FittingCount => toilet!=null ? CutterFittings : fittings?.Length??0;
+        // After the lockers comes one byte for each blind. No hull has more of them.
+        const int Blinds=4;
+        internal int FittingCount => toilet!=null || fittings!=null ? CutterFittings+Blinds : 0;
         Part obstruction;
         internal bool WetOpen => panels is { Length: >0 } && panels[0].open;
         internal float WetProgress => panels is { Length: >0 } ? panels[0].progress : 0;
@@ -50,6 +52,7 @@ namespace Heliopause
             // when it is not simply opened.
             public string body, forth, back;
             public float travel;
+            public RollerBlind blind;
 
             public void Pose(float progress, out Vector3 position, out Quaternion rotation)
             {
@@ -136,6 +139,16 @@ namespace Heliopause
                 if(body.name=="Table") (part.forth,part.back)=("Fold the table away","Fold the table out");
                 moving.Add(part);
             }
+            foreach(var blind in RollerBlind.Fit(rig))
+            {
+                Bounds? span=null;
+                foreach(var part in model.Parts)
+                    if(part.Parent==blind.name) span=part.Bounds;
+                if(span is not Bounds cloth || blinds.Count==Blinds) continue;
+                blind.Offer(cloth.size.z);
+                blinds.Add(new Part{ shape=blind.Reach,blind=blind,title="blind" });
+            }
+            moving.AddRange(blinds);
             parts=moving.ToArray();
             toilet=rig;
             panel=new ControlPanel(rig.Body("Cab"),opening.panels);
@@ -144,6 +157,17 @@ namespace Heliopause
         }
         ShipRig toilet;
         ControlPanel panel;
+        readonly List<Part> blinds=new();
+        // Changes when a blind has come to rest elsewhere, for the light it lets in.
+        internal int Shade
+        {
+            get
+            {
+                foreach(var part in blinds) if(!part.blind.Moving) shade=Mathf.RoundToInt(part.blind.Progress*15);
+                return shade;
+            }
+        }
+        int shade;
 
         internal void BindInterior(KestrelInterior cabin)
         {
@@ -186,7 +210,7 @@ namespace Heliopause
         void IndexParts()
         {
             panels=Array.FindAll(parts,part=>part.bathroom);
-            fittings=Array.FindAll(parts,part=>!part.bathroom);
+            fittings=Array.FindAll(parts,part=>!part.bathroom && part.blind==null);
             keys.Clear();
             for(int i=0;i<fittings.Length;i++) keys[fittings[i].body??fittings[i].shape.name]=i;
         }
@@ -201,6 +225,13 @@ namespace Heliopause
                 byte next=(byte)((p.open?128:0) | Mathf.RoundToInt(p.progress*127));
                 changed|=target[i]!=next;
                 target[i]=next;
+            }
+            for(int i=0;i<blinds.Count;i++)
+            {
+                var blind=blinds[i].blind;
+                byte next=(byte)((blind.Pulls?128:0) | Mathf.RoundToInt(blind.Progress*127));
+                changed|=target[CutterFittings+i]!=next;
+                target[CutterFittings+i]=next;
             }
             return changed;
         }
@@ -227,6 +258,11 @@ namespace Heliopause
                 float stroke=(state[i]&127)/127f;
                 if(stroke==p.progress) continue;
                 Move(p,boarding?stroke:Mathf.MoveTowards(p.progress,stroke,Time.deltaTime*3));
+            }
+            for(int i=0;i<blinds.Count;i++)
+            {
+                byte value=state[CutterFittings+i];
+                if(blinds[i].blind.Follow(value>=128,(value&127)/127f,boarding) && game.sounds) game.sounds.Blind();
             }
         }
 
@@ -336,25 +372,36 @@ namespace Heliopause
         internal string GuestTarget(Ray ray,out int slot,out bool open)
         {
             var p=Aim(ray);
-            slot=p==null || p.bathroom?-1:Array.IndexOf(fittings,p);
-            open=p!=null && !p.open;
+            slot=p==null || p.bathroom?-1:p.blind ? CutterFittings+blinds.IndexOf(p) : Array.IndexOf(fittings,p);
+            open=p!=null && !(p.blind ? p.blind.Pulls : p.open);
             return Use(p,false);
         }
 
-        internal bool FittingOpen(int slot) => fittings[slot].open;
+        Part Fitting(int slot) => (uint)slot<fittings.Length ? fittings[slot] :
+            (uint)(slot-CutterFittings)<blinds.Count ? blinds[slot-CutterFittings] : null;
+        internal bool FittingOpen(int slot) => Fitting(slot) is Part p && (p.blind ? p.blind.Pulls : p.open);
 
         // False when the ray misses. An interlocked neighbour can still
         // hold the panel shut after a good aim.
         internal bool RequestFitting(Ray ray,int slot,bool open)
         {
-            if((uint)slot>=fittings.Length || Aim(ray)!=fittings[slot]) return false;
-            if(fittings[slot].open!=open) Use(fittings[slot],true);
+            if(Fitting(slot) is not Part part || Aim(ray)!=part) return false;
+            if(FittingOpen(slot)!=open) Use(part,true);
             return true;
         }
 
         string Use(Part choice,bool activate)
         {
             if (choice==null) return null;
+            if (choice.blind)
+            {
+                if (activate)
+                {
+                    choice.blind.Pull();
+                    if (game.sounds) game.sounds.Blind();
+                }
+                return choice.blind.Prompt;
+            }
             if (!choice.open && choice.interlock!=null)
                 foreach (var other in choice.interlock)
                     if (other.open || other.progress>0) return "Close "+other.title+" first";
@@ -385,6 +432,7 @@ namespace Heliopause
             if (parts==null || game.Halted || game.Lost || game.Crew?.Visiting==true) return;
             foreach (var part in parts)
             {
+                if (part.blind) { part.blind.Tick(Time.deltaTime); continue; }
                 // The sliding leaves advance or reverse as one door.
                 if (part.bathroom && part!=panels[0]) continue;
                 float desired=part.open ? 1 : 0;

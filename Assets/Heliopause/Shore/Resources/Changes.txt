@@ -1,3 +1,7 @@
+0076
+- The Dray's bathroom wall no longer vanishes when its door is shut
+- Its window blind rolls up and down with E and stops where you like
+
 0075
 - The game goes on while your pack or a locker is open
 - Your ship, the weather, animals and your air no longer wait for you

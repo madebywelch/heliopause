@@ -289,7 +289,9 @@ namespace Heliopause
             if(Drive && !game.Bay.Isolated) game.Bay.Isolate();
             if(Ramp && !game.RampRequested) game.ToggleCargoRamp();
             var fittings=new byte[game.joinery.FittingCount];
-            if(Convert.TryFromBase64String(Fittings??"",fittings,out int count) && count==fittings.Length) game.joinery.FollowFittings(fittings,true);
+            // Older saves end after the lockers and leave the blinds as they are.
+            game.joinery.CaptureFittings(fittings);
+            if(Convert.TryFromBase64String(Fittings??"",fittings,out int count) && count>=Joinery.CutterFittings) game.joinery.FollowFittings(fittings,true);
         }
     }
 

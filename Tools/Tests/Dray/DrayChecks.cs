@@ -134,12 +134,10 @@ namespace Heliopause
         // Which rooms anybody can see from where, and no level that flutters.
         static void Levels()
         {
-            const HullLevels.Part Out=HullLevels.Part.Out, Hold=HullLevels.Part.Hold, Lock=HullLevels.Part.Lock, Cabin=HullLevels.Part.Cabin, Toilet=HullLevels.Part.Toilet;
-            Require(HullLevels.Seen(Hold,false,false,false,false,false)==Hold,"behind shut doors only the hold is drawn");
-            Require(HullLevels.Seen(Hold,false,true,false,true,false)==(Hold|Out),"an open ramp shows the country, not the other rooms");
-            Require(HullLevels.Seen(Hold,false,false,true,true,false)==(Hold|Lock|Cabin|Out),"two open doors show the cell and its windows");
-            Require(HullLevels.Seen(Out,false,false,false,false,true)==(Out|Cabin|Toilet),"from outside the cab windows are always open");
-            Require(HullLevels.Seen(Out,true,true,false,false,false)==(Out|Cabin|Lock|Hold),"and so are the crew door and the ramp when they stand open");
+            const HullLevels.Part Out=HullLevels.Part.Out, Hold=HullLevels.Part.Hold, Lock=HullLevels.Part.Lock, Cabin=HullLevels.Part.Cabin;
+            Require(HullLevels.Seen(false,false,false,false)==(Out|Cabin),"from outside the windows are always open");
+            Require(HullLevels.Seen(false,true,false,false)==(Out|Cabin|Hold),"an open ramp shows the hold");
+            Require(HullLevels.Seen(true,true,false,false)==HullLevels.Part.All,"and so are the crew door and the ramp when they stand open");
             float[] edges={30,110,400};
             Require(HullLevels.Choose(edges,29,0)==0 && HullLevels.Choose(edges,31,0)==1 && HullLevels.Choose(edges,28,1)==1 && HullLevels.Choose(edges,26,1)==0 && HullLevels.Choose(edges,500,0)==3,
                 "a level gives way a tenth nearer than it came");
@@ -514,7 +512,7 @@ namespace Heliopause
             yield return Use(new(1.02f,1.2f,4.47f),"Close cargo bulkhead");
             yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"its door shuts");
             yield return Wait(.6f);
-            Require(game.VesselLights.Capturing || levels.Shown==HullLevels.Part.Hold,$"nothing but the hold is drawn, {levels.Shown}");
+            Require(game.VesselLights.Capturing || levels.Shown==(HullLevels.Part.All&~HullLevels.Part.Out),$"every room is drawn and the hull outside is not, {levels.Shown}");
             var crane=game.Rack.Crane;
             Require(crane!=null && !crane.Moving,"the crane waits at the front wall");
             var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);

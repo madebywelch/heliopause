@@ -123,6 +123,14 @@ namespace Heliopause
             return index<0 ? fallback : (state.Flags&2)!=0 && (state.Switches&(1<<index))!=0;
         }
 
+        internal bool TryBlind(int peer,int index,out float progress)
+        {
+            progress=0;
+            if(!ships.TryGetValue(peer,out var state) || Joinery.CutterFittings+index>=state.Fittings.Length) return false;
+            progress=(state.Fittings[Joinery.CutterFittings+index]&127)/127f;
+            return true;
+        }
+
         internal bool TryFitting(int peer,string key,out Vector3 position,out Quaternion rotation)
         {
             position=default;

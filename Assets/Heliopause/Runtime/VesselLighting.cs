@@ -210,7 +210,7 @@ namespace Heliopause
             for(int i=0;i<rooms.Count;i++)
             {
                 active=(here+i)%rooms.Count;
-                int now=active switch { 0=>(lamps<<3) | (stern<<1) | (game.DoorOpen ? 1 : 0), 1=>lamps, _=>(lamps<<2) | stern };
+                int now=active switch { 0=>(game.joinery.Shade<<20) | (lamps<<3) | (stern<<1) | (game.DoorOpen ? 1 : 0), 1=>lamps, _=>(lamps<<2) | stern };
                 if(drawn[active]==now) continue;
                 drawn[active]=now;
                 if(active==0)

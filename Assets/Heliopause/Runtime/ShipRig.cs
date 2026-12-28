@@ -55,7 +55,7 @@ namespace Heliopause
         // does, take their role out of this list.
         static bool Dead(string role) => role is "clamp" or "claw" or "wire" or "coil";
         // Needles are never at rest, so they stand alone as the large bodies do.
-        static bool Large(ShipPlan.Body body) => body.name=="Pilot seat" || body.role is "needle" or "door" or "ramp" or "hoist" or "gimbal" or "barrel" or
+        static bool Large(ShipPlan.Body body) => body.name=="Pilot seat" || body.role is "needle" or "blind" or "cloth" or "door" or "ramp" or "hoist" or "gimbal" or "barrel" or
             "rod" or "link" or "foot" or "retract" or "spring" or "stair" or "stick" or "cab";
 
         // Whether a body lies in its parked place nearly always, or for good. Then

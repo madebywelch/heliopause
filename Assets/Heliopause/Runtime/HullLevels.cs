@@ -5,14 +5,18 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Which mesh of a hull with a plan is drawn, and which of its rooms. The
-    // rooms have no windows but those of the cab and a port in the crew door, so
-    // behind a shut door there is nothing to draw. A torn hull has only its full
-    // level, and every room may show through the hole.
+    // Which mesh of a hull with a plan is drawn, and which of its rooms. Whoever
+    // is aboard has all of her rooms around him. A partition is one sheet that
+    // shows in two of them, and hiding what lies behind a shut door once took the
+    // wall away. The hold alone has no window. While it is shut the hull outside of
+    // it is not drawn, which spares two milliseconds.
+    // From outside only what shows through the windows and the open doors is
+    // drawn. A torn hull has only its full level, and every room may show
+    // through the hole.
     [DefaultExecutionOrder(900)]
     sealed class HullLevels : MonoBehaviour
     {
-        [Flags] internal enum Part { None, Out=1, Hold=2, Lock=4, Cabin=8, Toilet=16, All=31 }
+        [Flags] internal enum Part { None, Out=1, Hold=2, Lock=4, Cabin=8, All=15 }
 
         // Metres from the hull at which a coarser level takes over. It gives way
         // again a tenth nearer, so a pilot standing there sees no flutter.
@@ -49,40 +53,26 @@ namespace Heliopause
         } : part.Parent switch
         {
             // A shut leaf shows a face to either side.
-            "Hold door"=>Part.Hold|Part.Lock, "Cell door"=>Part.Lock|Part.Cabin, "Toilet door"=>Part.Cabin|Part.Toilet, _=>Inner(part)
+            "Hold door"=>Part.Hold|Part.Lock, "Cell door"=>Part.Lock|Part.Cabin, _=>Inner(part)
         };
 
         static Part Inner(KestrelModel.Part part) => part.Path switch
         {
             "Dray/Hold inside" or "Dray/Hold inside bolts" or "Dray/Lamps hold"=>Part.Hold,
             "Dray/Lock inside" or "Dray/Lock inside bolts" or "Dray/Lamps lock" or "Dray/Lamps bench"=>Part.Lock,
-            "Dray/Toilet inside" or "Dray/Lamps toilet" or "Dray/Blind toilet"=>Part.Toilet,
             // The board in the lock and the panel in the cab are one group.
             "Dray/Screens"=>part.Parent=="" ? Part.Lock : Part.Cabin,
             _=>Part.Cabin
         };
 
-        // What an eye in one place can see past the open doors. Outside is the end
-        // of the line for whoever looks out.
-        internal static Part Seen(Part from,bool crew,bool ramp,bool hold,bool cell,bool toilet)
+        // What an eye outside can see. The cab, the cell and the toilet have
+        // windows, so they always stand.
+        internal static Part Seen(bool crew,bool ramp,bool hold,bool cell)
         {
-            var seen=from;
-            void Pass(bool open,Part a,Part b) { if(open && (seen&(a|b))!=0) seen|=a|b; }
-            for(int i=0;i<3;i++)
-            {
-                if(from==Part.Out)
-                {
-                    seen|=Part.Cabin;
-                    Pass(crew,Part.Out,Part.Lock);
-                    Pass(ramp,Part.Out,Part.Hold);
-                }
-                Pass(hold,Part.Hold,Part.Lock);
-                Pass(cell,Part.Lock,Part.Cabin);
-                Pass(toilet,Part.Cabin,Part.Toilet);
-            }
+            var seen=Part.Out|Part.Cabin;
+            if(crew || cell || ramp && hold) seen|=Part.Lock;
             // The wall between lock and hold belongs to the hold, and has no back.
-            if((seen&Part.Lock)!=0) seen|=Part.Hold;
-            if((seen&Part.Cabin)!=0 || crew && (seen&Part.Lock)!=0 || ramp && (seen&Part.Hold)!=0) seen|=Part.Out;
+            if(ramp || (seen&Part.Lock)!=0) seen|=Part.Hold;
             return seen;
         }
 
@@ -137,20 +127,15 @@ namespace Heliopause
         void LateUpdate()
         {
             var eye=transform.InverseTransformPoint(game.eyes.transform.position);
-            var from=DrayWalls.Behind(eye) ? model.Type.Air.At(eye) switch
-            {
-                ShipAir.Room.Cargo=>Part.Hold, ShipAir.Room.Engineering=>Part.Lock, ShipAir.Room.WetRoom=>Part.Toilet, _=>Part.Cabin
-            } : Part.Out;
+            bool aboard=DrayWalls.Behind(eye);
             bool torn=game.damage.Integrity<100 || game.damage.LeakCount>0 || game.damage.Debris;
             // The rooms also have to stand while their reflections are taken.
             bool whole=torn || game.VesselLights?.Capturing==true;
-            float metres=from==Part.Out ? Distance(model.Type,eye) : 0;
-            bool port=game.HatchAperture>0 || from==Part.Lock || Close(transform,game);
-            // Door frames belong to the room behind them, so that room stays while
-            // somebody is close enough to see its edge round a shut leaf.
-            var seen=whole ? Part.All : Seen(from,port,game.ObservedRamp is { Safe:false },
-                !(game.Bay?.CargoDoor?.Progress==0),
-                from is Part.Lock or Part.Cabin && eye.z is >7 and <9.8f || !(game.Bay?.Door.Progress==0),from==Part.Toilet || game.joinery.WetProgress>0);
+            float metres=aboard ? 0 : Distance(model.Type,eye);
+            bool ramp=game.ObservedRamp is { Safe:false }, hold=!(game.Bay?.CargoDoor?.Progress==0);
+            var seen=whole ? Part.All :
+                !aboard ? Seen(game.HatchAperture>0 || Close(transform,game),ramp,hold,!(game.Bay?.Door.Progress==0)) :
+                ramp || hold || model.Type.Air.At(eye)!=ShipAir.Room.Cargo ? Part.All : Part.All&~Part.Out;
             int skin=torn ? 0 : Choose(outside,metres,hull), lining=whole ? 0 : Choose(rooms,metres,fitout);
             if(skin==hull && lining==fitout && seen==shown) return;
             for(int i=0;i<skins.Length;i++) Show(skins[i],i==skin ? seen : Part.None);
