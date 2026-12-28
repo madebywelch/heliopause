@@ -156,9 +156,10 @@ namespace Heliopause
 
         internal void Carry(in ShipMass mass)
         {
-            if(Mathf.Abs(support.load-mass.StrutLoad)+Mathf.Abs(support.trim-mass.Trim)>.003f) Stir();
+            if(Mathf.Abs(support.load-mass.StrutLoad)+Mathf.Abs(support.trim-mass.Trim)+Mathf.Abs(support.list-mass.List)>.003f) Stir();
             support.load=mass.StrutLoad;
             support.trim=mass.Trim;
+            support.list=mass.List;
         }
 
         // The ground under four working struts, or null when something else

@@ -5,7 +5,7 @@ using Room=Heliopause.ShipAir.Room;
 namespace Heliopause
 {
     // What an open door does to the ship and to whatever is not tied down behind
-    // it. Racks, straps, docks and wheels at rest in the hold keep what they hold.
+    // it. Feet, straps, docks and wheels at rest in the hold keep what they hold.
     public sealed partial class Expedition
     {
         // Metres a second near the ground at which the struts of a real ramp give
@@ -125,8 +125,9 @@ namespace Heliopause
                     if(job.Carrier==FreightPeer) Fling(null,transform.position+Vector3.up);
                     Forfeit(job,lost,ref goods);
                 }
+            // Only what has already come loose. The feet of the others hold against the field.
             for(int i=0;i<Manifest.Capacity;i++)
-                if(Manifest[i] is { Stage:FreightStage.Deck } job && Among(rooms,job.Rest))
+                if(Manifest[i] is { Stage:FreightStage.Secured } job && Cargo.Loose(job) && Among(rooms,job.Rest))
                 {
                     Fling(null,job.Rest);
                     Forfeit(job,lost,ref goods);
@@ -175,10 +176,10 @@ namespace Heliopause
         }
 
         // What stands loose in the hold slides when the deck tips, and with the stern
-        // open there is nothing at the end of it. Keys are cells, vehicles below zero,
-        // and cases from here on.
-        const float Grip=.34f;
-        const int CaseKey=1<<24;
+        // open there is nothing at the end of it. Keys are cells, or vehicles below zero.
+        internal const float Grip=.34f;
+        // Half way over, the brakes of a parked vehicle give up as well.
+        const float Brakes=.7f;
         readonly Dictionary<int,Vector3> sliding=new();
         // Cells over the edge whose fall the host has yet to confirm, by revision.
         readonly Dictionary<int,int> fallen=new();
@@ -192,9 +193,6 @@ namespace Heliopause
             foreach(var cell in Cells.Ledger.All)
                 if(cell.Place!=CellPlace.Deck) fallen.Remove(cell.Id);
                 else if(cell.Ship==FreightPeer && cell.Position.z<sill) sliding.TryAdd(cell.Id,Vector3.zero);
-            // The feet of a case hold on a ramp that lies on the ground, and on no other.
-            for(int i=0;i<Manifest.Capacity;i++)
-                if(Manifest[i] is { Stage:FreightStage.Deck } job && job.Rest.z<sill && !(CargoRamp.Open && FreightLanded)) sliding.TryAdd(CaseKey+i,Vector3.zero);
             if(!open && sliding.Count==0) return;
             var fall=Quaternion.Inverse(Rotation)*Vector3.down;
             fall.y=0;
@@ -235,27 +233,10 @@ namespace Heliopause
                 // Tell everybody where it came to rest.
                 else if(moving && v==Vector3.zero) Cells.Spill(cell,cell);
             }
-            for(int i=0;i<Manifest.Capacity;i++)
-            {
-                int key=CaseKey+i;
-                if(Manifest[i] is not { Stage:FreightStage.Deck } job) { sliding.Remove(key); continue; }
-                bool moving=sliding.ContainsKey(key);
-                if(!tipped && !moving) continue;
-                if(!Move(key,ref job.Rest,out var v,true))
-                {
-                    if(moving && v==Vector3.zero) job.Revision++;
-                    continue;
-                }
-                var lost=new List<string>();
-                int contracts=Manifest.Count, goods=0;
-                Fling(null,job.Rest,v);
-                Forfeit(job,lost,ref goods);
-                Mourn("Fell out of the stern: ",lost,contracts-Manifest.Count,goods);
-            }
             foreach(var vehicle in Vehicles)
             {
                 int key=-1-vehicle.Serial;
-                if(vehicle.Gone || vehicle.Docked || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
+                if(vehicle.Gone || vehicle.Docked && !(tipped && fall.magnitude>Brakes) && !sliding.ContainsKey(key) || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
                 var p=vehicle.Root.position;
                 bool gone=Move(key,ref p,out _);
                 vehicle.Root.position=p;

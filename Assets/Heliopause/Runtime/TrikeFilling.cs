@@ -26,7 +26,7 @@ namespace Heliopause
             {
                 if(Dead) return FloodPrompt;
                 if(!Servicing) return !Docked ? "" : CanService ?
-                    "R   Connect charger and O2" : "Park closer to port wall for service";
+                    "R   Connect charger and O2" : "The hose does not reach. Park nearer to a reel";
                 const string action="R   Disconnect";
                 if(charge>=Room && !NeedAir) return action+(Fitted==0?"     No fuel cells":"     Charged")+"     O2 full";
                 if(game.Power.ServiceBudget<=0) return action+"     Low ship power";
@@ -45,7 +45,7 @@ namespace Heliopause
                 return "Charger and O2 disconnected";
             }
             if(!Available || !Docked || Powered || Tether.Connected) return $"Park {Spec.Callsign.ToLowerInvariant()} in hold";
-            if(!CanService) return "Park closer to port wall";
+            if(!CanService) return "The hose does not reach";
             Servicing=true;
             Frame.Service(true);
             return "Charger and O2 connected";

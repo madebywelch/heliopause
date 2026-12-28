@@ -83,7 +83,7 @@ namespace Heliopause
             if(share>0) p.Bar(x,y,width*share,height,color);
         }
 
-        // Weight against what the lift engines hold up here, and the three stands.
+        // Weight against what the lift engines hold up here, and what stands in the hold.
         void Load(Panel p,Vector2 half)
         {
             Title(p,half,"LOAD");
@@ -96,14 +96,11 @@ namespace Heliopause
             Row(p,half,half.y-94,"FREIGHT",$"{mass.CargoKg:0} KG",White);
             Row(p,half,half.y-110,"VEHICLES",$"{mass.TrikeKg:0} KG",White);
             var freight=game.Freight;
-            for(int i=0;i<game.Hull.Bays;i++)
-            {
-                var job=freight?[i];
-                bool full=job?.Stage==FreightStage.Secured;
-                float x=-half.x+10+i*62;
-                p.Bar(x,-half.y+20,56,22,full ? Teal*.35f : Rule);
-                p.Text(x+28,-half.y+15.5f,$"{i+1}  {(full ? "FULL" : job==null ? "FREE" : "DUE")}",10,full ? White : Muted,true,52);
-            }
+            int loose=0;
+            for(int i=0;i<(freight?.Capacity??0);i++) if(game.Cargo.Loose(freight[i])) loose++;
+            Row(p,half,half.y-126,loose>0 ? "CASES LOOSE" : "CASES ABOARD",$"{(loose>0 ? loose : freight?.SecuredCount??0)}",loose>0 ? Gold : White);
+            float list=mass.List;
+            Row(p,half,half.y-142,"BALANCE",Mathf.Abs(list)<.005f ? "EVEN" : $"{Mathf.Abs(list)*100:0} CM {(list<0 ? "PORT" : "STARBOARD")}",White);
         }
 
         void Stern(Panel p,Vector2 half)
@@ -114,7 +111,7 @@ namespace Heliopause
             Row(p,half,half.y-52,"RAMP",ramp,gate?.Safe==false ? Gold : Teal);
             Row(p,half,half.y-76,"SLOPE",gate==null || gate.Safe ? "-" : $"{gate.SlopeDegrees:0}",White);
             Row(p,half,half.y-100,"HOLD KPA",$"{game.Atmosphere.Pressure(ShipAir.Room.Cargo):0}",White);
-            var crane=game.Rack.Crane;
+            var crane=game.Cargo.Crane;
             Row(p,half,half.y-124,"CRANE",crane==null ? "-" : crane.Moving ? "MOVING" : crane.Load>0 ? "LOADED" : "FREE",White);
             for(int i=0;i<game.Vehicles.Count;i++)
             {

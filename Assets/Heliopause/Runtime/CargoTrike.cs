@@ -31,6 +31,25 @@ namespace Heliopause
             return false;
         }
 
+        // The one that the hose at hand would serve: the one on it, or else the
+        // nearest that stands still within its length.
+        Vehicle reeled;
+        bool AimReel(Ray ray)
+        {
+            reeled=null;
+            if(Outside || Crew?.Visiting==true || Cells.Held!=null || Hull.Garage is not VehicleHold hold || !hold.AtReel(ray,out var reel)) return false;
+            float near=float.PositiveInfinity;
+            foreach(var vehicle in Vehicles)
+            {
+                if(!vehicle.Servicing && !(vehicle.Docked && vehicle.CanService)) continue;
+                float far=(vehicle.Root.position-ray.origin).sqrMagnitude+(vehicle.Servicing ? hold.Outlet(vehicle.Spec,vehicle.Root.TransformPoint(vehicle.Spec.Hold.Socket))==reel ? -400 : 400 : 0);
+                if(far<near) (near,reeled)=(far,vehicle);
+            }
+            Prompt=reeled!=null ? reeled.ServicePrompt+"     "+reeled.Spec.Callsign : "No vehicle within reach of the hose";
+            focus=Use.Vehicle;
+            return true;
+        }
+
         void UseVehicle()
         {
             var ray=new Ray(eyes.transform.position,eyes.transform.forward);
@@ -98,7 +117,7 @@ namespace Heliopause
             foreach(var vehicle in Vehicles)
             {
                 if(vehicle==ride || !vehicle.Here) continue;
-                if(service && (vehicle.Docked || vehicle.Servicing || vehicle.Dead) && vehicle.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))
+                if(service && (vehicle==reeled || (vehicle.Docked || vehicle.Servicing || vehicle.Dead) && vehicle.Hit(new Ray(eyes.transform.position,eyes.transform.forward))))
                     Notify(vehicle.Rescue()??vehicle.ToggleService(),1.6f);
                 vehicle.TickService(dt);
                 vehicle.Soak(dt);

@@ -301,7 +301,8 @@ namespace Heliopause
                 if(FocusedWorld>=0) plot.Focus(-1);
                 return true;
             }
-            if(!FreightOpen)
+            if(FreightOpen) TurnOrders(wheel);
+            else
             {
                 if(click && reset.Contains(pointer)) { plot.Reset(); clickWorld=-1; }
                 plot.Calculate();
@@ -399,7 +400,7 @@ namespace Heliopause
                     Fill(new Rect(screen.x,676,screen.width,1),rule);
                     FlightStatus(game);
                     var manifest=game.Manifest;
-                    Button(freight,FreightOpen?"System map":$"Orders   {manifest.Count}/{manifest.Capacity}",!suit,!suit);
+                    Button(freight,FreightOpen?"System map":$"Orders   {manifest.Count}",!suit,!suit);
                     Button(close,FocusedWorld>=0 && !direct?"M    Close":"Esc    Close");
                     if(FreightOpen) DrawFreight(game);
                     else
@@ -606,7 +607,7 @@ namespace Heliopause
             bool jumpable=CanJump(game);
             bool marker=home && local && !route.OrbitalHop;
             bool secure=marker && !away && pickup && cargo.Stage!=FreightStage.Pickup;
-            string action=marker?(away?"Show case":secure?"Show bay":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
+            string action=marker?(away?"Show case":secure?"Show ship":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
             Button(jump,action,marker || jumpable,true);
             string hint=suit && !marker && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
                 home && local && route.OrbitalHop ? game.pointer.Hint(game,true):

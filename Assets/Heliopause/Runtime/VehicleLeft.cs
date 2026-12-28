@@ -65,7 +65,7 @@ namespace Heliopause
         // Its own berth, or the free floor nearest to it.
         internal bool ToBerth()
         {
-            var berth=Hold.Berth(Spec);
+            var berth=Hold.Start(Spec);
             for(int i=0;i<=24;i++)
                 foreach(int side in new[]{-1,1})
                     if(RestorePark(berth.position+Vector3.forward*(side*.25f*i),berth.rotation)) return true;

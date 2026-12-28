@@ -710,7 +710,7 @@ namespace Heliopause
                     if(stage==FreightStage.Carried) job.Carrier=Handler;
                     return job;
                 }
-                Verify(game.Manifest.Restore(new[]{Job(0,FreightStage.Secured,1),Job(1,FreightStage.Carried,2)},credits,3),"one case racked and one in the passenger's hands");
+                Verify(game.Manifest.Restore(new[]{Job(0,FreightStage.Secured,1),Job(1,FreightStage.Carried,2)},credits),"one case racked and one in the passenger's hands");
             }
             yield return Wait("both see the case in hand",()=>game.Freight.Count==2 && game.Freight[1]?.Carrier==Handler);
             if(Helper) Place(new Vector3(.9f,.06f,-14.4f));
@@ -748,7 +748,7 @@ namespace Heliopause
                 Verify(game.SealDoors(),"captain shuts the stern");
                 yield return Wait("shut",()=>!game.DoorOpen,20);
                 game.UnlockDoors();
-                game.Manifest.Restore(kept,credits,3);
+                game.Manifest.Restore(kept,credits);
                 Outbound();
             }
             yield return Wait("both are on course again",()=>!game.DoorOpen && !game.Route.Active && game.Route.DestinationSet);

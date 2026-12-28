@@ -4,7 +4,7 @@ using Kind=Heliopause.HullFinish.Kind;
 
 namespace Heliopause
 {
-    // Terminal, rack, glove and remote crew all instance the same hardware.
+    // Terminal, deck, glove and remote crew all instance the same hardware.
     // Origin at the envelope centre, front towards -Z. Feet bear at -180 mm.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class FreightCase
@@ -15,7 +15,7 @@ namespace Heliopause
         internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5;
         static readonly Quaternion Up=Quaternion.Euler(-90,0,0),Across=Quaternion.Euler(0,90,0);
         static Material[] finishes;
-        static Stamp body=default,meter=default,abrasion=default;
+        static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default;
 
         internal readonly struct Stamp
         {
@@ -80,6 +80,9 @@ namespace Heliopause
             c.Body(Alloy,new(0,7,0),444,10,236,32,3);
             c.Body(Shell,new(0,48,0),440,80,232,32,11);
 
+            // Two rails carry the feet of the next case, level with the grip.
+            Posts(c,Alloy);
+
             // The grip matches the suit's closed glove. Its ferrules
             // pass through the uprights rather than ending above the lid.
             c.Body(Boot,new(0,162,0),36,34,128,15,4,Across);
@@ -128,6 +131,36 @@ namespace Heliopause
                 c.Body(Steel,new(-190,18+5*i,-129.5f),13+i*2,1.6f,.8f,.7f,.28f,q);
             }
             abrasion=new Stamp("Scored corner pads",c);
+            c.Body(6,new(0,0,0),34,9,4,4,1);
+            lamp=new Stamp("Grip lamp",c);
+            // One plain shape for the place where a case is about to stand.
+            c.Body(Shell,new(0,-41,0),440,254,240,30,10);
+            Posts(c,Shell);
+            c.Body(Shell,new(0,162,0),36,34,160,15,4,Across);
+            for(int s=-1;s<=1;s+=2)
+            {
+                c.Body(Shell,new(80*s,110,0),36,90,46,14,5);
+                c.Body(Shell,new(s*158,-170,0),82,240,20,19,6,Up);
+                c.Body(Shell,new(s*129,-4,-122),46,84,14,8,3);
+            }
+            outline=new Stamp("Case preview",c);
+        }
+
+        static void Posts(FreightCasting c,int finish)
+        {
+            for(int s=-1;s<=1;s+=2)
+                for(int k=-1;k<=1;k+=2)
+                    c.Body(finish,new(188*s,126,88*k),34,78,34,10,5);
+            for(int s=-1;s<=1;s+=2) c.Body(finish,new(188*s,170,0),40,20,222,8,4);
+        }
+
+        internal static Mesh Likeness
+        {
+            get
+            {
+                if(!body.Mesh) Make();
+                return outline.Mesh;
+            }
         }
 
         public static Transform Build(Transform parent)
@@ -136,6 +169,9 @@ namespace Heliopause
             var root=body.Instance(parent);
             meter.Instance(root).localPosition=new(-.054f,-.062f,-.125f);
             abrasion.Instance(root).gameObject.SetActive(false);
+            var light=lamp.Instance(root);
+            light.localPosition=new(0,.050f,-.118f);
+            Grip(root,0);
             return root;
         }
 
@@ -155,7 +191,15 @@ namespace Heliopause
             if(scuffed.activeSelf!=(level<1)) scuffed.SetActive(level<1);
         }
 
-        // The rack owns these session-wide assets, including cases that never
+        // The lamp of the feet: dark in a hand, lit where they hold, red where they do not.
+        internal static void Grip(Transform root,int state)
+        {
+            var light=root.GetChild(2).GetComponent<MeshRenderer>();
+            var glass=Palette[state==1 ? 6 : state==2 ? 9 : Ink];
+            if(light.sharedMaterial!=glass) light.sharedMaterial=glass;
+        }
+
+        // The hold owns these session-wide assets, including cases that never
         // activated at a terminal. Unity skips OnDestroy on inactive instances.
         internal static void Dispose()
         {
@@ -163,7 +207,9 @@ namespace Heliopause
             meter.Dispose();
             abrasion.Dispose();
             ControlPanel.Dispose();
-            body=meter=abrasion=default;
+            lamp.Dispose();
+            outline.Dispose();
+            body=meter=abrasion=lamp=outline=default;
             if(finishes==null) return;
             foreach(var m in finishes) Object.Destroy(m);
             finishes=null;

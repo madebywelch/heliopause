@@ -393,7 +393,7 @@ namespace Heliopause
             if(Model) KestrelHelm.Unmount();
             Depot.Dispose();
             cases?.Dispose();
-            Rack.Dispose();
+            Cargo.Dispose();
             garage?.Dispose();
             CargoRamp?.Dispose();
             Guidance.Dispose();
@@ -613,6 +613,7 @@ namespace Heliopause
                 Fall.Depart();
             }
             if(k.Down(Act.SendOff)) SendOn();
+            TurnCase(k);
             Focus();
             if(focus==Use.Return && k.Down(Act.Use)) GoBack();
             if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
@@ -771,6 +772,8 @@ namespace Heliopause
         {
             focus = Use.None;
             Prompt = "";
+            Stowing=false;
+            reeled=null;
             if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose) return;
             if (Seat != Station.Walking)
             {
@@ -785,7 +788,7 @@ namespace Heliopause
                 if(Feet.Water>.05f && AimLadder()) return;
                 if(AimCrane(ray)) return;
                 if(AimCell(ray)) return;
-                if(AimBed(ray) || AimVehicle(ray)) return;
+                if(AimBed(ray) || AimVehicle(ray) || AimReel(ray)) return;
                 if(AimFreight(ray)) return;
                 if(AimHome(ray)) return;
                 if(AimLadder()) return;
@@ -1333,7 +1336,8 @@ namespace Heliopause
                 var normal=resting ? Local.GroundNormal : Leveling ? Vector3.up : Local.HoldNormal;
                 var rest=(Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,Attitude.x,0)).eulerAngles;
                 float pitchError=Mathf.DeltaAngle(Attitude.y,rest.x);
-                float bankError=Mathf.DeltaAngle(Bank,rest.z);
+                // In a hover the heavy side hangs a little lower and its engines work harder.
+                float bankError=Mathf.DeltaAngle(Bank,rest.z-(resting || Leveling ? 0 : Mathf.Clamp(Mass.List*30,-2.5f,2.5f)));
                 demand.y=Mathf.Clamp(pitchError*3,-36,36);
                 bankDemand=Mathf.Clamp(bankError*3,-48,48);
                 if(Leveling && Mathf.Abs(pitchError)+Mathf.Abs(bankError)<.2f &&

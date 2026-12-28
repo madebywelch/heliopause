@@ -19,10 +19,35 @@ namespace Heliopause
         public bool FreightOpen {get;private set;}
         public Rect FreightButton=>Pixels(freight);
         public Rect OfferButton(FreightKind kind)=>Pixels(RowButton(MarketRow(System.Array.IndexOf(products,kind))));
-        public Rect TrackButton(int slot)=>Pixels(TrackButton(BayRow(slot)));
+        public Rect TrackButton(int slot)=>Pixels(TrackButton(OrderRow(Mathf.Max(0,Listed(owner?.Manifest).IndexOf(slot)-firstOrder))));
         static Rect RouteRow(int i)=>new(28,222+i*61,852,61);
         static Rect MarketRow(int i)=>new(28,150+i*63,852,63);
-        static Rect BayRow(int i)=>new(28,507+i*32,852,32);
+        // Three orders at a time. The wheel, the triggers or the button turn the page.
+        const int Shown=3;
+        int firstOrder;
+        float turned;
+        void TurnOrders(float wheel)
+        {
+            turned+=wheel;
+            int lines=(int)turned;
+            turned-=lines;
+            if(lines!=0) firstOrder=Mathf.Max(0,firstOrder-lines);
+        }
+        readonly System.Collections.Generic.List<int> listed=new();
+        static readonly Rect more=new(772,479,90,26);
+        System.Collections.Generic.List<int> Listed(CourierManifest manifest)
+        {
+            listed.Clear();
+            for(int i=0;i<(manifest?.Capacity??0);i++) if(manifest[i]!=null) listed.Add(i);
+            firstOrder=Mathf.Clamp(firstOrder,0,Mathf.Max(0,listed.Count-Shown));
+            return listed;
+        }
+        void ShowOrder(CourierManifest manifest,int slot)
+        {
+            int at=Listed(manifest).IndexOf(slot);
+            if(at>=0) firstOrder=Mathf.Clamp(firstOrder,Mathf.Max(0,at-Shown+1),at);
+        }
+        static Rect OrderRow(int i)=>new(28,507+i*32,852,32);
         static Rect RowButton(Rect row)=>new(735,row.center.y-19,127,38);
         static Rect TrackButton(Rect row)=>new(664,row.y+2,96,28);
         static Rect CancelButton(Rect row)=>new(768,row.y+2,94,28);
@@ -32,7 +57,7 @@ namespace Heliopause
             game.Route.TargetWorld==job.NextWorld;
 
         // Stable lane prices. Accept still checks the current balance, landing
-        // conditions and available bays before assigning a fresh case.
+        // conditions and open orders before assigning a fresh case.
         Shipment Quote(int world,FreightKind kind)
         {
             if(source!=OceanWorld.World)
@@ -65,6 +90,7 @@ namespace Heliopause
                 return;
             }
             offerWorld=receiver;
+            ShowOrder(game.Manifest,game.Manifest.ActiveSlot);
         }
 
         // Purchases, cancellations and repairs require a
@@ -80,7 +106,7 @@ namespace Heliopause
             {
                 ClearOffers();
                 FreightOpen=!FreightOpen;
-                if(FreightOpen) plot.ReleaseFrame();
+                if(FreightOpen) { plot.ReleaseFrame(); ShowOrder(game.Manifest,game.Manifest.ActiveSlot); }
                 game.SwitchSound(FreightOpen);
                 return true;
             }
@@ -99,6 +125,7 @@ namespace Heliopause
                 }
                 FreightOpen=true;
                 plot.ReleaseFrame();
+                ShowOrder(game.Manifest,game.Manifest.ActiveSlot);
                 return true;
             }
             if(reset.Contains(pointer))
@@ -142,11 +169,19 @@ namespace Heliopause
                 }
                 return true;
             }
-            for(int i=0;i<manifest.Capacity;i++)
+            var lines=Listed(manifest);
+            if(lines.Count>Shown && more.Contains(pointer))
             {
-                var row=BayRow(i);
+                firstOrder=firstOrder+Shown>=lines.Count ? 0 : firstOrder+Shown;
+                game.SwitchSound(true);
+                return true;
+            }
+            for(int n=firstOrder;n<Mathf.Min(lines.Count,firstOrder+Shown);n++)
+            {
+                int i=lines[n];
+                var row=OrderRow(n-firstOrder);
                 var cargo=manifest[i];
-                if(cargo==null || !row.Contains(pointer)) continue;
+                if(!row.Contains(pointer)) continue;
                 if(CancelButton(row).Contains(pointer) && manifest.CanCancel(game,i)==null)
                 {
                     if(pending==cargo) game.SwitchSound(manifest.Cancel(game,i));
@@ -297,33 +332,37 @@ namespace Heliopause
             var manifest=game.Manifest;
             var active=manifest.Focus;
             Fill(new Rect(28,476,852,196),panel);
-            Text(new Rect(48,476,136,32),$"Orders    {manifest.Count} / {manifest.Capacity}",17,paper,bold:true);
-            Text(new Rect(184,476,142,32),$"Secured    {manifest.SecuredCount} / {manifest.Capacity}",16,aqua);
+            Text(new Rect(48,476,136,32),$"Orders    {manifest.Count}",17,paper,bold:true);
+            Text(new Rect(184,476,142,32),$"Aboard    {manifest.SecuredCount}",16,aqua);
+            var lines=Listed(manifest);
+            bool paged=lines.Count>Shown;
+            if(paged) Button(more,$"{firstOrder+1} to {Mathf.Min(lines.Count,firstOrder+Shown)}",true);
             Text(new Rect(331,476,143,32),"Location",15,muted);
             Text(new Rect(480,476,82,32),"Deliver to",15,muted);
             Text(new Rect(566,476,84,32),"Payout",15,muted,TextAnchor.MiddleRight);
-            Text(new Rect(660,476,202,32),$"Payload    {game.Mass.PayloadKg:N1} kg",15,aqua,TextAnchor.MiddleRight);
-            for(int i=0;i<manifest.Capacity;i++)
+            Text(new Rect(650,476,paged?116:212,32),paged?$"{game.Mass.PayloadKg:N0} kg":$"Payload    {game.Mass.PayloadKg:N1} kg",15,aqua,TextAnchor.MiddleRight);
+            int rows=Mathf.Clamp(lines.Count,1,Shown);
+            if(lines.Count==0)
             {
+                Fill(new Rect(48,OrderRow(0).y,814,1),rule);
+                Text(new Rect(48,OrderRow(0).y,300,32),"No orders",16,muted);
+            }
+            for(int n=firstOrder;n<Mathf.Min(lines.Count,firstOrder+Shown);n++)
+            {
+                int i=lines[n];
                 var cargo=manifest[i];
-                var row=BayRow(i);
-                if(cargo!=null && row.Contains(pointer)) Fill(row,rule);
+                var row=OrderRow(n-firstOrder);
+                if(row.Contains(pointer)) Fill(row,rule);
                 Fill(new Rect(48,row.y,814,1),rule);
-                Text(new Rect(48,row.y,60,32),$"{game.Hull.BerthTitle} {i+1}",15,muted);
-                if(cargo==null)
-                {
-                    Text(new Rect(115,row.y,160,32),"Empty",16,muted);
-                    continue;
-                }
                 bool focus=active==cargo;
                 bool tracked=focus && Tracking(game,cargo);
                 var tint=tracked?cargo.PickupLeg?gold:aqua:paper;
                 if(tracked) Fill(new Rect(28,row.y,4,32),tint);
-                ProductImage(new Rect(103,row.y+3,39,26),cargo);
+                ProductImage(new Rect(48,row.y+3,39,26),cargo);
                 string contents=cargo.Units>1?$"{cargo.Product}  ×{cargo.Units}":cargo.Product;
-                Text(new Rect(150,row.y,178,32),contents,15,tint,bold:focus);
+                Text(new Rect(96,row.y,232,32),contents,15,tint,bold:focus);
                 string state=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?OceanWorld.Name(cargo.Origin)+" depot":
-                    cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Strapped":cargo.Stage==FreightStage.Deck?"Loose in the hold":cargo.Stage==FreightStage.Hoisted?"On the crane":"Secured")}   {cargo.Condition:0%}";
+                    cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"On the Drover":cargo.Stage==FreightStage.Hoisted?"On the crane":game.Cargo.Loose(cargo)?"Loose":"Aboard")}   {cargo.Condition:0%}";
                 Text(new Rect(331,row.y,143,32),state,16,cargo.Stowed?tint:gold);
                 Text(new Rect(480,row.y,82,32),OceanWorld.Name(cargo.Destination),16,tint);
                 Amount(row,552,cargo.Value,cargo.Condition<.99f?gold:tint);
@@ -332,13 +371,13 @@ namespace Heliopause
                 if(manifest.CanCancel(game,i)==null)
                     Button(CancelButton(row),confirmation==cargo?"Confirm":"Cancel");
             }
-            float y=BayRow(manifest.Capacity-1).yMax;
+            float y=OrderRow(rows-1).yMax;
             Fill(new Rect(48,y,814,1),rule);
             DrawInstructions(game,active,y+3);
         }
 
-        // A single rack leaves space for the complete handling sequence.
-        // A freighter uses this space for the two additional case rows.
+        // One order leaves space for the complete handling sequence. More of
+        // them need it for their own lines.
         void DrawStages(int current)
         {
             void Stage(int i,string name)
@@ -350,7 +389,7 @@ namespace Heliopause
             }
             Stage(0,"Choose");
             Stage(1,"Collect");
-            Stage(2,"Secure");
+            Stage(2,"Stow");
             Stage(3,"Fly");
             Stage(4,"Unload");
             Stage(5,"Deliver");
@@ -361,14 +400,14 @@ namespace Heliopause
             void Line(int i,string text,Color ink)=>Text(new Rect(48,y+i*21,814,21),owner.Hands.Say(text),15,ink);
             if(cargo==null)
             {
-                if(game.Manifest.Capacity==1) DrawStages(0);
+                DrawStages(0);
                 string origin=OceanWorld.Name(OceanWorld.World);
                 bool routes=OfferedWorld==OceanWorld.World;
                 Line(0,routes?"Choose a delivery world to compare offers.":$"Reserve or buy to mark your pickup on {origin}.",aqua);
                 Line(1,routes?$"Each shipment starts at a depot on {origin}. Viewing offers leaves your course unchanged.":
                     "Follow the amber marker. Use E at the orange terminal to collect the case.",paper);
                 Line(2,routes?"Net includes the purchase cost and assumes delivery at full condition.":
-                    $"Secure the case in the hold before flying to {OceanWorld.Name(OfferedWorld)}.",muted);
+                    $"Set the case down anywhere in the ship before flying to {OceanWorld.Name(OfferedWorld)}.",muted);
                 return;
             }
             if(cargo.Away)
@@ -379,7 +418,7 @@ namespace Heliopause
                 Line(1,lost?"The sea has it. This order cannot be delivered any more.":
                     cargo.Stage==FreightStage.Strapped?$"It is strapped to the Drover, which stands where you left it on {on}. Fetch it and the delivery still pays in full.":
                     $"It stands where you left it on {on}. Fetch it and the delivery still pays in full.",paper);
-                Line(2,"Cancel writes it off and frees the bay. What it cost is not paid back.",muted);
+                Line(2,"Cancel writes it off. What it cost is not paid back.",muted);
                 return;
             }
             bool pickup=cargo.Stage==FreightStage.Pickup;
@@ -387,12 +426,11 @@ namespace Heliopause
             bool landed=here && game.FreightLanded && CourierManifest.Near(game,cargo,cargo.PickupLeg);
             bool strapped=cargo.Stage==FreightStage.Strapped;
             bool secure=cargo.Stage==FreightStage.Carried && (cargo.PickupLeg || !landed) || strapped && cargo.PickupLeg;
-            if(game.Manifest.Capacity==1)
-                DrawStages(pickup?1:secure?2:!landed?3:cargo.Stage==FreightStage.Secured?4:5);
+            if(game.Manifest.Count==1)
+                DrawStages(pickup?1:secure?2:!landed?3:cargo.Aboard?4:5);
 
             string name=OceanWorld.Name(cargo.NextWorld);
-            string slot=game.Hull.Berth+" "+(cargo.Slot+1);
-            string next=pickup?"Collect on "+name:strapped && secure?"Drive it into the hold":secure?"Secure in "+slot:"Deliver to "+name;
+            string next=pickup?"Collect on "+name:strapped && secure?"Drive it into the hold":secure?"Take it aboard":"Deliver to "+name;
             string detail="";
             if(here && !secure && FreightRoute.Approach(game,out var offset,out _,out string mark))
             {
@@ -404,11 +442,9 @@ namespace Heliopause
             if(strapped && secure)
                 action="Drive the Drover up the stern ramp and park it in the hold. The case can travel on its bed.";
             else if(secure)
-                action=game.Hull.Plan!=null?$"Carry it up the stern ramp and use E at {slot}, to starboard in the hold.":
-                    game.CargoRamp!=null?$"Use E at {slot} on the floor aft of engineering.":
-                    $"Use E at {slot} on the left as you enter the side hatch.";
+                action="Look at any free floor in the ship, or at another case, and press E. Turn it with the wheel first if you like.";
             else if(!Tracking(game,cargo))
-                action=CanTrack(game)?$"Select Track on {slot} to restore guidance to {name}.":"Resume tracking after this crossing.";
+                action=CanTrack(game)?$"Select Track to restore guidance to {name}.":"Resume tracking after this crossing.";
             else if(!here)
                 action=$"Fly to {name}. Follow the {(pickup?"amber pickup":"cyan delivery")} marker after arrival.";
             else if(!landed)
@@ -416,14 +452,14 @@ namespace Heliopause
             else if(pickup)
                 action=$"Esc, then F to stand. Follow PICKUP outside and use E at the orange terminal for {cargo.Product}.";
             else
-                action=strapped?"Drive the Drover to the orange terminal. Use E to unstrap the case and again at the marked bay to collect payment.":
-                    cargo.Stage==FreightStage.Secured?
-                    $"Esc, then F to stand. Use E to release the case from {slot}. Follow DELIVERY to the orange terminal.":
-                    "Follow DELIVERY to the orange terminal. Use E at the marked bay to collect payment.";
+                action=strapped?"Drive the Drover to the orange terminal. Use E to unstrap the case and again at the counter to collect payment.":
+                    cargo.Aboard?
+                    "Esc, then F to stand. Follow UNLOAD and pick up the case with E. Then follow DELIVERY to the orange terminal.":
+                    "Follow DELIVERY to the orange terminal. Use E at the marked place to collect payment.";
             Line(1,action,paper);
             if(pickup)
-                Line(2,$"The case waits at the depot. Secure it in {slot} before flying to {OceanWorld.Name(cargo.Destination)}.",muted);
-            else if(secure) Line(2,"Secure the case before liftoff. Seal the exterior doors before warp.",muted);
+                Line(2,$"The case waits at the depot. It can stand anywhere in the ship on the way to {OceanWorld.Name(cargo.Destination)}.",muted);
+            else if(secure) Line(2,"Its feet hold any deck by themselves. Seal the exterior doors before warp.",muted);
             else Line(2,$"Payment at handoff    {cargo.Value:N0} cr    /    Case condition    {cargo.Condition:0%}",muted);
         }
 
@@ -433,7 +469,7 @@ namespace Heliopause
             var cargo=manifest.Focus;
             void Line(int y,string text,int size,Color tint,bool right=false)=>
                 Text(new Rect(job.x,job.y+y,job.width,26),text,size,tint,right?TextAnchor.MiddleRight:TextAnchor.MiddleLeft);
-            Line(0,FreightOpen?"BALANCE":$"SECURED    {manifest.SecuredCount} / {manifest.Capacity}",14,aqua);
+            Line(0,FreightOpen?"BALANCE":$"ABOARD    {manifest.SecuredCount} of {manifest.Count}",14,aqua);
             Line(0,$"{manifest.Credits:N0} cr",16,paper,true);
             if(FreightOpen)
             {
@@ -474,9 +510,8 @@ namespace Heliopause
             Line(30,$"+{shipment.Value:N0} cr",16,gold,true);
             if(cargo!=null)
             {
-                string slot=game.Hull.BerthTitle+" "+(cargo.Slot+1);
                 string status=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Late, left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
-                    cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{(cargo.Stage==FreightStage.Strapped?"Drover":cargo.Stage==FreightStage.Deck?"Loose in the hold":cargo.Stage==FreightStage.Hoisted?"On the crane":slot)}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
+                    cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Drover":"Aboard")}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
                 Line(63,status,16,cargo.PickupLeg || cargo.Away?gold:aqua);
                 Button(Dispatch,suit?"Freight orders at the helm":"Manage freight",!suit,true);
             }

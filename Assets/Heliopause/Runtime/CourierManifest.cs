@@ -5,14 +5,17 @@ namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
     public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife }
-    // Deck is loose on the floor of the hold, Hoisted is on the hook of the crane.
+    // Secured stands anywhere in the ship, Hoisted hangs on her crane. Deck is only
+    // read from saves of build 0074, which told a case on the floor from one on a stand.
     public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted }
-    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Put, Hook, Unhook }
+    // Secure and Unhook bring a place with them, Hook the place it hangs at.
+    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Hook, Unhook }
 
     [Serializable]
     public sealed class Shipment
     {
         public string Id, Name;
+        // Slot is the line of the ledger that it is written on, never a place in the ship.
         public int Slot, Origin, Destination, Fee, Cost, Carrier=-1, Revision;
         public FreightKind Kind;
         public FreightStage Stage;
@@ -25,18 +28,20 @@ namespace Heliopause
         public bool Afield;
         // Where it stands while it is on the ground or with such a vehicle.
         [SerializeField] internal Perch Spot;
-        // Where it stands loose in the hold, on the deck of the ship.
+        // Where its middle stands in the ship, in ship axes, and how it is turned.
         [SerializeField] internal Vector3 Rest;
-        [SerializeField] internal Quaternion Turn;
+        [SerializeField] internal Quaternion Turn=Quaternion.identity;
+        internal bool Aboard => Stage is FreightStage.Secured or FreightStage.Hoisted;
+        internal Pose Stand => new(Rest,Turn);
         internal bool Away => Stage==FreightStage.Ground || Afield && Stage==FreightStage.Strapped;
         // Older receipts and ordinary ground dispatches pin the terminal only.
         public bool PickupApron;
         public double PickupLZEast => PickupApron?PickupEast-FreightRoute.Apron:PickupEast;
-        public bool PickupLeg => Stage==FreightStage.Pickup || Stage!=FreightStage.Secured && !LoadedOnce;
-        // Aboard, in its bay, on a vehicle in the hold, on the hook or loose on the deck.
-        internal bool Stowed => Stage is FreightStage.Secured or FreightStage.Deck or FreightStage.Hoisted || Stage==FreightStage.Strapped && LoadedOnce && !Afield;
+        public bool PickupLeg => Stage==FreightStage.Pickup || !Aboard && !LoadedOnce;
+        // Fit to travel, on the deck, on the crane or on a vehicle in the hold.
+        internal bool Stowed => Aboard || Stage==FreightStage.Strapped && LoadedOnce && !Afield;
         public int NextWorld => Away?Spot.World:PickupLeg?Origin:Destination;
-        // One sealed batch occupies one rack. Keep the wire and save format
+        // One sealed batch fills one case. Keep the wire and save format
         // stable by deriving its contents from the validated product.
         internal const string Isotopes="Isotope samples";
         internal const int MedicinalSpecies=2;
@@ -89,14 +94,15 @@ namespace Heliopause
         public const int ProductCount=(int)FreightKind.Wildlife+1;
         const string Wallet="Heliopause.Crew.Credits", Receipts="Heliopause.Courier.Receipts";
         public const float Reach=150;
-        readonly Shipment[] slots=new Shipment[3];
-        public int Capacity {get;private set;}=ShipType.Kestrel.Bays;
+        // Lines of the ledger. Room and weight set the limit in a ship. This one is
+        // what a crew sends each other, see CrewSeat.MostCargo.
+        internal const int Limit=24;
+        readonly Shipment[] slots=new Shipment[Limit];
+        public int Capacity => Limit;
         public int Credits {get;private set;}
         public int ActiveSlot {get;private set;}
         public int Count {get;private set;}
         public bool Loaded => Count>0;
-        // Unity creates this before the game knows which ship the scene holds.
-        internal void Fit(ShipType hull) => Capacity=hull.Bays;
         public int SecuredCount
         {
             get
@@ -132,6 +138,15 @@ namespace Heliopause
             return null;
         }
 
+        internal Shipment Hoisted
+        {
+            get
+            {
+                foreach(var job in slots) if(job?.Stage==FreightStage.Hoisted) return job;
+                return null;
+            }
+        }
+
         internal Shipment StrappedTo(int bed)
         {
             foreach(var job in slots) if(job?.Stage==FreightStage.Strapped && job.Bed==bed) return job;
@@ -140,7 +155,7 @@ namespace Heliopause
 
         public Shipment[] Snapshot()
         {
-            var copy=new Shipment[3];
+            var copy=new Shipment[Limit];
             foreach(var job in slots) if(job!=null) copy[job.Slot]=job.Copy();
             return copy;
         }
@@ -149,20 +164,18 @@ namespace Heliopause
             Math.Abs(east)<=OceanWorld.RadiusOf(world)*Math.PI*.5+.01 && Math.Abs(north)<=OceanWorld.RadiusOf(world)*Math.PI+.01;
 
         // Validate the whole replacement before changing a case or the pilot's balance.
-        public bool Restore(Shipment[] jobs,int credits,int capacity,int focus=0)
+        public bool Restore(Shipment[] jobs,int credits,int focus=0)
         {
-            if(capacity is not (1 or 3) || jobs==null || jobs.Length>3 ||
-                credits<0 || (uint)focus>=capacity) return false;
+            if(jobs==null || jobs.Length>Limit || credits<0 || (uint)focus>=Limit) return false;
             int count=0;
             for(int i=0;i<jobs.Length;i++)
             {
                 var job=jobs[i];
                 if(job==null) continue;
-                if((uint)job.Slot>=capacity || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
+                if((uint)job.Slot>=Limit || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
                     job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
-                    (uint)job.Stage>(uint)FreightStage.Hoisted || job.Stage>=FreightStage.Deck && (capacity!=3 || !job.LoadedOnce) ||
-                    job.Stage==FreightStage.Deck && !Lies(job.Rest,job.Turn) || job.Away && !job.Spot.Valid || job.Stage==FreightStage.Strapped &&
-                        (capacity!=3 || (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage) ||
+                    (uint)job.Stage>(uint)FreightStage.Hoisted || job.Stage==FreightStage.Deck || job.Away && !job.Spot.Valid || job.Aboard && !ShipCargo.Within(job.Stand) ||
+                    job.Stage==FreightStage.Strapped && (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage ||
                     (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
                     !Coordinates(job.Origin,job.PickupEast,job.PickupNorth) || !Coordinates(job.Destination,job.DropEast,job.DropNorth))
                     return false;
@@ -180,7 +193,6 @@ namespace Heliopause
             }
             Array.Clear(slots,0,slots.Length);
             foreach(var job in jobs) if(job!=null) slots[job.Slot]=job.Copy();
-            Capacity=capacity;
             Credits=credits;
             Count=count;
             ActiveSlot=focus;
@@ -292,7 +304,7 @@ namespace Heliopause
         {
             var offer=Terms(OceanWorld.World,destination,kind);
             if(offer.Fee==0) return destination==OceanWorld.World?"Choose another world":"Not traded here";
-            if(Count>=Capacity) return "All slots assigned";
+            if(Count>=Capacity) return $"{Limit} orders are open";
             if(Credits<offer.Cost) return "Insufficient credits";
             return Booking(game);
         }
@@ -342,15 +354,19 @@ namespace Heliopause
             FreightRoute.Offset(game,pickup?job.PickupEast:job.DropEast,
                 pickup?job.PickupNorth:job.DropNorth).sqrMagnitude<=Reach*Reach;
 
-        public bool Act(Expedition game,int slot,FreightAction action,int peer,int bed=-1) => Act(game,slot,action,peer,bed,default);
-        internal bool Act(Expedition game,int slot,FreightAction action,int peer,int bed,in Perch spot)
+        // At sea too: what stands aboard can be moved about at any time.
+        internal static bool Within(FreightAction action) => action is FreightAction.Secure or FreightAction.Release or FreightAction.Hook or FreightAction.Unhook;
+
+        public bool Act(Expedition game,int slot,FreightAction action,int peer,int bed=-1) => Act(game,slot,action,peer,bed,default,default);
+        // ShipCargo looks at the place first. This only keeps the books.
+        internal bool Act(Expedition game,int slot,FreightAction action,int peer,int bed,in Perch spot,in Pose stand)
         {
             var job=this[slot];
             if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
                 peer!=game.FreightPeer && game.Crew?.Active!=true ||
-                action!=FreightAction.Secure && !(action==FreightAction.Lift && job.Stage==FreightStage.Deck) && !game.FreightLanded) return false;
+                !Within(action) && !(action==FreightAction.Strap && job.Stage==FreightStage.Hoisted) && !game.FreightLanded) return false;
             bool carrying=job.Stage==FreightStage.Carried && job.Carrier==peer;
-            bool firstLoad=action==FreightAction.Secure && !job.LoadedOnce;
+            bool firstLoad=action is FreightAction.Secure or FreightAction.Unhook && !job.LoadedOnce;
             switch(action)
             {
                 case FreightAction.PickUp:
@@ -359,10 +375,19 @@ namespace Heliopause
                     job.Carrier=peer;
                     break;
                 case FreightAction.Secure:
-                    if(!carrying) return false;
+                case FreightAction.Unhook:
+                    if(action==FreightAction.Secure ? !carrying : job.Stage!=FreightStage.Hoisted) return false;
+                    if(!ShipCargo.Within(stand)) return false;
+                    (job.Rest,job.Turn)=(stand.position,stand.rotation.normalized);
                     job.Stage=FreightStage.Secured;
                     job.LoadedOnce=true;
                     job.Carrier=-1;
+                    break;
+                case FreightAction.Hook:
+                    if(Hoisted!=null || !ShipCargo.Within(stand) || job.Stage!=FreightStage.Secured &&
+                        (job.Stage!=FreightStage.Strapped || job.Afield || !game.Receives(job.Bed))) return false;
+                    (job.Rest,job.Turn)=(stand.position,stand.rotation.normalized);
+                    job.Stage=FreightStage.Hoisted;
                     break;
                 case FreightAction.Release:
                     if(job.Stage!=FreightStage.Secured || CarriedBy(peer)!=null) return false;
@@ -371,7 +396,9 @@ namespace Heliopause
                     job.Carrier=peer;
                     break;
                 case FreightAction.Strap:
-                    if(!carrying || !game.Receives(bed) || StrappedTo(bed)!=null) return false;
+                    // Out of a hand, or off the hook of the crane.
+                    if(!carrying && job.Stage!=FreightStage.Hoisted || !game.Receives(bed) || StrappedTo(bed)!=null) return false;
+                    job.Afield=false;
                     job.Stage=FreightStage.Strapped;
                     job.Bed=bed;
                     job.Carrier=-1;
@@ -389,8 +416,8 @@ namespace Heliopause
                     job.Carrier=-1;
                     break;
                 case FreightAction.Lift:
-                    if(job.Stage is not (FreightStage.Ground or FreightStage.Deck) || job.Stage==FreightStage.Ground && job.Spot.Sunk || CarriedBy(peer)!=null) return false;
-                    if(job.Stage==FreightStage.Ground) game.Map.Collected(job.Spot,job.Product);
+                    if(job.Stage!=FreightStage.Ground || job.Spot.Sunk || CarriedBy(peer)!=null) return false;
+                    game.Map.Collected(job.Spot,job.Product);
                     job.Stage=FreightStage.Carried;
                     job.Carrier=peer;
                     break;
@@ -414,7 +441,7 @@ namespace Heliopause
             if(firstLoad && this==game.Manifest) Aboard(game,job);
             // The next case waits at the same depot while the bed has room.
             else if(action==FreightAction.Strap && !job.LoadedOnce) ActiveSlot=Pending()?.Slot??slot;
-            else if(action!=FreightAction.Secure || Focus?.Destination!=game.Route.TargetWorld)
+            else if(action is not (FreightAction.Secure or FreightAction.Unhook) || Focus?.Destination!=game.Route.TargetWorld)
                 ActiveSlot=slot;
             job.Revision++;
             game.Crew?.FreightHandled(job,peer);
@@ -434,7 +461,7 @@ namespace Heliopause
             return next;
         }
 
-        // A second handler can still be walking a case to the rack. Only arm
+        // A second handler can still be walking a case to the ship. Only arm
         // the interplanetary leg once all local pickups are in.
         void Aboard(Expedition game,Shipment job)
         {
@@ -467,6 +494,13 @@ namespace Heliopause
             job.Revision++;
         }
 
+        // It slid, fell or was put upright. Not worth a write to the save each time.
+        internal static void Shifted(Shipment job,in Pose at)
+        {
+            (job.Rest,job.Turn)=(at.position,at.rotation.normalized);
+            job.Revision++;
+        }
+
         // Gone through an open door. Nobody pays for a case that never arrives,
         // and what was paid for the goods went with it.
         internal void Lose(Expedition game,int slot)
@@ -487,9 +521,12 @@ namespace Heliopause
         // All contacts in one suspension stroke share a peak load. The
         // order of panel and gear contacts must not multiply the damage.
         float lastStrike=float.NegativeInfinity,peak;
+        // The hardest knock since ShipCargo last asked.
+        internal float Struck;
         public void Shock(float speed,float time)
         {
             if(!Loaded || !float.IsFinite(speed) || speed<=6) return;
+            Struck=Math.Max(Struck,speed);
             if(time-lastStrike>.6f || time<lastStrike) peak=0;
             lastStrike=time;
             float load=Mathf.Clamp01((speed*speed-36)/950);

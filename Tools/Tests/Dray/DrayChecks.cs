@@ -95,7 +95,7 @@ namespace Heliopause
             Require(Ship.Garage==VehicleHold.Hauler && Near(plan.ramp.hinge,Ship.Garage.Hinge),"vehicles drive in over the hinge of the ramp");
             foreach(var (berth,spec) in new[]{(plan.berths[0],VehicleSpec.Drover),(plan.berths[1],VehicleSpec.Trike)})
             {
-                var at=Ship.Garage.Berth(spec);
+                var at=Ship.Garage.Start(spec);
                 Require(berth.name==spec.Callsign.Replace("Cargo ","") && Near(berth.position,at.position),berth.name+" stands where the table has it");
                 Require(Ship.Garage.Holds(spec,at.position,at.rotation) && Ship.Garage.Serves(spec,at.position,at.rotation),"within reach of its line");
                 Require(!VehicleHold.Freighter.Holds(spec,at.position,at.rotation),"and not where a Sounder has room");
@@ -517,7 +517,7 @@ namespace Heliopause
             Require(crane!=null && !crane.Moving,"the crane waits at the front wall");
             var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
             (job.Id,job.Stage,job.LoadedOnce)=(1.ToString("x32"),FreightStage.Secured,true);
-            Require(game.Manifest.Restore(new[]{job},1200,Ship.Bays,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
+            Require(game.Manifest.Restore(new[]{job},1200,0) && game.Manifest.Act(game,0,FreightAction.Release,game.FreightPeer),"a case in hand");
             yield return Aim(new(.4f,1.4f,-2));
             Require(game.Prompt.Contains("Stand 1"),$"the prompt names its stand, '{game.Prompt}'");
             float light=game.Mass.Kilograms;
@@ -531,7 +531,8 @@ namespace Heliopause
             yield return Use(new(.86f,.50f,2.9f),"Release");
             yield return Until(()=>Near(Angle("Stand 1 lock inner"),0,.5f),2,"they let go of it");
             Require(game.Manifest.CarriedBy(game.FreightPeer)!=null,"and it is in hand again");
-            game.Manifest.Restore(Array.Empty<Shipment>(),1200,Ship.Bays,0);
+            game.Manifest.Restore(Array.Empty<Shipment>(),1200,0);
+            yield return Until(()=>!crane.Moving,8,"the crane comes to rest");
             yield return Walk(.6f,3.9f);
             yield return Use(new(1.52f,1.45f,4.44f),"Drive the crane");
             Require(game.Craning,"the box on the wall takes its controls");

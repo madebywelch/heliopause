@@ -21,11 +21,15 @@ namespace Heliopause
         internal float Lift => ship.LiftKN*1000/Kilograms;
         // The struts are charged for the ship as delivered, with full tanks.
         internal float StrutLoad => Kilograms/ship.ParkedKg;
+        // What the payload weighs where it stands, in kg m to starboard and ahead of the middle of the gear.
+        readonly UnityEngine.Vector2 moment;
         // The racks for stock lie low amidships and do not trim or turn her.
-        internal float Trim => (ship.Balance*(Kilograms-StoreKg-PayloadKg)+ship.CargoArm*PayloadKg)/(Kilograms-StoreKg);
+        internal float Trim => (ship.Balance*(Kilograms-StoreKg-PayloadKg)+moment.y)/(Kilograms-StoreKg);
+        // Metres that the load moves her centre to starboard.
+        internal float List => moment.x/(Kilograms-StoreKg);
         public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);
 
-        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0)
+        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0,UnityEngine.Vector2? moment=null)
         {
             this.ship=ship;
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
@@ -34,6 +38,7 @@ namespace Heliopause
             CellKg=cellKg;
             StoreKg=storeKg;
             this.trail=trail;
+            this.moment=moment??new UnityEngine.Vector2(0,ship.CargoArm*(trikeKg+cargoKg+cellKg));
         }
 
         // Chassis with the empty bottle and whatever cells are fitted, plus one
@@ -53,8 +58,11 @@ namespace Heliopause
                 int owner=visiting?Crew.Me.Aboard:FreightPeer;
                 float bike=0;
                 bool riding=false,within=false;
+                // Anything without a place of its own rides where cargo usually does.
+                var moment=UnityEngine.Vector2.zero;
+                void Weigh(float kg,UnityEngine.Vector3? at) => moment+=kg*(at is UnityEngine.Vector3 p ? new UnityEngine.Vector2(p.x,p.z-LandingSupport.Midships) : new UnityEngine.Vector2(0,ship.CargoArm));
                 if(ship.Trike && visiting)
-                    bike=Crew.Get<CrewTrikes>()?.Stowed(owner,out riding,out within)??0;
+                    Weigh(bike=Crew.Get<CrewTrikes>()?.Stowed(owner,out riding,out within)??0,null);
                 else if(!visiting)
                     foreach(var vehicle in Vehicles)
                     {
@@ -62,6 +70,7 @@ namespace Heliopause
                         if(!vehicle.Inside) continue;
                         within|=vehicle.Riding;
                         bike+=vehicle.Kilograms;
+                        Weigh(vehicle.Kilograms,vehicle.Root.position);
                     }
 
                 // A rider's case stays assigned to the rider in the ledger.
@@ -82,6 +91,7 @@ namespace Heliopause
                         }
                         else if(job.Stage==FreightStage.Strapped && !Berthed(owner,job.Bed/VehicleBed.Receivers)) continue;
                         cargo+=job.Kilograms;
+                        Weigh(job.Kilograms,job.Aboard ? job.Rest : job.Stage==FreightStage.Strapped ? Owned(job.Bed/VehicleBed.Receivers)?.Root.position : null);
                     }
                 // Spares count in the dock, on the deck and in a pilot's hands.
                 float spares=0;
@@ -90,11 +100,12 @@ namespace Heliopause
                         cell.Place==CellPlace.Hands && (cell.Ship==FreightPeer ? !Outside :
                             Crew?.Pilot(cell.Ship) is CrewPilot q && q.Aboard==owner && !q.Frame.Outside))
                         spares+=FuelCell.Kilograms;
+                Weigh(spares,null);
                 // A guest flies the captain's ship, whose racks only the captain sees.
                 // Stock beyond full racks comes from the test menu and weighs nothing.
                 float goods=visiting?System.Math.Min(HomeLedger.Issued,Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued):
                     System.Math.Min(HomeLedger.Issued,Home.Ledger.Stock(FreightPeer))+Stores.Kg;
-                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing);
+                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing,moment);
             }
         }
 

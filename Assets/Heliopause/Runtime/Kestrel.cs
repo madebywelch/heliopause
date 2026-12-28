@@ -41,7 +41,6 @@ namespace Heliopause
                 shape.enabled=false;
             Model=KestrelModel.Load(ship,Fleet.Active);
             Hull=Model.Type;
-            Manifest.Fit(Hull);
             Hull.Walls.Build(ship);
             KestrelHelm.Mount(Model);
             steps.Initialize(this,Model);

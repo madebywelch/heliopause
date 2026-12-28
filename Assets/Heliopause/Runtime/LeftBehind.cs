@@ -290,7 +290,7 @@ namespace Heliopause
             return true;
         }
 
-        // The case in hand, and the ground in front of it.
+        // The case in hand, and the deck or the ground in front of it.
         void AimGround(Ray ray,Shipment held)
         {
             if(AimDeck(ray,held)) return;

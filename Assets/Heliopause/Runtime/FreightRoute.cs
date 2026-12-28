@@ -27,7 +27,7 @@ namespace Heliopause
         static double Circumference => 2 * Math.PI * Radius;
         // The active captain's orders come first. Other vessels contribute
         // physical stations, never routes, wallet entries or handling rights.
-        internal readonly List<(double x,double z,int bay,Shipment job,string reservedFor)> Terminals = new();
+        internal readonly List<(double x,double z,Shipment job,string reservedFor)> Terminals = new();
         readonly List<(double x, double z, bool landing)> clearings = new(6);
         int world = -1;
 
@@ -46,7 +46,7 @@ namespace Heliopause
             return Vector2.Lerp(grid, sphere, Mathf.InverseLerp(1000, 4000, grid.magnitude));
         }
 
-        // Previewing a world must not change the selected rack. Keep a
+        // Previewing a world must not change the selected order. Keep a
         // matching selection, then prefer a loaded consignment over a pickup.
         internal static Shipment ForWorld(CourierManifest manifest, int world)
         {
@@ -398,7 +398,7 @@ namespace Heliopause
                 bool drop = job.Destination == world;
                 if (!drop && job.Origin != world) continue;
                 var site = drop ? (job.DropEast, job.DropNorth, true) : (job.PickupEast, job.PickupNorth, job.PickupApron);
-                Terminals.Add((site.Item1,site.Item2,manifest.Capacity==1?1:slot,job,reservedFor));
+                Terminals.Add((site.Item1,site.Item2,job,reservedFor));
                 if (clearings.Contains(site)) continue;
                 clearings.Add(site);
                 changed = true;

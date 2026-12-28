@@ -69,7 +69,7 @@ namespace Heliopause
         {
             var data=Latest;
             if(data==null || !Solo(game) || game==owner || data.Hull!=game.Hull ||
-                !game.Manifest.Restore(data.Cargo,data.Credits,data.Hull.Bays,data.Focus)) return false;
+                !game.Manifest.Restore(data.Cargo,data.Credits,data.Focus)) return false;
             game.RestoreJourney(data);
             owner=game;
             seed=data.Seed;

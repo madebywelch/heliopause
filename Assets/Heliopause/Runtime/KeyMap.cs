@@ -304,7 +304,7 @@ namespace Heliopause
             Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))",RegexOptions.CultureInvariant);
         // Some hints speak of the place the player has to go to.
         static readonly Regex atHelm=new(@"(?i)\bat the helm\b",RegexOptions.CultureInvariant);
-        static readonly Regex onFoot=new(@"(?i)\bat (?:the )?hatch\b|\bwalk aft\b|\bface the\b|hose|\bconnect|service|terminal|marked bay|release the case|on the floor|side hatch",RegexOptions.CultureInvariant);
+        static readonly Regex onFoot=new(@"(?i)\bat (?:the )?hatch\b|\bwalk aft\b|\bface the\b|hose|\bconnect|service|terminal|marked place|the counter|set down|pick up|any free floor|on the floor|side hatch",RegexOptions.CultureInvariant);
 
         // The text as it should read with the keys the player chose.
         internal static string Tell(string text)

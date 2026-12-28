@@ -63,7 +63,7 @@ namespace Heliopause
                 jobs[i]=CourierManifest.Offer(0,1+i,FreightKind.Dispatch);
                 (jobs[i].Id,jobs[i].Slot,jobs[i].Stage,jobs[i].LoadedOnce)=(Guid.NewGuid().ToString("N"),i,FreightStage.Secured,true);
             }
-            Expect(game.Manifest.Restore(jobs,900,3),"a full hold");
+            Expect(game.Manifest.Restore(jobs,900),"a full hold");
             if(!loose) return;
             var ledger=Get(Get(game,"Cells"),"Ledger");
             foreach(var (slot,at) in new[]{(0,new Vector3(-1.1f,.12f,-13.2f)),(1,new Vector3(.9f,.12f,-15.2f))})

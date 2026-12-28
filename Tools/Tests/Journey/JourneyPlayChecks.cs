@@ -328,7 +328,7 @@ namespace Heliopause
             Require(site.Normal.y>0,"destination has a dry surveyed landing");
             job.DropEast=site.East+24;
             job.DropNorth=site.North;
-            Require(game.Manifest.Restore(new[] { job },755,1),"one active contract aboard");
+            Require(game.Manifest.Restore(new[] { job },755),"one active contract aboard");
             game.Local.Park(site);
             game.StopTurn(site.Pose);
             game.Power.Tick(60,0,true,1,0);

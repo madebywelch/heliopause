@@ -105,7 +105,7 @@ namespace Heliopause
         {
             public override void Dispose()
             {
-                rack?.Dispose();
+                cargo?.Dispose();
                 base.Dispose();
             }
 
@@ -120,7 +120,7 @@ namespace Heliopause
             int skin,fitout=2;
             readonly List<RollerBlind> blinds;
             HullLevels.Part shown;
-            FreightRack rack;
+            ShipCargo cargo;
             float lastFold=-1,lastDoor=-1;
             int lastLost;
 
@@ -224,7 +224,7 @@ namespace Heliopause
                 Detail(HullLevels.Seen(lastDoor>0 || HullLevels.Close(owner.root,owner.game),!ramp.Safe,
                     frame.CargoDoorProgress>0,frame.BayProgress>0));
                 if(fitout>1) return;
-                if((shown&HullLevels.Part.Hold)!=0) (rack??=new()).Present(owner.game,owner.root,model,manifest,peer,dt,rig);
+                if((shown&HullLevels.Part.Hold)!=0) (cargo??=new()).Present(owner.game,owner.root,model,manifest,peer,dt,rig);
                 rig.Slide("Cell door",EngineeringDoor.RigTravel*Mathf.SmoothStep(0,1,frame.BayProgress));
                 rig.Slide("Hold door",CargoDoor.RigTravel*Mathf.SmoothStep(0,1,frame.CargoDoorProgress));
                 rig.Slide("Toilet door",Joinery.RigTravel*Mathf.SmoothStep(0,1,frame.WetProgress));

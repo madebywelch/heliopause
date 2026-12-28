@@ -16,7 +16,7 @@ namespace Heliopause
             // Bump when a walk below changes. The golden bytes in the crew
             // checks fail until this does.
             internal const int Layout=2;
-            internal const int MostCargo=8, CargoBytes=2048;
+            internal const int MostCargo=CourierManifest.Limit, CargoBytes=2048;
             internal int Dock,Ship,Leader,Aboard,InvitedBy;
             internal string Name;
             internal bool Away;

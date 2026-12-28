@@ -40,7 +40,7 @@ namespace Heliopause
             readonly Transform trim;
             readonly Transform[] shutter;
             Transform cabin;
-            readonly FreightRack rack;
+            readonly ShipCargo cargo;
             readonly CargoRamp gate;
             readonly Collider[] rampContacts;
             Collider[] cabinContacts;
@@ -67,8 +67,8 @@ namespace Heliopause
                 {
                     ramp=gate=new CargoRamp(owner.root);
                     rampContacts=ramp.Root.GetComponentsInChildren<Collider>(true);
-                    rack=new FreightRack();
                 }
+                cargo=new ShipCargo();
                 trim=Child(owner.root,"Exterior detail");
                 foreach(var part in model.Parts)
                 {
@@ -162,7 +162,7 @@ namespace Heliopause
                 else ramp?.Depart(owner.game);
                 if(!cabin || !cabin.gameObject.activeSelf) return;
                 cargoDoor?.Pose(frame.CargoDoorProgress);
-                rack?.Present(owner.game,cabin,model,manifest,peer,dt);
+                cargo.Present(owner.game,cabin,model,manifest,peer,dt);
                 var travel=EngineeringDoor.LeafOffset(frame.BayProgress);
                 for(int i=0;i<leaves.Length;i++)
                 {
@@ -281,7 +281,7 @@ namespace Heliopause
             public override void Dispose()
             {
                 foreach(var lens in lenses) UnityEngine.Object.Destroy(lens);
-                rack?.Dispose();
+                cargo.Dispose();
                 base.Dispose();
             }
         }

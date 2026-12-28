@@ -39,7 +39,7 @@ namespace Heliopause
                 job.PickupEast=game.Latitude*OceanWorld.Radius+20;
                 job.PickupNorth=game.SurfaceAngle*OceanWorld.Radius;
             }
-            Require(game.Manifest.Restore(jobs,1200,3),"orders "+string.Join(", ",stages));
+            Require(game.Manifest.Restore(jobs,1200),"orders "+string.Join(", ",stages));
         }
 
         // The pilot fetches the next case. It keeps what the others have become.
@@ -47,7 +47,7 @@ namespace Heliopause
         {
             var jobs=game.Manifest.Snapshot();
             (jobs[slot].Stage,jobs[slot].Carrier)=(FreightStage.Carried,game.FreightPeer);
-            Require(game.Manifest.Restore(jobs,1200,3,slot),$"case {slot+1} in hand");
+            Require(game.Manifest.Restore(jobs,1200,slot),$"case {slot+1} in hand");
         }
 
         static IEnumerator Stowage()
@@ -306,7 +306,7 @@ namespace Heliopause
             rover.Tether.Restore(1);
             Orders();
             game.RestoreJourney(JsonUtility.FromJson<JourneyRecord>(text));
-            Require(game.Manifest.Restore(saved.Cargo,saved.Credits,3,saved.Focus),"cargo restored");
+            Require(game.Manifest.Restore(saved.Cargo,saved.Credits,saved.Focus),"cargo restored");
             yield return null;
             Require(Vector3.Distance(rover.Root.position,there)<.001f && Vector3.Distance(trike.Root.position,here)<.001f && Mathf.Abs(rover.ChargeKWh-3.3f)<.001f &&
                 rover.Air==456 && trike.Air==789 && rover.Loaded && rover.FreightKg>0 && ledger.All.Count==6,"continue puts them back where they stood, with their charge, air and cases");
@@ -314,10 +314,10 @@ namespace Heliopause
             // The Drover outside at the save, the trike in its berth.
             var astray=JsonUtility.FromJson<JourneyRecord>(text);
             astray.Drover.Parked=false;
-            astray.Trike.Position=rover.Spec.Hold.Berth.position;
+            astray.Trike.Position=rover.Spec.Hold.Start.position;
             Require(astray.Valid(),"a journey saved with the Drover left outside");
             game.RestoreJourney(astray);
-            Require(Vector3.Distance(rover.Root.position,rover.Spec.Hold.Berth.position)<.001f && Vector3.Distance(trike.Root.position,trike.Spec.Hold.Berth.position)<.001f &&
+            Require(Vector3.Distance(rover.Root.position,rover.Spec.Hold.Start.position)<.001f && Vector3.Distance(trike.Root.position,trike.Spec.Hold.Start.position)<.001f &&
                 !trike.Crowded && !rover.Crowded && rover.Loaded,"brings it back to its berth with its load, and the trike makes way");
 
             // As a build before the Drover wrote it.
@@ -334,7 +334,7 @@ namespace Heliopause
             typeof(Garage).GetField("issuedTo",Hidden).SetValue(game.Garage,int.MinValue); // As in a fresh scene.
             game.Garage.Tick();
             Require(rover.Docked && rover.Fitted==2 && rover.ChargeKWh==Vehicle.BatteryKWh && rover.Air==TrikeTether.Capacity && trike.Air==789 && ledger.All.Count==6 &&
-                Vector3.Distance(trike.Root.position,trike.Spec.Hold.Berth.position)<.001f,"and finds a charged Drover in the hold with the trike moved aft to make room");
+                Vector3.Distance(trike.Root.position,trike.Spec.Hold.Start.position)<.001f,"and finds a charged Drover in the hold with the trike moved aft to make room");
         }
     }
 }

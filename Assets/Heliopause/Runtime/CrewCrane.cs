@@ -42,7 +42,7 @@ namespace Heliopause
         {
             if(!publish) return;
             var next=new State { Ship=-1,Driver=-1,Pose=sent.Pose };
-            if(game.Rack.Crane is DrayCrane crane)
+            if(game.Cargo.Crane is DrayCrane crane)
             {
                 if(!crew.Visiting) next=new State { Ship=crew.LocalPeer,Driver=game.Craning ? crew.LocalPeer : Driver(crew.LocalPeer),Pose=crane.Pose };
                 else if(game.Craning) next=new State { Ship=crew.Me.Aboard,Driver=crew.LocalPeer,Pose=crane.Pose };

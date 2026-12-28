@@ -120,13 +120,13 @@ namespace Heliopause
                 Doors(game,true,false);
                 if(cell)
                 {
-                    game.Manifest.Restore(Array.Empty<Shipment>(),500,game.Hull.Bays);
+                    game.Manifest.Restore(Array.Empty<Shipment>(),500);
                     ledger.Clear();
                     game.Cells.Join(true);
                     var spare=ledger.At(CellPlace.Dock,0,1);
                     ledger.Take(spare.Id,spare.Revision,0);
                 }
-                else game.Manifest.Restore(new[]{Case(0,FreightStage.Carried)},500,game.Hull.Bays);
+                else game.Manifest.Restore(new[]{Case(0,FreightStage.Carried)},500);
                 Ashore(game,new Vector3(6.9f,-1.9f,-4.1f));
                 game.Fall.Begin(Vector3.right);
                 Live(game,5,until:()=>game.Fall.Afoot);
@@ -137,7 +137,7 @@ namespace Heliopause
                 Expect(game.Fall.Afoot && game.Prompt.Contains("Emergency return"),$"on the ground with a {held} in hand there is a way back, \"{game.Prompt}\"");
                 Call(game,"GoBack");
                 Expect(!game.Outside && (cell?game.Cells.Held!=null:game.Manifest.CarriedBy(0)!=null),$"and the {held} comes along");
-                game.Manifest.Restore(Array.Empty<Shipment>(),500,game.Hull.Bays);
+                game.Manifest.Restore(Array.Empty<Shipment>(),500);
                 Doors(game,false,false);
             }
         }
@@ -374,7 +374,7 @@ namespace Heliopause
                 ledger.Clear();
                 // Every third time the hands hold a fuel cell instead of a case.
                 bool heavy=sounder && round%3==2;
-                game.Manifest.Restore(heavy?new[]{Case(0,FreightStage.Secured)}:sounder?new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried,FreightKind.Dispatch,2)}:new[]{Case(0,FreightStage.Carried)},500,game.Hull.Bays);
+                game.Manifest.Restore(heavy?new[]{Case(0,FreightStage.Secured)}:sounder?new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried,FreightKind.Dispatch,2)}:new[]{Case(0,FreightStage.Carried)},500);
                 if(sounder)
                 {
                     game.Cells.Join(true);

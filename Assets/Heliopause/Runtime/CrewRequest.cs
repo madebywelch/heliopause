@@ -19,7 +19,7 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=5;
+        internal const int Layout=6;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading" };
@@ -36,10 +36,8 @@ namespace Heliopause
         internal byte Seen;
         internal FreightAction Handling;
         internal int Revision,Bed;
-        // Where the hook or a pair of hands has the case, on the deck.
-        internal Vector3 Rest;
-        internal Quaternion Turn;
-        internal static bool Placed(FreightAction a) => a is FreightAction.Put or FreightAction.Hook or FreightAction.Unhook;
+        // Where a case is to stand or hang in the ship.
+        internal Pose Stand;
         internal Guid Cargo;
         internal CrewAction Action;
         internal int Target;
@@ -67,15 +65,16 @@ namespace Heliopause
             if(r.What==CrewAsk.Freight)
             {
                 int handling=(int)r.Handling;
-                w.Int(ref r.Slot,0,2);
+                w.Int(ref r.Slot,0,CourierManifest.Limit-1);
                 w.Int(ref handling,0,(int)FreightAction.Unhook);
                 w.Int(ref r.Bed,0,VehicleBed.Receivers*CellLedger.Garage-1);
                 r.Handling=(FreightAction)handling;
                 w.Int(ref r.Revision,0,int.MaxValue);
                 w.Id(ref r.Cargo);
-                if(!w.Ok || !Placed(r.Handling)) return;
-                w.Vector(ref r.Rest,24,1d/1024);
-                w.Turn(ref r.Turn);
+                if(!w.Ok || r.Handling is not (FreightAction.Secure or FreightAction.Hook or FreightAction.Unhook)) return;
+                if(!w.Reading && !(Quaternion.Dot(r.Stand.rotation,r.Stand.rotation)>.5f)) r.Stand.rotation=Quaternion.identity;
+                w.Vector(ref r.Stand.position,24,1d/1024);
+                w.Turn(ref r.Stand.rotation);
                 return;
             }
             const double grain=1d/4096;

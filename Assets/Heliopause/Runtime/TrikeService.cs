@@ -3,13 +3,14 @@ using static Heliopause.FreightCase;
 
 namespace Heliopause
 {
-    // Each vehicle has a reel on the port wall by its berth and an inlet beside
+    // Two reels hang on the port wall, one for each vehicle, with an inlet beside
     // its bottles. The flexible jacket carries air and charge on isolated lines.
     internal sealed class TrikeService : System.IDisposable
     {
-        internal const float Reach=4.5f;
+        internal const float Reach=8;
 
         Vector3 outlet;
+        System.Func<Vector3,Vector3> nearest;
         readonly Transform reel,plate,port,plug,stored;
         readonly TrikeHose hose=new();
         readonly Stamp wall,bracket,receiver,connector;
@@ -17,10 +18,11 @@ namespace Heliopause
         Vector3 last;
 
         // Upright its plate lies flat on a post, across it on a strip of wall.
-        internal void Hang(Vector3 at,bool post)
+        internal void Hang(Vector3 at,bool post,System.Func<Vector3,Vector3> nearest)
         {
             reel.localPosition=outlet=at;
             plate.localRotation=post ? Quaternion.Euler(0,0,90) : Quaternion.identity;
+            this.nearest=nearest;
         }
 
         // Use the actual deployed length, including the downward bend
@@ -30,11 +32,11 @@ namespace Heliopause
             // Both ferrules face vertically. The pressure-stiffened last
             // bend must descend between the seat and oxygen swivel.
             float span=Vector3.ProjectOnPlane(end-start,Vector3.up).magnitude;
-            var a=start-Vector3.up*Mathf.Lerp(.31f,.50f,span/Reach);
-            var b=end+Vector3.up*Mathf.Lerp(.76f,1.12f,span/Reach);
+            var a=start-Vector3.up*Mathf.Lerp(.31f,.50f,span/4.5f);
+            var b=end+Vector3.up*Mathf.Lerp(.76f,1.12f,span/4.5f);
             // The reel retracts excess slack near full extension. Keep the
             // last bend clear of the adjacent oxygen outlet.
-            float sag=.14f*Mathf.Clamp01(span)*Mathf.InverseLerp(Reach,2.4f,span);
+            float sag=.14f*Mathf.Clamp01(span)*Mathf.InverseLerp(4.5f,2.4f,span);
             int count=path!=null?path.Length-1:32;
             var previous=start;
             if(path!=null) path[0]=start;
@@ -116,7 +118,7 @@ namespace Heliopause
             if(reel && reel.gameObject.activeSelf!=visible) reel.gameObject.SetActive(visible);
         }
 
-        // The receiver rides on the springs. Follow it, not its berth.
+        // The receiver rides on the springs. Follow it.
         internal void Show(bool active)
         {
             var end=reel.parent.InverseTransformPoint(port.position);
@@ -127,7 +129,7 @@ namespace Heliopause
             if(!active) { hose.Hide(); return; }
             last=end;
             var path=hose.Path;
-            Route(outlet,end,path);
+            Route(nearest?.Invoke(end)??outlet,end,path);
             for(int i=0;i<path.Length;i++) path[i]=reel.parent.TransformPoint(path[i]);
             hose.Render(reel);
         }

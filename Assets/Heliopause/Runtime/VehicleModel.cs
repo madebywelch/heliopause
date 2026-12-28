@@ -27,7 +27,7 @@ namespace Heliopause
         internal void Bind(VehicleHold hold)
         {
             Hold=hold??VehicleHold.Freighter;
-            service.Hang(Hold.Outlet(Spec),Hold.Posts);
+            service.Hang(Hold.Outlet(Spec),Hold.Posts,end=>Hold.Outlet(Spec,end));
         }
         // What the rain lands on.
         internal abstract TrikeRelief Relief { get; }

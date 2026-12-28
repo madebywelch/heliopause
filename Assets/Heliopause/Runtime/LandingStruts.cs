@@ -113,7 +113,7 @@ namespace Heliopause
                 return Sprung && Release(game,upright);
             float height=(float)(altitudeMetres-elevation);
             float gravity=Orbit.GravityAt(Position.y);
-            var centre=new Vector3(0,0,LandingSupport.Midships+ground.trim);
+            var centre=new Vector3(ground.list,0,LandingSupport.Midships+ground.trim);
             // Read the helm's turn as a rate request. Loaded shoes push back,
             // and the attitude jets can lean the ship but never tip it over.
             (pose*Quaternion.Inverse(prior)).ToAngleAxis(out float angle,out var axis);

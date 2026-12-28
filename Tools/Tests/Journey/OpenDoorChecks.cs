@@ -179,7 +179,7 @@ namespace Heliopause
                 Set(game,"Seat",Expedition.Station.Walking);
                 game.damage.Service();
                 game.Atmosphere.Reset((float)ShipAir.Standard,100);
-                game.Manifest.Restore(cases,credits,game.Hull.Bays);
+                game.Manifest.Restore(cases,credits);
                 game.Cells.Ledger.Restore(cells);
                 foreach(var vehicle in game.Vehicles) vehicle.Return();
                 game.RefreshAir();
@@ -351,7 +351,7 @@ namespace Heliopause
                 var spare=ledger.At(CellPlace.Dock,0,1);
                 Expect(ledger.Take(spare.Id,spare.Revision,0) && ledger.SetDown(spare.Id,spare.Revision,0,
                     new FuelCell { Place=CellPlace.Deck, Position=new Vector3(-1.2f,.12f,-13) }),"a spare cell stands on the deck of the hold");
-                Expect(game.Manifest.Restore(new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried,FreightKind.Trade,2),Case(2,FreightStage.Strapped,FreightKind.Dispatch,3)},500,3),"one case racked, one in hand, one strapped to the Drover");
+                Expect(game.Manifest.Restore(new[]{Case(0,FreightStage.Secured),Case(1,FreightStage.Carried,FreightKind.Trade,2),Case(2,FreightStage.Strapped,FreightKind.Dispatch,3)},500),"one case racked, one in hand, one strapped to the Drover");
                 string held=game.Manifest[1].Id;
                 if(adrift) game.Drover.Root.position=new Vector3(0,game.Drover.Root.position.y,-19.5f);
                 Ashore(game,InHold);
@@ -386,7 +386,7 @@ namespace Heliopause
                 Call(game,"TickSpaceDoor",Tick);
             }
             Doors(game,false,false);
-            game.Manifest.Restore(Array.Empty<Shipment>(),500,3);
+            game.Manifest.Restore(Array.Empty<Shipment>(),500);
         }
 
         // Alone outside, and in no mood to wait for themselves.

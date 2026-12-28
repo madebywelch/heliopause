@@ -582,7 +582,7 @@ namespace Heliopause
             ramp.Pose(1,slope);
             Physics.SyncTransforms();
             Vector3 toe=ramp.Tip;
-            float lane=rover.Spec.Hold.Berth.position.x;
+            float lane=rover.Spec.Hold.Start.position.x;
             rover.Return();
             Leave(toe.z);
             rover.Stow(0,haul.fore);
@@ -603,7 +603,7 @@ namespace Heliopause
                 if(gap<belly) (belly,worst)=(gap,scrape);
                 if(rover.Guide.Contains("blocked")) stuck++;
             }
-            float t=Go(14,None,()=> { Steer(Key.W); return rover.Root.position.z>rover.Spec.Hold.Berth.position.z-.05f; });
+            float t=Go(14,None,()=> { Steer(Key.W); return rover.Root.position.z>rover.Spec.Hold.Start.position.z-.05f; });
             Go(1,Halt);
             Note(rover.Inside && stuck==0 && belly>(slope>30?-.045f:.10f),$"up the ramp in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight under the frame, least over {worst}, in its berth");
             t=Go(14,None,()=> { Steer(Key.S); return rover.Root.position.z<toe.z-4; });

@@ -7,7 +7,6 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         public readonly FreightRoute Guidance=new();
-        public readonly FreightRack Rack=new();
         public readonly FreightDepot Depot=new();
         public CourierManifest Freight => Crew?.Visiting==true ? Crew.VisitingFreight : Manifest;
         public int FreightPeer => Crew?.Active==true ? Crew.LocalPeer : 0;
@@ -19,16 +18,14 @@ namespace Heliopause
         FreightAction freightAction;
 
         internal bool AimingAtFreight(int slot) =>
-            focus==Use.Freight && freightSlot==slot && freightAction!=FreightAction.Return;
+            focus==Use.Freight && freightSlot==slot && freightAction is not (FreightAction.Return or FreightAction.Secure);
 
         bool AimFreight(Ray ray)
         {
             if(!Model || Freight==null) return false;
-            if(AimLoose(ray) || Outside && AimCase(ray)) return true;
-            string text;
-            bool hit=Outside ? Depot.Aim(this,ray,out freightSlot,out freightAction,out text)
-                : Rack.Aim(this,ray,out freightSlot,out freightAction,out text);
-            if(!hit) return false;
+            if(!Outside) return AimStanding(ray);
+            if(AimCase(ray)) return true;
+            if(!Depot.Aim(this,ray,out freightSlot,out freightAction,out string text)) return false;
             if((Cells.Held!=null || Home.Carried!=null) && freightSlot>=0)
             {
                 freightSlot=-1;
@@ -47,23 +44,19 @@ namespace Heliopause
                 // In low visibility the terminal can be beyond sight of the steps.
                 return $"{job.Contents}    {Bearing("Depot",site.position)}";
             }
-            if(ObservedRamp!=null)
-                return Outside ? $"{job.Contents}    Stern ramp    {(ObservedHull.Stern?"Bay":"Stand")} {job.Slot+1}" :
-                    ObservedHull.Stern ? $"{job.Contents}    Bay {job.Slot+1} aft of engineering" : $"{job.Contents}    Stand {job.Slot+1} in the hold, to starboard";
-            return Outside ? $"{job.Contents}    Return to ship    Rack {job.Slot+1}" :
-                $"{job.Contents}    Rack {job.Slot+1} beside the hatch";
+            return Outside ? $"{job.Contents}    {(ObservedRamp!=null ? "Ship, stern ramp" : "Ship")}" : job.Contents+"    Set it down on any free floor";
         }
 
         void HandleFreight()
         {
             if(freightSlot<0) return;
-            bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed,freightRest)
-                : freightAction==FreightAction.Put ? Manifest.Handle(this,freightSlot,freightAction,FreightPeer,freightRest)
-                : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed,freightSpot);
+            bool success=freightAction==FreightAction.Secure ? Cargo.SetDown(Freight[freightSlot],freightStand)
+                : Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed)
+                : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed,freightSpot,default);
             if(!success) SwitchSound(false);
             else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
             if(success && freightAction==FreightAction.SetDown && Freight[freightSlot] is { } put) Notify(put.Contents+" stays here until somebody picks it up",2.4f);
-            if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":"Cargo changed. Check the bay.",1.8f);
+            if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":freightAction==FreightAction.Secure?"Something is in the way":"Somebody was faster. Look again.",1.8f);
             else if(!Crew.Visiting && freightAction==FreightAction.Deliver) Notify(Manifest.Message);
         }
 
@@ -72,8 +65,8 @@ namespace Heliopause
             Guidance.Tick(this,dt);
             Depot.Tick(this,dt);
             TickCells(dt);
-            Rack.Tick(this,dt);
             Garage.Track();
+            Cargo.Tick(this,dt);
             Cases.Draw();
             Journey.Tick(this,dt);
         }

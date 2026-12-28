@@ -1,3 +1,9 @@
+0077
+- Set cargo down anywhere in any ship: turn it, stack it, move it
+- Park the Trike and the Drover anywhere, the hose reaches 8 m
+- Cases grip the deck, but crashes and open doors throw them about
+- The crane puts cases anywhere, also on each other and on the ramp
+
 0076
 - The Dray's bathroom wall no longer vanishes when its door is shut
 - Its window blind rolls up and down with E and stops where you like

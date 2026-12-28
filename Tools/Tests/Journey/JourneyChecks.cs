@@ -181,7 +181,7 @@ namespace Heliopause
             Require(!old.Contains("Drover") && !old.Contains("\"Bed\""),"a journey as build 0030 wrote it");
             var legacy=JsonUtility.FromJson<JourneyRecord>(old);
             Require(legacy.Valid() && !legacy.Drover.Present && legacy.Cargo[0].Bed==0,"still loads, without a Drover on record");
-            var berth=VehicleSpec.Drover.Hold.Berth;
+            var berth=VehicleSpec.Drover.Hold.Start;
             state.Drover=new TrikeRecord { Present=true, Parked=true, Position=berth.position, Rotation=berth.rotation };
             state.DroverAir=311.5f;
             Require(state.Valid() && !state.Drover.Valid(null,VehicleSpec.Drover),"the Drover parks in a Sounder's hold only");

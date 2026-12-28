@@ -43,7 +43,7 @@ namespace Heliopause
             rover.Speed=rover.Throttle=0;
             rover.Rotation=Quaternion.Euler(0,0,110);
             Verify(Accept(rover.Write(),out seen) && seen.Loose && Quaternion.Angle(seen.Rotation,rover.Rotation)<.05f,"a rollover shows as it lies");
-            var berth=VehicleSpec.Drover.Hold.Berth;
+            var berth=VehicleSpec.Drover.Hold.Start;
             var parked=new CrewTrikes.Pose { Kind=VehicleKind.Drover, Serial=1, Position=berth.position, Rotation=berth.rotation, Docked=true, Servicing=true, Air=300, Charge=2 };
             Verify(Accept(parked.Write(),out seen) && seen.Servicing && !seen.Changed(parked),"it fills up from its own reel in the hold");
             (parked.Position,parked.Rotation)=(new(1.3f,TrikeModel.Deck,-16.25f),Quaternion.identity);
@@ -103,7 +103,7 @@ namespace Heliopause
             Verify(game.Drover!=null==crew.Me.Trike && game.Vehicles.Count==(crew.Me.Trike?2:0),"a Sounder has a Drover, a Kestrel none");
             var bike=game.Drover;
             if(bike!=null) Verify(bike is { Serial:1, Docked:true, Fitted:2 } && bike.Air==TrikeTether.Capacity,"it starts in the hold, charged and with full bottles");
-            var berth=VehicleSpec.Drover.Hold.Berth;
+            var berth=VehicleSpec.Drover.Hold.Start;
             if(Owns(Other))
             {
                 yield return Wait("the other pilot's Drover stands in their hold with its cells",()=>Remote(Other,1)?.GetComponent<BoxCollider>()?.enabled==true &&

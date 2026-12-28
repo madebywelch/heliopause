@@ -56,7 +56,9 @@ namespace Heliopause
             {
                 bool strapped=held==null && job.Stage==FreightStage.Strapped && job.PickupLeg;
                 bool store=strapped || held!=null && (job.PickupLeg || !parked);
-                bool unload=parked && held==null && job.Stage is FreightStage.Secured or FreightStage.Deck && game.Depot.Terminal(job.Slot);
+                bool unload=parked && held==null && job.Stage==FreightStage.Secured && game.Depot.Terminal(job.Slot);
+                // Inside with a case in hand any floor will do.
+                if(held!=null && !game.Outside && store) return false;
                 if((riding || strapped) && (store || unload) && game.Outside && game.CargoRamp is SternGate ramp)
                 {
                     point=ramp.Walkable?ramp.Tip:ramp.Sill;
@@ -66,15 +68,14 @@ namespace Heliopause
                 if(strapped) return false;
                 if(store || unload)
                 {
-                    bool bay=manifest.Capacity>1;
-                    point=job.Stage==FreightStage.Deck ? job.Rest : game.ObservedHull.Bay(job.Slot);
-                    label=(store?"SECURE":"UNLOAD")+(bay?"   "+game.ObservedHull.Berth.ToUpperInvariant()+" ":"   RACK ")+(job.Slot+1);
+                    point=store?game.ObservedHull.Floor:job.Rest;
+                    label=store?"SHIP":"UNLOAD    "+job.Product;
                     return true;
                 }
                 if(parked && (job.Stage==FreightStage.Pickup || held!=null) &&
                     game.Depot.Terminal(job.Slot) is Transform cabinet)
                 {
-                    point=cabinet.TransformPoint((manifest.Capacity==1?0:job.Slot-1)*.59f,1.4f,-.44f);
+                    point=cabinet.TransformPoint(game.Depot.Across(job.Slot),1.4f,-.44f);
                     label=(held==null?"PICKUP":"DELIVERY")+"    "+job.Product;
                     return true;
                 }

@@ -11,9 +11,9 @@ namespace Heliopause
     {
         // 2: up to 24 named places on a world. 3: a ship after the Sounder, or one
         // in the ground. 4: a case left on the ground. All of them on worlds of
-        // one size. 5: every world has a size of its own. Builds that know less
-        // must see a newer flight instead of a broken one.
-        internal const int Schema=5;
+        // one size. 5: every world has a size of its own. 6: cases stand anywhere in
+        // the ship. Builds that know less must see a newer flight instead of a broken one.
+        internal const int Schema=6;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -73,8 +73,8 @@ namespace Heliopause
         // the ship or a home keeps its distance and bearing from it.
         internal void Resize()
         {
-            if(Version is <1 or >=Schema) return;
-            Version=Schema;
+            if(Version is <1 or >=5) return;
+            Version=5;
             const double Former=1_700_000, Coast=100_000, Near=50_000;
             static bool Within(double east,double north,double reach) => Math.Abs(east)<reach && Math.Abs(north)<reach;
             static double Scale(int world,double east,double north) =>
@@ -190,6 +190,26 @@ namespace Heliopause
             Life=null; // The herds of other squares
         }
 
+        // Before schema 6 a case aboard stood in a rack, a bay or on a stand of its
+        // ship, by its number. Now it stands on the floor there.
+        internal void Unrack()
+        {
+            if(Version is <1 or >=6) return;
+            Version=6;
+            if(Cargo==null || Hull is not ShipType hull) return;
+            foreach(var job in Cargo)
+            {
+                if(job==null) continue;
+                if(!(Quaternion.Dot(job.Turn,job.Turn) is >.99f and <1.01f)) job.Turn=Quaternion.identity;
+                // 0074 had cases on the bare floor already, and one could hang on the crane.
+                if(job.Stage==FreightStage.Deck) { job.Stage=FreightStage.Secured; continue; }
+                if(job.Stage!=FreightStage.Secured) continue;
+                int i=Math.Clamp(job.Slot,0,2);
+                (job.Rest,job.Turn)=hull==ShipType.Sounder ? (new Vector3(i==0 ? -1.5f : 1.5f,.2f,i==0 ? -11.15f : i==1 ? -13.45f : -15.48f),Quaternion.Euler(0,i==0 ? -90 : 90,0)) :
+                    hull==ShipType.Dray ? (new Vector3(1.42f,.18f,2.9f-1.75f*i),Quaternion.Euler(0,90,0)) : (hull.Floor,Quaternion.Euler(0,180,0));
+            }
+        }
+
         // What was a shore can be open sea now. Then try farther and farther along
         // the parallel, and a little toward the equator, for the next island.
         static bool Settled(int world,ref double east,ref double north)
@@ -223,7 +243,6 @@ namespace Heliopause
         {
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
-            int capacity=hull.Bays;
             if(Version<1 || Version>Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
@@ -234,17 +253,16 @@ namespace Heliopause
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
                 !Trike.Valid(hull.Garage) || !Drover.Valid(hull.Garage,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Trodden?.Length>FloraTread.Capacity ||
-                Cargo==null || Cargo.Length>capacity) return false;
+                Cargo==null || Cargo.Length>CourierManifest.Limit) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
             if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;
             if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
             foreach(var cargo in Cargo)
                 if(cargo==null || cargo.Carrier>0 ||
-                    cargo.Stage==FreightStage.Secured && !cargo.LoadedOnce ||
+                    cargo.Aboard && !cargo.LoadedOnce || cargo.Stage==FreightStage.Hoisted && hull.Plan==null ||
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
-                    cargo.Stage>=FreightStage.Deck && hull.Plan==null ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
-            return new CourierManifest().Restore(Cargo,Credits,capacity,Focus);
+            return new CourierManifest().Restore(Cargo,Credits,Focus);
         }
     }
 
@@ -266,13 +284,13 @@ namespace Heliopause
             if(game.Hull.Plan==null || !game.Model || game.Crew?.Visiting==true) return default;
             var fittings=new byte[game.joinery.FittingCount];
             game.joinery.CaptureFittings(fittings);
-            var hook=game.Rack.Crane?.Pose??default;
+            var hook=game.Cargo.Crane?.Pose??default;
             return new VesselRecord
             {
                 // The ramp only stays down where the ship stands.
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
-                Switches=game.systems.SwitchState, Crane=game.Rack.Crane!=null,
+                Switches=game.systems.SwitchState, Crane=game.Cargo.Crane!=null,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings)
             };
         }
@@ -283,7 +301,7 @@ namespace Heliopause
             game.systems.FollowSwitches((ushort)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
             game.systems.Panel?.Restore(Wipers);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
-            game.Rack.Restore(Crane && hook.Valid ? hook : null);
+            game.Cargo.Restore(Crane && hook.Valid ? hook : null);
             if(HoldDoor && game.Bay.CargoDoor is { Open:false } hold) hold.Toggle();
             if(CellDoor && !game.Bay.Door.Open) game.Bay.Door.Toggle();
             if(Drive && !game.Bay.Isolated) game.Bay.Isolate();

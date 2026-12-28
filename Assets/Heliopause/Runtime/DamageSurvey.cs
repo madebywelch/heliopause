@@ -98,7 +98,7 @@ namespace Heliopause
                 foreach(var r in game.Model.GetComponentsInChildren<MeshRenderer>(true)) Include(r,false);
                 if((game.CargoRamp as CargoRamp)?.Root is Transform gate)
                     foreach(var r in gate.GetComponentsInChildren<MeshRenderer>(true)) Include(r,true);
-                if(game.Rack.Interior is Transform hold)
+                if(game.Cargo.Interior is Transform hold)
                     foreach(var r in hold.GetComponentsInChildren<MeshRenderer>(true)) Include(r,false);
                 var ports=game.weather.transform.Find("Ceramic control ports");
                 if(ports) Include(ports.GetComponent<MeshRenderer>(),false);

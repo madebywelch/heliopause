@@ -131,7 +131,7 @@ namespace Heliopause
                 string seat=drive==null?"":"     "+(held!=null?drive.Offer:drive.MountPrompt);
                 if(receiver<0)
                 {
-                    Prompt="Both receivers full     Stow this case in its bay";
+                    Prompt="Both receivers full     Set this case down on the deck";
                     return true;
                 }
                 freightBed=bed.Number(receiver);

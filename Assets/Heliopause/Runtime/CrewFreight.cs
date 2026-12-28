@@ -40,12 +40,11 @@ namespace Heliopause
 
         static bool ReadFreight(CrewPilot pilot,Shipment[] jobs,int focus,bool landed)
         {
-            int capacity=pilot.Hull.Bays;
-            if(jobs==null || jobs.Length>capacity) return false;
+            if(jobs==null || jobs.Length>CourierManifest.Limit) return false;
             foreach(var job in jobs)
                 if(job==null || !ValidId(job.Id) || job.Name==null || job.Name.Length>64) return false;
             pilot.Mirror??=new CourierManifest();
-            if(!pilot.Mirror.Restore(jobs,0,capacity,focus)) return false;
+            if(!pilot.Mirror.Restore(jobs,0,focus)) return false;
             pilot.Focus=focus;
             pilot.Freight=jobs;
             pilot.FreightLanded=landed;
@@ -74,7 +73,7 @@ namespace Heliopause
         static void Worked(CrewPilot helper,Shipment job)
         {
             helper.Assisting=helper.Aboard;
-            helper.Worked??=new string[3];
+            helper.Worked??=new string[CourierManifest.Limit];
             helper.Worked[job.Slot]=job.Id;
         }
 
@@ -90,24 +89,21 @@ namespace Heliopause
         static bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
             FreightAction.PickUp => job.Stage==FreightStage.Pickup,
             FreightAction.Release => job.Stage==FreightStage.Secured,
-            FreightAction.Unstrap => job.Stage==FreightStage.Strapped,
-            FreightAction.Lift => job.Stage is FreightStage.Ground or FreightStage.Deck,
-            FreightAction.Hook => job.Stage is FreightStage.Secured or FreightStage.Strapped or FreightStage.Deck,
+            FreightAction.Hook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
             FreightAction.Unhook => job.Stage==FreightStage.Hoisted,
-            FreightAction.Put or FreightAction.SetDown or FreightAction.Strap or FreightAction.Secure or FreightAction.Deliver or FreightAction.Return =>
+            FreightAction.Unstrap => job.Stage==FreightStage.Strapped,
+            FreightAction.Lift => job.Stage==FreightStage.Ground,
+            FreightAction.SetDown or FreightAction.Strap or FreightAction.Secure or FreightAction.Deliver or FreightAction.Return =>
                 job.Stage==FreightStage.Carried && job.Carrier==peer,
             _ => false
         };
 
-        bool Near(in CrewFrame frame,int slot,FreightAction action,int bed,Vector3 rest)
+        bool Near(in CrewFrame frame,int slot,FreightAction action,int bed,Vector3 stand)
         {
             if(frame.Seated) return false;
             // The control of the crane is in the hold, and her hook is wherever she is.
             if(action is FreightAction.Hook or FreightAction.Unhook)
-                return !frame.Outside && game.Rack.Crane is DrayCrane crane && (crane.Control-frame.Feet-Vector3.up*1.4f).sqrMagnitude<2.6f*2.6f;
-            if(action==FreightAction.Put) return game.Rack.Crane!=null && (rest-frame.Feet).sqrMagnitude<3.3f*3.3f;
-            if(action==FreightAction.Lift && game.Freight?[slot] is { Stage:FreightStage.Deck } loose)
-                return (loose.Rest-frame.Feet).sqrMagnitude<(LeftCases.Reach+.6f)*(LeftCases.Reach+.6f);
+                return !frame.Outside && game.Cargo.Crane is DrayCrane crane && (crane.Control-frame.Feet-Vector3.up*1.4f).sqrMagnitude<2.6f*2.6f;
             if(action is FreightAction.Strap or FreightAction.Unstrap)
             {
                 // The captain and the guest both know the vehicle by its last pose.
@@ -127,22 +123,23 @@ namespace Heliopause
             if(action is FreightAction.Secure or FreightAction.Release)
             {
                 var eyes=frame.Feet+Vector3.up*(frame.Crouched?1.06f:1.62f);
-                return !frame.Outside && game.ObservedHull.CanLoad(eyes,slot);
+                var at=action==FreightAction.Secure ? stand : game.Freight?[slot]?.Rest??Vector3.positiveInfinity;
+                return !frame.Outside && (at-eyes).sqrMagnitude<(ShipCargo.Arm+.7f)*(ShipCargo.Arm+.7f);
             }
             return frame.Outside && game.Freight?[slot] is Shipment job &&
                 game.Depot.CanReach(frame.Feet,slot,job.Id);
         }
 
         public bool RequestFreight(int slot,FreightAction action,int bed=0) => RequestFreight(slot,action,bed,Pose.identity);
-        internal bool RequestFreight(int slot,FreightAction action,int bed,Pose rest)
+        internal bool RequestFreight(int slot,FreightAction action,int bed,Pose stand)
         {
             var job=VisitingFreight?[slot];
             if(job==null || !CanHandle(job,LocalPeer,action)) return false;
             Record(Me,game.CaptureShip());
             if(action==FreightAction.Unstrap) bed=job.Bed;
-            if(!Near(Me.Frame,slot,action,bed,rest.position)) return false;
+            if(!Near(Me.Frame,slot,action,bed,stand.position)) return false;
             Ask(new CrewRequest { What=CrewAsk.Freight,Ship=Me.Aboard,Body=Me.Frame,Slot=slot,
-                Cargo=Guid.ParseExact(job.Id,"N"),Revision=job.Revision,Handling=action,Bed=bed,Rest=rest.position,Turn=rest.rotation });
+                Cargo=Guid.ParseExact(job.Id,"N"),Revision=job.Revision,Handling=action,Bed=Math.Max(0,bed),Stand=stand });
             return true;
         }
 
@@ -159,19 +156,18 @@ namespace Heliopause
                 {
                     FreightAction.PickUp or FreightAction.Release or FreightAction.Unstrap or FreightAction.Lift => job.Carrier==helper.Peer,
                     FreightAction.Secure => job.Stage==FreightStage.Secured,
+                    FreightAction.Unhook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
+                    FreightAction.Hook => job.Stage==FreightStage.Hoisted,
                     FreightAction.Strap => job.Stage==FreightStage.Strapped && job.Bed==r.Bed,
                     FreightAction.Return => job.Stage==FreightStage.Pickup,
                     FreightAction.SetDown => job.Stage==FreightStage.Ground,
-                    FreightAction.Put => job.Stage==FreightStage.Deck,
-                    FreightAction.Hook => job.Stage==FreightStage.Hoisted,
-                    FreightAction.Unhook => job.Stage is FreightStage.Secured or FreightStage.Strapped or FreightStage.Deck,
                     _ => false
                 } ? CrewAnswer.Done : CrewAnswer.Stale;
             var body=r.Body;
             body.Settle(Me.Frame);
-            if(!Near(body,r.Slot,r.Handling,r.Handling==FreightAction.Unstrap?job.Bed:r.Bed,r.Rest)) return CrewAnswer.Reach;
-            if(CrewRequest.Placed(r.Handling)) return game.Manifest.Handle(game,r.Slot,r.Handling,helper.Peer,new Pose(r.Rest,r.Turn)) ? CrewAnswer.Done : CrewAnswer.Unfit;
-            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer,r.Bed,r.Handling==FreightAction.SetDown?game.Spot(body.Feet,body.Facing):default) ? CrewAnswer.Done : CrewAnswer.Unfit;
+            if(!Near(body,r.Slot,r.Handling,r.Handling==FreightAction.Unstrap?job.Bed:r.Bed,r.Stand.position)) return CrewAnswer.Reach;
+            if(r.Handling is FreightAction.Secure or FreightAction.Unhook) return game.Cargo.Put(job,helper.Peer,r.Stand) ? CrewAnswer.Done : CrewAnswer.Blocked;
+            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer,r.Bed,r.Handling==FreightAction.SetDown?game.Spot(body.Feet,body.Facing):default,r.Stand) ? CrewAnswer.Done : CrewAnswer.Unfit;
         }
 
         // The carrier's captain settles the contract once. An assistant earns
@@ -200,7 +196,7 @@ namespace Heliopause
             {
                 w.Int(ref s.Helper,0,65535);
                 w.Int(ref s.Captain,0,65535);
-                w.Int(ref s.Slot,0,2);
+                w.Int(ref s.Slot,0,CourierManifest.Limit-1);
                 w.Int(ref s.Amount,1,int.MaxValue);
                 w.Id(ref s.Cargo);
             }

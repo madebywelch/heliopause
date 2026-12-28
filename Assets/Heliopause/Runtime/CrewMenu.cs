@@ -269,14 +269,16 @@ namespace Heliopause
         void CrewCargo(CrewSession crew,CourierManifest manifest)
         {
             if(Event.current.type!=EventType.Repaint) return;
-            int y=474;
+            int y=474, rest=manifest.Count;
             for(int i=0;i<manifest.Capacity;i++)
             {
                 var job=manifest[i];
                 if(job==null) continue;
+                // Three lines of room. The rest is a number.
+                if(y>=474+2*27 && rest>1) { Text(38,y,$"and {rest} more",15,muted,213); return; }
+                rest--;
                 string task=job.Away?"Left on "+OceanWorld.Name(job.Spot.World):job.Stage==FreightStage.Pickup?"Collect at "+OceanWorld.Name(job.Origin):
-                    job.Stage==FreightStage.Secured?"Secured in rack":job.Stage==FreightStage.Strapped?"Strapped to the Drover":
-                    job.Stage==FreightStage.Deck?"On the floor of the hold":job.Stage==FreightStage.Hoisted?"On the crane":"In hand";
+                    job.Stage==FreightStage.Secured?"Aboard":job.Stage==FreightStage.Hoisted?"On the crane":job.Stage==FreightStage.Strapped?"Strapped to the Drover":"In hand";
                 if(job.Stage==FreightStage.Carried)
                     foreach(var p in crew.Pilots)
                         if(p.Peer==job.Carrier) task=p.Name+" carrying";
@@ -298,7 +300,7 @@ namespace Heliopause
             if(party || invitation) Fill(34,y,3,60,invitation?amber:water);
             Text(52,y+5,p.Name,18,self?water:frost,268);
             string role=self?peer==0?"You  /  Host":"You":peer==0?"Host":p.Aboard!=peer?"Passenger":"Pilot";
-            Text(52,y+31,$"{role}   /   {p.Hull.Name}   {p.Freight.Length}/{p.Hull.Bays}",13,muted,260);
+            Text(52,y+31,$"{role}   /   {p.Hull.Name}   {p.Freight.Length} {(p.Freight.Length==1?"case":"cases")}",13,muted,260);
             bool leader=false;
             if(p.Leader==peer)
                 foreach(var other in crew.Pilots)

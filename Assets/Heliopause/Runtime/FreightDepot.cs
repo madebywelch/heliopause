@@ -9,26 +9,27 @@ namespace Heliopause
         const float Reach=2.45f, Pitch=.59f, Range=300;
         static readonly Quaternion East=Quaternion.Euler(0,90,0);
         readonly System.Collections.Generic.List<Site> sites=new();
-        readonly Bay[] orders=new Bay[3];
+        readonly Bay[] orders=new Bay[CourierManifest.Limit];
+        // Where each order starts or ends, also while all places at the counter are taken.
+        readonly Site[] counters=new Site[CourierManifest.Limit];
         FreightDepotBody body;
 
         public void Tick(Expedition game,float dt)
         {
             System.Array.Clear(orders,0,orders.Length);
-            foreach(var s in sites) s?.Clear();
+            System.Array.Clear(counters,0,counters.Length);
+            foreach(var s in sites) s?.Due.Clear();
             if(!game.InOrbit && game.Altitude<OceanWorld.LocalRange)
                 foreach(var pin in game.Guidance.Terminals)
                 {
                     if(!InRange(game,FreightRoute.Offset(game,pin.x,pin.z))) continue;
-                    var site=Locate(game,pin.x,pin.z);
-                    var bay=site.Bays[pin.bay];
                     // The same surveyed destination may be booked by more
                     // than one captain. Only one collider occupies its pin.
-                    if(bay.Job!=null) continue;
-                    bay.Job=pin.job;
-                    bay.ReservedFor=pin.reservedFor;
-                    if(pin.reservedFor==null) orders[pin.job.Slot]=bay;
+                    var site=Locate(game,pin.x,pin.z);
+                    site.Due.Add((pin.job,pin.reservedFor));
+                    if(pin.reservedFor==null) counters[pin.job.Slot]=site;
                 }
+            foreach(var s in sites) s?.Seat(orders,game.Freight?.Focus);
             foreach(var s in sites) s?.Tick(game,dt);
         }
 
@@ -94,7 +95,9 @@ namespace Heliopause
             return bay!=null && bay.Site.Root.gameObject.activeSelf ? bay : null;
         }
 
-        public Transform Terminal(int slot) => Active(slot)?.Site.Root;
+        public Transform Terminal(int slot) => (uint)slot<counters.Length && counters[slot] is Site site && site.Root.gameObject.activeSelf ? site.Root : null;
+        // Metres from the middle of the counter to the place of this order.
+        internal float Across(int slot) => Active(slot)?.X??0;
 
         // Validate guest reach in the captain's deck frame, even if the
         // captain is seated. The guest must be in front of this bay.
@@ -131,11 +134,11 @@ namespace Heliopause
                 if(hit.distance>Reach) prompt="Move closer to the bay";
                 else if(!game.FreightLanded) prompt="Land first";
                 else if(b.Site.Distance>CourierManifest.Reach) prompt=$"Land within {CourierManifest.Reach} m";
-                else if(job.Stage==FreightStage.Secured) prompt="Collect from ship rack";
+                else if(job.Stage==FreightStage.Secured) prompt="It stands in the ship";
+                else if(job.Stage==FreightStage.Hoisted) prompt="It hangs on the crane";
                 else if(job.Stage==FreightStage.Strapped) prompt="Unstrap it from the Drover";
-                else if(job.Stage is FreightStage.Deck or FreightStage.Hoisted) prompt="Collect from the hold";
                 else if(job.Stage==FreightStage.Carried && job.Carrier!=game.FreightPeer) prompt="With crew";
-                else if(job.Stage==FreightStage.Carried && !job.LoadedOnce && !b.Dispatch) prompt="Secure in ship rack first";
+                else if(job.Stage==FreightStage.Carried && !job.LoadedOnce && !b.Dispatch) prompt="Take it aboard first";
                 else if(job.Stage==FreightStage.Pickup && !b.Dispatch) prompt="Awaiting collection";
                 else if(job.Stage==FreightStage.Pickup && game.Freight.CarriedBy(game.FreightPeer)!=null)
                     prompt="Hands full";
@@ -178,7 +181,9 @@ namespace Heliopause
             public int World;
             public bool Unsettled, Redraw;
             public float Distance;
-            public bool Idle => Bays[0].Job==null && Bays[1].Job==null && Bays[2].Job==null;
+            // Every order that starts or ends here.
+            public readonly System.Collections.Generic.List<(Shipment job,string reservedFor)> Due=new();
+            public bool Idle => Due.Count==0;
 
             public Site(FreightDepotBody body,Font font)
             {
@@ -212,9 +217,33 @@ namespace Heliopause
                 foreach(var r in distant) r.enabled=false;
             }
 
-            public void Clear()
+            // Three places for any number of orders. What somebody has in hand comes
+            // first, then the order that is tracked, then what waits to be collected. Whoever has a place keeps it
+            // until one that matters more needs it.
+            int Need(Shipment job,Shipment focus) => job.Stage==FreightStage.Carried ? 0 : job==focus ? 1 : job.Stage==FreightStage.Pickup && job.Origin==World ? 2 : 3;
+            bool Seated(Shipment job) => System.Array.Exists(Bays,b=>b.Holds(job));
+
+            public void Seat(Bay[] orders,Shipment focus)
             {
-                foreach(var b in Bays) b.Job=null;
+                if(Due.Count>1) Due.Sort((a,b)=>
+                {
+                    int by=(a.reservedFor!=null).CompareTo(b.reservedFor!=null);
+                    if(by==0) by=Need(a.job,focus).CompareTo(Need(b.job,focus));
+                    if(by==0) by=Seated(b.job).CompareTo(Seated(a.job));
+                    return by!=0 ? by : string.CompareOrdinal(a.job.Id,b.job.Id);
+                });
+                int n=Mathf.Min(Due.Count,Bays.Length);
+                System.Span<bool> done=stackalloc bool[Bays.Length];
+                foreach(var b in Bays)
+                {
+                    b.Job=null;
+                    for(int i=0;i<n;i++)
+                        if(!done[i] && b.Holds(Due[i].job)) { done[i]=true; b.Take(Due[i],orders); break; }
+                }
+                // A single order stands in the middle.
+                for(int i=0;i<n;i++)
+                    for(int k=0;!done[i] && k<Bays.Length;k++)
+                        if(Bays[(k+1)%Bays.Length] is { Job:null } b) { done[i]=true; b.Take(Due[i],orders); }
             }
 
             public void Reserve(double x,double z)
@@ -325,6 +354,12 @@ namespace Heliopause
             FreightStage stage;
             public bool Dispatch => Job.Origin==Site.World;
             public bool Ready => travel>=.9f;
+            public bool Holds(Shipment job) => id==job.Id;
+            public void Take((Shipment job,string reservedFor) due,Bay[] orders)
+            {
+                (Job,ReservedFor)=due;
+                if(ReservedFor==null) orders[Job.Slot]=this;
+            }
 
             public Bay(Site site,FreightDepotBody body,float x)
             {
@@ -399,7 +434,6 @@ namespace Heliopause
                 else
                 {
                     p.Text(x-238,44,label,32,accent);
-                    p.Text(x+171,44,$"RACK {Job.Slot+1}",28,pale,true);
                 }
                 p.Text(x-238,-14,Job.Contents.ToUpperInvariant(),48,new(.87f,.95f,1),false,480);
                 p.Text(x-238,-68,lane,28,pale,false,204);

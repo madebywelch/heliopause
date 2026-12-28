@@ -26,22 +26,6 @@ namespace Heliopause
             internal Tread(Vector2 half,float corner,float lead) { Half=half; Corner=corner; Lead=lead; }
         }
 
-        // Where a pilot's eyes must be to work the cargo places, and how far
-        // across the aisle from one. Limits a ship does not have stay infinite.
-        internal readonly struct Loading
-        {
-            readonly Vector3 min,max;
-            readonly float aisle;
-            internal Loading(Vector3 min,Vector3 max,float aisle=float.PositiveInfinity)
-            {
-                this.min=min;
-                this.max=max;
-                this.aisle=aisle;
-            }
-            internal bool Allows(Vector3 eye,Vector3 bay) => eye.x>min.x && eye.x<max.x && eye.y>=min.y && eye.y<max.y &&
-                eye.z>min.z && eye.z<max.z && eye.x*Mathf.Sign(bay.x)<aisle;
-        }
-
         // Free volume in cubic metres, excluding equipment. Zero means no such room.
         public readonly struct Rooms
         {
@@ -244,9 +228,9 @@ namespace Heliopause
         public string Stowage {get;private set;}
         // One plain line on what it is for.
         public string Purpose {get;private set;}
-        // What one of its cargo places is called.
-        internal string Berth => Plan!=null ? "stand" : Stern ? "bay" : "rack";
-        internal string BerthTitle => Plan!=null ? "Stand" : Stern ? "Bay" : "Rack";
+        // Open floor where cargo comes aboard, half a case above it. Guidance leads here,
+        // and a case that has lost its place looks for one from here.
+        internal Vector3 Floor {get;private set;}
         // Carries a trike, its fuel cells and their dock, and where they stand.
         public bool Trike => Garage!=null;
         internal VehicleHold Garage {get;private set;}
@@ -256,13 +240,7 @@ namespace Heliopause
         public Tread Shoe {get;private set;}
 
         Leg[] legs=Array.Empty<Leg>();
-        Vector3[] bays;
-        Loading loading;
         public ReadOnlySpan<Leg> Legs => legs;
-        public int Bays => bays.Length;
-        public Vector3 Bay(int slot) => (uint)slot<bays.Length?bays[slot]:throw new ArgumentOutOfRangeException(nameof(slot));
-        public bool CanLoad(Vector3 eye,int slot) => (uint)slot<bays.Length && (eye-bays[slot]).sqrMagnitude<=2.7f*2.7f &&
-            loading.Allows(eye,bays[slot]);
 
         public override string ToString() => Name;
 
@@ -275,15 +253,13 @@ namespace Heliopause
         };
         // From gear.py.
         static readonly Tread cutterShoe=new(new(.446f,.7245f),.163f,.0175f);
-        static readonly Vector3[] hatchRack={new(1.737f,1.292f,-5.1f)};
-        static readonly Loading hatchSide=new(new(-.84f,0,-4.935f),new(2.67f,2.1f,float.PositiveInfinity));
-
+        static readonly Vector3 cutterFloor=new(.9f,.18f,-4.75f);
         static readonly Doorway cutterEntry=new(1,KestrelWalk.Seal,KestrelWalk.Entrance,1.15f,2.1f,3.3f);
 
         public static readonly ShipType Surveyor=new()
         {
             Id=0, Name="Surveyor", DryKg=14500, Reach=9.5f,
-            Air=new(new(42,5,3),ShipAir.SurveyorDoors,ShipAir.SurveyorPlan), bays=hatchRack, loading=hatchSide,
+            Air=new(new(42,5,3),ShipAir.SurveyorDoors,ShipAir.SurveyorPlan), Floor=new(0,.18f,-1.5f),
             // Other ships meet it as a Kestrel. Its own sections are in HullSweep.
             Form=KestrelHull.Cutter, Inertia=new(18,21,5), Waterplane=new(3.7f,9.8f)
         };
@@ -296,7 +272,7 @@ namespace Heliopause
             Entry=cutterEntry, Walls=new KestrelWalls(false), Form=KestrelHull.Cutter, Reach=14.75f, Ports=KestrelDrives.CutterPorts,
             Outlets=KestrelDrives.CutterOutlets, Gear=new CutterGear(),
             ShellKind=1, ShellRows=1024,
-            bays=hatchRack, loading=hatchSide, Stowage="1 cargo rack",
+            Floor=cutterFloor, Stowage="Cargo anywhere on her decks",
             Purpose="Quick trips, surveys and small deliveries"
         };
 
@@ -313,11 +289,7 @@ namespace Heliopause
             Stern=true, ReactorShift=new(-7.515f,.04f,-11.12f), ReactorTurn=-90,
             // The ramp threshold sits beyond the cutter's last row.
             ShellKind=2, ShellRows=1152, Visor=true,
-            // Leave the port wheel track open all the way to the ramp and
-            // room aft of the last receiver to reach the starboard ramp switch.
-            bays=new Vector3[]{new(-1.5f,.58f,-11.15f),new(1.5f,.58f,-13.45f),new(1.5f,.58f,-15.48f)},
-            loading=new(new(-2.18f,0,-17.30f),new(2.18f,2.65f,-9.55f),1.10f),
-            Stowage="3 pallet bays", Garage=VehicleHold.Freighter,
+            Floor=new(0,.2f,-13.4f), Stowage="One open hold", Garage=VehicleHold.Freighter,
             Purpose="Bulk freight, with a trike for the last mile"
         };
 
@@ -346,8 +318,7 @@ namespace Heliopause
             Walls=new DrayWalls(), Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.HaulerPorts, Outlets=KestrelDrives.HaulerOutlets,
             LiftArms=7.771f/7.579f, SideArms=7.591f/12.679f, Gear=new HaulerGear(), Skin=HullSkin.Hauler,
             ShellKind=3, ShellRows=1152,
-            bays=new Vector3[]{new(1.42f,0,2.9f),new(1.42f,0,1.15f),new(1.42f,0,-.6f)},
-            loading=new(new(-2.2f,0,-8.5f),new(2.2f,2.8f,4.5f)), Stowage="3 crane stands", Garage=VehicleHold.Hauler,
+            Floor=new(.7f,.18f,-1.5f), Stowage="One open hold and a crane", Garage=VehicleHold.Hauler,
             Purpose="A hauler for heavy loads, with a crane of her own"
         };
 

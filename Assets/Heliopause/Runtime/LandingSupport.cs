@@ -111,6 +111,8 @@ namespace Heliopause
         internal float load=1;
         // Metres that the freight moves the load centre along the deck.
         internal float trim;
+        // And to starboard. All on one side leans her that way.
+        internal float list;
         // The parked load on one leg against the mean of all four. A ship that
         // balances ahead of the middle of its gear has its fore struts charged
         // higher, so it stands level all the same.
@@ -152,7 +154,7 @@ namespace Heliopause
         }
 
         internal float Height(Vector3 up,int mask,out float energy,float guess=float.NegativeInfinity) =>
-            Height(up,mask,grade,pad,CrestFloor(up),load,trim,out energy,guess);
+            Height(up,mask,grade,pad,CrestFloor(up),load,trim,out energy,guess,list);
 
         internal static float FlatHeight(Vector3 up,int mask) =>
             Height(up,mask,null,null,float.NegativeInfinity,1,Fleet.Active.Balance,out _);
@@ -169,7 +171,7 @@ namespace Heliopause
         }
 
         static float Height(Vector3 up,int mask,float[] grade,float[] pad,float floor,float load,float trim,out float energy,
-            float guess=float.NegativeInfinity)
+            float guess=float.NegativeInfinity,float list=0)
         {
             if(up.y<=0) mask=0;
             var feet=LandingGear.Feet;
@@ -209,7 +211,7 @@ namespace Heliopause
                 if(step<1e-4f) break;
             }
 
-            energy=weight*(height+(Midships+trim)*up.z);
+            energy=weight*(height+(Midships+trim)*up.z+list*up.x);
             for(int i=0;i<count;i++) energy+=charge[i]*gas.Energy(spring[i]-height);
             return height;
         }

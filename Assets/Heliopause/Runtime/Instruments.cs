@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0076";
+        public const string BuildNumber="0077";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -153,7 +153,7 @@ namespace Heliopause
                     return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
                 return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the hatch.";
             }
-            if(game.Manifest.Unsecured) return "A case is still in hand. Secure it in its rack or strap it to the Drover. One that is outside at liftoff stays behind.";
+            if(game.Manifest.Unsecured) return "A case is still in hand. Set it down on the deck or strap it to the Drover. One that is outside at liftoff stays behind.";
             if(game.Route.Active) return "Press J to drop out of warp here and resume free flight.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
             if(game.Route.OrbitalHop) return "Press J to follow the planet's curve to the depot. Press J again to exit warp.";

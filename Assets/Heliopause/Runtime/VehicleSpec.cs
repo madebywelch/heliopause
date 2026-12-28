@@ -81,10 +81,10 @@ namespace Heliopause
             internal Vector3 Inlet; // Where the air hose meets the suit, off its spine.
         }
 
-        // Where it stands in the hold, and the service line that reaches it there.
+        // Where it first stands in the hold, and the service line.
         internal struct Dock
         {
-            internal Pose Berth;
+            internal Pose Start; // Of a new one, or one that was fetched.
             internal Vector3 Outlet,Socket; // The reel on the port wall, and the inlet on the chassis.
         }
 
@@ -196,7 +196,7 @@ namespace Heliopause
                 Grip=new(.312f,.79f,-.231f),Fist=new(0,0,90),Eye=new(0,1.636f,.07f),Panel=new(0,.736f,-.133f),Tilt=42,
                 Inlet=new(.165f,.1f,-.07f)
             },
-            Hold=new Dock{Berth=new Pose(new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0)),
+            Hold=new Dock{Start=new Pose(new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-15.62f),Socket=new(0,.856f,-.499f)},
             Sound=new Voice{Motor="Trike",Tyres="Tyre",Level=1},
             Water=new Ford{Tyres=145,Frame=62,Tread=.40f,Width=.62f,Motors=new(.29f,.45f,10),Bays=new(.47f,.45f,18)},
@@ -248,7 +248,7 @@ namespace Heliopause
             },
             // Ahead of the trike, which stands nearest the ramp and can leave
             // alone. A walker passes between them and to starboard of it.
-            Hold=new Dock{Berth=new Pose(new(-.45f,TrikeModel.Deck,-13.255f),Quaternion.Euler(0,180,0)),
+            Hold=new Dock{Start=new Pose(new(-.45f,TrikeModel.Deck,-13.255f),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-13.05f),Socket=new(.42f,.775f,-.365f)},
             Sound=new Voice{Motor="Drover",Tyres="DroverTyre",Level=.8f},
             // A wheel more, the cells lower down.

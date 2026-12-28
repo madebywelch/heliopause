@@ -399,7 +399,7 @@ namespace Heliopause
             // The cold store runs on its own thermostat, about two thirds duty.
             cold=Mathf.Repeat(cold+dt,214);
             Set(fridge,live && cold<138?.13f*ambience:0);
-            if(crane!=null && game.Rack.Crane is DrayCrane hoist)
+            if(crane!=null && game.Cargo.Crane is DrayCrane hoist)
             {
                 if(hoist.Moving) crane.Place(hoist.Trolley);
                 Set(crane,live && hoist.Moving?.20f*ambience:0,1.22f);
