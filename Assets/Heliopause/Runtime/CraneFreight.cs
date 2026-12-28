@@ -207,6 +207,7 @@ namespace Heliopause
         // The hand with the control, from HeldTools.
         internal void HoldCrane(Transform mount,ToolGrip hand,float dt)
         {
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             if(Cargo.Crane is not ICrane crane) return;
             craneFrame=Time.frameCount;
             craneSight??=new CraneSight(this);

@@ -14,6 +14,8 @@ namespace Heliopause
         {
             strip="use-"+game.Hull.Name.ToLowerInvariant();
             yield return Play(1.5f);
+            if(wanted.Contains("crate")) yield return CrateFaces();
+            if(wanted.Contains("arms")) yield return Arms();
             if(wanted.Contains("survey")) yield return Survey();
             if(wanted.Contains("fill")) yield return Filling();
             if(wanted.Contains("keys")) yield return Keys();
@@ -22,6 +24,129 @@ namespace Heliopause
             if(wanted.Contains("move")) yield return Moving(wanted);
             if(wanted.Contains("shed")) yield return Shed();
             if(wanted.Contains("lost")) yield return Lost();
+            if(wanted.Contains("fuel")) yield return FuelFaces();
+        }
+
+        // dig-trial-foam-use-crate on Sounder. The walking box covers the opening under the grip.
+        static IEnumerator CrateFaces()
+        {
+            var job=CourierManifest.Offer(OceanWorld.World,1,FreightKind.Trade);
+            (job.Id,job.Slot,job.Stage,job.LoadedOnce,job.Condition,job.Rest)=(Guid.NewGuid().ToString("N"),0,FreightStage.Secured,true,1,new Vector3(.15f,.18f,-15.1f));
+            var ore=new Shipment { Id=Guid.NewGuid().ToString("N"), Slot=1, Name=Shipment.OreBox, Kind=FreightKind.Ore, Origin=-1, Destination=-1,
+                Stage=FreightStage.Secured, LoadedOnce=true, Condition=0, Rest=job.Rest+Vector3.left*.6f };
+            var jobs=new[]{job,ore};
+            if(!game.Manifest.Restore(jobs,5000)) throw new Exception("Could not place deck cases");
+            Stand(job.Rest+new Vector3(0,-.13f,1));
+            yield return Take();
+            var drawn=game.Foam.Drawn;
+            var cast=typeof(FoamYard).GetMethod("Cast",Any);
+            foreach(var order in jobs)
+            {
+                var root=game.Cargo.Body(order);
+                var box=root.GetComponent<BoxCollider>();
+                for(int i=0;i<600 && !drawn.Encloses(box);i++) yield return Play(.03f);
+                if(!drawn.Encloses(box)) throw new Exception("Case faces never loaded: "+order.Kind);
+                bool Aim(float y,out RaycastHit hit)
+                {
+                    var args=new object[]{root.TransformPoint(new Vector3(0,y,-.20f)),root.forward,.40f,null,null};
+                    bool met=(bool)cast.Invoke(game.Foam,args);
+                    hit=(RaycastHit)args[3];
+                    return met;
+                }
+                bool gap=!Aim(.125f,out _);
+                bool grip=Aim(FreightCase.Handle.y,out var hit) && drawn.Of(hit.collider,out var hold) && hold.Body==root &&
+                    hit.distance is >.180f and <.184f && Vector3.Dot(hit.normal,root.forward)<0;
+                if(grip) land.Invoke(game.Foam,new object[]{hit.collider,hit.point,root.forward,hit.normal,.075f,true});
+                yield return Play(.2f);
+                bool stuck=game.Foam.All.Any(c=>!c.Loose && c.Holds.Any(h=>h.Body==root));
+                Say($"crate {order.Kind} gap {gap} grip {grip} at {hit.distance:F4} stuck {stuck}");
+                if(!gap || !grip || !stuck) throw new Exception("Foam missed a case or filled the handle opening");
+            }
+        }
+
+        // dig-trial-foam-use-fuel on Sounder. The folded grip is proud of
+        // the cabinet. A loose cell has no walking collider at all.
+        static IEnumerator FuelFaces()
+        {
+            var socket=game.Cells.Sockets.First(s=>s.Place==CellPlace.Dock && s.Cell!=null);
+            var mount=socket.Mount;
+            var feet=mount.TransformPoint(new(0,0,-1.25f)); feet.y=.05f; Stand(feet);
+            yield return Take();
+            var drawn=game.Foam.Drawn;
+            for(int i=0;i<600 && !drawn.Ready;i++) yield return Play(.03f);
+            if(!drawn.Ready) throw new Exception("Ship faces never ready");
+            yield return Play(4);
+            var cast=typeof(FoamYard).GetMethod("Cast",Any);
+            bool Contact(Transform root,Vector3 aim,Transform expected,bool stick=false)
+            {
+                var way=root.forward;
+                var args=new object[]{root.TransformPoint(aim)-way*.12f,way,.16f,null,null};
+                bool met=(bool)cast.Invoke(game.Foam,args);
+                var hit=(RaycastHit)args[3];
+                bool ok=met && drawn.Of(hit.collider,out var hold) && hold.Body==expected && Vector3.Dot(hit.normal,way)<0;
+                Say($"fuel {expected.name} got {hit.collider} at {hit.distance:F4} match {ok}");
+                if(ok && stick) land.Invoke(game.Foam,new object[]{hit.collider,hit.point,way,hit.normal,.075f,true});
+                return ok;
+            }
+            var mounted=mount.Find("Fuel cell Cell");
+            bool dock=Contact(mounted,FuelCellKit.Grip(0),mounted.Find("Fuel cell Bail"));
+            var ledger=game.Cells.Ledger;
+            var cell=socket.Cell;
+            int peer=game.FreightPeer;
+            var spot=new FuelCell { Place=CellPlace.Deck, Ship=peer, Position=new(.15f,.0982f,-15.1f), Rotation=Quaternion.Euler(0,30,0) };
+            if(!ledger.Take(cell.Id,cell.Revision,peer) || !ledger.SetDown(cell.Id,cell.Revision,peer,spot))
+                throw new Exception("Could not set down fuel cell");
+            Stand(spot.Position+new Vector3(0,0,1));
+            yield return Play(4);
+            var loose=game.Cells.Body(cell.Id);
+            bool grip=Contact(loose,FuelCellKit.Grip(0),loose.Find("Fuel cell Bail"));
+            bool face=Contact(loose,Vector3.zero,loose,true);
+            yield return Play(.2f);
+            bool stuck=game.Foam.All.Any(c=>!c.Loose && c.Holds.Any(h=>h.Body==loose));
+            Say($"fuel dock {dock} grip {grip} face {face} stuck {stuck}");
+            if(!dock || !grip || !face || !stuck) throw new Exception("Foam missed a fuel cell");
+        }
+
+        // dig-trial-foam-use-arms on Sounder. Cross both legs and the opening
+        // of each wishbone in its own frame. Dimensions from drover.py.
+        static IEnumerator Arms()
+        {
+            var rover=game.Drover;
+            Stand(rover.Root.TransformPoint(new(-1.25f,.05f,0)));
+            yield return Take();
+            var drawn=game.Foam.Drawn;
+            var box=rover.Root.GetComponent<BoxCollider>();
+            for(int i=0;i<600 && !drawn.Encloses(box);i++) yield return Play(.03f);
+            if(!drawn.Encloses(box)) throw new Exception("Drover faces were never loaded");
+            var cast=typeof(FoamYard).GetMethod("Cast",Any);
+            int legs=0,gaps=0;
+            foreach(var end in new[]{"Front ","Rear "})
+            foreach(var side in new[]{"port","starboard"})
+            foreach(bool upper in new[]{false,true})
+            {
+                var arm=rover.Frame.Body.Find(end+side+" corner/"+(upper?"Upper":"Lower")+" arm");
+                var way=arm.TransformVector(Vector3.down).normalized;
+                foreach(int sign in new[]{-1,0,1})
+                {
+                    var target=sign==0 ? new Vector3(.065f,-.022f,.045f) :
+                        upper ? new Vector3(.094f,-.027f,.101f*sign) : new Vector3(.119f,-.0465f,.082f*sign);
+                    var args=new object[]{arm.TransformPoint(target)-way*.04f,way,.08f,null,null};
+                    bool met=(bool)cast.Invoke(game.Foam,args);
+                    var hit=(RaycastHit)args[3];
+                    if(sign==0 && !met) { gaps++; continue; }
+                    if(sign!=0 && met && drawn.Of(hit.collider,out var hold) && hold.Body==arm &&
+                        hit.distance is >.015f and <.034f && Vector3.Dot(way,hit.normal)<0)
+                    {
+                        if(legs++==0) land.Invoke(game.Foam,new object[]{hit.collider,hit.point,way,hit.normal,.075f,true});
+                        continue;
+                    }
+                    Say($"miss {end}{side} {arm.name} leg {sign} got {hit.collider} at {hit.distance:F4}");
+                }
+            }
+            yield return Play(.2f);
+            bool stuck=game.Foam.All.Any(c=>!c.Loose && c.Holds.Any(h=>h.Body==rover.Frame.Body.Find("Front port corner/Lower arm")));
+            Say($"Drover legs {legs}/16 gaps {gaps}/8 stuck {stuck}");
+            if(legs!=16 || gaps!=8 || !stuck) throw new Exception("Foam missed a Drover arm or filled an opening");
         }
 
         static void Charge(double left)

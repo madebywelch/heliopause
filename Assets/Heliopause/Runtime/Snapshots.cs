@@ -39,17 +39,18 @@ namespace Heliopause
 
         // Half a minute of the way here, because a fault often starts before it shows.
         [Serializable]
-        struct Moment
+        internal struct Moment
         {
-            public float Ago, Milliseconds;
+            public float Ago, Milliseconds, Seconds, RenderScale;
+            public int Frames;
+            public bool Unfocused, Paused, Walking;
+            public Vector3 Feet;
             public Vector3 Position, Velocity;
             public Quaternion Attitude;
         }
 
         const float Shown=6, Patience=5, Beat=.5f;
-        readonly Moment[] track=new Moment[60];
-        int beats;
-        float nextBeat, slowest;
+        readonly History history=new();
         Expedition game;
         GUIStyle style;
         string file, label;
@@ -75,34 +76,61 @@ namespace Heliopause
 
         Vector3 Velocity => game.InOrbit ? game.Path.LocalVelocity : game.Local.Velocity;
 
-        // Ago holds the clock until the record is written.
-        void Follow()
-        {
-            slowest=Mathf.Max(slowest,Time.unscaledDeltaTime*1000);
-            if(Time.unscaledTime<nextBeat) return;
-            nextBeat=Time.unscaledTime+Beat;
-            track[beats++%track.Length]=new Moment
-            {
-                Ago=Time.unscaledTime, Milliseconds=slowest, Position=game.Local.Position,
-                Velocity=Velocity, Attitude=game.Rotation
-            };
-            slowest=0;
-        }
+        static float Scale => (GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset)?.renderScale ?? 1;
 
-        Moment[] Before()
+        internal sealed class History
         {
-            var way=new Moment[Mathf.Min(beats,track.Length)];
-            for(int i=0;i<way.Length;i++)
+            readonly Moment[] track=new Moment[60];
+            int beats;
+            double start;
+            Moment interval;
+
+            internal ref Moment Latest => ref track[(beats-1)%track.Length];
+
+            // The first position anchors the clock. Only later samples have a rate.
+            // A single paused or unfocused frame marks the whole interval.
+            internal bool Advance(double now,float milliseconds,bool focused,bool paused)
             {
-                way[i]=track[(beats-1-i)%track.Length];
-                way[i].Ago=Time.unscaledTime-way[i].Ago;
+                interval.Milliseconds=Mathf.Max(interval.Milliseconds,milliseconds);
+                interval.Unfocused|=!focused;
+                interval.Paused|=paused;
+                if(beats>0)
+                {
+                    interval.Frames++;
+                    if(now-start<Beat) return false;
+                    interval.Seconds=(float)(now-start);
+                }
+                start=now;
+                interval.Ago=(float)now;
+                track[beats++%track.Length]=interval;
+                interval=default;
+                return true;
             }
-            return way;
+
+            internal Moment[] Before(double now)
+            {
+                var way=new Moment[Mathf.Min(beats,track.Length)];
+                for(int i=0;i<way.Length;i++)
+                {
+                    way[i]=track[(beats-1-i)%track.Length];
+                    way[i].Ago=(float)now-way[i].Ago;
+                }
+                return way;
+            }
         }
 
         void Update()
         {
-            Follow();
+            if(history.Advance(Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime*1000,Application.isFocused,game.Paused))
+            {
+                ref var sample=ref history.Latest;
+                sample.Position=game.Local.Position;
+                sample.Velocity=Velocity;
+                sample.Attitude=game.Rotation;
+                sample.RenderScale=Scale;
+                sample.Walking=game.Seat==Expedition.Station.Walking;
+                if(sample.Walking) sample.Feet=game.transform.position;
+            }
             if(asked>=0)
             {
                 if(File.Exists(file)) Show($"SHOT {number}");
@@ -155,11 +183,11 @@ namespace Heliopause
                 Message=game.Message, Seed=Journey.Seed, TimeWarp=game.Warp, Pilots=game.Crew?.Active==true ? game.Crew.Pilots.Length : 1,
                 Engine=game.EngineOn, Gear=game.GearDown, Holding=game.Holding, Cruising=game.Cruising, Boosting=game.Boosting,
                 Afloat=game.Afloat, Paused=game.Paused, Map=game.Map.Open,
-                RenderScale=(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset)?.renderScale ?? 1,
+                RenderScale=Scale,
                 Speed=game.PilotSpeed, Climb=game.VerticalSpeed, Clearance=game.Local.Clearance, SpeedCap=game.SpeedCap,
                 Battery=game.PowerPercent, Hull=game.damage.Integrity,
                 SunHeight=RenderSettings.sun ? -RenderSettings.sun.transform.forward.y : 0,
-                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=Before(), Contacts=game.Local.Contacts.Latest()
+                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=history.Before(Time.realtimeSinceStartupAsDouble), Contacts=game.Local.Contacts.Latest()
             };
         }
 

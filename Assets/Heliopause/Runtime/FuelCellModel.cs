@@ -96,8 +96,11 @@ namespace Heliopause
                 mesh.SetIndices(indices,MeshTopology.Triangles,i,false,first);
             }
             mesh.RecalculateBounds();
-            mesh.UploadMeshData(true);
+            // The foam scene cooks these six shared meshes on demand.
+            mesh.UploadMeshData(false);
         }
+
+        internal static bool IsCell(Mesh mesh) => mesh==meshes[(int)Part.Cell];
 
         internal static Transform Build(Part part,Transform parent)
         {
@@ -129,6 +132,7 @@ namespace Heliopause
 
         internal static void Dispose()
         {
+            DrawnFaces.Halt();
             foreach(var mesh in meshes) if(mesh) Object.Destroy(mesh);
             if(extra!=null) foreach(var m in extra) Object.Destroy(m);
             Array.Clear(meshes,0,meshes.Length);

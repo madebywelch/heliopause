@@ -148,6 +148,7 @@ namespace Heliopause
         readonly float width;
         readonly bool ribbed;
         readonly Vector3[] way;
+        Vector3[] lastClips;
         internal Mesh Shape => mesh;
         internal MeshRenderer Skin { get; }
 
@@ -183,6 +184,9 @@ namespace Heliopause
         // Clips in the frame of the parent.
         internal void Run(System.ReadOnlySpan<Vector3> clips)
         {
+            // A parked arm can hold its pose for minutes. Compare every component
+            // exactly so even a small movement still reshapes the hose.
+            if(lastClips!=null && System.MemoryExtensions.SequenceEqual<Vector3>(clips,lastClips)) return;
             // Even spacing keeps the ribs alike, however the arm is bent.
             const int fine=6;
             int spans=clips.Length-1, count=spans*fine+1;
@@ -221,6 +225,8 @@ namespace Heliopause
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.RecalculateBounds();
+            if(lastClips==null || lastClips.Length!=clips.Length) lastClips=new Vector3[clips.Length];
+            clips.CopyTo(lastClips);
         }
 
         internal void Dispose()

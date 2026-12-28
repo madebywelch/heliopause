@@ -156,7 +156,7 @@ namespace Heliopause
             baking=Task.Run(() => { foreach(var id in meshes) { if(halt) return; Physics.BakeMesh(id,false,Cooking); } });
         }
 
-        // Vehicles, printers and furnaces, once somebody comes near them with a can.
+        // Vehicles, fuel cells, cases, printers and furnaces, once somebody comes near them with a can.
         readonly HashSet<Transform> things=new(), bare=new();
         Transform thing;
         float asked;
@@ -169,9 +169,34 @@ namespace Heliopause
             bool New(Transform root) => root && root.gameObject.activeInHierarchy && (root.position-eye).sqrMagnitude<36 && !things.Contains(root) && !bare.Contains(root);
             Transform found=null;
             foreach(var vehicle in game.Vehicles) if(New(vehicle.Root)) found=vehicle.Root;
+            if(!found && game.Cells is { } cells)
+            {
+                // A socket can receive its first cell after its cabinet or vehicle was baked.
+                foreach(var socket in cells.Sockets)
+                {
+                    if(socket.Place==CellPlace.Dock && New(socket.Shield)) { found=socket.Shield; break; }
+                    if(socket.Place!=CellPlace.Home && !things.Contains(socket.Shield)) continue;
+                    var body=socket.Body;
+                    if(New(body) && !sources.ContainsKey(body)) { found=body; break; }
+                }
+                if(!found) foreach(var cell in cells.Ledger.All)
+                {
+                    if(cell.Place is not (CellPlace.Deck or CellPlace.Ground)) continue;
+                    var body=cells.Body(cell.Id);
+                    if(New(body)) { found=body; break; }
+                }
+            }
+            if(!found && game.Freight is { } ledger)
+                for(int i=0;i<ledger.Capacity;i++)
+                {
+                    var body=game.Cargo.Body(ledger[i]);
+                    if(New(body)) { found=body; break; }
+                }
             if(!found && New(game.Goods.Machine)) found=game.Goods.Machine;
             if(!found && game.Home?.Near is { Count:>0 } near) foreach(var stove in near[0].Stoves.Values) if(New(stove.root)) found=stove.root;
             if(!found) return false;
+            if(game.Drover?.Root==found && game.Drover.Frame is DroverModel drover)
+                foreach(var (arm,mesh) in drover.Arms()) Add(arm,mesh,true);
             foreach(var skin in found.GetComponentsInChildren<Renderer>())
             {
                 if(!skin.enabled || skin.forceRenderingOff || !skin.sharedMaterial || skin.sharedMaterial.renderQueue>=2900) continue;
@@ -234,9 +259,12 @@ namespace Heliopause
         void Add(Transform part,Mesh mesh,bool thing=false)
         {
             if(!mesh || !mesh.isReadable || mesh.vertexCount<3 || !Faced(mesh) || part.GetComponentInParent<RollerBlind>(true)) return;
-            // Parts mostly lie in the axes of the body they hang on.
+            // Only deck cases have a dedicated body. Beds and hands reuse theirs for different loads.
+            bool cargo=FreightCase.IsCase(mesh);
+            if(cargo && part.parent!=game.Cargo.Interior) return;
+            // Most flush parts can share a body. A seated cell slides out of its socket.
             var body=part;
-            if(part.parent && part.localPosition==Vector3.zero && part.localRotation==Quaternion.identity && part.localScale==Vector3.one) body=part.parent;
+            if(!cargo && part.parent && part.localPosition==Vector3.zero && part.localRotation==Quaternion.identity && part.localScale==Vector3.one && !FuelCellKit.IsCell(mesh)) body=part.parent;
             if(!sources.TryGetValue(body,out var node))
             {
                 bool hull=!thing && body==model.transform || body==model.transform.parent;

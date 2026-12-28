@@ -18,15 +18,17 @@ namespace Heliopause
         static Material[] finishes;
         static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default,crate=default;
 
+        internal static bool IsCase(Mesh mesh) => mesh==body.Mesh || mesh==crate.Mesh;
+
         internal readonly struct Stamp
         {
             public readonly Mesh Mesh;
             readonly Material[] paints;
 
-            public Stamp(string name,FreightCasting cast,Material[] paintsOverride=null)
+            public Stamp(string name,FreightCasting cast,Material[] paintsOverride=null,bool readable=false)
             {
                 Mesh=cast.Finish(name,paintsOverride??Palette,out paints);
-                Mesh.UploadMeshData(true);
+                Mesh.UploadMeshData(!readable);
             }
 
             internal void Wear(MeshFilter filter,MeshRenderer renderer)
@@ -128,7 +130,7 @@ namespace Heliopause
             c.Body(Ink,new(0,-71,-122),133,51,4,8,1.6f);
             for(int i=0;i<=10;i++)
                 c.Body(Steel,new(-54+i*10.8f,-82,-124),1.4f,i%5==0?10:5,1,.6f,.32f);
-            body=new Stamp("Transit case",c);
+            body=new Stamp("Transit case",c,readable:true);
             c.Body(6,new(54,0,0),108,10,2,3,.85f);
             meter=new Stamp("Shock witness",c);
             for(int i=0;i<4;i++)
@@ -152,7 +154,7 @@ namespace Heliopause
             }
             outline=new Stamp("Case preview",c);
             Crate(c,Shell,Alloy,Boot,Steel,Lock);
-            crate=new Stamp("Ore box",c);
+            crate=new Stamp("Ore box",c,readable:true);
         }
 
         // The same feet, corners and grip as a case, so that every bed, stack and crane

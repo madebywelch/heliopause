@@ -68,6 +68,7 @@ namespace Heliopause
             live=gloved=false;
         }
 
+        internal Transform Body => body?.Root;
         internal FuelCell Cell => owner.Ledger.At(Place,ship,Slot);
         bool Leaving => act is Act.Reach or Act.Withdraw;
         internal bool Releasing(int id) => Leaving && shown==id && Mount.gameObject.activeInHierarchy;

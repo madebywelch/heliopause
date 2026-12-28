@@ -1,3 +1,9 @@
+0149
+- Foam sticks to crate handles and fuel cells
+- Spray through gaps in the Drover's suspension or coat its arms
+- Builder robots spend less time redrawing unchanged hoses
+- Local U shots record frame times and movement for 30 seconds
+
 0148
 - Solo pilots and hosts can build from crates in their packs
 - Builders use nearby stock first and leave spare steel on site

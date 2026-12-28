@@ -4763,6 +4763,38 @@ namespace Heliopause
                 $"the change list starts with build {Instruments.BuildNumber} and stays short");
         }
 
+        static void CheckShotHistory()
+        {
+            var history=new Snapshots.History();
+            Check(history.Before(10).Length==0 && history.Advance(10,80,false,true) &&
+                history.Latest.Frames==0 && history.Latest.Seconds==0,"first picture sample anchors the clock");
+            for(int i=1;i<=30;i++) history.Advance(10+i/60.0,1000f/60,true,false);
+            var steady=history.Latest;
+            Check(history.Before(10.5).Length==2 && steady.Frames==30 && steady.Seconds==.5f && steady.Milliseconds<17 &&
+                !steady.Unfocused && !steady.Paused,"steady 60 fps excludes startup");
+            history.Advance(10.6,100,false,false);
+            history.Advance(10.8,200,true,false);
+            history.Advance(11.125,325,true,false);
+            var burst=history.Latest;
+            Check(burst.Frames==3 && burst.Seconds==.625f && burst.Milliseconds==325 &&
+                burst.Unfocused && !burst.Paused,"slow frames include overshoot and earlier focus loss");
+            history.Advance(11.375,250,true,true);
+            history.Advance(11.625,250,true,false);
+            Check(history.Latest.Paused && !history.Latest.Unfocused,"resuming retains the pause marker");
+            for(int i=1;i<=20;i++) history.Advance(11.625+i*.025,25,true,false);
+            var slow=history.Latest;
+            history.Advance(12.15,25,true,false);
+            for(int i=1;i<=28;i++) history.Advance(12.15+i*.475/28,475f/28,true,false);
+            Check(slow.Frames==20 && history.Latest.Frames==29 && slow.Seconds==history.Latest.Seconds &&
+                slow.Milliseconds==history.Latest.Milliseconds && !slow.Paused && !slow.Unfocused,
+                "frame counts distinguish 40 from 58 fps with the same 25 ms peak");
+            for(int i=1;i<=61;i++) history.Advance(12.625+i*.5,500,true,false);
+            var way=history.Before(43.25);
+            Check(way.Length==60 && way[0].Ago==.125f && way[59].Ago==29.625f &&
+                !way[59].Paused && !way[59].Unfocused && history.Before(43.5)[0].Ago==.375f,
+                "pictures keep the newest thirty seconds without changing the track");
+        }
+
         static void CheckShotNumbers()
         {
             string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HeliopauseShots."+Guid.NewGuid());
@@ -5906,6 +5938,7 @@ namespace Heliopause
             Check(Application.runInBackground,"the game keeps loading behind another window");
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             CheckShotNumbers();
+            CheckShotHistory();
             CheckChangeList();
             var faults=Hands.Faults();
             Check(faults.Count==0,"every action has a key and a button on the controller"+string.Join(". ",faults));

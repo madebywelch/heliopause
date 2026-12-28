@@ -138,7 +138,9 @@ namespace Heliopause
                 Buffer.BlockCopy(input.ReadBytes(n*2),0,indices,0,n*2);
                 raw.Runs[i]=(finish,first,indices);
             }
-            if(part is >Part.Bed and <Part.Straps) return raw;
+            // Foam needs the wishbones in their own axes as well as in the joined skin.
+            bool moving=part is >Part.Bed and <Part.Straps;
+            if(moving && (level!=0 || part is not (Part.Lower or Part.Upper))) return raw;
             if(part<=Part.Bed && level==0) Relief.Add(raw.Vertices,Vector3.zero);
             var mesh=Blank((int)part,level,raw.Vertices,slots);
             for(int i=0;i<slots;i++)
@@ -149,7 +151,7 @@ namespace Heliopause
             mesh.RecalculateBounds();
             if(part==Part.Tyre) VehicleTyre.Ready(mesh,.190f,.252f);
             else mesh.UploadMeshData(level>0);
-            return default;
+            return moving ? raw : default;
         }
 
         const int Vertex=24; // Position and normal.

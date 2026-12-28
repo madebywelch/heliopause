@@ -126,6 +126,15 @@ namespace Heliopause
             return t;
         }
 
+        internal IEnumerable<(Transform arm,Mesh mesh)> Arms()
+        {
+            for(int i=0;i<bones.Count;i++)
+            {
+                var part=Bones[i].part;
+                if(part is Part.Lower or Part.Upper) yield return (bones[i],Shape(part,0));
+            }
+        }
+
         Transform Hang(Transform parent,string name,Part part,Vector3 position)
         {
             var t=Node(parent,name,position);
