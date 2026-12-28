@@ -167,7 +167,7 @@ namespace Heliopause
             }
             // Beyond this range its tracks would only be a tone on the ground.
             if(riding && (root.position-game.eyes.transform.position).sqrMagnitude<90*90 &&
-                Pilot(peer) is CrewPilot rider && crew.Get<CrewTrikes>().TryPose(peer,serial,out var pose) && !pose.Loose)
+                Pilot(peer) is CrewPilot rider && crew.Get<CrewTrikes>().TryPose(peer,serial,out var pose) && !pose.Loose && !pose.Flying)
                 Footprints.Roll(game,1+rider.Peer,new(root.position,root.rotation,pose.Steer,pose.Throttle,Freight(rider,pose.Kind,serial),spec:VehicleSpec.Of(pose.Kind)),Time.deltaTime);
         }
 

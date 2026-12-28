@@ -163,11 +163,20 @@ namespace Heliopause
             var (look,at)=(eyes.rotation,eyes.position);
             float turn=0,step=0,below=0;
             string when="";
-            bool left=false;
+            bool left=false, gravity=e.Feet.GravityWalk;
+            int changes=0, buriedEyes=0;
             Keys(Key.W);
             for(float until=Time.time+7;Time.time<until;)
             {
                 yield return null;
+                if(gravity!=e.Feet.GravityWalk) { gravity=!gravity; changes++; }
+                if(e.Local.Embedded && e.Hull.Walls.Outside(eyes.position))
+                {
+                    var p=e.Rotation*eyes.position;
+                    double x=e.Latitude*OceanWorld.Radius+p.x, z=e.SurfaceAngle*OceanWorld.Radius+p.z;
+                    float y=e.Local.Position.y+p.y;
+                    if(OceanWorld.TryFloor(x,z,out var bed) && y<bed && GroundLedger.Gap(x,y,z) is not >0) buriedEyes++;
+                }
                 float swing=Quaternion.Angle(look,eyes.rotation);
                 if(swing>turn) (turn,when)=(swing,$"at {e.transform.position:F1}, {7-until+Time.time:F1} s, unsteady {e.Feet.Unsteady:F2}, gravity {e.Feet.GravityWalk}");
                 step=Mathf.Max(step,Vector3.Distance(at,eyes.position));
@@ -182,6 +191,7 @@ namespace Heliopause
             }
             Keys();
             yield return Wait(1);
+            Judge(buriedEyes==0 && changes<=1,$"{label} straight walk out over the ramp: {changes} changes of down and {buriedEyes} frames under soil");
             Judge(turn<12 && step<.6f && below>-.35f,$"{label} ramp: view turns at most {turn:F1} degrees and moves {step*100:F0} cm in a frame, {(e.Outside ? "outside" : "aboard")} at {e.transform.position:F1}, grounded {e.Feet.Grounded}, feet {Under(e):F2} m over the ground and never lower than {below:F2}, ramp blocked {e.RampBlocked}, most {when}");
             if(!quiet) yield return shoot(label+"-strolled",eyes.position,eyes.position+eyes.forward,eyes.up,64);
             Put(e,Kestrel.Spawn,0,4);

@@ -69,7 +69,7 @@ namespace Heliopause
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             var root=ride.Root;
             float pace=Mathf.Abs(ride.Speed);
-            if(OceanWorld.HasAir(OceanWorld.World) && ride.Riding && !ride.Loose && ride.Depth<=0 && pace+slip>1.2f)
+            if(OceanWorld.HasAir(OceanWorld.World) && ride.Riding && !ride.Loose && !ride.InAir && ride.Depth<=0 && pace+slip>1.2f)
             {
                 Ready();
                 look-=dt;

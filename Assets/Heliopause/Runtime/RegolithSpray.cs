@@ -130,7 +130,7 @@ namespace Heliopause
 
         void Wheels(Expedition game, float dt)
         {
-            if (game.Mounted is not { } trike || !trike.Root || trike.Inside) { axle = Vector3.zero; return; }
+            if (game.Mounted is not { } trike || !trike.Root || trike.Inside || trike.InAir) { axle = Vector3.zero; return; }
             var root = trike.Root;
             var p = game.Rotation * root.position;
             var v = axle == Vector3.zero ? Vector3.zero : (p - axle) / dt;

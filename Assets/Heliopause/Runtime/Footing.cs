@@ -86,8 +86,19 @@ namespace Heliopause
         }
 
         bool parted;
-        public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true || game.Outside && !game.Hovering &&
-            !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
+        public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true ||
+            !game.Hovering && !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f &&
+            (game.Outside || AcrossSill());
+
+        // On a steep wreck, standing the capsule upright pushes the boots a few
+        // centimetres back over the lip. Keep the same down until the heels clear it.
+        bool AcrossSill()
+        {
+            if(!free || !placed || !game.Local.Embedded || !game.Model || OnRungs) return false;
+            var heel=body.position-Vector3.ProjectOnPlane(LocalUp,Vector3.up)*motor.radius;
+            return game.ObservedHull.Walls.Outside(heel);
+        }
+
         internal Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
@@ -800,7 +811,8 @@ namespace Heliopause
             float actual = distance / dt;
             Pace = actual;
             if (leaping && outside) Mount(travelDirection,speed,supported && !jump,soft,crouch,dt);
-            unsteady = Mathf.Max(0, unsteady - dt/1.4f - distance/3);
+            float settle=game.Local.Embedded && !OnRungs ? .8f : 1.4f;
+            unsteady = Mathf.Max(0, unsteady - dt/settle - distance/3);
             compression *= Mathf.Exp(-14 * dt);
             float climbed = Vector3.Dot(body.position-before,up);
             // Never for a jump, a fall or a lift out of the ground.
@@ -896,6 +908,7 @@ namespace Heliopause
             if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f * felt,
                 1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight * felt
                 + (old ? -.023f * compression * felt : knees.Step - (1.5f * knees.Bend + .085f * Dip) * felt), .11f + stance * .065f);
+            if(control && game.Local.Embedded) game.eyes.transform.position=game.ClearBank(game.eyes.transform.position);
         }
 
         // Somebody who lets go in front of a door, a panel or a wall brakes for it

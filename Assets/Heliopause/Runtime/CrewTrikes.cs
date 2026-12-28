@@ -16,11 +16,12 @@ namespace Heliopause
         // A service hose uses the fixed sockets already built on each deck.
         internal struct Pose
         {
-            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30;
+            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30, Airborne=0x08;
             internal const int Standing=0x40;
             internal VehicleKind Kind;
             internal ushort Serial;
             internal bool Loose; // Rolling over or lying where it fell.
+            internal bool Flying; // No wheel on the ground. The speed is that of the treads.
             // The owner's ship has gone without it. It has a place on a planet
             // instead of a position on that ship's deck.
             internal bool Left;
@@ -49,11 +50,11 @@ namespace Heliopause
                 return new Pose
                 {
                     Position=bike.Left!=null?default:bike.Root.position, Rotation=bike.Left?.Pose??bike.Root.rotation,
-                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Left=bike.Left!=null, Spot=bike.Left??default,
+                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Flying=bike.InAir, Left=bike.Left!=null, Spot=bike.Left??default,
                     Steer=Coarse(bike.Steer), Air=bike.Air, Docked=bike.Docked, Riding=bike.Riding,
                     Loaded=bike.Riding && bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
                     Powered=bike.Powered, Headlamp=bike.Headlamp, Flood=bike.Flooded, Charge=bike.ChargeKWh,
-                    Speed=bike.Speed, Throttle=Mathf.Round(bike.Throttle*100)/100, Servicing=bike.Servicing,
+                    Speed=bike.Riding?bike.Spin:0, Throttle=Mathf.Round(bike.Throttle*100)/100, Servicing=bike.Servicing,
                     Scope=bike.Riding && bike.Scope.Active ? bike.Scope : default,
                     NavTarget=nav?bike.NavTarget:default, FreightSelected=nav && bike.FreightSelected,
                     Coupling=attached?line.Coupling:default
@@ -72,7 +73,7 @@ namespace Heliopause
             static float Coarse(float degrees) => Mathf.Round(degrees*512)/512;
 
             internal readonly bool Changed(in Pose previous) =>
-                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose || Left!=previous.Left ||
+                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose || Flying!=previous.Flying || Left!=previous.Left ||
                 (Left ? !Spot.Same(previous.Spot) : Position!=previous.Position || Rotation!=previous.Rotation) ||
                 Docked!=previous.Docked || Riding!=previous.Riding || Loaded!=previous.Loaded ||
                 Connected!=previous.Connected || Slack!=previous.Slack || Servicing!=previous.Servicing ||
@@ -96,6 +97,7 @@ namespace Heliopause
                 hold??=VehicleHold.Freighter;
                 if(Kind>VehicleKind.Drover || (Serial==0)!=(Kind==VehicleKind.Trike)) return false;
                 if(Loose && (Docked || Connected || Speed!=0 || Throttle!=0)) return false;
+                if(Flying && (Loose || Docked)) return false;
                 if(Left && (Docked || Riding || Servicing || Connected || !Spot.Valid)) return false;
                 if(!(Position.sqrMagnitude<=100000f*100000f &&
                     Quaternion.Dot(Rotation,Rotation) is >=.995f and <=1.005f &&
@@ -122,7 +124,7 @@ namespace Heliopause
                 using var w=new BinaryWriter(bytes);
                 w.Write((byte)((Docked?1:0)|(Riding?2:0)|(Loaded?4:0)|(Connected?8:0)|
                     (Powered?16:0)|(Headlamp?32:0)|(Servicing?64:0)|(Scope.Active?128:0)));
-                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)));
+                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)|(Flying?Airborne:0)));
                 w.Write(Serial);
                 if(Left) { w.Write((byte)Spot.World); w.Write(Spot.East); w.Write(Spot.North); w.Write(Spot.Level); }
                 else { w.Write(Position.x); w.Write(Position.y); w.Write(Position.z); }
@@ -159,10 +161,11 @@ namespace Heliopause
                 pose.Servicing=(flags&64)!=0;
                 pose.Scope.Active=(flags&128)!=0;
                 int kind=r.ReadByte();
-                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked));
+                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked|Airborne));
                 pose.Flood=(TrikeFlood.Stage)((kind&Soaked)>>4);
                 pose.Loose=(kind&Rolling)!=0;
                 pose.Left=(kind&Standing)!=0;
+                pose.Flying=(kind&Airborne)!=0;
                 if(size!=pose.Size) return false;
                 pose.Serial=r.ReadUInt16();
                 if(pose.Left) pose.Spot=new Perch { World=r.ReadByte(),East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle() };
@@ -428,7 +431,7 @@ namespace Heliopause
                 float travel=snap?0:Vector3.Dot(to-from,facing*Vector3.forward);
                 Root.SetLocalPositionAndRotation(to,facing);
                 steer=Mathf.Lerp(steer,pose.Steer,t);
-                model.Drive(steer,travel,pose.Speed);
+                model.Drive(steer,pose.Flying?pose.Speed*dt:travel,pose.Speed);
                 // Compression is never sent. The same springs follow the same
                 // path here, over the same ground.
                 // The strapped cases are in the manifest that everybody has.
@@ -445,6 +448,7 @@ namespace Heliopause
                 var bedding=Vehicle.Survey(model,out bool solid);
                 stood|=solid;
                 if(pose.Loose) model.Springs.Hang();
+                else if(pose.Flying) model.Springs.Coast(Root.localPosition,flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,dt);
                 else if(pose.Left) model.Suspend(Vector3.up,Orbit.GravityAt(pose.Spot.Level)*buoyed,new Vector3(0,0,1e6f),stood?bedding:default,dt); // Open ground.
                 else model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
                     flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude)*buoyed,owner.Hull.Garage.Tip(owner.Frame.RampProgress,owner.Frame.RampSlope),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
@@ -474,7 +478,7 @@ namespace Heliopause
                 }
                 audio??=new TrikeAudio(game,model);
                 if(range>Earshot) audio.Stop();
-                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,bed.Kilograms>0,water,pose.Flood);
+                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,bed.Kilograms>0,water,pose.Flood,pose.Flying);
                 if((pose.Riding || pose.Servicing) && !small)
                 {
                     dash??=new TrikeDash(model,game);

@@ -31,6 +31,20 @@ namespace Heliopause
         // and no snow falls past an open door.
         internal bool Below => !Outside && !Exterior && Local.Embedded && Local.SoilOver(Rotation,eyes.transform.position)>0;
 
+        // During a change of down the eyes still follow the old deck for
+        // a moment. Keep the near plane above the visible bank outside the
+        // hull. Inside a cabin or a dug tunnel the surface can be overhead.
+        internal Vector3 ClearBank(Vector3 eye)
+        {
+            if(!Local.Embedded || Crew.Visiting || !Beyond(eye)) return eye;
+            float lift=Local.SoilSeen(Rotation,eye)+.10f;
+            if(lift<=0) return eye;
+            var world=Rotation*eye;
+            if(GroundLedger.Gap(Latitude*OceanWorld.Radius+world.x,Local.Position.y+world.y,
+                SurfaceAngle*OceanWorld.Radius+world.z) is >0) return eye;
+            return eye+Feet.LocalUp*lift;
+        }
+
         // What the pilot of a buried ship can do, for as long as the ground holds her.
         internal string Stuck
         {
@@ -48,9 +62,54 @@ namespace Heliopause
             }
         }
 
+        // A steep hold can leave a pilot standing under the lip with no way
+        // to get upright on the deck. Reach through the open gate and pull
+        // onto the nearest clear bit of the hold. Never pull through a closed leaf.
+        bool byRamp;
+        bool ReachHold(Ray ray)
+        {
+            if(!Outside || !Local.Embedded || CargoRamp is not { Walkable:true } gate || Feet.OnRungs) return false;
+            var sill=gate.Sill;
+            var near=transform.position-sill;
+            if(near.z>.25f || near.sqrMagnitude>16 || Mathf.Abs(near.x)>gate.Portal.x+1.1f ||
+                near.y<-.3f || near.y>gate.Portal.y+.2f || (Rotation*Vector3.up).y>.82f) return false;
+            var gap=sill+Vector3.up*(gate.Portal.y*.45f);
+            // A post may obscure the opening at eye level. The chest still
+            // needs a clear line to the opening before the pilot can duck under.
+            if(Vector3.Dot(ray.direction,(gap-ray.origin).normalized)<.45f || Local.SoilOver(Rotation,gap)>0 ||
+                Physics.Linecast(transform.position+Feet.LocalUp*.65f,gap,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            focus=Use.ClimbIn;
+            Prompt="E   Climb aboard through the hold";
+            return true;
+        }
+
+        void PullIntoHold()
+        {
+            var gate=CargoRamp;
+            var sill=gate.Sill;
+            float half=gate.Portal.x-motor.radius-.1f;
+            for(int k=0;k<9;k++)
+            {
+                float x=Mathf.Clamp(transform.position.x,-half,half)*(1-(k%3)*.5f);
+                var at=sill+new Vector3(x,.7f,.68f+k/3*.45f);
+                if(!Physics.Raycast(at,Vector3.down,out var deck,1.1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    deck.normal.y<.7f || GroundBed.Terrain(deck.collider)) continue;
+                var feet=deck.point+Vector3.up*.04f;
+                var gap=sill+new Vector3(x,gate.Portal.y*.45f,-motor.radius);
+                if(Beyond(feet) || Local.SoilOver(Rotation,gap)>0 ||
+                    Physics.CheckCapsule(feet+Vector3.up*motor.radius,feet+Vector3.up*(Feet.StandingHeight-motor.radius),
+                        motor.radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                Squeeze(feet,true,gap);
+                return;
+            }
+            Notify("No room inside the hold. Try the crew hatch");
+        }
+
         bool AimWreck(Ray ray)
         {
+            byRamp=false;
             if(!(Local.Embedded || steps.Stranded) || Hovering || Crew.Visiting) return false;
+            if(ReachHold(ray)) return byRamp=true;
             float cover=HatchCover;
             if(Outside)
             {
@@ -178,6 +237,7 @@ namespace Heliopause
             internal Quaternion look,turn,facing;
             internal float yaw,pitch,time,span;
             internal int pulls;
+            internal bool stern;
         }
         WayThrough passage;
         bool Passing => passage.span>0;
@@ -185,23 +245,26 @@ namespace Heliopause
         // The door slides out of the way first. A long line or a deep hole takes longer.
         const float DoorSlide=.3f;
 
-        void Squeeze(Vector3 feet,bool into)
+        void Squeeze(Vector3 feet,bool into,Vector3? stern=null)
         {
-            doorsLocked=false;
-            RequestHatch(true);
-            var gap=HatchMiddle;
+            if(!stern.HasValue)
+            {
+                doorsLocked=false;
+                RequestHatch(true);
+            }
+            var gap=stern ?? HatchMiddle;
             // Through whatever the earth has left open.
             float least=float.PositiveInfinity;
-            for(int i=0;i<9;i++)
+            for(int i=0;!stern.HasValue && i<9;i++)
             {
                 var p=HatchSill+new Vector3(-.9f*Hull.Side.Out.x,.45f+.5f*(i/3),.4f*(i%3-1));
                 float over=Local.SoilOver(Rotation,p)+.3f*(p-HatchMiddle).magnitude;
                 if(over<least) { least=over; gap=p; }
             }
             var up=into ? Vector3.up : Quaternion.Inverse(Rotation)*Vector3.up;
-            float heading=(Quaternion.Inverse(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.LookRotation(
+            float heading=stern.HasValue ? 0 : (Quaternion.Inverse(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.LookRotation(
                 Vector3.ProjectOnPlane(into ? -Hull.Side.Out : feet-HatchSill,up))).eulerAngles.y;
-            passage=new WayThrough { eye=eyes.transform.position, look=eyes.transform.rotation, feet=transform.position, turn=transform.rotation, gap=gap,
+            passage=new WayThrough { stern=stern.HasValue, eye=eyes.transform.position, look=eyes.transform.rotation, feet=transform.position, turn=transform.rotation, gap=gap,
                 end=feet, yaw=heading, pitch=into ? 4 : -4, span=Mathf.Clamp(.68f+.06f*(feet-transform.position).magnitude,.8f,1.9f),
                 facing=(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.Euler(0,heading,0) };
             Feet.Reset();
@@ -213,16 +276,17 @@ namespace Heliopause
         {
             ref var p=ref passage;
             p.time+=dt;
-            float u=Mathf.Clamp01((p.time-DoorSlide)/p.span);
+            float delay=p.stern ? 0 : DoorSlide;
+            float u=Mathf.Clamp01((p.time-delay)/p.span);
             // Hand over hand, in three pulls.
             float s=Mathf.Clamp01(Mathf.SmoothStep(0,1,u)-.012f*Mathf.Sin(6*Mathf.PI*u));
             if(p.pulls<3 && u>.05f+.3f*p.pulls)
             {
                 p.pulls++;
                 sounds.Scrape(.7f);
-                if(HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
+                if(!p.stern && HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
             }
-            var through=(p.end.x>p.feet.x ? Vector3.right : Vector3.left);
+            var through=p.stern ? Vector3.forward : (p.end.x>p.feet.x ? Vector3.right : Vector3.left);
             Vector3 Way(Vector3 from,Vector3 by,Vector3 to)
             {
                 float k=s<.5f ? 2*s : 2*s-1,near=Mathf.Min((by-from).magnitude,(to-by).magnitude);
@@ -233,9 +297,9 @@ namespace Heliopause
             transform.SetPositionAndRotation(Way(p.feet,p.gap-Vector3.up*.55f,p.end),Quaternion.Slerp(p.turn,p.facing,s));
             var ahead=Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
             var final=p.facing*Quaternion.Euler(p.pitch,0,0);
-            var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(DoorSlide+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
+            var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(delay+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
             float effort=Mathf.Sin(Mathf.PI*u);
-            eyes.transform.SetPositionAndRotation(Way(p.eye,p.gap,top),look*Quaternion.Euler(2*effort*Mathf.Sin(6*Mathf.PI*u),0,5*effort*Mathf.Sin(3*Mathf.PI*u)));
+            eyes.transform.SetPositionAndRotation(ClearBank(Way(p.eye,p.gap,top)),look*Quaternion.Euler(2*effort*Mathf.Sin(6*Mathf.PI*u),0,5*effort*Mathf.Sin(3*Mathf.PI*u)));
             if(u<1) return;
             (yaw,pitch)=(p.yaw,p.pitch);
             p.span=0;
@@ -305,6 +369,7 @@ namespace Heliopause
 
         void ClimbIn()
         {
+            if(byRamp) { PullIntoHold(); return; }
             // A ship that lies in the ground is squeezed into. One afloat is climbed into.
             if(!Local.Embedded)
             {

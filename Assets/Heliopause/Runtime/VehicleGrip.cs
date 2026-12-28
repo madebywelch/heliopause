@@ -46,7 +46,7 @@ namespace Heliopause
                 seat=default;
                 rotation=default;
                 var tread=spec.Tread;
-                float weight=v.Weight(out _), cling=weight+tread.Cling;
+                float weight=v.Weight(out _), cling=weight+(v.Frame.Springs.Free?0:tread.Cling);
                 Vector3 origin=v.Root.position, over=v.Root.up;
                 float lean=Mathf.Max(.3f,Vector3.Dot(over,up));
                 int missing=0;

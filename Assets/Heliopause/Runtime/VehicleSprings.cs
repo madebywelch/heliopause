@@ -54,6 +54,10 @@ namespace Heliopause
         internal float Pitch {get;set;}
         internal float Roll {get;set;}
         internal bool Moving {get;set;}
+        // The frame has left the ground or is about to, and only its weight brings it back.
+        internal bool Free {get;set;}
+        bool coasting;
+        float falling;
 
         internal float mass,balance,height,pitchInertia,rollInertia;
         internal float heaveRate,pitchRate,rollRate;
@@ -125,7 +129,7 @@ namespace Heliopause
         static float Square(float a) => a*a;
         static float Limit(float a,float most) => a/(1+Mathf.Abs(a)/most);
 
-        internal void Forget() => live=false;
+        internal void Forget() => live=coasting=Free=false;
 
         // What is left of a sideways pull once the flywheel has done its part.
         static float Beyond(float a,float most) => a>most?a-most:a< -most?a+most:0;
@@ -142,7 +146,7 @@ namespace Heliopause
         // A vehicle that is rolling over hangs its wheels at full droop.
         internal void Hang()
         {
-            live=false;
+            live=coasting=Free=false;
             Moving=true;
             Heave=Pitch=Roll=heaveRate=pitchRate=rollRate=0;
             for(int i=0;i<wheels.Length;i++)
@@ -171,6 +175,107 @@ namespace Heliopause
             }
         }
 
+        // Every wheel has left the ground. What the frame and the wheels do together is
+        // handed over: the climb at the origin in m/s, and the turns nose up and right up in
+        // rad/s. The rest dies out in the springs. The contact plane becomes one that the
+        // tyres reach at full droop.
+        internal (float climb,float nose,float lean) Leave()
+        {
+            float all=mass, sum=mass*(heaveRate+pitchRate*balance), low=mass*(Heave-wheels[0].rest);
+            foreach(var w in wheels)
+            {
+                all+=w.hub;
+                sum+=w.hub*w.rate;
+                low+=w.hub*w.lift;
+            }
+            float climb=sum/all, shift=low/all, turned=pitchInertia*pitchRate, about=pitchInertia, rolled=rollInertia*rollRate, across=rollInertia;
+            foreach(var w in wheels)
+            {
+                float arm=w.z-balance;
+                turned+=w.hub*arm*(w.rate-climb);
+                about+=w.hub*arm*arm;
+                rolled+=w.hub*w.x*(w.rate-climb);
+                across+=w.hub*w.x*w.x;
+            }
+            float nose=turned/about, lean=rolled/across;
+            climb-=nose*balance;
+            for(int i=0;i<wheels.Length;i++)
+            {
+                ref var w=ref wheels[i];
+                w.lift-=shift+Pitch*w.z+Roll*w.x;
+                w.rate-=climb+nose*w.z+lean*w.x;
+            }
+            Heave-=shift;
+            heaveRate-=climb;
+            pitchRate-=nose;
+            rollRate-=lean;
+            Pitch=Roll=0;
+            return (climb,nose,lean);
+        }
+
+        // Nothing under the wheels, and everything falls together. The dampers bring them to full droop.
+        internal void Coast(float dt)
+        {
+            Moving=Free=true;
+            live=false;
+            trailing=speed;
+            sway=skate=quiet=pending=0;
+            float ease=1-Mathf.Exp(-8*dt), up=(Heave-wheels[0].rest)*ease, nose=Pitch*ease, lean=Roll*ease;
+            Heave-=up;
+            Pitch-=nose;
+            Roll-=lean;
+            for(int i=0;i<wheels.Length;i++)
+            {
+                ref var w=ref wheels[i];
+                w.lift-=up+nose*w.z+lean*w.x;
+                w.rut=w.lift-1;
+                w.road=w.sink=w.owed=w.Load=0;
+            }
+            int n=Mathf.Max(1,Mathf.CeilToInt(Mathf.Min(dt,.1f)/Step));
+            for(int i=0;i<n;i++) Advance(Mathf.Min(dt,.1f)/n,0,0,0,0,0,0);
+        }
+
+        // The same for somebody who only sees it fly. How fast it falls is told by its place.
+        internal void Coast(Vector3 position,Vector3 up,float dt)
+        {
+            if(!(dt>0)) return;
+            if(!coasting) heaveRate=pitchRate=rollRate=falling=0;
+            else if((position-place).sqrMagnitude<4) falling=Mathf.Lerp(Vector3.Dot(position-place,up)/dt,falling,Mathf.Exp(-dt/.05f));
+            if(!coasting) for(int i=0;i<wheels.Length;i++) wheels[i].rate=0;
+            coasting=true;
+            place=position;
+            Coast(dt);
+        }
+
+        // Down on a new contact plane, with the attitude and the speeds of the frame.
+        internal void Touch(Vector3 position,Quaternion rotation,Vector3 up,float gravity,Vector4 soil,Vector4 bed,
+            float heave,float pitch,float roll,float sink,float nose,float lean,float now)
+        {
+            place=position;
+            facing=rotation;
+            vertical=up;
+            loose=soil;
+            pull=gravity;
+            speed=trailing=now;
+            sway=skate=pending=quiet=0;
+            live=Moving=true;
+            coasting=false;
+            (Heave,Pitch,Roll)=(heave,pitch,roll);
+            (heaveRate,pitchRate,rollRate)=(sink,nose,lean);
+            for(int i=0;i<wheels.Length;i++)
+            {
+                ref var w=ref wheels[i];
+                var hub=position+rotation*new Vector3(w.x,0,w.z);
+                w.bed=bed[i];
+                w.rut=soil[i]*Rut(hub.x,hub.z)+w.bed;
+                w.squeeze=Mathf.Clamp(w.squeeze,0,w.travel);
+                w.lift=heave+pitch*w.z+roll*w.x-w.rest+w.squeeze;
+                w.rate=sink+nose*w.z+lean*w.x;
+                w.closing=w.owed=w.Load=0;
+                w.struck=false;
+            }
+        }
+
         // Loose ground is not as smooth as its collision triangles. Tyres sink
         // into it by up to 28 mm, never float above it. Points are fixed to the
         // landed hull, so every observer sees the same wheel find the same rut.
@@ -188,6 +293,11 @@ namespace Heliopause
         {
             if(!(dt>0 && gravity is >=0 and <=40 && up.sqrMagnitude is >.98f and <1.02f && position.sqrMagnitude<1e10f &&
                 Quaternion.Dot(rotation,rotation) is >.98f and <1.02f && soil.sqrMagnitude<4.01f && bed.sqrMagnitude<100)) return;
+            if(coasting)
+            {
+                Touch(position,rotation,up,gravity,soil,bed,Heave,Pitch,Roll,falling,0,0,0);
+                return;
+            }
             bool level=true;
             for(int i=0;i<wheels.Length;i++)
             {
@@ -266,7 +376,7 @@ namespace Heliopause
             // The hubs pull a light vehicle down over a crest. They do nothing
             // for one that is already standing on the wheels of one side.
             float share=float.PositiveInfinity;
-            if(spec.Slides)
+            if(spec.Slides && !Free)
             {
                 float borne=0;
                 foreach(ref var w in System.MemoryExtensions.AsSpan(wheels)) borne+=w.Load;
@@ -292,11 +402,11 @@ namespace Heliopause
                 float dent=w.rut-w.lift;
                 float ground=dent>0?Mathf.Max(0,w.tyre*dent*(1+12*dent)-340*(w.rate-w.climb)):0;
                 w.Load=ground;
-                // True free fall at this gravity would last for seconds.
+                // A bump is held down. In a real fall nothing chases the ground.
                 float gap=Mathf.Min(0,dent), leaving=Mathf.Max(0,w.rate-w.climb)*Mathf.Min(1,-gap/.03f);
-                float hold=Mathf.Max(-share,(gap*ride.Chase-leaving*ride.Catch)*mass);
+                float hold=Free?0:Mathf.Max(-share,(gap*ride.Chase-leaving*ride.Catch)*mass);
                 float brace=heel==0?0:-heel/(wheels.Length*w.x);
-                w.rate+=((ground-force+brace)/w.hub-weight+gap*ride.HubChase-leaving*ride.HubCatch)*h;
+                w.rate+=((ground-force+brace)/w.hub-weight+(Free?0:gap*ride.HubChase-leaving*ride.HubCatch))*h;
                 lift+=force+hold;
                 nose+=(force+hold)*(w.z-balance);
                 lean+=(force+hold)*w.x;

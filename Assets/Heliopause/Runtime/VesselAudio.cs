@@ -645,7 +645,7 @@ namespace Heliopause
             foreach(var bike in game.Vehicles)
             {
                 if(!vehicles.TryGetValue(bike,out var voice)) vehicles[bike]=voice=new TrikeAudio(game,bike.Frame);
-                if(bike.Available) voice.Tick(bike.Powered,bike.Speed,bike.Throttle,bike.Connected || bike.Servicing,bike.Riding,Time.deltaTime,bike.Loaded,bike.Depth,bike.Flooded);
+                if(bike.Available) voice.Tick(bike.Powered,bike.Spin,bike.Throttle,bike.Connected || bike.Servicing,bike.Riding,Time.deltaTime,bike.Loaded,bike.Depth,bike.Flooded,bike.InAir);
                 else voice.Stop();
             }
             takeoff.volume=.55f*drive;

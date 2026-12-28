@@ -36,7 +36,7 @@ namespace Heliopause
             {
                 // A wheel that hops or hangs leaves the ground unmarked.
                 var clear=default(Vector4);
-                for(int i=0;i<Spec.Wheels.Length;i++) clear[i]=Frame.Springs[i].Airborne;
+                for(int i=0;i<Spec.Wheels.Length;i++) clear[i]=InAir?1:Frame.Springs[i].Airborne;
                 return new(Root.position,Root.rotation,steer,Throttle,FreightKg,clear,Spec);
             }
         }

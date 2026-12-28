@@ -142,6 +142,9 @@ namespace Heliopause
         public bool Running;
         public Vector3 At;
         public Quaternion Pose;
+        // Off the ground just then, in metres a second.
+        public bool Flying;
+        public Vector3 Speed;
         public Line Tether;
         public Fall Overboard;
 
@@ -172,7 +175,7 @@ namespace Heliopause
 
         internal readonly bool Valid => !Present || (uint)Seat<=(uint)Expedition.Station.Riding && Feet.sqrMagnitude<1e10f && float.IsFinite(Heading) && float.IsFinite(Gaze) &&
             float.IsFinite(Azimuth) && float.IsFinite(Elevation) && Hand is >=0 and <256 && Tether.Valid && Overboard.Valid &&
-            (Seat!=(int)Expedition.Station.Riding || At.sqrMagnitude<1e10f && Quaternion.Dot(Pose,Pose) is >.99f and <1.01f);
+            (!Flying || Speed.sqrMagnitude<1e6f) && (Seat!=(int)Expedition.Station.Riding || At.sqrMagnitude<1e10f && Quaternion.Dot(Pose,Pose) is >.99f and <1.01f);
     }
 
     public sealed partial class Expedition
@@ -229,6 +232,7 @@ namespace Heliopause
             if(Seat==Station.Berth && Bunk.Moving && Bunk.Rising) pilot.Seat=(int)Station.Walking;
             if(Seat==Station.Berth) pilot.Feet=Bunk.Way;
             if(ride!=null) (pilot.Ride,pilot.Running,pilot.At,pilot.Pose)=(ride.Serial,ride.Powered,ride.Root.position,ride.Root.rotation);
+            if(ride?.InAir==true) (pilot.Flying,pilot.Speed)=(true,ride.Flight);
             return pilot;
         }
 
@@ -423,7 +427,7 @@ namespace Heliopause
 
         bool Drive(in PilotRecord pilot)
         {
-            if(Owned(pilot.Ride) is not Vehicle ride || !ride.Reseat(pilot.At,pilot.Pose,pilot.Running)) return false;
+            if(Owned(pilot.Ride) is not Vehicle ride || !ride.Reseat(pilot.At,pilot.Pose,pilot.Running,pilot.Flying?pilot.Speed:null)) return false;
             driving=ride;
             motor.enabled=false;
             Feet.Reset();
@@ -450,7 +454,7 @@ namespace Heliopause
         }
 
         // Its driver never got out.
-        internal bool Reseat(Vector3 position,Quaternion rotation,bool running)
+        internal bool Reseat(Vector3 position,Quaternion rotation,bool running,Vector3? flight=null)
         {
             if(Riding || !Owned) return false;
             DisconnectService();
@@ -458,6 +462,7 @@ namespace Heliopause
             bool rolled=Loose;
             Rest(position,rotation);
             Loose=rolled;
+            if(!rolled && flight is Vector3 way) Throw(way);
             game.Manifest.Rejoin(Serial);
             Riding=true;
             mountedFrame=Time.frameCount;

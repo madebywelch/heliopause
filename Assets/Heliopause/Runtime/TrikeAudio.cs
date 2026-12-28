@@ -115,7 +115,7 @@ namespace Heliopause
         }
 
         internal void Tick(bool on,float speed,float throttle,bool attached,bool riding,float dt,bool loaded=false,
-            float water=0,TrikeFlood.Stage flood=TrikeFlood.Stage.Dry)
+            float water=0,TrikeFlood.Stage flood=TrikeFlood.Stage.Dry,bool flying=false)
         {
             if(game.Halted || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
             if(game.Lost || !motor || !motor.isActiveAndEnabled || !float.IsFinite(speed) || !float.IsFinite(throttle))
@@ -174,8 +174,8 @@ namespace Heliopause
             torque=Mathf.Lerp(torque,on?demand:0,1-Mathf.Exp(-13*dt));
             spin=Mathf.MoveTowards(spin,on?1:0,dt*(on?2.8f:1.9f));
             Loop(motor,drive*spin*(.13f*torque+.07f*rotation),.67f+1.1f*rotation);
-            Roll(speed,path*settings.engine,riding,dt);
-            Ride(path*settings.steps,riding,dt);
+            Roll(flying?0:speed,path*settings.engine,riding,dt);
+            Ride(path*settings.steps,riding,flying,dt);
             Growth(path*settings.steps,dt);
         }
 
@@ -302,17 +302,18 @@ namespace Heliopause
 
         // The forks top out when the wheels change height faster than the
         // dampers move. Read it from the chassis, so replicas knock as well.
-        void Ride(float gain,bool riding,float dt)
+        void Ride(float gain,bool riding,bool flying,float dt)
         {
             jolt-=dt;
             var here=root.localPosition;
             float rise=Vector3.Dot(here-resting,root.localRotation*Vector3.up)/dt;
             bool jumped=(here-resting).sqrMagnitude>1;
             resting=here;
+            // Nothing knocks when the wheels let go. The landing is the sound.
             float change=Mathf.Abs(rise-heave);
-            heave=Mathf.Lerp(heave,jumped?0:rise,1-Mathf.Exp(-14*dt));
+            heave=flying?rise:Mathf.Lerp(heave,jumped?0:rise,1-Mathf.Exp(-14*dt));
             float strike=local ? driven.Impact : 0;
-            float hard=jumped ? 0 : Mathf.Max(Mathf.InverseLerp(.45f,2.4f,change),Mathf.InverseLerp(.3f,5,strike));
+            float hard=jumped ? 0 : Mathf.Max(flying?0:Mathf.InverseLerp(.45f,2.4f,change),Mathf.InverseLerp(.3f,5,strike));
             if(hard<=.35f || jolt>0 || !(gain>0)) return;
             jolt=.4f;
             knock.volume=gain*(riding?.5f:.62f)*Mathf.InverseLerp(.1f,1,hard);

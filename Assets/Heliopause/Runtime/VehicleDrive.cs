@@ -47,6 +47,10 @@ namespace Heliopause
         {
             Vector3 previous,tiltRate;
             float height,heaveRate;
+            // The frame that the view hangs in changes as the wheels leave or meet the
+            // ground. The eye gets there a little later.
+            Vector3 bridge;
+            internal void Bridge(Vector3 from,Vector3 to) { if(Up!=Vector3.zero) bridge+=from-to; }
             internal Vector3 Up {get;private set;}
             internal float Heave => height-previous.y;
 
@@ -57,7 +61,7 @@ namespace Heliopause
                     Up=up;
                     previous=p;
                     height=p.y;
-                    tiltRate=Vector3.zero;
+                    tiltRate=bridge=Vector3.zero;
                     heaveRate=0;
                     return;
                 }
@@ -68,7 +72,8 @@ namespace Heliopause
                 height=Mathf.SmoothDamp(height,p.y,ref heaveRate,.11f,8,dt);
                 height=Mathf.Clamp(height,p.y-.045f,p.y+.045f);
                 var smooth=Vector3.SmoothDamp(Up,up,ref tiltRate,.12f,8,dt);
-                Up=(up+Vector3.ClampMagnitude(smooth-up,.055f)).normalized;
+                bridge*=Mathf.Exp(-dt/.18f);
+                Up=(up+Vector3.ClampMagnitude(smooth-up,.055f)+bridge).normalized;
                 previous=p;
             }
         }
@@ -204,6 +209,7 @@ namespace Heliopause
             Follow(dt);
             Carry();
             if(Loose) Tumble(dt);
+            else if(InAir) Fly(0,0,true,dt); // Its driver was taken out of the seat.
             else Suspend(Weight(out var vertical)*Buoyed,vertical,dt);
             Frame.Pose();
             dust?.Tick(0,dt);
@@ -224,6 +230,7 @@ namespace Heliopause
             unsettled-=dt;
             // One that lies where it fell may fall on.
             if(Loose) { still=0; return; }
+            if(InAir) return;
             if(Aloft || OnDeck(Root.position)) return;
             // One that still stands stays, or it would climb out of a tunnel.
             contact.Reset();
@@ -260,6 +267,7 @@ namespace Heliopause
 
         void Drive(float power,float turn,bool brake,float dt)
         {
+            if(InAir) { Fly(power,turn,brake,dt); return; }
             var delta=Vector3.zero;
             bool carried=Ramp?.RiderMotion(Root.position,out delta)==true;
             // Water carries part of the weight and drags at everything below
@@ -301,7 +309,9 @@ namespace Heliopause
                 bool metal=OnDeck(p);
                 float grade=Downhill(), was=speed;
                 speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake || park,pace.Brake,Spec.Slides);
-                if(!brake && power!=0)
+                // Wheels that touch nothing neither slow it nor push.
+                if(floating) speed=was;
+                else if(!brake && power!=0)
                 {
                     float limit=Pushed?shove:metal?pace.Deck:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
                     float target=power*(power<0 ? Mathf.Min(pace.Reverse,limit) : limit);
@@ -332,9 +342,11 @@ namespace Heliopause
                     angle=Mathf.Rad2Deg*distance*(fore-aft)/Spec.Base;
                     pivot-=Spec.Base*aft/(aft-fore);
                 }
-                angle*=Mathf.Lerp(.4f,1,buoyed);
+                angle*=floating?0:Mathf.Lerp(.4f,1,buoyed);
                 if(Spec.Slides) contact.Hold(this,was,grade,gravity,vertical,brake || park,step,ref angle,ref distance);
-                else skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?pace.Scrub:Mathf.Lerp(pace.Skid,pace.SkidLaden,laden))*buoyed*step);
+                else if(!floating) skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?pace.Scrub:Mathf.Lerp(pace.Skid,pace.SkidLaden,laden))*buoyed*step);
+                yawing=angle*Mathf.Deg2Rad/step;
+                float level=Vector3.ProjectOnPlane(Root.forward,vertical).magnitude;
                 var yaw=Root.rotation*Quaternion.Euler(0,angle,0);
                 // Advance on the rear axle's arc, including any residual
                 // sideways motion from a glancing blow.
@@ -345,13 +357,20 @@ namespace Heliopause
                     next+=delta;
                     carried=false;
                 }
-                if(!SeatWheels(next,yaw,step,out var position,out var rotation))
+                var edgeBed=default(Vector4);
+                bool clear=false, edge=!SeatWheels(next,yaw,step,out var position,out var rotation);
+                if(edge)
                 {
-                    blocked=true;
-                    speed=Mathf.MoveTowards(speed,0,18*step);
-                    skid=Vector3.MoveTowards(skid,Vector3.zero,18*step);
-                    Ride(step);
-                    continue;
+                    if(!Edge(next,yaw,vertical,out clear,out edgeBed))
+                    {
+                        blocked=true;
+                        speed=Mathf.MoveTowards(speed,0,18*step);
+                        skid=Vector3.MoveTowards(skid,Vector3.zero,18*step);
+                        Ride(step);
+                        continue;
+                    }
+                    position=next;
+                    rotation=yaw;
                 }
                 if(Obstructed(position,rotation,out var normal))
                 {
@@ -374,9 +393,29 @@ namespace Heliopause
                     continue;
                 }
                 Root.SetPositionAndRotation(position,rotation);
-                contact.Commit();
-                Ride(step);
+                if(edge)
+                {
+                    contact.Reset();
+                    Frame.Springs.Free=true;
+                    Frame.Suspend(vertical,gravity,Toe,edgeBed,step,Ramp);
+                }
+                else
+                {
+                    contact.Commit();
+                    Ride(step);
+                }
                 travel+=distance;
+                // Over an edge the plane under it tips and the frame does not. It goes on
+                // as fast over the ground as before, and not as fast along the new slope.
+                if(Frame.Springs.Free && (floating || landing<=0))
+                    speed*=Mathf.Min(1,level/Mathf.Max(.1f,Vector3.ProjectOnPlane(Root.forward,vertical).magnitude));
+                // Commit this step before casting for touchdown. Otherwise a rear
+                // tyre can hit the very lip it is leaving and trigger a rollover.
+                if(!clear && !Leaves(vertical,gravity,step)) continue;
+                Frame.Drive(steer,travel,speed);
+                TakeOff(vertical);
+                Fly(power,turn,brake,left);
+                return;
             }
             if(Spec.Slides && Frame.Springs.Tipping(Mathf.Asin(Mathf.Clamp(Vector3.Dot(Root.right,vertical),-1,1)))) Overturn();
             Frame.Drive(steer,travel,speed);

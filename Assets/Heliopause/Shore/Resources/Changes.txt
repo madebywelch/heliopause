@@ -1,3 +1,11 @@
+0114
+- The Trike and Drover can jump a crest or drive off a ledge
+- Each planet's gravity carries you back down onto the suspension
+- A jump in progress keeps its speed and direction on reload
+- Leaving a steep wreck keeps your view above the ground
+- Press E at the open stern to climb back into a tilted Dray
+- Storm clouds blend where their tops meet high over Vesper
+
 0113
 - Frost creeps up your visor in the cold, heavier suits hold it off
 - Wipe rime off the glass by hand, breath ice only melts in the warm

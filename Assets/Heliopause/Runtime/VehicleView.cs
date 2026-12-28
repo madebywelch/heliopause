@@ -87,7 +87,7 @@ namespace Heliopause
             // One that rolls over shows its nose in every direction. The view waits.
             float off=ride.Loose || nose.sqrMagnitude<.05f ? 0 : Vector3.SignedAngle(ahead,nose,up);
             ahead=Quaternion.AngleAxis(Mathf.SmoothDampAngle(0,off,ref turning,.20f,400,dt),up)*ahead;
-            slope=Mathf.Lerp(slope,ride.Loose?0:Pitch(root),ease(3.2f));
+            slope=Mathf.Lerp(slope,ride.Loose || ride.InAir?0:Pitch(root),ease(ride.InAir?1.2f:3.2f));
             // Bumps stay with the wheels. A steady climb must not leave the view behind.
             float rise=Vector3.Dot(root.position-last,up);
             if(Mathf.Abs(rise)<1.5f && dt>0)

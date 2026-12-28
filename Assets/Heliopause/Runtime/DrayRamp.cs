@@ -199,10 +199,16 @@ namespace Heliopause
             float t=Mathf.InverseLerp(a.t,b.t,progress);
             // Only the last part of the stroke knows about the ground.
             float ground=(degrees-slope)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.5f,1,progress));
-            rig.Turn("Ramp inner",Mathf.Lerp(a.inner,b.inner,t)+ground);
+            float innerAngle=Mathf.Lerp(a.inner,b.inner,t)+ground;
+            rig.Turn("Ramp inner",innerAngle);
             rig.Turn("Ramp outer",Mathf.Lerp(a.outer,b.outer,t));
             rig.Turn("Ramp toe",5*Mathf.InverseLerp(.86f,1,progress));
-            rig.Turn("Ramp bridge",Mathf.Clamp(Mathf.Lerp(a.bridge,b.bridge,t)+Mathf.Max(0,-ground),0,90));
+            // The short plate rests on the leaf, not the ground. Sample its
+            // clearance at the actual hinge angle, including the slope correction.
+            while(i>1 && folds[i-1].inner>innerAngle) i--;
+            while(i<folds.Length-1 && folds[i].inner<innerAngle) i++;
+            (a,b)=(folds[i-1],folds[i]);
+            rig.Turn("Ramp bridge",Mathf.Lerp(a.bridge,b.bridge,Mathf.InverseLerp(a.inner,b.inner,innerAngle)));
             foreach(var ram in rams) rig.Follow(ram);
         }
 

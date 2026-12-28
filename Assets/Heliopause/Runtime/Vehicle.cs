@@ -50,7 +50,7 @@ namespace Heliopause
         internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,Peer,Serial);
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
         public bool Inside => Left==null && Ramp!=null && Hold.Holds(Spec,Root.position,Root.rotation);
-        public bool Docked => !Riding && Inside && !Loose;
+        public bool Docked => !Riding && !InAir && Inside && !Loose;
         // Left the ship through an open stern. A depot brings it back to its berth.
         internal bool Gone { get; private set; }
         // Far below any deck, where no eye, ray or crewmate meets it.
@@ -149,8 +149,8 @@ namespace Heliopause
         {
             Root.SetPositionAndRotation(p,r);
             Frame.Springs.Forget();
-            speed=0;
-            skid=Vector3.zero;
+            Land();
+            velocity=spin=Vector3.zero;
             Loose=false;
             contact.Reset();
             if(Left!=null) Left=Perch.Capture(game,p,r);
@@ -284,7 +284,7 @@ namespace Heliopause
         internal bool TryLeave(CharacterController motor,out string reason)
         {
             reason="Brake before dismounting";
-            if(!CanDrive || Loose && !Resting || Mathf.Abs(speed)>.38f || skid.sqrMagnitude>.14f) return false;
+            if(!CanDrive || InAir || Loose && !Resting || Mathf.Abs(speed)>.38f || skid.sqrMagnitude>.14f) return false;
             reason="Wait for the ramp to settle";
             if(BlocksRamp && Ramp.Moving) return false;
             reason="Move to clear ground to dismount";
@@ -297,8 +297,8 @@ namespace Heliopause
         void Release(Vector3 feet)
         {
             Powered=Riding=Braking=blocked=CrewBlocked=false;
-            speed=Throttle=Impact=0;
-            skid=Vector3.zero;
+            Throttle=Impact=0;
+            if(!InAir) { speed=0; skid=Vector3.zero; }
             chassis.enabled=true;
             ShowFreight();
             rider?.Hide();

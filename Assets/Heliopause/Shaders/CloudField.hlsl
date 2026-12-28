@@ -81,23 +81,41 @@ struct CloudPlace
     float y, see;            // height, finest size worth drawing
 };
 
-// The great storm nearest to a place: kilometres down the wind aloft and
-// across it from the middle, and its strength.
-float3 CloudStormAt(float3 surface)
+// Kilometres down the wind aloft and across it from the middle of each great
+// storm. Those that are not there lie far away.
+struct CloudStorms { float4 along, across, away; };
+
+float4 StormForce() { return max(0,float4(_CloudStorm[0].w,_CloudStorm[1].w,_CloudStorm[2].w,_CloudStorm[3].w)); }
+float Most(float4 v) { return max(max(v.x,v.y),max(v.z,v.w)); }
+float Least(float4 v) { return min(min(v.x,v.y),min(v.z,v.w)); }
+
+CloudStorms CloudStormsAt(float3 surface)
 {
     float3 side = cross(cross(_CloudNorth.xyz,_CloudEast.xyz),_CloudLee.xyz);
-    float3 storm = float3(900,900,0);
-    float best = 1e18;
+    CloudStorms s;
     [unroll] for (int i=0;i<4;i++)
     {
         float3 d = surface-_CloudStorm[i].xyz;
-        // One that has only begun to form takes no room from those that stand.
-        float r = dot(d,d)/max(1e-6,_CloudStorm[i].w*_CloudStorm[i].w);
-        if (_CloudStorm[i].w<=0 || r>=best) continue;
-        best = r;
-        storm = float3(dot(d,_CloudLee.xyz)*.001,dot(d,side)*.001,_CloudStorm[i].w);
+        bool there = _CloudStorm[i].w>0;
+        s.along[i] = there ? dot(d,_CloudLee.xyz)*.001 : 900;
+        s.across[i] = there ? dot(d,side)*.001 : 900;
     }
-    return storm;
+    s.away = sqrt(s.along*s.along+s.across*s.across);
+    return s;
+}
+
+// The one storm that a place belongs to, for its tower, its rain and its shelf: where
+// it stands from the middle, and its strength. The place next to it may belong to
+// another, half way between the two. Whatever reaches as far as that has to ask all
+// of them, or it ends there in a dead straight cut that shows from high up.
+float3 CloudStormAt(CloudStorms s, out float other)
+{
+    // One that has only begun to form takes little room from those that stand.
+    float4 force = StormForce(), claim = s.away-12*force;
+    float best = Least(claim);
+    int i = claim.x==best ? 0 : claim.y==best ? 1 : claim.z==best ? 2 : 3;
+    other = Least(s.away+900*float4(i==0,i==1,i==2,i==3));
+    return float3(s.along[i],s.across[i],force[i]);
 }
 
 // The wind turns with height, so a storm leans and spreads off to one side.
@@ -121,29 +139,21 @@ float StormTrunk(float2 at, float climb)
 
 // How far from the middle of its plate of ice, which trails off downwind, for
 // all the great storms at once, and the densest ice over a place.
-// Plates run into one another. That of the nearest storm alone would end in a
-// straight cut half way to the next one.
-float4 StormPlates(float3 surface)
+// Plates run into one another without a seam.
+float4 StormPlates(CloudStorms s)
 {
-    float3 side = cross(cross(_CloudNorth.xyz,_CloudEast.xyz),_CloudLee.xyz);
-    float4 along, across, none;
-    [unroll] for (int i=0;i<4;i++)
-    {
-        float3 d = surface-_CloudStorm[i].xyz;
-        along[i] = dot(d,_CloudLee.xyz)*.001;
-        across[i] = dot(d,side)*.001;
-        none[i] = _CloudStorm[i].w>0 ? 0 : 1000;
-    }
-    float4 a = (along*StormShear.x+across*StormShear.y-22)/1.5, b = (across*StormShear.x-along*StormShear.y)/.95;
-    return sqrt(a*a+b*b)+none;
+    float4 a = (s.along*StormShear.x+s.across*StormShear.y-22)/1.5, b = (s.across*StormShear.x-s.along*StormShear.y)/.95;
+    return sqrt(a*a+b*b);
 }
 
-float StormIce(float3 surface, float2 rim, float ragged)
+float StormIce(CloudStorms s, float2 rim, float ragged)
 {
-    float4 plate = float4(_CloudStorm[0].w,_CloudStorm[1].w,_CloudStorm[2].w,_CloudStorm[3].w)
-                 * smoothstep(rim.x,rim.y,StormPlates(surface)+ragged);
-    return max(max(plate.x,plate.y),max(plate.z,plate.w));
+    float4 plate = StormForce()*smoothstep(rim.x,rim.y,StormPlates(s)+ragged);
+    plate *= plate;
+    return min(1,sqrt(sqrt(dot(plate,plate))));
 }
+
+float StormIce(float3 surface, float2 rim, float ragged) { return StormIce(CloudStormsAt(surface),rim,ragged); }
 
 // What the map and the slow noise say about a point's column.
 struct CloudColumn
@@ -156,6 +166,7 @@ struct CloudColumn
     float deep, sheet, full; // tower, layered deck, how closely it may fill
     float great, melt;       // inside a great storm, and where it feeds its ice
     float3 place;            // CloudStormAt
+    CloudStorms storms;
     float4 broad, shape;     // swells of ten kilometres, heads of one to three
 };
 
@@ -202,17 +213,18 @@ float CloudGap(CloudPlace p, float humidity, float rise)
     if (p.y>lid.x && map.a<=0) bank = max(bank,min((p.y-lid.x)/down,2600));
     if (p.y<base-300 && map.r<.40) bank = max(bank,min((base-300-p.y)/climb,map.g<.17 ? 4000 : 900));
     if (bank<=0) return 0;
-    float3 storm = CloudStormAt(p.surface);
-    if (storm.z<=0 || dot(storm.xy,storm.xy)>41000) return bank;
-    float4 plates = StormPlates(p.surface);
-    float wide = min(min(plates.x,plates.y),min(plates.z,plates.w));
+    CloudStorms storms = CloudStormsAt(p.surface);
+    if (Least(storms.away)>200) return bank;
+    float wide = Least(StormPlates(storms));
     if (wide>120) return bank;
     float gap = max(0,(wide-41)*930);
     if (p.y>AnvilBase+2700) gap = max(gap,(p.y-AnvilBase-2700)/down);
     if (p.y<AnvilBase-3100)
     {
-        float trunk = (StormTrunk(storm.xy,StormClimb(p.y))-3.4)*600;
-        if (p.y<2700) trunk = min(trunk,(length(storm.xy)-15.5)*900);
+        float other;
+        float3 storm = CloudStormAt(storms,other);
+        float trunk = (min(StormTrunk(storm.xy,StormClimb(p.y)),other-25)-3.4)*600;
+        if (p.y<2700) trunk = min(trunk,(Least(storms.away)-15.5)*900);
         gap = max(gap,min(trunk,(AnvilBase-3100-p.y)/climb));
     }
     return min(bank,gap);
@@ -222,7 +234,9 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
 {
     CloudColumn c;
     c.broad = CloudShape(p.air.yzx,41300,p.see*lerp(1,3.5,smoothstep(110,300,p.see)));
-    c.place = CloudStormAt(p.surface);
+    float other;
+    c.storms = CloudStormsAt(p.surface);
+    c.place = CloudStormAt(c.storms,other);
     float fair = 2040-660*humidity, fall = max(0,fair-1100-p.y);
     // Wind is faster aloft, so everything leans. Above the foot the outline
     // is stirred as well: no wall stands straight up, and heads roll out over
@@ -234,8 +248,9 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     float4 map = CloudMap(p.surface+stray,p.see,700*smoothstep(fair-400,fair+2200,p.y));
     c.great = c.melt = 0;
     c.trunk = 1e5;
-    float core = 0, calm = 0;
-    if (c.place.z>0 && dot(c.place.xy,c.place.xy)<4900)
+    // Air sinks round every storm, so what stands beside one stays low.
+    float core = 0, calm = Most(StormForce()*smoothstep(62,34,c.storms.away));
+    if (Least(c.storms.away)<70)
     {
         float4 warp = CloudShape(p.air-p.up*(p.y*.75),29000,p.see);
         float climb = StormClimb(p.y), ragged = (warp.r-.5)*6+(warp.g-.5)*4;
@@ -243,10 +258,9 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
         c.great = c.place.z*smoothstep(2.7,-2.7,trunk);
         c.trunk = (trunk-2.7)*600;
         // Near the ice it dissolves outwards into the plate that it feeds.
-        c.melt = c.place.z*max(smoothstep(.78,.95,climb),max(smoothstep(.55,.86,climb)*smoothstep(-5,4,trunk),
+        c.melt = Most(StormForce()*smoothstep(70,50,c.storms.away))*max(smoothstep(.78,.95,climb),max(smoothstep(.55,.86,climb)*smoothstep(-5,4,trunk),
                                .75*smoothstep(.30,.47,climb)*smoothstep(-.4,1.9,trunk)));
-        // Air sinks round it, so what stands beside it stays low.
-        calm = c.place.z*smoothstep(1,5,trunk)*smoothstep(62,34,length(c.place.xy));
+        calm *= smoothstep(1,5,trunk);
         // Rain trails behind its cloud, frays the further it falls, and its
         // rim dries up on the way.
         float km = fall*.001;
@@ -281,7 +295,7 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     c.shape = 0;
     [branch] if (c.cover>=.01 && p.y>c.base && p.y<c.base+1.2*c.depth) c.shape = CloudHeads(p.air,p.y,c.deep,p.see,c.broad);
     c.anvil = max(0,map.a);
-    [branch] if (c.place.z>0 && dot(c.place.xy,c.place.xy)<10000) c.anvil = max(c.anvil,StormIce(p.surface,float2(35,9),(c.broad.r-.5)*17));
+    [branch] if (Least(c.storms.away)<100) c.anvil = max(c.anvil,StormIce(c.storms,float2(35,9),(c.broad.r-.5)*17));
     return c;
 }
 
@@ -312,11 +326,18 @@ float CloudMass(CloudColumn c, float4 shape, float y, out float hn)
     return min(mass,lerp(parent*2.2+.16,1,max(c.deep,c.sheet)));
 }
 
+// From where each tower feeds its ice.
+float4 CrownAway(CloudStorms s)
+{
+    float4 a = s.along-7.6, b = s.across-6.5;
+    return sqrt(a*a+b*b);
+}
+
 // The heights that hold the ice of a storm, whatever the noise makes of it.
 float2 AnvilSpan(CloudColumn c)
 {
-    float near = length(c.place.xy-float2(7.6,6.5));
-    return AnvilBase+float2(350-1900*c.anvil-1700*c.place.z*smoothstep(18,4,near),1550+1150*c.place.z*smoothstep(11,2,near));
+    float4 force = StormForce(), near = CrownAway(c.storms);
+    return AnvilBase+float2(350-1900*c.anvil-1700*Most(force*smoothstep(18,4,near)),1550+1150*Most(force*smoothstep(11,2,near)));
 }
 
 // The ice that spreads from the heads of a storm under the warm air above:
@@ -324,7 +345,7 @@ float2 AnvilSpan(CloudColumn c)
 // soft pouches underneath.
 float CloudAnvil(CloudColumn c, CloudPlace p, bool fine)
 {
-    float off = p.y-AnvilBase, near = length(c.place.xy-float2(7.6,6.5));
+    float off = p.y-AnvilBase;
     float2 span = AnvilSpan(c);
     if (c.anvil<.01 || p.y<span.x || p.y>span.y) return 0;
     float3 side = cross(p.up,_CloudTrade.xyz);
@@ -335,11 +356,14 @@ float CloudAnvil(CloudColumn c, CloudPlace p, bool fine)
     float fibre = comb.r;
     if (fine) fibre = .6*comb.r+.4*CloudFibre(flow+bow*.6,float2(5200,38000),.7,p.see).r;
     float sheet = saturate(c.anvil*1.25-.12+(fibre-.52)*lerp(2.1,.5,c.anvil));
-    near += (pouch.b-.5)*7;
+    float4 force = StormForce(), near = CrownAway(c.storms)+(pouch.b-.5)*7;
+    // The plate sinks on its way out. Where two meet each has its share in the height.
+    float4 owned = force*smoothstep(38,14,StormPlates(c.storms));
+    float sunk = dot(owned*force,smoothstep(10,50,near))/(dot(owned,1)+.05);
     float top = 700+900*(pouch.r-.45)*(.35+c.rain)+260*(fibre-.5)
               + (c.broad.r-.5)*2600*smoothstep(90,400,p.see)
-              + c.place.z*(1150*smoothstep(7.5,.5,near)-750*smoothstep(10,50,near));
-    float foot = 350-(1300*c.anvil+500*(pouch.g-.5)*c.anvil)*sheet-1700*c.place.z*smoothstep(15,4,near);
+              + 1150*Most(force*smoothstep(7.5,.5,near))-750*sunk;
+    float foot = 350-(1300*c.anvil+500*(pouch.g-.5)*c.anvil)*sheet-1700*Most(force*smoothstep(15,4,near));
     if (fine) foot -= 520*c.anvil*(CloudShape(p.air,4100,p.see).g-.5);
     float within = saturate((top-off)/300)*saturate((off-foot)/lerp(900,300,c.anvil));
     return lerp(.0042,.0016,smoothstep(150,420,p.see))*sheet*sheet*sheet*within;
