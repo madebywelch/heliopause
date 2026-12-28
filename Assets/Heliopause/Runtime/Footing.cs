@@ -667,7 +667,7 @@ namespace Heliopause
                 if (!supported) VerticalSpeed = climb;
             }
             if (motor.slopeLimit != (outside ? 50 : 45)) motor.slopeLimit = outside ? 50 : 45;
-            float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : stepOffset;
+            float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : soil.Stoops && !low && stance>0 ? .04f : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)
             {

@@ -1,3 +1,8 @@
+0105
+- Foam sprayed into a drawer goes in with it and comes out again
+- Foam sticks to doors, lockers, seats and machines where you aim
+- Walking into a wall no longer makes you crouch
+
 0104
 - Dray: no more gaps in cab, keel, steps and window frames
 - Dray: cab springs are bolted to the belly and stand on real brackets

@@ -148,7 +148,7 @@ namespace Heliopause
             }
             mesh.RecalculateBounds();
             if(part==Part.Tyre) VehicleTyre.Ready(mesh,.190f,.252f);
-            else mesh.UploadMeshData(true);
+            else mesh.UploadMeshData(level>0);
             return default;
         }
 

@@ -126,7 +126,8 @@ namespace Heliopause
             var mesh=Finish(name,finishes,out _);
             mesh.SetUVs(5,used);
             used.Clear();
-            mesh.UploadMeshData(true);
+            // Foam lies on it, see DrawnFaces.
+            mesh.UploadMeshData(false);
             return mesh;
         }
     }
@@ -200,7 +201,7 @@ namespace Heliopause
             mesh.SetColors(paints);
             mesh.SetUVs(0,made);
             mesh.SetTriangles(faces,0);
-            if(sealedUp) mesh.UploadMeshData(true);
+            if(sealedUp) mesh.UploadMeshData(false);
             return mesh;
         }
     }

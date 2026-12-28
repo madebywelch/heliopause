@@ -105,7 +105,7 @@ namespace Heliopause
             var offset=Vector3.zero;
             for(var t=part;t!=Body;t=t.parent) offset+=t.localPosition;
             Relief.Add(vertices,offset);
-            mesh.UploadMeshData(true);
+            mesh.UploadMeshData(false);
             part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             part.gameObject.AddComponent<MeshRenderer>().sharedMaterials=surfaces;
         }

@@ -44,7 +44,7 @@ namespace Heliopause
             var binds=new Matrix4x4[Ring+1];
             for(int i=0;i<=Ring;i++) binds[i]=Matrix4x4.Rotate(i<Ring?Quaternion.Inverse(Quaternion.Euler(i*Arc,0,0)):Quaternion.identity);
             mesh.bindposes=binds;
-            mesh.UploadMeshData(true);
+            mesh.UploadMeshData(false);
         }
 
         static void Weigh(Mesh mesh,float bead,float tread)

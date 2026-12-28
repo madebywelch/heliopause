@@ -58,6 +58,8 @@ namespace Heliopause
         // What stoops in time does not bump into the roof it stoops for.
         float fits=10;
         bool known;
+        // The highest step he takes.
+        readonly float tread;
         Vector3 Up => body.up;
         float Radius => capsule.radius;
         float Height => Mathf.Min(capsule.height,fits);
@@ -71,6 +73,7 @@ namespace Heliopause
         internal SoilMotor(CharacterController capsule)
         {
             this.capsule=capsule;
+            tread=capsule.stepOffset;
             body=capsule.transform;
         }
 
@@ -159,21 +162,61 @@ namespace Heliopause
             // A stair goes under its lintel by one tread after the other, and the boots
             // leave a tread only at its edge.
             const float Tread=.3f;
-            if(!soft) rise=way!=Vector3.zero && Ray(from+way*.5f,-Up,low+.6f,out var ahead) ? (low-ahead.distance)*2 : 0;
+            if(!soft) rise=way!=Vector3.zero ? Flight(from,way,low) : 0;
             // The controller tries every step with the body lifted by a tread, so on a
             // stair the head needs that much more, or a lintel stops him dead.
-            if(!soft && Mathf.Abs(rise)>.2f) lift=capsule.stepOffset;
+            if(!soft && Mathf.Abs(rise)>.2f) lift=tread;
+            // What stands in the way is no roof. He bows only where a bowed body gets through, or he
+            // would curtsy to every cupboard and leaning pane he walks against. Along a wall he
+            // goes where it leads him. A stair has treads in the way.
+            if(!soft && lift==0 && way!=Vector3.zero && Barred(way,.6f,least,out var wall))
+            {
+                var along=Vector3.ProjectOnPlane(way,Vector3.ProjectOnPlane(wall.normal,Up).normalized);
+                float share=along.magnitude;
+                const float slides=.5f;
+                way=share>.3f && !Barred(along/share,slides,least,out _) ? along/share : Vector3.zero;
+                apart=Mathf.Min(apart*share,slides/3);
+            }
             for(int i=0;i<4;i++)
             {
                 if(i>0 && (way==Vector3.zero || Physics.SphereCast(from,.12f,way,out _,apart*i,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))) break;
                 // Going up or down the roof does the same.
                 var at=from+way*(apart*i)+Up*Mathf.Clamp(rise*(soft ? apart*i : Mathf.Max(0,apart*i-Tread)),-.5f,.4f);
-                if(Physics.SphereCast(at-Up*wide,wide,Up,out var roof,standing-low+spare+lift,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                // What only grazes his shoulder is a plate on the wall. Then the middle of him counts.
+                bool Roof(float round,out RaycastHit hit) => Physics.SphereCast(at-Up*round,round,Up,out hit,standing-low+spare+lift,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(Roof(wide,out var roof) && (soft || Vector3.Dot(roof.normal,Up)<-.5f || Roof(.6f*wide,out roof)))
                     room=Mathf.Min(room,low+roof.distance-spare-lift);
             }
+            Stoops=!soft && lift==0 && room<standing;
             room=Mathf.Max(least,room);
             if(soft) fits=room;
             return room;
+        }
+
+        bool Barred(Vector3 way,float far,float least,out RaycastHit wall)
+        {
+            float slim=Radius-.06f;
+            return Physics.CapsuleCast(body.position+Up*(tread+slim),body.position+Up*(least-slim),slim,way,out wall,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
+        // He stoops on a level floor. There a body that is lifted for a step meets the roof again.
+        internal bool Stoops { get; private set; }
+
+        // How a stair rises for each metre ahead. A wall is none, a ledge before a wall is none
+        // either, and a table or a locker goes up by more than anybody can step.
+        float Flight(Vector3 from,Vector3 way,float low)
+        {
+            const float reach=.5f, stand=.8f;
+            float last=0;
+            for(int i=1;i<=3;i++)
+            {
+                if(!Ray(from+way*(.05f+.15f*i),-Up,low+.6f,out var step)) return 0;
+                float high=low-step.distance;
+                if(Mathf.Abs(high-last)>tread+.06f) return 0;
+                last=high;
+            }
+            var along=way*stand+Up*(last*stand/reach);
+            return Ray(from,along.normalized,along.magnitude,out _) ? 0 : last/reach;
         }
 
         // What a slope leaves of the pace. Forty degrees up is slow and steady.

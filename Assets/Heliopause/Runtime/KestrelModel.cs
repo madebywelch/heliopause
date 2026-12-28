@@ -327,6 +327,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            DrawnFaces.Halt();
             foreach(var part in parts) if(part.Mesh) Release(part.Mesh);
             foreach(var mesh in pieces) if(mesh) Release(mesh);
             // A coarser level only borrows the rig.

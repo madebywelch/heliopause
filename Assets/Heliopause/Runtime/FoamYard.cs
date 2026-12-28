@@ -37,6 +37,8 @@ namespace Heliopause
         readonly AudioSource spray, squelch, cough;
         // The socket in the ship and at home where cans are filled.
         internal readonly FoamFiller Filler;
+        // What is drawn aboard, inside of every drawer too.
+        internal readonly DrawnFaces Drawn;
         Mesh jet, ball, chip;
         GameObject stream;
         MaterialPropertyBlock look;
@@ -65,6 +67,7 @@ namespace Heliopause
         internal FoamYard(Expedition game)
         {
             this.game=game;
+            Drawn=new DrawnFaces(game);
             player=game.GetComponent<CharacterController>();
             AudioSource Voice(string name,float far)
             {
@@ -137,6 +140,8 @@ namespace Heliopause
         // What the surface belongs to: a hull, or the planet under it.
         int Owner(Collider what,Vector3 at)
         {
+            if(Drawn.Aboard(what)) return Deck;
+            if(Drawn.Home(what)) return FoamClump.Planet;
             var root=what.transform.root;
             if(root.name.StartsWith("Remote ",StringComparison.Ordinal) && game.Crew?.Active==true)
             {
@@ -163,6 +168,9 @@ namespace Heliopause
             // A new valve needs a moment, and the last foam hangs after.
             int slot=Slot();
             Filler.Tick(k,slot,dt);
+            Drawn.Tick(Ready || beads.Count+blobs.Count>0);
+            if(clumps.Count>0 || Ready) Drawn.Sync();
+            Drawn.Homes(Ready || beads.Count+blobs.Count>0);
             bool on=Ready && !game.Pack.Open && !game.Paused && k?.Held(Act.Click)==true && game.Tools.Spout && Filler.Held<=0;
             bool empty=on && (slot<0 || game.Pack.Store.Slots[slot].Charge>=Items.Can);
             if(empty && !told)
@@ -251,10 +259,15 @@ namespace Heliopause
 
         bool Cast(Vector3 from,Vector3 way,float far,out RaycastHit hit)
         {
-            hit=default;
+            // A box of the ship does not count where the thing itself is drawn behind its face.
+            float behind=game.Outside ? .3f : 1.2f;
+            bool seen=Drawn.Cast(from,way,far+behind,out var drawn);
+            hit=drawn;
             int n=Physics.RaycastNonAlloc(from,way,hits,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
             for(int i=0;i<n;i++)
-                if(hits[i].collider!=player && (best<0 || hits[i].distance<hits[best].distance)) best=i;
+                if(hits[i].collider!=player && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i].collider) &&
+                    !(seen && drawn.distance<hits[i].distance+behind && Drawn.Covers(hits[i].collider))) best=i;
+            if(seen && drawn.distance<=far && (best<0 || drawn.distance<hits[best].distance)) return true;
             if(best<0) return false;
             hit=hits[best];
             return true;
@@ -631,7 +644,7 @@ namespace Heliopause
                 b.age+=dt;
                 if(b.falls) b.v+=Pull(b.p)*dt;
                 float swollen=b.r*Lerp(1,1.7f,Clamp01(b.age/2)), step=b.v.magnitude*dt;
-                if(step>0 && Physics.SphereCast(b.p,swollen*.6f,b.v/(step/dt),out var hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.collider!=player)
+                if(step>0 && Cast(b.p,b.v/(step/dt),step+swollen*.6f,out var hit))
                 {
                     blobs.RemoveAt(i);
                     Land(hit.collider,Skin(hit.point,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.falls);
@@ -810,6 +823,7 @@ namespace Heliopause
             if(step) Object.Destroy(step);
             if(crack) Object.Destroy(crack);
             Filler.Dispose();
+            Drawn.Dispose();
             Shader.SetGlobalInteger(CountId,0);
             if(stream) Object.Destroy(stream);
             foreach(var mesh in new[]{ jet,ball,chip }) if(mesh) Object.Destroy(mesh);

@@ -518,7 +518,7 @@ namespace Heliopause
             else if(!confirmQuit && FootButton(new Rect(RowsLeft,y,130,42),"Reset page")) confirmReset=true;
             if(keyNote!=null && !confirmReset && !confirmQuit) Line(RowsLeft+146,y+6,keyNote,amber,280);
             if(confirmQuit && !game.AtTitle)
-                Text(RowsLeft,y+6,game.Crew.Active?"Leave this crew flight?":"Resume from the last dry landing.",15,amber,250);
+                Text(RowsLeft,y+6,game.Crew.Active?"Leave this crew flight?":"Continue puts you back right here.",15,amber,250);
             if(confirmQuit && FootButton(new Rect(right-250,y,82,42),"Cancel")) confirmQuit=false;
             if(FootButton(new Rect(right-160,y,160,42),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
             {

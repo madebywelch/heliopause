@@ -208,6 +208,7 @@ namespace Heliopause
 
         // The machine stands in whichever ship this pilot is in or beside.
         Transform root;
+        internal Transform Machine => root;
         MakerModel model;
         ShipType fitted;
         void Present(float dt)

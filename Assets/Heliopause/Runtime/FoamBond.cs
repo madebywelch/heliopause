@@ -131,6 +131,30 @@ namespace Heliopause
             }
         }
 
+        // When it was last pressed against a frame.
+        internal float Pressed=-9;
+        // A point in a blob, so many radii over its middle.
+        internal Vector3 Rib(int i,float over) { var b=Blobs[i]; return new Vector3(b.x,b.y,b.z)+Up*(over*b.w); }
+        internal void Lose(int i,List<(Vector3 at,float r)> off)
+        {
+            var b=Blobs[i];
+            off.Add((new Vector3(b.x,b.y,b.z),b.w));
+            Take(i);
+            stale=rush=uncooked=true;
+        }
+        internal bool Flatten(int i,List<(Vector3 at,float r)> off)
+        {
+            var b=Blobs[i];
+            if(b.w<.012f) { Lose(i,off); return true; }
+            float low=Min(stands[i]*.2f,.15f*b.w);
+            var p=new Vector3(b.x,b.y,b.z)-Up*low;
+            Blobs[i]=new(p.x,p.y,p.z,b.w*.85f);
+            stands[i]-=low;
+            reachOf=-1;
+            stale=rush=uncooked=true;
+            return true;
+        }
+
         // A lump on a door is caught when it only half fits past an edge.
         const float Rub=.35f;
         // Most of it touched this from the start, so that is what it lies against and no edge.
@@ -185,6 +209,7 @@ namespace Heliopause
         // The part that a point on this collider belongs to. Nothing is ground, or plate that stays.
         FoamHold Under(Collider what,Vector3 at,int ship)
         {
+            if(Drawn.Of(what,out var own)) return own;
             if(!what || GroundBed.Terrain(what)) return default;
             if(ship==Deck)
             {
@@ -210,13 +235,15 @@ namespace Heliopause
         bool Find(Vector3 at,Vector3 up,int ship,bool outer,out FoamHold hold)
         {
             hold=default;
+            bool aboard=!outer && ship==Deck && Drawn.Ready;
+            if(aboard && (Drawn.Cast(at+up*.06f,-up,.14f,out var drawn) ? Drawn.Of(drawn.collider,out hold) : Drawn.Touches(at,.03f,out hold))) return true;
             int n=Physics.OverlapSphereNonAlloc(at,.03f,touching,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             Collider best=null;
             float near=float.MaxValue;
             for(int i=0;i<n;i++)
             {
                 var c=touching[i];
-                if(c==player) continue;
+                if(c==player || aboard && Drawn.Covers(c)) continue;
                 float far=c is MeshCollider { convex:false } ? .0004f : (c.ClosestPoint(at)-at).sqrMagnitude+1e-7f*c.bounds.size.magnitude;
                 if(far>=near) continue;
                 near=far;
@@ -275,7 +302,7 @@ namespace Heliopause
             still=berth.World==berthWas.World && berth.Latitude==berthWas.Latitude && berth.Longitude==berthWas.Longitude &&
                 berth.Altitude==berthWas.Altitude && berth.Rotation==berthWas.Rotation;
             berthWas=berth;
-            if(waitFrames>0) waitFrames--;
+            if(waitFrames>1 || waitFrames==1 && Drawn.Settled) waitFrames--;
         }
 
         // Goes with what it sticks to, tears where that comes apart, and falls when it is gone.
@@ -293,10 +320,12 @@ namespace Heliopause
                     var lies=q*c.InTurn;
                     bool moved=!Alike(now,c.LastAt,lies,c.LastTurn,.0006f,.05f);
                     bool first=c.LastTurn.w==0 && c.LastTurn.x==0;
+                    var (from,lay)=(c.LastAt,c.LastTurn);
                     (c.LastAt,c.LastTurn)=(now,lies);
                     (at,turn)=(now,lies);
                     if(!moved || first) return;
                     Put(c,now,lies);
+                    if(Inside(c)) Squeeze(c,from,lay,now,lies);
                     if(c.Age-c.Moved>.4f) Pull(c);
                     c.Moved=c.Stirred=c.Age;
                     return;
@@ -389,7 +418,7 @@ namespace Heliopause
             {
                 var what=touching[i];
                 var id=what.GetEntityId();
-                if(what==player || what is MeshCollider { convex:false } || !Meeting(c,what,back,at,out var d)) continue;
+                if(what==player || what is MeshCollider { convex:false } || Inside(c) && Drawn.Covers(what) || !Meeting(c,what,back,at,out var d)) continue;
                 if(c.Beside(d)) c.Kin.Add(id);
             }
             foreach(var view in game.Home.Near)
@@ -479,8 +508,56 @@ namespace Heliopause
             c.Attach(hold,back*(p-at),back*q);
         }
 
+        // Aboard, foam only meets what is drawn, and not the boxes round it.
+        bool Inside(FoamClump c) => Drawn.Ready && !c.Outer && c.Ship==Deck;
+
+        // A drawer takes along what fits under the frame. What stands a little too high is
+        // pressed flat, and the rest is scraped off and falls in front of the frame.
+        void Squeeze(FoamClump c,Vector3 from,Quaternion lay,Vector3 at,Quaternion turn)
+        {
+            scraped.Clear();
+            bool flat=false;
+            for(int i=c.Blobs.Count-1;i>=0;i--)
+            {
+                if(Drawn.Meets(from+lay*c.Rib(i,.1f),at+turn*c.Rib(i,.1f),.3f*c.Blobs[i].w,c.Carrier.Body)) c.Lose(i,scraped);
+                else if(Drawn.Meets(from+lay*c.Rib(i,.7f),at+turn*c.Rib(i,.7f),.2f*c.Blobs[i].w,c.Carrier.Body)) flat|=c.Flatten(i,scraped);
+            }
+            if(!flat && scraped.Count==0) return;
+            c.Pressed=Time.time;
+            Spill(c,from,lay,.04f);
+            Squeeze(from);
+        }
+
+        // Something that is drawn goes past foam that stays.
+        void Brush(FoamClump c,Vector3 at,Quaternion turn)
+        {
+            var reach=c.Reach;
+            var box=new Bounds(at+turn*reach.center,Vector3.one*(2*reach.extents.magnitude));
+            foreach(var node in Drawn.Moved)
+            {
+                if(c.Riding && c.Carrier.Body==node.Hold.Body || !DrawnFaces.Near(node,box)) continue;
+                scraped.Clear();
+                var back=node.Turn*Quaternion.Inverse(node.WasTurn);
+                for(int i=c.Blobs.Count-1;i>=0;i--)
+                {
+                    int k=c.On(i);
+                    if(k<c.Holds.Count && c.Holds[k].Body==node.Hold.Body) continue;
+                    var p=at+turn*c.Rib(i,.1f);
+                    if(Drawn.Meets(node.At+back*(p-node.Was),p,.3f*c.Blobs[i].w,null,node)) c.Lose(i,scraped);
+                }
+                Spill(c,at,turn);
+            }
+        }
+
+        // How much of its pace a drawer keeps while it presses foam under the frame. It never stops.
+        internal float Drag(Transform body)
+        {
+            foreach(var c in clumps) if(c.Riding && c.Carrier.Body==body && Time.time-c.Pressed<.15f) return c.Wet ? .4f : .25f;
+            return 1;
+        }
+
         // Lumps that an edge has pushed off fall and lie where they land.
-        void Spill(FoamClump c,Vector3 at,Quaternion turn)
+        void Spill(FoamClump c,Vector3 at,Quaternion turn,float toss=.25f)
         {
             if(scraped.Count==0) return;
             if(!c.Wet) { Crunch(c,at); foreach(var (p,_) in scraped) Chips(at+turn*p,2); }
@@ -491,7 +568,7 @@ namespace Heliopause
                 for(int i=0;i<scraped.Count;i+=every)
                 {
                     if(blobs.Count>60) blobs.RemoveAt(0);
-                    blobs.Add(new Blob { p=at+turn*(scraped[i].at+c.Up*.02f), v=turn*c.Up*.25f+.2f*Ball(), r=Clamp(.55f*scraped[i].r,.012f,.036f), seed=9*(float)random.NextDouble(), age=2, falls=true });
+                    blobs.Add(new Blob { p=at+turn*(scraped[i].at+c.Up*.02f), v=turn*c.Up*toss+.8f*toss*Ball(), r=Clamp(.55f*scraped[i].r,.012f,.036f), seed=9*(float)random.NextDouble(), age=2, falls=true });
                 }
             }
             scraped.Clear();

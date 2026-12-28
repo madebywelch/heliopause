@@ -345,6 +345,8 @@ namespace Heliopause
         void Meet(FoamClump c,int index,Vector3 at,Quaternion turn)
         {
             if(!c.Foamy || c.Ship!=Deck && c.Ship!=FoamClump.Planet) return;
+            bool inside=Inside(c);
+            if(inside && Drawn.Moved.Count>0) Brush(c,at,turn);
             if(c.Age-c.Stirred>1.5f && c.Scanned && (index+turnOf)%6!=0) return;
             var reach=c.Reach;
             int n=Physics.OverlapBoxNonAlloc(at+turn*reach.center,reach.extents,touching,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -353,7 +355,7 @@ namespace Heliopause
             {
                 var what=touching[i];
                 var id=what.GetEntityId();
-                if(what==player || FoamClump.Shells.Contains(id)) continue;
+                if(what==player || FoamClump.Shells.Contains(id) || inside && Drawn.Covers(what)) continue;
                 // The walls of a home are one mesh. They are known as boxes as well.
                 if(c.Riding && what is MeshCollider { convex:false }) { if(c.Stirred==c.Age) Homes(c,what,at,turn); continue; }
                 new FoamHold(what.transform,what as BoxCollider).Pose(out var place,out var lies);

@@ -442,7 +442,7 @@ namespace Heliopause
                 if (part.bathroom && part!=panels[0]) continue;
                 float desired=part.open ? 1 : 0;
                 if (part.progress==desired) continue;
-                float duration=part.bathroom ? .72f : part.angle!=0 ? .57f : .43f;
+                float duration=(part.bathroom ? .72f : part.angle!=0 ? .57f : .43f)/Drag(part);
                 float next=Mathf.MoveTowards(part.progress,desired,Time.deltaTime/duration);
                 bool walking=game.Seat==Expedition.Station.Walking;
                 bool blocked=part.bathroom
@@ -460,6 +460,9 @@ namespace Heliopause
                 else Move(part,next);
             }
         }
+
+        // Foam between a drawer and its frame costs time.
+        float Drag(Part part) => game.Foam==null ? 1 : game.Foam.Drag(toilet==null || part.body==null ? part.shape.transform : toilet.Body(part.body));
 
         bool GuestBlocked(Part part,float next)
         {
