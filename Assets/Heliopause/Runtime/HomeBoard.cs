@@ -159,7 +159,7 @@ namespace Heliopause
             if(site.Has(HomeKind.Furnace) && y>=-52)
             {
                 double heat=site.Power.Now.Heat;
-                Row("Furnace",heat,heat>.005?heat<.9*Furnace.KW?"Slow, short of power":"Melts ore":"Cold");
+                Row("Furnace",heat,heat>=.9*Furnace.KW?"Melts at full heat":heat>=Furnace.Least?$"Melts. Could take {Furnace.KW:0}":heat>.005?"Almost no power":"Cold");
             }
             if(more>0) face.Text(-160,-62,$"and {more} more",11,Soft);
             face.Bar(-160,-72,320,1.2f,Rule);
@@ -333,7 +333,8 @@ namespace Heliopause
                 {
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.Locker=>"E   Open locker",
-                    HomeKind.Furnace=>("E   Open the furnace     "+HomeField.Fire(view.Site,fitting)).TrimEnd(),
+                    // With something in his hands nobody opens it, and then it must not say so.
+                    HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),
                     HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
@@ -351,6 +352,7 @@ namespace Heliopause
             homeKey=key;
             homeFitting=fitting;
             focus=Use.Home;
+            if(TipBox(out var box)) prompt+=$"     F   Tip in {box.Filled*Stuff.LumpKg:0} kg from the box";
             Prompt=prompt;
             return true;
         }

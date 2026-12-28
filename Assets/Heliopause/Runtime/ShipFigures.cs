@@ -13,7 +13,7 @@ namespace Heliopause
         public readonly int Cases, Vehicles, Seats;
         public Vector3 Size => Ship.Size;
 
-        // The heaviest case that any depot hands out.
+        // Ordinary depot cases. Bulk loads and owner-filled ore boxes stow separately.
         [NoAutoStaticsCleanup]
         static float caseKg;
         public static float CaseKg
@@ -23,7 +23,7 @@ namespace Heliopause
                 if(caseKg==0)
                     for(int from=0;from<OceanWorld.WorldCount;from++)
                     for(int to=0;to<OceanWorld.WorldCount;to++)
-                        foreach(FreightKind kind in System.Enum.GetValues(typeof(FreightKind)))
+                        for(var kind=FreightKind.Dispatch;kind<=FreightKind.Wildlife;kind++)
                             caseKg=Mathf.Max(caseKg,new Shipment{Kind=kind,Origin=from,Destination=to}.Kilograms);
                 return caseKg;
             }
@@ -34,14 +34,20 @@ namespace Heliopause
             Ship=ship;
             EmptyKg=ship.DryKg;
             Cases=ship.Carries ? CourierManifest.Limit : 0;
-            CargoKg=Cases*CaseKg;
+            // A ship with a rated load takes that much of anything, and cases are only a part of it.
+            bool rated=!float.IsPositiveInfinity(ship.LoadKg);
+            CargoKg=rated ? ship.LoadKg : Cases*CaseKg;
             Vehicles=ship.Trike ? 2 : 0;
             // The helm, and what else there is to sit on.
             Seats=1;
             if(ship.Deck!=null) foreach(var seat in new[]{ship.Deck.LoungeAft,ship.Deck.LoungeFore}) if(float.IsFinite(seat.x)) Seats++;
             // Both vehicles with a full supply of air, the cells issued with the ship and two in the Drover.
             float vehicles=ship.Trike ? VehicleSpec.Trike.Kilograms(TrikeTether.Capacity,CellLedger.Issued)+VehicleSpec.Drover.Kilograms(TrikeTether.Capacity,CellLedger.Bays) : 0;
-            FullKg=EmptyKg+WaterState.FreshCapacity+CargoKg+vehicles+HomeLedger.Issued;
+            // A rated payload already includes every provision aboard. Otherwise
+            // quote the ship with its standard belt, stock, vehicles and all cases.
+            float belt=0;
+            for(int i=1;i<Items.Count;i++) belt+=Items.Of((Inventory.Tool)i).Kg;
+            FullKg=EmptyKg+WaterState.FreshCapacity+CargoKg+(rated ? 0 : vehicles+HomeLedger.Issued+belt);
         }
     }
 }

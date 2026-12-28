@@ -27,6 +27,9 @@ namespace Heliopause
             internal readonly ShoreBuilder.Geometry fractures, veneer;
             // Where each piece of rock begins, and how far it reaches from its root.
             readonly List<(int rock, int face, float x, float z, float reach)> seats = new();
+            // Which of them are the blocks of a vein. The miner has taken those that lost their ground.
+            (int from, int to) vein;
+            const float Mined = .6f;
             readonly List<GroundStroke> strokes = new();
             readonly Action cut, bake;
             internal List<Vector3> footprint = new();
@@ -193,7 +196,9 @@ namespace Heliopause
                 if (fresh) Turn();
                 if (ore && reefs.Hill()) clearing = Clearing();
                 Outcrops();
+                vein.from = seats.Count;
                 if (ore) reefs.Raise();
+                vein.to = seats.Count;
                 if (desert) return;
                 Settle();
                 // A stone over a tunnel has yet to fall.
@@ -224,9 +229,9 @@ namespace Heliopause
                         if (GroundLedger.Disturbed(e, n)) fall = Mathf.Min(fall, GroundLedger.Top(e, n, seat) - seat);
                     }
                     if (fall > -.05f) continue;
-                    bool last = k + 1 == seats.Count;
-                    fractures.Move(rock, last ? fractures.Count : seats[k + 1].rock, fall, false);
-                    veneer.Move(face, last ? veneer.Count : seats[k + 1].face, fall, false);
+                    bool last = k + 1 == seats.Count, mined = k >= vein.from && k < vein.to && fall < -Mined;
+                    fractures.Move(rock, last ? fractures.Count : seats[k + 1].rock, fall, mined);
+                    veneer.Move(face, last ? veneer.Count : seats[k + 1].face, fall, mined);
                 }
                 fractures.Pack();
                 veneer.Pack();

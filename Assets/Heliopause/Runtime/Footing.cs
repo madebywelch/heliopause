@@ -68,6 +68,9 @@ namespace Heliopause
         internal float Gait => gait;
         // Measured ground speed, so a blocked player does not tire.
         internal float Pace { get; private set; }
+        // What a load leaves of the pace, and how far it has bent him by now.
+        float ease=1, bent;
+        float Stooped => .13f*bent*(1-stance);
         internal void ShowHelmet(bool exterior) => rig?.ShowHelmet(exterior);
 
         public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? rig.Left : rig.Right).Forward : body.forward;
@@ -550,6 +553,10 @@ namespace Heliopause
             walk *= game.Vigour;
             sprint *= game.Vigour;
             float speed = old || input==Vector3.zero ? sprint : Legs.Pace(input,walk,sprint);
+            ease = game.Load.Pace;
+            bent = Mathf.MoveTowards(bent,1-ease,dt/.8f);
+            speed *= ease;
+            walk *= ease;
             Vector3 travelDirection = body.TransformDirection(input);
             // In orbit the deck's own field reaches the treads outside the doors.
             float gravity = outside && !game.InOrbit ? Orbit.GravityAt(game.Altitude) : 9.81f;
@@ -596,7 +603,7 @@ namespace Heliopause
             {
                 if (!low && needed > 0 && Headroom(needed) < needed) low = true;
                 Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
-                speed = Mathf.Lerp(speed, (outside ? 1.45f : 1.02f) * worn.Pace, stance);
+                speed = Mathf.Lerp(speed, (outside ? 1.45f : 1.02f) * worn.Pace * ease, stance);
             }
             if (soft && supported) speed *= soil.Pace(travelDirection);
             else if (outside && supported && !old && !gravityWalk) speed *= Uphill(travelDirection);
@@ -633,7 +640,7 @@ namespace Heliopause
                 // The deck's own field also holds the boots on the treads in orbit.
                 bool deck = !outside || game.InOrbit;
                 bool laden = game.Cells?.Held != null || game.Home?.Carried != null || game.Freight?.CarriedBy(game.FreightPeer) != null;
-                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1),Style);
+                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1)*Mathf.Lerp(.45f,1,ease),Style);
                 bool wants = input!=Vector3.zero;
                 if (wants) hold=0;
                 else if (driven) hold=Brace(momentum);
@@ -708,7 +715,7 @@ namespace Heliopause
                 }
                 else if (leaping) rise = 1;
                 // Legs push equally hard anywhere and leave the ground at one speed.
-                else rise = Headroom((outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f) * worn.Jump);
+                else rise = Headroom((outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f) * worn.Jump * ease);
                 if (rise > .045f)
                 {
                     VerticalSpeed = leaping && !Climbing ? Spring(outside,soft,gravity,Mathf.Max(.02f,soft ? 1 : Headroom(outside ? Highest : .42f))) :
@@ -842,7 +849,7 @@ namespace Heliopause
                     }
                     direction = Vector3.Lerp(direction, heading, 1 - Mathf.Exp(-13 * dt));
                     float length = old ? Legs.OldStride(actual,direction) :
-                        Legs.Stride(actual,direction,outside && !game.InOrbit ? Legs.Lope(gravity) : 1);
+                        Legs.Stride(actual,direction,outside && !game.InOrbit ? Legs.Lope(gravity) : 1)*(1-.28f*bent);
                     float last = gait == 0 ? length : stride;
                     stride = Mathf.Lerp(last,length,1 - Mathf.Exp(-12 * dt));
                     float next = Legs.Next(phase,distance,last,stride);
@@ -888,7 +895,7 @@ namespace Heliopause
                 // A runner leans into the start, the turn and the stop.
                 // Up a slope or a ledge he leans in, and down a little back.
                 brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave)+
-                    (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
+                    (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero)+Vector3.back*(6*bent) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;
@@ -900,13 +907,13 @@ namespace Heliopause
                 else Physics.Raycast(body.position + up*.2f, -up, out floor, .4f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 Contacts++;
-                LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance), Water);
+                LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance) * (1 + .3f * bent), Water, bent);
                 if (Water is >.02f and <.7f && suit) waters.Splash(leg.Sole,momentum,.45f+.42f*actual,.10f);
                 if (outside && suit && Water<=.02f) waters.Drip(leg.Sole,game.Visor.Soaked.Height);
                 if (outside && suit) leg.Sink = Footprints.Stamp(game,leg.Sole,leg.Forward,leftFoot);
             }
-            if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f * felt,
-                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight * felt
+            if (control) game.eyes.transform.localPosition = new Vector3(sway * (.42f + .3f * bent) * felt,
+                1.62f - (StandingHeight - motor.height) - Stooped + .006f * (1 - 2 * wave * wave) * weight * felt
                 + (old ? -.023f * compression * felt : knees.Step - (1.5f * knees.Bend + .085f * Dip) * felt), .11f + stance * .065f);
             if(control && game.Local.Embedded) game.eyes.transform.position=game.ClearBank(game.eyes.transform.position);
         }

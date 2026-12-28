@@ -46,12 +46,12 @@ namespace Heliopause
                 if(now==shown[i]) continue;
                 shown[i]=now;
                 if(job==null) Stow(i,0);
-                else Stow(i,job.Kilograms,job.Condition,job.Kind);
+                else Stow(i,job.Kilograms,job.Condition,job.Kind,job.Mostly);
             }
         }
 
         // Lock a case to one receiver, or lift it off with zero.
-        internal void Stow(int receiver,float kilograms,float condition=1,FreightKind kind=FreightKind.Dispatch)
+        internal void Stow(int receiver,float kilograms,float condition=1,FreightKind kind=FreightKind.Dispatch,Matter ore=Matter.Air)
         {
             load[receiver]=kilograms;
             frame.Secure(receiver,kilograms>0);
@@ -62,7 +62,7 @@ namespace Heliopause
                 return;
             }
             if(!item) item=FreightCase.Build(frame.Mounts[receiver]);
-            FreightCase.Condition(item,condition,kind);
+            FreightCase.Condition(item,condition,kind,ore);
             item.gameObject.SetActive(true);
         }
 
@@ -140,9 +140,9 @@ namespace Heliopause
                 freightSlot=FreightLanded?job.Slot:-1;
                 freightAction=held!=null?FreightAction.Strap:FreightAction.Unstrap;
                 focus=Use.Freight;
-                Prompt=held!=null?"E   Strap down "+held.Contents+seat:
-                    FreightLanded?$"E   Unstrap {job.Contents}   {Mathf.RoundToInt(100*job.Condition)}%"+seat:
-                    $"Land before unstrapping {job.Contents}"+seat;
+                Prompt=held!=null?"E   Strap down "+Called(held)+seat:
+                    FreightLanded?"E   Unstrap "+Tag(job)+seat:
+                    $"Land before unstrapping {Called(job)}"+seat;
                 return true;
             }
             return false;

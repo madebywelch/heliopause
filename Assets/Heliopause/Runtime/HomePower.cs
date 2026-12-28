@@ -33,7 +33,6 @@ namespace Heliopause
         internal float Share { get; private set; }=1;
         internal Flow Now;
         double lit, trend, pressed, heated;
-        float hot=1;
         internal int Presses { get; private set; }
         // Totals of a session. Made and received equal used, given, stored and lost.
         internal double Produced, Received, Used, Given, Lost;
@@ -265,7 +264,6 @@ namespace Heliopause
             bank-=lent;
             drawn+=lent;
             heat+=lent;
-            hot=melt>0?(float)(heat/melt):1;
             heated+=heat;
             Used+=heat;
 
@@ -305,12 +303,11 @@ namespace Heliopause
             trend=dt>=60?slope:trend+(slope-trend)*(1-Math.Exp(-dt/3));
         }
 
-        // What the furnaces have been given since the last ask, and which part of what they wanted.
-        internal double Heated(out float share)
+        // What the furnaces have been given since the last ask.
+        internal double Heated()
         {
             double kWh=heated;
             heated=0;
-            share=hot;
             return kWh;
         }
 

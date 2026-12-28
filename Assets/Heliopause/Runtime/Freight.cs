@@ -79,11 +79,12 @@ namespace Heliopause
             else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
             if(success && freightAction==FreightAction.SetDown && Freight[freightSlot] is { } put) Notify(put.Contents+" stays here until somebody picks it up",2.4f);
             if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":freightAction==FreightAction.Secure?"Something is in the way":"Somebody was faster. Look again.",1.8f);
-            else if(!Crew.Visiting && freightAction==FreightAction.Deliver) Notify(Manifest.Message);
+            else if(!Crew.Visiting && freightAction==FreightAction.Deliver && Manifest[freightSlot]==null) Notify(Manifest.Message);
         }
 
         void TickFreight(float dt)
         {
+            Manifest.PumpFreight(this,dt);
             Guidance.Tick(this,dt);
             Depot.Tick(this,dt);
             TickCells(dt);
@@ -93,7 +94,7 @@ namespace Heliopause
             Journey.Tick(this,dt);
         }
 
-        internal enum Departure { Title, Solo, Resume, Crew }
+        internal enum Departure { Title, Solo, Resume, Crew, Settle }
         static Departure nextDeparture;
         static uint? nextSite;
         uint siteSeed;
@@ -118,9 +119,9 @@ namespace Heliopause
 
         public void OpenCrew()
         {
-            // A crew meets at a new landing, never at the port of a solo flight.
-            if(atPort && !spent && Fleet.Starter==Fleet.Active) MoveSite(FreshSeed());
-            if(PrepareFlight(Departure.Crew,Fleet.Starter,atPort?FreshSeed():siteSeed)) Crew.OpenMenu();
+            // A crew meets at a new landing, never at the port of a solo flight or where journeys begin.
+            if((atPort || siteSeed==LandingSite.First) && !spent && Fleet.Starter==Fleet.Active) MoveSite(FreshSeed());
+            if(PrepareFlight(Departure.Crew,Fleet.Starter,atPort || siteSeed==LandingSite.First?FreshSeed():siteSeed)) Crew.OpenMenu();
         }
 
         public void NewJourney()
@@ -128,6 +129,15 @@ namespace Heliopause
             if(!PrepareFlight(Departure.Solo,Fleet.Starter,siteSeed)) return;
             BeginSession();
             Journey.Start(this,siteSeed);
+        }
+
+        // The poor start, at once. The menu goes through RequestJourney.
+        internal void SettleOut()
+        {
+            if(!PrepareFlight(Departure.Settle,Fleet.Starter,LandingSite.First)) return;
+            BeginSession();
+            Journey.Start(this,siteSeed,true);
+            Begin();
         }
 
         public void ContinueJourney()
@@ -153,6 +163,7 @@ namespace Heliopause
             if(carried!=null) Adopt(carried);
             else if(action==Departure.Resume) ContinueJourney();
             else if(action==Departure.Solo) NewJourney();
+            else if(action==Departure.Settle) SettleOut();
             else if(action==Departure.Crew) Crew.OpenMenu();
         }
     }

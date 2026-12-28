@@ -170,6 +170,7 @@ namespace Heliopause
         // Menu clicks and Enter share these paths. Automated launches start at
         // once instead.
         public void RequestNew() => Depart(Departure.Solo,Fleet.Starter,siteSeed);
+        public void RequestJourney() => Depart(Departure.Settle,Fleet.Starter,LandingSite.First);
         public void RequestContinue()
         {
             if(Journey.Available) Depart(Departure.Resume,Journey.SavedShip,Journey.Seed);
@@ -181,7 +182,11 @@ namespace Heliopause
             JourneyError=null;
             // Only another scene can hold another ship or a second session.
             bool scene=ship!=Fleet.Active || spent;
-            if(flight==Departure.Solo && atPort)
+            if(flight==Departure.Settle)
+            {
+                if(!scene && (atPort || siteSeed!=seed)) MoveSite(seed);
+            }
+            else if(flight==Departure.Solo && (atPort || seed==LandingSite.First))
             {
                 seed=FreshSeed();
                 if(!scene) MoveSite(seed);
@@ -418,18 +423,22 @@ namespace Heliopause
         void Arrive()
         {
             var done=way;
+            // A subsequent Continue needs a fresh owner for the saved flight.
+            // A crew can still be building its site while BeginSession runs.
+            spent=true;
             way=null;
             ahead=0;
             hasten=Time.timeScale=1;
             Quieten();
             done.Close();
             appeared=Time.time;
-            if(done.Flight==Departure.Solo) Journey.Start(this,siteSeed);
+            if(done.Flight is Departure.Solo or Departure.Settle) Journey.Start(this,siteSeed,done.Flight==Departure.Settle);
             if(iris) iris.Release();
             Latecomers.Clear();
             ClosePicture();
             SetPointer(false);
             Greet();
+            if(done.Flight==Departure.Settle) Begin();
             // Nobody was there to see it begin.
             if(!Application.isFocused && !Application.isEditor) SetPaused(true);
             Debug.Log(done.Report());

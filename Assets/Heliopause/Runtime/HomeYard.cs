@@ -728,7 +728,7 @@ namespace Heliopause
             if(!game.Model && game.Crew?.Active!=true) return "This ship has no ground port     E at the post to stow";
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
-            string text=left<.35f?"Cable is at its end":$"Ship cable    {Max(1,left):0} m left";
+            string text=left<.35f?"Cable is at its end     E at the post winds it in":$"Ship cable    {Max(1,left):0} m left";
             return game.Model && Lying(game) && game.Crew?.Visiting!=true?text+"    "+game.Bearing("Ground port",game.Hull.Port.Seat):text;
         }
 

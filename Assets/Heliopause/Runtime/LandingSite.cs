@@ -132,7 +132,7 @@ namespace Heliopause
 
         public static LandingSite Find(uint sessionSeed)
         {
-            var chosen = SurveyHome(sessionSeed);
+            var chosen = sessionSeed == First && Beginning(out var beginning) ? beginning : SurveyHome(sessionSeed);
             if (!chosen.Valid) throw new InvalidOperationException($"No safe landing on {OceanWorld.Name(OceanWorld.World)} for session {sessionSeed}.");
             Reserve(null);
             return Current = chosen;

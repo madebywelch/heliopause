@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ namespace Heliopause
         void Stoke(View v,float dt)
         {
             var site=v.Site;
+            Hunger(v,dt);
             foreach(var f in site.Fittings.Values)
             {
                 if(f.Kind!=HomeKind.Furnace) continue;
@@ -25,23 +27,31 @@ namespace Heliopause
                 var furnace=Furnaces.Of(site,f.Id);
                 // The host says it once a second. In between the fire burns on here.
                 if(!Host && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
-                    furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW/(3600*Furnace.Row(furnace.State).KWh));
+                    furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
                 stove.model.Show(furnace.State,dt);
             }
             if(v.Stoves.Count==0) return;
             cold.Clear();
             foreach(ushort id in v.Stoves.Keys) if(!site.Fittings.ContainsKey(id)) cold.Add(id);
-            foreach(ushort id in cold) { v.Stoves[id].model.Dispose(); Object.Destroy(v.Stoves[id].root.gameObject); v.Stoves.Remove(id); }
+            foreach(ushort id in cold) { v.Stoves[id].model.Dispose(); UnityEngine.Object.Destroy(v.Stoves[id].root.gameObject); v.Stoves.Remove(id); }
         }
+
+        // How long the fire still has to do, as one would say it.
+        internal static string Wait(double seconds) => seconds<=0?"":seconds<55?"less than a minute":$"{Math.Ceiling(seconds/60):0} min";
 
         // One word on how a furnace is doing.
         internal static string Fire(HomeSite site,ushort id)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
-            if(state.Running) return $"{Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name}, {100*state.Done:0}%{(state.Starved?"    Short of power":"")}";
+            if(state.Running) return Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name+(state.Starved?"    Almost no power":site.Lockers.TryGetValue(id,out var ore)?"    "+Wait(furnace.Left(ore)):"");
             if(furnace.Full) return "Full";
-            foreach(var s in site.Lockers.TryGetValue(id,out var store)?store.Slots:System.Array.Empty<ItemStack>()) if(Stuff.IsMaterial(s.Item)) return "Done";
+            site.Lockers.TryGetValue(id,out var store);
+            foreach(var s in store?.Slots??System.Array.Empty<ItemStack>()) if(Stuff.IsMaterial(s.Item)) return "Done";
+            if(store!=null)
+                for(int i=0;i<Smelt.Table.Length;i++)
+                    if(store.Holds(Stuff.Item(Smelt.Table[i].Main))>0 && furnace.Lacks(store,i) is >=0 and int lack)
+                        return $"{Items.Of(Stuff.Item(Smelt.Table[i].Makes)).Name}    Needs {Crafting.Plain(Smelt.Table[i].With[lack].Ore).ToLowerInvariant()}";
             return "";
         }
     }

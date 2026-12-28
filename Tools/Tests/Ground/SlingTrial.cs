@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
@@ -329,6 +330,218 @@ namespace Heliopause
             Require(!new CourierManifest().Restore(record.Cargo,record.Credits,record.Focus),"a place that is not there is refused");
         }
 
+        static IEnumerator TankTerminal(Shipment job,bool fill)
+        {
+            var terminal=game.Depot.Terminal(job.Slot);
+            Require(terminal,"terminal on the surface");
+            var x=game.Depot.Across(job.Slot);
+            var step=terminal.TransformPoint(x,0,-1.7f);
+            place(new Vector3(step.x,0,step.z),0);
+            yield return frames(20);
+            yield return Aim(terminal.TransformPoint(x,1.06f,-.44f));
+            yield return frames(4);
+            Say($"tank at terminal: '{game.Prompt}'   hatch clear {Slings.PillowSpot(out var pos,job)}   at {pos.position}");
+            Snap(fill?"tank-issue":"tank-deliver");
+            Require(game.Depot.CanReach(game.transform.position,job.Slot,job.Id),"front of tank terminal is accessible");
+            yield return Tap(Key.E);
+            Require(job.Stage==(fill?FreightStage.Filling:FreightStage.Draining),"E at the terminal started the transfer, "+game.Prompt);
+        }
+
+        static void TankCopy(Shipment job)
+        {
+            var save=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(Journey.Portrait(game)));
+            // Batch pilots never write a real flight, so provide the surveyed
+            // dry landing that a normal autosave would have captured.
+            save.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius,
+                North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
+            Require(save.Valid() && save.Version==JourneyRecord.Schema,$"flight record validates at {job.Stage} / {job.Grams} g");
+            var mirror=new CourierManifest();
+            var wire=JsonUtility.ToJson(job.Copy());
+            Require(System.Text.Encoding.UTF8.GetByteCount(wire)<=2048,"fits the crew record");
+            Require(mirror.Restore(save.Cargo,save.Credits,save.Focus) && mirror.Focus.Grams==job.Grams && mirror.Focus.Stage==job.Stage,"saved stage and grams survive restore");
+            var copy=JsonUtility.FromJson<Shipment>(wire);
+            Require(mirror.Restore(new[]{copy},0,job.Slot) && mirror.Focus.Kilograms==job.Kilograms && mirror.Focus.Haul==job.Haul,"pilot mirror has the same sling position and mass");
+            copy.Grams=1200001;
+            Require(!mirror.Restore(new[]{copy},0) && mirror.Focus.Grams==job.Grams,"an overweight transfer is rejected atomically");
+            if(job.Stage!=FreightStage.Slung) return;
+            var box=CourierManifest.Offer(job.Origin,job.Destination,FreightKind.Dispatch);
+            (box.Slot,box.Id,box.Stage,box.Bed,box.LoadedOnce)=(1,Guid.NewGuid().ToString("N"),FreightStage.Slung,7,true);
+            Require(!mirror.Restore(new[]{job,box},0) && !mirror.Restore(new[]{box,job},0),"a case and tank cannot share the slings");
+        }
+
+        static IEnumerator ChooseTank(Vector2 point)
+        {
+            var state=new MouseState { position=point };
+            InputSystem.QueueStateEvent(Mouse.current,state.WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return frames(1);
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=point });
+            InputSystem.Update();
+            yield return frames(3);
+        }
+
+        static IEnumerator TankMarket()
+        {
+            Onlooker.On=false;
+            Page(true);
+            Stand(new Vector3(game.Hull.Deck.HelmExit.x,.06f,game.Hull.Deck.HelmExit.z));
+            yield return frames(10);
+            Seat(Expedition.Station.Helm);
+            yield return frames(60);
+            var map=game.Map;
+            game.Map.SetCourse(game,OchreStorms.World);
+            yield return Tap(Key.M);
+            yield return frames(5);
+            Require(map.Open && StarMap.AtHelm(game),"orders are available at the helm");
+            if(map.SelectedWorld!=OchreStorms.World)
+            {
+                var label=map.WorldLabel(OchreStorms.World);
+                yield return ChooseTank(label.width>0?label.center:map.WorldPixel(OchreStorms.World));
+            }
+            yield return ChooseTank(map.FreightButton.center);
+            Require(map.FreightOpen && map.SelectedWorld==OchreStorms.World,"opened the tank market");
+            Snap("tank-market");
+            yield return ChooseTank(map.OfferButton(FreightKind.Pillow).center);
+            Snap("tank-booked");
+            Require(game.Manifest.Focus is { Kind:FreightKind.Pillow, Stage:FreightStage.Pickup },"the tank row reserves a physical order");
+        }
+
+        static IEnumerator StarterTank()
+        {
+            yield return Tap(Key.M);
+            game.Equip(true);
+            Require(!game.Outside && game.Poor && game.Home.Ledger.Stock(game.FreightPeer)==180,"pilot at the helm with the starter stock");
+            foreach(int world in new[]{0,OchreStorms.World})
+            {
+                bool oil=world==0;
+                int kind=Pillow.Kind(world);
+                var cargo=CourierManifest.Offer(world,oil?OchreStorms.World:0,FreightKind.Pillow);
+                cargo.Id=Guid.NewGuid().ToString("N");
+                (cargo.Stage,cargo.LoadedOnce,cargo.Haul,cargo.Grams)=(FreightStage.Slung,true,1,Pillow.Batch(kind));
+                Require(cargo.Grams==(oil?498000:720000) && Pillow.Capacity(kind)==(oil?830000:1195000),"underfilled dispatch leaves room in the tank");
+                Require(game.Manifest.Restore(new[]{cargo},1000),"sealed batch in the slings");
+                var mass=game.Mass;
+                double r=OceanWorld.RadiusOf(world), pull=BinarySystem.Mu(world)/(r*r);
+                Say($"starter {OceanWorld.Name(world)}  load {mass.LoadKg:F1} kg, cargo {mass.CargoKg:F1}, cells {mass.CellKg:F1}, pack and stores {mass.StoreKg:F1}, lift {mass.Lift:F2} vs {pull:F2}");
+                Require(mass.RatedKg==1000 && mass.CargoKg==cargo.Kilograms && mass.LoadKg<=mass.RatedKg && mass.Lift>pull,"departure inside the Swift rating on "+OceanWorld.Name(world));
+            }
+            if(!game.EngineOn) yield return Tap(Key.I);
+            for(int i=0;i<500 && !game.DriveReady;i++) yield return frames(1);
+            float deck=game.Local.Position.y;
+            press(new[]{Key.Space});
+            for(int i=0;i<260 && game.Local.Position.y<deck+4;i++) yield return frames(1);
+            press(Array.Empty<Key>());
+            Require(game.Aloft && game.Local.Position.y>deck+3 && game.Mass.CargoKg==725,"Swift lifted with brine aboard");
+        }
+
+        static void OldCargo()
+        {
+            var ledger=new CourierManifest();
+            var dispatch=CourierManifest.Offer(0,OchreStorms.World,FreightKind.Dispatch);
+            dispatch.Id=Guid.NewGuid().ToString("N");
+            var ore=new Shipment { Id=Guid.NewGuid().ToString("N"), Name=Shipment.OreBox, Slot=1, Origin=-1, Destination=-1,
+                Kind=FreightKind.Ore, Stage=FreightStage.Slung, Bed=3, Haul=1, Condition=0, LoadedOnce=true };
+            Require(ore.Take(Stuff.Lump(Matter.Quartz,.5f))==1,"one quartz lump in a printed ore box");
+            var old=Journey.Portrait(game);
+            old.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius,
+                North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
+            foreach(int version in new[]{11,12})
+            {
+                old.Version=version;
+                old.Cargo=version==11?new[]{dispatch}:new[]{dispatch,ore};
+                var json=JsonUtility.ToJson(old).Replace("\"Grams\":0,","");
+                var prior=JsonUtility.FromJson<JourneyRecord>(json);
+                Require(prior.Valid() && ledger.Restore(prior.Cargo,prior.Credits,0) &&
+                    ledger.Focus.Kilograms==dispatch.Kilograms && ledger.Focus.Grams==0 &&
+                    (version==11 || ledger[1].Own && ledger[1].Filled==1 && ledger[1].Kilograms==8),
+                    $"schema {version} freight without a liquid field is unchanged");
+            }
+        }
+
+        static IEnumerator Tank()
+        {
+            Require(game.Hull==ShipType.Swift && OceanWorld.World==0,"Swift on Vesper");
+            OldCargo();
+            var ledger=game.Manifest;
+            float tare=game.Mass.CargoKg;
+            Require(ledger.Accept(game,OchreStorms.World,FreightKind.Pillow),"reserve an oil tank through the depot: "+ledger.Message);
+            var job=ledger.Focus;
+            Require(job.Kilograms==503 && job.Grams==0 && !ledger.Accept(game,OchreStorms.World,FreightKind.Pillow),"correct sealed weight and no duplicate dispatch");
+            yield return frames(28);
+            yield return TankTerminal(job,true);
+            Require(game.Mass.CargoKg==tare && !ledger.Cancel(game,job.Slot),"no airborne weight or cancellation during pumping");
+            for(int i=0;i<4;i++) ledger.PumpFreight(game,1);
+            yield return frames(3);
+            TankCopy(job);
+            Watch(-6.2f,1.42f,3.45f,-3.15f,.5f,0);
+            yield return frames(5);
+            Snap("tank-filling");
+            for(int i=0;i<10;i++) ledger.PumpFreight(game,1);
+            yield return frames(5);
+            Require(job.Stage==FreightStage.Ground && job.Grams==498000 && game.Mass.CargoKg==tare,"600 L of oil sealed beside Swift");
+            Require(!ledger.Act(game,job.Slot,FreightAction.Lift,game.FreightPeer),"hands cannot lift a loaded tank");
+            TankCopy(job);
+            Snap("tank-ready");
+            yield return Plate("slings in");
+            Watch(-5.5f,.88f,2.2f,-1.9f,.48f,-.15f);
+            for(int i=0;i<360 && job.Haul<.48f;i++) yield return frames(1);
+            Say($"tank in transit   {job.Stage}   {job.Haul:F2}   mass {game.Mass.CargoKg:F2} kg");
+            Require(job.Stage==FreightStage.Slung && job.Haul>=.48f && game.Mass.CargoKg==tare+503,"the winches carry one tank, not four");
+            TankCopy(job);
+            int runners=0;
+            var slings=GameObject.Find(game.Hull.Name+" cargo/Slings").transform;
+            foreach(Transform row in slings)
+            {
+                if(row.name!="Sling frame") continue;
+                var tip=row.Find("Sling slide end");
+                foreach(Transform runner in row)
+                {
+                    if(runner.name!="Sling runner" || !runner.gameObject.activeSelf) continue;
+                    runners++;
+                    Require(runner.localPosition.x+.037f<=tip.localPosition.x+.85f,"the outer runner remains supported by the telescoping rail");
+                }
+            }
+            Require(runners==4,"each lifting eye has a runner");
+            Snap("tank-winch");
+            for(int i=0;i<300 && (job.Haul<1 || Slings.Moving);i++) yield return frames(1);
+            Require(job.Haul==1 && Slings.Free(0)<0,"one tank fills every row");
+            TankCopy(job);
+            place(new Vector3(7,0,12),0);
+            Watch(-3.4f,.3f,1.75f,0,.51f,-.1f);
+            yield return frames(18);
+            Snap("tank-slung");
+            yield return Plate("slings out");
+            Watch(-5.7f,1.35f,3.4f,-2f,.66f,-.15f);
+            for(int i=0;i<420 && job.Stage!=FreightStage.Ground;i++) yield return frames(1);
+            Say($"tank down   {job.Stage}   {job.Grams} g   ship cargo {game.Mass.CargoKg} kg");
+            Require(job.Stage==FreightStage.Ground && job.Grams==498000 && game.Mass.CargoKg==tare,"set down intact with no residual weight");
+            Require(!ledger.Act(game,job.Slot,FreightAction.Deliver,game.FreightPeer),"cannot drain at the wrong depot");
+            TankCopy(job);
+            Snap("tank-lowered");
+
+            // The return leg exercises the receiver here, without a second
+            // planet or a lengthy warp in this focused cargo test.
+            var back=CourierManifest.Offer(OchreStorms.World,0,FreightKind.Pillow);
+            back.Id=Guid.NewGuid().ToString("N");
+            (back.DropEast,back.DropNorth,back.LoadedOnce,back.Spot)=(job.PickupEast,job.PickupNorth,true,job.Spot);
+            (back.Grams,back.Stage)=(720000,FreightStage.Ground);
+            int wallet=ledger.Credits;
+            Require(ledger.Restore(new[]{back},wallet) && Mathf.Abs(ledger.Focus.Kilograms-725)<.001f,"brine respects mass limit including tare");
+            job=ledger.Focus;
+            Onlooker.On=false;
+            yield return frames(26);
+            yield return TankTerminal(job,false);
+            for(int i=0;i<6;i++) ledger.PumpFreight(game,1);
+            TankCopy(job);
+            Require(ledger.Credits==wallet && job.Grams>0 && job.Grams<720000,"no early credit");
+            Watch(-6.1f,1.82f,3.74f,-3.1f,.58f,-.12f);
+            yield return frames(3);
+            Snap("tank-draining");
+            for(int i=0;i<18;i++) ledger.PumpFreight(game,1);
+            Require(ledger.Count==0 && ledger.Credits==wallet+job.Value && game.Mass.CargoKg==tare,"receiver pays once after draining");
+            Say($"PASS tank oil 498000 g, brine 720000 g, paid {job.Value} once");
+        }
+
         static IEnumerator Slung()
         {
             Page(true);
@@ -349,6 +562,7 @@ namespace Heliopause
             yield return frames(20);
             Say($"{game.Hull.Name}, {Bay.Count} places, deck at {game.Local.Position.y:F2}");
             string part=only.Length>12 ? only[13..] : "";
+            if(part=="pillow") { yield return Tank(); yield return TankMarket(); yield return StarterTank(); }
             if(part is "" or "one") yield return One();
             if(part is "" or "all") { yield return All(); yield return Out(); }
             if(part is "" or "save") yield return Kept();

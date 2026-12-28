@@ -36,7 +36,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -653,7 +653,10 @@ namespace Heliopause
             if(Outfits.Of(game.Outfit).Pack>0)
             {
                 Text(36,99,"Pack",20,Ivory,120);
-                Text(150,102,kit.Weight,15,SteelText,100);
+                // In the colour of what it does to the legs.
+                float pace=game.Load.Pace;
+                Text(150,100,kit.Weight,18,pace>.97f?SteelText:pace>.6f?Color.Lerp(Brass,Ivory,(pace-.6f)/.37f):Color.Lerp(CabinLight.Flare,Brass,(pace-.15f)/.4f),110);
+                if(pace<.97f) Text(262,102,$"{100*pace:0}% pace",15,SteelText,130);
                 Text(664,102,kit.StoredCount,15,SteelText,93,true);
             }
             Text(36,434,"Quick access",20,Ivory,230);

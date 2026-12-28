@@ -134,6 +134,21 @@ namespace Heliopause
                 if(hit.distance>Reach) prompt="Move closer to the bay";
                 else if(!game.FreightLanded) prompt="Land first";
                 else if(b.Site.Distance>CourierManifest.Reach) prompt=$"Land within {CourierManifest.Reach} m";
+                else if(job.Kind==FreightKind.Pillow)
+                {
+                    if(job.Stage is FreightStage.Filling or FreightStage.Draining)
+                        prompt=(job.Stage==FreightStage.Filling?"Filling   ":"Draining   ")+job.Contents;
+                    else if(job.Stage==FreightStage.Slung) prompt="Lower the tank at the hatch plate first";
+                    else if(b.Dispatch && job.Stage==FreightStage.Ground) prompt="Use the sling plate beside the hatch";
+                    else if(!b.Ready) prompt="Opening bay";
+                    else if(Pillow.Connection(game,job,b.Dispatch,out _) is string why) prompt=why;
+                    else
+                    {
+                        slot=job.Slot;
+                        action=b.Dispatch ? FreightAction.PickUp : FreightAction.Deliver;
+                        prompt=(b.Dispatch?"E   Fill tank beside Swift    ":"E   Drain and deliver    ")+job.Contents;
+                    }
+                }
                 else if(job.Stage==FreightStage.Secured) prompt="It stands in the ship";
                 else if(job.Stage==FreightStage.Hoisted) prompt="It hangs on the crane";
                 else if(job.Stage==FreightStage.Strapped) prompt="Unstrap it from the Drover";
@@ -221,7 +236,7 @@ namespace Heliopause
             // Three places for any number of orders. What somebody has in hand comes
             // first, then the order that is tracked, then what waits to be collected. Whoever has a place keeps it
             // until one that matters more needs it.
-            int Need(Shipment job,Shipment focus) => job.Stage==FreightStage.Carried ? 0 : job==focus ? 1 : job.Stage==FreightStage.Pickup && job.Origin==World ? 2 : 3;
+            int Need(Shipment job,Shipment focus) => job.Stage is FreightStage.Carried or FreightStage.Filling or FreightStage.Draining ? 0 : job==focus ? 1 : job.Stage==FreightStage.Pickup && job.Origin==World ? 2 : 3;
             bool Seated(Shipment job) => System.Array.Exists(Bays,b=>b.Holds(job));
 
             public void Seat(Bay[] orders,Shipment focus)
@@ -317,7 +332,7 @@ namespace Heliopause
                 }
                 bool near=range<20;
                 if(work.enabled!=near) work.enabled=near;
-                foreach(var b in Bays) b.Tick(dt);
+                foreach(var b in Bays) b.Tick(game,dt);
                 if(near && Redraw)
                 {
                     Typeface.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .-/:%",64);
@@ -335,6 +350,7 @@ namespace Heliopause
 
             public void Dispose()
             {
+                foreach(var b in Bays) b.Dispose();
                 display.Dispose();
                 if(Root) Object.Destroy(Root.gameObject);
             }
@@ -346,7 +362,8 @@ namespace Heliopause
             public readonly float X;
             public Shipment Job;
             public string ReservedFor;
-            readonly Transform lower,upper;
+            readonly Transform lower,upper,socket;
+            PillowHose hose;
             public readonly Transform Parcel;
             float travel;
             bool handedOff,receiving;
@@ -369,6 +386,9 @@ namespace Heliopause
                 upper=body.Gate(site.Root);
                 lower=body.Gate(site.Root);
                 lower.localRotation=Quaternion.Euler(0,0,180);
+                socket=body.Socket(site.Root);
+                socket.localPosition=new(X,1.056f,0);
+                socket.gameObject.SetActive(false);
                 Parcel=FreightCase.Build(site.Root);
                 Parcel.localPosition=new(X,.846f+FreightCase.Size.y*.5f,-.121f);
             }
@@ -380,9 +400,15 @@ namespace Heliopause
                 lower.localPosition=new(X,1.056f-d,-.313f);
             }
 
+            // The scene may already have destroyed the cabinet and its shutters.
+            public void Dispose() => hose?.Dispose();
+
             public void Close()
             {
                 travel=0;
+                hose?.Dispose();
+                hose=null;
+                socket.gameObject.SetActive(false);
                 id=null;
                 revision=-1;
                 handedOff=receiving=false;
@@ -390,7 +416,7 @@ namespace Heliopause
                 Pose();
             }
 
-            public void Tick(float dt)
+            public void Tick(Expedition game,float dt)
             {
                 if(id!=Job?.Id || revision!=(Job?.Revision??-1) || Job!=null && (stage!=Job.Stage || caption!=ReservedFor))
                 {
@@ -403,13 +429,19 @@ namespace Heliopause
                     if(Job!=null)
                     {
                         stage=Job.Stage;
-                        FreightCase.Condition(Parcel,Job.Condition,Job.Kind);
+                        if(Job.Kind!=FreightKind.Pillow) FreightCase.Condition(Parcel,Job.Condition,Job.Kind);
                     }
                     receiving=Job!=null && !Dispatch && stage==FreightStage.Carried;
                     Site.Redraw=true;
                 }
-                bool stocked=Job!=null && Dispatch && stage==FreightStage.Pickup;
-                bool open=stocked || Job!=null && stage==FreightStage.Carried;
+                bool tank=Job?.Kind==FreightKind.Pillow;
+                bool flowing=tank && stage is FreightStage.Filling or FreightStage.Draining;
+                bool terminal=flowing || tank && (Dispatch ? stage==FreightStage.Pickup : stage==FreightStage.Ground);
+                if(socket.gameObject.activeSelf!=terminal) socket.gameObject.SetActive(terminal);
+                if(flowing && travel>.28f) (hose??=new PillowHose()).Show(game,Site.Root,X,Job);
+                else if(hose!=null) { hose.Dispose(); hose=null; }
+                bool stocked=Job!=null && !tank && Dispatch && stage==FreightStage.Pickup;
+                bool open=terminal || stocked || Job!=null && stage==FreightStage.Carried;
                 float next=Mathf.MoveTowards(travel,open?1:0,dt*3);
                 if(next!=travel)
                 {
@@ -426,6 +458,14 @@ namespace Heliopause
                 float x=X*1000;
                 string label=Dispatch ? stage==FreightStage.Pickup?"COLLECT":stage==FreightStage.Carried?"RETURN":"LOADED"
                     : stage==FreightStage.Carried?"DELIVER":"RECEIVING";
+                if(Job.Kind==FreightKind.Pillow) label=stage switch
+                {
+                    FreightStage.Filling=>"FILLING",
+                    FreightStage.Draining=>"DRAINING",
+                    FreightStage.Pickup=>"FILL TANK",
+                    FreightStage.Ground when !Dispatch=>"DRAIN TANK",
+                    _=>label
+                };
                 Color accent=Dispatch?CabinLight.Sounding:CabinLight.Cabin;
                 Color pale=CabinLight.Rain;
                 Color condition=Job.Condition<1?CabinLight.Flare:accent;

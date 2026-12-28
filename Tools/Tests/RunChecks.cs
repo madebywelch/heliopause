@@ -4795,15 +4795,16 @@ namespace Heliopause
             Check(e.AtTitle && !e.TitleSettings && e.Paused && air.Rain>.3f &&
                 e.PowerPercent==battery && e.Local.Position==position,
                 "one Escape returns to the title without a stale replacement prompt");
-            yield return Tap(Key.Enter);
-            Check(e.Boarding && e.AtTitle && e.Paused,"Enter begins the landing survey while flight is paused");
+            // The rest of the flight checks use the full belt and this forecast.
+            e.RequestNew();
+            Check(e.Boarding && e.AtTitle && e.Paused,"free flight begins the landing survey while flight is paused");
             // After a change to a large shader the first frame waits minutes for its compiler.
             double entryDeadline=Time.realtimeSinceStartupAsDouble+900;
             while(e.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
             Check(!e.Boarding && !e.AtTitle && !e.Paused && !AudioListener.pause && Time.timeScale==1 &&
                 air.Rain>.3f && e.eyes.enabled && e.Seat==Expedition.Station.Walking &&
                 e.suit.gameObject.activeSelf && Vector3.Distance(start,e.eyes.transform.position)<.15f,
-                "Enter starts a playable session at the cabin camera"+(e.Boarding?", waits for "+e.Waiting:""));
+                "free flight starts a playable session at the cabin camera"+(e.Boarding?", waits for "+e.Waiting:""));
         }
 
         // Replay a GPU whose cost follows the pixels, at 60 frames a second.

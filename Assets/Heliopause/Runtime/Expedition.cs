@@ -209,6 +209,8 @@ namespace Heliopause
             bool named=uint.TryParse(key,out uint seed);
             if(!named) seed=Application.isBatchMode?1u:FreshSeed();
             bool preview=nextSite.HasValue;
+            // Without a saved flight a new journey is what most will choose, so its place is made ready.
+            if(!named && !Application.isBatchMode && !Journey.Available && Fleet.Active==ShipType.Swift) seed=LandingSite.First;
             seed=nextSite??seed;
             nextSite=null;
             siteSeed=seed;
@@ -312,7 +314,7 @@ namespace Heliopause
         {
             weather.StormSound.Stop();
             weather.shower.Clear();
-            bool? storm=staged ?? (System.Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")!=null || Application.isBatchMode ? false : null);
+            bool? storm=staged ?? (System.Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")!=null || Application.isBatchMode || siteSeed==LandingSite.First ? false : null);
             if(storm is bool chosen) weather.Airflow.StartAt(chosen,Latitude,SurfaceAngle);
             else weather.Airflow.Seek(OceanWorld.SiteSeed(OceanWorld.World,unchecked((int)siteSeed),97)%Day,0,OceanWorld.Point(Latitude,SurfaceAngle));
         }
@@ -328,7 +330,8 @@ namespace Heliopause
             if(!AtTitle) return;
             // Time spent reading the controls does not count.
             MeetWeather();
-            AtTitle=TitleSettings=false;
+            if(!Boarding) spent=true;
+            AtTitle=TitleSettings=Poor=false;
             appeared=Time.time;
             if(Boarding) eyes.enabled=true; else ClosePicture();
             Wear(Outfit.Field);
@@ -456,6 +459,7 @@ namespace Heliopause
             foreach(var item in castoffs) item.Dispose();
             Cells?.Dispose();
             Cutter?.Dispose();
+            goods?.Flight.Dispose();
             Foam?.Dispose();
             Visor.Dispose();
             waters?.Dispose();
@@ -562,6 +566,7 @@ namespace Heliopause
             }
             if (Lost)
             {
+                Journey.NoteLoss(this);
                 if(engines.isPlaying) engines.Stop();
                 if(damage.Debris)
                 {
@@ -668,6 +673,7 @@ namespace Heliopause
             }
             if(k.Down(Act.SendOff)) SendOn();
             TurnCase(k);
+            boxAimed=null;
             Focus();
             if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
@@ -720,6 +726,7 @@ namespace Heliopause
             OfferCrane();
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
+            else if(!Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount) && HandleBox()) { }
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
@@ -803,6 +810,9 @@ namespace Heliopause
             TickFreight(calm);
             Pack.Tick(this,dt);
             Goods.Tick(calm);
+            Groan();
+            Weigh(dt);
+            Ponder(dt);
             Cutter.Tick(k,calm);
             Foam.Tick(k,calm);
         }
@@ -1357,7 +1367,8 @@ namespace Heliopause
             }
             if(Mass.Lift<Orbit.GravityAt(Altitude))
             {
-                Notify("TOO HEAVY TO LIFT",1.5f);
+                var mass=Mass;
+                Notify(mass.Strain>0?$"TOO HEAVY TO LIFT   /   {mass.LoadKg/1000:0.0} T ABOARD   /   TAKES {mass.RatedKg/1000:0} T":"TOO HEAVY TO LIFT",2.5f);
                 return;
             }
             CastOff();

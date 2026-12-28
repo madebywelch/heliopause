@@ -259,6 +259,7 @@ namespace Heliopause
             PowerPort.Dispose();
             HomeCord.Shed();
             pulled?.Dispose();
+            Quench();
             if(stroke) Object.Destroy(stroke);
         }
 

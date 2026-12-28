@@ -168,7 +168,7 @@ namespace Heliopause
                 if(job?.Aboard!=true) continue;
                 if(!items.TryGetValue(job.Id,out var item)) items.Add(job.Id,item=Make(job));
                 item.Seen=true;
-                if(item.Condition!=job.Condition || item.Kind!=job.Kind) FreightCase.Condition(item.Root,item.Condition=job.Condition,item.Kind=job.Kind);
+                if(item.Condition!=job.Condition || item.Kind!=job.Kind) { (item.Condition,item.Kind)=(job.Condition,job.Kind); FreightCase.Condition(item.Root,job); }
                 bool hung=job.Stage==FreightStage.Hoisted;
                 if(item.Shape && item.Shape.enabled==hung) item.Shape.enabled=!hung;
                 if(hung && item.Loose) Freeze(item);
@@ -671,6 +671,7 @@ namespace Heliopause
             Remove();
             if(!owner) return;
             CargoInterior.Release();
+            PillowShape.Dispose();
             FreightCase.Dispose();
         }
     }
@@ -708,7 +709,8 @@ namespace Heliopause
             bool full=Cells.Held!=null || Home.Carried!=null, hung=job.Stage==FreightStage.Hoisted;
             (freightSlot,freightAction)=(full || hung ? -1 : job.Slot,FreightAction.Release);
             Prompt=full ? Cells.Held!=null ? "Set down the fuel cell first" : "Stow the ship cable first" : hung ? job.Contents+" hangs on the crane" :
-                $"E   Pick up {job.Contents}   {Mathf.RoundToInt(100*job.Condition)}%     to {OceanWorld.Name(job.Destination)}";
+                "E   Pick up "+Tag(job)+(job.Own ? "" : "     to "+OceanWorld.Name(job.Destination));
+            if(freightSlot>=0) OfferOre(job);
             return true;
         }
 
@@ -721,7 +723,7 @@ namespace Heliopause
             Likeness(freightStand,fits);
             focus=Use.Freight;
             (freightSlot,freightAction)=(fits ? held.Slot : -1,FreightAction.Secure);
-            Prompt=fits ? $"E   Set down {held.Contents}     Wheel turn" : "No room for it here     Wheel turn";
+            Prompt=fits ? $"E   Set down {Called(held)}     Wheel turn" : "No room for it here     Wheel turn";
             return true;
         }
 
@@ -762,7 +764,7 @@ namespace Heliopause
             var lost=new List<string>();
             int goods=0;
             Forfeit(job,lost,ref goods);
-            Mourn("Fell out of the ship: ",lost,1,goods);
+            Mourn("Fell out of the ship: ",lost,job.Own ? 0 : 1,goods);
         }
     }
 }

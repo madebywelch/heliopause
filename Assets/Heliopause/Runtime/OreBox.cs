@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // An open box for ore, from the printer of the ship. It is a case like any
+    // other to hands, straps, crane and hold, only that nobody ordered it: it goes
+    // nowhere, earns nothing and weighs what lies in it.
+    public sealed partial class Shipment
+    {
+        // With its own five kilograms a full one weighs 200.
+        internal const int Most=65;
+        const int Kinds=8;
+        // Lumps by ore, up to twenty to an entry, as in a pack.
+        [SerializeField] internal ItemStack[] Lumps;
+        internal bool Own => Kind==FreightKind.Ore;
+
+        internal int Filled
+        {
+            get
+            {
+                int n=0;
+                if(Lumps!=null) foreach(var s in Lumps) n+=s.Count;
+                return n;
+            }
+        }
+        // What most of it is, for the picture of the heap.
+        internal Matter Mostly
+        {
+            get
+            {
+                if(Lumps==null) return Matter.Air;
+                Tool best=Tool.None;
+                int top=0;
+                foreach(var s in Lumps)
+                {
+                    int n=0;
+                    foreach(var o in Lumps) if(o.Item==s.Item) n+=o.Count;
+                    if(n>top) (top,best)=(n,s.Item);
+                }
+                return Stuff.Ore(best);
+            }
+        }
+
+        // For a box, how full it is stands where a case has its condition.
+        internal bool Packed
+        {
+            get
+            {
+                if(Origin!=-1 || Destination!=-1 || Fee!=0 || Cost!=0 || !LoadedOnce || Stage==FreightStage.Pickup || Lumps?.Length>Kinds) return false;
+                if(Lumps!=null) foreach(var s in Lumps) if(s.Empty || !s.Valid || !Stuff.IsOre(s.Item)) return false;
+                return Filled<=Most && Mathf.Abs(Condition-Filled/(float)Most)<.001f;
+            }
+        }
+
+        // The array is made anew, because a crewmate's copy may still hold the old one.
+        internal int Take(in ItemStack from)
+        {
+            if(!Own || !Stuff.IsOre(from.Item) || from.Count==0) return 0;
+            int left=Math.Min(from.Count,Most-Filled), all=left;
+            double each=from.Charge/from.Count;
+            var next=new List<ItemStack>(Lumps??Array.Empty<ItemStack>());
+            for(int i=0;i<=next.Count && left>0;i++)
+            {
+                if(i==next.Count) { if(i==Kinds) break; next.Add(new ItemStack { Item=from.Item }); }
+                var s=next[i];
+                int n=s.Item==from.Item?Math.Min(left,Stuff.Lumps-s.Count):0;
+                if(n<=0) continue;
+                s.Count+=(byte)n;
+                s.Charge+=each*n;
+                left-=n;
+                next[i]=s;
+            }
+            if(left==all) return 0;
+            next.RemoveAll(s=>s.Count==0);
+            Hold(next);
+            return all-left;
+        }
+
+        internal void Hold(List<ItemStack> now)
+        {
+            Lumps=now.ToArray();
+            Condition=Filled/(float)Most;
+            Revision++;
+        }
+    }
+
+    public sealed partial class CourierManifest
+    {
+        // Fresh from the printer, into the hands of whoever takes it.
+        internal bool Box(int peer)
+        {
+            if(Count>=Capacity || CarriedBy(peer)!=null) return false;
+            var box=new Shipment { Id=Guid.NewGuid().ToString("N"), Name=Shipment.OreBox, Kind=FreightKind.Ore, Origin=-1, Destination=-1,
+                Stage=FreightStage.Carried, Carrier=peer, LoadedOnce=true, Condition=0 };
+            while(slots[box.Slot]!=null) box.Slot++;
+            slots[box.Slot]=box;
+            Count++;
+            return true;
+        }
+
+        // Orders alone, without the boxes that belong to the pilot.
+        internal int Orders
+        {
+            get
+            {
+                int n=0;
+                foreach(var job in slots) if(job is { Own:false }) n++;
+                return n;
+            }
+        }
+        internal int OrdersAboard
+        {
+            get
+            {
+                int n=0;
+                foreach(var job in slots) if(job is { Own:false, Stowed:true }) n++;
+                return n;
+            }
+        }
+    }
+
+    // The way of the lumps: off the face, through the air and into a box or the pack,
+    // one a second. The counting is done where a lump lands.
+    internal sealed class OreFlight : IDisposable
+    {
+        const float Beat=.8f, Span=.62f, Reach=10;
+        // What a stroke may leave waiting. More than that is spoil, so a wider brush brings no more.
+        const int Waiting=5;
+        struct Lump
+        {
+            internal Vector3 From;
+            internal ItemStack What;
+            internal string Box;
+            internal Vector3? Fixed;
+            internal float Age, Span, Spin;
+        }
+        readonly Expedition game;
+        readonly Queue<ItemStack> coming=new();
+        readonly List<Lump> flying=new();
+        float beat, crowded;
+        AudioSource voice;
+        AudioClip[] knocks;
+
+        internal OreFlight(Expedition game) => this.game=game;
+        internal bool Busy => coming.Count>0 || flying.Count>0;
+        // More has broken off than can fly. On a new journey the tool waits for it instead of digging on for spoil.
+        internal bool Behind => game.Poor && coming.Count>=2;
+        internal Action<Tool> Landed;
+
+        internal bool Offer(in ItemStack lump)
+        {
+            if(coming.Count>=Waiting) return false;
+            coming.Enqueue(lump);
+            return true;
+        }
+
+        // The nearest box of ours with room, on the ground or strapped to a vehicle that stands here.
+        Shipment Near(Vector3 at,Func<Shipment,bool> fit,float reach=Reach)
+        {
+            if(game.Crew?.Visiting==true) return null;
+            Shipment best=null;
+            float near=reach*reach;
+            for(int i=0;i<game.Manifest.Capacity;i++)
+            {
+                var job=game.Manifest[i];
+                if(job is not { Own:true } || !fit(job) || !Place(job,out var pose)) continue;
+                float d=(pose.position-at).sqrMagnitude;
+                if(d<near) (near,best)=(d,job);
+            }
+            return best;
+        }
+        internal Shipment Loaded(Vector3 at,float reach) => Near(at,job=>job.Filled>0,reach);
+
+        bool Place(Shipment job,out Pose pose)
+        {
+            pose=default;
+            if(job.Stage==FreightStage.Ground) return job.Spot.Locate(game,out pose);
+            if(job.Stage!=FreightStage.Strapped || job.Afield || game.Mount(job.Bed) is not { } mount) return false;
+            pose=new Pose(mount.position,mount.rotation);
+            return true;
+        }
+
+        internal void Tick(float dt)
+        {
+            if(!(dt>0)) return;
+            beat=Mathf.Max(0,beat-dt);
+            if(coming.Count>0 && beat<=0)
+            {
+                beat+=Beat;
+                var what=coming.Dequeue();
+                var from=game.Cutter.Contact;
+                var box=Near(from,job=>job.Filled+Bound(job.Id)<Shipment.Most);
+                if(box==null && game.Pack.Store.Fits(what.Item)-Bound(null)<=0)
+                {
+                    coming.Clear();
+                    if(Time.time>crowded) { crowded=Time.time+6; game.CrewNotice("No room for more ore. The rest falls to the ground"); }
+                }
+                else Throw(from,what,box?.Id,null,Span);
+            }
+            for(int i=flying.Count-1;i>=0;i--)
+            {
+                var f=flying[i];
+                f.Age+=dt;
+                flying[i]=f;
+                if(f.Age<f.Span) continue;
+                flying.RemoveAt(i);
+                Land(f);
+            }
+            Draw();
+        }
+        int Bound(string box)
+        {
+            int n=0;
+            foreach(var f in flying) if(f.Box==box && f.Fixed==null) n++;
+            return n;
+        }
+
+        void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span) =>
+            flying.Add(new Lump { From=from, What=what, Box=box, Fixed=to, Span=span, Spin=UnityEngine.Random.Range(-1f,1f) });
+
+        // Out of a box into something beside it. Only a picture, the ore is there already.
+        internal void Pour(Vector3 from,Vector3 to,Shipment box)
+        {
+            var what=new ItemStack { Item=Stuff.Item(box.Mostly), Count=1 };
+            for(int i=0,n=Mathf.Clamp(box.Filled/4,3,12);i<n;i++) Throw(from+UnityEngine.Random.insideUnitSphere*.1f,what,null,to+UnityEngine.Random.insideUnitSphere*.08f,.3f+.09f*i);
+        }
+
+        Shipment Find(string id)
+        {
+            for(int i=0;id!=null && i<game.Manifest.Capacity;i++) if(game.Manifest[i]?.Id==id) return game.Manifest[i];
+            return null;
+        }
+
+        void Land(in Lump f)
+        {
+            Knock(f,End(f));
+            if(f.Fixed!=null) return;
+            var box=Find(f.Box);
+            string where;
+            // Somebody may have picked the box up under it.
+            if(box!=null && box.Take(f.What)>0) where=box.Filled>=Shipment.Most?"box is full, 200 kg":$"{box.Kilograms:0} kg in the box";
+            else if(game.Pack.Store.Add(f.What,Inventory.BeltSize)) where=$"{game.Pack.Store.Holds(f.What.Item)*Stuff.LumpKg:0} kg in the pack";
+            else return;
+            Landed?.Invoke(f.What.Item);
+            if(!game.Goods.Telling) game.CrewNotice($"{Items.Of(f.What.Item).Name}    {Stuff.Word(Stuff.Grade(f.What)).ToLowerInvariant()} grade    {where}");
+        }
+
+        Vector3 End(in Lump f)
+        {
+            if(f.Fixed is { } there) return there;
+            if(Find(f.Box) is { } box && Place(box,out var pose)) return pose.position+pose.rotation*Vector3.up*.12f;
+            // Past the hip and into the pack on the back.
+            var eye=game.eyes.transform;
+            return eye.position-game.transform.up*.55f+eye.right*.30f;
+        }
+
+        void Draw()
+        {
+            foreach(var f in flying)
+            {
+                var (mesh,finish)=game.Tools.Real(f.What.Item);
+                if(!mesh) continue;
+                float t=f.Age/f.Span;
+                var up=game.transform.up;
+                var end=End(f);
+                var at=Vector3.Lerp(f.From,end,t)+up*(4*t*(1-t)*(.25f+.12f*(end-f.From).magnitude));
+                var pose=Matrix4x4.TRS(at,Quaternion.Euler(360*f.Spin*t+90*f.Spin,500*t*f.Spin,200*t),Vector3.one*(.7f+.15f*f.Spin));
+                for(int i=0;i<finish.Length;i++) Graphics.RenderMesh(new RenderParams(finish[i]) { shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows=true },mesh,i,pose);
+            }
+        }
+
+        // Stone on stone in a metal box, or dull into the pack.
+        void Knock(in Lump f,Vector3 at)
+        {
+            if(knocks==null)
+            {
+                voice=new GameObject("Ore").AddComponent<AudioSource>();
+                voice.transform.SetParent(game.weather.transform,false);
+                voice.playOnAwake=false;
+                voice.minDistance=2;
+                voice.maxDistance=30;
+                knocks=new AudioClip[4];
+                const int rate=24000;
+                for(int k=0;k<knocks.Length;k++)
+                {
+                    float tone=170+55*k;
+                    var data=new float[rate/5];
+                    var random=new System.Random(k+5);
+                    float low=0;
+                    for(int n=0;n<data.Length;n++)
+                    {
+                        float s=n/(float)rate;
+                        low+=.22f*((float)random.NextDouble()*2-1-low);
+                        data[n]=Mathf.Min(1,n/20f)*(.42f*Mathf.Exp(-s*42)*Mathf.Sin(2*Mathf.PI*tone*s)+.16f*Mathf.Exp(-s*70)*Mathf.Sin(2*Mathf.PI*tone*2.7f*s)+.9f*Mathf.Exp(-s*55)*low);
+                    }
+                    knocks[k]=AudioClip.Create("Ore lump "+k,data.Length,1,rate,false);
+                    knocks[k].SetData(data,0);
+                }
+            }
+            bool pack=f.Box==null && f.Fixed==null;
+            voice.transform.position=at;
+            voice.spatialBlend=pack?0:1;
+            voice.pitch=UnityEngine.Random.Range(.9f,1.1f)*(pack?.72f:1);
+            voice.PlayOneShot(knocks[UnityEngine.Random.Range(0,knocks.Length)],(pack?.22f:.4f)*game.Settings.cues);
+        }
+
+        internal void Forget() { coming.Clear(); flying.Clear(); beat=0; }
+        public void Dispose()
+        {
+            Forget();
+            if(voice) UnityEngine.Object.Destroy(voice.gameObject);
+            if(knocks!=null) foreach(var clip in knocks) if(clip) UnityEngine.Object.Destroy(clip);
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        // A box that the sight line ends on, for the ore in the pack.
+        Shipment boxAimed;
+        const float Tipping=2.6f;
+
+        // In the middle of a line, after what the hands do with it.
+        static string Called(Shipment job) => !job.Own ? job.Contents : job.Filled==0 ? "the empty ore box" : $"the ore box   {job.Kilograms:0} kg";
+        static string Tag(Shipment job) => job.Own ? Called(job) : $"{job.Contents}   {Mathf.RoundToInt(100*job.Condition)}%";
+
+        bool PackHasOre
+        {
+            get
+            {
+                foreach(var s in Pack.Store.Slots) if(Stuff.IsOre(s.Item)) return true;
+                return false;
+            }
+        }
+
+        // After the prompt for hands. F puts in what the pack has.
+        void OfferOre(Shipment job)
+        {
+            if(!job.Own || Crew?.Visiting==true || job.Filled>=Shipment.Most || !PackHasOre) return;
+            boxAimed=job;
+            Prompt+="     F   Put your ore in";
+        }
+
+        // True when F was for a box.
+        bool HandleBox()
+        {
+            if(focus==Use.Freight && boxAimed!=null)
+            {
+                int n=0;
+                for(int i=0;i<Pack.Store.Slots.Length;i++)
+                {
+                    var s=Pack.Store.Slots[i];
+                    if(Stuff.IsOre(s.Item) && boxAimed.Take(s) is >0 and int went) { Pack.Store.Draw(i,went); n+=went; }
+                }
+                if(n>0) { if(sounds) sounds.Cargo(true); Notify($"{n*Stuff.LumpKg:0} kg into the box",2); }
+                return true;
+            }
+            if(focus==Use.Home && TipBox(out var box) && homeView.Site.Lockers.TryGetValue(homeFitting,out var store))
+            {
+                // The host keeps the books of this home, and has no word for it yet.
+                if(Crew?.Active==true && !Crew.IsHost) { Notify("Only the host can tip a box in here"); return true; }
+                var from=BoxPlace(box);
+                var to=homeView.Root.TransformPoint(homeView.Site.Fittings[homeFitting].Position+Vector3.up*1.05f);
+                Goods.Flight.Pour(from,to,box);
+                var rest=new List<ItemStack>();
+                int n=0;
+                foreach(var stack in box.Lumps)
+                {
+                    var s=stack;
+                    for(int pass=0;pass<2;pass++)
+                        for(int i=0;i<Furnace.Half && s.Count>0;i++)
+                        {
+                            ref var slot=ref store.Slots[i];
+                            if(pass==0 ? slot.Item!=s.Item : !slot.Empty) continue;
+                            int fits=Math.Min(s.Count,Stuff.Lumps-slot.Count);
+                            if(fits<=0) continue;
+                            double share=s.Charge*fits/s.Count;
+                            slot.Item=s.Item;
+                            slot.Count+=(byte)fits;
+                            slot.Charge+=share;
+                            s.Count-=(byte)fits;
+                            s.Charge=Math.Max(0,s.Charge-share);
+                            n+=fits;
+                        }
+                    if(s.Count>0) rest.Add(s);
+                }
+                if(n==0) { Notify("The furnace is full"); return true; }
+                store.Revision++;
+                box.Hold(rest);
+                Home.Touch();
+                if(sounds) sounds.Cargo(false);
+                Notify($"{n*Stuff.LumpKg:0} kg into the furnace"+(rest.Count>0?". It is full now":""),2.5f);
+                return true;
+            }
+            return false;
+        }
+
+        // The box in hand, or one that stands beside the furnace that is looked at.
+        bool TipBox(out Shipment box)
+        {
+            box=null;
+            if(homeView==null || homeFitting==0 || Crew?.Visiting==true || !homeView.Site.Fittings.TryGetValue(homeFitting,out var thing) || thing.Kind!=HomeKind.Furnace) return false;
+            box=Manifest.CarriedBy(FreightPeer) is { Own:true, Filled:>0 } held ? held : Goods.Flight.Loaded(homeView.Root.TransformPoint(thing.Position),Tipping);
+            return box!=null;
+        }
+        Vector3 BoxPlace(Shipment box) => box.Stage==FreightStage.Ground && box.Spot.Locate(this,out var at) ? at.position :
+            box.Stage==FreightStage.Strapped && Mount(box.Bed) is { } mount ? mount.position : eyes.transform.position+eyes.transform.forward*.6f-transform.up*.3f;
+    }
+}

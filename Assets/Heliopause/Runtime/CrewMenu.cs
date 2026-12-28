@@ -282,11 +282,11 @@ namespace Heliopause
         void CrewCargo(CrewSession crew,CourierManifest manifest)
         {
             if(Event.current.type!=EventType.Repaint) return;
-            int y=474, rest=manifest.Count;
+            int y=474, rest=manifest.Orders;
             for(int i=0;i<manifest.Capacity;i++)
             {
                 var job=manifest[i];
-                if(job==null) continue;
+                if(job is not { Own:false }) continue;
                 // Three lines of room. The rest is a number.
                 if(y>=474+2*27 && rest>1) { Text(38,y,$"and {rest} more",15,muted,213); return; }
                 rest--;

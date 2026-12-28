@@ -202,6 +202,7 @@ namespace Heliopause
             Tool.Builder=>Quaternion.Euler(-14,118,8),
             Tool.Foam=>Quaternion.Euler(-14,122,4),
             Tool.Kit=>Quaternion.Euler(-14,32,-8),
+            Tool.Box=>Quaternion.Euler(-30,32,0),
             Tool.Mover=>Quaternion.Euler(-14,118,6),
             Tool.Lamp=>Quaternion.Euler(-14,150,6),
             _=>Quaternion.Euler(-19,30,-23)
@@ -365,7 +366,7 @@ namespace Heliopause
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=attitude*FreightCase.Glove;
             hand.Pose(1,raised,scale);
-            FreightCase.Condition(cargo,job.Condition,job.Kind);
+            FreightCase.Condition(cargo,job);
         }
 
         public void Tick(float dt)
@@ -565,10 +566,11 @@ namespace Heliopause
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             var tint=no?Amber:Cyan;
             bool room=build.Kind==HomeWheel.Room, sized=room && build.Aimed && !no;
-            Reading=HomeWheel.Name(build.Kind);
+            Reading=build.DrawingSurvey?build.SurveySize:HomeWheel.Name(build.Kind);
             p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
             p.Bar(-47,14,94,.5f,Grid);
             if(!game.Outside || game.InOrbit) p.Text(-47,-1,game.InOrbit?"LAND FIRST":"USE OUTSIDE",9,Cyan);
+            else if(build.DrawingSurvey) p.Text(-47,-1,$"{build.SurveyKg:N0} kg",9,tint);
             else
             {
                 p.Text(-47,-1,sized?$"{build.Whole:0} kg":room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":$"{(build.Aimed?build.Cost:HomeShape.Kg(build.Kind))} kg",9,sized && build.Whole>build.Stock?Amber:tint);
@@ -758,10 +760,15 @@ namespace Heliopause
 
             public void Build(Tool tool,Transform root,Material[] finishes,out Mesh mesh)
             {
-                Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);
-                Body(Alloy,new(0,-56,0),37,47,7,13,2,Vertical);
-                Body(Alloy,new(0,55,0),40,50,12,15,3,Vertical);
-                Body(AmberSeal,new(0,60,0),39,49,3,14,1,Vertical);
+                // Nobody holds a box up like a tool.
+                if(tool==Tool.Box) FreightCase.Crate(this,Pale,Alloy,Rubber,Steel,AmberSeal);
+                else
+                {
+                    Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);
+                    Body(Alloy,new(0,-56,0),37,47,7,13,2,Vertical);
+                    Body(Alloy,new(0,55,0),40,50,12,15,3,Vertical);
+                    Body(AmberSeal,new(0,60,0),39,49,3,14,1,Vertical);
+                }
                 switch(tool)
                 {
                     case Tool.Detector: Receiver(); break;

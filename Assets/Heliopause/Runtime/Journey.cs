@@ -74,12 +74,13 @@ namespace Heliopause
         static bool Solo(Expedition game) => game && !game.AtTitle && !game.Lost &&
             game.Crew is { Active:false, Connecting:false };
 
-        public static void Start(Expedition game,uint sessionSeed)
+        public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
             LifeLedger.Clear();
             game.Drill.Open(LandingSite.Current);
-            if((store??=Open())==null) return;
+            if((store??=Open())==null) { game.Equip(poor); return; }
+            Keep();
             owner=game;
             seed=sessionSeed;
             game.Map.ClearSurfacePins();
@@ -89,6 +90,8 @@ namespace Heliopause
             // The same ship over the same site does not load the scene again, so memory is cleared too.
             HomeRecord.Restore(null,game.Home.Ledger,game.FreightPeer,game.Home);
             game.Cells.Ledger.Orphan(game.Home.Seats);
+            game.Equip(poor);
+            Times.Start(poor);
             Save(game,true);
         }
 
@@ -99,12 +102,14 @@ namespace Heliopause
                 !game.Manifest.Restore(data.Cargo,data.Credits,data.Focus)) return false;
             var flight=Carry();
             game.RestoreJourney(data,flight,ashore);
+            bool back=ashore;
             ashore=false;
             owner=game;
             seed=data.Seed;
             port=data.Port;
             landed=game.FreightLanded;
             elapsed=0;
+            Times.Resume(data,back);
             return true;
         }
 
@@ -113,6 +118,7 @@ namespace Heliopause
             if(store!=null && !store.Poll()) game.CrewNotice(store.Problem);
             if(game!=owner || !(dt>0) || !float.IsFinite(dt)) return;
             elapsed+=dt;
+            Times.Tick(game,dt);
             bool dry=game.FreightLanded;
             if(elapsed>=20 || dry && !landed) Save(game,true);
             landed=dry;
@@ -182,6 +188,7 @@ namespace Heliopause
             if(game.Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
                 !game.Route.DestinationSet) target=pickup.Origin;
             var state=Portrait(game);
+            Times.Capture(state);
             (state.Target,state.Plotted)=(target,target!=port.World);
             if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
         }
@@ -212,6 +219,8 @@ namespace Heliopause
             game.Goods.Capture(state);
             state.Closet=(ItemStack[])game.Closet.Slots.Clone();
             state.Worn=1+(int)game.Outfit;
+            state.Poor=game.Poor;
+            state.Clues=game.clues;
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             game.damage.Capture(state);
             state.Foam=game.Foam.Capture();
@@ -270,6 +279,8 @@ namespace Heliopause
             Power.Restore(state);
             suitSeconds=Outfits.LargestTank;
             Wear(state.Worn>0?(Outfit)(state.Worn-1):Outfit.Field);
+            Poor=state.Poor;
+            clues=state.Clues;
             Pack.Restore(state);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);

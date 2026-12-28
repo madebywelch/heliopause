@@ -144,7 +144,7 @@ namespace Heliopause
             rung = false;
         }
 
-        public AudioClip Play(RaycastHit hit, bool left, float impact, float water = 0)
+        public AudioClip Play(RaycastHit hit, bool left, float impact, float water = 0, float load = 0)
         {
             if (game.Halted || AudioListener.pause || game.Lost || game.Settings.steps <= 0 || game.Settings.volume <= 0)
                 return null;
@@ -164,7 +164,7 @@ namespace Heliopause
             next = (next + 1) % heels.Length;
             float side = left ? -.12f : .12f;
             voice.pitch = (left ? .99f : 1.01f) + .034f * ((float)random.NextDouble() - .5f) + .10f * (1 - weight)
-                - .30f * deep - .14f * sunk;
+                - .30f * deep - .14f * sunk - .13f * load;
             voice.panStereo = side;
             // Thousands of steps in an evening. The open ground is soft, and still the
             // heel is what one hears of it.

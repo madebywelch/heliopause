@@ -123,6 +123,17 @@ namespace Heliopause
         public int AddPlace(int world,double latitude,double longitude,string name,PlaceKind kind) =>
             AddPlace(world,new Landmark { Latitude=latitude,Longitude=longitude,Name=name,Kind=kind });
 
+        // Another name for a place that still has the old one. A name that somebody gave it stays.
+        internal void NamePlace(int world,double latitude,double longitude,string old,string name)
+        {
+            int index=Occupied(world,new Landmark { Latitude=latitude,Longitude=longitude });
+            if(index<0 || pins[world][index].Name!=old) return;
+            var place=pins[world][index];
+            place.Name=Landmark.Clean(name);
+            pins[world][index]=place;
+            Changed();
+        }
+
         internal int AddPlace(int world,Landmark place)
         {
             if(!ValidSurfacePin(world,place.Latitude,place.Longitude)) return -1;

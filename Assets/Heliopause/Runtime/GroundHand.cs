@@ -102,6 +102,7 @@ namespace Heliopause
         double3 tail=double.MaxValue;
         float lay;
         bool aimed, bound, plane, forced;
+        PadSurvey grading;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
         double3 spotAt;             // The same place on the planet
         float3 up;                  // The way out of the ground there
@@ -110,6 +111,9 @@ namespace Heliopause
         float3 tilt;                // and its normal
         float hard;                 // Share of rock under the nozzle
         float push;
+
+        Matter standing;            // What the block is made of that the sight line ends on, or air
+        float rich;
 
         internal Vector3 Contact => aim;
         internal float Hard => hard;
@@ -126,7 +130,7 @@ namespace Heliopause
                 Forget();
             }
             bool free=Free;
-            if(!free) { Close(dig); Close(fill); }
+            if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
             if(free)
             {
@@ -135,7 +139,7 @@ namespace Heliopause
                 Settings(hands,dt);
                 Look(dt);
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
-                if(!take) { plane=bound=false; }
+                if(!take) { plane=bound=false; grading=null; }
                 if(!take && !give) { Close(dig); Close(fill); }
                 else if(give) Give(dt);
                 else if(Levels) Even(dt);
@@ -203,6 +207,17 @@ namespace Heliopause
             }
             var way=(float3)(game.Rotation*sum.normalized);
             var place=Planet(hit.point);
+            // A block that stands out of the ground is the tip of a vein, and the tool takes it from the
+            // foot: the ground under it gives the ore, and the block comes down with it.
+            var within=place+(double3)(float3)(game.Rotation*eye.forward)*.2;
+            float foot=GroundLedger.Floor(within.x,(float)within.y,within.z,GroundLedger.Top(within.x,within.z,IntactHeight(within.x,within.z)));
+            standing=Matter.Air;
+            if(place.y-foot is >.12 and <4)
+            {
+                standing=Strata.Identify(World,within.x,within.z,(float)within.y,out rich);
+                place.y=foot;
+                way=new float3(0,1,0);
+            }
             up=math.normalizesafe(math.distance(place,spotAt)>Brush+.6f?way:math.lerp(up,way,1-Mathf.Exp(-11*dt)),new float3(0,1,0));
             spotAt=place;
             aim=hit.point;
@@ -223,7 +238,7 @@ namespace Heliopause
         }
 
         // Metres that the ground gives way in a second. Rock takes longer.
-        float Speed(float radius) => Mathf.Lerp(.95f,.34f,hard)*Mathf.Sqrt(.8f/radius);
+        float Speed(float radius) => Mathf.Lerp(.95f,.34f,hard)*Mathf.Sqrt(.8f/radius)*(game.Goods.Flight.Behind?.3f:1);
 
         void Take(float dt)
         {
@@ -239,6 +254,7 @@ namespace Heliopause
             float speed=Speed(Brush);
             Press(ref dig.now,spotAt,up,Brush,speed,.45f*Brush+.12f,Brush,dt);
             moved+=2.2f*Brush*Brush*speed*dt*GroundJudge.Bulk;
+            game.Goods.Chip(standing,rich,dt);
             Follow(dig,.03f+.05f*Brush);
         }
 
@@ -403,10 +419,20 @@ namespace Heliopause
             {
                 plane=true;
                 level=spotAt;
-                // About level counts as level. A slope is kept as a slope, and a floor
-                // of steps is the slope that leads over them.
-                tilt=up.y>.99f || up.y<.75f?new float3(0,1,0):up;
-                Stair();
+                grading=game.Build?.Grade;
+                if(grading!=null && grading.Inside(spotAt.x,spotAt.z) && math.abs(spotAt.y-grading.Level)<2.8)
+                {
+                    level.y=grading.Level;
+                    tilt=new float3(0,1,0);
+                }
+                else
+                {
+                    grading=null;
+                    // About level counts as level. A slope is kept as a slope, and a floor
+                    // of steps is the slope that leads over them.
+                    tilt=up.y>.99f || up.y<.75f?new float3(0,1,0):up;
+                    Stair();
+                }
             }
             // The brush goes along the plane, not along the bumps on it.
             var eye=Planet(game.eyes.transform.position);
@@ -416,6 +442,12 @@ namespace Heliopause
             float far=slope<-.05f?(float)(math.dot(level-eye,(double3)tilt)/slope):-1;
             if(far is >.3f and <Range+1) at=eye+(double3)way*far;
             else if(!aimed) { Close(dig); Close(fill); return; }
+            if(grading!=null && (grading!=game.Build?.Grade || !grading.Inside(at.x,at.z)))
+            {
+                Close(dig);
+                Close(fill);
+                return;
+            }
             at.y=Plane(at);
             Doing=Work.Level;
             aim=Scene(at);

@@ -1,12 +1,18 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0063 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
 
-Click **New session** to start in **Swift**. **Continue** keeps your saved ship. It begins in the weather that the landing site has at that hour. The title shows what changed in the newest build, and **Y** or a click on **Older builds** shows the ones before. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** for [everything you can change](#settings), the keys included. **Head movement** there decides how much of a step, a landing or a load in the hand the view shows. At 0% it stays still over your feet.
+Choose a start on the title screen.
+
+- **New journey** starts in Swift in the same valley on Vesper. You have 180 kg of stock for a furnace and its power post. Look for red iron rocks ahead of the ship. Pick up a piece to identify its marker on the map. Keep your total load within Swift’s 1,000 kg rating for full lift.
+- **Free flight** starts in Swift at a new landing site with a full pack and building supplies. Choose this to try the [builder robots](#lay-a-steel-pad) right away.
+- **Continue** keeps your saved ship and landing site. Press **Enter** to continue an existing save.
+
+Press **Y** for earlier build notes. The first start after an update can take longer while shaders compile. You can adjust head movement in [Controls & settings](#settings).
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
@@ -36,7 +42,17 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 Swift carries freight in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray retain their cargo decks in existing saves.
 
-To build a landing pad, step outside and press **4** to equip the Builder. Hold **Q**, choose **Robots** and press **2**. Release **Q** and click level ground within 60 m of Swift to place both builders and their charger. Hold **Q** again, choose **Pad**, release **Q** and drag a 6 m square nearby. The pair and charger use 240 kg of stock. The sixteen steel plates use another 480 kg.
+### Carry a liquid shipment in Swift
+
+Reserve a tank on the freight board. Vesper supplies oil and Ochre supplies lithium brine. Each dispatch holds 600 L. Allow **503 kg** for oil or **725 kg** for brine, including the empty tank.
+
+1. Empty the slings. Land on level ground with the port side of Swift within 30 m of the pickup terminal.
+2. Press **E** at the terminal to fill the tank beside Swift. Once the hose disconnects, press **E** at the hatch plate to hoist it.
+3. At the destination, land within hose reach again. Lower the tank with the hatch plate, then press **E** at the terminal to drain it. Payment arrives when the transfer finishes.
+
+### Drill a well in Turnstone
+
+If you have a Turnstone save, select **WELL** at the helm to survey for oil on Vesper or brine on Ochre. Settle on level ground with all four landing feet intact. When a compatible deposit is within reach, choose **DRILL**. Use **STOP** to pause and **RESUME** to continue. Select **RECOVER** and let the drill retract before takeoff. Extracted liquid adds to the ship’s mass. Freight terminals supply their own tanks separately.
 
 ### Find the pickup from Vesper orbit
 
@@ -131,7 +147,7 @@ Solo progress saves after cargo transactions, at dry landings, every 20 seconds 
 
 Your ship stays where you left it, and the world goes on without you. In orbit the ship flies on along its path, so you wake up farther round, under another sun and other weather. In the air it waits for you in a hover, wherever and however fast you were flying. On the ground and on the water it stays put. A crossing goes on to its destination. If your orbit would have ended in the air or on the ground, you come back about two minutes before that, with a message. Climb. Nothing aboard is used up while you are away.
 
-A ship that is lost still comes back at its last dry landing. Flights from before build 0072 continue there once as well. Choose **New session** and confirm replacement to start over. LAN flights keep a separate balance.
+A ship that is lost still comes back at its last dry landing. Flights from before build 0072 continue there once as well. Choose **New journey** or **Free flight** and confirm to start over. A copy of the flight that ends stays beside your save as `Journey before`, with its date. A new journey also writes `Journey times.txt` there: when you first had ore, a shelter, a furnace, a bar and so on, how long you waited, and nothing else. It stays on your machine. LAN flights keep a separate balance.
 
 ## Fly to daylight
 
@@ -357,7 +373,14 @@ Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one pe
 
 A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and far from any terminal.
 
-**Robots** lay a pad of steel for you, 6 by 6 m, with or without a house. Take the builder, hold **Q** and turn to the page Robots. Set the two of them down with their charger, for 240 kg of stock. They draw from a home that has power or from your ship, within 60 m. Then take Pad, hold the left mouse button at one corner, pull the square of light out to 6 x 6 m and let go. The tool shows the 16 crates it takes and about how many minutes. The plates lie down in two stacks beside the square, one for each crate from your home or your ship, and they stay there when the ship leaves. If crates are missing they start with what there is, park and come out again when you bring more.
+### Lay a steel pad
+
+For your first pad, choose **Free flight** or gather **720 kg of building stock**. New journey starts with 180 kg.
+
+1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robots** and press **2**. Release **Q** and click level ground within 60 m of Swift. The pair and charger cost 240 kg and need power from the ship or a nearby home.
+2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The pair lays 16 steel plates for another 480 kg. If you run short, the robots park until you bring more stock.
+
+To survey a larger site first, tap **T** with Pad selected. Tap once for Kestrel or twice for Dray. Click to mark the full footprint or drag in 3 m steps. The estimate costs no stock. Use **R** on the earth mover to level the ground, cutting amber areas and filling blue ones. Tap **T** again after Dray to return to the 6 m construction tool. The large outlines are for surveying only.
 
 The ring under the arm shows what a robot is doing: warm white resting, amber working, green charging, red it needs you. It stops for you and for whatever stands in its way. A trike at speed or the jets of a ship throw it over. It rights itself, but after the second time it waits for your hands: look at it and press **E**. Trike, Drover and ship stand on the finished plates. Hold **X** with the builder to take a pad up again and get its crates back.
 
@@ -369,10 +392,13 @@ At any freight terminal, open **M**, choose **Freight** and buy 250 kg of buildi
 
 ### Make things from ore
 
-1. **Dig.** Work on an ore with the [earth mover](#dig-the-ground). Lumps land in your pack, up to 20 in a slot. A rich grade gives more in the furnace, a poor one less.
+1. **Dig.** Work on an ore with the [earth mover](#dig-the-ground). Blocks that stand out of the ground are ore as well. Lumps of 3 kg fly off the rock, about one a second, and land in your pack, up to 20 in a slot. A rich grade gives more in the furnace, a poor one less.
+   - **Weight.** Up to 60 kg you feel nothing. At 240 kg you have half your pace, jump half as high and breathe hard, and with far more you only creep. Nothing stops you. The pack shows its weight in the color of your pace.
+   - **Ore box.** The ship's printer makes it from 4 steel and 1 carbon. Set it down within 10 m of where you dig and the lumps go in, up to 200 kg. **F** puts in the ore from your pack. Carry it, stand it in the ship or strap it to the Drover like any case. Beside a furnace, look at the furnace and press **F** to empty it.
+   - **The ship's load.** The Swift on a new journey carries 1 t, the Kestrel 3 t and the Dray 24 t. Everything aboard counts: stock, stores, cases, vehicles and your pack. Above that she sinks on her legs and climbs slowly. With twice as much she stays on the ground on Vesper. The helm shows the load while you are parked.
 2. **Learn.** The first time you hold a new ore, a line says what can be made of it. From then on the printer lists it.
-3. **Melt.** Put the **furnace** into your home: hold **Q** with the builder, page Living. **E** opens it. Ore goes into the rows above, bars come out below. It draws 4 kW, slows down when the home is short of power, leaves the last quarter of the batteries alone and goes on while you are away.
-4. **Print.** The printer hangs on the wall between lounge and entry in the Kestrel, stands on the workbench in the lock of the Dray, hangs over the bench in the lock of the Turnstone and stands on the bench in the porch of the Swift. **E** opens it. It takes materials from your pack and from the ship's stores. The finished thing waits in the tray: take it with **E**.
+3. **Melt.** Put the **furnace** into your home: hold **Q** with the builder, page Living. **E** opens it. Ore goes into the rows above, bars come out below. With several ores in it, it makes a few bars of each in turn. It takes what power there is, up to 20 kW, and melts as much faster: your ship on the cable gives all of it, one sun panel a twentieth at most. It leaves the last quarter of the batteries alone and goes on while you are away.
+4. **Print.** The printer hangs on the wall between lounge and entry in the Kestrel, stands on the workbench in the lock of the Dray, hangs over the bench in the lock of the Turnstone and stands on the bench in Swift's porch. **E** opens it. It takes materials from your pack and from the ship's stores. A bar takes three seconds. The finished thing waits in the tray: take it with **E**. On a new journey the next useful thing stands first, with what it still lacks, and the builder's wheel marks the next part of your home.
 
 | Material | Ore |
 |---|---|

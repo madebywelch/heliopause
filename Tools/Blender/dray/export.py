@@ -7,11 +7,14 @@ import filecmp
 import json
 from math import cos, pi, sin, sqrt
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
+sys.path.insert(1, str(HERE.parent))
+from parts import checked_export
 import numpy as np
 from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
@@ -112,6 +115,9 @@ def main():
                 row.append(say(name, b, p))
             sizes.append(row)
         p = Path(tmp) / "DrayPlan.json"; table.write(p, *first[0], sizes[0], first[1][0], sizes[1]); files.append(p)
+        if a.rooms:
+            shutil.copyfile(out / "Dray.bytes", Path(tmp) / "Dray.bytes")
+        checked_export.verify("Dray", tmp)
         for p in files:
             t = out / p.name
             if t.exists() and filecmp.cmp(p, t, shallow=False): print("VERIFIED", t.name)

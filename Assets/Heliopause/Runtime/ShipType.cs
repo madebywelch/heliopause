@@ -238,6 +238,9 @@ namespace Heliopause
         internal float Agility {get;private set;}=1;
         // What the lift engines can hold up together, in kilonewtons.
         internal float LiftKN {get;private set;}=float.PositiveInfinity;
+        // Kilograms of goods that she flies with as if they were not there. With twice as
+        // much she stays on the ground on Vesper. A ship without a figure has no such limit.
+        internal float LoadKg {get;private set;}=float.PositiveInfinity;
         // Beam and length of the hull where it floats.
         internal Vector2 Waterplane {get;private set;}=new(6.38f,18.3f);
 
@@ -387,7 +390,7 @@ namespace Heliopause
         public static readonly ShipType Kestrel=new()
         {
             Id=1, Name="Kestrel", Role="Survey cutter", Model="Kestrel",
-            Size=new(11.9f,6.0f,27.0f), DryKg=14500,
+            Size=new(11.9f,6.0f,27.0f), DryKg=14500, LoadKg=3000,
             Deck=Layout.Cutter, Air=new(new(160,29,14),ShipAir.CutterDoors,ShipAir.CutterPlan), legs=cutterLegs, Shoe=cutterShoe,
             Entry=cutterEntry, Walls=new KestrelWalls(false), Form=KestrelHull.Cutter, Reach=14.75f, Ports=KestrelDrives.CutterPorts,
             Outlets=KestrelDrives.CutterOutlets, Gear=new CutterGear(),
@@ -431,7 +434,7 @@ namespace Heliopause
         public static readonly ShipType Dray=new()
         {
             Id=3, Name="Dray", Role="Hauler", Model="Dray", Fitout="DrayInside", Plan="DrayPlan",
-            Size=new(13.08f,7.48f,33.86f), DryKg=34000, Drag=1.6f, CargoArm=.95f, CargoInertia=.6f,
+            Size=new(13.08f,7.48f,33.86f), DryKg=34000, LoadKg=24000, Drag=1.6f, CargoArm=.95f, CargoInertia=.6f,
             Balance=1.979f, Heart=2.762f, Inertia=new(84.4f,90.8f,10.6f),
             Drive=1.45f, Tone=.68f, Agility=.62f, LiftKN=784, Waterplane=new(5.4f,24),
             Deck=Layout.Hauler, Entry=new(-1,2.51f,6.5f,.92f,2.0f,3.0f),

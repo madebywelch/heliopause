@@ -829,7 +829,9 @@ namespace Heliopause
             // The lift engines hold only so much. A drive gathers thrust with its
             // speed, so an overloaded ship sinks but never drops like a stone.
             float climb=Mathf.Max(0,input.z*(rotation*Vector3.forward).y);
-            force.y=Mathf.Min(force.y,lift+Gain*velocity.magnitude*accelerationScale+climb*acceleration);
+            // On the way up the engines of a ship that they barely hold have little left to gather.
+            float gather=velocity.y>0 ? Mathf.Lerp(.1f,1,Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,8,lift))) : 1;
+            force.y=Mathf.Min(force.y,lift+(Gain*velocity.magnitude*accelerationScale+climb*acceleration)*gather);
             return force*assist;
         }
 

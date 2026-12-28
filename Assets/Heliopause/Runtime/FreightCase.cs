@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using Kind=Heliopause.HullFinish.Kind;
@@ -15,7 +16,7 @@ namespace Heliopause
         internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5;
         static readonly Quaternion Up=Quaternion.Euler(-90,0,0),Across=Quaternion.Euler(0,90,0);
         static Material[] finishes;
-        static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default;
+        static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default,crate=default;
 
         internal readonly struct Stamp
         {
@@ -26,6 +27,12 @@ namespace Heliopause
             {
                 Mesh=cast.Finish(name,paintsOverride??Palette,out paints);
                 Mesh.UploadMeshData(true);
+            }
+
+            internal void Wear(MeshFilter filter,MeshRenderer renderer)
+            {
+                filter.sharedMesh=Mesh;
+                renderer.sharedMaterials=paints;
             }
 
             public Transform Instance(Transform parent)
@@ -144,6 +151,86 @@ namespace Heliopause
                 c.Body(Shell,new(s*129,-4,-122),46,84,14,8,3);
             }
             outline=new Stamp("Case preview",c);
+            Crate(c,Shell,Alloy,Boot,Steel,Lock);
+            crate=new Stamp("Ore box",c);
+        }
+
+        // The same feet, corners and grip as a case, so that every bed, stack and crane
+        // takes it. In between four ribbed walls, and open above.
+        internal static void Crate(FreightCasting c,int shell,int alloy,int boot,int steel,int accent)
+        {
+            c.Body(alloy,new(0,-160,0),418,226,10,12,3,Up);
+            Posts(c,alloy);
+            for(int s=-1;s<=1;s+=2)
+            {
+                c.Body(shell,new(0,-40,114*s),418,234,8,8,2);
+                c.Body(shell,new(211*s,-40,0),222,234,8,8,2,Across);
+                c.Body(alloy,new(0,80,115*s),420,14,14,5,2);
+                c.Body(accent,new(0,66,119.5f*s),330,8,3,2,1);
+                c.Body(alloy,new(212*s,80,0),226,14,14,5,2,Across);
+                for(int i=-2;i<=2;i++) c.Body(alloy,new(i*64,-46,120*s),14,196,7,4,2);
+                for(int i=-1;i<=1;i++) c.Body(alloy,new(217*s,-46,i*50),12,196,7,4,2,Across);
+                for(int k=-1;k<=1;k+=2)
+                {
+                    c.Body(boot,new(215*s,-42,75*k),30,247,81,14,8);
+                    c.Body(alloy,new(190*s,-42,112*k),44,243,28,16,7);
+                    c.Body(boot,new(190*s,-44,122.5f*k),34,218,14,12,5);
+                }
+                c.Body(boot,new(s*158,-170,0),82,222,20,19,6,Up);
+                c.Body(accent,new(68*s,162,0),36,36,5,18,1,Across);
+            }
+            // The bail between the end rails, with the grip of a case in its middle.
+            c.Body(steel,new(0,162,0),20,20,372,10,2,Across);
+            c.Body(boot,new(0,162,0),36,34,128,15,4,Across);
+        }
+
+        // Lumps in every direction across the whole box. It rises between the walls as the box fills.
+        static Mesh heap;
+        static readonly Dictionary<Matter,Material[]> ores=new();
+        static Mesh Heap()
+        {
+            if(heap) return heap;
+            var points=new List<Vector3>();
+            var normals=new List<Vector3>();
+            var faces=new[]{new List<int>(),new List<int>()};
+            int id=0;
+            float Draw(int k) => Rubble.Chance(0,777+id,k);
+            for(int x=-4;x<=4;x++)
+                for(int z=-2;z<=2;z++)
+                {
+                    id++;
+                    // Highest in the middle, as it falls in there.
+                    float crown=.034f*(1-(x*x/20f+z*z/6f));
+                    var at=new Vector3(.043f*x+.012f*(Draw(1)-.5f),crown+.014f*(Draw(2)-.5f),.042f*z+.012f*(Draw(3)-.5f));
+                    var half=new Vector3(.030f,.024f,.027f)*Lerp(.8f,1.15f,Draw(4));
+                    Rubble.Lump(points,normals,faces[Draw(5)<.3f?1:0],at,Quaternion.Euler(360*Draw(6),360*Draw(7),360*Draw(8)),half,0,900+id);
+                }
+            // Dark rock under them, so that no floor shines through the gaps.
+            int first=points.Count;
+            for(int i=0;i<4;i++) { points.Add(new Vector3((i&1)==0?-.203f:.203f,-.006f,(i&2)==0?-.108f:.108f)); normals.Add(Vector3.up); }
+            faces[0].AddRange(new[]{first,first+2,first+1,first+1,first+2,first+3});
+            heap=new Mesh { name="Ore in a box" };
+            heap.SetVertices(points);
+            heap.SetNormals(normals);
+            heap.subMeshCount=2;
+            for(int i=0;i<2;i++) heap.SetTriangles(faces[i],i);
+            heap.RecalculateBounds();
+            return heap;
+        }
+
+        static Material[] Ore(Matter ore)
+        {
+            if(ores.TryGetValue(ore,out var look) && look[0]) return look;
+            var (rock,mineral,metal,smooth)=Wares.Look(ore);
+            Material Of(uint hex,float m,float s)
+            {
+                var made=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Ore in a box"};
+                made.SetColor("_BaseColor",HullFinish.Rgb(hex).gamma);
+                made.SetFloat("_Metallic",m);
+                made.SetFloat("_Smoothness",s);
+                return made;
+            }
+            return ores[ore]=new[]{Of(rock,.04f,.25f),Of(mineral,metal,smooth)};
         }
 
         static void Posts(FreightCasting c,int finish)
@@ -175,9 +262,42 @@ namespace Heliopause
             return root;
         }
 
-        public static void Condition(Transform root,float condition,FreightKind kind=FreightKind.Dispatch)
+        internal static void Condition(Transform root,Shipment job) => Condition(root,job.Condition,job.Kind,job.Mostly);
+
+        // A case turns into a box and back, because hands and beds keep one likeness for whatever they hold.
+        const string Fill="Ore";
+        static bool Boxed(Transform root,float level,bool box,Matter ore)
+        {
+            var filter=root.GetComponent<MeshFilter>();
+            var renderer=root.GetComponent<MeshRenderer>();
+            var within=root.Find(Fill);
+            if(filter.sharedMesh==crate.Mesh!=box)
+            {
+                (box?crate:body).Wear(filter,renderer);
+                root.GetChild(0).gameObject.SetActive(!box);
+                root.GetChild(1).gameObject.SetActive(false);
+                root.GetChild(2).localPosition=box?new(0,-.12f,-.121f):new(0,.050f,-.118f);
+            }
+            bool some=box && level>0;
+            if(within && within.gameObject.activeSelf!=some) within.gameObject.SetActive(some);
+            if(!some) return box;
+            if(!within)
+            {
+                within=new GameObject(Fill).transform;
+                within.SetParent(root,false);
+                within.gameObject.AddComponent<MeshFilter>().sharedMesh=Heap();
+                within.gameObject.AddComponent<MeshRenderer>().shadowCastingMode=renderer.shadowCastingMode;
+            }
+            within.localPosition=new(0,Lerp(-.125f,.066f,level),0);
+            within.GetComponent<MeshRenderer>().sharedMaterials=Ore(ore);
+            return true;
+        }
+
+        public static void Condition(Transform root,float condition,FreightKind kind=FreightKind.Dispatch) => Condition(root,condition,kind,Matter.Air);
+        internal static void Condition(Transform root,float condition,FreightKind kind,Matter ore)
         {
             float level=Clamp01(condition);
+            if(Boxed(root,level,kind==FreightKind.Ore,ore)) return;
             var gauge=root.GetChild(0);
             gauge.localScale=new(Max(.025f,level),1,1);
             var light=gauge.GetComponent<MeshRenderer>();
@@ -210,7 +330,12 @@ namespace Heliopause
             CraneRemote.Dispose();
             lamp.Dispose();
             outline.Dispose();
-            body=meter=abrasion=lamp=outline=default;
+            crate.Dispose();
+            body=meter=abrasion=lamp=outline=crate=default;
+            if(heap) Object.Destroy(heap);
+            heap=null;
+            foreach(var pair in ores.Values) foreach(var m in pair) if(m) Object.Destroy(m);
+            ores.Clear();
             if(finishes==null) return;
             foreach(var m in finishes) Object.Destroy(m);
             finishes=null;

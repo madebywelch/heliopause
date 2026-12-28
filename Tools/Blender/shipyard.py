@@ -36,7 +36,9 @@ SHIPS = {
     "Kestrel": Hull(
         scene="Tools/Blender/Kestrel/Kestrel.blend",
         exporter="Tools/Blender/Kestrel/Game/export.py",
-        inputs=("Tools/Blender/Kestrel/Game/*.py", "Tools/Blender/Kestrel/Source/*.py"),
+        inputs=("Tools/Blender/Kestrel/Game/*.py", "Tools/Blender/Kestrel/Source/*.py",
+                "Tools/Blender/parts/checked_export.py", "Tools/Blender/parts/seams.py",
+                "Tools/Blender/parts/openings.json"),
         test="Tools/Blender/Kestrel/Game/check_boarding.py",
     ),
     "Sounder": Hull(

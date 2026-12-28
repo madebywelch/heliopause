@@ -16,11 +16,28 @@ namespace Heliopause
         public float Kilograms => DryKg+WaterKg+PayloadKg+StoreKg;
         public float AccelerationScale => Reference*ship.Drive/Kilograms;
         public float DragScale => Reference/Kilograms*ship.Drag*(1+trail);
+        // All that has been put into her: goods, stock, cases, vehicles and what her pilot carries.
+        internal float LoadKg => PayloadKg+StoreKg;
+        internal readonly float RatedKg;
+        // Nothing up to the load that she is built for, and all at twice as much.
+        internal float Strain => float.IsPositiveInfinity(RatedKg) ? 0 : UnityEngine.Mathf.Clamp01((LoadKg-RatedKg)/RatedKg);
         // What the lift engines give this load, in m/s². Below the local pull of
-        // gravity the ship stays down, or sinks if it is up already.
-        internal float Lift => ship.LiftKN*1000/Kilograms;
-        // The struts are charged for the ship as delivered, with full tanks.
-        internal float StrutLoad => Kilograms/ship.ParkedKg;
+        // gravity the ship stays down, or sinks if it is up already. Too much load takes
+        // it down to what Vesper pulls with, so where less pulls she still gets away.
+        internal float Lift
+        {
+            get
+            {
+                float most=ship.LiftKN*1000/Kilograms, strain=Strain;
+                if(strain<=0) return most;
+                double r=OceanWorld.RadiusOf(0);
+                float pull=(float)(BinarySystem.Mu(0)/(r*r));
+                return UnityEngine.Mathf.Min(most,strain>=1 ? .98f*pull : pull*(1+3*(1-strain)*(1-strain)));
+            }
+        }
+        // The struts are charged for the ship as delivered, with full tanks. Overloaded
+        // she goes down on them for everybody to see, a good hand at twice her load.
+        internal float StrutLoad => Kilograms/ship.ParkedKg+1.9f*Strain;
         // What the payload weighs where it stands, in kg m to starboard and ahead of the middle of the gear.
         readonly UnityEngine.Vector2 moment;
         // The racks for stock lie low amidships and do not trim or turn her.
@@ -29,7 +46,7 @@ namespace Heliopause
         internal float List => moment.x/(Kilograms-StoreKg);
         public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);
 
-        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0,UnityEngine.Vector2? moment=null)
+        internal ShipMass(ShipType ship,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0,UnityEngine.Vector2? moment=null,float? rated=null)
         {
             this.ship=ship;
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
@@ -38,6 +55,7 @@ namespace Heliopause
             CellKg=cellKg;
             StoreKg=storeKg;
             this.trail=trail;
+            RatedKg=rated??ship.LoadKg;
             this.moment=moment??new UnityEngine.Vector2(0,ship.CargoArm*(trikeKg+cargoKg+cellKg));
         }
 
@@ -82,7 +100,7 @@ namespace Heliopause
                     for(int i=0;i<manifest.Capacity;i++)
                     {
                         var job=manifest[i];
-                        if(job==null || job.Stage is FreightStage.Pickup or FreightStage.Ground) continue;
+                        if(job==null || job.Stage==FreightStage.Pickup || job.OnGround) continue;
                         if(job.Stage==FreightStage.Carried)
                         {
                             bool aboard=job.Carrier==owner && riding ? within :
@@ -103,12 +121,31 @@ namespace Heliopause
                             Crew?.Pilot(cell.Ship) is CrewPilot q && q.Aboard==owner && !q.Frame.Outside))
                         spares+=FuelCell.Kilograms;
                 Weigh(spares,null);
-                // A guest flies the captain's ship, whose racks only the captain sees.
-                // Stock beyond full racks comes from the test menu and weighs nothing.
-                float goods=visiting?System.Math.Min(HomeLedger.Issued,Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued):
-                    System.Math.Min(HomeLedger.Issued,Home.Ledger.Stock(FreightPeer))+Stores.Kg;
-                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing,moment);
+                // Racks stay with a ship. Packs travel with pilots, including guests.
+                var ledger=Home.Ledger;
+                float goods=visiting && !ledger.Provisioned(owner)?HomeLedger.Issued:System.Math.Min(HomeLedger.Issued,ledger.Stock(owner));
+                if(!visiting) goods+=Stores.Kg;
+                if(!Outside || riding && within) goods+=Pack.Store.Kg;
+                if(Crew?.Active==true) goods+=Crew.Get<CrewMakers>()?.GuestKg(owner)??0;
+                return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing,moment,!visiting && Poor && ship==ShipType.Swift?PoorLoad:null);
             }
+        }
+
+        // Said when it happens, and again only after she was light once more.
+        bool laboured;
+        float weighed;
+        void Weigh(float dt)
+        {
+            weighed-=dt;
+            if(weighed>0 || AtTitle || Crew?.Visiting==true) return;
+            weighed=.5f;
+            var mass=Mass;
+            if(mass.LoadKg<.9f*mass.RatedKg) laboured=false;
+            if(laboured || mass.Strain<=.02f) return;
+            // It would wipe out the line that says how far this journey goes.
+            if(Poor && Message.Length>0) return;
+            laboured=true;
+            Notify($"{mass.LoadKg/1000:0.0} t aboard. The {Hull.Name} takes {mass.RatedKg/1000:0} t. "+(mass.Strain<1?"She will climb slowly":"She will not lift off like this"),6);
         }
 
         bool Berthed(int owner,int serial) => Crew?.Visiting==true ?

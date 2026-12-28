@@ -188,7 +188,7 @@ namespace Heliopause
         }
 
         // Rock, mineral, and how metallic and smooth the mineral is.
-        static (uint rock,uint mineral,float metal,float smooth) Look(Matter ore) => ore switch
+        internal static (uint rock,uint mineral,float metal,float smooth) Look(Matter ore) => ore switch
         {
             Matter.Quartz=>(0xdad5c8,0xf6f4ee,.05f,.85f), Matter.Copper=>(0x6d5e4c,0x35a27c,.1f,.6f), Matter.Iron=>(0x8a3b2a,0x4b4648,.5f,.6f),
             Matter.Gold=>(0xd8d0c0,0xf2bd3f,.9f,.75f), Matter.Aluminium=>(0xb65d34,0xe3b98e,0,.2f), Matter.Titanium=>(0x3b3b41,0x8d5b48,.4f,.6f),

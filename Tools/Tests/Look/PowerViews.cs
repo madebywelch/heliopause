@@ -100,6 +100,9 @@ namespace Heliopause
             if(only=="power-play") { yield return PlugIn(); yield break; }
             if(only.StartsWith("power-craft")) { yield return Craft(); yield break; }
             if(only.StartsWith("power-slings")) { yield return Slung(); yield break; }
+            if(only.StartsWith("power-loads")) { yield return Loads(); yield break; }
+            if(only.StartsWith("power-first")) { yield return First(); yield break; }
+            if(only.StartsWith("power-journey")) { yield return Settler(); yield break; }
             place(new Vector3(18,0,4),0);
             clock(dusk());
             yield return frames(20);

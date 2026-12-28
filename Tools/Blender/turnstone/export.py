@@ -10,6 +10,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE.parent))
+from parts import checked_export
 import bpy
 import numpy as np
 import kit, shell, slim, screens, table, facts as F
@@ -149,7 +151,11 @@ def write(path, batches):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("--out"); a.add_argument("--level", type=int); a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    out = Path(a.out) if a.out else OUTDIR; out.mkdir(parents=True, exist_ok=True)
+    with checked_export.staged("Turnstone", Path(a.out) if a.out else OUTDIR, a.level is not None) as out:
+        generate(a, out)
+
+
+def generate(a, out):
     rows = []
     for i, level in enumerate(LEVELS):
         if a.level is not None and i != a.level: continue

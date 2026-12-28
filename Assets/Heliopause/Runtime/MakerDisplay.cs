@@ -20,7 +20,8 @@ namespace Heliopause
             {
                 made=Stuff.Item(Furnace.Row(state).Makes);
                 name=Items.Of(made).Name;
-                note=kit.Oven.Full?"No room for more bars":state.Starved?"Slow, the home is short of power":!state.Running?"No power":"";
+                note=kit.Oven.Full?"No room for more bars":!state.Running?"No power":state.Starved?"Almost no power":
+                    $"{state.Heat*Furnace.KW:0} kW.  All of it: {HomeField.Wait(kit.Oven.Left(kit.Beside))}";
             }
             else (name,note)=Waits(kit);
             if(made!=Tool.None)
@@ -74,12 +75,12 @@ namespace Heliopause
             Fill(596,109,1,524,Lip);
             var state=goods.State;
             int busy=state.Recipe-1, first=-1, n=0;
-            for(int i=0;i<Print.Table.Length;i++) if(goods.Knows(Print.Table[i])) { if(first<0) first=i; if(chosenPrint==i) first=i; }
+            int next=Prints(goods);
+            if(prints.Count>0) first=prints.Contains(chosenPrint)?chosenPrint:prints[0];
             chosenPrint=busy>=0?busy:first;
-            for(int i=0;i<Print.Table.Length;i++)
+            foreach(int i in prints)
             {
                 ref readonly var row=ref Print.Table[i];
-                if(!goods.Knows(row)) continue;
                 var r=new Rect(36,104+n++*75,540,69);
                 bool over=game.Hands.On(r), on=i==chosenPrint;
                 game.Hands.Offer(r,on);
@@ -87,6 +88,7 @@ namespace Heliopause
                 Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
                 GUI.DrawTexture(new Rect(r.x+10,r.y+7,76,55),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
                 Text(r.x+100,r.y+8,Items.Of(row.Makes).Name,18,Ivory,300);
+                if(i==next) Text(r.xMax-92,r.y+10,"Next",15,Brass,80,true);
                 Cost(goods,row,r.x+100,r.y+37,i==busy);
                 if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
             }
@@ -165,8 +167,10 @@ namespace Heliopause
             {
                 Cost(goods,row,624,532,false);
                 string missing="";
+                int lacks=0;
+                foreach(var (what,count) in row.Cost) if(goods.Has(what)<count) lacks++;
                 foreach(var (what,count) in row.Cost)
-                    if(goods.Has(what)<count) missing+=(missing.Length>0?", ":"")+$"{count-goods.Has(what)} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}";
+                    if(goods.Has(what)<count) missing+=(missing.Length>0?", ":"")+$"{count-goods.Has(what)} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}"+(lacks==1?", from "+From(what):"");
                 if(missing.Length>0)
                 {
                     Plate(button,Inset);

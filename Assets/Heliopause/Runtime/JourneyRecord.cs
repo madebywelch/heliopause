@@ -15,8 +15,9 @@ namespace Heliopause
         // the ship. 7: the flight itself, as it was when the pilot left. 8: what a furnace
         // holds and what the pilot has learned. 9: every planet has a ring of its own round the
         // star, and orders are paid for the new distances. 10: the suit he wears and the closet.
-        // 11: what robots have laid. Builds that know less must see a newer flight instead of a broken one.
-        internal const int Schema=11, Sized=5;
+        // 11: what robots have laid. 12: ore boxes and new journey progress. 13: liquid freight.
+        // Builds that know less must see a newer flight instead of a broken one.
+        internal const int Schema=13, Sized=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -78,6 +79,12 @@ namespace Heliopause
         public int[] Learned;
         public int Printing;
         public float Printed;
+        // It began with little and the ship carries little. Older saves and free flights are not.
+        public bool Poor;
+        // For the text beside the save: seconds played, and one bit for each first that is written down.
+        public double Played;
+        public int Firsts;
+        public int Clues; // One bit for each line that a new pilot has been told
         // What a pilot left open, lit and lowered. Only hulls with a plan write it.
         public VesselRecord Vessel;
         // Where the ship is and goes on to, and where its pilot sleeps. Saves before
@@ -189,7 +196,7 @@ namespace Heliopause
                 if(!found && Settled(on,ref x,ref z)) (spot.East,spot.North)=(x,z);
                 spot.Ground(above);
             }
-            if(Cargo!=null) foreach(var job in Cargo) if(job?.Away==true) Leave(ref job.Spot,job.Stage==FreightStage.Ground?LeftCases.Stoop:0);
+            if(Cargo!=null) foreach(var job in Cargo) if(job?.Away==true) Leave(ref job.Spot,job.Kind==FreightKind.Pillow ? Pillow.Above : job.Stage==FreightStage.Ground?LeftCases.Stoop:0);
             Trike.Resize(Leave);
             Drover.Resize(Leave);
             for(int i=0;i<SurfacePins?.Count;i++)
@@ -296,7 +303,7 @@ namespace Heliopause
             if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;
             if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
             foreach(var cargo in Cargo)
-                if(cargo==null || cargo.Carrier>0 ||
+                if(cargo==null || cargo.Carrier>0 || cargo.Kind==FreightKind.Pillow && hull!=ShipType.Swift ||
                     (cargo.Aboard || cargo.Stage==FreightStage.Slung) && !cargo.LoadedOnce || cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) || cargo.Stage==FreightStage.Hoisted && !hull.Craned ||
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
@@ -603,7 +610,7 @@ namespace Heliopause
                     else Store.Add(item);
             }
             // Journeys from before the foam get their can.
-            if(string.IsNullOrEmpty(state.Foam) && Store.Holds(Tool.Foam)==0) Store.Add(Tool.Foam);
+            if(!state.Poor && string.IsNullOrEmpty(state.Foam) && Store.Holds(Tool.Foam)==0) Store.Add(Tool.Foam);
             // A tool that came with a later build is handed out once. The foam was
             // the last one before anybody counted.
             for(int i=Math.Max(state.Issued,(int)Tool.Foam)+1;i<Items.Count;i++) if(Store.Holds((Tool)i)==0) Store.Add((Tool)i);

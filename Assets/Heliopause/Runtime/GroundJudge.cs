@@ -30,6 +30,10 @@ namespace Heliopause
         internal const float Bulk=1.25f;
         internal const double Seam=60;
         const int Kinds=(int)Matter.Diamond+1, Crumbs=4;
+        // The richest soil that running water has left gold in. A vein has more.
+        internal const float Dust=.0601f;
+        // Soil with a trace of gold in it, and with a crumb of another ore at most.
+        internal static bool Dusty(in Yield got) => got.best==Matter.Gold && got.grade<2*Dust;
 
         sealed class Case
         {
@@ -192,7 +196,7 @@ namespace Heliopause
             Strata.Near(c.world,x,z,math.cmax(extent.xz)*.5f+1,near);
             count=new Count { field=field, op=op, x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step, size=(int3)math.ceil(extent/step),
                 placer=Strata.Placer(c.world,x,z,surface), sand=Strata.Sand(c.world,x,z,surface), lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Persistent),
-                tally=new NativeArray<float>(Kinds+1,Allocator.Persistent) };
+                tally=new NativeArray<float>(Kinds+3,Allocator.Persistent) };
             handle=count.Schedule();
         }
 
@@ -201,6 +205,15 @@ namespace Heliopause
             var c=current;
             var tally=count.tally;
             var got=new Yield { soil=tally[(int)Matter.Soil], rock=tally[(int)Matter.Rock], spoil=tally[(int)Matter.Spoil] };
+            // Beside a real ore the dust is only dirt.
+            float ore=0, dust=tally[Kinds+1];
+            for(int i=(int)Matter.Quartz;i<Kinds;i++) ore+=tally[i];
+            if(dust>0 && ore-dust>.02f*dust)
+            {
+                tally[(int)Matter.Gold]-=dust;
+                tally[Kinds]-=tally[Kinds+2];
+                got.soil+=dust;
+            }
             for(int i=(int)Matter.Quartz;i<Kinds;i++)
             {
                 got.ore+=tally[i];
@@ -283,7 +296,7 @@ namespace Heliopause
             internal double x, z;
             internal float y, step, placer, sand;
             internal int3 size;
-            // Cubic metres by matter, then the sum of volume times grade.
+            // Cubic metres by matter, then the sum of volume times grade, and both once more for gold dust in the soil.
             internal NativeArray<float> tally;
 
             internal void Dispose()
@@ -320,6 +333,9 @@ namespace Heliopause
                         var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade,sand);
                         tally[(int)matter]+=unit;
                         tally[Kinds]+=unit*grade;
+                        if(matter!=Matter.Gold || grade>Dust) continue;
+                        tally[Kinds+1]+=unit;
+                        tally[Kinds+2]+=unit*grade;
                     }
                 }
             }

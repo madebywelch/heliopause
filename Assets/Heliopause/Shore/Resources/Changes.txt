@@ -1,3 +1,13 @@
+0121
+- Choose New journey for a Swift and iron ore in Vesper's valley
+- Choose Free flight to try the builder robots with a full pack
+- Power a furnace from the ship and smelt ore at the available rate
+- Count your pack and cargo against Swift's 1,000 kg lift rating
+- Winch a 600 L liquid shipment under Swift and pump it at delivery
+- Survey Kestrel and Dray pads and see where to cut or fill ground
+- Rest the pilot's gloves on the knees in Kestrel
+- Continue your saved journey after canceling a new flight
+
 0120
 - Turnstone's bow plating meets cleanly along the lower edge
 - Sealed gaps around the cabin trim, window edges and hatch

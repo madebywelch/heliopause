@@ -82,7 +82,7 @@ namespace Heliopause
             if (job.Away)
             {
                 // Fetching it comes before everything else on the order.
-                (east, north, label) = (job.Spot.East, job.Spot.North, job.Stage == FreightStage.Ground ? "CASE" : "LEFT BEHIND");
+                (east, north, label) = (job.Spot.East, job.Spot.North, job.Kind == FreightKind.Pillow ? "TANK" : job.Stage == FreightStage.Ground ? "CASE" : "LEFT BEHIND");
                 return job.Spot.World == OceanWorld.World && !job.Spot.Sunk;
             }
             // A case in hand or strapped down on its first leg belongs in the ship.
@@ -161,6 +161,7 @@ namespace Heliopause
                 var point = i < 8 ? stern ? new Vector3(5.4f + i / 4 * 4, 0, -24.6f - i % 4 * 2) :
                     new Vector3(10.2f + i / 4 * 4, 0, -4.1f + i % 4 * 4) :
                     Quaternion.Euler(0, i * 137.5f, 0) * Vector3.forward * ((stern?28:18) + .42f * (i - 8));
+                if (job.Kind == FreightKind.Pillow) point.x = -point.x;
                 point = yaw * point;
                 double east = x + point.x, north = Math.IEEERemainder(z + point.z, Circumference);
                 if (Math.Abs(east) >= Radius * Math.PI * .5 || !Footing(job.Origin, east, north)) continue;

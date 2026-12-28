@@ -389,8 +389,8 @@ namespace Heliopause
             }
             yield return Frames(60);
             yield return Shot("menu");
-            if(ByPad) { yield return Reach("New"); yield return Tap(Key.None,Btn.Cross); }
-            else yield return Tap(Key.Enter,Btn.None);
+            if(ByPad) { yield return Reach("Free flight"); yield return Tap(Key.None,Btn.Cross); }
+            else yield return Click(Item("Free flight").center);
             Must(game.Boarding,"a new session starts");
             yield return Frames(20);
             yield return Shot("loading");
@@ -410,7 +410,7 @@ namespace Heliopause
         {
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
             float x=Mathf.Max(58,w*.063f);
-            var r=what switch { "New"=>new Rect(x,h*.335f,322,56), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>throw new ArgumentException(what) };
+            var r=what switch { "Free flight"=>new Rect(x,h*.335f+78,322,78), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>throw new ArgumentException(what) };
             return new Rect(r.x*scale,Screen.height-r.yMax*scale,r.width*scale,r.height*scale);
         }
         IEnumerator Reach(string what)

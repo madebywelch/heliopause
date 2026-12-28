@@ -357,7 +357,7 @@ namespace Heliopause
             }
             palm.enabled=false;
             if(!parcel.gameObject.activeSelf) parcel.gameObject.SetActive(true);
-            FreightCase.Condition(parcel,job.Condition,job.Kind);
+            FreightCase.Condition(parcel,job);
             // Carry the long axis fore and aft. Let the loaded arm swing a
             // fraction of its normal arc and lock the cuff to the actual grip.
             var wrist=rig.Right.Wrist;

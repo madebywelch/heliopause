@@ -87,7 +87,8 @@ namespace Heliopause
                 float up=Vector3.Dot(ground.normal,body.up);
                 if(up>.6f) rise=-Vector3.ProjectOnPlane(ground.normal,body.up)/up;
             }
-            return speed+Mathf.Clamp(Vector3.Dot(momentum,rise),0,3);
+            // A jump with a load is lower by as much as a walk with it is slower.
+            return speed*Mathf.Sqrt(ease)+Mathf.Clamp(Vector3.Dot(momentum,rise),0,3);
         }
 
         // The legs go on thrust for as long as Space is held, for a moment.
@@ -96,7 +97,7 @@ namespace Heliopause
             if(thrust<=0) return;
             float t=Mathf.Min(dt,thrust);
             thrust=holding && VerticalSpeed>0 ? thrust-t : 0;
-            if(thrust>0 || t<dt) VerticalSpeed+=(outside ? More : .3f)*t/Rising;
+            if(thrust>0 || t<dt) VerticalSpeed+=(outside ? More : .3f)*ease*t/Rising;
         }
 
         // Under a low roof he stoops as far as it takes and no farther. He looks for it
@@ -151,7 +152,7 @@ namespace Heliopause
             hung=stayed=body.position;
             haul=0;
             low=rise<Stride && Grounded;
-            hauled=low ? .16f+.5f*rise : .34f+.36f*rise;
+            hauled=(low ? .16f+.5f*rise : .34f+.36f*rise)/Mathf.Max(.2f,ease);
             thrust=leaning=0;
             wound=-1;
             if(!low) game.sounds.Scrape(.3f);
@@ -274,6 +275,6 @@ namespace Heliopause
 
         // Where the eyes are over the boots.
         void Eyes(float felt) => game.eyes.transform.localPosition=new Vector3(0,
-            1.62f-(StandingHeight-motor.height)+knees.Step-(1.5f*knees.Bend+.085f*Dip)*felt,.11f+stance*.065f);
+            1.62f-(StandingHeight-motor.height)-Stooped+knees.Step-(1.5f*knees.Bend+.085f*Dip)*felt,.11f+stance*.065f);
     }
 }

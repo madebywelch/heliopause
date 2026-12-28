@@ -3614,6 +3614,8 @@ namespace Heliopause
             {
                 deadline+=2400;
                 yield return Bodies(sunward);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
                 yield break;
             }
             // Robots on sand in low sun, without anything else of a home.

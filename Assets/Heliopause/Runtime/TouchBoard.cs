@@ -88,7 +88,7 @@ namespace Heliopause
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
                 "Gear"=>game.GearDown ? "Raise the legs" : "Lower the legs", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
                 "Wipers"=>"Wipers    "+state,
-                "Slings in"=>On(act) ? "E   Stop" : "E   Take in all boxes beside her", "Slings out"=>On(act) ? "E   Stop" : "E   Let down all boxes",
+                "Slings in"=>On(act) ? "E   Stop" : "E   Take in cargo beside her", "Slings out"=>On(act) ? "E   Stop" : "E   Lower the cargo",
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state,
                 "Deck"=>(game.Hull.Plan!=null ? "Lock lamps    " : "Floor lamps    ")+state, "Porch"=>"Porch lamps    "+state,
                 "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cabin lamps    "+state, "Chart"=>"Table lamp    "+state, "Reading"=>"Reading lamp    "+state,

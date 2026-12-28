@@ -13,19 +13,21 @@ namespace Heliopause
         internal byte Recipe;   // Row in Print.Table or Smelt.Table, counted from one. Zero is nothing.
         internal float Done;    // From 0 to 1. A finished thing lies in the tray at 1 until somebody takes it.
         internal bool Running, Starved;
+        // What it gets of all that it could take, from 0 to 1. Fire and stream go with it.
+        internal float Heat;
         internal readonly bool Finished => Recipe!=0 && Done>=1 && !Running;
         internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 &&
             Recipe<=(Kind==Furnace?Smelt.Table.Length:Print.Table.Length);
         // The same to the eye. Whoever watches runs the work on by himself in between.
-        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Math.Abs(Done-o.Done)<.004f;
+        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Math.Abs(Done-o.Done)<.004f && Math.Abs(Heat-o.Heat)<.04f;
 
-        internal readonly void Write(BinaryWriter w) { w.Write(Kind); w.Write(Recipe); w.Write(Done); w.Write((byte)((Running?1:0)|(Starved?2:0))); }
+        internal readonly void Write(BinaryWriter w) { w.Write(Kind); w.Write(Recipe); w.Write(Done); w.Write((byte)((Running?1:0)|(Starved?2:0)|(int)(Math.Clamp(Heat,0,1)*31+.5f)<<2)); }
         internal static bool Read(BinaryReader r,out MakerState state)
         {
             state=new MakerState { Kind=r.ReadByte(), Recipe=r.ReadByte(), Done=r.ReadSingle() };
             byte flags=r.ReadByte();
-            (state.Running,state.Starved)=((flags&1)!=0,(flags&2)!=0);
-            return state.Valid && flags<4;
+            (state.Running,state.Starved,state.Heat)=((flags&1)!=0,(flags&2)!=0,(flags>>2)/31f);
+            return state.Valid && flags<128;
         }
     }
 
@@ -42,7 +44,8 @@ namespace Heliopause
     // knows what it can make from what lies in it, whoever put it where.
     internal sealed class Furnace
     {
-        internal const float KW=4;
+        // The most it takes. With less it melts as much slower, and below Least hardly at all.
+        internal const float KW=20, Least=1;
         internal const int Half=ItemStore.Locker/2;
         internal MakerState State=new() { Kind=MakerState.Furnace };
         // There was no room for the last bars.
@@ -53,11 +56,33 @@ namespace Heliopause
         internal static ref readonly Smelt Row(in MakerState state) => ref Smelt.Table[Math.Max(0,state.Recipe-1)];
         ref float Left(Matter ore) => ref left[(int)ore-(int)Matter.Quartz];
 
-        // The first row that everything lies here for, or zero.
+        // A row that everything lies here for, or zero. The metal with the fewest bars in the tray has its turn,
+        // a few bars at a time, so whoever waits has some of each soon and not all of one first.
+        const int Lead=4;
+        int former=-1;
         internal int Next(ItemStore store)
         {
-            for(int i=0;i<Smelt.Table.Length;i++) if(store.Holds(Stuff.Item(Smelt.Table[i].Main))>0 && Lacks(store,i)<0) return i+1;
-            return 0;
+            int best=-1, least=int.MaxValue;
+            for(int i=0;i<Smelt.Table.Length;i++)
+            {
+                if(store.Holds(Stuff.Item(Smelt.Table[i].Main))==0 || Lacks(store,i)>=0 || !Spare(store,i)) continue;
+                int made=store.Holds(Stuff.Item(Smelt.Table[i].Makes))-(i==former?Lead-1:0);
+                if(made<least) (best,least)=(i,made);
+            }
+            return best+1;
+        }
+
+        // Quartz and graphite are not melted away while a better metal still needs them.
+        bool Spare(ItemStore store,int row)
+        {
+            var ore=Smelt.Table[row].Main;
+            float needed=1-Left(ore);
+            for(int i=0;i<row;i++)
+            {
+                if(Lacks(store,i)>=0) continue;
+                foreach(var part in Smelt.Table[i].With) if(part.Ore==ore || part.Or==ore) needed+=part.Share*store.Holds(Stuff.Item(Smelt.Table[i].Main));
+            }
+            return store.Holds(Stuff.Item(ore))>=needed-1e-3f;
         }
 
         // Which additive of a row is missing, or less than zero.
@@ -95,6 +120,9 @@ namespace Heliopause
             return sum;
         }
 
+        // Seconds until all of it is melted, as fast as it goes now. Zero when it does not go.
+        internal double Left(ItemStore store) => State.Running && !State.Starved && State.Heat>0?Due(store)*3600/(KW*State.Heat):0;
+
         bool Start(ItemStore store)
         {
             int next=Next(store);
@@ -112,6 +140,7 @@ namespace Heliopause
             store.Take(main);
             State.Recipe=(byte)next;
             State.Done=0;
+            former=next-1;
             seen=store.Revision;
             return true;
         }
@@ -191,16 +220,18 @@ namespace Heliopause
 
         internal static void Run(HomeSite site,bool live)
         {
-            double kWh=site.Power.Heated(out float share);
+            double kWh=site.Power.Heated(), flow=site.Power.Now.Heat;
             int busy=0;
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id).Busy(store,live)) busy++;
+            float each=busy>0?(float)(flow/busy):0;
             foreach(var f in site.Fittings.Values)
             {
                 if(f.Kind!=HomeKind.Furnace || !site.Lockers.TryGetValue(f.Id,out var store)) continue;
                 var furnace=Of(site,f.Id);
                 bool works=furnace.Busy(store,live);
-                double rest=furnace.Run(store,works?kWh/busy:0,share<.97f,live);
+                double rest=furnace.Run(store,works?kWh/busy:0,each<Furnace.Least,live);
+                furnace.State.Heat=works && furnace.State.Running?Math.Clamp(each/Furnace.KW,0,1):0;
                 if(works) { kWh-=kWh/busy-rest; busy--; }
             }
         }

@@ -10,7 +10,7 @@ namespace Heliopause
     {
         const int Alloy=0, Enamel=1, Seal=2, Rail=3, Glass=4, Lamp=5;
         readonly Material[] finishes=new Material[6];
-        readonly Stamp housing, gate, mount, shaft, distant, post, cargo;
+        readonly Stamp housing, gate, mount, shaft, distant, post, cargo, socket;
         readonly Mesh contact;
         internal readonly Material Ink;
 
@@ -89,6 +89,23 @@ namespace Heliopause
             c.Body(Seal,new(0,-120,0),534,2,19,1,.6f);
             for(int j=-1;j<=1;j++) c.Body(Rail,new(0,j*45,-11),462,12,2,5,.8f);
             gate=new Stamp("Shutter",c,finishes);
+
+            // Dry-break manifold. Its flange seats on the back panel at +127 mm.
+            // The nose stops 29 mm behind the inside skin of the shutters.
+            c.Body(Alloy,new(0,0,109),392,356,36,29,7);
+            for(int sx=-1;sx<=1;sx+=2)
+                for(int sy=-1;sy<=1;sy+=2)
+                    c.Body(Rail,new(sx*162,sy*144,87),22,22,10,11,2);
+            c.Body(Seal,new(0,0,82),274,274,18,137,3);
+            c.Body(Enamel,new(0,0,29),226,226,88,113,11);
+            c.Body(Alloy,new(0,0,-31),188,188,32,94,5);
+            c.Body(Rail,new(0,0,-105),124,124,116,62,5);
+            c.Body(Seal,new(0,0,-171),148,148,16,74,3);
+            c.Body(Enamel,new(0,0,-201),134,134,44,67,6);
+            c.Body(Rail,new(0,0,-240),112,112,34,56,4);
+            c.Body(Seal,new(0,0,-264),86,86,14,43,3);
+            c.Body(Glass,new(0,0,-272),62,62,4,31,1);
+            socket=new Stamp("Freight transfer socket",c,finishes);
             c.Body(Seal,new(0,4,0),224,224,22,112,5,up);
             c.Body(Alloy,new(0,31,0),202,202,32,101,10,up);
             c.Body(Rail,new(0,55,0),135,135,16,67.5f,4,up);
@@ -133,6 +150,7 @@ namespace Heliopause
             return t;
         }
 
+        internal Transform Socket(Transform parent) => socket.Instance(parent);
         public Transform Gate(Transform parent) => gate.Instance(parent);
         public Transform Shoe(Transform parent) => mount.Instance(parent);
         public Transform Jack(Transform parent) => shaft.Instance(parent);
@@ -145,6 +163,7 @@ namespace Heliopause
         {
             housing.Dispose();
             gate.Dispose();
+            socket.Dispose();
             mount.Dispose();
             shaft.Dispose();
             distant.Dispose();

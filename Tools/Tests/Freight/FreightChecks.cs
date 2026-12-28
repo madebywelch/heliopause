@@ -726,7 +726,7 @@ namespace Heliopause
             UnityEngine.Random.InitState(271828);
             Input();
             game.OpenTitle();
-            yield return Tap(Key.Enter);
+            game.RequestNew(); // Free flight supplies the complete tool belt.
             // The title is paused. Its unscaled survey can span hundreds of headless frames.
             // Shaders that have changed are compiled first, which takes minutes on a busy machine.
             double entryDeadline=Time.realtimeSinceStartupAsDouble+400;

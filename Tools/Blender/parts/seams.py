@@ -1,7 +1,7 @@
 """Is she closed, and does everything that carries touch what it carries? For any ship, from the files the game loads.
 
 blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- Dray [--res FOLDER] [--allow FILE]
-blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- --files Kestrel.bytes
+blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- --all
 
 1. Seams. The air in and around the ship is cut into spaces: two places belong together when a ball can roll from one to
    the other. Done with a small, a middle and a large ball, so a slot counts as a seam when what lies behind it is wider
@@ -44,12 +44,13 @@ CLEFT = .55                                     # a slot wider than this share o
 REVEAL = .015                                   # a door or a drawer may show this much joint all round
 SHOWS = 12                                      # so many of three million lines, or it is a sliver nobody finds
 TOUCH = .003                                    # closer than this is contact
-FAILED = []
-
-
-def report(ok, text):
-    print("PASS" if ok else "FAIL", text, flush=True)
-    if not ok: FAILED.append(text)
+# Full-resolution flight models. The freighter overlay and old procedural Surveyor
+# have no independent KST1 hull. New plans are discovered alongside these four.
+HULLS = {"Dray", "Kestrel", "Swift", "Turnstone"}
+SKIN = {
+    "Swift": r"^Swift/(Shell|Belly|Bell|Legs|Engines) ",
+    "Kestrel": r"^Kestrel/(Upper aeroshell|Lower monocoque|Drives/Engine cowls) ",
+}
 
 
 # ---------------------------------------------------------------- the ship
@@ -150,6 +151,8 @@ class Air:
 
 def apart(jobs):
     """Run each job in a process of its own and hand back what they return. Blender's trees are shared by the fork."""
+    if not hasattr(os, "fork"):
+        return [job() for job in jobs]
     files = []
     for job in jobs:
         f = tempfile.NamedTemporaryFile(delete=False); sys.stdout.flush(); child = os.fork()
@@ -222,10 +225,15 @@ def backs(ship, names, rng, eyes=1600, rays=1800, air=None, stood=()):
         for p in c[rng.permutation(len(c))[:eyes * 6]]:
             near = ship.tree.find_nearest(V(p))
             if near[3] > PERSON and ship.n[near[2]] @ (p - np.array(near[0])) > 0 and len(P) < eyes: P.append(p)
-    while names and len(P) < eyes:
+    # A missing wall can join an entire cabin to open air. In that case the old
+    # rejection sampler never found a valid eye and the export hung indefinitely.
+    for _ in range(eyes * 100 if names else 0):
+        if len(P) == eyes: break
         lo, hi = names[rng.choice(len(names), p=vol / vol.sum())][1]; p = lo + (hi - lo) * rng.random(3); near = ship.tree.find_nearest(V(p))
         if walk is not None and near_[air.cell(p[None])][0] not in walk: continue        # behind a wall
         if near[3] > .21 and ship.n[near[2]] @ (p - np.array(near[0])) > 0: P.append(p)
+    if not P or (names and len(P) != eyes):
+        raise ValueError(f"Unable to sample enclosed rooms ({len(P)} of {eyes} eyes). Check the plan and hull.")
     found = {}
     for p in P:
         d = rng.normal(size=(rays, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True); o, mine, seen = V(p), [], {}
@@ -316,30 +324,86 @@ def main():
     a = argparse.ArgumentParser(); a.add_argument("ship", nargs="?", default=""); a.add_argument("--files", nargs="*"); a.add_argument("--res", type=Path, default=RES); a.add_argument("--only", choices=("seams", "joints")); a.add_argument("--show", type=int, default=60); a.add_argument("--open", action="store_true", help="with the doors between the rooms open"); a.add_argument("--lines", type=float, default=1.0); a.add_argument("--look", action="append", default=[], help="name:x,y,z of an eye in the frame of the game, with what a picture showed")
     a.add_argument("--plan", help="file with the rooms, when it is not SHIPPlan.json"); a.add_argument("--skin", help="what counts as outer skin: a pattern for path and finish. A ship with a file for her rooms needs none, everything else of hers is skin")
     a.add_argument("--allow", type=Path, default=None, help="JSON list of what is meant. An opening has name, ends, lo and hi. A body whose pieces hang on others has name and body, a pattern")
-    a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    files = [Path(f) if Path(f).exists() else a.res / f for f in a.files or (f"{a.ship}.bytes", f"{a.ship}Inside.bytes")]; parts = [dict(q, file=f.name) for f in files if f.exists() for q in read(f)]; rng = np.random.default_rng(7); names, bodies, pose, stood = [], None, None, []
-    p = a.res / (a.plan or f"{a.ship}Plan.json"); mods = rig(a.ship) if a.ship else None
-    if p.exists():
+    a.add_argument("--all", action="store_true", help="check every packaged hull at full density")
+    options = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if options.all:
+        if options != a.parse_args(["--all", "--res", str(options.res)]):
+            a.error("--all accepts only --res")
+        failed = []
+        hulls = HULLS | {p.name[:-len("Plan.json")] for p in options.res.glob("*Plan.json")}
+        for ship in sorted(hulls):
+            try:
+                check(a.parse_args([ship, "--res", str(options.res)]))
+            except Exception as error:
+                print(f"FAIL {ship}: {error}", flush=True)
+                failed.append(ship)
+        if failed:
+            raise RuntimeError("Ship check failed. " + ", ".join(failed))
+        return
+    if not options.ship and not options.files:
+        a.error("select a ship, --files or --all")
+    check(options)
+
+
+def check(a):
+    failed = []
+
+    def report(ok, text):
+        print("PASS" if ok else "FAIL", text, flush=True)
+        if not ok:
+            failed.append(text)
+
+    a.skin = a.skin or SKIN.get(a.ship)
+    if a.files:
+        files = [Path(f) if Path(f).exists() else a.res / f for f in a.files]
+    else:
+        files = [a.res / f"{a.ship}.bytes"]
+        if a.ship == "Dray" or (a.res / f"{a.ship}Inside.bytes").exists():
+            files.append(a.res / f"{a.ship}Inside.bytes")
+    parts = [dict(q, file=f.name) for f in files for q in read(f)]
+    rng = np.random.default_rng(7)
+    names, stood, eyes, plan = [], [], [], {}
+    p = a.res / (a.plan or f"{a.ship}Plan.json")
+    mods = rig(a.ship) if a.ship else None
+    if a.plan or (a.ship and a.ship != "Kestrel"):
         plan = json.loads(p.read_text())
+        if a.ship and (plan["ship"]["name"] != a.ship or not plan["rooms"] or not plan["seats"]):
+            raise ValueError(f"Expected the occupied rooms and seats of {a.ship} in {p}")
         for r in plan.get("rooms", []):
             for b in r["boxes"]: c, s = (np.array([b[k][q] for q in "xzy"]) for k in ("center", "size")); names.append((r["name"], (c - s / 2, c + s / 2)))
         for w in plan.get("walk", []):
             if w["name"] in {r["name"] for r in plan["rooms"]} or w.get("body") in ("Cab", "") and w["walkable"]: stood += [(w["minX"] + (w["maxX"] - w["minX"]) * u, w["aft"] + (w["fore"] - w["aft"]) * v, w["aftY"] + (w["foreY"] - w["aftY"]) * v + 1.2) for u in (.2, .35, .5, .65, .8) for v in np.linspace(.08, .92, 11)]
-        stood += [tuple(s["eye"][q] for q in "xzy") for s in plan.get("seats", [])] + [((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2] + 1.2) for _, (lo, hi) in names]
-    inner = {r.get("path") for r in plan.get("rooms", [])} if p.exists() else set()       # doors and ramps belong to both sides
-    for f, q in ((f, q) for f in files if f.exists() for q in parts if q["file"] == f.name): q["skin"] = q["parent"] in ("", "Cab") and (bool(re.search(a.skin, q["path"] + " " + q["finish"])) if a.skin else "Inside" not in f.name and q["path"] not in inner and not q["path"].split("/")[-1].startswith("Lamps"))
+        eyes = [(s["name"], tuple(s["eye"][q] for q in "xzy")) for s in plan.get("seats", [])]
+        stood += [eye for _, eye in eyes] + [((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2] + 1.2) for _, (lo, hi) in names]
+    elif a.ship == "Kestrel":
+        eyes = [("Pilot", (.91, 8.92, 1.35))]   # ShipType.Layout.Cutter, seat + eye
+    inner = {r.get("path") for r in plan.get("rooms", [])}       # doors and ramps belong to both sides
+    for q in parts:
+        q["skin"] = q["parent"] in ("", "Cab") and (bool(re.search(a.skin, q["path"] + " " + q["finish"])) if a.skin else "Inside" not in q["file"] and q["path"] not in inner and not q["path"].split("/")[-1].startswith("Lamps"))
+    if a.skin and not any(q["skin"] for q in parts):
+        raise ValueError(f"No outer skin in {a.ship or files[0].name} matched {a.skin!r}")
     allow = json.loads(a.allow.read_text()) if a.allow else json.loads((HERE / "openings.json").read_text()).get(a.ship, []) if (HERE / "openings.json").exists() else []
     if a.only != "joints":
         if a.open and mods and a.ship in OPEN:
             up = np.array((0, 0, mods[0].DECK)); M = mods[1].solve(mods[2].rig(plan), **OPEN[a.ship]); parts = [dict(q, v=(q["v"] + up) @ np.array(M[q["parent"]])[:3, :3].T + np.array(M[q["parent"]])[:3, 3] - up) if q["parent"] in M else q for q in parts]
         ship = Ship(parts); print(f"{a.ship or files[0].name}: {len(ship.I)} triangles, {ship.area.sum():.0f} square metres of skin", flush=True)
-        t = time.time(); air = Air(ship, rng); print(f"    {air.n.prod() / 1e6:.0f} million cells, {time.time() - t:.0f} s", flush=True); got = seams(ship, air, names, a.lines, stood); meant = lambda q: next((o["name"] for o in allow if "body" not in o and set(o.get("ends", q["ends"])) == set(q["ends"]) and (np.array(o["lo"]) <= q["at"]).all() and (q["at"] <= np.array(o["hi"])).all()), None)
+        t = time.time(); air = Air(ship, rng); print(f"    {air.n.prod() / 1e6:.0f} million cells, {time.time() - t:.0f} s", flush=True)
+        if eyes:
+            labels = air.spaces(BALLS[0])[air.cell(np.array([eye for _, eye in eyes]))]
+            for (seat, eye), room in zip(eyes, labels):
+                # ShipAir.DrillerPlan leaves the drill well open to the atmosphere.
+                exterior = (a.ship, seat) == ("Turnstone", "Clamp")
+                if room < 0 or (room == 0) != exterior:
+                    expected = "open air" if exterior else "an enclosed cabin"
+                    raise ValueError(f"{seat} eye at {fmt(eye)} must be in {expected}. Check the hull and plan.")
+        got = seams(ship, air, names, a.lines, stood)
+        meant = lambda q: next((o["name"] for o in allow if "body" not in o and set(o.get("ends", q["ends"])) == set(q["ends"]) and (np.array(o["lo"]) <= q["at"]).all() and (q["at"] <= np.array(o["hi"])).all()), None)
         moves = {b for b in ship.body if b not in ("", "Cab")}; reveal = lambda q: q["width"] <= REVEAL and q["ends"] == ("hollow", "room") and any(t.split("/")[0] in moves for t in q["sides"])
         for q in got: q["meant"] = "the joint round a door" if reveal(q) else meant(q)
         for title, ends in (("from the open air into a room", ("air", "room")), ("from the open air into a hollow", ("air", "hollow")), ("from a room into a hollow behind its lining", ("hollow", "room")), ("from room to room", ("room", "room"))):
             r = [q for q in got if q["ends"] == ends]; bad = [q for q in r if not q["meant"]]; print(f"\n{title}: {len(bad)} seams, {len(r) - len(bad)} openings that are meant")
             for q in bad[:a.show]: print(f"   {q['long']:5.1f} m long, {q['width'] * 1000:.0f} mm wide at {fmt(q['at'])} within {fmt(q['lo'])} to {fmt(q['hi'])}, {q['lines']} lines, seen from {fmt(q['eye'])}: {' | '.join(q['sides'])}  [{q['a']} > {q['b']}]")
-            if ends != ("room", "room"): report(not bad, f"no line of sight {title}")
+            if not a.open or ends != ("room", "room"): report(not bad, f"no line of sight {title}")
         for name in a.look: prove(ship, got, name)
         if names or a.skin:
             deck = getattr(mods[0], "DECK", 0) if mods else 0; seen, plain = {}, {}
@@ -376,7 +440,10 @@ def main():
                         if got is not None and got < (.1 if q.get("mate") and end == "head" else 1): loose.setdefault((n, end, home), []).append(name)
             for (n, end, home), where in loose.items(): print(f"   {n}: its {end} does not touch {home or 'the frame'} when {', '.join(where)}")
             report(not loose, f"every spring, ram and rod touches both ends in {len(POSES.get(a.ship, {1: 1}))} poses: {len(loose)} ends do not")
-    print(f"\n{len(FAILED)} FAILED" if FAILED else "\nCLOSED")
+    if failed:
+        print(f"\n{len(failed)} FAILED", flush=True)
+        raise RuntimeError(f"Ship check failed. {a.ship or files[0].name}: {', '.join(failed)}")
+    print("\nCLOSED", flush=True)
 
 
 def fmt(p):

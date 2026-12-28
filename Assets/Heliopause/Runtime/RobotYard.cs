@@ -542,13 +542,31 @@ namespace Heliopause
         RobotYard.Light pulled;
         (HomeSite site,Vector2 from,Vector2 to,float yaw,bool no) pulling;
         int pulledAt;
-        internal void Pull(HomeSite site,Vector2 from,Vector2 to,float yaw,bool no)
+        (PadSurvey survey,int revision) outlined;
+        void PositionLight(Vector3 at,Quaternion facing)
         {
             pulledAt=Time.frameCount;
-            if(pulled==null || pulled.Lost) { pulled?.Dispose(); pulled=new RobotYard.Light("Square of light",Root); pulling=default; }
-            Locate(site,out var at,out var facing);
+            if(pulled==null || pulled.Lost) { pulled?.Dispose(); pulled=new RobotYard.Light("Square of light",Root); pulling=default; outlined=default; }
             pulled.At.SetLocalPositionAndRotation(at,facing);
             pulled.Visible=true;
+        }
+
+        internal void ShowSurvey(PadSurvey survey,Vector3 at,Quaternion facing)
+        {
+            PositionLight(at,facing);
+            if(outlined==(survey,survey.Revision)) return;
+            pulling=default;
+            outlined=(survey,survey.Revision);
+            pulled.Clear();
+            survey.Trace(pulled);
+            pulled.Present();
+        }
+
+        internal void Pull(HomeSite site,Vector2 from,Vector2 to,float yaw,bool no)
+        {
+            Locate(site,out var at,out var facing);
+            PositionLight(at,facing);
+            outlined=default;
             var now=(site,from,to,yaw,no);
             if(now.Equals(pulling)) return;
             pulling=now;

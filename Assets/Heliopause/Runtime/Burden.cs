@@ -1,0 +1,43 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // What the pilot carries on his back and in his hands, and what that does to him.
+    // Heavy is slow and never forbidden: up to sixty kilograms nobody feels anything,
+    // at 240 he has half his pace, and even with everything on him he still creeps on.
+    internal readonly struct Burden
+    {
+        internal const float Free=60, Half=180, Least=.04f;
+        internal readonly float Kg;
+        internal Burden(float kg) => Kg=kg;
+
+        // Of the pace of somebody with free hands. Also for a jump and for a climb.
+        internal float Pace
+        {
+            get
+            {
+                float over=Mathf.Max(0,Kg-Free)/Half;
+                return Mathf.Max(Least,1/(1+over*over));
+            }
+        }
+        // From nothing to all that a back can take.
+        internal float Strain => 1-Pace;
+    }
+
+    public sealed partial class Expedition
+    {
+        internal float HandsKg => (Freight?.CarriedBy(FreightPeer)?.Kilograms??0)+(Cells?.Held!=null?FuelCell.Kilograms:0);
+        internal Burden Load => new(Pack.Store.Kg+HandsKg);
+
+        // Once when the legs have lost half their pace, and again only after a load that was light.
+        bool groaned;
+        void Groan()
+        {
+            float pace=Load.Pace;
+            if(pace>.75f) groaned=false;
+            if(groaned || pace>.5f || AtTitle || Seat!=Station.Walking) return;
+            groaned=true;
+            Notify($"{Load.Kg:0} kg on you. You walk at {100*pace:0}% of your pace",4);
+        }
+    }
+}

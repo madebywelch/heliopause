@@ -389,14 +389,14 @@ namespace Heliopause
             Require(!game.TitleSettings,"Circle on the title itself does nothing");
             for(int i=0;i<12 && !game.Boarding;i++)
             {
-                if(Over("New")) yield return Tap(Btn.Cross);
-                else yield return Tap(Btn.Up);
+                if(Over("Free flight")) yield return Tap(Btn.Cross);
+                else yield return Tap(Over("New journey") ? Btn.Down : Btn.Up);
             }
-            Require(game.Boarding,"Cross starts a new session");
+            Require(game.Boarding,"Cross starts free flight");
             yield return Until(() => { if(!game) game=Object.FindAnyObjectByType<Expedition>(); return game && game.Crew!=null && !game.AtTitle && !game.Boarding; },60,"the world opens");
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
-            Require(!game.Paused && game.Seat==Expedition.Station.Walking && Journey.HasFlight,"a flight begins and is saved");
+            Require(!game.Poor && !game.Paused && game.Seat==Expedition.Station.Walking && Journey.HasFlight,"a flight begins and is saved");
             // Everything after this was laid out for one flat clearing. Where a
             // seed lands may change with the herds.
             const int east=-10840, north=50976;
@@ -417,7 +417,7 @@ namespace Heliopause
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
             var p=new Vector2(game.Hands.Point.x,Screen.height-game.Hands.Point.y)/scale;
             float x=Mathf.Max(58,w*.063f);
-            return (what switch { "New"=>new Rect(x,h*.335f,322,56), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+164,h-110,158,44) }).Contains(p);
+            return (what switch { "New journey"=>new Rect(x,h*.335f,322,78), "Free flight"=>new Rect(x,h*.335f+78,322,78), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+164,h-110,158,44) }).Contains(p);
         }
 
         IEnumerator OnFoot()

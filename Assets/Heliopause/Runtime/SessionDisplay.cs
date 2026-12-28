@@ -52,7 +52,8 @@ namespace Heliopause
 
         const float MenuWidth=322, ChoiceWidth=(MenuWidth-6)/2;
         readonly GUIContent titleLine=new();
-        bool confirmNew;
+        // The one that waits for a yes, and whether it is a new journey or a free flight.
+        bool confirmNew, journey;
 
         internal void OpenTitleSettings()
         {
@@ -75,14 +76,20 @@ namespace Heliopause
             else if(enter && !game.TitleSettings)
             {
                 if(Journey.Available) game.RequestContinue();
-                else RequestNew();
+                else RequestNew(true);
             }
         }
 
-        void RequestNew()
+        void RequestNew(bool poor)
         {
+            journey=poor;
             // An unreadable save still belongs to the player.
             if(Journey.HasFlight) confirmNew=true;
+            else StartNew();
+        }
+        void StartNew()
+        {
+            if(journey) game.RequestJourney();
             else game.RequestNew();
         }
 
@@ -194,14 +201,14 @@ namespace Heliopause
                 Fill(x,top-2,MenuWidth,2,CabinLight.Flare);
                 Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
-                Text(x,top+100,"The saved flight and cargo will be lost.",16,frost,MenuWidth);
-                Text(x,top+122,"Your homes stay on the map.",16,frost,MenuWidth);
-                Text(x,top+148,"Start over on Vesper?",16,frost,MenuWidth);
+                Text(x,top+100,"It ends here, with its cargo and its homes.",16,frost,MenuWidth);
+                Text(x,top+122,"A copy stays beside your saves.",16,frost,MenuWidth);
+                Text(x,top+148,journey?"Begin a journey on Vesper with little?":$"Start a free flight in {Fleet.Starter.Name}?",16,frost,MenuWidth);
                 if(Button(new Rect(x,top+190,ChoiceWidth,46),"Keep save",true)) confirmNew=false;
                 if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
                 {
                     confirmNew=false;
-                    game.RequestNew();
+                    StartNew();
                 }
                 return;
             }
@@ -211,10 +218,11 @@ namespace Heliopause
             TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
             Fill(x,first-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
-            if(SessionItem(x,top,"New session",!saved)) { RequestNew(); return; }
-            if(SessionItem(x,top+56,"Multiplayer")) { game.OpenCrew(); return; }
+            if(SessionItem(x,top,"New journey",!saved,"Begin with little and make the rest")) { RequestNew(true); return; }
+            if(SessionItem(x,top+78,"Free flight",false,"Start with a full pack and building stock")) { RequestNew(false); return; }
+            if(SessionItem(x,top+156,"Multiplayer")) { game.OpenCrew(); return; }
             // Leave a little space between starting a flight and managing the game.
-            float manage=top+112+Mathf.Clamp(h*.04f,18,42);
+            float manage=top+212+Mathf.Clamp(h*.04f,18,42);
             Fill(x,manage-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
             if(SessionItem(x,manage,"Controls & settings")) { OpenTitleSettings(); return; }
             if(SessionItem(x,manage+56,"Quit")) { Quit(); return; }

@@ -11,7 +11,7 @@ export MESHOPT=$PWD/libmeshopt.dylib
 blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/export.py     # Blender 5.3.1, about a minute
 blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/bake.py       # only when hull or paint change, half a minute on a graphics card
 blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/check.py      # about a minute
-blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- Swift --skin '^Swift/(Shell|Belly|Bell|Legs|Engines) '
+blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- Swift
 ```
 
 | File | What is in it |

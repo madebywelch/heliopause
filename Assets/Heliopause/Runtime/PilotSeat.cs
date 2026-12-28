@@ -80,10 +80,10 @@ namespace Heliopause
                 (left.Table,right.Table)=externalDeck ? (null,null) : (Table(-1),Table(1));
                 PilotBody.Lap(body.Find("Suit"),left.Table==null,right.Table==null);
             }
-            left.Lift=right.Lift=dome ? dome.Style switch { Outfit.Cabin=>-.045f, Outfit.Cold=>.02f, _=>0 } : 0;
+            var outfit=dome?dome.Style:Outfit.Field;
             bool controls=!lounge;
-            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge);
-            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge);
+            left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge,outfit);
+            right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge,outfit);
         }
 
         float due;
@@ -134,8 +134,6 @@ namespace Heliopause
             readonly Transform shoulder, elbow, wrist, grip;
             readonly Renderer open;
             internal Vector2? Table;
-            // The gloves lie on the knee pads and not in them. Every suit has others.
-            internal float Lift;
 
             public Arm(Transform body,int side,Mesh mesh)
             {
@@ -155,10 +153,11 @@ namespace Heliopause
                 grip.localScale=new Vector3(side*1.10f,1,1.04f);
             }
 
-            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge)
+            public void Pose(Transform body,Transform control,bool externalDeck,bool lounge,Outfit outfit)
             {
                 if(grip.gameObject.activeSelf!=(bool)control) grip.gameObject.SetActive(control);
                 if(open.enabled==(bool)control) open.enabled=!control;
+                bool padded=lounge && Table==null && outfit!=Outfit.None;
                 Vector3 cuff;
                 if(control)
                 {
@@ -184,17 +183,25 @@ namespace Heliopause
                 // The heel of the hand and the tips of the fingers touch the top, and the
                 // sleeve lies over its edge.
                 else if(lounge && Table is {} top) cuff=body.TransformPoint(side*.185f,top.x+Rest,Mathf.Max(.36f,top.y+.13f));
-                else cuff=lounge?body.TransformPoint(side*.158f,.830f+Lift,.262f):body.TransformPoint(side*.349f,.803f,.183f);
+                else if(padded)
+                {
+                    // Measured at the fingertips against each suit's knee pads in body-lap.
+                    // A little outward at the elbow keeps the insulated sleeve off the thigh.
+                    float height=outfit switch { Outfit.Cabin=>.781f, Outfit.Cold=>.811f, _=>.806f };
+                    cuff=body.TransformPoint(side*.175f,height,.285f);
+                }
+                else cuff=lounge?body.TransformPoint(side*.158f,.830f,.262f):body.TransformPoint(side*.349f,.803f,.183f);
                 var local=body.InverseTransformPoint(cuff);
                 var joint=lounge ? new Vector3(side*.273f,.788f,.034f) :
                     new Vector3(side*.332f,.818f,Mathf.Clamp(local.z-.268f,-.099f,-.05f));
-                if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+Rest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
+                if(padded) joint=new Vector3(side*.286f,.830f,.034f);
+                else if(lounge && Table is {} edge) joint=new Vector3(side*.315f,edge.x+Rest+.015f,Mathf.Clamp(local.z-.262f,-.02f,.10f));
                 Reach(body,shoulder,elbow,body.TransformPoint(joint));
                 Reach(body,elbow,wrist,cuff);
                 if(!control)
                 {
                     var palm=Quaternion.FromToRotation(new Vector3(-side*.11f,-.91f,.41f),Vector3.forward);
-                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,-side*20,side*88) : lounge ? Quaternion.Euler(3,-side*12,side*84):Quaternion.Euler(0,0,side*81);
+                    var rest=lounge && Table!=null ? Quaternion.Euler(-4,-side*20,side*88) : lounge ? Quaternion.Euler(padded?9:3,-side*12,side*84):Quaternion.Euler(0,0,side*81);
                     wrist.rotation=body.rotation*rest*palm;
                 }
             }

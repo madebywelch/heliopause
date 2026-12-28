@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEditor;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -10,11 +11,83 @@ namespace Heliopause
     // light, all of him from every side, at work in every seat, and what he sees
     // of himself. "body" takes all, or name some: body-face, body-whole, body-walk,
     // body-eyes, body-helm, body-trike, body-rover, body-mirror, body-crew, body-suit.
+    // Run body-lap alone aboard Kestrel for seated suit contact checks.
     public static partial class LookViews
     {
         static void Strip(Transform figure,Outfit outfit)
         {
             if(figure) PilotBody.Wear(figure,outfit);
+        }
+
+        // Sample both sides of the actual dressed mesh in seat coordinates. The
+        // bumpy knee caps, cuffs and fingers do not fill their bounding boxes.
+        static void CheckLap(Transform pilot,string wearer,string hand)
+        {
+            const int width=320,depth=540; // One sample per square millimetre.
+            var lap=new float[width*depth];
+            var glove=new float[lap.Length];
+            var sleeve=new float[lap.Length];
+            Array.Fill(lap,float.NegativeInfinity);
+            Array.Fill(glove,float.PositiveInfinity);
+            Array.Fill(sleeve,float.PositiveInfinity);
+            foreach(var piece in pilot.Find("Suit").GetComponentsInChildren<MeshFilter>(true))
+            {
+                bool thigh=piece.name==hand+"Leg" || piece.name==hand+"Shin";
+                var lower=piece.name==hand+"Glove"?glove:piece.name==hand+"Forearm"?sleeve:null;
+                if(!thigh && lower==null) continue;
+                var into=pilot.worldToLocalMatrix*piece.transform.localToWorldMatrix;
+                using var mesh=MeshUtility.AcquireReadOnlyMeshData(piece.sharedMesh);
+                var data=mesh[0];
+                using var vertices=new NativeArray<Vector3>(data.vertexCount,Allocator.Temp);
+                data.GetVertices(vertices);
+                var points=vertices;
+                for(int i=0;i<points.Length;i++)
+                {
+                    var p=into.MultiplyPoint3x4(points[i])*1000;
+                    if(hand=="Left") p.x=-p.x;
+                    points[i]=p;
+                }
+                for(int s=0;s<data.subMeshCount;s++)
+                {
+                    using var corners=new NativeArray<int>(data.GetSubMesh(s).indexCount,Allocator.Temp);
+                    data.GetIndices(corners,s);
+                    for(int i=0;i<corners.Length;i+=3)
+                    {
+                        var a=points[corners[i]];
+                        var b=points[corners[i+1]];
+                        var c=points[corners[i+2]];
+                        int x0=Math.Max(0,Mathf.CeilToInt(Math.Min(a.x,Math.Min(b.x,c.x))));
+                        int x1=Math.Min(width-1,Mathf.FloorToInt(Math.Max(a.x,Math.Max(b.x,c.x))));
+                        int z0=Math.Max(0,Mathf.CeilToInt(Math.Min(a.z,Math.Min(b.z,c.z))));
+                        int z1=Math.Min(depth-1,Mathf.FloorToInt(Math.Max(a.z,Math.Max(b.z,c.z))));
+                        b-=a;
+                        c-=a;
+                        float area=b.x*c.z-b.z*c.x;
+                        if(Math.Abs(area)<1e-5f) continue;
+                        for(int z=z0;z<=z1;z++)
+                        for(int x=x0;x<=x1;x++)
+                        {
+                            float u=((x-a.x)*c.z-(z-a.z)*c.x)/area;
+                            float v=((z-a.z)*b.x-(x-a.x)*b.z)/area;
+                            if(u<0 || v<0 || u+v>1) continue;
+                            float y=a.y+b.y*u+c.y*v;
+                            int at=z*width+x;
+                            if(thigh) lap[at]=Math.Max(lap[at],y);
+                            else lower[at]=Math.Min(lower[at],y);
+                        }
+                    }
+                }
+            }
+            float gloveGap=float.PositiveInfinity,sleeveGap=float.PositiveInfinity;
+            for(int i=0;i<lap.Length;i++)
+            {
+                gloveGap=Math.Min(gloveGap,glove[i]-lap[i]);
+                sleeveGap=Math.Min(sleeveGap,sleeve[i]-lap[i]);
+            }
+            string line=$"LAP {wearer} {hand} glove {gloveGap:F2} mm, sleeve {sleeveGap:F2} mm";
+            // A finger must actually touch the padding. Neither it nor the cuff may enter it.
+            if(!(gloveGap>=0 && gloveGap<=3 && sleeveGap>=0 && float.IsFinite(sleeveGap))) Debug.LogError(line);
+            else Debug.Log(line);
         }
 
         static IEnumerator Bodies(float sunward)
@@ -28,6 +101,29 @@ namespace Heliopause
             yield return Frames(60);
             Vector3 Of(float right,float up,float ahead) => body.position+body.right*right+Vector3.up*up+body.forward*ahead;
 
+            if(Only=="body-lap")
+            {
+                if(Fleet.Active!=ShipType.Kestrel) throw new InvalidOperationException("Run body-lap on Kestrel, away from a dining table.");
+                typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Window});
+                yield return Frames(40);
+                Face(KestrelLounge.Yaw(KestrelLounge.Aft),52);
+                foreach(var outfit in new[]{Outfit.Field,Outfit.Cabin,Outfit.Cold})
+                {
+                    game.Suits.Dress(game.pilot,outfit);
+                    yield return Frames(14);
+                    Save("body-lap-"+outfit);
+                    foreach(string side in new[]{"Left","Right"}) CheckLap(game.pilot,outfit.ToString(),side);
+                    var toward=game.pilot.TransformPoint(.14f,.774f,.30f);
+                    var at=game.pilot.TransformPoint(.75f,.84f,.45f);
+                    yield return Still("body-lap-profile-"+outfit,at,toward,game.pilot.up,38);
+                }
+                // A replicated pilot clones the player's rig, then dresses for the remote peer.
+                using var peer=new CrewSuit(game,3);
+                peer.Show(game.pilot.position+game.pilot.right*3,game.pilot.rotation,0,Vector3.zero,true,false,1f/30,KestrelLounge.Aft,true);
+                var crew=GameObject.Find("Crew 3").transform.Find("Seated suit");
+                foreach(string side in new[]{"Left","Right"}) CheckLap(crew,"Crew",side);
+                yield break;
+            }
             if(Pick("body-face"))
             {
                 var eyes=Of(0,1.62f,.09f);

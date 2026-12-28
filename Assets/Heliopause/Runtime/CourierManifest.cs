@@ -4,21 +4,22 @@ using UnityEngine;
 namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
-    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife }
+    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife, Ore, Pillow }
     // Secured stands anywhere in the ship, Hoisted hangs on her crane. Deck is only
     // read from saves of build 0074, which told a case on the floor from one on a stand.
     // Slung hangs below a ship that has slings, or is on its way there or back.
-    public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted, Slung }
+    public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted, Slung, Filling, Draining }
     // Secure and Unhook bring a place with them, Hook the place it hangs at.
     public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll }
 
     [Serializable]
-    public sealed class Shipment
+    public sealed partial class Shipment
     {
         public string Id, Name;
         // Slot is the line of the ledger that it is written on, never a place in the ship.
         public int Slot, Origin, Destination, Fee, Cost, Carrier=-1, Revision;
         public FreightKind Kind;
+        public int Grams;
         public FreightStage Stage;
         public float Condition=1;
         public double PickupEast, PickupNorth, DropEast, DropNorth;
@@ -39,7 +40,8 @@ namespace Heliopause
         [SerializeField] internal Quaternion Turn=Quaternion.identity;
         internal bool Aboard => Stage is FreightStage.Secured or FreightStage.Hoisted;
         internal Pose Stand => new(Rest,Turn);
-        internal bool Away => Stage==FreightStage.Ground || Afield && Stage==FreightStage.Strapped;
+        internal bool OnGround => Stage is FreightStage.Ground or FreightStage.Filling or FreightStage.Draining;
+        internal bool Away => OnGround || Afield && Stage==FreightStage.Strapped;
         // Older receipts and ordinary ground dispatches pin the terminal only.
         public bool PickupApron;
         public double PickupLZEast => PickupApron?PickupEast-FreightRoute.Apron:PickupEast;
@@ -49,7 +51,7 @@ namespace Heliopause
         public int NextWorld => Away?Spot.World:PickupLeg?Origin:Destination;
         // One sealed batch fills one case. Keep the wire and save format
         // stable by deriving its contents from the validated product.
-        internal const string Isotopes="Isotope samples";
+        internal const string Isotopes="Isotope samples", OreBox="Ore box";
         internal const int MedicinalSpecies=2;
         public bool Premium => Kind==FreightKind.Premium;
         // Recognize the original receipt without retaining its old title
@@ -67,6 +69,8 @@ namespace Heliopause
             FreightKind.Premium=>Legacy?5:Units*.08f,
             FreightKind.Medicinal=>Units*.1f,
             FreightKind.Wildlife=>Units*2.5f,
+            FreightKind.Ore=>Filled*Stuff.LumpKg,
+            FreightKind.Pillow=>(Stage==FreightStage.Pickup ? Pillow.Batch(Pillow.Kind(Origin)) : Grams)/1000f,
             _=>throw new ArgumentOutOfRangeException(nameof(Kind))
         });
         internal static int Batch(FreightKind kind) => kind switch
@@ -79,25 +83,32 @@ namespace Heliopause
             FreightKind.Wildlife=>"embryos",
             FreightKind.Premium when !Legacy=>"capsules",
             FreightKind.Trade=>"lot",
+            FreightKind.Pillow=>"tank",
             _=>"case"
         };
         public int UnitCost => Cost/Units;
         public int UnitPrice => Fee/Units;
         public int Profit => Value-Cost;
-        public string Contents => Units==1?Product:$"{Name}   {Units} {Unit}";
+        public string Contents => Kind switch
+        {
+            FreightKind.Ore=>Filled==0?"Empty ore box":$"Ore box   {Kilograms:0} kg",
+            FreightKind.Pillow=>$"{Product}   {Pillow.Volume(this)}",
+            _=>Units==1?Product:$"{Name}   {Units} {Unit}"
+        };
         public int Value => Mathf.RoundToInt(Fee*Condition);
         public int Refund => Mathf.RoundToInt(Cost*Condition);
         internal Shipment Copy()
         {
             var copy=(Shipment)MemberwiseClone();
             copy.Name=Product;
+            copy.Lumps=(ItemStack[])Lumps?.Clone();
             return copy;
         }
     }
 
     public sealed partial class CourierManifest
     {
-        public const int ProductCount=(int)FreightKind.Wildlife+1;
+        public const int ProductCount=(int)FreightKind.Pillow+1;
         const string Wallet="Heliopause.Crew.Credits", Receipts="Heliopause.Courier.Receipts";
         public const float Reach=150;
         // Lines of the ledger. Room and weight set the limit in a ship. This one is
@@ -108,7 +119,7 @@ namespace Heliopause
         public int Credits {get;private set;}
         public int ActiveSlot {get;private set;}
         public int Count {get;private set;}
-        public bool Loaded => Count>0;
+        public bool Loaded => Orders>0;
         public int SecuredCount
         {
             get
@@ -127,7 +138,8 @@ namespace Heliopause
             }
         }
         public int Destination => Focus?.Destination??-1;
-        public Shipment Focus => this[ActiveSlot];
+        // Only an order can be followed. A box of ore lies where its owner put it.
+        public Shipment Focus => this[ActiveSlot] is { Own:false } order?order:null;
         public Shipment this[int slot] => (uint)slot<Capacity?slots[slot]:null;
         string message, receipts;
         float until;
@@ -186,21 +198,19 @@ namespace Heliopause
                 if(job==null) continue;
                 if((uint)job.Slot>=Limit || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
                     job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
-                    (uint)job.Stage>(uint)FreightStage.Slung || job.Stage==FreightStage.Deck || job.Away && !job.Spot.Valid || (job.Aboard || job.Stage==FreightStage.Slung) && !ShipCargo.Within(job.Stand) ||
+                    (uint)job.Stage>(uint)FreightStage.Draining || !Pillow.Valid(job) || job.Stage==FreightStage.Deck || job.Away && !job.Spot.Valid || (job.Aboard || job.Stage==FreightStage.Slung) && !ShipCargo.Within(job.Stand) ||
                     job.Stage==FreightStage.Slung && ((uint)job.Bed>=ShipPlan.Slings.Most || job.Haul is not (>=0 and <=1)) ||
                     job.Stage==FreightStage.Strapped && (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage ||
-                    (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
-                    !Coordinates(job.Origin,job.PickupEast,job.PickupNorth) || !Coordinates(job.Destination,job.DropEast,job.DropNorth))
-                    return false;
-                var offer=Terms(job.Origin,job.Destination,job.Kind,job.Legacy);
-                if(offer.Fee==0 || offer.Name!=job.Product || offer.Cost!=job.Cost || offer.Fee!=job.Fee) return false;
+                    (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) || (job.Own?!job.Packed:!Agreed(job))) return false;
                 for(int j=0;j<i;j++)
                 {
                     var other=jobs[j];
                     if(other!=null && (other.Slot==job.Slot || other.Id==job.Id ||
                         job.Carrier>=0 && other.Carrier==job.Carrier ||
                         job.Stage==FreightStage.Hoisted && other.Stage==job.Stage ||
-                        job.Stage is FreightStage.Strapped or FreightStage.Slung && other.Stage==job.Stage && other.Bed==job.Bed)) return false;
+                        job.Kind==FreightKind.Pillow && other.Kind==FreightKind.Pillow ||
+                        job.Stage is FreightStage.Strapped or FreightStage.Slung && other.Stage==job.Stage &&
+                            (other.Bed==job.Bed || job.Kind==FreightKind.Pillow || other.Kind==FreightKind.Pillow))) return false;
                 }
                 count++;
             }
@@ -214,9 +224,17 @@ namespace Heliopause
             return true;
         }
 
+        // The place and the terms of an order are those that a terminal gives.
+        static bool Agreed(Shipment job)
+        {
+            if(!Coordinates(job.Origin,job.PickupEast,job.PickupNorth) || !Coordinates(job.Destination,job.DropEast,job.DropNorth)) return false;
+            var offer=Terms(job.Origin,job.Destination,job.Kind,job.Legacy);
+            return offer.Fee!=0 && offer.Name==job.Product && offer.Cost==job.Cost && offer.Fee==job.Fee;
+        }
+
         public bool Select(int slot)
         {
-            if(this[slot]==null) return false;
+            if(this[slot] is null or { Own:true }) return false;
             if(ActiveSlot!=slot) message=null;
             ActiveSlot=slot;
             return true;
@@ -272,6 +290,8 @@ namespace Heliopause
                 case FreightKind.Dispatch:
                     string order=destination switch { 0=>"Tide survey", 1=>"Storm recorder", 2=>"Seed archive", 3=>"Ice core", _=>"Seismometers" };
                     return (order,0,fee);
+                case FreightKind.Pillow when Pillow.Kind(origin)!=0:
+                    return (origin==0?"Light oil":"Lithium brine",0,fee);
                 case FreightKind.Trade:
                     string goods=origin switch { 0=>"Desalination cells", 1=>"Catalyst ingots", 2=>"Culture medium", 3=>"Cryogenic salts", _=>"Ilmenite sinter" };
                     int price=560+origin*130;
@@ -328,6 +348,11 @@ namespace Heliopause
             var offer=Terms(OceanWorld.World,destination,kind);
             if(!game.Hull.Carries) return "No room for cargo";
             if(offer.Fee==0 || !Sold(OceanWorld.World,destination,kind)) return destination==OceanWorld.World?"Choose another world":"Not traded here";
+            if(kind==FreightKind.Pillow)
+            {
+                if(game.Hull!=ShipType.Swift) return "Swift slings required";
+                foreach(var job in slots) if(job?.Kind==FreightKind.Pillow) return "Finish the current tank first";
+            }
             if(Count>=Capacity) return $"{Limit} orders are open";
             if(Credits<offer.Cost) return "Insufficient credits";
             return Booking(game);
@@ -347,6 +372,7 @@ namespace Heliopause
             ActiveSlot=job.Slot;
             if(this==game.Manifest) game.Map.SetCourse(game,job.Origin);
             Persist(game);
+            if(kind==FreightKind.Pillow) return Report($"Reserved {job.Contents}. Land within 30 m and fill beside Swift at the terminal.");
             string booked=job.Cost==0?"Reserved":$"Paid {job.Cost:N0} cr for";
             return Report($"{booked} {job.Contents}. Collect at the {OceanWorld.Name(job.Origin)} terminal before departure.");
         }
@@ -355,6 +381,7 @@ namespace Heliopause
         {
             var job=this[slot];
             if(job==null) return "No cargo assigned";
+            if(job.Stage is FreightStage.Filling or FreightStage.Draining) return "Transfer in progress";
             // What was left behind can be written off from anywhere.
             if(job.Away || job.Stage==FreightStage.Pickup && job.PickupApron) return Booking(game);
             if(job.Stage!=FreightStage.Pickup || !Near(game,job,true)) return "Return to pickup depot";
@@ -389,12 +416,21 @@ namespace Heliopause
             if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
                 peer!=game.FreightPeer && game.Crew?.Active!=true ||
                 !Within(action) && !(action==FreightAction.Strap && job.Stage==FreightStage.Hoisted) && !game.FreightLanded) return false;
+            bool tank=job.Kind==FreightKind.Pillow;
+            if(tank && (game.Hull!=ShipType.Swift || action is not (FreightAction.PickUp or FreightAction.Sling or FreightAction.Unsling or FreightAction.Deliver))) return false;
             bool carrying=job.Stage==FreightStage.Carried && job.Carrier==peer;
             bool firstLoad=action is FreightAction.Secure or FreightAction.Unhook or FreightAction.Sling && !job.LoadedOnce;
             switch(action)
             {
                 case FreightAction.PickUp:
                     if(job.Stage!=FreightStage.Pickup || CarriedBy(peer)!=null || !Near(game,job,true)) return false;
+                    if(tank)
+                    {
+                        if(Pillow.Connection(game,job,true,out var pad)!=null) return false;
+                        job.Spot=pad;
+                        job.Stage=FreightStage.Filling;
+                        break;
+                    }
                     job.Stage=FreightStage.Carried;
                     job.Carrier=peer;
                     break;
@@ -417,6 +453,10 @@ namespace Heliopause
                     // LoadSlings has looked at the place and at the ground.
                     if(!carrying && (job.Stage!=FreightStage.Ground || job.Spot.Sunk) || game.Hull.Slings is not { } bay || (uint)bed>=bay.Count ||
                         SlungAt(bed)!=null || !ShipCargo.Within(stand)) return false;
+                    if(tank && bed!=0) return false;
+                    foreach(var other in slots)
+                        if(other!=job && (tank || other?.Kind==FreightKind.Pillow) &&
+                            other?.Stage is FreightStage.Slung or FreightStage.Filling) return false;
                     if(!carrying) game.Map.Collected(job.Spot,job.Product);
                     (job.Rest,job.Turn)=(stand.position,stand.rotation.normalized);
                     (job.Stage,job.Bed,job.Haul,job.Leaving)=(FreightStage.Slung,bed,0,false);
@@ -467,17 +507,16 @@ namespace Heliopause
                     job.LoadedOnce=false;
                     break;
                 case FreightAction.Deliver:
-                    if(!carrying || !job.LoadedOnce || !Near(game,job,false) || Credits>int.MaxValue-job.Value) return false;
-                    int gross=job.Value;
-                    Remove(slot);
-                    Credits+=gross;
-                    Persist(game);
-                    game.Crew?.FreightDelivered(job,gross,peer);
-                    return Report($"Delivered  +{gross:N0} cr");
+                    if(!job.LoadedOnce || !Near(game,job,false) || Credits>int.MaxValue-job.Value) return false;
+                    if(!tank) return carrying && Deliver(game,job,peer);
+                    if(Pillow.Connection(game,job,false,out _)!=null) return false;
+                    job.Stage=FreightStage.Draining;
+                    break;
                 default: return false;
             }
             message=null;
-            if(firstLoad && this==game.Manifest) Aboard(game,job);
+            if(job.Own) { }
+            else if(firstLoad && this==game.Manifest) Aboard(game,job);
             // The next case waits at the same depot while the bed has room.
             else if(action==FreightAction.Strap && !job.LoadedOnce) ActiveSlot=Pending()?.Slot??slot;
             else if(action is not (FreightAction.Secure or FreightAction.Unhook or FreightAction.Sling) || Focus?.Destination!=game.Route.TargetWorld)
@@ -486,6 +525,16 @@ namespace Heliopause
             game.Crew?.FreightHandled(job,peer);
             Persist(game);
             return true;
+        }
+
+        bool Deliver(Expedition game,Shipment job,int peer)
+        {
+            int gross=job.Value;
+            Remove(job.Slot);
+            Credits+=gross;
+            Persist(game);
+            game.Crew?.FreightDelivered(job,gross,peer);
+            return Report($"Delivered  +{gross:N0} cr");
         }
 
         Shipment Pending()
@@ -518,7 +567,7 @@ namespace Heliopause
                 job.LoadedOnce=true;
                 job.Afield=false;
                 job.Revision++;
-                Aboard(game,job);
+                if(!job.Own) Aboard(game,job);
                 Persist(game);
             }
         }
@@ -547,7 +596,7 @@ namespace Heliopause
             if(this[slot] is not Shipment job) return;
             Remove(slot);
             Persist(game);
-            Report(job.Contents+" lost. Contract ended",false);
+            Report(job.Contents+(job.Own?" lost":" lost. Contract ended"),false);
         }
 
         void Remove(int slot)
@@ -566,8 +615,8 @@ namespace Heliopause
         internal float Jolt;
         public void Shock(float speed,float time)
         {
-            if(Loaded && float.IsFinite(speed)) Jolt=Math.Max(Jolt,speed);
-            if(!Loaded || !float.IsFinite(speed) || speed<=6) return;
+            if(Count>0 && float.IsFinite(speed)) Jolt=Math.Max(Jolt,speed);
+            if(Count==0 || !float.IsFinite(speed) || speed<=6) return;
             Struck=Math.Max(Struck,speed);
             if(time-lastStrike>.6f || time<lastStrike) peak=0;
             lastStrike=time;
@@ -575,7 +624,7 @@ namespace Heliopause
             if(load<=peak) return;
             foreach(var job in slots)
             {
-                if(job==null || job.Stage==FreightStage.Pickup || job.Away || !job.LoadedOnce || job.Condition<=0) continue;
+                if(job==null || job.Own || job.Stage==FreightStage.Pickup || job.Away || !job.LoadedOnce || job.Condition<=0) continue;
                 float vulnerability=job.Kind==FreightKind.Dispatch?1:.58f;
                 job.Condition=Mathf.Max(0,job.Condition-(load-peak)*vulnerability);
                 job.Revision++;

@@ -181,6 +181,8 @@ namespace Heliopause
             float weather=game.weather.Airflow.Seconds;
             game.RequestNew();
             yield return Arrive(false);
+            // Weigh the pilot before the walk outside in Aftermath.
+            CheckFigures(game.Hull);
             Require(!TitleView.Current.Drawing,"the picture is gone at the cut");
             Require(Mathf.Abs(game.weather.Airflow.Seconds-weather)<5 && LandingSite.Current.East==site.East &&
                 LandingSite.Current.North==site.North && OceanWorld.TryFloor(site.East,site.North,out _),
@@ -372,6 +374,15 @@ namespace Heliopause
         // displayed ship, the flight rig and the landing alone.
         IEnumerator NoPicker(ShipType ship)
         {
+            // The menu paints once in the dark to cache its glyphs. At that
+            // point the changelog control and controller focus are not ready.
+            double limit=Time.realtimeSinceStartupAsDouble+30;
+            while(TitleView.Current.MenuAlpha<.99f && Time.realtimeSinceStartupAsDouble<limit)
+            {
+                view.Repaint();
+                yield return null;
+            }
+            Require(TitleView.Current.MenuAlpha>=.99f,"the menu is visible before using its buttons");
             var terrain=game.weather.landscape;
             var site=LandingSite.Current;
             void Unchanged()
@@ -380,13 +391,6 @@ namespace Heliopause
                     game.PreviewShip==ship && TitleView.Current.Drawing && TitleView.Current.Ship==ship &&
                     game.weather.landscape==terrain && LandingSite.Current.Equals(site),
                     "title input leaves the ship and landing unchanged");
-            }
-            // The first dark repaint warms the menu text without the news panel.
-            for(int i=0;TitleView.Current.MenuAlpha<1;i++)
-            {
-                if(i>900) throw new InvalidOperationException("Player title did not fade in");
-                view.Repaint();
-                yield return null;
             }
             var pad=InputSystem.AddDevice<Gamepad>();
             foreach(var direction in new[]{GamepadButton.DpadLeft,GamepadButton.DpadRight})
@@ -402,7 +406,7 @@ namespace Heliopause
             yield return Shot(Journey.Available?"Saved":"Fresh");
             // The controller uses the same clickable rectangles as the mouse.
             var buttons=(ICollection)typeof(Hands).GetField("spots",Instance).GetValue(game.Hands);
-            int expected=4+(Journey.Available?1:0)+(WhatsNew.Read(WhatsNew.Source).Count>1?1:0);
+            int expected=5+(Journey.Available?1:0)+(WhatsNew.Read(WhatsNew.Source).Count>1?1:0);
             Require(game.Hands.OnPad && buttons.Count==expected,
                 $"no ship controls among {buttons.Count} title buttons, expected {expected}, controller active {game.Hands.OnPad}");
             foreach(var arrow in new[]{UnityEngine.InputSystem.Key.LeftArrow,UnityEngine.InputSystem.Key.RightArrow})
@@ -433,8 +437,11 @@ namespace Heliopause
             var mass=game.Mass;
             Require(shown.EmptyKg==mass.DryKg && shown.Cases==game.Manifest.Capacity &&
                 shown.Vehicles==game.Vehicles.Count,"empty weight, bays and vehicle match the live ship");
-            Require(mass.CargoKg==0 && Mathf.Abs(shown.FullKg-shown.CargoKg-mass.Kilograms)<1,
-                $"full weight is the provisioned ship and its cargo, {shown.FullKg-shown.CargoKg:F0} kg empty of it, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");
+            Require(!game.Poor && Mathf.Abs(mass.StoreKg-HomeLedger.Issued-game.Pack.Store.Kg-game.Stores.Kg)<.1f,
+                $"free flight weighs stock, stores and pack exactly once: poor={game.Poor}, outside={game.Outside}, kg={mass.StoreKg}, stock={HomeLedger.Issued}, stores={game.Stores.Kg}, pack={game.Pack.Store.Kg}");
+            float space=float.IsPositiveInfinity(mass.RatedKg)?shown.CargoKg:mass.RatedKg-mass.LoadKg;
+            Require(mass.CargoKg==0 && Mathf.Abs(shown.FullKg-space-mass.Kilograms)<1,
+                $"full weight is the provisioned ship plus its remaining payload, {shown.FullKg-space:F0} kg stocked, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");
             float heaviest=0;
             for(int from=0;from<OceanWorld.WorldCount;from++)
             for(int to=0;to<OceanWorld.WorldCount;to++)
@@ -499,7 +506,6 @@ namespace Heliopause
                     if(step!=WayIn.Step.Ship) yield return Cancel(step);
                 yield return EnterWorld();
                 CheckRig(original);
-                CheckFigures(original);
                 Require(Journey.Available && Journey.SavedShip==original,"new flight saved the starter ship");
 
                 // A returning player can still fly an older hull. A new session
@@ -521,9 +527,7 @@ namespace Heliopause
 
         IEnumerator SavedFlight(ShipType saved)
         {
-            // Continue restores into a new scene, never the current owner of the flight.
-            UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
-            yield return NextTitle();
+            game.OpenTitle();
             yield return NoPicker(saved);
             yield return Cancel(saved==ShipType.Swift ? WayIn.Step.Flight : WayIn.Step.Ship,saved);
             Require(new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest?.Ship==saved.Id,
@@ -535,6 +539,7 @@ namespace Heliopause
             Require(game.JourneyError==null && Journey.SavedShip==saved,"continue restored the saved ship");
             // A lost ship comes back the same way, where it last stood safely.
             var port=Journey.Port;
+            // An empty suit makes the pilot faint. A fatal impact loses the flight.
             game.CrashKilled();
             yield return null;
             Require(game.Lost,"the pilot is lost");

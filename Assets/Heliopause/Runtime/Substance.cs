@@ -47,6 +47,7 @@ namespace Heliopause
             Row(Tool.FieldSuit,"Field suit","For long walks where it is mild. Takes two places.","10 minutes   /   -25 to 50 °C",1,14);
             Row(Tool.ColdSuit,"Deep cold suit","For nights on ice and for open space. Heavy, slow and full of pockets. Takes two places.","20 minutes   /   -130 to 45 °C",1,31);
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Runs on the suit",1,.7f);
+            Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
             Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);
             Row(Tool.Aluminium,"Aluminium","Light and tight. For housings and foam.","Out of bauxite, with a lot of power",Bars,1);
@@ -91,8 +92,8 @@ namespace Heliopause
         internal readonly Part[] With;
         Smelt(Substance makes,Matter main,float bars,float kWh,params Part[] with) => (Makes,Main,Bars,KWh,With)=(makes,main,bars,kWh,with);
 
-        // What needs most comes first, so quartz and graphite are not melted
-        // away while something better can be made of them.
+        // What needs most comes first, so quartz and graphite are kept for
+        // something better that can be made of them.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         internal static readonly Smelt[] Table=
         {
@@ -138,18 +139,24 @@ namespace Heliopause
         internal readonly Tool Makes;
         internal readonly float Seconds, KWh;
         internal readonly (Substance what,int count)[] Cost;
-        Print(Tool makes,float seconds,float kWh,params (Substance,int)[] cost) => (Makes,Seconds,KWh,Cost)=(makes,seconds,kWh,cost);
+        const float Bar=3; // Seconds that one bar takes.
+        Print(Tool makes,float kWh,params (Substance,int)[] cost)
+        {
+            (Makes,KWh,Cost,Seconds)=(makes,kWh,cost,0);
+            foreach(var (_,count) in cost) Seconds+=Bar*count;
+        }
 
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         internal static readonly Print[] Table=
         {
-            new(Tool.Lamp,20,.05f,(Substance.Steel,1),(Substance.Glass,1),(Substance.Wire,1)),
-            new(Tool.Cartridge,40,.10f,(Substance.Steel,2),(Substance.Carbon,2)),
+            new(Tool.Lamp,.05f,(Substance.Steel,1),(Substance.Glass,1),(Substance.Wire,1)),
+            new(Tool.Cartridge,.10f,(Substance.Steel,2),(Substance.Carbon,2)),
             // The foam teams bring the can and its refill. A row sleeps until its name is in Inventory.Tool.
-            new(Named("Foam"),40,.10f,(Substance.Steel,1),(Substance.Carbon,2)),
-            new(Named("FoamCharge"),30,.08f,(Substance.Carbon,2),(Substance.Aluminium,1)),
-            new(Tool.Monocular,60,.15f,(Substance.Glass,4),(Substance.Steel,2)),
-            new(Tool.Detector,180,.50f,(Substance.Circuits,4),(Substance.Cells,2),(Substance.Glass,2),(Substance.Wire,2),(Substance.Aluminium,2))
+            new(Named("Foam"),.10f,(Substance.Steel,1),(Substance.Carbon,2)),
+            new(Named("FoamCharge"),.08f,(Substance.Carbon,2),(Substance.Aluminium,1)),
+            new(Tool.Monocular,.15f,(Substance.Glass,4),(Substance.Steel,2)),
+            new(Tool.Detector,.50f,(Substance.Circuits,4),(Substance.Cells,2),(Substance.Glass,2),(Substance.Wire,2),(Substance.Aluminium,2)),
+            new(Tool.Box,.10f,(Substance.Steel,4),(Substance.Carbon,1))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

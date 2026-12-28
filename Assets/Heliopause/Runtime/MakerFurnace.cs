@@ -17,8 +17,8 @@ namespace Heliopause
         readonly Material lining, melt, stream, bars, haze, plate;
         readonly MeshRenderer ingots, air;
         readonly Light window, below, around;
-        float fire, made, gulp=1, slide, stay, warm, clock, last, level;
-        int recipe;
+        float fire, made, gulp=1, slide, stay, warm, clock, last, level, force;
+        int recipe, poured;
         Substance matter=(Substance)255;
 
         internal MakerFurnace(Transform root) : base(root,new(new(0,.66f,0),new(.92f,1.32f,.76f)),true)
@@ -312,18 +312,26 @@ namespace Heliopause
 
         // -------------------------------------------------------------- motion
 
+        // Seconds of melting that go into one mould.
+        const float Batch=22;
         static readonly Color Ember=new(1,.30f,.07f), Flame=new(1,.50f,.17f);
 
         protected override void Move(in MakerState state,bool busy,float dt,bool close)
         {
             float step=Min(dt,.1f);
             // It takes a while to come to heat, and a minute to go dark.
-            fire=MoveTowards(fire,state.Running ? state.Starved ? .55f : 1 : 0,dt/(state.Running ? 9 : 60));
+            fire=MoveTowards(fire,state.Running ? .45f+.55f*Sqrt(state.Heat) : 0,dt/(state.Running ? 9 : 60));
+            force=MoveTowards(force,state.Running ? state.Heat : 0,dt/4);
 
-            // A charge is through when its share starts again from nothing.
-            bool full=state.Recipe!=0 && state.Done>=1;
-            if(last>.9f && (state.Recipe==0 || state.Done<last-.5f)) { stay=8; Finish(); }
-            if(state.Running && state.Recipe!=0 && (recipe==0 || state.Done<last-.5f)) gulp=0;
+            // A charge is through when its share starts again from nothing. In a hot fire that takes
+            // seconds, so as many of them go into one mould as fill it in a good while. It
+            // comes out when it is full, when another metal follows and when the fire has no more.
+            bool full=state.Recipe!=0 && state.Done>=1, through=last>.9f && (state.Recipe==0 || state.Done<last-.5f);
+            int fit=1;
+            if(state.Recipe!=0) fit=Clamp(CeilToInt(Batch*Furnace.KW*state.Heat/(3600*Furnace.Row(state).KWh)),1,12);
+            if(through && (++poured>=fit || recipe!=state.Recipe)) { stay=fit>1 ? 4.5f : 8; poured=0; Finish(); }
+            if(state.Running && state.Recipe!=0 && poured==0 && (recipe==0 || through)) gulp=0;
+            float done=Min(1,(poured+state.Done)/fit);
             if(state.Recipe!=0 && stay<=0) Fill(MakerGoods.Of(state.Kind,state.Recipe).Material ?? Substance.Steel);
             (last,recipe)=(state.Recipe==0 ? 0 : state.Done,state.Recipe);
 
@@ -331,7 +339,7 @@ namespace Heliopause
             slide=MoveTowards(slide,stay>1.5f || full ? 1 : 0,dt/1.5f);
             drawer.localPosition=Vector3.forward*(Out*SmoothStep(0,1,slide));
             if(stay>0 || full) level=1;
-            else if(slide<=0) level=Abs(level-state.Done)>.3f ? state.Done : MoveTowards(level,state.Done,dt*.03f);
+            else if(slide<=0) level=Abs(level-done)>.3f ? done : MoveTowards(level,done,dt*Max(.03f,1.5f/Batch));
             made=level;
 
             gulp=MoveTowards(gulp,1,dt/3.4f);
@@ -340,21 +348,23 @@ namespace Heliopause
             // Slow swells with a little flicker on them. Never a strobe.
             float swell=.86f+.14f*Sin(Time.time*.9f)*Sin(Time.time*.37f+1)+.10f*(PerlinNoise(Time.time*2.6f,7)-.5f);
             float glow=fire*swell;
-            Burn(window,2.4f*glow*glow,Color.Lerp(Ember,Flame,fire));
-            Burn(around,.11f*glow*glow,Flame);
+            Burn(window,(1.5f+2.9f*force)*glow*glow,Color.Lerp(Ember,Flame,.4f*fire+.6f*force));
+            Burn(around,(.07f+.13f*force)*glow*glow,Flame);
             if(air.enabled!=fire>.06f) air.enabled=fire>.06f;
             haze.SetFloat(Heat,Clamp01(fire*1.2f-.06f));
-            lining.SetFloat(Warm,fire*(.93f+.07f*swell));
-            melt.SetFloat(Warm,fire);
+            // White hot only with all its power.
+            lining.SetFloat(Warm,fire*(.93f+.07f*swell)*(1+.24f*force));
+            melt.SetFloat(Warm,fire*(1+.28f*force));
 
-            // Now and then a stroke runs into the mould.
-            bool can=busy && fire>.6f && stay<=0 && slide<=0;
+            // Now and then a stroke runs into the mould, and with all its power hardly a pause between them.
+            bool can=busy && fire>.55f && stay<=0 && slide<=0;
             clock=can || clock is >0 and <3.1f ? clock+step : 0;
-            if(clock>12.5f) clock=can ? .001f : 0;
+            if(clock>Lerp(14,3.4f,force)) clock=can ? .001f : 0;
             float run=clock>0 && clock<3 ? Clamp01(clock/.16f)*Clamp01((3-clock)/.35f) : 0;
             if(pour.gameObject.activeSelf!=run>0) pour.gameObject.SetActive(run>0);
             stream.SetFloat(Cut,1-Clamp01(clock/.17f)-.001f);
             stream.SetFloat(Heat,Clamp01((3-clock)/.35f));
+            pour.localScale=new(1+.8f*force,1,1+.8f*force);
             Burn(below,(.8f*run*swell+.5f*warm*warm)*(1-slide),Flame);
             plate.SetFloat(Heat,work);
             plate.SetFloat(Warm,MoveTowards(plate.GetFloat(Warm),state.Running && state.Starved ? 1 : 0,dt));

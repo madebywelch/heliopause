@@ -196,6 +196,8 @@ def main():
     if not bpy.app.background or "Kestrel" not in bpy.data.collections:
         parser.error("Pass the Kestrel design scene to Blender in background mode")
     sys.dont_write_bytecode = True
+    sys.path.insert(0, str(STAGE.parents[1]))
+    from parts import checked_export
     sys.path.insert(0, str(Path(bpy.data.filepath).parent / "Source"))
     for section in ("helm", "aft", "boarding", "deck", "liner", "pressure", "core"):
         runpy.run_path(str(STAGE / (section + ".py")))["prepare"]()
@@ -208,6 +210,7 @@ def main():
             filename="", fileobj=stream, mode="wb", compresslevel=4, mtime=0
         ) as file:
             write(file, *collect(), args.inventory)
+        checked_export.verify("Kestrel", scratch)
         if TARGET.exists() and filecmp.cmp(TARGET, temp, shallow=False):
             print("VERIFIED", TARGET, TARGET.stat().st_size)
         elif args.check:

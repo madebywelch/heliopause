@@ -1148,7 +1148,11 @@ namespace Heliopause
             else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
             else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
             if(!space && !flying && game.Crew?.Visiting!=true)
-                Metric(-86,"MASS",$"{game.Mass.Kilograms:N0} KG",White);
+            {
+                var mass=game.Mass;
+                if(float.IsPositiveInfinity(mass.RatedKg)) Metric(-86,"MASS",$"{mass.Kilograms:N0} KG",White);
+                else Metric(-86,"LOAD",$"{mass.LoadKg/1000:0.0} / {mass.RatedKg/1000:0} T",mass.Strain>=1?Red:mass.Strain>0?Gold:White);
+            }
             else Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
                 approach && contact>limit ? contact>8?Red:Gold:Cyan);
             var thrustScale=game.Mass.AccelerationScale;

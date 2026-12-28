@@ -18,8 +18,11 @@ namespace Heliopause
             var manifest=game.Freight;
             Check(!manifest.Loaded && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
             Check(start.CellKg==(game.Hull==ShipType.Sounder?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
+            float pack=game.Pack.Store.Kg+game.Stores.Kg;
+            Check(Mathf.Abs(start.StoreKg-HomeLedger.Issued-pack)<.1f,"provisions include pack and stores");
             Check(game.Hull==ShipType.Sounder ? start.TrikeKg>0 && start.AccelerationScale<1 :
-                start.TrikeKg==0 && start.AccelerationScale==1,"correct hull and vehicle at spawn");
+                start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
+                "correct hull and vehicle at spawn");
 
             var shipment=CourierManifest.Offer(1,2,FreightKind.Trade);
             shipment.Id="d89cc37f7bbb465a8383c48df93b1d83";

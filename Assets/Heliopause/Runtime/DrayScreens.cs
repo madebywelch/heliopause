@@ -85,11 +85,11 @@ namespace Heliopause
             long minutes=(long)(BinarySystem.Time/60);
             p.Text(half.x-52,half.y-20,$"{minutes/60%24:00}:{minutes%60:00}",15,White);
             var mass=game.Mass;
-            float gravity=Mathf.Max(.1f,Orbit.GravityAt(game.Altitude)), most=mass.Lift*mass.Kilograms/gravity, share=mass.Kilograms/most;
+            float share=mass.LoadKg/mass.RatedKg;
             var tint=share>1 ? CabinLight.Flare : share>.9f ? Gold : Teal;
             Row(p,half,half.y-44,"WEIGHT",$"{mass.Kilograms/1000:0.0} T",White);
-            Row(p,half,half.y-60,"LIFTS HERE",$"{Mathf.Min(999,most/1000):0} T",share>1 ? CabinLight.Flare : White);
-            Gauge(p,-half.x+10,half.y-72,2*half.x-20,6,share,tint);
+            Row(p,half,half.y-60,"LOAD",$"{mass.LoadKg/1000:0.0} / {mass.RatedKg/1000:0} T",share>1 ? CabinLight.Flare : White);
+            Gauge(p,-half.x+10,half.y-72,2*half.x-20,6,Mathf.Min(1,share),tint);
             Row(p,half,half.y-94,"FREIGHT",$"{mass.CargoKg:0} KG",White);
             Row(p,half,half.y-110,"VEHICLES",$"{mass.TrikeKg:0} KG",White);
             var freight=game.Freight;

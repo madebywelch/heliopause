@@ -80,6 +80,82 @@ namespace Heliopause
             Require(game.Build.Kind==HomeKind.Charger && game.Pack.Held==Tool.Builder,"releasing Q equips the pair");
         }
 
+        // A survey spends no steel and adds no home. The only edit here is made
+        // by the player, with the regular earth mover.
+        static IEnumerator SurveyPad()
+        {
+            Clear();
+            BinarySystem.Reset(dusk()-900);
+            yield return frames(10);
+            var draft=new HomeSite { Anchor=Find(7,14,3,.2f,0,22,48,true) };
+            int steel=Ledger.Stock(0);
+            place(World(draft,new Vector3(0,0,-4)),0);
+            yield return Settle(30);
+            yield return Tap(Key.Digit4);
+            yield return Take(HomeKind.Pad);
+            yield return Aim(World(draft,Vector3.zero));
+            var b=game.Build;
+            Require(b.Keys.Contains("T survey"),"the pad offers a survey");
+            yield return Tap(Key.T);
+            Require(b.DrawingSurvey && b.Card.Contains("Kestrel") && b.Card.Contains("200 plates"),"Kestrel survey, 15 x 30 m");
+            yield return Tap(Key.T);
+            Require(b.Card.Contains("Dray") && b.Card.Contains("312 plates"),"Dray survey, 18 x 39 m");
+            yield return Click();
+            yield return frames(5);
+            var grade=b.Grade;
+            Debug.Log($"LOOK survey '{b.Card}' '{b.Note}' '{b.Keys}'");
+            Require(grade!=null && grade.Valid && grade.Plates==312 && grade.Kg==9360 && grade.Cut>0 && Mathf.Abs(grade.Cut-grade.Fill)<.1f,"balanced cut and fill for the full 312 plates");
+            Require(Ledger.Stock(0)==steel && Ledger.Sites.Count==0,"no steel or robot order committed by a survey");
+            var site=grade.Site;
+            site.Plan(new Vector3(-1,0,1),out double east,out double north);
+            Require(!grade.Inside(east,north),"outside the stake the level tool keeps its own slope");
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return hold("home-survey-stakes");
+            hud.enabled=false;
+            yield return View("home-survey",site,new Vector3(36,28,4),new Vector3(9,0,20),49,false);
+            yield return Tap(Key.Digit7);
+            yield return Tap(Key.R);
+            Require(game.Cutter.Ready && game.Cutter.Levels && b.Grade==grade,"the earth mover inherits the stakes");
+            float level=grade.Level;
+            // Stand just downhill of a high point so the cut has material to remove.
+            var high=Vector3.zero;
+            for(int x=1;x<18;x++) for(int z=1;z<39;z++)
+            {
+                site.Plan(new Vector3(x,0,z),out east,out north);
+                if(game.Home.Ground(OceanWorld.World,east,north,out float y) && y>level+high.y) high=new Vector3(x,y-level,z);
+            }
+            high.y+=level-site.Anchor.Level;
+            place(World(site,high+new Vector3(0,0,-2)),0);
+            yield return Settle(25);
+            yield return Aim(World(site,high));
+            int strokes=GroundLedger.Count;
+            yield return Push();
+            Require(game.Cutter.Doing==GroundTool.Work.Level && Mathf.Abs(game.Home.Into(site,game.Cutter.Contact).y+site.Anchor.Level-level)<.01f,"the brush cuts at the staked level");
+            for(int i=0;i<35;i++) yield return Push();
+            Pointer(false);
+            yield return frames(25);
+            Require(GroundLedger.Count>strokes && grade.Level==level,"grading enters the terrain ledger without chasing the new average");
+            yield return Tap(Key.Digit4);
+            yield return Tap(Key.T);
+            Require(!b.DrawingSurvey && b.Grade==null && b.Card.StartsWith("Pad 6"),"T removes the grade and restores regular construction");
+            place(World(draft,new Vector3(0,0,-4)),0);
+            yield return Settle(25);
+            yield return Aim(World(draft,Vector3.zero));
+            yield return Tap(Key.T);
+            yield return Push();
+            var custom=b.Grade;
+            Require(custom!=null && custom.Kg==6000,"the shorter preset starts with 200 plates");
+            var corner=World(custom.Site,new Vector3(8.7f,0,12.3f));
+            for(int i=0;i<6;i++) { Look(corner); yield return Push(); }
+            Pointer(false);
+            yield return frames(3);
+            Debug.Log($"LOOK dragged '{b.Card}' '{b.Note}'");
+            Require(custom.Width==9 && custom.Length==12 && custom.Plates==48 && custom.Kg==1440,"dragging measures in 3 m bays");
+            yield return Tap(Key.T);
+            Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==steel && b.Grade==null,"clearing both surveys leaves stock intact");
+        }
+
         static IEnumerator Robots()
         {
             Clear();

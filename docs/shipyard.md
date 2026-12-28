@@ -30,7 +30,7 @@ Each ship has one entry in [ShipType.cs](../Assets/Heliopause/Runtime/ShipType.c
 
 - [walls](../Assets/Heliopause/Runtime/DrayWalls.cs) for in or out, linings, seals and dents, and the [skin](../Assets/Heliopause/Runtime/HullSkin.cs) that says which parts are plate and which are frame
 - an [undercarriage](../Assets/Heliopause/Runtime/DrayGear.cs), a [stern gate](../Assets/Heliopause/Runtime/DrayRamp.cs) and a [way aboard](../Assets/Heliopause/Runtime/DrayBoarding.cs)
-- `Balance`, `Inertia`, `Drive`, `Agility` and `LiftKN` for its weight. Lift engines hold up only what they are rated for
+- `Balance`, `Inertia`, `Drive`, `Agility` and `LiftKN` for its weight, and `LoadKg` for the goods it is built for. Lift engines hold up only what they are rated for
 
 A few numbers stand in code as well, because the game needs them before Unity reads files. The [Dray checks](../Tools/Tests/Dray/DrayChecks.cs) compare both. Run them with `HELIOPAUSE_SHIP=Dray bash Tools/Tests/flight-tests.sh`. [HullLevels](../Assets/Heliopause/Runtime/HullLevels.cs) picks its level of detail and the rooms that are drawn. Only another Dray can board it.
 
@@ -48,6 +48,21 @@ Every door between occupied spaces separates two pressure compartments. This app
 4. Carry each room's pressure and breathable air through saves, boarding and multiplayer. Use the same boundary for suit supply, leaks, sound and the habitat display. Keep moving door poses and obstruction checks synchronized between the captain and visitors.
 
 On Sounder the side hatch opens into the cabin. Separate doors lead from the cabin to the wet room and engineering. Engineering has a second door into the hold. Opening the stern ramp with that door closed must leave engineering, the cabin and the wet room pressurized.
+
+## Check hull seams
+
+Use Blender 5.3.1 to inspect the packed geometry without opening Unity.
+
+```sh
+blender -b -noaudio --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- --all
+blender -b -noaudio --factory-startup --python-exit-code 1 -P Tools/Blender/parts/seams.py -- Swift
+```
+
+The fleet check covers Dray, Kestrel, Swift, Turnstone and every additional ship with a `*Plan.json` in Resources. Sounder is an overlay on Kestrel and Surveyor is procedural. Neither has an independent closed model to inspect. Use `--res DIR` to check another set of packed models.
+
+A failed check exits nonzero. Read the first failing category and inspect the named parts at the reported point. Coordinates are metres across, forward and up from the deck. Use `--look cabin:x,y,z` with Unity coordinates to list visible seams from a particular eye. Repair the drawing and rerun the check. Each intentional opening in [openings.json](../Tools/Blender/parts/openings.json) has a location and a reason.
+
+A complete export checks the most detailed packed hull and its rooms before replacing any files. This covers seams, exposed outer skin, backfaces and detached pieces. Dray also exercises its joints in eleven poses. For a new ship, use [Swift’s exporter](../Tools/Blender/swift/export.py) as the example for `checked_export.staged`. Keep partial `--level` experiments in a scratch `--out` folder outside Unity Assets. Inspect lower detail levels during the flight checks.
 
 ## Build the geometry
 

@@ -86,6 +86,8 @@ namespace Heliopause
             Card=Note="";
             Undoing=0;
             Wheel.Close();
+            dragging=false;
+            survey=Grade;
             stretching=spread=false;
             SetDown();
             StopDrawing();
@@ -119,6 +121,7 @@ namespace Heliopause
             bool option=k.Held(Act.Free);
             if(!Kit)
             {
+                Wheel.Wanted=Field.Next(out Wheel.Line);
                 if(Wheel.Tick(k,dt,Kind,notch,out var taken,out bool tapped))
                 {
                     if(tapped) taken=former;
@@ -150,6 +153,12 @@ namespace Heliopause
             Framed(ray,false,ref stop,ref view,ref struck,ref fixture);
             Small(ray,Min(Reach,stop),ref view,ref fixture);
             Answer();
+            if(Paving && !stretching && (survey!=null || k.Down(Act.NextPlace)))
+            {
+                if(notch!=0 && Grade==null) Spin(notch,option);
+                if(SurveyPad(k,ray)) return;
+                notch=0;
+            }
             Take(k,dt,view,struck,fixture);
             if(!Kit && k.Down(Act.TakeBack)) { if(rectangle) { StopDrawing(); spent=true; } else TakeBack(); }
             if(notch!=0) Spin(notch,option);
@@ -177,6 +186,7 @@ namespace Heliopause
             if(kind==Kind) return;
             stretching=spread=false;
             StopDrawing();
+            if(Kind==HomeKind.Pad) { survey=Grade=null; dragging=false; }
             former=Kind;
             Kind=kind;
             site=null;
@@ -833,6 +843,7 @@ namespace Heliopause
             // Nothing stands in front of the panels while they close.
             bool shown=Active && Aimed && site!=null && !Wheel.Open && shut==0 && InHand(game);
             if(!shown || !HomeShape.Yard(Kind) || Kit) Lay(false);
+            ShowSurvey();
             if(!shown) return;
             if(Paving) { DrawPad(); return; }
             Field.Locate(site,out var at,out var facing);

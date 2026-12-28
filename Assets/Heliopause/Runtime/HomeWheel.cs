@@ -30,6 +30,9 @@ namespace Heliopause
         internal float Seen { get; private set; }
         // Where the hand pushes, at most one.
         internal Vector2 Push { get; private set; }
+        // What a journey needs next, and the line about it. The wheel opens on its page and marks it.
+        internal HomeKind Wanted;
+        internal string Line="";
         internal HomeKind Choice => Place<0?HomeKind.None:Pages[Page].parts[Place];
         float held, idle;
         Vector2 travel;
@@ -55,7 +58,7 @@ namespace Heliopause
             {
                 if(!k.Down(Act.Parts)) return false;
                 Open=true;
-                Find(inHand,out int page,out _);
+                Find(Wanted!=HomeKind.None?Wanted:inHand,out int page,out _);
                 Page=page;
                 Place=-1;
                 Seen=held=idle=0;
@@ -151,13 +154,13 @@ namespace Heliopause
             Fill(0,0,w,h,new Color(0,0,0,.26f*seen));
             for(int i=0;i<parts.Length;i++)
             {
-                bool free=parts[i]==HomeKind.None, chosen=i==wheel.Place && !free;
+                bool free=parts[i]==HomeKind.None, chosen=i==wheel.Place && !free, next=!free && parts[i]==wheel.Wanted;
                 GUI.matrix=grown*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*360f/HomeWheel.Places),Vector3.one)*Matrix4x4.Translate(-middle);
                 var tint=chosen?Burnished:free?panel:WheelPlate;
                 tint.a*=seen;
                 GUI.color=tint;
                 GUI.DrawTexture(box,sector);
-                var edge=chosen?Brass:CabinLight.Alpha(SteelText,free?.25f:.55f);
+                var edge=chosen || next?Brass:CabinLight.Alpha(SteelText,free?.25f:.55f);
                 edge.a*=seen;
                 GUI.color=edge;
                 GUI.DrawTexture(box,sectorEdge);
@@ -208,6 +211,11 @@ namespace Heliopause
             string how=game.Hands.OnPad?$"{Hands.Sign(Btn.R1)}  Next page        Let go to take it":"Click or scroll for pages        Release Q to select";
             Plate(new Rect(left,middle.y+WheelRim+8,width,32),WheelPlate);
             Text(left,middle.y+WheelRim+8,how,15,Ivory,width,true);
+            if(wheel.Line.Length>0)
+            {
+                Plate(new Rect(left,y-33,width,32),WheelPlate);
+                Text(left,y-33,wheel.Line,15,Brass,width,true);
+            }
         }
     }
 }

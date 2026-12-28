@@ -20,7 +20,7 @@ Start in Swift, sling a freight load beneath the hull or set two builders to wor
 ## Run from source
 
 1. Open the repository folder in Unity Hub with **Unity 6000.7.1f1**.
-2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New session** to start on Vesper.
+2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New journey** or **Free flight** to start on Vesper.
 3. Walk to the right-hand seat and press **E**. Press **I** to start the engines, hold **Space** to lift off, then **W** to go. The mouse wheel sets top speed and **Shift** boosts.
 
 The editor shows the original ship until you press Play. New sessions start in Swift. Continue returns you to your saved ship. Press **M** at the helm to [take a freight job](docs/flight-guide.md#carry-a-dispatch). Press **Esc** for controls and settings.

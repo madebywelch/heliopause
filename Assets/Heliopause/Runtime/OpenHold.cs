@@ -110,7 +110,7 @@ namespace Heliopause
         void Empty(int rooms)
         {
             var lost=new List<string>();
-            int cells=0, contracts=Manifest.Count, goods=0;
+            int cells=0, contracts=Manifest.Orders, goods=0;
             foreach(var cell in Cells.Ledger.Snapshot())
             {
                 if(!(cell.Place==CellPlace.Deck && cell.Ship==FreightPeer && Among(rooms,cell.Position) ||
@@ -134,7 +134,7 @@ namespace Heliopause
                 }
             foreach(var vehicle in Vehicles)
                 if(!vehicle.Gone && !vehicle.Docked && Among(rooms,vehicle.Root.position)) Cast(vehicle,lost,ref goods);
-            Mourn("Out of the open door: ",lost,contracts-Manifest.Count,goods);
+            Mourn("Out of the open door: ",lost,contracts-Manifest.Orders,goods);
         }
 
         void Forfeit(Shipment job,List<string> lost,ref int goods)
@@ -242,9 +242,9 @@ namespace Heliopause
                 vehicle.Root.position=p;
                 if(!gone) continue;
                 var lost=new List<string>();
-                int contracts=Manifest.Count, goods=0;
+                int contracts=Manifest.Orders, goods=0;
                 Cast(vehicle,lost,ref goods);
-                Mourn("Fell out of the stern: ",lost,contracts-Manifest.Count,goods);
+                Mourn("Fell out of the stern: ",lost,contracts-Manifest.Orders,goods);
             }
         }
     }

@@ -48,9 +48,16 @@ namespace Heliopause
             bool helm=game.Seat==Expedition.Station.Helm;
             bool riding=game.Seat==Expedition.Station.Riding;
             var manifest=game.Freight;
+            var held=manifest?.CarriedBy(game.FreightPeer);
+            if(held is { Own:true })
+            {
+                if(helm || riding || !game.SlingPoint(out point)) return false;
+                label="SLINGS";
+                return true;
+            }
             if(manifest?.Focus==null) return false;
-            var held=manifest.CarriedBy(game.FreightPeer);
             var job=held??manifest.Focus;
+            if(job.Kind==FreightKind.Pillow && game.FreightLanded && !helm && TankPin(job,out point,out label)) return true;
             bool parked=game.FreightLanded && !job.Away && CourierManifest.Near(game,job,job.PickupLeg);
             if(!helm && game.FreightLanded && !job.Away)
             {
@@ -92,6 +99,39 @@ namespace Heliopause
             else
                 point=Quaternion.Inverse(game.Rotation)*SurfaceOffset(game,east,north,OceanWorld.Height(east,north));
             return true;
+        }
+
+        bool TankPin(Shipment job,out Vector3 point,out string label)
+        {
+            point=default;
+            label=null;
+            if(job.Stage is FreightStage.Filling or FreightStage.Draining)
+            {
+                if(!job.Spot.Locate(game,out var at)) return false;
+                point=at.position+at.rotation*Vector3.up*Pillow.Above;
+                label=(job.Stage==FreightStage.Filling?"FILLING   ":"DRAINING   ")+Pillow.Volume(job);
+                return true;
+            }
+            bool issue=job.Stage==FreightStage.Pickup;
+            bool drain=job.Stage==FreightStage.Ground && Pillow.Connection(game,job,false,out _)==null;
+            if((issue || drain) && game.Depot.Terminal(job.Slot) is Transform terminal)
+            {
+                point=terminal.TransformPoint(game.Depot.Across(job.Slot),1.35f,-.44f);
+                label=issue?"PICKUP    FILL TANK":"DELIVERY    DRAIN TANK";
+                return true;
+            }
+            bool lower=job.Stage==FreightStage.Slung && CourierManifest.Near(game,job,false);
+            bool hoist=job.Stage==FreightStage.Ground && game.Cargo.Slings?.WaitingPillow()==true;
+            if(!(lower || hoist) || game.Model.Rig.Plan?.touchPlates==null) return false;
+            string act=lower?"slings out":"slings in";
+            foreach(var plate in game.Model.Rig.Plan.touchPlates)
+                if(Array.IndexOf(plate.fields,act)>=0)
+                {
+                    point=plate.center;
+                    label=lower?"LOWER TANK":"HOIST TANK";
+                    return true;
+                }
+            return false;
         }
 
         void DrawFreightPin(float w,float h,float scale)

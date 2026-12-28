@@ -42,7 +42,7 @@ namespace Heliopause
         {
             if(jobs==null || jobs.Length>CourierManifest.Limit) return false;
             foreach(var job in jobs)
-                if(job==null || !ValidId(job.Id) || job.Name==null || job.Name.Length>64) return false;
+                if(job==null || !ValidId(job.Id) || job.Name==null || job.Name.Length>64 || job.Kind==FreightKind.Pillow && pilot.Hull!=ShipType.Swift) return false;
             pilot.Mirror??=new CourierManifest();
             if(!pilot.Mirror.Restore(jobs,0,focus)) return false;
             pilot.Focus=focus;
@@ -87,6 +87,7 @@ namespace Heliopause
         }
 
         static bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
+            FreightAction.Deliver when job.Kind==FreightKind.Pillow => job.Stage==FreightStage.Ground && job.LoadedOnce,
             FreightAction.PickUp => job.Stage==FreightStage.Pickup,
             FreightAction.Release => job.Stage==FreightStage.Secured,
             FreightAction.Hook => job.Stage is FreightStage.Secured or FreightStage.Strapped,

@@ -10,15 +10,15 @@ namespace Heliopause
     // pilot has learnt from holding them, and the small printer in the ship.
     internal sealed class Crafting
     {
-        // Cubic metres of ore face for one good lump, and the most that one bite gives.
-        const float Face=.2f;
-        const int Handful=3;
+        // Cubic metres of ore face for one good lump. OreFlight lets one through a second.
+        // On a new journey half of it, so that a full box leaves a pit that one climbs out of.
+        float Face => game.Poor?.07f:.14f;
         readonly Expedition game;
         readonly HashSet<Tool> held=new();
         // Everything this pilot has ever had in the pack, as numbers of Tool.
         internal IReadOnlyCollection<Tool> Held => held;
         int seen=-1;
-        float broken, quiet, crowded;
+        float broken, quiet;
 
         internal Crafting(Expedition game) => this.game=game;
 
@@ -26,22 +26,28 @@ namespace Heliopause
 
         // -------------------------------------------------------------- ore
 
-        // The best pieces of a bite go into the pack. The rest is spoil in the hopper. True when that
-        // is all there is to say about it.
+        // The best pieces of a bite fly off one after the other, into a box or the pack. The rest is
+        // spoil in the hopper. True for what a furnace can use, for then the lumps speak for themselves.
+        OreFlight flight;
+        internal OreFlight Flight => flight??=new OreFlight(game) { Landed=item => { if(!held.Contains(item)) Tell(item); } };
         internal bool Found(in GroundJudge.Yield got)
         {
-            if(!Smelt.Uses(got.best)) return false;
-            broken+=got.ore/Face;
-            int lumps=Math.Min(Handful,(int)broken), taken=0;
-            broken=Math.Min(1,broken-lumps);
-            for(;taken<lumps;taken++) if(!game.Pack.Store.Add(Stuff.Lump(got.best,got.grade),Inventory.BeltSize)) break;
-            Learn();
-            if(Telling) return true;
-            if(taken<lumps && Time.time>crowded) { crowded=Time.time+6; game.CrewNotice("No room for more ore in the pack"); return true; }
-            if(taken==0) return false;
-            int all=game.Pack.Store.Holds(Stuff.Item(got.best));
-            game.CrewNotice($"{Ore.Of(got.best).Name}    {Stuff.Word(got.grade).ToLowerInvariant()} grade    {all} in the pack");
+            // Gold dust in the soil is a trace on the way to a vein. A handful of dirt is no ore.
+            if(!Smelt.Uses(got.best) || GroundJudge.Dusty(got)) return false;
+            Break(got.best,got.grade,got.ore/Face);
             return true;
+        }
+        void Break(Matter ore,float grade,float lumps)
+        {
+            for(broken+=lumps;broken>=1;broken--) Flight.Offer(Stuff.Lump(ore,grade));
+        }
+
+        // A block that stands in the open is ore itself, also where its vein is a thin one. It
+        // gives lumps as long as it stands, and it is gone when the ground under it is.
+        const float Chips=.8f; // A second
+        internal void Chip(Matter ore,float grade,float dt)
+        {
+            if(ore!=Matter.Air && Smelt.Uses(ore) && (ore!=Matter.Gold || grade>=2*GroundJudge.Dust)) Break(ore,grade,Chips*dt);
         }
 
         // -------------------------------------------------------- learning
@@ -76,10 +82,11 @@ namespace Heliopause
             void Gather(List<string> into)
             {
                 for(var s=Substance.Steel;s<=Substance.Alloy;s++) if(Knows(s)) into.Add(Items.Of(Stuff.Item(s)).Name.ToLowerInvariant());
-                foreach(var row in Print.Table) if(Knows(row)) into.Add(Plural(row.Makes));
+                foreach(var row in Print.Table) if(row.Real && Array.TrueForAll(row.Cost,c=>Knows(c.what))) into.Add(Plural(row.Makes));
             }
             Gather(before);
             held.Add(item);
+            if(Stuff.IsOre(item)) game.NameFinds(Plain(Stuff.Ore(item)));
             // Whoever holds steel needs no word about steel.
             var now=new List<string>();
             Gather(now);
@@ -93,10 +100,10 @@ namespace Heliopause
 
         static string Plural(Tool item) => item switch
         {
-            Tool.Lamp=>"lamps", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills",
+            Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
-        static string Plain(Matter ore) => ore switch
+        internal static string Plain(Matter ore) => ore switch
         {
             Matter.Copper=>"Copper", Matter.Iron=>"Iron", Matter.Quartz=>"Quartz", Matter.Gold=>"Gold", Matter.Graphite=>"Graphite", Matter.Nickel=>"Nickel",
             Matter.Tin=>"Tin", Matter.Lithium=>"Lithium", Matter.Silver=>"Silver and cobalt", _=>Ore.Of(ore).Name
@@ -135,6 +142,7 @@ namespace Heliopause
         internal bool Begin(int index)
         {
             ref readonly var row=ref Print.Table[index];
+            if(Guest && row.Makes==Tool.Box) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
             foreach(var (what,count) in row.Cost)
                 for(int i=0;i<count;i++) if(!game.Pack.Store.Take(Stuff.Item(what)) && !Guest) game.Stores.Take(Stuff.Item(what));
@@ -162,11 +170,25 @@ namespace Heliopause
         {
             var state=State;
             if(!state.Finished) return false;
+            if(Print.Table[state.Recipe-1].Makes==Tool.Box) return TakeBox();
             var thing=Print.Table[state.Recipe-1].Thing;
             if(game.Pack.Store.Room(thing.Item)<0) { game.CrewNotice("No room in the pack"); return false; }
             if(Guest) { if(Remote==null || Remote.Asking) return false; Remote.Ask(CrewMakers.Fetch); return true; }
             Hand(state.Recipe);
             own=new MakerState { Kind=MakerState.Printer };
+            return true;
+        }
+        // A box is too large for the pack and comes into the hands.
+        bool TakeBox()
+        {
+            if(Guest) { game.CrewNotice("Only the captain can take the box"); return false; }
+            if(game.Cells.Held!=null || game.Manifest.CarriedBy(game.FreightPeer)!=null) { game.CrewNotice("Hands full"); return false; }
+            if(!game.Manifest.Box(game.FreightPeer)) { game.CrewNotice("No more boxes can be kept"); return false; }
+            held.Add(Tool.Box);
+            own=new MakerState { Kind=MakerState.Printer };
+            // A save must never contain both a finished printer and its box.
+            game.Manifest.Persist(game);
+            game.SwitchSound(true);
             return true;
         }
         internal bool Clear(out byte recipe)
@@ -204,6 +226,7 @@ namespace Heliopause
                 }
             }
             Present(dt);
+            flight?.Tick(dt);
         }
 
         // The machine stands in whichever ship this pilot is in or beside.
@@ -268,6 +291,7 @@ namespace Heliopause
         {
             held.Clear();
             quiet=broken=0;
+            flight?.Forget();
             seen=-1;
             if(state.Learned?.Length>0) { foreach(int item in state.Learned) if(item is >0 and <Stuff.Range && Items.Known((Tool)item)) held.Add((Tool)item); }
             // A journey from before the printer knows what it already owned.

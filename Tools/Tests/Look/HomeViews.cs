@@ -27,6 +27,8 @@ namespace Heliopause
         static Action<double> clock;
         static Func<double> dusk;
         static readonly List<HomeSite> built=new();
+        // Where the pilot of a new session stands before a trial moves him.
+        static Vector3 cabin;
 
         // Instances last one frame. A still stops the game, not the homes.
         sealed class Painter : MonoBehaviour
@@ -47,8 +49,10 @@ namespace Heliopause
             Func<int,IEnumerator> wait,Action<Key[]> keys,Action<float,float> look,Action<Vector3,float> stand,Action<double> skip,Func<double> low)
         {
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,photograph,still,wait,keys,look,stand,skip,low);
+            cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
-            if(only!="home-robots") Ledger.Provision(0,50000);
+            if(only is not ("home-robots" or "home-survey")) Ledger.Provision(0,50000);
+            if(only=="home-survey") yield return SurveyPad();
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
             if(Wanted("home-mishaps")) yield return Mishaps();
