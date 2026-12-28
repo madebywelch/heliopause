@@ -39,7 +39,9 @@ namespace Heliopause
 
         // Recruitment only fills vacant viable sites. Keep the existing seed
         // stream, landing clearances and maximum number of roots per cell.
-        internal float Abundance(int kind) => World==2 ? (kind==3 ? Ramp(.13f,.59f,Grass) : kind==2 ? lichen : 0) :
+        internal float Abundance(int kind) => World==2 ? kind switch {
+            0=>Wickwood.Density(in this), 1=>Stovecushion.Density(in this),
+            2=>lichen, 3=>Ramp(.13f,.59f,Grass), _=>0 } :
             Crowding(kind)*PlantLine.Hold(kind,warmth);
         // The turf that the cold leaves standing, whatever the soil.
         internal float Turf => World==2 ? PlantLine.Mantle(Zone.Celsius) : PlantLine.Hold(3,warmth);
@@ -236,6 +238,8 @@ namespace Heliopause
         public bool Suitable(int species)
         {
             if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && Elevation<95)) return false;
+            if(World==2 && species==0) return Wickwood.Density(in this)>0;
+            if(World==2 && species==1) return Stovecushion.Density(in this)>0;
             if(World==2) return species==3 && Grass>.19f || species==2 && lichen>0;
             if(species<4 && Zone.Frost>.6f && Highland(World)) return false;
             return species switch

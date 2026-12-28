@@ -3,7 +3,7 @@ using System;
 namespace Heliopause
 {
     // The first four roles match Vesper species indices in FloraLineage.
-    public enum FloraRole : byte { Canopy=0, Understory=1, Groundcover=2, GrazerFood=3, Decomposer=4, PeatFormer=5 }
+    public enum FloraRole : byte { Canopy=0, Understory=1, Groundcover=2, GrazerFood=3, Decomposer=4, PeatFormer=5, Cushion=6 }
     public enum FloraStage : byte { Sprout, Juvenile, Mature, Senescent }
     // Numeric values also select the instanced forms in Flora.shader.
     public enum FloraMutation : byte { None=0, Pale=1, Broad=2, Dwarf=3 }
@@ -24,7 +24,7 @@ namespace Heliopause
         {
             if(line.Stiffness<=0) throw new ArgumentException("Uninitialized plant lineage.",nameof(line));
             var role=(line.World,line.Species) switch {
-                (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
+                (2,1)=>FloraRole.Cushion, (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
             };
             return new(role,line.World,line.Seed,site,line.Width,line.Stiffness,
                 sunlight,moisture,detritus,seconds);
@@ -70,7 +70,10 @@ namespace Heliopause
             // Light, water, mineral demand, browse yield, litter, lifetime.
             var (light,water,food,browse,shed,lifetime)=role switch
             {
+                FloraRole.Cushion    => (.38f,.42f,.24f,.36f,.49f,240*Raintripe.Year),
                 FloraRole.PeatFormer => (.22f,.58f,.19f,0.00f,.80f, 1108800f),
+                // Young stems add up to 47 cm in roughly 23 Earth years.
+                FloraRole.Canopy when world==2 => (.32f,.69f,.24f,.11f,.83f,145*Raintripe.Year),
                 FloraRole.Canopy     => (.80f,.62f,.56f,.40f,1.00f,21600f),
                 FloraRole.Understory => (.27f,.60f,.46f,.64f,.60f, 2400f),
                 FloraRole.Groundcover=> (.48f,.42f,.32f,.89f,.38f, 1200f),
@@ -103,7 +106,11 @@ namespace Heliopause
             float fade=Smooth((Age-SenescentAt)/(1-SenescentAt));
             float canopy=Smooth(Age/MatureAt)*(1-fade);
             Growth=canopy*(.80f+.20f*supply);
-            Scale=.50f+(dwarf ? .31f : .57f)*Growth;
+            // A woody pad survives dry spells. Only its plumes respond on
+            // the half-hour clock, keeping the collider steady in the dark.
+            Scale=world==2 && role==FloraRole.Canopy
+                ? Wickwood.Minimum+(dwarf?.09f:1-Wickwood.Minimum)*canopy
+                : .50f+(dwarf ? .31f : .57f)*(role==FloraRole.Cushion?canopy:Growth);
             Forage=browse*Growth*(dwarf ? .61f : pale ? .74f : 1);
             Regrowth=.25f+1.15f*supply*(1-.55f*fade)*(dwarf ? 1.08f : pale ? .74f : 1);
             // Leaf fall peaks partway through senescence and ends before

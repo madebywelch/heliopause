@@ -118,7 +118,7 @@ namespace Heliopause
             // Homes have the ship's deck plate. A shelter floor is soft.
             if (support.name == "Home shell") return game.Home.Fabric(hit) ? soil : cabin;
             // Freight decks, cases and the trike are plate. A log is not.
-            if (!GroundBed.Terrain(support)) return support.TryGetComponent<FloraTrunk>(out _) ? soil : ramp;
+            if (!GroundBed.Terrain(support)) return support.TryGetComponent<FloraTrunk>(out _) || support.name==FloraField.CushionName ? soil : ramp;
             return GroundBed.Read(game, hit).Surface switch
             {
                 GroundBed.Kind.Shallow => shallow,

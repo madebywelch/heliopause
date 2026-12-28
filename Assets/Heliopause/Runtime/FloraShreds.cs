@@ -24,6 +24,9 @@ namespace Heliopause
         readonly Matrix4x4[] poses=new Matrix4x4[Capacity];
         int next;
         float budget,last;
+        AudioSource ice;
+        AudioLowPassFilter muffle;
+        AudioClip snap;
 
         internal int Count { get; private set; }
 
@@ -36,10 +39,12 @@ namespace Heliopause
                 shapes[i]=null;
             }
             Count=0;
+            if(ice) UnityEngine.Object.Destroy(ice.gameObject);
+            if(snap) UnityEngine.Object.Destroy(snap);
         }
 
         // One bent scrap in the average colour of this line's leaves.
-        static Mesh Scrap(Mesh plant)
+        static Mesh Scrap(Mesh plant,bool frozen)
         {
             Color tint=new Color(.3f,.4f,.2f);
             if(plant && plant.isReadable)
@@ -48,9 +53,10 @@ namespace Heliopause
                 foreach(var c in plant.colors) if(c.a>.1f) sum+=new Vector4(c.r,c.g,c.b,1);
                 if(sum.w>0) tint=new Color(sum.x/sum.w,sum.y/sum.w,sum.z/sum.w);
             }
+            if(frozen) tint=Color.Lerp(tint,new Color32(185,221,236,255),.68f);
             tint.a=1;
-            const float w=.24f;
-            var mesh=new Mesh{name="Torn leaf"};
+            float w=frozen?.15f:.24f;
+            var mesh=new Mesh{name=frozen?"Frozen pinna":"Torn leaf"};
             mesh.vertices=new Vector3[]{new(-.7f*w,.05f,-.5f),new(.6f*w,.02f,-.42f),new(-w,.10f,.02f),new(w,.07f,.06f),new(-.5f*w,.02f,.44f),new(.4f*w,-.03f,.5f)};
             mesh.triangles=new[]{0,2,1,1,2,3,2,4,3,3,4,5};
             var dark=tint*.72f;
@@ -68,12 +74,13 @@ namespace Heliopause
             return mesh;
         }
 
-        internal void Burst(int line,Mesh plant,double east,double north,float height,Vector3 at,float bulk,byte way,uint site)
+        internal void Burst(int line,Mesh plant,double east,double north,float height,Vector3 at,float bulk,byte way,uint site,float frozenHeight=0)
         {
+            bool frozen=frozenHeight>0;
             // A dense stand at speed breaks more than the eye can follow.
             budget=Mathf.Min(16,budget+18*(Time.time-last));
             last=Time.time;
-            if(!shapes[line]) shapes[line]=Scrap(plant);
+            if(!shapes[line]) shapes[line]=Scrap(plant,frozen);
             float heading=way*(2*Mathf.PI/FloraTread.Headings);
             var along=new Vector3(Mathf.Sin(heading),0,Mathf.Cos(heading));
             uint h=site|1;
@@ -81,15 +88,65 @@ namespace Heliopause
             for(int i=Mathf.Clamp(Mathf.CeilToInt(3+5*bulk),2,8);i>0 && budget>=1;i--,budget--)
             {
                 var side=new Vector3(along.z,0,-along.x)*(2*Next()-1);
-                // Seeds are small and heavy. They fly farther than a leaf.
-                bool seed=Next()<.3f;
+                // Ice and seeds settle faster than soft tissue. A shard must
+                // reach the ground before it fades, even in Lumen's weak pull.
+                bool seed=Next()<.3f, heavy=seed || frozen;
                 shreds[next]=new Shred{line=line,east=east+at.x+.3f*(Next()-.5f)*bulk,north=north+at.z+.3f*(Next()-.5f)*bulk,
-                    floor=height+at.y+.012f,up=height+at.y+(.08f+.45f*Next())*Mathf.Min(1,bulk),born=Time.time,life=seed?2.5f:5+4*Next(),
-                    size=seed?.010f+.008f*Next():.035f+.075f*Next()*Mathf.Min(1.3f,.4f+bulk),drag=seed?.5f:2.6f,
-                    speed=along*(.4f+1.5f*Next())+side*(seed?1.8f:1.1f)+Vector3.up*(1.1f+(seed?1.9f:1.3f)*Next()),
+                    floor=height+at.y+.012f,up=height+at.y+frozenHeight+(.08f+.45f*Next())*Mathf.Min(1,bulk),
+                    born=Time.time,life=heavy?2.5f:5+4*Next(),
+                    size=seed?.010f+.008f*Next():.035f+.075f*Next()*Mathf.Min(1.3f,.4f+bulk),drag=heavy?.5f:2.6f,
+                    speed=along*(.4f+1.5f*Next())+side*(seed?1.8f:1.1f)+Vector3.up*(frozen?.5f*Next():1.1f+(seed?1.9f:1.3f)*Next()),
                     axis=new Vector3(Next()-.5f,.3f,Next()-.5f).normalized,turn=360*Next(),spin=300+500*Next()};
                 next=(next+1)%Capacity;
             }
+        }
+
+        // Tiny cracks excite several inharmonic modes of ice. A single
+        // short sound follows the spray, even if several fronds let go.
+        static AudioClip Fracture()
+        {
+            const int rate=24000;
+            var wave=new float[rate/3];
+            var random=new System.Random(311);
+            float grit=1;
+            for(int i=0;i<wave.Length;i++)
+            {
+                float t=i/(float)rate,r=2*Mathf.PI*t;
+                if(i==358 || i==901) grit=.46f;
+                float noise=grit*((float)random.NextDouble()-.5f);
+                grit*=.987f;
+                wave[i]=(noise+.25f*Mathf.Sin(1643*r)*Mathf.Exp(-21*t)+.18f*Mathf.Sin(2621*r)*Mathf.Exp(-34*t)
+                    +.12f*Mathf.Sin(4669*r)*Mathf.Exp(-57*t))*Mathf.Clamp01(i/18f);
+            }
+            var clip=AudioClip.Create("Wickwood ice",wave.Length,1,rate,false);
+            clip.SetData(wave,0);
+            return clip;
+        }
+
+        internal void Ring(Expedition game,Vector3 point,uint id)
+        {
+            var sky=game.weather.Surroundings;
+            if(sky==null || game.Halted || AudioListener.pause || AudioListener.volume<=0 || ice && ice.isPlaying) return;
+            const float radius=12;
+            float distance=(game.eyes.transform.position-point).magnitude;
+            float open=sky.Here.Exposure;
+            float gain=.32f*game.Settings.nature*game.Passage.Gain*Hearing.Level(sky.Here.Density)*open*(1-sky.Here.Submerged);
+            if(distance>=radius || gain<=0) return;
+            if(!ice)
+            {
+                var go=new GameObject("Wickwood ice");
+                go.transform.SetParent(game.weather.transform,false);
+                ice=go.AddComponent<AudioSource>();
+                (ice.playOnAwake,ice.spatialBlend,ice.dopplerLevel)=(false,1,0);
+                ice.rolloffMode=AudioRolloffMode.Linear;
+                (ice.minDistance,ice.maxDistance)=(1,radius);
+                muffle=go.AddComponent<AudioLowPassFilter>();
+                snap=Fracture();
+            }
+            ice.transform.position=point;
+            ice.pitch=.89f+.03f*(id%8);
+            muffle.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(sky.Cutoff(distance),open));
+            ice.Strike(snap,gain);
         }
 
         internal void Draw(Expedition game,Quaternion inverse,double east,double north,float height,RenderParams parameters)

@@ -442,8 +442,8 @@ namespace Heliopause
             yield return Still(label+"-ridge",ground+Vector3.up*.65f,ground+Vector3.forward*5,Vector3.up,53);
             plants.Refresh(true);
             Debug.Log($"LOOK {label} drawn {plants.Count(0)}, {plants.Count(1)}, {plants.Count(2)}, {plants.Count(3)}, {plants.Count(4)}");
-            if(plants.Count(0)+plants.Count(1)+plants.Count(4)!=0 || plants.Count(3)==0)
-                throw new InvalidOperationException("A Lumen fen should have moss and only native rock lichen alongside.");
+            if(plants.Count(4)!=0 || plants.Count(3)==0)
+                throw new InvalidOperationException("A Lumen fen needs moss and native flora.");
             game.enabled=true;
         }
 

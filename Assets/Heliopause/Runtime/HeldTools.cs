@@ -697,7 +697,7 @@ namespace Heliopause
                 string role=plant.Role switch {
                     FloraRole.Canopy=>"Canopy", FloraRole.Understory=>"Understory",
                     FloraRole.Groundcover=>"Ground cover", FloraRole.GrazerFood=>"Grazer food",
-                    FloraRole.PeatFormer=>"Peat former", _=>"Decomposer"
+                    FloraRole.Cushion=>"Cushion", FloraRole.PeatFormer=>"Peat former", _=>"Decomposer"
                 };
                 string variety=fungus?scan.Name+" / "+scan.Detail:scan.Detail;
                 Title(fungus?"FUNGUS":"FLORA",scan.Detailed>0?stage:"",variety,Cyan);
@@ -708,6 +708,8 @@ namespace Heliopause
                     FloraMutation.Broad=>fungus?"Broad-cap mutation":"Broad-leaf mutation", _=>null
                 };
                 if(mutation!=null) p.Text(-5,-2,mutation,9,Amber,false,87);
+                else if(scan.Ripeness>=0)
+                    p.Text(-5,-2,scan.Ripeness>.9f?"1/8 ripe":scan.Ripeness>.06f?"Ripening":"Green fruit",9,Amber,false,87);
                 else if(scan.Remaining<.995f)
                     p.Text(-5,-2,$"{100*scan.Remaining:0}% remaining",9,Amber,false,87);
                 p.Bar(-82,-9,164,.7f,Grid);

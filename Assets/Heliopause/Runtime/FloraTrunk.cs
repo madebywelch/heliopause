@@ -65,7 +65,7 @@ namespace Heliopause
             windLoad=Mathf.Max(0,windLoad+dt*(strength>.35f?load-1:-1));
             if(strength<.12f || load<.1f) return;
             var direction=wind.normalized;
-            if(windLoad>=1.45f)
+            if(windLoad>=1.45f && !field.OnlyHullFellsTrees)
             {
                 field.Fell(this,direction,Mathf.Clamp(wind.magnitude*.10f,6.1f,14),
                     .78f*scale*shape.sharedMesh.bounds.size.y);
@@ -83,7 +83,7 @@ namespace Heliopause
         {
             work=0;
             float pace=motion.magnitude;
-            if(!shape || !shape.enabled || !field || !transform.parent || !(pace>.2f)) return false;
+            if(!shape || !shape.enabled || !field || field.OnlyHullFellsTrees || !transform.parent || !(pace>.2f)) return false;
             float hold=field.Hold(this);
             if(hold>FloraBody.Push(kilograms,Orbit.GravityAt(field.game.Altitude),pace)) return false;
             var way=transform.parent.InverseTransformDirection(motion);
@@ -136,6 +136,7 @@ namespace Heliopause
             if(direction.sqrMagnitude<.001f) direction=Vector3.forward;
             float lever=Vector3.Dot(point-transform.position,transform.up);
             field.Fell(this,direction.normalized,closing,lever);
+            if(!shape.enabled) field.ShedClump(this);
             // A settled log is already in the field's fallen set. It still
             // blocks the hull and must not be counted as a second fracture.
             return !shape.enabled;

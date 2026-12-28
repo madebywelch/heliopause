@@ -30,6 +30,7 @@ namespace Heliopause
         public float Distance { get; private set; }
         public FloraEcology? Plant { get; private set; }
         public float Remaining { get; private set; }
+        internal float Ripeness { get; private set; }=-1;
         public LifeDetector.Profile? Animal { get; private set; }
         public float? MarineDepth { get; private set; }
         public bool MarineJuvenile { get; private set; }
@@ -77,6 +78,7 @@ namespace Heliopause
             Blocker=Lookout.Obstacle.None;
             Detailed=2;
             Plant=null;
+            Ripeness=-1;
             Animal=null;
             MarineDepth=null;
             MarineJuvenile=false;
@@ -258,7 +260,7 @@ namespace Heliopause
                 if(!flora) flora=game.weather.GetComponent<FloraField>();
                 float reach=Mathf.Min(Meadow,sight.Obstacle==Lookout.Obstacle.Trunk?limit+.04f:limit);
                 if(flora && flora.Identify(ray,seen?Mathf.Min(reach,distance):reach,out var plant,out var variety,out float range,
-                    out var ecology,out float remaining) &&
+                    out var ecology,out float remaining,out float ripe) &&
                     // The grass around its legs does not hide an animal.
                     !(seen && range>.85f*distance))
                 {
@@ -267,6 +269,7 @@ namespace Heliopause
                     Detail=variety;
                     Distance=range;
                     Plant=ecology;
+                    Ripeness=ripe;
                     Remaining=remaining;
                     return;
                 }

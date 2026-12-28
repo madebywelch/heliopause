@@ -41,6 +41,9 @@ namespace Heliopause
             // A clipped tuft retains its crown and roots. Change the scan
             // surface and instance together, anchored at the original soil.
             plant.scale=plant.adultScale*plant.ecology.Scale*(.23f+.77f*plant.remaining)*(1-plant.harm.lost);
+            if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);
+            if(plant.ecology.Role==FloraRole.Cushion)
+                plant.scale=Mathf.Clamp(plant.scale,.15f,plant.adultScale);
             plant.root.y=plant.ground-Burial(species)*plant.scale;
             if(plant.solid!=0) Solid(in plant).transform.localScale=Vector3.one*plant.scale;
         }
@@ -79,8 +82,9 @@ namespace Heliopause
             bool marked=species!=0 && tread.Any(world,seed,patch.x*(double)layer.side,patch.z*(double)layer.side,layer.side);
             patch.trodden=patch.cut=false;
             var plants=patch.plants;
-            bool lichen=world==2 && species==2;
-            float baseHeight=0,temperature=0;
+            bool lichen=world==2 && species==2, cushion=world==2 && species==1;
+            Stovecushion.Day stove=default;
+            float baseHeight=0,temperature=0,cap=0,opening=0;
             Vector3 beam=default;
             if(world==2 && patch.count>0)
             {
@@ -88,9 +92,17 @@ namespace Heliopause
                 double radius=OceanWorld.RadiusOf(world);
                 // Centre the air reading in the same three hours as the rock's heat.
                 double epoch=BinarySystem.Time;
-                temperature=WorldClimate.Celsius(world,x/radius,z/radius,baseHeight,baseHeight,lichen?epoch-5400:epoch);
+                if(cushion)
+                {
+                    stove=new(x,z,baseHeight,game.weather.LocalAir.Seconds,epoch,patch.dawn);
+                    float depth=game.weather.Snow.On(x,z,baseHeight,Vector3.up).depth;
+                    cap=SnowReading.Rise(.24f,.83f,depth);
+                }
+                else temperature=WorldClimate.Celsius(world,x/radius,z/radius,baseHeight,baseHeight,lichen?epoch-5400:epoch);
                 if(lichen)
                     beam=Raintripe.Warmth(x/radius,z/radius,baseHeight,game.weather.LocalAir.Seconds,epoch);
+                else if(species==0)
+                    opening=patch.wick.Open(x/radius,z/radius,baseHeight,game.weather.LocalAir.Seconds,epoch);
             }
             for(int i=0;i<patch.count;i++)
             {
@@ -112,10 +124,26 @@ namespace Heliopause
                     water=plant.thaw;
                     nutrients=plant.humus;
                 }
+                else if(world==2 && species==0)
+                {
+                    const float lapse=ThermalZone.Lapse*(WorldClimate.Warmest-WorldClimate.Coldest);
+                    plant.frozen=temperature-lapse*(plant.ground-baseHeight)<=-.4f;
+                    plant.thaw=opening;
+                    plant.plumes=Plumes(patch,plant.site);
+                }
+                else if(cushion)
+                {
+                    const float lapse=ThermalZone.Lapse*(WorldClimate.Warmest-WorldClimate.Coldest);
+                    plant.thaw=stove.Air-lapse*(plant.ground-baseHeight);
+                    plant.warmth=stove.Heat;
+                    plant.snow=cap;
+                }
                 else if(world==2) plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
                 plant.ecology=Live(in plant,now);
+                if(cushion) plant.fruit=plant.ecology.Stage is FloraStage.Sprout or FloraStage.Juvenile ?
+                    8 : stove.Fruit(plant.lineageSite);
                 plant.harm=default;
-                if(marked && !plant.shy)
+                if(marked && !plant.shy && !cushion)
                 {
                     Injure(ref plant,patch,layer.side,species,now);
                     patch.trodden|=plant.harm.Any;

@@ -139,8 +139,11 @@ namespace Heliopause
                 }
                 if(coverage<=0) return false;
                 float metres=math.sqrt(distance);
-                int lod=metres<near*1.1f?0:1;
-                float boundary=lod==0?near:mid;
+                // Resolve the individual succulent leaves only inside a few
+                // strides. Their dense skin becomes relief a little farther out.
+                float closeUp=plant.ecology.Role==FloraRole.Cushion?near*(4f/18f):near;
+                int lod=metres<closeUp*1.1f?0:1;
+                float boundary=lod==0?closeUp:mid;
                 int contact=0;
                 float best=species==1?16:6.25f;
                 for(uint rest=bed.close;rest!=0;rest&=rest-1)
@@ -154,8 +157,7 @@ namespace Heliopause
                 shoot=new Shoot {
                     root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
                     batch=(plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
-                    life=new Vector4(plant.ecology.Age,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation,
-                        plant.Condition(species),plant.ecology.Growth)
+                    life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
                 };
                 return true;
             }
@@ -431,7 +433,11 @@ namespace Heliopause
                 // Out of sight every mesh comes from Raise. A flight that turns up
                 // over other plants cannot wait for them.
                 if(Nursed) return;
-                batch.mesh=Build(line,lod);
+                // A turn may have overtaken the nursery during descent.
+                int slot=line*3+lod;
+                var pending=seedlings[slot];
+                seedlings[slot]=null;
+                batch.mesh=pending is { IsCompleted:true } ? pending.Result.Finish() : Build(line,lod);
                 Latecomers.Meshes++;
             }
             batch.Draw(lod==2?farParams:nearParams,poses,weights,life,first,count);

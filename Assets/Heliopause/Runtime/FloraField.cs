@@ -39,16 +39,25 @@ namespace Heliopause
             public Quaternion rotation;
             public float scale,adultScale,ground,water,humus,remaining,thaw;
             public uint lineageSite;
+            public float warmth,fruit,snow;
             // Raintripe contracts as a whole after a bite. The free channel
             // carries its opening instead, just as it carries thaw for moss.
-            public readonly float Condition(int kind) =>
-                ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
+            public readonly Vector4 Life(int kind,float mutation)
+            {
+                // A hard dome cannot be trampled. The spare fraction of
+                // the injury word carries the thickness of its snow cap.
+                if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,fruit+1);
+                float amount=kind==0 ? thaw+2*plumes+(frozen?512:0) :
+                    ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
+                return new(ecology.Age,mutation,amount,ecology.Growth);
+            }
             public FloraEcology ecology;
             public FloraHarm harm;
             public int line, site;
             public byte drawn;
             // See FloraShy.cs. The moments are seconds of the shared clock.
-            public bool shy,meltOnly;
+            public bool shy,meltOnly,frozen;
+            public byte plumes;
             public double felt,until;
             // One more than its index in trunks. Workers cannot hold objects.
             public int solid;
@@ -59,8 +68,9 @@ namespace Heliopause
             public int x=int.MinValue,z,count;
             public bool recovering,disturbed,submitted,cut,trodden,shy,refill;
             public float born,cover,litter,low,high;
-            public double nextGrowth;
+            public double nextGrowth,dawn;
             public Raintripe.Film rain,melt;
+            public Wickwood.Canopy wick;
             public int first;
             public Layer layer;
             public Span<Specimen> plants => layer.soil.plants.AsSpan().Slice(first,layer.rows*layer.rows);
@@ -119,7 +129,7 @@ namespace Heliopause
 
             // A batch shares one indexed surface among all its instances.
             // Resolve only rays passing the local bounds. Leaves are two-sided.
-            public bool Hit(Ray ray,float scale,ref float nearest,float curl)
+            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken)
             {
                 if(!mesh) return false;
                 if(points==null)
@@ -158,6 +168,7 @@ namespace Heliopause
                     int start=b*Block, end=Math.Min(faces.Length,start+Block);
                     for(int i=start;i<end;i+=3)
                     {
+                        if(broken!=0 && (broken & (int)folds[faces[i]].w)!=0) continue;
                         var a=Vertex(faces[i]);
                         var ab=Vertex(faces[i+1])-a;
                         var ac=Vertex(faces[i+2])-a;
@@ -264,7 +275,7 @@ namespace Heliopause
             pressure.Step(game,sole,forward);
             var at=game.Rotation*sole;
             Tremor.Feel(game.Latitude*Radius+at.x,game.SurfaceAngle*Radius+at.z,!remote && game.Feet?.Pace>3.4f?Tremor.Run:Tremor.Step);
-            if(!remote) Tread(sole,forward);
+            Tread(sole,forward,remote);
         }
         Texture2D canopy;
         byte[] crowns;
@@ -470,7 +481,7 @@ namespace Heliopause
         }
 
         float Burial(int species) =>
-            world==2 && species==2?0:
+            world==2 && species is 1 or 2?0:
             species==0?.17f:species==1?.068f:species==4?.020f:.032f;
 
         bool LostSupport(int x,int z,double east,double north)
@@ -638,6 +649,7 @@ namespace Heliopause
         {
             float reach=Mathf.Clamp(3.4f*scale,2.8f,4);
             int deep=0;
+            float hollow=0;
             for(int i=-1;i<=1;i++)
             for(int j=-1;j<=1;j++)
             {
@@ -649,8 +661,11 @@ namespace Heliopause
                 var pocket=Habitat.Sample(x,z,y,normal);
                 if(!pocket.Suitable(3) || pocket.Rock>.60f) return false;
                 if(pocket.Suitable(0)) deep++;
+                hollow+=y-bed;
             }
-            return deep>=6;
+            // Reject even a shallow convex crest. Lumen's weak gravity
+            // makes a wind-blown root pad the first thing to let go.
+            return deep>=6 && (World!=2 || hollow>.08f);
         }
 
         // Match the rendered 4 m triangle as well as the exact planting
@@ -691,6 +706,7 @@ namespace Heliopause
             return lineage;
         }
 
+        readonly HearthRange[] hearths=new HearthRange[4];
         readonly List<Lode> lodes=new();
         static float Hash01(uint state) => (state*2654435769u>>8)*(1f/16777216);
 
@@ -706,6 +722,9 @@ namespace Heliopause
             patch.recovering=false;
             patch.refill=patch.disturbed=false;
             if(lichen) patch.rain=patch.melt=default;
+            if(world==2 && species==0) patch.wick=default;
+            bool cushion=world==2 && species==1;
+            if(world==2 && species<=1) HearthRange.Protect(x,z,hearths);
             patch.shy=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=0;a<n*n;a++)
@@ -741,9 +760,26 @@ namespace Heliopause
                 float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
                 // What does live there stays small.
                 if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
+                else if(world==2 && species==0) scale=Wickwood.Stature(habitat.Zone.Celsius);
                 else scale*=habitat.Stature(species)*(1-.55f*poison);
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
-                float lean=species==0?.12f:species==4 || lichen?1:.78f;
+                if(cushion)
+                {
+                    // Keep the whole crown inside its own four metre seed cell.
+                    float space=Mathf.Min(spacing*.5f-Mathf.Abs(u-(col+.5f)*spacing),
+                        spacing*.5f-Mathf.Abs(v-(row+.5f)*spacing));
+                    scale=Mathf.Min(.15f+1.10f*Draw(ref state),space-.04f);
+                    if(WickNeighbour(e,b,scale)) continue;
+                }
+                if(world==2 && species<=1)
+                {
+                    bool reserved=false;
+                    float footprint=cushion?scale:WickRoom;
+                    foreach(var hearth in hearths)
+                        if(hearth!=null && hearth.Occupied(e,b,footprint)) { reserved=true; break; }
+                    if(reserved || cushion && !Stovecushion.Seated(e,b,y,normal,scale)) continue;
+                }
+                float lean=species==0?.12f:species==4 || lichen || cushion?1:.78f;
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
@@ -751,7 +787,7 @@ namespace Heliopause
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
+                    site=a, line=line, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     meltOnly=lichen && habitat.Zone.Celsius<=-3,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
@@ -760,6 +796,11 @@ namespace Heliopause
                 };
             }
             if(patch.count==0) return;
+            if(cushion)
+            {
+                var start=WorldClimate.DayAt(2,(x+layer.side*.5)/Radius,(z+layer.side*.5)/Radius,0,0);
+                patch.dawn=start.Sunrise/start.Length;
+            }
             if(species is 2 or 3) RestoreBrowse(patch,species);
             Nourish(patch,species);
             Measure(patch);
@@ -792,7 +833,15 @@ namespace Heliopause
                 if(!approaching[line]) continue;
                 var batch=batches[line*3+lod];
                 if(batch.mesh) continue;
-                batch.mesh=Build(line,lod);
+                // Grow the heaviest close meshes in the nursery on
+                // approach too. Together the two species exceed half a
+                // million vertices across the six local populations.
+                if(world==2 && lod==0 && line<LineCount && lines[line].Species is 0 or 1)
+                {
+                    batch.mesh=Pick(line*3,lines[line],lod,false,double.PositiveInfinity);
+                    if(!batch.mesh) return;
+                }
+                else batch.mesh=Build(line,lod);
                 batch.mesh.UploadMeshData(false);
                 PrewarmedMeshes++;
                 return;
@@ -908,6 +957,7 @@ namespace Heliopause
             {
                 upright=false;
                 falling=fall.Pose(ref root,ref turn);
+                if(world==2 && falling && plant.frozen) ShedClump(ref plant,patch);
             }
             float separation=Mathf.Min((root-camera).sqrMagnitude,root.sqrMagnitude);
             if(separation>52*52) { Retire(ref plant); return; }
@@ -1025,9 +1075,14 @@ namespace Heliopause
             Identify(ray,distance,out name,out variety,out range,out _,out _);
 
         internal bool Identify(Ray ray,float distance,out string name,out string variety,out float range,
-            out FloraEcology ecology,out float remaining)
+            out FloraEcology ecology,out float remaining) =>
+            Identify(ray,distance,out name,out variety,out range,out ecology,out remaining,out _);
+
+        internal bool Identify(Ray ray,float distance,out string name,out string variety,out float range,
+            out FloraEcology ecology,out float remaining,out float ripeness)
         {
             ecology=default;
+            ripeness=-1;
             remaining=0;
             name=variety=null;
             range=0;
@@ -1066,12 +1121,14 @@ namespace Heliopause
                         var turn=Quaternion.Inverse(plant.solid!=0?Solid(in plant).transform.localRotation:
                             plant.harm.Any?plant.harm.Lay(plant.rotation,game.EcologyTime):plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
-                        float curl=world==2 && species==2?1-plant.thaw:-1;
-                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl))
+                        float curl=world==2 && species is 0 or 2?1-plant.thaw:-1;
+                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes))
                         {
                             selected=plant.line;
                             ecology=plant.ecology;
                             remaining=plant.remaining;
+                            ripeness=ecology.Role==FloraRole.Cushion && plant.fruit<8
+                                ? (plant.fruit-Mathf.Floor(plant.fruit))/.75f : -1;
                         }
                     }
                 }
@@ -1123,7 +1180,9 @@ namespace Heliopause
                 if(patch.x==i && patch.z==j)
                 {
                     layer.settled++;
-                    if(patch.refill) Grow(patch,i,j,species,layer);
+                    // A dig can undermine a wide skirt without touching its
+                    // centre. Recheck the same rim as a newly arrived visitor.
+                    if(patch.refill || patch.disturbed && world==2 && species==1) Grow(patch,i,j,species,layer);
                     else if(patch.disturbed) Reground(patch,layer,species);
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
@@ -1279,10 +1338,13 @@ namespace Heliopause
             }
             if(world==2)
             {
+                Stream(0,camera,velocity,target.east,target.north,trail,draw);
+                Stream(1,camera,velocity,target.east,target.north,trail,draw);
                 Stream(2,camera,velocity,target.east,target.north,trail,draw);
                 Stream(3,camera,velocity,target.east,target.north,trail,draw);
             }
             else for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,trail,draw);
+            if(draw) SupportCushions(world==2 && game.Outside && game.enabled ? game.Rotation*game.transform.position : camera);
             Keep(game.EcologyTime);
             Shudder(game.EcologyTime);
             if(draw)
@@ -1324,6 +1386,7 @@ namespace Heliopause
             shreds.Clear();
             ForgetDoors();
             if(canopy) Destroy(canopy);
+            if(cushionShell) Destroy(cushionShell);
             if(forest) Destroy(forest.gameObject);
         }
     }

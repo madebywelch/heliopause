@@ -65,7 +65,7 @@ namespace Heliopause
                         var batch=batches[plant.line*3+lod];
                         if(!batch.mesh) batch.mesh=Build(plant.line,lod);
                         batch.Add(Matrix4x4.TRS(inverse*p,inverse*turn,Vector3.one*plant.scale),near?-weight:weight,plant.brush,
-                            new Vector4(plant.ecology.Age,(int)plant.ecology.Mutation,plant.Condition(species),plant.ecology.Growth),
+                            plant.Life(species,(int)plant.ecology.Mutation),
                             near?casting:plain);
                         shown++;
                     }

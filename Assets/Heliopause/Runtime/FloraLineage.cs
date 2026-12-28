@@ -15,19 +15,22 @@ namespace Heliopause
         {
             (0,0)=>"Tidewillow", (0,1)=>"Rainfern", (0,2)=>"Lantern Mat", (0,3)=>"Ribbon Sedge",
             (1,0)=>"Crown Spire", (1,1)=>"Shield Coral", (1,2)=>"Amber Cushion", (1,3)=>"Spear Reed",
-            (2,0)=>"Glass Mangrove", (2,1)=>"Lens Fern", (2,2)=>"Raintripe", (2,3)=>"Duskmantle",
+            (2,0)=>"Wickwood", (2,1)=>"Stovecushion", (2,2)=>"Raintripe", (2,3)=>"Duskmantle",
             (3,0)=>"Cairn Pine", (3,1)=>"Rimebrush", (3,2)=>"Frost Rosette", _=>"Quill Moss"
         };
 
-        public string Habitat => World==2 && Species==2
+        public string Habitat => World==2 && Species==1
+            ? Variant switch { 1=>"Dry sheltered banks", 2=>"Moist moss hollows", _=>"Sheltered peat" }
+            : World==2 && Species==2
             ? Variant switch { 1=>"Dry ledges", 2=>"Seeping rock", _=>"Rock joints" }
+            : World==2 && Species==0
+            ? Variant switch { 1=>"Leeward banks", 2=>"Damp hollows", _=>"Sheltered moss beds" }
             : World==2 && Species==3
             ? Variant switch { 1=>"Dry hummocks", 2=>"Wet hollows", _=>"Damp lowlands" }
             : (World,Variant) switch
         {
             (0,0)=>"Sheltered slopes", (0,1)=>"Exposed ridges", (0,2)=>"Wet hollows",
             (1,0)=>"Basin margins", (1,1)=>"Dry mineral beds", (1,2)=>"Drainage channels",
-            (2,0)=>"Lagoon margins", (2,1)=>"Salt ridges", (2,2)=>"Tidal hollows",
             (3,0)=>"Stone terraces", (3,1)=>"Exposed saddles", _=>"Snowmelt channels"
         };
 
@@ -61,12 +64,12 @@ namespace Heliopause
             (1,3,0)=>("Bronze Spear Reed","Upright seed heads above narrow sheaths"),
             (1,3,1)=>("Bristle Spear Reed","Short, rigid stems with narrow heads"),
             (1,3,2)=>("Plume Spear Reed","Long, flexible stems with golden heads"),
-            (2,0,0)=>("Lagoon Glass Mangrove","Paddle leaves in a high, flat crown"),
-            (2,0,1)=>("Salt Glass Mangrove","Compact fans on short boughs over arched roots"),
-            (2,0,2)=>("Vault Glass Mangrove","Wide tiers of blue blades above stilt roots"),
-            (2,1,0)=>("Pool Lens Fern","Shallow bowls on arching stalks"),
-            (2,1,1)=>("Shell Lens Fern","Small, deep cups clustered close to the root"),
-            (2,1,2)=>("Mirror Lens Fern","Large overlapping bowls on long stalks"),
+            (2,0,0)=>("Olive Wickwood","Four felted stems share one root pad"),
+            (2,0,1)=>("Ochre Wickwood","Narrow ochre plumes fold at dry noon"),
+            (2,0,2)=>("Fen Wickwood","Eight stems with frost-brittle plumes"),
+            (2,1,0)=>("Plum Stovecushion","Plum rosettes open on the sunward face"),
+            (2,1,1)=>("Pin Stovecushion","Tight crowded buds shelter green fruit"),
+            (2,1,2)=>("Wine Stovecushion","Broad rosettes carry clusters of late ripening berries"),
             (2,2,0)=>("Slate Raintripe","Overlapping lobes return nitrogen to the ground"),
             (2,2,1)=>("Rim Raintripe","Short lobes curl rose side out in frost or drought"),
             (2,2,2)=>("Veil Raintripe","Wide dark lobes open in rain or snowmelt"),

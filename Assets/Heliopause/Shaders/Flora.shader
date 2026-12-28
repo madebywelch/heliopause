@@ -602,7 +602,43 @@ Shader "Heliopause/Flora"
         half2 Unfurl(inout Bud v, out Harm harm)
         {
             float4 life = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantLife);
+            float cap = frac(life.y)*2;
             harm = Injury(life.y);
+            if (v.crown.w==-2 || v.crown.w==-3)
+            {
+                // A single rooted dome carries eight cohorts. Only the oldest
+                // turns wine red. The other seven freeze green overnight.
+                // Gallery plants have growth in w. The field adds one to
+                // its fruit code and carries its own local sun and air.
+                if (life.w<1) life = float4(9,life.y,1,1);
+                life.w -= 1;
+                float3 slope = SafeNormalize(v.pos*float3(1,2.60,1));
+                float face = saturate(dot(TransformObjectToWorldNormal(slope),_MainLightPosition.xyz));
+                float warmth = life.x*face;
+                float opened = smoothstep(0,.9,life.x)*smoothstep(-.3,1.8,life.z+warmth);
+                float ice = 1-smoothstep(-2,0,life.z+warmth);
+                if (v.crown.w==-3)
+                {
+                    float ripe = abs(floor(life.w)-v.joint.z)<.25 ? frac(life.w)*(4.0/3.0) : 0;
+                    float age = frac((floor(life.w)-v.joint.z+7)*.125);
+                    v.pos -= v.tissue.xyz*(life.w>=8 ? 1 : .33*(1-age));
+                    v.color.rgb = lerp(v.color.rgb*(1.15-.29*age),half3(.584,.070,.143),ripe);
+                }
+                else
+                {
+                    // Raised guard leaves close around the fruit. The rest
+                    // share a radial map measured in little rosette widths.
+                    v.pos += (1-opened)*v.tissue.xyz;
+                    if (v.joint.x>0)
+                        v.blade.xy = (v.blade.xy-float2(0,1))*v.joint.x*length(TransformObjectToWorldDir(float3(0,1,0),false))+64;
+                }
+                // In settled snow the guard leaves and fruit disappear
+                // below the smooth cap. Keep the supporting body fixed.
+                if (v.crown.w==-3 || (v.joint.x==0 && v.blade.x>1))
+                    v.pos *= 1-.138*cap*smoothstep(.12,.55,slope.y);
+                if (life.y==1) v.color.rgb *= half3(1.16,1.21,1.14);
+                return half2(opened,ice);
+            }
             if (_WorldVariant==2 && v.joint.w==2)
             {
                 // Raintripe has two real surfaces. Turn their normals with
@@ -612,6 +648,37 @@ Shader "Heliopause/Flora"
                 v.pos += curl*v.tissue.xyz;
                 v.normal = SafeNormalize(lerp(v.normal,closed,curl));
                 return half2(0,curl);
+            }
+            if (v.crown.w<=-4)
+            {
+                // Wickwood. An integer pair per stripped stem leaves the
+                // low unit interval for the live pose. Timber shares the
+                // chemistry, never the plume fracture or hinge.
+                uint marks=(uint)(life.z*.5);
+                float frozen=marks>>8;
+                float open=any(life)?saturate(life.z-2*marks):1;
+                if (v.crown.w==-5) return half2(0,frozen*.2);
+                float close=1-open;
+                float3 folded=float3(v.joint.x,0,v.joint.y);
+                if ((marks&(uint)v.tissue.w)!=0)
+                {
+                    v.pos=0;
+                    v.blade.z=0;
+                }
+                else
+                {
+                    v.pos+=close*v.tissue.xyz;
+                    v.normal=SafeNormalize(lerp(v.normal,folded*sign(dot(v.normal,folded)),.72*close));
+                    v.blade.z*=lerp(.14,1,open)*(1-.85*frozen);
+                }
+                v.joint.xy=0;
+                float rim=smoothstep(.15,.87,abs(v.blade.x));
+                float age=smoothstep(.84,.99,life.x);
+                v.color.rgb=lerp(v.color.rgb,half3(.61,.37,.12),age*.53);
+                if (life.y==1) v.color.rgb=lerp(v.color.rgb,half3(.67,.67,.36),.5);
+                v.color.rgb*=1-close*half3(.32,.33,.24);
+                v.color.rgb=lerp(v.color.rgb,half3(.68,.80,.82),frozen*(.19+.45*rim));
+                return half2(close*.5+age*.5,frozen);
             }
             bool moss = _WorldVariant==2 && v.joint.w==3;
             // The frost pose shares the unused branch weights and blade sag.
@@ -721,10 +788,10 @@ Shader "Heliopause/Flora"
                                    dot(root,_FloraNorth.xyz) + _FloraNorth.w);
             float2 phase = ground * (TWO_PI / 2048);
             hue = sin(dot(phase,float2(31,89))) * .11 + sin(dot(phase,float2(333,473))) * .07;
-            // A lichen is bonded to the rock. Wind cannot bend a stem
-            // underneath it or press the lobes through the rock face.
-            if (_WorldVariant==2 && v.joint.w==2)
+            // A rock lichen or hard cushion cannot yield beneath a boot.
+            if (_WorldVariant==2 && v.joint.w==2 || v.crown.w==-2 || v.crown.w==-3)
             {
+                spoil = NearestSpoil(root);
                 tilt = 0;
                 fade = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage).x;
                 if (fade==0) fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
@@ -839,10 +906,45 @@ Shader "Heliopause/Flora"
             return float3(2*abs(frac(s)-.5),1.36*pow(u+.05,.35)*pow(1-u,.60),h);
         }
 
+        // Paired pinnules taper from a shared midrib. Offset the two
+        // ranks so light passes between each pair and its neighbour.
+        float2 Plume(float2 uv, bool coarse)
+        {
+            float u=abs(uv.x);
+            float v=uv.y*(coarse ? 10 : 8)-u*(.91+.53*u)+(uv.x>0?.41:0);
+            float cell=floor(v);
+            float reach=frac(.61803*cell+(uv.x>0?.11:.53));
+            float q=saturate((cell+.72)/(coarse ? 10 : 8));
+            float t=u/(.12+(.72+.19*reach)*4*q*(1-q));
+            float edge=.83-.35*t-.25*t*t;
+            float width=abs(2*frac(v)-1);
+            return float2(edge-width,min(1,t));
+        }
+
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
+            if (blade==-2 || blade==-3)
+            {
+                if (blade==-2 && uv.x>1 && uv.y<=1)
+                    clip(2.48*uv.y*(1-uv.y)+.13-abs(uv.x-3));
+                return;
+            }
             if (blade==-1) return; // A closed lichen rim has its own contour.
+            if (blade<=-4)
+            {
+                if (blade==-4 || blade==-7)
+                {
+                    // The second feather resolves as narrow swept blades.
+                    // Fade the gaps before their pitch drops below a pixel.
+                    float2 w=fwidth(uv.xy);
+                    float u=abs(uv.x);
+                    float gap=saturate(1.53-8*w.y-1.7*w.x);
+                    float2 pin=Plume(uv.xy,blade==-7);
+                    clip(max(.042-u,lerp(.61-u,pin.x,gap)));
+                }
+                return;
+            }
             float pairs = floor(blade);
             float2 w = fwidth(uv.xy);
             // Notches follow the spaces between lateral veins in all passes.
@@ -933,6 +1035,8 @@ Shader "Heliopause/Flora"
                 o.uv.xy = v.blade.xy;
                 o.blade = v.crown.w;
                 float3 outward = float3(v.crown.y,sqrt(saturate(1-dot(v.crown.yz,v.crown.yz))),v.crown.z);
+                if (v.crown.w==-2 || v.crown.w==-3)
+                    outward = SafeNormalize(v.pos*float3(1,2.60,1));
                 o.crown = float4(BentNormal(outward,tilt),v.crown.x);
                 o.local = v.pos;
                 o.seed = hue*23.87+v.joint.z*3.73;
@@ -1001,6 +1105,37 @@ Shader "Heliopause/Flora"
                 return float2(.84*dome+.00023*trail,edge+.35*trail)*fade;
             }
 
+            // Two offset lattices tile the oblate crown with some 1500
+            // rosettes per metre of radius. Each one has two nested whorls.
+            // Fade towards their mean reflectance below the pixel footprint.
+            float Rosette(float2 q,float3 local,float opened,inout float3 tint)
+            {
+                float4 fleck = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,local*3.9);
+                q += .12*sin(.85*q.yx+.17*q.xy);
+                float2 grid = float2(1,1.73205);
+                float2 a = (frac(q/grid+.5)-.5)*grid;
+                float2 b = (frac(q/grid)-.5)*grid;
+                float2 petal = dot(a,a)<dot(b,b) ? a : b;
+                float2 id = q-petal;
+                float shift = frac(dot(frac(id*float2(.1031,.0973)),id.yx+33.33));
+                float az = atan2(petal.y,petal.x+.00001)+shift*6.283;
+                float r = length(petal);
+                float span = lerp(.28,.54,opened)*(.93+.11*shift);
+                float band = r/span;
+                float edge = abs(frac(az*1.114+.1*band)-.5)*2;
+                float inner = abs(frac((az+.37)*.7958-.16*band)-.5)*2;
+                float ribs = lerp(inner,edge,smoothstep(.33,.46,band));
+                float width = sqrt(saturate(1-ribs*ribs));
+                float leaf = width*(1-smoothstep(.69,.98,band+.28*ribs*ribs));
+                float core = 1-smoothstep(0,.21,band);
+                float detail = 1-smoothstep(.065,.43,length(fwidth(q)));
+                float ridge = 1-smoothstep(.01,.19,ribs);
+                float skin = (.23+.92*leaf+.22*core+.28*ridge*leaf)*(.88+.24*shift);
+                tint *= lerp(.62,skin,detail);
+                tint += detail*leaf*ridge*float3(.018,.008,.006);
+                return detail*(.003*leaf+.002*core+.0012*width*leaf+.0001*fleck.b);
+            }
+
             half4 Frag(Plant i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 ClearVessel(i.p,i.spoil);
@@ -1047,6 +1182,43 @@ Shader "Heliopause/Flora"
                     albedo *= (.92+.22*u+.20*ribs)*(1-i.condition.x*.34*id);
                     relief = .0002*ribs;
                 }
+                else if (i.blade==-2)
+                {
+                    if (skin.y>4) relief = Rosette(skin-64,i.local,i.condition.x,albedo);
+                    else
+                    {
+                        float4 grain = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*2.8);
+                        if (skin.x<0)
+                        {
+                            // The dark wool below the individual rosettes.
+                            albedo *= .44+.68*grain.r;
+                            relief = .00046*grain.g;
+                        }
+                        else
+                        {
+                            float side = abs(skin.x-3);
+                            float rib = 1-smoothstep(.01,.125,side);
+                            float vein = skin.y*6-1.4*side+.13*sin(skin.y*15+side)+.04*grain.r;
+                            float ribs = (1-smoothstep(.035,.12+fwidth(vein),abs(frac(vein)-.5)))*(1-saturate(fwidth(vein)*2));
+                            float edge = smoothstep(.78,.99,side+.08*grain.g);
+                            float flecks = smoothstep(.67,.91,grain.g);
+                            albedo *= .91+.33*grain.b+.20*rib+.09*ribs+.24*edge;
+                            albedo += (.002+.017*flecks+.010*edge)*float3(1,.74,.50);
+                            relief = .00021*rib+.00009*ribs+.00007*grain.g;
+                            n = SafeNormalize(lerp(n,i.crown.xyz,.25));
+                        }
+                    }
+                    float frost = i.condition.y*smoothstep(.54,.87,SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*17.5).r);
+                    albedo = lerp(albedo,float3(.42,.43,.51),frost*.58);
+                }
+                else if (i.blade==-3)
+                {
+                    // The spent calyx darkens a small pit on each berry.
+                    float pit = smoothstep(.955,1,skin.y);
+                    albedo *= (.55+.55*skin.y)*(1-.83*pit);
+                    relief = -.0014*pit;
+                    bead = .29*(1-i.condition.y);
+                }
                 else if (i.blade==-1)
                 {
                     // The exposed cortex stays wet after the sky clears.
@@ -1060,12 +1232,44 @@ Shader "Heliopause/Flora"
                     albedo *= lerp(1.26,.75,wet);
                     relief = (.00077*fleck.a+.00038*(pores.r-pit))*(1-.40*wet);
                 }
+                else if (i.blade==-5)
+                {
+                    // Fibre follows the felted jacket. The windward edges
+                    // of last year's scales retain pale threads and ice.
+                    float4 mat=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*float3(1.4,.51,1.4));
+                    float4 fleece=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
+                        i.local*float3(4.4,.93,4.4)+.08*mat.ara);
+                    float4 felt=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
+                        i.local*float3(9,2,9)+.07*fleece.bag);
+                    float thread=smoothstep(.21,.53,fleece.r*.55+felt.a*.59);
+                    float lip=smoothstep(.36,.67,mat.g*.49+fleece.b*.74);
+                    float moss=(1-smoothstep(.07,.34,skin.y))*smoothstep(.31,.61,mat.a*.58+fleece.r*.72);
+                    albedo*=.55+.52*thread+.8*lip;
+                    albedo+=float3(.047,.031,.016)*felt.r;
+                    albedo=lerp(albedo,float3(.086,.107,.035)*(.42+thread+felt.b),.7*moss);
+                    relief=.0012*(thread+.59*felt.b)+.0038*lip;
+                }
                 else if (leaf > .5)
                 {
                     float4 cells = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*2.47);
                     float4 spots = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*11.37+cells.ara*.072);
                     float u = abs(skin.x);
-                    float vein = Vein(skin) + cells.a*.087;
+                    float vein = Vein(skin)+cells.a*.087;
+                    if (i.blade==-4 || i.blade==-7)
+                    {
+                        float2 pin=Plume(skin,i.blade==-7);
+                        vein=pin.x;
+                        float silk=smoothstep(.48,.89,pin.y);
+                        float edge=1-smoothstep(0,.16+fwidth(pin.x),pin.x);
+                        albedo*=1+silk*float3(.37,.24,.13)+edge*.29;
+                        albedo+=.010*silk;
+                        // Rime gathers on exposed edges first, leaving
+                        // pockets of olive pigment under the glaze.
+                        float rime=i.condition.y*smoothstep(.27,.86,
+                            .46*spots.r+.33*cells.g+.4*edge+.25*silk);
+                        albedo=lerp(albedo,float3(.39,.61,.73),.64*rime);
+                        fold=.0008*pin.x+.0007*rime;
+                    }
                     float spacing = fwidth(vein);
                     float ribs = (1-smoothstep(.013,.053+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
                     float aa = fwidth(u);
@@ -1113,7 +1317,12 @@ Shader "Heliopause/Flora"
                     float load = i.lying*(1-.7*shelter)*(1-.35*_SnowUp.w)
                         *lerp(1,SnowSky(i.p,1,0,false),_Snow.z);
                     float lump = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,i.local*3.1,log2(max(1,footprint*200))).g;
-                    float held = smoothstep(.30,.62,load*1.35*smoothstep(.12,.70,dot(n,up))+(lump-.5)*.9)*saturate(load*10);
+                    // On a dense closed crown, snow bridges the gaps between
+                    // buds. It lies on the shoulder rather than each leaf.
+                    bool cap = i.blade==-2 || i.blade==-3;
+                    float3 slope = cap ? SafeNormalize(i.crown.xyz) : n;
+                    float held = smoothstep(.30,.62,load*1.35*smoothstep(.12,.70,dot(slope,up))+(lump-.5)*.9)*saturate(load*10);
+                    if (cap) n = SafeNormalize(lerp(n,slope,held*.96));
                     albedo = lerp(albedo,SnowTint,held);
                 }
                 // A crown scatters light as one body. Blades keep part of their
@@ -1122,9 +1331,10 @@ Shader "Heliopause/Flora"
                 float3 color = albedo * GroundLight() * (.17+.44*(.5+.5*dot(body,up))) * (1-.76*shelter)
                              * lerp(float3(.80,.90,.97),float3(.86,1,.62),shelter);
                 // Seen from below, a leaf is lit by the sky behind it.
-                if (id>0) color += LeafGlow(albedo)*GroundLight()*(.62*saturate(.2-dot(n,up))*(1-shelter));
+                if (id>0 || i.blade==-4 || i.blade==-7)
+                    color += LeafGlow(albedo)*GroundLight()*(.62*saturate(.2-dot(n,up))*(1-shelter));
                 float smoothness = lerp(.21,.40,leaf)+wet*lerp(.19,.17,leaf);
-                smoothness = lerp(lerp(smoothness,.91,bead),.24,i.condition.y);
+                smoothness = lerp(lerp(smoothness,.91,bead),i.blade==-4 || i.blade==-7 ? .71 : .24,i.condition.y);
                 float glint = saturate(dot(reflect(-v,n),up));
                 color += GroundLight()*float3(.17,.25,.34)*bead*glint*glint;
                 DielectricSurface surface = Dielectric(n,v,smoothness,lerp(.039,.021,wet));

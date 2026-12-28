@@ -154,7 +154,7 @@ namespace Heliopause
                         ref var plant=ref plants[i];
                         if(plant.root.x<l || plant.root.x>r || plant.root.z<b || plant.root.z>t) continue;
                         // Down its tube before the boot is.
-                        if(plant.shy) continue;
+                        if(plant.shy || plant.ecology.Role==FloraRole.Cushion) continue;
                         bool dead=plant.harm.Dead;
                         float stood=1-plant.harm.Lie(now);
                         Injure(ref plant,patch,side,species,now);
@@ -302,11 +302,13 @@ namespace Heliopause
         }
 
         // A suited astronaut brings two fifths of a tyre's pressure.
-        internal void Tread(Vector3 sole,Vector3 forward)
+        internal void Tread(Vector3 sole,Vector3 forward,bool remote=false)
         {
             if(world!=World || seed!=Seed(world) || !forest) return;
             var p=game.Rotation*sole;
             var way=game.Rotation*forward;
+            if(world==2) BrushPlumes(p,way);
+            if(remote) return;
             Press(game.Latitude*Radius+p.x,game.SurfaceAngle*Radius+p.z,.15f,.42f*Orbit.GravityAt(height)/9.81f,FloraTread.Way(way.x,way.z));
         }
 
