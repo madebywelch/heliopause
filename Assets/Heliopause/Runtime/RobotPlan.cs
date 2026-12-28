@@ -455,8 +455,11 @@ namespace Heliopause
         // crew has parked, even after its final plate lands.
         internal bool Available(RobotCrew crew,in HomeFitting target)
         {
-            byte far=Pads[target.Id].Partner;
-            if(far!=0 && (far<target.Id || (Fittings[far].Position-Fittings[crew.Id].Position).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose)) return false;
+            // The next lane can be checked before it is staked.
+            Pads.TryGetValue(target.Id,out var requested);
+            byte far=requested?.Partner??0;
+            bool placed=Fittings.TryGetValue(crew.Id,out var bay);
+            if(far!=0 && (far<target.Id || !placed || (Fittings[far].Position-bay.Position).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose)) return false;
             foreach(var other in Crews.Values)
             {
                 if(other==crew || other.Pad==0) continue;
@@ -466,8 +469,8 @@ namespace Heliopause
                     far!=0 && (working.Position-Fittings[far].Position).sqrMagnitude<7*7 ||
                     work.Partner!=0 && (Fittings[work.Partner].Position-target.Position).sqrMagnitude<7*7 ||
                     far!=0 && work.Partner!=0 && (Fittings[work.Partner].Position-Fittings[far].Position).sqrMagnitude<7*7) return false;
-                if(RobotPlan.AcrossBay(Fittings[crew.Id],working,work) ||
-                    Pads[target.Id].Sided && RobotPlan.AcrossBay(Fittings[other.Id],target,Pads[target.Id])) return false;
+                if(placed && RobotPlan.AcrossBay(bay,working,work) ||
+                    requested?.Sided==true && Fittings.TryGetValue(other.Id,out var theirs) && RobotPlan.AcrossBay(theirs,target,requested)) return false;
             }
             return true;
         }

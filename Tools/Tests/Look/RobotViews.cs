@@ -851,6 +851,37 @@ namespace Heliopause
             Ledger.Drop(yard);
         }
 
+        static void RackStock()
+        {
+            var ledger=new HomeLedger();
+            var yard=TwoPairs();
+            ledger.Provision(0,0);
+            ledger.Adopt(yard,Free);
+            int initial=yard.Stock+yard.StandingKg;
+            var guest=TwoPairs();
+            var other=guest.Crews[2].Units[0];
+            var seen=yard.Crews.ToDictionary(c=>c.Key,c=>c.Value.Revision);
+            var unit=yard.Crews[1].Units[0];
+            Require(ledger.Fetch(yard,Free),"one plate paid from the yard");
+            unit.Laden=true;
+            yard.Pads[3].Pile[0]--;
+            yard.Crews[1].Revision++;
+            var receipt=RobotCode.Write(yard,seen);
+            var full=RobotCode.Write(yard);
+            for(int n=0;n<2;n++)
+            {
+                guest.Stock=yard.Stock;
+                Require(RobotCode.Read(guest,receipt) && guest.Crews[1].Units[0].Laden && guest.Pads[3].Pile[0]==6 &&
+                    guest.Crews[2].Units[0]==other && guest.Stock+guest.StandingKg+Items.KitKg==initial && receipt.Length<full.Length,
+                    $"receipt {n+1} keeps one paid rack and leaves the second crew alone, {receipt.Length} of {full.Length} bytes");
+            }
+            var cancel=new HomeEdit { Action=HomeAction.Remove, Site=yard.Id, Fitting=1, Found=HomeKind.Charger };
+            Require(ledger.Commit(cancel,Free,out _)==HomeRefusal.None && !unit.Laden &&
+                ledger.Stock(0)+yard.Stock+yard.StandingKg==initial,"packing the charger returns the carried plate");
+            Require(ledger.Commit(cancel,Free,out _)!=HomeRefusal.None && ledger.Stock(0)+yard.Stock+yard.StandingKg==initial,
+                "a second cancellation cannot pay for it twice");
+        }
+
         static void PackPair()
         {
             var yards=new HomeLedger();
@@ -1043,6 +1074,7 @@ namespace Heliopause
         {
             CrewTravel();
             PackPair();
+            RackStock();
             Clear();
             CrewStock();
             BinarySystem.Reset(dusk()-900);

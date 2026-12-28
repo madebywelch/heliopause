@@ -1,3 +1,8 @@
+0132
+- Join a friend and watch yard stock fall as each robot loads steel
+- Stop the job and reconnect to check the exact steel refund
+- Check that the next lane waits for the first crew to park
+
 0131
 - Draw a rough 6 by 12 m strip near the charger and Shift-click
 - Stop the blade from either half and watch robots lay 32 plates

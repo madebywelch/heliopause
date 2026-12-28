@@ -92,17 +92,33 @@ namespace Heliopause
     internal static class RobotCode
     {
         // Pads and crews of a home, the same bytes in the save and on the wire.
-        internal static byte[] Write(HomeSite site)
+        internal static byte[] Write(HomeSite site,Dictionary<ushort,int> seen=null)
         {
-            if(site.Pads.Count+site.Crews.Count==0) return Array.Empty<byte>();
+            var pads=site.Pads;
+            var crews=site.Crews;
+            // A stock receipt uses the same format as a join. Include
+            // only the changed crews and their current piles. Reading a
+            // receipt replaces counts, so receiving it twice is harmless.
+            if(seen!=null)
+            {
+                pads=new();
+                crews=new();
+                foreach(var (id,crew) in site.Crews)
+                {
+                    if(seen.TryGetValue(id,out int delivered) && delivered==crew.Revision) continue;
+                    crews[id]=crew;
+                    if(site.Pads.TryGetValue(crew.Pad,out var active)) pads[crew.Pad]=active;
+                }
+            }
+            if(pads.Count+crews.Count==0) return Array.Empty<byte>();
             using var bytes=new MemoryStream(160);
             using var w=new BinaryWriter(bytes);
             var one=new byte[PadWork.Bytes];
             w.Write((byte)1);
-            w.Write((byte)site.Pads.Count);
-            foreach(var pair in site.Pads) { pair.Value.Write(one,pair.Key); w.Write(one); }
-            w.Write((byte)site.Crews.Count);
-            foreach(var crew in site.Crews.Values) w.Write(crew.Write());
+            w.Write((byte)pads.Count);
+            foreach(var pair in pads) { pair.Value.Write(one,pair.Key); w.Write(one); }
+            w.Write((byte)crews.Count);
+            foreach(var crew in crews.Values) w.Write(crew.Write());
             return bytes.ToArray();
         }
 
@@ -119,6 +135,7 @@ namespace Heliopause
                     if(!PadWork.Read(r.ReadBytes(PadWork.Bytes),out var id,out var pad)) return false;
                     if(!site.Fittings.TryGetValue(id,out var f) || f.Kind!=HomeKind.Pad) continue;
                     if(!pad.Bind(f)) return false;
+                    if(site.Pads.TryGetValue(id,out var previous) && previous.Laid==pad.Laid) pad.Told=previous.Told;
                     site.Pads[id]=pad;
                 }
                 // Never resume one side of a broken or mismatched reservation.
@@ -211,6 +228,7 @@ namespace Heliopause
             dt=Min(dt,.1f);
             if(site.Crews.Count>0)
             {
+                int stock=site.Stock;
                 Watchful(site,dt);
                 if(Host)
                 {
@@ -230,6 +248,7 @@ namespace Heliopause
                     crew.Left+=dt;
                     for(int i=0;i<RobotCrew.Many;i++) Work(v,crew,charger,i,dt);
                 }
+                if(Host && site.Stock!=stock && game.Crew?.Active==true) game.Crew.Get<CrewHomes>().Racked(site);
             }
             foreach(var crew in site.Crews.Values) Remind(site,crew);
             if(v.Awake && v.Root) Show(v,dt);
@@ -439,18 +458,22 @@ namespace Heliopause
             u.Time+=dt*u.Pace;
             u.Charge=Max(0,u.Charge-kw*u.Pace*dt/3600/RobotUnit.Room);
             float share=leg.Seconds>0?Min(1,u.Time/leg.Seconds):1;
-            if(leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
+            // Guests can run ahead of a receipt. Only the host transfers a
+            // plate between the pile, the rack and the finished pad.
+            if(Host && leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
             {
-                if(Host && (pad==null || pad.Pile[u.Half]==0 || !Ledger.Fetch(site,this))) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
+                if(pad==null || pad.Pile[u.Half]==0 || !Ledger.Fetch(site,this)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
                 u.Laden=true;
-                if(Host) pad.Pile[u.Half]--;
-                if(pad!=null) pad.Sided=true;
-                if(Host) { Touch(); crew.Revision++; }
+                pad.Pile[u.Half]--;
+                pad.Sided=true;
+                Touch();
+                crew.Revision++;
             }
-            if(leg.Kind==RobotLeg.Sort.Lay && before<RobotModel.Laid && share>=RobotModel.Laid && u.Laden)
+            if(Host && leg.Kind==RobotLeg.Sort.Lay && before<RobotModel.Laid && share>=RobotModel.Laid && u.Laden)
             {
                 u.Laden=false;
-                if(Host) { Ledger.Lay(site,crew.Pad,leg.Plate); crew.Revision++; }
+                Ledger.Lay(site,crew.Pad,leg.Plate);
+                crew.Revision++;
             }
             if(u.Time<leg.Seconds) return;
             if(leg.Kind==RobotLeg.Sort.Weld && pad!=null) pad.Seams|=1u<<leg.Seam;

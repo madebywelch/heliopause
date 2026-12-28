@@ -56,6 +56,7 @@ namespace Heliopause
             internal string Name;
             internal float Level, At;
             internal int Stock, Owner;
+            internal bool Racked;
             internal readonly Dictionary<ushort,int> Crews=new();
         }
 
@@ -111,6 +112,13 @@ namespace Heliopause
         const float Keep=60;
         float kept;
         void Note(HomeSite site,HomeLedger.HomeChange change) => dirty[site.Id]=change;
+
+        // A stock change in a builder tick must travel with its racks.
+        // A home nobody has seen yet will go out whole.
+        internal void Racked(HomeSite site)
+        {
+            if(told.TryGetValue(site.Id,out var last)) last.Racked=true;
+        }
 
         // A guest has one question open at a time.
         internal bool Busy => Time.unscaledTime<waiting;
@@ -190,7 +198,7 @@ namespace Heliopause
 
         // Whole for somebody new, otherwise only what differs.
         internal static byte[] Encode(HomeSite site,HomeLedger.HomeChange change,Dictionary<ushort,HomePart> parts,
-            Dictionary<ushort,HomeFitting> fittings,bool whole) => Pack(w=>
+            Dictionary<ushort,HomeFitting> fittings,bool whole,Dictionary<ushort,int> seen=null) => Pack(w=>
         {
             w.Write((byte)Kind.Site);
             w.Write(site.Id); w.Write(whole); w.Write(site.Revision); w.Write(site.Stock); w.Write(site.Owner);
@@ -221,7 +229,7 @@ namespace Heliopause
             var air=whole?HomeCode.Air(site):Array.Empty<byte>();
             w.Write((ushort)air.Length);
             w.Write(air);
-            var works=RobotCode.Write(site);
+            var works=RobotCode.Write(site,whole?null:seen);
             w.Write((ushort)works.Length);
             w.Write(works);
         });
@@ -235,12 +243,14 @@ namespace Heliopause
                 bool known=told.TryGetValue(site.Id,out var last);
                 if(!known) told[site.Id]=last=new Told();
                 // A press fills the yard kilogram by kilogram. Now and then is enough.
-                bool shifted=last.Name!=site.Name || last.Level!=site.Anchor.Level || last.Owner!=site.Owner ||
-                    last.Stock!=site.Stock && Time.unscaledTime-last.At>5;
-                if(!known || shifted || dirty.ContainsKey(site.Id))
+                bool shifted=last.Name!=site.Name || last.Level!=site.Anchor.Level || last.Owner!=site.Owner;
+                bool edited=dirty.TryGetValue(site.Id,out var change);
+                bool racks=known && last.Racked && last.Stock!=site.Stock && !edited && !shifted;
+                last.Racked=false;
+                if(!known || shifted || edited || racks || last.Stock!=site.Stock && Time.unscaledTime-last.At>5)
                 {
-                    dirty.TryGetValue(site.Id,out var change);
-                    Send(Encode(site,change,last.Parts,last.Fittings,!known));
+                    if(racks) change=new HomeLedger.HomeChange { Action=HomeAction.Haul, Kind=HomeKind.Pad };
+                    Send(Encode(site,change,last.Parts,last.Fittings,!known,racks?last.Crews:null));
                     Learn(last,site);
                     foreach(var robots in site.Crews.Values) last.Crews[robots.Id]=robots.Revision;
                 }
@@ -709,11 +719,14 @@ namespace Heliopause
             if(fresh) site=new HomeSite { Id=id };
             else if(whole) { site.Parts.Clear(); site.Fittings.Clear(); }
             bool reseated=!fresh && site.Anchor.Level!=anchor.Level;
+            bool racks=!whole && change.Action==HomeAction.Haul && change.Kind==HomeKind.Pad &&
+                site.Revision==revision && site.Anchor.Equals(anchor);
             (site.Owner,site.Revision,site.Stock,site.Anchor,site.Name)=(owner,revision,kg,anchor,name);
             site.Cable=cable;
             var faces=new List<(HomePart was,HomePart now)>();
             for(int n=r.ReadUInt16();n>0;n--)
             {
+                racks=false;
                 var part=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
                 if(!HomeShape.Fits(part.Kind,part.Key)) return false;
                 if(!site.Parts.TryGetValue(part.Key,out var was)) was=new HomePart(part.Key,HomeKind.None);
@@ -725,15 +738,23 @@ namespace Heliopause
             if(faces.Count>0 && (change.Action==HomeAction.Set || !whole && change.Action is not (HomeAction.Bundle or HomeAction.Fold or HomeAction.Move))) change.Faces=faces.ToArray();
             for(int n=r.ReadByte();n>0;n--)
             {
+                racks=false;
                 if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;
                 site.Fittings[f.Id]=f;
                 if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers.TryAdd(f.Id,store);
             }
-            for(int n=r.ReadByte();n>0;n--) { ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
+            for(int n=r.ReadByte();n>0;n--) { racks=false; ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
             if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);
             var air=r.ReadBytes(r.ReadUInt16());
             if(!RobotCode.Read(site,r.ReadBytes(r.ReadUInt16()))) return false;
             if(site.Parts.Count>HomeShape.Parts || site.Fittings.Count>HomeShape.Fittings) return false;
+            if(racks && faces.Count==0 && air.Length==0)
+            {
+                // No floors, rooms or cables to reconstruct on a pickup.
+                site.ClearIdlePiles();
+                game.Home.Touch();
+                return true;
+            }
             Ledger.Adopt(site,game.Home);
             HomeCode.Air(site,air);
             game.Home.Edited(site,whole && !fresh || reseated?default:change);
