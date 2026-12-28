@@ -97,6 +97,13 @@ namespace Heliopause
         };
         public int Value => Mathf.RoundToInt(Fee*Condition);
         public int Refund => Mathf.RoundToInt(Cost*Condition);
+        internal void Recall()
+        {
+            Carrier=-1;
+            Stage=LoadedOnce?FreightStage.Secured:FreightStage.Pickup;
+            Revision++;
+        }
+
         internal Shipment Copy()
         {
             var copy=(Shipment)MemberwiseClone();
@@ -580,9 +587,7 @@ namespace Heliopause
             var job=CarriedBy(peer);
             if(job==null) return;
             message=null;
-            job.Carrier=-1;
-            job.Stage=job.LoadedOnce?FreightStage.Secured:FreightStage.Pickup;
-            job.Revision++;
+            job.Recall();
         }
 
         // It slid, fell or was put upright. Not worth a write to the save each time.

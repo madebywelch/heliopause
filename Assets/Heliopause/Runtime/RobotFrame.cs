@@ -1,0 +1,197 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    internal sealed partial class HomeSite
+    {
+        internal RobotUnit WorkingOn(ushort key)
+        {
+            foreach(var crew in Crews.Values)
+                foreach(var u in crew.Units)
+                    if(u.Task==RobotTask.Frame && u.Frame.Key==key) return u;
+            return null;
+        }
+    }
+
+    internal sealed partial class HomeLedger
+    {
+        // One deliberate order for one face. The steel is paid out of the
+        // caller's reach now, so leaving a ship nearby cannot buy another part.
+        HomeRefusal Order(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        {
+            if(edit.Revision!=site.Revision || !site.Parts.TryGetValue(edit.Key,out var frame) || !frame.Framed ||
+                frame.Kind!=edit.Found || frame.State!=edit.FoundState || edit.State>1) return HomeRefusal.Changed;
+            if(!world.Reaches(edit.Peer,site,HomeShape.Centre(frame.Key))) return HomeRefusal.Reach;
+            var working=site.WorkingOn(frame.Key);
+            int kg=HomeShape.Due(frame);
+            if(edit.State==1)
+            {
+                if(working==null) return HomeRefusal.Changed;
+                if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
+            }
+            else
+            {
+                if(working!=null) return HomeRefusal.Busy;
+                if(Within(edit.Peer,site,world)<kg) return HomeRefusal.Stock;
+            }
+            var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);
+            if(why!=HomeRefusal.None) return why;
+            why=Pay(site,edit.Peer,working==null?kg:-kg,world);
+            if(why!=HomeRefusal.None) return why;
+            var charger=site.Fittings[crew.Id];
+            var u=crew.Units[i];
+            if(working==null)
+            {
+                u.Begin(RobotTask.Frame);
+                (u.Frame,u.From,u.FromYaw)=(frame,RobotPlan.Bay(charger,i),charger.Yaw*HomeFitting.Turn);
+                crew.Left=0;
+            }
+            else
+            {
+                // The full order has already gone back, including its rack.
+                u.Begin(RobotTask.Home);
+                (u.From,u.FromYaw,u.Laden)=(crew.At[i]-u.Slip,crew.Yaw[i],false);
+            }
+            u.Way=route;
+            u.Charging=u.Held=false;
+            crew.Revision++;
+            return HomeRefusal.None;
+        }
+
+        // The bearing stays put. This is the same face change, air and
+        // unfolding seen on a hand closure, with the weight already paid.
+        internal void FinishFrame(HomeSite site,in HomePart frame)
+        {
+            var now=new HomePart(frame.Key,frame.Kind,(byte)(frame.State&~HomePart.Frame));
+            site.Parts[now.Key]=now;
+            site.Revision++;
+            Settle(site);
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Set, Key=now.Key, Kind=now.Kind, State=now.State,
+                Faces=new[]{(frame,now)} });
+        }
+    }
+
+    internal static partial class RobotPlan
+    {
+        internal static Vector2 SupplyPoint(in HomeFitting charger,int robot) =>
+            Bay(charger,robot,Front)+Course(charger.Yaw*HomeFitting.Turn+Hand(robot)*90)*RobotModel.Ahead;
+
+        // The 2.75 m panel swings through the place where the machine welded it.
+        internal const float Withdraw=1.55f;
+
+        // Feed the folding skin from the outside edge of the frame. A wall
+        // takes one load. A door, window, roof or deck takes a second trip.
+        static void FrameTrip(Track t,RobotUnit u,int robot,in HomeFitting charger)
+        {
+            var lead=Bay(charger,robot,Front);
+            var supply=SupplyPoint(charger,robot);
+            var centre=HomeShape.Centre(u.Frame.Key);
+            var last=Point(u.Way[u.Way.Length-1]);
+            var yaw=Round(Bearing(new Vector2(centre.x,centre.z)-last)/90)*90;
+            var stock=last+Course(yaw)*RobotModel.Ahead;
+            void Drive(Vector2 p)
+            {
+                p=Point(p);
+                if((p-t.At).sqrMagnitude<.0025f) return;
+                t.Turn(Bearing(p-t.At));
+                t.Move(p);
+            }
+            t.Move(lead);
+            int loads=CeilToInt(HomeShape.Due(u.Frame)/PadWork.PlateKg);
+            for(int n=0;n<loads;n++)
+            {
+                if(n>0)
+                {
+                    for(int j=u.Way.Length-2;j>=0;j--) Drive(u.Way[j]);
+                    Drive(lead);
+                }
+                t.Turn(Bearing(supply-lead));
+                t.Do(RobotLeg.Sort.Take,Take,supply,plate:loads-n);
+                t.Laden=true;
+                foreach(var p in u.Way) Drive(p);
+                t.Turn(yaw);
+                t.Do(RobotLeg.Sort.Lay,Lay,stock,plate:n+1);
+                t.Laden=false;
+            }
+            var edge=Course(yaw+90)*.60f;
+            t.Do(RobotLeg.Sort.Weld,Weld,stock-edge,stock+edge,loads);
+            if(HomeShape.Upright(u.Frame.Kind)) t.Move(last-Course(yaw)*Withdraw);
+        }
+    }
+
+    internal sealed partial class HomeField
+    {
+        // A room can have an open frame high above the ground. The robot
+        // never drives through the floor to get to it, or through a wall.
+        public HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
+        {
+            (crew,i,way)=(null,0,null);
+            var v=Of(site);
+            if(v==null || !v.Awake) return HomeRefusal.Reach;
+            if(recall!=null)
+            {
+                foreach(var c in site.Crews.Values)
+                {
+                    int r=System.Array.IndexOf(c.Units,recall);
+                    if(r<0) continue;
+                    var bay=site.Fittings[c.Id];
+                    c.Stand(r,bay);
+                    var back=Route(v,c.Id,c.At[r]-recall.Slip,null,RobotPlan.Bay(bay,r,RobotPlan.Front));
+                    (crew,i,way)=(c,r,back);
+                    return HomeRefusal.None;
+                }
+                return HomeRefusal.Changed;
+            }
+            var p=HomeShape.Centre(key);
+            var centre=new Vector2(p.x,p.z);
+            var slot=HomeShape.Slot(key);
+            var no=HomeRefusal.Busy;
+            float best=float.PositiveInfinity;
+            foreach(var c in site.Crews.Values)
+            {
+                if(!c.Idle || c.Pad!=0 || !site.Fittings.TryGetValue(c.Id,out var bay)) continue;
+                for(int r=0;r<RobotCrew.Many;r++)
+                {
+                    var u=c.Units[r];
+                    if(!u.Stands) continue;
+                    if(u.Charge<RobotUnit.Ready) { if(no==HomeRefusal.Busy) no=HomeRefusal.Power; continue; }
+                    no=HomeRefusal.Lane;
+                    var lead=RobotPlan.Bay(bay,r,RobotPlan.Front);
+                    if((lead-centre).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose ||
+                        !Passes(v,lead,c.Id) || !Passes(v,RobotPlan.SupplyPoint(bay,r),c.Id)) continue;
+                    for(int edge=0;edge<4;edge++)
+                    {
+                        if(slot!=HomeShape.Floor && (edge%2==0)!=(slot==HomeShape.South)) continue;
+                        var axis=RobotPlan.Course(edge*90);
+                        var stock=centre+axis*(.97f+(slot==HomeShape.Floor?HomeShape.Cell/2:0));
+                        var stand=stock+axis*RobotModel.Ahead;
+                        if((lead-stand).sqrMagnitude>=best || !Passes(v,stock,c.Id) || !Passes(v,stand,c.Id)) continue;
+                        if(slot!=HomeShape.Floor && (!Passes(v,stand+axis*RobotPlan.Withdraw,c.Id) ||
+                            !Passes(v,stand+axis*(RobotPlan.Withdraw/2),c.Id))) continue;
+                        if(!ways.Find(lead,stand,at=>Passes(v,at,c.Id),turns)) continue;
+                        (crew,i,way,best)=(c,r,turns.ToArray(),(lead-stand).sqrMagnitude);
+                    }
+                }
+            }
+            return crew!=null?HomeRefusal.None:no;
+        }
+
+        // No closing through a pilot, even one whose boots only the host
+        // knows about. The last instant of welding repeats the check.
+        bool FrameClear(HomeSite site,in HomePart part)
+        {
+            if(!site.Parts.TryGetValue(part.Key,out var now) || !part.Alike(now)) return false;
+            var block=Bounds(part.Key,part.Kind);
+            foreach(var feet in people)
+            {
+                var p=Quaternion.Inverse(block.Turn)*(feet-block.Centre);
+                if(p.y>=block.Half.y+.04f || p.y+1.85f<=-block.Half.y || Abs(p.x)>=block.Half.x+.35f) continue;
+                if(Abs(p.z)<block.Half.z+.35f) return false;
+                float outwards=part.Is(HomePart.Flipped)?p.z:-p.z;
+                if(HomeShape.Upright(part.Kind) && outwards>0 && outwards<HomeShape.Clear+.35f) return false;
+            }
+            return Blocked(site,part.Key,part.Kind)==HomeRefusal.None;
+        }
+    }
+}

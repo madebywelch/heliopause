@@ -65,6 +65,7 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
+            if(only=="home-robot-frame") { yield return FitFrame(); yield break; }
             if(only=="home-grade-pairs") { yield return GradePairs(); yield break; }
             if(only is "home-strip-grade" or "home-edge-grade") { yield return BladeStrip(only=="home-edge-grade"); yield break; }
             if(only is not ("home-robots" or "home-survey" or "home-strip" or "home-edge" or "home-grade" or "home-blade" or "home-blade-grass")) Ledger.Provision(0,50000);

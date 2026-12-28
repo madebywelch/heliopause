@@ -300,6 +300,7 @@ namespace Heliopause
                 for(int i=0;i<RobotCrew.Many;i++)
                 {
                     var state=Pose(v,crew,charger,i,spot,pad,dt);
+                    if(crew.Units[i].Task==RobotTask.Frame) FrameStock(v,crew.Units[i],ref state);
                     robots[i].Show(state,dt);
                     // On its side the hull lies beside the track that it went over.
                     var upright=Quaternion.Euler(0,state.Heading,0);
@@ -307,6 +308,29 @@ namespace Heliopause
                     yard.Solid[crew.Id][i].transform.SetLocalPositionAndRotation(state.Position+upright*new Vector3(.445f*over,.475f*Abs(over),0),upright*Quaternion.Euler(0,0,-state.Fallen));
                 }
                 Cable(v,crew,charger);
+            }
+        }
+
+        // Each load is visible in exactly one place, including while the
+        // arm turns. The last weld feeds both loads into the swinging panel.
+        void FrameStock(View v,RobotUnit u,ref RobotState state)
+        {
+            for(int j=0;j<u.Legs.Count;j++)
+            {
+                var leg=u.Legs[j];
+                if(leg.Kind is not (RobotLeg.Sort.Take or RobotLeg.Sort.Lay or RobotLeg.Sort.Weld)) continue;
+                bool take=leg.Kind==RobotLeg.Sort.Take, weld=leg.Kind==RobotLeg.Sort.Weld;
+                var p=weld?(leg.Target+leg.End)/2:leg.Target;
+                float y=Floor(v.Site,p)+PadWork.Thick*leg.Plate;
+                if(j==u.Leg && state.Job is RobotJob.Take or RobotJob.Lay or RobotJob.Weld)
+                {
+                    state.Target=new Vector3(leg.Target.x,y,leg.Target.y);
+                    state.End=new Vector3(leg.End.x,y,leg.End.y);
+                    state.Turn=leg.Yaw;
+                }
+                bool passed=j<u.Leg || j==u.Leg && u.Time>=leg.Seconds*(take?RobotModel.Lifted:RobotModel.Laid);
+                if(weld || take==passed) continue;
+                v.Yard.Slabs.Add((Matrix4x4.TRS(new Vector3(p.x,y,p.y),Quaternion.Euler(0,leg.Yaw,0),Vector3.one),SnowCoat.Loose(0)));
             }
         }
 

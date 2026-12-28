@@ -915,6 +915,127 @@ namespace Heliopause
             Require(copy.Pads[3].Pile[0]==0 && copy.Pads[4].Pile[1]==8 && copy.Pads[3].Count==1,"guest keeps paid plates and the staffed stacks only");
         }
 
+        // One order from the builder, with the ordinary stock, a second
+        // trip for the last 5 kg and a save while somebody blocks the lane.
+        static IEnumerator FitFrame()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            yield return frames(10);
+            Require(Ledger.Stock(0)==HomeLedger.Issued,"ordinary starting stock");
+            var plot=new HomeSite { Anchor=Find(4,4,.6f,0,0,24,50) };
+            Vector3 On(HomeSite home,float x,float z)
+            {
+                home.Plan(new Vector3(x,0,z),out var e,out var n);
+                if(!game.Home.Ground(OceanWorld.World,e,n,out var y)) throw new InvalidOperationException("No dry ground");
+                return World(home,new Vector3(x,y-home.Anchor.Level,z));
+            }
+            place(On(plot,4.5f,3.8f),0);
+            yield return Settle(30);
+            yield return Tap(Key.Digit4);
+            var corner=On(plot,4.5f,9);
+            yield return Draw(corner,corner);
+            yield return Drop();
+            yield return frames(36);
+            var site=Ledger.Sites.Single();
+            Require(site.Waiting(out _)==6 && site.Rooms.Count==0,"a drawn room still stands open");
+            yield return Take(HomeKind.Charger);
+            yield return Aim(On(site,0,-9));
+            yield return Click();
+            yield return frames(8);
+            Require(site.Crews.Count==1 && site.StandingKg==270,"the charger belongs to the room");
+            var window=K(0,0,0,HomeShape.South);
+            var door=K(0,1,0,HomeShape.South);
+            IEnumerator Change(ushort key,HomeKind kind)
+            {
+                yield return Take(kind);
+                yield return Aim(World(site,HomeShape.Centre(key)+Vector3.up*1.2f));
+                yield return Click();
+                yield return frames(4);
+                Require(site.Parts[key].Kind==kind && site.Parts[key].Framed,$"a frame for the {kind}");
+            }
+            Stand(On(site,0,4.8f)+Vector3.up*.04f);
+            yield return Settle(12);
+            yield return Change(door,HomeKind.Door);
+            Stand(On(site,0,-5.2f)+Vector3.up*.04f);
+            yield return Settle(12);
+            yield return Change(window,HomeKind.Window);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            only+=",home-frame-quote,home-frame-working,home-frame-load,home-frame-weld,home-frame-lift,home-frame-closed";
+            Require(game.Build.Note.Contains("send robot") && game.Build.Note.Contains("35 kg"),"the order quotes the window's balance");
+            yield return hold("home-frame-quote");
+            IEnumerator Send()
+            {
+                yield return Down(Key.LeftAlt,Key.E);
+                press(Array.Empty<Key>());
+                yield return frames(3);
+            }
+            var pair=site.Crews.Values.Single();
+            RobotUnit Unit()=>site.WorkingOn(window);
+            bool Step(RobotLeg.Sort step)=>Unit() is RobotUnit u && u.Leg<u.Legs.Count && u.Legs[u.Leg].Kind==step;
+            yield return Send();
+            Require(Unit()!=null && site.Waiting(out int due)==6 && due==190 && site.Rooms.Count==0 &&
+                Ledger.Stock(0)==895 && game.Build.Keys.Contains("recall"),"one paid order leaves every frame open");
+            yield return hold("home-frame-working");
+            yield return Hurry(12,()=>Unit()?.Laden==true);
+            Require(Unit()?.Laden==true,"the robot holds its first load");
+            yield return Send();
+            yield return Hurry(22,()=>pair.Idle);
+            Require(pair.Idle && site.Parts[window].Framed && Ledger.Stock(0)+site.Stock==930,"a loaded recall returns exactly 35 kg");
+            yield return Send();
+            Require(Unit()!=null && Ledger.Stock(0)==895,"only a fresh press can order this frame again");
+            yield return Down(Key.E);
+            for(int j=0;j<150 && site.Waiting(out _)>1;j++) yield return frames(1);
+            press(Array.Empty<Key>());
+            yield return frames(5);
+            Require(site.Waiting(out _)==1 && site.Parts[window].Framed && site.Rooms.Count==0 && Ledger.Stock(0)==705,
+                "hand closure skips the paid window and fits the other five faces");
+            hud.enabled=false;
+            yield return Tap(Key.Digit4);
+            yield return Hurry(18,()=>Step(RobotLeg.Sort.Move) && Unit().Held);
+            Require(Unit() is { Held:true, Laden:true },"the robot stops before the pilot");
+            var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
+            HomeRecord.Restore(saved,Ledger,0,game.Home);
+            site=Yard;
+            pair=site.Crews.Values.Single();
+            Require(Unit() is { Held:true, Laden:true } && Ledger.Stock(0)==705,"Continue keeps the hold and its paid load");
+            Stand(On(site,4,-5)+Vector3.up*.04f);
+            yield return Settle(10);
+            yield return Hurry(25,()=>Unit()?.Laden==false);
+            yield return Hurry(35,()=>Step(RobotLeg.Sort.Take) && Unit().Time>3);
+            Require(Step(RobotLeg.Sort.Take) && Unit().Laden && site.Rooms.Count==0,"a second trip before the room holds air");
+            yield return View("home-frame-load",site,new Vector3(-4.6f,1.9f,-5.4f),new Vector3(-1.2f,.58f,-7.2f),52);
+            yield return Hurry(30,()=>Step(RobotLeg.Sort.Weld) && Unit().Time>1.3f);
+            Require(Step(RobotLeg.Sort.Weld) && site.Parts[window].Framed,"the skin stays open through the weld");
+            yield return View("home-frame-weld",site,new Vector3(-3.4f,1.9f,-4.1f),new Vector3(0,.65f,-3.1f),56);
+            yield return Hurry(9,()=>!site.Parts[window].Framed);
+            Require(game.Home.Of(site).Closing.Contains(window) && pair.At.All(p=>p.y<-5.35f),"the tracks back clear of the swinging skin");
+            // The usual detached view allows this short swing to finish.
+            var lens=game.eyes.transform;
+            var previous=(lens.localPosition,lens.localRotation,game.eyes.fieldOfView,Time.timeScale);
+            try
+            {
+                game.enabled=false;
+                Time.timeScale=0;
+                lens.position=World(site,new Vector3(-4.1f,1.84f,-4.5f));
+                lens.LookAt(World(site,new Vector3(0,.62f,-3.1f)));
+                game.eyes.fieldOfView=55;
+                yield return hold("home-frame-lift");
+            }
+            finally
+            {
+                (lens.localPosition,lens.localRotation,game.eyes.fieldOfView,Time.timeScale)=previous;
+                game.enabled=true;
+            }
+            yield return Hurry(25,()=>pair.Idle);
+            Require(pair.Idle && site.Rooms.Count==1 && site.Air.Rooms.Count==1 && site.Parts[window] is { Kind:HomeKind.Window, Framed:false }
+                && site.StandingKg+Ledger.Stock(0)+site.Stock==HomeLedger.Issued,"a sealed room and all the steel accounted for");
+            yield return View("home-frame-closed",site,new Vector3(-5.7f,2.1f,-8.3f),new Vector3(0,.8f,-2.45f),55);
+            yield return Hurry(25);
+            Require(pair.Units.All(u=>u.Charge>=.9999f) && Ledger.Stock(0)==705,"the pair recharge without ordering anything else");
+        }
+
         // The shared edge of two real Vesper grades must stay clear of
         // paid steel until both blades are done. One Swift has 24 plates
         // left after buying two chargers, enough to reach a stock wait.

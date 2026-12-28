@@ -91,7 +91,7 @@ namespace Heliopause
             foreach(var crew in site.Crews.Values)
                 foreach(var u in crew.Units)
                 {
-                    if(u.Laden) plates++;
+                    if(u.Laden && u.Task==RobotTask.Plate) plates++;
                     if(u.Out || !u.Stands && !u.Help) outThere=true;
                 }
             int work=Math.Min(wanted,plates);

@@ -8,9 +8,9 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy
+        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -88,6 +88,14 @@ namespace Heliopause
         bool Trodden(HomeSite site,in HomeFitting spot);
         // This pilot is at the home, near enough to say no.
         bool Present(int peer,HomeSite site);
+        // A track to this frame, chosen by the host and never by the caller.
+        HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
+        {
+            crew=null;
+            i=0;
+            way=null;
+            return HomeRefusal.Lane;
+        }
         // Trees, rocks, ships and whatever else is solid over a pad.
         HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad) => HomeRefusal.None;
     }
@@ -137,6 +145,8 @@ namespace Heliopause
             int n=0;
             kg=0;
             foreach(var p in Parts.Values) if(p.Framed) { n++; kg+=HomeShape.Due(p); }
+            foreach(var crew in Crews.Values)
+                foreach(var u in crew.Units) if(u.Task==RobotTask.Frame) kg-=HomeShape.Due(u.Frame);
             return n;
         }
 
@@ -501,6 +511,7 @@ namespace Heliopause
                 HomeAction.Cable=>Cable(site,edit,world,ref change),
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
+                HomeAction.Frame=>Order(site,edit,world),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
             };
@@ -587,6 +598,7 @@ namespace Heliopause
         {
             var at=HomeShape.Centre(now.Key);
             if(!world.Reaches(peer,site,at)) return HomeRefusal.Reach;
+            if(was.Framed && site.WorkingOn(was.Key)!=null) return HomeRefusal.Busy;
             bool had=was.Kind!=HomeKind.None, other=was.Kind!=now.Kind;
             if(now.Kind==HomeKind.None || !was.Framed && now.Framed && had)
                 if(Strips(site,peer,world) is var no && no!=HomeRefusal.None) return no;
@@ -901,6 +913,7 @@ namespace Heliopause
                 return HomeRefusal.None;
             }
             if(edit.Key==edit.From || !Seen(site,edit) || !site.Parts.TryGetValue(edit.From,out var part) || part.Kind!=edit.Kind) return HomeRefusal.Changed;
+            if(part.Framed && site.WorkingOn(part.Key)!=null) return HomeRefusal.Busy;
             if(Hung(site,edit.From)) return HomeRefusal.Hung;
             if(Celled(site,part,world)) return HomeRefusal.Cell;
             var no=Test(site,edit,world);
@@ -1093,6 +1106,7 @@ namespace Heliopause
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
+            if(site.Crews.TryGetValue(edit.Fitting,out var working) && working.Fitting) return HomeRefusal.Busy;
             if(site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
@@ -1283,6 +1297,8 @@ namespace Heliopause
             HomeRefusal.Port=>"This ship is already connected", HomeRefusal.Plugged=>"Stow the ship cable first",
             HomeRefusal.Doorway=>"In the way of the door", HomeRefusal.Absent=>"Only while its owner is here",
             HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first",
+            HomeRefusal.Lane=>"Leave a clear track from the charger to the outside of this frame",
+            HomeRefusal.Power=>"The robots need a charge",
             HomeRefusal.Busy=>"Wait until the robots are back", _=>""
         };
     }

@@ -82,6 +82,8 @@ The pilot simulates, the host judges, and the host alone commits anything of sha
 
 **Order.** Facts go before anything that depends on them. Within one send: roster or cargo, then snapshots, then channels.
 
+**Freight on restart.** Each booking captain saves the cases, balance and recent helper receipts in one crew flight. A visiting pilot keeps their own account while working on the captain's deck. The save puts a helper's case back in the hold or at pickup. A captain carrying their own case gets it back in hand, even if the host assigns them a different number. A new session or a flight from before these accounts uses the LAN wallet. Solo has its own file.
+
 **Lists.** Twice a second [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) sorts everybody for each listener by how large they look. A ship counts from twelve times as far as a suit.
 
 | Who | Samples a second |

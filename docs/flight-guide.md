@@ -408,6 +408,12 @@ Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one pe
 
 A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and far from any terminal.
 
+### Ask a robot to close one frame
+
+Draw the room first. On the Builder's **Robots** page choose **2** and place the charger on level ground near the room. Leave its front clear. With the Builder in hand, aim at a frame and press **Option + E** on Mac or **Alt + E** on Windows. The order reserves the weight shown for that frame. A robot carries up to 30 kg per trip, welds the skin and backs clear before the wall rises.
+
+Use the same keys on that frame to recall the robot and return the steel. Hold **E** alone to close the other frames by hand. Robots need a clear track to an outside edge. You can still finish an interior part by hand.
+
 ### Lay a steel pad
 
 For your first pad, choose **Free flight** or gather **720 kg of building stock**. New journey starts with 180 kg.

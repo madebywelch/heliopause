@@ -169,7 +169,9 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Section || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Frame || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(e.Action==HomeAction.Frame && (e.Site==0 || e.State>1 || e.Amount!=0 || e.Fitting!=0 || e.Kind!=HomeKind.None ||
+                !HomeShape.Fits(e.Found,e.Key) || !new HomePart(e.Key,e.Found,e.FoundState).Framed)) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
             if(HomeShape.Fitted(e.Kind) && e.Action is HomeAction.Place or HomeAction.Move && !fits) return false;
             // A separate request makes older hosts refuse a strip instead of quietly placing half of it.

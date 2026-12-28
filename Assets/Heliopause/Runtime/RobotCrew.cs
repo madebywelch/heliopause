@@ -24,6 +24,7 @@ namespace Heliopause
         internal float Left=9, Asked;                // Seconds since one set out, and since the source was looked for.
 
         internal RobotCrew(ushort id) => Id=id;
+        internal bool Fitting => Units[0].Task==RobotTask.Frame || Units[1].Task==RobotTask.Frame;
         internal bool Idle => !Units[0].Out && !Units[1].Out;
         internal int Drawing { get { int n=0; foreach(var u in Units) if(!u.Out && u.Charging) n++; return n; } }
 
@@ -75,6 +76,7 @@ namespace Heliopause
             crew=new RobotCrew(r.ReadUInt16()) { Pad=r.ReadUInt16(), Source=r.ReadInt32() };
             if(crew.Id==0 || crew.Source<None) return false;
             foreach(var u in crew.Units) if(!u.Read(r)) return false;
+            if(crew.Fitting && (crew.Pad!=0 || crew.Units[0].Out && crew.Units[1].Out)) return false;
             return true;
         }
         internal void Take(RobotCrew other)
@@ -152,6 +154,8 @@ namespace Heliopause
                 {
                     if(!RobotCrew.Read(r,out var crew)) return false;
                     if(!site.Fittings.TryGetValue(crew.Id,out var f) || f.Kind!=HomeKind.Charger) continue;
+                    foreach(var u in crew.Units)
+                        if(u.Task==RobotTask.Frame && (!site.Parts.TryGetValue(u.Frame.Key,out var part) || !part.Alike(u.Frame))) return false;
                     if(site.Crews.TryGetValue(crew.Id,out var had)) had.Take(crew); else site.Crews[crew.Id]=crew;
                 }
                 return true;
@@ -436,7 +440,7 @@ namespace Heliopause
                 return;
             }
             // Its pad has been taken up under its tracks.
-            if(Host && pad==null && u.Task!=RobotTask.Home) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,null); return; }
+            if(Host && pad==null && u.Task is not (RobotTask.Home or RobotTask.Frame)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,null); return; }
             if(Host && u.Task==RobotTask.Blade && u.Litres==0 && u.Push is { Done:true,Fresh:true,Volume:>0 })
             {
                 u.Litres=(byte)RoundToInt(u.Push.Volume*1000);
@@ -451,9 +455,26 @@ namespace Heliopause
                 Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);
                 return;
             }
-            if(u.Leg>=u.Legs.Count) { if(Host) Next(v,crew,charger,i,spot,pad); return; }
+            bool frame=u.Task==RobotTask.Frame;
+            if(u.Leg>=u.Legs.Count)
+            {
+                if(Host && frame)
+                {
+                    if(!FrameClear(site,u.Frame))
+                    {
+                        if(!u.Held) { u.Held=true; crew.Revision++; }
+                        return;
+                    }
+                    u.Held=false;
+                    var part=u.Frame;
+                    Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,null);
+                    Ledger.FinishFrame(site,part);
+                }
+                else if(Host) Next(v,crew,charger,i,spot,pad);
+                return;
+            }
             var leg=u.Legs[u.Leg];
-            if(leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
+            if(!frame && leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
             var other=crew.Units[1-i];
             bool gated=leg.Gate && u.Time<=0 && Between(other);
             if(Host && (u.Since-=dt)<=0) { u.Since=.1f; Look(v,crew,charger,i,leg,ground,spot,pad); if(!u.Compiled || !u.Out || u.Leg>=u.Legs.Count) return; }
@@ -478,6 +499,7 @@ namespace Heliopause
                     Flatten(site,crew,crew.At[i]+RobotPlan.Course(crew.Yaw[i])*(BladePush.Reach+.23f),crew.Yaw[i]);
             }
             if(gated) { u.Pace=0; return; }
+            if(frame && u.Held) { u.Pace=0; return; }
             float before=leg.Seconds>0?u.Time/leg.Seconds:0;
             float kw=leg.Push?RobotUnit.ArmKW:leg.Kind switch
             {
@@ -492,17 +514,21 @@ namespace Heliopause
             // plate between the pile, the rack and the finished pad.
             if(Host && leg.Kind==RobotLeg.Sort.Take && before<RobotModel.Lifted && share>=RobotModel.Lifted && !u.Laden)
             {
-                if(pad==null || pad.Pile[u.Half]==0 || !Ledger.Fetch(site,this)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
+                // Frame stock was reserved in full when the player ordered it.
+                if(!frame)
+                {
+                    if(pad==null || pad.Pile[u.Half]==0 || !Ledger.Fetch(site,this)) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,pad); return; }
+                    pad.Pile[u.Half]--;
+                    pad.Sided=true;
+                }
                 u.Laden=true;
-                pad.Pile[u.Half]--;
-                pad.Sided=true;
                 Touch();
                 crew.Revision++;
             }
             if(Host && leg.Kind==RobotLeg.Sort.Lay && before<RobotModel.Laid && share>=RobotModel.Laid && u.Laden)
             {
                 u.Laden=false;
-                Ledger.Lay(site,crew.Pad,leg.Plate);
+                if(!frame) Ledger.Lay(site,crew.Pad,leg.Plate);
                 crew.Revision++;
             }
             if(u.Time<leg.Seconds) return;
@@ -636,6 +662,7 @@ namespace Heliopause
             }
             if(u.Task==RobotTask.Blade && (pad is { Partner:>0 } or { Shape:PadWork.Edge } || leg.Kind==RobotLeg.Sort.Blade || leg.Push))
                 thing|=!BladeClear(v,crew,i,spot);
+            if(u.Task==RobotTask.Frame && leg.Kind==RobotLeg.Sort.Weld) thing|=!FrameClear(v.Site,u.Frame);
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }
             if(!held) { if(u.Help) { u.Help=false; crew.Revision++; } return; }
@@ -741,6 +768,7 @@ namespace Heliopause
             if(v.Sky.Gale && u.Out) return $"Robot    {charge}    Sheltering from the storm";
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);
+            if(u.Task==RobotTask.Frame) return $"Robot    {charge}    {HomeShape.Name(u.Frame.Kind)}    {u.FrameWork}";
             return $"Robot    {charge}    "+(u.Task==RobotTask.Home?"On its way back":u.Task==RobotTask.Blade?"Levelling the pad":u.Laden?"Brings a plate":"At work");
         }
 

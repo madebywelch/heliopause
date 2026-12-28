@@ -98,7 +98,7 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
-    if extra.get('CREW_EARLYBOARD'):
+    if extra.get('CREW_EARLYBOARD') or extra.get('CREW_FREIGHT'):
         unseen.append('-noaudio')
     return subprocess.Popen([player, *unseen, '-job-worker-count', '2', '-screen-width', '1024',
                              '-screen-height', '640', '-screen-fullscreen', '0', '-logFile', logs / (name+'.log')],
@@ -170,23 +170,28 @@ def pair(player, port, work, logs):
             link.close()
 
 
-def earlyboard(player, port, work, logs):
+def restart(player, port, work, logs, mode, hull='Sounder'):
     """Keep only each pilot's saves across a graceful restart of both players."""
     deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
-    for phase, prefix in (('save', 'writer-'), ('resume', '')):
+    phases = [('save', 'writer-'), ('resume', '')]
+    if mode == 'CREW_FREIGHT' and hull == 'Sounder':
+        phases.append(('paid', 'paid-'))
+    for phase, prefix in phases:
         run = work / phase
         run.mkdir()
+        if hull != 'Sounder':
+            prefix = hull + '-' + prefix
 
         def start(role):
             return launch(player, run, logs, role, port, name=prefix+role, seen=False, saves=work / role,
-                          HELIOPAUSE_SHIP='Sounder', CREW_MATCHED='1', CREW_EARLYBOARD=phase)
+                          HELIOPAUSE_SHIP=hull, CREW_MATCHED='1', **{mode: phase})
 
         waiting = {'host': start('host')}
         joined = False
         try:
             while waiting:
                 if time.monotonic() >= deadline:
-                    raise TimeoutError(f'Early boarding {phase} timed out waiting for {", ".join(waiting)}')
+                    raise TimeoutError(f'{mode} {phase} timed out waiting for {", ".join(waiting)}')
                 if not joined and (run / 'listening').exists():
                     waiting['guest'] = start('guest')
                     joined = True
@@ -701,8 +706,8 @@ if __name__ == '__main__':
     pairs = {'pair': {}, 'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {*pairs, 'earlyboard', 'crowd', 'soak', 'ten', 'slings'}:
-        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [earlyboard] [crowd] [ten] [slings] [soak]')
+    if set(wanted) - {*pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings'}:
+        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [soak]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -733,8 +738,13 @@ if __name__ == '__main__':
                         print('PASS Two worlds of tree and plume damage after restart, late join, live play and rejoin')
                         continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
+                elif kind == 'freightkeep':
+                    for hull in ('Sounder', 'Swift', 'Dray'):
+                        (run / hull).mkdir()
+                        restart(player, port, run / hull, logs / kind, 'CREW_FREIGHT', hull)
+                        print(f'PASS Crew {hull} freight and restart')
                 elif kind == 'earlyboard':
-                    earlyboard(player, port, run, logs / kind)
+                    restart(player, port, run, logs / kind, 'CREW_EARLYBOARD')
                     print('PASS Host boarded early and resumed the crew flight after both players restarted')
                 elif kind == 'crowd':
                     crowd(player, port, run, logs / kind, 4)

@@ -162,7 +162,7 @@ namespace Heliopause
         }
     }
 
-    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade }
+    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade, Frame }
 
     // One stretch of a robot's work, in the axes of the home.
     internal struct RobotLeg
@@ -184,6 +184,7 @@ namespace Heliopause
     {
         internal const float Room=1.2f, DriveKW=1.6f, ArmKW=3.2f, TorchKW=6, FillKW=9, Low=.10f, Ready=.35f; // kWh and shares of it.
         internal RobotTask Task;
+        internal HomePart Frame; // The exact face paid for when this robot was sent.
         internal byte Half, Order, Leg, Level;
         // The stack height byte is free on a blade pass. Show the same
         // rounded litres to everyone. Only the measured pair can edit soil.
@@ -204,6 +205,11 @@ namespace Heliopause
 
         internal bool Out => Task!=RobotTask.Parked;
         internal bool Stands => Fallen==0;
+        internal string FrameWork => !Stands?"Tipped over":Held?"Waiting for clearance":
+            Leg==Legs.Count-1 && Legs[Leg].Kind==RobotLeg.Sort.Move?"Backing clear":
+            Leg<Legs.Count && Legs[Leg].Kind==RobotLeg.Sort.Weld?"Welding":
+            Leg<Legs.Count && Legs[Leg].Kind==RobotLeg.Sort.Lay?"Fitting the skin":
+            Laden?"Bringing steel":"Collecting steel";
         internal void Begin(RobotTask task)
         {
             (Task,Leg,Time,Compiled,Waits,Help,Cheer)=(task,0,0,false,0,false,false);
@@ -211,6 +217,7 @@ namespace Heliopause
             Push?.Cancel();
             Push=null;
             Litres=0;
+            Frame=default;
             Legs.Clear();
         }
 
@@ -222,13 +229,14 @@ namespace Heliopause
             w.Write((short)RoundToInt(From.x*100)); w.Write((short)RoundToInt(From.y*100)); w.Write((short)RoundToInt(DeltaAngle(0,FromYaw)*100));
             w.Write((sbyte)Clamp(RoundToInt(Fallen),-120,120)); w.Write((byte)Clamp(Down*10,0,255)); w.Write(Falls);
             w.Write((sbyte)Clamp(Slip.x*50,-120,120)); w.Write((sbyte)Clamp(Slip.y*50,-120,120));
+            if(Task==RobotTask.Frame) { w.Write(Frame.Key); w.Write((byte)Frame.Kind); w.Write(Frame.State); }
             w.Write((byte)Way.Length);
             foreach(var p in Way) { w.Write((short)RoundToInt(p.x*100)); w.Write((short)RoundToInt(p.y*100)); }
         }
         internal bool Read(System.IO.BinaryReader r)
         {
             byte task=r.ReadByte(), place=r.ReadByte();
-            if(task>(byte)RobotTask.Blade || place>15) return false;
+            if(task>(byte)RobotTask.Frame || place>15) return false;
             (Task,Half,Order,Leg,Level)=((RobotTask)task,(byte)(place&1),(byte)(place>>1),r.ReadByte(),r.ReadByte());
             if(Task==RobotTask.Blade)
             {
@@ -245,7 +253,13 @@ namespace Heliopause
             Down=r.ReadByte()*.1f;
             Falls=r.ReadByte();
             Slip=new Vector2(r.ReadSByte(),r.ReadSByte())*.02f;
+            if(Task==RobotTask.Frame)
+            {
+                Frame=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
+                if(!Frame.Framed || !HomeShape.Fits(Frame.Kind,Frame.Key) || Charging || Cheer) return false;
+            }
             int n=r.ReadByte();
+            if(Task==RobotTask.Frame && n==0) return false;
             if(n>RobotWay.Most || Task==RobotTask.Blade && (n<2 || Laden || Cheer)) return false;
             Way=new Vector2[n];
             for(int i=0;i<n;i++) Way[i]=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
@@ -256,7 +270,7 @@ namespace Heliopause
 
     // The timetable. Two robots, each with one half of the pad and a stack of its
     // own, and only one at a time in the two lanes in the middle.
-    internal static class RobotPlan
+    internal static partial class RobotPlan
     {
         internal const float Laden=1.2f, Empty=1.6f, Back=1.35f, Spin=84, Ease=.5f, Soft=.4f;
         internal const float Take=5.6f, Lay=6.2f, Weld=3.9f, Look=3.4f;
@@ -337,6 +351,8 @@ namespace Heliopause
                 Legs.Add(new RobotLeg { Kind=kind, From=At, To=At, Yaw=Yaw, Next=Yaw, Seconds=seconds, Target=target, End=end, Plate=(sbyte)plate, Seam=(sbyte)seam });
         }
 
+        static Vector2 Point(Vector2 p) => new(RoundToInt(p.x*100)*.01f,RoundToInt(p.y*100)*.01f);
+
         // The stretches of the task that a robot is at.
         internal static void Compile(RobotUnit u,int robot,in HomeFitting charger,in HomeFitting spot,PadWork pad)
         {
@@ -345,8 +361,8 @@ namespace Heliopause
             if(u.Task==RobotTask.Parked) return;
             // Decide where a turn begins using the same centimetres as a
             // saved route. Otherwise a rounded bend can shift every leg index.
-            static Vector2 Point(Vector2 p) => new(RoundToInt(p.x*100)*.01f,RoundToInt(p.y*100)*.01f);
             var t=new Track { Legs=u.Legs, At=Point(u.From), Yaw=RoundToInt(DeltaAngle(0,u.FromYaw)*100)*.01f };
+            if(u.Task==RobotTask.Frame) { FrameTrip(t,u,robot,charger); return; }
             if(u.Task==RobotTask.Plate)
             {
                 if(pad==null) return;

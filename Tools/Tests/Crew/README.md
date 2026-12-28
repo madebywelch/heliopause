@@ -8,6 +8,7 @@ python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
 python3 Tools/Tests/Crew/run.py ten          # ten players at once
 python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 simulated pilots
 python3 Tools/Tests/Crew/run.py pair matched reverse far
+python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight on Sounder, Swift and Dray
 python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
 ```
 

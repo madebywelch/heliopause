@@ -10,6 +10,9 @@ namespace Heliopause
     {
         public bool Present;
         public int Aboard;
+        // Earlier flights used the LAN wallet and saved no cases or receipts.
+        public bool Account;
+        public string Receipts;
     }
 
     // Nobody loses their place by leaving. Each machine keeps the flight of its own
@@ -108,6 +111,11 @@ namespace Heliopause
             {
                 own=own.Copy();
                 own.Now.Pilot=game.CapturePilot();
+                // The visitor still owns a hold and can earn a share on this deck.
+                // Only the pilot and the account change on the parked ship.
+                own.Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null);
+                own.Credits=game.Manifest.Credits;
+                own.Focus=game.Manifest.ActiveSlot;
                 if(IsHost) (own.Epoch,own.Weather)=(BinarySystem.Time,(float)WeatherTime);
             }
             if(IsHost && Visiting)
@@ -118,9 +126,21 @@ namespace Heliopause
                 own.Wells=game.Drill.Capture();
                 own.PlantDamage=game.weather.GetComponent<FloraField>()?.CaptureDamage();
             }
-            own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1 };
+            // The save knows one pilot, numbered zero. A helper's hands
+            // disappear with the connection. Recall only the copy on disk.
+            foreach(var job in own.Cargo)
+                if(job.Stage==FreightStage.Carried)
+                {
+                    if(job.Carrier==LocalPeer && !Visiting) job.Carrier=0;
+                    else job.Recall();
+                }
+            own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1,
+                Account=true, Receipts=game.Manifest.CrewReceipts };
             if(!(now ? notes.Write(own) : notes.Queue(own))) game.CrewNotice(notes.Problem);
         }
+
+        // Many cases can move in one turn. Save their final state together.
+        internal void FreightChanged() => noted=float.NegativeInfinity;
 
         void Remember()
         {
@@ -156,16 +176,15 @@ namespace Heliopause
         // Another store beside the solo flight. None where that has none.
         internal static JourneyStore Shelf(string name) => Root is string root ? new JourneyStore(System.IO.Path.Combine(root,"Crew",name)) : null;
 
-        // The ship and its pilot. Freight, cells, vehicles and homes belong to the
-        // session, and only the host keeps the ground.
+        // The booking captain owns the cases, including those strapped to a
+        // vehicle. Cells and homes belong to the session. Only the host keeps ground.
         internal static JourneyRecord CrewPortrait(Expedition game,uint session,bool host)
         {
             var state=Portrait(game);
             var site=LandingSite.Current;
             state.Seed=session;
             state.Port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
-            (state.Cargo,state.Focus,state.Cells,state.Homes,state.Trodden)=(Array.Empty<Shipment>(),0,null,null,null);
-            state.Trike=state.Drover=default;
+            (state.Cells,state.Homes,state.Trodden)=(null,null,null);
             if(!host) state.Ground=state.Life=state.PlantDamage=null;
             return state;
         }
@@ -179,8 +198,10 @@ namespace Heliopause
         // The crew's clock, sky and ground run already. This is only the own ship.
         internal void RestoreCrew(JourneyRecord state,FlightRecord flight,bool wake)
         {
+            Manifest.RestoreCrew(state,FreightPeer);
             Stand(flight);
             if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);
+            Guidance.Tick(this,0);
             Rejoin(flight);
             Sun=SolarSystem.Observe(this);
             Power.Restore(state);
@@ -192,6 +213,7 @@ namespace Heliopause
             suitSeconds=System.Math.Max(state.Suit,LeastWaking);
             damage.Restore(state);
             EnsureVehicles();
+            if(state.Drover.Present || state.Trike.Present) Garage.Restore(state);
             if(state.Air.Present)
             {
                 RestoreAir(state.Air);

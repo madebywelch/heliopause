@@ -176,7 +176,7 @@ namespace Heliopause
             else Aim(k,ray,hit,solid,view,struck,stop,option);
             if(!letting) Judge();
             if(Paving) PressPad(k); else Press(k);
-            Closing(k,view,struck);
+            Closing(k,view,struck,fixture);
             Describe(view,struck,fixture);
         }
 

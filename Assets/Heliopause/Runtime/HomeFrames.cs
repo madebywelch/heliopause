@@ -188,11 +188,30 @@ namespace Heliopause
 
         static Vector3 Middle(ushort key) => HomeShape.Centre(key)+Vector3.up*(HomeShape.Slot(key)==HomeShape.Floor?0:HomeShape.Clear/2);
 
-        void Closing(Hands k,HomeField.View view,ushort struck)
+        bool Orderable(HomeField.View view,ushort struck,ushort fixture,out HomePart frame)
+        {
+            frame=default;
+            return !Kit && !Wheel.Open && !rectangle && !stretching && moveSite==null && fixture==0 && view!=null &&
+                view.Site.Crews.Count!=0 && view.Site.Parts.TryGetValue(struck,out frame) && frame.Framed &&
+                Field.MayBuild(game.FreightPeer,view.Site.Owner);
+        }
+
+        void Closing(Hands k,HomeField.View view,ushort struck,ushort fixture)
         {
             if(k.Down(Act.Use))
             {
                 StopClosing();
+                // A missed order must never turn into a run of hand closures.
+                if(!Kit && k.Held(Act.Free) && !k.Held(Act.Place))
+                {
+                    if(!Busy && !game.Using && Orderable(view,struck,fixture,out var frame))
+                    {
+                        var home=view.Site;
+                        Send(new HomeEdit { Action=HomeAction.Frame, Site=home.Id, Revision=home.Revision, Key=struck,
+                            Found=frame.Kind, FoundState=frame.State, State=(byte)(home.WorkingOn(struck)!=null?1:0) });
+                    }
+                    return;
+                }
                 // On a door, a lamp or a locker E does what it always does.
                 solidly=!Kit && !game.Using;
                 pressed=Time.time;
@@ -302,7 +321,7 @@ namespace Heliopause
             float near=float.PositiveInfinity;
             foreach(var p in closing.Parts.Values)
             {
-                if(!p.Framed || sole && past?.Faces.ContainsKey(p.Key)!=true || stuck.Contains(p.Key) || Asked(closing)?.Contains(p.Key)==true || lots.Exists(w=>w.Key==p.Key)) continue;
+                if(!p.Framed || closing.WorkingOn(p.Key)!=null || sole && past?.Faces.ContainsKey(p.Key)!=true || stuck.Contains(p.Key) || Asked(closing)?.Contains(p.Key)==true || lots.Exists(w=>w.Key==p.Key)) continue;
                 float gap=(Middle(p.Key)-reached).magnitude+(p.Kind==HomeKind.Deck?0:p.Kind==HomeKind.Roof?.2f:.1f);
                 if(gap>=near || !Field.Reaches(game.FreightPeer,closing,HomeShape.Centre(p.Key))) continue;
                 near=gap;
@@ -468,7 +487,7 @@ namespace Heliopause
             void Face(ushort face,HomeKind kind,bool turned)
             {
                 if(!HomeShape.Legal(face)) return;
-                if(site.Parts.TryGetValue(face,out var there)) { Whole+=HomeShape.Due(there); return; }
+                if(site.Parts.TryGetValue(face,out var there)) { if(site.WorkingOn(face)==null) Whole+=HomeShape.Due(there); return; }
                 var part=new HomePart(face,kind,(byte)(HomePart.Frame|(turned?HomePart.Flipped:0)|(HomeShape.Painted(kind)?HomePart.Coat(Colour):0)));
                 Whole+=HomeShape.Kg(kind);
                 if(HomeShape.Slot(face)==HomeShape.Floor && kind==HomeKind.Deck) floors++;
@@ -551,6 +570,19 @@ namespace Heliopause
                 Note=NoteOf();
             }
             Keys=Hints(view,struck,fixture,wait>0);
+            if(shut==0 && Orderable(view,struck,fixture,out var target))
+            {
+                var worker=view.Site.WorkingOn(struck);
+                string order=FlightSettings.Windows?"Alt + E":"Option + E";
+                string panel=HomeShape.Name(target.Kind);
+                if(worker==null) Note=$"{order} send robot    {panel}    {HomeShape.Due(target)} kg"+(Doorless(view.Site)?"    No door yet":"");
+                else
+                {
+                    Card=$"{panel}    {HomeShape.Due(target)} kg reserved";
+                    Note=view.Sky.Gale?"Robot sheltered until the storm passes":"Robot    "+worker.FrameWork;
+                    Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
+                }
+            }
             if(!Aimed) Stock=near!=null?Ledger.Within(game.FreightPeer,near,Field):Ledger.Stock(game.FreightPeer);
         }
 

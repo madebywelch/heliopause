@@ -177,7 +177,7 @@ namespace Heliopause
             $"Two robots and their charger    {HomeShape.Kg(HomeKind.Charger)} kg";
         string NoteOf()
         {
-            if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at open ground to place the pair. Choose Pad to give them work";
+            if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at the ground near a frame or pad";
             if(Paving)
             {
                 if(!stretching) return Served(site,spot,out _)?"Hold and pull the square out from this corner":"Hold and pull the square out. Robots come from a charger within 60 m";
@@ -190,7 +190,7 @@ namespace Heliopause
             if(Why==HomeRefusal.Far) return "More than 60 m from your home";
             if(Why==HomeRefusal.Steep) return "Needs a level place";
             if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);
-            return $"Set within {HomeLedger.Hose} m of your ship or powered home. Then choose Pad and drag a square";
+            return $"Set within {HomeLedger.Hose} m of your ship or powered home. Then aim at a frame or draw a pad";
         }
     }
 }

@@ -244,6 +244,7 @@ namespace Heliopause
             if(!Visiting || s.Helper!=LocalPeer || !ValidShare(Find(Me.Aboard),s)) return false;
             if(game.Manifest.PayCrew(s.Cargo.ToString("N"),s.Amount))
             {
+                FreightChanged();
                 Status=$"Crew share   +{s.Amount:N0} cr";
                 game.CrewNotice(Status);
             }

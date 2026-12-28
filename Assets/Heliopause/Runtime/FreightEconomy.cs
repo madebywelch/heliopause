@@ -19,9 +19,25 @@ namespace Heliopause
             PlayerPrefs.Save();
         }
 
+        internal string CrewReceipts => receipts??=Application.isBatchMode?"":PlayerPrefs.GetString(Receipts,"");
+
+        internal void RestoreCrew(JourneyRecord state,int peer)
+        {
+            // A legacy flight has no ledger. Keep the LAN starting balance.
+            if(!state.Stay.Account) return;
+            if(!Restore(state.Cargo,state.Credits,state.Focus))
+                throw new InvalidOperationException("Cannot restore this captain's freight.");
+            if(CarriedBy(0) is Shipment job) job.Carrier=peer;
+            receipts=state.Stay.Receipts??"";
+        }
+
         internal void Persist(Expedition game)
         {
-            if(game.Crew?.Active==true) SaveWallet();
+            if(game.Crew?.Active==true)
+            {
+                SaveWallet();
+                game.Crew.FreightChanged();
+            }
             else Journey.Save(game);
         }
 
@@ -82,8 +98,7 @@ namespace Heliopause
 
             // A reconnect can replay a payment. Keep the last 128 shipment IDs
             // alongside the LAN balance, independent of the solo journey.
-            receipts??=Application.isBatchMode?"":PlayerPrefs.GetString(Receipts,"");
-            var recent=receipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
+            var recent=CrewReceipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
             foreach(var receipt in recent)
                 if(string.Equals(receipt,uniqueId,StringComparison.OrdinalIgnoreCase)) return false;
             receipts=id.ToString("N");

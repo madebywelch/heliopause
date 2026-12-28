@@ -458,7 +458,8 @@ namespace Heliopause
                 case Kind.Probe: return Probed(peer,bytes,at);
                 case Kind.Cargo when IsHost:
                 {
-                    if(bytes.Length>6144 || Decode<CargoFacts>(bytes) is not CargoFacts cargo) return false;
+                    // A returning hold can contain all 24 cases in the first packet.
+                    if(bytes.Length>MaxSeat || Decode<CargoFacts>(bytes) is not CargoFacts cargo) return false;
                     waiting.TryGetValue(member.Socket,out var pending);
                     if(!ReadFreight(pilot??pending.Pilot,cargo.Freight,cargo.Focus,cargo.Landed)) return false;
                     if(pending!=null) pending.Laden=true;

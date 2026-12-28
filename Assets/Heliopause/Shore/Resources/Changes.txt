@@ -1,3 +1,11 @@
+0144
+- Place a robot charger near a room you have drawn
+- Aim the Builder at one frame and press Option + E or Alt + E
+- A robot hauls the steel, welds the panel and backs clear
+- Press the same keys again to recall it and recover the steel
+- Keep your freight and credits when you resume a crew flight
+- Everyone in a multiplayer session needs this update
+
 0143
 - Resume a skid with the engines off and the load still aboard
 - Slide down a shallow beach into water without a sudden stop

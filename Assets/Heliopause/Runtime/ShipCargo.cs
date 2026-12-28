@@ -737,6 +737,7 @@ namespace Heliopause
 
         void Likeness(Pose at,bool fits)
         {
+            if(!SystemInfo.supportsInstancing) return;
             if(!likeness) likeness=new Material(Resources.Load<Shader>("HomeGhost")) { name="Case preview", enableInstancing=true };
             ref var block=ref fits ? ref likely : ref unlikely;
             if(block==null)
