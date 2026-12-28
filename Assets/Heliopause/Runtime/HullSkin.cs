@@ -33,6 +33,13 @@ namespace Heliopause
         internal virtual bool Lining(KestrelModel.Part part) => (Is(part,"Kestrel/Interior") || Is(part,"Kestrel/Engineering")) &&
             !part.Name.StartsWith("Kestrel moving",StringComparison.Ordinal) && part.Bounds.max.y>1.2f;
 
+        // What is fixed to the rooms and bends with their walls. Moving things and
+        // the small bodies that a rig gathers keep their shape.
+        internal virtual bool Indoors(KestrelModel.Part part) => (Is(part,"Kestrel/Interior") || Is(part,"Kestrel/Engineering") || part.Path=="Kestrel/Pressure deck") &&
+            part.Parent=="" && !Clear(part) && !part.Name.StartsWith("Kestrel moving",StringComparison.Ordinal) &&
+            !part.Name.Contains("suspension chair",StringComparison.Ordinal) && !part.Name.Contains("| Throttle",StringComparison.Ordinal) &&
+            !part.Name.Contains("| Stick",StringComparison.Ordinal) && !part.Name.Contains("Control bearings",StringComparison.Ordinal);
+
         internal static bool Clear(KestrelModel.Part part) => part.Material=="K / silica laminate";
     }
 
@@ -57,6 +64,8 @@ namespace Heliopause
         internal override bool Glass(KestrelModel.Part part) => Clear(part) && part.Path=="Dray/Cab";
         // The rooms are modelled, but nothing in them comes loose yet.
         internal override bool Lining(KestrelModel.Part part) => false;
+
+        internal override bool Indoors(KestrelModel.Part part) => Inside(part) && part.Parent is "" or "Cab" && !part.Gathered && !Clear(part);
 
         internal static bool Inside(KestrelModel.Part part) => part.Path.Contains(" inside",StringComparison.Ordinal) ||
             part.Path.StartsWith("Dray/Lamps ",StringComparison.Ordinal) || part.Path.StartsWith("Dray/Blind ",StringComparison.Ordinal) ||

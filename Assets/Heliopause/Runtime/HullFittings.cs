@@ -126,7 +126,6 @@ namespace Heliopause
                     var way=(edge<2 ? Vector3.forward : across)*(edge%2==0 ? 1 : -1);
                     var rim=middle+way*((edge<2 ? half.x : half.y)+.07f)+(edge<2 ? across*(run*half.y) : Vector3.forward*(run*half.x));
                     if(!Anchored(plate,rim,out var rest)) continue;
-                    roots.Add(rest);
                     var start=Skin(rest)-plate.normal*Mathf.Clamp(.5f*hull.walls.Clearance(rest),.02f,.05f);
                     var throwing=plate.normal*throwOut-way*Next(.18f,.34f)+(edge<2 ? across : Vector3.forward)*Next(-.12f,.12f);
                     float fall=Next(.15f,.55f);
@@ -137,6 +136,9 @@ namespace Heliopause
                         path[k]=start+throwing*(1.6f*t-.7f*t*t)+Vector3.down*(fall*t*t)+Vector3.forward*(.03f*Mathf.Sin(t*9+i));
                     }
                     float radius=Next(.007f,.016f);
+                    // It hangs outside. One that would fall through a ceiling has torn off.
+                    if(Array.Exists(path,p=>(p-hull.walls.Inside(p)).sqrMagnitude<.15f*.15f)) continue;
+                    roots.Add(rest);
                     Tube(Dark,path,radius);
                     // The bare strands of the parted end.
                     var end=path[^1];
@@ -193,7 +195,7 @@ namespace Heliopause
             void Splice(in HullWound w)
             {
                 const float Span=1.62f;
-                float anchor=Mathf.Atan2(w.point.y-HullWound.Axis,w.point.x);
+                float axis=hull.walls.Axis(w.point.z), anchor=Mathf.Atan2(w.point.y-axis,w.point.x);
                 var beams=new List<(Vector3 a,Vector3 b,Vector3 up,float turn)>();
                 foreach(float offset in new[]{ -.17f,.17f,-.42f,.42f,-.7f,.7f,-1f,1f,-1.35f,1.35f,-1.75f,1.75f,-2.2f,2.2f })
                 {
@@ -204,7 +206,7 @@ namespace Heliopause
                     for(int i=0;i<points.Length && sound;i++)
                     {
                         float z=w.point.z+Span*(2f*i/(points.Length-1)-1);
-                        sound=hull.Trace(new Vector3(0,HullWound.Axis,z)+outward*9,-outward,8.4f,false,out var rest) &&
+                        sound=hull.Trace(new Vector3(0,axis,z)+outward*9,-outward,8.4f,false,out var rest) &&
                             hull.walls.Clearance(rest)>.10f;
                         points[i]=sound ? Skin(rest) : default;
                     }

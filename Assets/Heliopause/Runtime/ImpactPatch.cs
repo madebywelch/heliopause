@@ -157,6 +157,7 @@ namespace Heliopause
 
                 bool wreck = Wreck.Near(x0 * (double)Side, z0 * (double)Side, Side);
                 bool Within(int i) => Wreck.Inside(x0 * (double)Side + points[i].x, points[i].y, z0 * (double)Side + points[i].z);
+                bool Room(int i) => Wreck.Room(x0 * (double)Side + points[i].x, points[i].y, z0 * (double)Side + points[i].z);
                 int Halfway(int a, int b)
                 {
                     points.Add(.5f * (points[a] + points[b]));
@@ -189,6 +190,7 @@ namespace Heliopause
                             Triangle(d, e, f, level - 1);
                             return;
                         }
+                        if (hidden > 0 && (Room(a) || Room(b) || Room(c))) return;
                     }
                     indices.Add(a); indices.Add(b); indices.Add(c);
                 }

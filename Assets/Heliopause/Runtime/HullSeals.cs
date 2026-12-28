@@ -11,7 +11,7 @@ namespace Heliopause
         internal sealed class Mouth
         {
             internal Opening Hole;
-            internal Vector3 Inner, Into, Along;
+            internal Vector3 Lining, Inner, Into, Along;
             internal float Need, Wide;
             internal Vector3[] Cells;       // Metres from the hole, along its plane
             internal float[] Fill;
@@ -66,7 +66,13 @@ namespace Heliopause
                 for(int i=mouths.Count-1;i>=0;i--)
                 {
                     var m=mouths[i];
-                    if(openings.Exists(o=>Same(o,m.Hole))) { m.Settle(); continue; }
+                    if(openings.Exists(o=>Same(o,m.Hole)))
+                    {
+                        if(!Moved(m)) { m.Settle(); continue; }
+                        m.Probe?.Dispose();
+                        mouths[i]=Open(m.Hole);
+                        continue;
+                    }
                     m.Probe?.Dispose();
                     mouths.RemoveAt(i);
                 }
@@ -74,18 +80,21 @@ namespace Heliopause
                 return mouths;
             }
         }
+        // The lining bends a moment after the blow that made the hole.
+        bool Moved(Mouth m) => m.Hole.Pane==Pane.None && System.Array.TrueForAll(m.Fill,f=>f==0) && (Within(m.Hole)-m.Lining).sqrMagnitude>.02f*.02f;
+        Vector3 Within(in Opening hole) => PressureVent.Liner(ObservedHull,hole.Point,hole.Hatch,skin.Plating);
         static bool Same(in Opening a,in Opening b) => a.Point==b.Point && a.Pane==b.Pane && a.Hatch==b.Hatch;
 
         Mouth Open(in Opening hole)
         {
             bool glass=hole.Pane!=Pane.None;
-            var inner=glass ? hole.Point : PressureVent.Liner(ObservedHull,hole.Point,hole.Hatch);
+            var inner=glass ? hole.Point : Within(hole);
             var into=glass ? hole.Normal : (inner-hole.Point).normalized;
             if(into.sqrMagnitude<.001f) into=hole.Normal;
             if(glass) into=Slope(hole,into);
             // The tear of a gasket runs the way the frost of the leak is drawn.
             var up=Vector3.ProjectOnPlane(Mathf.Abs(into.y)>.93f?Vector3.forward:Vector3.up,into).normalized;
-            var m=new Mouth { Hole=hole, Inner=inner, Into=into };
+            var m=new Mouth { Hole=hole, Lining=inner, Inner=inner, Into=into };
             if(hole.Hatch)
             {
                 m.Need=.42f;

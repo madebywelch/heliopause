@@ -29,6 +29,19 @@ namespace Heliopause
         internal abstract float Clearance(Vector3 point);
         // Distance to the hatch and the glazing, which hold their shape.
         internal abstract float Openings(Vector3 point);
+        // Height of the line that a broken frame folds round. Its folds stand
+        // proud of the ship, so this has to run through the rooms.
+        internal virtual float Axis(float z) => .9f;
+        // Puts a point of the bent skin back behind the lining, if it came through.
+        internal virtual Vector3 Behind(Vector3 rest,Vector3 bent) => bent;
+        // The deck that people walk on, where it is flat.
+        internal abstract bool Floor(float x,float z,out float y);
+        // Doorways inside and out. The walls round them never bend.
+        internal abstract Bounds[] Doors { get; }
+        // Whether a broken frame leaves a ridge in the lining. Kestrel's splits.
+        internal virtual bool Ridges => false;
+        protected static Bounds Box(float left,float right,float bottom,float top,float aft,float fore) =>
+            new(new((left+right)*.5f,(bottom+top)*.5f,(aft+fore)*.5f),new(right-left,top-bottom,fore-aft));
         // Whether a sheet of the shell with this normal is a plate of the skin.
         internal virtual bool Outer(Vector3 point,Vector3 normal) => true;
         // Colliders for walking, in and out.
@@ -58,6 +71,14 @@ namespace Heliopause
             beside.z=0;
             return beside.sqrMagnitude>4e-4f && Vector3.Dot(n,beside.normalized)>-.3f;
         }
+        internal override bool Floor(float x,float z,out float y)
+        {
+            y=.02f;
+            return z>(stern ? -16.8f : -9.2f) && z<11.4f && Mathf.Abs(x)<Mathf.Abs(Inside(new(x<0 ? -9 : 9,1,z),false).x)-.05f;
+        }
+        // Engine room, washroom, lounge arch and the hold's door.
+        static readonly Bounds[] doors={ Box(-.85f,.85f,0,2.1f,-5.5f,-5.3f), Box(-1.27f,-1.03f,0,2.1f,-3.95f,-2.68f), Box(-.72f,.72f,0,2.1f,-1.45f,-1.18f), Box(-.85f,.85f,0,2.1f,-9.7f,-9.3f) };
+        internal override Bounds[] Doors => doors;
         internal override void Build(Transform ship) => KestrelWalk.Build(ship,stern);
     }
 }

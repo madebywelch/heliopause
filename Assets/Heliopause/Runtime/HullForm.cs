@@ -48,16 +48,19 @@ namespace Heliopause
         internal static HullForm Of(ShipType ship)
         {
             if (!Kestrel.Active) return surveyor ??= new(HullSweep.Hull, HullSweep.Fairings);
-            if (!forms.TryGetValue(ship, out var form)) forms[ship] = form = new(ship.Form.Hull, ship.Form.Fairings, ship.Plan != null ? ship.Walls : null);
+            if (!forms.TryGetValue(ship, out var form)) forms[ship] = form = new(ship.Form.Hull, ship.Form.Fairings, ship.Walls, ship.Plan != null);
             return form;
         }
         readonly Bounds[] cabin;
 
-        HullForm(ReadOnlySpan<Bounds> body, ReadOnlySpan<Bounds> wings, HullWalls rooms = null)
+        readonly HullWalls rooms;
+
+        HullForm(ReadOnlySpan<Bounds> body, ReadOnlySpan<Bounds> wings, HullWalls rooms = null, bool open = false)
         {
+            this.rooms = rooms;
             // An open frame holds air only in the boxes round its rooms.
             cabin = body.ToArray();
-            if (rooms != null) cabin = Array.FindAll(cabin, b => !rooms.Outside(b.center));
+            if (open) cabin = Array.FindAll(cabin, b => !rooms.Outside(b.center));
             var span = new Dictionary<(int,int), Vector2>();
             void Raster(ReadOnlySpan<Bounds> boxes)
             {
@@ -149,7 +152,13 @@ namespace Heliopause
         }
 
         // Strictly inside the pressure hull, by at least the margin.
-        internal bool Inside(Vector3 p, float margin)
+        internal bool Inside(Vector3 p, float margin) => Room(p) || Within(p, margin);
+
+        // In a room or in the metal of its lining. The boxes of the sweep leave a gap
+        // between hold and cell, and the ground stood in it above the door.
+        internal bool Room(Vector3 p) => rooms != null && (p - rooms.Inside(p)).sqrMagnitude < .08f * .08f;
+
+        bool Within(Vector3 p, float margin)
         {
             foreach (var b in cabin)
                 if (p.x > b.min.x + margin && p.x < b.max.x - margin && p.z > b.min.z + margin && p.z < b.max.z - margin &&

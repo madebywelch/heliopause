@@ -30,8 +30,10 @@ namespace Heliopause
             return Active && east>x-reach && east<x+side+reach && dz>-reach && dz<side+reach;
         }
 
-        internal static bool Inside(double x,float y,double z) => HullForm.Current.Inside(
-            inverse*new Vector3((float)(x-east),(float)(y-height),(float)ImpactField.Wrap(z-north)),.14f);
+        static Vector3 Aboard(double x,float y,double z) => inverse*new Vector3((float)(x-east),(float)(y-height),(float)ImpactField.Wrap(z-north));
+        internal static bool Inside(double x,float y,double z) => HullForm.Current.Inside(Aboard(x,y,z),.14f);
+        // Where not even the ragged edge of the ground may stand.
+        internal static bool Room(double x,float y,double z) => HullForm.Current.Room(Aboard(x,y,z));
     }
 
     // A hard crash goes into the ground, stays there, and can be broken loose.

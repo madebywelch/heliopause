@@ -603,6 +603,7 @@ namespace Heliopause
             var flight=game.Local;
             bool wanted=Kestrel.Active && (flight.Embedded || flight.InGround && !flight.Digging);
             Shader.SetGlobalFloat("_HullBuried",flight.InGround ? 1 : 0);
+            Shader.SetGlobalFloat("_EyeAboard",game.Outside || game.Exterior ? 0 : 1);
             if(!wanted)
             {
                 if(sheet && sheet.activeSelf) sheet.SetActive(false);

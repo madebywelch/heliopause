@@ -179,7 +179,7 @@ namespace Heliopause
             // Ragged opening of a puncture, in the plane of the blow.
             internal bool Pierced(Vector3 p)
             {
-                foreach(var w in breaks) if(w.Near(p) && w.Parted(p)) return true;
+                foreach(var w in breaks) if(w.Near(p) && w.Parted(p,walls)) return true;
                 foreach(var w in holes)
                 {
                     var d=p-w.point;

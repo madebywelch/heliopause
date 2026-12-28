@@ -46,7 +46,7 @@ namespace Heliopause
                 var open = choke > 0 ? mouth.Leaking : Vector3.zero;
                 float strength = gain * Mathf.Clamp01(leak.Rate/18) * (1-choke*choke*choke);
                 Mouth(leak.Point+open,-leak.Normal,1.17f,strength,flow,leak.Hatch);
-                var inside = glass ? leak.Point : Liner(damage.ObservedHull,leak.Point,leak.Hatch);
+                var inside = glass ? leak.Point : Liner(damage.ObservedHull,leak.Point,leak.Hatch,damage.skin.Plating);
                 var axis = glass ? leak.Normal : (inside-leak.Point).normalized;
                 if (axis.sqrMagnitude < .001f) axis = leak.Normal;
                 if (mouth?.Front == true) inside = mouth.Inner;
@@ -66,9 +66,14 @@ namespace Heliopause
 
         // Dimensions match the pressure deck, engineering bay and console
         // surfaces in Shipyard.Collision. Never project onto the windscreen.
-        internal static Vector3 Liner(ShipType ship,Vector3 point,bool hatch)
+        internal static Vector3 Liner(ShipType ship,Vector3 point,bool hatch,HullPlating plating)
         {
-            if(ship.Walls is HullWalls walls) return walls.Inside(point,hatch);
+            // A blow bends the lining of the room inward, and the leak moves with it.
+            if(ship.Walls is HullWalls walls)
+            {
+                var at=walls.Inside(point,hatch);
+                return at+(plating?.Buckled(at) ?? Vector3.zero);
+            }
             if (hatch) return new Vector3(1.76f,point.y,point.z);
             bool bay = point.z < -4.5f;
             float width = bay ? .95f : 1.62f;

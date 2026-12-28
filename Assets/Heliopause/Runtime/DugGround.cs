@@ -80,18 +80,20 @@ namespace Heliopause
             internal double x, z;
             public void Execute()
             {
-                var hidden=new bool[vertices.Length];
+                bool[] hidden=new bool[vertices.Length], room=new bool[vertices.Length];
                 bool any=false;
                 for(int i=0;i<hidden.Length;i++)
                 {
                     var p=vertices[i].position;
                     any|=hidden[i]=Wreck.Inside(x+p.x,p.y,z+p.z);
+                    room[i]=hidden[i] && Wreck.Room(x+p.x,p.y,z+p.z);
                 }
                 if(!any) return;
                 int kept=0;
                 for(int i=0;i<indices.Length;i+=3)
                 {
                     if(hidden[indices[i]] && hidden[indices[i+1]] && hidden[indices[i+2]]) continue;
+                    if(room[indices[i]] || room[indices[i+1]] || room[indices[i+2]]) continue;
                     for(int k=0;k<3;k++) indices[kept++]=indices[i+k];
                 }
                 indices.Resize(kept,NativeArrayOptions.UninitializedMemory);

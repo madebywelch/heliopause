@@ -1,3 +1,9 @@
+0082
+- Hard blows buckle floor and walls inward, no loose plate in the room
+- You can walk over a buckled floor, and foam sticks to it
+- Earth on the hull no longer shows through the ceiling of a room
+- A hard belly landing in the Dray no longer closes the game
+
 0081
 - Earth mover on key 7: left button takes ground, right gives it back
 - A light shows what will go. The mouse wheel sets the width

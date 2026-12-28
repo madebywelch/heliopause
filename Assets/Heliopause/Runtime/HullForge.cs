@@ -112,6 +112,15 @@ namespace Heliopause
                 });
                 if(sheet.shell) Plating();
                 else Trim();
+                // Nothing of the outside ever shows in a room.
+                for(int i=0;i<vertices.Count;i++)
+                {
+                    var v=vertices[i];
+                    var behind=walls.Behind(v.rest,v.p);
+                    if(behind==v.p) continue;
+                    v.p=behind;
+                    vertices[i]=v;
+                }
                 var bounds=new Bounds(vertices[0].p,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
                 return new Cut { sheet=sheet,state=state,vertices=vertices,faces=faces,bounds=bounds };
@@ -171,15 +180,20 @@ namespace Heliopause
                 return length-limit;
             }
 
-            void Refine(int slot,int a,int b,int c)
+            // A sliver on the very edge of a wound is cut in turns for ever, for its
+            // edges disagree by a rounding about whether they are in it. That took the
+            // whole game down after a belly landing. Nobody sees a triangle so thin.
+            static bool Sliver(Vector3 a,Vector3 b,Vector3 c) => Vector3.Cross(b-a,c-a).sqrMagnitude<1e-11f;
+            const int Finest=48;
+            void Refine(int slot,int a,int b,int c,int level=0)
             {
                 float ab=Excess(a,b),bc=Excess(b,c),ca=Excess(c,a);
-                if(ab<=0 && bc<=0 && ca<=0) { hot.Add((slot,a,b,c)); return; }
+                if(!(ab>0 || bc>0 || ca>0) || level>=Finest || Sliver(rest[a],rest[b],rest[c])) { hot.Add((slot,a,b,c)); return; }
                 if(bc>ab && bc>=ca) (a,b,c)=(b,c,a);
                 else if(ca>ab) (a,b,c)=(c,a,b);
                 int m=Between(middles,a,b,.5f);
-                Refine(slot,a,m,c);
-                Refine(slot,m,b,c);
+                Refine(slot,a,m,c,level+1);
+                Refine(slot,m,b,c,level+1);
             }
 
             int Between(Dictionary<(int,int),int> cuts,int a,int b,float t)

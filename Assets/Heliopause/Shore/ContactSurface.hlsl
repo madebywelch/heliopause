@@ -78,6 +78,7 @@ void ClipContact(float2 xz, float height, float dist, float dry)
 }
 
 float _HullBuried;
+float _EyeAboard; // The pilot looks out of a room of this hull.
 // The nearest wreck of another pilot: to its axes, then 0 for none, 1 for another
 // class of ship and 2 for the class that ShipVolume knows, and the lowest and
 // highest point of its hull over each half metre.
@@ -89,7 +90,7 @@ TEXTURE2D(_WreckOutline);
 // there, pixel by pixel, so the cabin stays empty and no gap shows outside.
 void ClipHull(float3 world)
 {
-    if (_HullBuried>.5 && dot(world,world)<400) clip(HullDistance(world)+.05);
+    if (_HullBuried>.5 && dot(world,world)<400) clip(HullDistance(world)+(_EyeAboard>.5 ? -.15 : .05)); // The map of the hull is coarser than a wall is thick.
     [branch] if (_WreckNearby>0)
     {
         float3 p = mul(_WreckNear,float4(world,1)).xyz;

@@ -10,14 +10,14 @@ namespace Heliopause
     {
         // The crew door's seal, the ramp's, and where the tube ends in front.
         const float Plug=-2.51f, Gate=-8.54f, Nose=7.65f;
-        const float Side=2.2f, Ceiling=2.8f, Floor=1.4f, Overhead=3.55f;
+        const float Side=2.2f, Ceiling=2.8f, Raised=1.4f, Overhead=3.55f;
 
         internal DrayWalls():base(-8,12.5f) {}
 
         // Half the width of the crew's deck. The cab narrows round its windows.
         static float Beam(float z) => z<12.95f ? 1.3f : Mathf.Lerp(1.46f,.86f,Mathf.InverseLerp(14.9f,16.2f,z));
         // The aisle over the steps, up to the deck they lead to.
-        static float Tread(float z) => Mathf.Lerp(0,Floor,Mathf.InverseLerp(Nose,9.61f,z));
+        static float Tread(float z) => Mathf.Lerp(0,Raised,Mathf.InverseLerp(Nose,9.61f,z));
 
         internal override bool Outside(Vector3 feet)
         {
@@ -89,8 +89,44 @@ namespace Heliopause
             return Mathf.Min(free,Openings(p));
         }
 
-        static Bounds Box(float left,float right,float bottom,float top,float aft,float fore) =>
-            new(new((left+right)*.5f,(bottom+top)*.5f,(aft+fore)*.5f),new(right-left,top-bottom,fore-aft));
+        // The cell and the cab stand higher than the tube behind them.
+        internal override float Axis(float z) => Mathf.Lerp(.9f,2.45f,Mathf.InverseLerp(Nose-.6f,Nose+.6f,z));
+        internal override bool Ridges => true;
+
+        // The armour of the cab has an inner sheet. Torn with the plate opposite to
+        // it, it would curl down through the ceiling.
+        internal override bool Outer(Vector3 p,Vector3 n)
+        {
+            var beside=p-Inside(p,false);
+            return beside.sqrMagnitude>4e-4f && Vector3.Dot(n,beside.normalized)>-.3f;
+        }
+
+        internal override Vector3 Behind(Vector3 rest,Vector3 bent)
+        {
+            foreach(var lining in linings)
+            {
+                var room=lining;
+                room.Expand(.04f);
+                if(!room.Contains(bent)) continue;
+                // Window frames and the wall between lock and cell stand in it.
+                if(room.Contains(rest)) return rest;
+                Vector3 low=bent-room.min, high=room.max-bent;
+                float side=Mathf.Min(low.x,high.x), flat=Mathf.Min(low.y,high.y);
+                if(side<flat) bent.x=low.x<high.x ? room.min.x-.004f : room.max.x+.004f;
+                else bent.y=low.y<high.y ? room.min.y-.004f : room.max.y+.004f;
+            }
+            return bent;
+        }
+
+        internal override bool Floor(float x,float z,out float y)
+        {
+            y=z<Nose ? 0 : Raised;
+            return z<Nose ? z>-8.3f && Mathf.Abs(x)<Side : z is >9.65f and <15.2f && Mathf.Abs(x)<Beam(z);
+        }
+
+        // Hold, cell and toilet, the steps between the cupboards, and the way out.
+        static readonly Bounds[] doors={ Box(-.66f,.66f,0,2.2f,4.5f,4.72f), Box(-.52f,.64f,0,2.5f,7.6f,7.95f), Box(-.56f,-.47f,1.4f,3.42f,10.36f,11.2f), Box(-.45f,.58f,0,1.45f,7.65f,9.55f) };
+        internal override Bounds[] Doors => doors;
 
         // Crew door, ramp and the panes of the cab, starboard and middle. Glass
         // and seals hold their shape, and the metal runs out into them.

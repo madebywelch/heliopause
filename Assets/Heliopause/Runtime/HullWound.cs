@@ -47,13 +47,12 @@ namespace Heliopause
         internal static HullWound Failure(Vector3 anchor,bool eroded,bool braced,HullWalls walls)
         {
             var at=new Vector3(anchor.x,anchor.y,Station(anchor,walls));
-            var axis=new Vector3(0,Axis,at.z);
+            var axis=new Vector3(0,walls.Axis(at.z),at.z);
             var inward=axis-at;
             inward=inward.sqrMagnitude>.01f ? inward.normalized : Vector3.down;
             return new(eroded ? Kind.Eaten : Kind.Frame,at,inward,Vector3.zero,0,0,false,braced);
         }
 
-        internal const float Axis=.9f;
         internal float Reach => kind==Kind.Frame ? 9 : radius*(1+.7f*drag);
 
         internal bool Near(Vector3 p) => kind==Kind.Frame ? Mathf.Abs(p.z-point.z)<Belt+.3f : (p-point).sqrMagnitude<Reach*Reach;
@@ -136,7 +135,7 @@ namespace Heliopause
                     room=Mathf.Max(.001f,walls.Clearance(p)-.03f);
                 }
                 if(w.kind==Kind.Blow) w.Press(p,ref pressed,ref wear);
-                else if(w.kind==Kind.Frame) w.Buckle(p,ref sum,ref proud,ref wear);
+                else if(w.kind==Kind.Frame) w.Buckle(p,walls.Axis(p.z),ref sum,ref proud,ref wear);
                 else if(w.kind==Kind.Slap) sum+=w.inward*(w.depth*(1-Smooth(.5f,1,(p-w.point).magnitude/w.radius))*(1-Mathf.Max(0,Rib(p))));
                 else w.Rot(p,ref sum,ref wear);
             }
@@ -149,6 +148,10 @@ namespace Heliopause
             wear.eaten=Mathf.Clamp01(wear.eaten)*edge;
             float length=sum.magnitude,limit=.88f*room;
             if(length>1e-5f) sum*=limit*(float)Math.Tanh(length/limit)/length;
+            // What stands proud stands away from the rooms, whichever way they lie.
+            var into=walls.Inside(p)-p;
+            float toward=Vector3.Dot(proud,into);
+            if(toward>0) proud-=into*(toward/into.sqrMagnitude);
             return sum+proud*Smooth(0,.30f,frame);
         }
 
@@ -188,19 +191,19 @@ namespace Heliopause
         float Past(Vector3 p,float turn) => p.z-point.z-.16f*Mathf.Sin(2*turn+seed)-.10f*Wave(turn*.95f+seed);
 
         // The sheet parts along stretches of the crease.
-        internal bool Parted(Vector3 p)
+        internal bool Parted(Vector3 p,HullWalls walls)
         {
             if(kind!=Kind.Frame || mended) return false;
-            float dz=Past(p,Mathf.Atan2(p.y-Axis,p.x));
+            float dz=Past(p,Mathf.Atan2(p.y-walls.Axis(p.z),p.x));
             return Mathf.Abs(dz+.03f)<.10f*(.35f+Fold(p*1.3f,seed*1.9f));
         }
 
         // The skin round a broken frame folds like a crushed can. One half of
         // the hull is driven under the other, so a step runs right round it. The
         // upper lap stands proud, where the lining leaves no room behind.
-        void Buckle(Vector3 p,ref Vector3 sum,ref Vector3 proud,ref Wear wear)
+        void Buckle(Vector3 p,float axis,ref Vector3 sum,ref Vector3 proud,ref Wear wear)
         {
-            var arm=new Vector2(p.x,p.y-Axis);
+            var arm=new Vector2(p.x,p.y-axis);
             float reach=arm.magnitude;
             if(reach<.05f) return;
             arm/=reach;

@@ -24,14 +24,18 @@ namespace Heliopause
             readonly KestrelModel.Part[] parts;
             readonly Shape[] shapes;
             readonly Material[] looks;
+            readonly HullBuckle[] buckles;
+            readonly HullWalls walls;
             readonly List<Vertex> vertices=new();
             readonly List<List<int>> faces=new() { new(),new(),new() };
             readonly List<Material> trim=new();
             readonly List<Vector3> roots=new();
             readonly List<(int part,int slot,int from,Bounds box)> near=new();
 
-            internal Inside(KestrelModel.Part[] parts,Shape[] shapes,Material[] looks)
+            internal Inside(KestrelModel.Part[] parts,Shape[] shapes,Material[] looks,HullBuckle[] buckles,HullWalls walls)
             {
+                this.buckles=buckles;
+                this.walls=walls;
                 this.looks=looks;
                 this.parts=parts;
                 this.shapes=shapes;
@@ -62,6 +66,14 @@ namespace Heliopause
                     for(int k=0;k<7;k++)
                         if(Look(Eye(Bridge),Ray(.80f+.26f*k),out var hang) && hang.p.y>2) Cable(hang,k,w.seed);
                 }
+                // It hangs on the lining, which a blow can have bent as well.
+                if(buckles.Length>0)
+                    for(int i=0;i<vertices.Count;i++)
+                    {
+                        var v=vertices[i];
+                        v.p+=HullBuckle.Move(v.p,buckles,walls);
+                        vertices[i]=v;
+                    }
                 var bounds=new Bounds(vertices.Count>0 ? vertices[0].p : Vector3.zero,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
                 var paint=new List<Material> { null,null,null };

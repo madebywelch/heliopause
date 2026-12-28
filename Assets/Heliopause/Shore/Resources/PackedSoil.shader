@@ -23,6 +23,7 @@ Shader "Heliopause/Packed soil"
         float4 _Tint;
         float _Pressed;
         CBUFFER_END
+        float _EyeAboard;
 
         struct Corner { float4 p : POSITION; float3 n : NORMAL; float2 depth : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct Vertex { float4 clip : SV_POSITION; float3 world : TEXCOORD0; float3 n : TEXCOORD1; float3 local : TEXCOORD2; float depth : TEXCOORD3; };
@@ -46,7 +47,8 @@ Shader "Heliopause/Packed soil"
             // The line against the pane is as ragged as the clods that made it.
             if (_Pressed>.5) clip(i.depth+.34*(grit.g-.5)+.12*(grit.a-.5));
             // On the deck it ends at the plates, and thins out into crumbs.
-            if (_Pressed<-.5) clip(min(_Pressed<-1.5 ? 1 : HullDistance(i.local),i.depth+.32*(grit.g-.62)));
+            // From a room it ends further out, or it comes through a ceiling of thin sheet.
+            if (_Pressed<-.5) clip(min(_Pressed<-1.5 ? 1 : HullDistance(i.local)-.15*_EyeAboard,i.depth+.32*(grit.g-.62)));
             return grit;
         }
         ENDHLSL

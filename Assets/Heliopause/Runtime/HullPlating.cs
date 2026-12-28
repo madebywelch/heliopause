@@ -131,6 +131,7 @@ namespace Heliopause
         Sheet loose,trim;
         internal readonly List<Vector3> hungOutside=new(),hungInside=new();
         readonly KestrelModel cabin;
+        readonly HullLinings bays;
         KestrelModel.Part[] linings;
         Shape[] rooms;
         int trimmed;
@@ -138,12 +139,24 @@ namespace Heliopause
         // Whether a sheet feels this wound at all.
         static bool Yields(Sheet sheet,in HullWound w) => !sheet.girder || w.kind is not (HullWound.Kind.Blow or HullWound.Kind.Slap) || w.speed>=22;
 
+        // Blows that met no sheet of the skin, but may reach the floor of a room.
+        readonly List<HullWound> blunt=new();
+        HullWound[] Felt()
+        {
+            var all=new List<HullWound>(wounds);
+            all.AddRange(blunt);
+            return all.ToArray();
+        }
+
         internal bool Bent => wounds.Count>0;
-        internal bool Working => dirty || work!=null || ready.Count>0;
+        internal bool Working => dirty || work!=null || ready.Count>0 || bays?.Working==true;
+        // How far the lining of a room has come in with the skin behind it.
+        internal Vector3 Buckled(Vector3 p) => bays?.Displacement(p) ?? Vector3.zero;
 
         internal HullPlating(KestrelModel model,MeshRenderer ports,Dictionary<KestrelModel.Part,MeshRenderer> copies,KestrelModel cabin)
         {
             this.cabin=cabin;
+            if(cabin && cabin.Type.Walls!=null) bays=new(cabin);
             walls=model.Type.Walls;
             var skin=model.Type.Skin;
             foreach(var part in model.Parts)
@@ -261,7 +274,12 @@ namespace Heliopause
             var inward=hit.Normal.normalized;
             float speed=hit.Speed;
             bool faced=Trace(point-inward*.42f,inward,.84f,false,out contact);
-            if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact)) return false;
+            if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
+            {
+                // The bare frame under the hold took it. The deck above still feels it.
+                if(!hit.Slap && blunt.Count<Limit) { blunt.Add(HullWound.Blow(point,inward,Vector3.zero,speed,0,false,hit.Patched)); bays?.Set(Felt()); }
+                return false;
+            }
             if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
                 (shell-walls.Inside(shell)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
             var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
@@ -349,14 +367,16 @@ namespace Heliopause
         {
             dirty=true;
             shown=wounds.ToArray();
+            bays?.Set(Felt());
         }
 
         internal Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,walls,out _);
 
         internal void Clear()
         {
-            if(wounds.Count==0) return;
+            if(wounds.Count+blunt.Count==0) return;
             wounds.Clear();
+            blunt.Clear();
             fx?.Dispose();
             fx=null;
             Changed();
@@ -379,6 +399,7 @@ namespace Heliopause
                 fx.Dispose();
                 fx=null;
             }
+            bays?.Pump(wait);
             do
             {
                 if(work!=null && (wait || work.IsCompleted))
@@ -466,7 +487,7 @@ namespace Heliopause
                     var known=new List<int>();
                     for(int i=0;i<rooms.Length;i++) if(rooms[i]!=null) known.Add(i);
                     list.Add(new Inside(known.ConvertAll(i=>linings[i]).ToArray(),known.ConvertAll(i=>rooms[i]).ToArray(),
-                        known.ConvertAll(i=>looks[i]).ToArray()).Build(injuries,torn));
+                        known.ConvertAll(i=>looks[i]).ToArray(),HullBuckle.Of(injuries,walls),walls).Build(injuries,torn));
                 }
                 return list;
             });
@@ -589,6 +610,7 @@ namespace Heliopause
                 if(sourced) { source.Dispose(); sourced=false; }
             }
             ready.Clear();
+            bays?.Dispose();
             wounds.Clear();
             fx?.Dispose();
             fx=null;
