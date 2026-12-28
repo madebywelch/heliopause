@@ -26,20 +26,19 @@ namespace Heliopause
         internal Transform LowerFlight => lowerFlight;
         internal Transform Handrail => handrails[0];
         public bool Kestrel => upperFlight;
-        public Vector3 RampStart => Hoisted ? stairTop : Kestrel ? Landing : Hinge;
-        public Bounds HatchBounds => Hoisted ? new(hoist.Plan.Door(Door).center,new(.3f,hoist.Plan.Door(Door).size.y,hoist.Plan.Door(Door).size.z)) : Kestrel ? new(SealCenter,new(.14f,2.032f,ClearHalf*2)) :
+        public Vector3 RampStart => Laddered ? ladder.Hinge : Kestrel ? Landing : Hinge;
+        public Bounds HatchBounds => Laddered ? new(hoist.Plan.Door(Door).center,new(.3f,hoist.Plan.Door(Door).size.y,hoist.Plan.Door(Door).size.z)) : Kestrel ? new(SealCenter,new(.14f,2.032f,ClearHalf*2)) :
             new(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f));
 
         // The shoe passes horizontal before settling to the slope. Its arc
         // reaches farther than the footprint on the ground.
-        bool InStairSweep => Hoisted ? HoistSweep(game.transform.position) : game.transform.position.x<8.13f &&
+        bool InStairSweep => game.transform.position.x<8.13f &&
             Mathf.Abs(game.transform.position.z-EntryZ)<1.30f;
 
         public bool ReachShutter(Ray ray,float clear) => Moves && ReachShutter(ray,clear,game.Outside);
 
         internal bool ReachShutter(Ray ray,float clear,bool outside)
         {
-            if(Hoisted) return outside && ReachHoist(ray,clear);
             if(!Kestrel || !outside || !Grounded || game.SideHatchOpen || CanOpen ||
                ray.direction.x>-.25f || ray.origin.x<4.60f) return false;
             var cover=new Bounds(new(4.53f,.46f,EntryZ),new(.11f,3.16f,1.95f));
@@ -182,7 +181,7 @@ namespace Heliopause
 
         public void Slide(float t)
         {
-            if(Hoisted) SlidePlug(t);
+            if(Laddered) SlidePlug(t);
             else SlideLeaves(t);
         }
 

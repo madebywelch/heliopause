@@ -96,7 +96,7 @@ namespace Heliopause
         {
             if(legs[0]==null)
             {
-                if(!steps.Kestrel && !steps.Hoisted)
+                if(!steps.Kestrel && !steps.Laddered)
                 {
                     ramp=steps.transform.Find("Boarding ramp");
                     guard=steps.transform.parent.Find("Rail").GetComponent<BoxCollider>();
@@ -107,7 +107,7 @@ namespace Heliopause
             }
             var tip=steps.RampTip;
             Shader.SetGlobalVector("_FloraRamp",new Vector4(tip.x,tip.y,tip.z,1));
-            if(steps.Hoisted) Hoist(steps);
+            if(steps.Laddered) Hoist(steps);
             else if(steps.Kestrel) Stairs(steps);
             else Ramp(steps);
             // Feet compress independently. Do not clear an empty footprint

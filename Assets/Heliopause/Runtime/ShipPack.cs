@@ -31,7 +31,7 @@ namespace Heliopause
             public Vector3 Pivot;
             public int Vertices, Indices;
             internal int Start, Faces, Wear;
-            internal bool Small, Veneer;
+            internal bool Small, Veneer, Empty;
             internal Vector2[] Grain;
             internal Bounds Bounds;
             internal Mesh Made;
@@ -89,6 +89,7 @@ namespace Heliopause
                 piece.Veneer=grain[piece.Finish].sqrMagnitude>0;
                 if(piece.Veneer) piece.Grain=Map(grain[piece.Finish],piece);
                 if(piece.Parent=="Cab") binnacle?.Move(MemoryMarshal.Cast<byte,Vector3>(data.AsSpan(piece.Start,piece.Vertices*24)));
+                Strip(piece);
                 Narrow(piece);
                 Measure(piece);
                 Pieces.Add(piece);
@@ -164,6 +165,28 @@ namespace Heliopause
                 uv[i]=new Vector2(p.x+.5f*(p.y-p.z),.8660254f*(p.y+p.z));
             }
             return uv;
+        }
+
+        // What the exports still have of the stairs that a ladder has replaced: the mast
+        // and the screw beside the Dray's door and the hinge under the Turnstone's. The
+        // stairs themselves are bodies of their own, which KestrelModel leaves out. Take
+        // this away with the parts in Tools/Blender.
+        void Strip(Piece piece)
+        {
+            Bounds box=default;
+            if(piece.Path.StartsWith("Dray/",StringComparison.Ordinal)) box.SetMinMax(new(-2.72f,-.31f,7.13f),
+                new(piece.Finish.StartsWith("Dray chassis",StringComparison.Ordinal) ? -2.5f : -2.512f,2.42f,7.46f));
+            else if(piece.Path.StartsWith("Turnstone/",StringComparison.Ordinal) && piece.Finish.StartsWith("Turnstone steel",StringComparison.Ordinal))
+                box.SetMinMax(new(2.80f,-.09f,4.58f),new(2.91f,.01f,5.52f));
+            else return;
+            if(piece.Parent!="") return;
+            var corners=Corners(piece);
+            var faces=MemoryMarshal.Cast<byte,uint>(data.AsSpan(piece.Faces,piece.Indices*4));
+            bool Gone(uint i,ReadOnlySpan<Vector3> at) => i<piece.Vertices && box.Contains(at[(int)i*2]);
+            piece.Empty=true;
+            for(int i=0;i<faces.Length;i+=3)
+                if(Gone(faces[i],corners) && Gone(faces[i+1],corners) && Gone(faces[i+2],corners)) faces[i+1]=faces[i+2]=faces[i];
+                else piece.Empty=false;
         }
 
         // Keep one export format. Narrow the 32-bit file indices in place

@@ -17,6 +17,8 @@ namespace Heliopause
             // What a visitor walks up on, where plants have to give way.
             internal BoxCollider stair {get;private protected set;}
             internal BoxCollider landing {get;private protected set;}
+            // The rungs under the door of a hull with a plan.
+            internal virtual BoardingLadder Ladder => null;
 
             private protected HullPeer(CrewShip owner,KestrelModel model)
             {
@@ -105,12 +107,24 @@ namespace Heliopause
         {
             private protected readonly ShipRig rig;
             private protected float lastDoor=-1;
+            readonly BoardingLadder ladder;
+            internal override BoardingLadder Ladder => ladder;
             Collider[] solids;
             bool solid,probed;
             float lastFold=-1;
             int lastLost;
 
-            private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model) => rig=ShipRig.Of(owner.root,model.Type);
+            private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model)
+            {
+                rig=ShipRig.Of(owner.root,model.Type);
+                ladder=new(owner.root,model.Type);
+            }
+
+            public override void Dispose()
+            {
+                ladder.Dispose();
+                base.Dispose();
+            }
 
             // The controls beside its doors, with lamps that tell what the doors do.
             readonly Dictionary<ShipAir.Control,TouchPlate> controls=new();
@@ -157,8 +171,8 @@ namespace Heliopause
                     lastDoor=door;
                 }
                 if(deployment>.999f) deployment=1;
-                float lift=BoardingSteps.SwingLift(rig,deployment,extension);
-                BoardingSteps.Swing(rig,lift,lift);
+                // The host sends its rails in the place of a stair's slope.
+                ladder.Pose(Mathf.Clamp01(pitch),deployment,extension);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
                 for(int i=0;i<gear.Length;i++)

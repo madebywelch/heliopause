@@ -1,3 +1,9 @@
+0112
+- Dray and Turnstone: a rigid ladder drops when the door opens
+- You climb it yourself: W up, S down, Shift faster, Space lets go
+- Gear in while landed: the ladder slides up, never into the door
+- The same climbing out of the sea and up to the Turnstone's deck
+
 0111
 - Two robots on tracks lay a steel pad of 6 x 6 m in about 4 minutes
 - Builder, hold Q, page Robots: set them down, then pull a square out

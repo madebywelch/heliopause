@@ -415,6 +415,7 @@ namespace Heliopause
             pathBlocked=frame.RampBlocked;
             Fallback=frame.RampFallback;
             if(Deployment==frame.Ramp && pitch==frame.RampPitch && extension==frame.RampExtension) return;
+            if(Laddered) { Set(frame.RampPitch,frame.Ramp,frame.RampExtension); return; }
             pitch=frame.RampPitch;
             extension=frame.RampExtension;
             Deployment=frame.Ramp;

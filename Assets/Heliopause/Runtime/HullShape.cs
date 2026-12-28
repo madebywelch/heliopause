@@ -99,7 +99,6 @@ namespace Heliopause
             solids.RemoveRange(fixedParts,solids.Count-fixedParts);
             if(ship.Plan!=null)
             {
-                if(stair==1) Add(Foot(ship));
                 if(!ship.Ramped) return;
                 // The two leaves of the hauler as one that grows while it swings.
                 // Only the line and a glove meet it here. Lowered, it is thick below,
@@ -118,18 +117,6 @@ namespace Heliopause
                 else Add(new(-1.93f,2.62f,-18.47f),new(1.93f,2.84f,-17.60f));
             }
             if(stair==1) solids.Add(BoardingSteps.Flight);
-        }
-
-        // The lower treads of the stair that every hull with a plan lets down. Its
-        // upper ones would catch the line where it comes out of the door.
-        static Bounds Foot(ShipType ship)
-        {
-            var stair=ShipPlan.Load(ship.Plan).stair;
-            float side=Mathf.Sign(stair.foot.x);
-            Vector3 outer=stair.foot+new Vector3(.06f*side,0,-.45f), inner=Vector3.Lerp(stair.foot,stair.top,.55f);
-            var box=new Bounds(outer,Vector3.zero);
-            box.Encapsulate(new Vector3(inner.x,Mathf.Lerp(stair.foot.y,stair.top.y,.73f),outer.z+.9f));
-            return box;
         }
 
         // Push a ball out of everything it overlaps. False when it was clear.

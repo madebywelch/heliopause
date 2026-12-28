@@ -55,7 +55,6 @@ namespace Heliopause
 
         [Serializable] public sealed class Fold { public float t,inner,outer,bridge; }
         [Serializable] public sealed class Gate { public Vector3 hinge,toe; public float slope,width; public Fold[] schedule; }
-        [Serializable] public sealed class Flight { public Vector3 top,foot; public float stowed,reachDown; }
         [Serializable] public sealed class Weight { public Vector3 centreEmpty; }
         [Serializable] public sealed class Screen
         {
@@ -98,13 +97,14 @@ namespace Heliopause
         public Outlet[] main,lift,jets;
         public Opening[] openings;
         public Gate ramp;
-        public Flight stair;
         public Weight balance;
         public Screen[] screens;
         public Lamp[] lamps;
         // Only the hauler's screens stand elsewhere than her model has them.
         internal DrayBinnacle Binnacle { get; private set; }
         public Ladder[] ladders;
+
+        internal const string Stair="Stair";
 
         // Read once. The tables never change while the game runs.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -146,6 +146,8 @@ namespace Heliopause
             var plan=JsonUtility.FromJson<ShipPlan>(json);
             if(plan.bodies is not {Length:>0} || plan.colliders is not {Length:>0} || plan.sweep is not {Length:>0} || plan.legs is not {Length:4})
                 throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
+            // The stair of the drawings has given way to a ladder, see BoardingLadder.
+            plan.colliders=Array.FindAll(plan.colliders,s=>s.body!=Stair);
             if(name==ShipType.Dray.Plan) plan.Binnacle=new(plan,ShipType.Dray.Deck.Helm+ShipType.Dray.Deck.Eye);
             return plan;
         }

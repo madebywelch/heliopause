@@ -67,7 +67,9 @@ namespace Heliopause
         public int Selected { get; private set; }
         public int Dragging { get; private set; }=-1;
         public Tool this[int slot] => (uint)slot<SlotCount?Store.Slots[slot].Item:Tool.None;
-        public Tool Held => Time.time<transferEnd?Tool.Cartridge:resting?Tool.None:equipped;
+        public Tool Held => Busy?Tool.None:Time.time<transferEnd?Tool.Cartridge:resting?Tool.None:equipped;
+        // Both hands hold a ladder. What was in them hangs on the belt until they are free.
+        internal bool Busy { get; set; }
         public bool Equipped => Held==Tool.Monocular;
         public bool ScannerEquipped => Held==Tool.Detector;
         public HandheldScanner Scanner { get; }=new();

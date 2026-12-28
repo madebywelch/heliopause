@@ -280,6 +280,7 @@ namespace Heliopause
             parts.Capacity=parts.Count+pack.Pieces.Count;
             foreach(var piece in pack.Pieces)
             {
+                if(Type.Plan!=null && (piece.Empty || piece.Parent==ShipPlan.Stair)) continue;
                 if(hullOnly && !HullPath(piece.Path) || shared && replaced.Contains((piece.Path,piece.Name,piece.Finish))) continue;
                 var material=finishes[piece.Finish];
                 if(HullFinish.Engineering(piece.Name,material.name) is {} place && ageing.TryGetValue(material.name,out var create))

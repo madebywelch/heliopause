@@ -147,7 +147,7 @@ namespace Heliopause
         bool Kept(Rail rail) => rail==Rail.Hatch ? game.HatchRequested :
             game.Crew?.Visiting==true ? game.Crew.VisitingRampRequested : game.RampRequested;
 
-        bool Open(Rail rail) => rail==Rail.Stern ? game.ObservedRamp is { Aperture:>.55f } : game.HatchAperture>.6f && game.steps.Deployment==1;
+        bool Open(Rail rail) => rail==Rail.Stern ? game.ObservedRamp is { Aperture:>.55f } : game.HatchAperture>.6f && game.steps.Clear;
 
         // How far the skin is from a point, for anyone who has to stay outside it.
         internal float Clearance(Vector3 point) => hull.Nearest(point,out _);

@@ -30,14 +30,13 @@ namespace Heliopause
         // leaves them no room. They stay folded clear of the opening.
         internal bool Parked => Overturned || parked;
         bool parked;
-        public bool Requested => Grounded && (Parked || !manualStow) || game.SpaceSteps;
+        public bool Requested => Laddered || Grounded && (Parked || !manualStow) || game.SpaceSteps;
         public bool Fallback { get; private set; }
-        public bool CanOpen => Deployment==1 && Requested && !pathBlocked;
+        public bool CanOpen => Laddered || Deployment==1 && Requested && !pathBlocked;
         public bool Ready => CanOpen && !Parked;
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         internal bool IsTread(in RaycastHit hit) =>
-            Hoisted ? hit.collider==deck && Mathf.Abs(hit.transform.InverseTransformDirection(hit.normal)[deckFace])>.995f :
             (hit.collider==deck || hit.collider==toe) && Vector3.Dot(hit.normal,hit.transform.up)>.995f;
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before deploying ramp" :
@@ -97,21 +96,27 @@ namespace Heliopause
 
         // The stair of a complete hull travels on its own and leaves the ground
         // free to walk on until it is down.
-        bool Moves => Kestrel || Hoisted;
+        bool Moves => Kestrel;
 
-        bool Occupied => Hoisted ? game.Outside || game.transform.position.x*Out>1.95f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
-            game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
+        bool Occupied => game.Outside && (!Moves || InStairSweep) || !game.Outside && game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
             Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
         internal void Settle(float deployment,bool stowed,float incline,float reach)
         {
+            // A ladder follows its door. A save from the time of the stairs has nothing to say.
+            if(Laddered)
+            {
+                float open=game.HatchRequested ? 1 : 0;
+                Set(open,Deployment,0);
+                return;
+            }
             (Deployment,manualStow,pitch,extension)=(deployment,stowed,incline,reach);
             Pose();
         }
 
         public bool Toggle()
         {
-            if(!Grounded || Overturned || game.Lost || game.SideHatchOpen || game.Outside || pathBlocked ||
+            if(Laddered || !Grounded || Overturned || game.Lost || game.SideHatchOpen || game.Outside || pathBlocked ||
                 !manualStow && Occupied) return false;
             manualStow=!manualStow;
             return true;
@@ -119,7 +124,7 @@ namespace Heliopause
 
         public void Deploy()
         {
-            if(!Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Moves || InStairSweep)) return;
+            if(Laddered || !Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Moves || InStairSweep)) return;
             manualStow=false;
         }
 
@@ -195,11 +200,12 @@ namespace Heliopause
 
         void LateUpdate()
         {
+            if(Laddered) { TickLadder(Time.deltaTime); return; }
             // What the steps stood on is behind them once she lifts. At the next touchdown
             // they find the ground again, open hatch or not, until the struts are at rest.
             if(!Grounded) sampled=false;
             if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen && (!Grounded || sampled && game.Local.Settled)) return;
-            if(game.Outside && (!Moves || !Requested || Deployment==1 || InStairSweep)) return;
+            if(game.Outside && (!Moves || !Requested || Deployment==1 && game.Local.Settled || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;
             // Over nothing at all the treads lie level with the deck.
@@ -220,21 +226,8 @@ namespace Heliopause
                     // Kestrel's lift cowl stops the shaft at -45 degrees.
                     // Reserve -44 for inverted egress, past the walking limit.
                     pitch=Kestrel ? -44 : -68;
-                    // One that swings would hold the door shut there, so it hangs level.
-                    extension=!Hoisted ? 0 : (swing!=null ? High-Low : Folded-Low)/Span;
+                    extension=0;
                     Fallback=pathBlocked=false;
-                }
-                else if(Hoisted)
-                {
-                    FitHoist();
-                    // On her belly the sill is one step above the ground, and the stair
-                    // has no room below it. It stays up, and the hatch opens without it.
-                    if(pathBlocked && game.Local.Prone)
-                    {
-                        parked=true;
-                        extension=hoist.Plan.stair.stowed-HoistLow;
-                        Fallback=pathBlocked=false;
-                    }
                 }
                 else if(Kestrel) FitKestrel();
                 else FitToGround();
@@ -259,7 +252,6 @@ namespace Heliopause
 
         void Pose()
         {
-            if(Hoisted) { PoseHoist(); return; }
             if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,
             // then extend the risers. Reverse the same path on departure.

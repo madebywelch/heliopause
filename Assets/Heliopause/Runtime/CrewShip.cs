@@ -23,6 +23,7 @@ namespace Heliopause
         readonly MaterialPropertyBlock block=new();
         readonly List<(Renderer renderer,int slot)> throats=new();
         readonly HullPeer kestrel;
+        internal BoardingLadder Ladder => kestrel?.Ladder;
         internal CargoRamp Stern => kestrel?.ramp as CargoRamp;
         internal BoxCollider Stair => kestrel?.stair;
         internal BoxCollider Landing => kestrel?.landing;

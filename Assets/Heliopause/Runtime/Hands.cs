@@ -201,7 +201,7 @@ namespace Heliopause
             new(Act.SendOff,Ctx.Foot|Ctx.Space|Ctx.Earth,Btn.List,"Send the ship on without you",0,g=>g.InOrbit && g.Outside && !g.Walk.Left && !g.Crew.Visiting),
             new(Act.Refill,Ctx.Foot|Ctx.Space|Ctx.Earth,Btn.List,"Refill the suit from a bottle",0,g=>g.Pack.Reserve>0 && g.Air<99),
             new(Act.Pack,Ctx.Build|Ctx.Kit,Btn.List,"Inventory"),
-            new(Act.Steps,Ctx.Foot|Ctx.Flight,Btn.List,"Boarding steps",0,g=>!g.Outside && !g.Flying),
+            new(Act.Steps,Ctx.Foot|Ctx.Flight,Btn.List,"Boarding steps",0,g=>!g.Outside && !g.Flying && !g.steps.Laddered),
             new(Act.Mark,Ctx.Listed,Btn.List,"Mark this spot"),
             new(Act.Crew,Ctx.Listed,Btn.List,"Crew",0,g=>g.Crew?.Active==true),
             new(Act.Chat,Ctx.Listed,Btn.List,"Chat"),

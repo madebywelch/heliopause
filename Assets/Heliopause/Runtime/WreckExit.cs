@@ -78,7 +78,9 @@ namespace Heliopause
         // hatch a swimmer climbs in by hand.
         bool AimLadder()
         {
-            if(!Afloat || !Outside) return false;
+            if(!Afloat || !Outside || Feet.OnRungs) return false;
+            // The rungs under an open door are climbed like any others.
+            if(steps.Laddered && HatchRequested && !Fall.Afoot) return false;
             if(Fall.AtDoor(out _))
             {
                 focus=Use.Return;
@@ -88,8 +90,9 @@ namespace Heliopause
             if(HatchRequested && Feet.Water<=.05f) return false;
             var gap=transform.position-HatchSill;
             if((Model ? gap.x*Hull.Entry.Out : gap.x)<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;
-            focus=Use.ClimbIn;
-            Prompt="E   Climb aboard";
+            // A press opens the door of a ship with a ladder, which then comes down.
+            focus=steps.Laddered && !Crew.Visiting ? Use.Hatch : Use.ClimbIn;
+            Prompt=focus==Use.Hatch ? "E   Open hatch" : "E   Climb aboard";
             return true;
         }
 
@@ -175,8 +178,6 @@ namespace Heliopause
             internal Quaternion look,turn,facing;
             internal float yaw,pitch,time,span;
             internal int pulls;
-            // Up or down a ladder, with no earth to squeeze past.
-            internal bool rungs;
         }
         WayThrough passage;
         bool Passing => passage.span>0;
@@ -218,8 +219,8 @@ namespace Heliopause
             if(p.pulls<3 && u>.05f+.3f*p.pulls)
             {
                 p.pulls++;
-                sounds.Scrape(p.rungs ? .2f : .7f);
-                if(!p.rungs && HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
+                sounds.Scrape(.7f);
+                if(HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
             }
             var through=(p.end.x>p.feet.x ? Vector3.right : Vector3.left);
             Vector3 Way(Vector3 from,Vector3 by,Vector3 to)
@@ -230,7 +231,7 @@ namespace Heliopause
             }
             var top=p.end+p.facing*new Vector3(0,Height,.11f);
             transform.SetPositionAndRotation(Way(p.feet,p.gap-Vector3.up*.55f,p.end),Quaternion.Slerp(p.turn,p.facing,s));
-            var ahead=p.rungs ? p.facing : Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
+            var ahead=Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
             var final=p.facing*Quaternion.Euler(p.pitch,0,0);
             var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(DoorSlide+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
             float effort=Mathf.Sin(Mathf.PI*u);

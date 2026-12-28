@@ -355,7 +355,10 @@ namespace Heliopause
             float now=game.steps.Deployment;
             int direction=now>lastStair?1:now<lastStair?-1:0;
             lastStair=now;
-            if(direction!=0 && direction!=stairMotion) Cue(stairs,direction>0?stairsOut:stairsIn);
+            // A ladder runs out in a third of the time, and its latches fall in at the end.
+            bool rungs=game.steps.Laddered;
+            if(direction!=0 && direction!=stairMotion) Cue(stairs,direction>0?stairsOut:stairsIn,rungs?1.7f:1);
+            else if(rungs && direction==0 && stairMotion!=0 && now is 0 or 1) Cue(stairs,locks.Next(),now==1?1.22f:1.06f);
             stairMotion=direction;
             if(!stairs.isPlaying) return;
             bool outside=game.Exterior || game.Outside;

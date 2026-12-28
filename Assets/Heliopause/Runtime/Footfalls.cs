@@ -105,6 +105,7 @@ namespace Heliopause
 
         Bank Surface(RaycastHit hit)
         {
+            if (rung) return ramp;
             var support = hit.collider;
             if (!support) return null;
             var deck = support.transform;
@@ -133,6 +134,15 @@ namespace Heliopause
             heel == soil || heel == gravel ? loose :
             // A clean sole rolls off plate without dragging grit across it.
             heel == rock ? hard : null;
+
+        // A boot that finds a rung.
+        bool rung;
+        internal void Rung(bool left, float impact)
+        {
+            rung = true;
+            Play(default, left, impact);
+            rung = false;
+        }
 
         public AudioClip Play(RaycastHit hit, bool left, float impact, float water = 0)
         {

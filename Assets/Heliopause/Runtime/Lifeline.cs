@@ -263,16 +263,14 @@ namespace Heliopause
             }
         }
 
-        // Height of the deck, the unfolded steps or the ramp under a point.
+        // Height of the deck, the unfolded steps of the Kestrel or the ramp under a point.
         float Tread(Vector3 p)
         {
             if(Ship.Plan!=null)
             {
                 if(p.z<Ship.Aft.Sill.z) return Abs(p.x)<1.9f && p.z>Ship.Aft.Sill.z-5.8f ? .02f : float.NegativeInfinity;
-                var stair=ShipPlan.Load(Ship.Plan).stair;
-                float x=p.x*Ship.Entry.Out, head=Abs(stair.top.x), foot=Abs(stair.foot.x);
-                if(x<head) return .02f;
-                return x<foot && Abs(p.z-Ship.Entry.Z)<.45f ? (head-x)*(stair.top.y-stair.foot.y)/(foot-head) : float.NegativeInfinity;
+                // Her ladder stays in its drawer in orbit, so the deck ends at the sill.
+                return p.x*Ship.Entry.Out<Ship.Entry.Seal+.15f ? .02f : float.NegativeInfinity;
             }
             if(p.z<CargoRamp.Hinge.z) return Abs(p.x)<1.9f && p.z>-24.9f ? .02f : float.NegativeInfinity;
             if(p.x<3.8f) return .02f;

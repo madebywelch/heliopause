@@ -89,6 +89,8 @@ namespace Heliopause
             Resources.UnloadAsset(text);
             if(plan.motion is not {Length:>0} || plan.channels is not {Length:>0} || plan.colliders is not {Length:>0} || plan.levels is not {Length:>1})
                 throw new System.IO.InvalidDataException("TurnstonePlan.json has no motion, solids or levels");
+            // Her stair has given way to a ladder that no other part has to wait for.
+            plan.holds=System.Array.FindAll(plan.holds,h=>h.channel!="stair" && h.needs!="stair");
             return known=plan;
         }
     }

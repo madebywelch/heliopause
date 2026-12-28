@@ -87,7 +87,7 @@ namespace Heliopause
 
         bool parted;
         public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true || game.Outside && !game.Hovering &&
-            !game.InOrbit && !game.WaterSite && ((game.Rotation*Vector3.up).y<.9999f || game.steps.Steep(body.position));
+            !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
         internal Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
@@ -136,12 +136,13 @@ namespace Heliopause
 
         void Sway()
         {
+            if(climber?.Sway()==true) return;
             float s=Mathf.SmoothStep(0,1,unsteady);
             balance.SetPositionAndRotation(body.position+slip*s,body.rotation*Quaternion.Slerp(Quaternion.identity,lean,s));
         }
 
         // Of the head on that body.
-        internal Quaternion Gaze(float pitch) => unsteady<=0 ? Quaternion.Euler(pitch,0,0) :
+        internal Quaternion Gaze(float pitch) => unsteady<=0 && !OnRungs ? Quaternion.Euler(pitch,0,0) :
             Quaternion.Inverse(balance.localRotation)*Quaternion.Slerp(Quaternion.identity,roll,Mathf.SmoothStep(0,1,unsteady))*Quaternion.Euler(pitch,0,0);
 
         // What the legs were doing when the deck ended.
@@ -168,6 +169,7 @@ namespace Heliopause
         // The suit is adrift. Nothing here may think it still has a floor.
         internal void Leave()
         {
+            climber?.Leave(true);
             Grounded=Climbing=sliding=false;
             Land();
             Resize(0);
@@ -285,6 +287,7 @@ namespace Heliopause
 
         public void Reset()
         {
+            climber?.Leave(false);
             Grounded = Climbing = false;
             Land();
             Resize(0);
@@ -366,8 +369,8 @@ namespace Heliopause
 
         bool ClimbRamp(Vector3 travel)
         {
-            // Nobody climbs from the ground into a hull whose stair always reaches down.
-            if (game.steps.Hoisted) return false;
+            // A hull with a ladder has rungs for it.
+            if (game.steps.Laddered) return false;
             if (game.steps.Overturned)
             {
                 float approach=travel.sqrMagnitude>0 ? travel.x : body.forward.x;
@@ -491,6 +494,7 @@ namespace Heliopause
         internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
+            if (Rungs.Tick(input,fast,control && jumpPressed,control,dt)) return;
             bool gravityWalk=GravityWalk;
             // Dug ground has a way of walking of its own, whichever way the ship lies.
             bool soft=SoftGround(), own=gravityWalk || soft;
@@ -506,7 +510,13 @@ namespace Heliopause
                 if(unsteady>0) Sway();
             }
             else if (!own && haul<0 && !motor.enabled) motor.enabled=true;
-            if (gravityWalk && !Climbing) gravityMotor.PushOut();
+            if (gravityWalk && !Climbing)
+            {
+                // Somebody who has just let go of a ladder feels no shove from it.
+                var stood=body.position;
+                gravityMotor.PushOut();
+                if(unsteady>0 && stood!=body.position) { slip+=stood-body.position; Sway(); }
+            }
             // A crash drives the ground through the cabin, and a wreck that is pulled
             // out drags the cabin through it. Nobody aboard may ride up on it.
             bool passing=game.Local.Passing && !game.Outside;
@@ -669,7 +679,8 @@ namespace Heliopause
             // A probe can veto a footstep over a ledge. Once the boots leave
             // the ramp, only a collision can stop the jump.
             // Off the ground the edge of the treads is where walking ends and floating or falling starts.
-            if (outside && !soft && (!game.Aloft || game.Fall?.Afoot==true) && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
+            if (outside && !soft && (!game.Aloft || game.Fall?.Afoot==true) && supported && !jump && !Climbing && step.sqrMagnitude > 0 &&
+                !(fast && game.steps.OnSill(body.position)) && !CanStepOntoShore(step))
                 step = momentum = Vector3.zero;
             // Nobody runs off the treads, a roof or down a hatch with the keys released.
             if (pushing && input == Vector3.zero && step.sqrMagnitude > 0 && Drops(body.position + step + momentum.normalized*.12f))
@@ -704,7 +715,7 @@ namespace Heliopause
                 if (!supported) VerticalSpeed = climb;
             }
             if (motor.slopeLimit != (outside ? 50 : 45)) motor.slopeLimit = outside ? 50 : 45;
-            float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : soil.Stoops && !low && stance>0 ? .04f : stepOffset;
+            float offset = !supported ? 0 : soil.Stoops && !low && stance>0 ? .04f : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)
             {
@@ -951,13 +962,14 @@ namespace Heliopause
             // A tilted capsule rides higher above the middle of the tread
             // than its contact point. Include the downhill probe offset.
             float depth = GravityWalk ? 1.48f : 1.12f;
+            // One long step down from a sill that lies too low for its ladder.
+            if (game.steps.OnSill(body.position)) depth = Mathf.Max(depth,1.2f);
             if (game.steps.Overturned && (Kestrel.Active || !game.seal.enabled) &&
                 body.position.x<(Kestrel.Active?5.14f:3.2f) &&
                 Mathf.Abs(body.position.z-(Kestrel.Active?KestrelWalk.Entrance:-3.32f))<.7f) depth=2.7f;
-            if (game.steps.Fallback && game.steps.Ready && step.x*(game.steps.Hoisted?game.ObservedHull.Entry.Out:1) > 0)
+            if (game.steps.Fallback && game.steps.Ready && !game.steps.Laddered && step.x > 0)
             {
                 var delta = to - game.steps.RampTip;
-                if (game.steps.Hoisted) delta.x *= game.ObservedHull.Entry.Out;
                 if (Mathf.Abs(delta.z) < (Kestrel.Active ? .72f : .56f) && delta.x > -.12f && delta.x < 1.5f)
                     depth = Mathf.Max(depth, .52f + delta.y + RampReach);
             }
@@ -979,7 +991,7 @@ namespace Heliopause
 
     // The local and remote views use the same bind points, boot placement,
     // arm swing and knee solver. A copied suit already has articulated pivots.
-    internal sealed class SuitRig
+    internal sealed partial class SuitRig
     {
         internal const float NeckGive=.12f;
         readonly Transform body, suit, torso, helmet;
@@ -1227,12 +1239,10 @@ namespace Heliopause
                 var position = body.position;
                 bool ramp = Kestrel.Active && position.x is > 3.2f and < 8.2f &&
                     Mathf.Abs(position.z-KestrelWalk.Entrance) < 1.3f;
-                // The stair of a hull with a plan falls a metre over seventy centimetres.
-                bool steep = BoardingSteps.OnFlight(Fleet.Active, position);
-                float probe = ramp || steep ? .46f : .25f;
+                float probe = ramp ? .46f : .25f;
                 if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
                     out var floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && Vector3.Dot(floor.normal,body.up) > (steep ? .5f : ramp ? .7f : .72f))
+                    && Vector3.Dot(floor.normal,body.up) > (ramp ? .7f : .72f))
                 {
                     if (floor.colliderEntityId != Floor.colliderEntityId)
                     {
@@ -1399,11 +1409,28 @@ namespace Heliopause
                     5*lateral,side*(3*weight+7*airborne+.9f*breath) - 4*lateral*wave);
                 elbow.localRotation = Quaternion.Euler((-11*weight - 19*airborne - 30*crouch)*free,0,0);
                 Wrist.localRotation = Quaternion.identity;
+                Stand(body, OnStair ? .21f : .55f - .37f * crouch - Mathf.Max(0,raised-.08f), boot*Vector3.forward);
+            }
+
+            // On a rung or a step above the other boot, wherever the sole is told to be.
+            internal void Tread(Transform body, Vector3 sole, Quaternion toe)
+            {
+                OnStair = onSoil = false;
+                Floor = default;
+                boot = Quaternion.Inverse(body.rotation)*toe;
+                foot = body.InverseTransformPoint(sole) + .171f*(boot*Vector3.up);
+            }
+
+            internal void Kneel(Transform body, float apart) => Stand(body, .2f, boot*new Vector3(side*.55f*apart,0,1));
+
+            void Stand(Transform body, float least, Vector3 ahead)
+            {
+                var facing = body.rotation;
                 var target = foot - body.InverseTransformPoint(thigh.position);
-                float length = Mathf.Clamp(target.magnitude, OnStair ? .21f : .55f - .37f * crouch - Mathf.Max(0,raised-.08f), upper.magnitude + lower.magnitude);
+                float length = Mathf.Clamp(target.magnitude, least, upper.magnitude + lower.magnitude);
                 Vector3 axis = target.normalized;
                 float along = (upper.sqrMagnitude - lower.sqrMagnitude + length * length) / (2 * length);
-                Vector3 bend = Vector3.ProjectOnPlane(boot*Vector3.forward,axis).normalized;
+                Vector3 bend = Vector3.ProjectOnPlane(ahead,axis).normalized;
                 Vector3 joint = axis * along + bend * Mathf.Sqrt(Mathf.Max(0, upper.sqrMagnitude - along * along));
                 thigh.rotation = facing * Quaternion.FromToRotation(upper, joint);
                 knee.rotation = facing * Quaternion.FromToRotation(lower, axis * length - joint);

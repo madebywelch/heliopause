@@ -109,6 +109,7 @@ namespace Heliopause
                         foreach(var part in game.Model.Parts) Bind(part,part.Renderer,game.Model.Type.Skin);
                 }
                 else BindLegacy(game.damage.skin.transform);
+                if(game.steps.Ladder is { } ladder) Bind(ladder.Skin);
             }
             Draw(ice,game.ObservedRamp as CargoRamp);
         }

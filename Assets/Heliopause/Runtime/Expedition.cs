@@ -195,7 +195,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? KestrelLounge.Yaw : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Rungs, Printer, Foam, Closet }
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet }
         Use focus;
 
         void Start()
@@ -578,7 +578,7 @@ namespace Heliopause
             }
             float dt = Time.deltaTime;
             if(Seat==Station.Riding) { Simulate(k,dt); return; }
-            if(!Crew.Visiting && !Outside && !ChangingSeat && (Seat is Station.Walking or Station.Helm) && k.Down(Act.Steps))
+            if(!Crew.Visiting && !Outside && !ChangingSeat && (Seat is Station.Walking or Station.Helm) && !steps.Laddered && k.Down(Act.Steps))
             {
                 bool accepted=steps.Toggle();
                 Notify(accepted ? steps.Requested?"Deploying ramp":"Retracting ramp" : steps.HatchHint,1.5f);
@@ -809,13 +809,14 @@ namespace Heliopause
 
         bool NeedsService => damage.CanPatch;
         public bool InHatch(Vector3 feet) => Model
-            ? ObservedHull.Entry.Blocked(feet)
+            ? ObservedHull.Entry.Blocked(feet) || steps.OnLadder(feet)
             : Mathf.Abs(feet.x-1.83f)<.55f && Mathf.Abs(feet.z+3.32f)<.85f;
 
         void Focus()
         {
             Aim();
             if(Feet.EdgeInReach && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="Space   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
+            if(Feet.RungsAhead && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="W   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(!ChangingSeat && !Exterior && (Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
         }
 
@@ -857,7 +858,7 @@ namespace Heliopause
                 if(AimFreight(ray)) return;
                 if(AimCloset(ray)) return;
                 if(AimHome(ray)) return;
-                if(AimLadder() || AimRungs(ray)) return;
+                if(AimLadder()) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
                 bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 if(contact && TouchPlate.Passed(ray,surface.collider)) return;
@@ -947,7 +948,7 @@ namespace Heliopause
                     focus=Use.Berth;
                     Prompt="E   Lie down";
                 }
-                else if(steps.Hoisted && steps.Overturned && !Outside)
+                else if(steps.Laddered && steps.Overturned && !Outside)
                 {
                     // The steps to the door lead over a man's height of ceiling now.
                     focus=Use.ClimbOut;
@@ -966,7 +967,6 @@ namespace Heliopause
                 case Use.Dig: DigOut(); break;
                 case Use.ClimbOut: ClimbOut(); break;
                 case Use.ClimbIn: ClimbIn(); break;
-                case Use.Rungs: Climb(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
                 case Use.Crane: TakeCrane(); break;

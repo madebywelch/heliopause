@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0111";
+        public const string BuildNumber="0112";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -148,7 +148,7 @@ namespace Heliopause
                 if(game.InOrbit && !game.DoorOpen) return "Press E at the hatch to let the air out and open it. A line clips on by itself before you step outside.";
                 if(game.Aloft && game.DoorOpen && !game.InOrbit) return game.Tethers ? "A line clips on before the wind takes you out. Hold Ctrl near an open door to stay inside." : "There is no line this low. Hold Ctrl near an open door, or the wind takes you out.";
                 if(game.RampUnsealed) return "Use E at the starboard control beside the stern opening to raise and seal the ramp.";
-                if(game.SideHatchOpen) return "Aim at the hatch and press E to close it before retracting the steps with B.";
+                if(game.SideHatchOpen && !game.steps.Laddered) return "Aim at the hatch and press E to close it before retracting the steps with B.";
                 if(game.steps.CanOpen && game.steps.Fallback) return "The steps end above uneven ground. Check the drop before stepping off.";
                 if(!game.Hovering && !game.InOrbit && !game.Afloat && !game.steps.Requested)
                     return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";

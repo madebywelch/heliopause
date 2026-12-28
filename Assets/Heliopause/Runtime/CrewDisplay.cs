@@ -250,6 +250,7 @@ namespace Heliopause
             Vector3 feet, walking;
             Quaternion facing;
             readonly CrewPath steps=new();
+            readonly Rungway way=new();
             // As drawn, in the observer's frame.
             Vector3 drawn, pace;
             Quaternion heading=Quaternion.identity;
@@ -377,7 +378,10 @@ namespace Heliopause
                 Range=suit!=null?range*.8f:range;
                 bool busy=carried!=null || cell!=null || game.Crew.Get<CrewGear>()?.For(Peer).Held is not (null or Inventory.Tool.None);
                 bool line=frame.Floating || frame.Rail!=0;
-                bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || this==display.first || this==display.second ||
+                // On a ladder the arms and legs belong to its rungs.
+                var rungs=ground || seated || line ? null : Rungway.Under(deck.Pilot.Hull,deck.external?deck.ship?.Ladder:game.steps.Ladder,
+                    Quaternion.Inverse(deck.rotation)*(drawn-deck.position),way);
+                bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
                     busy && range<Holding;
                 glass.Step(dt,frame.Outside && game.weather.LocalAir.Rain>.15f || game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut,game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field);
@@ -395,7 +399,7 @@ namespace Heliopause
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
                     Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
-                    Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut);
+                    Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.Carry(seated?null:carried);
                 suit.Haul(cell);

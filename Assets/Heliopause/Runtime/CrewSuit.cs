@@ -43,6 +43,8 @@ namespace Heliopause
             internal float Line, Gate, Steps;
             internal Vector3 Deck;
             internal Quaternion Turn;
+            // What they climb, or nothing.
+            internal Rungway Rungs;
             // The real plates, when it is the ship this player is on as well.
             internal RainContact Plating;
         }
@@ -173,6 +175,7 @@ namespace Heliopause
             if(!body) return;
             var outfit=game.Crew?.Get<CrewGear>()?.Worn(peer)??Outfit.Field;
             if(!dressed || worn!=outfit) Dress(outfit);
+            if(tie.Rungs!=null) facing=tie.Turn*tie.Rungs.Facing;
             body.SetPositionAndRotation(feet,facing);
             // Two players can occupy the same patch of deck. Keep the local
             // camera outside the helmet lining, including just after boarding.
@@ -241,6 +244,14 @@ namespace Heliopause
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
                 grounded,0,gait.Look,breath:lungs.Swell);
             Tether(step,tie);
+            if(tie.Rungs is not { } rungs) return;
+            // Their boots tell how far up they are, and with that where every limb is.
+            float up=rungs.Find((Quaternion.Inverse(tie.Turn)*(feet-tie.Deck)).y);
+            var (left,right,_)=rungs.Boots(up);
+            var (a,b)=rungs.Hands(up);
+            rig.Climb(tie.Deck,tie.Turn,left,right,a,b,1,1,rungs.Lean(up),lungs.Swell);
+            rig.Look(gait.Look);
+            working=true;
         }
 
         void Adrift(Vector3 velocity,float step,in Tie tie)
