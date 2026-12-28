@@ -51,7 +51,7 @@ namespace Heliopause
         internal bool Blocked(Vector3 feet)
         {
             float radius=motor.radius+motor.skinWidth;
-            return feet.y is >-.4f and <2.02f && Mathf.Abs(feet.z-plane)<radius+.09f &&
+            return feet.y>-.4f && feet.y<(game.steps.Overturned ? 2.4f : 2.02f) && Mathf.Abs(feet.z-plane)<radius+.09f &&
                 Mathf.Abs(feet.x)<half+radius;
         }
 

@@ -5,7 +5,7 @@ namespace Heliopause
 {
     // The controller moves in the ship's frame. Animate only the distance it
     // actually travelled, so pushing on a closed hatch cannot produce footsteps.
-    public sealed class Footing
+    public sealed partial class Footing
     {
         readonly Expedition game;
         readonly CharacterController motor;
@@ -273,9 +273,12 @@ namespace Heliopause
         // Test the full rounded top of the capsule, including the skin margin.
         float Headroom(float height)
         {
-            Vector3 top = body.TransformPoint(motor.center) + body.up * (motor.height * .5f - motor.radius);
-            float margin = motor.skinWidth + .025f;
-            if (Physics.SphereCast(top, motor.radius, body.up, out var hit, height + margin,
+            // From a little below, or a wall that leans over the head is missed by a
+            // sphere that already touches it.
+            float below = GravityWalk ? .12f : 0;
+            Vector3 top = body.TransformPoint(motor.center) + body.up * (motor.height * .5f - motor.radius - below);
+            float margin = motor.skinWidth + .025f + below;
+            if (Physics.SphereCast(top, motor.radius - (GravityWalk ? .02f : 0), body.up, out var hit, height + margin,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return Mathf.Max(0, hit.distance - margin);
             return height;
@@ -486,6 +489,7 @@ namespace Heliopause
                     & CollisionFlags.Below) != 0;
             bool supported = Grounded && load>0 && beaching<=0 && (gravityWalk || motor.isGrounded ||
                 outside && TerrainGap(body.position,out float gap) && Mathf.Abs(gap)<.002f);
+            if (PullsUp(travelDirection,control && jumpPressed,control && ascend,supported,control,dt)) return;
             bool jump = supported && jumpPressed;
             if (jump && Headroom(.18f) >= .18f)
             {

@@ -1,3 +1,7 @@
+0079
+- Upside down in your ship: Space climbs over sills, through doors
+- The Dray's prompt shows F to repair the hull when she lies capsized
+
 0078
 - Dray: the black mirrors in front of her side windows are gone
 - Trike, Drover, fuel cells: no printed words, numbers or dead dials

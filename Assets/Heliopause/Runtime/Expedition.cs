@@ -747,6 +747,7 @@ namespace Heliopause
         void Focus()
         {
             Aim();
+            if(Feet.EdgeInReach && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="Space   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(!ChangingSeat && !Exterior && (Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
         }
 
@@ -883,6 +884,7 @@ namespace Heliopause
                     // The steps to the door lead over a man's height of ceiling now.
                     focus=Use.ClimbOut;
                     Prompt="E   Climb out";
+                    if(NeedsService) Prompt+="      F   "+damage.PatchAction;
                 }
             }
         }

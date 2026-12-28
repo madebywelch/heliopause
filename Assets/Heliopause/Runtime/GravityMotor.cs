@@ -4,7 +4,7 @@ namespace Heliopause
 {
     // CharacterController assumes Y-up. On a capsized vessel the scenery is
     // still ship-relative, so sweep the same walking capsule along gravity.
-    internal sealed class GravityMotor
+    internal sealed partial class GravityMotor
     {
         // Three faces meet at every corner of a box, and however a ship lies one
         // of them is no steeper than 55 degrees. Boots that hold on to 60 always

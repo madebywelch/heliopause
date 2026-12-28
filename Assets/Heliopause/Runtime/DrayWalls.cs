@@ -23,8 +23,8 @@ namespace Heliopause
         {
             float x=feet.x, y=feet.y, z=feet.z;
             if(z<-8.64f || z>16.2f) return true;
-            if(z>Nose) return y<Tread(z)-.3f || y>Overhead || Mathf.Abs(x)>Beam(z);
-            if(y<-.22f || y>Ceiling || x>Side+.1f) return true;
+            if(z>Nose) return y<Tread(z)-.3f || y>Overhead+.06f || Mathf.Abs(x)>Beam(z);
+            if(y<-.22f || y>Ceiling+.06f || x>Side+.1f) return true;
             // The doorway is as deep as the wall. Its plug seals the outer face.
             return x<(z is >5.92f and <7.08f && y<2.13f ? Plug : -Side-.1f);
         }
