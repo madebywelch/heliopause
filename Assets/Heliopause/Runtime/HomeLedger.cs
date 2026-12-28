@@ -15,15 +15,18 @@ namespace Heliopause
     internal enum CableEnd : byte { None, Stretched, Left }
 
     // The heavy cable of the ground post. In somebody's hands, in the port of
-    // one ship, or on its reel.
+    // one ship, on the ground where it was let go, or on its reel.
     internal struct HomeCable
     {
         internal const float Length=30;
         internal int Carrier, Ship;
         internal HomeLever Lever;
         internal byte Count; // Rises with every connection.
+        internal bool Lies;
+        // In the axes of the home: where the plug lies, or would if it slipped now.
+        internal Vector3 Spot;
         internal static readonly HomeCable Reeled=new() { Carrier=-1, Ship=-1 };
-        internal readonly bool Free => Carrier<0 && Ship<0;
+        internal readonly bool Free => Carrier<0 && Ship<0 && !Lies;
         internal readonly bool Plugged => Ship>=0;
     }
 
@@ -177,7 +180,7 @@ namespace Heliopause
             float gap=Gap(p,margin);
             foreach(var f in Fittings.Values)
                 if(f.Mount==HomeMount.Ground && HomeShape.Stands(f.Kind))
-                    gap=Mathf.Min(gap,new Vector2(p.x-f.Position.x,p.y-f.Position.z).magnitude-.5f);
+                    gap=Mathf.Min(gap,new Vector2(p.x-f.Position.x,p.y-f.Position.z).magnitude-(f.Kind==HomeKind.Solar?1.25f:.5f));
             return gap;
         }
 
@@ -1125,10 +1128,11 @@ namespace Heliopause
             switch(ask)
             {
                 case CableAsk.Take:
-                    if(!cable.Free) return HomeRefusal.Changed;
-                    if(!near) return HomeRefusal.Reach;
+                    if(cable.Carrier>=0) return HomeRefusal.Changed;
+                    if(cable.Plugged?!world.AtPort(edit.Peer,cable.Ship,site):cable.Lies?!world.Reaches(edit.Peer,site,cable.Spot):!near) return HomeRefusal.Reach;
                     foreach(var other in sites) if(other.Cable.Carrier==edit.Peer) return HomeRefusal.Cable;
-                    cable.Carrier=edit.Peer;
+                    site.Power.Unplug();
+                    cable=new HomeCable { Carrier=edit.Peer, Ship=-1, Count=cable.Count, Spot=cable.Free?post.Position:cable.Spot };
                     return HomeRefusal.None;
                 case CableAsk.Connect:
                     if(cable.Carrier!=edit.Peer || edit.State>(byte)HomeLever.ToShip) return HomeRefusal.Changed;
@@ -1138,6 +1142,13 @@ namespace Heliopause
                     return HomeRefusal.None;
                 case CableAsk.Stow:
                     if(cable.Free) return HomeRefusal.Changed;
+                    if(edit.State==(byte)LetGo)
+                    {
+                        if(cable.Carrier!=edit.Peer) return HomeRefusal.Changed;
+                        Lay(site);
+                        change.State=(byte)CableEnd.Stretched;
+                        return HomeRefusal.None;
+                    }
                     if(cable.Carrier!=edit.Peer && !near && !(cable.Plugged && world.AtPort(edit.Peer,cable.Ship,site))) return HomeRefusal.Reach;
                     Reel(site);
                     return HomeRefusal.None;
@@ -1156,11 +1167,21 @@ namespace Heliopause
             site.Cable=new HomeCable { Carrier=-1, Ship=-1, Count=site.Cable.Count };
         }
 
-        // The ship moved off or the pilot walked too far. Nothing breaks.
+        // Asked for instead of stowing: the plug slips from the hand.
+        internal const HomeLever LetGo=(HomeLever)1;
+        static void Lay(HomeSite site)
+        {
+            site.Power.Unplug();
+            site.Cable=new HomeCable { Carrier=-1, Ship=-1, Count=site.Cable.Count, Lies=true, Spot=site.Cable.Spot };
+        }
+
+        // The ship moved off or the pilot was carried away. Nothing breaks, and
+        // the plug lies where that happened.
         internal void Release(HomeSite site,CableEnd why)
         {
             if(site.Cable.Free) return;
-            Reel(site);
+            if(why==CableEnd.None) Reel(site);
+            else Lay(site);
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.Cable, Key=(ushort)CableAsk.Stow, State=(byte)why });
         }

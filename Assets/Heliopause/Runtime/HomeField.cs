@@ -114,6 +114,12 @@ namespace Heliopause
             internal readonly List<(CellSocket socket,Transform mount,ushort wall)> Sockets=new();
             internal HomeCord Cords, Cord;
             internal (Vector3 from,Vector3 to,bool plugged) Laid;
+            // The way of the ship cable, whether it is at its end, and when the reel took it in.
+            internal readonly HomeWay Way=new();
+            internal readonly List<Vector3> Line=new();
+            internal (Vector3 at,Vector3 way) Tip;
+            internal bool Taut;
+            internal float Tautened=-9, Wound=-1;
         }
 
         // Copies of one part. The values that differ between them reach the
@@ -164,7 +170,7 @@ namespace Heliopause
         readonly Plane[] frustum=new Plane[6];
         readonly AudioSource[] voices=new AudioSource[4];
         readonly AudioSource fan, swish;
-        readonly Takes opening, closing, setting, latching, lockers, unlockers, switching;
+        readonly Takes opening, closing, setting, creaking, latching, lockers, unlockers, switching;
         readonly AudioClip sheet;
         AudioClip stroke;
         int voice;
@@ -212,6 +218,7 @@ namespace Heliopause
             opening=new Takes("Ship/LeafOpen",3);
             closing=new Takes("Ship/LeafClose",3);
             setting=new Takes("Ship/CargoSet",3);
+            creaking=new Takes("Ship/HullCreak",5);
             latching=new Takes("Ship/CargoLatch",3);
             unlockers=new Takes("Ship/LockerOpen",3);
             lockers=new Takes("Ship/LockerClose",3);
@@ -252,11 +259,12 @@ namespace Heliopause
             if(stroke) Object.Destroy(stroke);
         }
 
-        static void Release(View v)
+        void Release(View v)
         {
             foreach(var (socket,_,_) in v.Sockets) socket.Dispose();
             v.Cords?.Dispose();
             v.Cord?.Dispose();
+            foreach(var m in v.Movers) sails.Remove(m.Solid);
             v.Bake?.Wait();
             if(v.Hull) Object.Destroy(v.Hull);
             if(v.Shell && v.Shell.sharedMesh) Object.Destroy(v.Shell.sharedMesh);
@@ -972,9 +980,9 @@ namespace Heliopause
             block=default;
             Vector3 bulk=f.Kind switch
             {
-                HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.62f,.17f),
-                HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.38f,.47f,.23f), HomeKind.PowerPost=>new(.19f,.6f,.17f),
-                HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.52f,.7f,.38f),
+                HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
+                HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
+                HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f), _=>default
             };
             if(bulk==default) return false;
@@ -1274,6 +1282,7 @@ namespace Heliopause
                 view=v;
                 if(hit.collider!=v.Shell)
                 {
+                    foreach(var m in v.Movers) if(hit.collider==m.Solid) fitting=m.Id;
                     foreach(var d in v.Doors) if(hit.collider==d.Leaves[0] || hit.collider==d.Leaves[1]) key=d.Key;
                     return true;
                 }

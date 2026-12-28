@@ -94,8 +94,12 @@ namespace Heliopause
                 var way=Vector3.zero;
                 for(int i=0;i<count;i++)
                 {
-                    if(!Hull(touching[i])) continue;
+                    // A solar panel turns after the sun and pushes whoever stands in its way
+                    // aside or lifts them. It never presses anybody into the ground.
+                    bool sail=game.Home?.Sail(touching[i])==true;
+                    if(!sail && !Hull(touching[i])) continue;
                     var out_=Escape((BoxCollider)touching[i],low,high,Radius);
+                    if(sail && Vector3.Dot(out_,Up)<0) out_=Vector3.ProjectOnPlane(out_,Up);
                     if(out_.magnitude>deepest) (deepest,way)=(out_.magnitude,out_);
                 }
                 if(way==Vector3.zero) return;

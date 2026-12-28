@@ -195,7 +195,8 @@ namespace Heliopause
             w.Write(site.Id); w.Write(whole); w.Write(site.Revision); w.Write(site.Stock); w.Write(site.Owner);
             Anchor(w,site.Anchor);
             w.Write(site.Name);
-            w.Write(site.Cable.Carrier); w.Write(site.Cable.Ship); w.Write((byte)site.Cable.Lever); w.Write(site.Cable.Count);
+            w.Write(site.Cable.Carrier); w.Write(site.Cable.Ship); w.Write((byte)site.Cable.Lever); w.Write(site.Cable.Count); w.Write(site.Cable.Lies);
+            w.Write(site.Cable.Spot.x); w.Write(site.Cable.Spot.y); w.Write(site.Cable.Spot.z);
             w.Write((byte)change.Action); w.Write(change.Key); w.Write(change.Fitting); w.Write((byte)change.Kind); w.Write(change.State);
             var set=new List<HomePart>();
             foreach(var p in site.Parts.Values)
@@ -602,9 +603,10 @@ namespace Heliopause
             int revision=r.ReadInt32(), kg=r.ReadInt32(), owner=r.ReadInt32();
             var anchor=Anchor(r);
             string name=r.ReadString();
-            var cable=new HomeCable { Carrier=r.ReadInt32(), Ship=r.ReadInt32(), Lever=(HomeLever)r.ReadByte(), Count=r.ReadByte() };
+            var cable=new HomeCable { Carrier=r.ReadInt32(), Ship=r.ReadInt32(), Lever=(HomeLever)r.ReadByte(), Count=r.ReadByte(), Lies=r.ReadBoolean(),
+                Spot=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
             var change=new HomeLedger.HomeChange { Action=(HomeAction)r.ReadByte(), Key=r.ReadUInt16(), Fitting=r.ReadUInt16(), Kind=(HomeKind)r.ReadByte(), State=r.ReadByte() };
-            if(id==0 || kg<0 || !anchor.Valid || name.Length>HomeSite.NameLimit || cable.Lever>HomeLever.ToShip || cable.Carrier<-1 || cable.Ship<-1) return false;
+            if(id==0 || kg<0 || !anchor.Valid || name.Length>HomeSite.NameLimit || cable.Lever>HomeLever.ToShip || cable.Carrier<-1 || cable.Ship<-1 || !(cable.Spot.sqrMagnitude<1e6f)) return false;
             var site=Ledger.Find(id);
             bool fresh=site==null;
             if(fresh && !whole) return false;

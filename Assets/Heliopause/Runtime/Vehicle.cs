@@ -220,7 +220,6 @@ namespace Heliopause
             {
                 if(Loose) return Resting ? $"F   Heave the {Name} back over" : "Stand clear";
                 if(game.Cells.Held!=null) return $"Fit the fuel cell {(Spec.Straps?"in the side":"below the saddle")} or set it down to {Spec.Verb.ToLowerInvariant()}";
-                if(game.Home.Carried!=null) return $"Stow the ship cable to {Spec.Verb.ToLowerInvariant()}";
                 if(Servicing) return ServicePrompt;
                 string service=ServicePrompt, seat=Dead ? $"F   Push {Name}" : game.Manifest.CarriedBy(Peer)!=null ?
                     $"F   Strap case to {Name} and {Spec.Verb.ToLowerInvariant()}" : $"F   {Spec.Verb} {Name}";

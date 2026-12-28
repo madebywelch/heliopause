@@ -1,3 +1,9 @@
+0086
+- The ship cable pulls tight and holds you at its end, no jumping back
+- Let go of the plug and it stays there. E at the post winds it in
+- The power post has its drum inside, nothing pokes through walls
+- Solar panels are solid. You bump into them, or stand on a flat one
+
 0085
 - The Sounder is retired. The menu offers the Kestrel and the Dray
 - A flight you began with her still opens

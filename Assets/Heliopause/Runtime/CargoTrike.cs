@@ -25,7 +25,7 @@ namespace Heliopause
             {
                 if(!vehicle.Hit(ray)) continue;
                 Prompt=vehicle.Offer;
-                if(vehicle.Resting || !vehicle.Loose && Cells.Held==null && Home.Carried==null) focus=Use.Vehicle;
+                if(vehicle.Resting || !vehicle.Loose && Cells.Held==null) focus=Use.Vehicle;
                 return true;
             }
             return false;
@@ -64,7 +64,7 @@ namespace Heliopause
 
         internal void Mount(Vehicle vehicle)
         {
-            if(Seat!=Station.Walking || Cells.Held!=null || Home.Carried!=null) return;
+            if(Seat!=Station.Walking || Cells.Held!=null) return;
             if(!vehicle.Mount())
             {
                 if(vehicle.Servicing) Notify("R   Disconnect charger and O2",1.8f);

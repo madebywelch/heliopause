@@ -796,8 +796,11 @@ namespace Heliopause
         internal static byte[] Power(HomeSite site)
         {
             var power=site.Power;
-            var bytes=new byte[2+(power.Batteries.Count+power.Reserves.Count)*StoreBytes];
-            bytes[0]=(byte)((site.Cable.Plugged?4:0)|(int)site.Cable.Lever);
+            // A plug in somebody's hand lies at their feet after Continue. Its place is a last
+            // store without a door, which a reader that does not know it passes over.
+            bool lies=site.Cable.Lies || site.Cable.Carrier>=0;
+            var bytes=new byte[2+(power.Batteries.Count+power.Reserves.Count+(lies?1:0))*StoreBytes];
+            bytes[0]=(byte)((site.Cable.Plugged?4:0)|(lies?8:0)|(int)site.Cable.Lever);
             bytes[1]=(byte)power.Batteries.Count;
             int i=2;
             void Add(List<HomePower.Store> list)
@@ -811,6 +814,8 @@ namespace Heliopause
             }
             Add(power.Batteries);
             Add(power.Reserves);
+            if(!lies) return bytes;
+            for(int k=0;k<3;k++) BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i+2+2*k),(short)Math.Clamp(site.Cable.Spot[k]*100,short.MinValue,short.MaxValue));
             return bytes;
         }
 
@@ -824,6 +829,14 @@ namespace Heliopause
             // Only a cable to the ship of this journey is kept. The game checks its reach.
             if((bytes[0]&4)!=0 && (bytes[0]&3)<=(int)HomeLever.ToShip && site.Has(HomeKind.PowerPost))
                 site.Cable=new HomeCable { Carrier=-1, Ship=site.Owner, Lever=(HomeLever)(bytes[0]&3), Count=1 };
+            if((bytes[0]&8)!=0 && bytes.Length>=2+StoreBytes && site.Has(HomeKind.PowerPost))
+            {
+                var place=bytes[^(StoreBytes-2)..];
+                site.Cable=HomeCable.Reeled;
+                site.Cable.Lies=true;
+                for(int k=0;k<3;k++) site.Cable.Spot[k]=BinaryPrimitives.ReadInt16LittleEndian(place[(2*k)..])/100f;
+                bytes=bytes[..^StoreBytes];
+            }
             for(int i=0;2+(i+1)*StoreBytes<=bytes.Length;i++)
             {
                 var store=bytes[(2+i*StoreBytes)..];

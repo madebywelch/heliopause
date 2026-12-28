@@ -355,9 +355,9 @@ namespace Heliopause
         // Half width, height and half depth of what a fitting keeps clear.
         internal static Vector3 Bulk(HomeKind kind) => kind switch
         {
-            HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.26f),
+            HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
             HomeKind.Panel=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
-            HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.42f,1.05f,.27f),
+            HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.45f,1.05f,.27f),
             HomeKind.PowerPost=>new(.3f,1.35f,.3f), HomeKind.Dock=>new(.45f,1.3f,.24f),
             HomeKind.Press=>new(.62f,1.65f,.45f), HomeKind.Bunk=>new(1.01f,.75f,.44f), HomeKind.Table=>new(.61f,.9f,.36f), HomeKind.Chair=>new(.28f,.95f,.31f),
             HomeKind.Shelf=>new(.55f,.66f,.26f), _=>new(.2f,.2f,.2f)

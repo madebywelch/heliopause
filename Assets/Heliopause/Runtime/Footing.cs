@@ -641,6 +641,13 @@ namespace Heliopause
                 }
             }
             if (!supported) PushOn(ascend,outside,dt);
+            // The cable of a power post ends. It holds whoever has its plug in hand.
+            if (outside && !Climbing && beaching<=0 && game.Home?.Carried is HomeSite tied)
+            {
+                float climb = supported ? 0 : VerticalSpeed;
+                if (game.Home.Restrain(tied,body.position,up,supported || Water>.05f,ref step,ref momentum,ref climb,dt)) stagger = .35f;
+                if (!supported) VerticalSpeed = climb;
+            }
             float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)

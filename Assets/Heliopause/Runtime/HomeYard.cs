@@ -23,6 +23,7 @@ namespace Heliopause
             internal Vector4 Shift, Room;
             internal float Angle, Rate, Tilt;
             internal bool Seen, Lee;
+            internal Collider Solid;
         }
 
         bool Host => game.Crew?.Active!=true || game.Crew.IsHost;
@@ -114,6 +115,8 @@ namespace Heliopause
             {
                 var other=hits[i];
                 if(other.transform==game.transform || GroundBed.Terrain(other)) continue;
+                // Its own face, when it is moved. The ledger knows all the others.
+                if(Sail(other)) continue;
                 if(root && other.transform.IsChildOf(root))
                 {
                     // A mast between two walls would be in the way of its own rotor.
@@ -195,7 +198,7 @@ namespace Heliopause
             foreach(var site in Ledger.Sites)
             {
                 site.Clock(BinarySystem.Time,Weather);
-                site.Cable=HomeCable.Reeled;
+                if(!site.Cable.Lies) site.Cable=HomeCable.Reeled;
             }
         }
 
@@ -276,7 +279,7 @@ namespace Heliopause
             return Ported(ship) && site.Find(HomeKind.PowerPost,out var post) && Aboard(ship,site,Socket(ship).Contact,out local) &&
                 (local-Outlet(post)).magnitude<=HomeCable.Length;
         }
-        static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.42f,.2f);
+        static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.505f,.09f);
 
         public bool AtPort(int peer,int ship,HomeSite site) => Settled(ship) && Port(site,ship,out var port) && Beside(peer,site,port,PowerPort.Reach+1.2f);
 
@@ -286,14 +289,18 @@ namespace Heliopause
             var site=v.Site;
             if(site.Cable.Plugged)
             {
-                if(!Settled(site.Cable.Ship) || !Port(site,site.Cable.Ship,out _)) Ledger.Release(site,CableEnd.Left);
+                if(Settled(site.Cable.Ship) && Port(site,site.Cable.Ship,out var port)) site.Cable.Spot=port;
+                else Ledger.Release(site,CableEnd.Left);
                 return;
             }
-            // Nobody drags it through a hatch or onto a trike either.
+            if(site.Cable.Lies) return;
+            // Nobody drags it through a hatch or onto a trike. It slips from the
+            // hand and stays where that happened.
             int peer=site.Cable.Carrier;
             bool afoot=peer==game.FreightPeer?game.Outside && Inventory.OnFoot(game):game.Crew?.Pilot(peer)?.Frame is { Outside:true, Seated:false };
-            if(!afoot || !site.Find(HomeKind.PowerPost,out var post) || !Feet(peer,site,out var feet) || (feet-post.Position).magnitude>HomeCable.Length)
+            if(!afoot || !Feet(peer,site,out var feet) || !Drawn(site,feet,out float length,out _) || length>HomeCable.Length+2.5f)
                 Ledger.Release(site,CableEnd.Stretched);
+            else if(length<HomeCable.Length+.3f) site.Cable.Spot=feet;
         }
 
         // After Continue the cable is only kept if both ends still meet.
@@ -306,11 +313,13 @@ namespace Heliopause
         void Plugged(HomeSite site,in HomeLedger.HomeChange change)
         {
             var end=(CableEnd)change.State;
-            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Ship cable let go":"Ship cable back on its reel");
-            if(!site.Find(HomeKind.PowerPost,out var post) || Of(site)==null) return;
+            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Ship cable let go. It lies on the ground":"Ship cable lies on the ground");
+            if(!site.Find(HomeKind.PowerPost,out var post) || Of(site) is not View v) return;
             Locate(site,out var at,out var facing);
             var where=at+facing*(post.Position+Vector3.up);
             var ask=(CableAsk)change.Key;
+            if(ask==CableAsk.Stow && site.Cable.Free && v.Laid.from!=default) v.Wound=Time.time;
+            if(site.Cable.Lies) where=at+facing*site.Cable.Spot;
             if(ask==CableAsk.Connect && Port(site,site.Cable.Ship,out var port)) where=at+facing*port;
             Cue((ask==CableAsk.Lever?latching:setting).Next(),where,ask==CableAsk.Take?.3f:.55f);
         }
@@ -353,8 +362,8 @@ namespace Heliopause
                     Bales(v,f,room,add);
                     break;
                 case HomeKind.PowerPost:
-                    Move(Part.Lever,f.Position+f.Rotation*new Vector3(0,.98f,.165f));
-                    if(v.Site.Cable.Free) add(Part.Plug,Outlet(f)+f.Rotation*new Vector3(0,.2f,.02f),f.Rotation*Quaternion.Euler(70,0,0),Vector3.one,room,0,f.Id,false,warm,warm);
+                    Move(Part.Lever,f.Position+f.Rotation*new Vector3(0,.98f,.055f));
+                    if(v.Site.Cable.Free && v.Wound<0) add(Part.Plug,Outlet(f)+f.Rotation*new Vector3(0,.187f,.02f),f.Rotation*Quaternion.Euler(70,0,0),Vector3.one,room,0,f.Id,false,warm,warm);
                     break;
                 case HomeKind.Battery:
                     for(int i=0;i<5;i++)
@@ -384,7 +393,7 @@ namespace Heliopause
         void Yard(View v)
         {
             var site=v.Site;
-            v.Movers.RemoveAll(m=>!site.Fittings.ContainsKey(m.Id));
+            v.Movers.RemoveAll(m=>!site.Fittings.ContainsKey(m.Id) && Thin(m));
             v.Checked=0;
             v.Cords??=new HomeCord("Home yard cables",v.Root);
             v.Cords.Clear();
@@ -446,7 +455,8 @@ namespace Heliopause
             float span=site.Lead(foot,out var edge);
             if(!(span<=HomeShape.Reach)) return false;
             var way=new Vector3(edge.x-foot.x,0,edge.z-foot.z).normalized;
-            var from=foot+Vector3.up*.16f+way*(kind==HomeKind.PowerPost?.17f:.13f);
+            // It leaves a post at the foot, clear of the drum.
+            var from=kind==HomeKind.PowerPost?foot+Vector3.up*.035f+way*.24f:foot+Vector3.up*.16f+way*.13f;
             HomeCord.Route(into,from,way,edge+Vector3.down*.15f-way*.05f,-way,.014f,Min(.32f,span*.03f),p=>Rest(site,new Vector3(p.x,Min(p.y,edge.y-.2f),p.z)));
             return true;
         }
@@ -476,6 +486,7 @@ namespace Heliopause
                     if(!m.Seen) { m.Angle=yaw; m.Tilt=tilt; m.Seen=true; }
                     m.Angle=MoveTowardsAngle(m.Angle,yaw,dt*5);
                     m.Tilt=MoveTowards(m.Tilt,tilt,dt*7);
+                    Firm(v,m);
                 }
                 else if(m.Part==Part.Rotor)
                 {
@@ -486,6 +497,7 @@ namespace Heliopause
                     if(!m.Seen) { m.Rate=rate; m.Seen=true; }
                     m.Rate=stopped?MoveTowards(m.Rate,0,dt*Max(60,m.Rate*.5f+60)):Lerp(m.Rate,rate,1-Exp(-dt/4));
                     m.Angle=Repeat(m.Angle+m.Rate*dt,360);
+                    Firm(v,m);
                 }
                 else if(m.Part==Part.Ram)
                 {
@@ -551,33 +563,6 @@ namespace Heliopause
         }
         readonly RaycastHit[] sights=new RaycastHit[6];
 
-        // The heavy cable between the post and a port or a glove.
-        void Cable(View v)
-        {
-            var site=v.Site;
-            Vector3 to=default, arrive=Vector3.up;
-            bool shown=!site.Cable.Free && v.Distance<Solid && site.Find(HomeKind.PowerPost,out _) && End(site,out to,out arrive,out _);
-            if(!shown)
-            {
-                if(v.Cord!=null) v.Cord.Visible=false;
-                v.Laid=default;
-                return;
-            }
-            site.Find(HomeKind.PowerPost,out var post);
-            var from=Outlet(post);
-            v.Cord??=new HomeCord("Ship cable",v.Root);
-            v.Cord.Visible=true;
-            float step=site.Cable.Plugged?.004f:.03f;
-            if(v.Laid.plugged==site.Cable.Plugged && (v.Laid.from-from).sqrMagnitude<step*step && (v.Laid.to-to).sqrMagnitude<step*step) return;
-            v.Laid=(from,to,site.Cable.Plugged);
-            var way=post.Rotation*new Vector3(0,-.35f,1).normalized;
-            float span=(to-from).magnitude;
-            HomeCord.Route(path,from,way,to,arrive,.0225f,Clamp((HomeCable.Length-span)*.05f,0,Min(.8f,span*.09f)),p=>Rest(site,p));
-            v.Cord.Clear();
-            v.Cord.Add(path,.0225f);
-            v.Cord.Present();
-        }
-
         // Where the plug is, in the axes of the home, and which way its cable leaves.
         bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn)
         {
@@ -592,23 +577,39 @@ namespace Heliopause
                 at+=way*.205f;
                 return true;
             }
-            Vector3 hand, look;
+            if(site.Cable.Lies)
+            {
+                at=site.Cable.Spot;
+                at.y=Rest(site,at+Vector3.up*.4f)+.075f;
+                if(!Drawn(site,at,out _,out var from)) return false;
+                way=new Vector3(from.x-at.x,0,from.z-at.z).normalized;
+                turn=way==default?Quaternion.identity:Quaternion.LookRotation(way);
+                at+=way*.1f;
+                return true;
+            }
+            Vector3 hand, look, shoulder;
             if(site.Cable.Carrier==game.FreightPeer)
             {
                 var eye=game.eyes.transform;
                 hand=eye.position+eye.forward*.66f+eye.right*.2f-eye.up*.29f;
                 look=Vector3.ProjectOnPlane(eye.forward,upright).normalized;
+                shoulder=eye.position+eye.right*.24f-upright*.42f;
             }
             else
             {
                 if(game.Crew?.Pilot(site.Cable.Carrier) is not CrewPilot pilot || !game.Crew.DeckPose(pilot.Aboard,out var deck,out var facing)) return false;
                 look=facing*pilot.Frame.Facing*Vector3.forward;
                 hand=deck+facing*pilot.Frame.Feet+facing*Vector3.up*1.02f+look*.34f;
+                shoulder=deck+facing*pilot.Frame.Feet+facing*Vector3.up*1.28f+Vector3.Cross(upright,look)*.2f;
             }
             Locate(site,out var origin,out var axes);
             var back=Quaternion.Inverse(axes);
+            var source=Vector3.zero;
+            float strain=Feet(site.Cable.Carrier,site,out var feet) && Drawn(site,feet,out float length,out source)?Strain(length):0;
+            if(strain>0) hand=Vector3.Lerp(hand,shoulder+Arm(look,origin+axes*source-shoulder)*.6f,strain);
             at=back*(hand-origin);
             way=(back*-look+Vector3.down*.8f).normalized;
+            if(strain>0) way=Vector3.Slerp(way,(source-at).normalized,strain);
             turn=Quaternion.LookRotation(way);
             at+=way*.1f;
             return true;
@@ -640,7 +641,9 @@ namespace Heliopause
                     var face=HomeParts.Of(Part.SolarFace,0).bounds;
                     faces[panels++]=(frame*pose*Matrix4x4.TRS(face.center,Quaternion.identity,new Vector3(face.size.x,face.size.y,1))).inverse;
                 }
-                if(!v.Site.Cable.Free && v.Distance<Solid && End(v.Site,out var at,out var way,out var facing))
+                Vector3 at=v.Tip.at, way=v.Tip.way;
+                var facing=v.Wound>=0?Quaternion.LookRotation(way==default?Vector3.forward:way):default;
+                if(v.Distance<Solid && (v.Wound>=0 && way!=default || !v.Site.Cable.Free && End(v.Site,out at,out way,out facing)))
                     One(Part.Plug,frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f),facing,Vector3.one),default,new Vector4(0,0,0,1),(frame.MultiplyPoint3x4(at)-eye).magnitude);
             }
             Dry(panels);
@@ -717,10 +720,11 @@ namespace Heliopause
 
         internal string CarryPrompt()
         {
-            if(Carried is not HomeSite site || !site.Find(HomeKind.PowerPost,out var post)) return "";
+            if(Carried is not HomeSite site || !site.Has(HomeKind.PowerPost)) return "";
             if(!game.Model && game.Crew?.Active!=true) return "This ship has no ground port     E at the post to stow";
-            float left=HomeCable.Length-(Into(site,game.transform.position)-post.Position).magnitude;
-            string text=$"Ship cable    {Max(0,left):0} m left";
+            Drawn(site,Into(site,game.transform.position),out float length,out _);
+            float left=HomeCable.Length-length;
+            string text=left<.35f?"Cable is at its end":$"Ship cable    {Max(1,left):0} m left";
             return game.Model && Lying(game) && game.Crew?.Visiting!=true?text+"    "+game.Bearing("Ground port",game.Hull.Port.Seat):text;
         }
 

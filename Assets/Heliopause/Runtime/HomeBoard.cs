@@ -282,6 +282,7 @@ namespace Heliopause
             homeView=null;
             homeKey=homeFitting=0;
             portShip=-1;
+            atPlug=false;
             if(Home==null || !Outside) return false;
             bool solid=Physics.Raycast(ray,out var hit,HomeReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float reach=solid?hit.distance:HomeReach;
@@ -289,6 +290,14 @@ namespace Heliopause
             ushort key=0, fitting=0;
             if(solid && Home.Struck(hit,out var found,out key,out fitting)) view=found;
             if(Build.Small(ray,reach,ref view,ref fitting)) key=0;
+            if(Home.AimPlug(ray,reach,out var lying))
+            {
+                atPlug=true;
+                homeView=lying;
+                focus=Use.Home;
+                Prompt=Full?"Hands full":"E   Take the ship cable";
+                return true;
+            }
             if(Home.AimPort(ray,out portShip)) { view=null; key=fitting=0; return AimShipPort(); }
             // An open doorway has nothing to touch. Meet its opening instead.
             if(fitting==0 && !(view!=null && view.Site.Parts.TryGetValue(key,out var struck) && HomeShape.Doorway(struck.Kind)))
@@ -353,15 +362,17 @@ namespace Heliopause
         }
 
         // The post has a lever above and the reel below.
-        bool atLever;
+        bool atLever, atPlug;
+        bool Full => Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null;
         int portShip=-1;
         string PostPrompt(HomeField.View view,in HomeFitting post,in RaycastHit hit)
         {
             var cable=view.Site.Cable;
             if(cable.Carrier==FreightPeer) return "E   Stow the ship cable";
             if(cable.Carrier>=0) return "A crewmate has the ship cable";
-            if(!cable.Plugged) return Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null?"Hands full":"E   Take the ship cable";
-            atLever=view.Root.InverseTransformPoint(hit.point).y-post.Position.y>.72f;
+            if(cable.Lies) return "E   Wind in the ship cable";
+            if(!cable.Plugged) return Full?"Hands full":"E   Take the ship cable";
+            atLever=view.Root.InverseTransformPoint(hit.point).y-post.Position.y>.8f;
             // First what a press does, then what happens now.
             return !atLever?"E   Stow the ship cable":cable.Lever switch
             {
@@ -413,10 +424,15 @@ namespace Heliopause
         {
             var cable=site.Cable;
             HomeRefusal no;
-            if(portShip>=0) no=cable.Plugged?Home.Ask(site,CableAsk.Stow):Home.Ask(site,CableAsk.Connect,portShip,Home.Wish(portShip));
-            else if(cable.Carrier==FreightPeer || cable.Plugged && !atLever) no=Home.Ask(site,CableAsk.Stow);
+            if(atPlug || portShip>=0 && cable.Plugged)
+            {
+                if(Full) { Notify("Hands full",1.8f); return; }
+                no=Home.Ask(site,CableAsk.Take);
+            }
+            else if(portShip>=0) no=Home.Ask(site,CableAsk.Connect,portShip,Home.Wish(portShip));
+            else if(cable.Carrier==FreightPeer || cable.Lies || cable.Plugged && !atLever) no=Home.Ask(site,CableAsk.Stow);
             else if(cable.Plugged) no=Home.Ask(site,CableAsk.Lever,0,Next(cable.Lever));
-            else if(Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null) return;
+            else if(Full) return;
             else no=Home.Ask(site,CableAsk.Take);
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
         }
@@ -424,7 +440,7 @@ namespace Heliopause
         void HandleHome()
         {
             if(homeView==null) return;
-            if(portShip>=0) { HandlePost(homeView.Site); return; }
+            if(atPlug || portShip>=0) { HandlePost(homeView.Site); return; }
             var site=homeView.Site;
             var edit=new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision, Key=homeKey, Fitting=homeFitting };
             if(homeFitting!=0)

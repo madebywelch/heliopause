@@ -848,49 +848,54 @@ def light():
 
 
 def power_post():
-    """Ground post: a lever above, the plug's holster below and the cable drum behind."""
+    """Ground post: a lever above, the plug's holster below and the cable drum under the case.
+
+    All of it stays within 250 of the middle, so that it can stand against a wall."""
     n = (32, 16, 8)[level]
-    block(alloy, (-250, 250), (-10, 26), (-330, 210), 30, 6, right, up)
+    block(alloy, (-250, 250), (-10, 26), (-250, 250), 30, 6, right, up)
     if level < 2:
         for x in sides:
-            for z in (-290, 170):
-                rod(steel, (x * 214, 44, z), (x * 214, -240, z), 14, 3, 10)
-                spin(steel, (x * 214, 26, z), up, [(0, 30), (6, 30), (8, 22), (22, 20)], 12, flats=6)
-    block(enamel, (-170, 170), (20, 1120), (-120, 140), 40, 16)
-    block(alloy, (-182, 182), (1108, 1172), (-134, 160), 40, 14)
-    # The drum lies across the back with its cable wound on.
-    spin(dark, (-92, 520, -232), right, [(0, 176), (184, 176)], n)
-    count = (9, 5, 1)[level]
+            for z in (-205, 205):
+                rod(steel, (x * 218, 44, z), (x * 218, -150, z), 14, 3, 10)
+                spin(steel, (x * 218, 26, z), up, [(0, 26), (6, 26), (8, 20), (22, 18)], 12, flats=6)
+    # The drum turns between two cheeks that carry the case, with its cable wound on.
+    hub = (235, -10)
+    spin(dark, (-168, *hub), right, [(0, 142), (336, 142)], n)
+    count = (11, 6, 1)[level]
     for i in range(count):
-        c = -92 + 184 * (i + .5) / count
-        w = 184 / count
-        spin(rubber, (c - w / 2, 520, -232), right, [(w * .04, 170), (w * .22, 192), (w * .5, 200), (w * .78, 192), (w * .96, 170)], n)
+        c = -168 + 336 * (i + .5) / count
+        w = 336 / count
+        spin(rubber, (c - w / 2, *hub), right, [(w * .04, 142), (w * .22, 160), (w * .5, 167), (w * .78, 160), (w * .96, 142)], n)
     for s in sides:
-        spin(alloy, (s * 100 - 8, 520, -232), right, [(0, 226), (4, 238), (12, 238), (16, 226)], n)
-        spin(steel, (s * 116 - 14, 520, -232), right, [(0, 40), (6, 48), (22, 48), (28, 40)], n // 2)
-        bar(alloy, (s * 128, 300, -190), (22, 520, 90), right, up)
+        spin(alloy, (s * 176 - 8, *hub), right, [(0, 184), (4, 194), (12, 194), (16, 184)], n)
+        block(alloy, (s * 206 - 11, s * 206 + 11), (20, 446), (-150, 60), 12, 5, right, up)
+        spin(steel, (s * 222 - 10, *hub), right, [(0, 44), (5, 50), (15, 50), (20, 44)], n // 2)
+    block(alloy, (-219, 219), (438, 472), (-236, 60), 14, 6)
+    block(enamel, (-170, 170), (466, 1120), (-230, 30), 40, 16)
+    block(alloy, (-182, 182), (1108, 1172), (-244, 50), 40, 14)
     if level == 2:
         return
     # Escutcheon with three marked places for the lever.
-    block(alloy, (-104, 104), (800, 1068), (134, 156), 22, 5)
-    block(dark, (-24, 24), (846, 1022), (150, 160), 20, 2)
+    block(alloy, (-104, 104), (810, 1068), (24, 46), 22, 5)
+    block(dark, (-24, 24), (846, 1022), (40, 50), 20, 2)
     for y in (878, 934, 990):
-        block(orange if y == 934 else steel, (52, 84), (y - 4, y + 4), (154, 159), 3, 1)
+        block(orange if y == 934 else steel, (52, 84), (y - 4, y + 4), (44, 49), 3, 1)
     # Holster for the plug, with a lip under its collar.
-    block(dark, (-88, 88), (520, 742), (134, 160), 30, 6)
-    ring(steel, 0, 640, 128, 128, 63, 18, (150, 172), 4)
+    block(dark, (-84, 84), (602, 806), (24, 50), 30, 6)
+    ring(steel, 0, 712, 128, 128, 63, 18, (40, 62), 4)
     # Where the cable leaves, under a rubber boot.
-    spin(steel, (0, 420, 128), forward, [(0, 78), (16, 78), (24, 64), (40, 60)], n // 2 * 2)
-    spin(rubber, (0, 420, 160), forward, [(0, 52), (12, 54), (40, 36), (56, 26)], n // 2 * 2)
+    spin(steel, (0, 505, 18), forward, [(0, 62), (16, 62), (22, 54), (32, 50)], n // 2 * 2)
+    spin(rubber, (0, 505, 44), forward, [(0, 46), (10, 48), (32, 34), (46, 25)], n // 2 * 2)
     if level == 0:
         for x in (-86, 86):
-            for y in (820, 1048):
-                screw(steel, (x, y, 157), forward, 7)
+            for y in (828, 1050):
+                screw(steel, (x, y, 47), forward, 7)
         for x in (-146, 146):
-            for y in (60, 1080):
-                screw(steel, (x, y, 140.5), forward, 7)
-        for i in range(6):
-            block(dark, (-120, 120), (150 + i * 24, 158 + i * 24), (138, 142), 3, 1)
+            for y in (500, 1080):
+                screw(steel, (x, y, 30.5), forward, 7)
+        for s in sides:
+            for y in (90, 380):
+                screw(steel, (s * 217.5, y, -45), s * right, 9)
 
 
 def lever():
