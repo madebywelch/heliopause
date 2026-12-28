@@ -112,6 +112,7 @@ namespace Heliopause
             internal readonly List<(int piece,ushort battery,int number)> Lights=new();
             // A socket in the wall of a shelter hangs on that wall.
             internal readonly List<(CellSocket socket,Transform mount,ushort wall)> Sockets=new();
+            internal readonly Dictionary<ushort,(Transform root,MakerModel model)> Stoves=new();
             internal HomeCord Cords, Cord;
             internal (Vector3 from,Vector3 to,bool plugged) Laid;
             // The way of the ship cable, whether it is at its end, and when the reel took it in.
@@ -949,7 +950,8 @@ namespace Heliopause
                 float dim=Dim(site,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out var cell)?cell:(ushort)0,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out _));
                 var room=Sides(dim,dim);
                 float warm=Bounce(site,cell,dim>0);
-                Add(HomeParts.Of(f.Kind),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                // A furnace moves and glows, so it is drawn by a model of its own.
+                if(f.Kind!=HomeKind.Furnace) Add(HomeParts.Of(f.Kind),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
                 if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
                 if(Solids(f,out var block)) v.Blocks.Add(block);
@@ -976,7 +978,8 @@ namespace Heliopause
                 HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
                 HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
-                HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f), _=>default
+                HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
+                HomeKind.Furnace=>new(.5f,.66f,.44f), _=>default
             };
             if(bulk==default) return false;
             block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };

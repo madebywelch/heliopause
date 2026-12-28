@@ -1,3 +1,10 @@
+0098
+- Dig up ore with the earth mover: the best lumps land in your pack
+- New furnace for your home melts ore into steel, glass, wire and more
+- Every ship has a printer that builds tools layer by layer
+- Print a hand lamp, spare air, sealing foam, monocular or detector
+- Hold a new ore once and you learn what can be made of it
+
 0097
 - Thin air: a line holds you when you leave the ship, up to orbit
 - Leave the helm and fall out: your ship slows down and waits for you

@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // What a home melts out of the ground. Blocks are the building stock, which
+    // is counted in kilograms and never carried.
+    internal enum Substance : byte { Blocks, Steel, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy }
+
+    // Materials and ores as things in a slot. Their numbers stand far from those
+    // of the tools, so that a new tool never moves one of them in a save.
+    internal static class Stuff
+    {
+        internal const int Range=96, FirstGood=(int)Tool.Lamp, FirstOre=(int)Tool.Ore, Ores=(int)Matter.Diamond-(int)Matter.Quartz+1, Kinds=(int)Substance.Alloy+1;
+        // A lump is what one hand picks off the face. The richest is a little over 1.
+        internal const float LumpKg=3, Richest=1.4f;
+        internal const int Lumps=20, Bars=50;
+
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Items.Info[] table=Table();
+        internal static ref readonly Items.Info Of(Tool item) => ref table[(int)item<Range?(int)item:0];
+        internal static bool Known(Tool item) => (int)item<Range && table[(int)item].Name!=null;
+
+        internal static Tool Item(Substance s) => s==Substance.Blocks?Tool.None:(Tool)((int)Tool.Steel-1+(int)s);
+        internal static Substance Made(Tool item) => IsMaterial(item)?(Substance)((int)item-(int)Tool.Steel+1):Substance.Blocks;
+        internal static bool IsMaterial(Tool item) => item is >=Tool.Steel and <=Tool.Alloy;
+        internal static bool IsOre(Tool item) => (int)item>=FirstOre && (int)item<FirstOre+Ores;
+        // Goods are carried and worked, but no hand holds them up like a tool.
+        internal static bool Loose(Tool item) => IsMaterial(item) || IsOre(item);
+        internal static Tool Item(Matter ore) => (Tool)(FirstOre+(int)ore-(int)Matter.Quartz);
+        internal static Matter Ore(Tool item) => IsOre(item)?(Matter)((int)item-FirstOre+(int)Matter.Quartz):Matter.Air;
+
+        internal static ItemStack Lump(Matter ore,float grade) => new() { Item=Item(ore), Count=1, Charge=Math.Clamp(grade,0,Richest) };
+        // The mean grade of a stack of lumps.
+        internal static float Grade(in ItemStack stack) => stack.Count>0?(float)(stack.Charge/stack.Count):0;
+        internal static string Word(float grade) => grade<.22f?"Trace":grade<.42f?"Poor":grade<.68f?"Good":"Rich";
+
+        static Items.Info[] Table()
+        {
+            var rows=new Items.Info[Range];
+            void Row(Tool item,string name,string purpose,string spec,int limit,float kg) => rows[(int)item]=new Items.Info(name,purpose,spec,limit,kg);
+            Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Runs on the suit",1,.7f);
+            Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
+            Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);
+            Row(Tool.Aluminium,"Aluminium","Light and tight. For housings and foam.","Out of bauxite, with a lot of power",Bars,1);
+            Row(Tool.Wire,"Wire","For everything with power in it.","Drawn copper",Bars,1);
+            Row(Tool.Carbon,"Carbon","For fibre, foam and filters.","Pressed graphite",Bars,1);
+            Row(Tool.Cells,"Cells","Store the power of small tools.","Lithium with nickel or cobalt, on graphite",Bars,1);
+            Row(Tool.Circuits,"Circuits","The brains of instruments.","Silicon, tin and silver or gold",Bars,1);
+            Row(Tool.Alloy,"Hard alloy","For cutter heads and deep cold.","Nickel with chromium and titanium",Bars,1);
+            for(int i=0;i<Ores;i++)
+            {
+                ref readonly var ore=ref Heliopause.Ore.Of((Matter)((int)Matter.Quartz+i));
+                if(!Smelt.Uses(ore.Matter)) continue;
+                rows[FirstOre+i]=new Items.Info(ore.Name,"Goes into the furnace at home.",ore.Mineral,Lumps,LumpKg);
+            }
+            return rows;
+        }
+    }
+
+    // One row for each way to a material. The main ore is counted in whole lumps.
+    // What goes in with it is a share of a lump and may be one of two ores.
+    //
+    // Per lump of 3 kg: rich hematite holds two thirds iron, and taking its oxygen
+    // away and carburising it uses about a quarter of its weight in graphite.
+    // Meteoric iron is metal already and only lacks the trace of carbon. Quartz melts
+    // whole, at 1,700 degrees. Bauxite gives a quarter of its weight in aluminium,
+    // split by current between anodes that do not burn, for six times the power that
+    // copper takes. Cells need nickel or cobalt beside the lithium, and graphite for
+    // the other pole. Silicon for circuits is quartz that graphite has reduced.
+    // Nickel, chromium and titanium together are the alloy of turbine blades.
+    // All energies are a tenth of the real ones, as days here are short as well.
+    internal readonly struct Smelt
+    {
+        internal readonly struct Part
+        {
+            internal readonly Matter Ore, Or;
+            internal readonly float Share;
+            internal Part(Matter ore,float share,Matter or=Matter.Air) { Ore=ore; Share=share; Or=or; }
+        }
+        internal readonly Substance Makes;
+        internal readonly Matter Main;
+        internal readonly float Bars, KWh; // For one lump of good ore.
+        internal readonly Part[] With;
+        Smelt(Substance makes,Matter main,float bars,float kWh,params Part[] with) => (Makes,Main,Bars,KWh,With)=(makes,main,bars,kWh,with);
+
+        // What needs most comes first, so quartz and graphite are not melted
+        // away while something better can be made of them.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        internal static readonly Smelt[] Table=
+        {
+            new(Substance.Alloy,Matter.Nickel,1.5f,.30f,new Part(Matter.Chromite,.5f),new Part(Matter.Titanium,.25f)),
+            new(Substance.Circuits,Matter.Tin,2,.15f,new Part(Matter.Silver,.25f,Matter.Gold),new Part(Matter.Quartz,.5f),new Part(Matter.Graphite,.1f)),
+            new(Substance.Cells,Matter.Lithium,2,.12f,new Part(Matter.Nickel,.5f,Matter.Silver),new Part(Matter.Graphite,.25f)),
+            new(Substance.Steel,Matter.Iron,2,.08f,new Part(Matter.Graphite,.25f)),
+            new(Substance.Steel,Matter.Meteorite,2.7f,.05f,new Part(Matter.Graphite,.02f)),
+            new(Substance.Aluminium,Matter.Aluminium,.8f,.25f),
+            new(Substance.Wire,Matter.Copper,1.5f,.04f),
+            new(Substance.Glass,Matter.Quartz,2,.06f),
+            new(Substance.Carbon,Matter.Graphite,2,.02f)
+        };
+
+        // A poor grade gives less, never nothing. Good ore, at 0.6, gives what the row says.
+        internal static float Yield(float grade) => Math.Clamp(.5f+.85f*grade,.5f,1.6f);
+
+        internal static bool Uses(Matter ore)
+        {
+            foreach(var row in Table) if(row.Touches(ore)) return true;
+            return false;
+        }
+        // Every row has another main ore, and saves know it by that.
+        internal static int Row(Matter main) => Array.FindIndex(Table,row => row.Main==main)+1;
+        internal bool Touches(Matter ore)
+        {
+            if(Main==ore) return true;
+            foreach(var part in With) if(part.Ore==ore || part.Or==ore && ore!=Matter.Air) return true;
+            return false;
+        }
+        internal static bool From(Substance s,Matter ore)
+        {
+            // Graphite goes into steel as well, but what one has to find for steel is iron.
+            bool leads=Array.Exists(Table,row=>row.Main==ore);
+            foreach(var row in Table) if(row.Makes==s && (leads?row.Main==ore:row.Touches(ore))) return true;
+            return false;
+        }
+    }
+
+    // What the small printer in a ship makes.
+    internal readonly struct Print
+    {
+        internal readonly Tool Makes;
+        internal readonly float Seconds, KWh;
+        internal readonly (Substance what,int count)[] Cost;
+        Print(Tool makes,float seconds,float kWh,params (Substance,int)[] cost) => (Makes,Seconds,KWh,Cost)=(makes,seconds,kWh,cost);
+
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        internal static readonly Print[] Table=
+        {
+            new(Tool.Lamp,20,.05f,(Substance.Steel,1),(Substance.Glass,1),(Substance.Wire,1)),
+            new(Tool.Cartridge,40,.10f,(Substance.Steel,2),(Substance.Carbon,2)),
+            // The foam teams bring the can and its refill. A row sleeps until its name is in Inventory.Tool.
+            new(Named("Foam"),40,.10f,(Substance.Steel,1),(Substance.Carbon,2)),
+            new(Named("FoamCharge"),30,.08f,(Substance.Carbon,2),(Substance.Aluminium,1)),
+            new(Tool.Monocular,60,.15f,(Substance.Glass,4),(Substance.Steel,2)),
+            new(Tool.Detector,180,.50f,(Substance.Circuits,4),(Substance.Cells,2),(Substance.Glass,2),(Substance.Wire,2),(Substance.Aluminium,2))
+        };
+        static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
+        // Saves know a row by what it makes, so the list can change.
+        internal static int Row(Tool makes) => makes==Tool.None?0:Array.FindIndex(Table,row => row.Makes==makes)+1;
+        internal bool Real => Items.Known(Makes);
+        internal bool Needs(Substance s) { foreach(var (what,_) in Cost) if(what==s) return true; return false; }
+
+        // A new bottle is empty. It fills wherever the suit does.
+        internal ItemStack Thing => Makes==Tool.Cartridge?new ItemStack { Item=Makes, Count=1 }:ItemStack.Of(Makes);
+    }
+}

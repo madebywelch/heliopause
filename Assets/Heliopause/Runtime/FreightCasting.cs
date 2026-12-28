@@ -10,10 +10,10 @@ namespace Heliopause
     // machined part. Units are millimetres until submitted to the mesh.
     class FreightCasting
     {
-        readonly List<Vector3> vertices=new(),normals=new();
-        readonly List<List<int>> faces=new();
+        protected readonly List<Vector3> vertices=new(),normals=new();
+        protected readonly List<List<int>> faces=new();
         // One batch number per body, read by the hull surface shader.
-        readonly List<Vector2> batch=new();
+        protected readonly List<Vector2> batch=new();
         int count;
 
         public void Body(int mat,Vector3 origin,float width,float height,float length,float r,float bevel,Quaternion q=default)

@@ -174,7 +174,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? KestrelLounge.Yaw : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Rungs }
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Rungs, Printer }
         Use focus;
 
         void Start()
@@ -245,7 +245,8 @@ namespace Heliopause
             Lookout=new Lookout(this);
             Tools=new HeldTools(this);
             Cutter=new GroundTool(this);
-            Cutter.Said+=text=>Notify(text);
+            // What a new ore is good for is said once and stays to be read.
+            Cutter.Said+=text=> { if(!Goods.Telling) Notify(text); };
             Foam=new FoamYard(this);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
@@ -650,7 +651,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -759,6 +760,7 @@ namespace Heliopause
             Home.Tick(calm);
             TickFreight(calm);
             Pack.Tick(this,dt);
+            Goods.Tick(calm);
             Cutter.Tick(k,calm);
             Foam.Tick(k,calm);
         }
@@ -810,6 +812,7 @@ namespace Heliopause
                 if(AimCrane(ray)) return;
                 if(AimCell(ray)) return;
                 if(AimBed(ray) || AimVehicle(ray) || AimReel(ray)) return;
+                if(AimPrinter(ray)) return;
                 if(AimFreight(ray)) return;
                 if(AimHome(ray)) return;
                 if(AimLadder() || AimRungs(ray)) return;
@@ -924,6 +927,7 @@ namespace Heliopause
                 case Use.Cell: HandleCell(); break;
                 case Use.Crane: TakeCrane(); break;
                 case Use.Home: HandleHome(); break;
+                case Use.Printer: Goods.Use(); break;
                 case Use.Hatch:
                     if(Crew.Visiting) { if(open || Dare(ObservedHull.Air.Entry)) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard); }
                     else ToggleHatch();

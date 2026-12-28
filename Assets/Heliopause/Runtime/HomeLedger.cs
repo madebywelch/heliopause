@@ -102,6 +102,8 @@ namespace Heliopause
         internal readonly Dictionary<ushort,HomePart> Parts=new();
         internal readonly Dictionary<ushort,HomeFitting> Fittings=new();
         internal readonly Dictionary<ushort,ItemStore> Lockers=new();
+        // A furnace keeps ore and bars in a locker of its own, and its fire here.
+        internal readonly Dictionary<ushort,Furnace> Furnaces=new();
         internal readonly HomeAir Air=new();
         internal readonly HomePower Power=new();
         // The planets' clock and the weather's, when the power was last worked out.
@@ -1024,7 +1026,7 @@ namespace Heliopause
             if(no==HomeRefusal.None) no=Pay(site,edit.Peer,HomeShape.Kg(edit.Kind),world);
             if(no!=HomeRefusal.None) return no;
             site.Fittings[id]=spot;
-            if(edit.Kind==HomeKind.Locker) site.Lockers[id]=new ItemStore(ItemStore.Locker);
+            if(HomeShape.Opens(edit.Kind)) site.Lockers[id]=new ItemStore(ItemStore.Locker);
             change.Fitting=id;
             return HomeRefusal.None;
         }
@@ -1039,6 +1041,7 @@ namespace Heliopause
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
             site.Fittings.Remove(edit.Fitting);
             site.Lockers.Remove(edit.Fitting);
+            site.Furnaces.Remove(edit.Fitting);
             change.Kind=fitting.Kind;
             Pay(site,edit.Peer,-HomeShape.Kg(fitting.Kind),world,!site.Standing && site.Fittings.Count==0);
             return HomeRefusal.None;
@@ -1200,7 +1203,7 @@ namespace Heliopause
             HomeRefusal.Water=>"Too close to the water", HomeRefusal.GroundHigh=>"Ground too high here", HomeRefusal.Tree=>"Tree in the way",
             HomeRefusal.Rock=>"Rock in the way", HomeRefusal.Ship=>"Too close to the ship", HomeRefusal.Loose=>"Nothing holds it up",
             HomeRefusal.Bearing=>"Something rests on this", HomeRefusal.Occupied=>"Someone is standing there",
-            HomeRefusal.Owner=>"Somebody else's home", HomeRefusal.LockerFull=>"Empty the locker first",
+            HomeRefusal.Owner=>"Somebody else's home", HomeRefusal.LockerFull=>"Take everything out first",
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here", HomeRefusal.Full=>"This home is complete",
             HomeRefusal.Homes=>"This save holds no more homes", HomeRefusal.Pack=>"No room in the pack",
             HomeRefusal.Far=>"Too far from the home", HomeRefusal.Sky=>"Needs open sky", HomeRefusal.Cell=>"Take the fuel cell out first",

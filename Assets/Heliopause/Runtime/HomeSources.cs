@@ -134,7 +134,7 @@ namespace Heliopause
         // air is held. Once everybody has gone the home sleeps and uses nothing.
         internal static Load Idle(HomeSite site)
         {
-            var load=new Load { Press=site.Stock<HomeLedger.Heap?site.Power.Presses*PressKW:0 };
+            var load=new Load { Press=site.Stock<HomeLedger.Heap?site.Power.Presses*PressKW:0, Heat=Furnaces.Load(site) };
             foreach(var g in site.Air.Rooms) if(g.Units>0) load.Air+=UnitKW*g.Units+CellKW*g.Cells;
             foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind==HomeKind.Panel?PanelKW:0;
             foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) load.Lights+=LampKW;
@@ -161,7 +161,7 @@ namespace Heliopause
         // Catch up on the time that nobody was near, in at most 64 steps. Both
         // clocks run in a line. Gusts are shorter than a step, so the wind is
         // looked at four times in each. Lamps go out behind the last to leave and
-        // closed rooms hold, so only the presses work. Returns the part of the
+        // closed rooms hold, so only presses and furnaces work. Returns the part of the
         // time in which there was power to fill a room.
         internal float Settle(HomeSite site,double epoch,double seconds)
         {
@@ -182,7 +182,9 @@ namespace Heliopause
                     sun+=s/Gusts;
                     wind+=w/Gusts;
                 }
+                load.Heat=Furnaces.Load(site,gone/count);
                 Step(gone/count,sun,wind,load);
+                Furnaces.Run(site,false);
                 if(Stored>1e-6 || sun+wind>0) share+=1.0/count;
             }
             site.Clock(epoch,seconds);

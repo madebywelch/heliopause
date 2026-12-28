@@ -1,0 +1,208 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // What a machine shows of itself. Everything that moves, glows and grows is
+    // drawn from this alone, so a friend sees the same machine at the same work.
+    internal struct MakerState
+    {
+        internal const byte Printer=0, Furnace=1, HomePrinter=2;
+        internal byte Kind;
+        internal byte Recipe;   // Row in Print.Table or Smelt.Table, counted from one. Zero is nothing.
+        internal float Done;    // From 0 to 1. A finished thing lies in the tray at 1 until somebody takes it.
+        internal bool Running, Starved;
+        internal readonly bool Finished => Recipe!=0 && Done>=1 && !Running;
+        internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 &&
+            Recipe<=(Kind==Furnace?Smelt.Table.Length:Print.Table.Length);
+        // The same to the eye. Whoever watches runs the work on by himself in between.
+        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Math.Abs(Done-o.Done)<.004f;
+
+        internal readonly void Write(BinaryWriter w) { w.Write(Kind); w.Write(Recipe); w.Write(Done); w.Write((byte)((Running?1:0)|(Starved?2:0))); }
+        internal static bool Read(BinaryReader r,out MakerState state)
+        {
+            state=new MakerState { Kind=r.ReadByte(), Recipe=r.ReadByte(), Done=r.ReadSingle() };
+            byte flags=r.ReadByte();
+            (state.Running,state.Starved)=((flags&1)!=0,(flags&2)!=0);
+            return state.Valid && flags<4;
+        }
+    }
+
+    [Serializable]
+    internal struct MakerRecord
+    {
+        public int Ore; // The main ore in the fire.
+        public float Done, Grade;
+        // Parts of a bar in the bath by material, and of a lump in the hopper by ore.
+        public float[] Bath, Left;
+    }
+
+    // A furnace. Its store has ore in the first half and bars in the second. It
+    // knows what it can make from what lies in it, whoever put it where.
+    internal sealed class Furnace
+    {
+        internal const float KW=4;
+        internal const int Half=ItemStore.Locker/2;
+        internal MakerState State=new() { Kind=MakerState.Furnace };
+        // There was no room for the last bars.
+        internal bool Full { get; private set; }
+        float grade;
+        readonly float[] bath=new float[Stuff.Kinds], left=new float[Stuff.Ores];
+
+        internal static ref readonly Smelt Row(in MakerState state) => ref Smelt.Table[Math.Max(0,state.Recipe-1)];
+        ref float Left(Matter ore) => ref left[(int)ore-(int)Matter.Quartz];
+
+        // The first row that everything lies here for, or zero.
+        internal int Next(ItemStore store)
+        {
+            for(int i=0;i<Smelt.Table.Length;i++) if(store.Holds(Stuff.Item(Smelt.Table[i].Main))>0 && Lacks(store,i)<0) return i+1;
+            return 0;
+        }
+
+        // Which additive of a row is missing, or less than zero.
+        internal int Lacks(ItemStore store,int row)
+        {
+            var with=Smelt.Table[row].With;
+            for(int i=0;i<with.Length;i++) if(Source(store,with[i])==Matter.Air) return i;
+            return -1;
+        }
+        Matter Source(ItemStore store,in Smelt.Part part)
+        {
+            foreach(var ore in new[]{part.Ore,part.Or})
+                if(ore!=Matter.Air && (Left(ore)>=part.Share-1e-4f || store.Holds(Stuff.Item(ore))>0)) return ore;
+            return Matter.Air;
+        }
+
+        // Somebody is still putting things in, and the first of them is not melted
+        // away on its own. Nobody does while the home is alone.
+        const float Pause=4;
+        int seen=-1;
+        float since=-Pause;
+        bool Calm(ItemStore store)
+        {
+            if(seen!=store.Revision) { since=seen<0?-Pause:Time.time; seen=store.Revision; }
+            return Time.time-since>=Pause;
+        }
+
+        internal bool Busy(ItemStore store,bool live) => State.Recipe!=0?State.Done<1 || Fits(store):(!live || Calm(store)) && Next(store)!=0;
+
+        // What it would still take to melt everything in here, a little too much rather than too little.
+        internal double Due(ItemStore store)
+        {
+            double sum=State.Recipe!=0?(1-State.Done)*Row(State).KWh:0;
+            foreach(var row in Smelt.Table) sum+=store.Holds(Stuff.Item(row.Main))*row.KWh;
+            return sum;
+        }
+
+        bool Start(ItemStore store)
+        {
+            int next=Next(store);
+            if(next==0) return false;
+            ref readonly var row=ref Smelt.Table[next-1];
+            foreach(var part in row.With)
+            {
+                var ore=Source(store,part);
+                ref float rest=ref Left(ore);
+                if(rest<part.Share-1e-4f) { store.Take(Stuff.Item(ore)); rest+=1; }
+                rest=Math.Max(0,rest-part.Share);
+            }
+            var main=Stuff.Item(row.Main);
+            grade=(float)store.Spent(main);
+            store.Take(main);
+            State.Recipe=(byte)next;
+            State.Done=0;
+            seen=store.Revision;
+            return true;
+        }
+
+        int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Bars*Smelt.Yield(grade)+1e-4f);
+        bool Fits(ItemStore store)
+        {
+            var item=Stuff.Item(Row(State).Makes);
+            int room=0;
+            foreach(var s in store.Slots) room+=s.Empty?Stuff.Bars:s.Item==item?Stuff.Bars-s.Count:0;
+            return room>=Ready;
+        }
+
+        // Works with so much energy and gives back what it did not need.
+        internal double Run(ItemStore store,double kWh,bool thin,bool live)
+        {
+            Full=false;
+            State.Starved=false;
+            for(int guard=0;guard<4096;guard++)
+            {
+                if(State.Recipe==0 && (live && !Calm(store) || !Start(store))) { State.Running=false; return kWh; }
+                if(State.Done<1)
+                {
+                    double all=Row(State).KWh, part=Math.Min((1-State.Done)*all,Math.Max(0,kWh));
+                    kWh-=part;
+                    State.Done=(float)Math.Min(1,State.Done+part/all);
+                    if(State.Done<1-1e-6f) { State.Running=true; State.Starved=thin; return 0; }
+                    State.Done=1;
+                }
+                if(!Fits(store)) { Full=true; State.Running=false; return kWh; }
+                int bars=Ready;
+                ref float melt=ref bath[(int)Row(State).Makes];
+                melt+=Row(State).Bars*Smelt.Yield(grade)-bars;
+                for(int i=0;i<bars;i++) store.Add(Stuff.Item(Row(State).Makes),Half);
+                seen=store.Revision;
+                State.Recipe=0;
+                State.Done=0;
+            }
+            return kWh;
+        }
+
+        internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:(int)Row(State).Main, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
+        internal void Restore(in MakerRecord saved)
+        {
+            // Unity leaves out what an older save does not have.
+            if(saved.Bath?.Length!=bath.Length || saved.Left?.Length!=left.Length || (uint)saved.Ore>(int)Matter.Diamond ||
+                !(saved.Done is >=0 and <=1) || !(saved.Grade is >=0 and <=Stuff.Richest)) return;
+            foreach(float part in saved.Bath) if(!(part is >=0 and <1.01f)) return;
+            foreach(float part in saved.Left) if(!(part is >=0 and <1.01f)) return;
+            State.Recipe=(byte)(saved.Ore==0?0:Smelt.Row((Matter)saved.Ore));
+            State.Done=State.Recipe==0?0:saved.Done;
+            State.Running=State.Recipe!=0 && saved.Done<1;
+            grade=saved.Grade;
+            saved.Bath.CopyTo(bath,0);
+            saved.Left.CopyTo(left,0);
+        }
+    }
+
+    // The furnaces of one home share what its power gives them.
+    internal static class Furnaces
+    {
+        internal static Furnace Of(HomeSite site,ushort id)
+        {
+            if(!site.Furnaces.TryGetValue(id,out var furnace)) site.Furnaces[id]=furnace=new Furnace();
+            return furnace;
+        }
+
+        // In kW. For a long step in the past it is no more than the ore needs.
+        internal static double Load(HomeSite site,double seconds=0)
+        {
+            double sum=0;
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id) is var furnace && furnace.Busy(store,seconds<=0))
+                    sum+=seconds>0?Math.Min(Furnace.KW,furnace.Due(store)*3600/seconds):Furnace.KW;
+            return sum;
+        }
+
+        internal static void Run(HomeSite site,bool live)
+        {
+            double kWh=site.Power.Heated(out float share);
+            int busy=0;
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id).Busy(store,live)) busy++;
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind!=HomeKind.Furnace || !site.Lockers.TryGetValue(f.Id,out var store)) continue;
+                var furnace=Of(site,f.Id);
+                bool works=furnace.Busy(store,live);
+                double rest=furnace.Run(store,works?kWh/busy:0,share<.97f,live);
+                if(works) { kWh-=kWh/busy-rest; busy--; }
+            }
+        }
+    }
+}

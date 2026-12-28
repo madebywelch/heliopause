@@ -21,9 +21,11 @@ namespace Heliopause
             Solar, SolarFace, Turbine, Rotor, Battery, Light, PowerPost, Lever, Plug, Dock,
             Press, Ram, Bale, Bunk, Table, Chair, Shelf, Eave, EaveCorner, Downpipe, Cowl, Hatch,
             // Light steel, made by HomeSteel when the parts are loaded.
-            FrameDeck, FrameWall, FrameWindow, FrameDoor, FrameRoof, FrameRim
+            FrameDeck, FrameWall, FrameWindow, FrameDoor, FrameRoof, FrameRim,
+            // Its likeness, for the wheel and the place it is to stand on.
+            Furnace
         }
-        internal const int Count=(int)Part.FrameRim+1, Sculpted=(int)Part.Hatch+1, Levels=3;
+        internal const int Count=(int)Part.Furnace+1, Sculpted=(int)Part.Hatch+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         const int Glow=10, Glass=11, Finishes=14;
         internal static readonly Color Warm=new(1,.81f,.58f);
@@ -38,6 +40,7 @@ namespace Heliopause
         static Material[] finishes;
         internal static Material Solid { get; private set; }
         internal static Material Pane => finishes[Glass];
+        internal static Material[] Finish => finishes;
         internal static Material Ghost { get; private set; }
         internal static Material Caster { get; private set; }
         // Lies on the bars of a steel floor and takes over where they are too fine for the screen.
@@ -58,7 +61,7 @@ namespace Heliopause
             HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
             HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
-            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf,
+            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace,
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
@@ -142,10 +145,26 @@ namespace Heliopause
                 if(gzip.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing home geometry");
             }
             finally { Resources.UnloadAsset(asset); }
-            for(int i=Sculpted;i<Count;i++) for(int level=0;level<Levels;level++) Forge((Part)i,level);
+            for(int i=Sculpted;i<(int)Part.Furnace;i++) for(int level=0;level<Levels;level++) Forge((Part)i,level);
+            Found();
             const float half=1.5f, lie=-.0006f;
             Plate=new Mesh { name="Home grating", vertices=new Vector3[]{new(-half,lie,-half),new(-half,lie,half),new(half,lie,half),new(half,lie,-half)}, triangles=new[]{0,1,2,0,2,3} };
             Plate.UploadMeshData(true);
+        }
+
+        // The standing furnace is drawn by MakerFurnace. This is its likeness, once by
+        // finish for the wheel and once in one piece for the place it is to stand on.
+        static void Found()
+        {
+            var mesh=MakerFurnace.Likeness(out var used);
+            drawings[(int)Part.Furnace]=(mesh,used);
+            var all=new System.Collections.Generic.List<int>();
+            for(int i=0;i<used.Length;i++) all.AddRange(mesh.GetTriangles(i));
+            var whole=new Mesh { name="Home Furnace", indexFormat=mesh.indexFormat, vertices=mesh.vertices, normals=mesh.normals };
+            whole.SetTriangles(all,0);
+            whole.UploadMeshData(true);
+            for(int level=0;level<Levels;level++) models[(int)Part.Furnace*Levels+level]=whole;
+            casters[(int)Part.Furnace]=whole;
         }
 
         static void Forge(Part part,int level)
@@ -319,6 +338,7 @@ namespace Heliopause
         internal static void Dispose()
         {
             foreach(var m in models) if(m) Object.Destroy(m);
+            foreach(var m in drawings[(int)Part.Furnace].finish ?? Array.Empty<Material>()) if(m) Object.Destroy(m);
             foreach(var m in drawings) if(m.mesh) Object.Destroy(m.mesh);
             foreach(var m in casters) if(m) Object.Destroy(m);
             if(finishes!=null) foreach(var m in finishes) Object.Destroy(m);

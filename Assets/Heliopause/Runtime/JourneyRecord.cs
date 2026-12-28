@@ -14,7 +14,7 @@ namespace Heliopause
         // one size. 5: every world has a size of its own. 6: cases stand anywhere in
         // the ship. 7: the flight itself, as it was when the pilot left. Builds that
         // know less must see a newer flight instead of a broken one.
-        internal const int Schema=7, Sized=5;
+        internal const int Schema=8, Sized=5;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -63,6 +63,10 @@ namespace Heliopause
         // Sealing foam and the welds it left, with their age. Older saves have none.
         public string Foam;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
+        // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
+        public int[] Learned;
+        public int Printing;
+        public float Printed;
         // What a pilot left open, lit and lowered. Only hulls with a plan write it.
         public VesselRecord Vessel;
         // Where the ship is and goes on to, and where its pilot sleeps. Saves before
@@ -631,6 +635,8 @@ namespace Heliopause
         {
             public int Id;
             public ItemStack[] Slots;
+            // The fire of a furnace. Lockers and older saves have none.
+            public MakerRecord Fire;
         }
 
         internal static HomeRecord Capture(HomeLedger ledger,int peer)
@@ -640,7 +646,8 @@ namespace Heliopause
             foreach(var site in ledger.Sites)
             {
                 var lockers=new List<LockerRecord>();
-                foreach(var pair in site.Lockers) lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone() });
+                foreach(var pair in site.Lockers) lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone(),
+                    Fire=site.Furnaces.TryGetValue(pair.Key,out var fire)?fire.Capture():default });
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site)), Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
@@ -700,6 +707,7 @@ namespace Heliopause
                     // What a locker held can be lost. The home around it stays.
                     if(!site.Lockers.TryGetValue((ushort)locker.Id,out var store) || !store.Load(locker.Slots))
                         Debug.LogWarning($"A locker of home {saved.Id} could not be read.");
+                    else if(site.Fittings[(ushort)locker.Id].Kind==HomeKind.Furnace) Furnaces.Of(site,(ushort)locker.Id).Restore(locker.Fire);
                     else site.Stock+=HomeLedger.Unpack(store);
                 }
             return site.Parts.Count>0 || site.Stock>0;
@@ -776,7 +784,7 @@ namespace Heliopause
             for(int i=0;i<bytes.Length;i+=FittingBytes)
             {
                 if(!Read(bytes[i..],out var f) || f.Id==0 || !site.Fittings.TryAdd(f.Id,f)) return false;
-                if(f.Kind==HomeKind.Locker) site.Lockers[f.Id]=new ItemStore(ItemStore.Locker);
+                if(HomeShape.Opens(f.Kind)) site.Lockers[f.Id]=new ItemStore(ItemStore.Locker);
             }
             return true;
         }

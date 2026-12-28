@@ -33,7 +33,7 @@ namespace Heliopause
             return CaptureShip();
         }
 
-        internal void CrewNotice(string text) => Notify(text,4);
+        internal void CrewNotice(string text,float seconds=4) => Notify(text,seconds);
         // The eye rests on something that E works.
         internal bool Using => focus!=Use.None;
         internal bool CrewHatchAim(Ray ray,bool outside)

@@ -35,7 +35,8 @@ namespace Heliopause
         // Vertical view with the button held. Only the monocular goes further.
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover }
+        // The numbers are saved and sent. 8 to 10 are kept for the suits, 11 for the refill of the foam.
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, Lamp=24, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -44,6 +45,9 @@ namespace Heliopause
         internal string BesideName { get; private set; }
         internal HomeSite LockerSite { get; private set; }
         internal ushort Locker { get; private set; }
+        // The furnace whose door is open, and the printer that the pilot stands at.
+        internal Furnace Oven { get; private set; }
+        internal Crafting Printer { get; private set; }
         Tool equipped;
         // Sitting down puts the tool away until it is asked for again.
         Expedition.Station place;
@@ -142,6 +146,8 @@ namespace Heliopause
             Beside=null;
             LockerSite=null;
             DropShelves();
+            Oven=null;
+            Printer=null;
             Scanner.Reset();
         }
 
@@ -286,7 +292,13 @@ namespace Heliopause
             // Only what one looks through comes out in a seat.
             if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector)) return;
             Selected=slot;
-            if(slot>=SlotCount) { if(Single(slot)) SendOne(slot); else SendAcross(slot); return; }
+            // Ore and materials are never held up, so they go across from the pack as well.
+            if(slot>=SlotCount || Stuff.Loose(At(slot).Item))
+            {
+                if(Beside==null) return;
+                if(Single(slot)) SendOne(slot); else SendAcross(slot);
+                return;
+            }
             if(slot>=BeltSize)
             {
                 int free=Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Empty);
@@ -319,6 +331,13 @@ namespace Heliopause
         }
 
         internal const int Width=1160,Height=740;
+        // A furnace has ore above, its fire in the middle and bars below.
+        internal static Rect SlotRect(int slot,float w,float h,bool oven)
+        {
+            if(!oven || slot<SlotCount || slot>=StripStart) return SlotRect(slot,w,h);
+            int row=(slot-SlotCount)/4;
+            return new Rect((w-Width)*.5f+824+76*((slot-SlotCount)%4),(h-Height)*.5f+134+70*row+(row<3?0:86),70,66);
+        }
         public static Rect SlotRect(int slot,float w,float h)
         {
             if(slot<0 || slot>=Total) return default;
@@ -341,7 +360,7 @@ namespace Heliopause
             Pointer=new Vector2(pos.x,Screen.height-pos.y)/scale;
             Hover=-1;
             for(int i=0;i<(Beside!=null?Total:SlotCount);i++)
-                if(Shown(i) && SlotRect(i,Screen.width/scale,Screen.height/scale).Contains(Pointer)) { Hover=i; break; }
+                if(Shown(i) && SlotRect(i,Screen.width/scale,Screen.height/scale,Oven!=null).Contains(Pointer)) { Hover=i; break; }
             if(k.OnPad && ReadPad(game,k)) return;
             if(k.Down(Act.Inspect)) { CancelDrag(); return; }
             if(k.Down(Act.Click))
@@ -380,7 +399,7 @@ namespace Heliopause
             for(int i=0;i<=BeltSize;i++)
             {
                 at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
-                if(at<0 || this[at] is not (Tool.None or Tool.Cartridge)) break;
+                if(at<0 || this[at] is not (Tool.None or Tool.Cartridge) && !Stuff.Loose(this[at])) break;
             }
             if(at!=held) Use(game,at<0?held:at);
         }
@@ -390,11 +409,19 @@ namespace Heliopause
             if(Open || !site.Lockers.TryGetValue(locker,out var store)) return;
             Show(game);
             Beside=store;
-            BesideName="Locker";
+            BesideName=HomeShape.Name(site.Fittings.TryGetValue(locker,out var thing)?thing.Kind:HomeKind.Locker);
+            Oven=thing.Kind==HomeKind.Furnace?Furnaces.Of(site,locker):null;
             LockerSite=site;
             Locker=locker;
-            if(site.Fittings.TryGetValue(locker,out var thing) && thing.Kind==HomeKind.Locker) Yard=new CrateShelf(Strip,Strip,site);
+            if(thing.Kind==HomeKind.Locker) Yard=new CrateShelf(Strip,Strip,site);
             LayCrates();
+        }
+
+        internal void Unlock(Expedition game,Crafting printer)
+        {
+            if(Open) return;
+            Show(game);
+            Printer=printer;
         }
 
         void Show(Expedition game)
@@ -430,8 +457,8 @@ namespace Heliopause
                 // Somebody took the locker down while it was open.
                 if(LockerSite!=null && !LockerSite.Lockers.ContainsKey(Locker)) { Close(game); return true; }
                 if(k.Down(Act.Menu) && Dragging>=0) CancelDrag();
-                else if(k.Down(Act.Menu) || k.Down(Act.Pack)) Close(game);
-                else
+                else if(k.Down(Act.Menu) || k.Down(Act.Pack) || Printer!=null && k.Down(Act.Use)) Close(game);
+                else if(Printer==null)
                 {
                     ReadPointer(game,k);
                     int slot=Hands.Digit(BeltSize);
@@ -516,7 +543,7 @@ namespace Heliopause
 
         void InventorySlot(Inventory kit,int i)
         {
-            var r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height);
+            var r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height,kit.Oven!=null);
             game.Hands.Offer(r,i==kit.Selected);
             var stack=kit.At(i);
             var item=stack.Item;
@@ -564,6 +591,7 @@ namespace Heliopause
         void DrawInventory(float w,float h)
         {
             var kit=game.Pack;
+            if(kit.Printer!=null) { DrawPrinter(w,h); return; }
             game.Hands.Page(4);
             Fill(0,0,w,h,new Color(.002f,.003f,.004f,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
@@ -589,6 +617,7 @@ namespace Heliopause
 
             var stack=kit.At(kit.Selected);
             var item=stack.Item;
+            if(kit.Oven!=null) DrawOven(kit);
             if(two) DrawBeside(kit,item);
             else DrawItem(kit,item);
 
@@ -626,9 +655,10 @@ namespace Heliopause
             KitImage(item,new Rect(827,120,294,207));
             Text(824,357,about.Name,23,Ivory,230);
             Text(1044,362,$"{about.Kg:0.0} kg",15,SteelText,80,true);
-            Text(824,393,oxygen?kit.Charge:about.Spec,16,Brass,301);
+            Text(824,393,oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,Brass,301);
             Paragraph(new Rect(824,430,300,92),kit.Delivery??about.Purpose,15,SteelText);
             string action=stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
+            if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
                 Text(824,574,action,17,SteelText,300,true);
             else if(KitButton(new Rect(824,565,300,50),action,true)) kit.Use(game,kit.Selected);

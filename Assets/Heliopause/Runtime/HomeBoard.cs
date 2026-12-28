@@ -156,6 +156,11 @@ namespace Heliopause
                 double work=site.Power.Now.Press;
                 Row("Press",work,site.Stock>=HomeLedger.Heap?"Yard is full":work>.005?$"makes {work*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for the battery");
             }
+            if(site.Has(HomeKind.Furnace) && y>=-52)
+            {
+                double heat=site.Power.Now.Heat;
+                Row("Furnace",heat,heat>.005?heat<.9*Furnace.KW?"Slow, short of power":"Melts ore":"Cold");
+            }
             if(more>0) face.Text(-160,-62,$"and {more} more",11,Soft);
             face.Bar(-160,-72,320,1.2f,Rule);
             y=-94;
@@ -319,6 +324,7 @@ namespace Heliopause
                 {
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.Locker=>"E   Open locker",
+                    HomeKind.Furnace=>("E   Open the furnace     "+HomeField.Fire(view.Site,fitting)).TrimEnd(),
                     HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
@@ -448,7 +454,7 @@ namespace Heliopause
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
                 if(thing.Kind==HomeKind.Panel) { Board.Next(); SwitchSound(true); return; }
                 if(thing.Kind==HomeKind.PowerPost) { HandlePost(site); return; }
-                if(thing.Kind==HomeKind.Locker)
+                if(HomeShape.Opens(thing.Kind))
                 {
                     Pack.Unlock(this,site,homeFitting);
                     if(Pack.LockerSite==null) return;

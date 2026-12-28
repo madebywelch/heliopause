@@ -41,8 +41,9 @@ namespace Heliopause
         };
 
         internal static int Count => table.Length;
-        internal static bool Known(Tool item) => item>Tool.None && (int)item<table.Length;
-        internal static ref readonly Info Of(Tool item) => ref table[Known(item)?(int)item:0];
+        // Materials, ores and what only a printer makes have a table of their own.
+        internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
+        internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
 
         // Both sides change together or neither does. Each side may have been
         // moved by somebody else since the player saw it.
@@ -89,7 +90,7 @@ namespace Heliopause
 
     // A bottle holds this many seconds, because the suit counts in them. For
     // shelter kits it is the kWh that are missing from the whole stack, so a new
-    // kit and one from an older save are full.
+    // kit and one from an older save are full. For ore it is the sum of the grades.
     [Serializable]
     internal struct ItemStack
     {
@@ -100,7 +101,8 @@ namespace Heliopause
         internal readonly bool Empty => Item==Tool.None;
         internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 :
             Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
-            (Item switch { Tool.Cartridge=>Charge is >=0 and <=Items.Bottle, Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, Tool.Foam=>Charge is >=0 and <=Items.Can, _=>Charge==0 });
+            (Item switch { Tool.Cartridge=>Charge is >=0 and <=Items.Bottle, Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, Tool.Foam=>Charge is >=0 and <=Items.Can,
+                >=Tool.Ore=>Charge>=0 && Charge<=Count*Stuff.Richest+1e-6, _=>Charge==0 });
         internal static ItemStack Of(Tool item,int count=1) =>
             new() { Item=item, Count=(byte)count, Charge=item==Tool.Cartridge?Items.Bottle:0 };
     }
@@ -144,6 +146,10 @@ namespace Heliopause
         {
             int limit=Items.Of(item).Limit;
             for(int i=0;i<Slots.Length;i++) if(Slots[i].Item==item && Slots[i].Count<limit) return i;
+            return Free(first);
+        }
+        internal int Free(int first=0)
+        {
             for(int i=first;i<Slots.Length;i++) if(Slots[i].Empty) return i;
             for(int i=0;i<first;i++) if(Slots[i].Empty) return i;
             return -1;

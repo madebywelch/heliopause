@@ -172,6 +172,7 @@ namespace Heliopause
             site.Power.Gather(site,v.Sky,out double sun,out double wind);
             var cable=site.Cable;
             site.Power.Step(gap,sun,wind,Loads(v),cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
+            Furnaces.Run(site,true);
             if(HomeLedger.Yield(site)>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
             site.Told=site.Stock;
             site.Clock(now,Weather);
@@ -472,6 +473,7 @@ namespace Heliopause
                 if(mount.gameObject.activeSelf!=shown) mount.gameObject.SetActive(shown);
                 if(shown) socket.Tick(dt);
             }
+            Stoke(v,dt);
             Probe(v,dt);
             // Up is the lattice's own up. North of the planet is turned into it.
             var heading=Quaternion.Euler(0,-site.Anchor.Heading,0);

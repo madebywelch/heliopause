@@ -207,6 +207,7 @@ namespace Heliopause
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
+            game.Goods.Capture(state);
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             game.damage.Capture(state);
             state.Foam=game.Foam.Capture();
@@ -263,6 +264,7 @@ namespace Heliopause
             Pack.Restore(state);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
+            Goods.Restore(state);
             HomeRecord.Restore(state.Homes,Home.Ledger,FreightPeer,Home);
             Home.Ledger.Provision(FreightPeer,Home.Ledger.Stock(FreightPeer)+HomeLedger.Unpack(Stores));
             // Homes slept as well. Their clocks stay as far behind as they were.

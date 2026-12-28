@@ -7,19 +7,19 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // Every instrument seats in the same 34 x 43 mm gloved grip.
-    public sealed class HeldTools : System.IDisposable
+    public sealed partial class HeldTools : System.IDisposable
     {
         readonly Expedition game;
         readonly Transform mount;
         readonly ToolGrip hand;
         Transform cargo;
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
-        readonly Transform[] items=new Transform[Items.Count];
-        readonly Mesh[] meshes=new Mesh[Items.Count];
-        readonly Material[] finishes=new Material[9];
+        readonly Transform[] items=new Transform[Stuff.Range];
+        readonly Mesh[] meshes=new Mesh[Stuff.Range];
+        readonly Material[] finishes=new Material[10];
         readonly Material ink;
-        readonly Texture2D[] portraits=new Texture2D[Items.Count];
-        readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Items.Count];
+        readonly Texture2D[] portraits=new Texture2D[Stuff.Range];
+        readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Stuff.Range];
         // Parts of a home for the builder's wheel.
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
@@ -80,16 +80,22 @@ namespace Heliopause
             Finish(Blue,"Oxygen blue",0x2985a3,.22f,.48f);
             Finish(Lens,"Coated optic",0x164967,.44f,.94f);
             Finish(Laminate,"Folded laminate",0xb9ab88,0,.16f);
+            Finish(Shine,"Lamp glass",0xfff1d2,0,.8f);
+            finishes[Shine].EnableKeyword("_EMISSION");
+            finishes[Shine].SetColor("_EmissionColor",new Color(1,.9f,.72f)*6);
             var builder=new Casting();
             for(int i=1;i<items.Length;i++)
             {
                 var tool=(Tool)i;
+                if(!Items.Known(tool)) continue;
+                if(Stuff.Loose(tool)) { Ware(tool); continue; }
                 var root=items[i]=Child(mount,tool.ToString());
                 builder.Build(tool,root,finishes,out meshes[i]);
                 root.gameObject.SetActive(false);
                 drawings[i]=Draw(tool);
             }
             mover=new MoverRig(game,items[(int)Tool.Mover],finishes[Alloy],finishes[Rubber]);
+            beam=Beam(items[(int)Tool.Lamp],true);
             ink=new Material(game.avionics.Graphics);
             Panel Face(Tool tool,Vector3 center,string name)
             {
@@ -113,6 +119,7 @@ namespace Heliopause
             var root=Child(grip,items[index].name);
             root.gameObject.AddComponent<MeshFilter>().sharedMesh=meshes[index];
             root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=items[index].GetComponent<MeshRenderer>().sharedMaterials;
+            if(tool==Tool.Lamp) Beam(root,false);
             return root;
         }
 
@@ -129,6 +136,7 @@ namespace Heliopause
             if(stains) Object.Destroy(stains);
             Object.Destroy(ink);
             foreach(var m in finishes) Object.Destroy(m);
+            foreach(var m in stock) Object.Destroy(m);
             foreach(var image in portraits) if(image) Object.Destroy(image);
             foreach(var image in sketches.Values) if(image) Object.Destroy(image);
             foreach(var mesh in meshes) if(mesh) Object.Destroy(mesh);
@@ -143,7 +151,7 @@ namespace Heliopause
         {
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
-            var image=Print(meshes[id].name,PortraitWidth,PortraitHeight,drawings[id].Result);
+            var image=Stuff.Loose(tool)?Print(meshes[id].name,WareWidth,WareHeight,drawings[id].Result):Print(meshes[id].name,PortraitWidth,PortraitHeight,drawings[id].Result);
             drawings[id]=null;
             return portraits[id]=image;
         }
@@ -192,6 +200,7 @@ namespace Heliopause
             Tool.Foam=>Quaternion.Euler(-14,122,4),
             Tool.Kit=>Quaternion.Euler(-14,32,-8),
             Tool.Mover=>Quaternion.Euler(-14,118,6),
+            Tool.Lamp=>Quaternion.Euler(-14,150,6),
             _=>Quaternion.Euler(-19,30,-23)
         };
 
@@ -454,7 +463,8 @@ namespace Heliopause
             mount.localRotation=turn;
             mount.localPosition=(center-turn*pivot*scale)*clearance;
             hand.Pose((int)Current,raised,scale);
-            if(Current is Tool.Monocular or Tool.Kit) return;
+            if(Current==Tool.Lamp) Dim(dt);
+            if(Current is Tool.Monocular or Tool.Kit or Tool.Lamp) return;
             var type=game.avionics.Typeface;
             type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%,-",64);
             ink.mainTexture=type.material.mainTexture;
@@ -725,9 +735,9 @@ namespace Heliopause
             }
         }
 
-        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8;
+        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9;
 
-        sealed class Casting : FreightCasting
+        sealed partial class Casting : FreightCasting
         {
             static readonly Quaternion Vertical=Quaternion.Euler(-90,0,0);
 
@@ -746,6 +756,7 @@ namespace Heliopause
                     case Tool.Kit: Bundle(); break;
                     case Tool.Foam: Sprayer(); break;
                     case Tool.Mover: Mover(); break;
+                    case Tool.Lamp: Lantern(); break;
                 }
                 mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;

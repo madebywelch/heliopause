@@ -278,7 +278,7 @@ Press **Tab** to open the pack. Drag items between 24 storage slots and eight nu
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach. Aim it at bare rock or stained ground within 64 m, or at the wall of a pit, to name the ore and see its grade. Over a bleached hillside it reads ALTERED: there is no ore at the surface, but there may be a stock below.
 
-- A line of pale or stained rock is the tip of a larger body. Loose stones of the same rock lie downhill from it, so walk up the trail. Metals change toward the middle of a copper field: silver and gold at the rim, then zinc and lead, then copper. A crash or a hole cuts into the same bodies and shows what lies below. Large hills of ore keep level places between their blocks where you can land. You cannot mine yet.
+- A line of pale or stained rock is the tip of a larger body. Loose stones of the same rock lie downhill from it, so walk up the trail. Metals change toward the middle of a copper field: silver and gold at the rim, then zinc and lead, then copper. A crash or a hole cuts into the same bodies and shows what lies below. Large hills of ore keep level places between their blocks where you can land. The [earth mover](#dig-the-ground) breaks it out.
 - Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
 - Plants progress from sprout to juvenile, mature and senescent. Check their role and need for light, water and minerals. Fungi need water and litter. Look for pale, dwarf or broad forms. Revisit a grazed patch to watch its remaining forage recover.
 
@@ -336,11 +336,31 @@ When power runs short, charging stops first, then the lamps go out, then the air
 
 At any freight terminal, open **M**, choose **Freight** and buy 250 kg of building stock for 300 credits. A ship holds 1,200 kg.
 
+### Make things from ore
+
+1. **Dig.** Work on an ore with the [earth mover](#dig-the-ground). Lumps land in your pack, up to 20 in a slot. A rich grade gives more in the furnace, a poor one less.
+2. **Learn.** The first time you hold a new ore, a line says what can be made of it. From then on the printer lists it.
+3. **Melt.** Put the **furnace** into your home: hold **Q** with the builder, page Living. **E** opens it. Ore goes into the rows above, bars come out below. It draws 4 kW, slows down when the home is short of power, leaves the last quarter of the batteries alone and goes on while you are away.
+4. **Print.** The printer hangs on the wall between lounge and entry in the Kestrel, stands on the workbench in the lock of the Dray and hangs over the bench in the lock of the Turnstone. **E** opens it. It takes materials from your pack and from the ship's stores. The finished thing waits in the tray: take it with **E**.
+
+| Material | Ore |
+|---|---|
+| Steel | Banded or meteoric iron, with graphite |
+| Glass | Quartz |
+| Wire | Copper |
+| Carbon | Graphite |
+| Aluminium | Bauxite |
+| Cells | Lithium with nickel or cobalt, and graphite |
+| Circuits | Tin with silver or gold, quartz and graphite |
+| Hard alloy | Nickel with chromite and black sand |
+
+The printer makes a hand lamp, spare air, sealing foam, a monocular and a life detector. A new bottle comes empty and fills with your suit.
+
 ### Dig the ground
 
 Take the **earth mover** with **7** and stand outside. Every pilot has one. The light on the ground shows what will go or come before you press.
 
-- **Take.** Hold the left mouse button. The ground loosens and streams into the nozzle while the surface sinks. Earth goes quickly, rock takes about three times as long and throws sparks. A line of text names any ore that comes along.
+- **Take.** Hold the left mouse button. The ground loosens and streams into the nozzle while the surface sinks. Earth goes quickly, rock takes about three times as long and throws sparks. The best lumps of any ore go into your pack, the rest into the canister.
 - **Give.** Hold the right mouse button. Earth grows out of the ground where you aim, with a slope at its edge that you can walk up. It sticks to walls as well. If you stand on it, it lifts you.
 - **Width.** The mouse wheel sets it from 0.4 to 3 m.
 - **Level.** Press **R**. Now the left button draws high spots down and fills low ones to the height where you started. On a slope it keeps that slope. Orange ground will go and blue ground will rise. **R** again goes back to digging.

@@ -549,7 +549,7 @@ namespace Heliopause
             n=Quaternion.Inverse(facing)*solid.normal;
             var eye=Quaternion.Inverse(facing)*(ray.origin-at);
             var mount=ground?HomeMount.Ground:n.y>.7f?HomeMount.Floor:n.y<-.7f?HomeMount.Ceiling:HomeMount.Wall;
-            bool heavy=Kind is HomeKind.Locker or HomeKind.AirUnit or HomeKind.Battery or HomeKind.Dock or HomeKind.Bunk or HomeKind.Table;
+            bool heavy=Kind is HomeKind.Locker or HomeKind.AirUnit or HomeKind.Battery or HomeKind.Dock or HomeKind.Bunk or HomeKind.Table or HomeKind.Furnace;
             if(HomeShape.Yard(Kind) && mount is HomeMount.Wall or HomeMount.Ceiling) return;
             if(heavy && mount is HomeMount.Wall or HomeMount.Ceiling || Kind is HomeKind.Panel or HomeKind.Shelf && mount!=HomeMount.Wall || Kind==HomeKind.Chair && mount is HomeMount.Wall or HomeMount.Ceiling)
             {

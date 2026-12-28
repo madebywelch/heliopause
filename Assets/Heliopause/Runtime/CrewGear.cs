@@ -46,9 +46,9 @@ namespace Heliopause
                         !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
                         Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
                         Scoped && Held!=Tool.Monocular) return false;
-                    int belt=1;
-                    for(int i=0;i<Inventory.BeltSize;i++) belt|=1<<(int)Pack[i].Item;
-                    return (belt&(1<<(int)Equipped))!=0 && (belt&(1<<(int)Held))!=0;
+                    long belt=1;
+                    for(int i=0;i<Inventory.BeltSize;i++) if(!Stuff.Loose(Pack[i].Item)) belt|=1L<<(int)Pack[i].Item;
+                    return !Stuff.Loose(Equipped) && (belt&(1L<<(int)Equipped))!=0 && (belt&(1L<<(int)Held))!=0;
                 }
             }
 
@@ -98,12 +98,12 @@ namespace Heliopause
             {
                 writer.Write((byte)stack.Item);
                 writer.Write(stack.Count);
-                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam) writer.Write(stack.Charge);
+                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam or >=Tool.Ore) writer.Write(stack.Charge);
             }
             internal static ItemStack Stack(BinaryReader reader)
             {
                 var stack=new ItemStack { Item=(Tool)reader.ReadByte(), Count=reader.ReadByte() };
-                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam) stack.Charge=reader.ReadDouble();
+                if(stack.Item is Tool.Cartridge or Tool.Kit or Tool.Foam or >=Tool.Ore) stack.Charge=reader.ReadDouble();
                 return stack;
             }
 

@@ -11,7 +11,7 @@ namespace Heliopause
     sealed class CraneRemote
     {
         // For the hand of a friend, where every tool has a number. It is no item.
-        internal static Inventory.Tool Held => (Inventory.Tool)Items.Count;
+        internal static Inventory.Tool Held => (Inventory.Tool)(Stuff.Range-1);
         const float Fetch=.38f; // Seconds between the wall and the hand.
         static readonly Vector3 Screen=new(0,.126f,-.0195f), Knob=new(0,.067f,-.030f);
         static readonly Vector2 Size=new(.156f,.0878f);

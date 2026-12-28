@@ -1,0 +1,190 @@
+using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // The fire between ore and bars, and the printer's own page.
+    public sealed partial class Instruments
+    {
+        static readonly Color Ember=new(1,.36f,.07f);
+
+        void DrawOven(Inventory kit)
+        {
+            const float x=824, y=345, wide=298, high=80;
+            var state=kit.Oven.State;
+            Plate(new Rect(x,y,wide,high),state.Running?new Color(.075f,.03f,.012f):Inset,7);
+            Plate(new Rect(x,y,wide,high),state.Running?Burnished:Lip,7,1);
+            // It says what it makes, or what it waits for.
+            string name="", note="";
+            var made=Tool.None;
+            if(state.Recipe!=0)
+            {
+                made=Stuff.Item(Furnace.Row(state).Makes);
+                name=Items.Of(made).Name;
+                note=kit.Oven.Full?"No room for more bars":state.Starved?"Slow, the home is short of power":!state.Running?"No power":"";
+            }
+            else (name,note)=Waits(kit);
+            if(made!=Tool.None)
+            {
+                KitImage(made,new Rect(x+8,y+12,78,58));
+                Text(x+98,y+10,name,19,Ivory,140);
+                Text(x+226,y+12,$"{100*state.Done:0}%",17,state.Running?Brass:SteelText,64,true);
+                Fill(x+98,y+44,190,6,Lip);
+                Fill(x+98,y+44,190*state.Done,6,state.Running?Color.Lerp(Ember,Brass,Mathf.PingPong(Time.unscaledTime,1)):SteelText);
+                Text(x+98,y+54,note,13,Brass,196);
+                return;
+            }
+            Text(x+16,y+12,name,17,Ivory,wide-32);
+            Text(x+16,y+42,note,14,SteelText,wide-32);
+        }
+
+        (string,string) Waits(Inventory kit)
+        {
+            var store=kit.Beside;
+            for(int i=0;i<Smelt.Table.Length;i++)
+            {
+                ref readonly var row=ref Smelt.Table[i];
+                if(store.Holds(Stuff.Item(row.Main))==0) continue;
+                int lack=kit.Oven.Lacks(store,i);
+                if(lack<0) return (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
+                var part=row.With[lack];
+                return (Items.Of(Stuff.Item(row.Makes)).Name+" lacks",Ore.Of(part.Ore).Name+(part.Or!=Matter.Air?" or "+Ore.Of(part.Or).Name.ToLowerInvariant():""));
+            }
+            // Ore that only goes with another one.
+            foreach(var row in Smelt.Table) foreach(var part in row.With)
+                foreach(var ore in new[]{part.Ore,part.Or})
+                    if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
+            return ("Cold","Ore goes in above, bars come out below");
+        }
+
+        // What can be made on the left, one of them large on the right.
+        int chosenPrint=-1;
+        void DrawPrinter(float w,float h)
+        {
+            var kit=game.Pack;
+            var goods=kit.Printer;
+            game.Hands.Page(5);
+            Fill(0,0,w,h,new Color(.002f,.003f,.004f,.68f));
+            GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
+            Plate(new Rect(0,0,Inventory.Width,Inventory.Height),Graphite,12);
+            Plate(new Rect(0,0,Inventory.Width,Inventory.Height),Lip,12,1);
+            if(!emblem) emblem=Insignia();
+            GUI.DrawTexture(new Rect(31,17,52,52),emblem);
+            Text(97,20,"Printer",30,Ivory,265);
+            Fill(36,86,1088,1,Lip);
+            Fill(596,109,1,524,Lip);
+            var state=goods.State;
+            int busy=state.Recipe-1, first=-1, n=0;
+            for(int i=0;i<Print.Table.Length;i++) if(goods.Knows(Print.Table[i])) { if(first<0) first=i; if(chosenPrint==i) first=i; }
+            chosenPrint=busy>=0?busy:first;
+            for(int i=0;i<Print.Table.Length;i++)
+            {
+                ref readonly var row=ref Print.Table[i];
+                if(!goods.Knows(row)) continue;
+                var r=new Rect(36,104+n++*75,540,69);
+                bool over=game.Hands.On(r), on=i==chosenPrint;
+                game.Hands.Offer(r,on);
+                Plate(r,on?new Color(.082f,.053f,.031f):over?Lip:new Color(.021f,.024f,.025f),7);
+                Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
+                GUI.DrawTexture(new Rect(r.x+10,r.y+7,76,55),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
+                Text(r.x+100,r.y+8,Items.Of(row.Makes).Name,18,Ivory,300);
+                Cost(goods,row,r.x+100,r.y+37,i==busy);
+                if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
+            }
+            if(n==0)
+            {
+                Text(36,110,"Nothing to print yet",20,Ivory,520);
+                Text(36,142,"Dig up some ore. What can be made of it appears here.",16,SteelText,540);
+            }
+            Holdings(goods);
+            if(chosenPrint>=0) DrawPrint(goods,chosenPrint,state);
+            Text(36,701,"The world goes on     /     E, Tab or Esc to return",14,SteelText,560);
+            if(KitButton(new Rect(950,671,174,46),"Close")) kit.Close(game);
+            GUI.EndGroup();
+        }
+
+        // Ivory is there, brass is missing.
+        void Cost(Crafting goods,in Print row,float x,float y,bool paid)
+        {
+            foreach(var (what,count) in row.Cost)
+            {
+                bool there=paid || goods.Has(what)>=count;
+                string text=$"{count} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}";
+                Text(x,y,text,15,there?Ivory:Brass,140);
+                x+=14+Measured(text,15);
+            }
+        }
+        float Measured(string text,int size)
+        {
+            face.fontSize=size;
+            return face.CalcSize(new GUIContent(text)).x;
+        }
+
+        // All that lies in the pack and the ship, along the lower edge.
+        void Holdings(Crafting goods)
+        {
+            int n=0;
+            for(var s=Substance.Steel;s<=Substance.Alloy;s++)
+            {
+                int count=goods.Has(s);
+                if(count==0 && !goods.Knows(s)) continue;
+                float x=36+68*n++;
+                Plate(new Rect(x,588,64,64),Inset,5);
+                var was=GUI.color;
+                if(count==0) GUI.color=new Color(1,1,1,.28f);
+                GUI.DrawTexture(new Rect(x+4,590,56,42),game.Tools.Portrait(Stuff.Item(s)),ScaleMode.ScaleToFit);
+                GUI.color=was;
+                Text(x,630,count.ToString(),14,count>0?Ivory:SteelText,64,true);
+            }
+        }
+
+        void DrawPrint(Crafting goods,int index,in MakerState state)
+        {
+            ref readonly var row=ref Print.Table[index];
+            ref readonly var about=ref Items.Of(row.Makes);
+            bool busy=state.Recipe!=0;
+            Plate(new Rect(624,110,500,312),new Color(.021f,.024f,.025f),7);
+            var picture=new Rect(674,122,400,288);
+            if(busy && state.Done<1)
+            {
+                // It grows from the foot up, as it does in the machine.
+                var was=GUI.color;
+                GUI.color=new Color(1,1,1,.13f);
+                GUI.DrawTexture(picture,game.Tools.Portrait(row.Makes),ScaleMode.StretchToFill);
+                GUI.color=was;
+                float high=picture.height*state.Done;
+                GUI.DrawTextureWithTexCoords(new Rect(picture.x,picture.yMax-high,picture.width,high),game.Tools.Portrait(row.Makes),new Rect(0,0,1,state.Done));
+                Fill(picture.x,picture.yMax-high-1,picture.width,2,state.Running && !state.Starved?Ivory:Brass);
+            }
+            else KitImage(row.Makes,picture);
+            Text(624,434,about.Name,25,Ivory,360);
+            string time=row.Seconds<60?$"{row.Seconds:0} s":$"{row.Seconds/60:0.#} min";
+            Text(1124-Measured(time,16),440,time,16,SteelText,130);
+            Paragraph(new Rect(624,472,500,48),row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose,15,SteelText);
+            var button=new Rect(624,586,500,56);
+            if(!busy)
+            {
+                Cost(goods,row,624,532,false);
+                string missing="";
+                foreach(var (what,count) in row.Cost)
+                    if(goods.Has(what)<count) missing+=(missing.Length>0?", ":"")+$"{count-goods.Has(what)} {Items.Of(Stuff.Item(what)).Name.ToLowerInvariant()}";
+                if(missing.Length>0)
+                {
+                    Plate(button,Inset);
+                    Plate(button,Burnished,5,1);
+                    Text(button.x,button.y+12,"Missing: "+missing,17,Brass,button.width,true);
+                }
+                else if(KitButton(button,"Print",true)) goods.Begin(index);
+                return;
+            }
+            if(state.Finished) { if(KitButton(button,"Take",true)) goods.Use(); return; }
+            Plate(button,Inset);
+            var fill=button;
+            fill.width*=Mathf.Max(.02f,state.Done);
+            Plate(fill,Burnished);
+            Plate(button,Lip,5,1);
+            int left=Mathf.CeilToInt((1-state.Done)*row.Seconds);
+            Text(button.x,button.y+12,state.Starved?"Waits for power from the ship":$"Printing     {left/60}:{left%60:00}",17,state.Starved?Brass:Ivory,button.width,true);
+        }
+    }
+}

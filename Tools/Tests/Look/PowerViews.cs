@@ -94,6 +94,7 @@ namespace Heliopause
             yield return frames(20);
             // It ends in the air, so it runs alone.
             if(only=="power-play") { yield return PlugIn(); yield break; }
+            if(only.StartsWith("power-craft")) { yield return Craft(); yield break; }
             place(new Vector3(18,0,4),0);
             clock(dusk());
             yield return frames(20);

@@ -164,7 +164,7 @@ namespace Heliopause
                 if(owed.Count>0 && owed.Dequeue() is var one && got.Volume+got.poured<=0) GroundLedger.Drop(World,one.change);
             }
             if(!string.IsNullOrEmpty(got.refusal)) Hint(got.refusal);
-            else if(got.ore>.01f) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
+            else if(got.ore>.01f && !game.Goods.Found(got)) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
         }
 
         void Hint(string text)

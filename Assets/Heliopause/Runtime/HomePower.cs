@@ -18,9 +18,9 @@ namespace Heliopause
         const double Rest=10, Wake=.05; // Seconds of a thin surplus, or kWh in store, before the lamps come back.
 
         internal struct Store { internal ushort Id; internal double Charge; }
-        internal struct Load { internal double Air, Lights, Press; }
+        internal struct Load { internal double Air, Lights, Press, Heat; }
         // What the last step did, for the panel and the crew.
-        internal struct Flow { internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press; }
+        internal struct Flow { internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press, Heat; }
 
         internal readonly List<Store> Batteries=new(), Reserves=new();
         // Fuel cells in the docks of this home. The cell ledger owns them.
@@ -32,7 +32,8 @@ namespace Heliopause
         // Part of its load that the air gets, from 0 to 1.
         internal float Share { get; private set; }=1;
         internal Flow Now;
-        double lit, trend, pressed;
+        double lit, trend, pressed, heated;
+        float hot=1;
         internal int Presses { get; private set; }
         // Totals of a session. Made and received equal used, given, stored and lost.
         internal double Produced, Received, Used, Given, Lost;
@@ -200,7 +201,7 @@ namespace Heliopause
             if(!(dt>0) || !double.IsFinite(dt)) return 0;
             double h=dt/3600;
             double room=Room(Reserves,Reserve,double.PositiveInfinity)+(Room(Batteries,Battery,BatteryKW*h*Efficiency)+CellRoom(dt))/Efficiency;
-            return Math.Clamp((asked.Air+asked.Lights-made)*h+room-Line,0,CableKW*h);
+            return Math.Clamp((asked.Air+asked.Lights+asked.Heat-made)*h+room-Line,0,CableKW*h);
         }
 
         Load asked;
@@ -256,6 +257,18 @@ namespace Heliopause
             Share=air>0?(float)Math.Clamp((air-left)/air,0,1):1;
             Used+=need-left;
 
+            // Furnaces take what the lamps leave and the bank down to a quarter, so
+            // a melt never costs anybody the light or the air.
+            double melt=load.Heat>0 && !Dark?load.Heat*h:0, heat=Math.Min(supply,melt);
+            supply-=heat;
+            double lent=Drain(Batteries,Math.Min(melt-heat,bank),Battery*Keep);
+            bank-=lent;
+            drawn+=lent;
+            heat+=lent;
+            hot=melt>0?(float)(heat/melt):1;
+            heated+=heat;
+            Used+=heat;
+
             // The presses come first once the bank could last a night.
             double work=load.Press>0 && Sum(Batteries)>=Batteries.Count*Battery*Keep-1e-9?Math.Min(load.Press*h,Math.Min(supply,made*h)):0;
             supply-=work;
@@ -287,9 +300,18 @@ namespace Heliopause
             // The line keeps what no store had room for. The panels just idle.
             Line=Math.Min(supply,line);
             Produced+=made*h-(supply-Line);
-            Now=new Flow { Sun=sun, Wind=wind, Ship=(line-Line-sent)/h, Air=(air-left)/h, Lights=(need-air)/h, Charging=charged/h, Draining=(drawn+cells+small)/h, Press=work/h };
+            Now=new Flow { Sun=sun, Wind=wind, Ship=(line-Line-sent)/h, Air=(air-left)/h, Lights=(need-air)/h, Charging=charged/h, Draining=(drawn+cells+small)/h, Press=work/h, Heat=heat/h };
             double slope=(Stored-before)/h;
             trend=dt>=60?slope:trend+(slope-trend)*(1-Math.Exp(-dt/3));
+        }
+
+        // What the furnaces have been given since the last ask, and which part of what they wanted.
+        internal double Heated(out float share)
+        {
+            double kWh=heated;
+            heated=0;
+            share=hot;
+            return kWh;
         }
 
         // Whole kilograms that the presses have finished since the last ask.

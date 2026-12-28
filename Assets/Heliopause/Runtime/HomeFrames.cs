@@ -540,6 +540,7 @@ namespace Heliopause
                 Drawing?Sketch():
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
+                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Takes {Furnace.KW:0} kW while it works":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?"":space):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":

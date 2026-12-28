@@ -31,7 +31,7 @@ namespace Heliopause
         readonly Expedition game;
         int peer;
         Transform instruments;
-        readonly Transform[] tools=new Transform[Items.Count+1];
+        readonly Transform[] tools=new Transform[Stuff.Range];
         Tool held;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
