@@ -35,8 +35,11 @@ namespace Heliopause
     // a second walk the same way.
     internal sealed class SoilMotor
     {
-        // Step is what the boots go over without a jump.
-        const float Skin=.007f, Step=.42f, Drop=.46f, Ring=.25f, Soft=.05f, Tuck=.18f, Hard=.03f;
+        // Step is what the boots go over without a jump. At a walk they feel for the
+        // floor half a pace ahead and behind, so a ledge is climbed as the slope that
+        // leads through its edge.
+        internal const float Step=.6f;
+        const float Skin=.007f, Drop=.62f, Ring=.25f, Feel=.26f, Soft=.05f, Tuck=.18f, Hard=.03f;
         // Rise over run. Boots carry a walk to 40 degrees and a scramble to 51, as
         // steep as a bank of earth stands. At 54 they let go.
         const float Easy=.9f, Hold=1.2f, Lose=1.38f, Rest=1.15f;
@@ -45,7 +48,13 @@ namespace Heliopause
         static readonly Vector2[] Round=Circle();
         readonly CharacterController capsule;
         readonly Transform body;
-        Vector3 grade, slide;
+        // The slope that carries him, and the one that the faces under him have. Over
+        // a ledge the first is steep, but he stands on level treads.
+        Vector3 grade, bank, slide;
+        // Metres a second that the slope lifts him right now.
+        float climb;
+        // How far the boots still are from the floor under the middle of the body.
+        float rest, middle;
         // What stoops in time does not bump into the roof it stoops for.
         float fits=10;
         bool known;
@@ -75,52 +84,65 @@ namespace Heliopause
         internal void Forget()
         {
             known=Slipping=false;
-            grade=slide=Vector3.zero;
+            grade=bank=slide=Vector3.zero;
+            climb=rest=0;
             fits=10;
         }
 
         static bool Ray(Vector3 from,Vector3 way,float length,out RaycastHit hit) =>
             Physics.Raycast(from,way,out hit,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
 
-        // Only soil and rock. Treads, floors and hulls have their own ways.
+        // Only soil and rock. Treads, floors and hulls have their own ways, once the
+        // step onto them is done.
         internal bool On()
         {
             var feet=body.position;
-            return !Ray(feet+Up*Step,-Up,Step+Drop,out var hit) || GroundBed.Terrain(hit.collider);
+            return !Ray(feet+Up*Step,-Up,Step+Drop,out var hit) || known && Mathf.Abs(rest)>.02f || GroundBed.Terrain(hit.collider);
         }
 
         // The mean height of the floor under both boots, over the feet, and how it
-        // lies. A single stone or crack moves it by an eighth of its size.
-        bool Floor(Vector3 feet,float above,float below,out float height,out Vector3 slope)
+        // lies. A single stone or crack moves it by an eighth of its size. Ahead is how
+        // much farther it feels along the way.
+        bool Floor(Vector3 feet,float above,float below,Vector3 ahead,out float height,out Vector3 slope,out Vector3 face)
         {
             height=0;
-            slope=Vector3.zero;
+            slope=face=Vector3.zero;
             var from=feet+Up*above;
+            float more=ahead.magnitude, longer=Ring+more;
+            var way=more>.001f ? ahead/more : body.forward;
+            var aside=Vector3.Cross(Up,way);
+            Vector3 Lies(in RaycastHit at) => -Vector3.ProjectOnPlane(at.normal,Up)/Mathf.Max(.4f,Vector3.Dot(at.normal,Up));
             bool centre=Ray(from,-Up,above+below,out var hit);
             Span<float> at=stackalloc float[Points];
             float sum=0;
             int found=0;
+            if(centre) face=Lies(hit);
             for(int i=0;i<Points;i++)
             {
-                var way=body.right*Round[i].x+body.forward*Round[i].y;
+                var to=aside*(Round[i].x*Ring)+way*(Round[i].y*longer);
+                float far=to.magnitude;
                 at[i]=float.NaN;
                 // A point beyond a wall would find the floor of somewhere else.
-                if(Ray(from,way,Ring,out var wall)) { if(Vector3.Dot(wall.normal,Up)<.5f) continue; }
-                if(!Ray(from+way*Ring,-Up,above+below,out var ground)) continue;
+                if(Ray(from,to/far,far,out var wall)) { if(Vector3.Dot(wall.normal,Up)<.5f) continue; }
+                if(!Ray(from+to,-Up,above+below,out var ground)) continue;
                 at[i]=above-ground.distance;
                 sum+=at[i];
+                face+=Lies(ground);
                 found++;
             }
             if(!centre && found<4) return false;
-            float middle=centre ? above-hit.distance : sum/found, rise=0;
+            face/=found+(centre ? 1 : 0);
+            float rise=0;
+            middle=centre ? above-hit.distance : sum/found;
             for(int i=0;i<Points;i++)
             {
                 // What is missing lies level. Nothing counts as steeper than a bank.
-                float h=float.IsNaN(at[i]) ? middle : Mathf.Clamp(at[i],middle-Ring*1.6f,middle+Ring*1.6f);
+                float h=float.IsNaN(at[i]) ? middle : Mathf.Clamp(at[i],middle-longer*1.6f,middle+longer*1.6f);
                 rise+=h;
-                slope+=(body.right*Round[i].x+body.forward*Round[i].y)*(h*2/(Points*Ring));
+                slope+=aside*(Round[i].x*h*2/(Points*Ring))+way*(Round[i].y*h*2/(Points*longer));
             }
-            height=.3f*middle+.7f*rise/Points;
+            float own=Mathf.Lerp(.3f,.1f,more/Feel);
+            height=own*middle+(1-own)*rise/Points;
             return true;
         }
 
@@ -158,7 +180,11 @@ namespace Heliopause
         internal float Pace(Vector3 way)
         {
             if(way==Vector3.zero) return 1;
-            float rise=Vector3.Dot(grade,way.normalized);
+            return Pace(Vector3.Dot(.6f*grade+.4f*bank,way.normalized));
+        }
+
+        internal static float Pace(float rise)
+        {
             return rise>0 ? 1/(1+.35f*rise+1.05f*rise*rise) : 1/(1+.45f*rise*rise);
         }
 
@@ -193,22 +219,29 @@ namespace Heliopause
             float went=(feet-from).magnitude;
             if(supported)
             {
-                if(Floor(feet,Step,Drop,out float height,out var slope))
+                var ahead=went>.0001f ? (feet-from)*(Feel/went*Mathf.InverseLerp(.3f,2.2f,went/dt)) : Vector3.zero;
+                if(Floor(feet,Step,Drop,ahead,out float height,out var slope,out var face))
                 {
                     float follow=known ? 1-Mathf.Exp(-(went/.12f+dt/.1f)) : 1;
                     grade=Vector3.Lerp(grade,slope,follow);
+                    bank=Vector3.Lerp(bank,face,follow);
                     known=true;
-                    // The body goes with the slope and takes in lumps over the length of a
-                    // boot. A floor that is poured or cut away under him moves him as
-                    // gently as a lift.
-                    float along=Vector3.Dot(grade,feet-from), most=went*1.2f+1.3f*dt;
-                    feet+=Up*(along+Mathf.Clamp((height-along)*(1-Mathf.Exp(-(went/.13f+dt/.06f))),-most,most));
+                    // The body goes with the slope and takes in lumps as knees do, a damped
+                    // spring without a jolt. The faster he is, the stiffer they are. A floor
+                    // that is poured or cut away under him moves him as gently as a lift.
+                    float along=Vector3.Dot(grade,feet-from), lifts=along/dt, stiff=10+2.5f*went/dt, left=Mathf.Exp(-stiff*dt);
+                    float off=along-height, drift=climb-lifts, k=drift+stiff*off;
+                    float raised=height+(off+k*dt)*left;
+                    feet+=Up*raised;
+                    rest=middle-raised;
+                    climb=lifts+(drift-stiff*k*dt)*left;
                     flags|=CollisionFlags.Below;
                 }
                 else feet+=Up*dy;
             }
             else if(dy>0)
             {
+                climb=0;
                 float reach=Height-Radius;
                 if(Physics.SphereCast(feet+Up*reach,Radius-Hard,Up,out var roof,dy+Hard,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                     Vector3.Dot(roof.normal,Up)<-.3f)
@@ -218,10 +251,12 @@ namespace Heliopause
                 }
                 feet+=Up*dy;
             }
-            else if(Floor(feet,.3f,-dy+.002f,out float ground,out var lie) && ground>=dy-.002f)
+            else if(Floor(feet,.3f,-dy+.002f,Vector3.zero,out float ground,out var lie,out var under) && ground>=dy-.002f)
             {
                 feet+=Up*Mathf.Clamp(ground,dy,.03f);
                 grade=lie;
+                bank=under;
+                climb=0;
                 known=true;
                 flags|=CollisionFlags.Below;
             }
@@ -238,11 +273,11 @@ namespace Heliopause
         // off. What a person can stand on never moves him.
         void Steep(ref Vector3 step,float gravity,float dt)
         {
-            float steep=grade.magnitude;
+            float steep=Mathf.Min(grade.magnitude,1.1f*bank.magnitude);
             Slipping=known && steep>(Slipping ? Rest : Lose);
             if(steep>Easy && known)
             {
-                var up=grade/steep;
+                var up=grade.normalized;
                 float into=Vector3.Dot(step,up);
                 if(into>0) step-=up*(into*Mathf.InverseLerp(Hold,Lose,steep));
                 // Every step on a bank gives a little, so a runner drifts back to its foot.
@@ -251,7 +286,7 @@ namespace Heliopause
             if(Slipping)
             {
                 float cos=1/Mathf.Sqrt(1+steep*steep);
-                slide=Vector3.ClampMagnitude(slide-grade/steep*(gravity*cos*(steep-.6f)*cos*dt),3.5f);
+                slide=Vector3.ClampMagnitude(slide-grade.normalized*(gravity*cos*(steep-.6f)*cos*dt),3.5f);
                 step+=slide*dt;
             }
             else slide=Vector3.MoveTowards(slide,Vector3.zero,8*dt);

@@ -428,7 +428,17 @@ namespace Heliopause
             if(op.kind==GroundKind.Dig)
             {
                 if(op.form==GroundForm.Passage) (low,high)=(.12f,GroundField.Tall*op.radius+.16f);
-                if(op.form==GroundForm.Plane) (wide,low,high)=(op.radius+GroundField.Over*GroundField.Lean+.1f,.1f,GroundField.Over+.1f);
+                if(op.form==GroundForm.Ramp)
+                {
+                    float slant=math.abs(GroundField.Slope(op.crest))*wide;
+                    (low,high)=(.12f+slant,GroundField.Tall*op.radius+.16f+slant);
+                }
+                if(op.form==GroundForm.Plane)
+                {
+                    wide=op.radius+GroundField.Over*GroundField.Lean+.1f;
+                    float slant=op.crest>0?math.abs(GroundField.Slope(op.crest))*wide:0;
+                    (low,high)=(.1f+slant,GroundField.Over+.1f+slant);
+                }
             }
             else if(op.form!=GroundForm.Lump)
             {

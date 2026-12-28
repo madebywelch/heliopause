@@ -248,6 +248,13 @@ namespace Heliopause
         // is left between them, and the lip of a hole is round.
         const float Melt=.16f, Swell=.2f;
 
+        // Rise over run of the ends of a ramp or a sloping plane, in 30 steps, and how
+        // much the floor of a ramp rises beyond them. The next stroke then always cuts a little deeper than
+        // the end of the last one, so nothing is left to trip over.
+        const float Steepest=.6f, Fade=.3f;
+        internal static float Slope(float crest) => crest*.4f-Steepest;
+        internal static float Slanted(float slope) => max(.1f,(clamp(slope,-Steepest,Steepest)+Steepest)*2.5f);
+
         // The nearest part of a stroke in the plan, and the height above its line.
         static float Beside(float3 p,in GroundOp op,out float up,out float even)
         {
@@ -267,6 +274,29 @@ namespace Heliopause
                 return ball+(solid?min(.022f,.05f*op.radius)*grain.Facets(east,y,north):min(.05f,.08f*op.radius)*grain.Clods(east,y,north,out _));
             }
             float aside=Beside(p,op,out float up,out float even), floor=-up*even;
+            if(op.form==GroundForm.Ramp)
+            {
+                float run=length(op.run.xz), slope=Slope(op.crest);
+                // Before the hand has moved it has no direction yet.
+                if(run<.01f) floor=Steepest*aside-up;
+                else
+                {
+                    float along=dot(p.xz,op.run.xz)/run, over=along-clamp(along,0,run);
+                    up-=over*slope;
+                    floor=(Fade*abs(over)-up)*even;
+                }
+            }
+            if(op.form==GroundForm.Plane && op.crest>0)
+            {
+                // The brush lies on the slope as a whole, also at both ends.
+                float run=length(op.run.xz);
+                if(run>.01f)
+                {
+                    float along=dot(p.xz,op.run.xz)/run;
+                    up-=(along-clamp(along,0,run))*Slope(op.crest);
+                    floor=-up*even;
+                }
+            }
             if(op.form==GroundForm.Plane)
                 return max(max((aside-op.radius-max(0,up)*Lean)*.912f,up-Over),floor);
             float spring=(Tall-1)*op.radius;

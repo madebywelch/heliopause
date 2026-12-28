@@ -459,6 +459,7 @@ namespace Heliopause
             bool gravityWalk=GravityWalk;
             // Dug ground has a way of walking of its own, whichever way the ship lies.
             bool soft=SoftGround(), own=gravityWalk || soft;
+            OnSoil=soft && Grounded;
             if (soft) motor.enabled=false;
             else soil.Forget();
             if (gravityWalk && motor.enabled)
@@ -530,7 +531,7 @@ namespace Heliopause
             else if (wound>=0 || asked>0) (wound,asked) = (-1,0);
             bool low = Climbing || crouch;
             float needed = StandingHeight - motor.height;
-            if (!low && !old && !Swimming && needed<=Bow+.01f+(soft ? 1 : 0)) Duck(momentum,soft,speed,dt,ref speed);
+            if (!low && !old && !Swimming && needed<=Nod+.01f+(soft ? 1 : 0)) Duck(momentum,soft,speed,dt,ref speed);
             else
             {
                 if (!low && needed > 0 && Headroom(needed) < needed) low = true;
@@ -538,6 +539,7 @@ namespace Heliopause
                 speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
             }
             if (soft && supported) speed *= soil.Pace(travelDirection);
+            else if (outside && supported && !old && !gravityWalk) speed *= Uphill(travelDirection);
             if (Water>0) speed = supported ? Wading.Pace(speed,Water,StandingHeight,trim,gravity,fast) :
                 Mathf.Min(speed,Wading.Swim(fast));
             var wind=SuitWind(game.Exposure.WindLoad,up,outside,stance);
@@ -662,6 +664,7 @@ namespace Heliopause
                 if (game.Home.Restrain(tied,body.position,up,supported || Water>.05f,ref step,ref momentum,ref climb,dt)) stagger = .35f;
                 if (!supported) VerticalSpeed = climb;
             }
+            if (motor.slopeLimit != (outside ? 50 : 45)) motor.slopeLimit = outside ? 50 : 45;
             float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)
@@ -746,6 +749,7 @@ namespace Heliopause
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
             float actual = distance / dt;
             Pace = actual;
+            if (leaping && outside) Mount(travelDirection,speed,supported && !jump,soft,crouch,dt);
             unsteady = Mathf.Max(0, unsteady - dt/1.4f - distance/3);
             compression *= Mathf.Exp(-14 * dt);
             float climbed = Vector3.Dot(body.position-before,up);
@@ -817,7 +821,9 @@ namespace Heliopause
             if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,
                 old ? -.043f*compression : knees.Step-1.5f*knees.Bend-.13f*Dip,
                 // A runner leans into the start, the turn and the stop.
-                brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
+                // Up a slope or a ledge he leans in, and down a little back.
+                brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave)+
+                    (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;

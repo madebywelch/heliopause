@@ -22,6 +22,7 @@ namespace Heliopause
             internal GroundForm form;
             internal float radius, crest, since;
             internal float foot;        // Of a mound, below its crest
+            internal float lie;         // Rise over run where the hand is, of a ramp or a slope
             internal double3 from, good, now, pushed;
             internal bool on;
             readonly List<double3> path=new();
@@ -37,7 +38,7 @@ namespace Heliopause
             {
                 from=good=now=at;
                 pushed=double.MaxValue;
-                foot=0;
+                foot=lie=0;
                 since=Time.time;
                 path.Clear();
             }
@@ -59,8 +60,14 @@ namespace Heliopause
                 return true;
             }
 
-            internal GroundChange Record(double3 to,uint time) => new(kind,form,from,(float3)(to-from),
-                kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,crest,time);
+            internal GroundChange Record(double3 to,uint time)
+            {
+                var run=(float3)(to-from);
+                float far=math.length(run.xz);
+                return new(kind,form,from,run,kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,
+                    kind==GroundKind.Dig && (form==GroundForm.Ramp || form==GroundForm.Plane && lie!=0)?
+                        GroundField.Slanted(far>(form==GroundForm.Ramp?.5f:.1f)?run.y/far:lie):crest,time);
+            }
         }
 
         double3 Planet(Vector3 p)
@@ -91,11 +98,14 @@ namespace Heliopause
             return found;
         }
 
+        // Where the last passage ended and how its floor lay there.
+        double3 tail=double.MaxValue;
+        float lay;
         bool aimed, bound, plane, forced;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
         double3 spotAt;             // The same place on the planet
         float3 up;                  // The way out of the ground there
-        float distance, rowing, grade, rest;
+        float distance, rowing, grade, wanted, rest;
         double3 level;              // A point of the plane that is being drawn
         float3 tilt;                // and its normal
         float hard;                 // Share of rock under the nozzle
@@ -156,6 +166,7 @@ namespace Heliopause
         void Forget()
         {
             dig.on=fill.on=false;
+            tail=double.MaxValue;
             asked.Clear();
             owed.Clear();
             shown.Clear();
@@ -297,8 +308,10 @@ namespace Heliopause
             bool wall=aimed && up.y<.55f && distance<4.6f, slope=aimed && down>13;
             rowing=ahead && (wall || slope || bound)?.7f:rowing-dt;
             // Level as long as he looks about level, and never steeper than he can walk.
-            grade=Mathf.MoveTowards(grade,Mathf.Tan(Mathf.Sign(down)*Mathf.Clamp(Mathf.Abs(down)-13,0,29)*Mathf.Deg2Rad),dt*1.6f);
+            wanted=Mathf.Tan(Mathf.Sign(down)*Mathf.Clamp(Mathf.Abs(down)-13,0,29)*Mathf.Deg2Rad);
             if(rowing>0 && (bound || wall || slope)) return true;
+            // Whoever stops with the button held does not dig a hole into his own floor.
+            if(bound && !wall) return true;
             bound=false;
             return false;
         }
@@ -321,16 +334,13 @@ namespace Heliopause
             var feet=Planet(game.transform.position);
             var way=Heading();
             float along=(float)math.dot(dig.now-feet,way);
-            if(!bound || !dig.Is(GroundKind.Dig,GroundForm.Passage,Way) || math.distance(dig.now,feet)>4.5)
+            if(!bound || !dig.Is(GroundKind.Dig,GroundForm.Ramp,Way) || math.distance(dig.now,feet)>4.5)
             {
                 Close(dig);
                 bound=true;
-                grade=0;
-                // Its round end just touches the wall, with the floor at his boots.
-                bool wall=aimed && up.y<.55f;
-                float gap=wall?math.length((float3)(spotAt-feet)*new float3(1,0,1)):0;
-                along=wall?Mathf.Clamp(gap-Way+.02f,.1f,Ahead):.6f;
-                dig.Start(GroundKind.Dig,GroundForm.Passage,Way,0,feet+way*along+new double3(0,wall?0:.02,0));
+                var at=Onward(feet,way);
+                along=(float)math.dot(at-feet,way);
+                dig.Start(GroundKind.Dig,GroundForm.Ramp,Way,0,at);
             }
             float speed=Opening, step=Mathf.Clamp(Ahead-along,0,speed*dt);
             var middle=feet+way*along;
@@ -338,11 +348,49 @@ namespace Heliopause
             aside=new float3(aside.x,0,aside.z);
             aside-=way*math.dot(aside,way);
             dig.now+=way*step-aside*(1-Mathf.Exp(-3*dt*(step>0?1:0)));
+            // The floor bends by so much with every metre, however fast he nods. Over
+            // floor that is open already it comes down to it and leaves no hump.
+            grade=Mathf.MoveTowards(grade,wanted,Bend*step);
             dig.now.y-=grade*step;
+            if(step>0 && Bed(dig.now,.3f,.6f,out double y) && dig.now.y-y>.04) dig.now.y-=math.min(dig.now.y-y-.02,.35*step);
+            dig.lie=-grade;
+            (tail,lay)=(dig.now,grade);
             if(step<=0 && rowing<.5f) Doing=Work.None;
             moved+=4.4f*step*(aimed && distance<5?1:0)*GroundJudge.Bulk;
-            Follow(dig,.05f);
+            Follow(dig,.035f);
         }
+
+        // Where a passage goes on: from the end of the last one, if that is just in
+        // front of him, and otherwise along the floor that he stands on.
+        double3 Onward(double3 feet,float3 way)
+        {
+            var on=tail-feet;
+            float ahead=(float)math.dot(on.xz,way.xz);
+            if(ahead>-.2f && ahead<Ahead+1.2f && math.length(on.xz-way.xz*ahead)<.8f && Math.Abs(on.y)<1.6)
+            {
+                grade=lay;
+                return tail;
+            }
+            // Its round end just touches the wall.
+            bool wall=aimed && up.y<.55f;
+            float gap=wall?math.length((float3)(spotAt-feet)*new float3(1,0,1)):Ahead+Way, start=wall?Mathf.Clamp(gap-Way+.02f,.1f,Ahead):.6f;
+            float n=0, sum=0, rise=0, square=0, both=0, last=0;
+            for(float d=0;d<Mathf.Min(gap-.3f,Ahead);d+=.15f)
+            {
+                if(!Bed(feet+(double3)way*d+new double3(0,last,0),.7f,.7f,out double y) || Math.Abs(y-feet.y-last)>.3) break;
+                last=(float)(y-feet.y);
+                n++;
+                sum+=d;
+                rise+=last;
+                square+=d*d;
+                both+=d*last;
+            }
+            float slope=n>5?Mathf.Clamp((n*both-sum*rise)/(n*square-sum*sum),-Steep,Steep):0;
+            grade=-slope;
+            return feet+(double3)way*start+new double3(0,slope*start+(wall?0:.02),0);
+        }
+        // Rise over run of the steepest floor, and how fast one bends for each metre.
+        const float Steep=.55f, Bend=.25f;
 
         // ------------------------------------------------------------- level
 
@@ -355,8 +403,10 @@ namespace Heliopause
             {
                 plane=true;
                 level=spotAt;
-                // About level counts as level. A slope is kept as a slope.
+                // About level counts as level. A slope is kept as a slope, and a floor
+                // of steps is the slope that leads over them.
                 tilt=up.y>.99f || up.y<.75f?new float3(0,1,0):up;
+                Stair();
             }
             // The brush goes along the plane, not along the bumps on it.
             var eye=Planet(game.eyes.transform.position);
@@ -384,6 +434,35 @@ namespace Heliopause
             Pack(at,low,dt);
         }
 
+        // Two ledges one after the other in front of him that both lead the same way.
+        void Stair()
+        {
+            var feet=Planet(game.transform.position);
+            var way=Heading();
+            float last=0, n=0, sum=0, rise=0, square=0, both=0;
+            int ups=0, downs=0, was=0;
+            for(float d=0;d<6.5f;d+=.15f)
+            {
+                if(!Bed(feet+(double3)way*d+new double3(0,last,0),.9f,.9f,out double y)) break;
+                float now=(float)(y-feet.y), step=d>0?now-last:0;
+                int side=Mathf.Abs(step)>.13f?(int)Mathf.Sign(step):0;
+                if(side!=was) { if(side>0) ups++; if(side<0) downs++; }
+                was=side;
+                last=now;
+                n++;
+                sum+=d;
+                rise+=now;
+                square+=d*d;
+                both+=d*now;
+            }
+            if(Mathf.Max(ups,downs)<2 || Mathf.Min(ups,downs)>0) return;
+            float slope=(n*both-sum*rise)/(n*square-sum*sum), foot=(rise-slope*sum)/n;
+            if(Mathf.Abs(slope)>.8f) return;
+            tilt=math.normalize(new float3(-way.x*slope,1,-way.z*slope));
+            // A little lower, since taking needs nothing in the canister.
+            level=feet+new double3(0,foot-.12f,0);
+        }
+
         void Shave(double3 at,float high,float dt)
         {
             if(high<.025f && !dig.on) return;
@@ -391,6 +470,16 @@ namespace Heliopause
             {
                 Close(dig);
                 dig.Start(GroundKind.Dig,GroundForm.Plane,Brush,0,at+new double3(0,high,0));
+            }
+            // On a slope the stroke leads down it from its first moment, or its round
+            // brush would cut a level step.
+            float fall=math.length(tilt.xz)/tilt.y;
+            if(fall>.02f && dig.Length<.15f)
+            {
+                var down=tilt.xz/math.length(tilt.xz)*.2f;
+                dig.from=dig.now-new double3(down.x,-.2*fall,down.y);
+                dig.good=dig.now;
+                dig.lie=-fall;
             }
             float above=(float)(dig.now.y-Plane(dig.now)), depth=math.clamp(high-above,0,.35f), speed=Speed(Brush);
             float moves=(float)math.distance(at.xz,dig.now.xz);
@@ -430,9 +519,11 @@ namespace Heliopause
             if(math.distance(t.good,t.from)<1e-3 && t.kind==GroundKind.Dig) t.good=now;
             t.now=t.good;
             var end=t.good;
+            float lie=t.lie;
             Hand(t);
             t.on=true;
             t.From(end);
+            t.lie=lie;
             t.now=t.good=now;
         }
 
@@ -532,11 +623,13 @@ namespace Heliopause
         // Ground that comes up under his boots takes him along.
         void Lift(float dt)
         {
-            if(!game.Outside || !Inventory.OnFoot(game) || game.Paused || game.Walk?.Floating==true || GroundLedger.Count+GroundLedger.Shown(World)==0) return;
+            if(!game.Outside || !Inventory.OnFoot(game) || game.Paused || game.Feet.Hoisting || game.Walk?.Floating==true || GroundLedger.Count+GroundLedger.Shown(World)==0) return;
             var body=game.transform;
             if(!Cast(body.position+body.up*1.1f,-body.up,1.1f,out var hit)) return;
             float under=1.1f-hit.distance;
-            if(under<.03f || Vector3.Dot(hit.normal,body.up)<.4f) return;
+            // Boots on dug ground feel for it themselves, and over an edge they are
+            // on their way up while it is still higher than they are.
+            if(under<(game.Feet.OnSoil?.5f:.03f) || Vector3.Dot(hit.normal,body.up)<.4f) return;
             motor=motor?motor:game.GetComponent<CharacterController>();
             var rise=body.up*Mathf.Min(under,Mathf.Max(3*dt,under*.35f));
             if(motor.enabled) motor.Move(rise); else body.position+=rise;

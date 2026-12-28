@@ -8,8 +8,10 @@ namespace Heliopause
 
     // What the terrain tool makes with one stroke. A cut is round, a passage to
     // walk in, or a plane that takes what stands above it. A fill is a mound with
-    // a round top, one with a flat top, or a lump that sits on a wall.
-    public enum GroundForm : byte { Round, Passage, Plane, Pad=1, Lump=2 }
+    // a round top, one with a flat top, or a lump that sits on a wall. The ends of
+    // a passage are level, which leaves a stair where one follows another down a
+    // slope. Only old flights have them. Those of a ramp go on along its slope.
+    public enum GroundForm : byte { Round, Passage, Plane, Ramp, Pad=1, Lump=2 }
 
     // The only thing that is stored or sent when somebody changes the ground:
     // 26 bytes for a stroke from A to B. Centimetres in integers are the same
@@ -32,7 +34,9 @@ namespace Heliopause
         public readonly uint Time;
 
         // The low bits hold centimetres. A fill of the terrain tool keeps the width
-        // of its crest in decimetres above them, which older records leave empty.
+        // of its crest in decimetres above them, which older records leave empty. A
+        // ramp and a plane that slopes keep the slope of their ends there, since centimetres of a short run
+        // say little about it.
         const int Low=2047;
         public float Radius => (Girth&Low)*.01f;
         public float Crest => (Girth>>11)*.1f;
@@ -132,7 +136,7 @@ namespace Heliopause
         internal bool On(int world) => Valid && Math.Abs(X)<=Math.PI*OceanWorld.RadiusOf(world)*.5 && Math.Abs(Z)<=Math.PI*OceanWorld.RadiusOf(world)+.01;
 
         public bool Valid => Kind<=GroundKind.Fill && (Girth&Low) is >=5 and <=(int)(MaxRadius*100) &&
-            (Fine ? Form<=GroundForm.Plane && !Level : Form==0 && Girth<=Low) && Math.Abs(Y)<=MaxHeight &&
+            (Fine ? Form<=(Kind==GroundKind.Dig?GroundForm.Ramp:GroundForm.Lump) && !Level : Form==0 && Girth<=Low) && Math.Abs(Y)<=MaxHeight &&
             math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Widest*.5 &&
             Math.Abs(Z)<=Math.PI*OceanWorld.Widest+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
 
