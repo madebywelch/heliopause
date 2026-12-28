@@ -6,7 +6,7 @@
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
 
-Click **New session** on the title screen to start a fresh flight. It begins in the weather that the landing site has at that hour. The title shows what changed in the newest build, and **Y** or a click on **Older builds** shows the ones before. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** for [everything you can change](#settings), the keys included. **Head movement** there decides how much of a step, a landing or a load in the hand the view shows. At 0% it stays still over your feet.
+Click **New session** to start in **Swift**. **Continue** keeps your saved ship. It begins in the weather that the landing site has at that hour. The title shows what changed in the newest build, and **Y** or a click on **Older builds** shows the ones before. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** for [everything you can change](#settings), the keys included. **Head movement** there decides how much of a step, a landing or a load in the hand the view shows. At 0% it stays still over your feet.
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
@@ -34,7 +34,9 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 ![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
-Cargo stands anywhere on the decks of **Kestrel** and in the long hold of the **Dray**. **Sounder** is retired: the menu no longer offers her, and journeys that began with her go on. Use the arrows beside the ship's name on the title screen, or the left and right arrow keys, to switch between them. The figures next to the menu show size, weight, cargo, vehicles and seats. Each bar runs to the largest ship and the small marks are the others.
+Swift carries freight in slings under the hull. Use the controls beside the hatch to load and unload from outside. Kestrel and Dray retain their cargo decks in existing saves.
+
+To build a landing pad, step outside and press **4** to equip the Builder. Hold **Q**, choose **Robots** and press **2**. Release **Q** and click level ground within 60 m of Swift to place both builders and their charger. Hold **Q** again, choose **Pad**, release **Q** and drag a 6 m square nearby. The pair and charger use 240 kg of stock. The sixteen steel plates use another 480 kg.
 
 ### Find the pickup from Vesper orbit
 
@@ -263,6 +265,14 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 - The scanner draws 280 W while operating. Returning to the previous page keeps it running. Click **SCAN ON** to turn it off. An empty sweep only tells you what the detector can see.
 - **Habitat** shows power, temperature in Fahrenheit, pressure and door status. Hold **Option** or **Alt** and click **CABIN**, **GALLEY**, **READING**, **CHART**, **DECK** or **WASHROOM** to switch that lighting circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. Use **HEATER** and **VENTILATION** for the cabin climate. **INST** switches the instruments.
 
+### Fly the Swift
+
+The **Swift** is the small ship to begin with, a van 9.4 m long. Her four engines blow straight down to lift and land her. On the way the rear pair turns aft and pushes, the fore pair keeps holding her up, and the bell in her stern joins in when she is fast or in space. The glass goes on down under her nose, so you see the ground you land on.
+
+The left screen shows the flight. The right one is the map of the ground with an eye for ore: a ball under her nose that sees what lies open at the surface. Coloured spots are finds, the ring is as far as it sees from here, and a line names the nearest one. Parked it sees 350 m, and the higher she hangs the further it sees, up to 10 km. Nothing buried shows.
+
+The porch behind the side door is her lock. With the doors to helm and cabin shut, only the air of the porch is lost. Point down at the sill of the open door and press **E** to sit in it. The window in the cabin roof opens by the plate beside it, also with the reactor off. Look up through it and **E** lifts you onto the roof, look down into it and **E** takes you back. It stays shut in flight.
+
 ## Inside and on shore
 
 Aim at a chair, door or drawer until its prompt appears. Click or press **E**. The bedside reading lamp has a local switch. Use Habitat for the other cabin lights.
@@ -362,7 +372,7 @@ At any freight terminal, open **M**, choose **Freight** and buy 250 kg of buildi
 1. **Dig.** Work on an ore with the [earth mover](#dig-the-ground). Lumps land in your pack, up to 20 in a slot. A rich grade gives more in the furnace, a poor one less.
 2. **Learn.** The first time you hold a new ore, a line says what can be made of it. From then on the printer lists it.
 3. **Melt.** Put the **furnace** into your home: hold **Q** with the builder, page Living. **E** opens it. Ore goes into the rows above, bars come out below. It draws 4 kW, slows down when the home is short of power, leaves the last quarter of the batteries alone and goes on while you are away.
-4. **Print.** The printer hangs on the wall between lounge and entry in the Kestrel, stands on the workbench in the lock of the Dray and hangs over the bench in the lock of the Turnstone. **E** opens it. It takes materials from your pack and from the ship's stores. The finished thing waits in the tray: take it with **E**.
+4. **Print.** The printer hangs on the wall between lounge and entry in the Kestrel, stands on the workbench in the lock of the Dray, hangs over the bench in the lock of the Turnstone and stands on the bench in the porch of the Swift. **E** opens it. It takes materials from your pack and from the ship's stores. The finished thing waits in the tray: take it with **E**.
 
 | Material | Ore |
 |---|---|

@@ -33,6 +33,8 @@ namespace Heliopause
             public string name,tube,piston,foot,linkUpper,linkLower;
             public Vector3 sole,socket,ankle;
             public float footRadius,unloadedTravel,bumpTravel,retract,tilt,loadEmpty,linkLength;
+            // Degrees that it swings in from where it stands, on a hull whose legs turn.
+            public float stowed;
         }
 
         [Serializable] public sealed class Outlet
@@ -55,6 +57,7 @@ namespace Heliopause
 
         [Serializable] public sealed class Fold { public float t,inner,outer,bridge; }
         [Serializable] public sealed class Gate { public Vector3 hinge,toe; public float slope,width; public Fold[] schedule; }
+        [Serializable] public sealed class Flight { public string body; public Vector3 top,foot; }
         [Serializable] public sealed class Weight { public Vector3 centreEmpty; }
         [Serializable] public sealed class Screen
         {
@@ -89,6 +92,42 @@ namespace Heliopause
             public string[] fields;
         }
 
+        // An open bay in the belly with slings under it. The eyes are in pairs, starboard first:
+        // one for each sling across from aft to fore, and the last two for those along her.
+        [Serializable] public sealed class Tray { public Vector3 center,size; }
+        [Serializable] public sealed class Slings
+        {
+            public Vector3[] eyes;
+            public Tray tray;
+            // Cases come in on the side without the door. Half the width of the hull beside
+            // the bay, and level ground under her empty legs.
+            internal int Side {get;private set;}
+            internal float Flank {get;private set;}
+            internal float Ground {get;private set;}
+            internal Slings Fit(ShipPlan plan,int door)
+            {
+                (Side,Ground)=(-door,plan.legs[0].sole.y);
+                foreach(var box in plan.Hull)
+                    if(box.max.z>tray.center.z-tray.size.z*.5f && box.min.z<tray.center.z+tray.size.z*.5f && box.min.y<Ground+2)
+                        Flank=Mathf.Max(Flank,Mathf.Max(box.max.x,-box.min.x));
+                return this;
+            }
+            // Cases beside each other in one sling, the first at the far side. Pitch leaves a finger between them.
+            internal const int Abreast=4, Most=CourierManifest.Limit;
+            const float Pitch=.30f;
+            internal int Rows => eyes.Length/2-2;
+            internal int Count => Mathf.Min(Most,Rows*Abreast);
+            internal float Roof => tray.center.y+tray.size.y*.5f;
+            internal float Rim => tray.center.y-tray.size.y*.5f;
+            internal float Row(int i) => eyes[2*i].z;
+            // The middle of a case that hangs there.
+            internal Vector3 Place(int i) => new(Side*Pitch*(i%Abreast-(Abreast-1)*.5f),Roof-.02f-.195f,Row(i/Abreast));
+        }
+        // The ends of an open clothes rail. Enclosed closets use their own frame.
+        [Serializable] public sealed class Rack { public Vector3[] pegs; }
+        public Rack suits;
+        public Slings slings;
+
         public Body[] bodies;
         public Plate[] touchPlates;
         public Touch[] touch;
@@ -97,6 +136,8 @@ namespace Heliopause
         public Outlet[] main,lift,jets;
         public Opening[] openings;
         public Gate ramp;
+        public Flight stair;
+        internal bool FoldingSteps => stair?.body=="Steps";
         public Weight balance;
         public Screen[] screens;
         public Lamp[] lamps;
@@ -146,7 +187,7 @@ namespace Heliopause
             var plan=JsonUtility.FromJson<ShipPlan>(json);
             if(plan.bodies is not {Length:>0} || plan.colliders is not {Length:>0} || plan.sweep is not {Length:>0} || plan.legs is not {Length:4})
                 throw new System.IO.InvalidDataException($"{name}.json has no bodies, solids or legs. Run Tools/Blender/dray/export.py");
-            // The stair of the drawings has given way to a ladder, see BoardingLadder.
+            // Dray and Turnstone now use a ladder. Keep the folding treads on Swift.
             plan.colliders=Array.FindAll(plan.colliders,s=>s.body!=Stair);
             if(name==ShipType.Dray.Plan) plan.Binnacle=new(plan,ShipType.Dray.Deck.Helm+ShipType.Dray.Deck.Eye);
             return plan;

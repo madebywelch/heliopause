@@ -3378,6 +3378,14 @@ namespace Heliopause
                 yield break;
             }
 
+            if(Only.StartsWith("swift",StringComparison.Ordinal))
+            {
+                yield return Van();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The hauler has its own rooms, and its last views are in the air.
             if(Only.StartsWith("dray",StringComparison.Ordinal))
             {

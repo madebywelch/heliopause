@@ -132,12 +132,6 @@ namespace Heliopause
             return true;
         }
 
-        // The pictures of the other ships come behind the menu, one after the other.
-        void Gather()
-        {
-            foreach(var ship in ShipType.Offered) if(!Has(ship)) return;
-        }
-
         void Update()
         {
             // A long frame must look like a short pause and never like a jump.
@@ -146,7 +140,6 @@ namespace Heliopause
             // The first pictures build their pipelines. Begin once they are past.
             if(++drawn>3 && (!Waiting || drawn>120)) shown+=dt;
             Turn();
-            Gather();
             cross=Mathf.MoveTowards(cross,1,dt/.45f);
             if(cross>=1) leaving=null;
             Pass(dt);

@@ -29,7 +29,9 @@ namespace Heliopause
         // The keys are always on show, whatever the note says.
         internal string Keys { get; private set; }="";
         internal int Colour { get; private set; }
-        internal int Stock { get; private set; }
+        // Aboard there is no aim to sample, and a nearby home no longer supplies the tool.
+        int available;
+        internal int Stock { get => Active?available:Ledger.Stock(game.FreightPeer); private set => available=value; }
         internal int Cost { get; private set; }
         internal float Undoing { get; private set; }
         // How many places the look could mean. The first is shown.

@@ -82,8 +82,8 @@ namespace Heliopause
             Clip(rail,at);
             if(!hull.Crosses(Hook(rail),at,.03f,out _,out _)) return;
             // Both doors of the hauler open amidships, so one loop goes round all of it.
-            var centre=Ship.Plan!=null ? new(0,2,0) : new Vector3(0,.8f,rail==Rail.Stern?-14:-2);
-            var size=Ship.Plan!=null ? new(11,8,23) : new Vector3(11,7.5f,rail==Rail.Stern?14:16);
+            var centre=Ship.Plan!=null ? new(0,.27f*Ship.Size.y,0) : new Vector3(0,.8f,rail==Rail.Stern?-14:-2);
+            var size=Ship.Plan!=null ? Vector3.Scale(Ship.Size,new(.84f,1.07f,.68f)) : new Vector3(11,7.5f,rail==Rail.Stern?14:16);
             Vector3 Bearing(Vector3 p) => new Vector3((p.x-centre.x)/size.x,(p.y-centre.y)/size.y,(p.z-centre.z)/size.z).normalized;
             var from=Ship.Way(rail).Doorway;
             var first=Bearing(from+Ship.Way(rail).Out*5);

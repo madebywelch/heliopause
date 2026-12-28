@@ -321,7 +321,7 @@ namespace Heliopause
         // On its mark, at the angle it had there.
         internal void SetDown(in Mooring port)
         {
-            var site=LandingSite.Recover(port);
+            var site=LandingSite.Recover(port,keepBerths:Crew?.Active==true);
             Local.Park(site);
             StopTurn(site.World==port.World && site.East==port.East && site.North==port.North
                 ? port.Buried ? port.Pose : Quaternion.FromToRotation(port.Pose*Vector3.up,site.Normal)*port.Pose : site.Pose);

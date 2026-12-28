@@ -84,7 +84,8 @@ namespace Heliopause
             if(!finish)
             {
                 finish=new Material(Resources.Load<Shader>("TouchPlate")){ name="Touch plate" };
-                finish.SetTexture("_Signs",signs=TouchSigns.Draw());
+                if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+                    finish.SetTexture("_Signs",signs=TouchSigns.Draw());
                 Shader.SetGlobalVector(pressId,new Vector4(0,0,0,-1));
             }
             var node=new GameObject("Touch plate").transform;

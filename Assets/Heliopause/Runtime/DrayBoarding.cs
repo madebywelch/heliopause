@@ -21,6 +21,8 @@ namespace Heliopause
         int sensed=-1;
         string Door => game.Hull.Air.Leaf(ShipAir.Control.Hatch);
 
+        internal bool Hoisted => hoist!=null;
+        bool Folding => Hoisted && !Laddered;
         internal bool Laddered => ladder!=null;
         internal BoardingLadder Ladder => ladder;
         // The one thing that everybody else asks: whether the way through the open door is
@@ -40,6 +42,16 @@ namespace Heliopause
             plugLeaf.transform.localPosition=door.transform.localPosition;
             plugLeaf.size=door.size;
             panel=rig.Control(Door);
+            if(rig.Plan.FoldingSteps)
+            {
+                deck=rig.Solid(rig.Plan.stair.body,"Steps");
+                (stairFoot,stairTop)=(rig.Plan.stair.foot,rig.Plan.stair.top);
+                pitch=0;
+                extension=-FoldLow/FoldSpan;
+                Slide(0);
+                PoseFold();
+                return;
+            }
             ladder=new BoardingLadder(rig.Root,game.Hull);
             pitch=extension=0;
             Deployment=0;
@@ -51,7 +63,7 @@ namespace Heliopause
 
         // The ladder cannot bring anyone in or out. The line from the door does, as from
         // a wreck.
-        internal bool Stranded => Laddered && Grounded && sampled && (Parked || Fallback);
+        internal bool Stranded => Hoisted && Grounded && sampled && (Parked || Fallback);
 
         // The control beside the door, on either face of the wall, or its open leaf.
         internal bool IsSwitch(Collider hit) => panel?.Owns(hit)==true || hoist!=null && hit==plugLeaf;
@@ -69,7 +81,7 @@ namespace Heliopause
             else game.hatch.localPosition=Plug(Mathf.SmoothStep(0,1,t));
             game.seal.enabled=t<.98f;
             plugLeaf.enabled=!game.seal.enabled;
-            panel.Show(t,false);
+            panel.Show(t,Folding && Deployment is >0 and <1);
         }
 
         // Rungs that somebody can take hold of now.
@@ -136,11 +148,110 @@ namespace Heliopause
             RampTip=ladder.Tip;
         }
 
-        // Centre, direction and half length of the rungs, for the plants below.
+        // Swift has two treads that fold into the belly, then lower until they touch
+        // ground. An extension beyond .9 means there is no room to unfold.
+        const float FoldLow=-.10f, FoldHigh=.24f, FoldSpan=.5f, FoldAway=.97f;
+        Vector3 stairFoot,stairTop;
+        float posed=float.PositiveInfinity;
+        int Out => game.Hull.Entry.Out;
+
+        // The treads stand too steep for the walking capsule. Whoever sets foot
+        // on them climbs by the same sweep as on a banked hull.
+        internal bool Steep(Vector3 feet) => Folding && extension<=.9f && Deployment==1 && OnFlight(game.ObservedHull,feet) && feet.y<.2f && feet.y>stairFoot.y-.8f;
+
+        // Beside the hull, over the treads or just before them.
+        internal static bool OnFlight(ShipType ship,Vector3 feet)
+        {
+            if(ship.Plan==null || Mathf.Abs(feet.z-ship.Entry.Z)>=.62f) return false;
+            var plan=ShipPlan.Load(ship.Plan);
+            if(!plan.FoldingSteps) return false;
+            float x=feet.x*ship.Entry.Out;
+            return x>ship.Entry.Seal+.09f && x<Mathf.Abs(plan.stair.foot.x)+.75f;
+        }
+
+        // Where the ground falls away the stair hangs lower than its parked place,
+        // and its top tread up to 0.37 m under the sill. That is one long step.
+        internal const float SillStep=.45f;
+        internal bool AtSill(Vector3 feet) => Steep(feet) && feet.x*Out<Mathf.Abs(stairTop.x)+.35f;
+
+        bool HoistSweep(Vector3 feet) => Mathf.Abs(feet.z-stairFoot.z)<.85f && feet.x*Out>game.Hull.Entry.Seal-.11f && feet.x*Out<Mathf.Abs(stairFoot.x)+.55f;
+
+        internal bool ReachHoist(Ray ray,float clear) => Grounded && !game.SideHatchOpen && !CanOpen &&
+            ray.direction.x*Out<-.25f && ray.origin.x*Out>game.Hull.Entry.Seal+.49f &&
+            new Bounds(new((game.Hull.Entry.Seal+.44f)*Out,.7f,stairFoot.z),new(1.1f,2.7f,1.6f)).IntersectRay(ray,out float d) && d>0 && d<clear;
+
+        internal static void Fold(ShipRig rig,float deployment,float extension,bool lowering,BoxCollider slope)
+        {
+            float shown=extension>.9f ? 0 : Mathf.SmoothStep(0,1,deployment);
+            // They only fold from their own height, and find that of the ground last.
+            rig.Works.Send("steps lift",0,(FoldLow+extension*FoldSpan)*Mathf.InverseLerp(.85f,1,shown));
+            rig.Works.Send("steps",lowering ? 0 : 1,1-shown/.85f);
+            // The smooth walking surface follows lift only. Folding away the
+            // metal treads must also remove that surface from the air.
+            if(slope) slope.enabled=deployment==1 && extension<=.9f;
+        }
+
+        bool FoldHits(float lift)
+        {
+            var frame=deck.transform;
+            var toe=stairFoot+new Vector3(-.02f*Out,.07f,0);
+            var rise=Vector3.up*lift;
+            return KestrelHits(hoist.Root.TransformPoint(frame.localPosition+rise),deck.size*.5f,hoist.Root.rotation*frame.localRotation) ||
+                KestrelHits(hoist.Root.TransformPoint(toe+rise),new(.16f,.06f,.42f),hoist.Root.rotation);
+        }
+
+        void FitFold()
+        {
+            Physics.SyncTransforms();
+            Fallback=pathBlocked=false;
+            if(FoldHits(FoldHigh))
+            {
+                // The bank is already at the sill. Allow the door to open.
+                parked=true;
+                extension=FoldAway;
+                return;
+            }
+            float low=FoldLow, high=FoldHigh;
+            bool supported=FoldHits(low);
+            if(supported)
+                for(int i=0;i<12;i++)
+                {
+                    float middle=(low+high)*.5f;
+                    if(FoldHits(middle)) low=middle;
+                    else high=middle;
+                }
+            else high=low;
+            extension=(high-FoldLow)/FoldSpan;
+            Fallback=!supported || HoistDrop(stairFoot+Vector3.up*high)>.2f;
+        }
+
+        float HoistDrop(Vector3 foot)
+        {
+            float ground=float.NegativeInfinity;
+            int count=Physics.RaycastNonAlloc(foot+new Vector3(.12f*Out,.26f,0),Vector3.down,hits,3,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+                if(HullSweep.Firm(hits[i].collider)) ground=Mathf.Max(ground,hits[i].point.y);
+            return Mathf.Abs(foot.y-ground);
+        }
+
+        void PoseFold()
+        {
+            Fold(hoist,Deployment,extension,Deployment==1 || Deployment>posed,deck);
+            posed=Deployment;
+            RampTip=stairFoot+Vector3.up*(FoldLow+extension*FoldSpan);
+        }
+
+        // Centre, direction and half length of the treads or rungs, for the plants below.
         internal (Vector3 center,Vector3 run,float half) HoistFlight
         {
             get
             {
+                if(Folding)
+                {
+                    var axis=deck.transform.right;
+                    return (deck.transform.position,axis.y>0 ? -axis : axis,deck.size.x*.5f);
+                }
                 float half=.5f*Mathf.Max(.2f,ladder.Hinge.y-ladder.Tip.y);
                 var run=new Vector3(.02f*game.Hull.Entry.Out,-1,0).normalized;
                 return (ladder.Hinge+run*half,run,half);

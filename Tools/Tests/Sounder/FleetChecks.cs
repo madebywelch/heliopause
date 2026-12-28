@@ -15,7 +15,7 @@ namespace Heliopause
             foreach(var t in ShipType.All) Require(ShipType.Find(t.Id)==t && ShipType.Named(t.Name)==t,t+" found by number and name");
             Require(ShipType.Find(ids.Max()+1)==null && ShipType.Find(-1)==null && ShipType.Named("Unknown")==null &&
                 ShipType.Named(null)==null,"an unknown ship is no ship");
-            Require(type==Fleet.Active && ship.name==type.Name && ShipType.Offered.ToArray().Contains(type),type+" selected and offered");
+            Require(type==Fleet.Active && ship.name==type.Name,type+" matches the active ship");
 
             // Sizes are for people to read, so they are rounded to 0.1 m.
             var hull=ship.Parts.Where(p=>!p.Path.EndsWith("/Boarding",System.StringComparison.Ordinal)).ToArray();

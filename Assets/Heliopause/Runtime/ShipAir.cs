@@ -162,6 +162,21 @@ namespace Heliopause
             new(Room.Cargo,4.14f,top:2.25f),new(Room.Engineering,6.69f,aft:4.14f,port:.3f,top:2.2f),new(Room.WetRoom,7.815f,aft:6.74f,port:.695f)
         };
 
+        // The van's porch is her lock. Helm and cabin lie before and behind it, each with a
+        // door of its own, and the washroom opens to the cabin. The cabin takes the place of
+        // a hold: it is the other room behind the lock.
+        internal static readonly Door[] VanDoors={
+            new(Control.Hatch,Room.Engineering,leaf:"Door"),
+            new(Control.WetRoom,Room.WetRoom,Room.Cargo,new(.42f,0,-1.80f),"Door washroom","washroom"),
+            new(Control.Engineering,Room.Cabin,Room.Engineering,new(-.10f,0,1.13f),"Door helm","door to the helm"),
+            new(Control.Cargo,Room.Engineering,Room.Cargo,new(-.10f,0,-1.13f),"Door cabin","door to the cabin"),
+            // The window in her roof. She has no ramp.
+            new(Control.Ramp,Room.Cargo)
+        };
+        internal static readonly Zone[] VanPlan={
+            new(Room.WetRoom,-1.13f,aft:-2.68f,port:.42f),new(Room.Cargo,-1.13f),new(Room.Engineering,1.13f)
+        };
+
         static int Bit(Room r) => 1<<(int)r;
         public float Pressure(Room r) => (float)gas[(int)r].Pressure;
         public float Oxygen(Room r) => (float)gas[(int)r].Oxygen;
@@ -388,7 +403,7 @@ namespace Heliopause
             var layout=Hull.Air;
             Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,layout,
                 hatch:Mathf.Max(HatchAperture,Bleeds(layout.Entry)?Bleed:0),
-                ramp:layout.Airy?1:Mathf.Max(SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
+                ramp:layout.Airy?1:Mathf.Max(Skylight?.Aperture??SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
                 cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh);
             double demand=BreathDemand*dt;
             if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);

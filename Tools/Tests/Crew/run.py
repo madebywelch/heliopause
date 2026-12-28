@@ -150,6 +150,30 @@ def pair(player, port, work, logs):
             link.close()
 
 
+def slings(player, port, work, logs):
+    """Two players at the slings of one ship. CREW_HULL names the ship."""
+    hull = os.environ.get('CREW_HULL', 'Swift')
+    deadline = time.monotonic() + 300
+    crew = [launch(player, work, logs, 'host', port, HELIOPAUSE_SHIP=hull, CREW_SLINGS='1')]
+    try:
+        while time.monotonic() < deadline:
+            if len(crew) == 1 and (work / 'listening').exists():
+                crew.append(launch(player, work, logs, 'guest', port, HELIOPAUSE_SHIP=hull, CREW_SLINGS='1'))
+            if len(crew) == 2 and all(child.poll() is not None for child in crew) or any(child.poll() for child in crew):
+                break
+            time.sleep(.2)
+        for role in ('host', 'guest'):
+            text = (logs / (role + '.log')).read_text(errors='replace') if (logs / (role + '.log')).exists() else ''
+            print('\n'.join(line for line in text.splitlines() if line.startswith('CREW ')))
+            if 'CREW DONE ' + role not in text:
+                raise RuntimeError(f'{role} did not finish')
+    finally:
+        for child in crew:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+
 def lines(path, word):
     """Every report of one kind from one player, as (time, fields)."""
     if not path.exists():
@@ -613,11 +637,11 @@ def soak(player, port, work, logs):
 if __name__ == '__main__':
     # The two-player variants are the whole game. crowd is four players on bad
     # links. soak is fuzzing, sockets and many simulated pilots.
-    pairs = {'pair': {}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
+    pairs = {'pair': {}, 'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {*pairs, 'crowd', 'soak', 'ten'}:
-        sys.exit('usage: run.py [pair] [matched] [reverse] [far] [crowd] [ten] [soak]')
+    if set(wanted) - {*pairs, 'crowd', 'soak', 'ten', 'slings'}:
+        sys.exit('usage: run.py [pair] [landed] [matched] [reverse] [far] [crowd] [ten] [slings] [soak]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -641,10 +665,16 @@ if __name__ == '__main__':
                     finally:
                         os.environ.clear()
                         os.environ.update(before)
+                    if kind == 'landed':
+                        print('PASS Guest joins a host who continued on the ground')
+                        continue
                     print(f'PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss, {kind}')
                 elif kind == 'crowd':
                     crowd(player, port, run, logs / kind, 4)
                     print('PASS Four pilots on bad links')
+                elif kind == 'slings':
+                    slings(player, port, run, logs / kind)
+                    print('PASS Two players at the slings')
                 elif kind == 'ten':
                     count = int(os.environ.get('CREW_MANY', 10))
                     gathering(player, port, run, logs / kind, count)

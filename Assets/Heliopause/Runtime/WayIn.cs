@@ -169,7 +169,7 @@ namespace Heliopause
 
         // Menu clicks and Enter share these paths. Automated launches start at
         // once instead.
-        public void RequestNew() => Depart(Departure.Solo,PreviewShip,siteSeed);
+        public void RequestNew() => Depart(Departure.Solo,Fleet.Starter,siteSeed);
         public void RequestContinue()
         {
             if(Journey.Available) Depart(Departure.Resume,Journey.SavedShip,Journey.Seed);

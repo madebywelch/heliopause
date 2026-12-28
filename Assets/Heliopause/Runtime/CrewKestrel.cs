@@ -7,6 +7,7 @@ namespace Heliopause
     public sealed partial class CrewShip
     {
         SnowCoat coat;
+        LoadSlings slings;
 
         internal Transform Shoe(int i)
         {
@@ -22,6 +23,10 @@ namespace Heliopause
             {
                 ReplayDamage(damage,kestrel.model,frame);
                 kestrel.Aft(peer,frame,manifest,dt,damage);
+                // What hangs below a friend's ship, while one can make it out.
+                if(kestrel.model.Type.Slings is { } bay && (root.position-game.eyes.transform.position).sqrMagnitude<120*120)
+                    (slings??=new LoadSlings(root,bay,false)).Show(game,manifest,dt,false);
+                else if(slings!=null) { slings.Dispose(); slings=null; }
             }
             (coat??=new SnowCoat(root)).Tick(game,false,0,dt);
         }

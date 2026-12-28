@@ -25,7 +25,7 @@ namespace Heliopause
             plumes=new[]{
                 Plume(stations,Bay,new Vector3(.17f,1,.55f),true),
                 Plume(parent,Fleet.Active.Outlets[0].Point,new Vector3(-.13f,.4f,-1),false),
-                Plume(parent,Fleet.Active.Outlets[3].Point,new Vector3(.13f,.4f,-1),false)
+                Plume(parent,Fleet.Active.Outermost.Point,new Vector3(.13f,.4f,-1),false)
             };
         }
 

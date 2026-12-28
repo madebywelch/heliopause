@@ -15,8 +15,9 @@ namespace Heliopause
         readonly float ball,sink,bump,tilt;
         Vector3[] feet;
 
-        internal RoundGear(Func<ShipType> ship,float ball,float sink,float bump,float tilt) =>
-            (this.ship,this.ball,this.sink,this.bump,this.tilt)=(ship,ball,sink,bump,tilt);
+        internal RoundGear(Func<ShipType> ship,float ball,float sink,float bump,float tilt,float room=0) =>
+            (this.ship,this.ball,this.sink,this.bump,this.tilt,Room)=(ship,ball,sink,bump,tilt,room);
+        internal override float Room {get;}
 
         internal override float Ankle => ball;
         internal override float LoadedStop => -bump;
@@ -36,7 +37,7 @@ namespace Heliopause
         internal override Vector3 Toe(int i) => Vector3.forward;
         internal override GearLeg Build(KestrelModel model,int i) => Leg(model.Rig,model,i,true);
         internal static GearLeg Leg(ShipRig rig,KestrelModel model,int i,bool own) =>
-            rig.Works!=null ? new TurnstoneLeg(rig,model,i,own) : new DrayLeg(rig,model,i,own);
+            rig.Works==null ? new DrayLeg(rig,model,i,own) : rig.Plan.legs[i].stowed!=0 ? new SwingLeg(rig,model,i,own) : new TurnstoneLeg(rig,model,i,own);
 
         // Rays under a round foot: its middle, a ring halfway out and its rim. The
         // answer changes smoothly with the pose, so a parked ship comes to rest.

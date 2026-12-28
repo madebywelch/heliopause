@@ -4,14 +4,17 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Launch with the ship of the saved flight, so that Continue finds its ship
-    // already standing where it was left.
+    // Prepare the saved ship for Continue. A new pilot starts in Swift.
     public static partial class Fleet
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Resume()
         {
-            if(!Application.isBatchMode && Chosen==null && Journey.Available) Select(Journey.SavedShip);
+            // Unforced editor flight replays use the original four contact patches.
+            fallback=Application.isEditor && Application.isBatchMode && Chosen==null ? ShipType.Surveyor : ShipType.Kestrel;
+            if(Application.isBatchMode) return;
+            if(Chosen==null) Select(Journey.Available ? Journey.SavedShip : Starter);
+            Debug.Log($"Title ship: {Active.Name}");
         }
     }
 
@@ -20,13 +23,9 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         const int Patches=25, Rehearsals=3;
-        // Seconds with a ship before she is read ahead, and before the site goes on.
-        // The menu itself opens with a shorter rest, and a machine that knows the
-        // shaders needs hardly any.
-        const double Look=1, Browse=3.5, Opening=2, Known=.5;
+        const double Opening=2;
         TitleView view;
-        ShipType chosen;
-        double chosenAt=double.NegativeInfinity;
+        double warmAt;
         FloraField plants;
         // The site stands at the port of the saved flight, not at a new landing.
         bool atPort;
@@ -54,7 +53,6 @@ namespace Heliopause
         void OpenPicture()
         {
             Forget();
-            chosen=null;
             // The picture stays through a change of scene.
             if(TitleView.Current && TitleView.Current.Drawing)
             {
@@ -94,20 +92,10 @@ namespace Heliopause
                 else if(!opened)
                 {
                     opened=true;
-                    if(Pipelines.Cold && !Pipelines.Ready) chosenAt=Time.realtimeSinceStartupAsDouble-Browse+Opening;
+                    if(Pipelines.Cold && !Pipelines.Ready) warmAt=Time.realtimeSinceStartupAsDouble+Opening;
                 }
             }
-            // Whoever goes through the ships is about to press again. A shader that this
-            // machine has not met holds the picture for up to seconds, so all of that
-            // waits, and a longer look at another ship is the time to read her.
-            double now=Time.realtimeSinceStartupAsDouble, look=now-chosenAt, rest=Pipelines.Cold ? Browse : Known;
-            if(!hurry && (look<rest || PreviewShip!=Fleet.Active))
-            {
-                if(PreviewShip!=Fleet.Active && look>Math.Min(Look,rest)) ShipPack.Ahead.Fetch(PreviewShip,now+.002,false);
-                // She brings a site of her own, but the shaders and the animals are for
-                // every ship. Shaders that have to be compiled take longest, so they lead.
-                if(look<rest || SiteStands || Pipelines.Cold && !Pipelines.Build(until)) return;
-            }
+            if(!hurry && Pipelines.Cold && Time.realtimeSinceStartupAsDouble<warmAt) return;
             if(hurry) Pipelines.Hurry();
             if(spent) { if(!hurry) Pipelines.Build(until); return; }
             // The heavy parts of the weather one by one, before it first runs.

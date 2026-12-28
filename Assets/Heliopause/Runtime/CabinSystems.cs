@@ -293,19 +293,27 @@ namespace Heliopause
             // The plumbing of a hull with a plan has no switches yet.
             else if(game.Model)
             {
-                // The Turnstone's little room has no plumbing yet.
-                if(!game.Model.Driller)
+                var rig=game.Model.Rig;
+                void Basin(Transform on,Vector3 drain,float fall)
                 {
-                    var rig=game.Model.Rig;
-                    Panel=new DrayPanel(game,rig);
-                    wet=new DrayWashroom(rig,wetShader,game.suit);
-                    basin=Instantiate(stream,rig.Body("Cab"));
+                    basin=Instantiate(stream,on);
                     basin.name="Basin water";
-                    basin.transform.localPosition=DrayWashroom.Drain;
-                    basin.transform.localScale=new(.82f,DrayWashroom.Fall/.368f,.82f);
+                    basin.transform.localPosition=drain;
+                    basin.transform.localScale=new(.82f,fall/.368f,.82f);
                     Bind(basin.transform.Find("Jet").GetComponent<Renderer>(),0);
                     Bind(basin.transform.Find("Ripples").GetComponent<Renderer>(),1);
+                }
+                if(game.Hull.Plumbing==ShipType.Pipes.WetCell)
+                {
+                    Panel=new DrayPanel(game,rig);
+                    wet=new DrayWashroom(rig,wetShader,game.suit);
+                    Basin(rig.Body("Cab"),DrayWashroom.Drain,DrayWashroom.Fall);
                     WetMirror.Install(game);
+                }
+                else if(game.Hull.Plumbing==ShipType.Pipes.Basin)
+                {
+                    wet=new VanWashroom(rig,wetShader);
+                    Basin(rig.Root,VanWashroom.Drain,VanWashroom.Fall);
                 }
                 if(game.Model.Rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,name=>string.IsNullOrEmpty(name) ? game.Model.Rig.Root : game.Model.Rig.Body(name));
             }

@@ -14,15 +14,8 @@ namespace Heliopause
     {
         internal static bool Of(ShipType ship,out Pose pose)
         {
-            // On the bare lining opposite the hatch of the cutters.
-            if(ship==ShipType.Kestrel || ship==ShipType.Sounder) pose=new(new(-1.03f,1.2f,-4.62f),Quaternion.LookRotation(Vector3.right));
-            // Beside the crew door in the hauler's lock, over the rubber rail. The corner
-            // aft of it, up to 5.42, is for the closet with the suits.
-            else if(ship==ShipType.Dray) pose=new(new(-2.245f,1.3f,5.585f),Quaternion.LookRotation(Vector3.right));
-            // On the bulkhead of the driller's workshop, between its window and the hull.
-            else if(ship==ShipType.Turnstone) pose=new(new(-2.2f,1.25f,4.18f),Quaternion.LookRotation(Vector3.forward));
-            else { pose=default; return false; }
-            return true;
+            pose=ship?.Foam??default;
+            return ship?.Foam!=null;
         }
     }
 

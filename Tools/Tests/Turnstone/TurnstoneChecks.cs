@@ -205,15 +205,14 @@ namespace Heliopause
         {
             var detail=ship.Detail;
             detail.Force(1);
-            var plan=ship.Rig.Plan;
-            ship.Pipes(plan.pipe.count);
+            ship.Pipes(ship.Plan.pipe.count);
             int full=detail.Cost().triangles;
             ship.Pipes(0);
             int none=detail.Cost().triangles;
             ship.Pipes(37);
             int some=detail.Cost().triangles;
-            Require(full>none && Mathf.Abs((some-none)*(plan.pipe.count/37f)-(full-none))<2*plan.pipe.count,$"the drums empty one by one, {(full-none)/plan.pipe.count} triangles a pipe, from one mesh");
-            ship.Pipes(plan.pipe.count);
+            Require(full>none && Mathf.Abs((some-none)*(ship.Plan.pipe.count/37f)-(full-none))<2*ship.Plan.pipe.count,$"the drums empty one by one, {(full-none)/ship.Plan.pipe.count} triangles a pipe, from one mesh");
+            ship.Pipes(ship.Plan.pipe.count);
         }
 
         const int Layer=0;

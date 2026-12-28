@@ -82,6 +82,8 @@ namespace Heliopause
                 screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*scale;
             }
             chart=new TerrainChart();
+            // The map stands far out, where the finds of the eye have room on it.
+            if(game.Hull.OreEye) (ore,wide)=(new OreEye(),true);
             if(game.Hull.Boards.Length>0 && game.Model.Rig is ShipRig rig) board=new(game,rig,typeface,ink);
             Draw();
         }
@@ -886,6 +888,7 @@ namespace Heliopause
             var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
             var flat=freight?approach:pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,wide);
+            Finds(p,c,heading);
             p.Circle(c,48,1.5f,Muted);
             p.Circle(c,95,1.5f,Muted);
             for(int i=0;i<36;i++)
@@ -940,7 +943,8 @@ namespace Heliopause
                 string label=moving?$"TRACK   /   {Bearing(track):000}°":"GROUND SPEED";
                 Readout(p,55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
             }
-            if(low || game.Afloat && game.EngineOn)
+            if(!freight && FindsLine(p,-8)) {}
+            else if(low || game.Afloat && game.EngineOn)
             {
                 var drift=Drift(v,nose);
                 Readout(p,-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",

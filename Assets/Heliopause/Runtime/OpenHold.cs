@@ -14,7 +14,7 @@ namespace Heliopause
         // Pressure of the stream on an open leaf, one where it begins to bend.
         internal float Ram => InOrbit || !Aloft ? 0 : Squall.DensityAt(Altitude)*(Local.Velocity-weather.Airflow.Wind).sqrMagnitude/(Tearing*Tearing);
         // How much more the hull drags with its doors in the stream.
-        float Trailing => InOrbit || !Aloft || !DoorOpen ? 0 : .9f*(ObservedRamp?.Aperture??0)+.25f*HatchAperture;
+        float Trailing => InOrbit || !Aloft ? 0 : (DoorOpen ? .9f*(ObservedRamp?.Aperture??0)+.25f*HatchAperture : 0)+.02f*(Cargo.Slings?.Hung??0);
 
         float strain;
         bool strained;

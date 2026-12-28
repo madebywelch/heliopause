@@ -96,9 +96,10 @@ namespace Heliopause
 
         // The stair of a complete hull travels on its own and leaves the ground
         // free to walk on until it is down.
-        bool Moves => Kestrel;
+        bool Moves => Kestrel || Folding;
 
-        bool Occupied => game.Outside && (!Moves || InStairSweep) || !game.Outside && game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
+        bool Occupied => Folding ? game.Outside && InStairSweep || !game.Outside && game.transform.position.x*Out>game.Hull.Entry.Seal-.56f && Mathf.Abs(game.transform.position.z-stairFoot.z)<1.1f :
+            game.Outside && (!Moves || InStairSweep) || !game.Outside && game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
             Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
         internal void Settle(float deployment,bool stowed,float incline,float reach)
@@ -226,9 +227,10 @@ namespace Heliopause
                     // Kestrel's lift cowl stops the shaft at -45 degrees.
                     // Reserve -44 for inverted egress, past the walking limit.
                     pitch=Kestrel ? -44 : -68;
-                    extension=0;
+                    extension=Folding ? FoldAway : 0;
                     Fallback=pathBlocked=false;
                 }
+                else if(Folding) FitFold();
                 else if(Kestrel) FitKestrel();
                 else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
@@ -245,6 +247,7 @@ namespace Heliopause
 
         bool RoomForStairs()
         {
+            if(Folding) return !FoldHits(FoldHigh);
             if(!Kestrel) { FitToGround(); return !pathBlocked; }
             FitKestrel();
             return !pathBlocked && !Fallback;
@@ -252,6 +255,7 @@ namespace Heliopause
 
         void Pose()
         {
+            if(Folding) { PoseFold(); return; }
             if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,
             // then extend the risers. Reverse the same path on departure.

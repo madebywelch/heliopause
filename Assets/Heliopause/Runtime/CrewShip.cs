@@ -47,7 +47,7 @@ namespace Heliopause
             contacts=Child(root,"Remote hull");
             if(game.Model)
             {
-                kestrel=variant.Driller ? new TurnstonePeer(this,variant) : variant.Rig!=null ? new DrayPeer(this,variant) : new KestrelPeer(this,variant);
+                kestrel=variant.Works ? new ChannelPeer(this,variant) : variant.Rig!=null ? new DrayPeer(this,variant) : new KestrelPeer(this,variant);
                 Exhaust(game.weather.exhaust.transform,variant.Type.Outlets);
                 return;
             }
@@ -410,6 +410,8 @@ namespace Heliopause
 
         public void Dispose()
         {
+            slings?.Dispose();
+            slings=null;
             Hide();
             ClearDamage();
             kestrel?.Dispose();

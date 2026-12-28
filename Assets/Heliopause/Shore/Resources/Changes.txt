@@ -1,3 +1,12 @@
+0116
+- Start in Swift, a small ship with a wraparound flight deck
+- Board on folding steps or climb out through the roof
+- Load cargo in the slings under Swift from beside the hull
+- Equip the Builder with 4 and hold Q to find Robots
+- Set down two builders and their charger, then lay out a pad
+- Watch them carry and weld all sixteen plates using ship supplies
+- Friends can rejoin a host who saved a ship on the ground
+
 0115
 - Fly back over a ridge and its snow stays where it fell
 - Warmer valleys and colder slopes shape snow and vegetation

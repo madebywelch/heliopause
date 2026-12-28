@@ -52,7 +52,7 @@ namespace Heliopause
             yield return Wait("owner restores circuits",()=>game.systems.IsOn("Cabin") &&
                 !game.systems.IsOn("Heater") && !game.Bay.Isolated);
             var aisle=game.transform.position;
-            var drawer=game.Interior.Get("Pan41");
+            var drawer=game.Interior.Root.Find("Pan41");
             var bounds=game.Interior.Envelope("Pan41");
             var center=bounds.center;
             center.x=bounds.max.x; // The drawer above occludes the back of this tray.

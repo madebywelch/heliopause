@@ -1,0 +1,195 @@
+"""Checks the Swift's moving parts, her solids and her paint on the files the game loads. From the repository root:
+
+blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/swift/check.py [-- --res DIR] [moves legs walk seals flicker]
+"""
+import argparse
+import json
+from collections import deque
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "parts")]; sys.dont_write_bytecode = True
+import numpy as np
+from mathutils import Matrix, Vector as V
+from mathutils.bvhtree import BVHTree
+import seams, motion as M, ship as W
+
+FAILED, WHERE = [], {}
+G = W.FLOOR
+
+
+def say(ok, text, more=""): print("PASS" if ok else "FAIL", text, more, flush=True); ok or FAILED.append(text)
+def T4(m, P): return P @ np.array(m)[:3, :3].T + np.array(m)[:3, 3]
+
+
+def crossing(tree, pairs):
+    """About where the first of these triangles lies."""
+    return tuple(FACES[id(tree)][pairs[len(pairs) // 2][0]].round(2).tolist())
+
+
+FACES = {}
+
+
+def load(res, name="SwiftNear"):
+    """{body: [(what, points, triangles)]} in the frame of the drawing."""
+    out = {}
+    for q in seams.read(res / f"{name}.bytes"): out.setdefault(q["parent"], []).append((q["path"].split("/")[-1] + ", " + q["finish"].split("/")[0].strip(), q["v"] + (0, 0, G), q["ix"]))
+    return out
+
+
+# What runs in, hangs on or is let into the other
+FIT = {"Engine": ("Trim, Swift steel", "Trim, Swift frames"), "Leg": ("Belly",), "Strut": ("Belly", "Trim", "Shell"), "Rod": (), "Foot": ("Belly",), "Step": ("Belly",), "Door": ("Trim", "Porch inside", "Shell"), "Drawer": ("Porch inside",), "Bunk": ("Cabin inside",), "Roof": ("Trim", "Shell", "Cabin inside"), "Stick": ("Helm inside",), "Throttle": ("Helm inside",)}
+def kin(a, b):
+    p, q = M.BODIES[a]["parent"], M.BODIES[b]["parent"]; tail = lambda n: n.split(" ", 1)[-1]
+    return a == q or b == p or p and p == q or a.split()[0] in ("Leg", "Foot", "Strut", "Rod") and b.split()[0] in ("Leg", "Foot", "Strut", "Rod") and tail(a) == tail(b)
+
+
+def moves(D):
+    """Sends each channel along its run, from every state the holds allow, and looks what its bodies run into."""
+    trees = {}
+    def tree(b, m):
+        k = b, tuple(round(c, 5) for r in m for c in r)
+        if k not in trees: trees[k] = [(n, BVHTree.FromPolygons((q := T4(m, P)).tolist(), T.tolist()), q.min(0), q.max(0)) for n, P, T in D.get(b, [])]; [FACES.__setitem__(id(r[1]), T4(m, P)[T].mean(1)) for r, (n, P, T) in zip(trees[k], D.get(b, []))]
+        return trees[k]
+    bad = {}; count = 0
+    def touching(st, near):
+        m = M.solve(st); hits = set()
+        for a in near:
+            if a not in D: continue
+            for b in ["", *D]:
+                if b == a or b in near and b < a or b and kin(a, b): continue
+                for x, tx, l0, h0 in tree(a, m[a]):
+                    for y, ty, l1, h1 in tree(b, m[b] if b else Matrix()):
+                        if (l0 > h1).any() or (l1 > h0).any() or not b and y.startswith(FIT.get(a.split()[0], ())): continue
+                        if (o := tx.overlap(ty)):
+                            hits.add((f"{a} ({x})", f"{b or 'hull'} ({y})")); WHERE[f"{a} ({x})", f"{b or 'hull'} ({y})"] = crossing(tx, o)
+        return hits
+    for c, q in M.CHANNELS.items():
+        if c.startswith(("fans", "tilt", "stick", "throttle")): continue
+        near = {b for b, r in M.BODIES.items() if any(j["channel"] == c for j in r["joints"])}
+        for _ in range(4): near |= {b for b, r in M.BODIES.items() if r["parent"] in near}
+        for state in (("drawn", "parked") if c.startswith(("leg", "steps", "door", "engine")) else ("drawn",)):
+            st = dict(M.STATES[state]); rest = touching(st, near)
+            for v in np.linspace(q["min"], q["max"], 17):
+                st[c] = v; count += 1
+                for h in touching(st, near) - rest: bad.setdefault(h, []).append(round(float(v), 2))
+            for k in [k for k in trees if k[0]]: del trees[k]
+    say(not bad, f"nothing runs into anything on its way, {count} poses", "".join(f"\n     {a} and {b} near {WHERE[a, b]}: {c}" for (a, b), c in bad.items()))
+
+
+def legs(D):
+    """How high she has to be before a leg may swing, and whether the feet pass the steps and the engines."""
+    for n in M.ENGINES:
+        ch = M.CHANNELS["leg " + n]; low = 9; flat = 0
+        for v in np.linspace(0, ch["max"], 61):
+            st = dict(M.STATES["drawn"]); st["leg " + n] = v; m = M.solve(st); z = min(T4(m[f"{w} {n}"], P)[:, 2].min() for w in ("Leg", "Foot") for _, P, _ in D[f"{w} {n}"]); low = min(low, z); foot = m["Foot " + n]; flat = max(flat, abs(foot[0][2]), abs(foot[1][2]))
+        print(f"     leg {n}: {ch['max']:.1f} degrees, its foot dips {-low:.2f} m below the ground she stands on, so she lifts that far first. The sole stays level within {flat:.4f}")
+        st = dict(M.STATES["flight"]); m = M.solve(st); z = np.concatenate([T4(m["Foot " + n], P) for _, P, _ in D["Foot " + n]])[:, 2].min(); print(f"     drawn in, its sole lies at {z:.3f}")
+        worst = 0
+        for v in np.linspace(ch["min"], ch["max"], 101):                                 # the rod has to end where the leg has its pin
+            st = dict(M.STATES["drawn"]); st["leg " + n] = v; m = M.solve(st); leg = next(l for l in W.LEGS if f"{l[1]} {'starboard' if l[0] > 0 else 'port'}" == n); P, F, Q, _ = W.leg_at(leg, 0); k = P.lerp(F, .52); worst = max(worst, ((m["Leg " + n] @ k) - (m["Rod " + n] @ k)).length)
+        say(worst < .004, f"rod and leg {n} stay together", f"within {worst * 1000:.1f} mm")
+
+
+def walk(plan):
+    """A pilot of 0.28 m radius and 1.80 m height floods the ship from where he wakes, with doors open, over steps of 0.36 m."""
+    R, H, STEP, S_ = .28, 1.80, .05, .36; m = M.solve(dict(M.STATES["parked"], door=1, **{"door helm": 1, "door cabin": 1, "door washroom": 1})); lo = np.array((-2.6, -4.6, -.2)); n = np.array((112, 188, 96)); full = np.zeros(n, bool); X = [lo[i] + (np.arange(n[i]) + .5) * STEP for i in range(3)]; A, B, C = np.meshgrid(*X, indexing="ij"); C2 = np.stack([A, B, C], -1); guard = 0
+    swap = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, G), (0, 0, 0, 1)))
+    from mathutils import Quaternion
+    for s in plan["colliders"]:
+        c = V([s["center"][k] for k in "xyz"]); r = s["rotation"]; Q = Quaternion((r["w"], r["x"], r["y"], r["z"])).to_matrix().to_4x4(); T = (m[s["body"]] if s["body"] else Matrix()) @ swap @ Matrix.Translation(c) @ Q; I = np.array(T.inverted()); q = C2 @ I[:3, :3].T + I[:3, 3]; z = s["size"]
+        if s["shape"] == "box": full |= (np.abs(q[..., 0]) < z["x"] / 2 + 1e-3) & (np.abs(q[..., 1]) < z["y"] / 2 + 1e-3) & (np.abs(q[..., 2]) < z["z"] / 2 + 1e-3)
+        else: h = max(0, z["y"] / 2 - z["x"]); d = q.copy(); d[..., 1] -= np.clip(d[..., 1], -h, h); full |= (d ** 2).sum(-1) < z["x"] ** 2
+    full[:, :, X[2] < 0] = True; k = int(R / STEP); disc = [(i, j) for i in range(-k - 1, k + 2) for j in range(-k - 1, k + 2) if np.hypot(i, j) * STEP <= R - .02]; wide = np.zeros_like(full)
+    for i, j in disc: wide |= np.roll(np.roll(full, i, 0), j, 1)
+    tall = int(H / STEP); run = np.zeros(n, int); acc = np.zeros(n[:2], int)
+    for z in range(n[2] - 1, -1, -1): acc = np.where(wide[:, :, z], 0, acc + 1); run[:, :, z] = acc
+    # Feet stand on what lies under their middle, or up to a step higher where their rim stands on it
+    stand = (run >= tall); start = tuple(((np.array((plan["spawn"]["x"], plan["spawn"]["z"], G + .06)) - lo) / STEP).astype(int)); seen = {start}; q = deque([start]); up = int(S_ / STEP)
+    def drop(i, j, z):
+        while z > 0 and not wide[i, j, z - 1]: z -= 1
+        return z
+    start = (start[0], start[1], drop(*start)); seen = {start}; q = deque([start]); low = 9
+    while q:
+        i, j, z = q.popleft()
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p = i + a, j + b
+            if not (0 <= p[0] < n[0] and 0 <= p[1] < n[1]): continue
+            for t in range(z, min(z + up + 1, n[2])):
+                if stand[p[0], p[1], t]:
+                    f = p[0], p[1], drop(p[0], p[1], t)
+                    if f not in seen: seen.add(f); q.append(f)
+                    break
+    P = np.array([(X[0][i], X[1][j], X[2][z] - STEP / 2) for i, j, z in seen]); inside = (np.abs(P[:, 0]) < 1.6) & (P[:, 1] > -3.8) & (P[:, 1] < 3.4) & (P[:, 2] > .3)
+    for name, x, y, z in (("helm", 0, 2.6, G), ("beside the pilot's seat", 0, 2.05, G), ("cabin", 0, -2.6, G), ("washroom", .95, -1.6, G), ("place for the drill", .85, -3.2, G), ("ground beside the steps", 2.5, 1.5, 0)):
+        d = np.hypot(P[:, 0] - x, P[:, 1] - y) + 3 * np.abs(P[:, 2] - z); say(d.min() < .30, f"he reaches the {name}", f"{d.min():.2f} m")
+    deep = P[inside & (P[:, 2] < G - .12) & (np.abs(P[:, 0]) < 1.5)]; under = deep[deep[:, 2] > .15]; say(not len(under), "no hole to fall into inside her", [tuple(q.round(2).tolist()) for q in under[:6]] or "")
+    top = P[P[:, 2] > 1.3]; print(f"     {len(P)} places to stand, {len(top)} of them higher than her floor", [tuple(q.round(2).tolist()) for q in top[:4]])
+
+
+OPENINGS = []
+
+
+def flicker(D):
+    """Two faces in one plane fight for every pixel. The hull shader draws both sides, so one that looks the other way counts too."""
+    OPENINGS[:] = [*W.OPEN, *(w[0] for w in W.wells())]; m = M.solve(M.STATES["drawn"]); P, who = [], []
+    for b, rows in D.items():
+        for n, p, t in rows: P.append(T4(m[b] if b else Matrix(), p)[t]); who += [f"{b or 'hull'} ({n})"] * len(t)
+    P = np.concatenate(P); n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); area = np.linalg.norm(n, axis=1); n /= np.maximum(area[:, None], 1e-12); tree = BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), np.arange(len(P) * 3).reshape(-1, 3).tolist()); g = np.random.default_rng(5); bad = {}
+    for i in g.choice(len(P), 200000, p=area / area.sum()):
+        u, v = g.random(2); u, v = (1 - u, 1 - v) if u + v > 1 else (u, v); q = P[i, 0] + (P[i, 1] - P[i, 0]) * u + (P[i, 2] - P[i, 0]) * v; at, d, left = V(q + n[i] * .0004), V(-n[i]), .0008
+        if all(tree.ray_cast(V(q + n[i] * .002), V(w).normalized(), .25)[0] for w in [n[i], *(n[i] + g.normal(size=(6, 3)) * .7)]): continue                  # covered, nobody sees it
+        depth = float(W.hull.inside(*[np.array([c]) for c in q])[0])
+        if .004 < depth < W.SKIN - .01 and max(float(np.asarray(f(*[np.array([c]) for c in q])).ravel()[0]) for f in OPENINGS) < 0: continue          # inside the wall of the hull
+        up = tree.ray_cast(V(q + n[i] * .002), V(n[i]))[1]
+        if up and up.dot(V(n[i])) > 0: continue                                                         # under a box that stands on it
+        for _ in range(4):
+            h, _, j, l = tree.ray_cast(at, d, left)
+            if h is None: break
+            if j != i and who[j] != who[i] and n[i][2] > -.9 and abs(n[j] @ n[i]) > .999 and not (n[j] @ n[i] < 0 and n[i][2] > .9): bad.setdefault(tuple(sorted((who[i], who[j]))), []).append(tuple(round(float(c), 2) for c in q)); break
+            at = h + d * 1e-5; left -= l + 1e-5
+    bad = {k: v for k, v in bad.items() if len(v) > 4}; say(not bad, "no two paints lie in one plane, asked at 200000 places", "".join(f"\n     {a} and {b}: {len(v)} at {v[0]}, {v[-1]}" for (a, b), v in sorted(bad.items(), key=lambda q_: -len(q_[1]))[:25]))
+
+
+def seals(D, plan):
+    """Trace both contact faces round each pressure door, including the sill and corners."""
+    def tree(p, t): return BVHTree.FromPolygons(p.tolist(), t.tolist(), all_triangles=True)
+    rubber = [tree(p, t) for n, p, t in D[""] if n.endswith("Swift cabin grips")]
+    for opening in plan["openings"]:
+        if not opening["roomA"] or not opening["roomB"]: continue
+        n = opening["body"]
+        joints = next(b["joints"] for b in plan["motion"] if b["name"] == n)
+        if len(joints) != 2:
+            say(False, n + " has a seating stroke and a lateral stroke")
+            continue
+        slide, release = joints
+        normal = V(tuple(release["axis"][k] for k in "xzy"))
+        along = "z" if abs(normal.x) > .5 else "x"
+        say(release["b"] <= slide["a"] and release["most"] >= .007 and abs(slide["axis"][along]) > .999,
+            n + " clears the seal before sliding")
+        leaf = [tree(p, t) for tag, p, t in D[n] if tag.endswith("Swift cabin doors")]
+        def hit(trees, origin, direction):
+            hits = (t.ray_cast(origin, direction, .032)[3] for t in trees)
+            return min((h for h in hits if h is not None), default=1.)
+        c, size = opening["center"], opening["size"]
+        path = W.jamb(c[along], size[along] / 2, G + size["y"], G + .012, W.HOLE["r"])
+        samples = []
+        for a, b in zip(path, path[1:] + path[:1]):
+            count = int(np.linalg.norm(np.subtract(a, b)) / .02) + 1
+            for u, z in np.linspace(a, b, count, endpoint=False):
+                p = V((c["x"], u, z) if along == "z" else (u, c["z"], z)) - normal * .034
+                samples.append(.032 - hit(rubber, p + normal * .032, -normal) - hit(leaf, p, normal))
+        say(min(samples) > 0 and max(samples) < .003, n + " seats on its whole gasket",
+            f"{len(samples)} samples, {sum(v <= 0 for v in samples)} gaps")
+
+
+def main():
+    a = argparse.ArgumentParser(); a.add_argument("what", nargs="*"); a.add_argument("--res", type=Path, default=HERE.parents[2] / "Assets/Heliopause/Models/Resources"); a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []); W.set_level(.0004); W.build(); M.build(); plan = json.loads((a.res / "SwiftPlan.json").read_text()); D = load(a.res)
+    for name, run in (("moves", lambda: moves(D)), ("legs", lambda: legs(D)), ("walk", lambda: walk(plan)), ("seals", lambda: seals(load(a.res, "Swift"), plan)), ("flicker", lambda: flicker(load(a.res, "Swift")))):
+        if not a.what or name in a.what: run()
+    print("ALL GOOD" if not FAILED else f"{len(FAILED)} FAILED", flush=True)
+
+
+if __name__ == "__main__":
+    main()

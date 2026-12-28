@@ -17,13 +17,34 @@ namespace Heliopause
         int freightSlot;
         FreightAction freightAction;
 
-        internal bool AimingAtFreight(int slot) =>
-            focus==Use.Freight && freightSlot==slot && freightAction is not (FreightAction.Return or FreightAction.Secure);
+        internal bool AimingAtFreight(int slot)
+        {
+            if(focus!=Use.Freight) return false;
+            if(slinging==Slinging.Hang) return true;
+            // A patch of ground on the walk back is not the loading point.
+            if(freightAction==FreightAction.SetDown && SlingPoint(out _)) return false;
+            return freightSlot==slot && freightAction is not (FreightAction.Return or FreightAction.Secure);
+        }
+
+        internal bool SlingPoint(out Vector3 point)
+        {
+            point=default;
+            if(!Outside || !FreightLanded || Cargo.Slings is not { } slings) return false;
+            var bay=slings.Bay;
+            int row=slings.Free(bay.tray.center.z);
+            if(row<0) return false;
+            // Aim at the reachable flank of a free row, not the bed under the hull.
+            point=new(bay.Side*bay.Flank,bay.Rim,bay.Row(row));
+            return true;
+        }
 
         bool AimFreight(Ray ray)
         {
             if(!Model || Freight==null) return false;
             if(!Outside) return AimStanding(ray);
+            // A box that stands in the way of the slings comes first, for empty hands.
+            if(Freight.CarriedBy(FreightPeer)==null && AimCase(ray)) return true;
+            if(AimSlings(ray)) return true;
             if(AimCase(ray)) return true;
             if(!Depot.Aim(this,ray,out freightSlot,out freightAction,out string text)) return false;
             if((Cells.Held!=null || Home.Carried!=null) && freightSlot>=0)
@@ -44,12 +65,13 @@ namespace Heliopause
                 // In low visibility the terminal can be beyond sight of the steps.
                 return $"{job.Contents}    {Bearing("Depot",site.position)}";
             }
+            if(!delivery && SlingPoint(out _)) return $"{job.Contents}    Aim low on the side opposite the door";
             return Outside ? $"{job.Contents}    {(ObservedRamp!=null ? "Ship, stern ramp" : "Ship")}" : job.Contents+"    Set it down on any free floor";
         }
 
         void HandleFreight()
         {
-            if(freightSlot<0) return;
+            if(freightSlot<0) { HandleSlings(); return; }
             bool success=freightAction==FreightAction.Secure ? Cargo.SetDown(Freight[freightSlot],freightStand)
                 : Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed)
                 : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed,freightSpot,default);
@@ -71,21 +93,11 @@ namespace Heliopause
             Journey.Tick(this,dt);
         }
 
-        // Choosing a ship changes only the picture. Commit the choice when
-        // gameplay needs its collision, damage and boarding geometry.
         internal enum Departure { Title, Solo, Resume, Crew }
         static Departure nextDeparture;
         static uint? nextSite;
         uint siteSeed;
         public string JourneyError {get;private set;}
-
-        public void ChooseShip(ShipType ship)
-        {
-            if(Boarding || Crew.Connecting || nextSite.HasValue || ship==PreviewShip || !CanChooseShip) return;
-            chosen=ship;
-            chosenAt=Time.realtimeSinceStartupAsDouble;
-            if(view) view.Choose(ship);
-        }
 
         // What the next scene starts with.
         void Order(Departure action,ShipType ship,uint seed)
@@ -107,13 +119,13 @@ namespace Heliopause
         public void OpenCrew()
         {
             // A crew meets at a new landing, never at the port of a solo flight.
-            if(atPort && !spent && PreviewShip==Fleet.Active) MoveSite(FreshSeed());
-            if(PrepareFlight(Departure.Crew,PreviewShip,atPort?FreshSeed():siteSeed)) Crew.OpenMenu();
+            if(atPort && !spent && Fleet.Starter==Fleet.Active) MoveSite(FreshSeed());
+            if(PrepareFlight(Departure.Crew,Fleet.Starter,atPort?FreshSeed():siteSeed)) Crew.OpenMenu();
         }
 
         public void NewJourney()
         {
-            if(!PrepareFlight(Departure.Solo,PreviewShip,siteSeed)) return;
+            if(!PrepareFlight(Departure.Solo,Fleet.Starter,siteSeed)) return;
             BeginSession();
             Journey.Start(this,siteSeed);
         }

@@ -83,9 +83,9 @@ namespace Heliopause
         internal static void Install(Expedition game,KestrelModel model)
         {
             if(model.Rig==null || model.GetComponent<HullLevels>()) return;
-            if(model.Driller)
+            if(model.Works)
             {
-                model.Driller.Watch(game);
+                model.Works.Watch(game);
                 return;
             }
             var levels=model.gameObject.AddComponent<HullLevels>();

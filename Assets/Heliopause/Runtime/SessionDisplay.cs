@@ -73,20 +73,6 @@ namespace Heliopause
                 if(Journey.Available) game.RequestContinue();
                 else RequestNew();
             }
-            else if(!game.TitleSettings)
-            {
-                if(k.Down(Act.CaretLeft)) StepShip(-1);
-                if(k.Down(Act.CaretRight)) StepShip(1);
-            }
-        }
-
-        void StepShip(int way)
-        {
-            if(!game.CanChooseShip) return;
-            var ships=ShipType.Offered;
-            int now=0;
-            while(now<ships.Length-1 && ships[now]!=game.PreviewShip) now++;
-            game.ChooseShip(ships[(now+way+ships.Length)%ships.Length]);
         }
 
         void RequestNew()
@@ -157,25 +143,10 @@ namespace Heliopause
             }
             // Left alone, the menu steps back behind the picture. The name stays.
             if(picture) presence*=picture.RestAlpha;
-            var preview=game.PreviewShip;
-            if(!named) Text(x+92,y+55,preview.Masthead,14,water,350);
             bool live=GUI.enabled;
             GUI.enabled=live && !game.Boarding;
-            Menu(x,w,h,preview);
-            if(dark) Letters(x,w,h);
+            Menu(x,h);
             GUI.enabled=live;
-        }
-
-        // The same for what the menu says about the other ships.
-        void Letters(float x,float w,float h)
-        {
-            foreach(var ship in ShipType.Offered)
-            {
-                Text(x+92,h*.082f+55,ship.Masthead,14,water,350);
-                Text(x,h-122,ship.Name,18,frost,MenuWidth,true);
-                Text(x,h-97,ship.Stowage,14,water,MenuWidth,true);
-                Figures(x,w,h-262,ship);
-            }
         }
 
         // Shown only where the picture cannot be drawn. The landing site never is.
@@ -191,7 +162,7 @@ namespace Heliopause
             Graphics.DrawTexture(new Rect(0,0,w,h),still,new Rect((1-wide)*.5f,(1-tall)*.5f,wide,tall),0,0,0,0,plain);
         }
 
-        void Menu(float x,float w,float h,ShipType preview)
+        void Menu(float x,float h)
         {
             bool saved=Journey.Available;
             float top=h*.335f;
@@ -202,7 +173,7 @@ namespace Heliopause
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
                 Text(x,top+100,"The saved flight and cargo will be lost.",16,frost,MenuWidth);
                 Text(x,top+122,"Your homes stay on the map.",16,frost,MenuWidth);
-                Text(x,top+148,$"Start over on Vesper in {preview.Name}?",16,frost,MenuWidth);
+                Text(x,top+148,"Start over on Vesper?",16,frost,MenuWidth);
                 if(Button(new Rect(x,top+190,ChoiceWidth,46),"Keep save",true)) confirmNew=false;
                 if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
                 {
@@ -219,94 +190,12 @@ namespace Heliopause
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
             if(SessionItem(x,top,"New session",!saved)) { RequestNew(); return; }
             if(SessionItem(x,top+56,"Multiplayer")) { game.OpenCrew(); return; }
-            if(SessionItem(x,top+112,"Controls & settings")) { OpenTitleSettings(); return; }
-            if(SessionItem(x,top+168,"Quit")) { Quit(); return; }
-
-            if(game.CanChooseShip)
-            {
-                Text(x,h-164,"S H I P    /    New sessions",14,water,MenuWidth);
-                ShipRow(x,h-126,preview);
-                Figures(Mathf.Max(w*.28f,x+MenuWidth+38),w,h-262,preview);
-            }
+            // Leave a little space between starting a flight and managing the game.
+            float manage=top+112+Mathf.Clamp(h*.04f,18,42);
+            Fill(x,manage-1,MenuWidth,1,new Color(.61f,.82f,.83f,.23f));
+            if(SessionItem(x,manage,"Controls & settings")) { OpenTitleSettings(); return; }
+            if(SessionItem(x,manage+56,"Quit")) { Quit(); return; }
         }
-
-        // One ship at a time, so that any number of them fits the same row.
-        void ShipRow(float x,float y,ShipType ship)
-        {
-            const float arrow=52;
-            if(Arrow(new Rect(x,y,arrow,64),-1)) StepShip(-1);
-            if(Arrow(new Rect(x+MenuWidth-arrow,y,arrow,64),1)) StepShip(1);
-            float left=x+arrow+4, width=MenuWidth-2*arrow-8;
-            Fill(left,y,width,64,new Color(.01f,.023f,.03f,.73f));
-            Fill(left,y+62,width,2,amber);
-            Text(left,y+4,ship.Name,18,frost,width,true);
-            Text(left,y+29,ship.Stowage,14,water,width,true);
-        }
-
-        bool Arrow(Rect r,int way)
-        {
-            game.Hands.Offer(r);
-            bool hover=game.Hands.On(r);
-            Fill(r.x,r.y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.73f));
-            Fill(r.x,r.yMax-2,r.width,2,hover?water:line);
-            var tint=hover?frost:muted;
-            var saved=GUI.matrix;
-            GUI.matrix*=Matrix4x4.TRS(new Vector3(r.center.x+way*4,r.center.y),Quaternion.Euler(0,0,way>0?45:225),Vector3.one);
-            Fill(-10,-.8f,10.8f,1.6f,tint);
-            Fill(-.8f,-.8f,1.6f,10.8f,tint);
-            GUI.matrix=saved;
-            return game.Hands.Push(r);
-        }
-
-        ShipFigures[] fleet;
-        (string name,string text)[] figures;
-        ShipType figured;
-
-        // The chosen ship in numbers. Each bar runs to the largest ship on offer
-        // and the small marks on it are the others.
-        void Figures(float x,float w,float y,ShipType ship)
-        {
-            if(Event.current.type!=EventType.Repaint) return;
-            fleet??=System.Array.ConvertAll(ShipType.Offered.ToArray(),s=>new ShipFigures(s));
-            int own=System.Array.FindIndex(fleet,f=>f.Ship==ship);
-            if(own<0) return;
-            if(figured!=ship)
-            {
-                // Made once for each choice, not in every frame.
-                figured=ship;
-                var f=fleet[own];
-                figures=new[]{
-                    ("Size",$"{f.Size.z:0.0} x {f.Size.x:0.0} x {f.Size.y:0.0} m"),
-                    ("Empty weight",$"{f.EmptyKg:N0} kg"),("Full weight",$"{f.FullKg:N0} kg"),
-                    ("Cargo",$"{f.Cases} {(f.Cases==1?"case":"cases")}, {f.CargoKg:0} kg"),
-                    ("Vehicles",f.Vehicles==0?"None":"Trike and Drover"),("Seats",f.Seats.ToString())
-                };
-            }
-            float width=Mathf.Clamp(w*(w>1.2f*1280?.48f:.53f)-x,226,330);
-            var rail=new Color(.61f,.82f,.83f,.23f);
-            for(int i=0;i<figures.Length;i++)
-            {
-                float top=y+i*29;
-                Text(x,top-3,figures[i].name,16,muted,width*.5f);
-                face.fontSize=16;
-                titleLine.text=figures[i].text;
-                float span=face.CalcSize(titleLine).x;
-                Text(x+width-span,top-3,figures[i].text,16,frost,span+4);
-                float most=0;
-                foreach(var f in fleet) most=Mathf.Max(most,Measure(f,i));
-                Fill(x,top+25,width,1,rail);
-                if(most<=0) continue;
-                Fill(x,top+24,width*Measure(fleet[own],i)/most,2,water);
-                for(int k=0;k<fleet.Length;k++)
-                    if(k!=own) Fill(x+Mathf.Max(0,width*Measure(fleet[k],i)/most-1.5f),top+24,1.5f,6,muted);
-            }
-            Text(x,y+figures.Length*29+1,ship.Purpose,16,frost,width+90);
-        }
-
-        static float Measure(in ShipFigures f,int row) => row switch
-        {
-            0=>f.Size.z, 1=>f.EmptyKg, 2=>f.FullKg, 3=>f.CargoKg, 4=>f.Vehicles, _=>f.Seats
-        };
 
         void Quit()
         {

@@ -365,7 +365,10 @@ namespace Heliopause
         // room to walk round them.
         bool NearShip(Vector3 deck,float heading)
         {
-            static bool Over(ShipType ship,Vector3 p,float r) => Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=(ship.Plan!=null?17.2f:15.5f)+r ||
+            // A small ship has only her legs and her steps to walk round.
+            static bool Small(ShipType ship,Vector3 p,float r) => Abs(p.x)<=.5f*ship.Size.x+.2f+r && Abs(p.z)<=.5f*ship.Size.z+.2f+r ||
+                p.x*ship.Entry.Out is >=0 and var x && x<=ship.Entry.Seal+1.2f+r && Abs(p.z-ship.Entry.Z)<=1.2f+r;
+            static bool Over(ShipType ship,Vector3 p,float r) => ship.Size.z is >0 and <15 ? Small(ship,p,r) : Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=(ship.Plan!=null?17.2f:15.5f)+r ||
                 Abs(p.x)<=2.6f+r && p.z>=-25.5f-r && p.z<=-12+r || p.x>=0 && p.x<=10+r && Abs(p.z+4.1f)<=1.6f+r;
             const float room=2.1f;
             if(Lying(game) && Over(game.Hull,deck,room)) return true;

@@ -48,7 +48,7 @@ namespace Heliopause
         {
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,photograph,still,wait,keys,look,stand,skip,low);
             game.gameObject.AddComponent<Painter>();
-            Ledger.Provision(0,50000);
+            if(only!="home-robots") Ledger.Provision(0,50000);
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
             if(Wanted("home-mishaps")) yield return Mishaps();

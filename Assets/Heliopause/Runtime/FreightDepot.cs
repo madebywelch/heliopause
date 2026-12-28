@@ -137,6 +137,7 @@ namespace Heliopause
                 else if(job.Stage==FreightStage.Secured) prompt="It stands in the ship";
                 else if(job.Stage==FreightStage.Hoisted) prompt="It hangs on the crane";
                 else if(job.Stage==FreightStage.Strapped) prompt="Unstrap it from the Drover";
+                else if(job.Stage==FreightStage.Slung) prompt="It hangs in the slings";
                 else if(job.Stage==FreightStage.Carried && job.Carrier!=game.FreightPeer) prompt="With crew";
                 else if(job.Stage==FreightStage.Carried && !job.LoadedOnce && !b.Dispatch) prompt="Take it aboard first";
                 else if(job.Stage==FreightStage.Pickup && !b.Dispatch) prompt="Awaiting collection";

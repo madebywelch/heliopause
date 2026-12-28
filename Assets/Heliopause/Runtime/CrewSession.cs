@@ -21,7 +21,7 @@ namespace Heliopause
         // Facts. They go in order, only when one changes, and always before
         // anything that depends on them. Nothing may withhold them.
         // Bump when a Shipment gains a field or a stage.
-        const int CargoLayout=5;
+        const int CargoLayout=6;
         [Serializable]
         sealed class CargoFacts
         {

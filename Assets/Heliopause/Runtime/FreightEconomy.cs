@@ -19,7 +19,7 @@ namespace Heliopause
             PlayerPrefs.Save();
         }
 
-        void Persist(Expedition game)
+        internal void Persist(Expedition game)
         {
             if(game.Crew?.Active==true) SaveWallet();
             else Journey.Save(game);

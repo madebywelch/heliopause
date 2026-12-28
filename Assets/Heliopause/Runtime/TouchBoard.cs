@@ -25,6 +25,7 @@ namespace Heliopause
             "hob fore"=>(Sign.HobFore,"Forward hob"), "hob aft"=>(Sign.HobAft,"Aft hob"),
             "gear"=>(Sign.Gear,"Gear"), "reactor"=>(Sign.Reactor,"Reactor"), "engines"=>(Sign.Engine,"Engine"),
             "drive"=>(Sign.Drive,"Drive"), "ramp"=>(Sign.Ramp,"Ramp"), "wipers"=>(Sign.Wipers,"Wipers"),
+            "slings in"=>(Sign.SlingIn,"Slings in"), "slings out"=>(Sign.SlingOut,"Slings out"),
             _=>throw new System.IO.InvalidDataException($"No touch plate knows '{word}'. See TouchBoard.Use")
         };
 
@@ -57,7 +58,7 @@ namespace Heliopause
         {
             Room=>game.systems.IsOn("Cabin"), "Drive"=>!game.Bay.Isolated, "Reactor"=>game.Power.Reactor?.Enabled==true,
             "Engine"=>game.EngineOn, "Gear"=>game.GearDown, "Ramp"=>game.ObservedRamp is { Safe:false },
-            "Wipers"=>game.systems.Panel?.Wipers==true, _=>game.systems.IsOn(act)
+            "Wipers"=>game.systems.Panel?.Wipers==true, "Slings in"=>game.Cargo.Slings?.Working==1, "Slings out"=>game.Cargo.Slings?.Working==-1, _=>game.systems.IsOn(act)
         };
 
         TouchPlate.State Level(string act)
@@ -66,6 +67,7 @@ namespace Heliopause
             if(act==Room && !On(act)) return game.systems.IsOn("Night") ? TouchPlate.State.Half : TouchPlate.State.Off;
             if(act=="Shower temperature") return TouchPlate.State.Off+game.systems.Heat;
             if(act=="Engine" && game.Starting || act=="Ramp" && game.ObservedRamp is { Moving:true }) return TouchPlate.State.Moving;
+            if(act is "Slings in" or "Slings out") return On(act) ? TouchPlate.State.Moving : act=="Slings out" && game.Cargo.Slings?.Hung>0 ? TouchPlate.State.On : TouchPlate.State.Off;
             return On(act) ? TouchPlate.State.On : TouchPlate.State.Off;
         }
 
@@ -86,6 +88,7 @@ namespace Heliopause
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
                 "Gear"=>game.GearDown ? "Raise the legs" : "Lower the legs", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
                 "Wipers"=>"Wipers    "+state,
+                "Slings in"=>On(act) ? "E   Stop" : "E   Take in all boxes beside her", "Slings out"=>On(act) ? "E   Stop" : "E   Let down all boxes",
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state,
                 "Deck"=>(game.Hull.Plan!=null ? "Lock lamps    " : "Floor lamps    ")+state, "Porch"=>"Porch lamps    "+state,
                 "Cab"=>"Cab lamps    "+state, "Cabin"=>"Cabin lamps    "+state, "Chart"=>"Table lamp    "+state, "Reading"=>"Reading lamp    "+state,

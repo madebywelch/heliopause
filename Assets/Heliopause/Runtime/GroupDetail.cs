@@ -5,9 +5,9 @@ using UnityEngine;
 namespace Heliopause
 {
     // Which level of every group is drawn. Up close each group chooses alone by its own distance, so whoever
-    // stands at the drill does not pay for screws on the bow. From where the first whole level will do, the
+    // sits in the cab does not pay for screws on the tail. From where the first whole level will do, the
     // ship changes at once. A level is taken from where its error is smaller than a pixel.
-    sealed class TurnstoneDetail
+    sealed class GroupDetail
     {
         sealed class Group
         {
@@ -21,7 +21,7 @@ namespace Heliopause
         // A coarser level may stray by nine tenths of a pixel. Going down waits a little longer than coming
         // back, so nothing flickers between two.
         const float Pixel=.9f, Linger=1.12f;
-        readonly TurnstonePlan.Level[] levels;
+        readonly ChannelPlan.Level[] levels;
         readonly int near;
         readonly List<Group> groups=new();
         readonly Dictionary<(string,Transform),Group> known=new();
@@ -35,10 +35,11 @@ namespace Heliopause
         // The legs are solid by their renderers. Hidden ones stay switched on.
         readonly HashSet<Renderer> struts=new();
 
-        internal TurnstoneDetail(TurnstonePlan.Level[] levels)
+        internal GroupDetail(ChannelPlan.Level[] levels)
         {
             this.levels=levels;
             near=Array.FindIndex(levels,l=>l.whole);
+            if(near<0) near=levels.Length;
             whole=new List<Renderer>[levels.Length];
             for(int i=near;i<levels.Length;i++) whole[i]=new();
         }
@@ -115,7 +116,7 @@ namespace Heliopause
         void Ship(int level)
         {
             if(level==Whole) return;
-            // The hose of the drive is in several levels. Darken before lighting.
+            // What a script draws is in several levels. Darken before lighting.
             if(Whole>=0) foreach(var skin in whole[Whole]) Draw(skin,false);
             else foreach(var g in groups) Show(g,-1);
             Whole=level;

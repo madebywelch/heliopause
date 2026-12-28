@@ -43,21 +43,70 @@ namespace Heliopause
             return line.ToString();
         }
 
+        // The tool opens on Shell. Use only the labels and shortcuts that a
+        // new player sees. Nothing should be placed by turning a page.
+        static IEnumerator FindRobots()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            press(new[]{Key.Q});
+            yield return Pause(.5f);
+            var wheel=game.Build.Wheel;
+            Require(wheel.Open && wheel.Page==0,"Q opens the first page");
+            yield return hold("home-robots-find");
+            for(int i=1;i<HomeWheel.Pages.Length && HomeWheel.Pages[wheel.Page].name!="Robots";i++)
+                yield return Click();
+            Require(HomeWheel.Pages[wheel.Page].name=="Robots" && Ledger.Sites.Count==0,"clicking reaches Robots without building");
+            press(new[]{Key.Q,Key.Digit2});
+            yield return frames(1);
+            press(new[]{Key.Q});
+            yield return Pause(.5f);
+            Require(wheel.Choice==HomeKind.Charger,"2 selects the pair");
+            yield return hold("home-robots-wheel");
+            int previous=game.Settings.text;
+            try
+            {
+                game.Settings.text=1;
+                yield return hold("home-robots-wheel-large");
+                game.Settings.text=2;
+                yield return hold("home-robots-wheel-largest");
+                press(Array.Empty<Key>());
+                yield return frames(2);
+                Require(!wheel.Open,"the belt is free after releasing Q");
+                yield return hold("home-robots-belt");
+            }
+            finally { game.Settings.text=previous; }
+            hud.enabled=false;
+            Require(game.Build.Kind==HomeKind.Charger && game.Pack.Held==Tool.Builder,"releasing Q equips the pair");
+        }
+
         static IEnumerator Robots()
         {
             Clear();
             BinarySystem.Reset(dusk()-900);
             yield return frames(10);
-            Ledger.Provision(0,1200);
+            if(only=="home-robots")
+            {
+                string requested=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP");
+                Require(string.IsNullOrEmpty(requested) || ShipType.Named(requested)==Fleet.Active,$"asked for {requested}, playing {Fleet.Active.Name}");
+                Require(Ledger.Stock(0)==HomeLedger.Issued,$"the starter ship arrived with {Ledger.Stock(0)} kg");
+                yield return Tap(Key.Digit4);
+                yield return frames(18);
+                Require(!game.Outside && game.Pack.Held==Tool.Builder,"the builder is available before leaving the cabin");
+                yield return hold("home-robots-aboard");
+                Require(game.Build.Stock==Ledger.Stock(0),$"the builder shows ship stock aboard, {game.Build.Stock} kg");
+                yield return Tap(Key.Digit4);
+            }
+            else Ledger.Provision(0,HomeLedger.Issued);
             var anchor=Find(4,4,.6f,0,0,24,50);
             var draft=new HomeSite { Anchor=anchor };
             var middle=new Vector3(4.5f,0,4.5f);
             place(World(draft,middle+new Vector3(0,0,-11)),0);
-            game.Pack.Reset();
+            if(only!="home-robots") game.Pack.Reset();
             yield return Settle(30);
             yield return Tap(Key.Digit4);
             Require(game.Pack.Held==Tool.Builder,"4 takes the builder");
-            yield return Take(HomeKind.Charger);
+            if(only=="home-robots") yield return FindRobots(); else yield return Take(HomeKind.Charger);
             Vector3 On(Vector3 local)
             {
                 draft.Plan(local,out double e,out double n);
@@ -70,10 +119,12 @@ namespace Heliopause
             if(Wanted("home-robots-ghost")) { game.Build.Draw(); yield return hold("home-robots-ghost"); }
             yield return Click();
             yield return frames(6);
-            Require(Ledger.Sites.Count==1 && Yard.Crews.Count==1 && Ledger.Stock(0)==1200-HomeShape.Kg(HomeKind.Charger),$"a click sets robots and charger for {HomeShape.Kg(HomeKind.Charger)} kg, {Ledger.Stock(0)} left");
+            Require(Ledger.Sites.Count==1 && Yard.Crews.Count==1 && Ledger.Stock(0)==HomeLedger.Issued-HomeShape.Kg(HomeKind.Charger),$"a click sets robots and charger for {HomeShape.Kg(HomeKind.Charger)} kg, {Ledger.Stock(0)} left");
             var site=Yard;
             Debug.Log("LOOK robots "+Tell(site));
+            yield return Aim(game.eyes.transform.position+Vector3.up*4+game.transform.forward);
             yield return Take(HomeKind.Pad);
+            Require(!game.Build.Aimed && game.Build.Card.StartsWith("Pad"),"the pad card follows the chosen tool even when looking away");
             yield return Aim(On(middle+new Vector3(-3,0,-3)));
             yield return frames(12);
             Debug.Log($"LOOK robots card '{game.Build.Card}' note '{game.Build.Note}' why {game.Build.Why}");
@@ -101,11 +152,28 @@ namespace Heliopause
             yield return frames(5);
             float began=0, last=-1;
             int count=0, picture=0;
+            var pair=site.Crews.Values.First();
+            bool[] working=new bool[RobotCrew.Many];
+            bool welded=false;
             float[] when={3,9,20,33,52,75,110,150,200};
             for(int second=0;second<600 && !(pad().Full && site.Crews.Values.First().Idle);second++)
             {
                 yield return Hurry(1);
                 began++;
+                for(int i=0;i<pair.Units.Length;i++)
+                {
+                    var unit=pair.Units[i];
+                    working[i]|=unit.Laden;
+                    if(welded || pad().Count<4 || unit.Leg>=unit.Legs.Count || unit.Time<1.4f || unit.Time>2.7f) continue;
+                    var leg=unit.Legs[unit.Leg];
+                    if(leg.Kind!=RobotLeg.Sort.Weld) continue;
+                    var bead=leg.Target;
+                    var forward=(bead-pair.At[i]).normalized;
+                    var side=new Vector2(-forward.y,forward.x);
+                    var eye=bead+forward*1.7f+side*1.6f;
+                    yield return View("home-robots-weld",site,new Vector3(eye.x,spot.Position.y+1.3f,eye.y),new Vector3(bead.x,spot.Position.y+.36f,bead.y),49,false);
+                    welded=true;
+                }
                 if(pad().Count!=count) { count=pad().Count; Debug.Log($"LOOK robots {began} s, plate {count}, {began-last:F0} s after the last, stock {Ledger.Stock(0)}+{site.Stock}"); last=began; }
                 if(second%10==0) Debug.Log($"LOOK robots {began} s  {Tell(site)}");
                 if(picture<when.Length && began>=when[picture])
@@ -115,7 +183,10 @@ namespace Heliopause
                 }
             }
             Debug.Log($"LOOK robots done after {began} s  {Tell(site)}  stock {Ledger.Stock(0)}+{site.Stock}");
-            Require(pad().Full,"the pad is whole");
+            Require(working.All(carried=>carried) && welded,"both robots carried plates and a seam was welded");
+            Require(pair.Source==game.FreightPeer,$"the charger draws from our ship, source {pair.Source}");
+            Require(pad().Full && pair.Idle,"the pad is whole and the robots have parked");
+            Require(Ledger.Stock(0)+site.Stock==HomeLedger.Issued-HomeShape.Kg(HomeKind.Charger)-PadWork.Plates*Items.KitKg,"one pair and sixteen plates were paid for");
             yield return View("home-robots-whole",site,spot.Position+spot.Rotation*new Vector3(-5.5f,0,-6.5f),spot.Position,52);
             yield return View("home-robots-plates",site,spot.Position+spot.Rotation*new Vector3(-2.5f,0,-4.3f),spot.Position,60);
             yield return View("home-robots-charging",site,site.Fittings[site.Crews.Keys.First()].Position+new Vector3(-3,0,3.4f),site.Fittings[site.Crews.Keys.First()].Position+Vector3.up*.3f,50);

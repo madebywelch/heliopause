@@ -37,6 +37,7 @@ namespace Heliopause
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
         static bool installed;
         static bool IsHost=>Role=="host";
+        static bool LandedTest=>Environment.GetEnvironmentVariable("CREW_LANDED")=="1";
         static bool Matched=>Environment.GetEnvironmentVariable("CREW_MATCHED")=="1";
         static string RemoteName=>IsHost && !Matched?"Remote Kestrel":"Remote Sounder";
         static bool Reverse=>Environment.GetEnvironmentVariable("CREW_REVERSE")=="1";
@@ -61,7 +62,7 @@ namespace Heliopause
         {
             if(installed || Role is not ("host" or "guest")) return;
             installed=true;
-            if(Role=="host") SaveFlight();
+            if(IsHost && !LandedTest) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -118,7 +119,7 @@ namespace Heliopause
             KeyState(); yield return null;
         }
 
-        IEnumerator Connect()
+        IEnumerator Connect(bool continuing=false,bool announce=true)
         {
             Verify(Application.identifier=="test.crew.expedition" && AudioListener.volume==0,
                 $"isolated test preferences, volume {AudioListener.volume} before connection");
@@ -129,13 +130,54 @@ namespace Heliopause
             Verify(crew.MenuOpen && game.AtTitle,"multiplayer menu opens at title");
             crew.Name=IsHost?Captain:Visitor;
             crew.Address="127.0.0.1";
-            if(IsHost) crew.Host(); else crew.Join();
+            if(continuing)
+            {
+                Verify(crew.CanContinue,"saved host flight available");
+                crew.Continue();
+            }
+            else if(IsHost) crew.Host(); else crew.Join();
             yield return Wait("connected to loopback session",()=>crew.Active && !game.AtTitle && crew.Me!=null,45);
             Verify(AudioListener.volume==0,"silent after connection");
             if(crew.MenuOpen) crew.CloseMenu();
             var seed=typeof(CrewSession).GetField("seed",BindingFlags.Instance|BindingFlags.NonPublic)?.GetValue(crew);
             Debug.Log($"CREW SESSION {Role} seed={seed} name={crew.Name} peer={crew.LocalPeer}");
-            if(IsHost) File.WriteAllText(Path.Combine(Run,"listening"),"");
+            if(IsHost && announce) File.WriteAllText(Path.Combine(Run,"listening"),"");
+        }
+
+        // A host can resume a landed flight before the first guest calls.
+        IEnumerator LandedHost()
+        {
+            if(IsHost)
+            {
+                yield return Connect(announce:false);
+                yield return Wait("host ready to leave on land",()=>!game.Boarding && crew.Me.Frame.Landed);
+                var sites=LandingSite.Berths;
+                crew.Disconnect();
+                yield return Title();
+                yield return Connect(continuing:true);
+                Verify(sites.AsSpan().SequenceEqual(LandingSite.Berths),"continued flight keeps its original landing clearings");
+                var home=LandingSite.Current;
+                var epoch=LandingSite.ReservationEpoch;
+                var other=new Mooring { World=home.World, East=sites[1].x, North=sites[1].y, Pose=Quaternion.identity, Buried=true };
+                var moved=LandingSite.Recover(other,keepBerths:true);
+                Verify(moved.East==other.East && moved.North==other.North && LandingSite.Current.Equals(home) &&
+                    LandingSite.ReservationEpoch==epoch,"recovering a ship elsewhere keeps the shared terrain claims");
+            }
+            else yield return Connect();
+            yield return Wait("both pilots admitted after Continue",()=>crew.Pilots.Length==2,60);
+            var captain=Find(0);
+            var visitor=Find(1);
+            Verify(captain.Dock!=visitor.Dock && LandingSite.Berths.Length>=LandingSite.FirstBerths &&
+                !LandingSite.Blocks(visitor.Dock,captain.Frame),"guest has a clear, separate berth");
+            yield return Sync("drop");
+            if(IsHost) yield return Wait("host termination",()=>false);
+            else
+            {
+                yield return Title();
+                finished=true;
+                Debug.Log("CREW DONE "+Role);
+                Application.Quit(0);
+            }
         }
 
         IEnumerator Roster()
@@ -435,7 +477,7 @@ namespace Heliopause
             {
                 Verify(!crew.RequestFreight(0,FreightAction.Secure),"outside avatar cannot secure through the hull");
                 Rack();
-                LookAt(game.ObservedHull.Bay(0));
+                LookAt(game.ObservedHull.Floor);
                 yield return Wait("crew sees rack interaction",()=>game.Prompt.Contains("Secure"));
                 yield return Tap(Key.E);
             }
@@ -502,7 +544,7 @@ namespace Heliopause
                 if(!Helper)
                 {
                     Rack();
-                    LookAt(game.ObservedHull.Bay(0));
+                    LookAt(game.Freight[0].Rest);
                     yield return Wait("captain can release shared case",()=>game.Prompt.Contains("Release"));
                     yield return Tap(Key.E);
                 }
@@ -1353,6 +1395,12 @@ namespace Heliopause
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
             keys=InputSystem.AddDevice<Keyboard>();
             InputSystem.AddDevice<Mouse>();
+            if(Slinging) { yield return PairOfSlings(); yield break; }
+            if(LandedTest)
+            {
+                yield return LandedHost();
+                yield break;
+            }
             stage="replication packet checks";
             NetChecks.Run(Verify);
             CheckPlantPackets();

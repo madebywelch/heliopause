@@ -505,7 +505,6 @@ namespace Heliopause
             if(build?.Active!=true) return;
             float x=w*.5f;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
-            if(build.Choosing) { DrawWheel(build.Wheel,w,h); if(build.Wheel.Seen>0) return; }
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
             if(build.Undoing>0)
             {

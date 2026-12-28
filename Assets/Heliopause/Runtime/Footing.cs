@@ -87,8 +87,8 @@ namespace Heliopause
 
         bool parted;
         public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true ||
-            !game.Hovering && !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f &&
-            (game.Outside || AcrossSill());
+            !game.Hovering && !game.InOrbit && !game.WaterSite && (game.steps.Steep(body.position) ||
+            (game.Rotation*Vector3.up).y<.9999f && (game.Outside || AcrossSill()));
 
         // On a steep wreck, standing the capsule upright pushes the boots a few
         // centimetres back over the lip. Keep the same down until the heels clear it.
@@ -265,7 +265,7 @@ namespace Heliopause
             var bottom=feet+Vector3.up*(radius+.02f);
             var top=feet+Vector3.up*(StandingHeight-radius);
             return !Physics.CheckCapsule(bottom,top,radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                && !Physics.CapsuleCast(bottom,top,radius,Vector3.back,.7f,
+                && !Physics.CapsuleCast(bottom,top,radius,Vector3.back,(Fleet.Active.Deck??ShipType.Kestrel.Deck).Retreat,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         }
 
@@ -380,8 +380,8 @@ namespace Heliopause
 
         bool ClimbRamp(Vector3 travel)
         {
-            // A hull with a ladder has rungs for it.
-            if (game.steps.Laddered) return false;
+            // A planned hull uses rungs or the steep folding treads.
+            if (game.steps.Hoisted) return false;
             if (game.steps.Overturned)
             {
                 float approach=travel.sqrMagnitude>0 ? travel.x : body.forward.x;
@@ -726,7 +726,7 @@ namespace Heliopause
                 if (!supported) VerticalSpeed = climb;
             }
             if (motor.slopeLimit != (outside ? 50 : 45)) motor.slopeLimit = outside ? 50 : 45;
-            float offset = !supported ? 0 : soil.Stoops && !low && stance>0 ? .04f : stepOffset;
+            float offset = !supported ? 0 : game.steps.AtSill(body.position) ? BoardingSteps.SillStep : soil.Stoops && !low && stance>0 ? .04f : stepOffset;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             if (!supported && Water>.05f && beaching<=0)
             {
@@ -1252,10 +1252,11 @@ namespace Heliopause
                 var position = body.position;
                 bool ramp = Kestrel.Active && position.x is > 3.2f and < 8.2f &&
                     Mathf.Abs(position.z-KestrelWalk.Entrance) < 1.3f;
-                float probe = ramp ? .46f : .25f;
+                bool steep = BoardingSteps.OnFlight(Fleet.Active, position);
+                float probe = ramp || steep ? .46f : .25f;
                 if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
                     out var floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && Vector3.Dot(floor.normal,body.up) > (ramp ? .7f : .72f))
+                    && Vector3.Dot(floor.normal,body.up) > (steep ? .5f : ramp ? .7f : .72f))
                 {
                     if (floor.colliderEntityId != Floor.colliderEntityId)
                     {

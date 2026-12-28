@@ -173,11 +173,11 @@ namespace Heliopause
         internal string Minutes => Aimed && site!=null && Served(site,spot,out float way)?$"  {Max(1,RoundToInt(RobotPlan.Minutes(null,way)))} min":"";
 
         // Both lines on the card for the two of them. Null leaves them as they are.
-        string CardOf(HomeFitting f) => f.Kind==HomeKind.Pad?$"Pad 6 x 6 m    {PadWork.Plates} crates{(site!=null && Served(site,f,out float way)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way)))} min":"")}":
+        string CardOf(HomeFitting f) => Paving?$"Pad 6 x 6 m    {PadWork.Plates} crates{(Aimed && site!=null && Served(site,f,out float way)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way)))} min":"")}":
             $"Two robots and their charger    {HomeShape.Kg(HomeKind.Charger)} kg";
         string NoteOf()
         {
-            if(!Aimed) return "Aim at open ground";
+            if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at open ground to place the pair. Choose Pad to give them work";
             if(Paving)
             {
                 if(!stretching) return Served(site,spot,out _)?"Hold and pull the square out from this corner":"Hold and pull the square out. Robots come from a charger within 60 m";
@@ -190,7 +190,7 @@ namespace Heliopause
             if(Why==HomeRefusal.Far) return "More than 60 m from your home";
             if(Why==HomeRefusal.Steep) return "Needs a level place";
             if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);
-            return "Draws from a home with power or from a ship within 60 m";
+            return $"Set within {HomeLedger.Hose} m of your ship or powered home. Then choose Pad and drag a square";
         }
     }
 }

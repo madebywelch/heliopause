@@ -1,4 +1,4 @@
-"""Check title switching and both ship launch paths in an isolated, silent Editor."""
+"""Check the starter ship, crew and saved flights in isolated, silent Editor sessions."""
 import os
 from pathlib import Path
 import re
@@ -12,7 +12,12 @@ sys.path.insert(0, str(HERE.parent))
 import verify
 
 
-def run():
+SHIPS = ("Swift", "Kestrel", "Sounder", "Dray", "Turnstone")
+
+
+def run(ships=SHIPS):
+    if not set(ships).issubset(SHIPS) or len(set(ships)) != len(ships):
+        raise SystemExit("Select distinct ships from " + ", ".join(SHIPS))
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     files[Path("Assets/Heliopause/Runtime/TitleChecks.cs")] = (HERE / "TitleChecks.cs").read_bytes()
@@ -31,7 +36,7 @@ def run():
     with tempfile.TemporaryDirectory(dir=logs, prefix="title-") as work:
         project = Path(work)
         verify.mirror(project, files)
-        for ship in ("Kestrel", "Sounder", "Dray"):
+        for ship in ships:
             output = logs / ship
             output.mkdir()
             log = output / "Unity.log"
@@ -42,8 +47,10 @@ def run():
                        HELIOPAUSE_TITLE_OUTPUT=str(output), HELIOPAUSE_SAVE_ROOT=str(output / "profile"))
             code = verify.unity(command, env, int(os.getenv("UNITY_TIMEOUT", "600")))
             checks, _, failure, last = verify.evidence(log)
-            if code or failure or last != "title checks completed" or (output / "failure.txt").exists():
-                raise RuntimeError(f"{ship} title failed ({code}), see {log}. {failure}")
+            report = output / "failure.txt"
+            if code or failure or last != "title checks completed" or report.exists():
+                reason = report.read_text(errors="replace").partition("\n")[0] if report.exists() else failure
+                raise RuntimeError(f"{ship} title failed ({code}), see {log}. {reason}")
             if not (output / "profile/Journey.sav").exists():
                 raise RuntimeError(f"{ship} quit in flight without saving, see {log}.")
             print(f"{ship} passed {checks-1} checks")
@@ -53,4 +60,4 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    run(sys.argv[1:] or SHIPS)

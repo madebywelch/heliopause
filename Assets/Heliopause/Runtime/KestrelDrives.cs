@@ -128,6 +128,22 @@ namespace Heliopause
             new(new(-4.45f,.94f,-5.05f),.44f,.8f,"Lift Aft port"),new(new(4.45f,.94f,-5.05f),.44f,.8f,"Lift Aft starboard")
         };
 
+        // One bell in the stern, and four engines that turn. Their mouths are given as they
+        // blow straight down.
+        internal static readonly Bore[] VanOutlets={
+            new(new(0,1.02f,-4.93f),.44f,.75f),default,default,default,
+            new(new(-1.77f,-.50f,2.52f),.27f,.62f,"Engine fore port"),new(new(1.77f,-.50f,2.52f),.27f,.62f,"Engine fore starboard"),
+            new(new(-1.77f,-.50f,-3.03f),.27f,.62f,"Engine aft port"),new(new(1.77f,-.50f,-3.03f),.27f,.62f,"Engine aft starboard")
+        };
+
+        // In her skin, before and behind the engines. The drawing has none.
+        internal static readonly Port[] VanPorts={
+            Jet(1.62f,.85f,3.3f,Vector3.right,.04f), Jet(1.60f,.85f,-3.95f,Vector3.right,.04f),
+            Jet(1.4f,-.26f,1.6f,Vector3.down,.045f), Jet(1.4f,2.24f,1.6f,Vector3.up,.045f),
+            Jet(1.25f,.16f,-3.95f,Vector3.down,.045f), Jet(1.2f,2.02f,-3.95f,Vector3.up,.045f),
+            Jet(1.10f,.12f,3.98f,Vector3.forward,.032f), Jet(.95f,-.12f,3.95f,Vector3.forward,.032f)
+        };
+
         public static void Volume(Renderer flame,Vector3 axis,float radius,bool control) => Volume(flame,axis,radius,control?1.65f:1);
 
         internal static void Volume(Renderer flame,Vector3 axis,float radius,float reach)

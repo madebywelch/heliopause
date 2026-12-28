@@ -296,7 +296,7 @@ namespace Heliopause
             if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
             foreach(var cargo in Cargo)
                 if(cargo==null || cargo.Carrier>0 ||
-                    cargo.Aboard && !cargo.LoadedOnce || cargo.Stage==FreightStage.Hoisted && !hull.Craned ||
+                    (cargo.Aboard || cargo.Stage==FreightStage.Slung) && !cargo.LoadedOnce || cargo.Stage==FreightStage.Slung && !(cargo.Bed<hull.Slings?.Count) || cargo.Stage==FreightStage.Hoisted && !hull.Craned ||
                     cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
             return new CourierManifest().Restore(Cargo,Credits,Focus);
@@ -317,6 +317,8 @@ namespace Heliopause
         public Vector3 Hook;
         public float HookTurn;
         public string Fittings;
+        // The window in the roof.
+        public bool Roof;
 
         internal static VesselRecord Capture(Expedition game)
         {
@@ -330,7 +332,7 @@ namespace Heliopause
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
                 Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Crane!=null, Control=game.Craning,
-                Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings)
+                Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings), Roof=game.Skylight?.Open==true
             };
         }
 
@@ -339,6 +341,7 @@ namespace Heliopause
             if(!Present || game.Hull.Plan==null) return;
             game.systems.FollowSwitches((uint)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
             game.systems.Panel?.Restore(Wipers);
+            game.Skylight?.Settle(Roof);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
             game.Cargo.Restore(Crane && hook.Valid ? hook : null);
             game.CraneKept=Crane && Control;
@@ -507,29 +510,32 @@ namespace Heliopause
 
     public readonly partial struct LandingSite
     {
-        internal static LandingSite Recover(Mooring port)
+        internal static LandingSite Recover(Mooring port,bool keepBerths=false)
         {
             if(!OceanWorld.TryLand(port.World,port.East,port.North,out float deck,out var up))
                 return Current; // Terrain generator changed. Use the seeded home clearing.
+            var site=RestoredSite(port,deck,up);
+            // A returning pilot moves one ship. The crew's landing clearings stay on their original world.
+            if(keepBerths) return site;
             Reserve(null);
-            if(port.Buried) return Stand(new LandingSite(port.World,port.East,port.North,port.Deck,Vector3.up,port.Pose*Vector3.forward));
-            // Journeys from before saved ground have no craters. Re-seat the ship
-            // if the old mark left the gear below the regenerated surface.
-            bool intact=Mathf.Abs(deck-port.Deck)<.6f;
-            // A dune can stand where an older generator left level ground.
-            if(!intact && up.y<.985f && Level(port,out var shifted)) return Stand(shifted);
-            var normal=intact?port.Pose*Vector3.up:up;
-            var heading=Quaternion.FromToRotation(port.Pose*Vector3.up,normal)*port.Pose*Vector3.forward;
-            return Stand(new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,normal,heading));
-        }
-
-        // The ground that the title laid around this very mark can stay.
-        static LandingSite Stand(LandingSite site)
-        {
+            // The ground that the title laid around this very mark can stay.
             var old=Current;
             if(old.World!=site.World || old.terrainSeed!=site.terrainSeed || old.East!=site.East || old.North!=site.North ||
                 old.forward!=site.forward) ReservationEpoch++;
             return Current=site;
+        }
+
+        static LandingSite RestoredSite(Mooring port,float deck,Vector3 up)
+        {
+            if(port.Buried) return new LandingSite(port.World,port.East,port.North,port.Deck,Vector3.up,port.Pose*Vector3.forward);
+            // Journeys from before saved ground have no craters. Re-seat the ship
+            // if the old mark left the gear below the regenerated surface.
+            bool intact=Mathf.Abs(deck-port.Deck)<.6f;
+            // A dune can stand where an older generator left level ground.
+            if(!intact && up.y<.985f && Level(port,out var shifted)) return shifted;
+            var normal=intact?port.Pose*Vector3.up:up;
+            var heading=Quaternion.FromToRotation(port.Pose*Vector3.up,normal)*port.Pose*Vector3.forward;
+            return new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,normal,heading);
         }
 
         // The nearest surveyed clearing, on a spiral out to about a kilometre.

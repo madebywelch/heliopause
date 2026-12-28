@@ -45,6 +45,8 @@ namespace Heliopause
         CargoInterior hold;
         CellDock cells;
         DrayCrane crane;
+        LoadSlings slings;
+        internal LoadSlings Slings => slings;
         ShipRig rig;
         ShipType ship;
         bool owner;
@@ -81,6 +83,8 @@ namespace Heliopause
                 crane=new DrayCrane(rig,model);
                 if(owner) Park();
             }
+            // A ship that is only looked at has hers from CrewShip, also from farther away.
+            if(owner && ship.Slings is { } bay) slings=new LoadSlings(frame,bay,owner);
             if(ship.Garage!=null) cells=new CellDock(game.Cells,frame,owner,ship.Garage.Cells);
         }
 
@@ -111,8 +115,12 @@ namespace Heliopause
                 crane.Out=game.FreightLanded && game.ObservedRamp is { Open:true };
             }
             Machine(ledger,game.CraneShip,dt);
+            slings?.Feel(game,dt);
             Show(ledger,dt);
-            if(Decides) Hold(dt);
+            if(!Decides) return;
+            slings?.Decide(game,game.Manifest.Jolt,dt);
+            game.Manifest.Jolt=0;
+            Hold(dt);
         }
 
         // A remote model receives geometry only. The local player always
@@ -152,6 +160,7 @@ namespace Heliopause
 
         void Show(CourierManifest ledger,float dt)
         {
+            slings?.Show(game,ledger,dt,Decides);
             foreach(var item in items.Values) item.Seen=false;
             for(int i=0;i<(ledger?.Capacity??0);i++)
             {
@@ -650,6 +659,8 @@ namespace Heliopause
             if(crane!=null && owner && own) left=crane.Pose;
             crane?.Dispose();
             crane=null;
+            slings?.Dispose();
+            slings=null;
             hooked=null;
             rig=null;
             hold=null;

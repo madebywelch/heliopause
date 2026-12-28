@@ -291,7 +291,7 @@ namespace Heliopause
                 if(y>=474+2*27 && rest>1) { Text(38,y,$"and {rest} more",15,muted,213); return; }
                 rest--;
                 string task=job.Away?"Left on "+OceanWorld.Name(job.Spot.World):job.Stage==FreightStage.Pickup?"Collect at "+OceanWorld.Name(job.Origin):
-                    job.Stage==FreightStage.Secured?"Aboard":job.Stage==FreightStage.Hoisted?"On the crane":job.Stage==FreightStage.Strapped?"Strapped to the Drover":"In hand";
+                    job.Stage==FreightStage.Secured?"Aboard":job.Stage==FreightStage.Hoisted?"On the crane":job.Stage==FreightStage.Strapped?"Strapped to the Drover":job.Stage==FreightStage.Slung?"In the slings":"In hand";
                 if(job.Stage==FreightStage.Carried)
                     foreach(var p in crew.Pilots)
                         if(p.Peer==job.Carrier) task=p.Name+" carrying";

@@ -67,13 +67,12 @@ namespace Heliopause
         // The moving bodies of a hull with a plan. Null for Kestrel's family,
         // whose scripts find their own parts.
         internal ShipRig Rig {get;private set;}
-        // What only the driller has: pipes in her drums, liquid behind glass and
-        // levels that change room by room.
-        internal TurnstoneModel Driller {get;private set;}
+        // How a hull with channels is drawn, which her own class knows.
+        internal ChannelHull Works {get;private set;}
 
         // Where a part lies on the parked ship. Only on a hull with channels is
         // that not where its mesh has it.
-        internal Matrix4x4 Rest(Part part) => Driller ? Driller.Rest(part.Parent) : Matrix4x4.identity;
+        internal Matrix4x4 Rest(Part part) => Works ? Works.Rest(part.Parent) : Matrix4x4.identity;
 
         // Takes out what is no part of the hull but a pattern for others. The meshes
         // stay in the care of the model.
@@ -97,7 +96,7 @@ namespace Heliopause
         public static KestrelModel LoadPreview(Transform parent,ShipType type) => Build(parent,type,true);
 
         // Another level of a hull with a plan, on the same moving bodies and read
-        // once. Nothing draws it until HullLevels or the driller says so.
+        // once. Nothing draws it until HullLevels or the ship's own class says so.
         readonly Dictionary<string,KestrelModel> levels=new();
         internal KestrelModel Level(string asset)
         {
@@ -140,8 +139,8 @@ namespace Heliopause
                 foreach(var part in model.parts) model.Rig.Hang(part);
                 if(type.Channels)
                 {
-                    model.Driller=root.AddComponent<TurnstoneModel>();
-                    model.Driller.Assemble(model);
+                    model.Works=type.Hangs(root);
+                    model.Works.Assemble(model);
                 }
                 return model;
             }

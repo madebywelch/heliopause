@@ -59,6 +59,10 @@ namespace Heliopause
             internal static readonly Plant Driller=new(new(-.9f,2.05f,5.1f),new(1.3f,3.5f,7.2f),new(-1.6f,2.3f,8.3f),new(1,2.1f,6.9f),
                 new(0,2.3f,2.2f),new(0,2.6f,10.9f),null,
                 new Lining[]{ new(18,.30f,.66f,.005f),new(22,.34f,.46f,.006f),new(2.1f,.10f,.84f,.003f),new(9.6f,.18f,.60f,.005f),new(30,.30f,.72f,.007f) });
+            // Three small rooms, wood and cloth. Nothing hums in the sleeping cabin.
+            internal static readonly Plant Van=new(new(-.05f,2.2f,.9f),new(1,2.2f,-1.9f),new(1.35f,1.1f,-1.47f),new(1.35f,1.1f,-1.47f),
+                new(0,2.3f,-2.4f),new(0,1.5f,4.1f),null,
+                new Lining[]{ new(18,.30f,.66f,.004f),new(18,.34f,.46f,.004f),new(3.6f,.10f,.84f,.003f),new(16.8f,.26f,.56f,.004f),new(14.5f,.38f,.44f,.004f) });
         }
 
         static float Area(float volume) => 6.4f*Mathf.Pow(volume,2f/3);

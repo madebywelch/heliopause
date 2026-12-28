@@ -12,7 +12,8 @@ namespace Heliopause
         static ShipType.Layout Deck => Fleet.Active.Deck??ShipType.Kestrel.Deck;
         public static Vector3 Seat => Deck.Helm;
         public static Vector3 Eye => Deck.Eye;
-        public const float Pitch = 4.2f;
+        // Degrees that the pilot looks down when nothing asks him to look elsewhere.
+        public static float Pitch => Deck.Gaze;
 
         // Match the viewer-facing surfaces in Tools/Blender/Kestrel/Game/helm.py.
         // An arc centred on the eye keeps all three rows in easy pointer reach.
@@ -24,11 +25,18 @@ namespace Heliopause
                 // Each bezel is smaller than Kestrel's and has room for its own keys.
                 // The whole page has to fit, whichever way the glass is longer.
                 var table=ShipPlan.Load(plan).screens;
-                var bezel=System.Array.Find(table,s=>s.name==Fleet.Active.Displays[i]);
+                // A small ship has less glass than there are pages. What has none stays out of sight.
+                if(Fleet.Active.Displays[i] is not string name)
+                {
+                    (screenPosition,keysPosition,screenRotation,keysRotation,scale)=(Vector3.down*500,Vector3.down*500,Quaternion.identity,Quaternion.identity,.01f);
+                    return;
+                }
+                var bezel=System.Array.Find(table,s=>s.name==name);
                 var glass=bezel.center+bezel.normal*.004f;
-                scale=Mathf.Min(bezel.width/.49f,bezel.height/.448f);
-                screenPosition=glass+bezel.up*(.055f*scale);
-                keysPosition=glass-bezel.up*(.1753f*scale);
+                bool strip=Fleet.Active.Strips;
+                scale=Mathf.Min(bezel.width/.49f,bezel.height/(strip ? .448f : .31f));
+                screenPosition=strip ? glass+bezel.up*(.055f*scale) : glass;
+                keysPosition=strip ? glass-bezel.up*(.1753f*scale) : Vector3.down*500;
                 screenRotation=keysRotation=Quaternion.LookRotation(-bezel.normal,bezel.up);
                 return;
             }
@@ -84,7 +92,7 @@ namespace Heliopause
 
         public static void Mount(KestrelModel model)
         {
-            if(model.Driller)
+            if(model.Works)
             {
                 sticks=model.Rig;
                 (Stick,ThrottleGrip)=(Grip(sticks,"Throttle",.155f),Grip(sticks,"Stick",.155f));
@@ -115,7 +123,7 @@ namespace Heliopause
         public static void Drive(float throttle, float roll, float pitch, float yaw=0)
         {
             if(!Stick || !ThrottleGrip) return;
-            if(sticks?.Works is TurnstoneRig works)
+            if(sticks?.Works is ChannelRig works)
             {
                 works["stick pitch"]=14*pitch;
                 works["stick roll"]=14*roll;

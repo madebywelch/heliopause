@@ -282,7 +282,7 @@ namespace Heliopause
                         SuitRig.SetHelmetView(dome,false);
                         typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Window});
                         yield return Frames(40);
-                        Face(KestrelLounge.Yaw,52);
+                        Face(KestrelLounge.Yaw(KestrelLounge.Aft),52);
                         foreach(var outfit in new[]{Outfit.None,Outfit.Field})
                         {
                             Strip(game.pilot,outfit);

@@ -117,12 +117,12 @@ namespace Heliopause
             private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 rig=ShipRig.Of(owner.root,model.Type);
-                ladder=new(owner.root,model.Type);
+                if(!rig.Plan.FoldingSteps) ladder=new(owner.root,model.Type);
             }
 
             public override void Dispose()
             {
-                ladder.Dispose();
+                ladder?.Dispose();
                 base.Dispose();
             }
 
@@ -156,6 +156,7 @@ namespace Heliopause
                 if(walk && solids==null)
                 {
                     rig.Solidify(owner.root,model.Type.Walls.Plates);
+                    if(rig.Plan.FoldingSteps) stair=rig.Solid(rig.Plan.stair.body,"Steps");
                     solids=owner.root.GetComponentsInChildren<Collider>(true);
                 }
                 if(walk!=solid)
@@ -172,7 +173,8 @@ namespace Heliopause
                 }
                 if(deployment>.999f) deployment=1;
                 // The host sends its rails in the place of a stair's slope.
-                ladder.Pose(Mathf.Clamp01(pitch),deployment,extension);
+                if(ladder!=null) ladder.Pose(Mathf.Clamp01(pitch),deployment,extension);
+                else BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
                 for(int i=0;i<gear.Length;i++)
@@ -197,17 +199,17 @@ namespace Heliopause
             }
         }
 
-        // Every level hangs on her bodies, with the pipes in her drums.
-        sealed class TurnstonePeer : PlanPeer
+        // A hull with channels. Every level hangs on her bodies.
+        sealed class ChannelPeer : PlanPeer
         {
-            readonly TurnstoneDetail detail;
+            readonly GroupDetail detail;
 
-            internal TurnstonePeer(CrewShip owner,KestrelModel model):base(owner,model)
+            internal ChannelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 detail=new(rig.Works.Plan.levels);
                 var known=new Dictionary<MeshRenderer,KestrelModel.Part>();
                 foreach(var part in model.Parts) known.Add(part.Renderer,part);
-                foreach(var shown in model.Driller.All)
+                foreach(var shown in model.Works.All)
                 {
                     var body=rig.Works.At(shown.Body);
                     MeshRenderer renderer;
@@ -230,9 +232,13 @@ namespace Heliopause
                 }
             }
 
+            readonly float[] shafts={ 90,90,90,90 };
+
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 Inner(frame);
+                if(model.Type.Turning)
+                    ShipJoints.Follow(rig.Works,shafts,frame.Engine && !frame.Landed ? Mathf.Clamp(frame.Translation.z,-1,1) : 0,frame.Orbit,dt);
                 var eyes=owner.game.eyes;
                 detail.Torn=owner.applied is { } state && (state.Strikes.Length>0 || state.Frames.Length>0 || state.Scour.Any);
                 detail.Refresh(eyes.transform.position,2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight));

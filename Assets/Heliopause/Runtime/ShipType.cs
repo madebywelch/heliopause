@@ -53,11 +53,16 @@ namespace Heliopause
             public Vector3 Helm {get;private set;}
             public Vector3 Eye {get;private set;}
             public Vector3 HelmExit {get;private set;}
+            internal float Gaze {get;private set;}=4.2f;
+            // How far the way behind him has to be free. The van has a door there.
+            internal float Retreat {get;private set;}=.7f;
             public Vector3 LoungeAft {get;private set;}
             public Vector3 LoungeFore {get;private set;}
             // Which way the benches face, and where one stands up from them.
             internal float LoungeYaw {get;private set;}
             internal Vector3[] LoungeExits {get;private set;}
+            // Where one sits in the open side door with the boots on the step.
+            internal Vector3 Sill {get;private set;}=Vector3.positiveInfinity;
             public Vector3 BerthApproach {get;private set;}
             // Where one lies: the eyes, the feet, and the edge to sit on in
             // between, which way the sleeper looks and which way the aisle is.
@@ -92,6 +97,18 @@ namespace Heliopause
                 BerthApproach=new(-.19f,1.295f,7.15f),
                 Pillow=new(1.41f,2.92f,6.30f), Foot=new(1.445f,2.687f,4.80f), Edge=new(.98f,3.34f,5.75f), Window=113, Aisle=-1,
                 Overhead=3.6f, Aft=7.4f
+            };
+            internal static readonly Layout Van=new()
+            {
+                // In the porch, before the side door.
+                Spawn=new(-.05f,.06f,.35f), Facing=110, Beside=new(.45f,.06f,-.45f),
+                Helm=new(-.74f,-.03f,2.05f), Eye=new(0,1.34f,.11f), Gaze=15, Retreat=.05f, HelmExit=new(-.02f,.015f,1.60f),
+                // The friend's seat beside the pilot's, and the toilet. Both face ahead.
+                LoungeAft=new(.74f,-.065f,2.05f), LoungeFore=new(.96f,-.11f,-2.33f), Sill=new(1.50f,-.545f,.10f),
+                LoungeExits=new Vector3[]{ new(.02f,.015f,1.60f),new(.82f,.015f,-1.595f),new(1.05f,.015f,.12f) },
+                BerthApproach=new(-.25f,.015f,-2.55f),
+                Pillow=new(-1.19f,.92f,-2.10f), Foot=new(-1.19f,.80f,-3.55f), Edge=new(-.72f,1.36f,-2.75f), Window=250, Aisle=1,
+                Overhead=2.33f, Aft=1.35f
             };
             internal static readonly Layout Hauler=new()
             {
@@ -135,14 +152,22 @@ namespace Heliopause
         {
             readonly float bow,from,to,rake,low,flank,high;
             internal readonly float Side,Turn;
-            internal Glazing(float bow,float from,float to,float rake,float low,float flank,float high,float side,float turn)
+            // One upright a little to starboard of the pilot, where he sits to port of it.
+            readonly float? post;
+            internal Glazing(float bow,float from,float to,float rake,float low,float flank,float high,float side,float turn,float? post=null)
             {
+                this.post=post;
                 (this.bow,this.from,this.to,this.rake)=(bow,from,to,rake);
                 (this.low,this.flank,this.high,Side,Turn)=(low,flank,high,side,turn);
             }
             // 1 ahead, 2 to port, 3 to starboard, 0 on an upright.
             internal int Bay(float x,float y)
             {
+                if(post is float p)
+                {
+                    p+=rake*y;
+                    return x<p-from && x>-bow ? 1 : x>p+from && x<to ? 3 : 0;
+                }
                 float side=Mathf.Abs(x), lean=rake*Mathf.Max(0,y);
                 return side<bow+lean ? 1 : side>from+lean && side<to ? x<0 ? 2 : 3 : 0;
             }
@@ -223,8 +248,11 @@ namespace Heliopause
         internal Exit Way(Lifeline.Rail rail) => rail==Lifeline.Rail.Stern ? Aft : Side;
         // The ground power socket, on an upright face that a person can reach.
         internal PowerPort.Socket Port {get;private set;}=PowerPort.Beside;
-        // The bodies are driven by named channels with rules for what waits for what.
-        internal bool Channels {get;private set;}
+        // The bodies are driven by named channels with rules for what waits for what:
+        // the table of them, and the class that draws the ship.
+        internal Func<ChannelPlan> Table {get;private set;}
+        internal Func<GameObject,ChannelHull> Hangs {get;private set;}
+        internal bool Channels => Table!=null;
         // Coarser files of the same hull, read ahead with it, and the one whose
         // plates stop the rain.
         internal string[] Coarser {get;private set;}=Array.Empty<string>();
@@ -232,10 +260,22 @@ namespace Heliopause
         // The glass in the plan that shows the map, the flight and the systems, and
         // the small screens with a page of their own.
         internal string[] Displays {get;private set;}
+        // Whether there is room for keys under each page.
+        internal bool Strips {get;private set;}=true;
         internal (string screen,string page)[] Boards {get;private set;}=Array.Empty<(string,string)>();
         internal Glazing Panes {get;private set;}
         // Where the machines of a hull with a plan stand, for the ear.
         internal ShipAcoustics.Plant Machines {get;private set;}
+        // The pictures of her rooms that shiny things in them mirror.
+        internal RoomImages.Image[] Radiance {get;private set;}
+        // Carries an eye that finds ore, see OreEye.
+        internal bool OreEye {get;private set;}
+        // What runs with water in her: nothing, toilet and sink in a shower, or toilet and basin.
+        internal enum Pipes { None, WetCell, Basin }
+        internal Pipes Plumbing {get;private set;}
+        // Where her printer and the socket for foam are built in, back to the wall.
+        internal Pose? Printer {get;private set;}
+        internal Pose? Foam {get;private set;}
         // Has a crane under its roof that people drive.
         internal bool Craned => Machines?.Crane!=null;
         // The rooms, the doors between them and where one ends and the next begins.
@@ -260,7 +300,11 @@ namespace Heliopause
         // and starboard, fore and aft. An outlet without a bore is not there.
         internal KestrelDrives.Bore[] Outlets {get;private set;}
         // The middle of the starboard engines, for their soot.
-        internal Vector3 Exhaust => .5f*(Outlets[Outlets[2].Radius>0?2:3].Point+Outlets[3].Point);
+        internal Vector3 Exhaust => .5f*(Outlets[Outlets[2].Radius>0?2:Outlets[3].Radius>0?3:0].Point+Outermost.Point);
+        // Her lift engines turn on shafts and also push her along.
+        internal bool Turning {get;private set;}
+        // The starboard one of the main bells, or the only one.
+        internal KestrelDrives.Bore Outermost => Outlets[Outlets[3].Radius>0?3:0];
         // Arm of the fore lift and side jets over that of the aft ones.
         internal float LiftArms {get;private set;}=5.2f/7.1f;
         internal float SideArms {get;private set;}=8.76f/9.1f;
@@ -289,6 +333,22 @@ namespace Heliopause
         // Open floor where cargo comes aboard, half a case above it. Guidance leads here,
         // and a case that has lost its place looks for one from here.
         internal Vector3 Floor {get;private set;}
+        // What carries freight below the belly, if she has that. Only a plan can say so.
+        bool sought;
+        ShipPlan.Slings slings;
+        internal ShipPlan.Slings Slings
+        {
+            get
+            {
+                if(!sought)
+                {
+                    sought=true;
+                    var plan=Plan==null ? null : ShipPlan.Load(Plan);
+                    if(plan?.slings?.eyes is { Length:>5 }) slings=plan.slings.Fit(plan,Entry.Out);
+                }
+                return slings;
+            }
+        }
         // Takes orders for freight.
         internal bool Carries {get;private set;}=true;
         // Carries a trike, its fuel cells and their dock, and where they stand.
@@ -333,6 +393,11 @@ namespace Heliopause
             Outlets=KestrelDrives.CutterOutlets, Gear=new CutterGear(),
             ShellKind=1, ShellRows=1024,
             Floor=cutterFloor, Stowage="Cargo anywhere on her decks",
+            // On the bare wall between the lounge and the entry, clear of the arch
+            // on one side and of the locker doors on the other.
+            Printer=new(new(1.56f,.952f,-1.441f),Quaternion.Euler(0,180,0)),
+            // On the bare lining opposite the hatch.
+            Foam=new(new(-1.03f,1.2f,-4.62f),Quaternion.LookRotation(Vector3.right)),
             Purpose="Quick trips, surveys and small deliveries"
         };
 
@@ -350,6 +415,7 @@ namespace Heliopause
             // The ramp threshold sits beyond the cutter's last row.
             ShellKind=2, ShellRows=1152, Visor=true, Tone=.84f,
             Floor=new(0,.2f,-13.4f), Stowage="One open hold", Garage=VehicleHold.Freighter,
+            Foam=new(new(-1.03f,1.2f,-4.62f),Quaternion.LookRotation(Vector3.right)),
             Purpose="Bulk freight, with a trike for the last mile"
         };
 
@@ -384,6 +450,13 @@ namespace Heliopause
             Panes=new(.36f,.60f,1,0,-.29f,-.20f,.29f,.76f,.47f), Machines=ShipAcoustics.Plant.Hauler,
             ShellKind=3, ShellRows=1152,
             Floor=new(.7f,.18f,-1.5f), Stowage="A crane you drive", Garage=VehicleHold.Hauler,
+            // On the workbench in the lock, under its hood. The lamp keeps the other end.
+            Printer=new(new(2.165f,.92f,6.72f),Quaternion.Euler(0,-90,0)),
+            // Beside the crew door in the lock, over the rubber rail. The corner
+            // aft of it, up to 5.42, is for the closet with the suits.
+            Foam=new(new(-2.245f,1.3f,5.585f),Quaternion.LookRotation(Vector3.right)), Plumbing=Pipes.WetCell,
+            Radiance=new RoomImages.Image[]{ new("Cabin radiance",new(0,2.5f,13),RoomImages.Cell,256,12), new("Lock radiance",new(0,1.35f,6.2f),RoomImages.Lock,64,5),
+                new("Hold radiance",new(0,1.4f,-.4f),RoomImages.Bay,128,12) },
             Purpose="A hauler for heavy loads, with a crane of her own"
         };
 
@@ -413,19 +486,59 @@ namespace Heliopause
             LiftArms=6.871f/5.579f, SideArms=6.721f/8.029f, Skin=HullSkin.Driller,
             Gear=new RoundGear(()=>Turnstone,.24f,.14f,.22f,14),
             ShellKind=3, ShellRows=1152,
-            Channels=true, Coarser=new[]{"TurnstoneNear","TurnstoneMid","TurnstoneLow","TurnstoneFar","TurnstoneVeryFar"}, Catchment="TurnstoneMid",
+            Table=TurnstonePlan.Load, Hangs=at=>at.AddComponent<TurnstoneModel>(), Coarser=new[]{"TurnstoneNear","TurnstoneMid","TurnstoneLow","TurnstoneFar","TurnstoneVeryFar"}, Catchment="TurnstoneMid",
             Displays=new[]{"scan 2","well 3","tanks 1"}, Panes=new(.58f,.80f,1.6f,.7f,-.38f,-.38f,.8f,1.2f,.6f), Machines=ShipAcoustics.Plant.Driller,
             Carries=false, Floor=new(1.35f,.18f,5.3f), Stowage="No cargo yet",
+            // Over the bench in the lock. Its hoses end at the ceiling.
+            Printer=new(new(-.52f,.92f,6.58f),Quaternion.Euler(0,180,0)),
+            // On the bulkhead of the workshop, between its window and the hull.
+            Foam=new(new(-2.2f,1.25f,4.18f),Quaternion.LookRotation(Vector3.forward)),
+            Radiance=new RoomImages.Image[]{ new("Cabin radiance",new(0,2.6f,8.2f),RoomImages.House,256,8), new("Lock radiance",new(-.2f,1.35f,5.4f),RoomImages.Shop,64,5),
+                new("Drill room radiance",new(1.3f,1.5f,2.9f),RoomImages.Well,128,12) },
             Purpose="A driller. Her drill and her tanks do not work yet"
         };
 
-        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray,Turnstone};
+        // Port and starboard, fore and aft. The numbers of SwiftPlan.json.
+        static readonly Leg[] vanLegs={
+            new(new(-1.56f,-1,3.70f),new(-1.08f,-.304f,3.22f)),
+            new(new(1.56f,-1,3.70f),new(1.08f,-.304f,3.22f)),
+            new(new(-1.56f,-1,-4.10f),new(-1.08f,-.186f,-3.62f)),
+            new(new(1.56f,-1,-4.10f),new(1.08f,-.186f,-3.62f))
+        };
+
+        // The first ship of a new player. Number 5 belongs to the Heron. Balance, heart and
+        // inertia are sums over her mass table in check.py of the drawing. The table counts 160 kg
+        // of water, which every ship adds by itself.
+        public static readonly ShipType Swift=new()
+        {
+            Id=6, Name="Swift", Role="Runabout", Model="Swift", Plan="SwiftPlan",
+            Size=new(4.37f,3.56f,9.42f), DryKg=5650, Drag=.32f, CargoArm=.05f, CargoInertia=.5f,
+            Balance=-.20f, Heart=.51f, Inertia=new(8.3f,9.1f,2.3f),
+            Drive=.46f, Tone=1.32f, Agility=1.3f, LiftKN=30, Waterplane=new(3.1f,7.8f),
+            Deck=Layout.Van, Entry=new(1,1.80f,0,1.0f,1.35f,2.3f),
+            Side=new(new(1.95f,1.05f,.80f),new(3.2f,1.08f,0),new(1.05f,.05f,0),new(2.15f,.05f,0),Vector3.right),
+            Port=new(new(-1.845f,.25f,-1.5f),Quaternion.LookRotation(new(-1,-.12f,-.01f),Vector3.up)),
+            Air=new(new(18.2f,16.8f,3.6f,14.5f),ShipAir.VanDoors,ShipAir.VanPlan), legs=vanLegs,
+            Shoe=new(new(.33f,.33f),.193f,0),
+            Walls=new VanWalls(), Reach=5.4f, Ports=KestrelDrives.VanPorts, Outlets=KestrelDrives.VanOutlets,
+            LiftArms=2.92f/2.63f, SideArms=3.7f/3.6f, Skin=HullSkin.Van,
+            Gear=new RoundGear(()=>Swift,.13f,.08f,.10f,14,.4f),
+            ShellKind=3, ShellRows=1152, Turning=true, OreEye=true,
+            Table=()=>ChannelPlan.Load<ChannelPlan>("SwiftPlan"), Hangs=at=>at.AddComponent<SwiftModel>(),
+            Coarser=new[]{"SwiftNear","SwiftMid","SwiftLow","SwiftFar","SwiftVeryFar"}, Catchment="SwiftMid",
+            Displays=new[]{"Screen starboard","Screen port",null}, Strips=false, Panes=new(.80f,.03f,1.7f,.17f,-.48f,-.48f,1,1.0f,.55f,.39f), Machines=ShipAcoustics.Plant.Van,
+            Floor=new(.75f,.18f,.6f), Stowage="Crates inside, slings below",
+            // On the fore end of the bench in the porch, and on the wall to the helm over the crates.
+            Printer=new(new(-1.66f,.90f,.72f),Quaternion.Euler(0,90,0)),
+            Foam=new(new(1.12f,1.35f,1.098f),Quaternion.LookRotation(Vector3.back)), Plumbing=Pipes.Basin,
+            Radiance=new RoomImages.Image[]{ new("Cabin radiance",new(0,1.4f,2.2f),RoomImages.Helm,256,7), new("Lock radiance",new(.2f,1.35f,0),RoomImages.Porch,128,5),
+                new("Berth radiance",new(-.2f,1.4f,-2.5f),RoomImages.Berth,128,5) },
+            Purpose="A small van that flies. Your first ship"
+        };
+
+        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray,Turnstone,Swift};
         // The ships a pilot can pick, in the order the menu shows them.
-        // The Sounder is retired since 0085. The Dray took her work. She only flies in
-        // journeys that began with her, and goes for good later.
-        static readonly ShipType[] offered={Kestrel,Dray,Turnstone};
         public static ReadOnlySpan<ShipType> All => all;
-        public static ReadOnlySpan<ShipType> Offered => offered;
 
         // Null for a number this build does not know.
         public static ShipType Find(int id)
@@ -446,13 +559,13 @@ namespace Heliopause
     [AutoStaticsCleanup]
     public static partial class Fleet
     {
-        // Null until something names a ship. Unity builds the scene's objects
-        // before it allows Kestrel.Rig to ask whether this is a batch editor,
-        // so field initializers must read this and not Active.
-        internal static ShipType Chosen {get;private set;} =
-            ShipType.Named(Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP"));
+        // Unity deserializes scene objects before its Application APIs are safe.
+        static ShipType Requested => ShipType.Named(Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP"));
+        static ShipType fallback=ShipType.Kestrel;
+        internal static ShipType Chosen {get;private set;} = Requested;
+        internal static ShipType Starter => Requested??ShipType.Swift;
 
-        public static ShipType Active => Chosen??Kestrel.Rig;
+        public static ShipType Active => Chosen??fallback;
         // Null returns to the rig the session began with.
         public static void Select(ShipType ship) => Chosen=ship;
     }

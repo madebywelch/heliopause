@@ -9,23 +9,18 @@ namespace Heliopause
     // behind glass, lamps and the choice of a level for every room. The game flies her like any hull
     // with a plan. Whoever drills calls Rig, Pipes, Hold and Flow.
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Only the names of the pages are shared.
-    [DefaultExecutionOrder(-50)] // With ShipDetail, after the view has moved.
-    sealed class TurnstoneModel : MonoBehaviour
+    sealed class TurnstoneModel : ChannelHull
     {
         internal const string Glass="Turnstone sight glass", Liquid="Turnstone liquid", Gauge="Turnstone gauge / liquid";
         internal enum Held { Nothing, Pipe, Head }
 
-        internal TurnstoneRig Rig {get;private set;}
-        internal KestrelModel Parts {get;private set;}
-        internal TurnstoneDetail Detail {get;private set;}
-        readonly List<UnityEngine.Object> made=new();
         // One mesh for each finish and level of a drum, with its pipes in the order the drum fills.
         readonly List<(Mesh mesh,int one,int drum)> racks=new();
         readonly Dictionary<(string place,Held load),List<GameObject>> carried=new();
         readonly List<Renderer> wet=new();
         readonly List<(Material paint,Color lit,string circuit)> lenses=new();
-        readonly List<(Light light,TurnstonePlan.Lamp fitting)> lights=new();
-        internal IReadOnlyList<(Light light,TurnstonePlan.Lamp fitting)> Lights => lights;
+        readonly List<(Light light,ChannelPlan.Lamp fitting)> lights=new();
+        internal override IReadOnlyList<(Light light,ChannelPlan.Lamp fitting)> Lights => lights;
         Material liquid,sight;
         TurnstoneHose hose;
         int left=-1, seen=-1;
@@ -34,40 +29,16 @@ namespace Heliopause
         // Alone and at work, for pictures and checks.
         internal static TurnstoneModel Build(Transform parent)
         {
-            var model=KestrelModel.Load(parent,ShipType.Turnstone).Driller;
+            var model=(TurnstoneModel)KestrelModel.Load(parent,ShipType.Turnstone).Works;
             model.Rig.Set("work");
             return model;
         }
 
-        // One renderer that a level draws, and the body it hangs on.
-        internal readonly struct Shown
-        {
-            internal readonly int Level;
-            internal readonly string Path;
-            internal readonly string Body;
-            internal readonly MeshRenderer Skin;
-            internal Shown(int level,string path,string body,MeshRenderer skin) { Level=level; Path=path; Body=body; Skin=skin; }
-        }
-        // Everything there is to draw, for a friend's ship of the same class.
-        internal readonly List<Shown> All=new();
-        KestrelModel[] levels;
-        readonly Dictionary<string,Matrix4x4> rest=new();
-        internal Matrix4x4 Rest(string body) => rest.TryGetValue(body,out var pose) ? pose : Matrix4x4.identity;
+        internal TurnstonePlan Plan => (TurnstonePlan)Rig.Plan;
 
-        void Draw(int level,string path,Transform at,MeshRenderer skin)
+        private protected override void Fit()
         {
-            Detail.Add(level,path,at,skin);
-            All.Add(new(level,path,at==transform ? "" : at.name,skin));
-        }
-
-        internal void Assemble(KestrelModel parts)
-        {
-            Parts=parts;
-            Rig=parts.Rig.Works;
-            var plan=Rig.Plan;
-            foreach(var body in plan.motion) rest[body.name]=transform.worldToLocalMatrix*Rig.At(body.name).localToWorldMatrix;
-            levels=Array.ConvertAll(plan.levels,level=>level.asset==parts.Type.Model ? parts : parts.Level(level.asset));
-            Detail=new(plan.levels);
+            var plan=Plan;
             liquid=Own(new Material(Load<Shader>("SightLiquid")){name="Rushing liquid"});
             sight=Own(new Material(Load<Shader>("SightGlass")){name="Thick glass"});
             var tint=Own(new Material(Load<Shader>("TintedGlass")){name="Dark coat"});
@@ -113,7 +84,7 @@ namespace Heliopause
                 Carry(level,"String",Held.Head,stock[Held.Head],tip+Vector3.down*plan.pipe.length);
                 Carry(level,plan.drums[0].body,Held.Head,stock[Held.Head],plan.drums[0].head);
             }
-            hose=new(Rig,parts.Finish("Turnstone rubber  /  Gear  /  rubber"));
+            hose=new(Rig,Parts.Finish("Turnstone rubber  /  Gear  /  rubber"));
             Draw(0,"Turnstone/Drive",Rig.Root,hose.Skin);
             for(int level=1;level<plan.levels.Length && plan.levels[level].slack<.03f;level++) Draw(level,"Turnstone/Drive",Rig.Root,hose.Skin);
             Lamps(plan);
@@ -122,7 +93,6 @@ namespace Heliopause
             Hold("String",Held.Nothing);
             Hold(plan.drums[0].body,Held.Head);
             Flow(default,0,0);
-            Detail.Refresh(new(0,1,30),1);
             Hoses();
         }
 
@@ -164,15 +134,6 @@ namespace Heliopause
                 paint.SetFloat("_Soil",outside ? .5f : .12f);
             }
         }
-
-        T Own<T>(T thing) where T:UnityEngine.Object
-        {
-            made.Add(thing);
-            return thing;
-        }
-
-        static T Load<T>(string name) where T:UnityEngine.Object => Resources.Load<T>(name) is T found && found ? found :
-            throw new System.IO.FileNotFoundException("Missing Resources/"+name);
 
         List<GameObject> Place(string place,Held load) => carried.TryGetValue((place,load),out var list) ? list : carried[(place,load)]=new();
 
@@ -220,7 +181,7 @@ namespace Heliopause
         // How many lengths have not gone down the hole. The outer ring of a drum empties first.
         internal void Pipes(int count)
         {
-            count=Mathf.Clamp(count,0,Rig.Plan.pipe.count);
+            count=Mathf.Clamp(count,0,Plan.pipe.count);
             if(count==left) return;
             left=count;
             foreach(var (mesh,one,drum) in racks)
@@ -287,7 +248,7 @@ namespace Heliopause
         }
 
         // Only the lenses, where somebody else decides which lamps throw light.
-        internal void Glow(string circuit,bool on)
+        internal override void Glow(string circuit,bool on)
         {
             foreach(var (paint,lit,name) in lenses) if(name==circuit) paint.SetColor("_EmissionColor",on ? lit : Color.black);
             if(circuit!="sight glass") return;
@@ -297,25 +258,19 @@ namespace Heliopause
 
         internal void Solidify() => Parts.Rig.Solidify(transform,default);
 
-        Expedition game;
-        internal void Watch(Expedition owner) => game=owner;
-
-        // Nothing hangs down at her sides in the air. A torn hull has only its full level.
-        void Tend()
+        private protected override void Tend()
         {
-            if(!game) return;
             float up=game.Aloft ? 1 : 0, now=Rig["ladders"];
             if(now!=up) Rig.Send("ladders",up,Mathf.MoveTowards(now,up,.5f*Time.deltaTime));
             // The rails stand up for whoever is on the deck.
             float flat=Array.Exists(Parts.Rig.Plan.ladders,game.OnTop) ? 0 : 1;
             now=Rig["rails"];
             if(now!=flat) Rig.Send("rails",flat,Mathf.MoveTowards(now,flat,Time.deltaTime/3));
-            Detail.Torn=game.damage.Integrity<100 || game.damage.LeakCount>0 || game.damage.Debris;
         }
 
-        void LateUpdate()
+        private protected override void LateUpdate()
         {
-            Tend();
+            base.LateUpdate();
             if(seen!=Rig.Revision)
             {
                 seen=Rig.Revision;
@@ -323,16 +278,11 @@ namespace Heliopause
                 Hoses();
             }
             if(run!=0) liquid.SetFloat("_Run",Mathf.Repeat(liquid.GetFloat("_Run")+run*Time.deltaTime,64));
-            var eyes=Camera.main;
-            if(eyes) Detail.Refresh(eyes.transform.position,2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight));
         }
 
-        void OnDestroy()
+        private protected override void OnDestroy()
         {
-            foreach(var thing in made)
-                if(!thing) continue;
-                else if(Application.isPlaying) Destroy(thing);
-                else DestroyImmediate(thing);
+            base.OnDestroy();
             hose?.Dispose();
         }
     }

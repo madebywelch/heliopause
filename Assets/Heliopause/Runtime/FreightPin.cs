@@ -56,7 +56,7 @@ namespace Heliopause
             {
                 bool strapped=held==null && job.Stage==FreightStage.Strapped && job.PickupLeg;
                 bool store=strapped || held!=null && (job.PickupLeg || !parked);
-                bool unload=parked && held==null && job.Stage==FreightStage.Secured && game.Depot.Terminal(job.Slot);
+                bool unload=parked && held==null && job.Stage is FreightStage.Secured or FreightStage.Slung && game.Depot.Terminal(job.Slot);
                 // Inside with a case in hand any floor will do.
                 if(held!=null && !game.Outside && store) return false;
                 if((riding || strapped) && (store || unload) && game.Outside && game.CargoRamp is SternGate ramp)
@@ -66,9 +66,14 @@ namespace Heliopause
                     return true;
                 }
                 if(strapped) return false;
+                if(store && game.SlingPoint(out point))
+                {
+                    label="SLINGS";
+                    return true;
+                }
                 if(store || unload)
                 {
-                    point=store?game.ObservedHull.Floor:job.Rest;
+                    point=store?game.ObservedHull.Floor:job.Stage==FreightStage.Slung && game.ObservedHull.Slings is { } bay && job.Bed<bay.Count?bay.Place(job.Bed):job.Rest;
                     label=store?"SHIP":"UNLOAD    "+job.Product;
                     return true;
                 }

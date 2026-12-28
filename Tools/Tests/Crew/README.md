@@ -8,6 +8,7 @@ python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
 python3 Tools/Tests/Crew/run.py ten          # ten players at once
 python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 simulated pilots
 python3 Tools/Tests/Crew/run.py pair matched reverse far
+python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
 ```
 
 `matched` gives both players a Sounder, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.

@@ -36,6 +36,8 @@ A few numbers stand in code as well, because the game needs them before Unity re
 
 The Unity check also writes down what the game believes about each ship and compares it with the [stored records](../Tools/Tests/Sounder). It names the first line that differs. After an intended change, copy the new records over the stored ones.
 
+A bay in the belly becomes a place for freight when the plan has `slings`: the box of the bay (`tray`) and its `eyes`, a pair for each sling across from aft to fore and two pairs at the ends, starboard first. [LoadSlings](../Assets/Heliopause/Runtime/LoadSlings.cs) draws the frames, lines and straps, takes four cases into each sling on the side without the door, and weighs them where they hang. The model shows only the empty bay and the eyes. Keep that side free up to a metre over the ground. The words `slings in` and `slings out` make the touch plate.
+
 ## Plan every pressure boundary
 
 Every door between occupied spaces separates two pressure compartments. This applies to new hulls and refits, including small rooms such as the washroom. An open-plan galley shares the cabin air until a door separates it. Drawers and equipment lockers remain furniture.

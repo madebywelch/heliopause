@@ -5,6 +5,7 @@
 // holds wiped smears, soft smudges, chip clusters and vertical runs.
 // HullFinish generates both once. Coordinates are rest-space ship metres.
 TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+TEXTURE2D(_MakeMap);
 TEXTURE2D_ARRAY(_HullRelief); SAMPLER(sampler_HullRelief);
 TEXTURE2D(_HullGrunge); SAMPLER(sampler_HullGrunge);
 
@@ -153,11 +154,34 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
     // batch number, so neighbouring castings never match exactly.
     half batch=_Veneer>.5 || uv.x==0 ? 0 : uv.x-.5;
     half4 figure=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,uv);
+    // Or a painted hull: one picture along her and once round her axis, and a second
+    // one with roughness, the height of joints and rivets, and bare metal.
+    half3 make=half3(.42,.5,0);
+    float3 fold=0;
+    [branch] if(_Veneer>1.5)
+    {
+        const float turn=6.2831853;
+        float2 r=float2(p.x,p.y-_BaseMap_ST.w);
+        float q=max(dot(r,r),.01);
+        float2 at=float2(p.z*_BaseMap_ST.x+_BaseMap_ST.z,atan2(r.x,r.y)/turn);
+        float2 ax=float2(dx.z*_BaseMap_ST.x,(r.y*dx.x-r.x*dx.y)/(q*turn)), ay=float2(dy.z*_BaseMap_ST.x,(r.y*dy.x-r.x*dy.y)/(q*turn));
+        figure=half4(SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,at,ax,ay).rgb,1);
+        make=SAMPLE_TEXTURE2D_GRAD(_MakeMap,sampler_BaseMap,at,ax,ay).rgb;
+        float press=saturate(2-pixel/.003);
+        [branch] if(press>0)
+        {
+            const float t=1.0/2048;
+            float along=SAMPLE_TEXTURE2D_GRAD(_MakeMap,sampler_BaseMap,at+float2(t,0),ax,ay).g-SAMPLE_TEXTURE2D_GRAD(_MakeMap,sampler_BaseMap,at-float2(t,0),ax,ay).g;
+            float round=SAMPLE_TEXTURE2D_GRAD(_MakeMap,sampler_BaseMap,at+float2(0,t),ax,ay).g-SAMPLE_TEXTURE2D_GRAD(_MakeMap,sampler_BaseMap,at-float2(0,t),ax,ay).g;
+            fold=.55*press*(float3(0,0,along)+round*float3(r.y,-r.x,0)*rsqrt(q));
+        }
+    }
     float3 albedo=lerp(_BaseColor.rgb,_Tint.rgb,saturate(fibre.x+.4*(chips.y-.5)))*figure.rgb;
     float smoothness=_Smoothness, coat=_ClearCoatMask, metal=_Metallic, relief=_Relief;
     albedo*=1+.07*batch+.10*(broad.g-.5);
     // Wiping and handling leave gloss that only shows in the reflections.
-    float roughness=1-smoothness+.05*batch+.20*(broad.g-.5)+.16*(chips.x-.5)*(1-.6*coat)+.6*(1-figure.a);
+    float roughness=1-smoothness+.05*batch+.20*(broad.g-.5)+.16*(chips.x-.5)*(1-.6*coat)+.6*(1-figure.a)+make.r-.42;
+    metal=max(metal,make.b);
 
     float grime=0, soot=0, runs=0;
     [branch] if(_Plating>0)
@@ -287,7 +311,6 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
     roughness+=.22*rub;
     coat*=1-saturate(bare+.7*rub);
 
-    float3 fold=0;
     [branch] if(_Eroded>0 && _Plating>0)
     {
         // Acid and heat take the paint from exposed faces first and leave
@@ -322,7 +345,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used)
         float ridge;
         float3 bend=Creases(p,pixel,ridge);
         float crush=wear.crush;
-        fold=bend*crush*crush*(1.25-.25*crush);
+        fold+=bend*crush*crush*(1.25-.25*crush);
         // Paint cracks along the creases, then flakes from the faces between
         // them. A rim of grey primer separates it from the bright metal.
         float loose=.54*crush+.46*ridge*crush+.60*(broad.b-.5)+.65*(chips.y-.5);

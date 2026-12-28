@@ -585,7 +585,7 @@ namespace Heliopause
             var line=new System.Text.StringBuilder(!Aimed?"":Drawing || Paving?"Hold click to draw":"Click set");
             void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
             if(waiting) Add("Hold E close");
-            Add("Hold Q parts");
+            Add(Drawing?"Hold Q parts and robots":"Hold Q parts");
             if(past!=null) Add("Z take back");
             if(choices.Count>1 && !Drawing) Add("T next place");
             // Few enough to be read. What is looked at has keys of its own.

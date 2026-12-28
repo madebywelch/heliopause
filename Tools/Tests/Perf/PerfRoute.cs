@@ -281,10 +281,9 @@ namespace Heliopause
             }
         }
 
-        // The menu as a player meets it: wait, perhaps change the ship, and start
-        // through the same path as a click. HOLD is the wait in seconds, OTHER=1
-        // takes the other ship. CONTINUE=1 goes back to the title afterwards and on
-        // with the saved flight. SHOT=1 keeps a picture of the window at each stop.
+        // Wait HOLD seconds before starting through the same path as a click.
+        // Set HELIOPAUSE_SHIP before launch for a specific test ship. CONTINUE=1
+        // returns to the saved flight. SHOT=1 keeps a picture at each stop.
         IEnumerator Launch()
         {
             float hold=float.Parse(Setting("HOLD","20"),CultureInfo.InvariantCulture);
@@ -304,13 +303,6 @@ namespace Heliopause
                 Shot("still");
                 yield return Rest(.5f);
                 lens.enabled=true;
-            }
-            if(Setting("OTHER","0")=="1")
-            {
-                Leg("choose");
-                game.ChooseShip(game.PreviewShip==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel);
-                yield return Rest(3);
-                Shot("choose");
             }
             Leg("loading");
             game.RequestNew();

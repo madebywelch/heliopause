@@ -279,7 +279,8 @@ namespace Heliopause
                 if(game.Hull.Walls.Outside(p) || p.z<=game.Hull.Aft.Sill.z+.55f) return No("Too close to the ramp");
                 if(p.y is <=-.05f or >=.12f) return No("No room here");
                 // Nothing may slide across it.
-                if(game.Model && game.Model.Driller ? Abs(p.z-4.14f)<=.45f || Abs(p.x-.3f)<=.45f || p.x>2.02f :
+                if(game.Hull==ShipType.Turnstone ? Abs(p.z-4.14f)<=.45f || Abs(p.x-.3f)<=.45f || p.x>2.02f :
+                    game.Hull.Size.z<15 ? System.Array.Exists(game.Hull.Walls.Doors,door=>door.SqrDistance(p)<.45f*.45f) :
                     game.Hull.Plan!=null ? Abs(p.z-4.6f)<=.45f || Abs(p.z-7.72f)<=.45f || p.x<-1.96f :
                     Abs(p.z+9.35f)<=.45f || Abs(p.z+5.42f)<=.45f || Abs(p.x-KestrelWalk.Seal)<=.55f) return No("Keep the doorway clear");
                 spot.Place=CellPlace.Deck;

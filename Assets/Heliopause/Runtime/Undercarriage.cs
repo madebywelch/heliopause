@@ -20,6 +20,8 @@ namespace Heliopause
         // stroke that everybody sees is enough to know the load.
         internal float Load(ShipType ship,float travel) => .25f*ship.ParkedKg*
             Mathf.Min(2.5f,LandingSupport.Gas.Of(this).Load(UnloadedTravel-travel));
+        // Height under the soles without which the legs cannot fold.
+        internal virtual float Room => 0;
         internal abstract GearLeg Build(KestrelModel model,int i);
         // Travel at which the shoe meets the ground, and the ground's slope there.
         internal abstract float GroundLimit(int i,ref RaycastHit[] hits,out Vector3 normal,Transform frame=null);

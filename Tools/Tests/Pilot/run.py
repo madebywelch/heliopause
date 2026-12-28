@@ -49,7 +49,7 @@ def run():
             project = Path(work) / each
             verify.mirror(project, files)
             env = dict(os.environ, PILOT_PART=each, PILOT_OUTPUT=str(out), PILOT_MEETING=str(work),
-                       HELIOPAUSE_SHIP="Kestrel" if part in ("keys", "pad") else ship, PILOT_SHIP=ship, HELIOPAUSE_SITE_SEED="1",
+                       HELIOPAUSE_SHIP=ship, PILOT_SHIP=ship, HELIOPAUSE_SITE_SEED="1",
                        HELIOPAUSE_SAVE_ROOT=str(Path(work) / (each + "-saves")))
             log = out / f"{each}.log"
             children.append((each, log, subprocess.Popen(

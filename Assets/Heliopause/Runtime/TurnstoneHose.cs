@@ -9,13 +9,13 @@ namespace Heliopause
     {
         const float Radius=.034f, Floor=1.22f, Well=2.35f, Slide=2.58f;
         const int Sides=12, Smooth=8, Pins=8, Rings=(Pins-1)*Smooth+1;
-        readonly TurnstoneRig rig;
+        readonly ChannelRig rig;
         readonly Mesh mesh=new(){name="Drive hose"};
         readonly Vector3[] points=new Vector3[Rings*Sides], normals=new Vector3[Rings*Sides];
         readonly Vector3[] pins=new Vector3[Pins];
         internal readonly MeshRenderer Skin;
 
-        internal TurnstoneHose(TurnstoneRig rig,Material rubber)
+        internal TurnstoneHose(ChannelRig rig,Material rubber)
         {
             this.rig=rig;
             var hose=new GameObject("Drive hose",typeof(MeshFilter));

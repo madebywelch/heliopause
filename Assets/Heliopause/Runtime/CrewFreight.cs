@@ -92,6 +92,9 @@ namespace Heliopause
             FreightAction.Hook => job.Stage is FreightStage.Secured or FreightStage.Strapped,
             FreightAction.Unhook => job.Stage==FreightStage.Hoisted,
             FreightAction.Unstrap => job.Stage==FreightStage.Strapped,
+            FreightAction.Sling => job.Stage==FreightStage.Carried && job.Carrier==peer,
+            FreightAction.Unsling => job.Stage==FreightStage.Slung && !job.Leaving,
+            FreightAction.SlingAll or FreightAction.UnslingAll => true,
             FreightAction.Lift => job.Stage==FreightStage.Ground,
             FreightAction.SetDown or FreightAction.Strap or FreightAction.Secure or FreightAction.Deliver or FreightAction.Return =>
                 job.Stage==FreightStage.Carried && job.Carrier==peer,
@@ -117,6 +120,9 @@ namespace Heliopause
                     (VehicleBed.Reach+.3f)*(VehicleBed.Reach+.3f);
             }
             if(action==FreightAction.SetDown) return frame.Outside;
+            // At the slings, or at the plate beside the door.
+            if(action is FreightAction.Sling or FreightAction.Unsling or FreightAction.SlingAll or FreightAction.UnslingAll)
+                return frame.Outside && game.ObservedHull.Slings is { } bay && (new Vector3(bay.tray.center.x,frame.Feet.y,bay.tray.center.z)-frame.Feet).sqrMagnitude<6*6;
             if(action==FreightAction.Lift)
                 return frame.Outside && game.Freight?[slot] is Shipment left && left.Spot.Locate(Find(Me.Aboard).Frame,out var there) &&
                     (there.position-frame.Feet).sqrMagnitude<(LeftCases.Reach+.6f)*(LeftCases.Reach+.6f);
@@ -161,12 +167,16 @@ namespace Heliopause
                     FreightAction.Strap => job.Stage==FreightStage.Strapped && job.Bed==r.Bed,
                     FreightAction.Return => job.Stage==FreightStage.Pickup,
                     FreightAction.SetDown => job.Stage==FreightStage.Ground,
+                    FreightAction.Sling => job.Stage==FreightStage.Slung,
+                    FreightAction.Unsling => job.Stage==FreightStage.Ground || job.Leaving,
                     _ => false
                 } ? CrewAnswer.Done : CrewAnswer.Stale;
             var body=r.Body;
             body.Settle(Me.Frame);
             if(!Near(body,r.Slot,r.Handling,r.Handling==FreightAction.Unstrap?job.Bed:r.Bed,r.Stand.position)) return CrewAnswer.Reach;
             if(r.Handling is FreightAction.Secure or FreightAction.Unhook) return game.Cargo.Put(job,helper.Peer,r.Stand) ? CrewAnswer.Done : CrewAnswer.Blocked;
+            if(r.Handling is FreightAction.Sling or FreightAction.Unsling or FreightAction.SlingAll or FreightAction.UnslingAll)
+                return game.Cargo.Slings?.Ask(job,helper.Peer,r.Handling,r.Bed)==true ? CrewAnswer.Done : CrewAnswer.Unfit;
             return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer,r.Bed,r.Handling==FreightAction.SetDown?game.Spot(body.Feet,body.Facing):default,r.Stand) ? CrewAnswer.Done : CrewAnswer.Unfit;
         }
 

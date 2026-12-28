@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0115";
+        public const string BuildNumber="0116";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -321,6 +321,14 @@ namespace Heliopause
                 return;
             }
             bool onFoot=Inventory.OnFoot(game), airless=false;
+            // The wheel owns the digits and the aim. At large type sizes its
+            // footer meets the belt, but a low air warning still has priority.
+            if(onFoot && game.Build is { Choosing:true } build && build.Wheel.Seen>0)
+            {
+                DrawWheel(build.Wheel,w,h);
+                if(game.Walk.State!=Spacewalk.Phase.Clipped || !LineClipped(w,h,false)) Dangers(w,helm,panels);
+                return;
+            }
             if(onFoot) DrawHotbar(w,h);
             if(onFoot) DrawBuild(w,h);
             if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) airless=LineClipped(w,h,game.Target==null && game.Prompt.Length==0);

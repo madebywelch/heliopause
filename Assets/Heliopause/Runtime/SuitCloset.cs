@@ -21,6 +21,9 @@ namespace Heliopause
         readonly Outfit[] drawn=new Outfit[Hangers];
         readonly SuitSkin[] skins=new SuitSkin[Hangers];
         readonly Light lamp;
+        readonly Bounds front;
+        readonly float span;
+        internal bool OpenRail => span>0;
         float open, seen=float.NegativeInfinity;
         int hung=-1;
         internal ItemStore Store { get; private set; }
@@ -32,13 +35,29 @@ namespace Heliopause
         // The pilot whose ship it stands in, or -1.
         internal int Ship=-1;
 
-        internal SuitCloset(Expedition game,Transform parent,Vector3 at,float yaw,ItemStore store,bool solid=true)
+        internal SuitCloset(Expedition game,Transform parent,Vector3 at,float yaw,ItemStore store,bool solid=true,float span=0)
         {
             this.game=game;
             Store=store;
-            root=new GameObject("Suit closet").transform;
+            this.span=span;
+            root=new GameObject(OpenRail?"Suit rail":"Suit closet").transform;
             root.SetParent(parent,false);
             root.SetLocalPositionAndRotation(at,Quaternion.Euler(0,yaw,0));
+            // The Swift has a rail running out from the wall at the foot of the bunk.
+            // The end hooks carry the spares and the middle one takes the pilot's suit.
+            front=OpenRail ? new Bounds(Vector3.down*.84f,new Vector3(span+.45f,1.76f,.61f)) :
+                new Bounds(new Vector3(0,Tall*.5f,Deep*.5f),new Vector3(Wide,Tall,Deep));
+            for(int i=0;i<Hangers;i++)
+            {
+                pegs[i]=new GameObject("Peg").transform;
+                pegs[i].SetParent(root,false);
+                pegs[i].SetLocalPositionAndRotation(OpenRail ? new Vector3((i-1)*span*.5f,0,0) : new Vector3((i-1)*.44f,Rail,RailZ),
+                    Quaternion.Euler(0,OpenRail?90:-Quarter,0));
+                var hook=Part("Hanger",pegs[i]);
+                if(OpenRail) hook.localScale=new Vector3(1,1+HookDrop/HookNeck,1);
+                pegs[i].gameObject.SetActive(OpenRail);
+            }
+            if(OpenRail) return;
             // In a home the shell of the home has a block for it.
             if(solid)
             {
@@ -55,15 +74,6 @@ namespace Heliopause
                 slats[i]=Part("Slat",curtain);
                 slats[i].localPosition=new Vector3(0,i*Pitch,0);
             }
-            for(int i=0;i<Hangers;i++)
-            {
-                pegs[i]=new GameObject("Peg").transform;
-                pegs[i].SetParent(root,false);
-                // A quarter turn, as clothes hang, and a little towards whoever looks in.
-                pegs[i].SetLocalPositionAndRotation(new Vector3((i-1)*.44f,Rail,RailZ),Quaternion.Euler(0,-Quarter,0));
-                Part("Hanger",pegs[i]);
-                pegs[i].gameObject.SetActive(false);
-            }
             lamp=new GameObject("Closet lamp").AddComponent<Light>();
             lamp.transform.SetParent(root,false);
             lamp.transform.localPosition=new Vector3(0,Head-.03f,Deep-.13f);
@@ -75,7 +85,8 @@ namespace Heliopause
             lamp.enabled=false;
         }
 
-        const float Quarter=77;
+        // The high open rail takes a longer hook, leaving the helmet clear underneath.
+        const float Quarter=77, HookDrop=.235f, HookNeck=.325f;
         // How far each reaches ahead and behind on the rail. A back full of air needs the most.
         static (float ahead,float behind) Room(Outfit outfit) => outfit switch
         {
@@ -120,13 +131,18 @@ namespace Heliopause
             distance=0;
             if(!root || !root.gameObject.activeInHierarchy) return false;
             var local=new Ray(root.InverseTransformPoint(ray.origin),root.InverseTransformDirection(ray.direction));
-            if(!new Bounds(new Vector3(0,Tall*.5f,Deep*.5f),new Vector3(Wide,Tall,Deep)).IntersectRay(local,out distance) || distance>Reach) return false;
+            if(!front.IntersectRay(local,out distance) || distance>Reach) return false;
             // Only from the front, and only when nothing stands before it.
             var at=local.GetPoint(distance);
-            if(at.z<Deep-.02f || Physics.Raycast(ray,distance-.03f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            if(!OpenRail && at.z<Deep-.02f || Physics.Raycast(ray,distance-.03f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
             // Where the look meets the row of suits behind the opening.
             var way=local.direction;
-            if(way.z<-.2f) at+=way*((RailZ-at.z)/way.z);
+            if(OpenRail)
+            {
+                // Either side of the clothes is reachable, unlike the back of a closet.
+                if(Abs(way.z)>.2f) at-=way*(at.z/way.z);
+            }
+            else if(way.z<-.2f) at+=way*((RailZ-at.z)/way.z);
             float near=float.PositiveInfinity;
             for(int i=0;i<Hangers;i++) if(Abs(pegs[i].localPosition.x-at.x) is var off && off<near) (near,hanger)=(off,i);
             seen=Time.time;
@@ -142,6 +158,11 @@ namespace Heliopause
 
         internal void Tick(float dt)
         {
+            if(OpenRail)
+            {
+                if(hung!=Store.Revision) Hang();
+                return;
+            }
             bool near=root.gameObject.activeInHierarchy && (game.transform.position-root.TransformPoint(0,0,Deep)).sqrMagnitude<9;
             bool wants=near && (Time.time-seen<Patience || game.Dressing);
             float was=open;
@@ -174,7 +195,7 @@ namespace Heliopause
         internal void Hang()
         {
             hung=Store.Revision;
-            Arrange();
+            if(!OpenRail) Arrange();
             for(int i=0;i<Hangers;i++)
             {
                 var outfit=Outfits.Worn(Store.Slots[i].Item);
@@ -187,7 +208,7 @@ namespace Heliopause
                     var f=figures[i]=Object.Instantiate(game.suit,pegs[i],false);
                     f.name="Hanging suit";
                     // It hangs by the shoulders, with the boots a hand above the tray.
-                    f.localPosition=new Vector3(0,.115f-Rail,0);
+                    f.localPosition=new Vector3(0,.115f-Rail-(OpenRail?HookDrop:0),0);
                     f.localRotation=Quaternion.Euler(0,180,0);
                     // Whatever pose it was copied in, the helmet sits on the neck.
                     var spine=f.Find("Spine");
@@ -197,7 +218,7 @@ namespace Heliopause
                     spine.rotation=pegs[i].rotation;
                     dome.SetPositionAndRotation(spine.TransformPoint(seat.Item1),spine.rotation*seat.Item2);
                     // Nobody fills out the shoulders. With them the thick one stood through the curtain.
-                    f.localScale=Vector3.Scale(game.suit.localScale,new(.88f,1,1));
+                    f.localScale=Vector3.Scale(game.suit.localScale,new(.88f,1,OpenRail?.88f:1));
                     foreach(var hand in new[]{"Left","Right"}) Drop(f,hand,hand=="Left"?-1:1);
                     foreach(var part in f.GetComponentsInChildren<MeshRenderer>(true))
                     {
@@ -260,10 +281,18 @@ namespace Heliopause
             ship==ShipType.Turnstone ? (new Vector3(1.125f,.003f,6.655f),180) :
             ship==ShipType.Kestrel || ship==ShipType.Sounder ? (new Vector3(3.318f,.021f,-2.172f),-90) : null;
 
+        static SuitCloset Install(Expedition game,ShipType ship,ItemStore store)
+        {
+            if(Berth(ship) is var (at,yaw)) return new SuitCloset(game,game.weather.transform,at,yaw,store);
+            if(ship?.Plan==null || ShipPlan.Load(ship.Plan).suits?.pegs is not { Length:2 } tips) return null;
+            var along=tips[1]-tips[0];
+            return new SuitCloset(game,game.weather.transform,(tips[0]+tips[1])*.5f,
+                Vector3.SignedAngle(Vector3.right,along,Vector3.up),store,span:along.magnitude);
+        }
+
         internal void Install(Expedition game)
         {
-            if(!game.suit || Berth(game.Hull) is not var (at,yaw)) return;
-            all.Add(own=new SuitCloset(game,game.weather.transform,at,yaw,game.Closet));
+            if(game.suit && (own=Install(game,game.Hull,game.Closet))!=null) all.Add(own);
         }
 
         // Three dead lockers over a bench stood where the closet of the cutters stands now,
@@ -314,7 +343,11 @@ namespace Heliopause
             {
                 if(friend!=null) { Remove(friend); friend=null; }
                 var store=host<0?null:game.Crew.Get<CrewClosets>()?.Of(host);
-                if(store!=null && Berth(game.ObservedHull) is var (at,yaw)) all.Add(friend=new SuitCloset(game,game.weather.transform,at,yaw,store){Ship=host});
+                if(store!=null && (friend=Install(game,game.ObservedHull,store))!=null)
+                {
+                    friend.Ship=host;
+                    all.Add(friend);
+                }
             }
             look-=dt;
             if(look>0) return;

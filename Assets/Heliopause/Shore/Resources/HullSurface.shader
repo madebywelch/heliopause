@@ -3,6 +3,7 @@ Shader "Heliopause/Hull surface"
     Properties
     {
         [MainTexture] _BaseMap("Figured veneer",2D)="white" {}
+        [NoScaleOffset] _MakeMap("Roughness, height and bare metal of a painted hull",2D)="grey" {}
         [MainColor] _BaseColor("Finish",Color)=(1,1,1,1)
         _Tint("Raised fibre",Color)=(1,1,1,1)
         [HDR] _EmissionColor("Heat",Color)=(0,0,0,0)
@@ -14,7 +15,7 @@ Shader "Heliopause/Hull surface"
         _Pitch("Relief repeats per metre",Float)=2.2
         _Relief("Relief slope",Float)=.05
         _Turn("Grain runs vertically",Float)=0
-        _Veneer("Mapped figure",Float)=0
+        _Veneer("Mapped figure, 2 for a hull with a picture round it",Float)=0
         _Wear("Bare edges",Range(0,1))=0
         _Soil("Soiling",Range(0,1))=0
         _Plating("Exterior plating",Range(0,1))=0

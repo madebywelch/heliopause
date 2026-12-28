@@ -237,7 +237,7 @@ namespace Heliopause
             internal Quaternion look,turn,facing;
             internal float yaw,pitch,time,span;
             internal int pulls;
-            internal bool stern;
+            internal bool stern,roof;
         }
         WayThrough passage;
         bool Passing => passage.span>0;
@@ -276,17 +276,17 @@ namespace Heliopause
         {
             ref var p=ref passage;
             p.time+=dt;
-            float delay=p.stern ? 0 : DoorSlide;
+            float delay=p.stern || p.roof ? 0 : DoorSlide;
             float u=Mathf.Clamp01((p.time-delay)/p.span);
             // Hand over hand, in three pulls.
             float s=Mathf.Clamp01(Mathf.SmoothStep(0,1,u)-.012f*Mathf.Sin(6*Mathf.PI*u));
             if(p.pulls<3 && u>.05f+.3f*p.pulls)
             {
                 p.pulls++;
-                sounds.Scrape(.7f);
-                if(!p.stern && HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
+                sounds.Scrape(p.roof ? .2f : .7f);
+                if(!p.stern && !p.roof && HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
             }
-            var through=p.stern ? Vector3.forward : (p.end.x>p.feet.x ? Vector3.right : Vector3.left);
+            var through=p.roof ? (p.end.y>p.feet.y ? Vector3.up : Vector3.down) : p.stern ? Vector3.forward : (p.end.x>p.feet.x ? Vector3.right : Vector3.left);
             Vector3 Way(Vector3 from,Vector3 by,Vector3 to)
             {
                 float k=s<.5f ? 2*s : 2*s-1,near=Mathf.Min((by-from).magnitude,(to-by).magnitude);
@@ -295,7 +295,7 @@ namespace Heliopause
             }
             var top=p.end+p.facing*new Vector3(0,Height,.11f);
             transform.SetPositionAndRotation(Way(p.feet,p.gap-Vector3.up*.55f,p.end),Quaternion.Slerp(p.turn,p.facing,s));
-            var ahead=Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
+            var ahead=p.roof ? p.facing : Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
             var final=p.facing*Quaternion.Euler(p.pitch,0,0);
             var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(delay+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
             float effort=Mathf.Sin(Mathf.PI*u);

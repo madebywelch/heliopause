@@ -23,7 +23,7 @@ namespace Heliopause
             this.game=game;
             this.owner=owner;
             ship=game.weather.transform;
-            exit=game.Model?Fleet.Active.Outlets[3].Point:new(DriveLayout.Outer,1.45f,DriveLayout.Exit);
+            exit=game.Model?Fleet.Active.Outermost.Point:new(DriveLayout.Outer,1.45f,DriveLayout.Exit);
             AudioSource Voice(string name,float near,out AudioLowPassFilter tone)
             {
                 var child=new GameObject(name);

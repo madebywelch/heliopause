@@ -6,7 +6,7 @@ namespace Heliopause
     // survey all ask the same questions of every ship.
     internal class HullSkin
     {
-        internal static readonly HullSkin Cutter=new(), Hauler=new HaulerSkin(), Driller=new DrillerSkin();
+        internal static readonly HullSkin Cutter=new(), Hauler=new HaulerSkin(), Driller=new DrillerSkin(), Van=new VanSkin();
 
         static bool Is(KestrelModel.Part part,string path) => part.Path.StartsWith(path,StringComparison.Ordinal);
 
@@ -102,5 +102,26 @@ namespace Heliopause
             part.Path is "Turnstone/Cab" or "Turnstone/Shop" or "Turnstone/Lock" or "Turnstone/Toilet" or "Turnstone/Well";
         internal override bool Lookout(KestrelModel.Part part) => part.Path=="Turnstone/Cab";
         internal override bool Bow(KestrelModel.Part part) => part.Path=="Turnstone/Bow";
+    }
+
+    // One rounded shell over all rooms, with glass before the helm.
+    sealed class VanSkin : HullSkin
+    {
+        static bool Outside(KestrelModel.Part part) => part.Parent=="" && part.Path is "Swift/Shell" or "Swift/Belly" or "Swift/Bell";
+        static bool Inside(KestrelModel.Part part) => part.Path.EndsWith(" inside",StringComparison.Ordinal);
+
+        internal override bool Fixed(KestrelModel.Part part) => Outside(part) && !Clear(part) && !part.Material.StartsWith("Swift lamp",StringComparison.Ordinal);
+        internal override bool Plate(KestrelModel.Part part) => part.Parent=="" && part.Path=="Swift/Shell" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
+        internal override bool Shell(KestrelModel.Part part) => Plate(part);
+        // Her side door lies in the same stream. It only never bends.
+        internal override bool Weathers(KestrelModel.Part part) => Plate(part) || part.Parent=="Door" && part.Material.EndsWith("Gear  /  Enamel",StringComparison.Ordinal);
+        internal override bool Outer(KestrelModel.Part part) => Weathers(part);
+        internal override bool Engine(KestrelModel.Part part) => part.Path=="Swift/Engines" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
+        internal override bool Glass(KestrelModel.Part part) => Clear(part) && part.Path=="Swift/Glass";
+        internal override bool Lining(KestrelModel.Part part) => false;
+        internal override bool Within(KestrelModel.Part part) => Inside(part);
+        internal override bool Indoors(KestrelModel.Part part) => Inside(part) && part.Parent=="" && !Clear(part);
+        internal override bool Lookout(KestrelModel.Part part) => part.Path=="Swift/Helm inside";
+        internal override bool Bow(KestrelModel.Part part) => part.Path=="Swift/Glass";
     }
 }

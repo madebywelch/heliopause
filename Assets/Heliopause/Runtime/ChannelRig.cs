@@ -4,20 +4,19 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The moving bodies of the Turnstone, driven by named channels. The table holds every joint, limit, speed
-    // and order, and Tools/Blender/turnstone/stance.py is the drawing of the same motion. TurnstoneChecks
-    // compares the two.
-    sealed class TurnstoneRig
+    // The moving bodies of a hull with a ChannelPlan. The table holds every joint, limit, speed and order, and
+    // what has to wait for what. motion.py of the ship writes it.
+    sealed class ChannelRig
     {
         sealed class Body
         {
             internal Transform At;
-            internal TurnstonePlan.Joint[] Joints;
+            internal ChannelPlan.Joint[] Joints;
             internal int[] Channels;
             internal bool Moved=true;
         }
 
-        internal readonly TurnstonePlan Plan;
+        internal readonly ChannelPlan Plan;
         internal readonly Transform Root;
         readonly Dictionary<string,Body> bodies=new();
         readonly Body[] all;
@@ -25,10 +24,10 @@ namespace Heliopause
         readonly float[] values;
         // The bodies that a channel moves.
         readonly Body[][] moves;
-        TurnstonePlan.Order order;
+        ChannelPlan.Order order;
         int step;
 
-        internal TurnstoneRig(Transform root,TurnstonePlan plan)
+        internal ChannelRig(Transform root,ChannelPlan plan)
         {
             Root=root;
             Plan=plan;
@@ -41,11 +40,11 @@ namespace Heliopause
             var frame=new GameObject("Bodies").transform;
             frame.SetParent(root,false);
             // Parents may stand after their children in the table.
-            Body Add(TurnstonePlan.Motion motion)
+            Body Add(ChannelPlan.Motion motion)
             {
                 if(bodies.TryGetValue(motion.name,out var known)) return known;
                 var parent=motion.parent=="" ? frame : Add(Array.Find(plan.motion,m=>m.name==motion.parent) ??
-                    throw new System.IO.InvalidDataException("Turnstone has no body "+motion.parent)).At;
+                    throw new System.IO.InvalidDataException("The plan has no body "+motion.parent)).At;
                 var body=new Body { At=new GameObject(motion.name).transform, Joints=motion.joints, Channels=Array.ConvertAll(motion.joints,j=>Channel(j.channel)) };
                 body.At.SetParent(parent,false);
                 bodies.Add(motion.name,body);
@@ -59,7 +58,7 @@ namespace Heliopause
             Pose();
         }
 
-        int Channel(string name) => index.TryGetValue(name,out int i) ? i : throw new ArgumentException("Turnstone has no channel "+name);
+        int Channel(string name) => index.TryGetValue(name,out int i) ? i : throw new ArgumentException("The plan has no channel "+name);
         internal Transform At(string body) => body=="" ? Root : bodies.TryGetValue(body,out var found) ? found.At : null;
         internal bool Working => order!=null;
         // Rises whenever something moved, for those who draw what hangs between bodies.
@@ -83,7 +82,7 @@ namespace Heliopause
 
         void Move(int i,float value)
         {
-            if(!float.IsFinite(value)) throw new ArgumentException($"Turnstone {Plan.channels[i].name} at {value}");
+            if(!float.IsFinite(value)) throw new ArgumentException($"Channel {Plan.channels[i].name} at {value}");
             value=Mathf.Clamp(value,Plan.channels[i].min,Plan.channels[i].max);
             if(values[i]==value) return;
             values[i]=value;
@@ -92,7 +91,7 @@ namespace Heliopause
 
         internal void Set(string state)
         {
-            var found=Array.Find(Plan.states,s=>s.name==state) ?? throw new ArgumentException("Turnstone has no state "+state);
+            var found=Array.Find(Plan.states,s=>s.name==state) ?? throw new ArgumentException("The plan has no state "+state);
             order=null;
             for(int i=0;i<values.Length;i++) Move(i,found.values[i]);
             Pose();
@@ -149,7 +148,7 @@ namespace Heliopause
         // Runs one of the orders of the table from its first step.
         internal void Begin(string name)
         {
-            order=Array.Find(Plan.orders,o=>o.name==name) ?? throw new ArgumentException("Turnstone has no order "+name);
+            order=Array.Find(Plan.orders,o=>o.name==name) ?? throw new ArgumentException("The plan has no order "+name);
             step=0;
         }
 

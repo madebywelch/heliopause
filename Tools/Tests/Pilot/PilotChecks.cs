@@ -29,6 +29,7 @@ namespace Heliopause
         static ShipType Ship => ShipType.Named(Environment.GetEnvironmentVariable("PILOT_SHIP"))??ShipType.Dray;
         static bool Driller => Ship==ShipType.Turnstone;
         static bool Cutter => Ship==ShipType.Kestrel;
+        static bool Van => Ship==ShipType.Swift;
         static bool ByPad => Part=="pad";
 
         Expedition game;
@@ -327,10 +328,11 @@ namespace Heliopause
             {
                 yield return Stage("menu",Menu());
                 yield return Stage("rooms",Rooms());
-                if(!Driller) yield return Stage("cargo",Cargo());
+                if(!Driller && !Van) yield return Stage("cargo",Cargo());
                 if(Ship.Ramped) yield return Stage("ramp",Ramp());
                 yield return Stage("crew door",CrewDoor());
                 yield return Stage("take off",TakeOff());
+                if(Environment.GetEnvironmentVariable("PILOT_SHORT")!=null) { yield return Stage("down again",Hop()); if(Van) yield return Stage("on her belly",Belly()); goto done; }
                 yield return Stage("climb",Climb());
                 yield return Stage("warp",Warp());
                 yield return Stage("descent",Descent());
@@ -366,6 +368,7 @@ namespace Heliopause
             else if(Part=="foam") yield return Stage("foam",Foam());
             else if(Part=="blow") yield return Stage("blow",Blow());
             else yield return Stage("crew",Crew());
+            done:
             Say($"{faults} faults, hottest {hottest:F2}");
             Debug.Log("PASS completed");
             EditorApplication.Exit(0);
@@ -377,13 +380,13 @@ namespace Heliopause
         {
             game.OpenTitle();
             yield return Real(() => !TitleView.Current || TitleView.Current.Shown>=1,60,"the menu is up");
-            for(int i=0;i<4 && game.PreviewShip!=Ship;i++)
+            Must(game.PreviewShip==Ship,"the title shows the test pilot's ship");
+            if(!ByPad)
             {
-                if(ByPad) { yield return Reach("Next"); yield return Tap(Key.None,Btn.Cross); }
-                else yield return Tap(Key.RightArrow,Btn.None);
+                yield return Tap(Key.RightArrow,Btn.None);
                 yield return Frames(10);
+                Must(game.PreviewShip==Ship,"the title has no ship switcher");
             }
-            Must(game.PreviewShip==Ship,"the menu shows her");
             yield return Frames(60);
             yield return Shot("menu");
             if(ByPad) { yield return Reach("New"); yield return Tap(Key.None,Btn.Cross); }
@@ -407,7 +410,7 @@ namespace Heliopause
         {
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
             float x=Mathf.Max(58,w*.063f);
-            var r=what switch { "New"=>new Rect(x,h*.335f,322,56), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+270,h-228,52,64) };
+            var r=what switch { "New"=>new Rect(x,h*.335f,322,56), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>throw new ArgumentException(what) };
             return new Rect(r.x*scale,Screen.height-r.yMax*scale,r.width*scale,r.height*scale);
         }
         IEnumerator Reach(string what)
@@ -425,13 +428,124 @@ namespace Heliopause
 
         static float Side => Ship.Entry.Out;
         // In front of the crew door, inside, and where its stair ends.
-        static Vector2 Step1 => new(Side*1.3f,Ship.Entry.Z);
-        static Vector2 Foot => new(Side*(Cutter?8.6f:Driller?5f:4.7f),Ship.Entry.Z);
+        static Vector2 Step1 => new(Side*(Van?.95f:1.3f),Ship.Entry.Z);
+        static Vector2 Foot => new(Side*(Cutter?8.6f:Van?3.3f:Driller?5f:4.7f),Ship.Entry.Z);
         // From where the shut door is in reach: the ground, or the head of the long stair.
         static Vector2 Call => new(Cutter?4.4f:Foot.x,Ship.Entry.Z);
         static Vector3 Leaf(bool inside) => new(Side*(Ship.Entry.Seal-.02f),inside?1.2f:1.1f,Ship.Entry.Z);
 
         IEnumerator Way(params float[] xz) { for(int i=0;i<xz.Length;i+=2) yield return Walk(xz[i],xz[i+1]); }
+
+        // The plate of a door that faces the pilot, wherever the plan has it.
+        Vector3 Plate(string door)
+        {
+            var eye=game.eyes.transform.position;
+            return ShipPlan.Load(Ship.Plan).Door(door).panels.Where(p => Vector3.Dot(eye-p.position,p.normal)>0).OrderBy(p => (p.position-eye).sqrMagnitude).First().position;
+        }
+        IEnumerator Slide(string door,string word,Func<float> aperture,float to)
+        {
+            if(aperture()==to) yield break;
+            yield return Use(Plate(door),(to==1?"Open ":"Close ")+word);
+            yield return Until(() => aperture()==to,4,$"{word} {(to==1?"opens":"shuts")}");
+        }
+        IEnumerator HelmDoor(float to=1) => Slide("Door helm","door to the helm",() => game.Bay.Door.Aperture,to);
+        IEnumerator CabinDoor(float to=1) => Slide("Door cabin","door to the cabin",() => game.Bay.CargoDoor.Aperture,to);
+
+        IEnumerator SitDown(Vector3 at,string label)
+        {
+            yield return Use(at,"Sit down");
+            yield return Until(() => game.Seat==Expedition.Station.Window && !game.ChangingSeat,3,"the pilot sits: "+label);
+            yield return Frames(20);
+            yield return Shot(label);
+            yield return Tap(Key.F,Btn.Triangle);
+            yield return Until(() => game.Seat==Expedition.Station.Walking && !game.ChangingSeat,4,"and gets up again");
+            yield return Wait(.6f);
+        }
+
+        IEnumerator VanRooms()
+        {
+            yield return Until(() => game.Local.Seated,10,"the ship stands");
+            yield return Aim(new Vector3(-1.4f,1.1f,.6f));
+            yield return Shot("porch");
+            yield return Use(new(-1.01f,.80f,0),"Open drawer");
+            yield return Wait(1);
+            yield return Shot("drawer");
+            yield return Use(new(-.60f,.80f,0),"Close drawer");
+            yield return Walk(.15f,.1f);
+            yield return Aim(new Vector3(1.12f,1.35f,1.1f));
+            Say($"at the foam: '{game.Prompt}'");
+            yield return Shot("foam");
+            yield return HelmDoor();
+            yield return Way(-.1f,.5f,-.1f,1.62f);
+            yield return Aim(new Vector3(0,.9f,3.6f));
+            yield return Shot("helm-room");
+            yield return Aim(new Vector3(-.74f,.82f,2.83f));
+            yield return Shot("screens");
+            Note(game.AirRoom==ShipAir.Room.Cabin,"the pilot stands at the helm");
+            yield return SitDown(new(.74f,.49f,2.1f),"friend-seat");
+            yield return Way(-.1f,1.5f,-.1f,.4f,-.15f,-.1f);
+            yield return CabinDoor();
+            yield return Way(-.1f,-.6f,-.1f,-1.75f);
+            Note(game.AirRoom==ShipAir.Room.Cargo,"the pilot stands in the cabin");
+            yield return Aim(new Vector3(-.6f,.9f,-3.6f));
+            yield return Shot("cabin");
+            yield return Slide("Door washroom","washroom",() => game.joinery.WetAperture,1);
+            yield return Way(.05f,-1.8f,.85f,-1.8f);
+            Note(game.AirRoom==ShipAir.Room.WetRoom,"the pilot stands in the washroom");
+            yield return Aim(new Vector3(1.5f,.9f,-1.45f));
+            Say($"over the basin: '{game.Prompt}' '{game.Target}'");
+            foreach(var plate in ShipPlan.Load(Ship.Plan).touchPlates)
+                foreach(string word in new[]{ "basin","flush" })
+                {
+                    int at=Array.IndexOf(plate.fields,word);
+                    if(at<0) continue;
+                    var across=Vector3.Cross(plate.up,-plate.normal).normalized;
+                    yield return Aim(plate.center+across*((at-.5f*(plate.fields.Length-1))*.072f));
+                    Say($"at the plate for {word}: '{game.Prompt}' '{game.Target}'");
+                    yield return Tap(Key.E,Btn.Square);
+                    yield return Wait(.5f);
+                    if(word=="basin") yield return Aim(new Vector3(1.5f,.9f,-1.45f));
+                    yield return Shot(word);
+                    Note(game.systems.IsOn(word=="basin"?"Basin tap":"Flush"),word+" runs");
+                }
+            yield return SitDown(new(.96f,.44f,-2.25f),"toilet");
+            yield return Way(.85f,-1.8f,-.1f,-1.8f);
+            yield return Slide("Door washroom","washroom",() => game.joinery.WetAperture,0);
+            yield return Walk(-.2f,-2.75f);
+            var hook=ShipPlan.Load(Ship.Plan).suits.pegs[1]-Vector3.up*.68f;
+            yield return Use(hook,Outfits.Of(Outfit.Cold).Name);
+            yield return Until(() => !game.Dressing && game.Outfit==Outfit.Cold,10,"the cold suit comes off the rail");
+            Note(game.Closet.Slots[2].Item==Outfits.Item(Outfit.Field),"the field suit hangs in its place");
+            yield return Use(hook,Outfits.Of(Outfit.Field).Name);
+            yield return Until(() => !game.Dressing && game.Outfit==Outfit.Field,7,"the pilot puts the field suit back on");
+            Note(game.Closet.Slots[2].Item==Outfits.Item(Outfit.Cold),"the cold suit hangs in its place");
+            yield return Use(new(-1,.85f,-2.75f),"Lie down");
+            yield return Wait(2);
+            yield return Shot("bunk");
+            yield return Tap(Key.F,Btn.Triangle);
+            yield return Until(() => game.Seat==Expedition.Station.Walking,4,"out of the bunk");
+            yield return Wait(1);
+            yield return Roof();
+            yield return Way(-.1f,-1.75f,-.1f,-.4f);
+            Note(game.Feet.Grounded,"every room was walked");
+        }
+
+        IEnumerator Roof()
+        {
+            yield return Walk(-.15f,-2.45f);
+            yield return Use(Plate("Roof window"),"Open roof window");
+            yield return Until(() => game.Skylight.Aperture==1,5,"the roof window opens");
+            yield return Shot("roof-window");
+            yield return Use(game.Skylight.Middle,"Climb out through the roof");
+            yield return Wait(3);
+            Note(game.Outside && game.Feet.Grounded && game.transform.position.y>2,"the pilot stands on the roof");
+            yield return Shot("on-the-roof");
+            yield return Use(game.Skylight.Middle,"Climb in");
+            yield return Wait(3);
+            Note(!game.Outside && game.Feet.Grounded,"and in the cabin again");
+            yield return Use(Plate("Roof window"),"Close roof window");
+            yield return Until(() => game.Skylight.Aperture==0,5,"it shuts");
+        }
 
         IEnumerator Inner(Vector3 at)
         {
@@ -442,6 +556,13 @@ namespace Heliopause
         // From the cab down to the crew door.
         IEnumerator ToHatch()
         {
+            if(Van)
+            {
+                if(game.transform.position.z<-1.2f) { yield return Walk(-.1f,-1.75f); yield return CabinDoor(); }
+                if(game.transform.position.z>1.1f) { yield return Walk(-.1f,1.62f); yield return HelmDoor(); yield return Walk(-.1f,.4f); }
+                yield return Walk(Step1.x,Step1.y);
+                yield break;
+            }
             if(Driller)
             {
                 yield return Way(-.7f,8.3f,-.9f,7.3f,-1.44f,7.18f,-1.44f,5.2f,-.6f,4.95f);
@@ -654,6 +775,7 @@ namespace Heliopause
 
         IEnumerator Rooms()
         {
+            if(Van) { yield return VanRooms(); yield break; }
             if(Driller) { yield return DrillerRooms(); yield break; }
             if(Cutter) { yield return CutterRooms(); yield break; }
             yield return Until(() => game.Local.Seated,10,"the ship stands");
@@ -724,16 +846,35 @@ namespace Heliopause
 
         IEnumerator CrewDoor()
         {
-            if(Driller || Cutter) yield return ToHatch(); else yield return Walk(Step1.x,Step1.y);
+            if(Driller || Cutter || Van) yield return ToHatch(); else yield return Walk(Step1.x,Step1.y);
             yield return Use(Leaf(true),"Open hatch");
             yield return Until(() => game.HatchAperture==1,5,"the crew door opens");
             yield return Shot("crew-door");
+            if(Van)
+            {
+                yield return Walk(.95f,.1f);
+                yield return SitDown(new(1.6f,0,.1f),"sill");
+            }
             yield return Walk(Foot.x,Foot.y);
             Note(game.Outside && game.Feet.Grounded,"down the stair");
             yield return Until(() => game.HatchAperture==0,8,"the door shuts behind the pilot");
-            yield return Walk(Side*10,12,.4f);
-            yield return Aim(new Vector3(0,2,2));
+            yield return Way(Side*(Van?4.5f:10),Van?1:12,Side*(Van?5:10),Van?6:12);
+            yield return Aim(new Vector3(0,Van?.8f:2,Van?0:2));
             yield return Shot("beside");
+            if(Van)
+            {
+                yield return Way(0,8.5f,-5,6);
+                yield return Aim(new Vector3(0,.8f,0));
+                yield return Shot("nose-and-port");
+                yield return Way(-4.2f,1,-3.9f,-1.4f);
+                yield return Aim(Ship.Port.Seat);
+                Note(game.Prompt.Contains("Ground port"),"the cable socket takes precedence over the slings");
+                yield return Shot("socket");
+                yield return Way(-5,-6,0,-9);
+                yield return Aim(new Vector3(0,.8f,-3));
+                yield return Shot("stern");
+                yield return Way(5,-6,5,0);
+            }
             if(Driller)
             {
                 yield return Walk(6,3.86f,.3f);
@@ -763,6 +904,14 @@ namespace Heliopause
         IEnumerator Helm()
         {
             if(game.Seat==Expedition.Station.Helm) yield break;
+            if(Van)
+            {
+                if(game.transform.position.z<-1.2f) { yield return Walk(-.1f,-1.75f); yield return CabinDoor(); yield return Walk(-.1f,-.4f); }
+                if(game.transform.position.z<1.2f) { yield return Walk(.1f,.1f); yield return HelmDoor(); yield return Way(-.1f,.5f,-.1f,1.62f); }
+                yield return Use(KestrelHelm.Seat+new Vector3(.05f,.56f,.05f),"Take the helm");
+                yield return Until(() => game.Seat==Expedition.Station.Helm && !game.ChangingSeat,3,"at the helm");
+                yield break;
+            }
             if(Driller)
             {
                 if(game.transform.position.y<1)
@@ -831,8 +980,78 @@ namespace Heliopause
             yield return Shot("cruise",0);
             yield return Tap(Key.V,Btn.R3);
             yield return Frames(20);
+            if(Van)
+            {
+                Press(Key.W,Btn.None,true);
+                yield return Wait(3);
+                yield return Shot("engines-push",0);
+                Press(Key.W,Btn.None,false);
+                yield return Wait(2);
+            }
             yield return Shot("outside-view",0);
             yield return Tap(Key.V,Btn.R3);
+        }
+
+        // Down with the legs in, out and in, and up again on the legs.
+        IEnumerator Belly()
+        {
+            yield return Helm();
+            yield return Engines();
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Hovering && game.Altitude>120,40,"up once more");
+            Press(Key.Space,Btn.R2,false);
+            if(game.GearDown) yield return Tap(Key.L,Btn.Up);
+            yield return Until(() => !game.GearDown,6,"the legs are in");
+            yield return Tap(Key.X,Btn.Circle,20);
+            yield return Until(() => game.PilotSpeed<2,20,"she stands in the air");
+            Press(Key.C,Btn.L2,true);
+            for(float t=0;t<90 && game.Hovering && !game.Lost;t+=Frame) yield return Step();
+            Press(Key.C,Btn.L2,false);
+            yield return Wait(4);
+            Say($"on her belly: hover {game.Hovering}, legs {game.damage.LegsIntact}, integrity {game.damage.Integrity:F0}, tilt {Vector3.Angle(game.Rotation*Vector3.up,Vector3.up):F1}, prone {game.Local.Prone}, buried {game.Local.Buried:F2}, speed {game.PilotSpeed:F2}, '{game.Message}' '{game.Stuck}'");
+            yield return Tap(Key.V,Btn.R3);
+            yield return Frames(30);
+            yield return Shot("belly",0);
+            yield return Tap(Key.V,Btn.R3);
+            yield return Leave();
+            yield return ToHatch();
+            yield return Aim(Leaf(true));
+            Say($"at the door on her belly: '{game.Prompt}' '{game.steps.HatchHint}'");
+            yield return Shot("belly-door");
+            yield return Tap(Key.E,Btn.Square);
+            yield return Wait(4);
+            Say($"door {game.HatchAperture:F2}, outside {game.Outside}");
+            if(!game.Outside) yield return Walk(Foot.x,Foot.y,.5f);
+            Note(game.Outside,"out beside her on her belly");
+            yield return Shot("belly-beside");
+            yield return Aim(Leaf(false));
+            Say($"back: '{game.Prompt}'");
+            if(game.HatchAperture<1) { yield return Tap(Key.E,Btn.Square); yield return Wait(4); }
+            if(game.Outside) yield return Walk(Step1.x,Step1.y,.3f);
+            Note(!game.Outside,"and in again");
+            yield return Helm();
+            yield return Engines();
+            yield return Tap(Key.L,Btn.Up);
+            yield return Wait(8);
+            Say($"after the leg key: gear {game.GearDown}, legs {game.damage.LegsIntact}, height {game.Local.Position.y:F2}, seated {game.Local.Seated}, prone {game.Local.Prone}, '{game.Message}'");
+            yield return Tap(Key.V,Btn.R3);
+            yield return Frames(30);
+            yield return Shot("on-her-legs-again",0);
+            yield return Tap(Key.V,Btn.R3);
+            Press(Key.Space,Btn.R2,true);
+            yield return Until(() => game.Hovering && game.Altitude>60,60,"and she flies on");
+            Press(Key.Space,Btn.R2,false);
+        }
+
+        // Back onto the ground beside where she stood, without the long way.
+        IEnumerator Hop()
+        {
+            yield return Shot("over-land",0);
+            yield return SetDown();
+            yield return Shot("landed");
+            Note(game.damage.LegsIntact==4 && game.Local.Seated,"she stands on her four legs");
+            yield return Leave();
+            yield return CrewDoor();
         }
 
         IEnumerator Climb()
@@ -1488,7 +1707,7 @@ namespace Heliopause
             yield return Aim(new Vector3(Side*20,-1,Foot.y));
             yield return Shot("sea-door");
             for(float t=0;t<9 && game.Feet.Water<=.05f;t+=Frame) { look=Turn(new Vector3(Side*20,-1,Foot.y)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
-            for(float t=0;t<5;t+=Frame) { held.Add(Key.W); yield return Step(); }
+            for(float t=0;t<(Van?2:5);t+=Frame) { held.Add(Key.W); yield return Step(); }
             Rest();
             Note(game.Outside && game.Feet.Water>.05f,"the pilot swims");
             yield return Aim(new Vector3(0,1.5f,Foot.y));
@@ -1498,6 +1717,15 @@ namespace Heliopause
             Rest();
             Say($"beside her in the water at {game.transform.position:F2}: '{game.Prompt}'");
             yield return Shot("ladder");
+            if(Van && game.Prompt.Contains("Call the ship"))
+            {
+                // A storm takes a small ship away faster than anybody swims. She comes when she is called.
+                Press(Key.E,Btn.Square,true);
+                for(float t=0;t<60 && game.Outside && !game.Prompt.Contains("Climb aboard");t+=Frame) yield return Step();
+                Press(Key.E,Btn.Square,false);
+                yield return Frames(4);
+                Say($"called her: '{game.Prompt}' '{game.Message}' outside {game.Outside}");
+            }
             for(int i=0;i<4 && game.Outside;i++) { yield return Tap(Key.E,Btn.Square); yield return Wait(3); }
             Note(!game.Outside && !game.Lost,"and climbs back aboard");
             Say($"aboard at {game.transform.position:F2} in {game.AirRoom}");
@@ -1537,6 +1765,7 @@ namespace Heliopause
             yield return ToHatch();
             yield return Use(Leaf(true),"The air goes out");
             yield return Until(() => game.HatchAperture==1,60,"the lock opens to space");
+            Say($"pressure in the lock {game.Atmosphere.Pressure(ShipAir.Room.Engineering):0}, cabin {game.Atmosphere.Pressure(ShipAir.Room.Cabin):0}, behind the lock {game.Atmosphere.Pressure(ShipAir.Room.Cargo):0}, washroom {game.Atmosphere.Pressure(ShipAir.Room.WetRoom):0}");
             yield return Aim(new Vector3(Side*20,1,Foot.y));
             yield return Shot("space-door");
             for(float t=0;t<8 && !game.Outside;t+=Frame) { look=Turn(new Vector3(Side*20,1,Foot.y)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
@@ -1653,7 +1882,27 @@ namespace Heliopause
                 }
             }
             yield return Sync("aboard");
-            if(Driller)
+            if(Van)
+            {
+                // The guest opens her doors, walks through her and takes the seat beside the pilot.
+                if(!Hosting)
+                {
+                    yield return Walk(-.1f,-.1f);
+                    yield return Use(Plate("Door cabin"),"Open door to the cabin");
+                    yield return Clock(() => game.Bay.CargoDoor.Aperture==1,10,"the guest opens her cabin");
+                    yield return Way(-.1f,-.6f,-.1f,-1.75f);
+                    yield return Shot("her-cabin");
+                    yield return Way(-.1f,-.6f,.1f,.1f);
+                    yield return Use(Plate("Door helm"),"Open door to the helm");
+                    yield return Clock(() => game.Bay.Door.Aperture==1,10,"the guest opens the door to her helm");
+                    yield return Way(-.1f,.5f,-.1f,1.62f);
+                    yield return Use(new(.74f,.49f,2.1f),"Sit down");
+                    yield return Clock(() => game.Seat==Expedition.Station.Window,10,"the guest sits beside the pilot");
+                    yield return Shot("her-helm");
+                }
+                yield return Clock(() => game.Bay.CargoDoor.Open && game.Bay.Door.Open,90,"both see her doors open");
+            }
+            else if(Driller)
             {
                 if(!Hosting)
                 {
@@ -1750,6 +1999,12 @@ namespace Heliopause
                 Note(!game.Outside && !game.Lost && crew.Visiting,"the guest came down with her");
                 if(game.Afloat==false)
                 {
+                    if(Van)
+                    {
+                        yield return Tap(Key.F,Btn.Triangle);
+                        yield return Clock(() => game.Seat==Expedition.Station.Walking && !game.ChangingSeat,6,"the guest gets up");
+                        yield return Way(-.1f,1.5f,-.1f,.4f);
+                    }
                     yield return Walk(Step1.x,Step1.y);
                     yield return Clock(() => game.steps.CanOpen,20,"her stair is down");
                     yield return Use(Leaf(true),"Open hatch");

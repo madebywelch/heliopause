@@ -114,14 +114,26 @@ namespace Heliopause
                 if(touch.kind!="touch" && touch.name!="Table" || moving.Count>CutterFittings) continue;
                 var body=rig.Plan.Find(rig.Plan.bodies,b=>b.name==touch.body,touch.body);
                 Bounds? extent=null;
+                void Reach(KestrelModel.Part piece)
+                {
+                    if(piece.Parent!=body.name) return;
+                    var box=extent??piece.Bounds;
+                    box.Encapsulate(piece.Bounds);
+                    extent=box;
+                }
                 foreach(var whole in model.Parts)
-                    foreach(var piece in rig.Pieces(whole))
-                    {
-                        if(piece.Parent!=body.name) continue;
-                        var box=extent??piece.Bounds;
-                        box.Encapsulate(piece.Bounds);
-                        extent=box;
-                    }
+                {
+                    // A hull with channels draws every body by itself.
+                    if(rig.Works!=null) Reach(whole);
+                    else foreach(var piece in rig.Pieces(whole)) Reach(piece);
+                }
+                // The box of a drawer lies behind its front. A hand finds the front.
+                if(rig.Works!=null && extent is Bounds all && body.kind=="slide")
+                {
+                    var far=all.max;
+                    all.SetMinMax(new(far.x-.05f,all.min.y,all.min.z),far);
+                    extent=all;
+                }
                 if(extent is not Bounds closed) continue;
                 // Something to aim at. It stops nobody and moves with its front.
                 var target=new GameObject(body.name+" front").AddComponent<BoxCollider>();
@@ -486,6 +498,7 @@ namespace Heliopause
                     toilet.Open(leaf,stroke);
                     panel.Show(progress);
                 }
+                else if (toilet.Works!=null) toilet.Works.Send(part.body.ToLowerInvariant(),stroke>0 ? 1 : 0,stroke);
                 else if (part.angle!=0) toilet.Turn(part.body,part.travel*stroke);
                 else toilet.Slide(part.body,part.travel*stroke);
                 return;

@@ -82,6 +82,7 @@ namespace Heliopause
             return clip;
         }
 
+        internal static AudioClip Motor => servo=servo ? servo : Servo();
         static AudioClip Servo()
         {
             float low=0, soft=0, mid=0, high=0, was=0, grain=0;

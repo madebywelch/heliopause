@@ -18,6 +18,10 @@ public sealed class EngineWash : MonoBehaviour
         [NonSerialized] public bool present=true;
         [NonSerialized] public Transform body;
         [NonSerialized] public Vector3 mouth;
+        // From the pose of that body to the frame that the flame was built in, and
+        // which way it blows now.
+        [NonSerialized] public Quaternion hold=Quaternion.identity;
+        [NonSerialized] public Vector3 way;
         public ParticleSystemForceField momentum;
     }
 
@@ -232,7 +236,14 @@ public sealed class EngineWash : MonoBehaviour
             bell.present=bore.Radius>0;
             if(!bell.present) continue;
             // A gimballed nozzle carries its flame and its light with it.
-            if(bore.Body!=null) (bell.body,bell.mouth)=(model.Rig.Body(bore.Body),bore.Point);
+            // Her table gives the mouths as the parked ship has them.
+            if(bore.Body!=null)
+            {
+                var root=model.Rig.Root;
+                bell.body=model.Rig.Body(bore.Body);
+                bell.mouth=bell.body.InverseTransformPoint(root.TransformPoint(bore.Point));
+                bell.hold=Quaternion.Inverse(bell.body.rotation)*root.rotation;
+            }
             bell.exit.localPosition=bore.Point;
             KestrelDrives.Volume(bell.flame,bell.axis,bore.Radius,bore.Reach);
         }
@@ -354,6 +365,12 @@ public sealed class EngineWash : MonoBehaviour
         float charged=active ? Mathf.Lerp(game.Output,1,transfer) : 0;
         float ignition=Mathf.Clamp01(3*spool);
         start=3*ignition*(1-ignition);
+        // Engines that turn push with the aft pair. Her bell takes over where there is
+        // no air to hold her back.
+        bool turning=game.Hull.Turning;
+        float far=!turning ? 1 : game.InOrbit || game.Route.Active ? 1 : Mathf.SmoothStep(0,1,Mathf.InverseLerp(110,260,game.PilotSpeed));
+        float push=turning ? main*(1-.45f*far) : 0;
+        main*=far;
         bool visible=false;
         float sum=0;
         pulse??=new MaterialPropertyBlock();
@@ -384,7 +401,7 @@ public sealed class EngineWash : MonoBehaviour
         for(int i=0;i<bells.Length;i++)
         {
             var bell=bells[i];
-            float demand=!bell.present ? 0 : i<4?main:spool*(i<6?loads.foreLift:loads.aftLift);
+            float demand=!bell.present ? 0 : i<4?main:Mathf.Max(spool*(i<6?loads.foreLift:loads.aftLift),(i<6?.35f:1)*push);
             bell.drive=active ? Mathf.MoveTowards(bell.drive,demand,dt*(demand>bell.drive?4:6)) : 0;
             float heat=i<4 && bell.present ? Mathf.Max(bell.drive,charged) : bell.drive;
             bool on=heat>.003f;
@@ -397,19 +414,20 @@ public sealed class EngineWash : MonoBehaviour
             }
             bell.glow.color=Color.Lerp(new Color(1,.48f,.18f),new Color(.43f,.72f,1),Mathf.Clamp01(heat*1.8f));
             bell.glow.intensity=heat*(i<4?3.2f:1.2f);
-            if(bell.body) bell.exit.SetPositionAndRotation(bell.body.TransformPoint(bell.mouth),bell.body.rotation);
+            if(bell.body) bell.exit.SetPositionAndRotation(bell.body.TransformPoint(bell.mouth),bell.body.rotation*bell.hold);
+            bell.way=bell.exit.localRotation*bell.axis;
             var p=bell.exit.position;
             float pressure=bell.drive*density;
             outlets[i]=new Vector4(p.x,p.y,p.z,pressure);
-            directions[i]=bell.axis;
+            directions[i]=bell.way;
             if(i>=4 && game.WaterSite) directions[i].w=1.35f;
             sum+=bell.drive;
             var field=bell.momentum;
             bool blowing=bell.drive>.003f && density>.04f;
             if(field.enabled!=blowing) field.enabled=blowing;
             if(!blowing) continue;
-            field.directionZ=bell.axis.z*225*pressure;
-            field.directionY=bell.axis.y*225*pressure;
+            field.directionZ=bell.way.z*225*pressure;
+            field.directionY=bell.way.y*225*pressure;
             field.gravity=-51*pressure;
         }
         MainDrive=bells[0].drive;
@@ -422,7 +440,7 @@ public sealed class EngineWash : MonoBehaviour
         SetThroats(ChamberDrive);
         dust.Advance(game,dt);
         Regolith.Advance(game,dt);
-        for(int i=4;i<bells.Length;i++) Regolith.Blow(game,bells[i].exit.position,bells[i].axis,bells[i].drive,dt);
+        for(int i=4;i<bells.Length;i++) Regolith.Blow(game,bells[i].exit.position,bells[i].way,bells[i].drive,dt);
         Regolith.Submit(game,transform);
         if(sum>0 && density>.04f)
         {
@@ -482,7 +500,7 @@ public sealed class EngineWash : MonoBehaviour
             var bell=bells[index];
             float power=bell.drive;
             float phase=Sample()*2*Mathf.PI;
-            var axis=bell.axis;
+            var axis=bell.way;
             var radial=Vector3.right*Mathf.Cos(phase)+Vector3.Cross(axis,Vector3.right)*Mathf.Sin(phase);
             var origin=bell.exit.position;
             Vector3 position=origin+axis*.12f+radial*(.18f*Sample());

@@ -377,7 +377,7 @@ namespace Heliopause
             var there=Outfits.Worn(aimed.Store.Slots[hanger].Item);
             Prompt=there!=Outfit.None ? $"E   Put on the {Outfits.Of(there).Name}" : outfit!=Outfit.None ? $"E   Hang up the {Outfits.Of(outfit).Name}" : "";
             // What lies on the shelf of a friend is his.
-            if(aimed.Ship<0) Prompt+=(Prompt.Length>0?"      ":"")+"F   Shelf";
+            if(aimed.Ship<0 && !aimed.OpenRail) Prompt+=(Prompt.Length>0?"      ":"")+"F   Shelf";
             return true;
         }
 
@@ -388,7 +388,7 @@ namespace Heliopause
 
         void OpenShelf()
         {
-            if(aimed==null || Dressing || aimed.Ship>=0) return;
+            if(aimed==null || Dressing || aimed.Ship>=0 || aimed.OpenRail) return;
             aimed.Open(this);
         }
     }

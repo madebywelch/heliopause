@@ -140,7 +140,7 @@ namespace Heliopause
             if(!wheel.Open || wheel.Seen<=0) return;
             if(!sector) { sector=Sector(false); sectorEdge=Sector(true); }
             float seen=SmoothStep(0,1,wheel.Seen);
-            var middle=new Vector2(w*.5f,h*.5f-8);
+            var middle=new Vector2(w*.5f,h*.5f);
             var plain=GUI.matrix;
             GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.identity,Vector3.one*Lerp(.93f,1,seen))*Matrix4x4.Translate(-middle);
             var grown=GUI.matrix;
@@ -175,27 +175,39 @@ namespace Heliopause
                     GUI.DrawTexture(new Rect(at.x-54,at.y-58,108,76),picture,ScaleMode.ScaleToFit);
                     GUI.color=Color.white;
                 }
-                Text(at.x-75,at.y+12,HomeWheel.Name(parts[i]),17,chosen?Color.white:Ivory,150,true);
-                Text(at.x-75,at.y+33,parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates} crates":$"{HomeShape.Kg(parts[i])} kg",13,chosen?Brass:SteelText,150,true);
+                if(!game.Hands.OnPad)
+                {
+                    var key=middle+WheelWay(i)*112;
+                    Plate(new Rect(key.x-10,key.y-10,20,20),chosen?Brass:SteelText,4,1);
+                    Text(key.x-16,key.y-14,BeltKeys[i],14,chosen?Brass:Ivory,32,true);
+                }
+                string title=parts[i]==HomeKind.Charger?"Robot pair":HomeWheel.Name(parts[i]);
+                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":$"{HomeShape.Kg(parts[i])} kg";
+                Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
+                Text(at.x-75,at.y+33,cost,13,chosen?Brass:SteelText,150,true);
             }
-            // The hub names the page, and a short line shows where the hand pushes.
-            Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
-            Text(middle.x-80,middle.y-25,HomeWheel.Pages[wheel.Page].name,21,Ivory,160,true);
-            for(int i=0;i<HomeWheel.Pages.Length;i++)
+            // Show all pages before the first click, even at the largest text setting.
+            int pages=HomeWheel.Pages.Length;
+            float width=116*pages, left=middle.x-width/2, y=middle.y-WheelRim-40;
+            Plate(new Rect(left,y,width,32),WheelPlate);
+            for(int i=0;i<pages;i++)
             {
-                float x=middle.x+(i-(HomeWheel.Pages.Length-1)*.5f)*17;
-                float size=i==wheel.Page?8:6;
-                Plate(new Rect(x-size/2,middle.y+22-size/2,size,size),i==wheel.Page?Brass:new Color(.36f,.35f,.31f),size/2);
+                float x=left+i*116;
+                Text(x,y,HomeWheel.Pages[i].name,16,i==wheel.Page?Ivory:SteelText,116,true);
+                if(i==wheel.Page) Fill(x+16,y+29,84,2,Brass);
             }
+            Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
+            Text(middle.x-80,middle.y-32,"Stock",14,SteelText,160,true);
+            Text(middle.x-80,middle.y-9,$"{game.Build.Stock:N0} kg",19,Ivory,160,true);
             if(wheel.Push.magnitude>.08f)
             {
                 var tip=middle+new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(52,WheelHub-13,Clamp01(wheel.Push.magnitude));
                 Plate(new Rect(tip.x-4,tip.y-4,8,8),wheel.Place>=0?Brass:Ivory,4);
             }
             GUI.matrix=plain;
-            string how=game.Hands.OnPad?$"{Hands.Sign(Btn.R1)}  Next page        Let go to take it":"Click  Next page        Let go to take it";
-            Plate(new Rect(middle.x-170,middle.y+WheelRim+12,340,33),new Color(WheelPlate.r,WheelPlate.g,WheelPlate.b,WheelPlate.a*seen));
-            Text(middle.x-170,middle.y+WheelRim+13,how,15,Ivory,340,true);
+            string how=game.Hands.OnPad?$"{Hands.Sign(Btn.R1)}  Next page        Let go to take it":"Click or scroll for pages        Release Q to select";
+            Plate(new Rect(left,middle.y+WheelRim+8,width,32),WheelPlate);
+            Text(left,middle.y+WheelRim+8,how,15,Ivory,width,true);
         }
     }
 }

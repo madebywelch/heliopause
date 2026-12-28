@@ -10,7 +10,7 @@ Open **HeliopauseSetup.exe**, choose **Install**, then **Play**. The launcher do
 
 Your ship is also your home. Set a course from the helm and walk back to the galley while the engines run. On the ground, listen to rain on the hull as a storm moves across the valley.
 
-Carry a storm recorder to Ochre in Kestrel, or load the hold of the Dray with a friend over LAN. A hard landing can damage the cargo, shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
+Start in Swift, sling a freight load beneath the hull or set two builders to work on a landing pad. A hard landing can damage the cargo, shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
 
 <p>
   <img src="docs/images/cabin.webp" width="49%" alt="Looking through the cabin toward the flight deck on Vesper">
@@ -23,7 +23,7 @@ Carry a storm recorder to Ochre in Kestrel, or load the hold of the Dray with a 
 2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New session** to start on Vesper.
 3. Walk to the right-hand seat and press **E**. Press **I** to start the engines, hold **Space** to lift off, then **W** to go. The mouse wheel sets top speed and **Shift** boosts.
 
-The editor shows the original ship until you press Play. Both ships load from the included Blender exports. Press **M** at the helm to [take a freight job](docs/flight-guide.md#carry-a-dispatch). Press **Esc** for controls and settings.
+The editor shows the original ship until you press Play. New sessions start in Swift. Continue returns you to your saved ship. Press **M** at the helm to [take a freight job](docs/flight-guide.md#carry-a-dispatch). Press **Esc** for controls and settings.
 
 [Flight guide](docs/flight-guide.md) · [Development and testing](docs/development.md) · [Changeable ground](docs/ground.md) · [Art and sound credits](docs/credits.md)
 

@@ -90,8 +90,9 @@ namespace Heliopause
                             if(!aboard) continue;
                         }
                         else if(job.Stage==FreightStage.Strapped && !Berthed(owner,job.Bed/VehicleBed.Receivers)) continue;
+                        else if(job.Stage==FreightStage.Slung && !LoadSlings.Borne(job)) continue;
                         cargo+=job.Kilograms;
-                        Weigh(job.Kilograms,job.Aboard ? job.Rest : job.Stage==FreightStage.Strapped ? Owned(job.Bed/VehicleBed.Receivers)?.Root.position : null);
+                        Weigh(job.Kilograms,job.Aboard ? job.Rest : job.Stage==FreightStage.Slung && ship.Slings is { } bay && job.Bed<bay.Count ? LoadSlings.Along(bay,job,job.Haul).position : job.Stage==FreightStage.Strapped ? Owned(job.Bed/VehicleBed.Receivers)?.Root.position : null);
                     }
                 // Spares count in the dock, on the deck and in a pilot's hands.
                 float spares=0;

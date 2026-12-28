@@ -162,7 +162,14 @@ namespace Heliopause
             if(world!=OceanWorld.World || weather!=(weatherScan>=0) || autoRange<minimum) autoRange=minimum;
             while(autoRange<needed) autoRange*=2;
             while(autoRange>minimum && needed<autoRange*.38f) autoRange*=.5f;
+            // With an eye for ore the far setting holds what that eye can see.
             float range=autoRange*(wide?2:1);
+            if(wide && game.Hull.OreEye && !weather)
+            {
+                float seen=OreEye.Reach(game);
+                if(Range>seen && Range<2.6f*seen) range=Range;
+                else while(range<1.1f*seen) range*=2;
+            }
             var air=weather?game.weather.Airflow:null;
             int scan=weather?(int)(air.Seconds*.5f):-1;
             uint currentSeed=OceanWorld.Seed(OceanWorld.World);

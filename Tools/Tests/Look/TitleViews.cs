@@ -11,7 +11,8 @@ namespace Heliopause
     // The title picture at fixed moments, every ship, the way in and
     // a run of single frames. HELIOPAUSE_LOOK_VIEWS=title takes the main set, and
     // title-NAME picks from it. Seconds go in a name such as title-at-150.
-    // title-tour goes through the menu as an impatient player would, and
+    // title-other captures the other title plates without changing the flight.
+    // title-tour follows a player through the menu and back after a flight, and
     // title-wait-600 leaves it alone for that many seconds.
     public static partial class LookViews
     {
@@ -39,16 +40,22 @@ namespace Heliopause
                     foreach(var at in part[3..].Split('-')) yield return Moment(view,"title-"+Stamp(int.Parse(at))+(menu?"-menu":""),int.Parse(at));
                 else if(part=="other")
                 {
-                    foreach(var ship in ShipType.Offered.ToArray())
+                    var home=view.Ship;
+                    try
                     {
-                        if(ship==game.PreviewShip) continue;
-                        game.ChooseShip(ship);
-                        // The change itself, halfway.
-                        for(double end=EditorApplication.timeSinceStartup+.22;EditorApplication.timeSinceStartup<end;) yield return Frames(1);
-                        Save("title-to-"+ship.Name);
-                        yield return Wait(2);
-                        yield return Moment(view,"title-"+ship.Name+(menu?"-menu":""),0);
+                        foreach(var ship in ShipType.All.ToArray())
+                        {
+                            // The original Surveyor has no title plate.
+                            if(ship==home || ship==ShipType.Surveyor) continue;
+                            view.Choose(ship);
+                            double end=EditorApplication.timeSinceStartup+20;
+                            while(view.Ship!=ship && EditorApplication.timeSinceStartup<end) yield return Frames(1);
+                            if(view.Ship!=ship) throw new InvalidOperationException($"The title did not load {ship}.");
+                            yield return Moment(view,"title-"+ship.Name+(menu?"-menu":""),0);
+                        }
                     }
+                    finally { view.Choose(home); }
+                    yield return Wait(1);
                 }
                 else if(part=="tour") yield return Tour(view,hud);
                 else if(part=="still")
@@ -93,9 +100,6 @@ namespace Heliopause
                 {
                     hud.enabled=true;
                     view.Clock=0;
-                    // Another ship loads another scene, which would end this run.
-                    // The title checks cover that way.
-                    game.ChooseShip(game.Hull);
                     yield return Frames(20);
                     game.RequestNew();
                     var clock=System.Diagnostics.Stopwatch.StartNew();
@@ -113,7 +117,7 @@ namespace Heliopause
             }
         }
 
-        // Small and very wide windows, both other screens, hurried choices, a
+        // Small and very wide windows, both other screens, a
         // menu nobody touches, and the menu after a flight. Continue needs a fresh
         // scene, which ends this run. perf.py goes that way with CONTINUE=1.
         static IEnumerator Tour(TitleView view,Instruments hud)
@@ -129,22 +133,12 @@ namespace Heliopause
             game.TitleSettings=true;
             yield return Settle("title-settings");
             game.TitleSettings=false;
+            var titleShip=game.PreviewShip;
             game.OpenCrew();
             yield return Settle("title-crew");
             game.Crew.CloseMenu();
-            var home=game.PreviewShip;
-            var other=home==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel;
-            foreach(int pause in new[]{1,2,5,9})
-                for(int i=0;i<30;i++)
-                {
-                    game.ChooseShip(game.PreviewShip==home?other:home);
-                    yield return Frames(pause);
-                    if(view.Ship!=game.PreviewShip) throw new InvalidOperationException("The picture and the menu name different ships.");
-                    if(i==9) Save($"title-hurry-{pause}");
-                }
-            game.ChooseShip(home);
-            yield return Wait(3);
-            Save("title-closer");
+            if(game.PreviewShip!=titleShip || view.Ship!=titleShip)
+                throw new InvalidOperationException("The title changed ships after opening the crew menu.");
             var idle=typeof(TitleView).GetField("idle",Instance);
             idle.SetValue(view,44f);
             yield return Wait(5);

@@ -1,0 +1,40 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The picture that Tools/Blender/swift/bake.py wraps round her hull: cream over teal with the
+    // chipped edge, what the sun and the engines did to it, the mended dent and the plate of another
+    // ship. The hull shader still puts dirt, rain, frost and damage on it.
+    static class SwiftPaint
+    {
+        const string Hull="Swift hull  /  Gear  /  Enamel";
+        // From the stern to the bow, and the height of the axis over her floor, as in bake.py.
+        const float Length=9, Axis=.75f;
+
+        internal static void Apply(KestrelModel level)
+        {
+            // Studs three centimetres apart, paler on top where boots rub.
+            if(level.Finish("Entry Swift floor / linoleum") is Material floor)
+            {
+                floor.SetFloat("_Grain",HullFinish.Studs);
+                floor.SetFloat("_Pitch",1/(16*.032f));
+                floor.SetFloat("_Relief",.22f);
+                floor.SetColor("_BaseColor",new Color(.17f,.185f,.18f));
+                floor.SetColor("_Tint",new Color(.33f,.35f,.34f));
+            }
+            if(level.Finish(Hull) is not Material hull) return;
+            hull.SetTexture("_BaseMap",Load("SwiftPaint"));
+            hull.SetTexture("_MakeMap",Load("SwiftPaintMake"));
+            hull.SetVector("_BaseMap_ST",new(1/Length,1,.5f,Axis));
+            hull.SetFloat("_Veneer",2);
+            hull.SetColor("_BaseColor",Color.white);
+            hull.SetColor("_Tint",Color.white);
+            // The picture has its own wear. What comes on top is what she picks up here.
+            hull.SetFloat("_Wear",0);
+            hull.SetFloat("_Soil",.25f);
+        }
+
+        static Texture2D Load(string name) => Resources.Load<Texture2D>(name) is Texture2D found && found ? found :
+            throw new System.IO.FileNotFoundException($"Missing Resources/{name}.jpg. Run Tools/Blender/swift/bake.py");
+    }
+}

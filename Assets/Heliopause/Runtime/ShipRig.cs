@@ -19,17 +19,17 @@ namespace Heliopause
 
         // The channels that drive the bodies of a hull whose parts have to wait for
         // each other. Null where every script moves its own.
-        internal readonly TurnstoneRig Works;
+        internal readonly ChannelRig Works;
 
-        internal static ShipRig Of(Transform root,ShipType ship) => new(root,ShipPlan.Load(ship.Plan),ship.Channels);
+        internal static ShipRig Of(Transform root,ShipType ship) => new(root,ShipPlan.Load(ship.Plan),ship);
 
-        ShipRig(Transform root,ShipPlan plan,bool channels)
+        ShipRig(Transform root,ShipPlan plan,ShipType ship)
         {
             Root=root;
             Plan=plan;
-            if(channels)
+            if(ship.Channels)
             {
-                Works=new(root,TurnstonePlan.Load());
+                Works=new(root,ship.Table());
                 foreach(var body in plan.bodies) bodies.Add(body.name,(Works.At(body.name),body));
                 Works.Set("parked");
                 return;
@@ -238,7 +238,7 @@ namespace Heliopause
         // The cabin asks for its furniture and its ceiling by these names.
         static string Named(string name) => name switch
         {
-            "Pilot seat" or "Helm back"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Drill seat" or "Toilet bowl"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
+            "Pilot seat" or "Pilot seat back" or "Helm back"=>"Helm", "Bunk"=>"Berth", "Dinette bench" or "Drill seat" or "Toilet bowl" or "Friend seat" or "Door sill"=>"Settee", "Stair slope"=>"Steps", "Cab roof" or "Cell roof" or "Hold ceiling"=>"Cabin overhead", _=>name
         };
 
         // Boxes and capsules only. The terrain solver takes every mesh for ground.

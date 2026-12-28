@@ -279,7 +279,7 @@ namespace Heliopause
         // To bring the sun to another side, and to look at her from below.
         static void Turn(float degrees) => ship.transform.parent.rotation=home.rotation*Quaternion.Euler(0,degrees,0);
         static void Raise(float metres) => ship.transform.parent.position=home.position+Vector3.up*metres;
-        static void Rest(TurnstoneRig rig) { rig.Set("parked"); Dry(); }
+        static void Rest(ChannelRig rig) { rig.Set("parked"); Dry(); }
 
         static (string leg,float rise)[] stance;
         static void Stand()
@@ -306,7 +306,7 @@ namespace Heliopause
             ship.Flow(new Color(.18f,.73f,.65f),1,2.4f);
         }
 
-        static IEnumerator Look(string label,Vector3 eye,Vector3 target,float fov,Action<TurnstoneRig> pose=null,int coarser=0)
+        static IEnumerator Look(string label,Vector3 eye,Vector3 target,float fov,Action<ChannelRig> pose=null,int coarser=0)
         {
             if(!Wanted(label)) yield break;
             // Camera and ship in the drawing's metres: up is counted from level ground.

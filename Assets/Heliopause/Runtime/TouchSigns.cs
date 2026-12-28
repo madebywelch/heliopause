@@ -8,7 +8,7 @@ namespace Heliopause
     internal enum Sign
     {
         None, Door, Ramp, Stair, Lamps, Fan, Heat, Water, Flush, Gear, Reactor, Engine, Drive, Wipers, Screens,
-        HeadLamps, WorkLamps, HoldLamps, Reading, Tap, HeatWater, HobFore, HobAft, Porch, Bed, Lock, Crane, Light
+        HeadLamps, WorkLamps, HoldLamps, Reading, Tap, HeatWater, HobFore, HobAft, Porch, Bed, Lock, Crane, Light, SlingIn, SlingOut
     }
 
     // Line icons on a field of 48 millimetres, y up, drawn once as distances to
@@ -179,6 +179,8 @@ namespace Heliopause
                 case Sign.Bed: Stroke(-18,12,-18,-13); Stroke(-18,-7,18,-7,18,-13); Stroke(18,-7,18,1,-6,1,-6,-7); Arc(-12,0,3); break;
                 case Sign.Lock: Box(-11,-15,11,3); Arc(0,6,7,0,180); Stroke(-7,6,-7,3); Stroke(7,6,7,3); Stroke(0,-4,0,-8); break;
                 case Sign.Crane: Stroke(-18,16,18,16); Stroke(3,16,3,3); Arc(3,-3,6,-160,250); Stroke(-9,16,-9,11); break;
+                case Sign.SlingIn: Stroke(-18,15,18,15); Stroke(-15,15,-10,-3,10,-3,15,15); Box(-6,-3,6,7); Stroke(0,-18,0,-8); Stroke(-5,-12.5f,0,-7.5f,5,-12.5f); break;
+                case Sign.SlingOut: Stroke(-18,15,18,15); Stroke(-15,15,-10,-3,10,-3,15,15); Box(-6,-3,6,7); Stroke(0,-18,0,-8); Stroke(-5,-13,0,-18,5,-13); break;
             }
         }
     }

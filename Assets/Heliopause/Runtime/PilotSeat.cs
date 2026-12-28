@@ -12,9 +12,10 @@ namespace Heliopause
         readonly Arm left, right;
         readonly Mesh glove;
         bool? reclined;
+        float heel;
 
         public static Quaternion Facing(Vector3 feet) => KestrelLounge.Contains(feet) ?
-            Quaternion.Euler(0,KestrelLounge.Yaw,0):Quaternion.identity;
+            Quaternion.Euler(0,KestrelLounge.Yaw(feet),0):Quaternion.identity;
 
         public static PilotSeat Install(Expedition game)
         {
@@ -64,12 +65,13 @@ namespace Heliopause
         public void Pose(Vector3 seat,bool externalDeck)
         {
             bool lounge=KestrelLounge.Contains(seat);
-            if(reclined!=lounge)
+            float rise=lounge ? KestrelLounge.Heel(seat) : 0;
+            if(reclined!=lounge || heel!=rise)
             {
-                reclined=lounge;
+                (reclined,heel)=(lounge,rise);
                 var suit=body.Find("Suit");
-                PlantBoot(body,suit,"Left",-1,lounge);
-                PlantBoot(body,suit,"Right",1,lounge);
+                PlantBoot(body,suit,"Left",-1,lounge,rise);
+                PlantBoot(body,suit,"Right",1,lounge,rise);
             }
             // A table may be folded away while somebody sits at it.
             if(lounge && Time.time>=due)
@@ -113,13 +115,12 @@ namespace Heliopause
             end.localScale=Vector3.one/start.lossyScale.x;
         }
 
-        static void PlantBoot(Transform body,Transform suit,string prefix,int side,bool lounge)
+        static void PlantBoot(Transform body,Transform suit,string prefix,int side,bool lounge,float drop)
         {
             // The heel sits just ahead of the end of the chair track.
             var thigh=suit.Find(prefix+"Leg pivot");
             var knee=thigh.Find(prefix+"Shin pivot");
             var ankle=knee.Find(prefix+"Boot pivot");
-            float drop=lounge?KestrelLounge.Drop:0;
             Reach(body,thigh,knee,body.TransformPoint(side*.146f,lounge?.604f:.549f,lounge?.447f:.465f));
             Reach(body,knee,ankle,body.TransformPoint(side*.158f,.0315f+.171f+drop,lounge?.561f:.598f));
             ankle.rotation=body.rotation*Quaternion.Euler(0,side*5,0);

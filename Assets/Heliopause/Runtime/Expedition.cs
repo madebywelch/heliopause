@@ -193,9 +193,9 @@ namespace Heliopause
         PilotSeat pilotSeat;
         SuitFinish suitFinish;
         SuitSkin suitSkin, pilotSkin;
-        Vector3 windowSeat=KestrelLounge.Aft;
-        float WindowYaw => Model ? KestrelLounge.Yaw : 69;
-        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet }
+        Vector3 windowSeat;
+        float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 69;
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof }
         Use focus;
 
         void Start()
@@ -248,6 +248,7 @@ namespace Heliopause
                     joinery.BindRig(rig,Model);
                     if(Hull.Ramped) CargoRamp=new DrayRamp(rig);
                     Joints=new(rig,Hull);
+                    Skylight=RoofWindow.Of(this,rig);
                     HullLevels.Install(this,Model);
                 }
                 else Interior=new KestrelInterior(this,Model);
@@ -279,8 +280,7 @@ namespace Heliopause
             else ShowDeparture();
         }
 
-        public ShipType PreviewShip => chosen??Fleet.Active;
-        internal bool CanChooseShip => Model && AtTitle;
+        public ShipType PreviewShip => Fleet.Active;
         public bool AtTitle { get; private set; }
         public bool TitleSettings { get; set; }
         Vector3 cabinEye;
@@ -684,7 +684,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet or Use.Roof) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -719,7 +719,7 @@ namespace Heliopause
             OfferCrane();
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
-            else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) UseVehicle();
+            else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
             Simulate(k,dt);
@@ -778,6 +778,7 @@ namespace Heliopause
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
             Joints?.Tick(this,dt);
+            Skylight?.Tick(dt);
             UpdateView(dt);
             TickChange(dt);
             closets.Follow(this,dt);
@@ -836,7 +837,9 @@ namespace Heliopause
         {
             focus = Use.None;
             Prompt = "";
+            climbs=false;
             Stowing=false;
+            slinging=Slinging.None;
             reeled=null;
             if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose) return;
             if (Seat != Station.Walking)
@@ -847,6 +850,7 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+                if(AimRoof(ray)) return;
                 if(AimWreck(ray)) return;
                 // Full hands have prompts of their own, and in the sea they must not hide the way out.
                 if(Feet.Water>.05f && AimLadder()) return;
@@ -920,7 +924,7 @@ namespace Heliopause
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
                     windowSeat=cushion;
                     focus=Use.Desk;
-                    Prompt=Model.Driller ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion==KestrelLounge.Fore ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
+                    Prompt=Hull.Air.Airy ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")
@@ -967,6 +971,7 @@ namespace Heliopause
                 case Use.Dig: DigOut(); break;
                 case Use.ClimbOut: ClimbOut(); break;
                 case Use.ClimbIn: ClimbIn(); break;
+                case Use.Roof: UseRoof(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
                 case Use.Crane: TakeCrane(); break;
@@ -1692,7 +1697,7 @@ namespace Heliopause
                 var center=level*(Vector3.up*(1-seaCameraOffset+Local.SurfaceRise));
                 var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
-                float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model ? Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
+                float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model ? ObservedHull.Size.z<15 ? 15 : Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
                 if(!InOrbit && Altitude<OceanWorld.LocalRange)
                 {
                     // The terrain moves around the ship each tick. Test the whole

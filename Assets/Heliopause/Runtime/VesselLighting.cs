@@ -20,7 +20,21 @@ namespace Heliopause
             Bay=Box(new(-2.4f,-.23f,-8.75f),new(2.4f,3,4.77f)),
             // The driller's: cab and loft, lock and workshop under the loft, drill room.
             House=Box(new(-2.05f,1.15f,4.5f),new(2.05f,3.95f,11.45f)), Shop=Box(new(-2.62f,-.23f,3.95f),new(2.62f,2.28f,6.9f)),
-            Well=Box(new(-2.65f,0,-.05f),new(2.65f,2.42f,4.3f));
+            Well=Box(new(-2.65f,0,-.05f),new(2.65f,2.42f,4.3f)),
+            // The van's: helm, porch, and the cabin with its washroom.
+            Helm=Box(new(-1.85f,-.45f,1),new(1.85f,2.6f,4.5f)), Porch=Box(new(-1.85f,-.2f,-1.2f),new(1.85f,2.6f,1.2f)), Berth=Box(new(-1.85f,-.2f,-3.9f),new(1.85f,2.55f,-1));
+
+        // One image of a room: where it is taken, the box that it is seen in, its edge in
+        // pixels and how far it reaches. Cabin first, then the lock, then what lies behind it.
+        internal readonly struct Image
+        {
+            internal readonly string Name;
+            internal readonly Vector3 At;
+            internal readonly Bounds Box;
+            internal readonly int Size;
+            internal readonly float Range;
+            internal Image(string name,Vector3 at,Bounds box,int size,float range) => (Name,At,Box,Size,Range)=(name,at,box,size,range);
+        }
 
         static Bounds Box(Vector3 low,Vector3 high) => new((low+high)*.5f,high-low);
 
@@ -89,18 +103,8 @@ namespace Heliopause
                 }
 
             if(!QualitySettings.realtimeReflectionProbes || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
-            if(game.Model && game.Model.Driller)
-            {
-                Probe("Cabin radiance",new(0,2.6f,8.2f),RoomImages.House,256,8,.68f);
-                Probe("Lock radiance",new(-.2f,1.35f,5.4f),RoomImages.Shop,64,5,.6f);
-                Probe("Drill room radiance",new(1.3f,1.5f,2.9f),RoomImages.Well,128,12,.68f);
-            }
-            else if(Fleet.Active.Plan!=null)
-            {
-                Probe("Cabin radiance",new(0,2.5f,13),RoomImages.Cell,256,12,.68f);
-                Probe("Lock radiance",new(0,1.35f,6.2f),RoomImages.Lock,64,5,.6f);
-                Probe("Hold radiance",new(0,1.4f,-.4f),RoomImages.Bay,128,12,.68f);
-            }
+            if(Fleet.Active.Radiance is { } images)
+                foreach(var image in images) Probe(image.Name,image.At,image.Box,image.Size,image.Range,image.Size==64 ? .6f : .68f);
             else if(Kestrel.Active)
             {
                 Probe("Cabin radiance",new(0,1.48f,3.6f),RoomImages.Cabin,256,14,.68f);

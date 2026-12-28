@@ -4,11 +4,6 @@ namespace Heliopause
 {
     public static class Kestrel
     {
-        // Older flight replays use the original four contact patches. Select the
-        // airframe once, before any terrain, physics or rendering cache is built.
-        internal static readonly ShipType Rig = ShipType.Named(System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")) is ShipType named ?
-            named.Model==null ? named : ShipType.Kestrel :
-            !Application.isEditor || !Application.isBatchMode ? ShipType.Kestrel : ShipType.Surveyor;
         public static bool Active => Fleet.Active!=ShipType.Surveyor;
         public static Vector3 Spawn => (Fleet.Active.Deck??ShipType.Kestrel.Deck).Spawn;
     }
@@ -25,6 +20,7 @@ namespace Heliopause
         void Awake()
         {
             if(!weather) return;
+            windowSeat=KestrelLounge.Aft;
             if(!Kestrel.Active)
             {
                 WalkHull.BuildSurveyor(weather.transform);
