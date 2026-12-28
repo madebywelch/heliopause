@@ -580,9 +580,10 @@ namespace Heliopause
             var recovered=new JourneyStore(root);
             var ledger=new CourierManifest();
             Require(old.Contains("\"Inspected\":true") && !recovered.Recovered && recovered.Latest!=null &&
-                ledger.Restore(recovered.Latest.Cargo,recovered.Latest.Credits,3,2) &&
-                ledger.Focus.Name=="Isotope samples" && ledger.Focus.Value==item.Value &&
-                ledger.Focus.LoadedOnce && ledger.Focus.Revision==item.Revision && ledger.Credits==1200,
+                ledger.Restore(recovered.Latest.Cargo,recovered.Latest.Credits,recovered.Latest.Focus) &&
+                ledger.Focus is { } order && order.Id==item.Id && order.Slot==item.Slot && order.Condition==item.Condition &&
+                order.Name=="Isotope samples" && order.Value==item.Value &&
+                order.LoadedOnce && order.Revision==item.Revision && ledger.Credits==1200,
                 "original isotope shipment restores its identity, condition and payout");
             legacy.Cargo=new[]{ledger.Focus};
             Require(recovered.Write(legacy) && new JourneyStore(root).Latest.Cargo[0].Name=="Isotope samples" &&

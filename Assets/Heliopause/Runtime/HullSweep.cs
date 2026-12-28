@@ -385,6 +385,17 @@ namespace Heliopause
             return fitted && support.Loads(Quaternion.Inverse(game.Rotation)*Vector3.up,sampledMask,height,share,out belly);
         }
 
+        // The streamed bed supports the keel on both sides of the waterline.
+        static bool FloorNormal(double x,double z,out Vector3 normal)
+        {
+            const float span=.10f;
+            normal=default;
+            if(!OceanWorld.TryFloor(x-span,z,out float left) || !OceanWorld.TryFloor(x+span,z,out float right) ||
+               !OceanWorld.TryFloor(x,z-span,out float back) || !OceanWorld.TryFloor(x,z+span,out float front)) return false;
+            normal=new Vector3(left-right,2*span,back-front).normalized;
+            return true;
+        }
+
         // A fresh berm carries the hull over a broad footprint. Keep the
         // exact floor for clearance, but never treat a one-metre cut face as
         // a rigid launch ramp. Use the same published mesh as the sweep.
@@ -444,14 +455,7 @@ namespace Heliopause
             // The landing target includes suspension compression. Only the
             // actual surface normal belongs in the impulse and friction solve.
             Deck(x,z,out var hitNormal);
-            if(hitNormal.sqrMagnitude>.5f) contactNormal=hitNormal;
-            else
-            {
-                const float span=.10f;
-                if(OceanWorld.TryFloor(x-span,z,out float left) && OceanWorld.TryFloor(x+span,z,out float right) &&
-                    OceanWorld.TryFloor(x,z-span,out float back) && OceanWorld.TryFloor(x,z+span,out float front))
-                    contactNormal=new Vector3(left-right,2*span,back-front).normalized;
-            }
+            if(hitNormal.sqrMagnitude>.5f || FloorNormal(x,z,out hitNormal)) contactNormal=hitNormal;
             contactNormal=BearingNormal(x,z,contactNormal);
             return floor;
         }
@@ -562,8 +566,9 @@ namespace Heliopause
                 if(kind==Matter.Ground && game.Local.Skidding)
                 {
                     var spot=prior*point;
-                    if(OceanWorld.TryLand(game.Local.Latitude*OceanWorld.Radius+spot.x,game.Local.Longitude*OceanWorld.Radius+spot.z,
-                        out _,out var land) && land.y>.74f) return true;
+                    double east=game.Local.Latitude*OceanWorld.Radius+spot.x, north=game.Local.Longitude*OceanWorld.Radius+spot.z;
+                    // TryLand ends at the waterline, before the stern leaves the ground.
+                    if((OceanWorld.TryLand(east,north,out _,out var land) || FloorNormal(east,north,out land)) && land.y>.74f) return true;
                 }
                 if(up<=.12f) return false;
                 // A shoe also stands on the edge of one.

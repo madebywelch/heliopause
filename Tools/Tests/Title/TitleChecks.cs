@@ -168,6 +168,13 @@ namespace Heliopause
                 }
             }
             Require(game && complete && !game.Boarding && !game.AtTitle && !game.Paused && game.eyes.enabled,"the player stands in the finished ship");
+            // The lens has stopped drawing but the curtain still covers the controls.
+            bool outside=game.Exterior;
+            Tap(UnityEngine.InputSystem.Key.V);
+            view.Repaint();
+            yield return null;
+            Tap();
+            Require(TitleView.Covers && game.Hands.Context==Ctx.Entry && game.Exterior==outside,"V cannot change the camera through the black curtain");
             foreach(var part in way.Parts) Require(part.Done && part.Began>=0 && part.Ended>=part.Began,$"{part.Name} was measured, {part.Began:F2} to {part.Ended:F2} s");
             Require(moves[Array.FindIndex(way.Parts,p=>p.Step==WayIn.Step.Sky)]>8,"the sky counts its own frames");
             Debug.Log("TITLE "+way.Report());

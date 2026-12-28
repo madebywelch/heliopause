@@ -505,6 +505,14 @@ namespace Heliopause
                 return;
             }
             if(AdvanceWay()) return;
+            // The flight is ready before its first picture. Keep it running
+            // without pilot input until the loading view uncovers the cabin.
+            if(hands.Context==Ctx.Entry)
+            {
+                CrewInput(null);
+                if(!Paused || Crew.Active) Simulate(null,Time.deltaTime);
+                return;
+            }
             if(Lost) SetPointer(true);
             // The open settings use keys and buttons first.
             if(GetComponent<Instruments>()?.MenuInput(k)==true)

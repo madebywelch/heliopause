@@ -27,7 +27,8 @@ namespace Heliopause
         const float Snap=6;
         const float RutOpens=5, RutCloses=4; // m/s
 
-        struct Rut { internal double east,north; internal float depth; internal bool open; }
+        [Serializable]
+        internal struct Rut { public double east,north; public float depth; public bool open; }
         // Port shoes, starboard shoes and belly.
         readonly Rut[] ruts=new Rut[3];
         // Depth of the four shoes and the belly, and the force on each per kilogram.
@@ -45,6 +46,54 @@ namespace Heliopause
         internal Vector3 FurrowMouth { get; private set; }
         internal float FurrowRock { get; private set; }
         internal float FurrowSnow { get; private set; }
+
+        // A moving hull on the ground is neither parked nor waiting in a hover.
+        // Keep its slip, the cut in progress and the hit that has just been charged.
+        // The course already records its position, attitude and linear velocity.
+        [Serializable]
+        internal struct SkidRecord
+        {
+            public Vector3 Spin, Struck;
+            public float Gap, Aloft, Touch, Plunge, Quiet, Crush;
+            public float[] Sunk, Brake;
+            public Rut[] Ruts;
+
+            internal readonly bool Valid
+            {
+                get
+                {
+                    if(Sunk is not { Length:5 } || Brake is not { Length:5 } || Ruts is not { Length:3 } ||
+                        !(Spin.sqrMagnitude<=Whirl*Whirl+.001f && Struck.sqrMagnitude<10000 &&
+                          Gap is >=0 and <1 && Aloft is >=0 and <.3f && Touch is >=0 and <=1 &&
+                          Plunge is >=0 and <=BellyDepth && Quiet is >=0 and <=1.5f && Crush is >=0 and <=.22f)) return false;
+                    for(int i=0;i<5;i++)
+                        if(!(Sunk[i] is >=0 and <=BellyDepth && Brake[i] is >=0 and <=MaxAcceleration)) return false;
+                    foreach(var rut in Ruts)
+                        if(!(Math.Abs(rut.east)<1e8 && Math.Abs(rut.north)<1e8 && rut.depth is >=0 and <=BellyDepth)) return false;
+                    return true;
+                }
+            }
+        }
+
+        internal SkidRecord CaptureSkid()
+        {
+            if(!Skidding || Offshore || lifting || Ploughing || Clearance>=1 || !(Tumbling || touch>0 || Furrowing>0)) return default;
+            return new SkidRecord
+            {
+                Spin=AngularVelocity, Struck=struck, Gap=Clearance, Aloft=aloft, Touch=touch, Plunge=plunge,
+                Quiet=quietTime, Crush=crushDelay, Sunk=(float[])sunk.Clone(), Brake=(float[])brake.Clone(), Ruts=(Rut[])ruts.Clone()
+            };
+        }
+
+        internal void RestoreSkid(in SkidRecord skid,bool tumble)
+        {
+            (Tumbling,AngularVelocity,Clearance)=(tumble,skid.Spin,skid.Gap);
+            (struck,quietTime,crushDelay)=(skid.Struck,skid.Quiet,skid.Crush);
+            (aloft,touch,plunge)=(skid.Aloft,skid.Touch,skid.Plunge);
+            skid.Sunk.CopyTo(sunk,0);
+            skid.Brake.CopyTo(brake,0);
+            skid.Ruts.CopyTo(ruts,0);
+        }
 
         void Furrow(Expedition game,ref Vector3 v,Vector3 drive,Vector3 input,float press,Vector3 normal,in ShipMass mass,float floor,bool touched,float dt)
         {

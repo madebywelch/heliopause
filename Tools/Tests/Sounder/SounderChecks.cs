@@ -73,7 +73,10 @@ namespace Heliopause
                 else Require(plating.Length==0,"survey cutter has no freighter parts");
                 type.Walls.Build(rig);
                 Record(label,model,rig,captures);
-                var group=rig.Find(KestrelWalk.StructureName+"/Sounder hull");
+                var structure=rig.Find(KestrelWalk.StructureName);
+                var group=structure.Find(WalkHull.Cladding);
+                var plates=structure.Find(WalkHull.Plating);
+                Require(plates && plates.GetComponent<BoxCollider>(),label+" hull plating");
                 Require((group!=null)==heavy,label+" walking surfaces");
                 if(heavy)
                 {
@@ -102,7 +105,9 @@ namespace Heliopause
                     Require(!Obstructed(0,1.48f,-7.28f),"reactor clearance");
                     var guest=new GameObject("Guest").transform;
                     ShipType.Kestrel.Walls.Build(guest);
-                    Require(!guest.Find(KestrelWalk.StructureName+"/Sounder hull") && Fleet.Active==type,"guest isolation");
+                    var visitor=guest.Find(KestrelWalk.StructureName);
+                    Require(visitor.Find(WalkHull.Plating) && !visitor.Find(WalkHull.Cladding) &&
+                        Fleet.Active==type,"guest isolation");
                     guest.gameObject.SetActive(false);
                     foreach(var part in plating.Where(WeatherShell.Pressure))
                     {

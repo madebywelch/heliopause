@@ -29,7 +29,8 @@ namespace Heliopause
             Line($"seats spawn {At(Kestrel.Spawn)}, helm {At(KestrelHelm.Seat)}, eye {At(KestrelHelm.Eye)}, exit {At(KestrelWalk.HelmExit)}");
             Line($"seats lounge {At(KestrelLounge.Aft)}, {At(KestrelLounge.Fore)}, berth {At(KestrelWalk.BerthApproach)}");
             for(int i=0;i<4;i++) Line($"leg {i} foot {At(KestrelGear.Feet[i])} socket {At(KestrelGear.Socket(i))}");
-            for(int i=0;i<type.Bays;i++) Line($"bay {i} {At(type.Bay(i))}");
+            // Cases stand freely. Guidance and recovery share this starting point.
+            if(type.Carries) Line($"cargo guide {At(type.Floor)} case {At(FreightCase.Size)}");
             var air=type.Air;
             foreach(ShipAir.Room room in Enum.GetValues(typeof(ShipAir.Room))) Line($"room {room} {air.Volume(room):0.##} m3");
             foreach(var door in air.Doors) Line($"door {door.Control} {door.A} {door.B}");

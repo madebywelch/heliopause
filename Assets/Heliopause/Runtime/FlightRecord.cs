@@ -22,8 +22,10 @@ namespace Heliopause
         public bool Rolling;
         // Thrown about by the ground just then.
         public bool Tumbling;
+        public ProximityFlight.SkidRecord Skid;
+        internal readonly bool Sliding => Lies==Rest.Flying && Course.Way==VesselCourse.Motion.Moored && Skid.Valid;
 
-        public bool Engine, Holding, Cruising, Cut, Gear;
+        public bool Engine, Holding, Cruising, Cut, Gear, GearKept;
         public float Spool, Limit, Pace;
         // The chosen world, or -1.
         public int Bound;
@@ -199,7 +201,7 @@ namespace Heliopause
             var flight=new FlightRecord
             {
                 Present=true, Left=FlightRecord.Now, Course=VesselCourse.Capture(this),
-                Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown,
+                Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown, GearKept=gearKept,
                 Spool=EngineSpool, Limit=Limiter, Pace=cruiseSpeed, Bound=Route.Selected,
                 Locked=doorsLocked, Hatch=open, Boarding=boarding, Stern=RampRequested, Treads=spaceSteps, Slide=slide,
                 Ramp=CargoRamp?.Progress??0, Slope=CargoRamp?.SlopeDegrees??0, Pilot=CapturePilot(), Cabin=CaptureCabin(),
@@ -215,7 +217,11 @@ namespace Heliopause
                 (flight.Depth,flight.List,flight.Rolling)=(Local.WaveHeight-Local.Position.y,Local.Heel,Local.Active);
             }
             else if(!Hovering) flight.State=(int)(FreightLanded && !Local.HullRest && !Local.Bedded ? FlightRecord.Rest.Landed : FlightRecord.Rest.Wreck);
-            else flight.Tumbling=Local.Tumbling || Local.Ploughing;
+            else
+            {
+                flight.Tumbling=Local.Tumbling || Local.Ploughing;
+                flight.Skid=Local.CaptureSkid();
+            }
             return flight;
         }
 
@@ -316,7 +322,8 @@ namespace Heliopause
             // The path itself where the ship still falls freely.
             if(course.Way==VesselCourse.Motion.Moored) Local.ManualEntry(path.Latitude,path.Angle,path.Altitude,path.LocalVelocity);
             else Local.ManualEntry(path);
-            if(flight.Tumbling) Local.Clear();
+            if(flight.Sliding) Local.RestoreSkid(flight.Skid,flight.Tumbling);
+            else if(flight.Tumbling) Local.Clear();
         }
 
         // On its mark, at the angle it had there.
@@ -331,6 +338,7 @@ namespace Heliopause
         void Reopen(in FlightRecord flight)
         {
             GearDown=flight.Gear;
+            gearKept=!GearDown && flight.GearKept;
             doorsLocked=flight.Locked;
             boarding=flight.Boarding;
             open=flight.Hatch;
@@ -351,7 +359,7 @@ namespace Heliopause
             Limiter=flight.Limit;
             ThrustCut=flight.Cut;
             // In the air nothing holds a ship but its own lift, so it waits in a hover.
-            bool aloft=flight.Lies==FlightRecord.Rest.Flying && !InOrbit && flight.Course.Way==VesselCourse.Motion.Moored;
+            bool aloft=flight.Lies==FlightRecord.Rest.Flying && !InOrbit && flight.Course.Way==VesselCourse.Motion.Moored && !flight.Sliding;
             bool able=Power.Live && damage.Integrity>0 && !Bay.Isolated && Mass.Lift>=Orbit.GravityAt(Altitude);
             EngineOn=able && (aloft || flight.Engine);
             EngineSpool=EngineOn ? aloft ? 1 : flight.Spool : 0;

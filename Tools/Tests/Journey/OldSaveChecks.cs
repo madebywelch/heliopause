@@ -3,6 +3,7 @@
 // a new session started in each ship. Never regenerate them.
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using UnityEditor;
@@ -118,13 +119,24 @@ namespace Heliopause
                 SessionState.EraseInt(Key);
                 Require(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError) && Fleet.Active==ship && game.Hull==ship &&
                     game.Model.Type==ship && Fleet.Active==ship,$"continue flies the {ship}");
-                Require(game.Manifest.Capacity==ship.Bays && (game.CargoRamp!=null)==ship.Trike && (game.Trike!=null)==ship.Trike &&
+                // Both flights predate loose goods. Freight orders and the ship locker have separate limits.
+                Require(game.Manifest.Capacity==CourierManifest.Limit && game.Manifest.Count==0 && game.Manifest.Credits==1200 &&
+                    game.Stores.Slots.Length==ItemStore.Ship && Array.TrueForAll(game.Stores.Slots,slot=>slot.Empty),
+                    $"{ship} opens with its credits, empty manifest and empty locker");
+                Require(game.Pack[0]==Inventory.Tool.Cartridge && game.Pack.Reserve==180 && game.Pack[1]==Inventory.Tool.Monocular &&
+                    game.Pack[2]==Inventory.Tool.Detector && game.Pack.Selected==0,$"{ship} retains the old belt and bottle");
+                Require((game.CargoRamp!=null)==ship.Trike && (game.Trike!=null)==ship.Trike && (game.Drover!=null)==ship.Trike &&
                     game.Cells.Ledger.All.Count==(ship.Trike?6:0) && game.Mass.DryKg==ship.DryKg,
-                    $"{ship} bays, ramp, trike, cells and weight");
+                    $"{ship} ramp, vehicles, cells and weight");
                 Journey.Save(game);
                 string json=Json(Path.Combine(Root,"Journey.sav"));
                 Require(json.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")) &&
                     json.Contains($"\"Version\":{JourneyRecord.Schema},"),$"the next save numbers the {ship}");
+                var written=new JourneyStore(Root);
+                Require(!written.Recovered && written.Latest is { } saved && saved.Hull==ship &&
+                    saved.Credits==game.Manifest.Credits && saved.Cargo.Length==game.Manifest.Count &&
+                    saved.Pack.SequenceEqual(game.Pack.Store.Slots) && saved.Stores.SequenceEqual(game.Stores.Slots),
+                    $"the numbered {ship} keeps the manifest, pack and locker on disk");
                 Debug.Log("PASS old journey resumed");
                 EditorApplication.Exit(0);
             }

@@ -1,15 +1,15 @@
-ship Kestrel, 1472 parts
-mass 14660 accelerate 1 drag 1 turn 1 struts 1 trim 0
-mass 14995 accelerate 0.9776592 drag 0.9776592 turn 0.9776592 struts 1.02285135 trim 0
-mass 15154 accelerate 0.9674013 drag 0.9674013 turn 0.9674013 struts 1.03369713 trim 0
-mass 17160 accelerate 0.85431236 drag 0.85431236 turn 0.85431236 struts 1.17053211 trim 0
+ship Kestrel, 1470 parts
+mass 15860 accelerate 1 drag 1 turn 1 struts 1 trim 0
+mass 16195 accelerate 0.9793146 drag 0.9793146 turn 0.9776592 struts 1.02112234 trim 0
+mass 16354 accelerate 0.9697933 drag 0.9697933 turn 0.9674013 struts 1.0311476 trim 0
+mass 18360 accelerate 0.863834441 drag 0.863834441 turn 0.85431236 struts 1.60096264 trim 0
 seats spawn 0 0.06 4.4, helm 0.91 0 8.83, eye 0 1.35 0.09, exit 0 0.045 8.54
 seats lounge 2.674 -0.077 2.7775, 2.674 -0.077 3.5825, berth -1.28 0.03 6.77
 leg 0 foot -2.3529 -2.175 8.737 socket -2.1 -0.68 8.1
 leg 1 foot 2.3529 -2.175 8.737 socket 2.1 -0.68 8.1
 leg 2 foot -3.7436 -2.175 -9.4783 socket -3.25 -0.39 -8.7
 leg 3 foot 3.7436 -2.175 -9.4783 socket 3.25 -0.39 -8.7
-bay 0 1.737 1.292 -5.1
+cargo guide 0.9 0.18 -4.75 case 0.46 0.36 0.26
 room Cabin 160 m3
 room Engineering 29 m3
 room Cargo 0 m3
@@ -261,8 +261,8 @@ walk Cabin overhead box 0 0 0 size 7.1 0.3 1.422 at 0 2.5444 0.0061 turned 354.6
 walk Cabin overhead box 0 0 0 size 7.14 0.3 4.4976 at 0 2.6699 2.956 turned 358.4657 0 0
 walk Cabin overhead box 0 0 0 size 6.6 0.3 2.9243 at 0 2.6196 6.6613 turned 4.3383 0 0
 walk Cabin overhead box 0 0 0 size 5.8 0.3 1.9679 at 0 2.4674 9.0815 turned 2.4959 0 0
-walk Cabin overhead box 0 0 0 size 5.06 0.3 1.4679 at 0 2.3873 10.7828 turned 2.9609 0 0
-walk Cabin overhead box 0 0 0 size 3.66 0.3 1.1967 at 0 2.3299 12.0951 turned 1.9415 0 0
+walk Cabin overhead box 0 0 0 size 4.4 0.3 1.4679 at 0 2.3873 10.7828 turned 2.9609 0 0
+walk Cabin overhead box 0 0 0 size 2.7 0.3 1.1967 at 0 2.3299 12.0951 turned 1.9415 0 0
 walk Windscreen box 0 0 0 size 0.7267 2.2402 0.116 at -0.3231 1.1422 12.9672 turned 337.1064 347.8299 3.8899
 walk Windscreen box 0 0 0 size 0.7267 2.2402 0.116 at 0.3231 1.1422 12.9672 turned 337.1064 12.1701 356.1101
 walk Windscreen box 0 0 0 size 0.6966 2.3003 0.116 at -0.9278 1.1403 12.7363 turned 338.5796 330.1489 8.9772
@@ -277,115 +277,62 @@ walk Windscreen box 0 0 0 size 2.3074 2.1442 0.116 at -3.2554 1.1581 8.4755 turn
 walk Windscreen box 0 0 0 size 2.3074 2.1442 0.116 at 3.2554 1.1581 8.4755 turned 354.5 76.992 357.8846
 walk Windscreen box 0 0 0 size 2.3142 2.1138 0.116 at -3.6362 1.1927 6.275 turned 355.515 277.8852 359.3795
 walk Windscreen box 0 0 0 size 2.3142 2.1138 0.116 at 3.6362 1.1927 6.275 turned 355.515 82.1148 0.6205
-walk End shell box 0 0 0 size 10.73 0.635 0.7 at 0 0.9925 -12.35 turned 0 0 0
-walk End shell box 0 0 0 size 11.65 1.56 0.75 at 0 0.985 -11.625 turned 0 0 0
-walk End shell box 0 0 0 size 11.85 2.42 1 at 0 0.935 -10.75 turned 0 0 0
-walk End shell box 0 0 0 size 11.86 2.905 0.57 at 0 0.8775 -9.965 turned 0 0 0
-walk Keel box 0 0 0 size 7.1492 0.776 0.98 at 0 -0.372 -9.19 turned 0 0 0
-walk Pressure deck box 0 0 0 size 11.72 0.4112 0.98 at 0 -0.1896 -9.19 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 4.24 0.375 0.98 at 0 2.1675 -9.19 turned 0 0 0
-walk Shoulder box 0 0 0 size 3.825 0.27 0.98 at -3.9475 1.305 -9.19 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.6152 1.0201 at -5.77 0.4124 -9.19 turned 0 5.8263 0
-walk Shoulder box 0 0 0 size 3.825 0.27 0.98 at 3.9475 1.305 -9.19 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.6152 1.0201 at 5.77 0.4124 -9.19 turned 0 354.1737 0
-walk Keel box 0 0 0 size 6.7466 0.971 1.6 at 0 -0.4695 -7.9 turned 0 0 0
-walk Pressure deck box 0 0 0 size 11.06 0.5126 1.6 at 0 -0.2403 -7.9 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 4.24 0.4 1.6 at 0 2.18 -7.9 turned 0 0 0
-walk Shoulder box 0 0 0 size 3.495 0.27 1.6 at -3.7825 1.305 -7.9 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.7166 1.7302 at -5.44 0.3617 -7.9 turned 0 19.2901 0
-walk Shoulder box 0 0 0 size 3.495 0.27 1.6 at 3.7825 1.305 -7.9 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.7166 1.7302 at 5.44 0.3617 -7.9 turned 0 340.71 0
-walk Keel box 0 0 0 size 6.1061 1.091 0.9 at 0 -0.5295 -6.65 turned 0 0 0
-walk Pressure deck box 0 0 0 size 10.01 0.575 0.9 at 0 -0.2715 -6.65 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 4.24 0.44 0.9 at 0 2.2 -6.65 turned 0 0 0
-walk Shoulder box 0 0 0 size 2.97 0.27 0.9 at -3.52 1.305 -6.65 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.779 1.0597 at -4.915 0.3305 -6.65 turned 0 28.5658 0
-walk Shoulder box 0 0 0 size 2.97 0.27 0.9 at 3.52 1.305 -6.65 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.779 1.0597 at 4.915 0.3305 -6.65 turned 0 331.4342 0
-walk Keel box 0 0 0 size 5.5571 1.186 0.9 at 0 -0.577 -5.75 turned 0 0 0
-walk Pressure deck box 0 0 0 size 9.11 0.6244 0.9 at 0 -0.2962 -5.75 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 4.24 0.525 0.9 at 0 2.2425 -5.75 turned 0 0 0
-walk Shoulder box 0 0 0 size 2.52 0.27 0.9 at -3.295 1.305 -5.75 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.8284 1.024 at -4.465 0.3058 -5.75 turned 0 24.4919 0
-walk Shoulder box 0 0 0 size 2.52 0.27 0.9 at 3.295 1.305 -5.75 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 1.8284 1.024 at 4.465 0.3058 -5.75 turned 0 335.5081 0
-walk Keel box 0 0 0 size 5.2435 1.238 2.4 at -0.0318 -0.601 -4.1 turned 0 0 0
-walk Pressure deck box 0 0 0 size 6.94 0.6524 2.4 at -0.88 -0.3082 -4.1 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 6.3745 0.635 2.4 at -0.5973 2.3675 -4.1 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.696 0.36 2.4 at -4.002 2.22 -4.1 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8144 2.435 at -4.26 0.7728 -4.1 turned 0 0 0
-walk Keel box 0 0 0 size 5.2826 1.268 1.54 at 0 -0.616 -2.13 turned 0 0 0
-walk Pressure deck box 0 0 0 size 8.66 0.668 1.54 at 0 -0.316 -2.13 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 7.5342 0.865 1.54 at 0 2.4825 -2.13 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.6928 0.36 1.54 at -3.9836 2.22 -2.13 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.83 1.5755 at -4.24 0.765 -2.13 turned 0 1.4879 0
-walk Shoulder box 0 0 0 size 0.6928 0.36 1.54 at 3.9836 2.22 -2.13 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.83 1.5755 at 4.24 0.765 -2.13 turned 0 358.5121 0
-walk Keel box 0 0 0 size 5.2064 1.3155 2.08 at 0 -0.6398 -0.32 turned 0 0 0
-walk Pressure deck box 0 0 0 size 8.535 0.6927 2.08 at 0 -0.3284 -0.32 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 7.4255 0.52 2.08 at 0 2.85 -0.32 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.6828 0.52 2.08 at -3.9261 2.17 -0.32 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8847 2.1167 at -4.1775 0.7677 -0.32 turned 0 2.3401 0
-walk Shoulder box 0 0 0 size 0.6828 0.52 2.08 at 3.9261 2.17 -0.32 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8847 2.1167 at 4.1775 0.7677 -0.32 turned 0 357.6599 0
-walk Keel box 0 0 0 size 5.1027 1.3155 1.4 at 0 -0.6398 1.42 turned 0 0 0
-walk Pressure deck box 0 0 0 size 8.365 0.6927 1.4 at 0 -0.3284 1.42 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 7.2776 0.6225 1.4 at 0 2.9013 1.42 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.6692 0.52 1.4 at -3.8479 2.17 1.42 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8847 1.4376 at -4.0925 0.7677 1.42 turned 0 3.4744 0
-walk Shoulder box 0 0 0 size 0.6692 0.52 1.4 at 3.8479 2.17 1.42 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8847 1.4376 at 4.0925 0.7677 1.42 turned 0 356.5256 0
-walk Keel box 0 0 0 size 4.9959 1.2905 1.3 at 0 -0.6273 2.77 turned 0 0 0
-walk Pressure deck box 0 0 0 size 8.19 0.6797 1.3 at 0 -0.3219 2.77 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 7.1253 0.6415 1.3 at 0 2.9108 2.77 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.6552 0.52 1.3 at -3.7674 2.17 2.77 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8717 1.3381 at -4.005 0.7742 2.77 turned 0 3.9603 0
-walk Shoulder box 0 0 0 size 0.6552 0.52 1.3 at 3.7674 2.17 2.77 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8717 1.3381 at 4.005 0.7742 2.77 turned 0 356.0397 0
-walk Keel box 0 0 0 size 4.8587 1.261 1.78 at 0 -0.6125 4.31 turned 0 0 0
-walk Pressure deck box 0 0 0 size 7.965 0.6644 1.78 at 0 -0.3142 4.31 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 6.9296 0.636 1.78 at 0 2.908 4.31 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.6372 0.52 1.78 at -3.6639 2.17 4.31 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8564 1.8201 at -3.8925 0.7818 4.31 turned 0 4.3372 0
-walk Shoulder box 0 0 0 size 0.6372 0.52 1.78 at 3.6639 2.17 4.31 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 2.8564 1.8201 at 3.8925 0.7818 4.31 turned 0 355.6628 0
-walk Keel box 0 0 0 size 4.511 1.1805 2.9 at 0 -0.5722 6.65 turned 0 0 0
-walk Pressure deck box 0 0 0 size 7.395 0.6225 2.9 at 0 -0.2933 6.65 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 6.4337 0.538 2.9 at 0 2.859 6.65 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.5916 0.52 2.9 at -3.4017 2.17 6.65 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.8245 2.9674 at -3.6075 -0.1923 6.65 turned 0 8.5308 0
-walk Shoulder box 0 0 0 size 0.5916 0.52 2.9 at 3.4017 2.17 6.65 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.8245 2.9674 at 3.6075 -0.1923 6.65 turned 0 351.4692 0
-walk Keel box 0 0 0 size 3.965 1.0375 1.95 at 0 -0.5008 9.075 turned 0 0 0
-walk Pressure deck box 0 0 0 size 6.5 0.5481 1.95 at 0 -0.2561 9.075 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 5.655 0.361 1.95 at 0 2.7705 9.075 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.52 0.52 1.95 at -2.99 2.17 9.075 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.7501 2.0385 at -3.16 -0.1551 9.075 turned 0 13.2733 0
-walk Shoulder box 0 0 0 size 0.52 0.52 1.95 at 2.99 2.17 9.075 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.7501 2.0385 at 3.16 -0.1551 9.075 turned 0 346.7267 0
-walk Keel box 0 0 0 size 3.355 0.8305 1.45 at 0 -0.3973 10.775 turned 0 0 0
-walk Pressure deck box 0 0 0 size 5.5 0.4405 1.45 at 0 -0.2023 10.775 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 4.785 0.2 1.45 at 0 2.69 10.775 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.44 0.52 1.45 at -2.53 2.17 10.775 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.6425 1.5823 at -2.66 -0.1013 10.775 turned 0 20.426 0
-walk Shoulder box 0 0 0 size 0.44 0.52 1.45 at 2.53 2.17 10.775 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.6425 1.5823 at 2.66 -0.1013 10.775 turned 0 339.574 0
-walk Keel box 0 0 0 size 2.6291 0.568 1.04 at 0 -0.266 12.02 turned 0 0 0
-walk Pressure deck box 0 0 0 size 4.31 0.304 1.04 at 0 -0.134 12.02 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 3.7497 0.17 1.04 at 0 2.535 12.02 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.3448 0.52 1.04 at -1.9826 2.17 12.02 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.506 1.2614 at -2.065 -0.033 12.02 turned 0 32.0054 0
-walk Shoulder box 0 0 0 size 0.3448 0.52 1.04 at 1.9826 2.17 12.02 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.506 1.2614 at 2.065 -0.033 12.02 turned 0 327.9946 0
-walk Keel box 0 0 0 size 1.8605 0.302 0.54 at 0 -0.133 12.81 turned 0 0 0
-walk Pressure deck box 0 0 0 size 3.05 0.1657 0.54 at 0 -0.0648 12.81 turned 0 0 0
-walk Cabin overhead box 0 0 0 size 2.6535 0.17 0.54 at 0 2.3655 12.81 turned 0 0 0
-walk Shoulder box 0 0 0 size 0.244 0.52 0.54 at -1.403 2.17 12.81 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.3677 0.8497 at -1.435 0.0362 12.81 turned 0 48.4833 0
-walk Shoulder box 0 0 0 size 0.244 0.52 0.54 at 1.403 2.17 12.81 turned 0 0 0
-walk Pressure shell box 0 0 0 size 0.18 0.3677 0.8497 at 1.435 0.0362 12.81 turned 0 311.5167 0
-walk End shell box 0 0 0 size 1.916 2.4115 0.28 at 0 1.1293 13.22 turned 0 0 0
-walk End shell box 0 0 0 size 0.7 2.2 0.14 at 0 1.17 13.43 turned 0 0 0
+walk Pressure deck box 0 0 0 size 6.64 0.218 2.4 at -0.73 -0.091 -4.1 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 6.3745 0.2 2.4 at -0.5973 2.15 -4.1 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.696 0.19 2.4 at -4.002 2.135 -4.1 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.18 2.435 at -4.26 1.09 -4.1 turned 0 0 0
+walk Pressure deck box 0 0 0 size 8.06 0.218 1.54 at 0 -0.091 -2.13 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.5342 0.2 1.54 at 0 2.15 -2.13 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6928 0.19 1.54 at -3.9836 2.135 -2.13 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.18 1.5755 at -4.24 1.09 -2.13 turned 0 1.4879 0
+walk Shoulder box 0 0 0 size 0.6928 0.19 1.54 at 3.9836 2.135 -2.13 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.18 1.5755 at 4.24 1.09 -2.13 turned 0 358.5121 0
+walk Pressure deck box 0 0 0 size 7.935 0.218 2.08 at 0 -0.091 -0.32 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.4255 0.2 2.08 at 0 2.69 -0.32 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6828 0.35 2.08 at -3.9261 2.085 -0.32 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 2.1167 at -4.1775 1.105 -0.32 turned 0 2.3401 0
+walk Shoulder box 0 0 0 size 0.6828 0.35 2.08 at 3.9261 2.085 -0.32 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 2.1167 at 4.1775 1.105 -0.32 turned 0 357.6599 0
+walk Pressure deck box 0 0 0 size 7.765 0.218 1.4 at 0 -0.091 1.42 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.2776 0.2 1.4 at 0 2.69 1.42 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6692 0.35 1.4 at -3.8479 2.085 1.42 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 1.4376 at -4.0925 1.105 1.42 turned 0 3.4744 0
+walk Shoulder box 0 0 0 size 0.6692 0.35 1.4 at 3.8479 2.085 1.42 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 1.4376 at 4.0925 1.105 1.42 turned 0 356.5256 0
+walk Pressure deck box 0 0 0 size 7.59 0.218 1.3 at 0 -0.091 2.77 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.1253 0.2 1.3 at 0 2.69 2.77 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6552 0.35 1.3 at -3.7674 2.085 2.77 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 1.3381 at -4.005 1.105 2.77 turned 0 3.9603 0
+walk Shoulder box 0 0 0 size 0.6552 0.35 1.3 at 3.7674 2.085 2.77 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 1.3381 at 4.005 1.105 2.77 turned 0 356.0397 0
+walk Pressure deck box 0 0 0 size 7.365 0.218 1.78 at 0 -0.091 4.31 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 6.9296 0.2 1.78 at 0 2.69 4.31 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6372 0.35 1.78 at -3.6639 2.085 4.31 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 1.8201 at -3.8925 1.105 4.31 turned 0 4.3372 0
+walk Shoulder box 0 0 0 size 0.6372 0.35 1.78 at 3.6639 2.085 4.31 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.21 1.8201 at 3.8925 1.105 4.31 turned 0 355.6628 0
+walk Pressure deck box 0 0 0 size 6.795 0.218 2.9 at 0 -0.091 6.65 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 6.4337 0.2 2.9 at 0 2.69 6.65 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.5916 0.35 2.9 at -3.4017 2.085 6.65 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 2.9674 at -3.6075 0.11 6.65 turned 0 8.5308 0
+walk Shoulder box 0 0 0 size 0.5916 0.35 2.9 at 3.4017 2.085 6.65 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 2.9674 at 3.6075 0.11 6.65 turned 0 351.4692 0
+walk Pressure deck box 0 0 0 size 5.9 0.218 1.95 at 0 -0.091 9.075 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 2.0385 at -3.16 0.11 9.075 turned 0 13.2733 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 2.0385 at 3.16 0.11 9.075 turned 0 346.7267 0
+walk Pressure deck box 0 0 0 size 4.9 0.218 1.45 at 0 -0.091 10.775 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 1.5823 at -2.66 0.11 10.775 turned 0 20.426 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 1.5823 at 2.66 0.11 10.775 turned 0 339.574 0
+walk Pressure deck box 0 0 0 size 3.71 0.218 1.04 at 0 -0.091 12.02 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 1.2614 at -2.065 0.11 12.02 turned 0 32.0054 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 1.2614 at 2.065 0.11 12.02 turned 0 327.9946 0
+walk Pressure deck box 0 0 0 size 2.45 0.218 0.54 at 0 -0.091 12.81 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 0.8497 at -1.435 0.11 12.81 turned 0 48.4833 0
+walk Pressure shell box 0 0 0 size 0.18 0.22 0.8497 at 1.435 0.11 12.81 turned 0 311.5167 0
+walk End shell box 0 0 0 size 1.916 0.4 0.28 at 0 0.1 13.22 turned 0 0 0
+walk End shell box 0 0 0 size 0.7 0.4 0.14 at 0 0.1 13.43 turned 0 0 0
+walk Pressure deck box 0 0 0 size 4.4 0.216 4.38 at 0 -0.092 -7.49 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 4.24 0.32 4.38 at 0 2.14 -7.49 turned 0 0 0
 walk Aft reveal box 0 0 0 size 1.79 3.38 0.09 at 3.445 0.5 -5.345 turned 0 0 0
 walk Forward reveal box 0 0 0 size 1.79 3.38 0.09 at 3.445 0.5 -2.855 turned 0 0 0
 walk Lobby wall box 0 0 0 size 0.622 2.06 1.54 at 3.899 1.03 -2.13 turned 0 0 0
@@ -411,6 +358,18 @@ walk Backrest box 0 0 0 size 2.345 0.457 0.321 at 2.0775 0.7585 0.8155 turned 0 
 walk Tea table box 0 0 0 size 0.811 0.466 1.79 at 1.5795 0.267 3.105 turned 0 0 0
 walk Planter box 0 0 0 size 1.73 0.842 0.764 at 2.205 0.442 5.83 turned 0 0 0
 walk Pot box 0 0 0 size 0.43 0.252 0.428 at 2.065 0.989 5.83 turned 0 0 0
+walk Planting box 0 0 0 size 0.44 1.29 0.74 at 2.15 1.755 5.9 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.24 0.47 9.14 at 3.05 2.365 3.3 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.54 0.27 9.14 at 2.9 2.465 3.3 turned 0 0 0
+walk Cabin cove box 0 0 0 size 1.04 0.44 1.54 at 3.35 2.25 -0.5 turned 0 0 0
+walk Cabin cove box 0 0 0 size 1.04 0.37 2.04 at 2.95 2.415 -0.25 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.19 0.42 1.79 at 2.675 2.39 7.875 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.19 0.44 1.49 at 2.525 2.25 9.075 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.54 0.14 1.04 at 2.2 2.1 10.35 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.44 0.37 8.74 at -3.05 2.415 3.1 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.64 0.27 8.74 at -2.95 2.465 3.1 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.44 0.17 2.54 at -2.65 2.115 8.9 turned 0 0 0
+walk Cabin cove box 0 0 0 size 0.49 0.17 1.19 at -2.175 2.115 10.425 turned 0 0 0
 walk Galley box 0 0 0 size 0.652 0.836 5.822 at -2.912 0.436 2.634 turned 0 0 0
 walk Galley wall box 0 0 0 size 0.14 1.32 5.829 at -3.27 1.51 2.6245 turned 0 0 0
 walk Galley lockers box 0 0 0 size 0.433 0.361 2.192 at -3.0335 1.6955 0.814 turned 0 0 0
@@ -427,44 +386,247 @@ walk Lounge lintel box 0 0 0 size 1.4 0.381 0.25 at 0 2.2395 -1.315 turned 0 0 0
 walk Entry mat box 0 0 0 size 1.405 0.016 1.657 at 1.7215 0.026 -4.0915 turned 0 0 0
 walk Stowage return box 0 0 0 size 1.041 2.1 0.057 at 3.0995 1.05 -2.9185 turned 0 0 0
 walk Washroom deck box 0 0 0 size 2.44 0.009 3.72 at -2.355 0.0215 -3.45 turned 0 0 0
-walk Shower grate box 0 0 0 size 2.035 0.044 1.259 at -2.4405 0.048 -2.2735 turned 0 0 0
 walk Washroom bulkhead box 0 0 0 size 2.5 2.081 0.14 at -2.39 1.0585 -1.54 turned 0 0 0
 walk Wet room partition box 0 0 0 size 0.236 2.08 1.221 at -1.148 1.058 -2.0805 turned 0 0 0
 walk Wet room partition box 0 0 0 size 0.236 2.08 1.421 at -1.148 1.058 -4.6395 turned 0 0 0
 walk Wet room lintel box 0 0 0 size 0.162 0.098 1.24 at -1.147 2.075 -3.31 turned 0 0 0
-walk Shower screen box 0 0 0 size 1.391 1.956 0.045 at -2.8285 1.004 -2.9435 turned 0 0 0
-walk Shower rail box 0 0 0 size 0.065 1.345 0.209 at -3.4935 1.2825 -2.3065 turned 0 0 0
-walk Shower rose box 0 0 0 size 0.693 0.096 0.401 at -3.1035 1.996 -2.3005 turned 0 0 0
-walk Vanity box 0 0 0 size 0.526 0.65 0.995 at -3.241 0.565 -3.5425 turned 0 0 0
-walk Toilet box 0 0 0 size 0.992 0.343 0.726 at -3.024 0.2505 -4.79 turned 0 0 0
-walk Towel rail box 0 0 0 size 0.871 0.559 0.189 at -1.8595 1.0745 -5.2175 turned 0 0 0
+walk Stores plinth box 0 0 0 size 0.466 0.084 1.015 at -3.232 0.068 -3.552 turned 0 0 0
+walk Stores back box 0 0 0 size 0.035 0.91 1.142 at -3.5185 0.565 -3.552 turned 0 0 0
+walk Stores sill box 0 0 0 size 0.569 0.058 1.142 at -3.2165 0.139 -3.552 turned 0 0 0
+walk Stores top box 0 0 0 size 0.569 0.061 1.142 at -3.2165 0.9895 -3.552 turned 0 0 0
+walk Stores cheek box 0 0 0 size 0.569 0.791 0.048 at -3.2165 0.5635 -4.099 turned 0 0 0
+walk Stores cheek box 0 0 0 size 0.569 0.791 0.048 at -3.2165 0.5635 -3.005 turned 0 0 0
 walk Engineering deck box 0 0 0 size 1.6 0.033 4.244 at 0 0.0315 -7.496 turned 0 0 0
 walk Engine room liner box 0 0 0 size 4.26 2.102 0.464 at 0 1.051 -9.538 turned 0 0 0
 walk Engineering lintel box 0 0 0 size 1.646 0.106 0.155 at 0 2.077 -5.4225 turned 0 0 0
-walk Engine room pocket box 0 0 0 size 2.806 2.15 0.132 at -2.217 1.075 -5.424 turned 0 0 0
+walk Engine room pocket box 0 0 0 size 2.806 2.15 0.22 at -2.217 1.075 -5.38 turned 0 0 0
 walk Induction compressor box 0 0 0 size 1.217 1.91 3.27 at -1.43 0.981 -7.66 turned 0 0 0
 walk Service lining box 0 0 0 size 0.078 2.062 4.315 at -2.04 1.031 -7.637 turned 0 0 0
-walk Engine room pocket box 0 0 0 size 1.766 2.15 0.132 at 1.697 1.075 -5.424 turned 0 0 0
+walk Engine room pocket box 0 0 0 size 1.766 2.15 0.22 at 1.697 1.075 -5.38 turned 0 0 0
 walk Induction compressor box 0 0 0 size 1.217 1.91 3.27 at 1.43 0.981 -7.66 turned 0 0 0
 walk Service lining box 0 0 0 size 0.078 2.062 4.315 at 2.04 1.031 -7.637 turned 0 0 0
+walk Hull plating box 0 -0.375 0.05 size 5 0.75 18.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.7 1.05 -9.65 size 3 0.3 5.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.7 1.05 -9.65 size 3 0.3 5.9 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -1.025 0.45 size 4.8 0.65 12.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.025 0.325 -7.625 size 1.15 1.25 4.55 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.025 0.325 -7.625 size 1.15 1.25 4.55 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.925 -0.4 1.5 size 0.95 0.8 8.8 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.925 -0.4 1.5 size 0.95 0.8 8.8 at 0 0 0 turned 0 0 0
+walk Hull plating box 5.475 1 -10.05 size 0.65 0.2 3.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -5.475 1 -10.05 size 0.65 0.2 3.9 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.05 -10.425 size 6 0.1 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.025 0.7 -7.85 size 0.95 0.5 4.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.025 0.7 -7.85 size 0.95 0.5 4.9 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.35 10.175 size 3.4 0.7 1.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.275 -9.775 size 5 0.45 1.05 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.8 0.625 -10.725 size 1.2 0.65 1.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.8 0.625 -10.725 size 1.2 0.65 1.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.35 1.5 -11 size 0.9 0.6 4.8 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.35 1.5 -11 size 0.9 0.6 4.8 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.85 8.325 size 3 0.3 3.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.775 -0.35 7.075 size 0.65 0.7 2.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.775 -0.35 7.075 size 0.65 0.7 2.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.675 0.825 -8.6 size 0.45 0.25 5 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.675 0.825 -8.6 size 0.45 0.25 5 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.725 -0.525 -6.425 size 0.55 0.55 2.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.725 -0.525 -6.425 size 0.55 0.55 2.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.775 0.3 -7.675 size 0.45 0.4 4.65 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.775 0.3 -7.675 size 0.45 0.4 4.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.675 -0.875 1.65 size 0.65 0.25 8.3 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.675 -0.875 1.65 size 0.65 0.25 8.3 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.775 0.775 -10.975 size 0.85 0.35 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.775 0.775 -10.975 size 0.85 0.35 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.85 -7.175 size 2.8 0.3 2.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.575 -0.25 1.25 size 0.45 0.5 8.3 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.575 -0.25 1.25 size 0.45 0.5 8.3 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.025 -11.125 size 5 0.05 0.35 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.1 0.85 -11.975 size 1.8 0.2 0.65 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.1 0.85 -11.975 size 1.8 0.2 0.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.3 11.375 size 2.4 0.6 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.075 -0.3 9.925 size 0.85 0.6 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.075 -0.3 9.925 size 0.85 0.6 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.125 0.225 -6.05 size 0.35 0.55 0.7 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.125 0.225 -6.05 size 0.35 0.55 0.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.75 1.45 -12.975 size 0.1 0.9 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.75 1.45 -12.975 size 0.1 0.9 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.7 -0.075 -8.85 size 0.3 0.45 1.8 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.7 -0.075 -8.85 size 0.3 0.45 1.8 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.525 0.3 -10.375 size 0.35 0.4 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.525 0.3 -10.375 size 0.35 0.4 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.375 -0.375 -5.675 size 0.85 0.25 0.65 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.375 -0.375 -5.675 size 0.85 0.25 0.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.25 1.575 -6.25 size 2.5 0.85 1.1 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.25 1.575 -6.25 size 2.5 0.85 1.1 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.225 -10.475 size 4.2 0.35 0.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.575 -9.55 size 4.5 0.25 0.6 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.625 -0.3 8.975 size 0.35 0.6 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.625 -0.3 8.975 size 0.35 0.6 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.775 10.175 size 2.6 0.25 0.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 3 1.15 size 2.2 0.6 9.1 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.65 1.975 -10.6 size 1.5 0.45 3.8 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.65 1.975 -10.6 size 1.5 0.45 3.8 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.725 2.55 -2.425 size 3.05 0.3 3.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.725 2.55 -2.425 size 3.05 0.3 3.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 3.375 0.45 size 2.6 0.25 4.3 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.4 1.425 -7.7 size 2.8 0.55 1.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.4 1.425 -7.7 size 2.8 0.55 1.9 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.875 2.9 2.25 size 1.65 0.4 6.5 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.875 2.9 2.25 size 1.65 0.4 6.5 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.775 -4.325 size 2.2 0.25 1.95 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.875 6.95 size 2.8 0.45 2.1 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 3.575 0.3 size 1.6 0.25 3.6 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.65 2.225 -10.1 size 1.7 0.15 2.2 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.65 2.225 -10.1 size 1.7 0.15 2.2 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.275 -5.775 size 5.8 0.45 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.7 8.725 size 2.4 0.4 1.55 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.9 2.775 -1.95 size 1.7 0.25 2 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.9 2.775 -1.95 size 1.7 0.25 2 at 0 0 0 turned 0 0 0
+walk Hull plating box 0.6 3.025 -3.725 size 0.8 0.35 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -0.6 3.025 -3.725 size 0.8 0.35 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.925 2.8 6.275 size 0.15 0.6 1.65 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.925 2.8 6.275 size 0.15 0.6 1.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.6 3.125 2.375 size 1.1 0.15 4.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.6 3.125 2.375 size 1.1 0.15 4.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 0.55 3.375 -2.15 size 0.8 0.25 1 at 0 0 0 turned 0 0 0
+walk Hull plating box -0.55 3.375 -2.15 size 0.8 0.25 1 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.525 -5 size 5.6 0.15 1.4 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.525 2.675 8.425 size 0.25 0.45 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.525 2.675 8.425 size 0.25 0.45 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.15 1.875 -12.825 size 0.9 0.25 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.15 1.875 -12.825 size 0.9 0.25 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.55 2.45 0.2 size 0.7 0.1 9.8 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.55 2.45 0.2 size 0.7 0.1 9.8 at 0 0 0 turned 0 0 0
+walk Hull plating box 5.3 1.15 -9.85 size 0.3 0.2 4.4 at 0 0 0 turned 0 0 0
+walk Hull plating box -5.3 1.15 -9.85 size 0.3 0.2 4.4 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.9 0.35 3.45 size 0.4 0.7 3.7 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.9 0.35 3.45 size 0.4 0.7 3.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.275 2.925 -2.475 size 0.45 0.15 3.05 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.275 2.925 -2.475 size 0.45 0.15 3.05 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.25 1.575 -10.3 size 0.1 0.85 1.2 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.25 1.575 -10.3 size 0.1 0.85 1.2 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.475 2.325 -5.725 size 1.25 0.15 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.475 2.325 -5.725 size 1.25 0.15 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 3.375 3.025 size 1.6 0.25 0.95 at 0 0 0 turned 0 0 0
+walk Hull plating box 5.35 0.95 -12.25 size 0.4 0.1 0.6 at 0 0 0 turned 0 0 0
+walk Hull plating box -5.35 0.95 -12.25 size 0.4 0.1 0.6 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.225 1.775 -7.025 size 1.75 0.25 0.55 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.225 1.775 -7.025 size 1.75 0.25 0.55 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.825 1.925 -10.6 size 0.25 0.35 3.8 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.825 1.925 -10.6 size 0.25 0.35 3.8 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.175 0.125 -10.225 size 0.45 0.45 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.175 0.125 -10.225 size 0.45 0.45 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.825 0.425 -10.525 size 0.35 0.15 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.825 0.425 -10.525 size 0.35 0.15 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.625 -0.35 -8.825 size 0.35 0.2 2.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.625 -0.35 -8.825 size 0.35 0.2 2.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.2 0.925 -1.525 size 0.6 0.35 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.2 0.925 -1.525 size 0.6 0.35 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.65 0.925 6.075 size 0.1 2.55 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.65 0.925 6.075 size 0.1 2.55 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.3 0.45 8.75 size 0.3 1.3 0.2 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.3 0.45 8.75 size 0.3 1.3 0.2 at 0 0 0 turned 0 0 0
+walk Hull plating box 5.125 0.9 -9.2 size 0.55 0.1 4.2 at 0 0 0 turned 0 0 0
+walk Hull plating box -5.125 0.9 -9.2 size 0.55 0.1 4.2 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.825 -0.8 -8.575 size 0.95 0.2 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.825 -0.8 -8.575 size 0.95 0.2 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.675 -0.8 6.425 size 0.65 0.2 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.675 -0.8 6.425 size 0.65 0.2 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.125 -0.425 -6.925 size 0.35 0.35 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.125 -0.425 -6.925 size 0.35 0.35 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.75 -0.175 -10.15 size 0.6 0.25 0.6 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.75 -0.175 -10.15 size 0.6 0.25 0.6 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.575 1.15 -12.975 size 0.25 0.2 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.575 1.15 -12.975 size 0.25 0.2 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.45 -1.05 -4.125 size 0.2 0.6 2.55 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.45 -1.05 -4.125 size 0.2 0.6 2.55 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.8 -8.775 size 2.8 0.2 0.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.925 -0.15 1.55 size 0.15 0.3 6.7 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.925 -0.15 1.55 size 0.15 0.3 6.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.225 -0.4 7.875 size 0.15 0.1 1.25 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.225 -0.4 7.875 size 0.15 0.1 1.25 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.6 0.275 -10.725 size 0.8 0.15 1.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.6 0.275 -10.725 size 0.8 0.15 1.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.2 1.875 -8.25 size 0.4 0.45 3 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.2 1.875 -8.25 size 0.4 0.45 3 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.225 -7.875 size 4 0.35 2.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.1 2.025 -12.875 size 0.6 0.15 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.1 2.025 -12.875 size 0.6 0.15 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.925 0.625 -11.725 size 1.15 0.35 0.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.925 0.625 -11.725 size 1.15 0.35 0.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.425 -4.9 size 7.5 0.15 0.5 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.2 2.525 5.85 size 0.5 0.35 1.6 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.2 2.525 5.85 size 0.5 0.35 1.6 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.875 2.675 3.075 size 0.45 0.65 2.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.875 2.675 3.075 size 0.45 0.65 2.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.9 2.65 8.25 size 0.6 0.5 0.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.9 2.65 8.25 size 0.6 0.5 0.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.925 -0.4 -4.125 size 0.95 0.8 2.55 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.825 -0.675 -5.725 size 1.75 0.45 0.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.3 0.5 -2.55 size 0.8 3 0.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.2 -0.15 -6.225 size 1.3 0.3 0.55 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.275 -0.25 6.575 size 0.45 0.5 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.475 -0.425 -6.325 size 1.05 0.35 0.55 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.425 -0.525 0.25 size 0.15 0.15 13.3 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.05 -0.3 -2 size 0.6 0.6 0.5 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.575 -1.1 -5.575 size 2.45 0.5 0.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.575 -1.15 -2.6 size 2.45 0.4 0.6 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.3 2.25 -4.1 size 0.8 0.1 2.4 at 0 0 0 turned 0 0 0
+walk Hull plating box 0.3 -1.15 -6.025 size 5 0.4 0.35 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.625 1.4 -6.05 size 0.35 1 1.4 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.225 -0.1 7.925 size 0.15 0.6 1.55 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.575 0.6 -6.5 size 0.25 0.3 1.2 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.875 -0.25 -6.625 size 0.65 0.1 0.35 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.975 -0.8 -8.05 size 1.25 0.2 0.3 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.825 -0.175 -0.375 size 0.15 0.35 11.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.375 -0.375 -5.825 size 0.85 0.25 0.95 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.375 -0.825 -2.35 size 0.85 0.15 1.1 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 1.025 -11.15 size 4.5 0.55 2.9 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.7 1.075 -12.975 size 1.6 0.35 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.7 1.075 -12.975 size 1.6 0.35 0.85 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 0.55 -11.725 size 4.8 0.5 0.35 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 1.625 -10.55 size 3.6 0.75 1.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 2.125 -10.2 size 4 0.35 1 at 0 0 0 turned 0 0 0
+walk Hull plating box 5.075 1.4 -9.25 size 0.65 0.4 2.9 at 0 0 0 turned 0 0 0
+walk Hull plating box -5.075 1.4 -9.25 size 0.65 0.4 2.9 at 0 0 0 turned 0 0 0
+walk Hull plating box 3.325 1.6 -12.975 size 0.85 0.8 1.05 at 0 0 0 turned 0 0 0
+walk Hull plating box -3.325 1.6 -12.975 size 0.85 0.8 1.05 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 1.475 -11.575 size 4.4 0.45 0.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 1.825 -0.25 10.925 size 0.35 0.5 0.95 at 0 0 0 turned 0 0 0
+walk Hull plating box -1.825 -0.25 10.925 size 0.35 0.5 0.95 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 0.675 -12 size 5.9 0.25 0.3 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.125 0.4 -8.225 size 0.35 0.2 3.75 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.125 0.4 -8.225 size 0.35 0.2 3.75 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 1 -12.675 size 5.5 0.2 0.25 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 0.175 -10.675 size 5.6 0.15 1.65 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.825 1.425 -7.125 size 0.15 0.55 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box -4.825 1.425 -7.125 size 0.15 0.55 1.45 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.925 -0.2 8.825 size 0.35 0.4 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.925 -0.2 8.825 size 0.35 0.4 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 2.525 -0.2 10.225 size 0.15 0.4 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box -2.525 -0.2 10.225 size 0.15 0.4 1.15 at 0 0 0 turned 0 0 0
+walk Hull plating box 5.025 0.85 -8.95 size 0.35 0.1 4.7 at 0 0 0 turned 0 0 0
+walk Hull plating box -5.025 0.85 -8.95 size 0.35 0.1 4.7 at 0 0 0 turned 0 0 0
+walk Hull plating box 4.775 0.475 -6.65 size 0.65 0.55 0.5 at 0 0 0 turned 0 0 0
+walk Hull plating box 0 -0.2 11.975 size 2.8 0.4 0.45 at 0 0 0 turned 0 0 0
 deck -0.25 ................................. x35
 deck -0.25 ........EEEEEEEEEEEEEEEEE........ x16
 deck -0.25 ........WWWCCCCCCCCCCCCCC........
 deck -0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck -0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck -0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck -0.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck -0.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck -0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck -0.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck -0.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x11
+deck -0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck -0.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck -0.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck -0.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x5
 deck -0.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
 deck -0.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
 deck -0.25 .......CCCCCCCCCCCCCCCCCCC....... x2
 deck -0.25 ........CCCCCCCCCCCCCCCCC........ x2
-deck -0.25 .........CCCCCCCCCCCCCCC.........
+deck -0.25 .........CCCCCCCCCCCCCCC......... x2
 deck -0.25 ..........CCCCCCCCCCCCC..........
-deck -0.25 ...........CCCCCCCCCCC...........
+deck -0.25 ............CCCCCCCCC............
 deck -0.25 ................................. x5
 deck 0.00 ................................. x35
 deck 0.00 ........EEEEEEEEEEEEEEEEE........ x16
@@ -472,18 +634,18 @@ deck 0.00 ........WWWCCCCCCCCCCCCCC........
 deck 0.00 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 0.00 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 0.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 0.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 0.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 0.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 0.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 0.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x11
+deck 0.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 0.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck 0.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 0.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x5
 deck 0.00 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
 deck 0.00 ......CCCCCCCCCCCCCCCCCCCCC...... x2
 deck 0.00 .......CCCCCCCCCCCCCCCCCCC....... x2
 deck 0.00 ........CCCCCCCCCCCCCCCCC........ x2
-deck 0.00 .........CCCCCCCCCCCCCCC.........
+deck 0.00 .........CCCCCCCCCCCCCCC......... x2
 deck 0.00 ..........CCCCCCCCCCCCC..........
-deck 0.00 ...........CCCCCCCCCCC...........
+deck 0.00 ............CCCCCCCCC............
 deck 0.00 ................................. x5
 deck 0.25 ................................. x35
 deck 0.25 ........EEEEEEEEEEEEEEEEE........ x16
@@ -491,18 +653,19 @@ deck 0.25 ........WWWCCCCCCCCCCCCCC........
 deck 0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 0.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 0.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
-deck 0.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 0.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 0.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x12
+deck 0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x8
+deck 0.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x4
 deck 0.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
 deck 0.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 0.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 0.25 ......CCCCCCCCCCCCCCCCCCCCC...... x3
 deck 0.25 .......CCCCCCCCCCCCCCCCCCC....... x2
-deck 0.25 ........CCCCCCCCCCCCCCCCC........ x2
+deck 0.25 ........CCCCCCCCCCCCCCCCC........
 deck 0.25 .........CCCCCCCCCCCCCCC.........
 deck 0.25 ..........CCCCCCCCCCCCC..........
 deck 0.25 ...........CCCCCCCCCCC...........
+deck 0.25 ............CCCCCCCCC............
 deck 0.25 ................................. x5
 deck 0.50 ................................. x35
 deck 0.50 ........EEEEEEEEEEEEEEEEE........ x16
@@ -510,9 +673,9 @@ deck 0.50 ........WWWCCCCCCCCCCCCCC........
 deck 0.50 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 0.50 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 0.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 0.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 0.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 0.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 0.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 0.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x12
+deck 0.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 0.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
 deck 0.50 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
 deck 0.50 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
@@ -522,6 +685,7 @@ deck 0.50 ........CCCCCCCCCCCCCCCCC........ x2
 deck 0.50 .........CCCCCCCCCCCCCCC.........
 deck 0.50 ..........CCCCCCCCCCCCC..........
 deck 0.50 ...........CCCCCCCCCCC...........
+deck 0.50 .............CCCCCCC.............
 deck 0.50 ................................. x5
 deck 0.75 ................................. x35
 deck 0.75 ........EEEEEEEEEEEEEEEEE........ x16
@@ -529,18 +693,20 @@ deck 0.75 ........WWWCCCCCCCCCCCCCC........
 deck 0.75 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 0.75 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 0.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 0.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 0.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 0.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
-deck 0.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck 0.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
-deck 0.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 0.75 ......CCCCCCCCCCCCCCCCCCCCC...... x2
-deck 0.75 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 0.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 0.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x11
+deck 0.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x8
+deck 0.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x4
+deck 0.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x5
+deck 0.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x2
+deck 0.75 ......CCCCCCCCCCCCCCCCCCCCC...... x3
+deck 0.75 .......CCCCCCCCCCCCCCCCCCC.......
 deck 0.75 ........CCCCCCCCCCCCCCCCC........ x2
 deck 0.75 .........CCCCCCCCCCCCCCC.........
 deck 0.75 ..........CCCCCCCCCCCCC..........
 deck 0.75 ...........CCCCCCCCCCC...........
+deck 0.75 ............CCCCCCCCC............
+deck 0.75 .............CCCCCCC.............
 deck 0.75 ................................. x5
 deck 1.00 ................................. x35
 deck 1.00 ........EEEEEEEEEEEEEEEEE........ x16
@@ -548,9 +714,9 @@ deck 1.00 ........WWWCCCCCCCCCCCCCC........
 deck 1.00 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 1.00 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 1.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 1.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 1.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 1.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 1.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x11
+deck 1.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 1.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
 deck 1.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
 deck 1.00 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
@@ -560,6 +726,8 @@ deck 1.00 ........CCCCCCCCCCCCCCCCC........ x2
 deck 1.00 .........CCCCCCCCCCCCCCC.........
 deck 1.00 ..........CCCCCCCCCCCCC..........
 deck 1.00 ...........CCCCCCCCCCC...........
+deck 1.00 ............CCCCCCCCC............
+deck 1.00 ...............CCC...............
 deck 1.00 ................................. x5
 deck 1.25 ................................. x35
 deck 1.25 ........EEEEEEEEEEEEEEEEE........ x16
@@ -567,28 +735,30 @@ deck 1.25 ........WWWCCCCCCCCCCCCCC........
 deck 1.25 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 1.25 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 1.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 1.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 1.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 1.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 1.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x10
+deck 1.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 1.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck 1.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
-deck 1.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 1.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
-deck 1.25 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 1.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x5
+deck 1.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x2
+deck 1.25 ......CCCCCCCCCCCCCCCCCCCCC...... x3
+deck 1.25 .......CCCCCCCCCCCCCCCCCCC.......
 deck 1.25 ........CCCCCCCCCCCCCCCCC........ x2
 deck 1.25 .........CCCCCCCCCCCCCCC.........
 deck 1.25 ..........CCCCCCCCCCCCC..........
 deck 1.25 ...........CCCCCCCCCCC...........
-deck 1.25 ................................. x5
+deck 1.25 ............CCCCCCCCC............
+deck 1.25 .............CCCCCCC.............
+deck 1.25 ................................. x6
 deck 1.50 ................................. x35
 deck 1.50 ........EEEEEEEEEEEEEEEEE........ x16
 deck 1.50 ........WWWCCCCCCCCCCCCCC........
 deck 1.50 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 1.50 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 1.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 1.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 1.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 1.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
+deck 1.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x10
+deck 1.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 1.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
 deck 1.50 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
 deck 1.50 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
@@ -598,35 +768,40 @@ deck 1.50 ........CCCCCCCCCCCCCCCCC........ x2
 deck 1.50 .........CCCCCCCCCCCCCCC.........
 deck 1.50 ..........CCCCCCCCCCCCC..........
 deck 1.50 ...........CCCCCCCCCCC...........
-deck 1.50 ................................. x5
+deck 1.50 ............CCCCCCCCC............
+deck 1.50 ..............CCCCC..............
+deck 1.50 ................................. x6
 deck 1.75 ................................. x35
 deck 1.75 ........EEEEEEEEEEEEEEEEE........ x16
 deck 1.75 ........WWWCCCCCCCCCCCCCC........
 deck 1.75 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 1.75 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 1.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 1.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 1.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
 deck 1.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 1.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 1.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck 1.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
-deck 1.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 1.75 ......CCCCCCCCCCCCCCCCCCCCC...... x2
-deck 1.75 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 1.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x5
+deck 1.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x2
+deck 1.75 ......CCCCCCCCCCCCCCCCCCCCC...... x3
+deck 1.75 .......CCCCCCCCCCCCCCCCCCC.......
 deck 1.75 ........CCCCCCCCCCCCCCCCC........ x2
 deck 1.75 .........CCCCCCCCCCCCCCC.........
 deck 1.75 ..........CCCCCCCCCCCCC..........
 deck 1.75 ...........CCCCCCCCCCC...........
-deck 1.75 ................................. x5
+deck 1.75 ............CCCCCCCCC............
+deck 1.75 .............CCCCCCC.............
+deck 1.75 ................C................
+deck 1.75 ................................. x6
 deck 2.00 ................................. x35
 deck 2.00 ........EEEEEEEEEEEEEEEEE........ x16
 deck 2.00 ........WWWCCCCCCCCCCCCCC........
 deck 2.00 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
 deck 2.00 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
 deck 2.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
-deck 2.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x17
 deck 2.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 2.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 2.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x7
 deck 2.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
 deck 2.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
 deck 2.00 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
@@ -636,46 +811,31 @@ deck 2.00 ........CCCCCCCCCCCCCCCCC........ x2
 deck 2.00 .........CCCCCCCCCCCCCCC.........
 deck 2.00 ..........CCCCCCCCCCCCC..........
 deck 2.00 ...........CCCCCCCCCCC...........
-deck 2.00 ................................. x5
-deck 2.25 ................................. x68
-deck 2.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.00 ............CCCCCCCCC............
+deck 2.00 ..............CCCCC..............
+deck 2.00 ................................. x7
+deck 2.25 ................................. x69
+deck 2.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x16
 deck 2.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
 deck 2.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
-deck 2.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 2.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x6
 deck 2.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
-deck 2.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 2.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
-deck 2.25 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 2.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x2
+deck 2.25 ......CCCCCCCCCCCCCCCCCCCCC...... x3
+deck 2.25 .......CCCCCCCCCCCCCCCCCCC.......
 deck 2.25 ........CCCCCCCCCCCCCCCCC........ x2
-deck 2.25 .........CCCCCCCCCCCCCCC.........
+deck 2.25 .........CCCCCCCCCCCCCCC......... x2
 deck 2.25 ..........CCCCCCCCCCCCC..........
-deck 2.25 ...........CCCCCCCCCCC...........
-deck 2.25 ................................. x5
-deck 2.50 ................................. x68
-deck 2.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.25 ............CCCCCCCCC............
+deck 2.25 .............CCCCCCC.............
+deck 2.25 ...............CCC...............
+deck 2.25 ................................. x7
+deck 2.50 ................................. x74
+deck 2.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x11
 deck 2.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
 deck 2.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
-deck 2.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck 2.50 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
-deck 2.50 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 2.50 ......CCCCCCCCCCCCCCCCCCCCC...... x2
-deck 2.50 .......CCCCCCCCCCCCCCCCCCC....... x2
-deck 2.50 ........CCCCCCCCCCCCCCCCC........ x2
-deck 2.50 .........CCCCCCCCCCCCCCC.........
-deck 2.50 ................................. x7
-deck 2.75 ................................. x68
-deck 2.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 2.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 2.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
-deck 2.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
-deck 2.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
-deck 2.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
-deck 2.75 ......CCCCCCCCCCCCCCCCCCCCC......
-deck 2.75 ................................. x13
-deck 3.00 ................................. x68
-deck 3.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
-deck 3.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
-deck 3.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
-deck 3.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x3
-deck 3.00 ................................. x23
+deck 2.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x4
+deck 2.50 ................................. x27
+deck 2.75 ................................. x131
+deck 3.00 ................................. x131
 deck 3.25 ................................. x131

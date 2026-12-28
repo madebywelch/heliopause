@@ -157,7 +157,7 @@ namespace Heliopause
 
         Ctx Where(Expedition game)
         {
-            if(game.Boarding) return Ctx.Entry;
+            if(game.Boarding || TitleView.Covers) return Ctx.Entry;
             if(game.Crew?.MenuOpen==true) return Ctx.Menu;
             if(game.AtTitle) return game.TitleSettings || TitleAsks ? Ctx.Menu : Ctx.Title;
             if(game.Board?.Typing==true || game.Chat && game.Chat.Open) return Ctx.Typing;

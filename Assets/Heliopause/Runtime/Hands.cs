@@ -273,6 +273,8 @@ namespace Heliopause
 
         public bool Down(Act act)
         {
+            // The keyboard and mouse also serve tools that poll outside the pilot's update.
+            if(Context==Ctx.Entry && act is not (Act.Menu or Act.Enter or Act.Window or Act.Picture)) return false;
             if(fired[(int)act]) return true;
             if(act==Act.Window) return Shift && Board.escapeKey.wasPressedThisFrame;
             if(MouseButton(act)?.wasPressedThisFrame==true) return true;
@@ -283,6 +285,7 @@ namespace Heliopause
 
         public bool Held(Act act)
         {
+            if(Context==Ctx.Entry) return false;
             if(kept[(int)act]) return true;
             if(MouseButton(act)?.isPressed==true) return true;
             if(Board is Keyboard k && byAct[(int)act] is Key[] keys)

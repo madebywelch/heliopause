@@ -14,6 +14,61 @@ namespace Heliopause
     // the pull to a second pilot who is parked beside, log skips the pictures and stay leaves the walk out.
     public static partial class CrashChecks
     {
+        // crash-coastsave, Swift or Dray, site seed 1. The submerged end of
+        // this bank used to catch the bow like a wall at 30 Hz.
+        static IEnumerator CoastSave(Expedition e)
+        {
+            const double x=15825,z=39410;
+            const float grade=.1941423f, dt=1f/30;
+            OceanWorld.World=0;
+            GroundLog.Reset();
+            bool enabled=e.enabled;
+            e.enabled=false;
+            try
+            {
+                Call(e,"SetStation",Expedition.Station.Helm);
+                if(e.EngineOn) e.HelmAction("Engine");
+                var f=e.Local;
+                float y=OceanWorld.Height(x,z),bottom=0;
+                foreach(var box in HullSweep.Hull.ToArray()) bottom=Mathf.Min(bottom,box.min.y);
+                void Drop(float h,Vector3 v) => f.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,h,v);
+                Drop(y+12,Vector3.zero);
+                e.StopTurn(Quaternion.Euler(Mathf.Atan(grade)*Mathf.Rad2Deg,0,0));
+                if(e.GearDown) e.HelmAction("Gear");
+                var legs=e.damage.skin.GetComponent<LandingGear>();
+                for(int i=0;i<360 && (i<52 || legs.Moving);i++)
+                {
+                    e.weather.Simulate(e,dt);
+                    yield return null;
+                }
+                Judge(!legs.Moving && !e.GearDown && !e.EngineOn,"gear stowed and drive off before impact");
+                Drop(y-bottom+.92f,new Vector3(0,-40*grade-4.2f,40));
+                bool saved=false;
+                for(int i=0;i<120;i++)
+                {
+                    e.weather.Simulate(e,dt);
+                    Call(e,"Flight",null,dt);
+                    if(saved || !f.Skidding || !f.Tumbling || f.Waterborne) continue;
+                    var (at,v,spin,pose)=(f.Position,f.Velocity,f.AngularVelocity,e.Rotation);
+                    float hull=e.damage.Integrity;
+                    var record=Journey.Portrait(e);
+                    record.Port=new Mooring { World=0, East=x, North=z, Deck=y-LandingGear.Feet[0].y, Pose=pose };
+                    var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(record));
+                    if(!copy.Valid() || !copy.Now.Present) throw new InvalidOperationException("Slide did not save");
+                    e.RestoreJourney(copy,copy.Now);
+                    saved=true;
+                    Judge(!e.EngineOn && !e.GearDown && f.Tumbling && v.z>30 && (f.Position-at).magnitude<.01f &&
+                        (f.Velocity-v).magnitude<.01f && (f.AngularVelocity-spin).magnitude<.001f &&
+                        Quaternion.Angle(pose,e.Rotation)<.1f && Mathf.Abs(hull-e.damage.Integrity)<.01f,
+                        $"after Continue, position {at:F3} to {f.Position:F3}, speed {v:F3} to {f.Velocity:F3}, spin {spin:F3} to {f.AngularVelocity:F3}");
+                }
+                double travel=f.Longitude*OceanWorld.Radius-z;
+                Judge(saved && f.Waterborne && travel>30 && e.damage.Integrity>95,
+                    $"{e.Hull} carried {travel:F1} m down the bank, afloat {f.Waterborne}, hull {e.damage.Integrity:F1}");
+            }
+            finally { e.enabled=enabled; }
+        }
+
         // crash-seats stages the occupied furniture in an already settled wreck.
         // From the Stand key onward the ordinary controls have to do the work.
         static IEnumerator Seats(Expedition e)
