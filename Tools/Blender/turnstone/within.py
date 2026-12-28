@@ -38,7 +38,13 @@ def shells():
     a = lower_room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.POOLROOM["y"][0], F.POOLROOM["y"][1] - Y, np.where(step(X, Y) > -.01, Z - g["z"], Z - FP) - .002, CE + .004 - Z)); a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - F.HATCH["x"] - .02))
     for fn in (hatch, notch): a.cut(lambda *p, fn=fn: -fn(*p))
     a.emit("liner2", "Hull", "Drill room wall", True)
-    a = lower_room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.LOCK["y"][0] + .03, F.LOCK["y"][1] + .03 - Y, Z - F1 + .02, CE + .004 - Z, hi(X - F.LOCK["x"][0], F.SHOP["x"][1] - X)))
+    # The rising belly leaves only 32 mm below the outboard corner of
+    # the drill door. Taper the lining into the floor under the full stroke.
+    a = lower_room.surf(S)
+    x, y, z = a.P.T
+    taper = np.clip(lo(x / .30, (4.70 - y) / .40, (1.80 - z) / .38, (2.40 - x) / .30), 0, 1)
+    z -= taper * np.maximum(z - (F1 + .018), 0)
+    a.cut(lambda X, Y, Z: lo(Y - F.LOCK["y"][0] + .03, F.LOCK["y"][1] + .03 - Y, Z - F1 + .02, CE + .004 - Z, hi(X - F.LOCK["x"][0], F.SHOP["x"][1] - X)))
     for fn in (ports, door): frame_(a, fn)
     beside = lambda Y: np.interp(Y, *np.array([(y, house.half(y, CE, S) - .006) for y in np.linspace(4.80, 6.75, 40)]).T)     # over the steps the lining ends at the wall of the cab
     a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - np.where((X < 0) & (Y > 4.81), beside(Y), 1.74))); a.emit("liner", "Hull", "Lower wall", True)
@@ -73,7 +79,10 @@ def shells():
     pd, sill = F.POOLDOOR, g["z"] - .002
     dr = lambda X, Y, Z: -rect(X, Z, sum(pd["x"]) / 2, (sill + pd["top"]) / 2, (pd["x"][1] - pd["x"][0]) / 2, (pd["top"] - sill) / 2, .13)
     slope = lambda X, Y, Z: CE + .012 - Z
-    q = wall("y", 4.10, 4.18, (-2.6, 2.6), (F1 - .02, 3.46), [ins, slope, dr, win], ("liner2", "liner"), name="Bulkhead")
+    # Extend the sill down to the recessed liner, staying inside the belly
+    # on the aft face where the skin rises closest to the door.
+    base = lambda X, Y, Z: hi(ins(X, Y, Z), lo(X - .18, 2.30 - X, Z - F1 - .01, FP - Z, hull.inside(X, np.full_like(Y, 4.10), Z, .006)))
+    q = wall("y", 4.10, 4.18, (-2.6, 2.6), (F1 - .02, 3.46), [base, slope, dr, win], ("liner2", "liner"), name="Bulkhead")
     for L in q.loops(): b.trim(L, .06, .02, "orange2")
     Bit("Window glass", .003, 1).box((-1.10, 4.14, 2.44), (1.58, .02, 1.06), "pane")
     for s in (1, -1): b.prism([(4.12, CE - .001), (4.72, CE - .001), (4.72, 3.570), (4.12, CE + .030)], "x", s * 1.215, s * 1.325, "liner")
@@ -96,17 +105,25 @@ def doors():
     b, f = Bit("Pool door", .006, 2, "Pool door"), Bit("Pool door small", .003, 1, "Pool door"); (x0, x1), t = F.POOLDOOR["x"], F.POOLDOOR["top"]
     def leaf(b, f, axis, at, u0, u1, z0, z1, n, side):
         c = lambda u, d, z: (at + d, u, z) if axis == "x" else (u, at + d, z); s = lambda w, d, h: (d, w, h) if axis == "x" else (w, d, h); m = (u0 + u1) / 2
-        g = wall(axis, at - .022, at + .022, (u0, u1), (z0, z1), [lambda *p: -rect(p[1 if axis == "x" else 0], p[2], m, z0 + 1.42, .15, .21, .06)], ("cream", "cream"), b.ride, "Door leaf")
+        # The upper corners clear the curved shoulder behind the track.
+        u = 1 if axis == "x" else 0
+        crown = lambda *p: z1 - p[2] + (u1 - u0) / 2 - np.abs(p[u] - m) - .055
+        glass = lambda *p: -rect(p[u], p[2], m, z0 + 1.42, .15, .21, .06)
+        g = wall(axis, at - .022, at + .022, (u0, u1), (z0, z1), [crown, glass], ("cream", "cream"), b.ride, "Door leaf")
         for L in g.loops(): f.trim(L, .05, .012, "dark2")
-        f.box(c(m, 0, z0 + 1.42), s(.29, .012, .41), "pane"); b.box(c(m, 0, z1 - .10), s(u1 - u0 - .02, .055, .09), "orange2")
-        f.box(c(m + n * (u1 - u0) * .36, side * .036, z0 + .98), s(.05, .042, .22), "orange2"); f.box(c(m + n * (u1 - u0) * .36, -side * .022, z0 + .98), s(.09, .008, .26), "dark2")
+        # Leave the seal face smooth. Grip and upper stiffener sit on the lock side.
+        f.box(c(m, 0, z0 + 1.42), s(.29, .012, .41), "pane")
+        b.box(c(m, .021, z1 - .10), s(u1 - u0 - .02, .013, .09), "orange2")
+        f.box(c(m + n * (u1 - u0) * .36, side * .036, z0 + .98), s(.05, .042, .22), "orange2")
     def seal(axis, at, side, hole, u, v, mat, a, b, hi, keep=None):
         """What runs round the hole of a door, on the face of the wall at `at` that looks to side."""
         d = plane(axis, at, u, v); d.N = d.N * side; d.cut(lambda *p: -hole(*p)); [k.band(L, hole, a, b, -.003, hi, mat, keep=keep) for L in d.loops()]
     k = Bit("Door rails seals", 0); g = F.LANDING["z"]; hole = lambda X, Y, Z: rect(X, Z, (x0 + x1) / 2, (g + t) / 2, (x1 - x0) / 2, (t - g) / 2, .13)
     seal("y", 4.18, 1, hole, (1.0, 2.4), (F1, 3.44), "rubber", -.023, -.007, .0105); seal("y", 4.10, -1, hole, (1.0, 2.4), (F1, 3.44), "orange2", -.050, -.001, .016, lambda P: P[:, 2] > FP)
-    leaf(b, f, "y", 4.212, x0 - .03, x1 + .03, g - .025, t + .02, -1, 1); r = Bit("Door rails", .004, 1); r.box(((x0 + x1 + F.POOLDOOR["slide"]) / 2, 4.213, CE + .002), (x1 - x0 - F.POOLDOOR["slide"] + .06, .05, .022), "dark2")
-    b, f = Bit("Shop door", .006, 2, "Shop door"), Bit("Shop door small", .003, 1, "Shop door"); (y0, y1), t = F.SHOPDOOR["y"], F.SHOPDOOR["top"]; leaf(b, f, "x", .366, y0 - .03, y1 + .03, F1 + .01, t + .02, -1, 1); r.box((.355, 5.36, CE + .002), (.05, 1.74, .022), "dark2"); r.box((.33, (y0 + y1) / 2, F1 + .0045), (.12, y1 - y0, .009), "dark2")
+    leaf(b, f, "y", 4.212, x0 - .03, x1 + .03, g - .025, t + .02, -1, 1); r = Bit("Door rails", .004, 1); r.box(((x0 + x1 + F.POOLDOOR["slide"]) / 2, 4.213, CE + .005), (x1 - x0 - F.POOLDOOR["slide"] + .06, .05, .016), "dark2")
+    b, f = Bit("Shop door", .006, 2, "Shop door"), Bit("Shop door small", .003, 1, "Shop door"); (y0, y1), t = F.SHOPDOOR["y"], F.SHOPDOOR["top"]; leaf(b, f, "x", .366, y0 - .03, y1 + .03, F1 + .01, t + .02, -1, 1); r.box((.355, 5.36, CE + .005), (.05, 1.74, .016), "dark2"); r.box((.33, (y0 + y1) / 2, F1 + .0045), (.12, y1 - y0 + .012, .009), "dark2")
+    # Close the 1 mm beneath the workshop leaf over the raised sill.
+    k.box((.366, (y0 + y1) / 2, F1 + .0095), (.014, y1 - y0 + .03, .002), "rubber")
     seal("x", .33, 1, lambda X, Y, Z: rect(Y, Z, (y0 + y1) / 2, (F1 - .3 + t) / 2, (y1 - y0) / 2, (t - F1 + .3) / 2, .10), (4.3, 5.6), (F1, CE - .004), "rubber", -.023, -.007, .0145)
     b = Bit("Toilet door", .005, 2, "Toilet door"); x0, x1 = F.WCDOOR["x"]; b.span(x0 - .015, x1 + .015, F.WC["y"][1] + .004, F.WC["y"][1] + .036, F2 + .010, F.WCDOOR["top"] + .015, "teal2"); r.span(x0, x1, F.WC["y"][1] - .05, F.WC["y"][1] + .036, F2, F2 + .009, "dark2")
     seal("y", F.WC["y"][1], 1, lambda X, Y, Z: rect(X, Z, (x0 + x1) / 2, (F2 - .3 + F.WCDOOR["top"]) / 2, (x1 - x0) / 2, (F.WCDOOR["top"] - F2 + .3) / 2, .05), (.68, 1.6), (F2, 4.9), "rubber", -.013, -.002, .0045)

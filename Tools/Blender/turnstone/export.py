@@ -96,8 +96,8 @@ def gather(level):
                     if thin.any(): out.setdefault((f"Turnstone/{path}", "thin", "" if bb == "Hull" else bb, str(g)), []).append((p[thin], q[thin])); p, q = p[~thin], q[~thin]
                 if len(p) and (skin or level):
                     # Separate finishes are reduced independently. Keep the common
-                    # border of each plate and its folded edge until the joint goes away.
-                    options = slim.PRUNE | slim.PERMISSIVE if whole else slim.LOCK if n in ("Hull plate", "House plate", "Plate edge") else 0
+                    # borders of folded plates and both colours of the engine casing.
+                    options = slim.PRUNE | slim.PERMISSIVE if whole else slim.LOCK if n in ("Hull plate", "House plate", "Plate edge", "Engine skin") else 0
                     p, q = slim.simplify(p, q, slack * (.6 if skin else .5), turn, options)
                 if len(p): out.setdefault((f"Turnstone/{path}", "canopy" if m == "canopy" and not inner and level < 4 else "fine" if small else "main", "" if bb == "Hull" else bb, str(g)), []).append((p, q))
     return out

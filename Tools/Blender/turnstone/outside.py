@@ -43,8 +43,13 @@ def skins():
     h = hull.surf(); rings = []
     for fn in OPEN: h.cut(lambda *p, fn=fn: -fn(*p)); rings.append(h.loops())
     h.cut(lambda *p: -(house.inside(*p) + .012)); seat = h.loops()
+    def plate_joint(p, r):
+        # The straight crew jambs have constant Y too. Their own return
+        # below closes the full thickness without a second metal edge.
+        if abs(p[1] - r[1]) < 1e-6: return abs(door(*p)) > 1e-6
+        return abs(house.inside(*[np.array([(p[k] + r[k]) / 2]) for k in range(3)])[0] + .012) < .003
     for q in strip(h, (8.95, 6.86, 4.20, 1.30, -1.88, -3.92, -6.45, -8.7)):
-        q.emit("hull", "Hull", "Hull plate"); q.rim(.022, "dark2", "Hull", "Plate edge", lambda p, r: abs(p[1] - r[1]) < 1e-6 or abs(house.inside(*[np.array([(p[k] + r[k]) / 2]) for k in range(3)])[0] + .012) < .003)
+        q.emit("hull", "Hull", "Hull plate"); q.rim(.022, "dark2", "Hull", "Plate edge", plate_joint)
     back = hull.surf(.018)
     for fn in OPEN: back.cut(lambda *p, fn=fn: -(fn(*p) + .02))
     back.cut(lambda *p: -(house.inside(*p) + .012)); back.emit("black", "Hull", "Hull backing")
@@ -60,7 +65,9 @@ def skins():
         h.rim(cut, "dark2", "Hull", "Hull return", opening, fns=OPEN, steep=slant, level=True)
         h.rim(F.SKIN + .008, "liner", "Hull", room, opening, fns=OPEN, start=cut, steep=slant,
               lining=lambda x, y, z: lower_room.inside(x, y, z, F.SKIN))
-    for L in rings[0]: b.band(L, door, -.05, -.001, -.004, .022, "orange2", .008)      # beside the leaf, which passes it on its way out
+    # Set the trim back on the shoulder so the curved head of the plug
+    # can lift through its first few millimetres without touching the lip.
+    for L in rings[0]: b.band(L, door, -.05, -.009, -.004, .022, "orange2", .008, step=.015)
     for L in rings[1]: b.trim(L, .07, .030, "dark2")
     for L in rings[2]: b.trim(L, .06, .020, "orange2")
     for L in rings[3]: b.band(L, hatch, -.045, .045, -.02, .055, "orange2", .013, keep=lambda P: P[:, 1] < 4.13)     # none beside the slope before the loft
@@ -73,8 +80,10 @@ def skins():
     lid = piece(hull, F.LOCKER["y"] - F.LOCKER["hy"] - .05, F.LOCKER["y"] + F.LOCKER["hy"] + .05)
     for n, s in (("starboard", 1), ("port", -1)):
         d = lid.surf(.004); d.cut(lambda *q, s=s: lo(locker(*q, -.032), q[0] * s)); d.emit("hull", "Hose flap " + n, "Flap skin"); d.rim(.04, "dark2", "Hose flap " + n, "Flap edge"); i = d.copy(); i.P -= i.N * .04; i.emit("liner", "Hose flap " + n, "Flap inside", True)
-        for L in rings[5]:                      # Overlap the curved bottom corners at grazing angles. Keep hinge clearance.
-            if L[0][:, 0].mean() * s > 0: t.band(L, locker, -.012, .078, -.064, -.0465, "rubber")
+        # Bed the seal into the curved sill on the hull side. The lip under
+        # the moving flap and the hinge clearance stay at the same depth.
+        for L in rings[5]:
+            if L[0][:, 0].mean() * s > 0: t.band(L, locker, -.040, .078, -.064, -.0465, "rubber")
         e = Bit("Flap fittings", .004, 2, "Hose flap " + n); yy = F.LOCKER["y"]
         lamp(e, (s * (hull.half(yy, 1.9) - .075), yy, 1.92), (-s, 0, -.15), .05, "Locker " + n, 90, 130)
     # The house sinks into the hull. Between the two lies a strip of rubber, held under the edge of the plates
@@ -82,10 +91,22 @@ def skins():
     p = hull.surf(.05); p.cut(lambda *q: ports(*q) + .015); p.emit("pane", "Hull", "Porthole glass")
     # The crew door is the piece the hole left
     d = hull.surf(.004); d.cut(lambda *q: door(*q) - .014 * np.sqrt(np.clip(1 - d.N[:, 2] ** 2, .02, 1)))      # its head lies nearly flat, and there the gap is measured along the skin
-    # Compress the gasket against the sill. The leaf clears the frame by 14 mm.
+    # A jamb-mounted stop bears on the back of the plug. It stays inside
+    # the reveal as the plug unseats and clears the outer coaming.
+    seal = Bit("Lock door seal", 0, 1)
     for L in d.loops():
-        seal = Bit("Door seal", 0, 1, "Crew door")
-        seal.band(L, lambda *q: -door(*q), -.004, .0175, -.020, -.003, "rubber")
+        seal.band(L, lambda *q: -door(*q), -.016, .012, -.094, -.0745, "rubber", .003, step=.015)
+        # At the shoulder the back of the curved plug sits well below
+        # the opening. Return the seat all the way to the rounded jamb.
+        P, N, closed = L
+        seat_back = P - N * .089
+        uv = P[:, 1:] - (o["y"], o["z"])
+        corner = np.array([o["hy"], o["hz"]]) - .16
+        edge = uv - np.clip(uv, -corner, corner)
+        jamb = P.copy()
+        jamb[:, 1:] += edge * ((door(*P.T) + .004) / np.linalg.norm(edge, axis=1))[:, None]
+        jamb[:, 0] = np.minimum(seat_back[:, 0] - .005, [hull.half(y, z) - .025 for y, z in jamb[:, 1:]])
+        seal.loft(list(zip(seat_back, jamb, jamb - (.016, 0, 0), seat_back - N * .016)), "rubber", closed=closed)
     # The inspection light goes through the pressure leaf. The two frames clamp
     # a common pane, which stays with the door through both parts of its stroke.
     d.cut(lambda x, y, z: -circ(y, z, o["y"], 2.62, .162))
@@ -171,7 +192,7 @@ def door_hardware(grip):
             a = q + s * L * u
             p.cyl(a + n * .003, a + n * .047, .035, "bright", 24)
             p.cyl(a + n * .042, a + n * .069, .026, "dark2", 24)
-        height = .084 if n.x > 0 else .100
+        height = .084
         p.tube([q + v * u + h * n for v, h in ((-L, .057), (-L, height - .014), (-L + .023, height), (-L + .055, height),
                                                    (L - .055, height), (L - .023, height), (L, height - .014), (L, .057))], .017, "orange2", 14, 4)
         p.cyl(q - u * .076 + n * height, q + u * .076 + n * height, .021, "rubber", 20)
@@ -441,13 +462,23 @@ def pumps():
 
 def sight(f, r, a, b, R=.108):
     """Thick glass between two flanges, liquid inside, a light strip behind it. This is where you see it slurp."""
-    a, b = V(a), V(b); d = (b - a).normalized(); L = (b - a).length; ax = "y" if abs(d.y) > .5 else "z"
-    for q, e in ((a, d), (b, -d)): f.lathe(q, e, [(.02, -.03), (.145, -.03), (.145, .03), (.118, .05), (.02, .05)], "dark2", 40); f.lathe(q, e, [(.145, -.012), (.152, -.012), (.152, .012), (.145, .012)], "orange2", 40, True)
-    r.cyl(a + d * .05, b - d * .05, R - .022, "flow", 40)
-    g = Bit("Sight glass", 0); g.cyl(a + d * .05, b - d * .05, R, "gauge", 48)
-    k = V((0, 0, -1)) if ax == "y" else V((-.55, .83, 0))
-    f.beam(a + k * .138, b + k * .138, .045, .022, "dark2", k); r.beam(a + d * .06 + k * .122, b - d * .06 + k * .122, .026, .010, "strip", k)
-    for q in (a + d * .02, b - d * .02): f.box(q + k * .13, (.05, .05, .05), "dark2")
+    a, b = V(a), V(b); d = (b - a).normalized(); L = (b - a).length
+    g = Bit("Sight glass", 0)
+    for q, e in ((a, d), (b, -d)):
+        # The pipe opens into a tapered socket. Its seal grips the glass radially,
+        # leaving the end face clear of the shoulder even when the line is full.
+        f.lathe(q, e, [(.047, -.03), (.145, -.03), (.145, .03), (.122, .05), (R + .004, .05),
+                       (R + .004, .034), (R - .018, .034), (.047, .009)], "dark2", 40, True)
+        f.lathe(q, e, [(.145, -.012), (.152, -.012), (.152, .012), (.145, .012)], "orange2", 40, True)
+        g.lathe(q, e, [(R - .001, .033), (R + .005, .033), (R + .005, .05),
+                       (R + .002, .053), (R - .001, .053)], "rubber", 48, True)
+    g.cyl(a + d * .040, b - d * .040, R, "gauge", 48)
+    r.lathe(a, d, [(.044, -.022), (.044, .012), (R - .022, .037),
+                   (R - .022, L - .037), (.044, L - .012), (.044, L + .022)], "flow", 40)
+    k = V((0, 0, -1)) if abs(d.y) > .5 else V((-.55, .83, 0))
+    # Seat the lamp rail in the shoulders, clear of the sealing lips.
+    f.beam(a + d * .038 + k * .138, b - d * .038 + k * .138, .045, .022, "dark2", k)
+    r.beam(a + d * .06 + k * .122, b - d * .06 + k * .122, .026, .010, "strip", k)
 
 
 # ------------------------------------------------------------------------------------------------ tower
