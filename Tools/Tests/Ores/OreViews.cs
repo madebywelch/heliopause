@@ -1,0 +1,314 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace Heliopause
+{
+    // The deposits of every world, photographed where they are. ores visits
+    // all, ores-ochre-iron one of them, ore-cut-vesper-quartz lifts one out of
+    // the ground, and ore-map only writes the lists and maps.
+    public static partial class LookViews
+    {
+        static readonly (int world,string ore,bool main)[] Showpieces=
+        {
+            (0,"Copper",false),(0,"Quartz",false),(0,"Gold",false),(0,"Tin",false),(0,"Copper",true),(0,"Titanium",false),
+            (1,"Iron",true),(1,"Copper",false),(1,"Uranium",false),(1,"RareEarth",true),(1,"Opal",false),
+            (2,"Zinc",false),(2,"Nickel",true),(2,"Aluminium",true),
+            (3,"Silver",false),(3,"Chromite",true),(3,"Lithium",false),(3,"Meteorite",false),(3,"Diamond",true),(3,"Graphite",true),
+            // Whatever a walker comes across first, without looking for the best.
+            (0,"any1",false),(0,"any2",false),(0,"any1",true),(0,"any2",true),(1,"any1",false),(1,"any2",false),(1,"any1",true),(1,"any2",true),
+            (2,"any1",false),(2,"any2",false),(2,"any1",true),(2,"any2",true),(3,"any1",false),(3,"any2",false),(3,"any1",true),(3,"any2",true)
+        };
+
+        static Vector3 Local3(double x,float y,double z) => Quaternion.Inverse(game.Rotation)*
+            new Vector3((float)(x-game.Latitude*OceanWorld.Radius),y-game.Local.Position.y,(float)(z-game.SurfaceAngle*OceanWorld.Radius));
+
+        static IEnumerator Ores()
+        {
+            deadline=EditorApplication.timeSinceStartup+2400;
+            using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only.Contains("ore-map"))
+            {
+                OreSurvey.Parity();
+                OreSurvey.Cost();
+                OreSurvey.Report(Folder);
+            }
+            if(Only.Contains("ore-truth"))
+            {
+                OreSurvey.Parity();
+                OreSurvey.Cost();
+                OreSurvey.Truth();
+                foreach(var r in ReefChecks.Stand(game,200))
+                    Log($"ore blocks {r.ore}: {r.outcrops} outcrops, {r.blocks} blocks, {r.hanging} hang by over 5 cm, highest foot {r.worst:F2} m, {r.strays} without their ore below, {r.stones} loose stones, {r.adrift} of them in the air");
+            }
+            if(Only.Contains("ore-steps"))
+            {
+                foreach(var (world,ore,main) in new[]{(0,"",false),(0,"Copper",true),(1,"RareEarth",true),(1,"Iron",true),(3,"Iron",true),(2,"Tin",true),(2,"Zinc",true)})
+                {
+                    OreSurvey.Site at;
+                    if(ore=="") at=new OreSurvey.Site{x=game.Latitude*OceanWorld.Radius,z=game.SurfaceAngle*OceanWorld.Radius};
+                    else if(!OreSurvey.Find(world,ore,main,out at)) continue;
+                    game.enabled=false;
+                    foreach(float speed in new[]{80f,300})
+                        yield return ReefChecks.Flight(game,world,at.x,at.z,speed,speed*14,text=>Log($"ore steps {OceanWorld.Name(world)} {ore} at {speed} m/s: {text}"));
+                    game.enabled=true;
+                    yield return Frames(3);
+                }
+                OceanWorld.World=0;
+            }
+            if(Only.Contains("ore-land")) yield return OreLandings();
+            bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
+            foreach(var (world,ore,main) in Showpieces)
+            {
+                string name=OceanWorld.Name(world).ToLowerInvariant()+"-"+ore.ToLowerInvariant()+(main?"-main":"");
+                bool shoot=Asked("ores",name), cut=Asked("ore-cut",name);
+                if(!shoot && !cut) continue;
+                OceanWorld.World=world;
+                bool any=ore.StartsWith("any",StringComparison.Ordinal);
+                if(!(any?OreSurvey.Any(world,ore[3]-'0',main,out var site):OreSurvey.Find(world,ore,main,out site))) continue;
+                if(any) name+="-"+site.label;
+                game.Local.ManualEntry(site.shipX/OceanWorld.Radius,site.shipZ/OceanWorld.Radius,site.deck+3,Vector3.zero);
+                typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);
+                game.StopTurn(Quaternion.identity);
+                yield return Frames(20);
+                if(!game.GearDown) yield return Tap(Key.L);
+                for(int i=0;i<500 && game.Hovering;i++) { if(i==40) Press(Key.C); yield return Frames(1); }
+                Press();
+                // Another part of the planet has its own weather.
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                yield return Frames(60);
+                var sun=game.weather.transform.InverseTransformDirection(-RenderSettings.sun.transform.forward);
+                var light=new Vector3(sun.x,0,sun.z).normalized;
+                var heart=Local3(site.x,site.height,site.z);
+                var strike=Quaternion.Inverse(game.Rotation)*site.strike;
+                // Stand on the lit side, a little along the strike.
+                var face=Vector3.Cross(Vector3.up,strike).normalized;
+                if(Vector3.Dot(face,light)<0) face=-face;
+                if(Vector3.Dot(strike,light)<0) strike=-strike;
+                float back=Mathf.Clamp(site.width*1.1f,0,26);
+                Place(heart+face*(6.5f+back)+strike*3.5f,0);
+                yield return Frames(150);
+                Vector3 On(Vector3 p,float up) { try { return Ground(p)+Vector3.up*up; } catch(InvalidOperationException) { return p+Vector3.up*up; } }
+                // Walk around it until nothing stands between the eye and the rock.
+                Vector3 View(float range,float eye)
+                {
+                    Vector3 best=On(heart+light*range,eye);
+                    float score=float.MinValue;
+                    for(int i=0;i<24;i++)
+                    {
+                        var way=Quaternion.Euler(0,i*15,0)*light;
+                        var from=On(heart+way*range,eye);
+                        var at=heart+Vector3.up*.7f;
+                        float s=Vector3.Dot(way,light)*.7f+.8f*Mathf.Abs(Vector3.Dot(way,face))-2.4f*Mathf.Abs(from.y-heart.y-1.4f)/range;
+                        if(Physics.SphereCast(from,.35f,at-from,out _,(at-from).magnitude-2.5f)) s-=3;
+                        if(s>score) { score=s; best=from; }
+                    }
+                    return best;
+                }
+                if(shoot)
+                {
+                    var eye=View(8.5f+back,1.68f);
+                    game.transform.position=On(heart-(eye-heart).normalized*70,.05f);
+                    yield return OreStill(name+"-eye",eye,On(heart,.35f),58);
+                    var target=Nearest(heart,light,back,out var normal);
+                    yield return OreStill(name+"-near",target+(normal*.7f+light*.55f+Vector3.up*.45f).normalized*1.1f,target,44);
+                    // Point the hand scanner at the same spot, as a player would.
+                    Place(target+new Vector3(normal.x+light.x*.6f,0,normal.z+light.z*.6f).normalized*2.1f,0);
+                    yield return Tap(Key.Digit3);
+                    // The head does not sit where the body turns. Correct for what it sees.
+                    var aim=target;
+                    for(int i=0;i<50;i++)
+                    {
+                        var seen=game.eyes.transform;
+                        if(i>8) aim+=.3f*(target-seen.position-seen.forward*Vector3.Distance(target,seen.position));
+                        Look(aim);
+                        InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Right));
+                        InputSystem.Update();
+                        yield return Frames(1);
+                    }
+                    if(name=="vesper-copper") Save("ore-"+name+"-scan");
+                    var scan=game.Pack.Scanner;
+                    Log($"ore scanner at {name} reads {scan.Name}, {scan.Detail}, grade {scan.Assay ?? -1:F2} at {scan.Distance:F1} m");
+                    if(name=="vesper-copper" && scan.Assay==null) Debug.LogError("The scanner does not know its ore");
+                    InputSystem.QueueStateEvent(Mouse.current,new MouseState());
+                    InputSystem.Update();
+                    yield return Tap(Key.Digit3);
+                    game.transform.position=On(heart-(eye-heart).normalized*70,.05f);
+                    yield return OreStill(name+"-wide",View(26+back*1.5f,7),On(heart,1),56);
+                    yield return OreStill(name+"-air",heart+(face+strike*.45f).normalized*115+Vector3.up*100,heart-face*8,50);
+                }
+                var spent=new System.Collections.Generic.List<long>();
+                for(int i=0;i<reefs.Count;i++) if(reefs.GetSample(i).Value>0) spent.Add(reefs.GetSample(i).Value);
+                spent.Sort();
+                if(spent.Count>0) Log($"ore {name} blocks in {spent.Count} frames, {spent[spent.Count/2]/1e6:F2} ms median, {spent[spent.Count*19/20]/1e6:F2} ms in the slowest twentieth, {spent[^1]/1e6:F2} ms at most");
+                reefs.Reset();
+                reefs.Start();
+                if(cut)
+                {
+                    var at=heart+Vector3.up*400;
+                    var facing=Quaternion.LookRotation(-new Vector3(light.x,0,light.z));
+                    var block=OreSurvey.Cut(site,at,facing*Quaternion.Euler(0,24,0),Shader.Find("Universal Render Pipeline/Lit"),out var size,out var top);
+                    float reach=Mathf.Max(size.x,size.y*1.45f);
+                    var middle=at-Vector3.up*size.y*.44f+block.transform.forward*size.z*.3f;
+                    yield return OreStill(name+"-cut",middle+facing*new Vector3(-.34f,.30f,-1).normalized*reach*1.42f,middle,42);
+                    var tip=block.transform.TransformPoint(top)+Vector3.up;
+                    yield return OreStill(name+"-cut-tip",tip+facing*new Vector3(-.4f,.30f,-1).normalized*Mathf.Max(13,site.width*3.5f),tip-Vector3.up*2,46);
+                    UnityEngine.Object.Destroy(block);
+                }
+            }
+        }
+
+        // Set the ship down on hills of ore: in the clearings that they keep, among
+        // the blocks, and at the same places without any blocks.
+        static IEnumerator OreLandings()
+        {
+            // Many more on the first two hills, set down as low as a hurried pilot would.
+            bool many=Only.Contains("ore-land-many");
+            foreach(var (world,ore) in new[]{(0,"Copper"),(1,"RareEarth"),(1,"Iron"),(2,"Tin"),(3,"Iron")})
+            {
+                if(many && ore is not ("Copper" or "RareEarth")) continue;
+                if(!OreSurvey.Find(world,ore,true,out var site)) continue;
+                OceanWorld.World=world;
+                var spots=new System.Collections.Generic.List<(double x,double z,string kind)>();
+                var open=ReefChecks.Openings(game,site.x,site.z);
+                foreach(var (x,z) in open) if(spots.Count<4 && !many) spots.Add((x,z,"clearing"));
+                Log($"ore landing {OceanWorld.Name(world)} {ore}: {open.Count} of 49 tiles around the outcrop keep a clearing");
+                var random=new System.Random(4);
+                for(int t=0,n=0;t<4000 && n<(many?40:4);t++)
+                {
+                    double x=site.x+(random.NextDouble()-.5)*(many?600:160), z=site.z+(random.NextDouble()-.5)*(many?600:160);
+                    if(!OceanWorld.TryLand(x,z,out _,out var up) || up.y<(many?.985f:.992f)) continue;
+                    n++;
+                    spots.Add((x,z,"blocks"));
+                    spots.Add((x,z,"bare"));
+                }
+                foreach(var (x,z,kind) in spots)
+                {
+                    OceanWorld.TryLand(x,z,out float deck,out var up);
+                    game.damage.Service();
+                    game.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck+(many?3:9),Vector3.zero);
+                    game.StopTurn(Quaternion.identity);
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                    yield return Frames(20);
+                    if(!game.GearDown) yield return Tap(Key.L);
+                    ReefChecks.Settle(game);
+                    var rocks=new System.Collections.Generic.List<Collider>();
+                    if(kind=="bare")
+                        foreach(var c in UnityEngine.Object.FindObjectsByType<MeshCollider>(FindObjectsSortMode.None))
+                            if(c.name=="Fractured basalt" && c.enabled) { c.enabled=false; rocks.Add(c); }
+                    // The tallest rock under the hull.
+                    float tall=0;
+                    int under=0, country=0;
+                    for(int a=-7;a<=7;a++)
+                    for(int b=-12;b<=12;b++)
+                    {
+                        var from=new Vector3(a,-1,b);
+                        if(!Physics.Raycast(game.damage.transform.TransformPoint(from),Vector3.down,out var hit,30) || hit.collider.name!="Fractured basalt") continue;
+                        under++;
+                        if(hit.textureCoord.y<3.5f) country++;
+                        var p=game.Rotation*hit.point;
+                        OceanWorld.TryFloor(x+p.x,z+p.z,out float floor);
+                        tall=Mathf.Max(tall,p.y+game.Local.Position.y-floor);
+                    }
+                    float worst=0;
+                    int frames=0;
+                    for(;frames<900 && (game.Hovering || game.Local.Active);frames++)
+                    {
+                        if(frames==5) Press(Key.C);
+                        if(!game.Hovering) Press();
+                        worst=Mathf.Max(worst,Vector3.Angle(game.Rotation*Vector3.up,up));
+                        yield return Frames(1);
+                    }
+                    Press();
+                    Log($"ore landing {OceanWorld.Name(world)} {ore} {kind}: ground {Vector3.Angle(up,Vector3.up):F0} degrees, {under} square metres of rock below, {country} of them not ore, tallest {tall:F1} m, down after {frames} frames, off the ground by {Vector3.Angle(game.Rotation*Vector3.up,up):F0} degrees, {worst:F0} at worst, height {game.Local.Position.y-deck:F1} m, active {game.Local.Active}, legs {game.damage.LegsIntact}, hull {game.damage.Integrity:F0}%");
+                    if(kind=="clearing" && Vector3.Angle(game.Rotation*Vector3.up,up)>6) Debug.LogError("A ship does not stand straight in a clearing");
+                    float lean=Vector3.Angle(game.Rotation*Vector3.up,up);
+                    if(kind!="bare" && (many ? lean>20 : spots.IndexOf((x,z,kind)) is 0 or 5))
+                    {
+                        Vector3 Up(float a,float b,float c) => Quaternion.Inverse(game.Rotation)*new Vector3(a,b,c);
+                        yield return OreStill($"landing-{OceanWorld.Name(world).ToLowerInvariant()}-{ore.ToLowerInvariant()}-{kind}{(many?spots.IndexOf((x,z,kind)).ToString():"")}",Up(26,14,-24),Up(0,0,0),56);
+                    }
+                    foreach(var c in rocks) if(c) c.enabled=true;
+                }
+            }
+        }
+
+        // The block nearest the heart of the outcrop, or the ground itself.
+        static Vector3 Nearest(Vector3 heart,Vector3 light,float back,out Vector3 normal)
+        {
+            var best=Ground(heart);
+            normal=Vector3.up;
+            float nearest=float.MaxValue;
+            // Look for a sunlit face from the sunny side, at every height.
+            var toward=(light+Vector3.up*.6f).normalized;
+            for(int i=0;i<2600;i++)
+            {
+                float a=i*2.39996f, r=(back>4?.42f:.17f)*Mathf.Sqrt(i);
+                var from=heart+new Vector3(Mathf.Cos(a)*r,.6f,Mathf.Sin(a)*r)+toward*5;
+                if(!Physics.Raycast(from,-toward,out var hit,9) || hit.collider.name!="Fractured basalt" || hit.textureCoord.y<3.5f) continue;
+                float score=r-2*Vector3.Dot(hit.normal,toward)-1.5f*Mathf.Min(1,hit.point.y-Ground(hit.point+Vector3.up*.01f-toward*.0f).y+.5f);
+                if(score>=nearest) continue;
+                nearest=score;
+                best=hit.point;
+                normal=hit.normal;
+            }
+            return best;
+        }
+
+        static IEnumerator OreStill(string label,Vector3 eye,Vector3 target,float fov)
+        {
+            game.enabled=false;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+            game.eyes.fieldOfView=fov;
+            yield return Frames(40);
+            while(ShaderUtil.anythingCompiling) yield return Frames(1);
+            yield return Frames(30);
+            Save("ore-"+label);
+            Debug.Log($"LOOK ore-{label} saved");
+            if(Only.Contains("ore-cost") && (label.EndsWith("-eye") || label.EndsWith("-air")))
+            {
+                // The same picture without the field, without the weathered faces and
+                // without any rocks, for the price of each. Other work comes and goes on
+                // a shared machine, so take turns and keep the calm frames.
+                var spent=new System.Collections.Generic.List<double>[4];
+                for(int i=0;i<4;i++) spent[i]=new System.Collections.Generic.List<double>();
+                int corners=0;
+                for(int pass=0;pass<32;pass++)
+                {
+                    game.enabled=true;
+                    yield return Frames(3);
+                    game.enabled=false;
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                    int less=pass%4;
+                    if(less==1) { Shader.SetGlobalInteger("_LodeCount",0); Shader.SetGlobalInteger("_LodeMains",0); Shader.SetGlobalFloat("_BlackSand",0); }
+                    var hidden=new System.Collections.Generic.List<MeshRenderer>();
+                    corners=0;
+                    foreach(var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                    {
+                        if(!r.enabled || r.name is not ("Weathered faces" or "Fractured basalt")) continue;
+                        if(r.name=="Weathered faces") corners+=r.GetComponent<MeshFilter>().sharedMesh.vertexCount;
+                        if(less==3 || less==2 && r.name=="Weathered faces") { r.enabled=false; hidden.Add(r); }
+                    }
+                    yield return Frames(6);
+                    var timing=new FrameTiming[1];
+                    for(int i=0;i<50;i++)
+                    {
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return Frames(1);
+                        if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) spent[less].Add(timing[0].gpuFrameTime);
+                    }
+                    foreach(var r in hidden) r.enabled=true;
+                }
+                string Calm(System.Collections.Generic.List<double> s) { s.Sort(); return s.Count<60?"none":FormattableString.Invariant($"{s[s.Count/50]:F2} / {s[s.Count/4]:F2} / {s[s.Count/2]:F2}"); }
+                Log($"ore gpu {label}, least / quarter / middle: all {Calm(spent[0])}, without the field {Calm(spent[1])}, without {corners} corners of weathered faces {Calm(spent[2])}, without rocks {Calm(spent[3])} ms");
+                game.enabled=true;
+                yield return Frames(3);
+            }
+            game.enabled=true;
+        }
+    }
+}

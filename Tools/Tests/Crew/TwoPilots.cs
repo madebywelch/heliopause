@@ -1376,6 +1376,7 @@ namespace Heliopause
             yield return Strangers();
             yield return SharedWeather();
             yield return SharedTerrain();
+            yield return SharedOre();
             yield return WildlifePair();
             yield return CheckPlants();
             yield return CheckTread();

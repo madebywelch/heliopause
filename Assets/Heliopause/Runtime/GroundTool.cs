@@ -230,7 +230,7 @@ namespace Heliopause
         }
 
         void Find(in GroundJudge.Yield got) =>
-            Said?.Invoke(FormattableString.Invariant($"{got.best} ore, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
+            Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
 
         void Hint(string text)
         {

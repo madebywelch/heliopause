@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -60,6 +61,44 @@ namespace Heliopause
                 if (site.Occupied(east, north, radius)) return true;
             return false;
         }
+
+        // The claims on the ground around one place, as they are now. A thread that
+        // sets rocks reads this copy while the flight goes on. Any change to them
+        // raises the epoch, and the tile is built again.
+        internal sealed class Claims
+        {
+            internal LandingSite[] berths;
+            internal readonly List<(double x, double z, bool landing)> depots = new();
+            internal readonly List<HomeSite> homes = new();
+
+            internal bool Clear(double east, double north, float radius)
+            {
+                foreach (var (x, z, landing) in depots)
+                    if (FreightRoute.Covers(x, z, landing, east, north, radius)) return true;
+                foreach (var home in homes)
+                    if (home.Covers(east, north, Mathf.Min(radius, .25f))) return true;
+                foreach (var berth in berths)
+                    if (berth.Occupied(east, north, radius)) return true;
+                return false;
+            }
+        }
+
+        internal static Claims Near(double east, double north, float range)
+        {
+            // A home reaches a good way from its anchor, and its rock lies close to it.
+            List<HomeSite> homes = null;
+            if (Homes.Ledger != null)
+                foreach (var site in Homes.Ledger.Sites)
+                    if (Around(site, east, north, range)) (homes ??= new()).Add(site);
+            if (homes == null && !Clear(east, north, range)) return null;
+            var claims = new Claims { berths = !Current.Valid ? Array.Empty<LandingSite>() : crew ?? new[] { Current } };
+            if (homes != null) claims.homes.AddRange(homes);
+            Freight?.Claim(claims.depots);
+            return claims;
+        }
+
+        static bool Around(HomeSite site, double east, double north, float range) => site.Anchor.World == OceanWorld.World &&
+            Math.Abs(site.Anchor.East - east) < 140 + range && Math.Abs(ImpactField.Wrap(site.Anchor.North - north)) < 140 + range;
 
         bool Occupied(double east, double north, float radius)
         {

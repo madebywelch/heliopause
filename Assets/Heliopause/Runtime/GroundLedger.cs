@@ -864,6 +864,14 @@ namespace Heliopause
             return near;
         }
 
+        // The strokes of tools that took ground away around a place.
+        internal static IEnumerable<GroundOp> Bores(double east,double north,float range)
+        {
+            if(Current is not World world) yield break;
+            foreach(var op in world.ops)
+                if(op.kind==GroundKind.Dig && Math.Abs(op.x-east)<range && Math.Abs(Math.IEEERemainder(op.z-north,2*Math.PI*Radius))<range) yield return op;
+        }
+
         internal static bool Open(int world,double east,double north) =>
             For(world) is World w && w.open.Contains((Cell(east,Spacing),Cell(north,Spacing)));
         public static bool Open(double east,double north) => worlds.Count>0 &&

@@ -45,7 +45,8 @@ namespace Heliopause
             if(string.IsNullOrEmpty(Folder)) return;
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;
-                deadline=EditorApplication.timeSinceStartup+1500;
+                // A machine that has not seen this ground shader yet compiles it for ten minutes.
+                deadline=EditorApplication.timeSinceStartup+1800;
                 EditorApplication.update+=()=>{
                     if(EditorApplication.timeSinceStartup<deadline) return;
                     Debug.LogError("LOOK timeout");
@@ -3280,6 +3281,15 @@ namespace Heliopause
             if(Only=="mirror-sea")
             {
                 yield return MirrorSea();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Lands beside deposits on every world.
+            if(Only.StartsWith("ore",StringComparison.Ordinal))
+            {
+                yield return Ores();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

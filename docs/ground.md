@@ -35,7 +35,8 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | `GroundThinning` | Which strokes still shape a block |
 | `GroundContour` | One chunk to a mesh, as a compiled job |
 | `DugGround` | Which chunks exist, at what size, and when they appear |
-| `Strata`, `Strata.hlsl` | Soil depth, veins, seams and placers. Mirrored for the picture |
+| `Strata`, `Ore`, `Lode`, `Lodes.hlsl`, `Outcrop.hlsl` | Bodies of ore, soil depth, black sand and placers. Mirrored for the picture |
+| `Strata.hlsl` | Soil and rock in a cut wall |
 | `GroundTool` | First cutter, and the rules for what one tool may do |
 | `CrewTerrain` | The host orders and sends, guests ask |
 
@@ -49,7 +50,7 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 
 **Loose pieces.** After a hand stroke a worker looks round the cut for pieces that hang in the air or hold on by a blade thinner than 17 cm. Each falls as one more small stroke in the list, so nobody else has to look for it, and it belongs to the digger.
 
-**Ore.** Two thirds of the 128 m cells hold one steep vein: copper, quartz or gold, 0.2 to 0.9 m thick, one in three cut by the surface. Flat iron seams reach 180 to 440 m and start 7 m down. Gold grains lie on the bedrock along the shore and on the floor of any valley, however high. Grade follows shoots down the dip and rises with depth. Nothing is stored. Above a vein the turf thins, the soil turns rusty, pale quartz lies about and copper leaves green stains.
+**Ore.** Nineteen ores lie where the land gives a cause for them, as `Ore.cs` lists. A main body has small showings around it for kilometres, and as many again stay below. A hull, a cutter and the scanner all ask `Lode` at the same place, so they find the same. Gold grains lie on the bedrock along the shore and on the floor of any valley, however high. Grade follows shoots down the dip and rises with depth. Nothing is stored. Above a body the turf thins and the ground takes the colour of what weather makes of it. `dig-break-ore` cuts a trench across a reef and compares the scanner with the answer for a miner on its walls.
 
 **Appearing.** A stroke marks the chunks it touches. Workers contour them and bake their colliders. The main thread starts no further step in a frame once 0.7 ms are spent. Colliders go in one at a time, then the whole place changes its picture in one frame. The hole in the terrain opens after the volume is there, and plants, stones and parked ships hear about it at that moment. The same path changes the cell sizes as a pilot walks: 12.5 cm for the pilot's chunk and those around it, then 25 cm, 50 cm, 1 m and 2 m.
 
@@ -185,6 +186,6 @@ Settled for now: no digging on freight terminals, 100 m deep, no roof falls on a
 | How deep? | 100 m at first. Tested to 60 m. Neither the format nor the cost sets a limit |
 | Does the ground heal? | Yes, where nobody has a claim: hand-sized holes in a month, the rest within a year. Claims and tunnels in use stay |
 | Can a roof fall on a player? | Not yet. First as a warning sound and dust, later as a real risk for wide roofs in poor rock |
-| How common is ore? | Ten times rarer than in the prototype, which has a vein about every 150 m so that it can be judged |
+| How common is ore? | Two or three showings in a square kilometre, as `Ore.cs` has them |
 | Should pits below the water table flood? | Yes, with the water work |
 | Do G and X go into the next release? | Yes, marked as an experiment. Real digging finds problems that pictures do not |

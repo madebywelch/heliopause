@@ -1,82 +1,351 @@
 using System;
 using System.Collections.Generic;
-using Unity.Collections;
 using Unity.Mathematics;
-using UnityEngine;
 using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
 using static Heliopause.OceanWorld;
 using static Unity.Mathematics.math;
 
 namespace Heliopause
 {
-    // A sheet of mineral in the rock. Mirrors Strata.hlsl, which draws it.
-    struct Lode
+    // A main body with the country of small showings around it, as miners use
+    // the word. Its centre lies on the planet sphere, so no pole or date line
+    // cuts it.
+    sealed class Camp
     {
-        public double x, z;
-        public float y, half, reach, seed;
-        public float3 normal;
-        public Matter ore;
-
-        // Metres from the middle of the sheet, which swells, pinches out and
-        // wanders. Positive thickness means there is something there.
-        public float Across(float3 p,out float thickness)
-        {
-            float3 along=normalize(cross(normal,float3(.31f,.12f,.94f))), down=cross(normal,along);
-            float u=dot(p,along), v=dot(p,down);
-            float bend=1.1f*sin(u*.071f+seed*6)+.55f*sin(v*.113f+u*.049f+seed*17)+.16f*sin(u*.53f-v*.37f+seed*29);
-            float swell=.62f+.38f*sin(u*.19f+seed*11)*sin(v*.157f+seed*23)+.16f*sin(u*.83f+v*.61f);
-            thickness=half*swell*(1-smoothstep(.72f,1,sqrt(u*u+v*v)/reach));
-            return dot(p,normal)-bend;
-        }
-
-        // How rich the vein is here. Shoots run down the dip, and the deep
-        // part of any vein is better than what weather has leached.
-        public float Grade(float3 p,float depth)
-        {
-            float3 along=normalize(cross(normal,float3(.31f,.12f,.94f)));
-            float shoot=.5f+.5f*sin(dot(p,along)*.31f+seed*31+.8f*sin(p.y*.09f));
-            return saturate(.16f+.44f*shoot+.40f*saturate(depth/45));
-        }
-
-        // The answer that pays a miner. Only the owner of the ground asks it.
-        internal static Matter At(double x,float y,double z,float surface,float head,bool spoil,float placer,
-            NativeArray<Lode> lodes,out float grade)
-        {
-            grade=0;
-            if(spoil) return Matter.Spoil;
-            if(y>head)
-            {
-                grade=y<head+.35f?.06f*placer:0;
-                return grade>0?Matter.Gold:Matter.Soil;
-            }
-            for(int i=0;i<lodes.Length;i++)
-            {
-                var lode=lodes[i];
-                var p=float3((float)(x-lode.x),y-lode.y,(float)(z-lode.z));
-                if(abs(p.x)>lode.reach || abs(p.z)>lode.reach) continue;
-                float across=lode.Across(p,out float thickness);
-                if(abs(across)>=thickness) continue;
-                grade=lode.Grade(p,surface-y);
-                return lode.ore;
-            }
-            return Matter.Rock;
-        }
+        internal Matter ore;
+        internal double x, z;
+        internal double3 centre;
+        internal float reach;
+        internal uint seed;
+        internal Lode[] mains;
     }
 
     // What lies under every square metre of every world. A pure function of
     // seed and place, so nothing is stored until somebody has taken it out.
+    // Every draw comes from integer hashes, the same on every machine.
     [AutoStaticsCleanup]
-    static partial class Strata
+    public static partial class Strata
     {
-        const int VeinCell=128, SeamCell=768;
-        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int x,int z,bool seam),Lode?> found=new();
+        const double CampSide=8192, Around=2*Math.PI*Radius;
+        const int Cell=128, Widest=270;
+        // Whole cells fit around the planet. A vein can cross the date line.
+        const int Girdle=(int)(Around/Cell+.5);
+        const double Step=Around/Girdle;
+        const float CellArea=(float)(Cell*Step/1e6);
 
-        static float Draw(ref uint state)
+        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int x,int z),Lode?> found=new();
+        [NoAutoStaticsCleanup] static readonly Dictionary<(int world,uint seed,int3 cell),Camp[]> camps=new();
+        // Tiles are built on other threads and ask for the same ground. The lock is
+        // held for one cell at a time, so that nobody waits long.
+        [NoAutoStaticsCleanup] static readonly object gate=new();
+        [NoAutoStaticsCleanup] static Camp[] close=Array.Empty<Camp>();
+        [NoAutoStaticsCleanup] static readonly List<Lode> aimed=new();
+        [NoAutoStaticsCleanup] static (int world,uint seed,int3 cell) gathered=(-1,0,default);
+
+        internal static float Draw(ref uint state)
         {
             state^=state<<13;
             state^=state>>17;
             state^=state<<5;
             return (state>>8)*(1f/16777216);
+        }
+
+        internal static uint Hash(uint a,uint b)
+        {
+            unchecked
+            {
+                uint h=a+b*2654435769u;
+                h=(h^(h>>16))*0x7feb352du;
+                h=(h^(h>>15))*0x846ca68bu;
+                h^=h>>16;
+                return h==0?1:h;
+            }
+        }
+
+        static double3 OnSphere(double east,double north)
+        {
+            double r=Radius*Math.Cos(east/Radius);
+            return new(Radius*Math.Sin(east/Radius),r*Math.Cos(north/Radius),r*Math.Sin(north/Radius));
+        }
+
+        // How good a body is, from its own hash and from nothing else. This is
+        // the half of the field that a server can later key with a secret. The
+        // rest only says what anybody on the spot can see.
+        static float Assay(Matter ore,uint seed)
+        {
+            uint state=Hash(seed,0x5a17c9e3u);
+            float draw=Draw(ref state), run=Draw(ref state);
+            if(ore==Matter.Diamond) return draw<.25f?.4f+.8f*run:0;
+            return .35f+.95f*draw*draw;
+        }
+
+        static float Between(float2 range,ref uint state) => lerp(range.x,range.y,Draw(ref state));
+
+        // The lowest or the highest ground within the outline of a body.
+        static float Level(int world,in Lode lode,bool high)
+        {
+            float level=IntactHeight(world,lode.x,lode.z,0);
+            for(int i=0;i<16;i++)
+            {
+                var way=float2(cos(i*.785398f),sin(i*.785398f))*lode.half*(i<8?.62f:1.12f);
+                float y=IntactHeight(world,lode.x+way.x,lode.z+way.y,0);
+                level=high?max(level,y):min(level,y);
+            }
+            return level;
+        }
+
+        // A body that was meant to stay below can still come out in a gully.
+        // Then the land shows it like any other.
+        static bool Bared(int world,in Lode lode)
+        {
+            lode.Axes(out var along,out var dip);
+            var crown=lode.Crown();
+            // Only the upper edge of a long bed can come near the land.
+            bool wide=lode.reach>200;
+            int n=wide?max(10,(int)(lode.reach/120)):3;
+            for(int i=-n;i<=n;i++)
+            for(int j=0;j<(wide?1:lode.form==Form.Sheet?3:2);j++)
+            {
+                float u=.92f*i/n;
+                var p=along*(u*lode.reach);
+                if(lode.form==Form.Sheet)
+                {
+                    p+=dip*(lode.down*(j==0?-.96f*sqrt(1-u*u):j==1?-.4f:.2f));
+                    p-=lode.normal*lode.Across(p,out _);
+                    p.y+=lode.half;
+                }
+                else p=(p+dip*(lode.down*(j==0?0:.5f*u)))*.9f+crown*sqrt(1-u*u);
+                if(lode.y+p.y>IntactHeight(world,lode.x+p.x,lode.z+p.z,0)-3) return true;
+            }
+            return false;
+        }
+
+        // The sand sea lies over the rock. Nothing stands out of a dune.
+        public static bool Sanded(int world,double x,double z) => SandAt(world,x,z).share>.3f;
+
+        // Set one body in the ground. The body comes first and the land cuts
+        // it: most of it stays below, and what stands out is its tip.
+        static Lode Set(int world,double x,double z,Matter ore,bool main,bool exposed,uint seed)
+        {
+            ref readonly var row=ref Ore.Of(ore);
+            uint state=Hash(seed,(uint)ore);
+            var lode=new Lode { x=x, z=z, ore=ore, form=main?row.Main:row.Small, wave=row.Wave, rise=row.Rise,
+                seed=Draw(ref state), show=1, rich=Assay(ore,seed) };
+            lode.half=Between(main?row.MainHalf:row.Half,ref state);
+            lode.reach=Between(main?row.MainReach:row.Length,ref state);
+            lode.down=main?Between(row.MainDown,ref state):lode.reach*(.9f+1.1f*Draw(ref state));
+            // A small body must not reach farther than Near looks for it.
+            if(!main) lode.down=min(lode.down,125);
+            float strike=2*PI*Draw(ref state), dip=radians(Between(row.Dip,ref state)), sunk=Draw(ref state);
+            exposed&=!Sanded(world,x,z);
+            lode.y=IntactHeight(world,x,z,0);
+            lode.normal=float3(sin(dip)*cos(strike),cos(dip),sin(dip)*sin(strike));
+            if(lode.form==Form.Sheet)
+            {
+                lode.Axes(out _,out var fall);
+                // Follow the dip from the outcrop to the middle of the sheet.
+                var run=fall*(exposed?lode.down*(.30f+.35f*sunk):lode.down);
+                lode.x+=run.x;
+                lode.y+=run.y-(exposed?0:main?20+130*sunk:4+36*sunk);
+                lode.z+=run.z;
+            }
+            else if(lode.form==Form.Pod)
+            {
+                // Stocks under a volcano stand upright. Sea floor lenses have
+                // been folded, and lumps of metal lie as they fell.
+                bool stock=ore is Matter.Copper or Matter.Tin;
+                if(stock) { lode.normal=float3(0,1,0); lode.down=lode.reach; }
+                if(ore==Matter.Meteorite) { lode.half=lode.reach*.8f; lode.down=lode.reach; }
+                // Hot water bleached the roof of a stock as far as 150 m.
+                lode.wave=stock?150:ore==Matter.Meteorite?1:main?6:2.5f;
+                var crown=lode.Crown();
+                float cover=main?10+290*sunk:4+20*sunk;
+                // The uneven rim can take a fifth off the top. Leave enough above it.
+                lode.x-=crown.x;
+                lode.y-=ore==Matter.Meteorite?(exposed?lode.half*.45f*sunk:lode.half*1.4f+3.5f):crown.y*(exposed?.45f+.32f*sunk:1)+(exposed?0:cover);
+                lode.z-=crown.z;
+                if(stock && !exposed && cover<150) return lode;
+            }
+            else if(lode.form==Form.Pipe)
+            {
+                lode.reach=lode.half*1.3f;
+                lode.wave=2+.05f*lode.half;
+                lode.y=exposed?Level(world,lode,true)+1:Level(world,lode,false)-(main?15+60*sunk:4+16*sunk);
+            }
+            else lode.down=lode.half*2;
+            if(!exposed && (ore==Matter.Meteorite || !Bared(world,lode))) lode.show=0;
+            return lode;
+        }
+
+        internal static Lode[] Mains(int world,Camp camp)
+        {
+            lock(gate) return camp.mains??=Lay(world,camp);
+        }
+
+        static Lode[] Lay(int world,Camp camp)
+        {
+            ref readonly var row=ref Ore.Of(camp.ore);
+            uint state=Hash(camp.seed,77);
+            bool exposed=Draw(ref state)<row.Seen;
+            if(row.MainHalf.y<=0 || row.Main==Form.Blanket && (!exposed || SandAt(world,camp.x,camp.z).share>0)) return Array.Empty<Lode>();
+            var body=Set(world,camp.x,camp.z,camp.ore,true,exposed,camp.seed);
+            if(camp.ore!=Matter.Chromite) return new[]{body};
+            // Crystals settled in layer after layer on the floor of one magma
+            // chamber. The metal of the platinum group lies well above them.
+            var layers=new List<Lode> { body };
+            bool noble=Draw(ref state)<.80f*Ore.Recipe(world,Matter.Platinum);
+            int bands=1+(int)(3*Draw(ref state));
+            float above=0;
+            for(int i=1;i<=bands;i++)
+            {
+                bool metal=i==bands;
+                if(metal && !noble) break;
+                above+=metal?55+90*Draw(ref state):6+34*Draw(ref state);
+                var next=body;
+                if(metal)
+                {
+                    next.ore=Matter.Platinum;
+                    next.half=Between(Ore.Of(Matter.Platinum).MainHalf,ref state);
+                    next.rise=Ore.Of(Matter.Platinum).Rise;
+                    next.rich=Assay(Matter.Platinum,Hash(camp.seed,9));
+                }
+                else next.half*=.5f+.7f*Draw(ref state);
+                next.x+=above*body.normal.x;
+                next.y+=above*body.normal.y;
+                next.z+=above*body.normal.z;
+                if(!exposed) next.show=Bared(world,next)?1:0;
+                layers.Add(next);
+            }
+            return layers.ToArray();
+        }
+
+        // One candidate for each ore in each cube of an 8 km lattice. The ground
+        // cuts the cubes, which leaves one for every 67 square kilometres.
+        internal static Camp[] In(int world,int3 cell)
+        {
+            var key=(world,Seed(world),cell);
+            lock(gate) if(camps.TryGetValue(key,out var list)) return list;
+            var made=new List<Camp>();
+            uint id=Hash(unchecked((uint)cell.x*1597334677u+(uint)cell.y*3812015801u+(uint)cell.z*2798796415u),Seed(world));
+            foreach(ref readonly var row in Ore.Table.AsSpan())
+            {
+                if(row.Chance<=0) continue;
+                uint seed=Hash(id,(uint)row.Matter), state=seed;
+                if(Draw(ref state)>=row.Chance*Ore.Recipe(world,row.Matter)) continue;
+                var p=((double3)cell+double3(Draw(ref state),Draw(ref state),Draw(ref state)))*CampSide;
+                double r=length(p);
+                if(Math.Abs(r-Radius)>CampSide*.5) continue;
+                double x=Math.Round(100*Radius*Math.Asin(p.x/r))*.01, z=Math.Round(100*Radius*Math.Atan2(p.z,p.y))*.01;
+                var cause=Causes(world,x,z);
+                if(cause.Height<1 || Draw(ref state)>=Ore.Drive(row.Matter,cause)) continue;
+                made.Add(new Camp { ore=row.Matter, x=x, z=z, centre=OnSphere(x,z), reach=row.Reach, seed=seed });
+            }
+            lock(gate)
+            {
+                // Another thread may have been here first. Its camps already have bodies.
+                if(camps.TryGetValue(key,out var list)) return list;
+                if(camps.Count>32768) camps.Clear();
+                camps.Add(key,list=made.ToArray());
+                return list;
+            }
+        }
+
+        // Every camp whose country can include this place.
+        internal static Camp[] Camps(int world,double x,double z)
+        {
+            var cell=(int3)floor(OnSphere(x,z)/CampSide);
+            var key=(world,Seed(world),cell);
+            lock(gate) if(gathered.Equals(key)) return close;
+            var around=new List<Camp>();
+            for(int i=-1;i<=1;i++)
+            for(int j=-1;j<=1;j++)
+            for(int k=-1;k<=1;k++)
+            {
+                var c=cell+int3(i,j,k);
+                double r=length(((double3)c+.5)*CampSide);
+                if(Math.Abs(r-Radius)<CampSide*1.37) around.AddRange(In(world,c));
+            }
+            var all=around.ToArray();
+            lock(gate) (gathered,close)=(key,all);
+            return all;
+        }
+
+        // Metals part with distance from the heat. Copper stays by the stock,
+        // zinc and lead travel farther, and silver and gold go to the rim.
+        static Matter Zone(int world,Matter ore,float r,float draw)
+        {
+            if(ore!=Matter.Copper || r<.45f) return ore;
+            var zone=r<.75f?Matter.Zinc:draw<.6f?Matter.Silver:Matter.Gold;
+            return Ore.Recipe(world,zone)>0?zone:Matter.Copper;
+        }
+
+        // At most one small body in each 128 m square. Those that reach the
+        // surface get as many buried ones beside them, and reefs twice as many.
+        static Lode? Find(int world,int i,int j)
+        {
+            j=(int)(((long)j%Girdle+Girdle)%Girdle);
+            if(j>Girdle/2) j-=Girdle;
+            var key=(world,Seed(world),i,j);
+            lock(gate) if(found.TryGetValue(key,out var known)) return known;
+            Lode? lode=null;
+            uint seed=Hash(SiteSeed(world,i,j),0x51ed270bu), state=seed;
+            double x=(i+.15+.7*Draw(ref state))*Cell, z=(j+.15+.7*Draw(ref state))*Step;
+            float pick=Draw(ref state), draw=Draw(ref state), show=Draw(ref state);
+            var ore=Matter.Air;
+            float sum=0;
+            var p=OnSphere(x,z);
+            foreach(var camp in Camps(world,x,z))
+            {
+                float r=(float)length(p-camp.centre)/camp.reach;
+                if(r>=1) continue;
+                // Showings crowd toward the main body, so a trail of them leads in.
+                sum+=2*Ore.Of(camp.ore).Showings*CellArea*2*(1-r*r);
+                if(pick>=sum) continue;
+                ore=Zone(world,camp.ore,r,draw);
+                break;
+            }
+            bool shown=show<.5f;
+            if(ore==Matter.Air && pick<sum+.35f)
+            {
+                const float reefs=3*2*CellArea, stray=2*.7f*CellArea;
+                float reef=reefs*Ore.Recipe(world,Matter.Quartz);
+                if(pick<sum+reef)
+                {
+                    if(draw<Ore.Drive(Matter.Quartz,Causes(world,x,z))) ore=Matter.Quartz;
+                    shown=show<1f/3;
+                }
+                else if(pick<sum+reef+stray) ore=Ore.Common(world,draw);
+                if(Ore.Recipe(world,ore)<=0) ore=Matter.Air;
+            }
+            // Weathered ground lies at the surface or nowhere.
+            if(ore!=Matter.Air && Ore.Of(ore).Small==Form.Blanket && (!shown || SandAt(world,x,z).share>0)) ore=Matter.Air;
+            if(ore!=Matter.Air && IntactHeight(world,x,z,0)>.6f) lode=Set(world,x,z,ore,false,shown,seed);
+            lock(gate)
+            {
+                if(found.Count>32768) found.Clear();
+                found[key]=lode;
+            }
+            return lode;
+        }
+
+        public static void Near(int world,double x,double z,float range,List<Lode> results)
+        {
+            results.Clear();
+            void Offer(Lode lode)
+            {
+                lode.z+=Around*Math.Round((z-lode.z)/Around);
+                double dx=lode.x-x, dz=lode.z-z, reach=range+lode.Girth;
+                if(dx*dx+dz*dz<reach*reach) results.Add(lode);
+            }
+            int n=(int)Math.Ceiling((range+Widest)/Cell);
+            int i=(int)Math.Floor(x/Cell), j=(int)Math.Floor(z/Step);
+            for(int a=i-n;a<=i+n;a++)
+            for(int b=j-n;b<=j+n;b++)
+                if(Find(world,a,b) is Lode lode) Offer(lode);
+            foreach(var camp in Camps(world,x,z))
+                foreach(var body in Mains(world,camp)) Offer(body);
+            results.Sort((a,b)=>((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)).CompareTo((b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)));
         }
 
         // Depth of the loose layer at one lattice corner. Hollows collect it
@@ -87,57 +356,6 @@ namespace Heliopause
             float capacity=Substrate(world,east,north,height,normal).x;
             float patch=Noise(Point(east/Radius,north/Radius)*.037f+(Vector3)Domain(world)*.0013f);
             return lerp(.12f+(.25f+1.15f*capacity*capacity)*(.45f+1.1f*patch),dune,SandAt(world,east,north).loose);
-        }
-
-        // Hydrothermal veins stand steeply and follow the joints. Seams lie
-        // almost flat, reach much farther and start deeper.
-        static Lode? Find(int world,int i,int j,bool seam)
-        {
-            var key=(world,Seed(world),i,j,seam);
-            if(found.TryGetValue(key,out var lode)) return lode;
-            uint state=SiteSeed(world,i*(seam?31:7)+11,j*(seam?17:13)+5)^(seam?0x51ed270bu:0x9e3779b9u);
-            if(state==0) state=1;
-            for(int k=0;k<4;k++) Draw(ref state);
-            lode=null;
-            if(Draw(ref state)<(seam?.45f:.62f))
-            {
-                float cell=seam?SeamCell:VeinCell;
-                double x=(i+.15+.7*Draw(ref state))*cell, z=(j+.15+.7*Draw(ref state))*cell;
-                float strike=2*PI*Draw(ref state), dip=seam?.10f*Draw(ref state):radians(56+30*Draw(ref state));
-                float surface=IntactHeight(world,x,z,0), pick=Draw(ref state);
-                lode=new Lode
-                {
-                    x=x, z=z,
-                    // One vein in three has been cut by the present surface.
-                    y=surface-(seam?7+50*Draw(ref state):max(0,45*Draw(ref state)-15)),
-                    half=seam?.35f+.8f*Draw(ref state):.10f+.34f*Draw(ref state),
-                    reach=seam?180+260*Draw(ref state):26+42*Draw(ref state),
-                    seed=Draw(ref state),
-                    normal=normalize(float3(sin(dip)*cos(strike),cos(dip),sin(dip)*sin(strike))),
-                    ore=seam?Matter.Iron:pick<.50f?Matter.Copper:pick<.80f?Matter.Quartz:Matter.Gold
-                };
-            }
-            if(found.Count>4096) found.Clear();
-            found.Add(key,lode);
-            return lode;
-        }
-
-        internal static void Near(int world,double x,double z,float range,List<Lode> results)
-        {
-            results.Clear();
-            foreach(bool seam in stackalloc[]{false,true})
-            {
-                int cell=seam?SeamCell:VeinCell, n=(int)Math.Ceiling((range+(seam?440:68))/cell);
-                int i=(int)Math.Floor(x/cell), j=(int)Math.Floor(z/cell);
-                for(int a=i-n;a<=i+n;a++)
-                for(int b=j-n;b<=j+n;b++)
-                {
-                    if(Find(world,a,b,seam) is not Lode lode) continue;
-                    double dx=lode.x-x, dz=lode.z-z, reach=range+lode.reach;
-                    if(dx*dx+dz*dz<reach*reach) results.Add(lode);
-                }
-            }
-            results.Sort((a,b)=>((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)).CompareTo((b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)));
         }
 
         // Running water and surf leave heavy grains on the bedrock where they
@@ -161,19 +379,84 @@ namespace Heliopause
             return saturate((trap-.52f)*4)*carried;
         }
 
-        // Poisoned, stony ground over a vein that reaches the surface. Plants
+        // Surf throws the heavy black grains to the storm line and leaves them.
+        // One streak for each few kilometres of shore. Mirrors Lodes.hlsl.
+        internal static float Sand(int world,double x,double z,float height)
+        {
+            if(height>4.6f || height<.1f) return 0;
+            var domain=Domain(world);
+            var q=Point(x/Radius,z/Radius)*domain.w+(Vector3)domain;
+            float streak=smoothstep(.57f,.64f,Noise(q*.00042f+new Vector3(7,31,3)));
+            return Ore.Recipe(world,Matter.Titanium)*streak*smoothstep(.1f,.5f,height)*(1-smoothstep(1.9f,4.2f,height));
+        }
+
+        // Poisoned, stony ground over a body that reaches the surface. Plants
         // thin out along it, which is what a prospector looks for first.
-        internal static float Outcrop(double x,double z,float height,List<Lode> lodes)
+        public static float Outcrop(double x,double z,float height,List<Lode> lodes)
         {
             float mark=0;
             foreach(var lode in lodes)
             {
+                if(lode.show<=0) continue;
                 var p=float3((float)(x-lode.x),height-.4f-lode.y,(float)(z-lode.z));
-                if(abs(p.x)>lode.reach || abs(p.z)>lode.reach) continue;
-                float across=lode.Across(p,out float thickness);
-                if(thickness>.02f) mark=max(mark,1-smoothstep(thickness+.3f,thickness*3+1.5f,abs(across)));
+                float girth=lode.Girth;
+                if(abs(p.x)>girth || abs(p.z)>girth) continue;
+                float share;
+                if(lode.form==Form.Blanket) share=lode.Cover(p.xz);
+                else if(lode.form==Form.Sheet)
+                {
+                    float across=lode.Across(p,out float thickness);
+                    share=thickness<.02f?0:1-smoothstep(thickness+.3f,min(thickness*3+1.5f,thickness+9),abs(across));
+                }
+                else
+                {
+                    // Few roots go deeper than a few metres.
+                    float gap=lode.Gap(p);
+                    share=max(1-smoothstep(0,min(lode.wave,12),gap),.55f*(1-smoothstep(0,lode.wave,gap)));
+                }
+                mark=max(mark,share*Ore.Of(lode.ore).Bare);
             }
             return mark;
+        }
+
+        // What a hand lens would say about this spot of bare ground, or of the wall
+        // of a hole. Rock means the bleached and rusted roof over a stock. It has no
+        // ore to assay, and a bank of loose spoil says nothing about what is below.
+        // On a dug wall the soil hides a vein, as it does for whoever digs there.
+        public static Matter Identify(int world,double x,double z,float height,out float grade)
+        {
+            Near(world,x,z,2,aimed);
+            var ore=Matter.Air;
+            bool bleached=false;
+            grade=0;
+            float deep=.1f-(world==World?ImpactField.Sample(x,z):0), roof=float.MaxValue;
+            // The wall of a pit or a tunnel lies far below the land above it.
+            if(world==World && GroundLedger.TryField(x,z,out var field))
+            {
+                var column=field.At(x,z);
+                if(field.Evaluate(x,height-.1f,z,column).spoil) return ore;
+                float under=column.height-height+.1f;
+                if(under>.4f) (deep,roof)=(max(deep,under),column.head);
+            }
+            if(deep<-.15f || Sanded(world,x,z)) return ore;
+            deep=max(.1f,deep);
+            foreach(var lode in aimed)
+            {
+                var p=float3((float)(x-lode.x),height-.1f-lode.y,(float)(z-lode.z));
+                if(height-.1f>roof && lode.form!=Form.Blanket) continue;
+                if(!lode.Holds(p,deep))
+                {
+                    bleached|=lode.form==Form.Pod && lode.show>0 && lode.Gap(p)<.55f*lode.wave;
+                    continue;
+                }
+                if(Ore.Of(lode.ore).Bare<Ore.Of(ore).Bare && ore!=Matter.Air) continue;
+                ore=lode.ore;
+                grade=lode.Grade(p,deep);
+            }
+            if(ore!=Matter.Air) return ore;
+            float sand=Sand(world,x,z,height+deep-.1f);
+            if(sand>.45f && deep<1+2*sand) { grade=Lode.SandGrade(sand,height); return Matter.Titanium; }
+            return bleached?Matter.Rock:Matter.Air;
         }
     }
 }

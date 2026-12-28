@@ -87,12 +87,12 @@ namespace Heliopause
             double east=game.Latitude*OceanWorld.Radius+point.x, north=game.SurfaceAngle*OceanWorld.Radius+point.z;
             // Both the survey shelf and streamed islands bake Habitat.Cover
             // into TEXCOORD1. Use the painted triangle's interpolated grass
-            // and rock. Outcrops have no such channel and are solid.
+            // and rock. Outcrops leave that channel empty or out, and are solid.
             var mesh=((MeshCollider)hit.collider).sharedMesh;
             float rise=game.Waters.Rise(hit.point,out float reach);
             // The floor of a hole dug inland is dry, however deep it lies.
             if(rise<0 && OceanWorld.DryPit(east,north)) rise=100;
-            if(!mesh || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(rise<0 ? Kind.Shallow : Kind.Rock);
+            if(!mesh || hit.collider.name=="Fractured basalt" || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(rise<0 ? Kind.Shallow : Kind.Rock);
             // Loose sand lies under the water. It takes a sole and not its tread.
             if(rise<0) return new(Kind.Shallow,.7f,.3f,.6f);
             var cover=hit.textureCoord2;

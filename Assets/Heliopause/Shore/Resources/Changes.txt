@@ -1,3 +1,10 @@
+0070
+- 19 kinds of ore on all four planets, where real geology puts them
+- Dig into an ore hill: the walls show the ore where it really is
+- Your cutter brings up ore by name and grade
+- Aim the scanner (3) at rock or a pit wall to name the ore
+- Crash into an ore body and the hole shows what lies below
+
 0069
 - The Dray loads: her crane serves your cases on three stands
 - Trike and Drover have berths aboard and charge at the wall

@@ -21,6 +21,8 @@ INPUTS = ("Assets", "Packages", "ProjectSettings")
 HARNESS = Path("Tools/Tests/RunChecks.cs")
 BUILDER = Path("Tools/Tests/PlaytestBuilder.cs")
 INJECT = Path("Assets/Heliopause/Editor/RunChecks.cs")
+# The ore checks read the ground's internals, so they compile beside them.
+BESIDE = {Path("Tools/Tests/Ores")/name: Path("Assets/Heliopause/Runtime")/name for name in ("OreSurvey.cs", "ReefChecks.cs")}
 AUDIO = Path("ProjectSettings/AudioManager.asset")
 SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
 VERSION = Path("ProjectSettings/ProjectVersion.txt")
@@ -48,8 +50,8 @@ def stamp(path):
 
 
 def revision(root, player=False):
-    script = BUILDER if player else HARNESS
-    return {**inventory(root), script: stamp(root / script)}
+    scripts = (BUILDER,) if player else (HARNESS, *BESIDE)
+    return {**inventory(root), **{script: stamp(root / script) for script in scripts}}
 
 
 def snapshot(root, before):
@@ -75,6 +77,8 @@ def snapshot(root, before):
         files[builder] = files.pop(BUILDER)
         return files, digest.hexdigest()
     files[INJECT] = files.pop(HARNESS)
+    for script, target in BESIDE.items():
+        files[target] = files.pop(script)
     files[AUDIO], count = re.subn(rb"(?m)^  m_Volume: .*?$", b"  m_Volume: 0", files[AUDIO])
     if count != 1:
         raise ValueError("Cannot guarantee silent audio")
@@ -107,8 +111,8 @@ def sync(project, files):
 
 def mirror(project, files):
     script = BUILDER if project.name == "player" else HARNESS
-    meta = INJECT.with_name(script.name + ".meta")
-    for name in inventory(project).keys() - files.keys() - {meta}:
+    metas = {INJECT.with_name(script.name + ".meta"), *(path.with_name(path.name + ".meta") for path in BESIDE.values())}
+    for name in inventory(project).keys() - files.keys() - metas:
         (project / name).unlink()
     for name, data in files.items():
         if name == SETTINGS and project.name != "player":

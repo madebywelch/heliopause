@@ -26,7 +26,7 @@ class VerificationTests(unittest.TestCase):
         self.asset = Path("Assets/flight.cs")
         for name, content in [(verify.AUDIO, "  m_Volume: 1\n"), (verify.HARNESS, "check"),
                               (verify.VERSION, "m_EditorVersion: test"), (self.asset, "ship"),
-                              (verify.SETTINGS, "  productName: Heliopause\n")]:
+                              (verify.SETTINGS, "  productName: Heliopause\n"), *((path, "ores") for path in verify.BESIDE)]:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
@@ -74,6 +74,7 @@ class VerificationTests(unittest.TestCase):
         self.assertIn("Heliopause-check-quick", (self.lane / verify.SETTINGS).read_text())
         self.assertEqual((self.root / verify.SETTINGS).read_text(), "  productName: Heliopause\n")
         self.assertEqual((self.lane / verify.INJECT).read_text(), "check")
+        self.assertTrue(all((self.lane / path).read_text() == "ores" for path in verify.BESIDE.values()))
         self.assertEqual((self.lane / verify.AUDIO).read_text(), "  m_Volume: 0\n")
         self.assertEqual((self.root / verify.AUDIO).read_text(), "  m_Volume: 1\n")
 

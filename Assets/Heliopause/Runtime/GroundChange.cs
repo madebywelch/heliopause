@@ -6,9 +6,6 @@ namespace Heliopause
 {
     public enum GroundKind : byte { Dig, Fill }
 
-    // What the ground is made of. Spoil is anything that has been moved once.
-    public enum Matter : byte { Air, Soil, Rock, Spoil, Quartz, Copper, Iron, Gold }
-
     // The only thing that is stored or sent when somebody changes the ground:
     // 26 bytes for a stroke from A to B. Centimetres in integers are the same
     // on every machine. Shape, layers and ore follow from seed and place.
@@ -99,7 +96,7 @@ namespace Heliopause
 
         public bool Valid => Kind<=GroundKind.Fill && Girth is >=5 and <=(int)(MaxRadius*100) && Math.Abs(Y)<=MaxHeight &&
             math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Radius*.5 &&
-            Math.Abs(Z)<=Math.PI*OceanWorld.Radius+.01 && Added<=Matter.Gold && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
+            Math.Abs(Z)<=Math.PI*OceanWorld.Radius+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
 
         public bool Equals(GroundChange o) => Kind==o.Kind && Level==o.Level && Added==o.Added && East==o.East && North==o.North &&
             Height==o.Height && RunEast==o.RunEast && RunUp==o.RunUp && RunNorth==o.RunNorth && Girth==o.Girth && Time==o.Time;

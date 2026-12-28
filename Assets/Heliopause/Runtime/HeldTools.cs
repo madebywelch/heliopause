@@ -426,7 +426,7 @@ namespace Heliopause
             hand.Pose((int)Current,raised,scale);
             if(Current is Tool.Monocular or Tool.Kit) return;
             var type=game.avionics.Typeface;
-            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%-",64);
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%,-",64);
             ink.mainTexture=type.material.mainTexture;
             if(Current==Tool.Detector) Draw(kit.Scanner);
             else if(Current==Tool.Builder) Draw(game.Build);
@@ -605,6 +605,21 @@ namespace Heliopause
                 p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
                 p.Bar(-82,-14,164,.7f,Grid);
                 p.Text(-82,-33,$"DEPTH   {depth:0.0} m",11,White,false,164);
+            }
+            else if(scan.Leached)
+            {
+                Title("MINERAL","ALTERED",scan.Name,Amber);
+                p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
+                p.Bar(-82,-14,164,.7f,Grid);
+            }
+            else if(scan.Assay is float grade)
+            {
+                Title("MINERAL",grade<.05f?"BARREN":grade<.22f?"TRACE":grade<.42f?"POOR":grade<.68f?"GOOD":"RICH",scan.Name,Amber);
+                p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
+                p.Bar(-82,-14,164,.7f,Grid);
+                p.Text(-82,-33,"GRADE",9,White,false,40);
+                p.Bar(-36,-33,118,5,Grid);
+                p.Bar(-36,-33,118*Clamp01(grade),5,Amber);
             }
             else
             {

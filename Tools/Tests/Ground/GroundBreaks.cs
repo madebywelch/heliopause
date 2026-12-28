@@ -31,7 +31,7 @@ namespace Heliopause
         static void Sit(Expedition.Station station) => typeof(Expedition).GetMethod("SetStation",Any).Invoke(game,new object[]{station});
 
         // Down on four legs near a place, wherever the survey allows a landing.
-        static IEnumerator Land(double x,double z)
+        internal static IEnumerator Land(double x,double z)
         {
             GroundLog.Reset();
             game.damage.Service();
@@ -709,6 +709,67 @@ namespace Heliopause
             yield return Reload(x,z,"100 hulls in one place");
         }
 
+        // A trench across a reef. Its walls show the ore, the scanner names it there
+        // and nowhere else, and the cutter brings up the same.
+        static IEnumerator Reef()
+        {
+            Require(OreSurvey.Find(0,"Iron",false,out var site),"a reef of iron comes out of the land");
+            double x=site.x, z=site.z;
+            yield return Over(x,z);
+            var near=new List<Lode>();
+            Strata.Near(0,x,z,30,near);
+            var reef=near.Find(lode => lode.ore==Matter.Iron);
+            var across=math.normalize(reef.normal.xz);
+            var along=new float2(-across.y,across.x);
+            float turf=Turf(x,z), rise=Turf(x-across.x*9+along.x*7,z-across.y*9+along.y*7)-turf+4;
+            yield return Shot("break-ore-before",x,z,new(across.x*-9+along.x*7,rise,across.y*-9+along.y*7),new(0,0,0),60);
+            float ore=0, all=0;
+            var best=Matter.Air;
+            for(int lift=0;lift<4;lift++)
+            for(int side=-1;side<=1;side++)
+            {
+                double sx=x-across.x*7+along.x*side*1.6, sz=z-across.y*7+along.y*side*1.6;
+                var got=GroundJudge.Now(0,new GroundChange(GroundKind.Dig,sx,turf-.4-lift*1.3,sz,new float3(across.x*14,0,across.y*14),1.5f));
+                ore+=got.ore;
+                all+=got.Volume;
+                if(got.ore>0) best=got.best;
+                yield return Settle();
+            }
+            Say($"trench across {reef.ore}, half {reef.half:F2} m, reach {reef.reach:F0} m, rise {reef.rise:F1}: {all:F0} m3, {ore:F1} m3 of it {best}");
+            Require(ore>1 && best==Matter.Iron,"the cutter brings up the ore of the reef");
+            int asked=0, named=0, agreed=0;
+            var random=new System.Random(5);
+            Physics.SyncTransforms();
+            for(int i=0;i<1500;i++)
+            {
+                float t=(float)random.NextDouble()*12-6, down=(float)random.NextDouble()*3.6f+.3f;
+                var from=Here(x+across.x*t,turf-down,z+across.y*t);
+                var way=new Vector3((float)random.NextDouble()-.5f,(float)random.NextDouble()*.7f-.6f,(float)random.NextDouble()-.5f).normalized;
+                if(!Physics.Raycast(from,way,out var hit,12) || !GroundBed.Terrain(hit.collider) || hit.collider.name=="Fractured basalt") continue;
+                var at=game.Rotation*hit.point;
+                double e=East+at.x, n=North+at.z;
+                float y=(float)(game.Local.Position.y+at.y);
+                if(!GroundLedger.TryField(e,n,out var field)) continue;
+                var column=field.At(e,n);
+                if(column.height-y<.6f) continue;
+                Strata.Near(0,e,n,2,near);
+                var bodies=new Unity.Collections.NativeArray<Lode>(near.ToArray(),Unity.Collections.Allocator.Temp);
+                var truth=Lode.At(e,y-.1f,n,column.height,column.head,field.Evaluate(e,y-.1f,n,column).spoil,0,bodies,out _);
+                bodies.Dispose();
+                var read=Strata.Identify(0,e,n,y,out _);
+                asked++;
+                if(truth>=Matter.Quartz) named++;
+                if(truth>=Matter.Quartz ? read==truth : read is Matter.Air or Matter.Rock) agreed++;
+                else if(asked-agreed<6) Say($"the scanner reads {read} and the ground is {truth}, {column.height-y:F1} m down, rock from {column.height-column.head:F1} m");
+            }
+            Require(asked>300 && named>10 && named<asked && agreed==asked,$"the scanner agrees at {agreed} of {asked} places in the walls, {named} of them ore");
+            yield return Shot("break-ore",x,z,new(across.x*-9+along.x*7,rise,across.y*-9+along.y*7),new(0,-2.5f,0),60);
+            for(int side=-1;side<=1;side+=2)
+                yield return Lit("break-ore-wall"+(side<0?"":"-other"),x,z,new(across.x*-4-along.x*side*1.2f,-2.2f,across.y*-4-along.y*side*1.2f),
+                    new(along.x*side*2.6f,-3,along.y*side*2.6f),70);
+            Holes(x,z,14,"a trench across a reef");
+        }
+
         // A large site far away costs a frame here nothing.
         static IEnumerator Far()
         {
@@ -752,7 +813,7 @@ namespace Heliopause
             failed=false;
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             foreach(var (name,run) in new (string,Func<IEnumerator>)[]{ ("park",Park), ("low",Low), ("sites",Sites), ("renew",Renew), ("ramp",Ramp), ("trike",Trike), ("tunnel",Tunnel), ("slope",Slope),
-                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("far",Far) })
+                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far) })
             {
                 if(wanted!="dig-break" && Array.IndexOf(wanted.Split('-'),name)<0) continue;
                 Say($"=== {name}");

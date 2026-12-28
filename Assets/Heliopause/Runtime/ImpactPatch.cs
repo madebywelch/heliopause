@@ -15,12 +15,15 @@ namespace Heliopause
             readonly int[] vertex = new int[Row * Row];
             readonly List<Vector3> points = new(), normals = new();
             readonly List<Vector4> cover = new();
-            // Bedrock as the soil solver has it. One where a hole is dry below the sea,
-            // and a little more on the walls of the hole itself.
-            readonly List<Vector2> broken = new();
+            // Bedrock as the soil solver has it. One where a hole is dry below the sea, a
+            // little more on the walls of the hole itself, and two for a clod. Then
+            // nothing, where dug ground has more than two, and the metres by which the
+            // ground was raised.
+            readonly List<Vector4> broken = new();
             // The height that the last change has yet to take away, its slope before it
             // and the time of the change after it.
             readonly List<Vector4> lean = new();
+            readonly List<Vector4> tags = new(); // Ore in a clod, as in ShoreBuilder.Geometry
             readonly float[] rock = new float[Stride * Stride];
             readonly List<Color32> colors = new();
             readonly List<int> indices = new();
@@ -49,33 +52,42 @@ namespace Heliopause
                 cell.since = ImpactField.Stirred;
             }
 
-            public bool Sample(Cell cell)
+            // Regraded is the tile when people have already seen it, or else null.
+            public bool Sample(int x0, int z0, List<GroundStroke> strokes, ref float[] cuts, Cell regraded = null)
             {
-                double east = cell.x * (double)Side, north = cell.z * (double)Side;
-                if (!ImpactField.Rasterize(east, north, samples))
+                bool moved = false;
+                if (strokes.Count > 0)
+                {
+                    System.Array.Clear(samples, 0, samples.Length);
+                    foreach (var stroke in strokes) moved |= stroke.Rasterize(x0 * (double)Side, z0 * (double)Side, samples);
+                }
+                if (!moved)
                 {
                     // A tile with holes keeps an empty field. That is not a change.
-                    bool restore = cell.cuts != null && System.Array.Exists(cell.cuts, v => v != 0);
-                    cell.cuts = cell.before = null;
+                    bool restore = cuts != null && System.Array.Exists(cuts, v => v != 0);
+                    cuts = null;
+                    if (regraded != null) regraded.before = null;
                     return restore;
                 }
-                var old = cell.cuts;
+                var old = cuts;
                 if (old != null && System.MemoryExtensions.SequenceEqual<float>(old, samples)) return false;
-                Remember(cell, old);
-                cell.cuts = samples;
+                if (regraded != null) Remember(regraded, old);
+                cuts = samples;
                 samples = old ?? new float[Row * Row];
                 return true;
             }
 
-            static bool Broken(Cell cell, int x, int z)
+            static bool Broken(Cell cell, float[] cuts, int x, int z)
             {
                 for (int j = z; j <= z + Spacing; j++)
                 for (int i = x; i <= x + Spacing; i++)
-                    if (cell.cuts[j * Row + i] != 0 || cell.before != null && cell.before[j * Row + i] != 0) return true;
+                    if (cuts[j * Row + i] != 0 || cell.before != null && cell.before[j * Row + i] != 0) return true;
                 return false;
             }
 
-            public void Fill(Cell cell, Vector3[] basePoints, Vector3[] baseNormals, Color32[] baseColors, DugGround dug)
+            // Pierced marks the squares that the volume draws instead.
+            public void Fill(Cell cell, int x0, int z0, float[] cuts, List<GroundStroke> strokes, bool[] pierced,
+                Vector3[] basePoints, Vector3[] baseNormals, Color32[] baseColors)
             {
                 System.Array.Fill(vertex, -1);
                 points.Clear();
@@ -87,7 +99,7 @@ namespace Heliopause
                 indices.Clear();
                 System.Array.Fill(rock, -1);
                 float since = cell.since;
-                float Late(int x, int z) => cell.before[z * Row + x] - cell.cuts[z * Row + x];
+                float Late(int x, int z) => cell.before[z * Row + x] - cuts[z * Row + x];
                 // The slope is one-sided along the edge of the tile.
                 Vector4 Lean(int x, int z)
                 {
@@ -97,14 +109,18 @@ namespace Heliopause
 
                 float Rock(int k)
                 {
-                    if (rock[k] < 0) rock[k] = GroundMatter.Bedrock(cell.world, cell.x * (double)Side + basePoints[k].x,
-                        cell.z * (double)Side + basePoints[k].z, basePoints[k].y, baseNormals[k]);
+                    if (rock[k] < 0) rock[k] = GroundMatter.Bedrock(cell.world, x0 * (double)Side + basePoints[k].x,
+                        z0 * (double)Side + basePoints[k].z, basePoints[k].y, baseNormals[k]);
                     return rock[k];
                 }
 
-                float Cut(int x, int z) => x < 0 || z < 0 || x > Side || z > Side
-                    ? ImpactField.Sample(cell.x * (double)Side + x, cell.z * (double)Side + z)
-                    : cell.cuts[z * Row + x];
+                float Cut(int x, int z)
+                {
+                    if (x >= 0 && z >= 0 && x <= Side && z <= Side) return cuts[z * Row + x];
+                    float shift = 0, ignored = 0;
+                    foreach (var stroke in strokes) stroke.Sample(x0 * (double)Side + x, z0 * (double)Side + z, ref shift, ref ignored);
+                    return shift;
+                }
 
                 int At(int x, int z)
                 {
@@ -125,21 +141,22 @@ namespace Heliopause
                     var normal = w * baseNormals[a] + u * baseNormals[b] + v * baseNormals[c];
                     normal.x -= .5f * normal.y * (Cut(x + 1, z) - Cut(x - 1, z));
                     normal.z -= .5f * normal.y * (Cut(x, z + 1) - Cut(x, z - 1));
-                    points.Add(new Vector3(x, y + cell.cuts[slot], z));
+                    points.Add(new Vector3(x, y + cuts[slot], z));
                     normals.Add(normal.normalized);
                     colors.Add(w * (Color)baseColors[a] + u * (Color)baseColors[b] + v * (Color)baseColors[c]);
                     if (!cell.reserve)
                     {
                         cover.Add(w * cell.cover[a] + u * cell.cover[b] + v * cell.cover[c]);
                         bool late = cell.before != null;
-                        broken.Add(new Vector2(cell.cuts[slot] == 0 ? 0 : w * Rock(a) + u * Rock(b) + v * Rock(c), y <= -OpenOcean.Draft ? 0 : cell.cuts[slot] < -.3f ? 1.3f : 1));
+                        broken.Add(new Vector4(cuts[slot] == 0 ? 0 : w * Rock(a) + u * Rock(b) + v * Rock(c),
+                            y <= -OpenOcean.Draft ? 0 : cuts[slot] < -.3f ? 1.3f : 1, 0, cuts[slot]));
                         lean.Add(late ? Lean(x, z) : Vector4.zero);
                     }
                     return vertex[slot] = points.Count - 1;
                 }
 
-                bool wreck = Wreck.Near(cell.x * (double)Side, cell.z * (double)Side, Side);
-                bool Within(int i) => Wreck.Inside(cell.x * (double)Side + points[i].x, points[i].y, cell.z * (double)Side + points[i].z);
+                bool wreck = Wreck.Near(x0 * (double)Side, z0 * (double)Side, Side);
+                bool Within(int i) => Wreck.Inside(x0 * (double)Side + points[i].x, points[i].y, z0 * (double)Side + points[i].z);
                 int Halfway(int a, int b)
                 {
                     points.Add(.5f * (points[a] + points[b]));
@@ -179,8 +196,8 @@ namespace Heliopause
                 for (int z = 0; z < Side; z += Spacing)
                 for (int x = 0; x < Side; x += Spacing)
                 {
-                    if (dug.Published(cell.x * Quads + x / Spacing, cell.z * Quads + z / Spacing)) continue;
-                    int step = Broken(cell, x, z) ? 1 : Spacing;
+                    if (pierced != null && pierced[z / Spacing * Quads + x / Spacing]) continue;
+                    int step = Broken(cell, cuts, x, z) ? 1 : Spacing;
                     for (int j = z; j < z + Spacing; j += step)
                     for (int i = x; i < x + Spacing; i += step)
                     {
@@ -190,54 +207,25 @@ namespace Heliopause
                         Triangle(b, c, d, step > 1 ? 5 : 3);
                     }
                 }
-                if (points.Count > 65535) cell.mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                cell.mesh.SetVertices(points);
-                cell.mesh.SetNormals(normals);
-                cell.mesh.SetColors(colors);
-                if (!cell.reserve)
-                {
-                    cell.mesh.SetUVs(1, cover);
-                    cell.mesh.SetUVs(2, broken);
-                    cell.mesh.SetUVs(3, lean);
-                }
-                cell.mesh.SetTriangles(indices, 0);
-            }
-
-            // Generate fragments from intact bedrock to preserve the tile's
-            // random sequence. Each then rides on the displaced surface in one
-            // piece, or goes under where the ground was turned over.
-            public void Settle(Cell cell)
-            {
-                var mesh = cell.outcrops;
-                mesh.GetVertices(points);
-                foreach (var (first, end, centre) in cell.stones)
-                {
-                    double east = cell.x * (double)Side + centre.x, north = cell.z * (double)Side + centre.z;
-                    float shift = ImpactField.Sample(east, north);
-                    bool gone = ImpactField.Intensity(east, north) > .42f;
-                    if (shift == 0 && !gone) continue;
-                    for (int i = first; i < end; i++)
-                        points[i] = gone ? points[first] + Vector3.down * 3 : points[i] + Vector3.up * shift;
-                }
-                mesh.SetVertices(points);
-                mesh.RecalculateNormals();
             }
 
             // Clods lie where the stroke threw them: a few slabs of sod on the
             // bank and many small crumbs beyond it. The same planet, place and
             // stroke always scatter the same ones, so nobody has to send them.
-            public bool Strew(Cell cell, System.Func<float, float, float> bed)
+            public bool Strew(Cell cell, int tx, int tz, float[] cuts, List<GroundStroke> strokes,
+                System.Func<float, float, float> bed, System.Func<double, float, double, Vector4> ore)
             {
                 points.Clear();
                 normals.Clear();
                 cover.Clear();
                 broken.Clear();
                 lean.Clear();
+                tags.Clear();
                 colors.Clear();
                 indices.Clear();
                 cell.lumps.Clear();
-                double x0 = cell.x * (double)Side, z0 = cell.z * (double)Side;
-                foreach (var mark in ImpactField.Around(cell.x, cell.z))
+                double x0 = tx * (double)Side, z0 = tz * (double)Side;
+                foreach (var mark in strokes)
                 {
                     if (mark.op == GroundStroke.Op.Scar || mark.depth <= 0) continue;
                     int count = Mathf.Min(420, (int)((mark.Girth + .5f * mark.length) * (22 + 40 * mark.Thrown)));
@@ -257,8 +245,8 @@ namespace Heliopause
                         double north = mark.north - mark.axis.y * along + Mathf.Sin(angle) * away;
                         float x = (float)(east - x0), z = (float)ImpactField.Wrap(north - z0);
                         if (x < 0 || z < 0 || x >= Side || z >= Side || points.Count > 60000) continue;
-                        float y = bed(x, z), before = y - Delta(cell.cuts, x, z);
-                        if (before < -.4f || Wreck.Active && Wreck.Inside(east, y, north) || GroundLedger.Disturbed(east, north)) continue;
+                        float y = bed(x, z), before = y - Delta(cuts, x, z);
+                        if (before < -.4f || Wreck.Active && Wreck.Inside(east, y, north)) continue;
                         cell.lumps.Add(new Vector2(x, z));
                         var green = cell.cover[Mathf.Min((int)z / Spacing, Quads - 1) * Stride + Mathf.Min((int)x / Spacing, Quads - 1)];
                         float stone = GroundMatter.Bedrock(cell.world, east, north, before, Vector3.up);
@@ -267,7 +255,11 @@ namespace Heliopause
                         var half = new Vector3(size * (.4f + .25f * U(7)), size * (sod ? .22f + .14f * U(8) : .28f + .2f * U(8)), size * (.35f + .25f * U(9)));
                         Rubble.Lump(points, normals, indices, new Vector3(x, y + half.y * (sod ? .45f : .2f), z), turn, half, cell.world, seed + i);
                         // A lump goes up and down with the ground under it.
-                        float late = cell.before == null ? 0 : Delta(cell.before, x, z) - Delta(cell.cuts, x, z);
+                        float late = cell.before == null ? 0 : Delta(cell.before, x, z) - Delta(cuts, x, z);
+                        // It came from somewhere in the hole, which may cut a body of ore.
+                        float from = mark.radius * .6f * U(11), deep = mark.depth * (.15f + .7f * U(12));
+                        double e = mark.east - mark.axis.x * along + Mathf.Cos(angle) * from, n = mark.north - mark.axis.y * along + Mathf.Sin(angle) * from;
+                        var tag = sod || sand ? default : ore(e, deep, n);
                         var shade = new Color(.72f + .22f * U(10), .16f, 1);
                         for (int k = 0; k < Rubble.Vertices; k++)
                         {
@@ -276,51 +268,32 @@ namespace Heliopause
                             bool turf = sod && k < Rubble.Top;
                             colors.Add(shade);
                             cover.Add(turf ? green : new Vector4(0, .10f, 0, .95f));
-                            broken.Add(new Vector2(turf ? -1 : stone, turf ? 1 : 2));
+                            broken.Add(new Vector4(turf ? -1 : stone, turf ? 1 : 2, 0, 0));
                             lean.Add(new Vector4(0, 0, late, cell.before == null ? 0 : cell.since));
+                            tags.Add(tag);
                         }
                     }
                 }
                 return points.Count > 0;
             }
 
-            public void Upload(Mesh mesh)
+            public void Upload(Mesh mesh, bool covered, bool tagged = false)
             {
-                mesh.Clear();
+                // Without the old layout, whose leftovers would throw its corners about.
+                mesh.Clear(false);
+                if (points.Count > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(points);
                 mesh.SetNormals(normals);
                 mesh.SetColors(colors);
-                mesh.SetUVs(1, cover);
-                mesh.SetUVs(2, broken);
-                mesh.SetUVs(3, lean);
+                if (tagged) mesh.SetUVs(0, tags);
+                if (covered)
+                {
+                    mesh.SetUVs(1, cover);
+                    mesh.SetUVs(2, broken);
+                    mesh.SetUVs(3, lean);
+                }
                 mesh.SetTriangles(indices, 0);
                 mesh.UploadMeshData(false);
-            }
-
-            // A stone keeps its shape and drops with the ground beneath it.
-            // One that a tunnel or a shaft has left hanging goes to the floor.
-            public void Drop(Cell cell)
-            {
-                var mesh = cell.outcrops;
-                mesh.GetVertices(points);
-                bool moved = false;
-                foreach (var (first, end, centre) in cell.stones)
-                {
-                    double x = cell.x * (double)Side + centre.x, z = cell.z * (double)Side + centre.z;
-                    // Settle has already carried it along with a crater.
-                    float seat = centre.y + ImpactField.Sample(x, z), fall = 0;
-                    for (int i = 0; i < 5; i++)
-                    {
-                        double e = x + (i == 1 ? .5f : i == 2 ? -.5f : 0), n = z + (i == 3 ? .5f : i == 4 ? -.5f : 0);
-                        if (GroundLedger.Disturbed(e, n)) fall = Mathf.Min(fall, GroundLedger.Top(e, n, seat) - seat);
-                    }
-                    if (fall > -.05f) continue;
-                    for (int i = first; i < end; i++) points[i] += Vector3.up * fall;
-                    moved = true;
-                }
-                if (!moved) return;
-                mesh.SetVertices(points);
-                mesh.RecalculateNormals();
             }
 
             // A clod that lay on ground which is gone goes with it.

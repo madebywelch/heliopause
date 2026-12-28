@@ -39,6 +39,7 @@ Shader "Heliopause/Wet Basalt"
             #include "SandPass.hlsl"
             #include "Lens.hlsl"
             #include "Strata.hlsl"
+            #include "Outcrop.hlsl"
             TEXTURE2D(_Height); SAMPLER(sampler_Height);
 
             struct Vertex
@@ -49,20 +50,28 @@ Shader "Heliopause/Wet Basalt"
                 float4 weather : TEXCOORD2;
                 half4 cover : TEXCOORD3;
                 float4 ground : TEXCOORD4;
+                nointerpolation float4 ore : TEXCOORD5;   // Grade, ore and the folded normal of its bands
+                nointerpolation uint near : TEXCOORD6;    // Bodies of ore that can reach this ground
             };
 
             Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR,
-                        float4 cover : TEXCOORD1, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3)
+                        float4 ore : TEXCOORD0, float4 cover : TEXCOORD1, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3)
             {
                 Vertex o;
                 o.cover = cover;
                 o.ground = ground;
+                // Dug ground has no ore channel and would get another one in its place.
+                o.ore = Dug(ground) ? 0 : ore;
+                o.near = 0;
                 float lag = Dug(ground) ? 0 : GroundLag(broken.w);
                 position.y += broken.z*lag;
                 float3 world = ContactSurface(position.xyz,weather,ground);
                 o.positionCS = TransformWorldToHClip(world);
                 o.pos = world;
                 o.normal = normal-float3(broken.x,0,broken.y)*(lag*normal.y);
+                if (weather.b>.5 && o.ore.y<.5 && (Dug(ground) || dot(cover.xyz,1)>0))
+                    o.near = OresNear(float3(TransformWorldToObjectDir(world,false).xz,TransformWorldToObject(world).y).xzy,
+                        Dug(ground) ? 0 : length(normal.xz)/max(.2,normal.y));
                 o.weather = weather;
                 return o;
             }
@@ -411,12 +420,13 @@ Shader "Heliopause/Wet Basalt"
                 float crust = beach*tide.crust*smoothstep(.30,.62,.55*shore.gravel+.45*gritBand.r+.35*(.4-split.b));
                 albedo = lerp(albedo,_WorldVariant>2.5 ? float3(.56,.65,.72) : float3(.74,.71,.66),.8*crust);
                 albedo *= 1+1.7*saturate(-tread.packing);
+                // What a hull turned over lies on top of all that, with stones of its own.
                 float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
-                albedo = lerp(albedo,scar.rgb*rubble,scar.a);
-                gloss = lerp(gloss,.13+.35*_RainAmount,scar.a);
+                float3 heap = scar.rgb*rubble;
+                heap = lerp(heap,dot(heap,float3(.30,.59,.11))*float3(1.02,1,.95),.72*litter.stone)*litter.tone;
                 albedo = lerp(albedo,dot(albedo,float3(.30,.59,.11))*float3(1.02,1,.95),.72*litter.stone)*litter.tone;
-                gloss = lerp(gloss,.30,litter.stone*(1-pool));
-
+                float still = litter.stone*(1-pool);
+                gloss = lerp(gloss,.30,still);
                 float3 stroke = float3(seaUV.x,local.y,seaUV.y);
                 float open = OpenSky(i.ground);
                 [branch] if (cutShare>0)
@@ -426,7 +436,70 @@ Shader "Heliopause/Wet Basalt"
                     albedo = lerp(albedo,cut.albedo*litter.tone,cutShare);
                     gloss = lerp(gloss,cut.gloss,cutShare);
                 }
-                else if (_LodeCount>0 && ground>0) Prospect(albedo,gloss,stroke,local,dist);
+                // The bodies under the ground, and the blocks that they left standing. A
+                // tool, a hull and a poured heap all open or cover the same ones.
+                float dug = max(lump ? 0 : scar.a,cutShare), raised = Raised(i.ground);
+                OreSkin crystal = (OreSkin)0;
+                Vein vein = (Vein)0;
+                if (i.ore.y>3.5)
+                {
+                    float3 axis = float3(i.ore.z,1-abs(i.ore.z)-abs(i.ore.w),i.ore.w);
+                    if (axis.y<0) axis.xz = (1-abs(axis.zx))*(axis.xz<0 ? -1 : 1);
+                    vein.axis = normalize(axis);
+                    vein.ore = i.ore.y;
+                    vein.grade = i.ore.x;
+                    vein.bare = vein.marked = 1;
+                    vein.fresh = lump ? 1 : 0;
+                    vein.broad = Masses(local.yzx,3.125,footprint);
+                }
+                else [branch] if ((ground>0 || cutShare>0) && !lump && i.near!=0)
+                {
+                    // Nothing washes down the walls of a cut.
+                    vein = Prospect(albedo,gloss,n,normalize(lerp(i.normal,float3(0,1,0),cutShare)),lerp(.66,1.24,cavities)*lerp(.84,1.16,lightGrain),
+                        stroke,local,sunward.xz/max(.18,sunward.y),dist,dug,raised,i.near);
+                    // In a wall the soil hides every body but the weathered ground of
+                    // bauxite and nickel. Mirrors Lode.At.
+                    if (cutShare>0 && vein.ore!=8 && vein.ore!=12)
+                        vein.bare *= lerp(1,smoothstep(-.06,.05,i.ground.x-i.ground.y),cutShare);
+                    // Rust and clay go down with the body, so the turned soil has their colour.
+                    heap = lerp(heap,albedo,.6*vein.marked);
+                    scar.rgb = lerp(scar.rgb,albedo,.6*vein.marked);
+                }
+                float spread = scar.a*(1-cutShare);
+                albedo = lerp(albedo,heap,spread);
+                gloss = lerp(gloss,lerp(.13+.35*_RainAmount,.30,still),spread);
+                [branch] if (vein.bare>.01)
+                {
+                    crystal = OreFace(Look(vein.ore),local,vein.axis,n,vein.broad,vein.grade,(1-.25*saturate(n.y)*step(ground,0)*(1-cutShare))*(1-.8*vein.fresh),
+                        clamp(texel*6,.35,1.8),footprint);
+                    // Dust and rust dull the open ground. Blocks and fresh holes keep their colours.
+                    albedo = lerp(albedo,crystal.albedo*(.55+.62*i.weather.r)*(.72+.42*cavities),vein.bare*(1-.35*step(.001,ground)*(1-vein.fresh)));
+                    gloss = lerp(gloss,crystal.gloss,vein.bare);
+                    n = normalize(n+.8*vein.bare*crystal.bump);
+                    crystal.shine *= vein.bare;
+                    vein.marked = max(vein.marked,vein.bare);
+                }
+                float strandline = local.y-raised;
+                float grains = ground>0 && !lump ? BlackSand(Domain(ArcPoint(seaUV),_WorldVariant),strandline)*lerp(smoothstep(.86,.97,i.normal.y)*(1-.15*turf),1,dug) : 0;
+                // Waves only sorted the top of a beach. A bank is that sand mixed with the rest.
+                grains *= smoothstep(1.2+2*grains,.8+2*grains,-raised)*(1-.6*smoothstep(.05,.30,raised));
+                [branch] if (grains>0)
+                {
+                    // Boots turn the dark layer up from under the pale one.
+                    float lamina = grains*saturate(SandLaminae(float3(local.x,0,local.z),local.y,footprint)+.6*turned);
+                    float4 speck = Scatter(floor(local.xz*420));
+                    float near = 1-smoothstep(3,9,dist);
+                    float3 black = lerp(float3(.026,.024,.032),float3(.075,.062,.105),step(.86,speck.x)*near);
+                    albedo = lerp(albedo,black*(.7+.6*lightGrain),lamina*.96);
+                    vein.marked = max(vein.marked,lamina);
+                    vein.bare = max(vein.bare,lamina);
+                    gloss = lerp(gloss,.08,lamina*(1-pool));
+                    // Every grain is a small mirror, laid down at its own angle.
+                    crystal.shine = max(crystal.shine,.42*lamina*(1-pool)*lerp(.30,step(.80,speck.y),near));
+                    crystal.metal = lerp(crystal.metal,float3(.62,.56,.78),lamina);
+                    crystal.resolved = near;
+                    crystal.facet = normalize(n+1.3*near*(speck.wzx-.5));
+                }
 
                 // Water in the pores darkens sand by half and rock by less.
                 float soaked = max(max(tide.damp*(.72+.28*block.r),max(tide.sheen,puddle)),max(.9*spots,smoothstep(0,.01,tide.thickness)));
@@ -493,6 +566,13 @@ Shader "Heliopause/Wet Basalt"
                 color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
                 [branch] if (snow>.3)
                     color += sun.color*(sun.shadowAttenuation*9*snow*SnowGlint(local.xz,n,sunward,v,dist*1.25/max(1,_ScreenParams.y),dist));
+                float3 facet = 0;
+                crystal.shine *= 1-snow;
+                if (crystal.shine>.002)
+                {
+                    facet = TransformObjectToWorldNormal(crystal.facet);
+                    color += OreGlint(crystal,sun,worldNormal,facet,view)+skyColor*crystal.metal*(.30*crystal.shine*open)*ao.indirectAmbientOcclusion;
+                }
 
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
@@ -503,6 +583,7 @@ Shader "Heliopause/Wet Basalt"
                         Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
                         color += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
                         lamps += lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*(.25+.75*saturate(dot(worldNormal,lamp.direction))));
+                        if (crystal.shine>.002) color += OreGlint(crystal,lamp,worldNormal,facet,view);
                     LIGHT_LOOP_END
                 #endif
 
@@ -520,11 +601,12 @@ Shader "Heliopause/Wet Basalt"
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
                     float3 regional = RegionalRock(local.y,dist/max(1,_ScaledScreenParams.y),seaUV,
-                        ground>.5 ? slope : float3(1,0,0));
+                        ground>.5 ? slope : float3(1,0,0),false);
                     if (island<.5 && ground<.5) regional*=.54;
+                    regional = lerp(regional,albedo,.85*vein.marked);
                     float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
-                    regional = RegionalLighting(lerp(lerp(regional,scar.rgb,scar.a),albedo,cutShare),facing,p)*lerp(1,open,cutShare);
+                    regional = RegionalLighting(lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare),facing,p)*lerp(1,open,cutShare);
                     regional = lerp(regional,HazeRadiance(PlanetVector(-v)),1-exp(-min(36,extinction*extinction)));
                     lit = lerp(lit,regional,blend);
                 }

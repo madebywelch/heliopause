@@ -2473,6 +2473,23 @@ namespace Heliopause
             Check(held<1 && free>0,$"an animal caught {held:F1} m from the middle of a tree walks out of it, {gap:F1} m away after {free:F1} s");
         }
 
+        // Why nobody has eaten: the hour, the ground under them or the plants.
+        static void Fasting(FaunaField animals,FloraField plants)
+        {
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+            var herd=(Array)typeof(FaunaField).GetField("animals",hidden).GetValue(animals);
+            var lodes=new System.Collections.Generic.List<Lode>();
+            for(int i=0;i<animals.Count;i++)
+            {
+                var a=animals[i];
+                object animal=herd.GetValue(i), member=animal.GetType().GetField("member",hidden).GetValue(animal), mind=animal.GetType().GetField("mind",hidden).GetValue(animal);
+                float height=OceanWorld.Height(a.East,a.North);
+                Strata.Near(OceanWorld.World,a.East,a.North,20,lodes);
+                bool food=plants.FindFood(in a,height,Vector3.up,double.PositiveInfinity,0,out var root,true);
+                Debug.Log(FormattableString.Invariant($"FASTING {a.Name} {a.Age} at {a.Position}, {height:F1} m above the sea, hungry {member.GetType().GetField("hungry",hidden).GetValue(member)}, act {mind.GetType().GetField("act",hidden).GetValue(mind)}, rest {a.Rest:F2}, poison {Strata.Outcrop(a.East,a.North,height,lodes):F2} of {lodes.Count} bodies, sand {Strata.Sand(OceanWorld.World,a.East,a.North,height):F2}, floor {OceanWorld.TryFloor(a.East,a.North,out _)}, resident {plants.Resident(a.East,a.North)}, food {food} {root.name}"));
+            }
+        }
+
         static void CheckHerd(Expedition e,FloraField plants)
         {
             var animals=e.Fauna;
@@ -2529,6 +2546,7 @@ namespace Heliopause
             Station(e,Expedition.Station.Helm);
             e.weather.Simulate(e,1f/30);
             Check(handedOff,$"{e.Route.Origin} lookouts rotate within a herd across {lookout.Count} observed family groups");
+            if(preferred==0) Fasting(animals,plants);
             Check(preferred>0,$"{e.Route.Origin} grazing on live {favourite} verified in {preferred} of {meals} feeding samples, maximum reach error {gap:F2} m");
         }
 
@@ -5602,6 +5620,10 @@ namespace Heliopause
             CheckFreight(e);
             CheckGeneratedStart(e);
             CheckGroundChanges();
+            CheckOres(e);
+            // That took seconds in a single frame. Let the clocks of the particles
+            // pass over it before any rain is falling.
+            for(int i=0;i<3;i++) yield return null;
             if(Kestrel.Active)
             {
                 yield return CheckTitle(e);
@@ -8002,6 +8024,147 @@ namespace Heliopause
             Check(same && moved==0,$"{records} records of hulls and cutters give the same ground again, {moved} of {after.Length} heights differ");
             GroundLog.Reset();
             Check(ImpactField.Count==0 && GroundLedger.Count==0 && GroundLog.Order.Count==0,"one new start clears both");
+        }
+
+        // Ore is a function of seed and place. Nothing is stored, so every
+        // machine has to find the same bodies from wherever it asks.
+        static void CheckOres(Expedition game)
+        {
+            const double R=OceanWorld.Radius;
+            var near=new System.Collections.Generic.List<Lode>();
+            var far=new System.Collections.Generic.List<Lode>();
+            bool same=true;
+            int shared=0;
+            foreach(var (x,z) in new[]{(4000.0,Math.PI*R-20),(4000.0,20-Math.PI*R),(1.49*R,9000.0),(-1.2*R,2e6),(35000.0,-51000.0)})
+            for(int k=0;k<40;k++)
+            {
+                double px=x+k*700, pz=z;
+                Strata.Near(3,px,pz,300,near);
+                Strata.Near(3,px+190,pz+250,900,far);
+                foreach(var a in near)
+                {
+                    int hits=0;
+                    foreach(var b in far)
+                        if(a.seed==b.seed && a.x==b.x && Math.Abs(a.z-b.z)<.001 && a.y==b.y && a.ore==b.ore && a.rich==b.rich) hits++;
+                    same&=hits==1;
+                    shared++;
+                }
+            }
+            Check(same && shared>100,$"{shared} ore bodies are the same from two places, across the date line and near a pole");
+
+            var random=new System.Random(12);
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                var seen=new System.Collections.Generic.HashSet<Matter>();
+                int shown=0, land=0, tips=0, rooted=0, spots=0, named=0;
+                for(int t=0;t<9000 && land<420;t++)
+                {
+                    double x=(random.NextDouble()-.5)*2.4*R, z=(random.NextDouble()-.5)*2*Math.PI*R;
+                    if(OceanWorld.IntactHeight(world,x,z,1000)<4) continue;
+                    land++;
+                    Strata.Near(world,x,z,2000,near);
+                    foreach(var lode in near)
+                    {
+                        seen.Add(lode.ore);
+                        double dx=lode.x-x, dz=lode.z-z;
+                        for(int k=0;k<6;k++)
+                        {
+                            // Whatever the scanner names is there. Whatever it leaves
+                            // out does not lie bare.
+                            double px=lode.x+(random.NextDouble()-.5)*lode.Girth, pz=lode.z+(random.NextDouble()-.5)*lode.Girth;
+                            float y=OceanWorld.IntactHeight(world,px,pz,0);
+                            if(y<.5f || Strata.Sanded(world,px,pz)) continue;
+                            bool bare=lode.Holds(new((float)(px-lode.x),y-.1f-lode.y,(float)(pz-lode.z)),.1f);
+                            if(!bare) continue;
+                            spots++;
+                            if(lode.show>0 && Strata.Identify(world,px,pz,y,out float grade)>=Matter.Quartz && grade>=0) named++;
+                        }
+                        if(lode.show<1 || dx*dx+dz*dz>2000*2000) continue;
+                        shown++;
+                        if(lode.form==Form.Blanket || lode.reach>200) continue;
+                        // Look for the tip along the middle of the body, then dig below it.
+                        lode.Axes(out _,out var dip);
+                        bool tip=false, deep=false;
+                        var way=lode.form==Form.Sheet?dip*lode.down:lode.form==Form.Pod?-lode.Crown():new(0,-lode.down,0);
+                        for(float v=-1;v<=1;v+=.02f)
+                        {
+                            var p=way*v;
+                            if(lode.form==Form.Sheet) p-=lode.normal*lode.Across(p,out _);
+                            float above=lode.y+p.y-OceanWorld.IntactHeight(world,lode.x+p.x,lode.z+p.z,0);
+                            if(!lode.Holds(p,-above)) continue;
+                            tip|=above>-2;
+                            deep|=above<-3;
+                        }
+                        tips++;
+                        if(tip && (deep || lode.form!=Form.Sheet)) rooted++;
+                    }
+                }
+                // Camps of the rarest ores lie far apart. Look until each has turned up.
+                bool Missing()
+                {
+                    for(var ore=Matter.Quartz;ore<=Matter.Diamond;ore++)
+                        if(ore is not (Matter.Titanium or Matter.Platinum) && Ore.Recipe(world,ore)>0 && !seen.Contains(ore)) return true;
+                    return false;
+                }
+                for(int t=0;t<60000 && Missing();t++)
+                {
+                    double x=(random.NextDouble()-.5)*2.4*R, z=(random.NextDouble()-.5)*2*Math.PI*R;
+                    if(OceanWorld.IntactHeight(world,x,z,1000)<4) continue;
+                    Strata.Near(world,x,z,600,near);
+                    foreach(var lode in near) seen.Add(lode.ore);
+                }
+                bool complete=true;
+                string wrong="";
+                for(var ore=Matter.Quartz;ore<=Matter.Diamond;ore++)
+                {
+                    if(ore is Matter.Titanium or Matter.Platinum) continue;
+                    bool can=Ore.Recipe(world,ore)>0;
+                    if(can!=seen.Contains(ore)) { complete=false; wrong+=" "+ore; }
+                }
+                string name=OceanWorld.Name(world);
+                Check(complete,$"{name} has the ores of its recipe and no other{wrong}");
+                float rate=shown/(land*Mathf.PI*4);
+                Check(rate is >1 and <3.2f,$"{name} shows {rate:F2} outcrops in a square kilometre");
+                Check(rooted>=tips*.93f,$"{rooted} of {tips} showings on {name} reach the surface and go on below it");
+                Check(spots>200 && named>=spots*.995f,$"the scanner names ore at {named} of {spots} spots where it lies bare on {name}");
+            }
+
+            // The answer for a miner and the stain on the turf name one body.
+            Strata.Near(0,0,0,1,near);
+            int agreed=0, asked=0;
+            for(int t=0;t<4000 && asked<60;t++)
+            {
+                double x=(random.NextDouble()-.5)*R, z=(random.NextDouble()-.5)*4*R;
+                float y=OceanWorld.IntactHeight(0,x,z,0);
+                if(y<5) continue;
+                Strata.Near(0,x,z,250,near);
+                foreach(var lode in near)
+                {
+                    if(lode.form!=Form.Sheet || lode.show<1 || lode.reach>200) continue;
+                    lode.Axes(out _,out var dip);
+                    var p=dip*(-.3f*lode.down);
+                    p-=lode.normal*lode.Across(p,out float thickness);
+                    float surface=OceanWorld.IntactHeight(0,lode.x+p.x,lode.z+p.z,0), depth=surface-lode.y-p.y;
+                    if(thickness<.1f || depth<1) continue;
+                    var one=new Unity.Collections.NativeArray<Lode>(1,Unity.Collections.Allocator.Temp);
+                    one[0]=lode;
+                    asked++;
+                    if(Lode.At(lode.x+p.x,lode.y+p.y,lode.z+p.z,surface,surface-.8f,false,0,one,out float grade)==lode.ore && grade>=0 &&
+                        Lode.At(lode.x+p.x,surface-.4f,lode.z+p.z,surface,surface-.8f,false,0,one,out _)==Matter.Soil &&
+                        Lode.At(lode.x+p.x,lode.y+p.y,lode.z+p.z,surface,surface-.8f,true,0,one,out _)==Matter.Spoil) agreed++;
+                    one.Dispose();
+                }
+            }
+            Check(asked>=40 && agreed==asked,$"{agreed} of {asked} strokes into a vein bring up its own ore, soil lies on top and spoil is spent");
+            var none=new Unity.Collections.NativeArray<Lode>(0,Unity.Collections.Allocator.Temp);
+            Check(Lode.At(0,1,0,1.5f,.4f,false,0,none,out float black,.9f)==Matter.Titanium && black>.2f &&
+                Lode.At(0,1,0,1.5f,.4f,false,0,none,out _)==Matter.Soil,"black sand pays where the surf has sorted it and nowhere else");
+            none.Dispose();
+            foreach(var (sound,said) in ReefChecks.Room(game)) Check(sound,said);
+            foreach(var (sound,said) in ReefChecks.Holes()) Check(sound,said);
+            foreach(var r in ReefChecks.Stand(game,10))
+                Check(r.blocks>10 && r.worst<=.05f && r.strays==0 && r.adrift==0,
+                    $"{r.blocks} blocks at {r.outcrops} outcrops of {r.ore} stand on the ground and on their ore, highest foot {r.worst:F2} m, {r.strays} strays, {r.adrift} of {r.stones} loose stones in the air");
         }
 
         static void CheckImpactScars(Expedition e)

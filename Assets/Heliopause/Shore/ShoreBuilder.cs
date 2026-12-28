@@ -337,7 +337,7 @@ public static partial class ShoreBuilder
         Install("Scree", scree);
     }
 
-    internal sealed class Geometry
+    internal sealed partial class Geometry
     {
         readonly Func<float, float, float> ground;
         readonly bool streamed;
@@ -354,6 +354,7 @@ public static partial class ShoreBuilder
             vertices.Clear();
             weather.Clear();
             indices.Clear();
+            tags.Clear();
         }
 
         readonly List<Vector3> vertices = new();
@@ -365,6 +366,7 @@ public static partial class ShoreBuilder
             vertices.Add(point);
             // The alpha tells the shader a loose rock from the ground it lies on.
             weather.Add(new Color(shade, wetness, streamed ? 1 : 0, streamed ? .75f : 1));
+            tags.Add(default);
         }
 
         void Quad(int a, int b, int c, int d)

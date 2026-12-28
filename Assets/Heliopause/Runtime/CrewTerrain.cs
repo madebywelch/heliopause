@@ -282,7 +282,7 @@ namespace Heliopause
             float held=r.ReadUInt16()*.01f, moved=r.ReadUInt16()*.01f;
             got.ore=r.ReadUInt16()*.001f;
             byte refused=r.ReadByte();
-            if(kind>GroundKind.Fill || got.best>Matter.Gold || refused>1 || refused==0 && words>0) return false;
+            if(kind>GroundKind.Fill || got.best>Matter.Diamond || refused>1 || refused==0 && words>0) return false;
             if(refused==1) got.refusal=Encoding.ASCII.GetString(r.ReadBytes(words));
             if(kind==GroundKind.Fill) got.poured=moved;
             else got.rock=Mathf.Max(0,moved-got.ore);

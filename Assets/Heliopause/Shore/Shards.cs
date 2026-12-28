@@ -1,0 +1,297 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static UnityEngine.Mathf;
+
+public static partial class ShoreBuilder
+{
+    internal sealed partial class Geometry
+    {
+        // Grade, ore and the direction across its bands, for rock that is not
+        // the country rock. The basalt shader reads them from TEXCOORD0.
+        readonly List<Vector4> tags = new();
+
+        // A streamed mesh always has the same channels. The resident drawer keeps
+        // the layout of a pooled mesh and draws noise if it changes. Unity hands a
+        // missing TEXCOORD1 the channel before it, which would read as living turf.
+        struct Corner
+        {
+            public Vector3 point, normal;
+            public Color32 weather;
+            public Vector4 tag;
+            public Color32 bare;
+        }
+
+        static readonly VertexAttributeDescriptor[] layout =
+        {
+            new(VertexAttribute.Position), new(VertexAttribute.Normal),
+            new(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+            new(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4)
+        };
+        Corner[] corners = System.Array.Empty<Corner>();
+        int[] order = System.Array.Empty<int>();
+        Bounds bounds;
+
+        // Everything that the card needs, worked out on whatever thread cut the
+        // rock, with the same normals that the mesh would find for itself.
+        public void Pack()
+        {
+            int n = vertices.Count;
+            if (corners.Length < n) corners = new Corner[NextPowerOfTwo(n)];
+            if (order.Length < indices.Count) order = new int[NextPowerOfTwo(indices.Count)];
+            indices.CopyTo(order);
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                corners[i] = new Corner { point = vertices[i], weather = weather[i], tag = tags[i] };
+                low = Vector3.Min(low, vertices[i]);
+                high = Vector3.Max(high, vertices[i]);
+            }
+            for (int i = 0; i < indices.Count; i += 3)
+            {
+                ref var a = ref corners[order[i]];
+                ref var b = ref corners[order[i + 1]];
+                ref var c = ref corners[order[i + 2]];
+                var across = Vector3.Cross(b.point - a.point, c.point - a.point);
+                a.normal += across;
+                b.normal += across;
+                c.normal += across;
+            }
+            for (int i = 0; i < n; i++) corners[i].normal = corners[i].normal.normalized;
+            bounds.SetMinMax(low, high);
+        }
+
+        // Hand the packed rock to a mesh. Two copies, and nothing to work out.
+        public void Upload(Mesh mesh)
+        {
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            int n = vertices.Count;
+            mesh.SetVertexBufferParams(n, layout);
+            mesh.SetVertexBufferData(corners, 0, 0, n, 0, quiet);
+            mesh.SetIndexBufferParams(indices.Count, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(order, 0, 0, indices.Count, quiet);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, indices.Count) { vertexCount = n, bounds = bounds }, quiet);
+            mesh.bounds = bounds;
+        }
+
+        public int Corners => indices.Count;
+        public void Trim(int points, int corners)
+        {
+            vertices.RemoveRange(points, vertices.Count - points);
+            weather.RemoveRange(points, weather.Count - points);
+            tags.RemoveRange(points, tags.Count - points);
+            indices.RemoveRange(corners, indices.Count - corners);
+        }
+
+        // Carry a piece along with the ground, or fold it up below.
+        public void Move(int from, int to, float shift, bool gone)
+        {
+            for (int i = from; i < to; i++)
+                vertices[i] = gone ? vertices[from] + Vector3.down * (i == from ? 3 : 0) : vertices[i] + Vector3.up * shift;
+        }
+
+        // Both hemispheres of a unit vector folded into one square.
+        internal static Vector2 Fold(Vector3 n)
+        {
+            float sum = Abs(n.x) + Abs(n.y) + Abs(n.z);
+            var p = new Vector2(n.x, n.z) / sum;
+            return n.y >= 0 ? p : new Vector2((1 - Abs(p.y)) * Sign(p.x), (1 - Abs(p.x)) * Sign(p.y));
+        }
+
+        List<List<Vector3>> faces = new(), carved = new();
+        readonly Stack<List<Vector3>> spare = new();
+        readonly List<Vector3> rim = new();
+        readonly List<float> turns = new();
+
+        List<Vector3> Face() => spare.Count > 0 ? spare.Pop() : new List<Vector3>(8);
+
+        // Rock breaks along planes. Start from a leaning block between its joints
+        // and strike flat faces off it. No two blocks of a planet are the same.
+        // A rooted one is a part of the bed below, so its foot reaches under the
+        // lowest ground beneath it. False means that the ground falls too far.
+        public bool Shard(ref uint state, Vector3 centre, Vector3 a, Vector3 b, Vector3 c, int cuts, float wear,
+            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false)
+        {
+            float Lean(ref uint s, float most) => most * (2 * Heliopause.Strata.Draw(ref s) - 1);
+            float x1 = Lean(ref state, .42f), z1 = Lean(ref state, .42f), taper = .05f + .38f * Heliopause.Strata.Draw(ref state), skew = Lean(ref state, .3f);
+            // A flat slab leans as steeply as a tall one, not farther out.
+            x1 *= Min(1, b.magnitude / a.magnitude);
+            z1 *= Min(1, b.magnitude / c.magnitude);
+            float foot = 0;
+            Vector3 Corner(Vector3 p)
+            {
+                float narrow = 1 - taper * .5f * (p.y + 1);
+                return new Vector3(p.x * narrow + x1 * p.y + skew * p.z, p.y * (1 + .3f * skew * p.x) - (p.y < 0 ? foot : 0), p.z * narrow + z1 * p.y);
+            }
+            if (rooted)
+            {
+                // A deeper foot also lies farther along the lean. Look again.
+                float hang = 1;
+                for (int pass = 0; pass < 7 && hang > .03f; pass++)
+                {
+                    hang = 0;
+                    // Close enough for every fold of the ground under a long slab.
+                    for (int i = 0; i < 25; i++)
+                    {
+                        var p = Corner(new Vector3(i % 5 * .5f - 1, -1, i / 5 * .5f - 1));
+                        p = centre + a * p.x + b * p.y + c * p.z;
+                        hang = Max(hang, p.y - ground(p.x, p.z) + .08f);
+                    }
+                    foot += hang / b.y;
+                }
+                if (hang > .03f || foot * b.y > 4) return false;
+            }
+            for (int axis = 0; axis < 3; axis++)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var face = Face();
+                for (int k = 0; k < 4; k++)
+                {
+                    var p = Vector3.zero;
+                    p[axis] = side;
+                    p[(axis + 1) % 3] = k is 0 or 3 ? -1 : 1;
+                    p[(axis + 2) % 3] = k < 2 ? -1 : 1;
+                    face.Add(Corner(p));
+                }
+                faces.Add(face);
+            }
+            for (int i = 0; i < cuts; i++)
+            {
+                float z = 2 * Heliopause.Strata.Draw(ref state) - 1, turn = 2 * PI * Heliopause.Strata.Draw(ref state);
+                // Nothing is struck off the foot of a rooted block.
+                if (rooted) z = Abs(z);
+                float flat = Sqrt(1 - z * z);
+                var n = new Vector3(flat * Cos(turn), z, flat * Sin(turn));
+                float support = Abs(n.x) + Abs(n.y) + Abs(n.z);
+                Cut(n, support * (1 - wear * (.55f + .45f * Heliopause.Strata.Draw(ref state))));
+            }
+
+            var fold = Fold(across.normalized);
+            var tag = new Vector4(grade, ore, fold.x, fold.y);
+            foreach (var face in faces)
+            {
+                int first = vertices.Count;
+                foreach (var p in face)
+                {
+                    // Dust and shadow gather at the foot of a block.
+                    Add(centre + a * p.x + b * p.y + c * p.z, shade * (.80f + .20f * p.y), 0);
+                    tags[^1] = tag;
+                }
+                // Cuts leave corners that lie in one line, so three of them do not say
+                // which way a face looks. All of them together do.
+                Vector3 root = vertices[first], normal = Vector3.zero, middle = Vector3.zero;
+                for (int k = first; k < vertices.Count; k++)
+                {
+                    middle += vertices[k] - centre;
+                    if (k > first + 1) normal += Vector3.Cross(vertices[k - 1] - root, vertices[k] - root);
+                }
+                bool turned = Vector3.Dot(normal, middle) < 0;
+                for (int k = first + 2; k < vertices.Count; k++)
+                {
+                    indices.Add(first);
+                    indices.Add(turned ? k : k - 1);
+                    indices.Add(turned ? k - 1 : k);
+                }
+                skin?.Weather(vertices, first, centre, swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude), turned, tag, thumbed,
+                    thumbed ? .11f : Max(.34f, .19f * (a.magnitude + b.magnitude + c.magnitude)));
+                face.Clear();
+                spare.Push(face);
+            }
+            faces.Clear();
+            return true;
+        }
+
+        // Frost and rain have been at the faces that the eye sees. Swell each
+        // one outward between its edges, so the plain block stays inside it and
+        // boots still meet stone where they should. Points on an edge depend on
+        // their place alone, so neighbouring faces close.
+        void Weather(List<Vector3> block, int from, Vector3 heart, float swell, bool turned, Vector4 tag, bool thumbed, float span)
+        {
+            rim.Clear();
+            var middle = Vector3.zero;
+            for (int k = from; k < block.Count; k++)
+            {
+                Vector3 p = block[k], q = block[k + 1 < block.Count ? k + 1 : from];
+                middle += p / (block.Count - from);
+                int steps = CeilToInt((q - p).magnitude / span);
+                for (int i = 0; i < steps; i++) rim.Add(Vector3.Lerp(p, q, (float)i / steps));
+            }
+            int first = vertices.Count, n = rim.Count;
+            void Point(Vector3 p, float open)
+            {
+                // Crossed waves of no common length stand in for noise. A tile
+                // has tens of thousands of these points.
+                float broad = .5f + .25f * (Sin(p.x * 3.7f + 1.9f * Sin(p.y * 2.3f + p.z)) + Sin(p.z * 4.1f + 1.6f * Sin(p.x * 1.9f - p.y * 2.7f)));
+                float fine = .5f + .5f * Sin(p.x * 13.1f + 3 * broad + p.y * 7.3f) * Sin(p.z * 11.7f - p.y * 9.1f);
+                if (thumbed)
+                {
+                    // Air burned shallow hollows out of it. The stone keeps the ridges.
+                    float bowl = Sin(p.x * 11 + 2 * Sin(p.y * 7)) * Sin(p.y * 12 + 2 * Sin(p.z * 6)) + Sin(p.z * 10 + 2 * Sin(p.x * 8));
+                    p += (p - heart).normalized * (swell * (.05f + .30f * open + .9f * Abs(bowl)));
+                    Add(p, .55f + .24f * Abs(bowl), 0);
+                    tags[^1] = tag;
+                    return;
+                }
+                p += (p - heart).normalized * (swell * (.05f + .30f * open + Lerp(.55f, 1.1f, open) * broad + .55f * fine));
+                Add(p, .66f + .34f * fine, 0);
+                tags[^1] = tag;
+            }
+            foreach (var p in rim) Point(p, 0);
+            foreach (var p in rim) Point(Vector3.Lerp(p, middle, .42f), 1);
+            Point(middle, 1);
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n, a = first + i, b = first + j, c = b + n, d = a + n;
+                if (turned) (a, b, c, d) = (b, a, d, c);
+                Quad(a, b, c, d);
+                indices.Add(d); indices.Add(c); indices.Add(first + 2 * n);
+            }
+        }
+
+        void Cut(Vector3 n, float reach)
+        {
+            rim.Clear();
+            foreach (var face in faces)
+            {
+                var kept = Face();
+                for (int k = 0; k < face.Count; k++)
+                {
+                    Vector3 p = face[k], q = face[(k + 1) % face.Count];
+                    float s = Vector3.Dot(p, n) - reach, t = Vector3.Dot(q, n) - reach;
+                    if (s <= 0) kept.Add(p);
+                    if (s <= 0 == t <= 0) continue;
+                    var edge = Vector3.LerpUnclamped(p, q, s / (s - t));
+                    kept.Add(edge);
+                    bool known = false;
+                    foreach (var r in rim) known |= (r - edge).sqrMagnitude < 1e-8f;
+                    if (!known) rim.Add(edge);
+                }
+                face.Clear();
+                spare.Push(face);
+                if (kept.Count > 2) carved.Add(kept);
+                else { kept.Clear(); spare.Push(kept); }
+            }
+            (faces, carved) = (carved, faces);
+            carved.Clear();
+            if (rim.Count < 3) return;
+            var middle = Vector3.zero;
+            foreach (var p in rim) middle += p / rim.Count;
+            var u = Vector3.Cross(n, Abs(n.y) < .9f ? Vector3.up : Vector3.right).normalized;
+            var v = Vector3.Cross(n, u);
+            // A cap has a handful of corners. Put them in order around it.
+            turns.Clear();
+            var cap = Face();
+            foreach (var p in rim)
+            {
+                float turn = Atan2(Vector3.Dot(p - middle, v), Vector3.Dot(p - middle, u));
+                int at = turns.Count;
+                while (at > 0 && turns[at - 1] > turn) at--;
+                turns.Insert(at, turn);
+                cap.Insert(at, p);
+            }
+            faces.Add(cap);
+        }
+    }
+}

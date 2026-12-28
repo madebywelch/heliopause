@@ -3,6 +3,7 @@
 #include "../Shaders/TerrainNoise.hlsl"
 #include "../Shaders/Geology.hlsl"
 #include "Excavation.hlsl"
+#include "Lodes.hlsl"
 #include "Sand.hlsl"
 #include "Relief.hlsl"
 #include "../Shaders/Snow.hlsl"
@@ -232,7 +233,8 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     return lerp(rock,color,fade);
 }
 
-float3 RegionalRock(float h, float footprint, float2 xz, float3 normal)
+// Ground close by draws its own ore, so it asks for the land without it.
+float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool stained)
 {
     float3 offset = ArcOffset(xz), p = _SphereOrigin.xyz+offset;
     float3 q = Domain(p,_WorldVariant);
@@ -246,6 +248,9 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal)
     float2 bands = ThermalBands(q,h,_WorldVariant,climate);
     float lowland = smoothstep(.1,1.3,h)*smoothstep(.61,.96,normal.y);
     rock = lerp(rock,BiomeTint(region,_WorldVariant,bands)*(.58+.71*detail),.76*lowland);
+    [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,h,footprint,normal);
+    float grains = stained ? BlackSand(q,h) : 0;
+    [branch] if (grains>0) rock = lerp(rock,float3(.045,.041,.055),grains*SandLaminae(p,h,footprint)*smoothstep(.80,.96,normal.y));
     rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);
     return _Snow.x>.004 ? SnowOnLand(rock,h,normal.y,detail) : rock;
 }
@@ -280,7 +285,7 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     float3 rock = 0;
     [branch] if (dune.share<1)
     {
-        rock = RegionalRock(h,footprint,xz,up);
+        rock = RegionalRock(h,footprint,xz,up,true);
         rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),dot(TransformObjectToWorldNormal(up),_MainLightPosition.xyz),pos);
     }
     [branch] if (dune.share>0)

@@ -120,15 +120,12 @@ namespace Heliopause
         readonly Queue<int3> queue=new();
         List<(double x,double z,float reach,bool crash,bool step)> news=new();
         readonly HashSet<(int x,int z)> published=new();
-        readonly List<Lode> lodes=new();
-        readonly Vector4[] lodePlace=new Vector4[MaxLodes], lodePlane=new Vector4[MaxLodes], lodeKind=new Vector4[MaxLodes];
         readonly Stopwatch clock=new();
-        const int MaxLodes=8;
         GroundLedger.World world;
         int planet=-1;
         int3 centre=int.MinValue;
-        double lodeX=double.NaN, lodeZ;
-        int lodeWorld=-1;
+        double grainX=double.NaN, grainZ;
+        int grainWorld=-1;
         bool moved;
         (double east,double north) placed=(double.NaN,0);
 
@@ -175,7 +172,7 @@ namespace Heliopause
         internal void Update(double east,double north,float height,Vector3 observer)
         {
             clock.Restart();
-            Lodes(east+observer.x,north+observer.z,east,north);
+            Grains(east+observer.x,north+observer.z);
             GroundLedger.Tend();
             var current=GroundLedger.Current;
             if(world!=current || planet!=OceanWorld.World)
@@ -495,37 +492,19 @@ namespace Heliopause
             moved=true;
         }
 
-        // The terrain shader stains the ground above a vein and draws the vein
-        // in any wall that cuts it. It needs only the few that are near.
-        void Lodes(double x,double z,double east,double north)
+        // Heavy grains on the bedrock, for the walls around the eye. The bodies
+        // of ore come from LodeView.
+        void Grains(double x,double z)
         {
-            if(lodeWorld!=OceanWorld.World || !(Math.Abs(x-lodeX)<12 && Math.Abs(z-lodeZ)<12))
-            {
-                Strata.Near(OceanWorld.World,x,z,170,lodes);
-                lodeWorld=OceanWorld.World;
-                (lodeX,lodeZ)=(x,z);
-                Shader.SetGlobalFloat("_Placer",Strata.Placer(lodeWorld,x,z,IntactHeight(x,z)));
-            }
-            int count=Math.Min(lodes.Count,MaxLodes);
-            for(int i=0;i<count;i++)
-            {
-                var lode=lodes[i];
-                lodePlace[i]=new Vector4((float)(lode.x-east),lode.y,(float)Math.IEEERemainder(lode.z-north,2*Math.PI*Radius),lode.half);
-                lodePlane[i]=new Vector4(lode.normal.x,lode.normal.y,lode.normal.z,lode.seed);
-                lodeKind[i]=new Vector4(lode.reach,(float)lode.ore,0,0);
-            }
-            Shader.SetGlobalInteger("_LodeCount",count);
-            if(count==0) return;
-            Shader.SetGlobalVectorArray("_LodePlace",lodePlace);
-            Shader.SetGlobalVectorArray("_LodePlane",lodePlane);
-            Shader.SetGlobalVectorArray("_LodeKind",lodeKind);
+            if(grainWorld==OceanWorld.World && Math.Abs(x-grainX)<12 && Math.Abs(z-grainZ)<12) return;
+            (grainWorld,grainX,grainZ)=(OceanWorld.World,x,z);
+            Shader.SetGlobalFloat("_Placer",Strata.Placer(grainWorld,x,z,IntactHeight(x,z)));
         }
 
         public void Dispose()
         {
             Clear();
             GroundLedger.Unload();
-            Shader.SetGlobalInteger("_LodeCount",0);
         }
     }
 }

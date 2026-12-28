@@ -15,7 +15,8 @@ namespace Heliopause
     // crash-pits looks for holes in pits of every depth, crash-cables for cables that
     // hang from nothing, crash-owner puts back the Sounder of the first crash at home,
     // with film, ease, steps or hatch. crash-cliff flies into steep faces, crash-trike buries the
-    // wheels of a parked trike and its owner. Several views are separated by commas. Copied into an isolated project by render.sh.
+    // wheels of a parked trike and its owner. crash-ore flies into bodies of ore,
+    // crash-ore-ochre-iron-main into one of them. Several views are separated by commas. Copied into an isolated project by render.sh.
     public static partial class CrashChecks
     {
         public delegate IEnumerator Camera(string label,Vector3 eye,Vector3 target,Vector3 up,float fov);
@@ -278,6 +279,85 @@ namespace Heliopause
             e.transform.position=Kestrel.Spawn;
             motor.enabled=true;
             e.Trike.RestorePark(new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0));
+        }
+
+        // A crash into a body of ore. The hole has to show the ore where it is and
+        // nowhere else, no block may hang or stand in the ship, and the scanner, a
+        // save and the ground under the feet have to agree.
+        static IEnumerator Ores(Expedition e,Camera shoot,string view)
+        {
+            foreach(var (world,ore,main,way,speed,pitch,path) in new[]{
+                (1,"Iron",true,"hard",90f,8f,60f),(1,"Iron",true,"shallow",150,5,13),(0,"Copper",true,"hard",90,8,60),(0,"Quartz",false,"hard",90,8,60),
+                (2,"Nickel",true,"dive",120,45,45),(1,"RareEarth",true,"shallow",150,5,13),(2,"Zinc",false,"hard",90,8,60),(3,"Chromite",true,"hard",90,8,60) })
+            {
+                string label=$"crash-ore-{OceanWorld.Name(world).ToLowerInvariant()}-{ore.ToLowerInvariant()}{(main?"-main":"")}-{way}";
+                if(!label.StartsWith(view,StringComparison.Ordinal)) continue;
+                OceanWorld.World=world;
+                if(!OreSurvey.Find(world,ore,main,out var site)) { Debug.LogError("No site for "+label); continue; }
+                yield return Fall(e,site.x,site.z,speed,pitch,path);
+                for(int i=0;i<30;i++) yield return null;
+                Tell(e,label);
+                var stream=ReefChecks.Stream(e);
+                string told=stream.Look(out int hanging,out int inside,out ulong shape);
+                Debug.Log($"LOOK {label}: {told}");
+                if(hanging>0 || inside>0) Debug.LogError(label+" left ore in the air or in the ship");
+                double east=e.Latitude*OceanWorld.Radius,north=e.SurfaceAngle*OceanWorld.Radius;
+                // Load the same ground again, as from a save or in a second game.
+                string saved=GroundLog.Capture();
+                GroundLog.Restore(saved);
+                for(int i=0;i<40;i++) yield return null;
+                string again=stream.Look(out _,out _,out ulong copy);
+                if(copy!=shape) Debug.LogError($"{label} looks different after a save: {again}");
+                else Debug.Log($"LOOK {label} is the same after a save");
+                for(int i=0;i<900 && e.weather.Crash.DustCount>0;i++) e.weather.Crash.Tick(e,1f/20);
+                var f=e.Local;
+                var inverse=Quaternion.Inverse(e.Rotation);
+                var light=e.Rotation*-RenderSettings.sun.transform.forward;
+                float side=light.x>0 ? 1 : -1,top=OceanWorld.TryFloor(east,north,out float floor) ? floor-f.Position.y : 0;
+                IEnumerator Look(string name,Vector3 from,Vector3 to,float fov) =>
+                    shoot(name,inverse*(from+Vector3.up*top),inverse*(to+Vector3.up*top),inverse*Vector3.up,fov);
+                yield return Look(label,new(side*26,8,-20),new(0,2,0),50);
+                yield return Look(label+"-near",new(side*11,3.2f,-8),new(0,.6f,1),56);
+                yield return Look(label+"-high",new(side*20,34,-24),new(0,0,0),56);
+                // The ship is gone and its hole stays.
+                if(f.Embedded)
+                {
+                    typeof(ProximityFlight).GetMethod("Loosen",Hidden).Invoke(f,new object[]{e});
+                    var rift=(GroundStroke)typeof(ProximityFlight).GetField("rift",Hidden).GetValue(f);
+                    if(rift.Valid) ImpactField.Lay(world,rift.Vacate(world));
+                }
+                e.Local.ManualEntry((east+60)/OceanWorld.Radius,north/OceanWorld.Radius,f.Position.y+45,Vector3.zero);
+                e.StopTurn(Quaternion.identity);
+                e.enabled=false;
+                e.weather.Simulate(e,.0001f);
+                for(int i=0;i<40;i++) { e.weather.Simulate(e,.0001f); yield return null; }
+                Vector3 At(float x,float y,float z) => Quaternion.Inverse(e.Rotation)*new Vector3((float)(east+x-e.Latitude*OceanWorld.Radius),floor+y-e.Local.Position.y,(float)(north+z-e.SurfaceAngle*OceanWorld.Radius));
+                // Dig the same bodies from the seed and ask the scanner at each place.
+                var bodies=new System.Collections.Generic.List<Lode>();
+                Strata.Near(world,east,north,60,bodies);
+                int asked=0,bare=0,agreed=0,barren=0;
+                for(int i=-20;i<=20;i++)
+                for(int j=-20;j<=20;j++)
+                {
+                    double x=east+i,z=north+j;
+                    float cut=ImpactField.Sample(x,z);
+                    if(!OceanWorld.TryFloor(x,z,out float y) || cut>-.4f) continue;
+                    asked++;
+                    var truth=Matter.Air;
+                    foreach(var body in bodies)
+                        if(body.Holds(new((float)(x-body.x),y-.1f-body.y,(float)(z-body.z)),.1f-cut) && (truth==Matter.Air || Ore.Of(body.ore).Bare>=Ore.Of(truth).Bare)) truth=body.ore;
+                    if(truth==Matter.Air) barren++; else bare++;
+                    var read=Strata.Identify(world,x,z,y,out _);
+                    if(read==truth || truth==Matter.Air && read is Matter.Rock or Matter.Titanium) agreed++;
+                }
+                Debug.Log($"LOOK {label}: in the hole {bare} of {asked} metres are ore and {barren} barren, the scanner agrees at {agreed}");
+                if(asked<20 || agreed!=asked) Debug.LogError(label+" shows ore where the scanner reads none, or the other way round");
+                yield return shoot(label+"-hole",At(side*13,8,-11),At(0,-1.5f,0),Vector3.up,60);
+                yield return shoot(label+"-hole-near",At(side*6,3.4f,-5),At(-side*1.5f,-1.5f,2),Vector3.up,60);
+                Debug.Log($"LOOK {label} hole: {stream.Look(out hanging,out _,out _)}");
+                if(hanging>0) Debug.LogError(label+" left ore in the air");
+                e.enabled=true;
+            }
         }
 
         // Dig out, look back, climb in again, brace the frame and pull free.
@@ -752,6 +832,7 @@ namespace Heliopause
                 continue;
             }
             if(Has("cliff")) { yield return Cliffs(e,shoot,quiet); continue; }
+            if(Has("ore")) { yield return Ores(e,shoot,view); continue; }
             if(Has("trike")) { yield return Bystanders(e,shoot); continue; }
             float named=0;
             foreach(var word in words) if(float.TryParse(word,out float number)) named=number;

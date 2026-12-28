@@ -129,6 +129,7 @@ namespace Heliopause
             dirty.Clear();
             foreach (var key in planets.Keys) dirty[key.Item1] = true;
             planets.Clear();
+            Version++;
             for (int i = 0; i < WorldCount; i++)
                 if (dirty[i]) Changed?.Invoke(i, 0, 0, float.PositiveInfinity);
         }
@@ -144,25 +145,6 @@ namespace Heliopause
             if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(north))), out var ids)) return 0;
             foreach (int i in ids) surface.marks[i].Sample(east, north, ref offset, ref intensity);
             return offset;
-        }
-
-        internal static bool Rasterize(double east, double north, float[] field)
-        {
-            var surface = Current;
-            if (surface == null) return false;
-            bool moved = false;
-            // Across the meridian the longitude period is not a multiple
-            // of the tile width. Preserve insertion order on that seam too.
-            if (north < -Period * .5 || north + Tile > Period * .5)
-            {
-                Array.Clear(field, 0, field.Length);
-                foreach (var mark in surface.marks) moved |= mark.Rasterize(east, north, field);
-                return moved;
-            }
-            if (!surface.tiles.TryGetValue((Cell(east), Cell(north)), out var ids)) return false;
-            Array.Clear(field, 0, field.Length);
-            foreach (int id in ids) moved |= surface.marks[id].Rasterize(east, north, field);
-            return moved;
         }
 
         public static float Sample(double east, double north) => Read(World, east, north, out _);
@@ -302,12 +284,45 @@ namespace Heliopause
             return total;
         }
 
-        internal static IEnumerable<GroundStroke> Around(int x, int z)
+        [NoAutoStaticsCleanup] static readonly List<int> found = new();
+
+        // The strokes that reach a tile or the metre around it, in their order. A
+        // thread that builds the tile reads this copy while new ones arrive.
+        internal static void Gather(double east, double north, List<GroundStroke> into)
         {
+            into.Clear();
             var surface = Current;
-            if (surface != null && surface.tiles.TryGetValue((x, Cell(Wrap(z * (double)Tile))), out var ids))
-                foreach (int id in ids) yield return surface.marks[id];
+            if (surface == null) return;
+            // Across the meridian the longitude period is not a multiple of the
+            // tile width.
+            if (north - 1 < -Period * .5 || north + Tile + 1 > Period * .5)
+            {
+                foreach (var mark in surface.marks)
+                    if (mark.Near(east + Tile * .5, north + Tile * .5, Tile * .71f + 2)) into.Add(mark);
+                return;
+            }
+            found.Clear();
+            for (int i = Cell(east - 1); i <= Cell(east + Tile + 1); i++)
+            for (int j = Cell(north - 1); j <= Cell(north + Tile + 1); j++)
+                if (surface.tiles.TryGetValue((i, j), out var ids))
+                    foreach (int id in ids) if (!found.Contains(id)) found.Add(id);
+            found.Sort();
+            foreach (int id in found) into.Add(surface.marks[id]);
         }
+
+        // The strokes around a point that dug out more than they piled up.
+        internal static bool Dug(double east, double north, float range, List<GroundStroke> into)
+        {
+            into.Clear();
+            var surface = Current;
+            if (surface == null) return false;
+            foreach (var mark in surface.marks)
+                if (mark.depth > 0 && mark.Near(east, north, range)) into.Add(mark);
+            return into.Count > 0;
+        }
+
+        // Counts up with every change, so that a reader knows when to look again.
+        internal static int Version { get; private set; }
 
         // The ground is the same but what stands in it has changed.
         internal static void Refresh(int world, double east, double north, float radius, bool calm = false)
@@ -357,6 +372,7 @@ namespace Heliopause
                     surface.sunk.Add(slot, GroundLedger.Sunk(world, stroke, out _));
             }
             surface.Put(slot, stroke);
+            Version++;
             double dx = old.east - stroke.east, dz = Wrap(old.north - stroke.north);
             float reach = Mathf.Max(stroke.Extent, old.Extent) + (float)Math.Sqrt(dx * dx + dz * dz);
             GroundLedger.Struck(world, stroke.east, stroke.north, reach, true, step);

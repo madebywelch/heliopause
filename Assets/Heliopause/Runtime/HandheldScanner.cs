@@ -50,9 +50,13 @@ namespace Heliopause
         public int Detailed { get; private set; }
         // An animal under the mark that could be read, before anyone aims.
         public bool Sighted { get; private set; }
+        public float? Assay { get; private set; }
+        // The roof of a hidden stock. It names no metal and has no grade.
+        public bool Leached { get; private set; }
         FloraField flora;
         uint? aimedAnimal;
         Vector3 held;
+        readonly RaycastHit[] stones=new RaycastHit[8];
 
         public void Forget(uint id)
         {
@@ -74,6 +78,8 @@ namespace Heliopause
             Animal=null;
             MarineDepth=null;
             MarineJuvenile=false;
+            Assay=null;
+            Leached=false;
         }
 
         internal void Reset()
@@ -257,6 +263,7 @@ namespace Heliopause
                     Blocker=sight.Obstacle;
                     Away=limit;
                 }
+                else if(surface && sight.Obstacle==Lookout.Obstacle.Ground && limit<=Range) Mineral(game,ray,limit,sight.Clarity);
                 return;
             }
             if(!Settle(distance,Size(game,land,marine),magnification,sight.Clarity)) return;
@@ -276,6 +283,50 @@ namespace Heliopause
                 Name=body.Name;
                 Detail=receiver.Observe(body);
                 Animal=receiver.Describe(body);
+            }
+        }
+
+        // Rock carries its ore with it, even as a loose stone far below the
+        // reef. Open ground answers from the bodies that lie under it.
+        void Mineral(Expedition game,Ray ray,float limit,float clarity)
+        {
+            // Look has already passed every pane and stopped at the ground.
+            int count=Physics.RaycastNonAlloc(new Ray(ray.origin+ray.direction*(limit-.05f),ray.direction),stones,.1f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), nearest=-1;
+            for(int i=0;i<count;i++)
+                if(GroundBed.Terrain(stones[i].collider) && (nearest<0 || stones[i].distance<stones[nearest].distance)) nearest=i;
+            if(nearest<0) return;
+            var hit=stones[nearest];
+            var p=game.Rotation*hit.point;
+            double east=game.Latitude*OceanWorld.Radius+p.x, north=game.SurfaceAngle*OceanWorld.Radius+p.z;
+            Matter ore;
+            float grade;
+            if(hit.collider.name=="Fractured basalt")
+            {
+                var tag=hit.textureCoord;
+                (grade,ore)=(tag.x,(Matter)Mathf.RoundToInt(tag.y));
+            }
+            else ore=Strata.Identify(OceanWorld.World,east,north,p.y+game.Local.Position.y,out grade);
+            if(ore==Matter.Rock)
+            {
+                Name="Bleached rock";
+                Detail="Clay, rust. Ore may lie below";
+                Leached=true;
+                Read(limit);
+                return;
+            }
+            if(ore<Matter.Quartz) return;
+            ref readonly var row=ref Ore.Of(ore);
+            Name=row.Name;
+            Detail=row.Mineral;
+            Assay=grade;
+            Read(limit);
+
+            void Read(float distance)
+            {
+                Distance=Away=distance;
+                State=Verdict.Read;
+                Certainty=clarity;
             }
         }
 

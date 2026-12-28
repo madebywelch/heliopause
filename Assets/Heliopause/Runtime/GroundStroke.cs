@@ -218,6 +218,15 @@ namespace Heliopause
             return a * a + b * b <= range * range;
         }
 
+        // Whether a hull that lay here took along what stood at this place. The hole
+        // that it leaves reaches at least as far, so nothing stands up again.
+        internal bool Crushes(double x, double z)
+        {
+            if (op is not (Op.Press or Op.Pit)) return false;
+            float a = (float)(x - east), b = (float)ImpactField.Wrap(z - north), back = Mathf.Clamp(-(a * axis.x + b * axis.y), 0, length);
+            return new Vector2(a + axis.x * back, b + axis.y * back).magnitude < radius + .67f * reach;
+        }
+
         // Accumulate only over the capsule's bounds. Each lattice node receives
         // each stroke once, in the same order as point sampling.
         internal bool Rasterize(double x, double z, float[] field)

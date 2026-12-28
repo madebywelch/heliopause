@@ -642,7 +642,11 @@ namespace Heliopause
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
                 // Metal in the soil keeps most plants off the line of a vein.
-                if(lodes.Count>0 && Strata.Outcrop(e,b,y,lodes)>.25f+.7f*Hash01(state)) continue;
+                float poison=lodes.Count>0?Strata.Outcrop(e,b,y,lodes):0;
+                if(poison>.12f+.8f*Hash01(state)) continue;
+                // Every storm turns over the black sand at its own line. On a flat coast it
+                // reaches far inland, and a herd that lives there needs what is left.
+                if(y<3 && Strata.Sand(world,e,b,y)>.35f+.9f*Hash01(state)) continue;
                 // Thin viable sites with an independent stream so the surviving
                 // plants keep the same scale, yaw and family at every detail level.
                 var habitat=Habitat.Sample(e,b,y,normal);
@@ -657,7 +661,8 @@ namespace Heliopause
                 var point=Point(e/Radius,b/Radius);
                 float vigour=species==4?habitat.Cracks:habitat.Soil;
                 float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
-                scale*=habitat.Stature(species);
+                // What does live there stays small.
+                scale*=habitat.Stature(species)*(1-.55f*poison);
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
                 float lean=species==0?.12f:species==4?1:.78f;
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));

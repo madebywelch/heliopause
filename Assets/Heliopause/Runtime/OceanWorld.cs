@@ -332,7 +332,7 @@ namespace Heliopause
             IntactHeight(World, east, north, footprint);
 
         // Remote freight surveys must never switch the active simulation world.
-        internal static float IntactHeight(int world, double east, double north, float footprint) =>
+        public static float IntactHeight(int world, double east, double north, float footprint) =>
             Survey(world, east, north, footprint, out _, out _);
 
         // Share is how far the sand sea has replaced the older ground here.

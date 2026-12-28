@@ -123,6 +123,14 @@ namespace Heliopause
                 yield break;
             }
             var site=Site();
+            if(site.x==0 && OreSurvey.Find(OceanWorld.World,"Iron",false,out var reef))
+            {
+                // Ore is rare. Go to where some comes out of the land.
+                GroundWrecks.game=game;
+                // On her legs, since a ship that lies tilted tilts every place below.
+                yield return GroundBreaks.Land(reef.x,reef.z-60);
+                site=Site();
+            }
             Require(site.x!=0,"a vein lies within reach of the ship");
             var (lode,vx,vz,way)=site;
             float level=Surface(vx,vz);

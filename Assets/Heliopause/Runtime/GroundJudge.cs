@@ -28,7 +28,7 @@ namespace Heliopause
         // A cone of loose earth takes this much more room than firm ground.
         internal const float Bulk=1.25f;
         internal const double Seam=60;
-        const int Kinds=(int)Matter.Gold+1, Crumbs=4;
+        const int Kinds=(int)Matter.Diamond+1, Crumbs=4;
 
         sealed class Case
         {
@@ -188,7 +188,7 @@ namespace Heliopause
             float step=math.max(.1f,math.pow(extent.x*extent.y*extent.z/24000,1/3f)), surface=field.At(x,z).height;
             Strata.Near(c.world,x,z,math.cmax(extent.xz)*.5f+1,near);
             count=new Count { field=field, op=op, x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step, size=(int3)math.ceil(extent/step),
-                placer=Strata.Placer(c.world,x,z,surface), lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Persistent),
+                placer=Strata.Placer(c.world,x,z,surface), sand=Strata.Sand(c.world,x,z,surface), lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Persistent),
                 tally=new NativeArray<float>(Kinds+1,Allocator.Persistent) };
             handle=count.Schedule();
         }
@@ -275,7 +275,7 @@ namespace Heliopause
             [ReadOnly] internal NativeArray<Lode> lodes;
             internal GroundOp op;
             internal double x, z;
-            internal float y, step, placer;
+            internal float y, step, placer, sand;
             internal int3 size;
             // Cubic metres by matter, then the sum of volume times grade.
             internal NativeArray<float> tally;
@@ -306,7 +306,7 @@ namespace Heliopause
                         if(math.min(firm,loose)>=0) continue;
                         var s=field.Evaluate(px,py,pz,c);
                         if(s.distance>=0 || (s.spoil?loose:firm)>=0) continue;
-                        var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade);
+                        var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade,sand);
                         tally[(int)matter]+=unit;
                         tally[Kinds]+=unit*grade;
                     }

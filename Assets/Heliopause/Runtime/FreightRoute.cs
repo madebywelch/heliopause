@@ -387,14 +387,22 @@ namespace Heliopause
         {
             if (world != OceanWorld.World) return false;
             foreach (var (x, z, landing) in clearings)
-            {
-                double dx = east - x, dz = Math.Abs(north - z);
-                if (dz > Circumference * .5) dz = Math.Abs(Math.IEEERemainder(dz, Circumference));
-                if (Math.Abs(dx) <= 6 + radius && dz <= 6 + radius) return true;
-                // Leave the rear ramp and its runout clear on any heading.
-                if (landing && (dx + Apron)*(dx + Apron) + dz*dz <= (27.5 + radius)*(27.5 + radius)) return true;
-            }
+                if (Covers(x, z, landing, east, north, radius)) return true;
             return false;
+        }
+
+        internal static bool Covers(double x, double z, bool landing, double east, double north, float radius)
+        {
+            double dx = east - x, dz = Math.Abs(north - z);
+            if (dz > Circumference * .5) dz = Math.Abs(Math.IEEERemainder(dz, Circumference));
+            if (Math.Abs(dx) <= 6 + radius && dz <= 6 + radius) return true;
+            // Leave the rear ramp and its runout clear on any heading.
+            return landing && (dx + Apron)*(dx + Apron) + dz*dz <= (27.5 + radius)*(27.5 + radius);
+        }
+
+        internal void Claim(List<(double, double, bool)> into)
+        {
+            if (world == OceanWorld.World) into.AddRange(clearings);
         }
 
         public void Dispose()
