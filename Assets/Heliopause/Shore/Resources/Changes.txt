@@ -1,3 +1,12 @@
+0134
+- Shift-click a rough 3 by 6 m edge to grade it for eight plates
+- Try a blocked blade route and keep your steel and soil
+- Cancel a grading order and give the blade a new job
+- Continue a job while the blade is measuring its load
+- Mark two adjacent rough strips and watch both level before paving
+- Check that a finished strip stays safe from a late dig
+- Top off a stack of ore or kits without losing grade or charge
+
 0133
 - Swift has a sealed utility room in place of the toilet
 - Aim at the drawer opposite the sink and press E for ship stores

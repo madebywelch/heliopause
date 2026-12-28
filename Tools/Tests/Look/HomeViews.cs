@@ -65,7 +65,8 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
-            if(only=="home-strip-grade") { yield return BladeStrip(); yield break; }
+            if(only=="home-grade-pairs") { yield return GradePairs(); yield break; }
+            if(only is "home-strip-grade" or "home-edge-grade") { yield return BladeStrip(only=="home-edge-grade"); yield break; }
             if(only is not ("home-robots" or "home-survey" or "home-strip" or "home-edge" or "home-grade" or "home-blade" or "home-blade-grass")) Ledger.Provision(0,50000);
             if(only=="home-edge") yield return EdgePad();
             if(only=="home-strip") yield return Strip();
@@ -652,8 +653,26 @@ namespace Heliopause
             yield return frames(5);
         }
 
+        static void CheckPartialStack(Tool item)
+        {
+            var from=new ItemStore(1);
+            var to=new ItemStore(1);
+            int limit=Items.Of(item).Limit;
+            from.Slots[0]=new ItemStack { Item=item, Count=5, Charge=3.75 };
+            to.Slots[0]=new ItemStack { Item=item, Count=(byte)(limit-1), Charge=9.5 };
+            Require(Items.Move(from,0,0,to,0,0) &&
+                from.Slots[0].Count==4 && from.Slots[0].Charge==3 &&
+                to.Slots[0].Count==limit && to.Slots[0].Charge==10.25 &&
+                from.Slots[0].Valid && to.Slots[0].Valid,$"{item} transfers only the share that fits");
+            Require(!Items.Move(from,0,1,to,0,1) && !Items.Move(to,0,0,from,0,1,1) &&
+                from.Revision==1 && to.Revision==1 && from.Slots[0].Charge==3 && to.Slots[0].Charge==10.25,
+                $"{item} rejects a full stack or stale transfer without changing either side");
+        }
+
         static IEnumerator Pack()
         {
+            CheckPartialStack(Stuff.Item(Matter.Quartz));
+            CheckPartialStack(Tool.Kit);
             Clear();
             var anchor=Find(1,1,1.4f,0,30);
             HomeSite site=null;

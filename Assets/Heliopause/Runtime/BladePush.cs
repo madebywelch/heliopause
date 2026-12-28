@@ -12,18 +12,22 @@ namespace Heliopause
         internal const float Reach=.78f;
         readonly int world, records, changes;
         readonly double3 high,low;
-        readonly bool paired;
+        readonly bool varyWidth;
         readonly Dictionary<float,GroundChange> cuts=new(), fills=new();
         GroundChange wish, cut, fill;
         int probe;
         internal bool Done {get;private set;}
         internal float Volume {get;private set;}
-        internal bool Fresh => world==OceanWorld.World && !GroundLog.Guest && records==GroundLog.Order.Count &&
+        // One measure may already be on the worker. Discard its answer
+        // without queuing another when the robot changes jobs.
+        bool cancelled;
+        internal void Cancel() => cancelled=true;
+        internal bool Fresh => !cancelled && world==OceanWorld.World && !GroundLog.Guest && records==GroundLog.Order.Count &&
             changes==(GroundLedger.Current?.changes??0) && (GroundLedger.Current?.live.Count??0)==0;
 
-        internal BladePush(HomeSite site,Vector3 top,Vector3 bottom,bool paired)
+        internal BladePush(HomeSite site,Vector3 top,Vector3 bottom,bool varyWidth)
         {
-            this.paired=paired;
+            this.varyWidth=varyWidth;
             world=site.Anchor.World;
             records=GroundLog.Order.Count;
             changes=GroundLedger.Current?.changes??0;
@@ -49,9 +53,9 @@ namespace Heliopause
             if(digging)
                 wish=new GroundChange(GroundKind.Dig,GroundForm.Passage,high-new double3(0,.07+.01*(i/10),0),
                     default,.18f+i%10*.01f,0,0,world);
-            // A wider bed can leave the two extremes far apart. Vary the
+            // For a linked strip or an edge vary the fill
             // width in centimetres too, keeping the same budget of 40 fills.
-            else if(paired)
+            else if(varyWidth)
                 wish=new GroundChange(GroundKind.Fill,GroundForm.Pad,low+new double3(0,.10+.04*(i/20),0),
                     default,.20f+.01f*(i%10),i/10%2==0?.2f:.1f,0,world);
             else
@@ -107,15 +111,17 @@ namespace Heliopause
             var center=spot.Position;
             var box=new Vector2(center.x,center.z);
             float yaw=spot.Yaw*HomeFitting.Turn;
-            var half=Vector2.one*(PadWork.Half+.7f);
+            bool edge=spot.State==PadWork.Edge;
+            var half=PadWork.BladeSweep(spot.State);
             foreach(var p in people)
                 if(Abs(p.y-center.y)<2.5f && RobotWay.Off(new(p.x,p.z),box,yaw,half)<.5f) return false;
             foreach(var (p,turn,size,_) in wheels)
                 if(Abs(p.y-center.y)<2.5f && HomeShape.Crossed(new(p.x,p.z),turn,size,box,yaw,half)) return false;
             // A hull overhang may have no collider within blade height.
+            float reach=edge?2.7f:1.8f;
             for(int corner=0;corner<4;corner++)
             {
-                var p=center+spot.Rotation*new Vector3(corner<2?-1.8f:1.8f,0,corner%2==0?-1.8f:1.8f);
+                var p=center+spot.Rotation*new Vector3(corner<2?-1.8f:1.8f,0,corner%2==0?-reach:reach);
                 if(NearShip(v.Root.TransformPoint(p),yaw)) return false;
             }
             int n=Physics.OverlapBoxNonAlloc(v.Root.TransformPoint(center+Vector3.up*.5f),new Vector3(half.x,1,half.y),
@@ -127,6 +133,23 @@ namespace Heliopause
                 if(GroundBed.Terrain(other) || other.transform==game.transform) continue;
                 if(Robotic(other,out var there,out var unit) && there==v && unit==(crew.Id,i)) continue;
                 return false;
+            }
+            return true;
+        }
+
+        // Keep an edge order to direct, supported runs. The general router
+        // assumes that both ends are open and can send a blocked robot ahead
+        // to ask for help. Do not send it out carrying soil on that basis.
+        bool EdgeRun(View v,ushort charger,Vector2 from,Vector2 to)
+        {
+            int steps=Max(1,CeilToInt(Vector2.Distance(from,to)/.35f));
+            float last=0;
+            for(int i=0;i<=steps;i++)
+            {
+                var p=Vector2.Lerp(from,to,(float)i/steps);
+                if(!Passes(v,p,charger,out float level) || i!=0 && Abs(level-last)>.15f ||
+                    NearShip(v.Root.TransformPoint(new Vector3(p.x,level,p.y)),0)) return false;
+                last=level;
             }
             return true;
         }
@@ -146,6 +169,9 @@ namespace Heliopause
         void Stage(HomeSite site,RobotCrew crew,in HomeFitting spot,PadWork pad,byte pass)
         {
             Ledger.Graded(site,spot,pad,pass);
+            // A parked pair can now take the other strip. Starting to pave
+            // this one would permanently occupy the shared safety margin.
+            if(pass==0 && site.PendingBlade(spot)) crew.Pad=0;
             crew.Revision++;
             Touch();
         }
@@ -176,7 +202,7 @@ namespace Heliopause
                 return;
             }
             if(pad.Pass>=PadWork.ByHand || u.Charge<RobotUnit.Ready) return;
-            if(no!=HomeRefusal.Steep || !PadWork.CanPush(bottom,top) || GroundLog.Order.Count>GroundLog.Limit-2)
+            if(no!=HomeRefusal.Steep || !PadWork.CanPush(spot,bottom,top) || GroundLog.Order.Count>GroundLog.Limit-2)
             {
                 Stage(site,crew,spot,pad,PadWork.ByHand);
                 return;
@@ -184,15 +210,35 @@ namespace Heliopause
             var high=PlanPoint(top);
             var low=PlanPoint(bottom);
             var off=(low-high).normalized*BladePush.Reach;
-            var way=Route(v,crew.Id,crew.At[i],RobotPlan.Bay(charger,i,RobotPlan.Front),high-off);
+            var gate=RobotPlan.Bay(charger,i,RobotPlan.Front);
+            bool edge=spot.State==PadWork.Edge;
+            if(edge && (!EdgeRun(v,crew.Id,gate,high-off) || !EdgeRun(v,crew.Id,high-off,low-off) ||
+                !EdgeRun(v,crew.Id,low-off,gate)))
+            {
+                Stage(site,crew,spot,pad,PadWork.ByHand);
+                return;
+            }
+            var way=edge?new[]{gate,high-off}:Route(v,crew.Id,crew.At[i],gate,high-off);
             if(way.Length>=RobotWay.Most) { Stage(site,crew,spot,pad,PadWork.ByHand); return; }
             System.Array.Resize(ref way,way.Length+1);
             way[^1]=low-off;
             u.Begin(RobotTask.Blade);
             (u.From,u.FromYaw,u.Way,u.Charging,u.Held)=(crew.At[i]-u.Slip,crew.Yaw[i],way,false,false);
-            u.Push=new BladePush(site,top,bottom,pad.Partner!=0);
+            u.Push=new BladePush(site,top,bottom,pad.Partner!=0 || pad.Shape==PadWork.Edge);
             crew.Left=0;
             crew.Revision++;
+        }
+
+        bool SameRun(View v,RobotUnit u,in HomeFitting spot,PadWork pad,out Vector3 bottom,out Vector3 top)
+        {
+            bottom=top=default;
+            var from=u.Way[^2];
+            var to=u.Way[^1];
+            var off=(to-from).normalized*BladePush.Reach;
+            return pad.Grading && u.Charge>RobotUnit.Low && u.Slip.sqrMagnitude<.01f &&
+                Bed(v.Site,this,spot,out bottom,out top)==HomeRefusal.Steep &&
+                PadWork.CanPush(spot,bottom,top) && (PlanPoint(top)-from-off).sqrMagnitude<.001f &&
+                (PlanPoint(bottom)-to-off).sqrMagnitude<.001f;
         }
 
         // Return to charge if somebody has moved the ground, if the work
@@ -201,20 +247,15 @@ namespace Heliopause
         {
             var u=crew.Units[i];
             if(!GroundReady || !v.Awake) return;
-            var from=u.Way[^2];
-            var to=u.Way[^1];
-            var off=(to-from).normalized*BladePush.Reach;
-            if(pad.Grading && u.Charge>RobotUnit.Low && u.Slip.sqrMagnitude<.01f &&
-                BladeClear(v,crew,i,spot) && Bed(v.Site,this,spot,out var bottom,out var top)==HomeRefusal.Steep &&
-                PadWork.CanPush(bottom,top) && (PlanPoint(top)-from-off).sqrMagnitude<.001f &&
-                (PlanPoint(bottom)-to-off).sqrMagnitude<.001f)
+            if(BladeClear(v,crew,i,spot) && SameRun(v,u,spot,pad,out var bottom,out var top))
             {
                 // The route and battery survive a save. A quote never does.
-                if(u.Push==null) { u.Push=new BladePush(v.Site,top,bottom,pad.Partner!=0); return; }
+                if(u.Push==null) { u.Push=new BladePush(v.Site,top,bottom,pad.Partner!=0 || pad.Shape==PadWork.Edge); return; }
                 if(!u.Push.Done) return;
                 if(u.Push.Fresh)
                 {
-                    Stage(v.Site,crew,spot,pad,u.Push.Commit(GroundTool.Clock(game))?(byte)(pad.Pass+1):PadWork.ByHand);
+                    bool clear=spot.State!=PadWork.Edge || EdgeRun(v,crew.Id,u.Way[^1],RobotPlan.Bay(charger,i,RobotPlan.Front));
+                    Stage(v.Site,crew,spot,pad,clear && u.Push.Commit(GroundTool.Clock(game))?(byte)(pad.Pass+1):PadWork.ByHand);
                 }
             }
             Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);

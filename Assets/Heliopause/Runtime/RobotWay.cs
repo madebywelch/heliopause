@@ -145,10 +145,11 @@ namespace Heliopause
         }
 
         // Whether a robot could stand here on its way. Works without a picture of the place too.
-        bool Passes(View v,Vector2 at,ushort charger)
+        bool Passes(View v,Vector2 at,ushort charger) => Passes(v,at,charger,out _);
+        bool Passes(View v,Vector2 at,ushort charger,out float y)
         {
             var site=v.Site;
-            if(!Under(site,new Vector3(at.x,0,at.y),out float y) || y+site.Anchor.Level<.2f) return false;
+            if(!Under(site,new Vector3(at.x,0,at.y),out y) || y+site.Anchor.Level<.2f) return false;
             foreach(var crew in site.Crews.Values)
             {
                 if(crew.Id!=charger)

@@ -439,6 +439,18 @@ namespace Heliopause
             var other=crew.Units[1-i];
             bool gated=leg.Gate && u.Time<=0 && Between(other);
             if(Host && (u.Since-=dt)<=0) { u.Since=.1f; Look(v,crew,charger,i,leg,ground,spot,pad); if(!u.Compiled || !u.Out || u.Leg>=u.Legs.Count) return; }
+            // The ground worker can take longer than the drive out. Guests
+            // wait for the measured load too. Continue may precede that reply.
+            if(u.Task==RobotTask.Blade && u.Litres==0 && (leg.Kind==RobotLeg.Sort.Blade || leg.Push))
+            {
+                if(Host && u.Push==null && GroundReady && BladeClear(v,crew,i,spot))
+                {
+                    if(SameRun(v,u,spot,pad,out var low,out var high))
+                        u.Push=new BladePush(site,high,low,pad.Partner!=0 || pad.Shape==PadWork.Edge);
+                    else Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);
+                }
+                return;
+            }
             u.Waits=gated || u.Held?u.Waits+dt:0;
             u.Pace=MoveTowards(u.Pace,gated || u.Held?0:1,dt*3);
             if(Host && leg.Kind==RobotLeg.Sort.Move)
@@ -604,7 +616,7 @@ namespace Heliopause
                     }
                 }
             }
-            if(u.Task==RobotTask.Blade && (pad is { Partner:>0 } || leg.Kind==RobotLeg.Sort.Blade || leg.Push))
+            if(u.Task==RobotTask.Blade && (pad is { Partner:>0 } or { Shape:PadWork.Edge } || leg.Kind==RobotLeg.Sort.Blade || leg.Push))
                 thing|=!BladeClear(v,crew,i,spot);
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }

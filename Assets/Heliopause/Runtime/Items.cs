@@ -60,18 +60,22 @@ namespace Heliopause
             ref var b=ref to.Slots[target];
             if(a.Empty || !to.Takes(target,a.Item) || !b.Empty && b.Item!=a.Item && !from.Takes(slot,b.Item)) return false;
             count=Math.Min(count,a.Count);
-            // What a stack of kits has used goes along in equal parts.
-            double share=a.Charge*count/a.Count;
+            // Only the pieces that fit carry their grade or used energy across.
+            bool merge=!b.Empty && b.Item==a.Item && Of(a.Item).Limit>1;
+            if(merge)
+            {
+                count=Math.Min(count,Of(a.Item).Limit-b.Count);
+                if(count<=0) return false;
+            }
+            double share=count==a.Count?a.Charge:a.Charge*count/a.Count;
             if(b.Empty)
             {
                 b=a;
                 b.Count=(byte)count;
                 b.Charge=share;
             }
-            else if(b.Item==a.Item && Of(a.Item).Limit>1)
+            else if(merge)
             {
-                count=Math.Min(count,Of(a.Item).Limit-b.Count);
-                if(count<=0) return false;
                 b.Count+=(byte)count;
                 b.Charge+=share;
             }

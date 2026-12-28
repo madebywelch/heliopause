@@ -36,10 +36,15 @@ namespace Heliopause
         internal int Capacity => Shape switch { Edge=>8, Corner=>4, _=>Plates };
         internal bool Needs(int plate) => (Mask&~Laid&1<<plate)!=0;
         internal bool Full => Laid==Mask;
+        // Shape comes from the fitting, including on a guest and on Continue.
+        // Only full sections can be paired. A corner has no straight blade run.
+        internal static bool Fits(byte shape,bool pair,bool grading) =>
+            shape==0 || !pair && (shape==Edge || shape==Corner && !grading);
+
         internal bool Bind(in HomeFitting f)
         {
             Shape=f.State;
-            return Shape<=Corner && (!Grading || Shape==0) && (Laid&~Mask)==0 && (Shape!=Edge || Side%2==0) &&
+            return Fits(Shape,Partner!=0,Grading) && (Laid&~Mask)==0 && (Shape!=Edge || Side%2==0) &&
                 Pile[0]<=Capacity/2 && Pile[1]<=Capacity/2;
         }
 
@@ -86,8 +91,17 @@ namespace Heliopause
             Lift=(short)(RoundToInt((high-site.Anchor.Level+Over)*1000)-RoundToInt(f.Position.y*1000))
         };
 
-        internal static bool CanPush(Vector3 low,Vector3 high)
+        // A 3 m edge needs a turning apron. The blade is .78 m ahead of the
+        // axle, and the outer tip sweeps .95 m. A four metre longitudinal
+        // run limits the lateral part of that offset to .47 m.
+        internal static readonly Vector2 EdgeApron=Span(Edge)+new Vector2(1.45f,1.75f);
+
+        internal static Vector2 BladeSweep(byte shape) => shape==Edge?EdgeApron:Vector2.one*(Half+.7f);
+
+        internal static bool CanPush(in HomeFitting spot,Vector3 low,Vector3 high)
         {
+            if(!Fits(spot.State,false,true)) return false;
+            if(spot.State==Edge && Abs((Quaternion.Inverse(spot.Rotation)*(high-low)).z)<3.999f) return false;
             float rise=high.y-low.y;
             return rise>Uneven && rise<=BladeLimit && new Vector2(high.x-low.x,high.z-low.z).sqrMagnitude>=16;
         }
@@ -194,6 +208,7 @@ namespace Heliopause
         {
             (Task,Leg,Time,Compiled,Waits,Help,Cheer)=(task,0,0,false,0,false,false);
             // Or it would be seen for one frame where its last task began.
+            Push?.Cancel();
             Push=null;
             Litres=0;
             Legs.Clear();
@@ -451,12 +466,46 @@ namespace Heliopause
         // Something stands that needs a house. Robots and their pads do without.
         internal bool Leaning { get { foreach(var f in Fittings.Values) if(f.Kind is not (HomeKind.Charger or HomeKind.Pad)) return true; return false; } }
 
+        // The safety sweep extends beyond the working section. Keep both
+        // strips bare until the last blade has cleared their common edge.
+        static bool BesideBlade(in HomeFitting blade,in HomeFitting pad)
+        {
+            var a=blade.Position;
+            var b=pad.Position;
+            return HomeShape.Crossed(new(a.x,a.z),blade.Yaw*HomeFitting.Turn,PadWork.BladeSweep(blade.State),
+                new(b.x,b.z),pad.Yaw*HomeFitting.Turn,PadWork.Span(pad.State));
+        }
+
+        internal bool PendingBlade(in HomeFitting target)
+        {
+            foreach(var (id,pad) in Pads)
+                if(pad.Grading && BesideBlade(Fittings[id],target)) return true;
+            return false;
+        }
+
+        // Once paving has started an adjoining sweep cannot safely run.
+        internal bool BladeRoom(in HomeFitting first,bool pair)
+        {
+            var far=pair?HomeLedger.Following(first):first;
+            foreach(var (id,pad) in Pads)
+            {
+                if(pad.Grading) continue;
+                var target=Fittings[id];
+                if(!BesideBlade(first,target) && (!pair || !BesideBlade(far,target))) continue;
+                if(pad.Laid!=0) return false;
+                foreach(var crew in Crews.Values)
+                    if(crew.Pad==id) return false;
+            }
+            return true;
+        }
+
         // Adjacent sections share an apron. Keep it clear until the first
         // crew has parked, even after its final plate lands.
         internal bool Available(RobotCrew crew,in HomeFitting target)
         {
             // The next lane can be checked before it is staked.
             Pads.TryGetValue(target.Id,out var requested);
+            if(requested is { Grading:false } && PendingBlade(target)) return false;
             byte far=requested?.Partner??0;
             bool placed=Fittings.TryGetValue(crew.Id,out var bay);
             if(far!=0 && (far<target.Id || !placed || (Fittings[far].Position-bay.Position).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose)) return false;
@@ -598,7 +647,7 @@ namespace Heliopause
                 edit.Spot.Mount!=HomeMount.Ground || edit.Spot.Yaw>=24) return HomeRefusal.Changed;
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             bool pair=edit.Action==HomeAction.Strip;
-            if(edit.Spot.State>(pair?0:PadWork.Corner) || edit.State>1 || edit.State!=0 && edit.Spot.State!=0) return HomeRefusal.Changed;
+            if(edit.State>1 || !PadWork.Fits(edit.Spot.State,pair,edit.State!=0)) return HomeRefusal.Changed;
             if(site.Fittings.Count+(pair?2:1)>HomeShape.Fittings) return HomeRefusal.Full;
             var first=edit.Spot;
             first.Id=1;
@@ -611,8 +660,9 @@ namespace Heliopause
             var bed=MeasureBed(site,world,pair,ref first,ref second,out var bottom,out var top);
             if(edit.State==1)
             {
-                if(bed!=HomeRefusal.Steep || !PadWork.CanPush(bottom,top)) return bed==HomeRefusal.None?HomeRefusal.Changed:bed;
+                if(bed!=HomeRefusal.Steep || !PadWork.CanPush(first,bottom,top)) return bed==HomeRefusal.None?HomeRefusal.Changed:bed;
                 if(!HasBlade(site,first,pair)) return HomeRefusal.Far;
+                if(!site.BladeRoom(first,pair)) return HomeRefusal.Room;
             }
             else if(bed!=HomeRefusal.None) return bed;
             var near=PadWork.Level(site,first,top.y);
@@ -645,8 +695,9 @@ namespace Heliopause
 
         // Two pilots can both have started with an empty yard. The reservation
         // is the outline itself, even when no physical plate has been laid.
-        internal bool Overlapping(HomeSite site,in HomeFitting spot)
+        internal bool Overlapping(HomeSite site,in HomeFitting spot,bool edgeWork=false)
         {
+            var half=edgeWork?PadWork.EdgeApron:PadWork.Span(spot.State);
             site.Plan(spot.Position,out double e,out double n);
             foreach(var other in sites)
             {
@@ -656,7 +707,9 @@ namespace Heliopause
                 foreach(var id in other.Pads.Keys)
                 {
                     if(!other.Fittings.TryGetValue(id,out var f)) continue;
-                    if(HomeShape.Crossed(p,yaw,PadWork.Span(spot.State),new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,PadWork.Span(f.State))) return true;
+                    var bed=other.Pads[id];
+                    var room=bed.Shape==PadWork.Edge && bed.Grading && bed.Pass<PadWork.ByHand?PadWork.EdgeApron:PadWork.Span(f.State);
+                    if(HomeShape.Crossed(p,yaw,half,new(f.Position.x,f.Position.z),f.Yaw*HomeFitting.Turn,room)) return true;
                 }
             }
             return false;
@@ -675,7 +728,7 @@ namespace Heliopause
             bool pad=spot.Kind==HomeKind.Pad;
             if(pad)
             {
-                if(Overlapping(site,spot)) return HomeRefusal.Room;
+                if(Overlapping(site,spot,stage is { Shape:PadWork.Edge,Grading:true })) return HomeRefusal.Room;
                 if(stage!=null) surveyed=stage;
                 else if(PadWork.Survey(site,spot,world,out surveyed) is var no && no!=HomeRefusal.None) return no;
             }

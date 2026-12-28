@@ -136,7 +136,8 @@ namespace Heliopause
             if(Surface==HomeRefusal.Water) return;
             Rise=top.y-bottom.y;
             if(Surface!=HomeRefusal.Steep) return;
-            Blade=!Booked && first.State==0 && PadWork.CanPush(bottom,top);
+            Blade=!Booked && PadWork.CanPush(first,bottom,top) &&
+                (first.State!=PadWork.Edge || !field.Ledger.Overlapping(home,first,true));
             Vector2 Mark(Vector3 point)
             {
                 home.Plan(point,out var e,out var n);
@@ -297,7 +298,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
-            bool canGrade=false;
+            bool canGrade=false, blocked=false;
             if(Grade!=null)
             {
                 site=null;
@@ -329,7 +330,12 @@ namespace Heliopause
                 {
                     var home=SurveyYard(survey);
                     survey.Check(Field,home);
-                    canGrade=survey.Blade && HomeLedger.HasBlade(home,survey.Section(home),survey.Pair);
+                    if(survey.Blade)
+                    {
+                        var target=survey.Section(home);
+                        blocked=!home.BladeRoom(target,survey.Pair);
+                        canGrade=!blocked && HomeLedger.HasBlade(home,target,survey.Pair);
+                    }
                     if(!survey.Booked && !spent && !Busy && k.Down(Act.Place)) OrderStrip(home,canGrade && k.Held(Act.Run));
                 }
             }
@@ -346,6 +352,7 @@ namespace Heliopause
                 survey.Selected && survey.Hand && survey.Surface==HomeRefusal.Steep?"Finish with the earth mover    R level    Hold left button on a mark":
                 survey.Booked?"Already marked. Aim at another section     T clear survey":
                 canGrade?"Shift + click    Grade and pave      Earth mover    R level":
+                blocked?"No blade clearance beside the adjoining pad    Earth mover    R level":
                 survey.Blade?"Set robots nearby for grading     Earth mover    R level     T clear":
                 survey.Surface==HomeRefusal.Steep?"Earth mover    R level    Hold left button on a mark     T clear survey":
                 survey.Surface==HomeRefusal.Water?"Aim at another section     T clear survey":
