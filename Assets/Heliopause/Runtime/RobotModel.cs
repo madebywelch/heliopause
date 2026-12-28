@@ -406,7 +406,7 @@ namespace Heliopause
             pads.localRotation=Quaternion.Euler(0,0,next.Swivel);
 
             // The blade is the foot for heavy work ahead, and parks a hand above the ground otherwise.
-            bool brace=s.Job==RobotJob.Take && s.Share<.62f || s.Job==RobotJob.Lay && s.Share is >.10f and <.90f || s.Job==RobotJob.Weld;
+            bool brace=s.Blade || s.Job==RobotJob.Take && s.Share<.62f || s.Job==RobotJob.Lay && s.Share is >.10f and <.90f || s.Job==RobotJob.Weld;
             float before=down;
             down=fresh?(brace?0:1):MoveTowards(down,brace?0:1,dt/.7f);
             if(before>0 && down==0 && sound!=null) sound.Thud();
@@ -546,6 +546,7 @@ namespace Heliopause
             fire.Weld(burning,s.Target,s.End,InverseLerp(Strike,Quench,u),pace,dt);
             if(!game || !(dt>0)) return;
             float speed=(Abs(moved)+Abs(turned)*RobotKit.Side)/dt;
+            fire.Push(body,away<42?s.Litres:0);
             if(away<90 && s.Fallen==0)
             {
                 var up=parent.up;
@@ -558,6 +559,7 @@ namespace Heliopause
                         puffing=0;
                         int side=UnityEngine.Random.value<.5f?-1:1;
                         fire.Raise(body.TransformPoint(side*RobotKit.Side,.05f,-.55f*Sign(moved+.0001f)),Root.forward*(.12f*Sign(moved)*speed)+up*.16f,.30f,.16f);
+                        if(s.Blade) fire.Raise(body.TransformPoint(side*.25f,.05f,BladePush.Reach),Root.forward*.2f+up*.10f,.22f,.22f);
                     }
                     if(s.Job==RobotJob.Shake && u<.7f && UnityEngine.Random.value<dt*22)
                         fire.Raise(body.TransformPoint(UnityEngine.Random.Range(-.45f,.45f),.42f,UnityEngine.Random.Range(-.6f,.5f)),body.right*UnityEngine.Random.Range(-.5f,.5f)+up*.1f,.24f,.24f);

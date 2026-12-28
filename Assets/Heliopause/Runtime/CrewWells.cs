@@ -47,7 +47,7 @@ namespace Heliopause
                 {
                     game.Drill.Visitors.TryGetValue(pilot.Name,out var state);
                     if(state.Running) state.Phase=Pump.Stopped;
-                    ships.Add(peer,new Rig { Pilot=pilot.Name, State=state });
+                    ships.Add(peer,new Rig { Pilot=pilot.Name, State=game.Drill.Measured(state) });
                 }
             }
             foreach(var pair in ships) Tell(pair.Key,peer);
@@ -76,21 +76,24 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!crew.IsHost) return;
+            if(crew.Visiting && game.Drill.Own.Running) game.Drill.Own.Phase=Pump.Stopped;
+            foreach(var pair in ships)
+            {
+                var rig=pair.Value;
+                if(pair.Key==crew.LocalPeer || !rig.State.Running || Pilot(pair.Key) is not CrewPilot pilot) continue;
+                if(pilot.Away || pilot.Aboard!=pair.Key) rig.State.Phase=Pump.Stopped;
+                else game.Drill.Run(ref rig.State,Frame(pilot),dt,ref rig.Pending);
+                if(!rig.State.Attached) game.Drill.Visitors[rig.Pilot]=rig.State;
+            }
+
+            // A later pump can take the last gram, or give some back.
+            // Read all gauges after settling the transfers in host order.
             foreach(var pair in ships)
             {
                 int peer=pair.Key;
                 var rig=pair.Value;
-                if(peer==crew.LocalPeer)
-                {
-                    if(crew.Visiting && game.Drill.Own.Running) game.Drill.Own.Phase=Pump.Stopped;
-                    rig.State=game.Drill.Own;
-                }
-                else if(Pilot(peer) is CrewPilot pilot && rig.State.Running)
-                {
-                    if(pilot.Away || pilot.Aboard!=peer) rig.State.Phase=Pump.Stopped;
-                    else game.Drill.Run(ref rig.State,Frame(pilot),dt,ref rig.Pending);
-                    game.Drill.Visitors[rig.Pilot]=rig.State;
-                }
+                if(peer==crew.LocalPeer) rig.State=game.Drill.Own=game.Drill.Measured(game.Drill.Own);
+                else if(rig.State.Attached) game.Drill.Visitors[rig.Pilot]=rig.State=game.Drill.Measured(rig.State);
                 if(publish && Changed(rig.State,rig.Sent))
                 {
                     Tell(peer);

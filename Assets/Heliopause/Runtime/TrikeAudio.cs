@@ -61,9 +61,6 @@ namespace Heliopause
             tyres[0].loop=tyres[1].loop=true;
             knock=Voice(hub);
             growth=Voice(hub);
-            walls[0]=axle.gameObject.AddComponent<AudioLowPassFilter>();
-            walls[1]=hub.gameObject.AddComponent<AudioLowPassFilter>();
-            walls[0].enabled=walls[1].enabled=false;
             if(local) flora=game.weather.GetComponent<FloraField>();
             foreach(Ground ground in System.Enum.GetValues(typeof(Ground)))
                 treads[(int)ground]=Resources.Load<AudioClip>("Flight/"+sound.Tyres+ground);
@@ -75,6 +72,11 @@ namespace Heliopause
             // The rider hears the second half of the dry-break fitting
             // through their suit, even at the far end of the hose.
             if(local) connector.spatialBlend=.22f;
+            // Finish the sources before adding filters, including the connector
+            // that shares the axle when this model has no air port.
+            walls[0]=axle.gameObject.AddComponent<AudioLowPassFilter>();
+            walls[1]=hub.gameObject.AddComponent<AudioLowPassFilter>();
+            walls[0].enabled=walls[1].enabled=false;
             start=Resources.Load<AudioClip>("Flight/"+sound.Motor+"Start");
             stop=Resources.Load<AudioClip>("Flight/"+sound.Motor+"Stop");
             attach=Resources.Load<AudioClip>("Flight/OxygenLock");

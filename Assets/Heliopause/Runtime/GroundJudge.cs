@@ -41,7 +41,7 @@ namespace Heliopause
             internal GroundChange wish;
             internal Action<Yield> done;
             internal Func<float> available;
-            internal bool crumb;
+            internal bool crumb, measure;
         }
 
         [NoAutoStaticsCleanup] static readonly LinkedList<Case> waiting=new();
@@ -64,6 +64,14 @@ namespace Heliopause
         {
             waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available });
             Tick();
+        }
+
+        // A blade first finds two strokes with identical loose volume. Run
+        // the same survey on the worker, without touching either location.
+        internal static void Measure(int world,in GroundChange wish,Action<Yield> done)
+        {
+            if(!wish.Fine) throw new ArgumentException(nameof(wish));
+            waiting.AddLast(new Case { world=world, wish=wish, done=done, measure=true });
         }
 
         // Checks and machines that cannot wait for a worker.
@@ -224,6 +232,12 @@ namespace Heliopause
             got.poured=c.wish.Kind==GroundKind.Fill?tally[(int)Matter.Air]:0;
             got.crumb=c.crumb;
             count.Dispose();
+            if(c.measure)
+            {
+                current=null;
+                c.done(got);
+                return;
+            }
             // A fine fill is measured here. Read the pilot's balance at commit
             // because another stroke can spend it while this one waits.
             if(got.poured>.002f && c.available!=null && !(got.poured<=c.available()))

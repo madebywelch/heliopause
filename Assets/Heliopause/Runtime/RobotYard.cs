@@ -449,6 +449,12 @@ namespace Heliopause
             var lies=spot;
             Vector3 Upon(Vector2 p) => new(p.x,pad!=null?pad.Face(lies,p):s.Position.y,p.y);
             var leg=u.Leg<u.Legs.Count?u.Legs[u.Leg]:default;
+            s.Blade=leg.Push || leg.Kind==RobotLeg.Sort.Blade;
+            if(s.Blade)
+            {
+                float portion=SmoothStep(0,1,Clamp01(u.Time/leg.Seconds));
+                s.Litres=u.Litres*(leg.Push?1:u.Leg==u.Legs.Count-1?1-portion:portion);
+            }
             bool rolls=u.Leg>=u.Legs.Count || leg.Kind is RobotLeg.Sort.Move or RobotLeg.Sort.Turn;
             if(rolls)
             {
@@ -478,6 +484,7 @@ namespace Heliopause
                     break;
                 case RobotLeg.Sort.Lay: (s.Job,s.Target,s.Turn)=(RobotJob.Lay,Upon(leg.Target),spot.Yaw*HomeFitting.Turn); break;
                 case RobotLeg.Sort.Weld: (s.Job,s.Target,s.End)=(RobotJob.Weld,Upon(leg.Target),Upon(leg.End)); break;
+                case RobotLeg.Sort.Blade: s.Job=RobotJob.Rest; break;
                 case RobotLeg.Sort.Watch: (s.Job,s.Target)=(RobotJob.Watch,Upon(leg.Target)); break;
                 default: s.Job=RobotJob.Shake; break;
             }

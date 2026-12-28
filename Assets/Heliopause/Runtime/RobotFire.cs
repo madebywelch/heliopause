@@ -195,6 +195,49 @@ namespace Heliopause
             if(!sparks.isPlaying) sparks.Play(false);
         }
 
+        // A low ridge of loose earth rolls ahead of the cutting edge.
+        // One small mesh per active blade, scaled by the measured load.
+        Mesh ridge;
+        Material earth;
+        Transform load;
+        internal void Push(Transform hull,float litres)
+        {
+            if(litres<=0)
+            {
+                if(load && load.gameObject.activeSelf) load.gameObject.SetActive(false);
+                return;
+            }
+            if(!load)
+            {
+                earth=new Material(Resources.Load<Shader>("PackedSoil"));
+                ridge=new Mesh { name="Earth against the blade" };
+                System.Collections.Generic.List<Vector3> points=new(), normals=new();
+                var triangles=new System.Collections.Generic.List<int>();
+                for(int i=-4;i<=4;i++)
+                {
+                    float taper=1-.023f*i*i;
+                    var center=new Vector3(.088f*i,.044f*taper,.095f+.018f*Sin(4*i));
+                    Rubble.Lump(points,normals,triangles,center,Quaternion.Euler(0,29*i,0),
+                        new Vector3(.105f,.11f,.128f)*taper,OceanWorld.World,71+i);
+                    Rubble.Lump(points,normals,triangles,center+new Vector3(-.026f,-.017f,.092f),Quaternion.identity,
+                        new Vector3(.056f,.044f,.055f)*taper,OceanWorld.World,120+i);
+                }
+                ridge.SetVertices(points);
+                ridge.SetNormals(normals);
+                ridge.SetTriangles(triangles,0);
+                load=new GameObject("Earth against the blade").transform;
+                load.SetParent(hull,false);
+                load.localPosition=Vector3.forward*BladePush.Reach;
+                load.gameObject.AddComponent<MeshFilter>().sharedMesh=ridge;
+                load.gameObject.AddComponent<MeshRenderer>().sharedMaterial=earth;
+                var offset=game.Rotation*hull.position;
+                earth.SetVector("_Tint",CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,
+                    game.Latitude*OceanWorld.Radius+offset.x,game.SurfaceAngle*OceanWorld.Radius+offset.z,0)));
+            }
+            if(!load.gameObject.activeSelf) load.gameObject.SetActive(true);
+            load.localScale=Vector3.one*Pow(litres/20f,1/3f);
+        }
+
         // A breath of dust from one spot, world metres.
         internal void Raise(Vector3 at,Vector3 way,float size,float load)
         {
@@ -289,7 +332,7 @@ namespace Heliopause
             if(glow) Object.Destroy(glow.gameObject);
             if(floor) Object.Destroy(floor.gameObject);
             foreach(var s in seams) if(s.Root) Object.Destroy(s.Root.gameObject);
-            foreach(var item in new Object[]{spark,arc,heat,powder,disc,strip}) if(item) Object.Destroy(item);
+            foreach(var item in new Object[]{spark,arc,heat,powder,disc,strip,earth,ridge}) if(item) Object.Destroy(item);
         }
     }
 }

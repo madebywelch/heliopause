@@ -147,18 +147,29 @@ namespace Heliopause
                 float distance=delta.magnitude, seen=own ? .1f : .16f*scale/Max(.2f,distance);
                 // Hold on to the current subject unless another is clearly larger.
                 if(helmet==subject) seen*=1.25f;
-                if(seen<=size || !own && !(Clear(from,delta) || Clear(from,delta+helmet.transform.up*.13f))) continue;
+                if(seen<=size || !own && !Visible(helmet,from,delta,view.transform)) continue;
                 size=seen;
                 best=helmet;
             }
             return best;
         }
 
-        // Stop short of the wearer's own collider.
-        static bool Clear(Vector3 from,Vector3 delta)
+        static bool Visible(BubbleHelmet helmet,Vector3 from,Vector3 delta,Transform view)
         {
-            float reach=delta.magnitude-.5f;
-            return reach<=0 || !Physics.Raycast(from,delta,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            // A spare on an open rail has no wearer to hit. Its bulkhead can be
+            // closer than the half metre left for a body or a locker.
+            float margin=helmet.OnOpenRail ? .16f : .5f;
+            if(Clear(delta) || Clear(delta+helmet.transform.up*.13f)) return true;
+            if(!helmet.OnOpenRail) return false;
+            // A sliding leaf can still expose just the rim of the dome.
+            var rim=view.right*.13f;
+            return Clear(delta-rim) || Clear(delta+rim);
+
+            bool Clear(Vector3 way)
+            {
+                float reach=way.magnitude-margin;
+                return reach<=0 || !Physics.Raycast(from,way,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            }
         }
 
         void Draw(BubbleHelmet target,Vector3 from=default)

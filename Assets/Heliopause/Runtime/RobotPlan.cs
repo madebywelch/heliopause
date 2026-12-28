@@ -18,6 +18,11 @@ namespace Heliopause
         internal short LeanX, LeanZ; // Rise to the right and ahead, in parts of ten thousand.
         internal byte Side;      // Quarter turns to the side that the robots come from.
         internal bool Sided;     // Chosen for good, since a plate has been laid.
+        // Zero is the original order. A rough section gets a small number
+        // of supervised passes before it asks for the hand tool.
+        internal const byte ByHand=9;
+        internal byte Pass;
+        internal bool Grading => Pass>0;
         internal bool Told;      // Said once that crates are missing. Not saved.
         internal readonly byte[] Pile=new byte[2]; // Plates that lie ready, left and right.
 
@@ -32,7 +37,7 @@ namespace Heliopause
         internal bool Bind(in HomeFitting f)
         {
             Shape=f.State;
-            return Shape<=Corner && (Laid&~Mask)==0 && (Shape!=Edge || Side%2==0) &&
+            return Shape<=Corner && (!Grading || Shape==0) && (Laid&~Mask)==0 && (Shape!=Edge || Side%2==0) &&
                 Pile[0]<=Capacity/2 && Pile[1]<=Capacity/2;
         }
 
@@ -70,7 +75,13 @@ namespace Heliopause
 
         // The ground under it as one plane, a finger's breadth over the highest bump. The
         // ribs of the plates reach down into the sand.
-        internal const float Slope=.13f, Uneven=.28f, Over=.045f;
+        internal const float Slope=.13f, Uneven=.28f, Over=.045f, BladeLimit=.39f;
+        internal static bool CanPush(Vector3 low,Vector3 high)
+        {
+            float rise=high.y-low.y;
+            return rise>Uneven && rise<=BladeLimit && new Vector2(high.x-low.x,high.z-low.z).sqrMagnitude>=16;
+        }
+
         internal static HomeRefusal Survey(HomeSite site,in HomeFitting spot,IHomeWorld world,out PadWork pad)
         {
             pad=null;
@@ -109,7 +120,7 @@ namespace Heliopause
             BinaryPrimitives.WriteInt16LittleEndian(to[8..],Lift);
             BinaryPrimitives.WriteInt16LittleEndian(to[10..],LeanX);
             BinaryPrimitives.WriteInt16LittleEndian(to[12..],LeanZ);
-            to[14]=(byte)(Side|(Sided?4:0));
+            to[14]=(byte)(Side|(Sided?4:0)|Pass<<3);
             (to[15],to[16])=(Pile[0],Pile[1]);
         }
         internal static bool Read(ReadOnlySpan<byte> from,out ushort id,out PadWork pad)
@@ -118,24 +129,26 @@ namespace Heliopause
             id=BinaryPrimitives.ReadUInt16LittleEndian(from);
             pad=new PadWork { Laid=BinaryPrimitives.ReadUInt16LittleEndian(from[2..]), Seams=BinaryPrimitives.ReadUInt32LittleEndian(from[4..])&0xfffff,
                 Lift=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), LeanX=BinaryPrimitives.ReadInt16LittleEndian(from[10..]),
-                LeanZ=BinaryPrimitives.ReadInt16LittleEndian(from[12..]), Side=(byte)(from[14]&3), Sided=(from[14]&4)!=0 };
+                LeanZ=BinaryPrimitives.ReadInt16LittleEndian(from[12..]), Side=(byte)(from[14]&3), Sided=(from[14]&4)!=0, Pass=(byte)(from[14]>>3) };
             (pad.Pile[0],pad.Pile[1])=((byte)Math.Min(8,(int)from[15]),(byte)Math.Min(8,(int)from[16]));
-            return id!=0 && from[14]<8;
+            return id!=0 && pad.Pass<=ByHand && (!pad.Grading ||
+                pad.Laid==0 && pad.Seams==0 && !pad.Sided && pad.Pile[0]+pad.Pile[1]==0);
         }
     }
 
-    internal enum RobotTask : byte { Parked, Out, Plate, Home }
+    internal enum RobotTask : byte { Parked, Out, Plate, Home, Blade }
 
     // One stretch of a robot's work, in the axes of the home.
     internal struct RobotLeg
     {
-        internal enum Sort : byte { Move, Turn, Take, Lay, Weld, Watch, Shake }
+        internal enum Sort : byte { Move, Turn, Take, Lay, Weld, Watch, Shake, Blade }
         internal Sort Kind;
         internal Vector2 From, To;       // Of the middle of its tracks.
         internal float Yaw, Next;        // Heading at the start and at the end.
         internal float Seconds;
         internal Vector2 Target, End;    // Plate or bead.
         internal sbyte Plate, Seam;
+        internal bool Push;
         internal bool Gate, Leaves;      // Enters the lane between the two, and is out of it again.
     }
 
@@ -146,6 +159,9 @@ namespace Heliopause
         internal const float Room=1.2f, DriveKW=1.6f, ArmKW=3.2f, TorchKW=6, FillKW=9, Low=.10f, Ready=.35f; // kWh and shares of it.
         internal RobotTask Task;
         internal byte Half, Order, Leg, Level;
+        // The stack height byte is free on a blade pass. Show the same
+        // rounded litres to everyone. Only the measured pair can edit soil.
+        internal byte Litres;
         internal float Time, Charge=1;
         internal Vector2 From;           // Where the task began.
         internal float FromYaw;
@@ -156,6 +172,7 @@ namespace Heliopause
         internal Vector2 Slip;           // Metres off its place, since something has pushed it.
         // Not sent: how fast its clock runs, how long it waits, and when it looks ahead again.
         internal float Pace, Waits, Since;
+        internal BladePush Push; // The quote is recomputed after a load, never paid out of a save.
         internal readonly List<RobotLeg> Legs=new();
         internal bool Compiled;
 
@@ -165,12 +182,14 @@ namespace Heliopause
         {
             (Task,Leg,Time,Compiled,Waits,Help,Cheer)=(task,0,0,false,0,false,false);
             // Or it would be seen for one frame where its last task began.
+            Push=null;
+            Litres=0;
             Legs.Clear();
         }
 
         internal void Write(System.IO.BinaryWriter w)
         {
-            w.Write((byte)Task); w.Write((byte)(Half|Order<<1)); w.Write(Leg); w.Write(Level);
+            w.Write((byte)Task); w.Write((byte)(Half|Order<<1)); w.Write(Leg); w.Write(Task==RobotTask.Blade?Litres:Level);
             w.Write((ushort)Clamp(Time*100,0,65535)); w.Write((byte)RoundToInt(Clamp01(Charge)*250));
             w.Write((byte)((Laden?1:0)|(Held?2:0)|(Help?4:0)|(Charging?8:0)|(Rising?16:0)|(Cheer?32:0)));
             w.Write((short)RoundToInt(From.x*100)); w.Write((short)RoundToInt(From.y*100)); w.Write((short)RoundToInt(DeltaAngle(0,FromYaw)*100));
@@ -182,8 +201,13 @@ namespace Heliopause
         internal bool Read(System.IO.BinaryReader r)
         {
             byte task=r.ReadByte(), place=r.ReadByte();
-            if(task>(byte)RobotTask.Home || place>15) return false;
+            if(task>(byte)RobotTask.Blade || place>15) return false;
             (Task,Half,Order,Leg,Level)=((RobotTask)task,(byte)(place&1),(byte)(place>>1),r.ReadByte(),r.ReadByte());
+            if(Task==RobotTask.Blade)
+            {
+                if(Level>25) return false;
+                (Litres,Level)=(Level,0);
+            }
             Time=r.ReadUInt16()*.01f;
             Charge=Min(1,r.ReadByte()/250f);
             byte flags=r.ReadByte();
@@ -195,7 +219,7 @@ namespace Heliopause
             Falls=r.ReadByte();
             Slip=new Vector2(r.ReadSByte(),r.ReadSByte())*.02f;
             int n=r.ReadByte();
-            if(n>RobotWay.Most) return false;
+            if(n>RobotWay.Most || Task==RobotTask.Blade && (n<2 || Laden || Cheer)) return false;
             Way=new Vector2[n];
             for(int i=0;i<n;i++) Way[i]=new Vector2(r.ReadInt16(),r.ReadInt16())*.01f;
             Compiled=false;
@@ -257,7 +281,7 @@ namespace Heliopause
         {
             var way=leg.To-leg.From;
             bool back=Vector2.Dot(way,Course(leg.Yaw))<0;
-            return laden?Laden:back?Back:Empty;
+            return leg.Push?.55f:laden?Laden:back?Back:Empty;
         }
         internal static Vector2 Course(float yaw) => new(Sin(yaw*Deg2Rad),Cos(yaw*Deg2Rad));
         internal static float Bearing(Vector2 way) => Repeat(Atan2(way.x,way.y)*Rad2Deg,360);
@@ -268,9 +292,9 @@ namespace Heliopause
             internal Vector2 At;
             internal float Yaw;
             internal bool Laden;
-            internal void Move(Vector2 to,bool gate=false,bool leaves=false)
+            internal void Move(Vector2 to,bool gate=false,bool leaves=false,bool push=false)
             {
-                var leg=new RobotLeg { Kind=RobotLeg.Sort.Move, From=At, To=to, Yaw=Yaw, Next=Yaw, Plate=-1, Seam=-1, Gate=gate, Leaves=leaves };
+                var leg=new RobotLeg { Kind=RobotLeg.Sort.Move, From=At, To=to, Yaw=Yaw, Next=Yaw, Plate=-1, Seam=-1, Gate=gate, Leaves=leaves, Push=push };
                 leg.Seconds=Seconds((to-At).magnitude,Speed(leg,Laden),Ease);
                 if(leg.Seconds>0 || gate || leaves) Legs.Add(leg);
                 At=to;
@@ -308,9 +332,19 @@ namespace Heliopause
                 if(pad!=null) t.Do(RobotLeg.Sort.Watch,Look,pad.Out(spot,new Vector2(0,-1)));
                 t.Do(RobotLeg.Sort.Shake,RobotModel.ShakeTime,default);
             }
-            foreach(var corner in u.Way)
+            for(int i=0;i<u.Way.Length;i++)
             {
-                var p=Point(corner);
+                var p=Point(u.Way[i]);
+                // The last two corners are where the blade meets the
+                // high point and where it spreads the same soil.
+                if(u.Task==RobotTask.Blade && i==u.Way.Length-1)
+                {
+                    t.Turn(Bearing(p-t.At));
+                    t.Do(RobotLeg.Sort.Blade,1.25f,t.At);
+                    t.Move(p,push:true);
+                    t.Do(RobotLeg.Sort.Blade,1.25f,p);
+                    return;
+                }
                 if((p-t.At).sqrMagnitude<.0025f) continue;
                 t.Turn(Bearing(p-t.At));
                 t.Move(p);
@@ -427,7 +461,7 @@ namespace Heliopause
         {
             foreach(var owner in Crews.Values)
             {
-                if(owner.Pad==0 || owner.Pad>=crew.Pad || !Pads.TryGetValue(owner.Pad,out var earlier)) continue;
+                if(owner.Pad==0 || owner.Pad>=crew.Pad || !Pads.TryGetValue(owner.Pad,out var earlier) || earlier.Grading) continue;
                 available-=earlier.Capacity-earlier.Count;
                 foreach(var u in owner.Units) if(u.Laden) available++;
             }
@@ -522,7 +556,7 @@ namespace Heliopause
                 edit.Spot.Mount!=HomeMount.Ground || edit.Spot.Yaw>=24) return HomeRefusal.Changed;
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             bool pair=edit.Action==HomeAction.Strip;
-            if(edit.Spot.State>(pair?0:PadWork.Corner)) return HomeRefusal.Changed;
+            if(edit.Spot.State>(pair?0:PadWork.Corner) || edit.State>1 || edit.State!=0 && (pair || edit.Spot.State!=0)) return HomeRefusal.Changed;
             if(site.Fittings.Count+(pair?2:1)>HomeShape.Fittings) return HomeRefusal.Full;
             var first=edit.Spot;
             first.Id=1;
@@ -532,11 +566,20 @@ namespace Heliopause
             if(pair && ((second.Position-first.Position).sqrMagnitude>37 || HomeShape.Meets(first,second))) return HomeRefusal.Changed;
 
             if(!world.Reaches(edit.Peer,site,first.Position) || pair && !world.Reaches(edit.Peer,site,second.Position)) return HomeRefusal.Reach;
-            var bed=MeasureBed(site,world,pair,ref first,ref second,out _,out var top);
-            if(bed!=HomeRefusal.None) return bed;
+            var bed=MeasureBed(site,world,pair,ref first,ref second,out var bottom,out var top);
+            if(edit.State==1)
+            {
+                if(bed!=HomeRefusal.Steep || !PadWork.CanPush(bottom,top)) return bed==HomeRefusal.None?HomeRefusal.Changed:bed;
+                bool served=false;
+                foreach(var f in site.Fittings.Values)
+                    if(f.Kind==HomeKind.Charger && (f.Position-first.Position).sqrMagnitude<=Hose*Hose) served=true;
+                if(!served) return HomeRefusal.Far;
+            }
+            else if(bed!=HomeRefusal.None) return bed;
             float high=top.y;
             PadWork Level(HomeFitting f) => new() { Shape=f.State, Lift=(short)RoundToInt((high-site.Anchor.Level+PadWork.Over-f.Position.y)*1000) };
             var near=Level(first);
+            near.Pass=edit.State;
             var far=pair?Level(second):null;
             var no=TestWork(site,first,edit.Peer,world,near);
             if(no!=HomeRefusal.None) return no;
@@ -645,7 +688,7 @@ namespace Heliopause
             int kg=0;
             foreach(var crew in site.Crews.Values)
             {
-                if(!site.Pads.TryGetValue(crew.Pad,out var pad)) continue;
+                if(!site.Pads.TryGetValue(crew.Pad,out var pad) || pad.Grading) continue;
                 int plates=pad.Capacity-pad.Count;
                 foreach(var u in crew.Units) if(u.Laden) plates--;
                 kg+=plates*(int)PadWork.PlateKg;
@@ -663,7 +706,7 @@ namespace Heliopause
 
         internal void Lay(HomeSite site,ushort id,int plate)
         {
-            if(!site.Pads.TryGetValue(id,out var pad) || (uint)plate>=PadWork.Plates || !pad.Needs(plate)) return;
+            if(!site.Pads.TryGetValue(id,out var pad) || pad.Grading || (uint)plate>=PadWork.Plates || !pad.Needs(plate)) return;
             pad.Laid|=(ushort)(1<<plate);
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.Lay, Fitting=id, Kind=HomeKind.Pad, Key=(ushort)plate });

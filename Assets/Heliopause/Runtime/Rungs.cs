@@ -170,7 +170,7 @@ namespace Heliopause
         Climber Rungs => climber??=new(this);
         internal bool OnRungs => climber?.On==true;
         // Rungs before him that W takes.
-        internal bool RungsAhead => climber?.Near==true;
+        internal bool RungsAhead => climber?.Near==true && !climber.Braced;
         internal bool OnDoorLadder => OnRungs && climber.Door;
 
         // One hand after the other, at the pace of whoever climbs. The body is held to
@@ -207,6 +207,8 @@ namespace Heliopause
             internal bool On => phase!=Phase.None;
             internal bool Door => which==0;
             internal bool Near { get; private set; }
+            // Continuing down on W should not slide the boots along an angled hull.
+            internal bool Braced => Door && Near && pressed && way.Grounded;
             internal Climber(Footing feet) => (this.feet,game,body)=(feet,feet.game,feet.body);
 
             Rungway Way(int i)
@@ -403,8 +405,11 @@ namespace Heliopause
                         {
                             // On the ground, or off the last rung.
                             Leave(!way.Grounded);
-                            wait=.35f;
-                            pressed=true;
+                            // Only the same forward press that carried him down
+                            // needs releasing. S followed by W can go straight back up.
+                            bool landed=Door && way.Grounded;
+                            wait=landed ? 0 : .35f;
+                            pressed=!landed || onward;
                             return;
                         }
                         // Hands and boots come to rest on a rung.

@@ -210,6 +210,7 @@ namespace Heliopause
                     // Whatever pose it was copied in, the helmet sits on the neck.
                     var spine=f.Find("Spine");
                     var dome=f.Find("SuitHelmet");
+                    if(dome.TryGetComponent<BubbleHelmet>(out var glass)) glass.OnOpenRail=OpenRail;
                     var seat=(spine.InverseTransformPoint(dome.position),Quaternion.Inverse(spine.rotation)*dome.rotation);
                     spine.localPosition=new Vector3(0,.875f,0);
                     spine.rotation=pegs[i].rotation;

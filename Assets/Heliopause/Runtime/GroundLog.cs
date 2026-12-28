@@ -90,6 +90,19 @@ namespace Heliopause
             if(settled) ImpactField.Still();
         }
 
+        // Publish both receipts before calling either terrain consumer.
+        // No frame, guest edit or save can split a blade stroke on the host.
+        internal static bool Transfer(int world,in GroundChange cut,in GroundChange fill)
+        {
+            if(Guest || Order.Count>Limit-2 || !cut.On(world) || !fill.On(world) ||
+                cut.Kind!=GroundKind.Dig || fill.Kind!=GroundKind.Fill) return false;
+            Order.Add(new GroundRecord(world,cut));
+            Order.Add(new GroundRecord(world,fill));
+            GroundLedger.Apply(world,cut);
+            GroundLedger.Apply(world,fill);
+            return true;
+        }
+
         internal static void Reset()
         {
             Order.Clear();

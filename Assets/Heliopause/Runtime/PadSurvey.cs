@@ -79,6 +79,8 @@ namespace Heliopause
         internal float Rise { get; private set; }
         internal Vector2 High, Low;
         bool cut, fill;
+        internal bool Blade { get; private set; }
+        internal bool Hand { get; private set; }
         internal string Guide => cut && fill?"Cut amber diamonds, fill blue crosses":cut?"Cut amber diamonds":"Fill blue crosses";
         HomeSite measured;
         int checkedAt=-1;
@@ -112,14 +114,29 @@ namespace Heliopause
             var first=Section(home);
             var second=HomeLedger.Following(first);
             bool occupied=field.Ledger.Overlapping(home,first) || Pair && field.Ledger.Overlapping(home,second);
-            if(Booked!=occupied || measured!=home) { Booked=occupied; measured=home; Revision++; }
+            // An unmatched cut leaves its reservation in place. Restore
+            // the marks for the hand tool on just that section.
+            bool hand=false;
+            if(occupied && !Pair)
+                foreach(var (id,pad) in home.Pads)
+                    if(pad.Pass==PadWork.ByHand && home.Fittings.TryGetValue(id,out var f) &&
+                        f.X==first.X && f.Z==first.Z && f.Yaw==first.Yaw) { hand=true; break; }
+            if(Booked!=occupied || measured!=home || Hand!=hand)
+            {
+                Booked=occupied;
+                measured=home;
+                Hand=hand;
+                Revision++;
+            }
             if(checkedAt==Revision) return;
             checkedAt=Revision;
-            if(Booked) { Surface=HomeRefusal.Room; return; }
+            Blade=false;
+            if(Booked && !Hand) { Surface=HomeRefusal.Room; return; }
             Surface=HomeLedger.MeasureBed(home,field,Pair,ref first,ref second,out var bottom,out var top);
             if(Surface==HomeRefusal.Water) return;
             Rise=top.y-bottom.y;
             if(Surface!=HomeRefusal.Steep) return;
+            Blade=!Booked && !Pair && first.State==0 && PadWork.CanPush(bottom,top);
             Vector2 Mark(Vector3 point)
             {
                 home.Plan(point,out var e,out var n);
@@ -237,18 +254,18 @@ namespace Heliopause
         }
 
         // The host always measures again when the pilot clicks.
-        void OrderStrip(HomeSite home)
+        void OrderStrip(HomeSite home,bool blade)
         {
             var fitting=survey.Section(home);
             home.Plan(fitting.Position,out double e,out double n);
             if(!Field.Ground(home.Anchor.World,e,n,out float y)) { Refuse(HomeRefusal.Water); return; }
             fitting.Y=(short)RoundToInt((y-home.Anchor.Level)/HomeFitting.Step);
             var edit=new HomeEdit { Action=survey.Pair?HomeAction.Strip:HomeAction.Section, Kind=HomeKind.Pad, Peer=game.FreightPeer, Site=home.Id,
-                Anchor=home.Anchor, Revision=home.Revision, Spot=fitting };
+                Anchor=home.Anchor, Revision=home.Revision, Spot=fitting, State=(byte)(blade?1:0) };
             var no=Send(edit);
             if(no!=HomeRefusal.None) return;
             if(home==draft) draft=null;
-            if(!Guest) game.CrewNotice(Served(home,fitting,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set the robots nearby");
+            if(!Guest) game.CrewNotice(blade?"Blade queued. Keep the 6 m square clear":Served(home,fitting,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set the robots nearby");
             spent=true;
         }
 
@@ -280,6 +297,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
+            bool canGrade=false;
             if(Grade!=null)
             {
                 site=null;
@@ -311,7 +329,8 @@ namespace Heliopause
                 {
                     var home=SurveyYard(survey);
                     survey.Check(Field,home);
-                    if(!survey.Booked && !spent && !Busy && k.Down(Act.Place)) OrderStrip(home);
+                    canGrade=survey.Blade && Served(home,survey.Section(home),out _);
+                    if(!survey.Booked && !spent && !Busy && k.Down(Act.Place)) OrderStrip(home,canGrade && k.Held(Act.Run));
                 }
             }
             Card=survey.Selected?$"Landing strip    {SurveySize}    {survey.SectionPlates} plates    {SurveyKg:N0} kg":
@@ -323,7 +342,11 @@ namespace Heliopause
                 survey.Selected?$"{survey.Name} survey    {survey.Width} x {survey.Length} m    Earth mover    R level":
                 $"Amber cut {survey.Cut:F1} m³     Blue fill {survey.Fill:F1} m³     Level {survey.Level:F2} m";
             Keys=Grade==null?$"T {(survey.Width==15?"Dray survey":"6 m pad")}     Wheel turn     Hold Q parts":
-                dragging?"Let go to pin the survey":survey.Booked?"Already marked. Aim at another section     T clear survey":
+                dragging?"Let go to pin the survey":
+                survey.Selected && survey.Hand && survey.Surface==HomeRefusal.Steep?"Finish with the earth mover    R level    Hold left button on a mark":
+                survey.Booked?"Already marked. Aim at another section     T clear survey":
+                canGrade?"Shift + click    Grade and pave      Earth mover    R level":
+                survey.Blade?"Set robots nearby for grading     Earth mover    R level     T clear":
                 survey.Surface==HomeRefusal.Steep?"Earth mover    R level    Hold left button on a mark     T clear survey":
                 survey.Surface==HomeRefusal.Water?"Aim at another section     T clear survey":
                 survey.Selected?"Click to order this section     T clear survey":

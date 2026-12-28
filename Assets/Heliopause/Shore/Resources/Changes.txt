@@ -1,3 +1,13 @@
+0129
+- Shift-click a rough 6 m pad to have robots grade it before paving
+- Step into the blade path to pause work, then move clear
+- Aim the builder at your boots and read its display
+- Turn back on Kestrel stairs or reverse on Dray and Turnstone ladders
+- Pump oil back on Turnstone and check both crews see it return
+- Press Y for older notes above Swift on the title screen
+- Check cabin sounds and the spare visor as the door opens
+- Update every crew member before building together
+
 0128
 - Follow worn trails on Lumen to a steaming moss shelter
 - Watch Hearthkeepers rake moss, carry it home and seal the entrances

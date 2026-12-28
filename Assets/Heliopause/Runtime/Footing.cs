@@ -535,6 +535,7 @@ namespace Heliopause
         {
             if (dt <= 0) return;
             if (Rungs.Tick(input,fast,control && jumpPressed,control,dt)) return;
+            if(Rungs.Braced) input.z=0;
             bool gravityWalk=GravityWalk;
             // Dug ground has a way of walking of its own, whichever way the ship lies.
             bool soft=SoftGround(), own=gravityWalk || soft;

@@ -34,14 +34,24 @@ namespace Heliopause
         internal WellState Own;
         float remainder;
 
+        // The load belongs to this pilot. The pressure belongs to the
+        // shared bed, even while the pump is idle or its pilot is away.
+        internal WellState Measured(WellState well)
+        {
+            if(!well.Attached) return well;
+            well.Used=Store.Used(well.Bed);
+            if(well.Phase==Pump.Dry && well.Used<well.Bed.Stock) well.Phase=Pump.Stopped;
+            return well;
+        }
+
         internal void Open(in LandingSite landing,WellRecord saved=default)
         {
             Finder.First=saved.First.Kind!=0 ? saved.First : landing.World==0 ?
                 new Pool { Kind=Pool.Oil, East=(int)Math.Round(landing.East), North=(int)Math.Round(landing.North), Seep=true } : default;
             Store.Restore(saved.Beds);
             Visitors.Clear();
-            if(saved.Guests!=null) foreach(var row in saved.Guests) Visitors.Add(row.Pilot,row.Ship);
-            Own=saved.Own;
+            if(saved.Guests!=null) foreach(var row in saved.Guests) Visitors.Add(row.Pilot,Measured(row.Ship));
+            Own=Measured(saved.Own);
             // The clock never drills while the game is closed. The pilot checks
             // that the gear still stands on the same bed before resuming.
             if(Own.Running) Own.Phase=Pump.Stopped;
@@ -50,13 +60,13 @@ namespace Heliopause
 
         internal WellRecord Capture()
         {
-            var saved=new WellRecord { First=Finder.First, Beds=Store.Capture(), Own=Own };
+            var saved=new WellRecord { First=Finder.First, Beds=Store.Capture(), Own=Measured(Own) };
             if(Visitors.Count>0)
             {
                 saved.Guests=new WellRecord.Visitor[Visitors.Count];
                 int i=0;
                 foreach(var pair in Visitors)
-                    saved.Guests[i++]=new WellRecord.Visitor { Pilot=pair.Key, Ship=pair.Value };
+                    saved.Guests[i++]=new WellRecord.Visitor { Pilot=pair.Key, Ship=Measured(pair.Value) };
             }
             return saved;
         }

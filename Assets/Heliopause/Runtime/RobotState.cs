@@ -29,6 +29,8 @@ namespace Heliopause
         internal Vector3 Target;   // Take and Lay: middle of the plate's upper face. Weld: start of the bead. Watch: what it looks at.
         internal Vector3 End;      // Weld: end of the bead.
         internal float Turn;       // Take and Lay: heading of the plate at Target.
+        internal float Litres;     // Visible spoil against the blade.
+        internal bool Blade;       // The share touches the ground during a push.
         internal bool Laden;       // A plate lies on the rack. Take and Lay see to it by themselves.
         internal RobotRing Ring;
         internal bool Lamp;        // Headlamp, at night.

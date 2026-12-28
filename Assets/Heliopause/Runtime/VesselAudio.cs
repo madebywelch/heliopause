@@ -55,7 +55,6 @@ namespace Heliopause
 
         // Moving parts of the hull are heard through the walls of a home. They
         // share a place of their own, or its filter would dull the suit as well.
-        GameObject hull;
         AudioLowPassFilter walls;
 
         AudioSource Voice(bool loop=false,GameObject on=null)
@@ -85,7 +84,7 @@ namespace Heliopause
         void Awake()
         {
             game=GetComponent<Expedition>();
-            hull=new GameObject("Hull cues");
+            var hull=new GameObject("Hull cues");
             hull.transform.SetParent(transform,false);
             fabric=Voice();
             relay=Voice();
@@ -93,9 +92,6 @@ namespace Heliopause
             door=Voice(on:hull);
             starter=Voice(on:hull);
             crank=Voice(on:hull);
-            // Unity refuses a filter where there is no source yet.
-            walls=hull.AddComponent<AudioLowPassFilter>();
-            walls.enabled=false;
             turnover=Resources.Load<AudioClip>("Flight/DriveCrank");
             takeoff=Voice(on:hull);
             crossing=Voice();
@@ -118,6 +114,11 @@ namespace Heliopause
             compressorLoop=Resources.Load<AudioClip>("Flight/Compressor");
             valveSeat=Resources.Load<AudioClip>("Flight/Sealed");
             stairs=Voice(on:hull);
+            stern=Voice(on:hull);
+            // With a filter present, Unity tries to play a newly added source
+            // before Voice can turn off playOnAwake. Install the filter last.
+            walls=hull.AddComponent<AudioLowPassFilter>();
+            walls.enabled=false;
             handling=Voice();
             bowl=Voice();
             opens=new Takes("Ship/HatchOpen",3,hatchOpen);
@@ -323,7 +324,7 @@ namespace Heliopause
             var ramp=game.ObservedRamp;
             if(heardRamp!=ramp)
             {
-                if(stern) stern.Stop();
+                stern.Stop();
                 heardRamp=ramp;
                 lastStroke=ramp?.Progress??0;
                 sternMotion=0;
@@ -333,18 +334,17 @@ namespace Heliopause
             lastStroke=ramp.Progress;
             if(direction!=0 && direction!=sternMotion)
             {
-                if(!stern) stern=Voice(on:hull);
                 Cue(stern,direction>0?rampDown:rampUp);
                 // A reversed ramp picks up partway through the other stroke.
                 if(stern.clip) stern.time=(stern.clip.length-.1f)*(direction>0?ramp.Progress:1-ramp.Progress);
                 sternMotion=direction;
             }
-            if(!stern) return;
             if(sternMotion!=0 && (ramp.Safe || ramp.Open))
             {
                 Cue(stern,locks.Next(),ramp.Safe?.92f:1.08f);
                 sternMotion=0;
             }
+            if(!stern.clip) return;
             stern.volume=Answer*gain*(game.Exterior || game.Outside?1:ThroughDoors(game,Room.Cargo));
             Pan(stern,ramp.Sill);
         }
@@ -692,7 +692,7 @@ namespace Heliopause
             cells=null;
             smoke?.Dispose();
             smoke=null;
-            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,handling,bowl})
+            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,bowl})
             {
                 source.Stop();
                 source.clip=null;

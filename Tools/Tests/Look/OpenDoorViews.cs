@@ -233,10 +233,58 @@ namespace Heliopause
             yield return Film("doors-sea-swimmer",game.transform.position+new Vector3(3.5f,2.6f,3),game.transform.position+new Vector3(0,1.2f,0),46);
         }
 
+        // Reverse at the bottom without a pause, another E or an extra tap of W.
+        static IEnumerator CrewReturn(bool hold)
+        {
+            if(!game.steps.Laddered && !game.steps.Kestrel)
+                throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Kestrel, Sounder, Dray or Turnstone for doors-return");
+            var door=game.Hull.Entry;
+            Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
+            game.Feet.Reset();
+            yield return Frames(18);
+            yield return Tap(Key.E);
+            yield return Frames(76);
+            Expect(game.HatchAperture>.99f,"crew hatch opened");
+            if(game.steps.Laddered)
+            {
+                yield return Until("top rung",()=>game.Feet.OnDoorLadder,65,Key.W);
+                yield return Until("foot of the ladder",()=>!game.Feet.OnDoorLadder,170,hold ? Key.W : Key.S);
+                Expect(game.Outside && game.Feet.Grounded,"stood below the ladder");
+                if(hold)
+                {
+                    yield return Frames(15);
+                    Expect(!game.Feet.OnDoorLadder,"holding W never reverses the climb");
+                    Press();
+                    yield return Frames(2);
+                }
+                Press(Key.W);
+                yield return Frames(1);
+                Expect(game.Feet.OnDoorLadder,"the first new W takes the ladder");
+            }
+            else
+            {
+                yield return Until("bottom of the stair",()=>game.transform.position.x>6.6f,120,Key.W,Key.LeftShift);
+                Face(-90,16);
+                Press(Key.W,Key.LeftShift);
+            }
+            for(int i=0;i<130 && game.transform.position.x*door.Out>=door.Seal+.4f;i++) yield return Frames(1);
+            Expect(game.transform.position.x*door.Out<door.Seal+.4f && game.HatchAperture>.98f,"crew hatch clear on return");
+            yield return Until("inside the cabin",()=>game.transform.position.x*door.Out<door.Inside-.15f,60,Key.W);
+            Press();
+            yield return Frames(60);
+            Expect(!game.Outside && !game.SideHatchOpen,"crew hatch closed behind the pilot");
+            Save(hold?"doors-return-held":"doors-return");
+        }
+
         static IEnumerator Doorways()
         {
             deadline+=1800;
             game.GetComponent<Instruments>().enabled=true;
+            if(Wanted("doors-return"))
+            {
+                yield return CrewReturn(false);
+                if(game.steps.Laddered) yield return CrewReturn(true);
+            }
             if(Wanted("doors-warp")) yield return WarpStrip();
             if(Wanted("doors-speed")) yield return SpeedStrip();
             if(Wanted("doors-step")) yield return StepStrip();

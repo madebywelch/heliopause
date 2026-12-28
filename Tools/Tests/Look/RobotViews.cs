@@ -192,6 +192,167 @@ namespace Heliopause
                 "an exact balance buys the same fill");
         }
 
+        static IEnumerator BladePad()
+        {
+            Clear();
+            BinarySystem.Reset(dusk()-2400);
+            yield return frames(10);
+            int steel=Ledger.Stock(0);
+            var basecamp=LandingSite.ForCrew(151023,0);
+            game.Local.Park(basecamp);
+            game.StopTurn(basecamp.Pose);
+            yield return frames(72);
+            // The same 30.7 cm rise on the guest and host. Coordinates
+            // are on the generated surface, relative to the landing site.
+            var yard=new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World, Heading=60,
+                East=basecamp.East+42.016, North=basecamp.North+39.281 } };
+            Require(game.Home.Ground(yard.Anchor.World,yard.Anchor.East,yard.Anchor.North,out yard.Anchor.Level),"dry trial site");
+            Vector3 At(float x,float z)
+            {
+                var p=new Vector3(x,0,z);
+                yard.Plan(p,out var e,out var n);
+                if(!game.Home.Ground(yard.Anchor.World,e,n,out float y)) throw new InvalidOperationException("No dry position");
+                p.y=y-yard.Anchor.Level;
+                return World(yard,p);
+            }
+            Stand(At(3,-2)+Vector3.up*.04f);
+            yield return Settle(24);
+            yield return Aim(At(3,0));
+            yield return Tap(Key.Digit4);
+            yield return Take(HomeKind.Charger);
+            yield return Aim(At(3,-5));
+            Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
+            yield return Click();
+            yield return frames(6);
+            steel-=HomeShape.Kg(HomeKind.Charger);
+            Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel,"a paid pair supplies the blade");
+            Stand(At(0,-3)+Vector3.up*.04f);
+            yield return Settle(12);
+            yield return Take(HomeKind.Pad);
+            yield return Aim(At(0,0));
+            yield return Tap(Key.T);
+            yield return Push();
+            var b=game.Build;
+            var grade=b.Grade;
+            Require(grade!=null && grade.Valid && grade.Kg==6000,"the measuring tape is pinned");
+            for(int i=0;i<7;i++) { Look(At(6,6)); yield return Push(); }
+            Pointer(false);
+            yield return frames(4);
+            Require(grade.Width==6 && grade.Length==6,$"the drawn survey is 6 x 6 m, got {grade.Width} x {grade.Length}");
+            yard=grade.Site;
+            yield return Aim(At(2,2));
+            Require(grade.Selected && !grade.Booked,"a fresh section is highlighted");
+            Debug.Log($"LOOK grade first {b.Card} / {b.Note} / {b.Keys}, level {grade.Level:F3}");
+            Require(grade.Surface==HomeRefusal.Steep && !b.Keys.Contains("Click to order"),$"the single bed needs work, rise {grade.Rise:F4}, high {grade.High}, low {grade.Low}");
+            int records=GroundLedger.Count;
+            float held=game.Cutter.Hopper;
+            yield return Click();
+            Require(b.Last==HomeRefusal.Steep && Yard.Pads.Count==0 && Ledger.Stock(0)+Yard.Stock==steel &&
+                records==GroundLedger.Count && held==game.Cutter.Hopper,"a rough single section is refused without spending steel or earth");
+            Require(b.Keys.Contains("Grade and pave"),"the rough survey offers an explicit blade order beside the hand tool");
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return hold("home-blade-order");
+            hud.enabled=false;
+            press(new[]{Key.LeftShift});
+            yield return Click();
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            Require(b.Last==HomeRefusal.None && Yard.Pads.Count==1 && Yard.Pads.Values.First().Grading,
+                $"Shift and click reserves one section without starting steel work, {b.Last}, {Tell(Yard)}");
+            yield return Tap(Key.T);
+            yield return Tap(Key.Digit4);
+            var outside=At(-4,-1);
+            Stand(outside+Vector3.up*.04f);
+            yield return Settle(12);
+            RobotCrew Crew() => Yard.Crews.Values.Single();
+            PadWork Bed() => Yard.Pads.Values.Single();
+            RobotUnit Unit() => Crew().Units.FirstOrDefault(u=>u.Task==RobotTask.Blade);
+            string Say()
+            {
+                var u=Unit();
+                return $"{Tell(Yard)} pass {Bed().Pass} paid {Bed().Count} strokes {GroundLedger.Count-records} quote {u?.Push?.Done}/{u?.Push?.Volume:R}/{u?.Push?.Fresh}";
+            }
+            bool Moving() => Unit() is RobotUnit u && u.Leg<u.Legs.Count && u.Legs[u.Leg].Push && u.Time>6f;
+            yield return Hurry(40,Moving);
+            Debug.Log($"LOOK blade underway {Say()}");
+            Require(Moving() && Unit().Litres==20 && Unit().Charge<1 && !Unit().Laden && Ledger.Stock(0)+Yard.Stock==steel &&
+                game.Cutter.Hopper==held && GroundLedger.Count==records,"only the battery pays before delivery");
+            IEnumerator BladeShot()
+            {
+                var u=Unit();
+                var bay=Yard.Fittings[Crew().Id];
+                int id=Array.IndexOf(Crew().Units,u);
+                Crew().Stand(id,bay);
+                var at=Crew().At[id];
+                var pose=Quaternion.Euler(0,Crew().Yaw[id],0);
+                var eye=World(Yard,new Vector3(at.x,bay.Position.y,at.y)+pose*new Vector3(-2.8f,1.55f,3f));
+                var target=World(Yard,new Vector3(at.x,bay.Position.y+.53f,at.y)+pose*Vector3.forward*.25f);
+                yield return shot("home-blade-push",eye,target,43);
+            }
+            yield return BladeShot();
+            Stand(At(3,3)+Vector3.up*.04f);
+            yield return Settle(12);
+            yield return Hurry(28);
+            Require(Unit() is { Held:true } && Bed().Count==0 && GroundLedger.Count==records &&
+                game.Cutter.Hopper==held,$"a pilot entering the lane stops both halves of the transfer, {Say()}");
+            var blocked=GroundLog.Capture();
+            var saved=JsonUtility.ToJson(HomeRecord.Capture(Ledger,0));
+            float paid=Unit().Charge;
+            var leg=Unit().Leg;
+            GroundLog.Restore(blocked);
+            HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(saved),Ledger,0,game.Home);
+            yield return frames(16);
+            Require(Unit() is { Held:true, Litres:20 } && Unit().Leg==leg && Mathf.Abs(Unit().Charge-paid)<.003f &&
+                GroundLog.Capture()==blocked && Ledger.Stock(0)+Yard.Stock==steel,"Continue restores the held leg, charge and untouched terrain");
+            Stand(outside+Vector3.up*.04f);
+            yield return Settle(10);
+            for(int i=0;i<90 && GroundLedger.Count==records && Bed().Pass!=PadWork.ByHand;i++)
+            {
+                yield return Hurry(1,()=>GroundLedger.Count>records);
+                if(i%10==0) Debug.Log($"LOOK blade resumed {Say()}");
+            }
+            Require(GroundLedger.Count==records+2 && game.Cutter.Hopper==held && Ledger.Stock(0)+Yard.Stock==steel,
+                $"one push writes exactly two strokes, {Say()}");
+            var closed=GroundLog.Capture();
+            saved=JsonUtility.ToJson(HomeRecord.Capture(Ledger,0));
+            GroundLog.Restore(closed);
+            HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(saved),Ledger,0,game.Home);
+            yield return frames(14);
+            for(int i=0;i<180 && !GroundDigest.Ready;i++) yield return frames(1);
+            Require(GroundLog.Capture()==closed && GroundDigest.Ready,"a saved completed push does not replay");
+            for(int i=0;i<40 && Bed().Grading && Bed().Pass<PadWork.ByHand;i++)
+            {
+                yield return Hurry(10,()=>!Bed().Grading);
+                Debug.Log($"LOOK blade grading {Say()}");
+            }
+            var first=Yard.Fittings[Yard.Pads.Keys.Single()];
+            HomeFitting none=default;
+            var no=HomeLedger.MeasureBed(Yard,game.Home,false,ref first,ref none,out var bottom,out var top);
+            Require(!Bed().Grading && no==HomeRefusal.None && top.y-bottom.y<=PadWork.Uneven,
+                $"the same 49 host readings accept the grade, rise {top.y-bottom.y:F4}, {Say()}");
+            yield return Hurry(460,()=>Bed().Full && Crew().Idle);
+            Require(Bed().Full && Crew().Idle && game.Cutter.Hopper==held && Ledger.Stock(0)+Yard.Stock==steel-16*Items.KitKg,
+                $"the normal crew lays sixteen paid plates with the pilot canister untouched, {Say()}");
+            yield return shot("home-blade-complete",World(yard,new Vector3(-6,8,-4)),World(yard,new Vector3(3,0,3)),52);
+            var finished=GroundLog.Capture();
+            var strokes=GroundLog.Order.Skip(records).ToArray();
+            GroundLog.Restore(blocked);
+            Require(strokes.Length>=2 && strokes.Length%2==0,"every cut has a placement");
+            for(int i=0;i<strokes.Length;i+=2)
+            {
+                var take=strokes[i];
+                var give=strokes[i+1];
+                var got=GroundJudge.Now(take.World,take.Change);
+                float loose=0;
+                GroundTool.Bank(ref loose,got);
+                var placed=GroundJudge.Now(give.World,give.Change);
+                Require(loose>0 && loose==placed.poured && loose<=.02501f,
+                    $"pass {i/2+1} measured {got.Volume:R} m³ cut, {loose:R} loose, {placed.poured:R} placed");
+            }
+            Require(GroundLog.Capture()==finished && game.Cutter.Hopper==held,"ordinary ground receipts reproduce every transfer exactly");
+        }
+
         static IEnumerator RoughPad()
         {
             Clear();

@@ -100,6 +100,25 @@ namespace Heliopause
             host.Joined(1);
             var restored=host.See(1);
             Require(!restored.Running && restored.Grams==loaded.Grams && restored.Valid,$"returning guest recovers the same load with pump stopped");
+            var dry=restored;
+            dry.Phase=Pump.Dry;
+            dry.Used=dry.Bed.Stock;
+            dry.Grams=dry.Kind=0;
+            game.Drill.Own=dry;
+            game.Drill.Store.Restore(new[] { new Drawdown { Bed=dry.Bed, Grams=dry.Used } });
+            host.Tick(0,false);
+            Require(host.See(1).Used==dry.Used && Hear(host,1,(byte)WellOrder.Return)==Verdict.Applied,
+                $"the idle guest sees the exhausted bed and can return oil");
+            host.Tick(WellState.Step,false);
+            int returned=restored.Grams-host.See(1).Grams;
+            Require(returned>0 && game.Drill.Own.Phase==Pump.Stopped && game.Drill.Own.Grams==0 &&
+                game.Drill.Own.Used==dry.Used-returned && game.Drill.Own.Used==host.See(1).Used,
+                $"the other dry rig sees the return and waits for its pilot");
+            var previous=game.Drill.Capture();
+            previous.Own=dry;
+            game.Drill.Open(default,previous);
+            Require(game.Drill.Own.Phase==Pump.Stopped && game.Drill.Own.Used==dry.Used-returned,
+                $"an older stale gauge recovers from the recorded drawdown");
             game.Drill.Open(default,snapshot);
         }
 

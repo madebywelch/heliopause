@@ -78,13 +78,19 @@ namespace Heliopause
                 else if(part=="older")
                 {
                     hud.enabled=true;
-                    Press(Key.Y);
-                    yield return Frames(1);
-                    Press();
-                    yield return Settle("title-older");
-                    Press(Key.Y);
-                    yield return Frames(1);
-                    Press();
+                    var news=game.GetComponent<WhatsNew>();
+                    int step=0;
+                    do
+                    {
+                        Press(Key.Y);
+                        yield return Frames(1);
+                        Press();
+                        yield return Frames(2);
+                        // At most one page per change in three builds of up to eight.
+                        if(++step>3*8) throw new InvalidOperationException("The news did not return to the latest build.");
+                        if(!news.Latest) yield return Settle(step==1?"title-older":"title-older-"+step);
+                    } while(!news.Latest);
+                    if(step<2) throw new InvalidOperationException("No older builds appeared.");
                 }
                 else if(part.StartsWith("clip"))
                 {

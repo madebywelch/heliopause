@@ -773,7 +773,9 @@ namespace Heliopause
             site=home;
             way=default;
             edge=0;
-            for(float far=0;far<9000;far+=24)
+            // On Vesper's highlands the first safe shore deep enough to swim
+            // lies 9.33 km from the survey landing.
+            for(float far=0;far<12000;far+=24)
             for(int i=0,n=Mathf.Max(1,Mathf.CeilToInt(far*2*Mathf.PI/40));i<n;i++)
             {
                 double a=2*Math.PI*i/n;
@@ -795,9 +797,9 @@ namespace Heliopause
         }
 
         // Down the beach and under, by day and by lamplight, on foot and on wheels.
-        IEnumerator Wade(int world,WeatherPreset sky,double noon,bool night)
+        IEnumerator Wade(int world,WeatherPreset sky,double noon,LandingSite site,Vector3 way,float edge)
         {
-            if(!Beach(world,out var site,out var way,out float edge)) throw new InvalidOperationException("No beach on "+OceanWorld.Name(world));
+            bool night=sky==WeatherPreset.Clear;
             game.Local.Park(site);
             game.StopTurn(site.Pose);
             Sit(Expedition.Station.Walking);
@@ -1048,7 +1050,10 @@ namespace Heliopause
                     yield return For(.5f);
                 }
                 if(OceanWorld.HasSea(world))
-                    foreach(var sky in new[]{WeatherPreset.Clear,WeatherPreset.Rain}) yield return Wade(world,sky,noon,sky==WeatherPreset.Clear);
+                {
+                    if(!Beach(world,out var site,out var way,out float edge)) throw new InvalidOperationException("No beach on "+OceanWorld.Name(world));
+                    foreach(var sky in new[]{WeatherPreset.Clear,WeatherPreset.Rain}) yield return Wade(world,sky,noon,site,way,edge);
+                }
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
                 game.Local.Park(clearing);
                 game.StopTurn(clearing.Pose);

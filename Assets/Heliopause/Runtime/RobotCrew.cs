@@ -211,7 +211,7 @@ namespace Heliopause
                     Ledger.Unload(site,this);
                     int plates=Ledger.Plates(site,this);
                     foreach(var crew in site.Crews.Values)
-                        if(Job(site,crew,out _) is PadWork pad) Stack(site,crew,pad,plates);
+                        if(Job(site,crew,out _) is { Grading:false } pad) Stack(site,crew,pad,plates);
                 }
                 foreach(var crew in site.Crews.Values)
                 {
@@ -379,6 +379,7 @@ namespace Heliopause
                 if(!Host) return;
                 bool help=crew.Source==RobotCrew.None && u.Charge<RobotUnit.Ready;
                 if(help!=u.Help) { u.Help=help; crew.Revision++; }
+                if(pad?.Grading==true) { Grade(v,crew,charger,i,spot,pad,dt); return; }
                 if(pad==null || pad.Full || pad.Pile[u.Half]==0 || Wanted(pad,u.Half)<0 || u.Charge<(crew.Source==RobotCrew.None?RobotUnit.Low*1.5f:RobotUnit.Ready) || crew.Left<2.6f) return;
                 // The other one is still rolling past the bay.
                 var gone=crew.Units[1-i];
@@ -389,6 +390,20 @@ namespace Heliopause
             }
             // Its pad has been taken up under its tracks.
             if(Host && pad==null && u.Task!=RobotTask.Home) { Send(v,crew,charger,i,RobotTask.Home,crew.At[i],crew.Yaw[i],spot,null); return; }
+            if(Host && u.Task==RobotTask.Blade && u.Litres==0 && u.Push is { Done:true,Fresh:true,Volume:>0 })
+            {
+                u.Litres=(byte)RoundToInt(u.Push.Volume*1000);
+                crew.Revision++;
+            }
+            // A second pilot can dig anywhere along the route. Let them
+            // step clear, then withdraw before making an empty push.
+            if(Host && u.Task==RobotTask.Blade && !u.Held && u.Push is { Done:true } push &&
+                (!push.Fresh || push.Volume<=0) && BladeClear(v,crew,i,spot))
+            {
+                if(push.Fresh) ByHand(crew,pad);
+                Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);
+                return;
+            }
             if(u.Leg>=u.Legs.Count) { if(Host) Next(v,crew,charger,i,spot,pad); return; }
             var leg=u.Legs[u.Leg];
             if(leg.Kind==RobotLeg.Sort.Weld && u.Time<=0 && (pad==null || !RobotPlan.Joins(pad,leg.Seam))) { u.Leg++; return; }
@@ -397,9 +412,20 @@ namespace Heliopause
             if(Host && (u.Since-=dt)<=0) { u.Since=.1f; Look(v,crew,charger,i,leg,ground,spot,pad); if(!u.Compiled || !u.Out || u.Leg>=u.Legs.Count) return; }
             u.Waits=gated || u.Held?u.Waits+dt:0;
             u.Pace=MoveTowards(u.Pace,gated || u.Held?0:1,dt*3);
-            if(Host && leg.Kind==RobotLeg.Sort.Move) Flatten(site,crew,crew.At[i],crew.Yaw[i]);
+            if(Host && leg.Kind==RobotLeg.Sort.Move)
+            {
+                Flatten(site,crew,crew.At[i],crew.Yaw[i]);
+                if(leg.Push && u.Litres>0 && !u.Held)
+                    Flatten(site,crew,crew.At[i]+RobotPlan.Course(crew.Yaw[i])*(BladePush.Reach+.23f),crew.Yaw[i]);
+            }
             if(gated) { u.Pace=0; return; }
-            float before=leg.Seconds>0?u.Time/leg.Seconds:0, kw=leg.Kind switch { RobotLeg.Sort.Weld=>RobotUnit.TorchKW, RobotLeg.Sort.Take or RobotLeg.Sort.Lay=>RobotUnit.ArmKW, _=>RobotUnit.DriveKW };
+            float before=leg.Seconds>0?u.Time/leg.Seconds:0;
+            float kw=leg.Push?RobotUnit.ArmKW:leg.Kind switch
+            {
+                RobotLeg.Sort.Weld=>RobotUnit.TorchKW,
+                RobotLeg.Sort.Take or RobotLeg.Sort.Lay or RobotLeg.Sort.Blade=>RobotUnit.ArmKW,
+                _=>RobotUnit.DriveKW
+            };
             u.Time+=dt*u.Pace;
             u.Charge=Max(0,u.Charge-kw*u.Pace*dt/3600/RobotUnit.Room);
             float share=leg.Seconds>0?Min(1,u.Time/leg.Seconds):1;
@@ -447,6 +473,7 @@ namespace Heliopause
         {
             var u=crew.Units[i];
             var other=crew.Units[1-i];
+            if(u.Task==RobotTask.Blade) { Spread(v,crew,charger,i,spot,pad); return; }
             if(u.Task==RobotTask.Home)
             {
                 u.Begin(RobotTask.Parked);
@@ -544,11 +571,13 @@ namespace Heliopause
                     }
                 }
             }
+            if(u.Task==RobotTask.Blade && (leg.Kind==RobotLeg.Sort.Blade || leg.Push))
+                thing|=!BladeClear(v,crew,i,spot);
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }
             if(!held) { if(u.Help) { u.Help=false; crew.Revision++; } return; }
             // Round what stays there. In its lanes it waits and calls for him.
-            if(thing && u.Waits>3.5f && u.Task!=RobotTask.Plate && !u.Help)
+            if(thing && u.Waits>3.5f && u.Task is RobotTask.Out or RobotTask.Home && !u.Help)
             {
                 var goal=u.Task==RobotTask.Home || pad==null?RobotPlan.Bay(charger,i,RobotPlan.Front):pad.Out(spot,RobotPlan.Stand(u.Half));
                 var beside=crew.At[1-i];
@@ -647,11 +676,13 @@ namespace Heliopause
             if(u.Help) return !u.Out?$"Robot    {charge}    No power at the charger":"Robot    Something stands in its way";
             if(u.Held && u.Waits>.6f) return $"Robot    {charge}    Waits until the way is clear";
             if(!u.Out) return u.Charging?$"Robot    {charge}    Charging":$"Robot    {charge}    "+Short(v.Site,crew);
-            return $"Robot    {charge}    "+(u.Task==RobotTask.Home?"On its way back":u.Laden?"Brings a plate":"At work");
+            return $"Robot    {charge}    "+(u.Task==RobotTask.Home?"On its way back":u.Task==RobotTask.Blade?"Levelling the pad":u.Laden?"Brings a plate":"At work");
         }
 
         static string Short(HomeSite site,RobotCrew crew) => crew.Pad!=0 && site.Pads.TryGetValue(crew.Pad,out var pad) && !pad.Full && pad.Pile[0]+pad.Pile[1]==0?
-            $"Waits for {pad.Capacity-pad.Count} crates":"Ready";
+            pad.Grading?BladeNote(pad):$"Waits for {pad.Capacity-pad.Count} crates":"Ready";
+
+        static string BladeNote(PadWork pad) => pad.Pass==PadWork.ByHand?"Finish the grade with the earth mover":"Grading    Keep the pad clear";
 
         internal string About(View v,in HomeFitting f)
         {
@@ -659,6 +690,7 @@ namespace Heliopause
             if(f.Kind==HomeKind.Pad && site.Pads.TryGetValue(f.Id,out var pad))
             {
                 if(pad.Full) return null;
+                if(pad.Grading) return BladeNote(pad);
                 bool served=false;
                 foreach(var c in site.Crews.Values) served|=c.Pad==f.Id;
                 int lacking=pad.Capacity-pad.Count-pad.Pile[0]-pad.Pile[1];

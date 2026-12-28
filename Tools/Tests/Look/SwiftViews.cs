@@ -10,6 +10,26 @@ namespace Heliopause
         // drawing's frame, with Y counted from level ground. "swift" takes them all.
         static IEnumerator Van()
         {
+            if(Only=="swift-visor")
+            {
+                var mirror=game.GetComponent<HelmetMirror>();
+                if(game.Hull!=ShipType.Swift || !mirror || !mirror.Ready)
+                    throw new InvalidOperationException("Swift with helmet reflections required");
+                var door=game.Bay.CargoDoor;
+                Face(180,5);
+                foreach(bool open in new[]{false,true,false})
+                {
+                    if(door.Open!=open) door.Toggle();
+                    yield return Frames(35);
+                    int before=mirror.Drawn;
+                    yield return Frames(80);
+                    int faces=mirror.Drawn-before;
+                    Debug.Log($"LOOK Swift cabin door {door.Aperture}, {faces} helmet faces");
+                    Expect(door.Aperture==(open?1:0) && (open ? faces>0 : faces==0),
+                        "the spare visor draws only while visible at the edge of the cabin doorway");
+                }
+                yield break;
+            }
             bool all=Only=="swift";
             bool Asked(string label) => all || Wanted(label);
             var rig=game.Model.Rig.Works;

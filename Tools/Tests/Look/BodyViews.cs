@@ -13,7 +13,7 @@ namespace Heliopause
     // of himself. "body" takes all, or name some: body-face, body-whole, body-walk,
     // body-eyes, body-helm, body-trike, body-rover, body-mirror, body-crew, body-suit.
     // Run body-lap alone aboard Kestrel for seated suit contact checks,
-    // body-turn beside Swift for planted boots during a walking turn,
+    // body-grip beside Swift for the builder, body-turn for planted boots in a turn,
     // body-fit aboard Dray for the collar, or body-swap to check the rail.
     public static partial class LookViews
     {
@@ -253,6 +253,97 @@ namespace Heliopause
             Debug.Log("RAIL PASS Swift, full pack, legacy gear and restart");
         }
 
+        // The handle occupies a 34 x 43 x 112 mm box in the grip frame.
+        // Measure the closest sleeve vertex against that box, including the cuff.
+        static float HandleMargin(Transform grip,MeshFilter sleeve)
+        {
+            float gap=float.PositiveInfinity;
+            var into=grip.worldToLocalMatrix*sleeve.transform.localToWorldMatrix;
+            using var mesh=MeshUtility.AcquireReadOnlyMeshData(sleeve.sharedMesh);
+            using var vertices=new NativeArray<Vector3>(mesh[0].vertexCount,Allocator.Temp);
+            mesh[0].GetVertices(vertices);
+            foreach(var point in vertices)
+            {
+                var p=into.MultiplyPoint3x4(point)*1000;
+                float margin=Math.Max(Math.Max(Math.Abs(p.x)-17,Math.Abs(p.z)-21.5f),Math.Abs(p.y)-56);
+                gap=Math.Min(gap,margin);
+            }
+            return gap*grip.lossyScale.x;
+        }
+
+        // Both edges of the live lettering must fit to the right of the aiming point.
+        static float ReadoutHeight(MeshFilter card)
+        {
+            var bounds=card.sharedMesh.bounds;
+            float Edge(float x)
+            {
+                var lo=game.eyes.WorldToViewportPoint(card.transform.TransformPoint(x,bounds.min.y,0));
+                var hi=game.eyes.WorldToViewportPoint(card.transform.TransformPoint(x,bounds.max.y,0));
+                if(lo.x<=.5f || hi.x<=.5f || lo.x>=1 || hi.x>=1 || lo.y<=0 || hi.y>=1 || lo.z<=0 || hi.z<=0) return 0;
+                return hi.y-lo.y;
+            }
+            return Math.Min(Edge(bounds.min.x),Edge(bounds.max.x));
+        }
+
+        static IEnumerator BuilderGrip(float yaw)
+        {
+            game.Wear(Outfit.Field);
+            yield return Tap(Key.Digit4);
+            var mount=game.eyes.transform.Find("Hand instruments");
+            var grip=mount.Find("Right grip");
+            var card=mount.Find("Builder/Part in hand").GetComponent<MeshFilter>();
+            var wrist=game.Feet.RightWrist;
+            var elbow=wrist.parent;
+            var sleeve=elbow.Find("Right sleeve axis/RightForearm").GetComponent<MeshFilter>();
+            foreach(var outfit in new[]{Outfit.Field,Outfit.Cold,Outfit.Cabin})
+            {
+                game.Wear(outfit);
+                foreach(var (state,key,view) in new[]{("stand",Key.None,64),("crouch",Key.LeftCtrl,64),
+                    ("wheel",Key.Q,64),("narrow",Key.None,50),("wide",Key.None,85)})
+                {
+                    if(view!=64 && outfit!=Outfit.Field) continue;
+                    game.Settings.viewFoot=view;
+                    if(key==Key.None) Press(); else Press(key);
+                    yield return Frames(32);
+                    foreach(var pitch in new[]{-65,0,20,45,60,75,85})
+                    {
+                        Face(yaw,pitch);
+                        yield return Frames(4);
+                        // Walking resets the arm in Update. The tool takes it in LateUpdate.
+                        yield return new WaitForEndOfFrame();
+                        var id=$"grip-{outfit}-{state}-{pitch}";
+                        if(game.Tools.Current!=Inventory.Tool.Builder || !grip.GetComponent<MeshRenderer>().enabled ||
+                            game.Build.Wheel.Open!=(key==Key.Q) || game.Feet.Crouched!=(key==Key.LeftCtrl))
+                            throw new InvalidOperationException($"Missed builder pose {id}");
+                        var lower=wrist.position-elbow.position;
+                        float socket=1000*Vector3.Distance(wrist.position,grip.TransformPoint(ToolGrip.Cuff));
+                        float bend=Vector3.Angle(grip.forward,lower);
+                        float angle=Vector3.Angle(lower,elbow.parent.position-elbow.position);
+                        float gap=HandleMargin(grip,sleeve);
+                        // The wheel deliberately lowers the display. Otherwise its text
+                        // stays in view and occupies at least 5% of the picture height.
+                        float height=ReadoutHeight(card);
+                        string line=$"GRIP {id} socket {socket:F2} mm, wrist {bend:F1}, elbow {angle:F1}, sleeve margin {gap:F1} mm, display {100*height:F1}%";
+                        if(!(socket<1 && bend<80 && angle>35 && gap>0 && float.IsFinite(gap) && (height>.05f || key==Key.Q))) Debug.LogError(line);
+                        else Debug.Log(line);
+                        if(pitch!=85 && !(outfit==Outfit.Field && view==64 && pitch is 0 or 45)) continue;
+                        Save(id);
+                        if(key==Key.Q || view!=64) continue;
+                        var body=game.transform;
+                        var centre=elbow.parent.position+body.forward*.18f-body.up*.08f;
+                        var from=centre+body.right*1.24f+body.forward*.45f;
+                        // Observe the same pose. The hand must stay with the arm when the camera moves.
+                        mount.SetParent(null,true);
+                        Helmet(true);
+                        try { yield return Still(id+"-side",from,centre,body.up,52); }
+                        finally { Helmet(false); mount.SetParent(game.eyes.transform,true); }
+                    }
+                    Press();
+                    yield return Frames(16);
+                }
+            }
+        }
+
         static IEnumerator Bodies(float sunward)
         {
             bool Pick(string name) => Only=="body" || Array.IndexOf(Only.Split(','),name)>=0;
@@ -363,6 +454,11 @@ namespace Heliopause
                 yield return Frames(40);
                 Save("body-cold-mirror");
                 Washroom(false);
+                yield break;
+            }
+            if(Only=="body-grip")
+            {
+                yield return BuilderGrip(sunward+38);
                 yield break;
             }
             if(Only=="body-turn")

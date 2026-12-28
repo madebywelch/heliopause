@@ -427,7 +427,10 @@ namespace Heliopause
             float raised=SmoothStep(0,1,lift);
             var cam=game.eyes;
             var eye=cam.transform;
+            bool building=Current==Tool.Builder && game.Seat==Expedition.Station.Walking;
             float half=Tan(cam.fieldOfView*Deg2Rad*.5f);
+            // A wide lens cannot enlarge the working glove past the sleeve ring.
+            if(building) half=Min(half,.625f);
             float view=InverseLerp(.249f,.625f,half);
             float scale=Min(half/.453f,half*cam.aspect/.73f)*Lerp(1,.845f,view);
             bool detector=Current is Tool.Detector or Tool.Builder;
@@ -438,10 +441,16 @@ namespace Heliopause
             float side=Min(Lerp(detector?.253f:.277f,.246f,view),.52f/cam.aspect);
             float depth=detector?Lerp(.407f,.385f,view):.385f;
             float drop=detector?Lerp(.43f,.316f,view):.316f;
-            var center=new Vector3(2*depth*half*cam.aspect*side,
-                depth*half*(-drop+.011f*(breath-.5f)-(Current==Tool.Builder?1.35f:.86f)*(1-raised)),depth);
+            // Looking at the ground brings a fixed grip back into the shoulder.
+            // Reach past the chest and tip the display back towards the wearer.
+            // The parts wheel moves the hand to the side as the view tips down.
+            float down=building?Clamp01(-Vector3.Dot(eye.forward,game.Feet.Stance*Vector3.up)):0;
+            depth+=.145f*down;
+            float lower=(Current==Tool.Builder?1.35f:.86f)*(1-raised);
+            var center=new Vector3(2*depth*half*cam.aspect*side+down*(.025f+.30f*(1-raised)),
+                depth*half*(-drop+.011f*(breath-.5f)-lower*(1-down))+.09f*down,depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
-                Quaternion.Euler(-5,detector?-4:-23,1.1f*(breath-.5f)-16*(1-raised));
+                Quaternion.Euler(-5-22*down,(detector?-4:-23)-24*down,1.1f*(breath-.5f)-16*(1-raised));
             if(Current==Tool.Foam)
             {
                 // It points ahead, and the valve shakes the whole arm.

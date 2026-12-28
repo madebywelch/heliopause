@@ -10,14 +10,27 @@ namespace Heliopause
     public sealed class WhatsNew : MonoBehaviour
     {
         const int Shown=3;
-        const float Width=372;
         static readonly Color Frost=CabinLight.Porcelain, Water=CabinLight.Sounding, Panel=CabinLight.Overlay;
         Expedition game;
         GUIStyle text;
         List<(string build,List<string> lines)> builds;
         internal bool Open { get; private set; }
-        // The menu keeps to the newest build, so that its picture stays free.
-        bool older;
+        int page,startLine,nextLine;
+        int Pages => Math.Min(Shown,builds?.Count??0);
+        internal bool Latest => page==0 && startLine==0;
+
+        string ActionLabel()
+        {
+            if(nextLine>0) return "More changes";
+            if(page+1<Pages) return "Older build";
+            return Pages>1 ? "Latest build" : "First page";
+        }
+
+        void Next()
+        {
+            startLine=nextLine;
+            if(startLine==0) page=page+1<Pages?page+1:0;
+        }
 
         public static List<(string build,List<string> lines)> Read(string source)
         {
@@ -37,16 +50,17 @@ namespace Heliopause
 
         void Update()
         {
+            if(!game.AtTitle && !Latest) page=startLine=nextLine=0;
             if(!game.Hands.Down(Act.News) || game.Boarding || game.Writing || GetComponent<Instruments>()?.Capturing==true) return;
             if(!game.AtTitle) Open=!Open;
-            else if(!game.TitleSettings && game.Crew?.MenuOpen!=true) older=!older;
+            else if(!game.TitleSettings && game.Crew?.MenuOpen!=true && !game.Hands.TitleAsks) Next();
         }
 
         void OnGUI()
         {
             // Only the line in the menu can be pressed. The list itself is drawn and no more.
             bool paint=Event.current.type==EventType.Repaint;
-            if(!(paint || game.AtTitle) || !(Open || game.AtTitle && !game.TitleSettings) || game.Crew?.MenuOpen==true) return;
+            if(game.Crew?.MenuOpen==true || (game.AtTitle ? game.TitleSettings : !Open || !paint)) return;
             var picture=game.AtTitle ? game.Picture : null;
             float seen=picture ? picture.MenuAlpha*picture.RestAlpha : game.Boarding ? 0 : 1;
             if(seen<=0) return;
@@ -56,40 +70,61 @@ namespace Heliopause
             text??=new GUIStyle(GUI.skin.label){ wordWrap=true, alignment=TextAnchor.UpperLeft };
             GUI.depth=-5;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-            float left=Screen.width/scale-Width-18;
-            // Once without drawing, to size the panel to its text.
-            float bottom=Lay(left,40,false)+10;
-            const float row=30;
-            bool more=game.AtTitle && !game.Boarding && !game.Hands.TitleAsks && builds.Count>1;
+            float right=Screen.width/scale-18;
             if(paint)
             {
+                float width=game.AtTitle ? 480 : 372, left=right-width;
+                float bottom=Lay(left,false)+10;
                 GUI.color=CabinLight.Alpha(Panel,Panel.a*seen);
-                GUI.DrawTexture(new Rect(left,40,Width,bottom-40+(more ? row : 0)),Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(left,40,width,bottom-40),Texture2D.whiteTexture);
                 GUI.color=new Color(1,1,1,seen);
-                Lay(left,40,true);
+                Lay(left,true);
                 GUI.color=Color.white;
             }
-            if(!more) return;
-            var r=new Rect(left,bottom,Width,row);
+            if(!game.AtTitle || game.Boarding || game.Hands.TitleAsks) return;
+            if(Pages<2 && Latest && nextLine==0) return;
+            // A remapped shortcut can take the width of "Right Option".
+            float button=KeyMap.Changed?228:156;
+            var r=new Rect(right-button,40,button,36);
             game.Hands.Offer(r);
             if(paint)
             {
                 bool hover=game.Hands.On(r);
-                string words=older ? "Newest build only" : "Older builds";
+                string words=ActionLabel();
                 if(!game.Hands.OnPad) words=KeyMap.Tell(words+"   /   Y");
                 GUI.color=CabinLight.Alpha(CabinLight.Cabin,(hover ? .12f : .05f)*seen);
                 GUI.DrawTexture(r,Texture2D.whiteTexture);
                 GUI.color=new Color(1,1,1,seen);
-                Line(left+14,bottom+4,words,14,hover ? Frost : Water,true);
+                Line(r.x+14,r.y+7,words,14,hover ? Frost : Water,true);
                 GUI.color=Color.white;
             }
-            if(game.Hands.Push(r)) older=!older;
+            if(game.Hands.Push(r)) Next();
         }
 
-        float Lay(float left,float y,bool draw)
+        float Lay(float left,bool draw)
         {
-            y=Line(left+14,y+9,game.AtTitle?"What is new":game.Hands.Say("What is new   /   Y closes"),15,Water,draw)+3;
-            for(int i=0;i<builds.Count && i<(game.AtTitle && !older ? 1 : Shown);i++)
+            float y;
+            if(game.AtTitle)
+            {
+                y=Line(left+14,49,"What is new",15,Water,draw)+8;
+                if(Pages==0) return y;
+                var entry=builds[page];
+                Line(left+134,49,"Build "+entry.build,14,Frost,draw);
+                // Keep even the longest notes above the ship at the title's 400-unit horizon.
+                // Break only between changes. The button stays still as the body shrinks.
+                if(!draw) nextLine=0;
+                int end=nextLine>0?nextLine:entry.lines.Count;
+                for(int j=startLine;j<end;j++)
+                {
+                    float bottom=Line(left+36,y,KeyMap.Alt(entry.lines[j]),14,Frost,draw);
+                    if(!draw && bottom>360 && j>startLine) { nextLine=j; break; }
+                    if(draw) GUI.Label(new Rect(left+24,y,12,bottom-y),"·",text);
+                    y=bottom;
+                }
+                return y;
+            }
+            y=Line(left+14,49,game.Hands.Say("What is new   /   Y closes"),15,Water,draw)+3;
+            for(int i=0;i<Pages;i++)
             {
                 y=Line(left+14,y+4,"Build "+builds[i].build,14,i==0?Frost:Water,draw);
                 foreach(var line in builds[i].lines) y=Line(left+24,y,"·  "+KeyMap.Alt(line),14,Frost,draw);
@@ -101,7 +136,7 @@ namespace Heliopause
         {
             text.fontSize=size;
             text.normal.textColor=color;
-            float width=Width-(x-(Screen.width/GUI.matrix.m00-Width-18))-12, height=text.CalcHeight(new GUIContent(message),width);
+            float width=Screen.width/GUI.matrix.m00-18-x-12, height=text.CalcHeight(new GUIContent(message),width);
             if(draw && Hands.Signed(message)) PadSigns.Write(new Rect(x,y,width,height),message,game.Hands.Sony,color,text);
             else if(draw) GUI.Label(new Rect(x,y,width,height),message,text);
             return y+height;

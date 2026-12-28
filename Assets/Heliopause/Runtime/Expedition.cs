@@ -669,7 +669,20 @@ namespace Heliopause
             {
                 if(Seat==Station.Walking) { if(!Passing) Feet.Face(ref yaw,ref pitch); }
                 else if(Seat!=Station.Berth) transform.rotation=Quaternion.Euler(0,yaw,0);
-                if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
+                if(Seat==Station.Walking && !ChangingSeat)
+                {
+                    var start=transform.position;
+                    Feet.Walk(k,dt,!Exterior);
+                    // A turn on the steps can reverse the crossing. Opening the
+                    // hatch and stepping away on the same side leaves it alone.
+                    if(open && Model && !Crew.Visiting && !Aloft && (steps.Kestrel || steps.Laddered))
+                    {
+                        var door=Hull.Entry;
+                        var feet=transform.position;
+                        bool wasOut=start.x*door.Out>door.Seal;
+                        if(door.Blocked(feet) && wasOut!=(feet.x*door.Out>door.Seal)) boarding=wasOut;
+                    }
+                }
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
                 Fall.Depart();
@@ -757,9 +770,9 @@ namespace Heliopause
                 if(!open && slide>0 && HatchBlocked) RequestHatch(true);
                 if (open)
                 {
-                    float x = transform.position.x;
-                    bool crossed = Model ? Hull.Entry.Crossed(transform.position,boarding) : boarding ? x < 1.1f : x > 2.65f;
-                    if ((doorsLocked || crossed && !Fall.Active) && !HatchBlocked) RequestHatch(false);
+                    var feet=transform.position;
+                    bool crossed=Model ? Hull.Entry.Crossed(feet,boarding) : boarding ? feet.x<1.1f : feet.x>2.65f;
+                    if((doorsLocked || crossed && !Fall.Active && !steps.OnOuterStair(feet)) && !HatchBlocked) RequestHatch(false);
                 }
                 TickSpaceDoor(calm);
                 slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);

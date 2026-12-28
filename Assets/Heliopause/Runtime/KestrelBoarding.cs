@@ -35,6 +35,11 @@ namespace Heliopause
         bool InStairSweep => Folding ? HoistSweep(game.transform.position) : game.transform.position.x<8.13f &&
             Mathf.Abs(game.transform.position.z-EntryZ)<1.30f;
 
+        // Allow a stride at both ends, across the landing and turning at the foot.
+        internal bool OnOuterStair(Vector3 feet) => Kestrel && Grounded && Ready &&
+            Mathf.Abs(feet.z-EntryZ)<1 && ((deck.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f ||
+                (toe.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f);
+
         public bool ReachShutter(Ray ray,float clear) => Moves && ReachShutter(ray,clear,game.Outside);
 
         internal bool ReachShutter(Ray ray,float clear,bool outside)
