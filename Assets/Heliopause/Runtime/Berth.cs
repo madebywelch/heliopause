@@ -99,7 +99,9 @@ namespace Heliopause
 
         public void Stand()
         {
-            if (!Moving && FindExit()) Begin(true);
+            if (Moving) return;
+            if (!FindExit()) exit = game.Feet.Somewhere(exit);
+            Begin(true);
         }
 
         void Begin(bool stand)

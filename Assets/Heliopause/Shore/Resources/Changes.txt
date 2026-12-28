@@ -1,3 +1,7 @@
+0109
+- You can always get up, even when a crash has bent the floor
+- The same for the bench, the bunk and a ship that lies on her roof
+
 0108
 - Suit closets in every ship and at home: E puts a suit on or off
 - New cabin suit and deep cold suit: own air, warmth, pockets, pace

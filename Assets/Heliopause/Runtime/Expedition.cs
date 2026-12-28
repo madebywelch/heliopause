@@ -1082,10 +1082,7 @@ namespace Heliopause
             if(next==Station.Walking && (Seat==Station.Helm || Model && Seat==Station.Window) &&
                 !(lounge && !steps.Overturned ? KestrelLounge.Exit(this,motor,out helmExit) :
                     Feet.TryExit(!Hands.Leftward,out helmExit)))
-            {
-                Notify(lounge?"Clear the aisle by the table":"Clear a path beside the helm");
-                return;
-            }
+                helmExit=Feet.Somewhere(lounge ? motor.transform.position : steps.Overturned || !Model ? eyes.transform.position-Feet.LocalUp*.9f : KestrelWalk.HelmExit);
             standing=0;
             if(next==Station.Walking && (Seat==Station.Helm || Model && Seat==Station.Window) && !Exterior)
             {

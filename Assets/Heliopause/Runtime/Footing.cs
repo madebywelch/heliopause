@@ -88,7 +88,7 @@ namespace Heliopause
         bool parted;
         public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true || game.Outside && !game.Hovering &&
             !game.InOrbit && !game.WaterSite && ((game.Rotation*Vector3.up).y<.9999f || game.steps.Steep(body.position));
-        Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
+        internal Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
 
@@ -212,6 +212,34 @@ namespace Heliopause
 
         // Where a reel sits on the front of the belt, for a suit at this pose.
         internal Vector3 Buckle(Vector3 waist,Quaternion wear) => rig?.Buckle ?? waist+wear*SuitRig.Belt;
+
+        // Whoever sits or lies gets up, whatever a crash has made of the room. The nearest
+        // place in sight with a floor under it and room for a body, standing or bent. A
+        // buckled deck once held a pilot in the chair because of one plate behind it.
+        internal Vector3 Somewhere(Vector3 near)
+        {
+            var up=game.steps.Overturned ? LocalUp : Vector3.up;
+            var eye=game.eyes.transform.position;
+            var along=Vector3.ProjectOnPlane(Vector3.back,up).normalized;
+            float radius=motor.radius+motor.skinWidth;
+            const int Mask=Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction Solid=QueryTriggerInteraction.Ignore;
+            foreach(float tall in new[]{StandingHeight,1.15f})
+            for(int ring=0;ring<6;ring++)
+            for(int way=0;way<(ring==0?1:12);way++)
+            {
+                // Aft first, then to both sides.
+                float turn=(way+1)/2*(way%2==0?30:-30);
+                var at=near+Quaternion.AngleAxis(turn,up)*along*(.25f*ring);
+                if(!Physics.SphereCast(at+up*(radius+.75f),radius,-up,out var floor,1.6f,Mask,Solid) || Vector3.Dot(floor.normal,up)<.5f) continue;
+                var feet=at+up*(.75f-floor.distance+.02f);
+                if(Physics.CheckCapsule(feet+up*(radius+.01f),feet+up*(tall-radius),radius,Mask,Solid)) continue;
+                // Never through a wall.
+                if(Physics.Linecast(eye,feet+up*Mathf.Min(1.1f,tall-.1f),Mask,Solid)) continue;
+                return feet;
+            }
+            return near;
+        }
 
         public bool TryExit(bool starboard,out Vector3 feet)
         {
