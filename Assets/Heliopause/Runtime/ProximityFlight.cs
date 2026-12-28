@@ -194,6 +194,8 @@ namespace Heliopause
             var windage=game.weather.Airflow.SurfaceWind*(.029f*Squall.DensityAt(0));
             waterVelocity=current-Vector3.ClampMagnitude(slope*(.7f+1.5f*rise),.8f)*surface;
             DriftVelocity=waterVelocity+windage*surface;
+            if(OceanWorld.World==PackIce.Rime && surface>0 &&
+                PackIce.Braced(game.ObservedHull,east,north,game.Rotation,DriftVelocity)) DriftVelocity*=1-surface;
             return rise;
         }
 
@@ -393,6 +395,8 @@ namespace Heliopause
             east+=move.x;
             north+=move.z;
             altitudeMetres+=move.y;
+            if(OceanWorld.World==PackIce.Rime && !GroundLog.Guest && Position.y is >= -2 and <= 1)
+                PackIce.Break(game.ObservedHull,east,north,game.Rotation);
             float waterRest=Mathf.Max(WaveHeight,bed);
             Clearance=Mathf.Max(0,Position.y-waterRest);
             if(Tumbling)
@@ -1096,6 +1100,7 @@ namespace Heliopause
                     float dry=move.y<0?Mathf.Clamp01((WaveHeight-height)/move.y):0;
                     move*=dry;
                     v=Vector3.Lerp(Velocity,v,dry);
+                    PackIce.Strike(game.ObservedHull,east+move.x,north+move.z,game.Rotation,mass.Kilograms,ref v);
                     entrySpeed=Mathf.Max(0,-v.y);
                     DriftVelocity=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,game.weather.Airflow.SeaTime);
                     move+=WaterTravel(ref v,height+move.y,dt*(1-dry),WaveHeight,0,heading);

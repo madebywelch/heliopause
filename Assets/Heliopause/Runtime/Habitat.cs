@@ -29,7 +29,7 @@ namespace Heliopause
             _ => Rock>.55f ? "Frozen rock" : Region.Marsh>.5f ? "Ice flats" : "Frost plain"
         };
         public readonly float Richness, Wetland;
-        readonly float grove, barren, canopy;
+        readonly float grove, barren, canopy, lichen;
         internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
         readonly float warmth;
@@ -39,7 +39,7 @@ namespace Heliopause
 
         // Recruitment only fills vacant viable sites. Keep the existing seed
         // stream, landing clearances and maximum number of roots per cell.
-        internal float Abundance(int kind) => World==2 ? (kind==3 ? Ramp(.13f,.59f,Grass) : 0) :
+        internal float Abundance(int kind) => World==2 ? (kind==3 ? Ramp(.13f,.59f,Grass) : kind==2 ? lichen : 0) :
             Crowding(kind)*PlantLine.Hold(kind,warmth);
         // The turf that the cold leaves standing, whatever the soil.
         internal float Turf => World==2 ? PlantLine.Mantle(Zone.Celsius) : PlantLine.Hold(3,warmth);
@@ -206,6 +206,15 @@ namespace Heliopause
             // Metre-scale bands of water retained between Lumen's hummocks.
             if(World==2) water=Moisture-.58f+.42f*(Noise(p*.20f)-.5f);
             Variety=water<-.06f?1:water>.07f?2:0;
+            lichen=0;
+            if(World==2 && Bedrock>.53f && Clearance>1.5f && Up>.53f && Elevation<95 &&
+                Wind<.94f && Grass<.18f && Sand==0 && barren==0 && Zone.Celsius<18)
+            {
+                // Fragments lodge in joints in bedrock. Scoured earth may look
+                // equally bare but moves under the first spring runoff.
+                float bedrock=Ramp(.53f,.82f,Bedrock)*(.55f+.45f*Cracks)*(1-Ramp(.73f,.94f,Wind));
+                lichen=bedrock*Raintripe.Range(Zone.Celsius,normal,p);
+            }
         }
 
         // A damp crack supports one cap. More fruiting bodies need a wide
@@ -227,7 +236,7 @@ namespace Heliopause
         public bool Suitable(int species)
         {
             if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && Elevation<95)) return false;
-            if(World==2) return species==3 && Grass>.19f;
+            if(World==2) return species==3 && Grass>.19f || species==2 && lichen>0;
             if(species<4 && Zone.Frost>.6f && Highland(World)) return false;
             return species switch
             {

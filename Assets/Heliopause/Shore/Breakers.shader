@@ -40,6 +40,7 @@ Shader "Heliopause/Breakers"
             #include "../Shaders/TerrainNoise.hlsl"
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             #include "SeaOptics.hlsl"
+            #include "PackIce.hlsl"
             #include "Ripples.hlsl"
             #include "Lamps.hlsl"
             float _HorizonBand, _MarineVisible, _RainAmount;
@@ -99,6 +100,7 @@ Shader "Heliopause/Breakers"
                 {
                     float2 stepUV = float2(_SeaGrid.z,0);
                     float wash = saturate(column*.65);
+                    if(_PackFrame.w>0) wash *= smoothstep(.5,.65,PackOpening(p.xz));
                     wave.x += Height(uv)*wash;
                     wave.yz += float2(Height(uv+stepUV)-Height(uv-stepUV),
                                       Height(uv+stepUV.yx)-Height(uv-stepUV.yx))
@@ -307,20 +309,54 @@ Shader "Heliopause/Breakers"
                         glass*=1-max(through.r,max(through.g,through.b));
                     }
                 }
-                [branch] if (_SeaIce>.004)
+                float3 submerged = illumination*float3(.006,.052,.081)*
+                    (.37+.85*saturate(-dot(skin.n,v))+.4*skin.cells);
+                // A thin wash aboard a vessel is separate from the pack.
+                #ifdef _DECK_WATER
+                bool onDeck=_PackFrame.w>0;
+                #else
+                bool onDeck=false;
+                #endif
+                [branch] if (_SeaIce>.004 && !onDeck)
                 {
-                    float raised;
-                    float floe = Floes(place,footprint,_SeaIce,raised)*smoothstep(.03,.25,depth)*(1-.85*churn);
+                    float2 at=place;
+                    float3 tint=IceTint;
+                    float sealedIce=1, broken=0, raised;
+                    if(_PackFrame.w>0)
+                    {
+                        float2 fold=Grain(place.yx,13,.15,footprint).ra;
+                        float4 snow=Grain(place*float2(1,1.66)+fold*3,41,.48,footprint);
+                        float4 frost=Grain(place+.26*snow.ra,487,.41,footprint);
+                        float4 flakes=Grain(place.yx,4019,.72,footprint);
+                        at+=.86*(snow.ra-.5)+.32*(frost.ra-.5)+.065*(flakes.ra-.5);
+                        // Shallow cracks in the pack have a thin blue skin.
+                        // Broken rims expose much darker water and loose chips.
+                        float gap=PackOpening(i.seaUV);
+                        broken=1-smoothstep(.03,.34,abs(gap-.39));
+                        sealedIce=1-smoothstep(.44,.56,gap+.10*broken*(flakes.b-.25));
+                        float drifts=smoothstep(.25,.69,.7*snow.r+.3*frost.r+.16*(flakes.a-.5));
+                        tint*=lerp(float3(.48,.67,.80),float3(1.12,1.15,1.18),drifts);
+                        tint*=.91+.16*flakes.r;
+                        tint+=broken*IceTint*(.22+.54*frost.b+.33*flakes.a);
+                        submerged=lerp(submerged,.21*illumination*tint,sealedIce);
+                    }
+                    float floe = Floes(at,footprint,_SeaIce,raised);
                     float3 level = normalize(float3(-.35*wave.y,1,-.35*wave.z));
                     float3 lit = GroundLight()*.60+.47*incident*saturate(dot(level,sun));
-                    water = lerp(water,IceTint*(.80+.42*raised)*lit,floe);
+                    if(_PackFrame.w>0)
+                    {
+                        tint*=lerp(float3(.58,.77,.85),1,floe);
+                        lit=lit*(.6+.4*beam.shadowAttenuation)+.48*lamps.matt;
+                        raised+=.24*broken;
+                        floe=sealedIce;
+                    }
+                    else floe*=smoothstep(.03,.25,depth)*(1-.85*churn);
+                    water = lerp(water,tint*(.80+.42*raised)*lit,floe);
                     glass *= 1-floe;
                 }
                 float occlusion = (1-smoothstep(.015,1.1,contactDistance))*smoothstep(-4,0,i.pos.y);
                 water *= 1-.40*occlusion;
                 water += jets*float3(.017,.055,.18)*(.48+skin.cells);
-                float3 submerged = illumination*float3(.006,.052,.081)*
-                    (.37+.85*saturate(-dot(skin.n,v))+.4*skin.cells);
                 // A crest that stands above the eye still shows its outer face.
                 float seen = smoothstep(-.07,.04,max(v.y,dot(skin.n,v)));
                 water = lerp(submerged,water,seen);

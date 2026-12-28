@@ -14,6 +14,7 @@ Shader "Heliopause/Submersion"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "../Immersion.hlsl"
             #include "../Strand.hlsl"
+            #include "../PackIce.hlsl"
 
             float4 _DiveLamp; // where the nearest sunken headlamp is, and its power
             float4 _DiveBeam; // where it points, and the cosine of its half angle
@@ -50,6 +51,18 @@ Shader "Heliopause/Submersion"
                     p=from+ray*t;
                 }
                 if(column<=0 || t>90) return 1000;
+                if(_PackFrame.w>0)
+                {
+                    float under=max(.01,t-_PackFrame.w/ray.y);
+                    float2 at=from.xz+ray.xz*under;
+                    float gap=PackOpening(at);
+                    if(gap<.5)
+                    {
+                        float4 frost=Grain(at+_WaveOffset.zw,357,.51,.001*under);
+                        light=GroundLight()*IceTint*(.11+.19*frost.g+.44*gap);
+                        return under;
+                    }
+                }
                 float2 uv=p.xz+_WaveOffset.zw-.03*_WindDrift.xz;
                 float ease=exp(-t*.07);
                 float4 chop=SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(uv*.13,_AirMass.z*.03),0)-.5;
@@ -130,6 +143,7 @@ Shader "Heliopause/Submersion"
                         float3 lampward=spot-SeaAxis(_DiveLamp.xyz);
                         float lit=_DiveLamp.w>0?saturate(2.5/(1+.35*dot(lampward,lampward))):0;
                         float net=range<26?Net(spot.xz+_WaveOffset.zw,below)*smoothstep(0,.3,below)*(1-smoothstep(16,26,range)):0;
+                        if(_PackFrame.w>0) net*=smoothstep(.4,.6,PackOpening(spot.xz));
                         color.rgb*=1.9*max(fade,lit)*(.86+day*2.4*net);
                     }
                     float3 sea=ImmersionLight(color.rgb,eye,ray,range,max(0,wet.x),wet.y);

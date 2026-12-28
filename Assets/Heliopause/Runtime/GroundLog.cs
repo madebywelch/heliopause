@@ -8,8 +8,8 @@ using static Heliopause.OceanWorld;
 namespace Heliopause
 {
     // One change to the ground of one world, as it is stored, sent and saved.
-    // Hulls move the height of the land, tools and explosions cut or fill its
-    // volume. Both take 26 bytes, and the kind in the first of them tells which.
+    // Hulls move the height of the land or part the ice. Tools and explosions
+    // cut or fill a volume. Their first byte tells which of these took place.
     readonly struct GroundRecord
     {
         internal const int Most=GroundStroke.Bytes+3, Least=GroundChange.Bytes+1;
@@ -19,7 +19,8 @@ namespace Heliopause
         internal readonly ushort Slot;
         internal readonly GroundStroke Stroke;
         internal readonly GroundChange Change;
-        internal bool Crash => Stroke.radius>0;
+        internal bool Ice => Stroke.op==GroundStroke.Op.Fracture;
+        internal bool Crash => Stroke.radius>0 && !Ice;
 
         internal GroundRecord(int world,int slot,in GroundStroke stroke) : this()
         {
@@ -37,7 +38,7 @@ namespace Heliopause
         internal void Write(BinaryWriter w)
         {
             w.Write(World);
-            if(!Crash) { Change.Write(w); return; }
+            if(!Crash && !Ice) { Change.Write(w); return; }
             Stroke.Write(w);
             w.Write(Slot);
         }
@@ -59,6 +60,12 @@ namespace Heliopause
             }
             var stroke=GroundStroke.Read(r,world);
             int slot=r.ReadUInt16();
+            if(stroke.op==GroundStroke.Op.Fracture)
+            {
+                if(slot!=0 || !PackIce.Valid(stroke)) return false;
+                record=new GroundRecord(world,slot,stroke);
+                return true;
+            }
             if(!stroke.Valid || slot>marks[world] || slot>=ImpactField.Limit) return false;
             if(slot==marks[world]) marks[world]++;
             record=new GroundRecord(world,slot,stroke);
@@ -67,7 +74,7 @@ namespace Heliopause
     }
 
     // Everything that has ever happened to the ground, in the one order that
-    // its owner gave it. ImpactField and GroundLedger are what follows from it.
+    // its owner gave it. The ground, dig sites and ice follow from it.
     // Saves, late arrivals and live play all go through Take, one record after
     // the other, so a crash and a dig in one place always meet the same way.
     [AutoStaticsCleanup]
@@ -85,7 +92,8 @@ namespace Heliopause
         internal static void Take(in GroundRecord record,bool settled=false)
         {
             Order.Add(record);
-            if(record.Crash) ImpactField.Apply(record.World,record.Slot,record.Stroke);
+            if(record.Ice) PackIce.Apply(record.Stroke);
+            else if(record.Crash) ImpactField.Apply(record.World,record.Slot,record.Stroke);
             else GroundLedger.Apply(record.World,record.Change,settled);
             if(settled) ImpactField.Still();
         }
@@ -106,6 +114,7 @@ namespace Heliopause
         internal static void Reset()
         {
             Order.Clear();
+            PackIce.Clear();
             ImpactField.Clear();
             GroundLedger.Clear();
         }

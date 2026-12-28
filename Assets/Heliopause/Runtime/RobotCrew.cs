@@ -121,6 +121,16 @@ namespace Heliopause
                     if(!pad.Bind(f)) return false;
                     site.Pads[id]=pad;
                 }
+                // Never resume one side of a broken or mismatched reservation.
+                foreach(var (id,pad) in site.Pads)
+                {
+                    if(pad.Partner==0 || !site.Fittings.TryGetValue(id,out var first)) continue;
+                    if(!site.Pads.TryGetValue(pad.Partner,out var mate) || mate.Partner!=id || mate.Pass!=pad.Pass ||
+                        !site.Fittings.TryGetValue(pad.Partner,out var other)) return false;
+                    if(id>pad.Partner) continue;
+                    var far=HomeLedger.Following(first);
+                    if(other.X!=far.X || other.Z!=far.Z || other.Yaw!=far.Yaw) return false;
+                }
                 for(int n=r.ReadByte();n>0;n--)
                 {
                     if(!RobotCrew.Read(r,out var crew)) return false;
@@ -400,7 +410,7 @@ namespace Heliopause
             if(Host && u.Task==RobotTask.Blade && !u.Held && u.Push is { Done:true } push &&
                 (!push.Fresh || push.Volume<=0) && BladeClear(v,crew,i,spot))
             {
-                if(push.Fresh) ByHand(crew,pad);
+                if(push.Fresh) Stage(v.Site,crew,spot,pad,PadWork.ByHand);
                 Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);
                 return;
             }
@@ -571,7 +581,7 @@ namespace Heliopause
                     }
                 }
             }
-            if(u.Task==RobotTask.Blade && (leg.Kind==RobotLeg.Sort.Blade || leg.Push))
+            if(u.Task==RobotTask.Blade && (pad is { Partner:>0 } || leg.Kind==RobotLeg.Sort.Blade || leg.Push))
                 thing|=!BladeClear(v,crew,i,spot);
             bool held=person || thing;
             if(held!=u.Held) { u.Held=held; crew.Revision++; }

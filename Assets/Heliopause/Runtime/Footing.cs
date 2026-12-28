@@ -30,6 +30,7 @@ namespace Heliopause
         // Where the last step of a wearer in the sea around a floating ship
         // ended, on the planet and in the frame of the ship.
         bool atSea;
+        internal bool OnPack => atSea && Grounded && Water<=.05f && OceanWorld.World==PackIce.Rime;
         double seaEast, seaNorth;
         float seaLevel;
         Vector3 seaPlace;
@@ -492,7 +493,8 @@ namespace Heliopause
             var up=body.up;
             if (travel.sqrMagnitude < .1f) return false;
             var ahead = body.position + travel.normalized*(motor.radius+.34f);
-            if (!Physics.Raycast(ahead + up*1.5f,-up,out var hit,1.5f-stepOffset,Physics.DefaultRaycastLayers,
+            float lift=OceanWorld.World==PackIce.Rime ? Mathf.Clamp(Water+.35f,1.5f,2.4f) : 1.5f;
+            if (!Physics.Raycast(ahead + up*lift,-up,out var hit,lift-stepOffset,Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up) < .55f) return false;
             float rise = Vector3.Dot(hit.point-body.position,up);
             // Hands reach a metre above the water that carries the wearer.
@@ -522,7 +524,9 @@ namespace Heliopause
 
         void LetGo()
         {
-            atSea = Water>.05f && game.Afloat && (!Grounded || TerrainGap(body.position,out float gap) && gap<.15f);
+            bool pack=OceanWorld.World==PackIce.Rime && game.Afloat && game.Outside &&
+                Physics.Raycast(body.position+body.up*.15f,-body.up,Grounded ? .30f : 4,1<<Sightlines.Sea,QueryTriggerInteraction.Ignore);
+            atSea = pack || Water>.05f && game.Afloat && (!Grounded || TerrainGap(body.position,out float gap) && gap<.15f);
             if (!atSea) return;
             seaPlace = body.position;
             var p = game.Rotation*seaPlace;

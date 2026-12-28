@@ -81,6 +81,12 @@ namespace Heliopause
             internal double Lead;   // of the sky over the clock of the weather
             internal WorldClimate.Path Path;
             internal float Old, Peak;
+            internal static Sky At(int world,double lead,double seconds) => new()
+            {
+                World=world, Lead=lead, Path=WorldClimate.Way(world,lead+seconds), Peak=WorldClimate.Peak(world),
+                // A dry world has little to lay up.
+                Old=Mathf.Lerp(.35f,1.05f,Squall.Humidity(world))
+            };
         }
 
         readonly Sheet[] rings=new Sheet[Rings], globes=new Sheet[Air];
@@ -172,13 +178,7 @@ namespace Heliopause
                 s.Anew=fresh;
             }
             if(pick==null) return;
-            int at=pick.NewWorld;
-            pick.Sky=new Sky
-            {
-                World=at, Lead=lead, Path=WorldClimate.Way(at,lead+seconds), Peak=WorldClimate.Peak(at),
-                // A dry world has little to lay up.
-                Old=Mathf.Lerp(.35f,1.05f,Squall.Humidity(at))
-            };
+            pick.Sky=Sky.At(pick.NewWorld,lead,seconds);
             pick.Again=pick.Version!=version;
             pick.Moved=pick.Anew || pick.Again || pick.NewU!=pick.U || pick.NewV!=pick.V || pick.NewSlot!=pick.Slot;
             pick.Version=version;
@@ -380,10 +380,11 @@ namespace Heliopause
             readonly double lead;
             readonly WorldClimate.Day day;
             readonly Vector4 old;
-            readonly bool warm;
+            readonly bool warm, meltOnly;
 
-            internal Cell(in Sky sky,double longitude,double latitude)
+            internal Cell(in Sky sky,double longitude,double latitude,bool meltOnly=false)
             {
+                this.meltOnly=meltOnly;
                 world=sky.World;
                 lead=sky.Lead;
                 latitude=Math.Clamp(latitude,-Math.PI/2,Math.PI/2);
@@ -427,7 +428,7 @@ namespace Heliopause
                     s.Depth[j]=left;
                     if(j is 1 or 2) melted+=.5f*(after-left);
                 }
-                float liquid=rain*SnowReading.Rise(.3f,2.8f,open);
+                float liquid=meltOnly?0:rain*SnowReading.Rise(.3f,2.8f,open);
                 s.Wet=Mathf.Clamp01((s.Wet+.0025f*liquid*dt+1.3f*melted)/(1+dt/Drying));
                 return s;
             }

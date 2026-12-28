@@ -115,6 +115,16 @@ namespace Heliopause
                 while(pending.Count>0) Send(pending.Dequeue(),0);
                 return;
             }
+            // Only the host cuts the ice. Use accepted ship poses, including
+            // guests on other worlds. Never accept cuts supplied by a guest.
+            foreach(var pilot in crew.Pilots)
+            {
+                var f=pilot.Frame;
+                if(pilot==crew.Me || !pilot.Heard || pilot.Away || pilot.Aboard!=pilot.Peer || f.World!=PackIce.Rime ||
+                    f.Orbit || f.InTransfer || f.Landed || !f.Afloat && f.Altitude>0 || f.Altitude is < -2 or > 1) continue;
+                double r=RadiusOf(f.World);
+                PackIce.Break(pilot.Hull,f.Latitude*r,f.Longitude*r,f.Rotation);
+            }
             foreach(var pair in cursors) Flush(pair.Key,pair.Value);
         }
 

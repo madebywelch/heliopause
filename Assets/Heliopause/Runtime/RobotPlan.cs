@@ -22,6 +22,8 @@ namespace Heliopause
         // of supervised passes before it asks for the hand tool.
         internal const byte ByHand=9;
         internal byte Pass;
+        // Only during grading. The lower fitting number runs both sections.
+        internal byte Partner;
         internal bool Grading => Pass>0;
         internal bool Told;      // Said once that crates are missing. Not saved.
         internal readonly byte[] Pile=new byte[2]; // Plates that lie ready, left and right.
@@ -76,6 +78,14 @@ namespace Heliopause
         // The ground under it as one plane, a finger's breadth over the highest bump. The
         // ribs of the plates reach down into the sand.
         internal const float Slope=.13f, Uneven=.28f, Over=.045f, BladeLimit=.39f;
+        // Round the shared surface once, even when the two snapped centres
+        // are at different heights.
+        internal static PadWork Level(HomeSite site,in HomeFitting f,float high) => new()
+        {
+            Shape=f.State,
+            Lift=(short)(RoundToInt((high-site.Anchor.Level+Over)*1000)-RoundToInt(f.Position.y*1000))
+        };
+
         internal static bool CanPush(Vector3 low,Vector3 high)
         {
             float rise=high.y-low.y;
@@ -116,7 +126,8 @@ namespace Heliopause
         {
             BinaryPrimitives.WriteUInt16LittleEndian(to,id);
             BinaryPrimitives.WriteUInt16LittleEndian(to[2..],Laid);
-            BinaryPrimitives.WriteUInt32LittleEndian(to[4..],Seams);
+            // 20 welds. The high byte was zero on every older 17-byte record.
+            BinaryPrimitives.WriteUInt32LittleEndian(to[4..],Seams|(uint)Partner<<24);
             BinaryPrimitives.WriteInt16LittleEndian(to[8..],Lift);
             BinaryPrimitives.WriteInt16LittleEndian(to[10..],LeanX);
             BinaryPrimitives.WriteInt16LittleEndian(to[12..],LeanZ);
@@ -127,11 +138,12 @@ namespace Heliopause
         {
             if(from.Length!=Bytes) { id=0; pad=null; return false; }
             id=BinaryPrimitives.ReadUInt16LittleEndian(from);
-            pad=new PadWork { Laid=BinaryPrimitives.ReadUInt16LittleEndian(from[2..]), Seams=BinaryPrimitives.ReadUInt32LittleEndian(from[4..])&0xfffff,
+            pad=new PadWork { Laid=BinaryPrimitives.ReadUInt16LittleEndian(from[2..]), Seams=BinaryPrimitives.ReadUInt32LittleEndian(from[4..])&0xfffff, Partner=from[7],
                 Lift=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), LeanX=BinaryPrimitives.ReadInt16LittleEndian(from[10..]),
                 LeanZ=BinaryPrimitives.ReadInt16LittleEndian(from[12..]), Side=(byte)(from[14]&3), Sided=(from[14]&4)!=0, Pass=(byte)(from[14]>>3) };
             (pad.Pile[0],pad.Pile[1])=((byte)Math.Min(8,(int)from[15]),(byte)Math.Min(8,(int)from[16]));
-            return id!=0 && pad.Pass<=ByHand && (!pad.Grading ||
+            return id!=0 && pad.Pass<=ByHand && (pad.Partner==0 || pad.Grading && pad.Partner<=HomeShape.Fittings && pad.Partner!=id) &&
+                (!pad.Grading ||
                 pad.Laid==0 && pad.Seams==0 && !pad.Sided && pad.Pile[0]+pad.Pile[1]==0);
         }
     }
@@ -443,12 +455,17 @@ namespace Heliopause
         // crew has parked, even after its final plate lands.
         internal bool Available(RobotCrew crew,in HomeFitting target)
         {
+            byte far=Pads[target.Id].Partner;
+            if(far!=0 && (far<target.Id || (Fittings[far].Position-Fittings[crew.Id].Position).sqrMagnitude>HomeLedger.Hose*HomeLedger.Hose)) return false;
             foreach(var other in Crews.Values)
             {
                 if(other==crew || other.Pad==0) continue;
                 if(other.Pad==target.Id) return false;
                 if(!Fittings.TryGetValue(other.Pad,out var working) || !Pads.TryGetValue(other.Pad,out var work)) continue;
-                if((working.Position-target.Position).sqrMagnitude<7*7) return false;
+                if((working.Position-target.Position).sqrMagnitude<7*7 ||
+                    far!=0 && (working.Position-Fittings[far].Position).sqrMagnitude<7*7 ||
+                    work.Partner!=0 && (Fittings[work.Partner].Position-target.Position).sqrMagnitude<7*7 ||
+                    far!=0 && work.Partner!=0 && (Fittings[work.Partner].Position-Fittings[far].Position).sqrMagnitude<7*7) return false;
                 if(RobotPlan.AcrossBay(Fittings[crew.Id],working,work) ||
                     Pads[target.Id].Sided && RobotPlan.AcrossBay(Fittings[other.Id],target,Pads[target.Id])) return false;
             }
@@ -548,6 +565,28 @@ namespace Heliopause
             return !dry?HomeRefusal.Water:high.y-low.y>PadWork.Uneven?HomeRefusal.Steep:HomeRefusal.None;
         }
 
+        internal static bool HasBlade(HomeSite site,in HomeFitting first,bool pair)
+        {
+            var far=pair?Following(first):first;
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.Charger && (f.Position-first.Position).sqrMagnitude<=Hose*Hose &&
+                    (!pair || (f.Position-far.Position).sqrMagnitude<=Hose*Hose)) return true;
+            return false;
+        }
+
+        // Robot updates carry one section. Use the ordinary site delta to
+        // publish both parts of a joint pass and their final common height.
+        internal void Graded(HomeSite site,in HomeFitting spot,PadWork pad,byte pass)
+        {
+            pad.Pass=pass;
+            if(pad.Partner==0) return;
+            var far=site.Pads[pad.Partner];
+            far.Pass=pass;
+            if(pass==0) pad.Partner=far.Partner=0;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Strip, Kind=HomeKind.Pad, Fitting=spot.Id });
+        }
+
         // A strip books two regular sections together. An edge, a corner or
         // one remaining square books a single bed on the same grid.
         HomeRefusal Strip(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
@@ -556,7 +595,7 @@ namespace Heliopause
                 edit.Spot.Mount!=HomeMount.Ground || edit.Spot.Yaw>=24) return HomeRefusal.Changed;
             if(edit.Site==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             bool pair=edit.Action==HomeAction.Strip;
-            if(edit.Spot.State>(pair?0:PadWork.Corner) || edit.State>1 || edit.State!=0 && (pair || edit.Spot.State!=0)) return HomeRefusal.Changed;
+            if(edit.Spot.State>(pair?0:PadWork.Corner) || edit.State>1 || edit.State!=0 && edit.Spot.State!=0) return HomeRefusal.Changed;
             if(site.Fittings.Count+(pair?2:1)>HomeShape.Fittings) return HomeRefusal.Full;
             var first=edit.Spot;
             first.Id=1;
@@ -570,17 +609,18 @@ namespace Heliopause
             if(edit.State==1)
             {
                 if(bed!=HomeRefusal.Steep || !PadWork.CanPush(bottom,top)) return bed==HomeRefusal.None?HomeRefusal.Changed:bed;
-                bool served=false;
-                foreach(var f in site.Fittings.Values)
-                    if(f.Kind==HomeKind.Charger && (f.Position-first.Position).sqrMagnitude<=Hose*Hose) served=true;
-                if(!served) return HomeRefusal.Far;
+                if(!HasBlade(site,first,pair)) return HomeRefusal.Far;
             }
             else if(bed!=HomeRefusal.None) return bed;
-            float high=top.y;
-            PadWork Level(HomeFitting f) => new() { Shape=f.State, Lift=(short)RoundToInt((high-site.Anchor.Level+PadWork.Over-f.Position.y)*1000) };
-            var near=Level(first);
+            var near=PadWork.Level(site,first,top.y);
             near.Pass=edit.State;
-            var far=pair?Level(second):null;
+            var far=pair?PadWork.Level(site,second,top.y):null;
+            if(pair && near.Grading)
+            {
+                near.Partner=(byte)second.Id;
+                far.Partner=(byte)first.Id;
+                far.Pass=near.Pass;
+            }
             var no=TestWork(site,first,edit.Peer,world,near);
             if(no!=HomeRefusal.None) return no;
             if(pair)

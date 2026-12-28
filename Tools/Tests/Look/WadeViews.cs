@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -9,6 +10,170 @@ namespace Heliopause
     // side, from the wearer's eyes and from under the surface.
     public static partial class LookViews
     {
+        // A hull and a pair of boots, dropped over the same deep water. The
+        // broken lead must survive the save and the host log, and be swimmable.
+        static IEnumerator CrossIce()
+        {
+            AudioListener.volume=0;
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            Set(game,"InOrbit",false);
+            Set(game,"GearDown",false);
+            Set(game,"EngineOn",false);
+            Set(game,"EngineSpool",0f);
+            OceanWorld.World=PackIce.Rime;
+            const double x=-202,z=400000;
+            double r=OceanWorld.Radius;
+            var ice=game.Waters.Ice;
+            Expect(WorldClimate.SeaIce(PackIce.Rime,x/r,z/r)>.99f && OceanWorld.IntactHeight(x,z)<-8,"deep frozen test site");
+            game.Local.ManualEntry(x/r,z/r,3.5f,Vector3.down);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            yield return Frames(240);
+            Expect(game.Afloat && !ice.Bears(x,z) && GroundLog.Order.Count>0 && GroundLog.Order.TrueForAll(e=>e.Ice) &&
+                ImpactField.Strokes(PackIce.Rime)==0,"the ship broke ice without digging up the bed");
+            yield return Film("ice-afloat",new Vector3(11,7.5f,11),Vector3.zero,55);
+
+            Vector3 Spot()
+            {
+                var p=game.Rotation*game.transform.position;
+                return new Vector3((float)(game.Latitude*r-x+p.x),p.y+game.Local.Position.y+OpenOcean.Draft,(float)(game.SurfaceAngle*r-z+p.z));
+            }
+            void PlaceAt(float east,float yaw) => Board(Quaternion.Inverse(game.Rotation)*
+                new Vector3((float)(x+east-game.Latitude*r),.44f-game.Local.Position.y,(float)(z-game.SurfaceAngle*r)),yaw,20);
+            if(game.ObservedHull==ShipType.Swift)
+            {
+                Board(game.ObservedHull.Side.Landing,90,16);
+                yield return Frames(25);
+                game.OpenToSpace();
+                yield return Frames(315);
+                Expect(game.HatchAperture>.99f,"the side hatch opened onto the floes");
+                Press(Key.W);
+                yield return Frames(48);
+                Expect(game.Outside && game.Feet.OnPack,"the pilot walked straight off the steps");
+                yield return Film("ice-door",new Vector3(5,1.9f,5),new Vector3(3,.56f,0),55);
+                yield return Frames(112);
+                Press();
+                Face(270,20);
+                yield return Frames(20);
+            }
+            else
+            {
+                PlaceAt(14,270);
+                yield return Frames(165);
+            }
+            Expect(game.Feet.OnPack && !game.Feet.Swimming && Mathf.Abs(Spot().y)<.05f,"boots land on the visible sheet");
+            yield return Film("ice-standing",game.transform.position+new Vector3(4,2.5f,-2),game.transform.position+Vector3.up*.75f,54);
+            var start=Spot();
+            Press(Key.W);
+            yield return Frames(48);
+            Press();
+            yield return Frames(12);
+            var end=Spot();
+            Expect(game.Feet.OnPack && start.x-end.x>3,"the pilot crossed the sheet");
+            yield return Tap(Key.Space);
+            float apex=0;
+            for(int i=0;i<170;i++) { yield return Frames(1); apex=Mathf.Max(apex,Spot().y); }
+            Expect(apex>.5f && game.Feet.OnPack && (Spot()-end).magnitude<.25f,"the jump returned to the ice");
+            Debug.Log($"ICE afloat={game.Afloat} cuts={GroundLog.Order.Count} stood={start:F3} walked={end:F3} jumped={apex:F2} landed={Spot():F3}");
+            IceHistory(ice,x,z);
+            Expect(ice.Bears(x+14,z) && !ice.Bears(x+23,z),"between the two ships the sheet is intact");
+            PlaceAt(23,90);
+            yield return Frames(126);
+            float depth=game.Feet.Water;
+            Expect(game.Feet.Swimming && depth>1,"the second opening holds water");
+            var low=game.transform.position+Up*.12f;
+            yield return Snap("ice-below",low,low+Vector3.right*2+Up,62);
+            Press(Key.W,Key.Space);
+            for(int i=0;i<270 && game.Feet.Water>.3f;i++) yield return Frames(1);
+            Press(Key.W);
+            yield return Frames(30);
+            Press();
+            yield return Frames(60);
+            Expect(game.Feet.OnPack && !game.Feet.Swimming,"the swimmer climbed onto the ice");
+            Debug.Log($"ICE swim depth={depth:F2} end={Spot():F3} dry={game.Feet.OnPack}");
+            yield return Film("ice-broken",game.transform.position+new Vector3(10,6,-4),game.transform.position+Vector3.left*6,54);
+
+            // Return to open sea without reloading the scene.
+            int before=GroundLog.Order.Count;
+            Board(Vector3.zero,0,0);
+            OceanWorld.World=0;
+            game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            yield return Frames(240);
+            Board(Quaternion.Inverse(game.Rotation)*new Vector3(12,.55f,0),270,20);
+            yield return Frames(105);
+            Debug.Log($"ICE Vesper afloat={game.Afloat} swimming={game.Feet.Swimming} water={game.Feet.Water:F2} cuts={GroundLog.Order.Count}");
+            Expect(game.Afloat && game.Feet.Swimming && !ice.Bears(x,z) && GroundLog.Order.Count==before,"no ice survives on Vesper");
+        }
+
+        static void IceHistory(PackIce ice,double x,double z)
+        {
+            foreach(var leg in game.ObservedHull.Legs)
+            {
+                var foot=game.Rotation*leg.Sole;
+                Expect(!ice.Bears(game.Latitude*OceanWorld.Radius+foot.x,game.SurfaceAngle*OceanWorld.Radius+foot.z),
+                    "outboard struts also clear the sheet");
+            }
+            var saved=GroundLog.Capture();
+            GroundLog.Reset();
+            ice.Follow(game);
+            Expect(ice.Bears(x,z),"a new journey starts with unbroken ice");
+            GroundLog.Restore(saved);
+            ice.Follow(game);
+            Expect(saved==GroundLog.Capture() && !ice.Bears(x,z),"reloading restores the opening");
+            int original=GroundLog.Order.Count;
+            double r=OceanWorld.Radius;
+            using var trial=new CrewSession(game);
+            using var replica=new CrewTerrain(trial,game);
+            var guest=new CrewPilot{Peer=1,Aboard=1,Heard=true,Ship=ShipType.Swift.Id,Frame=new CrewFrame
+                {World=PackIce.Rime,Deck=1,Latitude=(x+23)/r,Longitude=z/r,Rotation=Quaternion.identity,Afloat=true,Altitude=25}};
+            var me=new CrewPilot{Heard=true,Ship=ShipType.Swift.Id};
+            Set(trial,"IsHost",true);
+            Set(trial,"Pilots",new[]{me,guest});
+            Set(trial,"Me",me);
+            Call(trial,"Record",me,game.CaptureShip());
+            Expect(me.Frame.Grounded && me.Frame.Spot.World==PackIce.Rime,"crew sees the pilot at a world position");
+            using(var forged=new MemoryStream())
+            {
+                using var packet=new BinaryWriter(forged);
+                packet.Write((uint)1);
+                packet.Write((byte)PackIce.Rime);
+                GroundLog.Order[0].Stroke.Write(packet);
+                forged.Position=0;
+                using var reader=new BinaryReader(forged);
+                Expect(replica.Receive(1,reader)==Verdict.Malformed,"the guest cannot cut ice by request");
+            }
+            replica.Tick(.1f,true);
+            Expect(GroundLog.Order.Count==original,"a remote ship above the surface does not break ice");
+            guest.Frame.Altitude=0;
+            replica.Tick(.1f,true);
+            replica.Tick(.1f,true);
+            int total=GroundLog.Order.Count;
+            Expect(total==original+1,"one remote arrival makes one opening");
+            var transcript=GroundLog.Capture();
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)GroundChange.Version);
+            w.Write((byte)total);
+            w.Write(0);
+            foreach(var record in GroundLog.Order) record.Write(w);
+            using var read=new BinaryReader(bytes);
+            GroundLog.Reset();
+            Set(trial,"IsHost",false);
+            for(int i=0;i<2;i++)
+            {
+                bytes.Position=0;
+                Expect(replica.Receive(0,read)==Verdict.Applied,"host log accepted");
+                replica.Tick(0,false);
+                Expect(transcript==GroundLog.Capture(),"late replay and duplicate produce the same history");
+            }
+            bytes.GetBuffer()[6]=0;
+            bytes.Position=0;
+            Expect(replica.Receive(0,read)==Verdict.Malformed && transcript==GroundLog.Capture(),"a fracture on another world is refused");
+            ice.Follow(game);
+            Debug.Log($"ICE save restored. Host records {original} to {total}. Late replay identical={transcript==GroundLog.Capture()}");
+        }
+
         static readonly string[] WadeViews={"wade-side","wade-eyes","wade-under","wade-out","wade-trike-side","wade-trike-eyes","wade-trike-under","wade-trike-out","wade-trike-winch"};
         static double Milliseconds(int n,Action work)
         {

@@ -1096,6 +1096,14 @@ namespace Heliopause
             if(site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
+            // A grade still in progress reserved both beds without buying
+            // either. Pulling up either outline cancels that one job.
+            if(site.Pads.TryGetValue(fitting.Id,out var pad) && pad.Partner!=0)
+            {
+                Returned(site,site.Fittings[pad.Partner]);
+                site.Fittings.Remove(pad.Partner);
+                site.Pads.Remove(pad.Partner);
+            }
             int plates=Returned(site,fitting);
             site.Fittings.Remove(edit.Fitting);
             site.Lockers.Remove(edit.Fitting);

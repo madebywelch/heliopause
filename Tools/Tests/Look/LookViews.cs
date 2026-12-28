@@ -3438,9 +3438,9 @@ namespace Heliopause
             }
 
             // The shore is somewhere else too, and the sun has to be low over it.
-            if(Only.StartsWith("wade",StringComparison.Ordinal))
+            if(Only=="pack-ice" || Only.StartsWith("wade",StringComparison.Ordinal))
             {
-                yield return Shore();
+                yield return Only=="pack-ice" ? CrossIce() : Shore();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

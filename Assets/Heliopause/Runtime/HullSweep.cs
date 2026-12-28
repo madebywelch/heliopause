@@ -504,7 +504,7 @@ namespace Heliopause
         // What stops or carries a ship is the skin of the world. Hard foam is a skin as well,
         // but it sticks to her or gets crushed. Aboard it lay in her own way: she hit it again
         // in every frame of a flight, 80 m up, until nothing of her was left.
-        internal static bool Firm(Collider c) => c is MeshCollider && !FoamClump.Shells.Contains(c.GetEntityId());
+        internal static bool Firm(Collider c) => c is MeshCollider && c.gameObject.layer!=Sightlines.Sea && !FoamClump.Shells.Contains(c.GetEntityId());
 
         bool NearMesh(Vector3 center,Vector3 half,Quaternion orientation)
         {

@@ -39,12 +39,16 @@ namespace Heliopause
             public Quaternion rotation;
             public float scale,adultScale,ground,water,humus,remaining,thaw;
             public uint lineageSite;
+            // Raintripe contracts as a whole after a bite. The free channel
+            // carries its opening instead, just as it carries thaw for moss.
+            public readonly float Condition(int kind) =>
+                ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
             public FloraEcology ecology;
             public FloraHarm harm;
             public int line, site;
             public byte drawn;
             // See FloraShy.cs. The moments are seconds of the shared clock.
-            public bool shy;
+            public bool shy,meltOnly;
             public double felt,until;
             // One more than its index in trunks. Workers cannot hold objects.
             public int solid;
@@ -56,6 +60,7 @@ namespace Heliopause
             public bool recovering,disturbed,submitted,cut,trodden,shy,refill;
             public float born,cover,litter,low,high;
             public double nextGrowth;
+            public Raintripe.Film rain,melt;
             public int first;
             public Layer layer;
             public Span<Specimen> plants => layer.soil.plants.AsSpan().Slice(first,layer.rows*layer.rows);
@@ -99,6 +104,7 @@ namespace Heliopause
             int[] faces;
             Bounds bounds;
             Bounds[] blocks;
+            List<Vector4> folds;
             const int Block=3*64;
 
             public void ClearMesh()
@@ -108,11 +114,12 @@ namespace Heliopause
                 points=null;
                 faces=null;
                 blocks=null;
+                folds=null;
             }
 
             // A batch shares one indexed surface among all its instances.
             // Resolve only rays passing the local bounds. Leaves are two-sided.
-            public bool Hit(Ray ray,float scale,ref float nearest)
+            public bool Hit(Ray ray,float scale,ref float nearest,float curl)
             {
                 if(!mesh) return false;
                 if(points==null)
@@ -120,6 +127,7 @@ namespace Heliopause
                     if(!mesh.bounds.IntersectRay(ray)) return false;
                     points=mesh.vertices;
                     faces=mesh.triangles;
+                    if(curl>=0) mesh.GetUVs(2,folds=new List<Vector4>(points.Length));
                     // Geometry is emitted in shoot order. Group adjacent
                     // triangles to skip whole boughs on a trunk scan.
                     blocks=new Bounds[(faces.Length+Block-1)/Block];
@@ -128,12 +136,20 @@ namespace Heliopause
                     {
                         int begin=i*Block, end=Math.Min(faces.Length,begin+Block);
                         var box=new Bounds(points[faces[begin]],Vector3.zero);
-                        for(int t=begin+1;t<end;t++) box.Encapsulate(points[faces[t]]);
+                        for(int t=begin;t<end;t++)
+                        {
+                            int v=faces[t];
+                            box.Encapsulate(points[v]);
+                            if(folds!=null) box.Encapsulate(points[v]+(Vector3)folds[v]);
+                        }
                         blocks[i]=box;
                         bounds.Encapsulate(box);
                     }
                 }
                 if(!bounds.IntersectRay(ray,out float entry) || entry*scale>nearest) return false;
+                // The scanner must follow the rolled lip. The boxes above
+                // cover every intermediate pose without rebuilding the mesh.
+                Vector3 Vertex(int i) => folds==null?points[i]:points[i]+curl*(Vector3)folds[i];
                 bool hit=false;
                 var direction=ray.direction;
                 for(int b=0;b<blocks.Length;b++)
@@ -142,9 +158,9 @@ namespace Heliopause
                     int start=b*Block, end=Math.Min(faces.Length,start+Block);
                     for(int i=start;i<end;i+=3)
                     {
-                        var a=points[faces[i]];
-                        var ab=points[faces[i+1]]-a;
-                        var ac=points[faces[i+2]]-a;
+                        var a=Vertex(faces[i]);
+                        var ab=Vertex(faces[i+1])-a;
+                        var ac=Vertex(faces[i+2])-a;
                         var cross=Vector3.Cross(direction,ac);
                         float determinant=Vector3.Dot(ab,cross);
                         if(Mathf.Abs(determinant)<1e-9f) continue;
@@ -453,7 +469,8 @@ namespace Heliopause
             return amount>.02f || amount>0 && Mathf.Abs(ImpactField.Sample(x,z))>.01f;
         }
 
-        static float Burial(int species) =>
+        float Burial(int species) =>
+            world==2 && species==2?0:
             species==0?.17f:species==1?.068f:species==4?.020f:.032f;
 
         bool LostSupport(int x,int z,double east,double north)
@@ -596,9 +613,10 @@ namespace Heliopause
 
         static bool Ground(double x,double z,int species,out float y,out Vector3 normal)
         {
+            bool lichen=World==2 && species==2;
             if(!CachedFloor(x,z,out y,out normal) || y<-.03f ||
-                OverlapsRock(x,z,species==0?.54f:.16f)) return false;
-            return normal.y>(species==0?.92f:species==4?.53f:.73f);
+                OverlapsRock(x,z,species==0?.54f:lichen?Raintripe.Reach:.16f)) return false;
+            return normal.y>(species==0?.92f:species==4 || lichen?.53f:.73f);
         }
 
         static bool CachedFloor(double x,double z,out float y,out Vector3 normal)
@@ -649,7 +667,7 @@ namespace Heliopause
             return true;
         }
 
-        static bool VisibleRoot(double east,double north)
+        static bool VisibleRoot(double east,double north,bool lichen=false)
         {
             double x=Math.Floor(east/Spacing)*Spacing,z=Math.Floor(north/Spacing)*Spacing;
             float u=(float)((east-x)/Spacing),v=(float)((north-z)/Spacing);
@@ -658,7 +676,7 @@ namespace Heliopause
             if(!VertexCover(x+corner,z+corner,out var a) ||
                !VertexCover(x+Spacing,z,out var b) || !VertexCover(x,z+Spacing,out var c)) return false;
             var cover=upper ? a*(u+v-1)+b*(1-v)+c*(1-u) : a*(1-u-v)+b*u+c*v;
-            return Habitat.Rootable(cover);
+            return lichen ? cover.y>=.53f && cover.x<.18f : Habitat.Rootable(cover);
         }
 
         static uint RootOffset(int planet,int species,int i,int j,int site,int n,float spacing,
@@ -678,6 +696,7 @@ namespace Heliopause
 
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
+            bool lichen=world==2 && species==2;
             int n=layer.rows;
             float spacing=layer.side/(float)n;
             double x=i*(double)layer.side,z=j*(double)layer.side;
@@ -686,6 +705,7 @@ namespace Heliopause
             patch.count=0;
             patch.recovering=false;
             patch.refill=patch.disturbed=false;
+            if(lichen) patch.rain=patch.melt=default;
             patch.shy=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=0;a<n*n;a++)
@@ -713,13 +733,17 @@ namespace Heliopause
                     if(Draw(ref selection)>habitat.Abundance(species)) continue;
                 }
                 if(species==0 && !VisibleRoot(e,b)) continue;
+                // The two millimetre sheet needs one unbroken rock face.
+                // Across a crease, a tangent plane could hang in midair.
+                if(lichen && (!Raintripe.Seated(e,b) || !VisibleRoot(e,b,true))) continue;
                 var point=Point(e/Radius,b/Radius);
                 float vigour=species==4?habitat.Cracks:habitat.Soil;
                 float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
                 // What does live there stays small.
-                scale*=habitat.Stature(species)*(1-.55f*poison);
+                if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
+                else scale*=habitat.Stature(species)*(1-.55f*poison);
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
-                float lean=species==0?.12f:species==4?1:.78f;
+                float lean=species==0?.12f:species==4 || lichen?1:.78f;
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
@@ -729,6 +753,7 @@ namespace Heliopause
                 patch.plants[patch.count++]=new Specimen {
                     site=a, line=line, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
+                    meltOnly=lichen && habitat.Zone.Celsius<=-3,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
                     ground=y, root=new Vector3(u,y,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
@@ -1041,7 +1066,8 @@ namespace Heliopause
                         var turn=Quaternion.Inverse(plant.solid!=0?Solid(in plant).transform.localRotation:
                             plant.harm.Any?plant.harm.Lay(plant.rotation,game.EcologyTime):plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
-                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest))
+                        float curl=world==2 && species==2?1-plant.thaw:-1;
+                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl))
                         {
                             selected=plant.line;
                             ecology=plant.ecology;
@@ -1251,7 +1277,11 @@ namespace Heliopause
                 var rider=game.Rotation*game.transform.position;
                 trail=observer-new Vector2(rider.x,rider.z);
             }
-            if(world==2) Stream(3,camera,velocity,target.east,target.north,trail,draw);
+            if(world==2)
+            {
+                Stream(2,camera,velocity,target.east,target.north,trail,draw);
+                Stream(3,camera,velocity,target.east,target.north,trail,draw);
+            }
             else for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,trail,draw);
             Keep(game.EcologyTime);
             Shudder(game.EcologyTime);

@@ -79,12 +79,18 @@ namespace Heliopause
             bool marked=species!=0 && tread.Any(world,seed,patch.x*(double)layer.side,patch.z*(double)layer.side,layer.side);
             patch.trodden=patch.cut=false;
             var plants=patch.plants;
+            bool lichen=world==2 && species==2;
             float baseHeight=0,temperature=0;
+            Vector3 beam=default;
             if(world==2 && patch.count>0)
             {
                 baseHeight=plants[0].ground;
                 double radius=OceanWorld.RadiusOf(world);
-                temperature=WorldClimate.Celsius(world,x/radius,z/radius,baseHeight,baseHeight,BinarySystem.Time);
+                // Centre the air reading in the same three hours as the rock's heat.
+                double epoch=BinarySystem.Time;
+                temperature=WorldClimate.Celsius(world,x/radius,z/radius,baseHeight,baseHeight,lichen?epoch-5400:epoch);
+                if(lichen)
+                    beam=Raintripe.Warmth(x/radius,z/radius,baseHeight,game.weather.LocalAir.Seconds,epoch);
             }
             for(int i=0;i<patch.count;i++)
             {
@@ -95,7 +101,18 @@ namespace Heliopause
                 FloraEcology Live(in Specimen shoot,double when) => species==4
                     ? FloraEcology.Fungus(world,shoot.lineageSite,exposure,water,nutrients,when)
                     : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when);
-                if(world==2) plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
+                if(lichen)
+                {
+                    exposure=Mathf.Max(0,Vector3.Dot(beam,plant.rotation*Vector3.up));
+                    const float lapse=ThermalZone.Lapse*(WorldClimate.Warmest-WorldClimate.Coldest);
+                    float surface=temperature-lapse*(plant.ground-baseHeight)+5*exposure;
+                    ref var supply=ref (plant.meltOnly ? ref patch.melt : ref patch.rain);
+                    float hydration=supply.Sample(x,z,game.weather.LocalAir.Seconds,BinarySystem.Time,plant.meltOnly);
+                    plant.thaw=Raintripe.Open(hydration,surface);
+                    water=plant.thaw;
+                    nutrients=plant.humus;
+                }
+                else if(world==2) plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
                 plant.ecology=Live(in plant,now);
                 plant.harm=default;
                 if(marked && !plant.shy)
@@ -116,6 +133,9 @@ namespace Heliopause
                 }
                 Resize(ref plant,species);
                 cover+=plant.scale*plant.scale;
+                // Fixed nitrogen reaches the surrounding moss even before
+                // the slow-growing colony sheds its first lobes.
+                if(lichen) litter+=.6f*plant.thaw*exposure*plant.remaining;
                 litter+=plant.ecology.Litter*plant.remaining+.12f*(1-plant.remaining);
             }
             float density=1f/(layer.rows*layer.rows);

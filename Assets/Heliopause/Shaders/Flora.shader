@@ -61,6 +61,8 @@ Shader "Heliopause/Flora"
         }
 
         float4 _FloraContact, _FloraWalker, _FloraRamp, _FloraHinge;
+        float4 _FloraSpoil, _SpoilSpan, _SpoilHalf[8];
+        float4x4 _ToSpoil[8];
         float4 _FloraTrike;
         float4x4 _FloraToTrike;
         float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
@@ -217,8 +219,10 @@ Shader "Heliopause/Flora"
 
         // Even a triangle whose vertices lie outside can cross the floor.
         // Test the interpolated, fully displaced position in every pass.
-        void ClearVessel(float3 p)
+        void ClearVessel(float3 p,int spoil)
         {
+            [branch] if(spoil>=0)
+                clip(BoxClearance(mul(_ToSpoil[spoil],float4(p,1)).xyz,_SpoilHalf[spoil].xyz));
             [branch] if(_HomeNear>0) clip(HomeGrowth(p));
             [branch] if(_FloraCrew.y+_FloraCrew.z>0) clip(CrewClearance(p));
             [branch] if(NearTrike(p))
@@ -278,6 +282,37 @@ Shader "Heliopause/Flora"
                 outside.x>=outside.z ? float3(1,0,0) : float3(0,0,1);
             float3 normal = face*(2*step(0,root)-1);
             return normal*(max(0,dot(halfSize,face)+.045-dot(p,normal))*reach);
+        }
+
+        // Choose a single load per plant, before rasterisation. Only roots
+        // near a live push need the narrow test. Frames are in metres.
+        int NearestSpoil(float3 root)
+        {
+            int nearest=-1;
+            [branch] if(_FloraSpoil.w>0 && all(abs(root-_FloraSpoil.xyz)<_SpoilSpan.xyz))
+            {
+                float best=2;
+                [loop] for(int k=0;k<(int)_FloraSpoil.w;k++)
+                {
+                    float3 local=mul(_ToSpoil[k],float4(root,1)).xyz;
+                    float d=BoxClearance(local,_SpoilHalf[k].xyz);
+                    if(d<best) { nearest=k; best=d; }
+                }
+            }
+            return nearest;
+        }
+
+        float3 UnderSpoil(float3 p,float3 root,int k)
+        {
+            float3 halfSize=_SpoilHalf[k].xyz;
+            float3 base=mul(_ToSpoil[k],float4(root,1)).xyz;
+            float3 local=mul(_ToSpoil[k],float4(p,1)).xyz;
+            // Fold stems rooted under the load in the direction of travel.
+            // Only part the tips of plants brushing against it from outside.
+            float fold=1-smoothstep(-.012,.060,BoxClearance(base,halfSize+float3(0,.10,0)));
+            float3 offset=float3(0,-.93,.86)*max(0,local.y-base.y)*fold;
+            offset+=ClearBox(local,base,halfSize)*(1-fold);
+            return p+mul(offset,(float3x3)_ToSpoil[k]);
         }
 
         // The suit sole runs from 104 mm behind the ankle to 249 mm
@@ -568,6 +603,16 @@ Shader "Heliopause/Flora"
         {
             float4 life = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantLife);
             harm = Injury(life.y);
+            if (_WorldVariant==2 && v.joint.w==2)
+            {
+                // Raintripe has two real surfaces. Turn their normals with
+                // the curled rim in every pass, including shadows and depth.
+                float curl = 1-life.z;
+                float3 closed = float3(v.joint.x,v.tissue.w,v.joint.y);
+                v.pos += curl*v.tissue.xyz;
+                v.normal = SafeNormalize(lerp(v.normal,closed,curl));
+                return half2(0,curl);
+            }
             bool moss = _WorldVariant==2 && v.joint.w==3;
             // The frost pose shares the unused branch weights and blade sag.
             float3 fold = float3(v.joint.x,v.tissue.w,v.joint.y);
@@ -668,7 +713,7 @@ Shader "Heliopause/Flora"
             return true;
         }
 
-        float3 Bend(Bud v, Harm harm, out float fade, out float hue, out float3 tilt)
+        float3 Bend(Bud v, Harm harm, out float fade, out float hue, out float3 tilt, out int spoil)
         {
             float3 root = TransformObjectToWorld(float3(0,0,0));
             float3 p = TransformObjectToWorld(v.pos);
@@ -676,6 +721,15 @@ Shader "Heliopause/Flora"
                                    dot(root,_FloraNorth.xyz) + _FloraNorth.w);
             float2 phase = ground * (TWO_PI / 2048);
             hue = sin(dot(phase,float2(31,89))) * .11 + sin(dot(phase,float2(333,473))) * .07;
+            // A lichen is bonded to the rock. Wind cannot bend a stem
+            // underneath it or press the lobes through the rock face.
+            if (_WorldVariant==2 && v.joint.w==2)
+            {
+                tilt = 0;
+                fade = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage).x;
+                if (fade==0) fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
+                return p;
+            }
             // Both bands move with the same surface air parcel. Their 43 m and
             // 21 m cells close exactly across the 2048 m floating-origin wrap.
             float2 parcel = (ground-_FloraDrift.xy)/2048;
@@ -745,11 +799,13 @@ Shader "Heliopause/Flora"
             // crown, undergrowth and grass may fold around a passing body.
             float mobile = lerp(smoothstep(0,.065,lift+v.blade.z),
                 saturate(3*v.joint.x+v.joint.y+12*v.blade.z),tree);
+            spoil=tree>0 ? -1 : NearestSpoil(root);
             if((_FloraContact.x>0 || contact.y>0) && mobile>0)
             {
                 float soft = saturate(v.joint.w-.74);
                 float3 pressed = _FloraContact.x>0 ? PartFoliage(p,root,up,soft) : p;
                 [branch] if(contact.y>0) pressed = Browse(pressed,root,(int)contact.y);
+                [branch] if(spoil>=0) pressed=UnderSpoil(pressed,root,spoil);
                 float3 change = (pressed-p)*mobile;
                 p += change;
                 tilt += (change-up*dot(change,up))/max(.15,lift*scale);
@@ -786,6 +842,7 @@ Shader "Heliopause/Flora"
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
+            if (blade==-1) return; // A closed lichen rim has its own contour.
             float pairs = floor(blade);
             float2 w = fwidth(uv.xy);
             // Notches follow the spaces between lateral veins in all passes.
@@ -840,6 +897,7 @@ Shader "Heliopause/Flora"
                 float4 crown : TEXCOORD6; // outward normal, shelter
                 nointerpolation float blade : TEXCOORD7;
                 half4 tint : COLOR;
+                nointerpolation int spoil : TEXCOORD9;
                 half lying : TEXCOORD8; // snow on the ground at its foot
             };
 
@@ -869,7 +927,7 @@ Shader "Heliopause/Flora"
                 bool thin = Thin(v);
                 float hue;
                 float3 tilt;
-                o.p = Bend(v,harm,o.uv.z,hue,tilt);
+                o.p = Bend(v,harm,o.uv.z,hue,tilt,o.spoil);
                 if (thin) o.uv.z = 1;
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
@@ -945,7 +1003,7 @@ Shader "Heliopause/Flora"
 
             half4 Frag(Plant i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                ClearVessel(i.p);
+                ClearVessel(i.p,i.spoil);
                 if (i.tint.a < 0)
                 {
                     Coverage(i.positionCS.xy,i.uv.z);
@@ -988,6 +1046,19 @@ Shader "Heliopause/Flora"
                     float ribs = (1-smoothstep(.02,.09+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
                     albedo *= (.92+.22*u+.20*ribs)*(1-i.condition.x*.34*id);
                     relief = .0002*ribs;
+                }
+                else if (i.blade==-1)
+                {
+                    // The exposed cortex stays wet after the sky clears.
+                    wet = 1-i.condition.y;
+                    float4 fleck = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*5.7);
+                    float4 pores = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*21.3+fleck.gbr*.054);
+                    float pit = 1-smoothstep(.04,.22,pores.b);
+                    float rim = smoothstep(.82,.99,max(abs(skin.x),skin.y));
+                    albedo *= .63+.48*fleck.a+.32*pores.r-.28*pit;
+                    albedo += float3(.058,.041,.026)*(rim*.48+smoothstep(.66,.81,fleck.g+.17*pores.b));
+                    albedo *= lerp(1.26,.75,wet);
+                    relief = (.00077*fleck.a+.00038*(pores.r-pit))*(1-.40*wet);
                 }
                 else if (leaf > .5)
                 {
@@ -1097,11 +1168,12 @@ Shader "Heliopause/Flora"
             float3 normal : TEXCOORD1;
             float3 p : TEXCOORD2;
             nointerpolation float blade : TEXCOORD3;
+            nointerpolation int spoil : TEXCOORD4;
         };
 
         half4 DepthFrag(Depth i) : SV_Target
         {
-            ClearVessel(i.p);
+            ClearVessel(i.p,i.spoil);
             Margin(i.positionCS.xy,i.uv.xyz,i.uv.w,i.blade);
             return i.positionCS.z;
         }
@@ -1116,7 +1188,7 @@ Shader "Heliopause/Flora"
             float hue;
             float3 tilt;
             o.uv = float4(v.blade.xy,0,v.color.a);
-            o.p = Bend(v,harm,o.uv.z,hue,tilt);
+            o.p = Bend(v,harm,o.uv.z,hue,tilt,o.spoil);
             if (thin) o.uv.z = 1;
             o.blade = v.crown.w;
             o.positionCS = TransformWorldToHClip(o.p);
@@ -1149,7 +1221,7 @@ Shader "Heliopause/Flora"
                 float hue;
                 float3 tilt;
                 o.uv = float4(v.blade.xy,0,v.color.a);
-                float3 p = Bend(v,harm,o.uv.z,hue,tilt);
+                float3 p = Bend(v,harm,o.uv.z,hue,tilt,o.spoil);
                 if (thin) o.uv.z = 1;
                 o.blade = v.crown.w;
                 o.p = p;
@@ -1197,7 +1269,7 @@ Shader "Heliopause/Flora"
 
             half4 NormalFrag(Depth i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                ClearVessel(i.p);
+                ClearVessel(i.p,i.spoil);
                 Margin(i.positionCS.xy,i.uv.xyz,i.uv.w,i.blade);
                 float3 n = SafeNormalize(i.normal) * IS_FRONT_VFACE(front,1,-1);
                 return half4(PackNormalWSToTexture(n),0);

@@ -503,7 +503,7 @@ namespace Heliopause
                 {
                     Note(game.Fauna.Count==0 && game.Fauna.Rendered==0 && game.Fauna.Colonies.Count==0 &&
                         !(game.Marine?.Count>0),$"{OceanWorld.Name(w)} is free of Vesper animals");
-                    Note(Enumerable.Range(0,5).All(i=>(w==2 && i==3) || flora.Count(i)==0),
+                    Note(Enumerable.Range(0,5).All(i=>(w==2 && i is 2 or 3) || flora.Count(i)==0),
                         $"{OceanWorld.Name(w)} has no foreign vegetation");
                 }
                 Say(C($"{OceanWorld.Name(w)} {name} {k}: zone {place.Zone.Celsius:F1} now {game.Elements.Open:F1} biome {place.BiomeName} grass {place.Grass:F2} fertile {place.Fertile:F2} rain {game.weather.LocalAir.Rain:F2} severity {game.weather.LocalAir.Severity:F2} plants {(flora.Foraging?Enumerable.Range(0,5).Sum(i=>flora.Count(i)):-1)} animals {game.Fauna.Count} fish {game.Marine?.Count} towns {game.Fauna.Colonies.Count}"));

@@ -167,7 +167,7 @@ namespace Heliopause
             // A separate request makes older hosts refuse a strip instead of quietly placing half of it.
             if(e.Action is HomeAction.Strip or HomeAction.Section && (!fits || e.Kind!=HomeKind.Pad || e.Spot.Kind!=e.Kind ||
                 e.Amount!=0 || e.Spot.State>(e.Action==HomeAction.Strip?0:PadWork.Corner) ||
-                e.State>1 || e.State!=0 && (e.Action!=HomeAction.Section || e.Spot.State!=0))) return false;
+                e.State>1 || e.State!=0 && e.Spot.State!=0)) return false;
             if(e.Site==0) { e.Anchor=Anchor(r); if(!e.Anchor.Valid) return false; }
             if(e.Action==HomeAction.Name)
             {

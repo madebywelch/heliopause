@@ -189,6 +189,52 @@ namespace Heliopause
             Shader.SetGlobalVector("_FloraKneeR",Vector4.zero);
         }
 
+        // Follow the rendered load, including the small corrections between
+        // network samples. A parked blade and a sleeping yard leave no contact.
+        const int Loads=8;
+        readonly Matrix4x4[] frames=new Matrix4x4[Loads];
+        readonly Vector4[] sizes=new Vector4[Loads];
+
+        void Spoil(Expedition game)
+        {
+            var yards=game.Home?.Near;
+            var eye=game.eyes.transform.position;
+            int live=0;
+            var reach=new Bounds();
+            for(int i=0;yards!=null && i<yards.Count;i++)
+            {
+                var yard=yards[i];
+                if(!yard.Awake) break;
+                if(yard.Yard==null) continue;
+                foreach(var pair in yard.Yard.Models.Values)
+                foreach(var robot in pair)
+                {
+                    var (at,box)=robot.Spoil;
+                    if(!at) continue;
+                    var center=at.TransformPoint(box.center);
+                    float distance=(center-eye).sqrMagnitude;
+                    // Nearest visible loads first, independent of pad order.
+                    int j=live;
+                    while(j>0 && sizes[j-1].w>distance)
+                    {
+                        if(j<Loads) { frames[j]=frames[j-1]; sizes[j]=sizes[j-1]; }
+                        j--;
+                    }
+                    if(j==Loads) continue;
+                    frames[j]=Matrix4x4.TRS(center,at.rotation,Vector3.one).inverse;
+                    sizes[j]=Joint(Vector3.Scale(box.extents,at.lossyScale)+Vector3.one*.012f,distance);
+                    if(live==0) reach=new Bounds(center,Vector3.zero);
+                    else reach.Encapsulate(center);
+                    if(live<Loads) live++;
+                }
+            }
+            Shader.SetGlobalVector("_FloraSpoil",Joint(reach.center,live));
+            if(live==0) return;
+            Shader.SetGlobalVector("_SpoilSpan",reach.extents+Vector3.one*3);
+            Shader.SetGlobalMatrixArray("_ToSpoil",frames);
+            Shader.SetGlobalVectorArray("_SpoilHalf",sizes);
+        }
+
         public void Apply(Expedition game,Quaternion inverse,double east,double north,float height)
         {
             int live=0;
@@ -230,6 +276,7 @@ namespace Heliopause
             else Shader.SetGlobalVector("_FloraTrike",Vector4.zero);
             bool legsActive=Legs(game,walking,up);
             Ship(game.steps);
+            Spoil(game);
             game.Crew?.Get<CrewTracks>()?.Apply();
             Shader.SetGlobalVector("_FloraContact",new Vector4(1,live,walking?motor.radius:0,legsActive?1:0));
         }
@@ -237,6 +284,7 @@ namespace Heliopause
         public void Reset()
         {
             CrewTracks.Clear();
+            Shader.SetGlobalVector("_FloraSpoil",Vector4.zero);
             count=next=0;
             ClearLegs();
             Shader.SetGlobalVector("_FloraWalker",Vector4.zero);

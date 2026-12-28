@@ -264,7 +264,7 @@ namespace Heliopause
                 ref var p=ref plots[i];
                 if(p.clipped<=0 || (!replay && !p.changed)) continue;
                 if(!replay) p.changed=false;
-                if(Regrow(p.root.kind,p.clipped,p.renewal,game.EcologyTime-p.clippedAt)>=1) continue;
+                if(Regrow(p.root.kind,p.clipped,p.renewal,game.EcologyTime-p.clippedAt,p.planet)>=1) continue;
                 entries.Add(new CrewPlants.Change {planet=p.planet,seed=p.terrain,
                     x=p.root.x,z=p.root.z,kind=p.root.kind,site=p.root.site,time=p.clippedAt,
                     clipped=p.clipped,renewal=p.renewal});
@@ -273,7 +273,7 @@ namespace Heliopause
 
         internal bool ApplyBrowse(in CrewPlants.Change c,double now)
         {
-            float remaining=Regrow(c.kind,c.clipped,c.renewal,now-c.time);
+            float remaining=Regrow(c.kind,c.clipped,c.renewal,now-c.time,c.planet);
             if(remaining>=1) return false;
             int slot=0;
             for(;slot<occupied;slot++)

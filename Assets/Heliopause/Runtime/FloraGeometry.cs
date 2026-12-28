@@ -43,7 +43,13 @@ namespace Heliopause
         {
             var plant = Grow(lineage,1);
             float height = .01f;
-            foreach (var p in plant.points) height = Max(height,p.y);
+            if (lineage.World==2 && lineage.Species==2)
+            {
+                // The curled lip presents the tallest profile to a tyre.
+                for (int i=0; i<plant.points.Count; i++)
+                    height = Max(height,plant.points[i].y+plant.tissue[i].y);
+            }
+            else foreach (var p in plant.points) height = Max(height,p.y);
             // The shader folds by the same softness.
             return new FloraBody(height,plant.stout,plant.pulp,Clamp01(lineage.Species-.74f),lineage.Stiffness);
         }
@@ -57,7 +63,7 @@ namespace Heliopause
             else if (lineage.World == 2)
             {
                 if (species == 1) plant.LensFern();
-                if (species == 2) plant.DewBells();
+                if (species == 2) plant.RaintripeLobes();
                 if (species == 3) plant.Duskmantle();
             }
             else if (lineage.World == 3)
@@ -81,7 +87,7 @@ namespace Heliopause
             plant.name = $"Flora {lineage.World}/{species}/{lineage.Variant} LOD{lod}";
             plant.collision = false;
             if (species == 0) plant.Canopy();
-            else if (lineage.World!=2 || species!=3) plant.Clump();
+            else if (lineage.World!=2 || species<2) plant.Clump();
             return plant;
         }
 
@@ -818,28 +824,6 @@ namespace Heliopause
                         Pick(6,2,1),lod==0,hinge.At(u));
                 }
                 if(lod==0) Bulb(arm.At(1),up*.153f,.043f,a,light,variant==2?Color.white:pollen,8,5,hinge.At(1));
-            }
-        }
-
-        void DewBells()
-        {
-            int leaves=Pick(11,7,4), steps=Pick(8,3,1);
-            for(int i=0;i<leaves;i++)
-            {
-                float a=Whorl(i), k=Sample(i+11);
-                var blade=new Shoot(down*.061f,Ray(a)*(.36f*lineage.Spread)+up*(.16f+.085f*k),up*.1f);
-                Blade(blade,Ray(a+PI*.5f),.001f*Pick(75,98,142),.17f,.38f,shade,light,.044f,
-                    Pick(9,3,1),lod==0,default,lod==0);
-            }
-            int flowers=variant==1?1:variant==2?3:2;
-            for(int i=0;i<flowers;i++)
-            {
-                float a=Whorl(i+6), k=Sample(i+54);
-                var stem=new Shoot(down*.054f,Ray(a)*(.21f*lineage.Spread)+up*((.47f+.08f*k)*lineage.Length),
-                    up*.162f-Ray(a)*.085f);
-                var hinge=new Bough(k);
-                Limb(stem,hinge,.012f,steps);
-                Bulb(stem.At(1),down*.148f,.063f,a,light,pollen,Pick(14,6,4),Pick(8,4,2),hinge.At(1));
             }
         }
 

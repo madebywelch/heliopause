@@ -57,7 +57,9 @@ namespace Heliopause
             SurfaceWind = surface.Wind;
             float storm = surface.Storm;
             float wind = Mathf.Clamp01(SurfaceWind.magnitude / 18);
-            float swell = OceanWorld.Swell(world,storm);
+            // There is no fetch under the continuous sheet on Rime. In openings
+            // the hull, boots and thrusters can still move the exposed water.
+            float swell = world==PackIce.Rime ? 0 : OceanWorld.Swell(world,storm);
             float gravity = Orbit.GravityAt(0), k = .178f, amplitude = 1.02f*swell;
             for (int i = 0; i < Bands; i++)
             {
@@ -82,7 +84,7 @@ namespace Heliopause
             // against the coast and drives taller breakers up the beach.
             float gale = Smooth(18,48,SurfaceWind.magnitude);
             surf = new Vector4((float)(seconds*beat % 1024),(float)(2*beat/(Slope*Math.Sqrt(gravity))),
-                swell*(.50f+.62f*wind)*(1+.55f*gale),.06f+.30f*swell*(.55f+.62f*wind)*(1+.45f*gale));
+                swell*(.50f+.62f*wind)*(1+.55f*gale),world==PackIce.Rime ? 0 : .06f+.30f*swell*(.55f+.62f*wind)*(1+.45f*gale));
         }
 
         // One value for each corner of a square grid that closes over the

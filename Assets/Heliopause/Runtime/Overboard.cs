@@ -159,7 +159,13 @@ namespace Heliopause
             Place();
         }
 
-        bool Ground(out float floor) => OceanWorld.TryGround(at.East,at.North,out floor);
+        bool Ground(out float floor)
+        {
+            if(OceanWorld.TryGround(at.East,at.North,out floor)) return true;
+            if(!game.Waters.Ice.Bears(at.East,at.North)) return false;
+            floor=-OpenOcean.Draft;
+            return true;
+        }
 
         float Surface()
         {

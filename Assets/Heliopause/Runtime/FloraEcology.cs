@@ -23,7 +23,10 @@ namespace Heliopause
             float detritus,double seconds=0)
         {
             if(line.Stiffness<=0) throw new ArgumentException("Uninitialized plant lineage.",nameof(line));
-            return new(line.World==2 && line.Species==3 ? FloraRole.PeatFormer : (FloraRole)line.Species,line.World,line.Seed,site,line.Width,line.Stiffness,
+            var role=(line.World,line.Species) switch {
+                (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
+            };
+            return new(role,line.World,line.Seed,site,line.Width,line.Stiffness,
                 sunlight,moisture,detritus,seconds);
         }
 
@@ -71,6 +74,9 @@ namespace Heliopause
                 FloraRole.Canopy     => (.80f,.62f,.56f,.40f,1.00f,21600f),
                 FloraRole.Understory => (.27f,.60f,.46f,.64f,.60f, 2400f),
                 FloraRole.Groundcover=> (.48f,.42f,.32f,.89f,.38f, 1200f),
+                // A lobe grows about 8 cm from sprout to adult. Give it
+                // 25 years to reach that size under the weak sun of Lumen.
+                FloraRole.GrazerFood when world==2 => (.22f,.33f,.09f,.85f,.67f,160*Raintripe.Year),
                 FloraRole.GrazerFood => (.70f,.50f,.38f,1.00f,.25f,  720f),
                 _                    => (   0,.78f,.83f,   0,   0,  450f)
             };

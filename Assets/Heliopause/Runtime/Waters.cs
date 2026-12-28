@@ -13,6 +13,7 @@ namespace Heliopause
     {
         readonly Expedition game;
         readonly SeaState sea=new();
+        internal readonly PackIce Ice=new();
         readonly System.Random dice=new(7719);
         // The moment and the place that the sea was last worked out for. A
         // landing or a jump can change the place within a frame.
@@ -717,6 +718,7 @@ namespace Heliopause
 
         internal void Tick(float dt)
         {
+            Ice.Follow(game);
             Eye=game.Outside ? Under(game.eyes.transform.position) : -100;
             var head=game.eyes.transform;
             if(game.Behind && game.Mounted is { } ride) { head=ride.Helmet; Head=game.Outside ? Under(head.position) : -100; }
@@ -744,6 +746,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Ice.Dispose();
             Shader.SetGlobalVector(FrameId,Vector4.zero);
             Shader.SetGlobalVector(LampId,Vector4.zero);
             Shader.SetGlobalTexture(MapId,null);

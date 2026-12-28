@@ -200,6 +200,7 @@ namespace Heliopause
         Mesh ridge;
         Material earth;
         Transform load;
+        internal (Transform at,Bounds box) Spoil => load && load.gameObject.activeInHierarchy?(load,ridge.bounds):default;
         internal void Push(Transform hull,float litres)
         {
             if(litres<=0)

@@ -108,6 +108,7 @@ namespace Heliopause
             if (rung) return ramp;
             var support = hit.collider;
             if (!support) return null;
+            if (support.gameObject.layer==Sightlines.Sea) return snow;
             var deck = support.transform;
             if (deck == berth || deck == pillow) return null;
             if (deck == steps || deck == toe || deck == sill || game.ObservedRamp is CargoRamp gate && deck.IsChildOf(gate.Root)) return ramp;

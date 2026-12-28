@@ -155,7 +155,7 @@ namespace Heliopause
                     root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
                     batch=(plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
                     life=new Vector4(plant.ecology.Age,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation,
-                        plant.ecology.Role==FloraRole.PeatFormer?plant.thaw:plant.remaining,plant.ecology.Growth)
+                        plant.Condition(species),plant.ecology.Growth)
                 };
                 return true;
             }

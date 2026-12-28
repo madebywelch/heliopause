@@ -15,11 +15,13 @@ namespace Heliopause
         {
             (0,0)=>"Tidewillow", (0,1)=>"Rainfern", (0,2)=>"Lantern Mat", (0,3)=>"Ribbon Sedge",
             (1,0)=>"Crown Spire", (1,1)=>"Shield Coral", (1,2)=>"Amber Cushion", (1,3)=>"Spear Reed",
-            (2,0)=>"Glass Mangrove", (2,1)=>"Lens Fern", (2,2)=>"Dew Bells", (2,3)=>"Duskmantle",
+            (2,0)=>"Glass Mangrove", (2,1)=>"Lens Fern", (2,2)=>"Raintripe", (2,3)=>"Duskmantle",
             (3,0)=>"Cairn Pine", (3,1)=>"Rimebrush", (3,2)=>"Frost Rosette", _=>"Quill Moss"
         };
 
-        public string Habitat => World==2 && Species==3
+        public string Habitat => World==2 && Species==2
+            ? Variant switch { 1=>"Dry ledges", 2=>"Seeping rock", _=>"Rock joints" }
+            : World==2 && Species==3
             ? Variant switch { 1=>"Dry hummocks", 2=>"Wet hollows", _=>"Damp lowlands" }
             : (World,Variant) switch
         {
@@ -65,9 +67,9 @@ namespace Heliopause
             (2,1,0)=>("Pool Lens Fern","Shallow bowls on arching stalks"),
             (2,1,1)=>("Shell Lens Fern","Small, deep cups clustered close to the root"),
             (2,1,2)=>("Mirror Lens Fern","Large overlapping bowls on long stalks"),
-            (2,2,0)=>("Peach Dew Bells","A pair of pendant flowers above a leaf fan"),
-            (2,2,1)=>("Solitary Dew Bells","One hanging flower sheltered by short leaves"),
-            (2,2,2)=>("Cascade Dew Bells","Three flowers on broad arching stems"),
+            (2,2,0)=>("Slate Raintripe","Overlapping lobes return nitrogen to the ground"),
+            (2,2,1)=>("Rim Raintripe","Short lobes curl rose side out in frost or drought"),
+            (2,2,2)=>("Veil Raintripe","Wide dark lobes open in rain or snowmelt"),
             (2,3,0)=>("Olive Duskmantle","Folded leaves in low cushions"),
             (2,3,1)=>("Rust Duskmantle","Copper tips on drier hummocks"),
             (2,3,2)=>("Fen Duskmantle","Dark cushions in wet ground"),

@@ -155,6 +155,8 @@ namespace Heliopause
                     foreach(var there in crew.At) if((at-there).sqrMagnitude<2*2) return false;
                 if(!site.Pads.TryGetValue(crew.Pad,out var pad) || pad.Full || !site.Fittings.TryGetValue(crew.Pad,out var f)) continue;
                 if(pad.Grading && crew.Id==charger) continue;
+                if(pad.Partner!=0 && site.Fittings.TryGetValue(pad.Partner,out var far) &&
+                    RobotWay.Off(at,new Vector2(far.Position.x,far.Position.z),far.Yaw*HomeFitting.Turn,Vector2.one*PadWork.Half)<.8f) return false;
                 var p=pad.In(f,at);
                 // An unstaffed outline has no stacks to avoid. Keep away from
                 // active lanes, but leave the crew a route to its own stands.

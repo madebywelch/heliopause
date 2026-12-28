@@ -117,9 +117,9 @@ namespace Heliopause
             // An unmatched cut leaves its reservation in place. Restore
             // the marks for the hand tool on just that section.
             bool hand=false;
-            if(occupied && !Pair)
+            if(occupied)
                 foreach(var (id,pad) in home.Pads)
-                    if(pad.Pass==PadWork.ByHand && home.Fittings.TryGetValue(id,out var f) &&
+                    if(pad.Pass==PadWork.ByHand && (Pair?pad.Partner>id:pad.Partner==0) && home.Fittings.TryGetValue(id,out var f) &&
                         f.X==first.X && f.Z==first.Z && f.Yaw==first.Yaw) { hand=true; break; }
             if(Booked!=occupied || measured!=home || Hand!=hand)
             {
@@ -136,7 +136,7 @@ namespace Heliopause
             if(Surface==HomeRefusal.Water) return;
             Rise=top.y-bottom.y;
             if(Surface!=HomeRefusal.Steep) return;
-            Blade=!Booked && !Pair && first.State==0 && PadWork.CanPush(bottom,top);
+            Blade=!Booked && first.State==0 && PadWork.CanPush(bottom,top);
             Vector2 Mark(Vector3 point)
             {
                 home.Plan(point,out var e,out var n);
@@ -265,7 +265,7 @@ namespace Heliopause
             var no=Send(edit);
             if(no!=HomeRefusal.None) return;
             if(home==draft) draft=null;
-            if(!Guest) game.CrewNotice(blade?"Blade queued. Keep the 6 m square clear":Served(home,fitting,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set the robots nearby");
+            if(!Guest) game.CrewNotice(blade?$"Blade queued. Keep the {survey.Size} strip clear":Served(home,fitting,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set the robots nearby");
             spent=true;
         }
 
@@ -329,7 +329,7 @@ namespace Heliopause
                 {
                     var home=SurveyYard(survey);
                     survey.Check(Field,home);
-                    canGrade=survey.Blade && Served(home,survey.Section(home),out _);
+                    canGrade=survey.Blade && HomeLedger.HasBlade(home,survey.Section(home),survey.Pair);
                     if(!survey.Booked && !spent && !Busy && k.Down(Act.Place)) OrderStrip(home,canGrade && k.Held(Act.Run));
                 }
             }

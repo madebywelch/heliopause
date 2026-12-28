@@ -12,6 +12,7 @@ namespace Heliopause
         internal const float Reach=.78f;
         readonly int world, records, changes;
         readonly double3 high,low;
+        readonly bool paired;
         readonly Dictionary<float,GroundChange> cuts=new(), fills=new();
         GroundChange wish, cut, fill;
         int probe;
@@ -20,8 +21,9 @@ namespace Heliopause
         internal bool Fresh => world==OceanWorld.World && !GroundLog.Guest && records==GroundLog.Order.Count &&
             changes==(GroundLedger.Current?.changes??0) && (GroundLedger.Current?.live.Count??0)==0;
 
-        internal BladePush(HomeSite site,Vector3 top,Vector3 bottom)
+        internal BladePush(HomeSite site,Vector3 top,Vector3 bottom,bool paired)
         {
+            this.paired=paired;
             world=site.Anchor.World;
             records=GroundLog.Order.Count;
             changes=GroundLedger.Current?.changes??0;
@@ -47,6 +49,11 @@ namespace Heliopause
             if(digging)
                 wish=new GroundChange(GroundKind.Dig,GroundForm.Passage,high-new double3(0,.07+.01*(i/10),0),
                     default,.18f+i%10*.01f,0,0,world);
+            // A wider bed can leave the two extremes far apart. Vary the
+            // width in centimetres too, keeping the same budget of 40 fills.
+            else if(paired)
+                wish=new GroundChange(GroundKind.Fill,GroundForm.Pad,low+new double3(0,.10+.04*(i/20),0),
+                    default,.20f+.01f*(i%10),i/10%2==0?.2f:.1f,0,world);
             else
                 wish=new GroundChange(GroundKind.Fill,GroundForm.Pad,low+new double3(0,.05+.01*(i%10),0),
                     default,.24f+.04f*(i/20),i/10%2==0?.2f:.1f,0,world);
@@ -90,6 +97,13 @@ namespace Heliopause
         bool BladeClear(View v,RobotCrew crew,int i,in HomeFitting spot)
         {
             if(!v.Awake || !v.Root || v.Site.Anchor.World!=OceanWorld.World) return false;
+            if(!ClearBed(v,crew,i,spot)) return false;
+            byte far=v.Site.Pads[spot.Id].Partner;
+            return far==0 || ClearBed(v,crew,i,v.Site.Fittings[far]);
+        }
+
+        bool ClearBed(View v,RobotCrew crew,int i,in HomeFitting spot)
+        {
             var center=spot.Position;
             var box=new Vector2(center.x,center.z);
             float yaw=spot.Yaw*HomeFitting.Turn;
@@ -119,8 +133,9 @@ namespace Heliopause
 
         static HomeRefusal Bed(HomeSite site,IHomeWorld world,HomeFitting spot,out Vector3 bottom,out Vector3 top)
         {
-            HomeFitting none=default;
-            return HomeLedger.MeasureBed(site,world,false,ref spot,ref none,out bottom,out top);
+            byte far=site.Pads[spot.Id].Partner;
+            var other=far==0?default:site.Fittings[far];
+            return HomeLedger.MeasureBed(site,world,far!=0,ref spot,ref other,out bottom,out top);
         }
 
         static Vector2 PlanPoint(Vector3 p) => new(p.x,p.z);
@@ -128,9 +143,9 @@ namespace Heliopause
         static bool GroundReady => GroundJudge.Idle && !GroundLog.Guest &&
             (GroundLedger.Current is not { } ground || ground.live.Count==0 && ground.news.Count==0 && ground.dirty.Count==0);
 
-        void ByHand(RobotCrew crew,PadWork pad)
+        void Stage(HomeSite site,RobotCrew crew,in HomeFitting spot,PadWork pad,byte pass)
         {
-            pad.Pass=PadWork.ByHand;
+            Ledger.Graded(site,spot,pad,pass);
             crew.Revision++;
             Touch();
         }
@@ -147,29 +162,35 @@ namespace Heliopause
             var no=Bed(site,this,spot,out var bottom,out var top);
             if(no==HomeRefusal.None)
             {
-                pad.Lift=(short)RoundToInt((top.y-site.Anchor.Level+PadWork.Over-spot.Position.y)*1000);
-                if(Paves(site,spot,pad)!=HomeRefusal.None) return;
-                pad.Pass=0;
-                crew.Revision++;
-                Touch();
+                var near=PadWork.Level(site,spot,top.y);
+                if(Paves(site,spot,near)!=HomeRefusal.None) return;
+                if(pad.Partner!=0)
+                {
+                    var other=site.Fittings[pad.Partner];
+                    var far=PadWork.Level(site,other,top.y);
+                    if(Paves(site,other,far)!=HomeRefusal.None) return;
+                    site.Pads[pad.Partner].Lift=far.Lift;
+                }
+                pad.Lift=near.Lift;
+                Stage(site,crew,spot,pad,0);
                 return;
             }
             if(pad.Pass>=PadWork.ByHand || u.Charge<RobotUnit.Ready) return;
             if(no!=HomeRefusal.Steep || !PadWork.CanPush(bottom,top) || GroundLog.Order.Count>GroundLog.Limit-2)
             {
-                ByHand(crew,pad);
+                Stage(site,crew,spot,pad,PadWork.ByHand);
                 return;
             }
             var high=PlanPoint(top);
             var low=PlanPoint(bottom);
             var off=(low-high).normalized*BladePush.Reach;
             var way=Route(v,crew.Id,crew.At[i],RobotPlan.Bay(charger,i,RobotPlan.Front),high-off);
-            if(way.Length>=RobotWay.Most) { ByHand(crew,pad); return; }
+            if(way.Length>=RobotWay.Most) { Stage(site,crew,spot,pad,PadWork.ByHand); return; }
             System.Array.Resize(ref way,way.Length+1);
             way[^1]=low-off;
             u.Begin(RobotTask.Blade);
             (u.From,u.FromYaw,u.Way,u.Charging,u.Held)=(crew.At[i]-u.Slip,crew.Yaw[i],way,false,false);
-            u.Push=new BladePush(site,top,bottom);
+            u.Push=new BladePush(site,top,bottom,pad.Partner!=0);
             crew.Left=0;
             crew.Revision++;
         }
@@ -189,13 +210,11 @@ namespace Heliopause
                 (PlanPoint(bottom)-to-off).sqrMagnitude<.001f)
             {
                 // The route and battery survive a save. A quote never does.
-                if(u.Push==null) { u.Push=new BladePush(v.Site,top,bottom); return; }
+                if(u.Push==null) { u.Push=new BladePush(v.Site,top,bottom,pad.Partner!=0); return; }
                 if(!u.Push.Done) return;
                 if(u.Push.Fresh)
                 {
-                    if(u.Push.Commit(GroundTool.Clock(game))) pad.Pass++;
-                    else pad.Pass=PadWork.ByHand;
-                    Touch();
+                    Stage(v.Site,crew,spot,pad,u.Push.Commit(GroundTool.Clock(game))?(byte)(pad.Pass+1):PadWork.ByHand);
                 }
             }
             Send(v,crew,charger,i,RobotTask.Home,crew.At[i]-u.Slip,crew.Yaw[i],spot,pad);

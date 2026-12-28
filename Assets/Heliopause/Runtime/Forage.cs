@@ -183,11 +183,11 @@ namespace Heliopause
                 plot.radius=1.05f;
                 var patch=plot.Here(world,seed)?Locate(in plot.root):null;
                 if(plot.clipped>0)
-                    plot.remaining=Regrow(plot.root.kind,plot.clipped,plot.renewal,now-plot.clippedAt);
+                    plot.remaining=Regrow(plot.root.kind,plot.clipped,plot.renewal,now-plot.clippedAt,plot.planet);
                 else
                 {
                     if(patch!=null) plot.renewal=patch.plants[plot.root.index].ecology.Regrowth;
-                    plot.remaining=Regrow(plot.root.kind,plot.remaining,plot.renewal,recovery);
+                    plot.remaining=Regrow(plot.root.kind,plot.remaining,plot.renewal,recovery,plot.planet);
                 }
                 if(patch!=null)
                 {
@@ -265,7 +265,9 @@ namespace Heliopause
             float duration=3+.68f*plant.ecology.Forage;
             plot.remaining=plant.remaining=Mathf.Max(Stubble,plant.remaining-dt*(1-Stubble)/duration);
             plot.renewal=plant.ecology.Regrowth;
-            if(game.Crew?.Active==true)
+            // The change per frame on Lumen is below float precision.
+            // Count from the bite itself, including in single-player games.
+            if(game.Crew?.Active==true || world==2 && root.kind==2)
             {
                 plot.clipped=plot.remaining;
                 plot.clippedAt=game.EcologyTime;
@@ -277,8 +279,12 @@ namespace Heliopause
             CompletedMeals++;
         }
 
-        internal static float Regrow(int kind,float clipped,float renewal,double elapsed) =>
-            Mathf.Min(1,clipped+(float)Math.Max(0,elapsed)*(.55f+.8f*renewal)/(kind==3?70:108));
+        internal static float Regrow(int kind,float clipped,float renewal,double elapsed,int planet=0)
+        {
+            // A hand-sized lobe grows back only a few millimetres a year.
+            float seconds=planet==2 && kind==2?40*Raintripe.Year:kind==3?70:108;
+            return Mathf.Min(1,clipped+(float)Math.Max(0,elapsed)*(.55f+.8f*renewal)/seconds);
+        }
 
         Patch Locate(in Forage.Root root)
         {

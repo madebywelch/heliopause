@@ -43,6 +43,7 @@ namespace Heliopause
         readonly Material ring,lens;
         readonly Light lamp;
         readonly RobotFire fire;
+        internal (Transform at,Bounds box) Spoil => fire.Spoil;
         readonly RobotSound sound;
         readonly Expedition game;
         readonly int number;

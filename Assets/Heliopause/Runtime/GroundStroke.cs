@@ -25,7 +25,8 @@ namespace Heliopause
             // it is pulled out, enter is the share of the heap that still stands
             // against it, and depth is that of the pit which opens beneath.
             Press,
-            Pit      // Open hole with slumped walls. Negative depth builds up.
+            Pit,     // Open hole with slumped walls. Negative depth builds up.
+            Fracture // Through ice only. Kept out of the height field.
         }
 
         internal readonly Op op;
