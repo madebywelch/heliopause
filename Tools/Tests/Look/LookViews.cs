@@ -64,7 +64,6 @@ namespace Heliopause
             };
             Application.logMessageReceived+=(message,trace,type)=>{
                 if(type is not (LogType.Exception or LogType.Error or LogType.Assert)) return;
-                if(trace.Contains("UnityEditor.Search.") && !trace.Contains("Heliopause.")) return;
                 failed=true;
                 File.AppendAllText(Path.Combine(Folder,"failure.txt"),message+"\n"+trace+"\n");
             };
@@ -79,7 +78,8 @@ namespace Heliopause
             // The Game view goes by the project's own setting while it draws. With that
             // one on, a frame that needs a new shader variant comes out in flat cyan.
             EditorSettings.asyncShaderCompilation=false;
-            EditorApplication.EnterPlaymode();
+            // Unity Search creates its first index on delayCall and skips it once play is pending.
+            EditorApplication.delayCall+=()=>EditorApplication.EnterPlaymode();
         }
 
         // Asked whenever a picture is drawn, because the answer differs outside of that

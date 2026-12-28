@@ -36,10 +36,10 @@ namespace Heliopause
             Mathf.Abs(game.transform.position.z-EntryZ)<1.30f;
 
         // Allow a stride at both ends, across the landing and turning at the foot.
-        internal bool OnOuterStair(Vector3 feet) => Folding ? Grounded && Ready && Steep(feet) :
-            Kestrel && Grounded && Ready &&
-            Mathf.Abs(feet.z-EntryZ)<1 && ((deck.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f ||
-                (toe.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f);
+        internal bool OnOuterStair(Vector3 feet) => OnDrop(feet) || (Folding ? Grounded && Ready && OwnFlight(feet) :
+            (Kestrel || flight.Count>0) && Grounded && Ready &&
+            Mathf.Abs(feet.z-RampStart.z)<1 && ((deck.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f ||
+                (toe.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f));
 
         public bool ReachShutter(Ray ray,float clear) => Moves && ReachShutter(ray,clear,game.Outside);
 
@@ -211,7 +211,9 @@ namespace Heliopause
 
         static Vector3 Swing(Vector3 point,Quaternion rotate) => Heel+rotate*(point-Heel);
 
-        bool KestrelHits(Vector3 center,Vector3 half,Quaternion pose)
+        bool KestrelHits(Vector3 center,Vector3 half,Quaternion pose) => HitsGround(center,half,pose,contacts);
+
+        static bool HitsGround(Vector3 center,Vector3 half,Quaternion pose,Collider[] contacts)
         {
             int n=Physics.OverlapBoxNonAlloc(center,half,contacts,pose,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++) if(HullSweep.Firm(contacts[i])) return true;
@@ -231,7 +233,7 @@ namespace Heliopause
         void FitKestrel()
         {
             Physics.SyncTransforms();
-            float low=-41,high=-9;
+            float low=KestrelLow,high=-9;
             pathBlocked=Touching(high);
             if(pathBlocked) { Fallback=true; return; }
             bool supported=Touching(low);

@@ -257,7 +257,7 @@ namespace Heliopause
         }
         Vector3 Ball() => new((float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f);
 
-        bool Cast(Vector3 from,Vector3 way,float far,out RaycastHit hit)
+        bool Cast(Vector3 from,Vector3 way,float far,out RaycastHit hit,Collider self=null)
         {
             // A box of the ship does not count where the thing itself is drawn behind its face.
             float behind=game.Outside ? .3f : 1.2f;
@@ -265,7 +265,7 @@ namespace Heliopause
             hit=drawn;
             int n=Physics.RaycastNonAlloc(from,way,hits,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
             for(int i=0;i<n;i++)
-                if(hits[i].collider!=player && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i].collider) &&
+                if(hits[i].collider!=player && hits[i].collider!=self && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i].collider) &&
                     !(seen && drawn.distance<hits[i].distance+behind && Drawn.Covers(hits[i].collider))) best=i;
             if(seen && drawn.distance<=far && (best<0 || drawn.distance<hits[best].distance)) return true;
             if(best<0) return false;
@@ -379,6 +379,7 @@ namespace Heliopause
                 if(ship==FoamClump.Planet)
                 {
                     var berth=Berth;
+                    into.Dug=GroundLedger.Current?.shown??0;
                     into.Spot=Place.Of(berth).Tread(berth.Rotation*d.At);
                     if(CrewCoordinates.Relative(berth,into.Spot,out into.At,out var turn)) into.Turn=turn;
                     into.Up=Quaternion.Inverse(into.Turn)*d.Normal;

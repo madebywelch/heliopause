@@ -169,6 +169,7 @@ namespace Heliopause
                 Hint(got.refusal);
             }
             else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
+            if(kind==GroundKind.Dig && got.Volume>0 && hopper>=Full) Hint("Canister full. Extra earth is lost");
         }
 
         void Hint(string text)

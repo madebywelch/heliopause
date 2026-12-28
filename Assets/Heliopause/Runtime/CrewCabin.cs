@@ -35,7 +35,7 @@ namespace Heliopause
                 Orbit=InOrbit, Warp=Warp, Holding=Holding, Afloat=Afloat,
                 Landed=!InOrbit && !Hovering && !WaterSite, Gear=GearDown,
                 Lights=systems.IsOn("Landing"),
-                Ramp=steps.Deployment, RampPitch=steps.Incline, RampExtension=steps.Reach,
+                Ramp=steps.Deployment, RampPitch=steps.Incline, RampExtension=steps.Laddered ? steps.Reach/BoardingLadder.TravelScale : steps.Reach,
                 RampFallback=steps.Fallback, RampStowed=steps.ManuallyStowed, RampBlocked=steps.Blocked,
                 RampProgress=CargoRamp?.Progress??0, RampSlope=CargoRamp?.SlopeDegrees??0,
                 RampRequested=RampRequested, BayOpen=Bay.Door.Open, BayProgress=Bay.Door.Progress,
@@ -414,12 +414,17 @@ namespace Heliopause
             manualStow=frame.RampStowed;
             pathBlocked=frame.RampBlocked;
             Fallback=frame.RampFallback;
-            if(Deployment==frame.Ramp && pitch==frame.RampPitch && extension==frame.RampExtension) return;
-            if(Laddered) { Set(frame.RampPitch,frame.Ramp,frame.RampExtension); return; }
-            pitch=frame.RampPitch;
-            extension=frame.RampExtension;
-            Deployment=frame.Ramp;
-            Pose();
+            if(Laddered) { Set(frame.RampPitch,frame.Ramp,frame.RampExtension*BoardingLadder.TravelScale); return; }
+            float deployment=frame.Ramp>.999f ? 1 : frame.Ramp;
+            if(Deployment!=deployment || pitch!=frame.RampPitch || extension!=frame.RampExtension)
+            {
+                pitch=frame.RampPitch;
+                extension=frame.RampExtension;
+                Deployment=deployment;
+                Pose();
+            }
+            flight.Follow(frame,deck.transform.parent,RampTip,Shoe(Folding ? deck : toe),Quaternion.identity,
+                game.ObservedHull,true,Time.deltaTime);
         }
     }
 }

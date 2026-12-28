@@ -804,8 +804,80 @@ namespace Heliopause
             UnityEngine.Object.Destroy(redraw);
         }
 
+        // crash-lamp: strike one of two fittings on the same live switch. Read
+        // the actual face nearest each fitting, even if they share a renderer.
+        static void Lamp(Expedition e)
+        {
+            var model=e.Model;
+            var (name,circuit)=model.Type.Name switch
+            {
+                "Swift"=>("cabin","Cabin"), "Turnstone"=>("well","Deck"), "Dray"=>("hold","Hold"),
+                _=>throw new ArgumentException("Use Swift, Turnstone or Dray for crash-lamp")
+            };
+            string finish=model.Type.Name+" lamp / "+name;
+            var lights=e.VesselLights;
+            var points=new System.Collections.Generic.List<Vector3>();
+            if(model.Works)
+            {
+                foreach(var (_,lamp) in model.Works.Lights) if(lamp.circuit==name) points.Add(lamp.position);
+            }
+            else foreach(var lamp in model.Rig.Plan.lamps) if(lamp.circuit==name) points.Add(lamp.position);
+
+            float Emission(Vector3 at)
+            {
+                float best=float.PositiveInfinity,value=-1;
+                var block=new MaterialPropertyBlock();
+                foreach(var part in model.Parts)
+                {
+                    if(part.Material!=finish) continue;
+                    var mesh=part.Transform.GetComponent<MeshFilter>().sharedMesh;
+                    var vertices=mesh.vertices;
+                    for(int slot=0;slot<mesh.subMeshCount;slot++)
+                    {
+                        var faces=mesh.GetTriangles(slot);
+                        for(int i=0;i<faces.Length;i+=3)
+                        {
+                            var p=(vertices[faces[i]]+vertices[faces[i+1]]+vertices[faces[i+2]])/3;
+                            float d=(model.Rest(part).MultiplyPoint3x4(p)-at).sqrMagnitude;
+                            if(d>=best) continue;
+                            best=d;
+                            part.Renderer.GetPropertyBlock(block,slot);
+                            if(block.isEmpty) part.Renderer.GetPropertyBlock(block);
+                            value=(block.HasColor("_EmissionColor") ? block.GetColor("_EmissionColor") :
+                                part.Renderer.sharedMaterials[slot].GetColor("_EmissionColor")).maxColorComponent;
+                        }
+                    }
+                }
+                if(best>.4f*.4f) throw new Exception($"Missing {finish} at {at}, distance {Mathf.Sqrt(best)}");
+                return value;
+            }
+            var beam=Array.Find(model.GetComponentsInChildren<Light>(true),
+                l=>Vector3.Distance(l.transform.position,points[0])<.25f);
+            bool Check(string phase,bool on,bool power=true)
+            {
+                float hit=Emission(points[0]),other=Emission(points[1]);
+                Debug.Log($"LOOK lamp {model.Type.Name} {phase} switch={e.systems.IsOn(circuit)} beam={beam.enabled} glass={hit} neighbour={other}");
+                return e.systems.IsOn(circuit)==power && beam.enabled==on && (hit>0)==on && (other>0)==power;
+            }
+            bool pass=Check("working",true);
+            lights.Impact(points[0],5);
+            pass&=Check("broken",false);
+            lights.Repair();
+            pass&=Check("repaired",true);
+            lights.Impact(points[0],5);
+            string control=circuit=="Cabin" ? TouchBoard.Room : circuit;
+            e.systems.Toggle(control);
+            lights.Repair();
+            pass&=Check("repaired off",false,false);
+            e.systems.Toggle(control);
+            if(control==TouchBoard.Room) e.systems.Toggle(control); // Off, night, full.
+            pass&=Check("relit",true);
+            if(!pass) throw new Exception("Lamp or adjacent glass did not follow the fitting");
+        }
+
         public static IEnumerator Visit(Expedition e,string only,Camera shoot)
         {
+            if(only=="crash-lamp") { Lamp(e); yield break; }
             var grounds=new[]{("soil",0),("sand",1),("dune",1),("rock",0),("snow",3)};
             var ways=new[]{("nose",72f,74f,0f,0f),("belly",0,84,0,0),("shallow",5,13,0,0),
                 // Outside the matrix, with the speed that they have unless a view names one.

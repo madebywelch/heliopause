@@ -101,7 +101,8 @@ namespace Heliopause
         internal void Lay(Expedition game,in GroundStroke hole,float hard)
         {
             // What lies here from an earlier pull stays. Room is made at its expense.
-            if(world!=OceanWorld.World || count>0 && Ship(game).sqrMagnitude>90*90) count=0;
+            if(world!=OceanWorld.World || count>0 && (Ship(game).sqrMagnitude>90*90 ||
+                Math.Abs(hole.east-east)>60 || Math.Abs(ImpactField.Wrap(hole.north-north))>60)) count=0;
             if(count==0)
             {
                 world=OceanWorld.World;
@@ -114,7 +115,7 @@ namespace Heliopause
             // Sand and snow have no crust to speak of. They come up in small lumps.
             float broad=(Runs(world,hole.east,hole.north) ? .6f : 1)*Mathf.Lerp(.8f,1.45f,hard);
             int id=(int)(hole.seed*1e6f), made=0;
-            float edge=hole.radius;
+            float edge=hole.Girth;
             for(int ring=0;ring<3;ring++)
             {
                 float away=edge+broad*(.15f+.95f*ring), round=2*Mathf.PI*away, girth=round+2*hole.length;
@@ -153,7 +154,7 @@ namespace Heliopause
         }
 
         // The soil gives. The slabs go up and outwards, as high as this gravity lets them.
-        internal void Burst(Expedition game,float hard)
+        internal void Fling(float hard)
         {
             float g=Orbit.GravityAt(0);
             for(int i=0;i<count;i++)
@@ -169,6 +170,11 @@ namespace Heliopause
                 var over=Vector3.Cross(Vector3.up,slab.out_);
                 slab.spin=over*((.4f+2.6f*force)*Mathf.Sqrt(.3f+g/9))+.7f*force*new Vector3(slab.seed-.5f,Mathf.Repeat(slab.seed*7,1)-.5f,Mathf.Repeat(slab.seed*13,1)-.5f);
             }
+        }
+
+        internal void Burst(Expedition game,float hard)
+        {
+            Fling(hard);
             // Some of it lies on her where the ground had closed over her back.
             var form=HullForm.Current;
             int riders=Mathf.RoundToInt(16*hard);

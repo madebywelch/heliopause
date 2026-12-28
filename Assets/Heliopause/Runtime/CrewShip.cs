@@ -10,7 +10,10 @@ namespace Heliopause
     public sealed partial class CrewShip : IDisposable
     {
         readonly Expedition game;
-        readonly Transform root, contacts, hatch, ramp, tongue, deck, toe;
+        readonly Transform root, contacts, hatch, ramp, tongue, deck;
+        readonly BoxCollider toe;
+        BoardingSteps.DropFlight flight;
+        Vector3 stairTip;
         readonly BoxCollider[] rails=new BoxCollider[2];
         readonly Quaternion bind;
         readonly Transform[] posts=new Transform[4],grips=new Transform[4];
@@ -83,7 +86,7 @@ namespace Heliopause
             Box(new(0,.81f,6.32f),new(2.91f,1.53f,1.34f));
             foreach(var fairing in HullSweep.Fairings) Box(fairing.center,fairing.size);
             deck=Panel(new(1.312f,.10f,1.026f)).transform;
-            toe=Panel(new(1.392f,.058f,.944f)).transform;
+            toe=Panel(new(1.392f,.058f,.944f));
             for(int i=0;i<rails.Length;i++) rails[i]=Panel(Vector3.one);
             for(int i=0;i<4;i++)
             {
@@ -286,8 +289,9 @@ namespace Heliopause
             if(solid)
             {
                 deck.SetLocalPositionAndRotation(hinge+tilt*new Vector3(.672f,-.018f,0),tilt);
-                toe.SetLocalPositionAndRotation(hinge+tilt*new Vector3(.856f+slide.x,-.033f,0),tilt);
             }
+            toe.transform.SetLocalPositionAndRotation(hinge+tilt*new Vector3(.856f+slide.x,-.033f,0),tilt);
+            stairTip=BoardingSteps.RampEnd(tilt,slide.x);
             for(int i=0;i<4;i++)
             {
                 int side=i<2?-1:1;
@@ -418,6 +422,7 @@ namespace Heliopause
         {
             if(!root || !root.gameObject.activeSelf) return;
             root.gameObject.SetActive(false);
+            flight?.Stow();
             kestrel?.Depart();
         }
 
@@ -427,6 +432,7 @@ namespace Heliopause
             slings=null;
             Hide();
             ClearDamage();
+            flight?.Dispose();
             kestrel?.Dispose();
             if(root) Object.Destroy(root.gameObject);
         }

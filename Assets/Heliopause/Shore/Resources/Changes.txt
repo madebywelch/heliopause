@@ -1,3 +1,13 @@
+0147
+- Extra steps reach uneven ground below a raised hatch
+- Visiting pilots can walk on those steps too
+- Walk past low ledges without ducking into the wall
+- Watch soil move between the earth mover and the ground
+- Walls block digging and pouring
+- Foam settles when you dig away the ground underneath it
+- Broken lamps go dark and the back of the hand lamp lights up
+- Smoother crash audio and visible ground breaks for crew
+
 0146
 - Scroll through tools and see the name of the item in hand
 - Hold Shift and scroll to switch while building or moving soil

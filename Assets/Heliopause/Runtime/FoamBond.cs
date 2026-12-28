@@ -33,6 +33,8 @@ namespace Heliopause
         internal readonly List<(bool known,Vector3 at,Quaternion turn)> Seen=new();
         // It goes with one moving part, and this is where it is in the axes of that.
         internal bool Riding, Loose;
+        internal int Dug;
+        internal Collider Shell => shell;
         internal FoamHold Carrier;
         internal Vector3 InAt, Velocity;
         internal Quaternion InTurn;
@@ -232,7 +234,7 @@ namespace Heliopause
         }
 
         // For foam from a save or a friend, which only knows where it is.
-        bool Find(Vector3 at,Vector3 up,int ship,bool outer,out FoamHold hold)
+        bool Find(Vector3 at,Vector3 up,int ship,bool outer,out FoamHold hold,Collider self=null)
         {
             hold=default;
             bool aboard=!outer && ship==Deck && Drawn.Ready;
@@ -243,13 +245,14 @@ namespace Heliopause
             for(int i=0;i<n;i++)
             {
                 var c=touching[i];
-                if(c==player || aboard && Drawn.Covers(c)) continue;
+                if(c==player || c==self || aboard && Drawn.Covers(c)) continue;
                 float far=c is MeshCollider { convex:false } ? .0004f : (c.ClosestPoint(at)-at).sqrMagnitude+1e-7f*c.bounds.size.magnitude;
                 if(far>=near) continue;
                 near=far;
                 best=c;
             }
-            if(!best && Cast(at+up*.06f,-up,outer?1.4f:.14f,out var hit)) best=hit.collider;
+            // The reach through simplified hull plating must not bridge a pit.
+            if(!best && Cast(at+up*.06f,-up,outer && ship!=FoamClump.Planet?1.4f:.14f,out var hit,self)) best=hit.collider;
             if(!best) return outer && ship!=FoamClump.Planet; // What stops a boot there is simpler than the plates.
             hold=Under(best,at,ship);
             return true;
@@ -332,13 +335,20 @@ namespace Heliopause
                 }
                 c.Release();
             }
-            if(c.Ship==FoamClump.Planet && !still) return;
+            if(c.Ship==FoamClump.Planet)
+            {
+                if(!still) return;
+                // Check only fixed contacts near a new cut, including a bank still sliding.
+                if(GroundLedger.Stirred(ref c.Dug,c.Spot.East,c.Spot.North,1))
+                    for(int i=0;i<c.Blobs.Count;i++)
+                        if(c.On(i)==FoamClump.Fixed) c.Stick(i,FoamClump.Unheld);
+            }
             var back=Quaternion.Inverse(turn);
             int lost=0;
             for(int i=0;i<c.Blobs.Count;i++)
             {
                 if(c.On(i)!=FoamClump.Unheld) continue;
-                if(!Find(at+turn*c.Foot(i),turn*c.Up,c.Ship,c.Outer,out var hold)) { lost++; continue; }
+                if(!Find(at+turn*c.Foot(i),turn*c.Up,c.Ship,c.Outer,out var hold,c.Shell)) { lost++; continue; }
                 int was=c.Holds.Count;
                 byte k=FoamClump.Fixed;
                 if(hold.Body)
@@ -476,7 +486,7 @@ namespace Heliopause
             var step=c.Velocity*dt;
             var middle=at+turn*c.Reach.center;
             float far=step.magnitude;
-            if(far>1e-6f && Cast(middle,step/far,far+.045f,out var hit))
+            if(far>1e-6f && Cast(middle,step/far,far+.045f,out var hit,c.Shell))
             {
                 var back=Quaternion.Inverse(turn);
                 at+=hit.point-middle;

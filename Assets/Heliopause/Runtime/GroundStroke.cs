@@ -55,7 +55,7 @@ namespace Heliopause
         internal float Extent => length + (op == Op.Scar ? ScarReach * radius : radius + reach + (Opening ? depth : 0));
         internal bool Opening => op == Op.Press && enter < 1;
         // Nobody digs with this taper, so such a pit is known to come from a hull.
-        bool Left => op == Op.Pit && (enter == Shallow || enter == Torn);
+        internal bool Left => op == Op.Pit && (enter == Shallow || enter == Torn);
         bool Ragged => op == Op.Press || op == Op.Pit && enter == Torn;
         // Half width and banks as the tool itself made them.
         internal float Girth => Left ? radius - (Ragged ? Widen : 1) * depth : radius;

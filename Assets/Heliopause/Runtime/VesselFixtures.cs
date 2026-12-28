@@ -7,7 +7,7 @@ namespace Heliopause
     {
         sealed class Fixture
         {
-            public string circuit,label;
+            public string circuit,label,finish;
             public Bounds bounds;
             public Light lamp,bounce;
             public Renderer lens;
@@ -249,7 +249,8 @@ namespace Heliopause
                 circuits.Add(fitting.circuit);
                 // Without a shadow it would light the ground through the deck.
                 if(fitting.kind=="room") lamp.range=Mathf.Min(lamp.range,fitting.position.y-ShipPlan.Load(vessel.Hull.Plan).legs[0].sole.y+.23f);
-                fixtures.Add(new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,bounds=new Bounds(fitting.position,Vector3.one*.12f) });
+                fixtures.Add(new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,
+                    finish=hull.Parts.Type.Name+" lamp / "+fitting.circuit,bounds=new Bounds(fitting.position,Vector3.one*.12f) });
                 if(circuit=="Porch") floods.Add(lamp);
             }
         }
@@ -265,7 +266,8 @@ namespace Heliopause
                 var lamp=go.AddComponent<Light>();
                 lamp.type=LightType.Spot;
                 (lamp.range,lamp.intensity,lamp.spotAngle,lamp.innerSpotAngle)=(range,intensity,spread,spread*.45f);
-                fixtures.Add(new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,bounds=new Bounds(at,Vector3.one*.12f) });
+                fixtures.Add(new Fixture{ lamp=lamp,label=fitting.label,circuit=circuit,
+                    finish=fitting.finish,bounds=new Bounds(at,Vector3.one*.12f) });
                 return lamp;
             }
             foreach(var fitting in rig.Plan.lamps)
@@ -349,12 +351,8 @@ namespace Heliopause
         void Split(ShipRig rig,KestrelModel.Part part)
         {
             var mesh=part.Mesh;
-            var points=mesh.vertices;
-            var faces=mesh.triangles;
-            var groups=new Dictionary<string,List<int>>();
-            for(int i=0;i<faces.Length;i+=3)
+            var groups=Faces(mesh,0,middle=>
             {
-                var middle=(points[faces[i]]+points[faces[i+1]]+points[faces[i+2]])/3;
                 ShipPlan.Lamp nearest=null;
                 float best=float.PositiveInfinity;
                 foreach(var fitting in rig.Plan.lamps)
@@ -363,12 +361,8 @@ namespace Heliopause
                     float d=(fitting.position-middle).sqrMagnitude;
                     if(d<best) (nearest,best)=(fitting,d);
                 }
-                string circuit=Circuit(nearest)??"Work";
-                if(!groups.TryGetValue(circuit,out var list)) groups.Add(circuit,list=new());
-                list.Add(faces[i]);
-                list.Add(faces[i+1]);
-                list.Add(faces[i+2]);
-            }
+                return Circuit(nearest)??"Work";
+            });
             if(groups.Count==1)
             {
                 foreach(string only in groups.Keys) Bulb(part.Renderer,only);
@@ -392,10 +386,89 @@ namespace Heliopause
         readonly List<(Material paint,string circuit,Color tint,Color glow)> bulbs=new();
         static readonly Color Unlit=new(.24f,.24f,.22f);
 
+        static Dictionary<T,List<int>> Faces<T>(Mesh mesh,int slot,System.Func<Vector3,T> owner)
+        {
+            var points=mesh.vertices;
+            var faces=mesh.GetTriangles(slot);
+            var groups=new Dictionary<T,List<int>>();
+            for(int i=0;i<faces.Length;i+=3)
+            {
+                var middle=(points[faces[i]]+points[faces[i+1]]+points[faces[i+2]])/3;
+                var key=owner(middle);
+                if(!groups.TryGetValue(key,out var list)) groups.Add(key,list=new());
+                list.Add(faces[i]);
+                list.Add(faces[i+1]);
+                list.Add(faces[i+2]);
+            }
+            return groups;
+        }
+
+        // Keep the normal single draw per switch until a fitting fails. Each
+        // level can combine different lamps, even on the same piece of glass.
+        readonly HashSet<string> separated=new();
+        readonly List<(Renderer lens,int slot,Fixture lamp)> independent=new();
+
+        void Separate(string finish)
+        {
+            var lamps=fixtures.FindAll(f=>f.finish==finish);
+            BindGlass(vessel.Model);
+            foreach(string asset in vessel.Model.Type.Coarser) BindGlass(vessel.Model.Level(asset));
+
+            void BindGlass(KestrelModel model)
+            {
+                foreach(var part in model.Parts)
+                {
+                    if(part.Material!=finish) continue;
+                    var filter=part.Transform.GetComponent<MeshFilter>();
+                    // The Dray already split this mesh by switch. Retain each
+                    // slot's paint, including the dim setting and its switch.
+                    var source=filter.sharedMesh;
+                    var paints=part.Renderer.sharedMaterials;
+                    var rest=vessel.Model.Rest(part);
+                    var groups=new List<(int slot,Fixture lamp,List<int> faces)>();
+                    for(int slot=0;slot<source.subMeshCount;slot++)
+                        foreach(var (lamp,faces) in Faces(source,slot,NearestLamp)) groups.Add((slot,lamp,faces));
+
+                    Fixture NearestLamp(Vector3 middle)
+                    {
+                        var at=rest.MultiplyPoint3x4(middle);
+                        float best=float.PositiveInfinity;
+                        Fixture nearest=null;
+                        foreach(var lamp in lamps)
+                        {
+                            float d=(at-lamp.bounds.center).sqrMagnitude;
+                            if(d<best) (nearest,best)=(lamp,d);
+                        }
+                        return nearest;
+                    }
+                    if(groups.Count<=source.subMeshCount)
+                    {
+                        foreach(var group in groups) independent.Add((part.Renderer,group.slot,group.lamp));
+                        continue;
+                    }
+                    var shape=Object.Instantiate(source);
+                    lenses.Add(shape);
+                    shape.subMeshCount=groups.Count;
+                    var materials=new Material[groups.Count];
+                    int index=0;
+                    foreach(var (slot,lamp,faces) in groups)
+                    {
+                        shape.SetTriangles(faces,index,false);
+                        materials[index]=paints[slot];
+                        independent.Add((part.Renderer,index++,lamp));
+                    }
+                    filter.sharedMesh=shape;
+                    part.Renderer.sharedMaterials=materials;
+                }
+            }
+        }
+
         void Shine(Expedition game)
         {
             if(game.Model && game.Model.Works)
                 foreach(string circuit in circuits) game.Model.Works.Glow(circuit,game.systems.IsOn(Circuit(circuit)));
+            foreach(var f in fixtures)
+                if((f.broken || f.dark) && f.finish!=null && separated.Add(f.finish)) Separate(f.finish);
             // The glass follows its lamp, which at night burns low in the rooms.
             float Burning(string circuit) => game.systems.IsOn(circuit) ? 1 : circuit=="Cabin" && resting ? Glimmer : 0;
             foreach(var (lens,circuit,tint,glow) in lit)
@@ -412,6 +485,14 @@ namespace Heliopause
                 paint.SetColor("_EmissionColor",glow*on);
                 paint.SetColor("_BaseColor",on>0 ? tint : Unlit);
             }
+            // A material slot overrides the whole-renderer block. Clearing it
+            // on repair restores the current switch, even if it changed meanwhile.
+            if(independent.Count==0) return;
+            block.Clear();
+            block.SetColor("_EmissionColor",Color.black);
+            block.SetColor("_BaseColor",new Color(.046f,.038f,.032f));
+            foreach(var (lens,slot,lamp) in independent)
+                lens.SetPropertyBlock(lamp.broken || lamp.dark ? block : null,slot);
         }
 
         // The ones farther off keep their glowing lens. In daylight none of them

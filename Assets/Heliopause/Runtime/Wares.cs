@@ -69,7 +69,22 @@ namespace Heliopause
                 void Tube(int mat,float z,float d,float length,float bevel) => Body(mat,new(0,118,z),d,d,length,d*.5f,bevel);
                 Body(Alloy,new(0,72,4),46,44,30,9,4,Vertical);
                 Body(Pale,new(0,118,10),96,86,92,20,9);
-                Body(Rubber,new(0,118,-36),86,76,8,16,3);
+                // The rear cover seats on a rubber gasket. A narrow light pipe
+                // carries a trace of the working lens through the top of the cover.
+                Body(Rubber,new(0,118,-36),90,80,7,17,2);
+                Body(Pale,new(0,118,-42),84,74,10,15,4);
+                Body(Alloy,new(0,142,-47),29,8,4,4,1.5f);
+                Body(Shine,new(0,142,19),15,1.8f,137,.9f,.5f);
+                for(int s=-1;s<=1;s+=2)
+                for(int h=-1;h<=1;h+=2)
+                {
+                    var seat=new Vector3(s*30,118+h*25,-47);
+                    Body(Steel,seat,6,6,2.5f,3,.7f);
+                    Body(Rubber,seat-Vector3.forward,3.5f,1,1,.48f,.3f,Quaternion.Euler(0,0,30*s*h));
+                }
+                // The rear heat sink continues the fins around the barrel.
+                Body(Alloy,new(0,112,-36),50,39,26,6,1.5f);
+                for(int i=-2;i<=2;i++) Body(Steel,new(i*9,112,-51),3,35,8,1.5f,1.2f);
                 for(int i=0;i<5;i++) Body(Alloy,new(0,118,-14+i*11),100,90,3,20,1.2f);
                 Tube(Alloy,62,98,22,4);
                 Tube(AmberSeal,72,100,5,1.6f);

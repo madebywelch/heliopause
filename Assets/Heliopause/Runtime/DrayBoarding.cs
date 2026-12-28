@@ -11,8 +11,6 @@ namespace Heliopause
         const float PlugOut=.135f, PlugAft=1.24f;
         // Seconds for the rails, the ladder, and for a ladder that something has hit.
         const float RailTime=.45f, DropTime=1.1f, Spring=.35f, Shy=1.5f;
-        // How deep the ground may lie under the hinge, beyond the last rung.
-        const float Hang=1.1f;
         ShipRig hoist;
         BoardingLadder ladder;
         BoxCollider plugLeaf;
@@ -59,7 +57,11 @@ namespace Heliopause
             Slide(0);
         }
 
-        void OnDestroy() => ladder?.Dispose();
+        void OnDestroy()
+        {
+            ladder?.Dispose();
+            flight.Dispose();
+        }
 
         // The ladder cannot bring anyone in or out. The line from the door does, as from
         // a wreck.
@@ -128,7 +130,7 @@ namespace Heliopause
             // Nothing below it can have changed while it is away and the door is shut.
             if(open || ladder.Out>0 || !sampled || Time.time>=retry) { Feel(); retry=Time.time+.5f; }
             sampled=true;
-            Fallback=Grounded && depth>BoardingLadder.Length+BoardingLadder.Full+Hang;
+            Fallback=Grounded && !ladder.CanLand(depth);
             bool room=struck<=0 && ladder.Room(depth);
             float rails=Mathf.MoveTowards(ladder.Rails,open || ladder.Out>0 ? 1 : 0,dt/RailTime);
             float way=Mathf.MoveTowards(ladder.Out,open && room && ladder.Rails>.6f ? 1 : 0,dt/(open && !room ? Spring : DropTime));
@@ -157,7 +159,27 @@ namespace Heliopause
 
         // The treads stand too steep for the walking capsule. Whoever sets foot
         // on them climbs by the same sweep as on a banked hull.
-        internal bool Steep(Vector3 feet) => Folding && extension<=.9f && Deployment==1 && OnFlight(game.ObservedHull,feet) && feet.y<.2f && feet.y>stairFoot.y-.8f;
+        bool OwnFlight(Vector3 feet) => Folding && extension<=.9f && Deployment==1 && OnFlight(game.ObservedHull,feet) &&
+            feet.y<.2f && feet.y>stairFoot.y-.8f;
+
+        // A visitor can reach another Swift on foot without swapping decks.
+        // Only nearby, solid flights participate in the steep stair sweep.
+        internal readonly System.Collections.Generic.Dictionary<Collider,(Transform root,ShipType ship)> visiting=new();
+
+        bool VisitingFlight(Vector3 feet,bool sill)
+        {
+            foreach(var (shape,at) in visiting)
+            {
+                if(!shape || !shape.enabled || !shape.gameObject.activeInHierarchy) continue;
+                var local=at.root.InverseTransformPoint(feet);
+                if(local.y>=.2f || !OnFlight(at.ship,local)) continue;
+                var stair=ShipPlan.Load(at.ship.Plan).stair;
+                if(local.y>stair.foot.y-.8f && (!sill || local.x*at.ship.Entry.Out<Mathf.Abs(stair.top.x)+.35f)) return true;
+            }
+            return false;
+        }
+
+        internal bool Steep(Vector3 feet) => OwnFlight(feet) || VisitingFlight(feet,false);
 
         // Beside the hull, over the treads or just before them.
         internal static bool OnFlight(ShipType ship,Vector3 feet)
@@ -174,7 +196,7 @@ namespace Heliopause
         // Where the ground falls away the stair hangs lower than its parked place,
         // and its top tread up to 0.37 m under the sill. That is one long step.
         internal const float SillStep=.45f;
-        internal bool AtSill(Vector3 feet) => Steep(feet) && feet.x*Out<Mathf.Abs(stairTop.x)+.35f;
+        internal bool AtSill(Vector3 feet) => OwnFlight(feet) && feet.x*Out<Mathf.Abs(stairTop.x)+.35f || VisitingFlight(feet,true);
 
         bool HoistSweep(Vector3 feet) => Mathf.Abs(feet.z-stairFoot.z)<.85f && feet.x*Out>game.Hull.Entry.Seal-.11f && feet.x*Out<Mathf.Abs(stairFoot.x)+.55f;
 
@@ -229,15 +251,7 @@ namespace Heliopause
             Fallback=HoistDrop(stairFoot+Vector3.up*high)>.2f;
         }
 
-        float HoistDrop(Vector3 foot)
-        {
-            float ground=float.NegativeInfinity;
-            int count=Physics.RaycastNonAlloc(foot+new Vector3(.12f*Out,.26f,0),Vector3.down,hits,3,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++)
-                if(HullSweep.Firm(hits[i].collider)) ground=Mathf.Max(ground,hits[i].point.y);
-            return Mathf.Abs(foot.y-ground);
-        }
+        float HoistDrop(Vector3 foot) => Gap(foot,Quaternion.identity,hits,.12f*Out);
 
         void PoseFold()
         {

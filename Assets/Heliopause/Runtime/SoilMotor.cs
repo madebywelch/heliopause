@@ -188,7 +188,13 @@ namespace Heliopause
                 // What only grazes his shoulder is a plate on the wall. Then the middle of him counts.
                 bool Roof(float round,out RaycastHit hit) => Physics.SphereCast(at-Up*round,round,Up,out hit,standing-low+spare+lift,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 if(Roof(wide,out var roof) && (soft || Vector3.Dot(roof.normal,Up)<-.5f || Roof(.6f*wide,out roof)))
-                    room=Mathf.Min(room,low+roof.distance-spare-lift);
+                {
+                    // A kerb can look like a stair down. Stop at a shelf ahead that
+                    // even a crouched body cannot pass, before allowing for a tread.
+                    float clearance=low+roof.distance;
+                    if(!soft && i>0 && clearance<Lowest) break;
+                    room=Mathf.Min(room,clearance-spare-lift);
+                }
             }
             Stoops=!soft && lift==0 && room<standing;
             room=Mathf.Max(least,room);

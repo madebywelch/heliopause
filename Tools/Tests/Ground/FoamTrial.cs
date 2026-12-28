@@ -116,6 +116,7 @@ namespace Heliopause
             bool ship=wanted.Contains("small") || wanted.Contains("large") || wanted.Contains("gasket") || wanted.Contains("pane") || wanted.Contains("blow") || wanted.Contains("save") || wanted.Contains("space") || wanted.Contains("pad");
             if(wanted.Contains("use")) yield return Use(wanted);
             if(wanted.Contains("shelter")) yield return Shelter();
+            if(wanted.Contains("undercut")) yield return Undercut();
             if(wanted.Contains("ground")) yield return Ground();
             if(ship)
             {
@@ -411,6 +412,63 @@ namespace Heliopause
             yield return Turn(skin,2,.5f);
             Say($"space: at {game.transform.position:F2} {string.Join(" ",game.Foam.All.Select(c=>$"[ship {c.Ship} outer {c.Outer} cold {c.Cold} blobs {c.Blobs.Count} at {c.At:F2}]"))}");
             Film("b-after");
+        }
+
+        // dig-trial-foam-undercut. A shallow cut leaves the new floor within
+        // the reach of the long ray used to find a ship's outer plating.
+        static IEnumerator Undercut()
+        {
+            yield return Play(1);
+            GroundWrecks.game=game;
+            var yard=game.Foam;
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            RaycastHit Floor(Vector3 at)
+            {
+                if(!Physics.Raycast(at+up*8,-up,out var hit,30) || !GroundBed.Terrain(hit.collider))
+                    throw new InvalidOperationException($"Expected bare ground at {at}, found {hit.collider}");
+                return hit;
+            }
+            FoamClump Spray(Vector3 at)
+            {
+                var hit=Floor(at);
+                yard.Take(FoamClump.Planet,new FoamYard.Drop { At=hit.point, Normal=hit.normal, Seconds=.08f, Outer=true },hit.collider);
+                return yard.All.Last();
+            }
+            var lump=Spray(Vector3.right*12);
+            var hard=Spray(Vector3.right*12.45f);
+            hard.Age=65;
+            var beside=Spray(Vector3.right*15);
+            var hull=new Vector3(2,1,1);
+            yard.Take(FoamClump.Mine,new FoamYard.Drop { At=hull, Normal=Vector3.right, Seconds=.08f, Outer=true });
+            yard.Set(new FoamSeal { Any=true, Hole=HullDamage.Hole(hull,Vector3.right,HullDamage.Pane.None,false),
+                Inner=hull-Vector3.right*.3f, Into=Vector3.left, Wide=.1f });
+            yield return Play(.5f);
+            if(!hard.Solid) throw new InvalidOperationException("The hardened lump has no collider");
+            var hardStart=hard.At;
+            var saved=yard.Capture();
+            var start=lump.At;
+            var other=beside.At;
+            var p=game.Rotation*start;
+            float volume=GroundWrecks.Dig(GroundWrecks.East+p.x,game.Local.Position.y+p.y-.15,GroundWrecks.North+p.z,.8f);
+            yield return GroundWrecks.Settle();
+            yield return Play(1.5f);
+            var floor=Floor(start).point;
+            float depth=Vector3.Dot(start-floor,up);
+            float drop=Vector3.Dot(start-lump.At,up);
+            float hardDrop=Vector3.Dot(hardStart-hard.At,up);
+            float shift=(beside.At-other).magnitude;
+            bool seals=yard.All.Count(c=>c.Ship==FoamClump.Mine && c.Seal.Any)==2;
+            Say($"undercut volume {volume:F3} depth {depth:F3} drop {drop:F3} hard {hardDrop:F3} loose {lump.Loose} neighbour {shift:F3} seals {seals}");
+            bool settled=volume>0 && depth is >.3f and <1.3f && Mathf.Abs(depth-drop)<.08f && !lump.Loose && lump.Foamy &&
+                hardDrop>.3f && !hard.Loose && hard.Foamy && shift<.01f && !beside.Loose && seals;
+            // Restore the same foam from before the cut over the new floor.
+            yard.Restore(saved);
+            yield return Play(1.5f);
+            var restored=yard.All.First(c=>c.Ship==FoamClump.Planet);
+            float after=Vector3.Dot(start-restored.At,up);
+            Say($"undercut restored drop {after:F3} loose {restored.Loose}");
+            if(!settled || restored.Loose || Mathf.Abs(depth-after)>.08f)
+                throw new InvalidOperationException("Foam failed to settle on the cut or disturbed intact contacts");
         }
 
         static IEnumerator Ground()

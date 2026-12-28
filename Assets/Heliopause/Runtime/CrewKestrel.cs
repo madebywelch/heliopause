@@ -35,6 +35,20 @@ namespace Heliopause
                 float open=Mathf.SmoothStep(0,1,frame.WetProgress);
                 foreach(var (leaf,slide) in surveyorPanels) leaf.localPosition=surveyorOrigin+slide*open;
             }
+            if(Ladder==null)
+            {
+                float distance=(root.position-game.eyes.transform.position).sqrMagnitude;
+                if(!game.InOrbit && distance<85*85 && frame.Landed)
+                {
+                    var surface=Landing ?? Stair ?? toe;
+                    bool walk=surface && surface.enabled && surface.gameObject.activeInHierarchy;
+                    var (tip,start)=kestrel is PlanPeer plan ? plan.StepEnds() :
+                        (root.TransformPoint(stairTip),BoardingSteps.Shoe(Landing ?? toe));
+                    (flight??=new BoardingSteps.DropFlight()).Follow(frame,root,tip,start,root.rotation,
+                        kestrel?.model.Type ?? ShipType.Surveyor,walk,dt);
+                }
+                else flight?.Stow();
+            }
             (coat??=new SnowCoat(root)).Tick(game,false,0,dt);
         }
 
@@ -267,8 +281,9 @@ namespace Heliopause
                 pitch=float.IsFinite(pitch)?Mathf.Clamp(pitch,-44,-9):-33;
                 if(deployment!=lastRamp || pitch!=lastPitch || blocked!=lastBlocked)
                 {
-                    BoardingSteps.PoseKestrel(owner.root,entry.upper,entry.lower,entry.rails,
+                    var tip=BoardingSteps.PoseKestrel(owner.root,entry.upper,entry.lower,entry.rails,
                         stair,landing,owner.rails,pitch,deployment,pitch< -42,blocked,shutter);
+                    owner.stairTip=owner.root.InverseTransformPoint(tip);
                     lastRamp=deployment;
                     lastPitch=pitch;
                     lastBlocked=blocked;

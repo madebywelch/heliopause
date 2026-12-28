@@ -23,7 +23,7 @@ namespace Heliopause
             internal float radius, crest, since;
             internal float foot;        // Of a mound, below its crest
             internal float lie;         // Rise over run where the hand is, of a ramp or a slope
-            internal double3 from, good, now, pushed;
+            internal double3 from, good, now, pushed, origin;
             internal bool on;
             readonly List<double3> path=new();
 
@@ -36,7 +36,7 @@ namespace Heliopause
 
             internal void From(double3 at)
             {
-                from=good=now=at;
+                origin=from=good=now=at;
                 pushed=double.MaxValue;
                 foot=lie=0;
                 since=Time.time;
@@ -48,6 +48,9 @@ namespace Heliopause
             // brush and stream, but open the terrain only once the host pays.
             internal bool Preview => kind!=GroundKind.Fill || form!=GroundForm.Pad;
             internal float Length => (float)math.distance(from,now);
+
+            // Rise advances the start of a mound before its first mesh lands.
+            internal double3 Previous => pushed.x<1e300?pushed:origin;
 
             // Whether everything since the first point still lies on one line.
             internal bool Straight(float slack)
@@ -112,7 +115,7 @@ namespace Heliopause
         // Where the last passage ended and how its floor lay there.
         double3 tail=double.MaxValue;
         float lay;
-        bool aimed, bound, plane, forced, fillRefused;
+        bool aimed, bound, plane, forced, fillRefused, blocked;
         PadSurvey grading;
         double3? flag;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
@@ -128,6 +131,7 @@ namespace Heliopause
         float rich;
 
         internal Vector3 Contact => aim;
+        internal Vector3 Outward => Quaternion.Inverse(game.Rotation)*(Vector3)up;
         internal float Hard => hard;
 
         static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
@@ -136,6 +140,8 @@ namespace Heliopause
             using var _=Cost.Auto();
             GroundJudge.Tick();
             stream.Ready();
+            // Consume the published step before Hand queues another on this frame.
+            stream.Surface(this);
             if(world!=World)
             {
                 world=World;
@@ -144,6 +150,7 @@ namespace Heliopause
             bool free=Free;
             if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
+            blocked=false;
             if(free)
             {
                 var feet=game.Rotation*game.transform.position;
@@ -151,13 +158,19 @@ namespace Heliopause
                 Settings(hands,dt);
                 Look(dt);
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
-                if(!take) { plane=bound=false; grading=null; }
-                if(!take && !give) { Close(dig); Close(fill); fillRefused=false; }
+                if(!take || blocked) { plane=bound=false; grading=null; }
+                if(!take && !give || blocked)
+                {
+                    Close(dig);
+                    Close(fill);
+                    if(!take && !give) fillRefused=false;
+                    if(blocked) rowing=0;
+                }
                 else if(give) Give(dt);
                 else if(Levels) Even(dt);
                 else if(Rowing(hands,dt)) Bore(dt);
                 else Take(dt);
-                if(Doing==Work.None && (take || give) && !aimed) Hint("Too far away");
+                if(Doing==Work.None && (take || give) && !aimed) Hint(blocked?"The tool is blocked":"Too far away");
             }
             Hand();
             Lift(dt);
@@ -165,7 +178,8 @@ namespace Heliopause
             seen=Mathf.Lerp(seen,Mathf.Clamp(held,0,Full),1-Mathf.Exp(-6*dt));
             Mark(free,hands);
             Lamp(free);
-            stream.Tick(this,free?Doing:Work.None,dt);
+            // A full canister still lets the pilot excavate, but takes no more soil.
+            stream.Tick(this,Doing==Work.Take && hopper>=Full ? Work.None : Doing,blocked,dt);
         }
 
         // With what is still on its way through the hose.
@@ -204,11 +218,21 @@ namespace Heliopause
             game.SwitchSound(Levels);
         }
 
+        static bool Obstacle(Vector3 from,Vector3 to) =>
+            Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !GroundBed.Terrain(hit.collider);
+
         // Five lines instead of one, or a single facet would turn the nozzle.
         void Look(float dt)
         {
             var eye=game.eyes.transform;
-            aimed=Cast(eye.position,eye.forward,Range,out var hit);
+            // Bed and Lift need the terrain behind other colliders. The hand
+            // needs an open sight line and an unblocked path from the tool.
+            bool hitSomething=Physics.Raycast(eye.position,eye.forward,out var hit,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            blocked=hitSomething && !GroundBed.Terrain(hit.collider);
+            var nozzle=game.Tools.Nozzle;
+            if(hitSomething && !blocked && nozzle)
+                blocked=Obstacle(eye.position,nozzle.position) || Obstacle(nozzle.position,hit.point);
+            aimed=hitSomething && !blocked;
             if(!aimed) return;
             var sum=hit.normal;
             float wide=Mathf.Clamp(Brush*.6f,.15f,.7f);
@@ -278,7 +302,8 @@ namespace Heliopause
             if(held<=.01f)
             {
                 Close(fill);
-                Hint("The canister is empty");
+                // An estimate can run out before the host settles the bill.
+                if(hopper<=.01f && owed.Count==0) Hint("The canister is empty");
                 return;
             }
             Doing=Work.Give;
@@ -298,7 +323,7 @@ namespace Heliopause
             var before=fill.now;
             Press(ref fill.now,spotAt,way,reach,speed,.35f*Brush+.12f,Brush,dt);
             // The pilot is lifted, unless something is over his head or in the way.
-            if(Crushed(mound)) { fill.now=before; return; }
+            if(Crushed(mound)) { blocked=true; fill.now=before; return; }
             moved-=Mathf.Min(held,Mathf.Min(flow,math.PI*broad*speed)*dt);
             if(!mound) { Follow(fill,.03f+.05f*Brush); return; }
             Rise(fill);
@@ -628,7 +653,11 @@ namespace Heliopause
             var change=t.Record(t.now,Clock(game));
             t.on=false;
             if(!change.On(World)) { moved=0; return; }
-            if(t.Preview) asked.Add((change,Time.time));
+            if(t.Preview)
+            {
+                asked.Add((change,Time.time));
+                stream.Moved(t.Previous,t.now,change);
+            }
             owed.Enqueue((moved,change));
             moved=0;
             Send();
@@ -668,15 +697,15 @@ namespace Heliopause
                 if(!track.on) continue;
                 var change=track.Record(track.now,0);
                 if(!change.On(World)) continue;
-                var before=track.pushed.x<1e300?track.pushed:track.now;
                 if(Veto(World,change) is string reason)
                 {
+                    blocked=true;
                     Hint(reason);
                     track.now=track.good=track.pushed.x<1e300?track.pushed:track.from;
                     continue;
                 }
                 if(track.Preview) shown.Add(change);
-                if(math.distance(before,track.now)>1e-4) stream.Moved(before,track.now,change);
+                stream.Moved(track.Previous,track.now,change);
                 track.pushed=track.now;
             }
             GroundLedger.Show(World,shown);

@@ -162,6 +162,16 @@ namespace Heliopause
             }
         }
 
+        // The hit and both ground loops can peak together. Share one full-scale
+        // gain before the cabin and listener controls, leaving a lone hit intact.
+        float impactMix=1;
+        internal float MixImpact(float ground)
+        {
+            float hit=collision && collision.isPlaying ? hitGain : 0;
+            impactMix=1/Mathf.Max(1,hit+ground);
+            return impactMix;
+        }
+
         bool Listening => isActiveAndEnabled && !game.Halted && !AudioListener.pause && !game.Lost;
 
         void Cue(AudioSource voice,AudioClip clip,float pitch=1)
@@ -616,7 +626,7 @@ namespace Heliopause
             }
             if(collision.clip)
             {
-                collision.volume=hitGain*structure;
+                collision.volume=hitGain*structure*impactMix;
                 Pan(collision,hitPoint);
             }
             if(vent)

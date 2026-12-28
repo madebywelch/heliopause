@@ -45,6 +45,7 @@ namespace Heliopause
         // they gape, in metres. Then seconds for which earth still streams off her.
         float cracked, gaping, streaming, torn, jet;
         GroundStroke split;
+        bool echoed;
 
         // Earth on the deck of this ship and of the nearest wreck of somebody else.
         HullLoad own, other;
@@ -338,26 +339,32 @@ namespace Heliopause
 
         static readonly int Rupture=Shader.PropertyToID("_Rupture"), RuptureReach=Shader.PropertyToID("_RuptureReach");
 
+        void Crack(in GroundStroke hole,float hard,float give,float strain,bool echo)
+        {
+            if(echoed!=echo || split.world!=hole.world || !hole.Replaces(split))
+            {
+                cracked=gaping=0;
+                crust.Lay(game,hole,hard);
+            }
+            split=hole;
+            echoed=echo;
+            cracked=Mathf.Max(cracked,Mathf.Lerp(1.2f,3+1.6f*hole.Girth,Mathf.Sqrt(give))*Mathf.SmoothStep(0,1,give*9+strain));
+            gaping=Crust.Runs(hole.world,hole.east,hole.north) ? 0 : Mathf.Max(gaping,Mathf.Lerp(.035f,.13f,give));
+        }
+
         // The cracks run on with the pull. They stay in the ground that is left standing.
         void Tear(float dt)
         {
             var flight=game.Local;
             bool held=flight.Rupture(out var hole);
-            if(held)
-            {
-                if(!split.Valid || split.east!=hole.east || split.north!=hole.north) { cracked=gaping=0; crust.Lay(game,hole,flight.Holds); }
-                split=hole;
-                float give=flight.Given;
-                cracked=Mathf.Max(cracked,Mathf.Lerp(1.2f,3+1.6f*hole.radius,Mathf.Sqrt(give))*Mathf.SmoothStep(0,1,give*9+flight.Straining));
-                gaping=Crust.Runs(hole.world,hole.east,hole.north) ? 0 : Mathf.Max(gaping,Mathf.Lerp(.035f,.13f,give));
-            }
+            if(held) Crack(hole,flight.Holds,flight.Given,flight.Straining,false);
             bool shown=split.Valid && split.world==OceanWorld.World && !game.InOrbit;
             if(!held && !flight.InGround && gaping>0) gaping=Mathf.Max(.0f,gaping-dt*.004f);
             if(!shown || gaping<=0) { Shader.SetGlobalVector(RuptureReach,Vector4.zero); return; }
             double dx=split.east-game.Latitude*OceanWorld.Radius, dz=ImpactField.Wrap(split.north-game.SurfaceAngle*OceanWorld.Radius);
             if(dx*dx+dz*dz>4e6) { Shader.SetGlobalVector(RuptureReach,Vector4.zero); return; }
             Shader.SetGlobalVector(Rupture,new Vector4((float)dx,(float)dz,Mathf.Atan2(split.axis.y,split.axis.x),split.length));
-            Shader.SetGlobalVector(RuptureReach,new Vector4(split.radius,cracked,gaping,split.seed));
+            Shader.SetGlobalVector(RuptureReach,new Vector4(split.Girth,cracked,gaping,split.seed));
         }
 
         // Crumbs that a crew brings down with its hands, at a point of the ship.
@@ -424,16 +431,38 @@ namespace Heliopause
         // Another pilot's stroke has just arrived. Raise its cloud here as well.
         internal void Echo(Expedition owner,int planet,in GroundStroke stroke)
         {
-            if(planet!=OceanWorld.World || owner.InOrbit || stroke.Opening || stroke.op is not (GroundStroke.Op.Press or GroundStroke.Op.Furrow)) return;
+            if(planet!=OceanWorld.World || owner.InOrbit) return;
+            bool lifting=stroke.Opening || stroke.Left;
+            if(!lifting && stroke.op is not (GroundStroke.Op.Press or GroundStroke.Op.Furrow)) return;
             double dx=stroke.east-owner.Latitude*OceanWorld.Radius, dz=ImpactField.Wrap(stroke.north-owner.SurfaceAngle*OceanWorld.Radius);
             if(dx*dx+dz*dz>3000d*3000) return;
+            // The pilot has already seen this pull before the host sends it back.
+            if(lifting && (dx*dx+dz*dz>1200d*1200 || stroke.Girth<=0 || owner.Local.Embedded ||
+                !echoed && split.world==planet && stroke.Replaces(split))) return;
             game=owner;
             Ready();
             if(!OceanWorld.TryGround(stroke.east,stroke.north,out float top)) return;
             Move(stroke.east,stroke.north,top,planet);
-            random=new System.Random(unchecked((int)(stroke.seed*int.MaxValue)));
             float rock=GroundMatter.Bedrock(planet,stroke.east,stroke.north,top,Vector3.up);
             Colour(planet,rock);
+            if(lifting)
+            {
+                // The shared heap tells how far the hull has come up. Only the pit
+                // releases the slabs. No kick, sound or riders on the observer's ship.
+                float hard=Mathf.Lerp(.5f,1,Mathf.Clamp01(stroke.depth/6));
+                Crack(stroke,hard,stroke.Left ? 1 : 1-stroke.enter,0,true);
+                if(stroke.Left) crust.Fling(hard);
+                var axis=new Vector3(stroke.axis.x,0,stroke.axis.y);
+                for(int i=0;i<(stroke.Left ? 10 : 2);i++)
+                {
+                    var away=new Vector3(-axis.z,0,axis.x)*(i%2==0 ? 1 : -1);
+                    var at=away*stroke.Girth-axis*(Unit()*stroke.length);
+                    double x=stroke.east+at.x,z=stroke.north+at.z;
+                    if(OceanWorld.TryFloor(x,z,out float floor)) Spurt(Local(x,z,floor),away,stroke.Left ? 1+hard : hard);
+                }
+                return;
+            }
+            random=new System.Random(unchecked((int)(stroke.seed*int.MaxValue)));
             float force=stroke.op==GroundStroke.Op.Press ? Mathf.Clamp01(stroke.depth/12) : .3f;
             Burst(Local(stroke.east,stroke.north,top),stroke.radius,40+160*force,Vector3.zero,(int)(20+50*force),(int)(30+70*force),rock);
         }
@@ -474,7 +503,7 @@ namespace Heliopause
             else Carry(ref own,HullForm.Current,Vector3.zero,Quaternion.identity,flight.Velocity,flight.Opening,dt);
             Sound(dt);
             Tear(dt);
-            crust.Tick(game,flight.Given,flight.Leaping,dt);
+            crust.Tick(game,echoed ? 1-split.enter : flight.Given,echoed ? 0 : flight.Leaping,dt);
             Stream(dt);
             var g=Vector3.down*Orbit.GravityAt(0);
             bool open=!OceanWorld.HasAir(OceanWorld.World);
@@ -618,8 +647,11 @@ namespace Heliopause
             }
             // A pull takes many seconds. It stays under the hit that put her there, or it
             // would be the loudest thing in the game for longer than the crash.
-            Set(rumble,level*Mathf.Clamp01(throwing+.11f*trickle+.07f*flight.Straining),.8f+.35f*throwing);
-            Set(grind,level*(.55f*throwing+(flight.Opening ? .10f : .24f)*trickle),.62f+.5f*throwing);
+            float roar=Mathf.Clamp01(throwing+.11f*trickle+.07f*flight.Straining);
+            float grit=.55f*throwing+(flight.Opening ? .10f : .24f)*trickle;
+            level*=game.sounds.MixImpact(roar+grit);
+            Set(rumble,level*roar,.8f+.35f*throwing);
+            Set(grind,level*grit,.62f+.5f*throwing);
         }
 
         // The body goes on as the ship stops, then the belts pull it back.

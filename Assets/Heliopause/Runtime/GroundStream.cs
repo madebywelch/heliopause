@@ -16,7 +16,7 @@ namespace Heliopause
 
         struct Grain
         {
-            internal Vector3 a, b;      // Ground end and the pull beside it, in the scene
+            internal Vector3 ground, bend;
             internal float age, life, size, seed, swirl;
             internal bool rock, back;
         }
@@ -149,24 +149,30 @@ namespace Heliopause
         // The surface has been told to go on. It will be there with the next mesh.
         internal void Moved(double3 from,double3 to,in GroundChange stroke)
         {
-            if(!next.set) nextFrom=from;
+            if(math.distance(from,to)<=1e-4) return;
+            if(!next.set || next.stroke.Kind!=stroke.Kind || math.distance(nextTo,from)>.01) nextFrom=from;
             nextTo=to;
             next.stroke=stroke;
             next.set=true;
         }
 
-        internal void Tick(GroundTool tool,GroundTool.Work doing,float dt)
+        internal void Tick(GroundTool tool,GroundTool.Work doing,bool blocked,float dt)
         {
+            var nozzle=game.Tools.Nozzle;
+            if(blocked)
+            {
+                count=0;
+                doing=GroundTool.Work.None;
+            }
             bool busy=doing!=GroundTool.Work.None;
             if(!busy && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }
             Ready();
             work=Mathf.MoveTowards(work,busy?1:0,dt*(busy?4:3));
-            Surface(tool);
-            var nozzle=game.Tools.Nozzle;
             var eye=game.eyes.transform;
             var mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f;
             var way=nozzle?nozzle.forward:eye.forward;
             if(busy) Feed(tool,doing,mouth,dt);
+            else due=dusty=fly=0;
             Fly(mouth,way,dt);
             Drift(dt);
             Sound(tool,doing,dt);
@@ -194,26 +200,38 @@ namespace Heliopause
             float wide=doing==GroundTool.Work.Bore?1:tool.Brush;
             var at=tool.Contact;
             var out_=(mouth-at).normalized;
-            var side=Vector3.Cross(out_,Mathf.Abs(out_.y)<.9f?Vector3.up:Vector3.right).normalized;
-            var over=Vector3.Cross(side,out_);
-            due+=dt*Mathf.Lerp(1050,640,hard)*(.45f+.55f*wide);
+            var normal=doing is GroundTool.Work.Take or GroundTool.Work.Give ? tool.Outward : out_;
+            var side=Vector3.Cross(normal,Mathf.Abs(normal.y)<.9f?Vector3.up:Vector3.right).normalized;
+            var over=Vector3.Cross(side,normal);
+            float range=(mouth-at).magnitude;
+            float lift=Mathf.Min(range*.28f,.26f+.18f*wide);
+            float rate=Mathf.Lerp(1650,1050,hard)*(.62f+.45f*wide);
+            due+=dt*rate;
             for(;due>=1;due--)
             {
                 if(count==Most) { due=0; break; }
-                float turn=Random.value*2*Mathf.PI, r=wide*Mathf.Sqrt(Random.value)*.8f;
-                var from=at+(side*Mathf.Cos(turn)+over*Mathf.Sin(turn))*r;
+                // Sample the face of the brush. A dense core feeds the hose.
+                float turn=Random.value*2*Mathf.PI, r=wide*Random.value;
+                var offset=(side*Mathf.Cos(turn)+over*Mathf.Sin(turn))*r;
                 float seed=Random.value;
                 bool stoneLike=Random.value<Mathf.Lerp(.10f,.85f,hard);
-                grains[count++]=new Grain { a=from, b=from+out_*(.25f+.45f*Random.value)+Any()*(.22f*wide+.06f), seed=seed, rock=stoneLike, back=give,
-                    // Mostly crumbs, and now and then a clod.
-                    size=(.012f+.085f*seed*seed*seed*seed*seed+.018f*Random.value)*(.8f+.45f*wide), life=Random.Range(.34f,.70f)*(1+.06f*(mouth-at).magnitude), swirl=Random.Range(-1f,1f) };
+                // Pull crumbs together just above the cut. The spray travels
+                // farther before it spreads and falls onto the growing mound.
+                var ground=at+offset*(give?.63f:.50f);
+                var bend=at+normal*lift+offset*(give?.44f:.10f)+Any()*.035f;
+                grains[count++]=new Grain { ground=ground, bend=bend, seed=seed, rock=stoneLike, back=give,
+                    age=(due-1)/rate-dt, life=(.14f+.062f*range)*Random.Range(.85f,1.15f),
+                    size=(.015f+.043f*seed*seed*seed+.013f*Random.value)*(.83f+.19f*wide), swirl=Random.Range(-1f,1f) };
             }
-            // Without air nothing hangs in front of the nozzle.
-            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*Mathf.Lerp(26,20,hard);
+            // Keep powder on the surface. A spray throws it outward.
+            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*Mathf.Lerp(18,12,hard);
             for(;dusty>=1;dusty--)
             {
                 if(clouds==Puffs) { dusty=0; break; }
-                puffs[clouds++]=new Puff { p=at+Any()*(wide*.6f), v=out_*(give?.2f:1.5f*(.4f+Random.value))+Any()*.4f, life=Random.Range(.7f,1.5f), size=Random.Range(.35f,.8f)*(.5f+.6f*wide), seed=Random.value, load=Random.Range(.35f,.8f) };
+                var drift=Vector3.ProjectOnPlane(Any(),normal);
+                puffs[clouds++]=new Puff { p=at+drift*(wide*.32f)+normal*.05f,
+                    v=give?drift*1.3f+normal*.32f:out_*1.2f-drift*.32f, life=Random.Range(.22f,.52f),
+                    size=Random.Range(.25f,.57f)*(.6f+.4f*wide), seed=Random.value, load=Random.Range(.25f,.58f) };
             }
             if(hard<.3f) return;
             fly+=dt*46*hard;
@@ -236,12 +254,13 @@ namespace Heliopause
             {
                 ref var g=ref grains[i];
                 float t=g.age/g.life;
-                // Slow off the ground, fast into the nozzle, and the other way round.
-                t=g.back?1-t*(1.35f-.35f*t):Mathf.Pow(t,1.7f);
+                // Accelerate into the mouth. The outgoing jet leaves quickly
+                // and reaches the surface at full size before settling into it.
+                t=g.back?1-t*(1.22f-.22f*t):t*(.52f+.48f*t);
                 float u=1-t;
-                var c=mouth+way*.42f+side*(g.swirl*.05f);
-                var p=g.a*(u*u*u)+g.b*(3*u*u*t)+c*(3*u*t*t)+mouth*(t*t*t);
-                float size=g.size*Mathf.Lerp(1,.45f,t*t)*Mathf.Min(1,g.back?4*(1-g.age/g.life):8*g.age/g.life);
+                var c=mouth+way*.46f+side*(g.swirl*.065f);
+                var p=g.ground*(u*u*u)+g.bend*(3*u*u*t)+c*(3*u*t*t)+mouth*(t*t*t);
+                float size=g.size*Mathf.Lerp(1,.55f,t*t);
                 var pose=Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700,g.seed*521,g.age*430*g.swirl),new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1)*size);
                 if(g.rock) rocks[r++]=pose; else soils[s++]=pose;
             }
@@ -318,8 +337,9 @@ namespace Heliopause
 
         // A new mesh comes some ten times a second. In between the shader lets the
         // surface run from where it was to where the mesh has it.
-        void Surface(GroundTool tool)
+        internal void Surface(GroundTool tool)
         {
+            if(!next.set && !now.set) { swaps=DugGround.Swaps; return; }
             if(DugGround.Swaps!=swaps)
             {
                 swaps=DugGround.Swaps;

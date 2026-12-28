@@ -4,7 +4,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // The way up to a crew door: three rigid sections in a flat drawer under the sill.
+    // The way up to a crew door: four rigid sections in a flat drawer under the sill.
     // They run out, swing down and drop until the lowest one meets the ground, and two
     // rails stand up beside the doorway for the hands. Drawn in code, so it hangs on
     // any hull with a plan without a new export of her model.
@@ -13,7 +13,11 @@ namespace Heliopause
         internal const string Name="Boarding ladder";
         // Metres. A section, how far each one runs out of the last, and the steps
         // between the rungs, which start at the sill.
-        internal const float Length=.54f, Shift=.46f, Full=2*Shift, Pitch=.23f;
+        internal const float Length=.54f, Shift=.46f, Full=(Sections-1)*Shift, Pitch=.23f;
+        const int Sections=4;
+        const float StepDown=.62f;
+        // Keep the wire stroke of the original two moving sections.
+        internal const float TravelScale=Full/(2*Shift);
         // The sections lie behind each other, so that rungs pass rungs.
         const float Lane=.032f, Half=.205f, Rail=.47f, Shaft=.013f, Lap=.040f;
         // The hands' rails end this far above the sill.
@@ -32,7 +36,7 @@ namespace Heliopause
         readonly ShipType ship;
         readonly Seat seat;
         readonly Transform frame, swing;
-        readonly Transform[] sections=new Transform[3], rails=new Transform[2];
+        readonly Transform[] sections=new Transform[Sections], rails=new Transform[2];
         readonly BoxCollider shape;
         readonly List<Mesh> meshes=new();
         readonly List<Material> paints=new();
@@ -44,7 +48,7 @@ namespace Heliopause
 
         internal float Rails { get; private set; }=-1;
         internal float Out { get; private set; }
-        // How far the two lower sections have run out, together.
+        // How far the lower sections have run out, together.
         internal float Reach { get; private set; }
         internal Rungway Way { get; }=new();
         int Side => ship.Entry.Out;
@@ -79,9 +83,9 @@ namespace Heliopause
             var c=new FreightCasting();
             float back=-(seat.Hinge-seat.Wall)*1000, front=-28, depth=front-back, mid=.5f*(front+back);
             c.Body(Body,new(0,24,mid),540,12,depth,3,1.5f);
-            c.Body(Body,new(0,-96,mid),540,12,depth,3,1.5f);
-            for(int s=-1;s<=1;s+=2) c.Body(Body,new(s*264,-36,mid),12,120,depth,3,1.5f);
-            c.Body(Rubber,new(0,-36,back+4),520,112,6,2,1);
+            c.Body(Body,new(0,-128,mid),540,12,depth,3,1.5f);
+            for(int s=-1;s<=1;s+=2) c.Body(Body,new(s*264,-52,mid),12,152,depth,3,1.5f);
+            c.Body(Rubber,new(0,-52,back+4),520,144,6,2,1);
             for(int s=-1;s<=1;s+=2)
             {
                 // Bolted to the sill, with a bar out to the pivot.
@@ -93,7 +97,7 @@ namespace Heliopause
 
             swing=new GameObject("Ladder swing").transform;
             swing.SetParent(frame,false);
-            for(int i=0;i<3;i++)
+            for(int i=0;i<Sections;i++)
             {
                 sections[i]=new GameObject("Ladder section").transform;
                 sections[i].SetParent(swing,false);
@@ -101,7 +105,7 @@ namespace Heliopause
                 for(int s=-1;s<=1;s+=2)
                 {
                     c.Body(Steel,new(s*Half*1000,-Length*500,0),24,26,Length*1000,6,2,down);
-                    if(i<2)
+                    if(i<Sections-1)
                     {
                         // The latch that holds the next section out.
                         c.Body(Body,new(s*Half*1000,-Length*1000+34,-6),34,44,46,7,2.5f,down);
@@ -171,6 +175,7 @@ namespace Heliopause
         // The rails, then the ladder: out of the drawer, down, and long.
         internal void Pose(float rise,float way,float reach)
         {
+            reach=Clamp(reach,0,Full);
             if(rise==Rails && way==Out && reach==Reach) return;
             (Rails,Out,Reach)=(rise,way,reach);
             static float Part(float t,float from,float to) => SmoothStep(0,1,InverseLerp(from,to,t));
@@ -180,16 +185,20 @@ namespace Heliopause
             swing.localPosition=new(0,0,-Drawer*(1-Part(way,0,.36f)));
             swing.localRotation=Quaternion.Euler(-90*(1-Part(way,.32f,.68f)),0,0);
             // The lowest one goes first. Its rungs keep the step of those above.
-            float gone=reach*Part(way,.66f,1), low=Min(Shift,gone);
-            sections[1].localPosition=new(0,low-gone,-Lane);
-            sections[2].localPosition=new(0,-gone,-2*Lane);
+            float gone=reach*Part(way,.66f,1);
+            for(int i=1;i<Sections;i++) sections[i].localPosition=new(0,-Slide(i,gone),-i*Lane);
             float bottom=Length+gone;
             bool down=way==1;
             if(shape.enabled!=down) shape.enabled=down;
             if(!down) return;
-            shape.center=new(0,-.5f*bottom,-Lane);
-            shape.size=new(2*Half+.03f,bottom,.09f);
+            shape.center=new(0,-.5f*bottom,-.5f*(Sections-1)*Lane);
+            shape.size=new(2*Half+.03f,bottom,(Sections-1)*Lane+.026f);
         }
+
+        static float Slide(int i,float gone) => Max(0,gone-(Sections-1-i)*Shift);
+
+        // Judge the last reachable rung even before the drawer opens.
+        internal bool CanLand(float depth) => depth-(Full+first+Pitch)<StepDown;
 
         // How far the ground is below the hinge, along the ship. Infinite over nothing.
         internal float Depth(float far)
@@ -233,11 +242,10 @@ namespace Heliopause
             float ground=seat.Height-depth, last=seat.Sill;
             if(Out==1)
             {
-                float low=Min(Shift,Reach);
                 rungs.Clear();
-                for(int i=0;i<3;i++)
+                for(int i=0;i<Sections;i++)
                 {
-                    float off=i==0 ? 0 : i==1 ? Reach-low : Reach;
+                    float off=Slide(i,Reach);
                     for(float y=first;y<Length-.03f;y+=Pitch) rungs.Add(new(x-i*Lane*Side,seat.Height-y-off,z));
                 }
                 rungs.Sort((a,b)=>b.y.CompareTo(a.y));
@@ -249,7 +257,7 @@ namespace Heliopause
                 }
             }
             // The ground is the lowest step wherever a boot reaches it from there.
-            w.Grounded=last-ground<.62f || w.Treads.Count==1 && last-ground<.95f;
+            w.Grounded=last-ground<StepDown || w.Treads.Count==1 && last-ground<.95f;
             if(w.Grounded)
             {
                 // On a slope it lies a little higher or lower where he stands than under the ladder.
