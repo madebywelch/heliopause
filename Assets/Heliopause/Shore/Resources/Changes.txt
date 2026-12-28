@@ -1,3 +1,8 @@
+0102
+- Skids dig in: legs and belly plough furrows and bring you to a stop
+- Hold C in a skid to press her down, it works after a hard touch too
+- Legs that folded at speed come down by themselves before you land
+
 0101
 - Your ship no longer crashes into the foam inside her
 - No more dead engine and stutter in the air with foam aboard

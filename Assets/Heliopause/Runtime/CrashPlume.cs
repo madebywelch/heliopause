@@ -180,11 +180,12 @@ namespace Heliopause
             }
         }
 
-        void Colour(int planet,float rock)
+        void Colour(int planet,float rock,float snow=0)
         {
             var tint=Tint(planet,east,north,rock);
             soil.SetVector("_Tint",Lit(tint));
             var pale=planet==3 ? new Color(.70f,.80f,.92f) : Color.Lerp(tint,Color.white,.10f)*2.3f;
+            pale=Color.Lerp(pale,new Color(.70f,.80f,.92f),.85f*snow);
             powder.SetVector("_Powder",new Vector4(pale.r,pale.g,pale.b,planet==3?1:.8f));
         }
 
@@ -196,23 +197,23 @@ namespace Heliopause
             Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
             random=new System.Random(unchecked((int)OceanWorld.SiteSeed(world,(int)Math.Floor(east),(int)Math.Floor(north))));
             Colour(world,flight.Soil.Rock);
-            Throw(speed,.35f+speed/400);
+            Throw(speed,.35f+speed/400,flight.Soil.Mouth,flight.Soil.Rock);
             trauma=1;
         }
 
-        void Throw(float speed,float share)
+        void Throw(float speed,float share,Vector3 from,float rock)
         {
             var flight=game.Local;
-            var mouth=Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y)+flight.Soil.Mouth;
+            var mouth=Local(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y)+from;
             if(OceanWorld.TryGround(east+mouth.x,north+mouth.z,out float top)) mouth.y=top-(float)height;
-            Burst(mouth,2.2f,speed,flight.Velocity,(int)(105*share),(int)(190*share),flight.Soil.Rock);
+            Burst(mouth,2.2f,speed,flight.Velocity,(int)(105*share),(int)(190*share),rock);
         }
 
         // The last of the soil comes down against the hull and runs off it.
         internal void Settle(Expedition owner,float volume)
         {
             trickle=Mathf.Clamp(volume/60,.4f,1);
-            Throw(Mathf.Min(120,game.Local.Soil.EntrySpeed),.5f);
+            Throw(Mathf.Min(120,game.Local.Soil.EntrySpeed),.5f,game.Local.Soil.Mouth,game.Local.Soil.Rock);
         }
 
         internal void Shed(Expedition owner,float speed,float dt)
@@ -453,7 +454,18 @@ namespace Heliopause
                         Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
                         Colour(world,0);
                     }
-                    Throw(flight.Velocity.magnitude,carry/60);
+                    Throw(flight.Velocity.magnitude,carry/60,flight.Soil.Mouth,flight.Soil.Rock);
+                    carry=0;
+                }
+            }
+            else if(flight.Furrowing>.05f)
+            {
+                carry+=dt*Mathf.Min(170,3*flight.Velocity.magnitude)*flight.Furrowing;
+                if(carry>=5)
+                {
+                    Move(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,flight.Position.y,OceanWorld.World);
+                    Colour(world,flight.FurrowRock,game.weather.Snow?.On(Mathf.Max(0,flight.Position.y)) ?? 0);
+                    Throw(flight.Velocity.magnitude,carry/180,flight.FurrowMouth,flight.FurrowRock);
                     carry=0;
                 }
             }
@@ -589,7 +601,7 @@ namespace Heliopause
         void Sound(float dt)
         {
             var flight=game.Local;
-            float work=flight.Digging ? Mathf.Clamp01(.35f+flight.Velocity.magnitude/90) : 0;
+            float work=flight.Digging ? Mathf.Clamp01(.35f+flight.Velocity.magnitude/90) : .5f*flight.Furrowing;
             throwing=Mathf.Lerp(throwing,work,1-Mathf.Exp(-dt*(work>throwing?40:3.2f)));
             trickle=Mathf.MoveTowards(trickle,0,dt*.17f);
             // It ends with the slide, and with the last pull out of the ground.
@@ -617,7 +629,7 @@ namespace Heliopause
             // A passenger gets a few poses a second, so the stop can be one step.
             bool stop=flight.Follows && flight.InGround && change.sqrMagnitude>64;
             if(stop) trauma=Mathf.Max(trauma,Mathf.Clamp01(change.magnitude/40));
-            bool hard=flight.Digging || stop || flight.Crashes>0 && change.sqrMagnitude>16;
+            bool hard=flight.Digging || flight.Furrowing>.1f || stop || flight.Crashes>0 && change.sqrMagnitude>16;
             if(hard) swayRate+=Vector3.ClampMagnitude(change*.10f,2.6f);
             if(flight.Digging) trauma=Mathf.Max(trauma,Mathf.Clamp01(.3f+flight.Velocity.magnitude/110));
             for(float left=Mathf.Min(dt,.1f);left>0;left-=1f/120)

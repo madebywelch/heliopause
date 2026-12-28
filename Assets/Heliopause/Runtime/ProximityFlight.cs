@@ -31,8 +31,7 @@ namespace Heliopause
         public bool Rotating => AngularVelocity.sqrMagnitude>1e-12f;
         public bool HullRest { get; private set; }
         Vector3 struck;
-        float quietTime,crushDelay,scrapeDelay;
-        double scrapeEast=double.NaN,scrapeNorth;
+        float quietTime,crushDelay;
         public bool Offshore { get; private set; }
         readonly HullSweep hull=new();
         readonly SeaState sea=new();
@@ -389,7 +388,6 @@ namespace Heliopause
             float bed=Shoal(game,ref move,ref v);
             Physics.SyncTransforms();
             crushDelay=Mathf.Max(0,crushDelay-dt);
-            scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
             float collision=hull.Resolve(game,prior,ref v,ref move,dt);
             Impact=Mathf.Max(Impact,collision);
             east+=move.x;
@@ -1051,7 +1049,10 @@ namespace Heliopause
             // Close to the ground the ship follows a flat map. The curvature it
             // leaves out carries a fast pass clear of the hills.
             gravity.y+=(Velocity.x*Velocity.x+Velocity.z*Velocity.z)/((float)OceanWorld.Radius+height);
-            if(Tumbling) wind=lee;
+            if(Tumbling || touch>0) wind=lee;
+            // A cut drive still has its jets. They keep a sliding ship on the ground.
+            float press=asked || !game.DriveReady ? 0 : Jets*(input.y<0 ? 1 : .5f)*mass.AccelerationScale*DriveResponse.Pressure(game.EngineSpool);
+            if(touch>0 && (!powered || yielding) && Velocity.x*Velocity.x+Velocity.z*Velocity.z>1) gravity.y-=press;
             var v=Velocity;
             var heading=Quaternion.Euler(0,game.Attitude.x,0);
             for(float left=dt;left>0;left-=1f/90)
@@ -1106,7 +1107,6 @@ namespace Heliopause
             }
             HullRest=false;
             crushDelay=Mathf.Max(0,crushDelay-dt);
-            scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
             if(height<ContactBand || height+move.y<ContactBand)
             {
                 float force=hull.Resolve(game,prior,ref v,ref move,dt);
@@ -1130,6 +1130,8 @@ namespace Heliopause
                 floor=Mathf.Max(floor-sag,Mathf.Min(floor,hull.Keel(game,elevation)));
                 sag=sag<.0002f ? 0 : sag*Mathf.Exp(-4*dt);
             }
+            floor-=plunge;
+            bool touched=false;
             if(entrySpeed>=0 && altitudeMetres<=floor+.001f)
             {
                 ClearContact();
@@ -1160,6 +1162,7 @@ namespace Heliopause
                 else if(!(lifting && v.y>0))
                 {
                     lifting=false;
+                    touched=true;
                     SolidContact(game,point,normal,section,ref v,dt,penetration,stuck,asked);
                 }
             }
@@ -1172,6 +1175,8 @@ namespace Heliopause
                 quietTime=time;
                 if(time>1.5f) Lie(ref v,(game.Rotation*Vector3.up).y<.82f);
             }
+            if(Active) Furrow(game,ref v,drive,input,press,normal,mass,floor,touched,dt);
+            else plunge=0;
             Velocity=v;
             Clearance=Mathf.Max(0,(float)altitudeMetres-floor);
         }
@@ -1223,8 +1228,7 @@ namespace Heliopause
             touch=0;
             AngularVelocity=Vector3.zero;
             Unload();
-            quietTime=crushDelay=scrapeDelay=0;
-            scrapeEast=double.NaN;
+            quietTime=crushDelay=0;
         }
 
         // Angular velocity is in radians per second in the local tangent frame.
@@ -1315,17 +1319,8 @@ namespace Heliopause
                 float coupling=cross/kNormal;
                 float kTangent=mobility+Vector3.Dot(Vector3.Cross(twist,arm),direction);
                 float grip=slide/(kTangent-cross*coupling);
-                float mu=slide<.35f?.62f:.41f;
-                if(soil is Vector3 ground && normal.y>.45f && (incoming>HullDamage.GearLimit || slide>1))
-                {
-                    // A foot or keel ploughs loose ground under load. Use the
-                    // same exposed rock fraction that limits crater depth.
-                    float rock=hardness>1 ? 1 : OceanWorld.Substrate(OceanWorld.World,
-                        east+ground.x,north+ground.z,Position.y+ground.y,normal).y;
-                    float bite=Mathf.InverseLerp(HullDamage.GearLimit,2*HullDamage.ShearSpeed,incoming);
-                    float plough=Mathf.InverseLerp(1,15,slide);
-                    mu+=Mathf.Lerp(.84f,.28f,rock)*Mathf.Max(bite,.5f*plough);
-                }
+                // What the ground adds when shoes and skin sink into it is in Furrow.
+                float mu=soil.HasValue && normal.y>.45f ? Rub : slide<.35f?.62f:.41f;
                 friction=Mathf.Min(grip,mu*impulse/Mathf.Max(.001f,1+mu*coupling));
                 impulse-=coupling*friction;
             }
@@ -1363,20 +1358,12 @@ namespace Heliopause
         void DisplaceSoil(Vector3 offset,Vector3 slip,Vector3 normal,float impulse,float depth,bool gear)
         {
             float approach=-Vector3.Dot(slip,normal);
-            if(!(approach>0 && impulse>0)) return;
+            // A slide leaves the ruts of Furrow. Only a blow makes a bowl.
+            if(!(approach>HullDamage.ShearSpeed && impulse>0)) return;
             double x=east+offset.x,z=north+offset.z;
-            bool scrape=approach<=HullDamage.ShearSpeed;
-            if(scrape)
-            {
-                double dx=x-scrapeEast,dz=z-scrapeNorth;
-                if(scrapeDelay>0 || dx*dx+dz*dz<2.25 || Vector3.ProjectOnPlane(slip,normal).sqrMagnitude<81) return;
-            }
             // A cliff side high above the soil is a rigid impact only.
             if(!OceanWorld.TryGround(x,z,out float bed) || altitudeMetres+offset.y>bed+.45f) return;
-            scrapeEast=x;
-            scrapeNorth=z;
-            scrapeDelay=.09f;
-            ImpactField.Strike(x,z,slip,normal,depth,impulse,gear,scrape);
+            ImpactField.Strike(x,z,slip,normal,depth,impulse,gear);
         }
 
         void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt,float penetration,bool stuck,bool asked)
@@ -1405,8 +1392,8 @@ namespace Heliopause
                 ContactSpeed=approach;
                 if(asked || slide.sqrMagnitude>=1)
                 {
-                    // Her skin drags over the ground until she stands still.
-                    v=Vector3.MoveTowards(slide,Vector3.zero,.5f*Orbit.GravityAt(Position.y)*dt);
+                    // Her skin drags over the ground until she stands still, see Furrow.
+                    v=slide;
                     return;
                 }
             }

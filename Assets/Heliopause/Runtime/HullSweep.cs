@@ -379,6 +379,12 @@ namespace Heliopause
             return stop-ground<=LandingGear.UnloadedTravel ? Mathf.Max(ground,stop) : ground;
         }
 
+        internal bool Loads(Expedition game,float height,System.Span<float> share,out Vector3 belly)
+        {
+            belly=default;
+            return fitted && support.Loads(Quaternion.Inverse(game.Rotation)*Vector3.up,sampledMask,height,share,out belly);
+        }
+
         // A fresh berm carries the hull over a broad footprint. Keep the
         // exact floor for clearance, but never treat a one-metre cut face as
         // a rigid launch ramp. Use the same published mesh as the sweep.
@@ -548,8 +554,16 @@ namespace Heliopause
                 // plough. GroundPlough resists it instead of a rigid face.
                 if(game.Local.Ploughing && c.name is ("Ocean island" or "Fractured basalt")) return true;
                 float up=(prior*n).y;
-                if(up<=.12f) return false;
                 var kind=Of(c);
+                // A hull that has sunk in meets the ground with its bow. The face it reports
+                // is that of the bow. Unless the land itself is steep, Furrow holds her back.
+                if(kind==Matter.Ground && game.Local.Skidding)
+                {
+                    var spot=prior*point;
+                    if(OceanWorld.TryLand(game.Local.Latitude*OceanWorld.Radius+spot.x,game.Local.Longitude*OceanWorld.Radius+spot.z,
+                        out _,out var land) && land.y>.74f) return true;
+                }
+                if(up<=.12f) return false;
                 // A shoe also stands on the edge of one.
                 if(kind==Matter.Rock) return bearing && up>(id>0 ? .12f : .74f);
                 if(Log(c)) return bearing;

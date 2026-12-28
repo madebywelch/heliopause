@@ -406,7 +406,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Z | | Cruise at the present speed. W or Shift on top sets a new one, S or X ends it |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
-| L | | Stow or deploy gear. On her belly the legs push the ship up, folded under her they let her down |
+| L | | Stow or deploy gear. At 90 m/s it folds by itself and comes down again before a landing. On her belly the legs push the ship up, folded under her they let her down |
 | G | | Open or close the stern ramp |
 | R | Connect or disconnect a vehicle's service line in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |

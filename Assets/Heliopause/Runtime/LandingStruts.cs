@@ -233,7 +233,6 @@ namespace Heliopause
             sway=spin;
             game.Rest(rotation*Quaternion.Inverse(SeaRotation));
             crushDelay=Mathf.Max(0,crushDelay-dt);
-            scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
             if(Active)
             {
                 Impact=Mathf.Max(Impact,hull.Resolve(game,prior,ref v,ref move,dt));

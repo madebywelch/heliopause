@@ -20,9 +20,10 @@ namespace Heliopause
         internal readonly float slip;      // m/s of sliding that halves the strength
         internal readonly float spoil;     // Share of the volume that is not compacted
         internal readonly float blow;      // Share of the speed the hull feels as a blow
+        internal readonly float bulk;      // kg/m³ of the ground as it lies, all of it moved by a slow blade
 
         GroundMatter(float strength, float gradient, float inertia, float friction, float cling, float drag,
-            float suction, float slip, float spoil, float blow)
+            float suction, float slip, float spoil, float blow, float bulk)
         {
             this.strength = strength;
             this.gradient = gradient;
@@ -34,13 +35,14 @@ namespace Heliopause
             this.slip = slip;
             this.spoil = spoil;
             this.blow = blow;
+            this.bulk = bulk;
         }
 
         internal static readonly GroundMatter
-            Soil = new(.6e5f, 2.5e4f, 56, .08f, 4e3f, 1f, 2e4f, 15, .60f, .70f),
-            Sand = new(.4e5f, 3.5e4f, 62, .12f, 2e3f, 1.2f, 1e4f, 15, .80f, .62f),
-            Snow = new(.3e5f, 1.8e4f, 38, .06f, 2e3f, .7f, 1e4f, 15, .50f, .48f),
-            Rock = new(2.5e7f, 3e4f, 2000, .4f, 5e4f, 5, 0, 1000, 1, 1.1f);
+            Soil = new(.6e5f, 2.5e4f, 56, .08f, 4e3f, 1f, 2e4f, 15, .60f, .70f, 1500),
+            Sand = new(.4e5f, 3.5e4f, 62, .12f, 2e3f, 1.2f, 1e4f, 15, .80f, .62f, 1600),
+            Snow = new(.3e5f, 1.8e4f, 38, .06f, 2e3f, .7f, 1e4f, 15, .50f, .48f, 450),
+            Rock = new(2.5e7f, 3e4f, 2000, .4f, 5e4f, 5, 0, 1000, 1, 1.1f, 2600);
 
         // Strengths span three decades, so mix their logarithms.
         internal static GroundMatter Mix(in GroundMatter a, in GroundMatter b, float t)
@@ -48,7 +50,8 @@ namespace Heliopause
             float Log(float x, float y) => Mathf.Exp(Mathf.Lerp(Mathf.Log(Mathf.Max(1, x)), Mathf.Log(Mathf.Max(1, y)), t));
             return new(Log(a.strength, b.strength), Mathf.Lerp(a.gradient, b.gradient, t), Log(a.inertia, b.inertia),
                 Mathf.Lerp(a.friction, b.friction, t), Log(a.cling, b.cling), Mathf.Lerp(a.drag, b.drag, t),
-                Mathf.Lerp(a.suction, b.suction, t), Log(a.slip, b.slip), Mathf.Lerp(a.spoil, b.spoil, t), Mathf.Lerp(a.blow, b.blow, t));
+                Mathf.Lerp(a.suction, b.suction, t), Log(a.slip, b.slip), Mathf.Lerp(a.spoil, b.spoil, t), Mathf.Lerp(a.blow, b.blow, t),
+                Mathf.Lerp(a.bulk, b.bulk, t));
         }
 
         internal static float Bedrock(int world, double east, double north, float height, Vector3 normal)

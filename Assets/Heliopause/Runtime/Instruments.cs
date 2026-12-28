@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0101";
+        public const string BuildNumber="0102";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -199,7 +199,7 @@ namespace Heliopause
                 return "Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.";
             }
             if(game.DoorOpen) return "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
-            return "Hold Space to lift off, then W to go. L retracts the gear. At 90 m/s it retracts by itself.";
+            return "Hold Space to lift off, then W to go. L retracts the gear. At 90 m/s it retracts by itself and comes down again before you land.";
         }
 
         void NavMarker(float scale)

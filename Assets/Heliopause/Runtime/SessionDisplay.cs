@@ -362,6 +362,7 @@ namespace Heliopause
             else if(game.ThrustCut) status="Thrust cut   Space";
             else if(game.UpsideDown) status="Upside down   R";
             else if(game.Local.Aground) status="Aground   S   Space";
+            else if(!game.InOrbit && !game.GearDown && !game.WaterSite && game.Local.Clearance<60) status="Legs up   L";
             else if(game.FacingBow && game.FlightInput!=Vector3.zero) status="Keys follow the nose";
             else status=(game.Boosting?"Boost   ":game.Cruising?"Cruise   ":"")+
                 (speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s");

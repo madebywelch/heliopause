@@ -261,6 +261,37 @@ namespace Heliopause
             return center/count;
         }
 
+        // Who bears the ship at this height: the four shoes and the belly, as shares
+        // of the whole, and the middle of the skin that touches.
+        internal bool Loads(Vector3 up,int mask,float height,System.Span<float> share,out Vector3 belly)
+        {
+            float baseY=LandingGear.Feet[0].y, sum=0, skin=0;
+            belly=Vector3.zero;
+            var gas=Gas.Charged;
+            for(int i=0;i<4;i++)
+            {
+                share[i]=0;
+                if((mask&(1<<i))==0 || !float.IsFinite(pad[i]) || up.y<=0) continue;
+                float stroke=pad[i]+baseY-Vector3.Dot(up,LandingGear.Feet[i])+Spring*up.y-height;
+                sum+=share[i]=Charge(i)*gas.Load(stroke)/(4*load);
+            }
+            for(int i=0;i<Stations.Length+crests.Count;i++)
+            {
+                bool own=i<Stations.Length;
+                var point=own ? Stations[i] : crests[i-Stations.Length].Point;
+                float level=own ? grade[i]+baseY : crests[i-Stations.Length].Level;
+                float near=Mathf.Clamp01(1-(height-level+Vector3.Dot(up,point))/.1f);
+                belly+=near*point;
+                skin+=near;
+            }
+            share[4]=skin>0 ? Mathf.Max(1-sum,sum>0 ? 0 : 1) : 0;
+            if(skin>0) belly/=skin;
+            sum+=share[4];
+            if(!(sum>.01f)) return false;
+            for(int i=0;i<5;i++) share[i]/=sum;
+            return true;
+        }
+
         // Minimize gravity plus spring energy over roll and pitch. An equal
         // change in height at each axle keeps diagonal failures unbiased.
         internal Vector3 Rest(int mask)

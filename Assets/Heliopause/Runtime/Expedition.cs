@@ -81,6 +81,18 @@ namespace Heliopause
         // near the automatic stow point cannot immediately reverse the motors.
         public const float GearStowSpeed=90, GearDeploySpeed=70;
         public bool GearTooFast => PilotSpeed>GearDeploySpeed;
+        // The pilot has raised the gear himself and may land on the belly. What the
+        // flight computer folded for speed, it lowers again before the ground.
+        bool gearKept;
+        void LowerGear()
+        {
+            if(InOrbit || PilotSpeed>=GearStowSpeed) gearKept=false;
+            if(GearDown || gearKept || GearBlocked || GearTooFast || InOrbit || !Hovering || WaterSite || Local.Tumbling ||
+                Local.Clearance is <3 or >40 || Local.Lifting || VerticalSpeed>-1) return;
+            GearDown=true;
+            Notify("Landing gear coming down",3);
+            SwitchSound(true);
+        }
         // Only a ship without a single whole leg has nothing to move.
         public bool GearBlocked => damage.LegsIntact==0;
         // The legs run out under the lying ship, or fold and let her down.
@@ -1189,6 +1201,7 @@ namespace Heliopause
                     return;
                 }
                 GearDown=!GearDown;
+                gearKept=!GearDown;
                 Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
                 return;
             }
@@ -1514,6 +1527,7 @@ namespace Heliopause
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
             Strain(dt);
+            LowerGear();
             // The struts still carry air loads until physically folded. Leave
             // them extended while supporting a crash, even on a fast slide.
             if(GearDown && damage.Integrity>0 && damage.LegsIntact>0 &&
