@@ -14,6 +14,7 @@ namespace Heliopause
         {
             strip="use-"+game.Hull.Name.ToLowerInvariant();
             yield return Play(1.5f);
+            if(wanted.Contains("loose")) yield return LooseTrial();
             if(wanted.Contains("crate")) yield return CrateFaces();
             if(wanted.Contains("arms")) yield return Arms();
             if(wanted.Contains("survey")) yield return Survey();
@@ -93,7 +94,8 @@ namespace Heliopause
             var ledger=game.Cells.Ledger;
             var cell=socket.Cell;
             int peer=game.FreightPeer;
-            var spot=new FuelCell { Place=CellPlace.Deck, Ship=peer, Position=new(.15f,.0982f,-15.1f), Rotation=Quaternion.Euler(0,30,0) };
+            // Leave one case spacing clear of the trade case in CrateFaces.
+            var spot=new FuelCell { Place=CellPlace.Deck, Ship=peer, Position=new(.75f,.0982f,-15.1f), Rotation=Quaternion.Euler(0,30,0) };
             if(!ledger.Take(cell.Id,cell.Revision,peer) || !ledger.SetDown(cell.Id,cell.Revision,peer,spot))
                 throw new Exception("Could not set down fuel cell");
             Stand(spot.Position+new Vector3(0,0,1));

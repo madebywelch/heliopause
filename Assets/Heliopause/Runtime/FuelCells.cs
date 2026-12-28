@@ -197,7 +197,7 @@ namespace Heliopause
             CellSocket socket=null;
             FuelCell cell=null;
             float nearest=Reach;
-            bool blocked=Physics.Raycast(ray,out var solid,Reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            bool blocked=DrawnFaces.Contact(game,ray,Reach,out var solid);
             foreach(var item in Sockets)
             {
                 if(!item.Hit(ray,out float d) || d>=nearest ||
@@ -258,7 +258,7 @@ namespace Heliopause
             aim=default;
             ready=false;
             Prompt=Guidance(held)+"     Aim at the floor to set down";
-            if(!Physics.Raycast(ray,out var hit,Reach+.2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            if(!DrawnFaces.Contact(game,ray,Reach+.2f,out var hit)) return false;
             float level=Vector3.Dot(hit.normal,game.transform.up);
             if(level<.5f) return false;
             bool No(string why) { Prompt=$"Fuel cell {held.Percent}%     {why}"; return false; }

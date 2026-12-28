@@ -1,3 +1,12 @@
+0153
+- Keep the latest checkpoint when two autosaves overlap
+- Reduce the hitch when taking a screenshot on Mac
+- Keep the shelter tip when another hint appears first
+- Warn if your pack fills before the ore reaches you
+- Foam sticks to case handles on the ground and on the Drover
+- Foam follows a moving fuel cell and releases when you take it
+- Spray through gaps under a furnace or inside a case handle
+
 0152
 - Click your house on the planet map or in Places to navigate home
 - Scroll in to see your house footprint, trees and elevation contours

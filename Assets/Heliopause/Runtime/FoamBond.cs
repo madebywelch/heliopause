@@ -11,9 +11,10 @@ namespace Heliopause
     internal readonly struct FoamHold
     {
         internal readonly Transform Body;
+        internal readonly bool Cargo;
         // Some doors move their box and not the object that it is on.
         readonly BoxCollider box;
-        internal FoamHold(Transform body,BoxCollider box=null) { Body=body; this.box=box; }
+        internal FoamHold(Transform body,BoxCollider box=null,bool cargo=false) { Body=body; this.box=box; Cargo=cargo; }
         internal bool Here => Body && Body.gameObject.activeInHierarchy;
         internal void Pose(out Vector3 at,out Quaternion turn)
         {
@@ -84,6 +85,20 @@ namespace Heliopause
         internal byte On(int blob) => on[blob];
         internal void Lost(int hold) { for(int i=0;i<on.Count;i++) if(on[i]==hold) on[i]=Unheld; Seen[hold]=default; }
         internal int Count(int hold) { int n=0; foreach(byte k in on) if(k==hold) n++; return n; }
+
+        // A single spray can straddle a case and its bed. Only the case goes away.
+        internal void Lift(Transform body)
+        {
+            if(!Foamy) return;
+            for(int i=on.Count-1;i>=0;i--)
+            {
+                int k=on[i];
+                if(k>=Holds.Count || Holds[k].Body!=body) continue;
+                Take(i);
+                stale=rush=uncooked=true;
+            }
+            if(Blobs.Count==0) Shed();
+        }
 
         // Where a blob touches the surface, in the axes of the clump.
         internal Vector3 Foot(int i) { var b=Blobs[i]; return new Vector3(b.x,b.y,b.z)-Up*stands[i]; }
@@ -237,6 +252,7 @@ namespace Heliopause
         bool Find(Vector3 at,Vector3 up,int ship,bool outer,out FoamHold hold,Collider self=null)
         {
             hold=default;
+            if(ship==FoamClump.Planet && Drawn.HomeCell(at,up,out hold)) return true;
             bool aboard=!outer && ship==Deck && Drawn.Ready;
             if(aboard && (Drawn.Cast(at+up*.06f,-up,.14f,out var drawn) ? Drawn.Of(drawn.collider,out hold) : Drawn.Touches(at,.03f,out hold))) return true;
             int n=Physics.OverlapSphereNonAlloc(at,.03f,touching,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -254,6 +270,16 @@ namespace Heliopause
             // The reach through simplified hull plating must not bridge a pit.
             if(!best && Cast(at+up*.06f,-up,outer && ship!=FoamClump.Planet?1.4f:.14f,out var hit,self)) best=hit.collider;
             if(!best) return outer && ship!=FoamClump.Planet; // What stops a boot there is simpler than the plates.
+            // The cabinet behind a withdrawn cell can be within reach of either search.
+            // Near the socket require a face at the saved point, as for the cell itself.
+            if(ship==FoamClump.Planet && best is MeshCollider && game.Cells!=null)
+                foreach(var socket in game.Cells.Sockets)
+                {
+                    if(socket.Place!=CellPlace.Home || socket.Shield!=best.transform || (socket.Mount.position-at).sqrMagnitude>.25f*.25f) continue;
+                    const float margin=.002f;
+                    if(!best.Raycast(new Ray(at+up*margin,-up),out _,2*margin)) return false;
+                    break;
+                }
             hold=Under(best,at,ship);
             return true;
         }
@@ -326,8 +352,9 @@ namespace Heliopause
                     var (from,lay)=(c.LastAt,c.LastTurn);
                     (c.LastAt,c.LastTurn)=(now,lies);
                     (at,turn)=(now,lies);
-                    if(!moved || first) return;
+                    if(!moved) return;
                     Put(c,now,lies);
+                    if(first) return;
                     if(Inside(c)) Squeeze(c,from,lay,now,lies);
                     if(c.Age-c.Moved>.4f) Pull(c);
                     c.Moved=c.Stirred=c.Age;
@@ -412,6 +439,8 @@ namespace Heliopause
             }
             Kindred(part);
             part.Attach(hold,at,turn);
+            // A fitting can move in a single frame. Save its new position even if it stops there.
+            if(World(part,out var p,out var q)) Put(part,p,q);
             part.Moved=part.Stirred=part.Age;
             Pull(part);
         }

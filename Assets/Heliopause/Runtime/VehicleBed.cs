@@ -17,6 +17,7 @@ namespace Heliopause
         Vector4 load;
         bool open;
         internal int Ship { get; private set; }
+        internal System.ReadOnlySpan<Transform> Cases => cases;
         internal Vector4 Load => load;
         internal float Kilograms => load.x+load.y+load.z+load.w;
 
@@ -44,10 +45,22 @@ namespace Heliopause
                 var job=frame.Spec.Straps ? manifest?.StrappedTo(Number(i)) : i==0 ? lent : null;
                 var now=(job?.Id,job?.Condition??0);
                 if(now==shown[i]) continue;
+                if(job!=null && shown[i].id!=job.Id) Empty(i);
                 shown[i]=now;
                 if(job==null) Stow(i,0);
                 else Stow(i,job.Kilograms,job.Condition,job.Kind,job.Mostly);
             }
+        }
+
+        // The straps stay with the bed. Anything stuck to the load leaves with that case.
+        void Empty(int receiver)
+        {
+            var item=cases[receiver];
+            if(!item) return;
+            if(game.Foam!=null) foreach(var clump in game.Foam.All) clump.Lift(item);
+            item.gameObject.SetActive(false);
+            Object.Destroy(item.gameObject);
+            cases[receiver]=null;
         }
 
         // Lock a case to one receiver, or lift it off with zero.
@@ -58,7 +71,7 @@ namespace Heliopause
             ref var item=ref cases[receiver];
             if(!(kilograms>0))
             {
-                if(item) item.gameObject.SetActive(false);
+                Empty(receiver);
                 return;
             }
             if(!item) item=FreightCase.Build(frame.Mounts[receiver]);

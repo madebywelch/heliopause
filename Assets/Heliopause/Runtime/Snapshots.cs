@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -119,6 +120,71 @@ namespace Heliopause
             }
         }
 
+        Task<byte[]> picture, draining;
+        byte[] pixels;
+
+        // An outstanding readback owns its texture until the GPU completes. If
+        // it times out, let Unity take new pictures while this one drains.
+        void Abandon()
+        {
+            if(picture!=null) draining=picture;
+            picture=null;
+            asked=-1;
+        }
+
+        void OnDisable() => Abandon();
+        void OnApplicationQuit() => Abandon();
+
+        async Task<byte[]> Capture()
+        {
+            await Awaitable.EndOfFrameAsync(destroyCancellationToken);
+            int width=Screen.width,height=Screen.height,stride=checked(width*3);
+            var target=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
+            try
+            {
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(target);
+                var read=await AsyncGPUReadback.RequestAsync(target,0,TextureFormat.RGB24);
+                if(read.hasError) throw new IOException("Screen readback failed");
+                if(!this || draining!=null) return null;
+                int size=checked(height*stride);
+                var data=read.GetData<byte>();
+                if(data.Length!=size) throw new IOException("Unexpected pixel layout");
+                if(pixels?.Length!=size) pixels=new byte[size];
+                // Metal returns top-down rows. The PNG encoder takes bottom-up.
+                for(int y=0;y<height;y++)
+                    Unity.Collections.NativeArray<byte>.Copy(data,y*stride,pixels,(height-1-y)*stride,stride);
+            }
+            finally { RenderTexture.ReleaseTemporary(target); }
+            await Awaitable.BackgroundThreadAsync();
+            return ImageConversion.EncodeArrayToPNG(pixels,UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8_UNorm,(uint)width,(uint)height);
+        }
+
+        // Only the active shot may publish. A worker finishing after a timeout
+        // or shutdown has no path to write to and cannot replace a newer file.
+        void Finish()
+        {
+            var ready=picture;
+            picture=null;
+            try
+            {
+                var bytes=ready.GetAwaiter().GetResult();
+                if(bytes==null || bytes.Length==0) throw new IOException("Empty screenshot");
+                string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try
+                {
+                    File.WriteAllBytes(temp,bytes);
+                    File.Move(temp,file);
+                }
+                finally { if(File.Exists(temp)) File.Delete(temp); }
+                Show($"SHOT {number}");
+            }
+            catch(Exception error)
+            {
+                Debug.LogWarning($"Cannot save shot {number}. {error.Message}");
+                Show($"SHOT {number} WAS NOT SAVED");
+            }
+        }
+
         void Update()
         {
             if(history.Advance(Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime*1000,Application.isFocused,game.Paused))
@@ -131,8 +197,23 @@ namespace Heliopause
                 sample.Walking=game.Seat==Expedition.Station.Walking;
                 if(sample.Walking) sample.Feet=game.transform.position;
             }
+            if(draining is { IsCompleted:true })
+            {
+                if(draining.IsFaulted) Debug.LogWarning(draining.Exception.GetBaseException().Message);
+                draining=null;
+            }
             if(asked>=0)
             {
+                if(picture!=null)
+                {
+                    if(picture.IsCompleted) Finish();
+                    else if(Time.unscaledTime-asked>Patience)
+                    {
+                        Abandon();
+                        Show($"SHOT {number} WAS NOT SAVED");
+                    }
+                    return;
+                }
                 if(File.Exists(file)) Show($"SHOT {number}");
                 else if(Time.unscaledTime-asked>Patience) Show($"SHOT {number} WAS NOT SAVED");
                 return;
@@ -147,13 +228,17 @@ namespace Heliopause
                 Directory.CreateDirectory(Folder);
                 number=Next(Folder);
                 string name=Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
-                File.WriteAllText(name+".json",JsonUtility.ToJson(Describe(),true));
+                string record=JsonUtility.ToJson(Describe(),true);
+                using(var writer=new StreamWriter(File.Open(name+".json",FileMode.CreateNew,FileAccess.Write)))
+                    writer.Write(record);
                 // The flight as it was last saved, to stand in the same world again.
                 string save=Path.Combine(Path.GetDirectoryName(Folder),"Journey.sav");
-                if(File.Exists(save)) File.Copy(save,name+".sav",true);
+                if(File.Exists(save)) File.Copy(save,name+".sav");
                 file=name+".png";
-                // Unity takes the finished frame and writes it beside the game.
-                ScreenCapture.CaptureScreenshot(file);
+                if(draining==null && Application.platform==RuntimePlatform.OSXPlayer &&
+                    SystemInfo.graphicsDeviceType==GraphicsDeviceType.Metal && SystemInfo.supportsAsyncGPUReadback)
+                    picture=Capture();
+                else ScreenCapture.CaptureScreenshot(file);
                 asked=Time.unscaledTime;
                 until=0;
             }

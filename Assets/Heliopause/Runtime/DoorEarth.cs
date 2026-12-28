@@ -571,7 +571,7 @@ namespace Heliopause
                 {
                     c.v+=down*(9.81f*dt);
                     float reach=.3f*c.size, pace=Vector3.Dot(c.v,down)*dt;
-                    if(Physics.Raycast(c.p-down*.12f,down,out var hit,.12f+reach+Mathf.Max(0,pace),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                    if(DrawnFaces.Contact(game,new Ray(c.p-down*.12f,down),.12f+reach+Mathf.Max(0,pace),out var hit) &&
                         hit.collider is not CharacterController)
                     {
                         c.p=hit.point-down*reach;

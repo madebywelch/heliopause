@@ -183,6 +183,13 @@ namespace Heliopause
             return true;
         }
 
+        void NoRoom()
+        {
+            if(Time.time<crowded) return;
+            crowded=Time.time+6;
+            game.CrewNotice("No room for ore. Free a slot in your pack and dig again.");
+        }
+
         internal void Tick(float dt)
         {
             if(!(dt>0)) return;
@@ -196,7 +203,7 @@ namespace Heliopause
                 if(box==null && game.Pack.Store.Fits(what.Item)-Bound(null)<=0)
                 {
                     coming.Clear();
-                    if(Time.time>crowded) { crowded=Time.time+6; game.CrewNotice("No room for more ore. The rest falls to the ground"); }
+                    NoRoom();
                 }
                 else Throw(from,what,box?.Id,null,Span);
             }
@@ -243,7 +250,7 @@ namespace Heliopause
             // Somebody may have picked the box up under it.
             if(box!=null && box.Take(f.What)>0) where=box.Filled>=Shipment.Most?"box is full, 200 kg":$"{box.Kilograms:0} kg in the box";
             else if(game.Pack.Store.Add(f.What,Inventory.BeltSize)) where=$"{game.Pack.Store.Holds(f.What.Item)*Stuff.LumpKg:0} kg in the pack";
-            else return;
+            else { NoRoom(); return; }
             Landed?.Invoke(f.What.Item);
             if(!game.Goods.Telling) game.CrewNotice($"{Items.Of(f.What.Item).Name}    {Stuff.Word(Stuff.Grade(f.What)).ToLowerInvariant()} grade    {where}");
         }

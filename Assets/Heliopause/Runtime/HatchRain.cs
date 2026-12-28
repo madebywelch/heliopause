@@ -17,7 +17,7 @@ namespace Heliopause
         readonly BoxCollider liner;
         readonly float closedZ, pressurePlane, sill;
         readonly Vector2 portal;
-        readonly RaycastHit[] hits = new RaycastHit[16];
+        RaycastHit[] hits = new RaycastHit[16];
         readonly System.Random random = new(713);
         readonly ParticleSystem spray, prints;
         readonly Material film;
@@ -106,12 +106,14 @@ namespace Heliopause
             hit = default;
             float length = delta.magnitude;
             if(length < .00001f) return false;
-            int n = Physics.RaycastNonAlloc(from,delta/length,hits,length,Physics.AllLayers,QueryTriggerInteraction.Ignore);
+            var ray = new Ray(from,delta);
+            int n = DrawnFaces.Obstacles(ray,length,Physics.AllLayers,ref hits);
             for(int i=0;i<n;i++)
             {
                 var candidate = hits[i];
                 if(candidate.distance > length || candidate.collider==liner || candidate.collider==game.seal) continue;
                 if(stern && candidate.collider==game.ObservedRamp?.Interlock) continue;
+                if(game.Foam?.Drawn is { } drawn && !drawn.Refine(ray,length,ref candidate)) continue;
                 hit = candidate;
                 length = candidate.distance;
             }

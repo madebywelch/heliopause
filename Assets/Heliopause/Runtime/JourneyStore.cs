@@ -16,7 +16,16 @@ namespace Heliopause
         const int DigestSize=32, Limit=2*1024*1024;
         readonly string file;
         // What the disk holds. Nobody reads it while a write is under way.
-        internal JourneyRecord Latest { get { Finish(); return latest; } }
+        internal JourneyRecord Latest
+        {
+            get
+            {
+                // A reader may build the next checkpoint from this one.
+                if(pending!=null) reportFailure=!(waiting!=null ? Write(waiting) : Finish());
+                return latest;
+            }
+        }
+        bool reportFailure;
         JourneyRecord latest, writing, waiting;
         Task pending;
         bool newerVersion;
@@ -107,18 +116,18 @@ namespace Heliopause
         // False once after a write behind the player's back has failed.
         internal bool Poll()
         {
+            if(reportFailure) { reportFailure=false; return false; }
             if(pending is not { IsCompleted:true }) return true;
-            bool well=Finish();
-            if(waiting is not JourneyRecord next) return well;
-            waiting=null;
-            return Queue(next) && well;
+            return waiting!=null ? Queue(waiting) : Finish();
         }
 
         bool Finish()
         {
             if(pending==null) return true;
             var (task,record)=(pending,writing);
-            (pending,writing)=(null,null);
+            // Only a reader or poll carries the waiting record forward. A
+            // newer checkpoint supersedes it when it takes this slot.
+            (pending,writing,waiting)=(null,null,null);
             try { task.Wait(); }
             catch(AggregateException all) when(FileError(all.InnerException)) { return Settled(record,all.InnerException); }
             return Settled(record,null);
@@ -126,6 +135,7 @@ namespace Heliopause
 
         bool Settled(JourneyRecord record,Exception error)
         {
+            reportFailure=false;
             if(error!=null)
             {
                 if(Problem!="Flight not saved") Debug.LogWarning($"Cannot save {file}. {error.Message}");

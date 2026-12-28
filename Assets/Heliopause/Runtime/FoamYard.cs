@@ -265,7 +265,7 @@ namespace Heliopause
             hit=drawn;
             int n=Physics.RaycastNonAlloc(from,way,hits,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
             for(int i=0;i<n;i++)
-                if(hits[i].collider!=player && hits[i].collider!=self && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i].collider) &&
+                if(hits[i].collider!=player && hits[i].collider!=self && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i]) &&
                     !(seen && drawn.distance<hits[i].distance+behind && Drawn.Covers(hits[i].collider))) best=i;
             if(seen && drawn.distance<=far && (best<0 || drawn.distance<hits[best].distance)) return true;
             if(best<0) return false;
@@ -358,9 +358,16 @@ namespace Heliopause
             var hold=default(FoamHold);
             bool held=true;
             if(what) hold=Under(what,d.At,ship);
+            else if(d.Outer && ship==FoamClump.Planet && Drawn.HomeCell(d.At,d.Normal,out var cell)) hold=cell;
             else if(!d.Outer) held=Find(d.At,d.Normal,ship,d.Outer,out hold);
+            // Exterior drops from the crew carry only a point and a normal to identify the case.
+            else if((ship==Deck || ship==FoamClump.Planet) && Drawn.Cast(d.At+d.Normal*.06f,-d.Normal,.14f,out var hit) &&
+                Drawn.Of(hit.collider,out var face) && face.Cargo) hold=face;
             bool mover=hold.Body && movers.Contains(hold.Body);
-            float r=Pow(d.Seconds*3900*.2387f,1/3f)*.01f*(.72f+.62f*FoamClump.Hash(d.At));
+            // Pilots measure ground from different origins. Seed drips in millimetres on the case.
+            var seed=d.At;
+            if(ship==FoamClump.Planet && hold.Cargo) seed=Vector3Int.RoundToInt(hold.Body.InverseTransformPoint(d.At)*1000);
+            float r=Pow(d.Seconds*3900*.2387f,1/3f)*.01f*(.72f+.62f*FoamClump.Hash(seed));
             FoamClump into=null;
             float near=FoamClump.Span;
             foreach(var c in clumps)
@@ -396,10 +403,10 @@ namespace Heliopause
             if(!into.Thicken(p,r)) into.Add(p+n*stand,r,0,stand);
             // Every now and then it is too heavy and runs down.
             var down=(back*(ship==FoamClump.Planet ? Vector3.down : Pull(d.At))).normalized;
-            if(!d.Cold && down!=Vector3.zero && Abs(Vector3.Dot(n,down))<.7f && FoamClump.Hash(d.At*3)<.24f && into.Blobs.Count<FoamClump.Most-5)
+            if(!d.Cold && down!=Vector3.zero && Abs(Vector3.Dot(n,down))<.7f && FoamClump.Hash(seed*3)<.24f && into.Blobs.Count<FoamClump.Most-5)
             {
                 var run=Vector3.ProjectOnPlane(down,n).normalized;
-                float length=.05f+.12f*FoamClump.Hash(d.At*5);
+                float length=.05f+.12f*FoamClump.Hash(seed*5);
                 int drops=3+(int)(length*20);
                 for(int i=1;i<=drops;i++)
                     into.Add(p+run*(r*.7f+length*i/drops)+n*.006f,i==drops?.019f:.0112f-.0006f*i,.35f*i,.006f);

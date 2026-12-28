@@ -107,6 +107,11 @@ namespace Heliopause
         readonly List<string> stale=new();
         readonly Collider[] solids=new Collider[8];
 
+        internal IEnumerable<Transform> Bodies
+        {
+            get { foreach(var view in views.Values) yield return view.Root; }
+        }
+
         internal LeftCases(Expedition game)
         {
             this.game=game;

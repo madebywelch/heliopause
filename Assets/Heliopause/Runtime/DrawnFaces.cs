@@ -11,8 +11,7 @@ namespace Heliopause
     // What is drawn in the rooms of a ship, for things that stick to it or lie on it.
     // The boxes that stop a pilot stand off the drawn faces, know no inside of a drawer
     // and let a ray through every front. These meshes lie in a physics scene of their
-    // own that nothing simulates, so no pilot, wheel, drop of rain or aiming ray in the
-    // game can meet them.
+    // own that nothing simulates. Only explicit casts can meet them.
     internal sealed class DrawnFaces : IDisposable
     {
         internal sealed class Node
@@ -38,7 +37,7 @@ namespace Heliopause
         // Found so far, and those that become shapes.
         List<(Node node,Mesh mesh)> gathered=new(), coming=new();
         IEnumerator<bool> gathering;
-        readonly RaycastHit[] hits=new RaycastHit[24];
+        RaycastHit[] hits=new RaycastHit[24];
         Scene scene;
         PhysicsScene room;
         KestrelModel model;
@@ -156,20 +155,44 @@ namespace Heliopause
             baking=Task.Run(() => { foreach(var id in meshes) { if(halt) return; Physics.BakeMesh(id,false,Cooking); } });
         }
 
-        // Vehicles, fuel cells, cases, printers and furnaces, once somebody comes near them with a can.
+        // Cases can arrive after the vehicle was baked. A hand reuses its model, so
+        // take just the dedicated bodies on beds and on the ground.
+        void Loads()
+        {
+            // Another pilot may be standing beside a distant case. Saved foam can be there too.
+            bool nearby=game.Crew?.Active!=true && (Ready || game.Foam.All.Count==0);
+            var eye=game.eyes.transform.position;
+            void Case(Transform body)
+            {
+                if(!body || !body.gameObject.activeInHierarchy || sources.ContainsKey(body) || nearby && (body.position-eye).sqrMagnitude>=36) return;
+                var node=Twin(body,new FoamHold(body,cargo:true));
+                node.Thing=true;
+                gathered.Add((node,body.GetComponent<MeshFilter>().sharedMesh));
+            }
+            foreach(var bed in game.Beds) foreach(var body in bed.Cases) Case(body);
+            foreach(var body in game.Cases.Bodies) Case(body);
+        }
+
+        // Cases also catch drops and clods and can stand between a pilot
+        // and a fuel cell. The other shapes are needed only with the can.
         readonly HashSet<Transform> things=new(), bare=new();
         Transform thing;
-        float asked;
+        float asked,deckAsked;
         bool Things(bool wanted)
         {
-            if(!wanted || Time.time<asked) return false;
-            asked=Time.time+.5f;
+            // A deck-only poll must not delay the first incoming crew contact.
+            bool loads=wanted || game.Crew?.Active==true;
+            ref float nextCheck=ref (loads ? ref asked : ref deckAsked);
+            if(Time.time<nextCheck || !loads && game.Freight is not { Count:>0 }) return false;
+            nextCheck=Time.time+.5f;
             things.RemoveWhere(t => !t);
+            if(loads) Loads();
+            if(gathered.Count>0) return true;
             var eye=game.eyes.transform.position;
             bool New(Transform root) => root && root.gameObject.activeInHierarchy && (root.position-eye).sqrMagnitude<36 && !things.Contains(root) && !bare.Contains(root);
             Transform found=null;
-            foreach(var vehicle in game.Vehicles) if(New(vehicle.Root)) found=vehicle.Root;
-            if(!found && game.Cells is { } cells)
+            if(wanted) foreach(var vehicle in game.Vehicles) if(New(vehicle.Root)) found=vehicle.Root;
+            if(wanted && !found && game.Cells is { } cells)
             {
                 // A socket can receive its first cell after its cabinet or vehicle was baked.
                 foreach(var socket in cells.Sockets)
@@ -192,6 +215,7 @@ namespace Heliopause
                     var body=game.Cargo.Body(ledger[i]);
                     if(New(body)) { found=body; break; }
                 }
+            if(!wanted && !found) return false;
             if(!found && New(game.Goods.Machine)) found=game.Goods.Machine;
             if(!found && game.Home?.Near is { Count:>0 } near) foreach(var stove in near[0].Stoves.Values) if(New(stove.root)) found=stove.root;
             if(!found) return false;
@@ -254,12 +278,14 @@ namespace Heliopause
                 node.Cloth=node.Twin.gameObject.AddComponent<BoxCollider>();
                 node.Shapes.Add(node.Cloth);
             }
+            // Include the loads before saved foam looks for a surface.
+            Loads();
         }
 
         void Add(Transform part,Mesh mesh,bool thing=false)
         {
             if(!mesh || !mesh.isReadable || mesh.vertexCount<3 || !Faced(mesh) || part.GetComponentInParent<RollerBlind>(true)) return;
-            // Only deck cases have a dedicated body. Beds and hands reuse theirs for different loads.
+            // Cases outside the hold are gathered separately from their vehicles.
             bool cargo=FreightCase.IsCase(mesh);
             if(cargo && part.parent!=game.Cargo.Interior) return;
             // Most flush parts can share a body. A seated cell slides out of its socket.
@@ -288,7 +314,7 @@ namespace Heliopause
             return node;
         }
 
-        // Follows doors and drawers. Only while there is foam to meet them.
+        // Follow doors, drawers and cargo once per frame when queried.
         internal void Sync()
         {
             if(!Ready || frame==Time.frameCount) return;
@@ -407,6 +433,60 @@ namespace Heliopause
         internal bool Aboard(Collider what) => what && twins.TryGetValue(what.transform,out var node) && !node.Thing;
         internal bool Home(Collider what) => what && homes.ContainsKey(what.transform);
 
+        // A saved contact can arrive before a pilot takes out the can and the cell's faces are baked.
+        // Test just the surface at the recorded point. A longer ray can hit the cabinet behind a grip.
+        internal bool HomeCell(Vector3 at,Vector3 up,out FoamHold hold)
+        {
+            hold=default;
+            if(game.Home?.Near is not { Count:>0 } views) return false;
+            for(int i=0;i<views.Count;i++)
+            foreach(var (socket,_,_) in views[i].Sockets)
+            {
+                var root=socket.Body;
+                if(!root || !root.gameObject.activeInHierarchy || (root.position-at).sqrMagnitude>.25f*.25f) continue;
+                // Allow for the quantized stand-off and the private faces' transform tolerance.
+                const float margin=.002f;
+                var ray=new Ray(at+up*margin,-up);
+                if(things.Contains(root))
+                {
+                    if(Cast(ray.origin,ray.direction,2*margin,out var hit) && Of(hit.collider,out var face) &&
+                        face.Body && face.Body.IsChildOf(root)) { hold=face; return true; }
+                    continue;
+                }
+                if(CellPart(root,ray,2*margin) is Transform part) { hold=new(part); return true; }
+            }
+            return false;
+        }
+
+        // Before the can is equipped, test the shared meshes in their own local metres.
+        // One collider in the private scene serves all contacts, without adding a solid to the socket.
+        MeshCollider cellProbe;
+        Transform CellPart(Transform root,Ray ray,float reach)
+        {
+            if(!cellProbe)
+            {
+                Room();
+                var probe=new GameObject("Cell contact") { hideFlags=HideFlags.DontSave };
+                SceneManager.MoveGameObjectToScene(probe,scene);
+                cellProbe=probe.AddComponent<MeshCollider>();
+                cellProbe.cookingOptions=Cooking;
+            }
+            try
+            {
+                cellProbe.enabled=true;
+                foreach(var part in root.GetComponentsInChildren<MeshFilter>())
+                {
+                    if(!part.sharedMesh || !part.sharedMesh.isReadable) continue;
+                    var local=new Ray(part.transform.InverseTransformPoint(ray.origin),part.transform.InverseTransformDirection(ray.direction));
+                    if(part.sharedMesh.bounds.SqrDistance(local.origin)>reach*reach) continue;
+                    cellProbe.sharedMesh=part.sharedMesh;
+                    if(cellProbe.Raycast(local,out _,reach)) return part.transform;
+                }
+                return null;
+            }
+            finally { cellProbe.enabled=false; cellProbe.sharedMesh=null; }
+        }
+
         internal bool Of(Collider what,out FoamHold hold)
         {
             hold=default;
@@ -415,6 +495,16 @@ namespace Heliopause
             if(!twins.TryGetValue(what.transform,out var node)) return false;
             hold=node.Hold;
             return true;
+        }
+
+        // The furnace box shares a shell with the floor. Ignore only its
+        // triangles, and only once the furnace faces are ready.
+        internal bool Encloses(in RaycastHit hit)
+        {
+            if(home!=null && hit.collider==home.Shell && hit.triangleIndex>=0 &&
+                game.Home.Struck(hit,out var view,out _,out var fitting) && view.Stoves.TryGetValue(fitting,out var stove))
+                return things.Contains(stove.root);
+            return Encloses(hit.collider);
         }
 
         // The box round a vehicle or a machine. All of that is drawn here.
@@ -441,6 +531,52 @@ namespace Heliopause
             for(var t=what.transform;t;t=t.parent)
                 if(t==walls || t!=model.transform && sources.ContainsKey(t)) return true;
             return false;
+        }
+
+        // The walking box encloses the grip and the air beneath it.
+        // Keep that box for movement and use its drawn twin for small things.
+        MeshCollider CaseFace(Collider box)
+        {
+            if(!Ready || box is not BoxCollider || !sources.TryGetValue(box.transform,out var node) || !node.Thing) return null;
+            foreach(var shape in node.Shapes)
+                if(shape is MeshCollider mesh && FreightCase.IsCase(mesh.sharedMesh)) return mesh;
+            return null;
+        }
+
+        internal bool Refine(Ray ray,float far,ref RaycastHit hit)
+        {
+            var face=CaseFace(hit.collider);
+            if(!face) return true;
+            Sync();
+            return face.Raycast(ray,out hit,far);
+        }
+
+        // A full buffer may omit even the nearest obstacle.
+        internal static int Obstacles(Ray ray,float far,int mask,ref RaycastHit[] buffer)
+        {
+            int count;
+            while((count=Physics.RaycastNonAlloc(ray,buffer,far,mask,QueryTriggerInteraction.Ignore))==buffer.Length)
+                Array.Resize(ref buffer,buffer.Length*2);
+            return count;
+        }
+
+        internal static bool Contact(Expedition game,Ray ray,float far,out RaycastHit hit)
+        {
+            const int mask=Physics.DefaultRaycastLayers;
+            if(!Physics.Raycast(ray,out hit,far,mask,QueryTriggerInteraction.Ignore)) return false;
+            var drawn=game.Foam?.Drawn;
+            if(drawn==null || !drawn.CaseFace(hit.collider)) return true;
+            // Something else may be nearer than the grip, or seen through it.
+            int count=Obstacles(ray,far,mask,ref drawn.hits);
+            hit=default;
+            for(int i=0;i<count;i++)
+            {
+                var other=drawn.hits[i];
+                if(other.distance>far || !drawn.Refine(ray,far,ref other)) continue;
+                hit=other;
+                far=hit.distance;
+            }
+            return hit.collider;
         }
 
         // Both sides of every face stop it. Many panels have only one.
