@@ -451,7 +451,7 @@ Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD
 - **Quality** on the first page sets the whole picture in one go. **High** is the picture made for an M5 Max. **Low** and **Medium** draw fewer shadows, clouds and plants. **Ultra** draws a quarter more pixels in each direction than the window has, which needs a very fast Mac. **Automatic** measures your Mac for a few seconds, picks one of the four and says why.
 - After a change that could turn the picture black, the old one comes back in 12 seconds unless you choose **Keep**. **Esc** puts it back at once. **Shift + Esc** always leads back to a window.
 - **Motion blur**, **Head movement**, **Trike movement** and **Lightning** are the ones to turn down if you get a headache. **Calm view** on the **Comfort** page does all four together and gives your own values back when you switch it off. Motion blur starts at zero.
-- **Sound** has a volume for weather, nature, the ship and its rooms, your breathing, steps and tools, warnings, engines and music. The steady hum of the ship is in **Ship and rooms**.
+- **Sound** has a volume for weather, nature, the ship and its rooms, your breathing, steps and tools, warnings, engines and music. The machines aboard are heard only beside them and are in **Ship and rooms**.
 - **Keys** lets you choose a key for every action. A key that is already taken swaps places. The hints on screen name the new key, and the end of the page lists what always stays the same. **Esc**, **Enter**, the arrow keys and the hotbar numbers stay where they are.
 
 ## Power and survival

@@ -124,6 +124,8 @@ namespace Heliopause
             float near=Mathf.Max(.01f,voice.minDistance);
             float far=voice.rolloffMode==AudioRolloffMode.Logarithmic ? near/Mathf.Max(near,metres) :
                 1-Mathf.InverseLerp(near,Mathf.Max(near+.01f,voice.maxDistance),metres);
+            // The machines aboard, see Emitter.Fall.
+            if(voice.rolloffMode==AudioRolloffMode.Custom) far*=far;
             return Mathf.Lerp(1,far,voice.spatialBlend);
         }
 

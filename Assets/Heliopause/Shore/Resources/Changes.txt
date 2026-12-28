@@ -1,3 +1,9 @@
+0090
+- The reading lamp at the Dray's bunk is dark when it is off
+- Every lamp and its glass follow the same switch, also without power
+- The fan is heard only beside a grille and never at the helm
+- Machines aboard are heard beside them, the rooms are almost silent
+
 0089
 - The Dray has a washroom again: toilet, sink and shower all work
 - No more bumping your head on the steps up to the crew cell

@@ -105,8 +105,8 @@ namespace Heliopause
         {
             LoadKW=0;
             int exterior=0,steps=0,active=0,burning=0;
-            Shine(game);
             resting=dims && game.systems.IsOn("Night");
+            Shine(game);
             foreach(var f in fixtures)
             {
                 // The original ship already switches its grouped diffuser
@@ -295,13 +295,20 @@ namespace Heliopause
                 {
                     string circuit=part.Path switch
                     {
-                        "Dray/Lamps hold"=>"Hold", "Dray/Lamps lock" or "Dray/Lamps bench"=>"Deck", "Dray/Lamps cab"=>"Cab", "Dray/Lamps cell"=>"Cabin",
-                        "Dray/Lamps galley"=>"Galley", "Dray/Lamps toilet"=>"Washroom", "Dray/Lamps night"=>"Night", "Dray/Lamps bunk"=>"Reading",
-                        _=>part.Material=="Dray lamp / clear lens" ? part.Path=="Dray/Clamps works" ? "Work" : "" : null
+                        "Dray/Lamps hold"=>"Hold", "Dray/Lamps lock" or "Dray/Lamps bench"=>"Deck", "Dray/Lamps cab"=>"Cab",
+                        "Dray/Lamps galley"=>"Galley", "Dray/Lamps toilet"=>"Washroom", "Dray/Lamps night"=>"Night",
+                        _=>part.Material switch
+                        {
+                            // The lamps on the frame share one mesh and hang on three switches. The table's
+                            // glass is in one with the ceiling's, and lamps on a joint are among their room.
+                            "Dray lamp / clear lens" or "Dray lamp / cabin" or "Dray lamp / hold" or "Dray lamp / backlight"=>Shared,
+                            // These have no switch and burn as long as there is power.
+                            "Dray lamp / port" or "Dray lamp / starboard" or "Dray lamp / marker"=>"Markers",
+                            _=>null
+                        }
                     };
                     if(circuit==null) continue;
-                    if(circuit!="") { Bulb(part.Renderer,circuit); continue; }
-                    // The lamps on the frame share one mesh and hang on three switches.
+                    if(circuit!=Shared) { Bulb(part.Renderer,circuit); continue; }
                     Split(rig,part);
                 }
             }
@@ -313,7 +320,10 @@ namespace Heliopause
             lit.Add((lens,circuit,paint.GetColor("_BaseColor"),paint.GetColor("_EmissionColor")));
         }
 
-        // One renderer to a switch, over the same vertices.
+        const string Shared="";
+
+        // One renderer to a switch, over the same vertices. Each face belongs to the
+        // lamp in its finish that stands nearest.
         void Split(ShipRig rig,KestrelModel.Part part)
         {
             var mesh=part.Mesh;
@@ -327,7 +337,7 @@ namespace Heliopause
                 float best=float.PositiveInfinity;
                 foreach(var fitting in rig.Plan.lamps)
                 {
-                    if(fitting.circuit!="" || fitting.finish!=part.Material) continue;
+                    if(fitting.finish!=part.Material) continue;
                     float d=(fitting.position-middle).sqrMagnitude;
                     if(d<best) (nearest,best)=(fitting,d);
                 }
@@ -336,6 +346,11 @@ namespace Heliopause
                 list.Add(faces[i]);
                 list.Add(faces[i+1]);
                 list.Add(faces[i+2]);
+            }
+            if(groups.Count==1)
+            {
+                foreach(string only in groups.Keys) Bulb(part.Renderer,only);
+                return;
             }
             var shape=Object.Instantiate(mesh);
             lenses.Add(shape);
@@ -357,19 +372,21 @@ namespace Heliopause
 
         void Shine(Expedition game)
         {
+            // The glass follows its lamp, which at night burns low in the rooms.
+            float Burning(string circuit) => game.systems.IsOn(circuit) ? 1 : circuit=="Cabin" && resting ? Glimmer : 0;
             foreach(var (lens,circuit,tint,glow) in lit)
             {
-                bool on=game.systems.IsOn(circuit);
+                float on=Burning(circuit);
                 block.Clear();
-                block.SetColor("_EmissionColor",on ? glow : Color.black);
-                block.SetColor("_BaseColor",on ? tint : Unlit);
+                block.SetColor("_EmissionColor",glow*on);
+                block.SetColor("_BaseColor",on>0 ? tint : Unlit);
                 lens.SetPropertyBlock(block);
             }
             foreach(var (paint,circuit,tint,glow) in bulbs)
             {
-                bool on=game.systems.IsOn(circuit);
-                paint.SetColor("_EmissionColor",on ? glow : Color.black);
-                paint.SetColor("_BaseColor",on ? tint : Unlit);
+                float on=Burning(circuit);
+                paint.SetColor("_EmissionColor",glow*on);
+                paint.SetColor("_BaseColor",on>0 ? tint : Unlit);
             }
         }
 

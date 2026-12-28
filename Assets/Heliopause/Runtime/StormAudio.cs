@@ -88,15 +88,11 @@ namespace Heliopause
             windFilter = Wind.gameObject.AddComponent<AudioLowPassFilter>();
             Rain = Voice("Rain",Load("Rain") ?? rain.clip,true);
             rainFilter = Rain.gameObject.AddComponent<AudioLowPassFilter>();
-            // The original scene routed an ocean recording through the fan.
-            // With no fan available a sealed cabin should stay quiet in orbit.
+            // The scene still holds a cabin fan. ShipAcoustics has the grilles instead.
             if(fans)
             {
                 fans.Stop();
                 fans.volume=0;
-                fans.clip=Load("Fan");
-                fans.loop=true;
-                if(fans.clip) fans.Play();
             }
             Roof = Voice("Rain on hull",Load("Roof"),true);
             Hull = Voice("Wind through hull",Wind.clip,true);

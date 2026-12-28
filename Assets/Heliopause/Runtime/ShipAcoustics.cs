@@ -5,8 +5,8 @@ using Room=Heliopause.ShipAir.Room;
 namespace Heliopause
 {
     // Where the listener stands decides everything here. Each compartment has
-    // a tail from its volume and lining, a quiet bed of its own, and only the
-    // machines that are installed, switched on and within earshot.
+    // a tail from its volume and lining and is almost silent itself. A machine
+    // is heard beside it and nowhere else.
     internal sealed class ShipAcoustics
     {
         internal enum Space { Deck, Cabin, WetRoom, Engineering, Hold }
@@ -27,10 +27,10 @@ namespace Heliopause
             }
         }
 
-        // How loud the unplaced plant is in each. The hold hums, upholstery hides.
+        // How loud the unplaced plant is in each. Nobody notices it before he listens.
         static float Presence(Space space) => space switch
         {
-            Space.Deck => .12f, Space.Cabin => .10f, Space.WetRoom => .12f, Space.Engineering => .28f, _ => .25f
+            Space.Deck => .008f, Space.Cabin => .008f, Space.WetRoom => .008f, Space.Engineering => .02f, _ => .015f
         };
 
         // The flight deck shares the salon's air but is ringed by glass.
@@ -123,17 +123,18 @@ namespace Heliopause
         {
             internal readonly AudioSource Source;
             readonly AudioLowPassFilter filter;
-            readonly float near;
+            readonly float near, reach;
             readonly string name;
             float level, pitch=1, phase;
             internal float Wanted, Tone=22000, Heard, Speed=1;
             internal string Name => name;
             internal float Gain => Source.isPlaying ? Source.volume : 0;
 
-            internal Emitter(VesselAudio owner,Transform frame,string name,string clip,Vector3 at,float near)
+            internal Emitter(VesselAudio owner,Transform frame,string name,string clip,Vector3 at,float near,float reach)
             {
                 this.name=name;
                 this.near=near;
+                this.reach=reach;
                 phase=Mathf.Repeat(.37f*at.z+at.x,1);
                 var child=new GameObject(name+" audio");
                 child.transform.SetParent(frame,false);
@@ -148,6 +149,15 @@ namespace Heliopause
                 Source.rolloffMode=AudioRolloffMode.Logarithmic;
                 Source.minDistance=near;
                 Source.maxDistance=60;
+                if(reach>0)
+                {
+                    // The same parabola as Fall, down to nothing at its reach.
+                    Source.rolloffMode=AudioRolloffMode.Custom;
+                    Source.maxDistance=reach;
+                    float full=near/reach;
+                    Source.SetCustomCurve(AudioSourceCurveType.CustomRolloff,new AnimationCurve(
+                        new Keyframe(0,1,0,0),new Keyframe(full,1,0,-2/(1-full)),new Keyframe(1,0,0,0)));
+                }
                 Source.priority=150;
                 Source.clip=Resources.Load<AudioClip>(clip);
                 filter=child.AddComponent<AudioLowPassFilter>();
@@ -158,7 +168,14 @@ namespace Heliopause
             internal void Listen(Vector3 ear)
             {
                 float metres=(Source.transform.position-ear).magnitude;
-                Heard=Source.clip ? Wanted*near/Mathf.Max(near,metres) : 0;
+                Heard=Source.clip ? Wanted*Fall(metres) : 0;
+            }
+
+            float Fall(float metres)
+            {
+                if(reach<=0) return near/Mathf.Max(near,metres);
+                float left=Mathf.Clamp01((reach-metres)/(reach-near));
+                return left*left;
             }
 
             internal void Tick(bool voiced,float dt)
@@ -254,7 +271,8 @@ namespace Heliopause
             ship=game.weather.transform;
             skin=ship.GetComponent<EntryHeat>();
             aloft=game.InOrbit || game.Hovering;
-            Emitter Loop(string name,string clip,Vector3 at,float near) => new(owner,ship,name,"Ship/"+clip,at,near);
+            // What runs all the time has a reach in metres and is silent beyond it.
+            Emitter Loop(string name,string clip,Vector3 at,float near,float reach=0) => new(owner,ship,name,"Ship/"+clip,at,near,reach);
             var list=new System.Collections.Generic.List<Emitter>();
             Emitter Add(Emitter emitter)
             {
@@ -265,25 +283,22 @@ namespace Heliopause
             hauler=game.Hull.Plan!=null;
             Vector3 At(Vector3 cutter,Vector3 dray) => hauler ? dray : cutter;
             // The louvred ceiling units in interior.py. Surveyor blows through
-            // the galley grille that also carries its fan switch.
-            if(hauler)
-                foreach(var grille in new Vector3[]{new(0,3.5f,13.3f),new(0,3.5f,11.2f),new(0,3.45f,9),new(0,2.76f,6.2f)})
-                    Add(Loop("Supply grille","VentSupply",grille,.75f));
-            else if(kestrel)
-                foreach(float z in new[]{8.076f,5.97f,3.762f,1.536f})
-                    Add(Loop("Supply grille","VentSupply",new(0,2.36f,z),.75f));
-            else Add(Loop("Supply grille","VentSupply",new(-1.51f,1.48f,.18f),.75f));
-            extract=Add(Loop("Washroom extract","VentReturn",kestrel?At(new(-2.834f,.06f,-3.552f),new(-1,3.3f,10.5f)):new(-1.5f,1.9f,-3.2f),.55f));
-            displays=Add(Loop("Displays","Electronics",kestrel?At(new(.55f,.86f,9.85f),new(0,1.95f,15.1f)):new(0,.95f,3.1f),.6f));
-            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?At(new(0,2.2f,-.62f),new(.3f,3.5f,11.2f)):new(0,2.0f,-1.2f),.45f));
+            // the galley grille that also carries its fan switch. The pilot sits
+            // for hours, so the unit over the seat of a ship makes no sound.
+            Vector3[] grilles=hauler ? new Vector3[]{new(0,3.5f,11.2f),new(0,3.45f,9),new(0,2.76f,6.2f)} :
+                kestrel ? new Vector3[]{new(0,2.36f,5.97f),new(0,2.36f,3.762f),new(0,2.36f,1.536f)} : new Vector3[]{new(-1.51f,1.48f,.18f)};
+            foreach(var grille in grilles) Add(Loop("Supply grille","VentSupply",grille,.5f,2.5f));
+            extract=Add(Loop("Washroom extract","VentReturn",kestrel?At(new(-2.834f,.06f,-3.552f),new(-1,3.3f,10.5f)):new(-1.5f,1.9f,-3.2f),.4f,1.8f));
+            displays=Add(Loop("Displays","Electronics",kestrel?At(new(.55f,.86f,9.85f),new(0,1.95f,15.1f)):new(0,.95f,3.1f),.2f,.9f));
+            ballast=Add(Loop("Cabin lighting","Ballast",kestrel?At(new(0,2.2f,-.62f),new(.3f,3.5f,11.2f)):new(0,2.0f,-1.2f),.25f,1.2f));
             tap=Add(Loop("Galley tap","TapWater",kestrel?At(new(-2.97f,.93f,4.11f),new(-1.1f,2.35f,11.7f)):new(-1.2f,.8f,-1.17f),.6f));
             if(kestrel)
             {
-                if(!hauler) fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.7f));
+                if(!hauler) fridge=Add(Loop("Cold store","Fridge",new(-2.35f,.22f,-.36f),.5f,2.5f));
                 basin=Add(Loop("Basin tap","TapWater",At(new(-3.24f,.93f,-3.55f),DrayWashroom.Drain),.6f));
-                reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,Core),1.5f));
-                pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,Core),1));
-                holdBallast=Add(Loop("Hold lighting","Ballast",At(new(0,2.5f,-13.4f),new(0,2.45f,-2)),.55f));
+                reactor=Add(Loop("Reactor","ReactorCore",At(EngineSmoke.Bay,Core),1,3.5f));
+                pump=Add(Loop("Coolant pump","CoolantPump",At(EngineSmoke.Bay,Core),.8f,3));
+                holdBallast=Add(Loop("Hold lighting","Ballast",At(new(0,2.5f,-13.4f),new(0,2.45f,-2)),.25f,1.2f));
                 plate=Add(Loop("Rain on hold","RainPlate",At(new(0,2.62f,-13.4f),new(0,2.85f,-2)),2));
                 if(hauler) crane=Add(Loop("Hold crane","CoolantPump",new(.95f,2.4f,3.9f),.7f));
             }
@@ -382,14 +397,10 @@ namespace Heliopause
                 Bed(i,live ? ambience*Presence((Space)i)*air*Mathf.Sqrt(shares[i]) : 0,dt);
             }
             Reverberate(air);
-            // The shared fan recording is set evenly for the whole ship. It
-            // comes through the salon ceiling, not from behind steel lockers.
-            game.weather.fans.volume*=.13f+.22f*(shares[(int)Space.Cabin]+shares[(int)Space.Deck])+.08f*shares[(int)Space.WetRoom];
-
             var core=game.Power.Reactor;
             bool fans=systems.IsOn("Ventilation"), lit=systems.IsOn("Cabin");
             for(int i=0;i<machines.Length && machines[i].Name=="Supply grille";i++)
-                Set(machines[i],fans?.15f*ambience:0,.985f+.012f*i);
+                Set(machines[i],fans?.10f*ambience:0,.985f+.012f*i);
             Set(extract,fans?.10f*ambience:0);
             Set(displays,systems.IsOn("Instruments")?.08f*ambience:0);
             Set(ballast,lit?.055f*ambience:0);

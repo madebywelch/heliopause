@@ -262,9 +262,6 @@ namespace Heliopause
             if(game.Route.Active || game.Lost) StormSound.Stop();
             else StormSound.Tick(air,relativeWind*Surroundings.Lee,rotation*game.eyes.transform.right,
                 StormAudio.Aperture(game),game.Settings.weather,dt);
-            fans.volume = fans.clip && !game.Lost && !game.Passage.Indoors && game.systems.IsOn("Ventilation")
-                ? .16f*game.Settings.cabin*(1-StormSound.Exposure)*Mathf.Clamp01(game.damage.Pressure/101.3f)
-                : 0;
         }
 
         // A lost expedition stops calling Simulate on subsequent frames.
@@ -273,7 +270,6 @@ namespace Heliopause
             if (!listener || !listener.Lost) return;
             StormSound.Stop();
             Surroundings?.Stop();
-            fans.volume = 0;
         }
 
         void LightSky(Expedition game, Squall air, Vector3 origin, Quaternion inverse, float altitude, float space, float dust)
