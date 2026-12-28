@@ -175,15 +175,18 @@ namespace Heliopause
 
         void Fall(float dt)
         {
+            var start=at;
             before=at.Speed;
             at.Step(game.weather.Airflow.Wind,Lag,dt);
             Shoulder();
             float into=-at.Speed.y;
-            if(Ground(out float floor))
+            bool onDeck=game.Home.CatchDeck(start,ref at,out float floor);
+            if(onDeck || Ground(out floor))
             {
                 if(at.Height>floor) return;
                 if(into>Hard) { game.Rescue($"You hit the ground at {into:0} m/s."); return; }
-                Stand(floor);
+                // Start the next capsule sweep clear of the deck or it misses the floor.
+                Stand(onDeck ? floor+GravityMotor.Skin : floor);
                 return;
             }
             if(at.Height>Surface()-Drenched) return;

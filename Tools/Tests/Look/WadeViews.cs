@@ -300,6 +300,7 @@ namespace Heliopause
             Vector3 At(float r) => Ground(out_*(edge+r));
             var side=Vector3.Cross(Up,out_);
             if(Vector3.Dot(side,sun)>0) side=-side;
+            if(Only=="wade-tunnel") yield return DryTunnel(At,yaw,out_);
             if(Wanted("wade-cost")) yield return WadeCost(At,yaw);
             if(Array.Exists(WadeViews[..4],Wades)) yield return OnFoot(At,yaw,out_,side);
             if((Fleet.Active==ShipType.Sounder) && Array.Exists(WadeViews[4..],Wades)) yield return OnWheels(At,yaw,out_,side);
@@ -309,6 +310,106 @@ namespace Heliopause
             if((Fleet.Active==ShipType.Sounder) && Wades("wade-ten-drive")) yield return TenOnWheels(At,yaw,out_,side);
             if(Wades("wade-herd")) yield return Hooves(At,out_,side);
             if(Wades("wade-legs")) yield return LegsInSurf(At,out_);
+        }
+
+        // wade-tunnel. Two walkers at the same latitude and longitude, separated by the seabed.
+        static IEnumerator DryTunnel(Func<float,Vector3> at,float yaw,Vector3 seaward)
+        {
+            AudioListener.volume=0;
+            var line=Vector3.ProjectOnPlane(game.Rotation*seaward,Vector3.up).normalized;
+            var shore=game.Rotation*at(0);
+            double x=game.Latitude*OceanWorld.Radius+shore.x, z=game.SurfaceAngle*OceanWorld.Radius+shore.z;
+            float floor=-14;
+            Vector3 Local(float along,float y) => Quaternion.Inverse(game.Rotation)*
+                new Vector3((float)(x-game.Latitude*OceanWorld.Radius)+line.x*along,y-game.Local.Position.y,
+                    (float)(z-game.SurfaceAngle*OceanWorld.Radius)+line.z*along);
+            void Cut(float start,float length)
+            {
+                var change=new GroundChange(GroundKind.Dig,GroundForm.Ramp,
+                    new Unity.Mathematics.double3(x+line.x*start,floor,z+line.z*start),
+                    new Unity.Mathematics.float3(line.x*length,0,line.z*length),1.35f,1.5f,(uint)game.EcologyTime);
+                if(!GroundLedger.Submit(change)) throw new InvalidOperationException("Tunnel rejected");
+            }
+            IEnumerator Settle()
+            {
+                for(int i=0;i<450 && (i<25 || !GroundDigest.Ready);i++) yield return Frames(1);
+                Expect(GroundDigest.Ready,"tunnel floor settled");
+            }
+            Cut(-11,29);
+            for(int pass=0;pass<2;pass++)
+            {
+                if(pass==1)
+                {
+                    var record=Journey.Portrait(game);
+                    record.Port=new Mooring {World=OceanWorld.World,East=game.Latitude*OceanWorld.Radius,
+                        North=game.SurfaceAngle*OceanWorld.Radius,Deck=game.Local.Position.y,Pose=game.Rotation};
+                    var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(record));
+                    if(!copy.Valid()) throw new InvalidOperationException("Invalid journey after digging");
+                    game.RestoreJourney(copy);
+                    Expect(GroundLog.Capture()==copy.Ground,"Continue restores the dug tunnel");
+                }
+                yield return Settle();
+                int damp=0,steps=0;
+                for(int r=-7;r<=16;r++)
+                {
+                    var low=Local(r,floor+.10f);
+                    if(game.Waters.Depth(low)>0 || game.Waters.Under(low+Up*1.6f)>-.7f) damp++;
+                    if(!Physics.Raycast(low+Up,-Up,out var hit,1.4f) ||
+                       GroundBed.Read(game,hit).Surface is not (GroundBed.Kind.Rock or GroundBed.Kind.Sand)) steps++;
+                }
+                Board(Local(pass==0 ? 8 : 14,floor+.10f),yaw+pass*180,0);
+                yield return Frames(18);
+                var start=game.transform.position;
+                Press(Key.W);
+                int wet=0, drowned=0;
+                for(int i=0;i<70;i++)
+                {
+                    if(pass==0 && i==12) Cut(17,9);
+                    yield return Frames(1);
+                    if(game.Feet.Water>0 || game.Feet.Swimming || game.Waters.Eye>-.7f || game.weather.Surroundings.Here.Submerged>0) wet++;
+                    if((bool)Get(game,"Drowning")) drowned++;
+                    if(i==35) yield return Eyes($"tunnel-{pass}");
+                }
+                Press();
+                float travel=Vector3.Dot(game.transform.position-start,seaward)*(pass==0 ? 1 : -1);
+                Debug.Log($"LOOK tunnel pass={pass} depth-errors={damp} wrong-floor={steps} wet-frames={wet} drowning={drowned} outside={game.Outside} travel={travel:F2} clip={game.Feet.LastFootfall?.name} {Feet()}");
+                Expect(damp==0 && steps==0 && wet==0 && drowned==0 && game.Outside && game.Feet.Grounded && travel>2,"walk through a dry tunnel below wet ground");
+            }
+            Place(at(-7),yaw);
+            yield return Frames(35);
+            Debug.Log($"LOOK tunnel dry shore {Feet()}");
+            Expect(game.Outside && game.Feet.Water==0 && game.Waters.Eye<0,"the dry shore is still dry");
+            Place(at(6),yaw);
+            yield return Frames(35);
+            Debug.Log($"LOOK tunnel wade {Feet()}");
+            Expect(game.Feet.Water is >0 and <1.6f && game.Waters.Eye<0,"wet boots and a dry visor in the shallows");
+            Place(at(23),yaw);
+            yield return Frames(55);
+            Debug.Log($"LOOK tunnel sea {Feet()}");
+            yield return Eyes("tunnel-sea");
+            Expect(game.Feet.Water>1.7f && game.Waters.Eye>0 && (bool)Get(game,"Drowning"),"above the tunnel the ocean still covers the diver");
+
+            var shaft=new GroundChange(GroundKind.Dig,GroundForm.Round,
+                new Unity.Mathematics.double3(x+line.x*12,floor+1,z+line.z*12),
+                new Unity.Mathematics.float3(0,-floor,0),1.4f,0,(uint)game.EcologyTime);
+            if(!GroundLedger.Submit(shaft)) throw new InvalidOperationException("Shaft rejected");
+            yield return Settle();
+            float flooded=game.Waters.Depth(Local(12,floor+1));
+            Debug.Log($"LOOK tunnel open shaft {flooded:F2}");
+            Expect(flooded>10,"the shaft through the seabed holds water");
+
+            // Lower than the suit limit and the old shader offset below the ship.
+            floor=-Mathf.Max(Heliopause.Wading.DeepestSuit+4,120);
+            Cut(3,12);
+            yield return Settle();
+            Board(Local(8,floor+.10f),yaw,0);
+            yield return Frames(30);
+            float gap=(game.transform.position-Local(8,floor)).magnitude;
+            var eye=game.eyes.transform.position;
+            float air=Vector4.Dot(Shader.GetGlobalVector("_WaterPlane"),new Vector4(eye.x,eye.y,eye.z,1));
+            Debug.Log($"LOOK tunnel below suit limit gap={gap:F2} eye over plane={air:F2} {Feet()}");
+            Expect(game.Outside && gap<.3f && game.Feet.Grounded && game.Feet.Water==0,"no deep-water rescue in an air pocket");
+            Expect(air>0,"the camera stays above the shader water plane underground");
         }
 
         // What the water costs over the same picture of a dry shore. The

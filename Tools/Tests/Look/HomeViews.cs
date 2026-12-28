@@ -69,6 +69,7 @@ namespace Heliopause
             if(only=="home-grade-pairs") { yield return GradePairs(); yield break; }
             if(only is "home-strip-grade" or "home-edge-grade") { yield return BladeStrip(only=="home-edge-grade"); yield break; }
             if(only is not ("home-robots" or "home-survey" or "home-strip" or "home-edge" or "home-grade" or "home-blade" or "home-blade-grass")) Ledger.Provision(0,50000);
+            if(only=="home-deck") yield return RaisedDeck();
             if(only=="home-edge") yield return EdgePad();
             if(only=="home-strip") yield return Strip();
             if(only=="home-survey") yield return SurveyPad();
@@ -100,6 +101,124 @@ namespace Heliopause
             if(Wanted("home-breathe")) yield return Breathing();
             if(only.StartsWith("power")) yield return Power();
             if(only=="home-audio") yield return Listening();
+        }
+
+        static IEnumerator RaisedDeck()
+        {
+            Clear();
+            HomeSite site=null;
+            var anchor=Find(5,6,.68f,heading:17,from:21,to:41);
+            anchor.Level+=2.05f;
+            for(int x=0;x<5;x++) for(int z=0;z<6;z++)
+                if(x!=4 || z!=0) Must(ref site,anchor,HomeKind.Deck,K(x,z));
+            yield return Settle(90);
+            Require(game.Home.Of(site).Standing.Count==29,"raised panels built with an open corner");
+            var station=typeof(Expedition).GetMethod("SetStation",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+            station.Invoke(game,new object[]{Expedition.Station.Helm});
+            game.IsolateDrive();
+            site.Plan(new Vector3(6,0,7.5f),out double east,out double north);
+            var local=game.Local;
+            float altitude=site.Anchor.Level-LandingGear.Feet[0].y;
+            void Above(float y,float speed)
+            {
+                local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,altitude+y,Vector3.down*speed);
+                game.StopTurn(Quaternion.Euler(0,anchor.Heading,0));
+                game.weather.Simulate(game,.0001f);
+                game.Home.Tick(.0001f);
+                Physics.SyncTransforms();
+            }
+            Above(.75f,1);
+            yield return frames(360);
+            Debug.Log($"LOOK raised active={local.Active} seated={local.Seated} weight={local.StrutLoad:F4} velocity={local.Velocity:F4} pose={game.Home.Into(site,Vector3.zero):F4} clearance={local.Clearance:F4} gear={game.damage.LegsIntact}");
+            var gear=game.weather.GetComponentInChildren<LandingGear>(true);
+            float gap=0;
+            for(int i=0;i<4;i++)
+            {
+                Require(gear.Sole(i,out var sole),"shoe extended "+i);
+                var foot=game.Home.Into(site,sole);
+                Debug.Log($"LOOK raised shoe {i} at {foot:F5}");
+                gap=Mathf.Max(gap,Mathf.Abs(foot.y));
+            }
+            bool landed=!local.Active && local.Seated && local.StrutLoad>.9f && game.damage.LegsIntact==4 && gap<.015f && HomeField.Lying(game);
+            yield return View(only,site,new Vector3(-6,.7f,1),new Vector3(6,1,7),49,false);
+            station.Invoke(game,new object[]{Expedition.Station.Walking});
+            game.enabled=true;
+            yield return frames(24);
+            Stand(game.ObservedHull.Side.Landing);
+            game.Feet.Reset();
+            face(90,12);
+            game.OpenToSpace();
+            yield return frames(96);
+            var start=game.Home.Into(site,game.transform.position);
+            float low=start.y;
+            // Walk through the hatch and across the x=10.5 seam with actual keys.
+            press(new[]{Key.W});
+            for(int i=0;i<72;i++)
+            {
+                yield return null;
+                var foot=game.Home.Into(site,game.transform.position);
+                low=Mathf.Min(low,foot.y);
+            }
+            press(Array.Empty<Key>());
+            yield return frames(12);
+            var end=game.Home.Into(site,game.transform.position);
+            bool crossed=game.Outside && game.Feet.Grounded && low>-.08f && Mathf.Abs(end.y)<.08f && end.x>10.5f;
+            Debug.Log($"LOOK raised walked {start:F3} to {end:F3} low={low:F3} grounded={game.Feet.Grounded} pass={crossed}");
+            face(-90,12);
+            game.OpenToSpace();
+            yield return frames(90);
+            press(new[]{Key.W});
+            yield return frames(74);
+            press(Array.Empty<Key>());
+            yield return frames(16);
+            bool aboard=!game.Outside && game.Feet.Grounded;
+            Debug.Log($"LOOK raised reboard={aboard} feet={game.Home.Into(site,game.transform.position):F3} state={game.Fall.State}");
+            game.enabled=false;
+            const float dt=1f/30;
+            var parked=game.Home.Into(site,Vector3.zero);
+            for(int i=0;i<60*30;i++)
+            {
+                local.Tick(game,Vector3.zero,dt,game.Rotation);
+                game.Home.Tick(dt);
+            }
+            float drift=Vector3.Distance(parked,game.Home.Into(site,Vector3.zero));
+            landed&=!local.Active && local.Seated;
+            Debug.Log($"LOOK raised parked={landed} drift after 60s={drift:F5} active={local.Active}");
+            // Leaving a moving ship switches to planet coordinates. Exercise a
+            // join, a corner, a missing tile, the outside edge and the ground below.
+            Above(.2f,0);
+            bool held=true;
+            foreach(var (point,deck,move) in new[]{
+                (new Vector3(1.5f,1.4f,4.5f),true,true), (new Vector3(1.5f,1.4f,6),true,false),
+                (new Vector3(2,1.4f,6),true,false), (new Vector3(12,1.4f,0),false,false),
+                (new Vector3(-2.4f,1.4f,6),false,false), (new Vector3(1.5f,-.6f,6),false,true)})
+            {
+                game.Fall.End();
+                Stand(World(site,point));
+                game.Fall.Begin(Vector3.zero);
+                for(int i=0;i<150 && game.Fall.Loose;i++) game.Fall.Tick(dt);
+                var feet=game.Home.Into(site,game.transform.position);
+                bool stood=game.Fall.Afoot && (deck?Mathf.Abs(feet.y)<.01f:feet.y<-.45f);
+                Debug.Log($"LOOK raised dropped at {point:F3} feet={feet:F4} state={game.Fall.State} pass={stood}");
+                held&=stood;
+                if(!stood || !move) continue;
+                float error=0,peak=0;
+                for(int i=0;i<84;i++)
+                {
+                    game.Feet.Walk(game.transform.InverseTransformDirection(Vector3.forward),false,i==20,false,dt,true);
+                    game.Fall.Read();
+                    game.Fall.Tick(dt);
+                    var now=game.Home.Into(site,game.transform.position);
+                    peak=Mathf.Max(peak,now.y-feet.y);
+                    error=Mathf.Max(error,deck ? -now.y : now.y);
+                }
+                var walk=game.Home.Into(site,game.transform.position);
+                bool safe=walk.z>feet.z+5 && error<.08f && game.Feet.Grounded && (!deck || peak>.2f);
+                Debug.Log($"LOOK raised moving walk to {walk:F3} peak={peak:F3} ground={game.Feet.Grounded} error={error:F3} pass={safe}");
+                held&=safe;
+            }
+            game.Fall.End();
+            Require(held && landed && crossed && aboard && drift<.01f,"Swift parks and pilot lands on the deck");
         }
 
         // Clear ground near the ship for a plan of w by d cells.

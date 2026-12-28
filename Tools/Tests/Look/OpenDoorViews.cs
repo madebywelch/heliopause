@@ -236,8 +236,8 @@ namespace Heliopause
         // Reverse at the bottom without a pause, another E or an extra tap of W.
         static IEnumerator CrewReturn(bool hold)
         {
-            if(!game.steps.Laddered && !game.steps.Kestrel)
-                throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Kestrel, Sounder, Dray or Turnstone for doors-return");
+            if(!game.steps.Hoisted && !game.steps.Kestrel)
+                throw new InvalidOperationException("Set HELIOPAUSE_SHIP to Swift, Kestrel, Sounder, Dray or Turnstone for doors-return");
             var door=game.Hull.Entry;
             Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
             game.Feet.Reset();
@@ -261,19 +261,48 @@ namespace Heliopause
                 yield return Frames(1);
                 Expect(game.Feet.OnDoorLadder,"the first new W takes the ladder");
             }
+            else if(game.steps.Hoisted)
+            {
+                yield return Until("foot of the folding stair",()=>game.transform.position.x*door.Out>Mathf.Abs(game.steps.RampTip.x)+.21f,100,Key.W);
+                Face(-90*door.Out,16);
+                Press(Key.W);
+            }
             else
             {
                 yield return Until("bottom of the stair",()=>game.transform.position.x>6.6f,120,Key.W,Key.LeftShift);
                 Face(-90,16);
                 Press(Key.W,Key.LeftShift);
             }
-            for(int i=0;i<130 && game.transform.position.x*door.Out>=door.Seal+.4f;i++) yield return Frames(1);
+            float clear=1;
+            for(int i=0;i<130 && game.transform.position.x*door.Out>=door.Seal+.4f;i++)
+            {
+                yield return Frames(1);
+                clear=Mathf.Min(clear,game.HatchAperture);
+            }
+            Expect(clear>.98f,"the door stays clear while the pilot turns on the steps");
             Expect(game.transform.position.x*door.Out<door.Seal+.4f && game.HatchAperture>.98f,"crew hatch clear on return");
             yield return Until("inside the cabin",()=>game.transform.position.x*door.Out<door.Inside-.15f,60,Key.W);
             Press();
             yield return Frames(60);
             Expect(!game.Outside && !game.SideHatchOpen,"crew hatch closed behind the pilot");
             Save(hold?"doors-return-held":"doors-return");
+        }
+
+        // A missed foothold calls for the line even on an unburied hull.
+        static IEnumerator StrandedStair()
+        {
+            var door=game.Hull.Entry;
+            Stand(game.steps.RampTip+new Vector3(door.Out,.1f,0),-90*door.Out,-10);
+            game.Feet.Reset();
+            yield return Frames(40);
+            Set(game.steps,"Fallback",true);
+            yield return Frames(1);
+            Expect(game.Outside && game.Prompt.Contains("Climb aboard"),"the line is within reach");
+            var start=game.transform.position;
+            yield return Tap(Key.E);
+            Expect(game.ChangingSeat && (game.transform.position-start).magnitude<.1f,"E takes the line without snapping to the cabin");
+            yield return Until("through the hatch",()=>!game.ChangingSeat,180);
+            Expect(!game.Outside && !game.Lost && game.Recovery==0,"the line reaches the deck without a rescue");
         }
 
         static IEnumerator Doorways()
@@ -284,6 +313,7 @@ namespace Heliopause
             {
                 yield return CrewReturn(false);
                 if(game.steps.Laddered) yield return CrewReturn(true);
+                else if(game.steps.Hoisted) yield return StrandedStair();
             }
             if(Wanted("doors-warp")) yield return WarpStrip();
             if(Wanted("doors-speed")) yield return SpeedStrip();

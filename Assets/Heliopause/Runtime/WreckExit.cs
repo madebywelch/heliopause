@@ -237,7 +237,7 @@ namespace Heliopause
             internal Quaternion look,turn,facing;
             internal float yaw,pitch,time,span;
             internal int pulls;
-            internal bool stern,roof;
+            internal bool stern,roof,line;
         }
         WayThrough passage;
         bool Passing => passage.span>0;
@@ -252,10 +252,15 @@ namespace Heliopause
                 doorsLocked=false;
                 RequestHatch(true);
             }
-            var gap=stern ?? HatchMiddle;
+            // When only the stair is out of reach, follow the line through
+            // the clear doorway. A buried doorway may need a different gap.
+            bool hanging=!stern.HasValue && !Local.Embedded;
+            var door=Hull.Entry;
+            var gap=hanging ? new Vector3(door.Out*door.Seal,Height-.12f,door.Z) : stern ?? HatchMiddle;
+            if(hanging) boarding=into;
             // Through whatever the earth has left open.
             float least=float.PositiveInfinity;
-            for(int i=0;!stern.HasValue && i<9;i++)
+            for(int i=0;!hanging && !stern.HasValue && i<9;i++)
             {
                 var p=HatchSill+new Vector3(-.9f*Hull.Side.Out.x,.45f+.5f*(i/3),.4f*(i%3-1));
                 float over=Local.SoilOver(Rotation,p)+.3f*(p-HatchMiddle).magnitude;
@@ -264,8 +269,9 @@ namespace Heliopause
             var up=into ? Vector3.up : Quaternion.Inverse(Rotation)*Vector3.up;
             float heading=stern.HasValue ? 0 : (Quaternion.Inverse(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.LookRotation(
                 Vector3.ProjectOnPlane(into ? -Hull.Side.Out : feet-HatchSill,up))).eulerAngles.y;
-            passage=new WayThrough { stern=stern.HasValue, eye=eyes.transform.position, look=eyes.transform.rotation, feet=transform.position, turn=transform.rotation, gap=gap,
-                end=feet, yaw=heading, pitch=into ? 4 : -4, span=Mathf.Clamp(.68f+.06f*(feet-transform.position).magnitude,.8f,1.9f),
+            float distance=(feet-transform.position).magnitude;
+            passage=new WayThrough { line=hanging, stern=stern.HasValue, eye=eyes.transform.position, look=eyes.transform.rotation, feet=transform.position, turn=transform.rotation, gap=gap,
+                end=feet, yaw=heading, pitch=into ? 4 : -4, span=hanging ? Mathf.Max(.85f,.5f*distance) : Mathf.Clamp(.68f+.06f*distance,.8f,1.9f),
                 facing=(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.Euler(0,heading,0) };
             Feet.Reset();
             motor.enabled=false;
@@ -275,8 +281,9 @@ namespace Heliopause
         void Pass(float dt)
         {
             ref var p=ref passage;
+            if(p.line && open && slide<.98f) return;
             p.time+=dt;
-            float delay=p.stern || p.roof ? 0 : DoorSlide;
+            float delay=p.stern || p.roof || p.line ? 0 : DoorSlide;
             float u=Mathf.Clamp01((p.time-delay)/p.span);
             // Hand over hand, in three pulls.
             float s=Mathf.Clamp01(Mathf.SmoothStep(0,1,u)-.012f*Mathf.Sin(6*Mathf.PI*u));
@@ -294,7 +301,8 @@ namespace Heliopause
                 return s<.5f ? Hermite(from,Vector3.zero,by,pull,k) : Hermite(by,pull,to,Vector3.zero,k);
             }
             var top=p.end+p.facing*new Vector3(0,Height,.11f);
-            transform.SetPositionAndRotation(Way(p.feet,p.gap-Vector3.up*.55f,p.end),Quaternion.Slerp(p.turn,p.facing,s));
+            var sill=p.line ? new Vector3(p.gap.x,.04f,p.gap.z) : p.gap-Vector3.up*.55f;
+            transform.SetPositionAndRotation(Way(p.feet,sill,p.end),Quaternion.Slerp(p.turn,p.facing,s));
             var ahead=p.roof ? p.facing : Quaternion.LookRotation(through-.15f*Vector3.up,Vector3.up);
             var final=p.facing*Quaternion.Euler(p.pitch,0,0);
             var look=Quaternion.Slerp(Quaternion.Slerp(p.look,ahead,Mathf.SmoothStep(0,1,p.time/(delay+.6f*p.span))),final,Mathf.SmoothStep(0,1,2*s-1));
@@ -370,8 +378,9 @@ namespace Heliopause
         void ClimbIn()
         {
             if(byRamp) { PullIntoHold(); return; }
-            // A ship that lies in the ground is squeezed into. One afloat is climbed into.
-            if(!Local.Embedded)
+            // A stranded stair on dry ground uses the line through the hatch
+            // even when the hull itself is clear of the soil.
+            if(!Local.Embedded && !steps.Stranded)
             {
                 sounds.Hatch(true);
                 EnterAisle(default,Crew.Visiting);
@@ -379,7 +388,7 @@ namespace Heliopause
                 return;
             }
             // Just inside the door, or further in where something stands there.
-            var feet=Model ? new Vector3(1.5f*Hull.Entry.Out,.04f,Hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
+            var feet=!Local.Embedded ? Hull.Side.Landing : Model ? new Vector3(1.5f*Hull.Entry.Out,.04f,Hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
             if(Physics.CheckCapsule(feet+Vector3.up*(motor.radius+.06f),feet+Vector3.up*(Feet.StandingHeight-motor.radius),motor.radius,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) feet=Model ? Kestrel.Spawn : new Vector3(0,.035f,-1.82f);
             Squeeze(feet,true);

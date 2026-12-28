@@ -80,15 +80,43 @@ namespace Heliopause
             return (time,way);
         }
 
+        static void Launch()
+        {
+            foreach(bool deck in new[]{true,false})
+            foreach(int hz in new[]{30,60,120})
+            {
+                float walk=deck?1.76f:2.65f, sprint=deck?Footing.DeckSprint:Footing.GroundSprint;
+                var side=Vector3.right*Legs.Pace(Vector3.right,walk,sprint);
+                Vector3 Go(bool run,Vector3 speed)
+                {
+                    var legs=Legs.For(deck,deck?9.81f:1.8f,1,WalkStyle.New,run);
+                    var target=Vector3.forward*(run?sprint:walk);
+                    var path=Vector3.zero;
+                    for(int i=0;i<hz/4;i++) path+=legs.Drive(ref speed,target,1f/hz);
+                    return path;
+                }
+                var plain=Go(false,Vector3.zero);
+                var fast=Go(true,Vector3.zero);
+                Check(fast.z>1.25f*plain.z && Mathf.Abs(fast.x)<.0001f,
+                    $"Shift helps on the first step at {hz} Hz, deck {deck}, {plain.z:F3} to {fast.z:F3} m");
+                var right=Go(true,side);
+                var left=Go(true,-side);
+                Check(right.x>0 && right.x<.20f && Mathf.Abs(right.x+left.x)<.0001f && Mathf.Abs(Go(false,side).x-right.x)<.0001f,
+                    $"a sprint never prolongs a released strafe at {hz} Hz, deck {deck}, {right.x:F3} m");
+            }
+        }
+
         static void Curves()
         {
+            Launch();
             const float dt=1f/960;
             foreach(var style in new[]{WalkStyle.New,WalkStyle.Heavy})
-            foreach(var (place,deck,gravity,walk,sprint) in new[]{("deck",true,9.81f,1.76f,3.744f),("Vesper",false,1.80f,2.65f,5.52f),
-                ("Lumen",false,1.57f,2.65f,5.52f),("Ochre",false,1.35f,2.65f,5.52f),("Rime",false,1.13f,2.65f,5.52f)})
+            foreach(var (place,deck,gravity,walk,sprint) in new[]{("deck",true,9.81f,1.76f,Footing.DeckSprint),("Vesper",false,1.80f,2.65f,Footing.GroundSprint),
+                ("Lumen",false,1.57f,2.65f,Footing.GroundSprint),("Ochre",false,1.35f,2.65f,Footing.GroundSprint),("Rime",false,1.13f,2.65f,Footing.GroundSprint)})
             foreach(float pace in new[]{walk,sprint})
             {
-                var legs=Legs.For(deck,gravity,1,style);
+                bool run=pace==sprint;
+                var legs=Legs.For(deck,gravity,1,style,run);
                 Vector3 ahead=Vector3.forward*pace, v=Vector3.zero, first=Vector3.zero;
                 legs.Drive(ref first,ahead,Tick);
                 var up=Until(legs,ref v,ahead,dt,x=>x==ahead);
@@ -97,22 +125,21 @@ namespace Heliopause
                 var side=v; float slow=pace; var corner=Until(legs,ref side,Vector3.right*pace,dt,x=> { slow=Mathf.Min(slow,x.magnitude); return x==Vector3.right*pace; });
                 Say($"curve {style} {place} {pace:F2} m/s | first frame {first.z:F2} m/s | full after {up.time:F2} s | stops in {halt.time:F2} s and {halt.way:F2} m | reverses in {still.time:F2}+{turned.time:F2} s | corner {corner.time:F2} s, slowest {slow:F2} m/s");
                 if(style==WalkStyle.Heavy) continue;
-                bool run=pace==sprint;
-                Check(first.z>.5f && first.z<1.2f && up.time<(deck?run?.40f:.13f:run?1.0f:.32f),$"{place} at {pace:F2} moves on the first frame and is at full speed after {up.time:F2} s");
+                Check(first.z>.5f && first.z<(run?1.5f:1.2f) && up.time<(deck?run?.40f:.13f:run?1.0f:.32f),$"{place} at {pace:F2} moves on the first frame and is at full speed after {up.time:F2} s");
                 Check(halt.way<(deck?run?.60f:.11f:run?2.3f:.45f) && still.time>.09f,$"{place} at {pace:F2} stops within two steps, {halt.way:F2} m, and a reversal takes {still.time+turned.time:F2} s");
             }
-            float Slide(float gravity) { var v=Vector3.forward*5.52f; return Until(Legs.For(false,gravity,1,WalkStyle.New),ref v,Vector3.zero,dt,x=>x==Vector3.zero).way; }
+            float Slide(float gravity) { var v=Vector3.forward*Footing.GroundSprint; return Until(Legs.For(false,gravity,1,WalkStyle.New),ref v,Vector3.zero,dt,x=>x==Vector3.zero).way; }
             Check(Slide(1.13f)>Slide(1.35f) && Slide(1.35f)>Slide(1.57f) && Slide(1.57f)>Slide(1.80f),$"a lighter world stops later, {Slide(1.13f):F2} m on Rime and {Slide(1.80f):F2} m on Vesper");
-            float P(float x,float z) => Legs.Pace(new Vector3(x,0,z).normalized,2.65f,5.52f);
+            float P(float x,float z) => Legs.Pace(new Vector3(x,0,z).normalized,2.65f,Footing.GroundSprint);
             Say($"pace, sprinting: ahead {P(0,1):F2}, diagonal {P(1,1):F2}, sideways {P(1,0):F2}, back {P(0,-1):F2}");
-            Check(P(0,1)==5.52f && P(1,1)>5 && Mathf.Abs(P(1,0)-2.2525f)<.001f && Mathf.Abs(P(0,-1)-1.855f)<.001f && Legs.Pace(Vector3.zero,1,2)==0,"nobody sprints sideways or backwards");
+            Check(P(0,1)==Footing.GroundSprint && P(1,1)>5 && Mathf.Abs(P(1,0)-2.2525f)<.001f && Mathf.Abs(P(0,-1)-1.855f)<.001f && Legs.Pace(Vector3.zero,1,2)==0,"nobody sprints sideways or backwards");
             Check(Mathf.Abs(Legs.Pace(Vector3.forward*.4f,2.65f,2.65f)-2.65f)<.001f,"half a stick is half of the pace, through the length of the input");
         }
 
         // The same keys at 30, 60 and 120 frames a second.
         static void Rates()
         {
-            Vector3 Key(float t) => t<.5f ? Vector3.forward*5.52f : t<1 ? Vector3.right*5.52f : t<1.5f ? new Vector3(-1.9f,0,-1.9f) : t<2 ? Vector3.zero : Vector3.left*2.25f;
+            Vector3 Key(float t) => t<.5f ? Vector3.forward*Footing.GroundSprint : t<1 ? Vector3.right*Footing.GroundSprint : t<1.5f ? new Vector3(-1.9f,0,-1.9f) : t<2 ? Vector3.zero : Vector3.left*2.25f;
             foreach(bool deck in new[]{true,false})
             {
                 Vector3[] at=new Vector3[4];
@@ -151,7 +178,7 @@ namespace Heliopause
         {
             // A boot that stands moves back exactly as fast as the body goes on.
             float slip=0;
-            foreach(float pace in new[]{.6f,1.76f,2.65f,3.744f,5.52f})
+            foreach(float pace in new[]{.6f,1.76f,2.65f,Footing.DeckSprint,Footing.GroundSprint})
             foreach(float lope in new[]{1,Legs.Lope(1.8f),Legs.Lope(1.13f)})
             {
                 float length=Legs.Stride(pace,new(0,0,1),lope), stand=Legs.Contact(new(0,0,1),length);
@@ -159,7 +186,7 @@ namespace Heliopause
                     slip=Mathf.Max(slip,length*Mathf.Abs(Legs.Stroke(p,stand)-Legs.Stroke(p+.01f,stand)-.01f));
             }
             Check(slip<.0001f,$"a standing boot does not slide, {slip*1000:F3} mm in a hundredth of a step");
-            foreach(var (place,lope,pace) in new[]{("deck",1f,1.76f),("deck",1f,3.744f),("Vesper",Legs.Lope(1.8f),2.65f),("Vesper",Legs.Lope(1.8f),5.52f),("Rime",Legs.Lope(1.13f),2.65f),("Rime",Legs.Lope(1.13f),5.52f)})
+            foreach(var (place,lope,pace) in new[]{("deck",1f,1.76f),("deck",1f,Footing.DeckSprint),("Vesper",Legs.Lope(1.8f),2.65f),("Vesper",Legs.Lope(1.8f),Footing.GroundSprint),("Rime",Legs.Lope(1.13f),2.65f),("Rime",Legs.Lope(1.13f),Footing.GroundSprint)})
             {
                 float now=Legs.Stride(pace,new(0,0,1),lope), old=Legs.OldStride(pace,Vector3.forward);
                 Say($"stride {place} {pace:F2} m/s: {now:F2} m, {pace/now:F2} steps/s, before {old:F2} m, {pace/old:F2} steps/s");
@@ -331,7 +358,7 @@ namespace Heliopause
                             line+=$" {ran.magnitude:F2}";
                         }
                         Say($"wall {name}, tilt {tilt:F0}, {style}: ends at{line} m/s at 30, 60 and 120, speed changes by {shake:F3} m/s from frame to frame, load {most:F3}");
-                        if(style==WalkStyle.New) Check(shake<.05f && most<.1f && fastest-slowest<.12f && (!brush || slowest>5.52f*(yaw>45?.6f:.35f)),$"a sprint {name} on a wall is steady, tilt {tilt:F0}, {slowest:F2} to {fastest:F2} m/s");
+                        if(style==WalkStyle.New) Check(shake<.05f && most<.1f && fastest-slowest<.12f && (!brush || slowest>Footing.GroundSprint*(yaw>45?.6f:.35f)),$"a sprint {name} on a wall is steady, tilt {tilt:F0}, {slowest:F2} to {fastest:F2} m/s");
                     }
                 }
             }

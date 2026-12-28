@@ -49,12 +49,13 @@ namespace Heliopause
             if(!Sample() || !float.IsFinite(point.sqrMagnitude)) return -100;
             var ship=game.Underfoot;
             var p=ship.turn*point;
-            float y=ship.height+p.y+OpenOcean.Draft;
+            float height=ship.height+p.y;
+            float y=height+OpenOcean.Draft;
             // No wave stands this far above its own water, at sea or in a lake,
             // and a crater inland stays dry however deep it is.
             double x=ship.latitude*OceanWorld.Radius+p.x, z=ship.angle*OceanWorld.Radius+p.z;
             float standing=OceanWorld.Waterline(x,z);
-            if(y>standing+6 || OceanWorld.DryPit(x,z)) return -100;
+            if(y>standing+6 || OceanWorld.DryAt(x,height,z)) return -100;
             float level=sea.Surface(p,out float column);
             // The hold of a ship in a hollow is below the sea and still dry.
             // There is never more water over a point than over the ground.

@@ -17,8 +17,8 @@ namespace Heliopause
         readonly float stepOffset;
         readonly Vector3 standingCenter;
         const float CrouchDrop = .56f, RampReach = 1.65f;
-        const float DeckSprint = 3.744f;
-        internal const float GroundSprint = 5.52f;
+        internal const float DeckSprint = 4;
+        internal const float GroundSprint = 6;
         Vector3 direction, landing, momentum;
         float stance;
         float phase = .5f, gait, stride, airborne, compression, airTime;
@@ -681,7 +681,9 @@ namespace Heliopause
                 // The deck's own field also holds the boots on the treads in orbit.
                 bool deck = !outside || game.InOrbit;
                 bool laden = game.Cells?.Held != null || game.Home?.Carried != null || game.Freight?.CarriedBy(game.FreightPeer) != null;
-                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1)*Mathf.Lerp(.45f,1,ease),Style);
+                // A strafe, a crouch or a short stick throw still asks for a walk.
+                bool sprinting=fast && !low && desired.sqrMagnitude>walk*walk;
+                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1)*Mathf.Lerp(.45f,1,ease),Style,sprinting);
                 bool wants = input!=Vector3.zero;
                 if (wants) hold=0;
                 else if (driven) hold=Brace(momentum);

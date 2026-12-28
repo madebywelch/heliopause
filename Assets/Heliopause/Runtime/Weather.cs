@@ -240,8 +240,10 @@ namespace Heliopause
             // Use the hull's sampled waterplane, so the glass and rain do not
             // submerge at mean sea level as the ship drops into a trough.
             // A wreck or a hole inland can lie below the datum of a distant sea.
-            bool dry = game.Local.Embedded || height + observer.y < 20 && OceanWorld.DryPit(east + observer.x, north + observer.z);
-            float surfaceLevel = dry ? height - 100 : game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
+            bool dry = game.Local.Embedded || roofed || height + observer.y < 20 && OceanWorld.DryPit(east + observer.x, north + observer.z);
+            // A deep excavation can take the camera more than 100 m below the ship.
+            float surfaceLevel = dry ? height + Mathf.Min(0, observer.y) - 100 :
+                game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
             float seaDistance = height + OpenOcean.Draft - surfaceLevel;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
             Shader.SetGlobalVector("_SnowPlane", new Vector4(up.x, up.y, up.z, height + OpenOcean.Draft - OceanWorld.Waterline(east, north)));

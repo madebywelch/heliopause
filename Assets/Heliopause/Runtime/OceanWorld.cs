@@ -447,6 +447,12 @@ namespace Heliopause
             return elevation >= -OpenOcean.Draft || DryPit(east, north);
         }
 
+        // The seabed and a gallery beneath it share a column. Only a cut
+        // through the surface opens that column, so also ask about the roof
+        // at the sample height. Leave the water above the roof untouched.
+        internal static bool DryAt(double east, float height, double north) =>
+            DryPit(east, north) || GroundLedger.Cover(east, height, north) > 0;
+
         // Dry land that a hull or a tool has opened. The sea cannot run through
         // solid ground, so the hole does not fill, however deep it goes.
         // A tool can leave a tunnel below a roof. The hole of a hull is open, and

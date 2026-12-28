@@ -9,7 +9,8 @@ namespace Heliopause
         // Three faces meet at every corner of a box, and however a ship lies one
         // of them is no steeper than 55 degrees. Boots that hold on to 60 always
         // find a foothold on a hull.
-        const float Skin=.007f, Walkable=.70f, StairLimit=.45f, HullLimit=.5f;
+        internal const float Skin=.007f;
+        const float Walkable=.70f, StairLimit=.45f, HullLimit=.5f;
         readonly Expedition game;
         readonly CharacterController capsule;
         readonly Transform body, ship;

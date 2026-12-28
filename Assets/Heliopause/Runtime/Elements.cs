@@ -105,12 +105,12 @@ namespace Heliopause
             {
                 var sun=game.Sun;
                 var chest=game.transform.position+game.transform.up*1.2f;
-                bool shade=sun.Direction.y<=0 || Physics.Raycast(chest,Quaternion.Inverse(game.Rotation)*sun.Direction,120,
+                bool daylight=sun.Direction.y>0;
+                bool shade=daylight && Physics.Raycast(chest,Quaternion.Inverse(game.Rotation)*sun.Direction,120,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 float roof=1-Mathf.Clamp01(GroundLedger.Sky(east,altitude+1.2f,north));
-                // Water to the hips cools the suit like a tunnel does.
-                roof=Mathf.Max(roof,Mathf.InverseLerp(.3f,1.1f,Mathf.Max(game.Feet?.Water??0,game.Waters.Eye>0?2:0)));
-                Felt=WorldClimate.Felt(Open,Mathf.Max(mean,-60),shade && sun.Direction.y>0?1:0,roof);
+                float water=Mathf.InverseLerp(.3f,1.1f,Mathf.Max(game.Feet?.Water??0,game.Waters.Eye>0?2:0));
+                Felt=WorldClimate.Felt(Open,Mathf.Max(mean,-60),shade?1:0,roof,daylight,water);
                 if(world==2 && game.Fauna?.Hearths is { } homes)
                     Felt=Mathf.Lerp(Felt,25,homes.Warmth(game.transform.position));
             }

@@ -1,3 +1,12 @@
+0145
+- Sprint picks up sooner and carries less sideways drift
+- Walk back into a tilted ship without a jump at the sill
+- Emergency boarding takes you through the hatch
+- Ships settle on raised decks and stay put with power off
+- Walk across raised deck seams without falling through
+- Dry tunnels below sea level stay dry
+- Direct sun warms your suit through a narrow opening
+
 0144
 - Place a robot charger near a room you have drawn
 - Aim the Builder at one frame and press Option + E or Alt + E

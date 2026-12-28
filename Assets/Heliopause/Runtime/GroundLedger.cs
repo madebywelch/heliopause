@@ -1044,7 +1044,8 @@ namespace Heliopause
         public static float Cover(double east,float height,double north)
         {
             if(worlds.Count==0 || !TryField(east,north,out var field)) return 0;
-            float top=field.Ask(GroundField.Query.Top,east,north);
+            // A tunnel below an uncut surface needs no job to find its roof.
+            float top=Open(east,north)?field.Ask(GroundField.Query.Top,east,north):field.At(east,north).height;
             return top>height+.5f?top-height:0;
         }
 

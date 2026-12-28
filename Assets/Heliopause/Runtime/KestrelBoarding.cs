@@ -36,7 +36,8 @@ namespace Heliopause
             Mathf.Abs(game.transform.position.z-EntryZ)<1.30f;
 
         // Allow a stride at both ends, across the landing and turning at the foot.
-        internal bool OnOuterStair(Vector3 feet) => Kestrel && Grounded && Ready &&
+        internal bool OnOuterStair(Vector3 feet) => Folding ? Grounded && Ready && Steep(feet) :
+            Kestrel && Grounded && Ready &&
             Mathf.Abs(feet.z-EntryZ)<1 && ((deck.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f ||
                 (toe.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f);
 

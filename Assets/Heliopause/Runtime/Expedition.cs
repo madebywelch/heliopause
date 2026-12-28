@@ -686,7 +686,7 @@ namespace Heliopause
                     Feet.Walk(k,dt,!Exterior);
                     // A turn on the steps can reverse the crossing. Opening the
                     // hatch and stepping away on the same side leaves it alone.
-                    if(open && Model && !Crew.Visiting && !Aloft && (steps.Kestrel || steps.Laddered))
+                    if(open && Model && !Crew.Visiting && !Aloft && (steps.Kestrel || steps.Hoisted))
                     {
                         var door=Hull.Entry;
                         var feet=transform.position;
@@ -1840,7 +1840,7 @@ namespace Heliopause
             // Somebody in a tunnel has not fallen through its roof.
             bed=GroundLedger.Floor(east,altitude+.5f,north,bed);
             if(altitude>bed-3 && (altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-Wading.DeepestSuit ||
-               OceanWorld.DryPit(east,north))) return;
+               OceanWorld.DryAt(east,altitude,north))) return;
             if(!visiting) open=false;
             Mounted?.ReleaseRider();
             Rescue();

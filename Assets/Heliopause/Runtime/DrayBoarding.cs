@@ -166,7 +166,9 @@ namespace Heliopause
             var plan=ShipPlan.Load(ship.Plan);
             if(!plan.FoldingSteps) return false;
             float x=feet.x*ship.Entry.Out;
-            return x>ship.Entry.Seal+.09f && x<Mathf.Abs(plan.stair.foot.x)+.75f;
+            // Keep the same sweep until the heel clears the upper edge. Switching
+            // controller on the rounded edge brakes the pilot against the sill.
+            return x>ship.Entry.Inside && x<Mathf.Abs(plan.stair.foot.x)+.75f;
         }
 
         // Where the ground falls away the stair hangs lower than its parked place,
@@ -222,7 +224,9 @@ namespace Heliopause
                 }
             else high=low;
             extension=(high-FoldLow)/FoldSpan;
-            Fallback=!supported || HoistDrop(stairFoot+Vector3.up*high)>.2f;
+            // Exhausting the lift does not imply a missing step. Measure the
+            // remaining drop at the foot, even at full extension.
+            Fallback=HoistDrop(stairFoot+Vector3.up*high)>.2f;
         }
 
         float HoistDrop(Vector3 foot)

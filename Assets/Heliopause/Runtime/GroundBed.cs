@@ -89,6 +89,14 @@ namespace Heliopause
             // into TEXCOORD1. Use the painted triangle's interpolated grass
             // and rock. Outcrops leave that channel empty or out, and are solid.
             var mesh=((MeshCollider)hit.collider).sharedMesh;
+            // The roof keeps out rain and surf. Check the exposed layer
+            // just inside the floor for loose fill over bedrock.
+            if(GroundLedger.Cover(east,height,north)>0 && GroundLedger.TryField(east,north,out var field))
+            {
+                var layer=field.At(east,north);
+                bool solid=height<layer.head && !field.Evaluate(east,height-.05f,north,layer).spoil;
+                return solid ? new(Kind.Rock) : new(0,0,1,0,0);
+            }
             float rise=game.Waters.Rise(hit.point,out float reach);
             // The floor of a hole dug inland is dry, however deep it lies.
             if(rise<0 && OceanWorld.DryPit(east,north)) rise=100;

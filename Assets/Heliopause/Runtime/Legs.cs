@@ -19,7 +19,7 @@ namespace Heliopause
         Legs(float kick,float push,float tire,float brake,float slack,float turn) =>
             (this.kick,this.push,this.tire,this.brake,this.slack,this.turn)=(kick,push,tire,brake,slack,turn);
 
-        static readonly Legs Deck=new(.6f,11.5f,1.2f,18,.8f,14), Ground=new(.8f,10,1.09f,12.3f,.87f,13);
+        static readonly Legs Deck=new(.7f,13,1.2f,21,.8f,15), Ground=new(.9f,11.5f,1.09f,15,.87f,16);
 
         // Boots hold by weight. The root keeps the lightest world playable:
         // real traction would need twelve metres to stop from a sprint.
@@ -28,11 +28,14 @@ namespace Heliopause
         internal static float Lope(float gravity) => 1.16f/Grip(gravity);
 
         // Effort is 1 for a rested pilot with free hands.
-        internal static Legs For(bool deck,float gravity,float effort,WalkStyle style)
+        internal static Legs For(bool deck,float gravity,float effort,WalkStyle style,bool sprinting=false)
         {
             var l=deck ? Deck : Ground;
             float all=effort*(deck ? 1 : Grip(gravity))*(style==WalkStyle.Heavy ? .62f : 1);
-            return new(l.kick*Sqrt(all),l.push*all,l.tire*all,l.brake*all,l.slack*all,l.turn*all);
+            // The first quarter second matters in a short aisle. Push harder
+            // from the first footfall, even before reaching walking speed.
+            float drive=sprinting ? 1.35f : 1;
+            return new(l.kick*Sqrt(all)*drive,l.push*all*drive,l.tire*all,l.brake*all,l.slack*all,l.turn*all);
         }
 
         // Sideways is careful and backwards is slow. Only somebody who runs
@@ -51,32 +54,34 @@ namespace Heliopause
         // to stop in front of something.
         internal Vector3 Drive(ref Vector3 speed,Vector3 wanted,float dt,float hold=0)
         {
-            var way=Vector3.zero;
+            if(dt<=0) return Vector3.zero;
+            if(turn<=0) return speed*dt;
+            float goal=wanted.magnitude;
+            if(goal==0 && speed==Vector3.zero) return speed=Vector3.zero;
+            var heading=goal>0 ? wanted/goal : speed.normalized;
+            float along=Vector3.Dot(speed,heading);
+
+            // Brake across the new heading independently. Otherwise a higher
+            // forward target keeps a released strafe alive for longer.
+            var side=speed-heading*along;
+            var remaining=Vector3.MoveTowards(side,Vector3.zero,turn*dt);
+            var drift=(side+remaining)*(.5f*Min(dt,side.magnitude/turn));
+
+            if(speed==Vector3.zero) along=Min(kick,goal);
             int n=Max(1,CeilToInt(dt*240-.01f));
-            float h=dt/n, goal=wanted.magnitude, first=Min(kick,goal);
+            float h=dt/n, distance=0;
             for(int i=0;i<n;i++)
             {
-                float pace=speed.magnitude;
-                // Only from rest. Somebody who turns back goes through a stop without a jolt.
-                if(first>0 && speed==Vector3.zero) { speed=wanted*(first/goal); pace=first; }
-                var change=wanted-speed;
-                float left=change.magnitude;
-                if(left<1e-5f) { speed=wanted; return way+wanted*(h*(n-i)); }
-                float rate=Max(brake-slack*pace,hold);
-                if(goal>0)
-                {
-                    // Split the change into speeding up or slowing down along the
-                    // way, and swinging the way round.
-                    float along=pace>1e-4f ? Vector3.Dot(change,speed)/(left*pace) : 1;
-                    float straight=along>0 ? push-tire*pace : Vector3.Dot(speed,wanted)>0 ? rate : turn;
-                    rate=Lerp(turn,straight,along*along);
-                }
-                float t=Min(h,left/rate);
-                var next=t<h ? wanted : speed+change*(rate*h/left);
-                way+=(speed+next)*(.5f*t)+wanted*(h-t);
-                speed=next;
+                float left=goal-along;
+                if(Abs(left)<1e-5f) { along=goal; distance+=goal*h*(n-i); break; }
+                float rate=along<0 ? turn : left>0 ? push-tire*along : Max(brake-slack*along,hold);
+                float t=rate>0 ? Min(h,Abs(left)/rate) : h;
+                float next=MoveTowards(along,goal,rate*h);
+                distance+=(along+next)*(.5f*t)+goal*(h-t);
+                along=next;
             }
-            return way;
+            speed=remaining+(along==goal ? wanted : heading*along);
+            return drift+heading*distance;
         }
 
         // Metres to a step. One formula for the pilot, crew mates and the crowd.

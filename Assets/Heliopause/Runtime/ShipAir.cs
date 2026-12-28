@@ -385,15 +385,7 @@ namespace Heliopause
             Outside || hullAir.Good && (Atmosphere.Exposed(AirRoom) || Atmosphere.Leaking(AirRoom)));
         internal float OpenOxygen => Outside?headAir.Oxygen:hullAir.Oxygen;
         // The sea, half a hand before it reaches the chin.
-        bool Drowning
-        {
-            get
-            {
-                var head=Rotation*(transform.position+transform.up*(Height-.35f));
-                double east=Latitude*OceanWorld.Radius+head.x, north=SurfaceAngle*OceanWorld.Radius+head.z;
-                return Local.Position.y+head.y<OceanWorld.Waterline(east,north)-OpenOcean.Draft && !OceanWorld.TryGround(east,north,out _);
-            }
-        }
+        bool Drowning => Waters.Under(transform.position+transform.up*(Height-.35f))>0;
         // In a closed room of a home its own air unit does the work.
         HomeAir.Gas HomeRoom => Outside?Home?.Gas:null;
         internal bool Pumping => HomeRoom is HomeAir.Gas gas ? gas.Pumping : Atmosphere.Pumping(AirRoom);

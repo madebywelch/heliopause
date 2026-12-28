@@ -293,19 +293,19 @@ namespace Heliopause
             Bear(Fairings);
         }
 
-        // The first solid thing below a shoe is a rock.
-        bool OnStone(Vector3 foot)
+        // A rock or a raised deck can carry a shoe high above the soil.
+        bool HighSupport(Expedition game,Vector3 foot)
         {
             const float above=1.5f;
             int count;
             while((count=Physics.BoxCastNonAlloc(foot+Vector3.up*above,new Vector3(.44f,.02f,.7f),Vector3.down,hits,Quaternion.identity,above+.6f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
                 System.Array.Resize(ref hits,2*count);
-            Collider first=null;
+            RaycastHit first=default;
             float nearest=float.PositiveInfinity;
             for(int i=0;i<count;i++)
-                if(hits[i].distance<nearest && Firm(hits[i].collider)) (nearest,first)=(hits[i].distance,hits[i].collider);
-            return first && Of(first)==Matter.Rock;
+                if(hits[i].distance<nearest && Firm(hits[i].collider)) (nearest,first)=(hits[i].distance,hits[i]);
+            return first.collider && (Of(first.collider)==Matter.Rock || game.Home?.DeckFace(first.collider,first.point)==true);
         }
 
         void Sample(Expedition game,Quaternion pose,float elevation,bool shoes)
@@ -336,8 +336,8 @@ namespace Heliopause
                 else support.pad[i]=Mathf.Max(bare,tread[i]-elevation);
                 support.onRock|=support.pad[i]>bare+.1f;
                 if(!shoes || vertical.y<.74f) continue;
-                // Above this only a rock can carry a shoe. A tree top does not.
-                if(sampledPosition.y-elevation>3 && !OnStone(foot)) continue;
+                // Tree tops cannot carry a shoe.
+                if(sampledPosition.y-elevation>3 && !HighSupport(game,foot)) continue;
                 // Keep the swept shoe limits in the original collider frame.
                 float travel=LandingGear.GroundLimit(foot+Vector3.up*LandingGear.AnkleHeight,ref hits,out _);
                 float contact=sampledPosition.y-elevation+Vector3.Dot(vertical,foot)-foot.y-travel*vertical.y-short_;
@@ -573,6 +573,10 @@ namespace Heliopause
                 if(up<=.12f) return false;
                 // A shoe also stands on the edge of one.
                 if(kind==Matter.Rock) return bearing && up>(id>0 ? .12f : .74f);
+                // The suspension already carries a shoe on the top of a deck.
+                // Treating it as a wall as well stops the spring before it loads.
+                if(bearing && id>=2 && up>.74f && (sampledMask&(1<<(id-2)))!=0 &&
+                    float.IsFinite(tread[id-2]) && game.Home?.DeckFace(c,point)==true) return true;
                 if(Log(c)) return bearing;
                 if(kind!=Matter.Ground || up>.74f) return kind==Matter.Ground;
                 // A steep cut in yielding soil remains part of the support

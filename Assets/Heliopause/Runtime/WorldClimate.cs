@@ -301,11 +301,15 @@ namespace Heliopause
             return Zone(world,latitude,longitude,ground).Celsius+c.Season+(float)height*Held(world,angle);
         }
 
-        // What somebody feels who is not on open ground. Shade is the part of the
-        // sun that something keeps off, roof the part of the sky: a tunnel has the
-        // mean of the year, and so does the sea. Both run from 0 to 1.
-        public static float Felt(float open,float mean,float shade,float roof) =>
-            Mathf.Lerp(open>mean ? Mathf.Lerp(open,mean,.45f*shade) : open,mean,.94f*roof);
+        // Even a narrow shaft can admit the whole beam. The rest of the sky
+        // governs how much the surrounding rock tempers the day or night.
+        // Water up to the hips draws heat from both.
+        public static float Felt(float open,float mean,float shade,float roof,bool daylight=true,float water=0)
+        {
+            float beam=daylight ? .45f*Mathf.Max(0,open-mean) : 0;
+            float ambient=Mathf.Lerp(open-beam,mean,.94f*Mathf.Max(roof,water));
+            return ambient+beam*(1-shade)*(1-.94f*water);
+        }
 
         // The hottest hour and the end of the night at the equator, for the map.
         public static (float day,float night) Range(int world)

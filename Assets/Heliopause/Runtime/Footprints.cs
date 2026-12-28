@@ -270,7 +270,8 @@ namespace Heliopause
             Tide();
             var p=game.Rotation*hit.point;
             float level=p.y+game.Local.Position.y;
-            if(!OceanWorld.DryPit(East+p.x,North+p.z) && Clearance(p)<-Scour.Deepest) return 0;
+            bool under=GroundLedger.Cover(East+p.x,level,North+p.z)>0;
+            if(!under && !OceanWorld.DryPit(East+p.x,North+p.z) && Clearance(p)<-Scour.Deepest) return 0;
             if(field) field.Step(hit.point,forward,remote);
             if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
             var normal=game.Rotation*hit.normal;
@@ -296,7 +297,7 @@ namespace Heliopause
             trail[slot]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
                 life=1, seed=Mathf.Repeat(Total*.618034f,1)-(!remote && PilotBody.Undressed?1:0), // Below zero is a sock.
                 born=Time.time,
-                runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left, under=GroundLedger.Cover(east,level,north)>0 };
+                runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left, under=under };
             if(!remote) { next=(next+1)%Own; dirty=true; return depth; }
             theirs=Own+(theirs+1-Own)%Others;
             allowance--;
@@ -334,7 +335,7 @@ namespace Heliopause
                     var offset=new Vector3((float)(p.east-East),0,
                         (float)Math.IEEERemainder(p.north-North,2*Math.PI*OceanWorld.Radius));
                     // Beyond the loaded coast there is no sea level to compare.
-                    float clearance=!OceanWorld.DryPit(p.east,p.north) && offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
+                    float clearance=!p.under && !OceanWorld.DryPit(p.east,p.north) && offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
                     float taken=refresh*Scour.Rate(clearance);
                     washing|=clearance<0;
                     p.life-=wear+taken;
