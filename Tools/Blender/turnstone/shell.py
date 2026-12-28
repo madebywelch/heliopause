@@ -147,7 +147,7 @@ class Patch:
             if len(r) > 8: out.append((s.P[r], s.N[r], r[0] in nxt[r[-1]]))
         return out
 
-    def rim(s, depth, mat, body, name="Rim", pick=None, fns=None, start=0.0, steep=.62, level=False):
+    def rim(s, depth, mat, body, name="Rim", pick=None, fns=None, start=0.0, steep=.62, level=False, lining=None):
         """The thickness of the skin at its borders. With fns, the functions that cut the openings, the reveal runs straight in
         along each opening and reaches the lining, however steep the skin is there. start leaves out what lies before that depth: what one
         sees from a room belongs to the room. level: depth counts straight into the skin, as start does. Its face looks into the opening."""
@@ -162,8 +162,20 @@ class Patch:
                 w = n[m] - g * (g * n[m]).sum(1, keepdims=True); w /= np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9); W[i[m]] = w / np.maximum((w * n[m]).sum(1, keepdims=True), steep(p[m]) if callable(steep) else steep) ** 2.3
             s_N, s.N = s.N, W
         P, F = [], []; straight = (W * s_N).sum(1) if fns else np.ones(len(s.P)); straight = np.maximum(straight, .2)
+        end = depth / straight if level else np.full(len(s.P), depth)
+        if lining is not None:
+            # Clip the jamb to the curved liner. An overlong straight reveal
+            # projects into the room and shows its back at grazing angles.
+            ids = np.unique(e)
+            p, direction = s.P[ids], s.N[ids]
+            low, high = np.zeros((len(ids), 1)), end[ids, None]
+            for _ in range(12):
+                mid = (low + high) * .5
+                seated = lining(*(p - mid * direction).T)[:, None] >= .001
+                low, high = np.where(seated, low, mid), np.where(seated, mid, high)
+            end[ids] = high[:, 0]
         for a, b in e:
-            o = len(P); u, v = s.N[a], s.N[b]; (a0, a1), (b0, b1) = ((start / straight[i], depth / (straight[i] if level else 1)) for i in (a, b)); P += [s.P[a] - u * a0, s.P[b] - v * b0, s.P[b] - v * max(b0, b1), s.P[a] - u * max(a0, a1)]; F.append((o, o + 1, o + 2, o + 3))
+            o = len(P); u, v = s.N[a], s.N[b]; (a0, a1), (b0, b1) = ((start / straight[i], end[i]) for i in (a, b)); P += [s.P[a] - u * a0, s.P[b] - v * b0, s.P[b] - v * max(b0, b1), s.P[a] - u * max(a0, a1)]; F.append((o, o + 1, o + 2, o + 3))
         if fns: s.N = s_N
         if s.wound() > 0: F = [f[::-1] for f in F]
         me = bpy.data.meshes.new(name); me.from_pydata(np.array(P).tolist(), [], F); me.materials.append(kit.MAT[mat]); me.shade_flat()

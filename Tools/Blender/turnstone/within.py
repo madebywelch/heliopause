@@ -4,7 +4,7 @@ from math import atan2
 import facts as F
 from shell import *
 import screens
-from outside import hull, house, can, side, rear, chin, ports, door, hatch, belly, notch, kit_bolts
+from outside import hull, house, lower_room, can, side, rear, chin, ports, door, hatch, belly, notch, kit_bolts
 
 LIGHTS = []
 F1, FP, F2, F3, CE = F.F1, F.FP, F.F2, F.F3, F.CEIL
@@ -34,12 +34,11 @@ def shells():
             if not closed: continue
             T = np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9); B = np.cross(T, N); k = 1 if np.median(fn(*(P + B * .05).T)) < np.median(fn(*(P - B * .05).T)) else -1
             fr.trim(L, w, .012, mat, .0, k * (w / 2 - .004))
-    # The lining goes up to the ceiling, so its shoulder lies nearer to the skin than its walls
-    room = Loft([(y, zc, w, up + .12, *q_) for y, zc, w, up, *q_ in F.HULL], 340, 300); g = F.LANDING; gx, gy = g["x"], g["y"]; step = lambda X, Y: rect(X, Y, sum(gx) / 2, sum(gy) / 2 + .2, (gx[1] - gx[0]) / 2, (gy[1] - gy[0]) / 2 + .2, .01)
-    a = room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.POOLROOM["y"][0], F.POOLROOM["y"][1] - Y, np.where(step(X, Y) > -.01, Z - g["z"], Z - FP) - .002, CE + .004 - Z)); a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - F.HATCH["x"] - .02))
+    g = F.LANDING; gx, gy = g["x"], g["y"]; step = lambda X, Y: rect(X, Y, sum(gx) / 2, sum(gy) / 2 + .2, (gx[1] - gx[0]) / 2, (gy[1] - gy[0]) / 2 + .2, .01)
+    a = lower_room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.POOLROOM["y"][0], F.POOLROOM["y"][1] - Y, np.where(step(X, Y) > -.01, Z - g["z"], Z - FP) - .002, CE + .004 - Z)); a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - F.HATCH["x"] - .02))
     for fn in (hatch, notch): a.cut(lambda *p, fn=fn: -fn(*p))
     a.emit("liner2", "Hull", "Drill room wall", True)
-    a = room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.LOCK["y"][0] + .03, F.LOCK["y"][1] + .03 - Y, Z - F1 + .02, CE + .004 - Z, hi(X - F.LOCK["x"][0], F.SHOP["x"][1] - X)))
+    a = lower_room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.LOCK["y"][0] + .03, F.LOCK["y"][1] + .03 - Y, Z - F1 + .02, CE + .004 - Z, hi(X - F.LOCK["x"][0], F.SHOP["x"][1] - X)))
     for fn in (ports, door): frame_(a, fn)
     beside = lambda Y: np.interp(Y, *np.array([(y, house.half(y, CE, S) - .006) for y in np.linspace(4.80, 6.75, 40)]).T)     # over the steps the lining ends at the wall of the cab
     a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - np.where((X < 0) & (Y > 4.81), beside(Y), 1.74))); a.emit("liner", "Hull", "Lower wall", True)
@@ -58,12 +57,14 @@ def shells():
     cab = lambda X, Y, Z: house.inside(X, Y, np.full_like(Z, F2 + .05), S - .02)
     wall("z", F2 - .06, F2, (-2.0, 2.0), (6.71, 11.25), [cab, lambda X, Y, Z: hi(X - SX[1] - .03, Y - YL)], ("liner", "floorsoft"), name="Cab floor")
     st = F.STEPS; lf = lambda X, Y, Z: lo(house.inside(X, Y, np.full_like(Z, F3 + .05), S - .02), X - SX[1] - .04, -rect(X, Y, (st["x"][0] + st["x"][1]) / 2, 6.44, (st["x"][1] - st["x"][0]) / 2, .46, .01))
-    wall("z", CE, F3, (-1.1, 2.0), (4.70, 6.70), [lf], ("liner", "floorsoft"), name="Loft floor")
+    # The loft, edge and front panels lap. Step their undersides by 2 mm
+    # so the same finish never shares a face across the ceiling.
+    wall("z", CE + .002, F3, (-1.1, 2.0), (4.70, 6.70), [lf], ("liner", "floorsoft"), name="Loft floor")
     # Ceilings under the deck
     for s in (1, -1): wall("z", CE, CE + .015, (F.HATCH["x"] + .02, 2.6) if s > 0 else (-2.6, -F.HATCH["x"] - .02), (.18, 4.12), [thin], ("liner2", "dark2"), name="Drill room ceiling")
     wall("z", CE, CE + .015, (-2.6, -1.5), (4.80, 6.68), [thin, lambda X, Y, Z: np.abs(X) - beside(Y) + .02], ("liner", "dark2"), name="Ceiling edge"); wall("z", CE, CE + .015, (1.70, 2.6), (4.80, 6.68), [thin], ("liner", "dark2"), name="Ceiling edge")
     cove = Bit("Ceiling cove", .003, 1); cove.loft([[V((-beside(y) + e, y, z)) for e, z in ((.018, CE - .036), (.018, CE + .004), (-.045, CE + .004), (-.045, CE - .036))] for y in np.linspace(4.775, 6.70, 40)], "cream")      # where the wall of the cab stands on that of the workshop
-    for s in (1, -1): wall("z", CE, CE + .015, (F.HATCH["x"], 2.6) if s > 0 else (-2.6, -F.HATCH["x"]), (4.16, 4.82), [thin], ("liner", "dark2"), name="Ceiling front")
+    for s in (1, -1): wall("z", CE - .002, CE + .015, (F.HATCH["x"], 2.6) if s > 0 else (-2.6, -F.HATCH["x"]), (4.16, 4.82), [thin], ("liner", "dark2"), name="Ceiling front")
     b = Bit("Sloped ceiling", .004, 1); x = F.HATCH["x"]; rise = lambda y: np.interp(y, (4.14, 4.70), (CE + .005, 3.545)); b.slab([(-x, 4.12, rise(4.14)), (x, 4.12, rise(4.14)), (x, 4.14, rise(4.14)), (x, 4.70, rise(4.70)), (-x, 4.70, rise(4.70)), (-x, 4.14, rise(4.14))], .012, "liner")
     # Bulkheads
     wall("y", .12, .20, (-2.6, 2.6), (FP - .05, 3.44), [ins], ("dark2", "liner2"), name="Aft bulkhead")
@@ -72,8 +73,10 @@ def shells():
     q = wall("y", 4.10, 4.18, (-2.6, 2.6), (F1 - .02, 3.46), [ins, slope, dr, win], ("liner2", "liner"), name="Bulkhead")
     for L in q.loops(): b.trim(L, .06, .02, "orange2")
     Bit("Window glass", .003, 1).box((-1.10, 4.14, 2.44), (1.58, .02, 1.06), "pane")
-    for s in (1, -1): b.prism([(4.12, CE - .001), (4.72, CE - .001), (4.72, 3.570), (4.12, CE + .030)], "x", s * 1.285, s * 1.325, "liner")
-    b.span(-x, x, 4.690, 4.745, F3 - .01, 3.575, "liner")
+    for s in (1, -1): b.prism([(4.12, CE - .001), (4.72, CE - .001), (4.72, 3.570), (4.12, CE + .030)], "x", s * 1.215, s * 1.325, "liner")
+    # Close the step under the loft with a continuous return. The upper
+    # room lining turns the corner here, just over the workshop ceiling.
+    b.span(-x, x, 4.690, 4.755, CE - .003, 3.575, "liner")
     wall("x", F.SHOP["x"][1], F.LOCK["x"][0], (4.16, 6.68), (F1 - .02, 3.56), [lambda X, Y, Z: np.where(Y < 4.70, rise(Y) + .006, CE + .015) - Z, lambda X, Y, Z: -rect(Y, Z, sum(F.SHOPDOOR["y"]) / 2, (F1 - .3 + F.SHOPDOOR["top"]) / 2, .40, (F.SHOPDOOR["top"] - F1 + .3) / 2, .10)], ("liner", "liner"), name="Lock wall")
     either = lambda *p: hi(ins(*p), lo(house.inside(*p, S - .055), p[2] - 2.9))
     wall("y", 6.66, 6.72, (-2.6, 2.6), (F1 - .02, F3 - .005), [either, lambda X, Y, Z: -rect(X, Z, (SX[0] + SX[1]) / 2, 2.4, (SX[1] - SX[0]) / 2 + .04, 1.3, .01), lambda X, Y, Z: hi(F2 - .04 - Z, X - st["x"][1] - .02, lo(st["x"][0] - X, X - SX[1] - .04), SX[0] - .04 - X)], ("liner", "liner"), name="Forward bulkhead")
@@ -241,7 +244,7 @@ def oval(p, c, prof, mat, long=1.33, seg=56, closed=False):
 def washroom():
     """Toilet and basin, both with the shape of the Kestrel's and of the Dray's, so the same water fits them."""
     T, B = F.TOILET, F.BASIN; x, y, u = T["x"], T["y"], F2 + T["up"]; c = (x, y, u); back = F.WC["y"][1] - .05; b, f, w = Bit("Toilet cistern", .006, 2), Bit("Toilet small", .003, 1), Bit("Toilet china", 0)
-    b.span(x - .19, 1.93, back - .095, back + .01, F2, F2 + .95, "cream"); b.span(x - .195, 1.93, back - .110, back + .01, F2 + .95, F2 + .975, "china")
+    b.span(x - .19, 1.93, back - .095, back + .01, F2, F2 + .95, "cream"); b.span(x - .195, 1.93, back - .110, back + .01, F2 + .948, F2 + .975, "china")
     oval(w, c, [(.080, .128), (.128, .156), (.155, .182), (.177, .221), (.201, .289), (.214, .361), (.212, .394), (.205, .404), (.198, .408), (.179, .404), (.172, .390), (.168, .340), (.148, .290), (.119, .266), (.085, .253), (.043, .249), (.010, .230)], "china")
     s = Bit("Toilet foot", .035, 4); s.span(x - .125, x + .125, back - .40, back - .05, F2 - .02, F2 + .20, "china"); s.span(x - .150, x + .150, back - .30, back - .05, F2 + .20, F2 + .40, "china")
     oval(w, c, [(.177, .407), (.200, .407), (.211, .418), (.213, .428), (.201, .440), (.182, .445), (.157, .441), (.150, .430), (.150, .418)], "cream", 1.292, closed=True)

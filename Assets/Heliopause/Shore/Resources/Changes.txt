@@ -1,3 +1,8 @@
+0120
+- Turnstone's bow plating meets cleanly along the lower edge
+- Sealed gaps around the cabin trim, window edges and hatch
+- Cleared dark patches overhead and flicker at the landing sockets
+
 0119
 - Turnstone can drill for oil on Vesper and lithium brine on Ochre
 - Open WELL at the helm to survey a site and control the drill

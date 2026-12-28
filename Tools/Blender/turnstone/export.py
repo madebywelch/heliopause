@@ -92,7 +92,11 @@ def gather(level):
                 if whole and (level < 5 or n in ("Tower", "Tower foot")) and not skin:                                                                 # rails and letters are thinner than the error. They stay as they are drawn
                     k = slim.islands(p); thin = np.array([np.sort(np.ptp(p[k == i].reshape(-1, 3), 0))[1] < 2.2 * slack for i in range(k.max() + 1)])[k] | (g == "mark")
                     if thin.any(): out.setdefault((f"Turnstone/{path}", "thin", "" if bb == "Hull" else bb, str(g)), []).append((p[thin], q[thin])); p, q = p[~thin], q[~thin]
-                if len(p) and (skin or level): p, q = slim.simplify(p, q, slack * (.6 if skin else .5), turn, slim.PRUNE | slim.PERMISSIVE if whole else 0)
+                if len(p) and (skin or level):
+                    # Separate finishes are reduced independently. Keep the common
+                    # border of each plate and its folded edge until the joint goes away.
+                    options = slim.PRUNE | slim.PERMISSIVE if whole else slim.LOCK if n in ("Hull plate", "House plate", "Plate edge") else 0
+                    p, q = slim.simplify(p, q, slack * (.6 if skin else .5), turn, options)
                 if len(p): out.setdefault((f"Turnstone/{path}", "canopy" if m == "canopy" and not inner and level < 4 else "fine" if small else "main", "" if bb == "Hull" else bb, str(g)), []).append((p, q))
     return out
 

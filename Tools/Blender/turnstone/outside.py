@@ -18,6 +18,8 @@ def lamp(p, at, d, r=.09, name="lamp", power=120, size=70, col=(1, .84, .62)):
 
 # ------------------------------------------------------------------------------------------------ skins
 hull, house = Loft(F.HULL, 340, 300), Loft(F.HOUSE, 300, 280)
+# The lower liner runs up to the deck, closer to the skin at the shoulder.
+lower_room = Loft([(y, zc, w, up + .12, *q) for y, zc, w, up, *q in F.HULL], 340, 300)
 can = lambda X, Y, Z: lo(Y - 9.0 - .30 * (Z - 3.1), Z - 2.86, 4.60 - Z)
 o = F.OUTER
 door = lambda X, Y, Z, g=0.0: where(X > 1, rect(Y, Z, o["y"], o["z"], o["hy"] + g, o["hz"] + g, .16))
@@ -51,7 +53,13 @@ def skins():
     h.rim(F.SKIN + .03, "dark2", "Hull", "Hull return", lambda p, r: of(p, r) in (2, 4, 5), fns=OPEN)
     for front, d in ((False, .075), (True, .045)): h.rim(d, "dark2", "Hull", "Hull return", lambda p, r: of(p, r) == 3 and (p[1] > 4.12) == front, fns=OPEN)      # over the lock the ceiling lies right below
     slant = lambda P: np.where(P[:, 2:] > 2, .80, .62)              # at its foot the reveal has the longer way to the lining, at its head the ceiling is near
-    for i, cut, room in ((0, .012, "Lock return"), (1, .050, "Workshop return")): h.rim(cut, "dark2", "Hull", "Hull return", lambda p, r, i=i: of(p, r) == i, fns=OPEN, steep=slant, level=True); h.rim(F.SKIN + .008, "liner", "Hull", room, lambda p, r, i=i: of(p, r) == i, fns=OPEN, start=cut, steep=slant)
+    # The lock liner meets the exterior trim ahead of the leaf, which
+    # sits four millimetres in from the shoulder when closed.
+    for i, cut, room in ((0, .003, "Lock return"), (1, .050, "Workshop return")):
+        def opening(p, r): return of(p, r) == i
+        h.rim(cut, "dark2", "Hull", "Hull return", opening, fns=OPEN, steep=slant, level=True)
+        h.rim(F.SKIN + .008, "liner", "Hull", room, opening, fns=OPEN, start=cut, steep=slant,
+              lining=lambda x, y, z: lower_room.inside(x, y, z, F.SKIN))
     for L in rings[0]: b.band(L, door, -.05, -.001, -.004, .022, "orange2", .008)      # beside the leaf, which passes it on its way out
     for L in rings[1]: b.trim(L, .07, .030, "dark2")
     for L in rings[2]: b.trim(L, .06, .020, "orange2")
@@ -70,7 +78,7 @@ def skins():
         e = Bit("Flap fittings", .004, 2, "Hose flap " + n); yy = F.LOCKER["y"]
         lamp(e, (s * (hull.half(yy, 1.9) - .075), yy, 1.92), (-s, 0, -.15), .05, "Locker " + n, 90, 130)
     # The house sinks into the hull. Between the two lies a strip of rubber, held under the edge of the plates
-    for L in seat: t.band(L, house.inside, -.050, .055, -.055, -.012, "rubber", keep=lambda P: P[:, 1] > 6.75); t.band(L, house.inside, -.050, .055, -.025, -.012, "rubber", keep=lambda P: P[:, 1] < 6.80)      # flat over the rooms, whose ceiling lies right below
+    for L in seat: t.band(L, house.inside, -.050, .055, -.055, -.012, "rubber", keep=lambda P: P[:, 1] > 6.75); t.band(L, house.inside, -.050, .055, -.018, -.012, "rubber", keep=lambda P: P[:, 1] < 6.80)      # flat over the rooms, whose ceiling lies right below
     p = hull.surf(.05); p.cut(lambda *q: ports(*q) + .015); p.emit("pane", "Hull", "Porthole glass")
     # The crew door is the piece the hole left
     d = hull.surf(.004); d.cut(lambda *q: door(*q) - .014 * np.sqrt(np.clip(1 - d.N[:, 2] ** 2, .02, 1)))      # its head lies nearly flat, and there the gap is measured along the skin
@@ -102,7 +110,8 @@ def skins():
         return min(abs(fn(*m)) for fn in (can, side, rear, chin)) < abs(join(*m))
     # The inner reveal overlaps the glass so the outer trim stays outside on steep facets.
     for a, b_, n in ((0, .020, "House return"), (.020, F.SKIN + .008, "Cab return")):
-        s.rim(b_, "dark2", "Hull", n, glazing, fns=(can, side, rear, chin), start=a, level=a == 0)
+        s.rim(b_, "dark2", "Hull", n, glazing, fns=(can, side, rear, chin), start=a, level=a == 0,
+              lining=(lambda x, y, z: house.inside(x, y, z, F.SKIN)) if a else None)
     k = house.surf(.018); k.cut(lambda *q: join(*q) - .02)
     for fn in (can, side, rear, chin): k.cut(lambda *p, fn=fn: -(fn(*p) + .02))
     k.emit("black", "Hull", "House backing")
@@ -120,9 +129,13 @@ def skins():
         b.band(L, side, -.062, -.049, .026, .039, "bright")
     for L in rings[2]: b.trim(L, .07, .030, "orange2")
     for L in rings[3]: b.trim(L, .045, .016, "dark2")
-    g = house.surf(.035); g.cut(lambda *p: chin(*p) + .034); g.emit("canopy", "Hull", "Chin glass")
-    g = house.surf(.035); g.cut(lambda *p: can(*p) + .050); g.emit("canopy", "Hull", "Canopy glass")
-    g = house.surf(.035); g.cut(lambda *p: side(*p) + .015); g.emit("canopy", "Hull", "Side glass")
+    # Offset along the surface normal. Reducing the width and height of
+    # each station leaves almost no glazing recess near a vertical nose.
+    for aperture, lap, panel in ((chin, .034, "Chin"), (can, .050, "Canopy"), (side, .015, "Side")):
+        g = house.surf()
+        g.P -= g.N * .035
+        g.cut(lambda *p: aperture(*p) + lap)
+        g.emit("canopy", "Hull", panel + " glass")
     Bit("Rear glass", .003, 1).box((0, 4.665, 4.14), (1.62, .024, 1.14), "pane")
     # Canopy posts are strips of the same skin. The glass runs through them, and the cab sees their inner half
     def post(m):
@@ -238,7 +251,7 @@ def outrigger(b, c, f, s, y, hip, axis):
         x, sweep, w, h = stations_[0]
         if x < 3:
             # Hull socket. Keep clear of the hose locker and the swept hatch.
-            c.loft([section(x + d, sweep, w + .034, h + .042) for d in (0, .166)], "dark2")
+            c.loft([section(x + d, sweep, w + .034, h + .042) for d in (-.008, .166)], "dark2")
             kit_bolts(f, [(s * (x + .12), y + sweep + u * w, 2.35 + h + .040) for u in (-.60, 0, .60)], Z, .022)
     # Opposed split clamp, with an accessible bolt pair on each joint.
     c.lathe(hip, axis, [(.275, -.35), (.382, -.35), (.409, -.295), (.409, .295), (.382, .35), (.275, .35)], "teal2", 48, True)
