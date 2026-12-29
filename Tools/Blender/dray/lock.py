@@ -1,8 +1,8 @@
 """The works lock: a bench with drawers, lockers for what comes later, and the steps up to the crew."""
-from fitout import *
+from cabinwork import *
 
 
-class LockRoom(Fitout):
+class LockRoom(Cabinwork):
     def lock_inside(self):
         with self.inside("Lock inside", "Works lock"):
             self.lock_shell(); self.lock_door(); self.lock_aft(); self.workbench(); self.cabinet(); self.lock_front()
@@ -60,6 +60,16 @@ class LockRoom(Fitout):
                 for y in (5.0, 5.8, 6.6, 7.4):
                     with k.on(tier=0, r=.002): k.ring((x, y, 3.955), Y, r + .005, r, .026, "hgun", 16); k.span(x - .012, x + .012, y - .012, y + .012, 3.955 + r, 4.05, "hgun")
         # A rail overhead to hold in flight, run fore and aft beside the way through
+        over = At(k, (0, 0, 4.0505), Y, X)                                         # girts that carry the ceiling panels
+        for y in (5.42, 6.24, 7.06):
+            for a, b in ((-2.225, -.64), (.64, 2.225)): self.rolled(over, y, a, b, mat="hliner", w=.040, h=.012, pitch=.8)
+        # Rolled posts on the plain walls, clear of the plates the game mounts beside the doors
+        aft, fore = At(k, (0, y0, DECK), -X), At(k, (0, yf, DECK), X)
+        for a in (-2.10, -1.42, 1.42, 2.10): self.rolled(aft, a, 2.355, 2.76, mat="hliner", w=.044)
+        for a in (-2.10, -1.42): self.rolled(aft, a, .108, 2.245, mat="hliner", w=.044)
+        self.rolled(aft, 2.30, -2.21, 2.21, mat="hliner", flat=True, w=.044)
+        self.rolled(fore, -1.965, .108, 2.76, mat="hliner", w=.050); self.rolled(At(k, (-2.245, 0, DECK), Y), 5.285, .985, 2.76, mat="hliner", w=.044)
+        for at, a1, a2 in ((aft, -2.21, -.70), (aft, .70, 2.21), (fore, -2.21, -1.668), (fore, .655, .895)): self.kick(at, a1, a2, .003, .098, mat="hgun")
         self.rail(At(k, (0, 0, 4.05), Y, X), [(5.0, -.86, 0), (5.0, -.86, .11), (7.5, -.86, .11), (7.5, -.86, 0)])
 
     def lock_door(self):
@@ -190,6 +200,11 @@ class LockRoom(Fitout):
         with k.on(body=D, tier=1, r=.004):
             for y, s, u in ((a, -1, X), (b, 1, -X)):
                 k.span(x0 + .10, x1 - .10, y, y + s * .006, z0 + .16, z0 + .82, "hteal"); q = At(k, ((x0 + x1) / 2, y, 0), u); q.slab(q.round(0, z0 + 1.17, .56, .36, .03), 0, .005, "hvoid"); q.box(-.17, .17, z0 + 1.155, z0 + 1.185, .002, .0075, "hsteel")
+                q = At(k, ((x0 + x1) / 2, y, z0), u); h = w / 2 + .014
+                e = -h if s < 0 else .012 - h                                       # ahead the leaf shuts against the rubber stop
+                self.framed(q, e, h, .012, z1 - z0 + .018, 0, "hteal", .075, .005)
+                for v in (.875, 1.42): q.box(e + .074, h - .074, v, v + .060, -.002, .005, "hteal")
+                q.box(-w / 2 + .10, w / 2 - .10, 1.56, z1 - z0 - .125, -.002, .006, "hteal")
         with k.on(tier=1, r=.004):                                               # the leaf hangs in a slot under the ceiling, so the way through is open to there
             k.span(x0 - 1.18, x1 + .06, 7.668, 7.690, z1 - .005, 4.090, "hrib"); k.span(x1 + .035, x1 + .06, 7.690, 7.785, z1 - .005, 4.050, "hrib")
         c0, c1 = x0 - 1.18, x0 - .055
@@ -212,6 +227,16 @@ class LockRoom(Fitout):
                 if i == 0: k.span(x0, x1, y, 7.86, DECK, z - .030, "hgun")
             with k.on(body="" if i == 0 else "Cab", tier=1, r=.0015):
                 k.span(x0 + .03, x1 - .03, y + .030, (7.685 if i == 0 else y + S["run"] - .02), z, z + .0025, "grip"); k.span(x0 + .005, x1 - .005, y - .016 if i == 0 else y - .021, y - .001, z, z + .0030, "line")
+            with k.on(body="" if i == 0 else "Cab", tier=1, r=.0015):              # a rolled nose, the angle that carries it, and steel where the toe strikes
+                nose, face = y - (.010 if i == 0 else .016), y + (0 if i == 0 else .004)
+                e = (0, -.006, .022)[min(i, 2)]                                    # the second rides up and down between the jambs of the door
+                k.cyl((x0 - e, nose, z - .0150), (x1 + e, nose, z - .0150), .0145, "hsteel", 14)
+                k.span(x0 + .004, x1 - .004, face - .006, face + .002, z - .060, z - .029, "hsteel"); k.span(x0 + .004, x1 - .004, face - .005, face + .002, z - (.196 if i != 1 else .108), z - (.140 if i != 1 else .096), "hsteel")
+                k.bolts([(x, face - .006, z - .046) for x in seams(x0 + .06, x1 - .06, 4)], -Y, .007, "hbolt")
+                if 0 < i and not last:                                             # the top step lies above the stringers
+                    for x, way in ((x0 - .0245, X), (x1 + .0245, -X)): k.bolts([(x, y + q, z + .032) for q in (.075, .215)], way, .008, "hbolt")
+            with k.on(body="" if i == 0 else "Cab", tier=0, r=.0008):              # ribs across the rubber of the tread
+                for q in (range(1) if i == 0 else range(6)): k.span(x0 + .045, x1 - .045, y + .044 + .034 * q, y + .060 + .034 * q, z + .001, z + .0045, "hrubber")
             k.wear("touch", (x0 + .28, y + .02, z), (x1 - .28, y + .02, z), .16, 1, body="" if i == 0 else "Cab")
             self.block(f"Step {i + 1}", x0, x1, y, y + S["run"] + (.03 if not last else 0), z - .14 if i else DECK, z, "floor", body="" if i == 0 else "Cab")
         with k.on(body="Cab", tier=2, r=.002):                                     # risers, set back under the nosing. The lowest leaves room for the springs over the step that stands still
@@ -226,4 +251,5 @@ class LockRoom(Fitout):
         z = lambda y: DECK + S["rise"] + (y - S["y"]) * S["rise"] / S["run"]
         with k.on(tier=2, r=.004):
             for x in (x0 - .032, x1 + .032): k.prism([(y0, 1.558), (y0, z(y0) + .06), (9.24, CAB - .012), (y1, CAB - .012), (y1, 2.258), (8.60, 1.558)], "x", x - .008, x + .008, "hrib")       # down to the bottom of the well, so nobody looks past it into the keel
+            for x in (x0 - .036, x1 + .036): k.beam((x, y0 + .004, z(y0) + .058), (x, 9.235, z(9.235) + .058), .034, .014, "hsteel")       # flange along the top of both stringers
             k.span(x0 - .030, x1 + .030, y0 + .04, 8.60, 1.556, 1.566, "hvoid", 0); k.slab([(x0 - .030, 8.60, 1.556), (x1 + .030, 8.60, 1.556), (x1 + .030, y1, 2.26), (x0 - .030, y1, 2.26)], .008, "hvoid"); k.span(x0 - .030, x1 + .030, y1 - .014, y1 - .002, 2.25, CAB - .021, "hvoid", 0)          # and up to the crew's floor

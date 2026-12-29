@@ -1,8 +1,8 @@
 """What moves the ship and what holds its loads: legs, engines, lift units, clamps, jets."""
-from hardware import *
+from hullwork import *
 
 
-class Machinery(Fit):
+class Machinery(Hullwork):
     # ---------------------------------------------------------------- legs
     def legs(self):
         for i, L in enumerate(LEGS):
@@ -24,7 +24,8 @@ class Machinery(Fit):
         with k.on(group="Gear", tier=0):
             for a in (-1, 1):
                 for b in (-1, 1):
-                    k.weld([(x + a * .300, y + b * .286, low + .70), (x + a * .300, y + b * .286, top - .08)], .009)
+                    k.weld([(x + a * .300, y + b * .220, low + .70), (x + a * .300, y + b * .220, top - .08)], .009)
+        self.legbox(L, L["fore"])
         for a, u in ((1, X), (-1, X), (1, Y), (-1, Y)):
             f = V((x, y, low + .07)) + u * a * .35; w = u.cross(Z)
             k.bolts([f + w * q + Z * b for q in (-.26, -.09, .09, .26) for b in (-.035, .035)], u * a, .016)
@@ -42,6 +43,7 @@ class Machinery(Fit):
             for a in (-1, 1):
                 k.span(x - .12, x + .12, y + a * .275, y + a * .375, 1.00, 1.10, "graphite")
                 k.span(x - .150, x - .110, y + a * .226, y + a * .232, 1.20, tt - .1, "chrome"); k.span(x + .110, x + .150, y + a * .226, y + a * .232, 1.20, tt - .1, "chrome")
+                for q in (-.130, .130): k.span(x + a * .223, x + a * .231, y + q - .025, y + q + .025, 1.18, tt - .1, "chrome")
         with k.on(group="Gear", body=tube):
             k.bolts([(x + a, y + b, .985) for a in (-.23, .23) for b in (-.23, .23)], -Z, .016)
         # Jacks either side pull the tube up
@@ -122,7 +124,8 @@ class Machinery(Fit):
             for y in (rings[3], rings[4]):       # ring joints that a fitter could split
                 for j in (1, 3, 5, 7):
                     p = octo(cx, cz, h - .10, cut - .05)[j]
-                    k.box((p[0], y, p[1]), (.10, .20, .10), "chassis")
+                    k.box((p[0], y, p[1]), (.10, .19, .10), "chassis")
+        self.ringwork(cx, cz, rings[3], (-1,)); self.ringwork(cx, cz, rings[4], (-1, 1))
         sec, off = octo(cx, cz, h, cut), lambda d: octo(cx, cz, h + d, cut + .586 * d)          # off: the same section, grown by d on every face
         for i in range(8):
             p, q = sec[i], sec[(i + 1) % 8]; w = V((q[0] - p[0], 0, q[1] - p[1])); W = w.length; w = w / W; n = w.cross(Y); mid = V(((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2))
@@ -142,13 +145,13 @@ class Machinery(Fit):
                 if normal(quad).dot(n) < 0: quad.reverse()
                 with k.on(group="Nacelles", tier=3, r=.012): k.slab(quad, .055, m)
                 k.bolts([at(a * (L / 2 - .07), b * W, .055) for a in (-1, -.6, -.2, .2, .6, 1) for b in (-.455, .455)] + [at(a * (L / 2 - .07), b * W, .055) for a in (-1, 1) for b in (-.23, 0, .23)], n, .013)
-                self.dress(at, n, w, L, W, (i * 3 + j * 5 + (s > 0)) % 4 if not (name and j < 2) and not side else 3, m, s)
+                self.dress(at, n, w, L, W, 4 if side else 3 if name and j < 2 else (i * 3 + j * 5 + (s > 0)) % 4, m, s)
                 if abs(n.z) < .9:                          # soot from the lift fans, rain from the joints above
                     t = 1 if w.z > 0 else -1; self.run_off(at(-L / 2, t * W * .46, .055), at(L / 2, t * W * .46, .055), W * .75, .9)
         with k.on(group="Nacelles", tier=1, r=.004):       # angles over the eight corners
             for i in range(8):
                 p, q, u = [V((c[0], 0, c[1])) for c in (off(.030)[i], off(.030)[i - 1], off(.030)[(i + 1) % 8])]; d = (p - V((cx, 0, cz))).normalized()
-                k.beam(p + Y * (rings[0] - .02), p + Y * (rings[3] + .02), .085, .036, "slate2", d)
+                k.beam(p + Y * (rings[0] - .026), p + Y * (rings[3] + .026), .085, .036, "slate2", d)
         # Hoops of the frame lie outside the plates. Whatever holds this housing is bolted to them
         with k.on(group="Nacelles", tier=2, r=.008):
             a, b = off(.052), off(.088)
@@ -178,6 +181,7 @@ class Machinery(Fit):
         for i in range(8):
             j = (i + 1) % 8; q = [V((a[i][0], -6.385, a[i][1])), V((a[j][0], -6.385, a[j][1])), V((c[j][0], -5.70, c[j][1])), V((c[i][0], -5.70, c[i][1]))]; n = normal(q); m = sum(q, V()) / 4; n = n if n.dot(m - V((cx, -7, cz))) > 0 else -n
             k.bolts([lerp(m, lerp(q[a_], q[(a_ + 1) % 4], t), .90) + n * .050 for a_ in range(4) for t in (.08, .5)], n, .012)
+        self.capstraps(a, c, -6.385, -5.70, cx, cz)
         self.louvre((cx, -5.655, cz + .08), -X, Z, 1.20, .86, 7, .05)
         k.bolts([(cx + a, -5.655, cz + .08 + b) for a in (-.68, .68) for b in (-.30, 0, .30)], Y, .015)
         # Thrust frames. The push goes from the ball through the ring frames and hoops into the spine.
@@ -186,7 +190,7 @@ class Machinery(Fit):
             c, t = (.053, .118) if y > -11 else (-.030, .050)
             with k.on(group="Nacelles", tier=2, r=.010):
                 for z0, z1, w in ((4.92, 4.62, .22), (6.38, 5.62, .20)):
-                    with k.on(tier=3): k.beam((i0, y, z0), (face(t - .02), e, z1), .20, w, "chassis")
+                    with k.on(tier=3): self.rolled((i0, y, z0), (face(t - .02), e, z1), .20, w, "chassis", Z, .030, .024, .40, .14)
                 k.beam((i0, y, 5.05), (face(t - .02), e, 5.52), .10, .10, "chassis2" if y < -11 else "chassis", Y)
                 k.span(face(c), face(t), e - .19, e + .19, 4.36, 5.88, "chassis") if y > -11 else [k.span(face(c), face(t), e - .19, e + .19, z - .20, z + .20, "chassis") for z in (4.62, 5.62)]       # foot plate on the hoop
             with k.on(group="Nacelles", tier=1, r=.005):
@@ -199,17 +203,17 @@ class Machinery(Fit):
             k.bolts([(face(t), e + p, z + q) for z in (4.62, 5.62) for p in (-.15, .15) for q in (-.15, 0, .15)], -X * s, .020)
         with k.on(group="Nacelles", tier=2, r=.008):
             for z0, z1 in ((5.02, 4.62), (6.28, 5.62)):
-                k.beam((i0, -4.75 - .30, z0), (face(.10), -6.36, z1), .15, .15, "chassis")
+                self.rolled((i0, -4.75 - .30, z0), (face(.10), -6.36, z1), .15, .15, "chassis", Z, .024, .018)
         with k.on(group="Nacelles", tier=3, r=.008):
             # Longerons over the aft leg carry its load to both ring frames
             for e in (-.335, .335):
                 x = s * (LEGS[3]["s"] * LEGS[3]["x"]) + e
-                k.span(x - .035, x + .035, rings[3] - .06, rings[4] + .06, 3.47, 3.66, "chassis")
+                self.rolled((x, rings[3] - .06, 3.565), (x, rings[4] + .06, 3.565), .07, .19, "chassis", Z, .022, .020, .24, .04)
         with k.on(group="Nacelles", tier=2, r=.008):
             L = LEGS[3 if s > 0 else 2]
-            k.beam((L["x"] - s * .31, L["y"], 2.72), (i0 - s * .08, -11.60, 4.74), .12, .16, "chassis2")
+            self.rolled((L["x"] - s * .31, L["y"], 2.72), (i0 - s * .08, -11.60, 4.74), .12, .16, "chassis2", Z, .022, .018)
             k.box((L["x"] - s * .325, L["y"], 2.74), (.03, .30, .34), "chassis")
-            k.beam((L["x"] - s * .05, L["y"] + .32, 2.86), (s * 2.62, HOLD[0] - .10, 3.86), .11, .14, "chassis")
+            self.rolled((L["x"] - s * .05, L["y"] + .32, 2.86), (s * 2.62, HOLD[0] - .10, 3.86), .11, .14, "chassis", Z, .020, .018)
             k.box((s * 2.62, HOLD[0] - .10, 3.86), (.06, .26, .34), "chassis")
         for y in (-6.45, -9.25):
             self.lamp("marker", (cx + s * (h + .0875), y, cz + .78), (cx + s * 9, y, cz + .78), .030, "amber", .1, 150, "Nacelle marker", bezel=False)
@@ -242,6 +246,10 @@ class Machinery(Fit):
             self.louvre(at(.22, .05 * up, .055), u * (1 if u.cross(w).dot(n) > 0 else -1), w, .46, .30, 5, .035)
             with k.on(group=g, tier=1, r=.005): k.box(at(-.36, 0, .060), (.20, .14, .014), "steel", R); k.torus(at(-.36, 0, .095), u, .042, .011, "steel", 20, 8)
             k.bolts([at(-.36 + e, z, .067) for e in (-.075, .075) for z in (-.045, .045)], n, .010); self.run_off(at(0, -.14 * up, .055), at(.44, -.14 * up, .055), .5, 1); self.run_off(at(-.45, -.07 * up, .055), at(-.27, -.07 * up, .055), .6, 1)
+
+        elif kind == 3:                               # one large pressed field
+            a, b = L * .37, W * .33; q = [(-a + .07, -b), (a - .07, -b), (a, -b + .07), (a, b - .07), (a - .07, b), (-a + .07, b), (-a, b - .07), (-a, -b + .07)]
+            with k.on(group=g, tier=1, r=0): k.loft([[at(x, z, .052) for x, z in q], [at(x * .97, z * .97, .068) for x, z in q]], mat)
 
     def pumps(self, s):
         """Open pump bay. Two turbopumps, preburner, valves and bottles, and every pipe goes from something to something."""
@@ -394,6 +402,8 @@ class Machinery(Fit):
                     q = j * tau / 8 + tau / 16
                     self.louvre((x + r * cos(q), y + r * sin(q), top - .22), V((-sin(q), cos(q), 0)), Z, .20, .20, 4, .025) if k.lod == 0 else None
                 k.ring((x, y, top + .035), Z, r * 1.10, r * .8, .03, "graphite", 40)
+                for j in range(8):                           # ribs between the vents carry the thrust up to the flange
+                    q = j * tau / 8; k.box((x + r * 1.012 * cos(q), y + r * 1.012 * sin(q), top - .18), (.060, .050, .40), "cast", Matrix.Rotation(q, 3, "Z")); k.box((x + r * 1.03 * cos(q), y + r * 1.03 * sin(q), top - .012), (.070, .110, .034), "cast", Matrix.Rotation(q, 3, "Z"))
             k.bolts([(x + r * 1.05 * cos(j * tau / 16), y + r * 1.05 * sin(j * tau / 16), top + .02) for j in range(16)], -Z, .014)
             b = self.body(f"Lift nozzle {L['name']}", (x, y, pv), "hinge", "", axis=(1, 0, 0), min=-L["swing"], max=L["swing"], role="gimbal")
             H = pv - bot

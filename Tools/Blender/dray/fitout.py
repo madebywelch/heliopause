@@ -45,7 +45,7 @@ class Fitout(Fit):
     def inside(self, group, room, body=""):
         """Everything drawn here belongs to one room. The game can hide a room by its group."""
         old = self.room, self.k.fasteners
-        self.room, self.k.fasteners = room, group + " bolts"
+        self.room, self.k.fasteners = room, group + " bolts" if " inside" in group else group          # HaulerSkin.Sheltered knows a room by that word or by its whole name
         with self.k.on(group=group, body=body): yield self.k
         self.room, self.k.fasteners = old
 
@@ -134,7 +134,8 @@ class Fitout(Fit):
         if k.lod >= 2: return
         if kind == "blank":
             with k.on(tier=1): face()
-            return at.bolts([(a1 + .02, b1 + .02), (a2 - .02, b1 + .02), (a1 + .02, b2 - .02), (a2 - .02, b2 - .02)], 0, .005)
+            self.framed(at, a1 + .004, a2 - .004, b1 + .004, b2 - .004, 0, mat)
+            return at.bolts([(a1 + .02, b1 + .02), (a2 - .02, b1 + .02), (a1 + .02, b2 - .02), (a2 - .02, b2 - .02)], .004, .005)
         if at(0, b1, 0).z - (DECK if at.o.y < 7.7 and at.o.x > 0 or at.o.y < 7.6 else CAB) < .45: k.wear("cargo", at(a1 + .02, b1 + .03, 0), at(a2 - .02, b1 + .03, 0), .07, .6, body=name)      # toes
         cx, cy, pw = (a1 + a2) / 2, (b1 + b2) / 2, min(.17, w * .45)
         if kind == "drawer":
@@ -155,10 +156,13 @@ class Fitout(Fit):
             with k.on(body=name, tier=1):
                 face()
                 self.pull(at, grip[0], grip[1], min(.14, h * .4) if not (flap or drop) else pw, 0, pull, not (flap or drop))
-                with k.on(tier=0, r=.002):       # shallow pressed frame, so a door is not a plain card
-                    m = .035
-                    if w > .2 and h > .2 and not (flap or drop):
-                        for q in ((a1 + m, a2 - m, b1 + m, b1 + m + .006), (a1 + m, a2 - m, b2 - m - .006, b2 - m), (a1 + m, a1 + m + .006, b1 + m, b2 - m), (a2 - m - .006, a2 - m, b1 + m, b2 - m)): at.box(*q, 0, .0025, mat, .001)
+        if w > .2 and h > .13:                   # stiles and rails, so a front has a thickness and is not a plain card
+            with k.on(body=name): self.framed(at, a1 + .004, a2 - .004, b1 + .004, b2 - .004, 0, mat)
+
+    def framed(self, at, a1, a2, b1, b2, c, mat, w=.026, t=.004, r=.002):
+        """Stiles and rails proud of a flat sheet, so that a door or a cover has a thickness."""
+        with self.k.on(tier=1, r=r):
+            for q in ((a1, a1 + w, b1, b2), (a2 - w, a2, b1, b2), (a1 + w - .001, a2 - w + .001, b1, b1 + w), (a1 + w - .001, a2 - w + .001, b2 - w, b2)): at.box(*q, c - .002, c + t, mat)
 
     # ---------------------------------------------------------------- controls
     def plate(self, at, a, b, w, h, c=0.0, mat="panel", t=.018, r=.012, bolt=True, tier=1):

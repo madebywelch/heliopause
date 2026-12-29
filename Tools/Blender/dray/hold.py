@@ -1,5 +1,5 @@
 """The hold: ribs, wooden boards, lashing rails and the bridge crane over a bare floor."""
-from fitout import *
+from cabinwork import *
 
 # What has happened to the wall, bay by bay from the ramp forward
 WORN = {1: ["", "", "new", "", "dent", "", "", "", "", "", "new"], -1: ["", "", "", "", "", "", "new", "dent", "", "", ""]}
@@ -8,7 +8,7 @@ WALLS = {1: lambda k, y=0.0: At(k, (CLEAR, y, DECK), -Y), -1: lambda k, y=0.0: A
 CRUCK = [(3.42, 2.20), (3.98, 1.70)]                                        # knee braces from wall to beam, (z, x)
 
 
-class HoldRoom(Fitout):
+class HoldRoom(Cabinwork):
     def hold_inside(self):
         with self.inside("Hold inside", "Hold"):
             self.hold_deck(); self.hold_walls(); self.hold_roof(); self.hold_front(); self.stern_casing(); self.hold_stern(); self.hoist()
@@ -19,10 +19,10 @@ class HoldRoom(Fitout):
         rails = (-2.075, -.36, .72, 2.075)                                   # flush lashing rails between the plates
         edges = [-2.20] + [x + s * .035 for x in rails for s in (-1, 1)] + [2.20]
         with k.on(tier=2, r=0): k.span(-2.39, 2.39, y0 + .018, y1 + .20, 1.172, z - .016, "hvoid")
-        rows = [y0 + .018] + BAYS[2:-1:2] + [y1]
+        rows = [y0 + .018] + BAYS[1:-1] + [y1]                               # a joint over every frame
         for i in range(0, len(edges), 2):
             for a, b in zip(rows, rows[1:]):
-                with k.on(tier=2, r=.003): k.span(edges[i] + .004, edges[i + 1] - .004, a + .003, b - .003, z - .016, z, "deck")
+                with k.on(tier=2, r=.004): k.span(edges[i] + .004, edges[i + 1] - .004, a + .004, b - .004, z - .016, z, "deck")
                 w = edges[i + 1] - edges[i]
                 if w > .2: k.bolts([(x, y, z) for x in (edges[i] + .035, edges[i + 1] - .035) for y in seams(a + .05, b - .05, 5)], Z, .010, "hbolt", .0016)
         with k.on(tier=0): k.chequer(-.30, .66, y0 + .03, y1 - .02, z, "deck", .064); k.chequer(-2.02, -.42, y0 + .03, y1 - .02, z, "deck", .064); k.chequer(.78, 2.02, y0 + .03, y1 - .02, z, "deck", .064)
@@ -54,6 +54,7 @@ class HoldRoom(Fitout):
                     k.beam((s * 2.206, y, z1 - .01), (s * (x2 - .006), y, z2 - .004), .11, .012, "hrib", (s * -.5, 0, -.5))
                     k.ring((s * 2.085, y, 3.905), Y, .070, .060, .018, "hrib", 20, 0)          # a sleeve in the hole, or one sees the web from inside
                 k.bolts([(s * 2.200, y + q, z) for q in (-.060, .060) for z in seams(1.42, 3.36, 7)], n, .010, "hbolt")
+                self.rolled(WALLS[s](k, y), 0, .088 if i else 1.45, 2.10, w=.044, pitch=9)          # a rib down the middle keeps a post from folding under a crate. The first carries the plate for the ramp and stays flat there
             for i, (a, b) in enumerate(zip(BAYS, BAYS[1:])):
                 a = max(a, y0 + .095); self.hold_bay(s, i, a + .0425, b - .0425)
 
@@ -101,6 +102,12 @@ class HoldRoom(Fitout):
         with k.on(tier=2, r=0):
             k.span(-2.13, 2.13, y0 + .02, y1, 4.335, 4.350, "hdark")
             for s in (1, -1): k.slab([(s * 2.375, y0 + .02, 4.115), (s * 2.375, y1, 4.115), (s * 2.12, y1, 4.345), (s * 2.12, y0 + .02, 4.345)][::s], .006, "hdark")
+        with k.on(tier=1, r=.003):                                              # pressed decking, its ribs run the length of the hold over the beams
+            for i in range(16):
+                x = -1.95 + .26 * i; k.prism([(x - .062, 4.337), (x + .062, 4.337), (x + .038, 4.316), (x - .038, 4.316)], "y", y0 + .024, y1 - .004, "hdark")
+            for s in (1, -1):
+                n = V((-s * .230, 0, -.255)).normalized()
+                for t in (.30, .70): p = lerp(V((s * 2.375, 0, 4.115)), V((s * 2.12, 0, 4.345)), t) + n * .004; k.beam(p + Y * (y0 + .024), p + Y * (y1 - .004), .070, .020, "hdark", n)
         for y in BAYS:
             y = max(y, y0 + .095)
             with k.on(tier=2, r=.004):
@@ -128,8 +135,11 @@ class HoldRoom(Fitout):
                 with k.on(tier=0, r=.002):
                     for s in (-1, 1): k.span(x + s * .028, x + s * .066, y - .042, y + .042, z1 - .026, z1 + .001, "hsteel")
                 k.bolts([(x + s * .054, y + q, z1 - .026) for s in (-1, 1) for q in (-.024, .024)], -Z, .008, "hbolt")
+                with k.on(tier=1, r=0):                                       # stiffeners between the flanges, above the wheels
+                    for s in (-1, 1): k.prism([(x + s * .004, z0 + .078), (x + s * .004, z1 - .013), (x + s * .048, z1 - .013), (x + s * .048, z1 - .030)], "y", y - .005, y + .005, "hoist")
             with k.on(tier=1, r=.004):
                 for y in (r0 + .02, r1 - .02): k.box((x, y, z0 + .055), (.096, .030, .105), "hrubber")
+                for y in (r0, r1): k.box((x, y, z0 + .066), (.124, .014, .150), "hoist"); k.bolts([(x + p, y + (.007 if y < 0 else -.007), z0 + q) for p in (-.055, .055) for q in (.012, .120)], Y if y < 0 else -Y, .008, "hbolt")
             k.wear("cargo", (x, r0, z0), (x, r1, z0), .06, .8)
 
     def hoist(self):
@@ -221,7 +231,9 @@ class HoldRoom(Fitout):
                 # The starboard return laps both jamb seals with 2 mm of running clearance.
                 k.span(w - .028, w + .015, y, y + s * .006, DECK + .010, g["top"] + .017, "hrubber", .001)
                 for z1, z2 in ((DECK + .12, DECK + .74), (DECK + 1.62, DECK + 2.04)): k.span(-w + .08, w - .08, y, y + s * .005, z1, z2, "hteal")
-                at = At(k, (0, y, DECK), X if s < 0 else -X)
+                at = At(k, (0, y, DECK), X if s < 0 else -X); e1, e2 = (-w - .008, w - .034) if s < 0 else (-w + .034, w + .008)
+                self.framed(at, e1, e2, .012, 2.165, 0, "hteal", .070, .005)
+                for v in (.80, 1.50): at.box(e1 + .069, e2 - .069, v, v + .060, -.002, .005, "hteal")
                 at.slab(at.round(0, 1.18, .64, .40, .03), 0, .005, "hvoid"); at.box(-.20, .20, 1.165, 1.195, .002, .007, "csteel")
         for n, a1, a2 in (("port", -2.33, -w), ("starboard", w, 2.33)): self.block("Hold bulkhead " + n, a1, a2, y1, LOCK[0], DECK, 4.05)
         self.block("Hold bulkhead header", -w, w, y1, LOCK[0], g["top"], 4.05); self.block("Hold door leaf", -w - .015, w + .025, a, b, DECK, g["top"] + .03, body="Hold door")
@@ -230,6 +242,11 @@ class HoldRoom(Fitout):
         # Starboard of the door hangs the crane's hand control. Stuffed panels close the wall on either side
         self.plate(aft, 1.52, 1.36, .20, .34); self.pendant(aft, 1.52, 1.40); self.touchpad("Hold lamps", aft, GATE["x"] + .21 + .15, 1.20, ["hold lamps"])
         with k.on(tier=1, r=.004): self.padding(aft, -2.02, -1.00, (.30, .90, 1.50, 2.10), 0)
+        # Rolled posts, one girt over the door and steel along the foot turn the skin into a bulkhead
+        for a in (-2.10, -.845, 1.16, 1.80, 2.10): self.rolled(aft, a, .165, 2.245)       # the wall stays flat where the game mounts its plates
+        for a in (-2.10, -1.40, -.24, .24, .92, 2.10): self.rolled(aft, a, 2.355, H - .01)
+        self.rolled(aft, 2.30, -2.16, 2.16, flat=True, w=.052)
+        for a1, a2 in ((-2.16, -w - .073), (w + .073, 2.16)): self.kick(aft, a1, a2, .004, .160)
 
     def pendant(self, at, a, b):
         """The hoist's hand control rests in a holder beside the door."""

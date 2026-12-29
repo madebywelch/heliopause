@@ -23,9 +23,9 @@ The export writes the files below to `Assets/Heliopause/Models/Resources`. Add `
 ## Where things are
 
 - `plan.py` has every size. Change a number there first. The shell, the check and the table all read it.
-- `structure.py` spine, fore frame, arms, winches, keel, bumper. `hull.py` hold skin, crew door, stair, ramp, cab. `machinery.py` legs, engines, lift units, clamps, jets. `systems.py` bottles, reactor, radiators, pipes, tray, walk.
+- `structure.py` spine, fore frame, arms, winches, keel, bumper. `hull.py` hold skin, crew door, stair, ramp, cab. `machinery.py` legs, engines, lift units, clamps, jets. `systems.py` bottles, reactor, radiators, pipes, tray, walk. `hullwork.py` has what they share: rolled sections, stiffeners, bolted covers, the bent straps, cast nodes and roof gutter of the cab, pressed fields and the rims of the engine rings.
 - `kit.py` turns solids into triangles. `hardware.py` has latches, rams, lamps and saddles. `finish.py` names the finishes so that `HullFinish.cs` classifies them as it stands.
-- `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, worktop, bunk, table, washroom) and `cockpit.py`. `fitout.py` is their joinery: cupboards, drawers, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
+- `inside.py` puts the rooms together: `hold.py`, `lock.py`, `cell.py` (stairs head, worktop, bunk, table, washroom) and `cockpit.py`. `cabinwork.py` has the framed panels, posts and nosings they share. `fitout.py` is their joinery: cupboards, drawers, lamps and screens, all drawn in the frame of the wall they stand against. `check_inside.py` is their part of the check.
 - `check_parts.py` looks at every level for parts that hang in the air and for two finishes in one plane. It runs alone in two minutes: `-P Tools/Blender/dray/check_parts.py`.
 - `../parts/seams.py` asks of any ship whether she is closed and whether everything that carries touches what it carries: `-P Tools/Blender/parts/seams.py -- Dray`, three minutes. It names every slot through which one looks from outside into a room or a hollow, or from a room behind a lining, with place, width and the parts beside it, then every plate of the outer hull that shows in a room, every face seen from its back, every piece that does not touch its own body and every spring, ram and rod that leaves a pin in one of eleven poses. `--open` does it with the inner doors open, `--look name:x,y,z` lists what an eye at a place in the game sees. Openings that are meant stand in `../parts/openings.json`, each with its reason.
 - `pose.py` turns a flight state into one matrix for each moving part. The game does the same sums from the table.
@@ -40,6 +40,7 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 - Nothing is painted with words or numbers, and nothing is drawn that a player cannot use. The rules for every ship are in internal/knowledge/SHIP-RULES.md. Only live screens carry text.
 - No control is in the model except what a hand holds to fly or to lift. The game mounts plates of dark glass: beside doors and ramps where `openings` says, in the rooms where `touchPlates` says (`touchpad` in `fitout.py`, the words are those of `TouchBoard.cs`). The wall behind stays flat.
 - One function has one plate, and none that a screen at the helm has already.
+- Nothing on a nacelle's cap comes nearer to the pods than its plates do: an aft pod passes it with 13 cm on its way down, so the straps end at 78 percent of the slope.
 - Pods hang by four pins and touch nothing else. A claw swings along the ship, because there are only 12 cm between a pod and the door track.
 - No pipe crosses a gimbal. The chamber turns in a ball and is fed through its centre.
 - The crew door slides, it does not swing: the stair, the fore pod and the lift nozzle leave no room for a leaf.
@@ -66,6 +67,7 @@ Drawing: X starboard, Y ahead, Z up, ground at Z = 0. Game: X starboard, Y up fr
 - The trike stands ahead of the Drover. It fits past the parked Drover, the Drover does not fit past the trike.
 - No two bays of the hold are alike. `HUNG` and `WORN` in `hold.py` say what hangs there and what happened to the wall, `LOW` and `HIGH` in `hull.py` do the same outside.
 - Names of finishes start with `Entry` in hold and lock and with neither `K /` nor a middle word in the cabin. `HullFinish.cs` then gives both rooms a dull surface without a lacquer coat.
+- The game lifts both pairs of screens beside the window (`DrayBinnacle.cs`). It takes along the corners inside the box of `Housing` and leaves the rest behind, so nothing on a pair may be deeper than its back or higher than its frame.
 - Screens hold printed labels and empty gauges in the group `Screens`. The game draws the values: `screens` gives the rectangle of each.
 - The pilot looks over the bumper at ground 19 m ahead of the ship's origin. No screen or lamp may come into that line: the check looks through every pane from his eye.
 

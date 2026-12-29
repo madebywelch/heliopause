@@ -1,10 +1,11 @@
 """What people and cargo live in, seen from outside: the hold's skin, crew door, stair, stern ramp and the sprung cab."""
-from hardware import *
+from hullwork import *
 
 RIBS = [HOLD[0] + i * (LOCK[1] - HOLD[0]) / 14 for i in range(15)]
+HATCHES = (1, 4, 6, 9, 12)                      # bays of the hold with a hatch in the belly
 
 
-class Hull(Fit):
+class Hull(Hullwork):
     # ---------------------------------------------------------------- hold and lock
     def hold(self):
         k, y0, y1 = self.k, HOLD[0], LOCK[1]
@@ -25,12 +26,19 @@ class Hull(Fit):
                 with k.on(group="Hold belly", tier=1, r=.004):
                     k.span(x1, x2, a + .06, b - .06, .968, .988, "slate2")
                 k.bolts([(x, y, .968) for x in (x1 + .06, x2 - .06) for y in (a + .13, (a + b) / 2, b - .13)], -Z, .012)
+                if x1 == -.98 and i in HATCHES: continue
+                with k.on(group="Hold belly", tier=1, r=.005):          # two pressed fields stiffen each plate
+                    for y in ((3 * a + b) / 4 + .015, (a + 3 * b) / 4 - .015): k.span(x1 + .13, x2 - .13, y - .215, y + .215, .957, .970, "slate2")
+        for y in RIBS[1:-1]:
+            for x in (-1.05, 1.05):                                    # a gusset where frame and stringer cross
+                with k.on(group="Hold belly", tier=1, r=.002): k.span(x - .12, x + .12, y - .12, y + .12, .9305, .937, "chassis")
+                k.bolts([(x + p, y + q, .9305) for p in (-.088, .088) for q in (-.088, .088)], -Z, .012)
         # Belly services: two drains, a cable duct, the hatches a fitter opens lying on his back
         with k.on(group="Hold belly", tier=1, r=.004):
             for x, r, m in ((-1.62, .034, "steel"), (-1.52, .024, "copper"), (1.58, .030, "steel")):      # slung under the ribs
                 self.run([(x, y0 + .3, .936 - r), (x, y1 - .5, .936 - r)], r, m, base=Z, every=1.16)
             k.span(1.36, 1.50, y0 + .35, y1 - .6, .905, .937, "graphite")
-            for i in (1, 4, 6, 9, 12):
+            for i in HATCHES:
                 c = (RIBS[i] + RIBS[i + 1]) / 2
                 k.span(-.52, .52, c - .36, c + .36, .950, .970, "armour2" if i % 3 else "orange")
                 k.bolts([(a, c + b, .950) for a in (-.47, 0, .47) for b in (-.31, .31)], -Z, .012)
@@ -46,7 +54,7 @@ class Hull(Fit):
                 with k.on(group="Sill", tier=1, r=.005):
                     k.span(s * 2.55, s * 2.572, y - .22, y + .22, .96, 1.18, "chassis")
                 k.bolts([(s * 2.572, y + p, z) for p in (-.17, .17) for z in (1.0, 1.14)], X * s, .015)
-            self.flank(s)
+            self.sillwork(s, y0, y1, RIBS); self.flank(s)
             with k.on(group="Hold skin", tier=3, r=0):      # gas tight wall behind the plates
                 a = [(y0 + .003, y1 - .003)] if s > 0 else [(y0 + .003, DOOR["y"][0] - .02), (DOOR["y"][1] + .02, y1 - .003)]
                 for p, q in a:
@@ -62,7 +70,7 @@ class Hull(Fit):
             x0, x1, z0, z1 = PASS["hull"]                                              # forward face, mostly behind the cell, with the way through to the steps
             for q in ((-2.50, x0, 1.21, 4.12), (x1, 2.50, 1.21, 4.12), (x0, x1, 1.21, z0), (x0, x1, z1, 4.12)): k.span(q[0], q[1], y1 - .05, y1 + .002, q[2], q[3], "slate2", .006)
             k.prism([(-2.50, 4.10), (2.50, 4.10), (2.50, 4.174), (2.17, 4.462), (-2.17, 4.462), (-2.50, 4.174)], "y", y1 - .05, y1 + .002, "slate2", .006)       # and the gable up to the roof
-        self.gaiter()
+        self.gaiter(); self.headwall(LOCK[1])
         with k.on(group="Hold roof", tier=1, r=.005):
             for y in RIBS[1:-1]:
                 k.span(-2.14, 2.14, y - .055, y + .055, 4.455, 4.49, "slate2")
@@ -147,6 +155,9 @@ class Hull(Fit):
                 k.span(-2.44, -2.505, y1, y2, 1.225, 4.11, "slate")
             k.span(-2.44, -2.505, d[1] + .055, LOCK[1] - .01, 1.225, 4.11, "slate")
             k.span(-2.44, -2.505, d[0] - .04, d[1] + .04, 3.55, 4.11, "slate")
+        with k.on(group="Hold skin", tier=1, r=.005):          # a strap over the joint and pressed beads, low enough for the open door to pass
+            k.span(-2.503, -2.512, 5.170, 5.245, 1.235, 4.10, "slate2")
+            for y in (a0 + .24, a0 + .48, 5.42, 5.64): k.span(-2.503, -2.516, y - .042, y + .042, 1.80, 3.49, "slate")
         k.bolts([(-2.505, y, z) for y in (a0 + .12, 5.15, 5.27, 5.72, 7.28, 7.82) for z in seams(1.30, 4.04, 7)], -X, .010)
         # Coaming in the one bright colour a pilot must find in a storm
         with k.on(group="Crew door frame", tier=2, r=.010):
@@ -255,11 +266,15 @@ class Hull(Fit):
                 k.span(s * 2.05, s * 2.55, y - .375, y - .36, 3.20, 3.95, "chassis")
                 k.box((s * 1.42, y - .40, 4.31), (.24, .08, .14), "graphite")
             k.span(-1.97, 1.97, y - .32, y - .02, 4.155, 4.172, "rubber")
+            for z in (4.178, 4.440): k.span(-1.985, 1.985, y - .374, y - .357, z, z + .050, "chassis")          # the beam over the ramp is a girder like the frame at the bow
+            for x in (0, .36, .72, 1.08, 1.80):
+                for s in (1, -1) if x else (1,): k.span(s * x - .008, s * x + .008, y - .385, y - .357, 4.200, 4.470, "chassis")
         self.run_off((-1.9, y - .36, 4.49), (1.9, y - .36, 4.49), .36, .8)
         for s in (1, -1):
             self.run_off((s * 2.0, y - .36, 4.49), (s * 2.6, y - .36, 4.49), .7, .9); self.run_off((s * 2.05, y - .375, 3.20), (s * 2.55, y - .375, 3.20), 1.1, 1); self.run_off((s * 2.60, y - .33, 4.49), (s * 2.60, y, 4.49), 1.2, .8)
             k.wear("cargo", (s * 2.0, y - .36, 1.0), (s * 2.0, y - .36, 2.6), .12, .85)
             k.wear("touch", (s * 1.99, y - .2, 1.3), (s * 1.99, y - .2, 2.3), .20, .9)
+            self.sternpost(s, y - .36)
             k.bolts([(s * x, y - .375, z) for x in (2.10, 2.50) for z in (3.26, 3.58, 3.89)], -Y, .016)
             k.bolts([(s * x, y - .36, z) for x in (2.08, 2.54) for z in (1.06, 1.30, 1.75, 2.95, 4.12, 4.40)], -Y, .018)
             self.lamp("work", (s * 1.42, y - .48, 4.31), (s * 1.15, y - 4.4, .3), .070, power=9, cone=95, label="Ramp flood")
@@ -301,6 +316,10 @@ class Hull(Fit):
                     yy = y0 - .20 - .30 * i
                     for s in (1, -1):            # cleats where tyres run, bare lane in the middle for boots
                         k.box((s * 1.12, yy, z + p + .022), (.98, .030, .018), "steel")
+                        for e in (-.44, 0, .44): k.box((s * 1.12 + e, yy, z + p + .017), (.060, .066, .012), "steel")
+            with k.on(group="Ramp", body=body, tier=0):
+                for i in range(5):
+                    for j in range(n): k.chequer(-1.848 + i * .744 + .03, -1.848 + i * .744 + .69, y0 - .02 - (l - .04) * (j + 1) / n + .04, y0 - .02 - (l - .04) * j / n - .04, z + p + .014, "tread")
             with k.on(group="Ramp", body=body):
                 k.bolts([(x, y0 - q, z + p + .014) for x in (-1.80, -1.16, -.42, .42, 1.16, 1.80) for q in seams(.10, l - .10, 5)], Z, .010)
             for s in (1, -1):
@@ -416,14 +435,15 @@ class Hull(Fit):
         # The lower pane runs from behind the pilot's boots to the knee rail, so the ground under the nose stays in view
         self.facet([F(0, -1), F(0, 1), F(1, 1), F(1, -1)], .10, "armour", (.045, .955, .060, .945), .045)
         self.facet([F(1, -1), F(1, 1), F(2, 1), F(2, -1)], .10, "armour", (.050, .950, .060, .945))
-        self.facet([F(2, -1), F(2, 1), F(3, 1), F(3, -1)], .10, "armour2")
+        self.facet([F(2, -1), F(2, 1), F(3, 1), F(3, -1)], .10, "armour2", rivet=False)
         for s in (1, -1):
             self.facet([F(0, s), C(0, s), C(1, s), F(1, s)], .10, "armour", (.10, .90, .10, .925), .045)
             self.facet([F(1, s), C(1, s), C(2, s), F(2, s)], .10, "armour", (.075, .925, .065, .945))
-            self.facet([F(2, s), C(2, s), C(3, s), F(3, s)], .10, "armour2")
-            self.facet([C(0, s), B(0, s), B(1, s), C(1, s)], .10, "armour2")
+            self.facet([F(2, s), C(2, s), C(3, s), F(3, s)], .10, "armour2", rivet=False)
+            self.facet([C(0, s), B(0, s), B(1, s), C(1, s)], .10, "armour2", rivet=False)
             self.facet([C(1, s), B(1, s), B(2, s), C(2, s)], .10, "armour", (.075, .60, .10, .925))
-            self.facet([C(2, s), B(2, s), B(3, s), C(3, s)], .10, "armour2")
+            self.facet([C(2, s), B(2, s), B(3, s), C(3, s)], .10, "armour2", rivet=False)
+        self.nosework(F, C, B)
         with k.on(tier=2, r=.008):
             k.prism([(-1.32, CAB_Y), (1.32, CAB_Y), (1.32, 14.40), (.72, 15.20), (-.72, 15.20), (-1.32, 14.40)], "z", 5.15, 5.215, "slate2")
         self.belly()
@@ -483,6 +503,10 @@ class Hull(Fit):
         h = .085; f = L / 2 - .05; o = out.normalized(); g = o.cross(u).normalized(); g = g if g.z > 0 else -g
         with k.on(tier=2, r=.006):
             p, q = at(-f, h, .036), at(f, h, .036); r = [p, q, q + out, p + out]; k.slab(r if normal(r).dot(g) > 0 else r[::-1], .022, "slate2")
+        with k.on(tier=1, r=.004):                                                          # its edges are folded down, or the plate would flutter
+            k.box((p + q) / 2 + out - (o - u * o.dot(u)).normalized() * .008 - g * .008, (2 * f - .004, .012, .048), "slate2", basis(u, o))
+            for e, i in ((p, .009), (q, -.009)): c = e + u * i - g * .004; k.beam(c + out * .09, c + out * .97, .012, .040, "slate2", g)      # along the slanted ends of the visors beside the middle one
+            for e in (-.5, 0, .5) if L > 1.2 else (0,): c = (p + q) / 2 + u * e * f + g * .024; k.beam(c + out * .16, c + out * .88, .050, .012, "slate2", g)
         with k.on(tier=1, r=.004):
             k.cyl(at(-f + .02, h, .030), at(f - .02, h, .030), .014, "steel", 12)
             for q in seams(-f + .12, f - .12, 3 if L > 1.2 else 2): k.box(at(q, h + .012, .010), (.10, .085, .024), "graphite", basis(u, w))
@@ -532,6 +556,7 @@ class Hull(Fit):
                     b = [miter([(s * x, z) for x, z in P], i, d * s) for d in (.012, .085) for i in range(4)]; k.loft([[V((x, y + e, z)) for x, z in b[:4] + b[:3:-1]] for e in (-.035, .035)], "rubber")
             # One long tank fairing below the bunk
             with k.on(tier=2, r=.030): k.span(s * 1.385, s * 1.84, 8.76, 12.56, 2.33, 2.98, "slate2")       # stops inside the wall, short of the room
+            self.fairing(s); self.buttstraps(s)
             self.louvre((s * 1.5145, 8.34, 3.62), Y * s, V((-s * .052, 0, 1)), .66, .62, 7, .05)
         self.keelbox(y0)
 

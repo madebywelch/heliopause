@@ -116,7 +116,7 @@ FINISH = {
 NEAR = {"strap": "orange", "chassis2": "chassis", "weld": "graphite", "fastener": "cast", "steel": "cast", "titan": "bell", "injector": "graphite", "throat": "rubber", "dark": "rubber", "cable": "rubber"}
 # And a small part that moves takes the finish of most of it, because each finish of each moving part is a draw.
 PLAIN = {"Claw ram barrel": {"*": "graphite"}, "Claw ram rod": {"*": "chrome"}, "Bell ram barrel": {"*": "graphite"}, "Bell ram rod": {"*": "chrome"}, "Ramp ram barrel": {"*": "graphite"}, "Ramp ram rod": {"*": "chrome"}, "Leg link": {"*": "graphite"}, "Claw ": {"*": "orange"},
-         "Leg foot": {"*": "cast"}, "Leg tube": {"chrome": "cast", "mark": "cast"}, "Lift nozzle": {"cast": "bell", "chrome": "bell", "copper": "bell"}, "Bell ": {"cast": "bell", "graphite": "bell"}, "Spreader": {"cast": "graphite", "rubber": "graphite"}, "Cab spring": {"*": "orange"},
+         "Leg foot": {"*": "cast"}, "Leg tube": {"mark": "cast"}, "Lift nozzle": {"cast": "bell", "chrome": "bell", "copper": "bell"}, "Bell ": {"cast": "bell", "graphite": "bell"}, "Spreader": {"cast": "graphite", "rubber": "graphite"}, "Cab spring": {"*": "orange"},
          "Crew door": {"armour2": "armour", "cast": "graphite", "slate": "slate2"}, "Ramp inner": {"cast": "graphite", "chrome": "graphite", "tread": "graphite"}, "Ramp outer": {"cast": "graphite", "tread": "graphite", "orange": "graphite"}, "Stair": {"cast": "graphite", "rubber": "graphite", "tread": "graphite"}, "Cab": {"chrome": "cast", "bone": "armour"}}
 
 

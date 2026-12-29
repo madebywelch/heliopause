@@ -1,31 +1,30 @@
 """What carries the load: spine, fore frame, arms, keel rails and bumper."""
-from hardware import *
+from hullwork import *
 
 LOW, HIGH = SPINE["low"], SPINE["high"]
 
 
-class Structure(Fit):
+class Structure(Hullwork):
     def spine(self):
         k, w, c, ys = self.k, SPINE["half"], SPINE["chord"], SPINE["nodes"]
         h = c / 2
         with k.on(group="Spine", tier=3, r=.012):
             for s in (1, -1):
-                for z in (LOW, HIGH):
-                    k.span(s * w - h, s * w + h, ys[0], ys[-1], z - h, z + h, "chassis")
+                for z in (LOW, HIGH): self.chord(s * w, z, ys, c, ARMS)
         with k.on(group="Spine", tier=2, r=.008):
             for i, y in enumerate(ys):
                 for s in (1, -1):
                     x = s * w
-                    k.box((x, y, (LOW + HIGH) / 2), (.15, .16, HIGH - LOW - c), "chassis")
+                    self.rolled((x, y, LOW + h), (x, y, HIGH - h), .16, .15, "chassis", X, .022, .018, .40)
                     if i < len(ys) - 1:
                         z0, z1 = (LOW + h, HIGH - h) if i % 2 else (HIGH - h, LOW + h)
                         a, b = V((x, y + .13, z0)), V((x, ys[i + 1] - .13, z1)); d = (b - a).normalized()
-                        k.beam(a - d * .05, b + d * .05, .11, .13, "chassis2" if (i * 5 + (s > 0)) % 7 == 2 else "chassis", X)
+                        self.rolled(a - d * .05, b + d * .05, .11, .13, "chassis2" if (i * 5 + (s > 0)) % 7 == 2 else "chassis", X, .018, .016)
                 for z in (LOW, HIGH):
-                    k.box((0, y, z), (2 * w - c, .14, .15), "chassis")
+                    self.rolled((h - w, y, z), (w - h, y, z), .14, .15, "chassis", Z, .020, .018, .40, .10)
                 if i < len(ys) - 1:
                     s = 1 if i % 2 else -1
-                    k.beam((s * (w - h), y + .09, LOW), (-s * (w - h), ys[i + 1] - .09, LOW), .07, .07, "chassis")
+                    self.rolled((s * (w - h), y + .09, LOW), (-s * (w - h), ys[i + 1] - .09, LOW), .07, .07, "chassis", Z, .014, .014)
         # Gussets bolt outside the chords. Two rows of heads per plate, beads where the web members land.
         for i, y in enumerate(ys):
             for s in (1, -1) if i < len(ys) - 1 else ():
@@ -91,6 +90,7 @@ class Structure(Fit):
             for x, z, r in holes:
                 with k.on(group="Fore frame", tier=2):
                     for e in (y + .442, y - .442): k.disc((x, e, z), Y if e > y else -Y, r, "dark", 24)
+        self.girder(y, top, bot, .43, (.50, 1.45, 2.40, 3.20, 3.92, 4.62))
         for x, z, r in holes:
             with k.on(group="Fore frame", tier=1, r=.004):
                 k.lathe((x, y - .455, z), Y, [(r - .018, 0), (r + .030, 0), (r + .030, .025), (r + .001, .025), (r + .001, .885), (r + .030, .885), (r + .030, .91), (r - .018, .91)], "chassis", 28, True)
@@ -99,14 +99,9 @@ class Structure(Fit):
                 for (x1, z1), (x2, z2) in zip(top, top[1:5]): self.run_off((s * x1, e, z1 - .02), (s * x2, e, z2 - .02), .75, .9)
                 for x, z, r in holes[:4]: self.run_off((s * (x - r * .7), e, z - r * .7), (s * (x + r * .7), e, z - r * .7), .55, 1)
             self.run_off((s * 5.64, y - .4, 5.54), (s * 5.64, y + .4, 5.54), .8, 1)
-            # Weld seams, bolted access covers and edge stiffeners on the front face
+            # Bolted covers over the leg bearings, on the front face and on the end of the frame
             f = y + .431
-            with k.on(group="Fore frame", tier=0):
-                for x in (1.45, 2.40, 3.20, 3.92, 4.62):
-                    z0 = min(bot[i][1] + (bot[i + 1][1] - bot[i][1]) * (x - bot[i][0]) / (bot[i + 1][0] - bot[i][0]) for i in range(1, 6) if bot[i + 1][0] <= x <= bot[i][0])
-                    z1 = max(top[i][1] + (top[i + 1][1] - top[i][1]) * (x - top[i][0]) / (top[i + 1][0] - top[i][0]) for i in range(5) if top[i][0] <= x <= top[i + 1][0])
-                    k.weld([(s * x, f, z0 + .05), (s * x, f, z1 - .05)], .008)
-                    k.bolts([(s * x + d, f, z) for d in (-.05, .05) for z in (z0 + .10, z1 - .10)], Y, .015)
+            with k.on(group="Fore frame"): self.cover((s * 5.6425, y, 5.165), Y * s, Z, .72, .62, "chassis", .014, .15, .013)
             for x1, x2, z1, z2 in ((4.72, 5.34, 4.86, 5.46),):
                 with k.on(group="Fore frame", tier=1, r=.005):
                     k.span(s * x1, s * x2, f, f + .018, z1, z2, "chassis")
@@ -121,7 +116,7 @@ class Structure(Fit):
             with k.on(group="Fore frame", tier=2, r=.008):
                 a, b = V((s * x, y - .33, 3.42)), V((s * 5.16, ARMS[0] + .06, 5.22)); d = (b - a).normalized()
                 for e in (-.150, .150):           # twin bars, the jack passes between them
-                    k.beam(a + X * e, b + X * e * .45, .045, .17, "chassis")
+                    self.rolled(a + X * e, b + X * e * .45, .062, .17, "chassis", Z, .020, .016, .40, .18)
                 k.box((s * x, y - .315, 3.44), (.38, .03, .40), "chassis"); k.box(b - d * .06 + Z * .02, (.24, .05, .26), "chassis")
             k.bolts([(s * x + p, y - .33, 3.44 + q) for p in (-.165, .165) for q in (-.15, .15)], -Y, .017)
             with k.on(group="Fore frame", tier=0):
@@ -184,15 +179,15 @@ class Structure(Fit):
             a, b = cy - 1.70 + .03, cy + 1.70 - .03
             with k.on(group="Winches", tier=2, r=.008):
                 for q in (-1, 1):
-                    k.span(cx + q * .76 - .07, cx + q * .76 + .07, a, b, 5.26, 5.48, "chassis")
+                    self.rolled((cx + q * .76, a, 5.37), (cx + q * .76, b, 5.37), .14, .22, "chassis", Z, .026, .020, .42, .10)
                 x = s * 5.27
-                k.span(x - .06, x + .06, a, b, 5.16, 5.40, "chassis2" if n == 2 else "chassis")
+                self.rolled((x, a, 5.28), (x, b, 5.28), .12, .24, "chassis2" if n == 2 else "chassis", Z, .026, .020, .42, .10)
             self.run_off((s * 5.33, a, 5.39), (s * 5.33, b, 5.39), .26, 1)
             with k.on(group="Winches", tier=1, r=.006):
-                k.span(cx - .70, cx + .70, cy - .32, cy - .22, 5.27, 5.37, "chassis"); k.span(cx - .70, cx + .70, cy + .22, cy + .32, 5.27, 5.37, "chassis")
+                k.span(cx - .753, cx + .753, cy - .32, cy - .22, 5.27, 5.37, "chassis"); k.span(cx - .753, cx + .753, cy + .22, cy + .32, 5.27, 5.37, "chassis")
                 k.cyl((cx - .66, cy, 5.44), (cx + .66, cy, 5.44), .045, "cast", 14); k.lathe((cx - .56, cy, 5.44), X, [(0, 0), (.20, 0), (.20, .022), (.125, .022), (.125, .54), (.20, .54), (.20, .58), (.125, .58), (.125, 1.098), (.20, 1.098), (.20, 1.12), (0, 1.12)], "steel", 28)
                 k.lathe((cx + s * .60, cy, 5.44), X * s, [(0, 0), (.13, 0), (.13, .05), (.10, .06), (.10, .26), (.08, .29), (0, .29)], "orange", 24)
-                k.box((cx - s * .64, cy, 5.44), (.10, .26, .30), "graphite")
+                k.box((cx - s * .6715, cy, 5.44), (.163, .26, .30), "graphite")
                 for t in range(16) if k.lod == 0 else ():        # laid rope, two layers in from each flange
                     for u in (-1, 1):
                         k.torus((cx + u * (.06 + .0285 * t), cy, 5.44), X, .134, .012, "cast", 24, 6)
@@ -203,7 +198,7 @@ class Structure(Fit):
                         k.lathe((x - .022, yy, 5.20), X, [(.02, 0), (.115, 0), (.115, .010), (.098, .016), (.098, .028), (.115, .034), (.115, .044), (.02, .044)], "cast", 24, True)
                         for w in (-1, 1):
                             k.prism([(yy - .07, 5.12), (yy + .07, 5.12), (yy + .055, 5.34), (yy - .055, 5.34)], "x", x + w * .034 - .006, x + w * .034 + .006, "graphite")
-                        k.box((x + u * .05, yy, 5.32), (.10, .10, .04), "graphite")
+                        k.box((x + u * .0665, yy, 5.32), (.133, .10, .04), "graphite")
                         k.tube([(cx + u * .32, cy + v * .06, 5.57), (x, yy - v * .02, 5.31)], .010, "cast", 6)
                     self.pin((x, yy, 5.20), X, .018, .085)
 
@@ -215,7 +210,7 @@ class Structure(Fit):
                 k.ibeam((s * 1.05, 7.86, 1.22), (s * 1.05, 16.40, 1.22), .24, .40, "chassis", tf=.045, tw=.03)
         with k.on(group="Keel", tier=2, r=.006):
             for y in (8.9, 11.68, 13.2, 14.95):
-                k.box((0, y, 1.20), (2.08, .14, .24), "chassis")
+                self.rolled((-1.04, y, 1.20), (1.04, y, 1.20), .14, .24, "chassis", Z, .022, .024, .34, .14)
             for s in (1, -1): self.run_off((s * 1.17, 7.95, 1.41), (s * 1.17, 16.3, 1.41), .40, .8)
             for y1, y2 in ((8.97, 11.60), (11.75, 13.13)):
                 for s in (1, -1):
@@ -280,6 +275,7 @@ class Structure(Fit):
                 k.prism([(16.30, .98), (16.98, 1.01), (17.06, 1.30), (17.0, 1.66), (16.30, 1.70)], "x", s * 1.30, s * 1.94, "graphite")
                 k.prism([(16.05, 1.02), (16.88, 1.05), (16.95, 1.30), (16.88, 1.62), (16.05, 1.62)], "x", s * 1.939, s * 2.20, "chassis")
             k.span(-1.90, 1.90, 16.36, 16.42, 1.08, 1.40, "graphite")
+        self.bumperwork()
         for s in (1, -1):
             self.stripes((s * 2.2005, 16.44, 1.32), Y * s, Z, .72, .50, .24)
             with k.on(group="Bumper", tier=1, r=.012):

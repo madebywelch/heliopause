@@ -17,7 +17,7 @@ def run(mesh, inner, plan, report, whole):
     tree, _ = whole(mesh, plan, ramp=1.0, door=1.0, open=DOORS)
     M = pose.solve(rig, ramp=1.0, door=1.0, open=DOORS)
     walls = Boxes(plan, M)
-    walk(tree, walls, report); reach(tree, plan, rig, report); sight(mesh, plan, report, whole); lamps(mesh, plan, report, whole); furniture(inner, plan, report)
+    walk(tree, walls, report); reach(tree, plan, rig, report); sight(mesh, plan, report, whole); lamps(mesh, plan, report, whole); plates(mesh, plan, report, whole); lifted(inner, plan, report); furniture(inner, plan, report)
 
 
 def hull(inner, plan, report):
@@ -167,6 +167,29 @@ def sight(mesh, plan, report, whole):
 def lamps(mesh, plan, report, whole):
     t, _ = whole(mesh, plan); bad = [l["label"] for l in plan["lamps"] if l["room"] and t.find_nearest(b3(l["position"]))[3] > .02]
     report(not bad, f"{sum(bool(l['room']) for l in plan['lamps'])} lamps inside sit on their lenses {bad}")
+
+
+def plates(mesh, plan, report, whole):
+    """Nothing of the ship stands out over the glass of a touch plate. The game mounts them, with the sizes in TouchPlate.cs: 92 mm high, 20 mm and 72 for each field wide, 6 mm proud."""
+    t, _ = whole(mesh, plan); bad = []
+    sites = [(q["name"], b3(q["center"]), d3(q["normal"]), d3(q["up"]), len(q["fields"])) for q in plan["touchPlates"]] + [(o["name"], b3(q["position"]), d3(q["normal"]), V((0, 0, 1)), 1) for o in plan["openings"] for q in o["panels"]]
+    for name, c, n, u, fields in sites:
+        r = u.cross(n); hit = [t.ray_cast(c + r * (i / 20 - .5) * (.020 + .072 * fields) + u * (j / 20 - .5) * .092 + n * .15, -n, .144)[0] for i in range(21) for j in range(21)]
+        over = sum(h is not None for h in hit)
+        if over: bad.append((name, f"{100 * over / len(hit):.0f} percent"))
+    report(not bad, f"the glass of {len(sites)} touch plates lies free {bad}")
+
+
+def lifted(inner, plan, report):
+    """The game lifts both pairs of screens beside the window, corner by corner: DrayBinnacle.cs takes what lies inside Housing and leaves the rest. A part that reaches out of that box is torn."""
+    P = np.concatenate([q["v"][:, :3] for q in inner if q["parent"] == "Cab"]); S = {q["name"]: q for q in plan["screens"]}; bad = []
+    for side in ("port", "starboard"):
+        a, b = S[f"Screen {side} 1"], S[f"Screen {side} 2"]; q = P - np.array((b3(a["center"]) + b3(b["center"])) / 2)
+        x, y, z = abs(q @ np.array(d3(a["right"]))), q @ np.array(d3(a["up"])), -(q @ np.array(d3(a["normal"])))
+        box = np.where(z < .012, (z > -.03) & (x < .2745) & (abs(y) < .1305), (z < .0635) & (x < .2785) & (y > -.171) & (y < .1355))
+        arm = (x < .05) & (y < -.07); out = (x < .30) & (y > -.10) & (y < .16) & (z > -.05) & (z < .10) & ~arm & ~box       # further down stands the console, which stays
+        if out.any(): bad.append((side, int(out.sum()), "corners"))
+    report(not bad, f"nothing on the two pairs of screens reaches out of the box that the game lifts {bad}")
 
 
 def furniture(inner, plan, report):

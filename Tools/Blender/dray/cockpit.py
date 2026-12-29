@@ -1,5 +1,5 @@
 """The cab: one seat between two low consoles, four screens under the windows, and nothing between the boots and the ground."""
-from fitout import *
+from cabinwork import *
 
 ZR = [z for _, z in RING]
 NOSE = lambda i, s: V((s * FACE[i][0], FACE[i][1], ZR[i]))                  # the corners of the shell, as hull.py builds them
@@ -8,7 +8,7 @@ REAR = lambda i, s: V((s * RING[i][0], CAB_Y, ZR[i]))
 PANES = dict(chin=(.045, .955, .060, .945), front=(.050, .950, .060, .945), low=(.10, .90, .10, .925), quarter=(.075, .925, .065, .945), side=(.075, .60, .10, .925))
 
 
-class CabRoom(Fitout):
+class CabRoom(Cabinwork):
     def cab_inside(self):
         with self.inside("Cab inside", "Cab and cell", "Cab"):
             self.cab_shell(); self.pilot_seat(); self.consoles(); self.binnacles(); self.cab_aft()
@@ -30,7 +30,8 @@ class CabRoom(Fitout):
             for s in (1, -1):
                 for a, b, w in ((NOSE(1, s), NOSE(2, s), .085), (CORNER(1, s), CORNER(2, s), .095), (NOSE(0, s), NOSE(1, s), .136), (CORNER(0, s), CORNER(1, s), .080), (NOSE(1, s), CORNER(1, s), .070), (CORNER(1, s), REAR(1, s), .075), (NOSE(2, s), CORNER(2, s), .070), (CORNER(2, s), REAR(2, s), .070)):
                     a, b = inn(a), inn(b); m = (a + b) / 2; k.beam(a, b, w, .036, "trim", m - V((0, 13.6, 3.8)))
-            for i, w in ((1, .070), (2, .075)): a, b = inn(NOSE(i, -1)), inn(NOSE(i, 1)); k.beam(a, b, w, .036, "trim", (a + b) / 2 - V((0, 13.6, 3.8)))
+                    self.capping(a, b, w, m)
+            for i, w in ((1, .070), (2, .075)): a, b = inn(NOSE(i, -1)), inn(NOSE(i, 1)); k.beam(a, b, w, .036, "trim", (a + b) / 2 - V((0, 13.6, 3.8))); self.capping(a, b, w, (a + b) / 2)
         # No plate of the outer skin shows in a room: the brow above the panes gets the same lining, down the sides as well
         keep = list(self.planes)
         up = lambda F, s: lerp(F(2, s), F(3, s), .45)                               # it ends just over the headlining
@@ -50,6 +51,10 @@ class CabRoom(Fitout):
         # Headlining, sewn in fields
         P = [(-1.44, 12.93), (1.44, 12.93), (1.44, 14.82), (.72, 15.66), (-.72, 15.66), (-1.44, 14.82)]
         with k.on(tier=2, r=.004): k.prism(P, "z", CREW_CEIL, CREW_CEIL + .014, "quilt")
+        lining = At(k, (0, 0, CREW_CEIL), Y, X)
+        with k.on(tier=1):
+            for a1, a2 in ((12.972, 13.542), (13.558, 14.142), (14.158, 14.792)):
+                for b1, b2 in ((-1.410, -.728), (-.712, -.008), (.008, .712), (.728, 1.410)): lining.soft(a1, a2, b1, b2, -.008, .010, "quilt", .010, .003)
         with k.on(tier=0, r=.0015):
             for x in (-.72, 0, .72): k.span(x - .004, x + .004, 12.96, 14.80, CREW_CEIL - .003, CREW_CEIL, "trim")
             for y in (13.55, 14.15, 14.80): k.span(-1.42, 1.42, y - .004, y + .004, CREW_CEIL - .003, CREW_CEIL, "trim")
@@ -66,6 +71,12 @@ class CabRoom(Fitout):
         up = At(k, (0, 0, CREW_CEIL), Y, X)
         for s, n in ((1, "starboard"), (-1, "port")): self.strip(up, 13.10, 13.62, s * .95 - .04, s * .95 + .04, f"Cab {n}", "cab", "cabinlamp", "trim", .6, .018)
         for s, n in ((1, "starboard"), (-1, "port")): self.rail(At(k, (s * 1.36, 0, CREW_CEIL), Y, X), [(13.95, 0, 0), (13.95, 0, .08), (14.55, 0, .08), (14.55, 0, 0)], .012, "csteel")
+
+    def capping(self, a, b, w, m):
+        """Screwed capping down the middle of a window post, narrower than the post so that no pane loses anything."""
+        k = self.k; d = (b - a).normalized(); n = V((0, 13.6, 3.8)) - m; n = (n - d * n.dot(d)).normalized(); a, b = a + d * .075, b - d * .075; j = max(2, round((b - a).length / .22))
+        with k.on(tier=0, r=.003): k.beam(a + n * .020, b + n * .020, w * .50, .012, "trim", n)
+        k.bolts([lerp(a, b, (i + .5) / j) + n * .026 for i in range(j)], n, .0055, "csteel")
 
     def ring_casing(self):
         """The frame between cell and cab is part of the hull. In the room it wears a casing: a flat inner face and a flange to the lining on either side."""
@@ -107,9 +118,9 @@ class CabRoom(Fitout):
         outer = [(a + cu * .2, b), (1 - a2 - cu * .2, b), (1 - a2, b + cv * .2), (1 - a2, 1 - b2 - cv * .2), (1 - a2 - cu * .2, 1 - b2), (a + cu * .2, 1 - b2), (a, 1 - b2 - cv * .2), (a, b + cv * .2)]
         with k.on(tier=2, r=0): k.loft([[g(*p) for p in outer], [g(*p) - n * .008 for p in outer], [g(*p) - n * .008 for p in ring], [g(*p) for p in ring]], "trim", False, True)
         c = sum((g(*p) for p in ring), V()) / 8; o = lambda p, e, d: at(*p) - n * d + (c - g(*p)).normalized() * e
-        with k.on(tier=2, r=0): k.loft([[o(p, e, d) for p in ring] for e, d in ((-.003, .064), (.006, .064), (.006, t + .008), (-.003, t + .008))], "trim", False, True); k.loft([[o(p, e, d) for p in ring] for e, d in ((.0185, .036), (.0215, .036), (.0215, .068), (.003, .068), (.003, .064), (.0185, .064))], "crubber", False, True)       # a sleeve from the seal of the pane to the lining, over the cut edge of the armour
+        with k.on(tier=2, r=0): k.loft([[o(p, e, d) for p in ring] for e, d in ((-.003, .066), (.006, .066), (.006, t + .008), (-.003, t + .008))], "trim", False, True); k.loft([[o(p, e, d) for p in ring] for e, d in ((.0185, .036), (.0215, .036), (.0215, .068), (.003, .068), (.003, .064), (.0185, .064))], "crubber", False, True)       # a sleeve from the seal of the pane to the lining, over the cut edge of the armour
         with k.on(tier=1, r=.002):                                              # soft seal that rounds the edge of the reveal
-            pts = [g(*p) - n * .006 for p in ring]; pts = [p + (c - p).normalized() * -.004 for p in pts]; k.tube(pts + [pts[0], pts[1]], .0085, "crubber", 7, 1, cap=False)
+            pts = [g(*p) - n * .006 for p in ring]; pts = [p + (c - p).normalized() * -.004 for p in pts]; k.tube(pts + [pts[0], pts[1]], .0100, "crubber", 7, 1, cap=False)
 
     def inset(self, p):
         """Where the inner faces of the plates round a corner meet."""
@@ -137,6 +148,9 @@ class CabRoom(Fitout):
             for s in (-1, 1): c.soft(s * .165, s * .265, -.22, .30, .425, .535, "hide", .040)
             B = At(k, (x, y - .235, z + .44), -X).turned(0, 0, 0, "u", 9 * -1)                                      # n faces forward, leans back nine degrees
             with k.on(tier=2, r=.010): B.slab([(-.26, .02), (.26, .02), (.27, .58), (.17, .76), (-.17, .76), (-.27, .58)], -.075, -.030, "trim")
+            with k.on(tier=1, r=.006):                                       # the back is a shell with two pressed covers over its frame
+                B.slab([(-.205, .065), (.205, .065), (.210, .325), (-.210, .325)], -.087, -.073, "trim"); B.slab([(-.210, .340), (.210, .340), (.214, .560), (.132, .708), (-.132, .708), (-.214, .560)], -.087, -.073, "trim")
+                for s in (-1, 1): B.slab([(s * .222, .075), (s * .240, .075), (s * .246, .565), (s * .228, .565)][::s], -.083, -.073, "csteel")
             for i in range(4): B.soft(-.165, .165, .05 + .165 * i, .05 + .165 * (i + 1), -.030, .045, "hide", .030, .005)
             for s in (-1, 1): B.soft(s * .165, s * .262, .05, .60, -.030, .080, "hide", .040)
             B.soft(-.135, .135, .775, .955, -.045, .040, "hide", .040)
@@ -179,6 +193,10 @@ class CabRoom(Fitout):
             with k.on(tier=2, r=.010): k.prism([(y0, z), (y1, z), (y1, z + .45), (y0, z + .41)], "x", x1 + s * .003, s * 1.45, "trim")           # box under the sill
             with k.on(tier=1, r=.004): k.prism([(y0 + .05, z + .10), (y1 - .05, z + .10), (y1 - .05, z + .42), (y0 + .05, z + .38)], "x", x0 - s * .004, x0, "panel")
             self.block(f"Console {n}", min(x0, s * 1.45), max(x0, s * 1.45), y0, y1, z, z + .53)
+            end = At(k, (0, y0, z), X)                                              # framed covers at the aft ends, over a toe strip
+            for p, q, h in ((s * .487, s * .918, .436), (s * .948, s * 1.436, .390)):
+                p, q = min(p, q), max(p, q); self.framed(end, p, q, .082, h, 0, "trim", .034, .005)
+                with k.on(tier=1, r=.002): end.box(p, q, .002, .074, -.002, .005, "crubber")
             a = At(k, (s * .702, y0, z + .456), X, slope)
             with k.on(tier=1, r=0): a.box(-.206, .206, .026, L - .026, 0, .0012, "cvoid")                                                        # the shadow line both insets lie in
             with k.on(tier=1): a.soft(-.202, .202, .030, .455, -.012, .024, "hide", .018, .004)
@@ -198,16 +216,24 @@ class CabRoom(Fitout):
         for s, n, pages in ((-1, "port", ("load", "power")), (1, "starboard", ("ground", "air"))):
             p = V((s * .775, 15.13, CAB + .535)); f = facing(p)
             with k.on(tier=2, r=.010): f.slab(f.round(0, .004, .555, .305, .030), -.055, -.012, "panel")
+            with k.on(tier=0, r=.002):                                             # a hood over the pair, inside the box that DrayBinnacle.cs lifts
+                f.box(-.246, .246, .1440, .1510, -.030, .022, "panel")
             self.solid_face(f"Screen pair {n}", f, .555, .305, -.055, .008)
             for i, g in enumerate(pages):
                 self.display(f"Screen {n} {i + 1}", f, -.133 + .266 * i, .022, .232, .212, g, -.016, .012, "trim", .024)
             with k.on(tier=1, r=.004):                                             # one stout arm from the console
                 a = f(0, -.08, -.055); q = V((s * .70, 14.885, CAB + .38)); k.tube([a, a - f.n * .06, q + V((0, .06, 0)), q], .020, "trim", 12, bend=.04); k.box(q + V((0, .012, 0)), (.10, .022, .10), "trim")
             m = V((s * 1.165, 14.97, CAB + 1.10)); f = facing(m)
-            self.solid_face(f"Rear view {n}", f, .229, .384, -.020, .006)
+            self.solid_face(f"Rear view {n}", f, .229, .384, -.020, .006); self.housing(f, 0, .229, .384, -.020)
             self.display(f"Rear view {n}", f, 0, 0, .205, .360, "rear", -.020, .012, "panel", .026)
             with k.on(tier=1, r=.003):
                 c = lerp(self.inset(CORNER(1, s)), self.inset(CORNER(2, s)), .38); k.tube([f(0, -.02, -.020), f(0, -.02, -.055), c], .013, "trim", 10, bend=.03); k.box(f(0, -.02, -.030), (.07, .07, .02), "trim", f.R)
+
+    def housing(self, f, b, w, h, back):
+        """The deeper back of a screen with its cooling ribs, smaller than the face so that it hides nothing from the pilot."""
+        with self.k.on(tier=0, r=.003):
+            f.slab(f.round(0, b, w - .070, h - .070, .024), back - .017, back + .002, "panel")
+            for i in range(5): f.box(-w * .30, w * .30, b - .052 + .026 * i - .004, b - .052 + .026 * i + .004, back - .025, back - .015, "panel")
 
     # ---------------------------------------------------------------- behind the seat
     def cab_aft(self):
