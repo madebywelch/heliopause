@@ -216,6 +216,7 @@ namespace Heliopause
             }
             Shader.SetGlobalVectorArray("_Weather",weatherDomains);
             Shader.SetGlobalVectorArray("_Bank",banks);
+            Shader.SetGlobalVector("_VesperBanks",new Vector4(Squall.VesperLift,Squall.VesperDrying,Squall.ShowerStart,Squall.ShowerFull));
             Shader.SetGlobalVectorArray("_Gyre",gyres);
             Synoptic.Upload(Airflow.Seconds);
             OchreStorms.Upload(Airflow.Seconds);

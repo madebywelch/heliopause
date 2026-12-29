@@ -18,9 +18,13 @@ scripts honestly but names no markers.
 For present use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_WEATHER=Clear
 HELIOPAUSE_PERF_SIZE=1900x933 and leave _SYNC unset. Each view runs uncapped,
 then synced and software 60 in both orders, then uncapped again. gpu.tsv pairs
-each CPU frame and its present wait with the same Metal timing sample. On the farm use --on apm1
+each CPU frame and its present wait with the same Metal timing sample.
+HELIOPAUSE_PERF_SECONDS shortens the synced and capped legs from 60.
+HELIOPAUSE_PERF_METAL=1 inserts metaltrace.m and prints the time each picture stayed
+on screen and what surrounded the longest waits for a drawable. On the farm use --on apm1
 for development builds and shader recordings. Do not use the machine during play.
 """
+import bisect
 import contextlib
 import csv
 import json
@@ -115,6 +119,12 @@ def play(app, out, patience=0, timeout=1500):
         # A new build meets an empty Metal cache, as on its first launch.
         folder = subprocess.check_output(["getconf", "DARWIN_USER_CACHE_DIR"], text=True).strip()
         shutil.rmtree(Path(folder) / IDENTIFIER, ignore_errors=True)
+    if env.get("HELIOPAUSE_PERF_METAL") == "1":
+        tracer = out / "metaltrace.dylib"
+        subprocess.run(["xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-O2", "-Wno-deprecated-declarations",
+                        *(w for f in ("Foundation", "Metal", "QuartzCore", "CoreVideo") for w in ("-framework", f)),
+                        str(HERE / "metaltrace.m"), "-o", str(tracer)], check=True)
+        env.update(DYLD_INSERT_LIBRARIES=str(tracer), HELIOPAUSE_PERF_METAL_OUT=str(out / "metal.tsv"))
     with slot(patience):
         subprocess.run([str(binary), "-logFile", str(out / "player.log"), "-screen-fullscreen", "0",
                         "-screen-width", width, "-screen-height", height], env=env, timeout=timeout, check=True)
@@ -276,6 +286,8 @@ def report(out):
     if any(t["leg"].startswith("snow") for t in frames):
         costs([(t["leg"], float(t["gpu"])) for t in timing if float(t["gpu"]) > 0], "GPU")
         costs([(f["leg"], float(f["work"])) for f in frames], "script")
+    if (out / "metal.tsv").exists():
+        metal(out, timing)
     names = [n for n in frames[0] if n not in ("at", "leg", "ms", "work", "altitude", "collections")]
     typical = {n: statistics.median(int(f[n]) for f in frames) for n in names}
     print("\n30 longest frames, with every marker well above its own median (ms, or KB for memory)")
@@ -287,6 +299,51 @@ def report(out):
                  if d > (200000 if "Allocated" in n else 1.5e6)]
         swept = " collected" if i and f["collections"] != frames[i - 1]["collections"] else ""
         print(f"{float(f['ms']):6.1f} {f['leg']:12} t={float(f['at']):6.1f} h={f['altitude']:>6}{swept}  " + ", ".join(cause[:9]))
+
+
+def metal(out, timing):
+    rows = [dict(r, **{k: float(r[k]) for k in "abcd"}) for r in table(out / "metal.tsv")]
+    stamps = [(int(t["frameStartTimestamp"]) / 1e9, t["leg"]) for t in timing if t["leg"] != "unknown"]
+    starts = [s for s, _ in stamps]
+
+    def leg(at):
+        i = bisect.bisect(starts, at) - 1
+        return stamps[i][1] if i >= 0 and at - starts[i] < .5 else "unknown"
+
+    drawn = [r for r in rows if r["kind"] == "D"]
+    called = [r for r in rows if r["kind"] == "H"]
+    known = sum(r["b"] > 0 for r in called)
+    # Without a time from the system, the call of the handler stands in for it.
+    shown = sorted((r["b"] if known else r["a"], r["id"]) for r in called if r["b"] > 0 or not known)
+    print(f"\nShown times from {'Metal' if known else 'the handler calls, Metal gives none here'}, {len(called)} calls, {known} times")
+    # Idle workers wait all the time. Only those that draw matter.
+    busy = {r["thread"] for r in rows if r["kind"] in "MDB"}
+    rows = [r for r in rows if r["kind"] != "S" or r["thread"] in busy and r["b"] - r["a"] < 2]
+    print(f"Metal: {len(drawn)} drawables, {len(shown)} shown, {sum(r['kind'] == 'B' for r in rows)} command buffers")
+    print(f"{'on screen, ms':22}{'shown':>7}  median    p95    p99  worst  >33ms")
+    held = {}
+    for (before, _), (now, _) in zip(shown, shown[1:]):
+        # A whole gap belongs to one leg, or to none.
+        if leg(before) == leg(now):
+            held.setdefault(leg(now), []).append((now - before) * 1000)
+    for name, ms in held.items():
+        print(f"{name:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 33.9 for v in ms):7}")
+    print("\nLongest waits for a drawable, with all that ended or began meanwhile (ms from the call)")
+    for d in sorted((r for r in drawn if leg(r["a"]) not in ("unknown", "start", "title", "begin", "settle")), key=lambda r: r["a"] - r["b"])[:4]:
+        start, end = d["a"], d["b"]
+        print(f"== {(end - start) * 1000:.1f} ms {leg(start)} drawable {d['id']} asked {start:.4f} mode {d['d']:.0f}")
+        near = []
+        for r in rows:
+            marks = [r[k] for k in "abcd" if r[k] > 1000]
+            if marks and max(marks) > start - .03 and min(marks) < end + .015:
+                near.append((min(marks), r))
+        near.sort(key=lambda n: n[0])
+        # The display link ticks all the time. Its longest gap says enough.
+        ticks = [t for t, r in near if r["kind"] == "V"]
+        print("   display link longest gap %.1f ms" % max([(b - a) * 1000 for a, b in zip(ticks, ticks[1:])] or [0]))
+        near = [n for n in near if n[1]["kind"] != "V"]
+        for _, r in near[:45] + near[45:][-15:]:
+            print(f"   {r['kind']} {r['id']:>7} thread {r['thread']}" + "".join(f"{(r[k] - start) * 1000:10.2f}" if r[k] > 1000 else f"{'-':>10}" for k in "abcd"))
 
 
 def costs(frames, what):

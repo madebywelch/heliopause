@@ -1082,7 +1082,7 @@ namespace Heliopause
                     if(Math.Abs(size.x*size.y-pixels)>pixels*.005 || QualitySettings.vSyncCount!=(mode=="sync"?beats:0) || Application.targetFrameRate!=cap)
                         throw new InvalidOperationException("Wrong pixel count or pacing");
                     Leg($"{view} {mode} {++leg}");
-                    yield return For(mode=="free"?8:60);
+                    yield return For(mode=="free"?8:float.Parse(Setting("SECONDS","60"),CultureInfo.InvariantCulture));
                 }
             }
             Stand(Ground(new Vector3(-5.944f,0,26.477f))+Vector3.up*.05f,-36);

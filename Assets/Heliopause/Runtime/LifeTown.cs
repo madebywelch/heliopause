@@ -94,7 +94,7 @@ namespace Heliopause
         internal static bool Damp(double east,double north,in WorldClimate.Day day) => Wet(east,north,day,out _)>=Frosts;
         internal static int Wet(double east,double north,in WorldClimate.Day day,out float damp)
         {
-            var air=new WorldClimate.OchreAir(east,north,true);
+            var air=new WorldClimate.OchreAir(east,north,intact:true);
             // Below this no night of Ochre brings the air to its dew point.
             damp=air.Damp(Vector3.zero);
             if(damp<.5f) return 0;

@@ -176,6 +176,7 @@ float AirHaze(float distanceToSurface, float rayY, float height)
 {
     // Only the highland profile has long sightlines between mountain ranges.
     float2 haze = Highland(_WorldVariant) ? float2(.00007,.000016) : float2(.00022,.00008);
+    if (_WorldVariant==0) haze *= .5;
     float2 low = max(0,height)/float2(170,1400);
     float2 rise = max(0,height+rayY*distanceToSurface)/float2(170,1400)-low;
     rise += abs(rise)<.001 ? .002 : 0;

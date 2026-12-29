@@ -34,6 +34,19 @@ namespace Heliopause
 
         static bool Out(CrewPilot p,Lifeline.Rail rail) => p.Frame.Rail==(int)rail && (p.Frame.Floating || p.Frame.Outside);
 
+        // Only the ship owner can seal the deck. A spare opens automatically.
+        internal bool PassengerLowOnAir
+        {
+            get
+            {
+                if(!Active || Visiting || Get<CrewGear>() is not CrewGear gear) return false;
+                foreach(var p in Pilots)
+                    if(Guest(p,Me) && !p.Frame.Outside && !p.Frame.Floating && gear.For(p.Peer) is { OnSuit:true } worn &&
+                        worn.Suit<Spacewalk.Recall(worn.Outfit) && worn.Reserve<=0) return true;
+                return false;
+            }
+        }
+
         // A guest beyond the doors of this ship.
         internal bool Overside
         {

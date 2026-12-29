@@ -1,3 +1,8 @@
+0225
+- Weather changes keep Cellarer towns and Panewort beds in place
+- Fly below higher clouds on Vesper and see distant ridges
+- In orbit, doors shut for a passenger on their last air
+
 0224
 - Heron's side hatch now drops a slim ladder to the ground
 - Frost grows feathers of ice on Panewort and turns its skirt white

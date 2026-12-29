@@ -938,6 +938,12 @@ namespace Heliopause
             yield return BothOutside();
         }
 
+        void LastAir()
+        {
+            game.Pack.Draw(game.Pack.Reserve);
+            typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,110d);
+        }
+
         static int Lines()
         {
             int n=0;
@@ -982,9 +988,12 @@ namespace Heliopause
                 yield return Wait("the hatch is open",()=>game.HatchAperture>.99f,30);
             }
             yield return Sync("space-open");
-            // Whoever stands in the open ship at the end of their air has it shut for
-            // them, also when it is a passenger and nobody else notices.
-            if(Helper) typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,110d);
+            if(Helper)
+            {
+                LastAir();
+                yield return Wait("passenger warned about the open door",()=>game.Message.Contains("Suit air low"),5);
+                Debug.Log($"CREW PASS {Role} {game.Message} ({game.SuitSeconds:F1} s)");
+            }
             yield return Wait("the ship shuts itself for a passenger out of air",()=>!game.SideHatchOpen);
             yield return Wait("the passenger breathes cabin air again",()=>!game.OnSuit,60);
             Verify(!game.Lost && (!Helper || game.SuitSeconds>70),$"with {game.SuitSeconds:F0} s left in the suit");
@@ -1056,8 +1065,7 @@ namespace Heliopause
                 Verify(game.Recovery==0,"passenger is home without a rescue");
                 Place(new Vector3(0,.06f,-2.8f));
             }
-            // The captain waits here for the whole way in from the end of the line.
-            yield return Wait("the last one in has the hatch shut",()=>!game.SideHatchOpen && !Find(Handler).Frame.Outside && Find(Handler).Frame.Rail==0,60);
+            yield return Wait("the last passenger is aboard",()=>!Find(Handler).Frame.Outside && Find(Handler).Frame.Rail==0,60);
             yield return Wait("nobody's line is left behind",()=>Lines()==0);
             yield return Sync("both-in");
         }
@@ -1514,6 +1522,14 @@ namespace Heliopause
             }
             if(Part is "" or "transit") yield return HostLoss();
             else yield return Sync("complete");
+            if(Part=="walks" && IsHost)
+            {
+                yield return Wait("captain alone aboard",()=>crew.Pilots.Length==1);
+                LastAir();
+                yield return new WaitForSeconds(3);
+                Verify(game.OnSuit && game.SuitSeconds<110 && game.HatchRequested && game.HatchAperture==1,
+                    $"captain alone keeps the hatch open with {game.SuitSeconds:F1} s left");
+            }
             finished=true;
             Debug.Log("CREW DONE "+Role);
             Application.Quit(0);

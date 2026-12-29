@@ -75,7 +75,7 @@ namespace Heliopause
         [NoAutoStaticsCleanup] static readonly Vortex[] vortices = new Vortex[TornadoCount];
         [NoAutoStaticsCleanup] static readonly Vector4[] centres = new Vector4[HurricaneCount];
         [NoAutoStaticsCleanup] static readonly Vector4[] winds = new Vector4[HurricaneCount];
-        static bool prepared;
+        static bool prepared, preparedNatural;
         static float instant = float.NaN;
         static uint seed;
 
@@ -92,15 +92,16 @@ namespace Heliopause
         // Reuse the centres for the thousands of samples in a chart refresh.
         internal static void Invalidate() => prepared=false;
 
-        static void Prepare(float seconds)
+        static void Prepare(float seconds, bool natural = false)
         {
             uint current = OceanWorld.Seed(World);
-            if (prepared && instant == seconds && seed == current) return;
+            if (prepared && instant == seconds && seed == current && preparedNatural == natural) return;
             prepared = true;
+            preparedNatural = natural;
             instant = seconds;
             seed = current;
             double time = seconds;
-            var test=WeatherDebug.On(World,seconds);
+            var test=natural ? null : WeatherDebug.On(World,seconds);
             for (int i = 0; i < HurricaneCount; i++)
             {
                 double track = time * (.000093 + .00004 * Hash(i, 0)) + Tau * Hash(i, 1);
@@ -172,9 +173,9 @@ namespace Heliopause
         public static Reading At(double east, double north, float seconds) =>
             OceanWorld.World == World ? Squall.SurfaceHazard(OceanWorld.Point(east / R, north / R), seconds) : default;
 
-        internal static Reading Field(Vector3 up, Vector3 north, float seconds)
+        internal static Reading Field(Vector3 up, Vector3 north, float seconds, bool natural = false)
         {
-            Prepare(seconds);
+            Prepare(seconds, natural);
             for (int i = 0; i < HurricaneCount; i++)
             {
                 ref readonly var storm = ref systems[i];

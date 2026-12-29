@@ -42,6 +42,12 @@ namespace Heliopause
 
         void CloseBehind(float dt)
         {
+            // A passenger on their last air cannot wait for someone to notice.
+            if(InOrbit && (open || RampRequested) && Crew.PassengerLowOnAir)
+            {
+                if(open && !Occupied(Control.Hatch)) Close(Control.Hatch);
+                if(RampRequested && !Occupied(Control.Ramp)) Close(Control.Ramp);
+            }
             for(int i=0;i<Doors;i++)
             {
                 var door=(Control)i;

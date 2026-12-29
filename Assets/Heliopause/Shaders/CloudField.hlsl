@@ -206,7 +206,7 @@ float CloudGap(CloudPlace p, float humidity, float rise)
 {
     float down = max(0,-rise)+.06, climb = max(0,rise)+.06;
     float4 map = CloudMap(p.surface,p.see,0);
-    float base = 2040-660*humidity-845*map.g;
+    float base = 2040-660*humidity+BankLift(_CloudCentre.w)-845*map.g;
     float2 lid = CloudLid(base,map.g,map.b,humidity);
     // The map knows how far off the next tall cloud is. Aloft the outline strays.
     float bank = p.y>lid.y || p.y<base-300 ? max(0,-map.a-700-1000*smoothstep(1200,3400,p.y)) : 0;
@@ -237,12 +237,13 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     float other;
     c.storms = CloudStormsAt(p.surface);
     c.place = CloudStormAt(c.storms,other);
-    float fair = 2040-660*humidity, fall = max(0,fair-1100-p.y);
+    float fair = 2040-660*humidity+BankLift(_CloudCentre.w), fall = max(0,fair-1100-p.y);
     // Wind is faster aloft, so everything leans. Above the foot the outline
     // is stirred as well: no wall stands straight up, and heads roll out over
     // gaps. Rain left its cloud upwind and the base stays where the forecast
     // has it.
-    float aloft = saturate(p.y/CloudRoof), loft = smoothstep(1200,3400,p.y);
+    float above = max(0,p.y-BankLift(_CloudCentre.w));
+    float aloft = saturate(above/CloudRoof), loft = smoothstep(1200,3400,above);
     float3 stray = _CloudLee.xyz*(fall*.55-5200*aloft*sqrt(aloft))+(c.broad.gbr-.5)*(5200*loft)
                  + (CloudShape(p.air,7900,max(p.see,220)).gbr-.5)*(700+1500*smoothstep(fair,fair+1500,p.y));
     float4 map = CloudMap(p.surface+stray,p.see,700*smoothstep(fair-400,fair+2200,p.y));
@@ -278,6 +279,14 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     c.deep = max(map.b*(1-calm),c.great);
     // Between its shafts a storm only drizzles.
     c.rain = max(smoothstep(.45,.95,c.moist)*smoothstep(.20,.80,c.storm)*(1-.62*calm),core);
+    if (_CloudCentre.w==0)
+    {
+        // Recover Squall's local mass from the bank map before drawing rain shafts.
+        float mass = map.r-.46*(c.storm-.5)+_VesperBanks.y;
+        float shower = smoothstep(_VesperBanks.z,_VesperBanks.w,mass);
+        float placed = _TestSite.w==1 ? 1-smoothstep(5000,16000,length(p.surface-_TestSite.xyz)) : 0;
+        c.rain *= lerp(shower,1,max(placed,core));
+    }
     c.sheet = smoothstep(.55,.88,c.cover)*smoothstep(.16,.40,c.storm)*(1-c.deep)*.6;
     // A cloud is tallest over its middle, and every tower stops at its own height.
     float heave = saturate((c.broad.r-.22)*1.9);

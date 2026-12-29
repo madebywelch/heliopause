@@ -1,7 +1,11 @@
-"""Turn generated takes into game clips. Blender supplies numpy and the
-Vorbis encoder:
+# /// script
+# dependencies = ["numpy", "scipy", "soundfile>=0.13", "onnxruntime"]
+# ///
+"""Master and gate generated takes on the sound seat with ffmpeg and uv.
 
-    Blender -b --factory-startup -P Tools/Audio/master.py -- Tools/Audio/clips/outdoors.json
+    uv run Tools/Audio/master.py Tools/Audio/clips/outdoors.json
+
+See gate.md for retry, listening and cache behaviour.
 
 Loops are joined with an equal power crossfade. One-shots are cut to the first
 event, faded and levelled. The best of the takes is chosen by measurement:
@@ -18,11 +22,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import wave
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+import generate
 from generate import ROOT, RATE, request_path  # noqa: E402
 
 AUDIO = ROOT / "Assets/Heliopause/Audio"
@@ -146,11 +152,28 @@ def write(path, x):
         f.writeframes(pcm.tobytes())
 
 
-def install(clip, name, x):
+def prepare(clip, x):
     # DC removal, filtering and gain all follow the edit in shot().
     # Preserve a continuous loop, even when it crosses at a high level.
     if not clip.get("loop") or np.abs(x[0] - x[-1]).max() > .01 * np.abs(x).max():
         fade_edges(x)
+
+
+def publish(source, name):
+    target = AUDIO / (name + source.suffix)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source.replace(target)
+    other = target.with_suffix(".ogg" if target.suffix == ".wav" else ".wav")
+    other.unlink(missing_ok=True)
+    meta = Path(str(other) + ".meta")
+    if meta.exists():
+        meta.replace(str(target) + ".meta")
+    return target
+
+
+def install(clip, name, x):
+    """Blender entry point for drover_voices.py."""
+    prepare(clip, x)
     wav = AUDIO / f"{name}.wav"
     write(wav, x)
     ogg = wav.with_suffix(".ogg")
@@ -167,40 +190,80 @@ def install(clip, name, x):
     return ogg
 
 
+def candidate(clip, name, source, folder, wanted):
+    import gate
+    import soundfile as sf
+
+    try:
+        x = decode(source)
+    except subprocess.CalledProcessError as error:
+        return None, error.stderr.decode(errors="replace")[:200]
+    if len(x) < RATE // 50 or not np.isfinite(x).all() or not x.any():
+        return None, "short, nonfinite or silent source"
+    score = 0
+    if clip.get("loop"):
+        if len(x) < RATE * .55:
+            return None, "loop too short"
+        x, score = loop(x, clip["seconds"])
+    elif not name.startswith("Resources/Music/"):
+        x, score = shot(x, clip["seconds"], clip.get("decay"))
+    if len(x) < RATE // 50:
+        return None, "event shorter than 20 ms"
+    x = x - x.mean(axis=0)
+    if clip.get("channels", 2) == 1:
+        x = x.mean(axis=1, keepdims=True)
+    x = levelled(filtered(x, clip), wanted, 10 ** (clip.get("peakDb", -3) / 20))
+    prepare(clip, x)
+    path = folder / (source.stem + (".ogg" if len(x) > 5 * RATE else ".wav"))
+    if path.suffix == ".wav":
+        write(path, x)
+    else:
+        sf.write(path, x, RATE, subtype="VORBIS", compression_level=.5)
+    decoded, rate = sf.read(path, always_2d=True)
+    issues = gate.inspect(decoded, rate, name, clip, describe=True)
+    return (None if issues else (score, path)), gate.report(issues)
+
+
+def master(clip, number, folder):
+    import gate
+
+    name = gate.name_for(clip, number)
+    wanted = 10 ** (clip["loudDb"] / 20) if "loudDb" in clip else (
+        None if name.startswith("Resources/Music/") else standin(name))
+    first = clip.get("take", 0)
+    indices = [number + i * clip.get("variants", 1) for i in range(first, first + 5)]
+    # Score existing takes before buying another. A named take gets first refusal.
+    indices.sort(key=lambda i: not request_path(clip, i).is_file())
+    passed = []
+    for index in indices:
+        source = request_path(clip, index)
+        if not source.is_file():
+            if passed:
+                break
+            source, _ = generate.take(clip, index, generate.key())
+        result, reason = candidate(clip, name, source, folder, wanted)
+        print(name, source.name, reason, flush=True)
+        if result:
+            passed.append(result)
+            if "take" in clip:
+                break
+    if not passed:
+        raise SystemExit(f"{name}: five rejected takes, see reasons above. This variant is unchanged.")
+    score, best = max(passed, key=lambda pair: pair[0])
+    target = publish(best, name)
+    print(f"{target.relative_to(AUDIO)} from {best.stem} score {score:.2f}")
+
+
 def main(manifests):
+    if not manifests:
+        raise SystemExit("Usage: uv run Tools/Audio/master.py recipe.json [...]")
+    generate.TAKES.mkdir(parents=True, exist_ok=True)
     for manifest in manifests:
         for clip in json.loads(Path(manifest).read_text()):
-            music = clip["file"].startswith("Resources/Music/")
-            variants = clip.get("variants", 1)
-            for number in range(variants):
-                scored = []
-                for take in range(1 if music else 8):
-                    source = request_path(clip, number + take * variants)
-                    if not source.is_file():
-                        break
-                    if take != clip.get("take", take):
-                        continue
-                    x = decode(source)
-                    if music:
-                        scored.append((0, x))
-                    else:
-                        x, score = loop(x, clip["seconds"]) if clip.get("loop") else shot(x, clip["seconds"], clip.get("decay"))
-                        scored.append((score, x))
-                numbered = variants > 1 and (number > 0 or not clip.get("unnumberedFirst"))
-                name = clip["file"].removesuffix(".wav") + (str(number + 1) if numbered else "")
-                if not scored:
-                    print("MISSING", name)
-                    continue
-                score, x = max(scored, key=lambda item: item[0])
-                x = x - x.mean(axis=0)
-                if clip.get("channels", 2) == 1:
-                    x = x.mean(axis=1, keepdims=True)
-                x = filtered(x, clip)
-                wanted = 10 ** (clip["loudDb"] / 20) if "loudDb" in clip else None if music else standin(name)
-                x = levelled(x, wanted, 10 ** (clip.get("peakDb", -3) / 20))
-                target = install(clip, name, x)
-                print(f"{target.relative_to(AUDIO)} {len(x) / RATE:.2f}s rms {20 * np.log10(np.sqrt(np.mean(x * x)) + 1e-9):.1f} dB score {score:.2f}")
+            for number in range(clip.get("variants", 1)):
+                with tempfile.TemporaryDirectory(dir=ROOT / "Build") as folder:
+                    master(clip, number, Path(folder))
 
 
 if __name__ == "__main__":
-    main(sys.argv[sys.argv.index("--") + 1:])
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])

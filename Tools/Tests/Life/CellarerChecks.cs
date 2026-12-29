@@ -66,6 +66,7 @@ namespace Heliopause
             Doors();
             Place(-633424,1236345,true);
             Place(-1170155,2025325,true);
+            WeatherAtB();
             Place(536359,-3086461,false);
         }
 
@@ -91,6 +92,28 @@ namespace Heliopause
             var chips=new LifeTown.Spoil(0,0,12,8,0,0,body);
             Check(chips.Ore==Matter.Copper && chips.Depth>=2 && chips.Depth<3.4f &&
                 chips.Grade==body[0].Grade(new Unity.Mathematics.float3(0,12-chips.Depth,0),chips.Depth),"Blanket crumbs match the ore and grade below");
+        }
+
+        static void WeatherAtB()
+        {
+            const double east=-1170155.01091766,north=2025325.18858482;
+            var live=LifeTown.Guest(east,north);
+            Check(live!=null && Math.Abs(live.East-east)<.001 && Math.Abs(live.North-north)<.001,
+                $"Fresh Live survey finds B, seed {Seed(Ochre)}");
+            var panel=new WeatherDebug();
+            try
+            {
+                foreach(var preset in new[]{WeatherPreset.Clear,WeatherPreset.Hurricane,WeatherPreset.Tornado})
+                {
+                    panel.Follow(new CrewWeather { World=Ochre, East=east, North=north, Preset=preset, Direction=Vector2.up });
+                    var guest=LifeTown.Guest(east,north);
+                    Check(LifeTown.Judge(east,north,out _)==Refusal.None && guest!=null &&
+                        guest.Seed==live.Seed && guest.East==live.East && guest.North==live.North &&
+                        guest.Area==live.Area && guest.Alive==live.Alive && panel.Selected==preset,
+                        $"Fresh guest under {preset} matches Live town and bed at B");
+                }
+            }
+            finally { panel.Clear(); }
         }
 
         static void Place(double east,double north,bool alive)

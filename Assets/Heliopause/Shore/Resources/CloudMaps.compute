@@ -36,11 +36,11 @@ float4 FrontAt(uint3 id, float size)
     float3 normal = normalize(surface+float3(0,Radius,0));
     Cyclone cyclone = StormTrack(normal,world);
     float4 front = Front(layer,weather.w,Circulation(normal,layer,world),texel*.4,cyclone,world);
-    float cover = BankCover(layer,front.w,BankShift(world),texel*.5,cyclone);
+    float cover = BankCover(layer,front.w,BankShift(world),texel*.5,cyclone,world);
     if (texel>600)
     {
         // Whole heaps fall inside this texel. Give it their mean cover.
-        cover = MeanCover(front.w,cyclone);
+        cover = MeanCover(front.w,cyclone,world);
     }
     float vigour = Clusters(layer,front.w,texel,cyclone,world)*smoothstep(.10,.5,cover);
     // The forecast lights a clear test site with an open sky. Keep towers that
@@ -51,6 +51,7 @@ float4 FrontAt(uint3 id, float size)
     // tells the march how far off the next cloud is at least.
     float3 q = RotateBand(layer);
     float wet = .65*Field(q*.00066)+.35*(texel<450 ? Field(RotateBand(q)*.00185+BankShift(world)) : .5)+.46*(front.w-.5);
+    wet = BankMoisture(wet,world);
     float edge = .36+.30*(.5-sin(asin(1-2*saturate(cover))/3));
     if (texel>600 || cyclone.reach>0 || cyclone.test>0) wet = cover<=0 ? min(wet,.36) : cover>=1 ? max(wet,.66) : edge;
     // A hurricane draws its ice out along the arms, veils the gaps between them
@@ -110,7 +111,8 @@ float2 LightAt(uint3 id, float3 size)
     float slope = dot(up,sun);
     if (slope>-.14)
     {
-        float t = 0, step = 160;
+        // Start the fine light samples below the raised deck, even at low sun.
+        float t = max(0,BankLift(world)-y)/max(.14,slope+.05), step = 160;
         [loop] for (int i=0;i<10;i++)
         {
             float at = t+step*.5;

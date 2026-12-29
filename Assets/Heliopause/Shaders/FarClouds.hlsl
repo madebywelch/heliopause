@@ -20,7 +20,7 @@ float Seen(float cell, float see) { return 1-smoothstep(.2*cell,.7*cell,see); }
 // What the map of the march holds for one place, here for any world.
 struct FarAir
 {
-    float wet, cover, storm, vigour, arms, humidity;
+    float wet, cover, storm, vigour, arms, humidity, base;
     float body;   // how much water a deck holds, thick bands and veils
     float shield; // optical depth of the ice that wet weather spreads around itself
     Cyclone cyclone;
@@ -36,7 +36,8 @@ FarAir FarWeather(float3 n, float3 layer, float world, float see, float coarse)
     // As coarse as the map that the march reads from so high up.
     float4 front = Front(layer,a.humidity,Circulation(n,layer,world),max(see,880),a.cyclone,world);
     a.storm = front.w;
-    a.cover = MeanCover(a.storm,a.cyclone);
+    a.cover = MeanCover(a.storm,a.cyclone,world);
+    a.base = 2040-660*a.humidity-845*a.storm+BankLift(world);
     a.wet = .36+.30*(.5-sin(asin(1-2*saturate(a.cover))/3));
     a.vigour = Clusters(layer,a.storm,2200,a.cyclone,world)*smoothstep(.10,.5,a.cover);
     // The ice of a hurricane as the map holds it, and from far off the gaps that its
@@ -105,7 +106,7 @@ FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
     float4 share = saturate(body*lerp(.98,1.4,smoothstep(300,560,coarse))*a.cover*a.cover*(2-a.cover));
     h.thick = lerp(CloudThick*body*lerp(.55,1.15,saturate(FarSlice*1.4)),-log(1-.992*share)/max(300,depth*.8),.94)
             * depth*.275*smoothstep(.01,.03,a.cover)*exp(1.6*a.body);
-    h.tall = 2040-660*a.humidity-845*a.storm+FarSlice*depth;
+    h.tall = a.base+FarSlice*depth;
     h.open = lerp(.42,1,smoothstep(0,.85,FarSlice))*lerp(1,.62,saturate(mass*3.2));
     float4 met = 1-exp(-2*h.thick);
     h.top = h.tall.x+.27*depth*dot(met.yzw,float3(1,1,1));

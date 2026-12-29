@@ -190,7 +190,7 @@ namespace Heliopause
                 Hazard.Acid > .02f ? "ACID RAIN" : Downburst >= .68f ? "DOWNBURST" :
                 Severity >= .35f ? "SQUALL" : Visibility < 150 ? "LOW VISIBILITY" : "";
 
-            internal FrontReading(int world, Vector3 point, float seconds, float altitude)
+            internal FrontReading(int world, Vector3 point, float seconds, float altitude, bool natural = false)
             {
                 if (!HasAir(world))
                 {
@@ -201,7 +201,7 @@ namespace Heliopause
                     return;
                 }
                 altitude = Mathf.Max(0, altitude);
-                var surface = Sample(world, point, seconds, out float coverage, out var field, out float burst);
+                var surface = Sample(world, point, seconds, out float coverage, out var field, out float burst, natural: natural);
                 Storm = surface.Storm;
                 Coverage = coverage;
                 SurfaceWind = surface.Wind;
@@ -225,7 +225,7 @@ namespace Heliopause
                 // The marine shaders use exp(-(distance * extinction)^2).
                 // Report the distance where a dark silhouette has 2% contrast.
                 float spray = .00016f + .00019f * Aerosol(world) + .0014f * Storm * Storm + .011f * Rain;
-                float aerosol = .000023f * (1 - Fade(3500, 12000, altitude));
+                float aerosol = (world == 0 ? .000011f : .000023f) * (1 - Fade(3500, 12000, altitude));
                 // A chilled rain shaft becomes briefly opaque as the cold
                 // pool arrives. Between shafts distant coastlines reappear.
                 float veil = Rain * (.049f * Severity + .065f * Fade(.80f,.99f,Downburst))
@@ -266,14 +266,17 @@ namespace Heliopause
             return field.AtHeight(0, local.CloudBase, local.CloudTop, local.Rain, local.Storm);
         }
 
+        internal const float VesperLift = 4150, VesperDrying = .16f, ShowerStart = .60f, ShowerFull = .80f;
+
         // BankCover in CloudBanks.hlsl samples this same advected column.
         // The storm sets the regional humidity. Passing cells can leave
         // breaks in a front and carry showers across otherwise dry ground.
-        static float BankCover(Vector3 layer, float storm, Vector3 shift, out float mass)
+        static float BankCover(int world, Vector3 layer, float storm, Vector3 shift, out float mass)
         {
             Vector3 p = RotateBand(layer);
             mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f + shift);
-            return Fade(.36f, .66f, mass + .46f * (storm - .5f));
+            float wet = mass + .46f * (storm - .5f);
+            return Fade(.36f, .66f, world == 0 ? wet - VesperDrying : wet);
         }
 
         // Keep the regional front and cloud boundaries in sync with Horizon.shader.
@@ -284,7 +287,7 @@ namespace Heliopause
 
         static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
             Sample(int world, Vector3 location, float seconds, out float coverage,
-                out OchreStorms.Reading field, out float burst, bool cyclones = true)
+                out OchreStorms.Reading field, out float burst, bool cyclones = true, bool natural = false)
         {
             if (!HasAir(world))
             {
@@ -319,15 +322,17 @@ namespace Heliopause
             float storm = Fade(.51f, .86f, moisture + eyewall);
             var north = new Vector3(0, -up.z, up.y);
             north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
-            field = cyclones && world == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
+            field = cyclones && world == OchreStorms.World ? OchreStorms.Field(up, north, seconds, natural) : default;
             if (field.reach > 0)
                 storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
-            var test=WeatherDebug.On(world,seconds);
+            var test=natural ? null : WeatherDebug.On(world,seconds);
             float blend=test?.Blend(location,ref storm)??0;
-            coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds), out float mass);
+            coverage = BankCover(world, undisturbed, storm, BankShift(prevailing, seconds), out float mass);
             if (field.reach > 0)
                 coverage = (1 - field.Eye) * Mathf.Max(coverage, .98f * Fade(.16f, .71f, field.band));
             float bottom = 2040 - 660 * humidity - 845 * storm;
+            // Leave room for ridge crossings even under the wettest banks.
+            if (world == 0) bottom += VesperLift;
             float top = bottom + 860 + storm * (710 + 970 * humidity);
             float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
             float veer = Noise(undisturbed * .0011f + Vector3.right * (.045f * seconds));
@@ -347,7 +352,7 @@ namespace Heliopause
             // A placed front takes over smoothly at its existing boundary.
             if (world == 0)
             {
-                float shower = Fade(.43f, .71f, cell) * Fade(.43f, .71f, mass);
+                float shower = Fade(.43f, .71f, cell) * Fade(ShowerStart, ShowerFull, mass);
                 rain *= Mathf.Lerp(shower, 1, blend);
             }
             // Wet cells carry a descending cold pool. The advancing edge

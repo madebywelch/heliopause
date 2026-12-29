@@ -68,7 +68,7 @@ float3 ScatterLayer(float3 color, float3 origin, float3 direction, float rayY,
         float4 wisp = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
                           samplePoint.zxy/1370+.14*mass.arg,smoothstep(210,900,distanceAlong));
         float moisture = smoothstep(.36,.79,.55*mass.g+.25*wisp.r+.20*wisp.g+.15*storm);
-        float suspension = (.11+.18*storm+.09*dust)*(.5+.5*surface)
+        float suspension = (.11+.18*storm+.09*dust)*(.5+.5*surface)*(_WorldVariant==0 ? .35 : 1)
                          + bank*(.09+.84*storm)*(.18+moisture);
         // Trace slanted precipitation back to the base of its parent
         // column. Samples on the same falling streak share the same UV.

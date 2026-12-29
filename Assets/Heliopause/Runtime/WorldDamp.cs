@@ -19,7 +19,7 @@ namespace Heliopause
             readonly Vector2[] water=new Vector2[Directions],brine=new Vector2[Directions];
             readonly float local;
 
-            // Life that must stand where the seed says asks for the ground before any digging.
+            // Life that must stand where the seed says samples undug ground and natural weather.
             readonly bool intact;
 
             public OchreAir(double east,double north,bool intact=false)
@@ -95,7 +95,7 @@ namespace Heliopause
             public Dew At(double epoch,double weatherSeconds)
             {
                 var day=DayAt(Way(Home,epoch),Home,latitude,longitude,ground);
-                var air=new Squall.FrontReading(Home,point,(float)weatherSeconds,ground);
+                var air=new Squall.FrontReading(Home,point,(float)weatherSeconds,ground,natural: intact);
                 return new Dew(Damp(air.SurfaceWind),day.At(0),day.Sun(),air.Coverage,air.SurfaceWind.magnitude);
             }
         }
