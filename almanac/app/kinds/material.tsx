@@ -66,12 +66,16 @@ function OreTable() {
   );
 }
 
-const parts = (lumpKg: number, r: (typeof recipes)[number]) =>
+export const parts = (lumpKg: number, r: (typeof recipes)[number]) =>
   r.parts.map((p) => {
     const either = [p.ore, p.or].filter((id) => id !== undefined).map((id) => oreName(id));
     return `${Number((p.share * lumpKg).toFixed(2))} kg ${either.join(" or ")}`;
   });
 
+export const printerCosts = prints.map((p) => ({
+  name: p.name,
+  cost: p.cost.map(([what, n]) => `${n} ${materials[what].toLowerCase()}`).join(", "),
+}));
 function Recipes() {
   const weight = lumpKg;
   const kinds = Object.keys(materials).filter((k) => recipes.some((r) => r.makes === k));
@@ -113,12 +117,10 @@ function Recipes() {
           <h3 className="mt-8">What the printers ask for</h3>
           <table aria-label="Printer costs">
             <tbody>
-              {prints.map((p) => (
+              {printerCosts.map((p) => (
                 <tr key={p.name}>
                   <th scope="row">{p.name}</th>
-                  <td>
-                    {p.cost.map(([what, n]) => `${n} ${materials[what].toLowerCase()}`).join(", ")}
-                  </td>
+                  <td>{p.cost}</td>
                 </tr>
               ))}
             </tbody>

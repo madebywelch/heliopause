@@ -42,7 +42,9 @@ namespace Heliopause
                     Move(1);
                     return true;
                 }
-                if(share>.02f) steady=0;
+                // One miss in 48 already exceeds 2%. Let isolated misses
+                // through so a nearly steady scene can try a larger picture.
+                if(share>.05f) steady=0;
                 else if(level>0 && steady>patience)
                 {
                     Move(-1);

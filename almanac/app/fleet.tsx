@@ -1,9 +1,43 @@
 import type { Entry } from "../lib/catalog";
 import { pilotHeight } from "../lib/ships";
 
-export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
+export const columns = [
+  "Work",
+  "Cargo",
+  "Length",
+  "Dry mass",
+  "Main thrust",
+  "Ore scan",
+  "Crew seats",
+];
+export function comparison(entries: Record<string, Entry>) {
   const fleet = Object.entries(entries).filter(([, e]) => e.kind === "Ship");
-  if (!fleet.some(([, e]) => e.facts.some(([key]) => key === "Length"))) return null;
+  if (!fleet.some(([, e]) => e.facts.some(([key]) => key === "Length"))) return [];
+  return fleet.map(([id, e]) => {
+    const fact = (key: string) =>
+      e.facts
+        .find(([label]) => label === key)
+        ?.slice(1)
+        .join(" ");
+    return {
+      id,
+      name: e.name,
+      cells: [
+        e.ship?.work,
+        fact("Rated load") ?? fact("New journey load") ?? fact("Cargo"),
+        fact("Length"),
+        fact("Dry mass"),
+        fact("Main thrust"),
+        fact("Ore scan range"),
+        fact("Crew seats"),
+      ],
+    };
+  });
+}
+
+export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
+  const fleet = comparison(entries);
+  if (!fleet.length) return null;
   return (
     <section className="fleet my-12" id="ships">
       <h2>Choose a ship</h2>
@@ -16,37 +50,24 @@ export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
           <thead>
             <tr>
               <th scope="col">Ship</th>
-              <th scope="col">Work</th>
-              <th scope="col">Cargo</th>
-              <th scope="col">Length</th>
-              <th scope="col">Dry mass</th>
-              <th scope="col">Main thrust</th>
-              <th scope="col">Ore scan</th>
-              <th scope="col">Crew seats</th>
+              {columns.map((c) => (
+                <th scope="col" key={c}>
+                  {c}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {fleet.map(([id, e]) => {
-              const fact = (key: string) =>
-                e.facts
-                  .find(([label]) => label === key)
-                  ?.slice(1)
-                  .join(" ");
-              return (
-                <tr key={id}>
-                  <th scope="row">
-                    <a href={`/${id}/`}>{e.name}</a>
-                  </th>
-                  <td>{e.ship?.work}</td>
-                  <td>{fact("Rated load") ?? fact("New journey load") ?? fact("Cargo")}</td>
-                  <td>{fact("Length")}</td>
-                  <td>{fact("Dry mass")}</td>
-                  <td>{fact("Main thrust")}</td>
-                  <td>{fact("Ore scan range")}</td>
-                  <td>{fact("Crew seats")}</td>
-                </tr>
-              );
-            })}
+            {fleet.map(({ id, name, cells }) => (
+              <tr key={id}>
+                <th scope="row">
+                  <a href={`/${id}/`}>{name}</a>
+                </th>
+                {columns.map((c, i) => (
+                  <td key={c}>{cells[i]}</td>
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

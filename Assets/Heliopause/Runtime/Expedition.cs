@@ -1322,7 +1322,7 @@ namespace Heliopause
                 Warp=1;
                 // A restart during rundown retains the rotation already in the drive.
                 EngineOn=true;
-                hands.Bump(.6f); // The starter taps like a soft landing.
+                hands.Ignition();
                 sounds.Ignition(true);
                 if(!engines.isPlaying) engines.Play();
                 return;

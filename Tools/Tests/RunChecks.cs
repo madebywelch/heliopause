@@ -245,60 +245,71 @@ namespace Heliopause
         static void CheckRumble()
         {
             const float dt=1/60f;
-            // The hardest moment of the heavy and the light motor, and how long anything is felt.
-            (Vector2 peak,float seconds) Feel(float speed,bool scrape,float step=dt)
+            var hands=new Rumble();
+            hands.Blow(float.NaN);
+            hands.Blow(float.PositiveInfinity);
+            hands.Blow(-3);
+            hands.Blow(.6f);
+            Check(hands.Tick(dt)==Vector2.zero,"a soft landing and invalid speeds stay silent");
+            hands.Ignite();
+            Check(hands.Tick(dt).x is >0 and <.1f,"a light tap at ignition");
+            hands.Clear();
+            hands.Blow(9);
+            Check(hands.Tick(dt)==Vector2.zero,"a pause cancels the beat and preserves the rest");
+            hands.Tick(2);
+            hands.Blow(3);
+            hands.Blow(9);
+            hands.Ignite();
+            float hard=hands.Tick(dt).x;
+            Check(hard is >.15f and <=.25f,"only the hardest contact reaches the motors");
+            int beats=0;
+            for(int i=0;i<600*60;i++)
             {
-                var hands=new Rumble();
-                hands.Blow(speed,scrape);
-                var peak=Vector2.zero;
-                float felt=0;
-                for(float t=0;t<2;t+=step)
-                {
-                    var now=hands.Tick(step);
-                    peak=Vector2.Max(peak,now);
-                    if(now!=Vector2.zero) felt=t+step;
-                }
-                return (peak,felt);
+                if(i%12==0) hands.Blow(3);
+                if(hands.Tick(dt)!=Vector2.zero && i>=30) beats++;
             }
-            var (soft,brief)=Feel(.6f,false);
-            var (hard,longer)=Feel(9,false);
-            var (scrape,rub)=Feel(3,true);
-            Check(soft.x is >.15f and <.3f && brief<.2f && hard.x is >.8f and <=1 && hard.y>.4f && longer is >.2f and <.35f,
-                $"a soft landing taps at {soft.x:F2} for {brief:F2} s, a hard one knocks at {hard.x:F2} for {longer:F2} s");
-            Check(scrape.y>2*scrape.x && scrape.x<soft.x && rub<.25f,$"a scrape is a buzz of {scrape.y:F2} for {rub:F2} s, not a knock");
-            Check(Mathf.Abs(Feel(9,false,1/30f).seconds-Feel(9,false,1/144f).seconds)<.05f,"a blow lasts as long at any frame rate");
-            Check(Feel(float.NaN,false).peak==Vector2.zero && Feel(-3,false).peak==Vector2.zero && Feel(1000,false).peak.x<=1,"no speed breaks it");
-            var wreck=new Rumble();
-            wreck.Blow(9);
-            for(int i=0;i<6;i++) { wreck.Tick(dt); wreck.Blow(9); }
-            float after=0;
-            for(int i=0;i<20;i++) after=wreck.Tick(dt).x;
-            Check(after==0,"many struts in one landing are one knock");
-            var cruise=new Rumble();
-            cruise.Blow(.6f);
-            Check(cruise.Tick(dt)==soft,"the starter taps once");
-            bool quiet=true;
-            for(int i=0;i<120;i++)
-                if(cruise.Tick(dt)!=Vector2.zero && i>=12) quiet=false;
-            Check(quiet,"the controller rests after ignition");
-            cruise.Blow(9);
-            cruise.Clear();
-            Check(cruise.Tick(dt)==Vector2.zero,"nothing is left after a pause");
-            var dig=new Rumble();
-            var soil=dig.Tick(dt,0);
-            Vector2 steady=soil;
-            for(int i=0;i<15;i++) steady=dig.Tick(dt,0);
-            Check(soil.x==0 && soil.y is >.03f and <.08f && steady==Vector2.zero,
-                $"soil starts at {soil.y:F2} on the light motor and fades to {steady.y:F3} within a quarter second");
-            var rock=Vector2.zero;
-            for(int i=1;i<=15;i++) rock=dig.Tick(dt,i/15f);
-            Check(rock.x==0 && rock.y>2*soil.y && rock.y<.16f,$"reaching rock brings the tool back at {rock.y:F2}");
-            for(int i=0;i<15;i++) steady=dig.Tick(dt,1);
-            Check(steady==Vector2.zero && dig.Tick(dt,0)==Vector2.zero && dig.Tick(dt,1)==Vector2.zero,
-                "crossing mixed ground cannot keep the tool buzzing");
-            Check(dig.Tick(dt).y==0 && dig.Tick(dt,0)==soil,"release stops the tool at once and a fresh stroke is felt");
-            dig.Blow(.6f);
-            Check(dig.Tick(dt,1)==soft,"even a soft knock takes over from rock");
+            Check(beats==0,"a chain of knocks never starts another beat");
+            for(int i=0;i<60*60;i++)
+            {
+                hands.Blow(4,true);
+                if(hands.Tick(dt)!=Vector2.zero) beats++;
+            }
+            Check(beats==0,"sliding over rock stays silent");
+
+            foreach(int hz in new[]{30,60,144})
+            {
+                hands=new Rumble();
+                var window=new bool[10*hz];
+                int running=0,longest=0,rest=hz,shortest=hz,count=0,total=0,most=0;
+                for(int i=0;i<600*hz;i++)
+                {
+                    // A crash competes with a landing and ignition every frame.
+                    hands.Crash();
+                    hands.Blow(12);
+                    hands.Ignite();
+                    var motors=hands.Tick(1f/hz);
+                    bool on=motors!=Vector2.zero;
+                    if(on)
+                    {
+                        if(running==0)
+                        {
+                            if(motors.x is <=.25f or >.6f) throw new Exception("Wrong crash strength");
+                            shortest=Math.Min(shortest,rest);
+                            count++;
+                        }
+                        longest=Math.Max(longest,++running);
+                        rest=0;
+                    }
+                    else { running=0; rest++; }
+                    int slot=i%window.Length;
+                    if(window[slot]) total--;
+                    window[slot]=on;
+                    if(on) total++;
+                    most=Math.Max(most,total);
+                }
+                Check(count>100 && longest<=hz && shortest>=hz && most<=hz,
+                    $"{hz} Hz, ten minutes: {count} crashes, longest {longest} frames, shortest rest {shortest}, most in ten seconds {most}");
+            }
             uint sum=~0u;
             foreach(char c in "123456789") sum=DualSenseReport.Add(sum,(byte)c);
             var cable=DualSenseReport.Of(48,0,new Vector2(1,.5f));
@@ -3212,11 +3223,22 @@ namespace Heliopause
                             $"Vesper open water has {e.Marine.Count} swimmers, {species.Count} species and {radar.Count} scanner returns");
                         CheckSweep(e);
                     }
-                    // A ship comes down in sight of a herd, on either world.
-                    var spot=world==0?home:LandingSite.Find(1);
+                    // A safe clearing need not have a herd within the active field.
+                    uint seed=world==0?SessionSeed:1u;
+                    var spot=world==0?home:LandingSite.Find(seed);
+                    Arrive(spot.North,spot.Deck,spot.East);
+                    for(int attempt=0;animals.Count==0 && attempt<40;attempt++)
+                    {
+                        spot=LandingSite.Find(unchecked(++seed));
+                        Arrive(spot.North,spot.Deck,spot.East);
+                    }
+                    if(animals.Count==0)
+                    {
+                        Check(false,$"world {world} has no grounded animals after 41 landings through seed {seed}");
+                        continue;
+                    }
                     double east=spot.East,north=spot.North;
                     float altitude=spot.Deck;
-                    Arrive(north,altitude,east);
                     CheckFamilies(animals);
                     var ids=new System.Collections.Generic.HashSet<uint>();
                     int suitable=0;
@@ -3234,7 +3256,7 @@ namespace Heliopause
                         var site=Habitat.Sample(a.East,a.North,ground,a.Normal);
                         if(a.BodyPlan==0?site.Grass>=.19f && site.Moisture>=.44f:site.Soil>=.22f || site.Cracks>=.46f) suitable++;
                     }
-                    Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage");
+                    Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage at landing {seed}");
                     CheckWoods(animals,plants,world);
                     if(world==1)
                     {
@@ -3435,7 +3457,7 @@ namespace Heliopause
                     else meadow=LandingSite.Find(seed);
                 }
                 Check(found,"a landing beside a grazing herd");
-                CheckHerdRecovery(e,plants);
+                if(found) CheckHerdRecovery(e,plants);
                 LandingSite.Find(SessionSeed);
             }
             finally
@@ -5039,6 +5061,11 @@ namespace Heliopause
                 $"a 20 ms scene is held at {settled:P0} and tries native resolution less often, {tries} changes in five minutes");
             var after=Hold(14,90,ref heavy);
             Check(after.scale==1,"native resolution returns once the load is gone");
+            var recovery=new RenderScale.Governor();
+            for(int i=0;i<3*48;i++) recovery.Tick(1f/30,true);
+            Check(recovery.Scale==.7f,"sustained overload reaches the smallest picture");
+            for(int i=0;i<24*48;i++) recovery.Tick(1f/60,i%24==0);
+            Check(recovery.Scale==1,"two isolated misses per window still allow recovery to full size");
             var spike=new RenderScale.Governor();
             int moves=0;
             for(int i=0;i<3600;i++) if(spike.Tick(1f/60,i%20==0)) moves++;
@@ -7272,7 +7299,8 @@ namespace Heliopause
             yield return Tap(Key.T);
             Check(!e.Holding && !e.Path.OrbitSafe && e.Warp==1,"T cannot advance an unsafe trajectory");
             yield return new WaitForSeconds(.85f);
-            Check(filter.cutoffFrequency<surfaceCutoff && e.engines.volume>0,
+            // The cabin tone fades to silence when the braking burn ends.
+            Check(filter.cutoffFrequency<surfaceCutoff && Mathf.Abs(filter.cutoffFrequency-900)<5,
                 $"engine cutoff {surfaceCutoff:F0} Hz at surface and {filter.cutoffFrequency:F0} Hz in vacuum");
             yield return Tap(Key.V);
             yield return new WaitForSeconds(.65f);
@@ -7518,6 +7546,9 @@ namespace Heliopause
             yield return Tap(Key.C);
             yield return Tap(Key.T);
             Check(e.Route.Active && e.EngineOn && e.Limiter==dialled && !e.Cruising && e.Warp==1,"warp locks cutoff, time acceleration and descent");
+            // The loop waits for the scheduled entry cue to start on the audio clock.
+            for(float until=Time.realtimeSinceStartup+2; !Routed(audio.warpLoop,true) && Time.realtimeSinceStartup<until;)
+                yield return null;
             Check(Routed(audio.warpStart) && Routed(audio.warpLoop,true),"warp entry and sustained drive have independent voices");
             yield return new WaitForSeconds(.55f);
             Check(exhaust.ChamberDrive>idleGlow+.08f && Shader.GetGlobalVector("_Exhaust").w>idleGlow+.08f &&
@@ -7558,7 +7589,7 @@ namespace Heliopause
                 typeof(Expedition).GetProperty("InOrbit").SetValue(e,true);
                 e.StopTurn(Quaternion.identity);
             }
-            IEnumerator Dive()
+            IEnumerator Dive(bool expectScore)
             {
                 // 400 m short of the first meridian the dive ends on level ground.
                 PlaceInOrbit(new Orbit(-400/OceanWorld.Radius));
@@ -7591,8 +7622,10 @@ namespace Heliopause
                     $"{e.Route.Origin} W held nose-down from 145 km to {e.Local.Clearance:F1} m clearance in {elapsed:F2} s");
                 Check(flux>.1f && glow>.1f && heat.Wear>0,
                     $"entry peak flux {flux:P0}, glow {glow:P0}, lasting heat shield wear {heat.Wear:P0}");
-                var entry=Resources.Load<AudioClip>("Flight/Entry");
-                Check(entry && Array.Exists(voices,v=>v.clip==entry && !v.loop),"atmospheric entry routes a dedicated one-shot");
+                // MusicDirector gives Entry ten minutes of rest after the first dive.
+                bool scored=Routed(Resources.Load<AudioClip>("Flight/Entry"));
+                Check(scored==expectScore,expectScore ? "atmospheric entry routes a dedicated one-shot" :
+                    "the return dive respects the entry score cooldown");
                 yield return Tap(Key.H);
                 yield return Tap(Key.R);
                 // Keep the attitude controller at real time for the final
@@ -7608,7 +7641,7 @@ namespace Heliopause
                 yield return Tap(Key.H);
                 yield return Cruise("hold for gear",()=>e.PilotSpeed<1,5,1);
             }
-            yield return Dive();
+            yield return Dive(expectScore:true);
             Check(!e.GearDown && !e.GearTooFast && !e.GearBlocked,"slowing over the landing site unlocks manual deployment");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.6f);
@@ -7643,7 +7676,7 @@ namespace Heliopause
             yield return Cruise("automatic return departure after clearing horizon",()=>e.Route.Active,240);
             yield return Cruise("warp back to Vesper",()=>!e.Route.Active,70);
             Check(OceanWorld.World==0 && e.InOrbit && e.Path.OrbitSafe,"returned to Vesper");
-            yield return Dive();
+            yield return Dive(expectScore:false);
             Press(Key.C);
             yield return Cruise("manual splashdown",()=>e.Afloat,45);
             Press();
@@ -8071,7 +8104,7 @@ namespace Heliopause
 
         static void CheckSuitRefill(Expedition e)
         {
-            var voices=e.sounds.GetComponents<AudioSource>();
+            var voices=e.sounds.GetComponentsInChildren<AudioSource>();
             var compressor=Resources.Load<AudioClip>("Flight/Compressor");
             var seated=Resources.Load<AudioClip>("Flight/Sealed");
             float reserve=e.SuitSeconds;

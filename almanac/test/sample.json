@@ -1,0 +1,330 @@
+{
+  "format": 1,
+  "build": "0196",
+  "entries": [
+    {
+      "id": "vesper",
+      "kind": "World",
+      "name": "Vesper",
+      "names": [],
+      "summary": "Vesper is the green planet where a new journey begins.",
+      "action": "Follow the red stones across the valley to find iron for your first steel.",
+      "facts": [
+        [
+          "Diameter",
+          "4,000",
+          "km"
+        ],
+        [
+          "Gravity",
+          "1.80",
+          "m/s²"
+        ],
+        [
+          "Mean distance from the star",
+          "200,000",
+          "km"
+        ],
+        [
+          "One day and night",
+          "110",
+          "h"
+        ],
+        [
+          "Hottest hour, equator",
+          "22",
+          "°C"
+        ],
+        [
+          "Coldest hour, equator",
+          "7",
+          "°C"
+        ],
+        [
+          "Air pressure at sea level",
+          "94",
+          "kPa"
+        ],
+        [
+          "Oxygen at sea level",
+          "17",
+          "kPa"
+        ],
+        [
+          "Without a visor",
+          "Yes",
+          "(near sea level)"
+        ],
+        [
+          "Life",
+          "Plants and animals",
+          "on land"
+        ]
+      ],
+      "hero": {
+        "src": "ridge.webp",
+        "alt": "Sunlight breaks through the clouds over a valley of drooping trees on Vesper."
+      },
+      "sections": [
+        {
+          "id": "the-iron-trail",
+          "heading": "The iron trail",
+          "text": "Look ahead of Swift for rust-red rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+          "picture": {
+            "src": "reef.webp",
+            "alt": "Red rock breaks through the soil in a line between the trees."
+          }
+        },
+        {
+          "id": "woodland-and-marshes",
+          "heading": "Woodland and marshes",
+          "text": "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. Beside the grass, patches of bare mud break up the gravel. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+          "picture": {
+            "src": "vesper-glade.webp",
+            "alt": "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge."
+          }
+        },
+        {
+          "id": "above-the-trees",
+          "heading": "Above the trees",
+          "text": "As you climb into colder air, trees give way to ferns, then grass. Wind exposes patches of rock on the slopes while deep snow fills sheltered valleys. From orbit, look for bright cloud tops with shaded edges along the coast. Near the first landing the banks span about 45 km.",
+          "picture": {
+            "src": "basin.webp",
+            "alt": "A band of woodland thins out on the hills above a coastal valley."
+          }
+        },
+        {
+          "id": "what-can-hurt-you",
+          "heading": "What can hurt you",
+          "text": "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you. Walk through a storm and rain drowns out the wind and your steps, and thunder the rain. A suit in trouble is heard above both.",
+          "picture": {
+            "src": "orbit.webp",
+            "alt": "Kestrel above the blue edge of Vesper, with white cloud far below."
+          }
+        },
+        {
+          "id": "temperature",
+          "heading": "Sea level temperature",
+          "text": "Equator · Noon 21 °C · Sunset 12 °C · Midnight 7 °C\nHalfway · Noon 0 °C · Sunset −8 °C · Midnight −12 °C\nCold pole · Noon −21 °C · Sunset −28 °C · Midnight −32 °C"
+        },
+        {
+          "id": "drawing",
+          "heading": "The sea floor falls away from the beach. Glassfins live in water from 1.8 m deep, Veilrays from 4.1 m, Ridgewhales from 8.9 m.",
+          "text": "How deep the sea is decides who lives there. Deep water can hold all three animals, but it feeds far fewer of them. They filter their food from the water, do not hunt one another, and no animal on land hunts them."
+        }
+      ],
+      "links": [
+        "swift",
+        "reedhart"
+      ],
+      "since": "0008",
+      "changed": "0185"
+    },
+    {
+      "id": "swift",
+      "kind": "Ship",
+      "name": "Swift",
+      "names": [],
+      "summary": "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
+      "action": "Fly low to spot ore, then carry cargo in the slings beneath the hull.",
+      "facts": [
+        [
+          "Length",
+          "9.42",
+          "m"
+        ],
+        [
+          "Width",
+          "4.74",
+          "m"
+        ],
+        [
+          "Parked height",
+          "3.56",
+          "m"
+        ],
+        [
+          "Dry mass",
+          "5,650",
+          "kg"
+        ],
+        [
+          "Main thrust",
+          "0.46",
+          "× Kestrel"
+        ],
+        [
+          "Battery",
+          "2,400",
+          "kWh"
+        ],
+        [
+          "Reactor",
+          "650",
+          "kW"
+        ],
+        [
+          "Crew seats",
+          "1 pilot +",
+          "1 passenger"
+        ],
+        [
+          "Ore scan range",
+          "1.5",
+          "km"
+        ],
+        [
+          "Lift thrust",
+          "30",
+          "kN"
+        ],
+        [
+          "New journey load",
+          "1,000",
+          "kg"
+        ],
+        [
+          "Sling rating",
+          "1,200",
+          "kg"
+        ],
+        [
+          "Passive nose sensor when parked",
+          "350",
+          "m"
+        ],
+        [
+          "Passive nose sensor at full reach",
+          "10",
+          "km"
+        ],
+        [
+          "Maximum clearance for a pulse",
+          "1.5",
+          "km"
+        ]
+      ],
+      "hero": {
+        "src": "swift-frame.webp",
+        "alt": "Swift on her landing legs by a stand of trees, a raised frame around the big cockpit glass."
+      },
+      "sections": [
+        {
+          "id": "read-the-ground",
+          "heading": "Read the ground",
+          "text": "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. At the helm, press N to select Ore on the left screen, then Tab to send a pulse. It marks ore and liquids within a 1.5 km radius. If you see OUT OF RANGE, descend to within 1.5 km of the ground and press Tab again. Look for SCANNING.",
+          "picture": {
+            "src": "helm.webp",
+            "alt": "The pilot’s seat and instruments under Swift’s curved windscreen."
+          }
+        },
+        {
+          "id": "land-for-loading",
+          "heading": "Land for loading",
+          "text": "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with room beside the hull. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
+          "picture": {
+            "src": "start-door.webp",
+            "alt": "Swift stands in the grass with the side door open and two steps folded down."
+          }
+        },
+        {
+          "id": "dive-or-roll-upright",
+          "heading": "Dive or roll upright",
+          "text": "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
+          "picture": {
+            "src": "cabin.webp",
+            "alt": "A red suit hangs at the foot of the bunk in Swift’s aft cabin."
+          }
+        },
+        {
+          "id": "four-fans",
+          "heading": "Four fans",
+          "text": "Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
+          "picture": {
+            "src": "swift-fans.webp",
+            "alt": "Swift hovers over the grass. Two of the green fan pods hang beside the hull."
+          }
+        },
+        {
+          "id": "ships",
+          "heading": "Ship comparison",
+          "text": "Swift · Work First journeys · Cargo 1,000 kg · Length 9.42 m · Dry mass 5,650 kg · Main thrust 0.46 × Kestrel · Ore scan 1.5 km · Crew seats 1 pilot + 1 passenger\nKestrel · Work Surveys · Cargo 3,000 kg · Length 27.0 m · Dry mass 14,500 kg · Main thrust 1 × Kestrel · Ore scan 3.5 km · Crew seats 1 pilot + 2 passengers\nSounder · Work Vehicle runs · Cargo Open hold · Length 33.2 m · Dry mass 16,300 kg · Main thrust 1 × Kestrel · Ore scan 4 km · Crew seats 1 pilot + 2 passengers\nDray · Work Heavy freight · Cargo 24,000 kg · Length 33.86 m · Dry mass 34,000 kg · Main thrust 1.45 × Kestrel · Ore scan 4.5 km · Crew seats 1 pilot + 1 passenger\nTurnstone · Work Drilling · Cargo 14,000 L · Length 22.39 m · Dry mass 25,000 kg · Main thrust 0.85 × Kestrel · Ore scan 3 km · Crew seats 1 pilot + 1 passenger"
+        },
+        {
+          "id": "drawing",
+          "heading": "From stern to bow, the cabin and utility room lead to the porch, then the helm. The hatch opens on the right side of the ship.",
+          "text": "The porch doubles as an airlock. Shut the doors to the helm and cabin before opening the side hatch to space."
+        }
+      ],
+      "links": [
+        "vesper"
+      ],
+      "since": "0116",
+      "changed": "0185"
+    },
+    {
+      "id": "reedhart",
+      "kind": "Animal",
+      "name": "Reedhart",
+      "names": [],
+      "summary": "The Reedhart is a striped, long-necked grazer on six legs that lives in herds on the wet meadows of Vesper.",
+      "action": "Look for a line of raised necks near water, crouch, and come up behind them.",
+      "facts": [
+        [
+          "Height at the shoulder",
+          "about 1.2",
+          "m"
+        ],
+        [
+          "Group",
+          "up to 14",
+          "animals"
+        ],
+        [
+          "Notices a walker",
+          "about 70",
+          "m"
+        ],
+        [
+          "Runs from a walker",
+          "about 35",
+          "m"
+        ],
+        [
+          "Field of view",
+          "300",
+          "degrees"
+        ]
+      ],
+      "hero": {
+        "src": "reedhart.webp",
+        "alt": "A striped Reedhart stands on six thin legs with its neck up, another one grazing behind it."
+      },
+      "sections": [
+        {
+          "id": "meadow-and-water",
+          "heading": "Meadow and water",
+          "text": "A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
+          "picture": {
+            "src": "reedhart-graze.webp",
+            "alt": "A Reedhart bends its long neck down to a tuft of grass on a green plain."
+          }
+        },
+        {
+          "id": "when-the-necks-go-up",
+          "heading": "When the necks go up",
+          "text": "A Reedhart hears and smells you even when it can’t see you. The first one to run calls, and the others lift their heads. A Riftstalker close behind makes it swerve from side to side.",
+          "picture": {
+            "src": "reedhart-face.webp",
+            "alt": "The head of a Reedhart from the side, with a red ear and a crest of dark quills down the neck."
+          }
+        }
+      ],
+      "links": [
+        "vesper"
+      ],
+      "since": "0008",
+      "changed": "0110"
+    }
+  ]
+}

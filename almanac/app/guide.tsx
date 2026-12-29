@@ -203,6 +203,15 @@ const open: Record<string, string> = {
   ochre: "No, and the rain is acid",
   rime: "No",
 };
+export const breathing = (system?.worlds ?? []).map(({ id }) => ({
+  id,
+  name: names[id as keyof typeof names],
+  answer: open[id],
+}));
+export const suitRows = suits.map((s) => ({
+  name: s.name,
+  range: `${s.minutes} min, ${String(s.low).replace("-", "−")} to ${s.high} °C`,
+}));
 function Air() {
   return (
     <section className="chart" id="air">
@@ -210,12 +219,12 @@ function Air() {
       <div className="grid md:grid-cols-2 gap-8 items-start">
         <table aria-label="Breathing without a visor">
           <tbody>
-            {system?.worlds.map((w) => (
+            {breathing.map((w) => (
               <tr key={w.id}>
                 <th scope="row">
-                  <a href={`/${w.id}/`}>{names[w.id as keyof typeof names]}</a>
+                  <a href={`/${w.id}/`}>{w.name}</a>
                 </th>
-                <td>{open[w.id]}</td>
+                <td>{w.answer}</td>
               </tr>
             ))}
             <tr>
@@ -227,12 +236,10 @@ function Air() {
         {suits.length > 0 && (
           <table aria-label="Suits">
             <tbody>
-              {suits.map((s) => (
+              {suitRows.map((s) => (
                 <tr key={s.name}>
                   <th scope="row">{s.name}</th>
-                  <td>
-                    {s.minutes} min, {String(s.low).replace("-", "−")} to {s.high} °C
-                  </td>
+                  <td>{s.range}</td>
                 </tr>
               ))}
             </tbody>
@@ -251,7 +258,7 @@ function Air() {
   );
 }
 
-const dangers = [
+export const dangers = [
   [
     "Your air runs out",
     "You black out.",
@@ -305,7 +312,7 @@ function Dangers() {
   );
 }
 
-const groups: [Place, string][] = [
+export const groups: [Place, string][] = [
   ["Helm", "At the helm"],
   ["Foot", "On foot"],
   ["Everywhere", "Everywhere"],

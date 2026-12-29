@@ -337,6 +337,7 @@ namespace Heliopause
             springs.Touch(Root.localPosition,Root.localRotation,vertical,gravity,Soil(Hold,Spec,Root.localPosition,Root.localRotation,Toe),contact.Bed,
                 height,nose,side,sink,pitching,Vector3.Dot(spin,ahead),speed);
             springs.Free=true;
+            if(Riding && hard>0) game.Hands.Bump(closing);
             landing=1.5f;
             InAir=floating=false;
             snag=0;

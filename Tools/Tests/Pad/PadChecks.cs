@@ -663,6 +663,7 @@ namespace Heliopause
             bool engine=game.EngineOn;
             yield return Tap(Btn.Left);
             Require(engine && game.EngineOn,"a short press does not cut the engines in flight");
+            Require(game.Cruising && Silent(600),"ten minutes of cruise stay silent");
             yield return Tap(Btn.R3);
             Require(game.Exterior,"outside view in flight");
             float heading=game.Attitude.x;
@@ -829,7 +830,7 @@ namespace Heliopause
             // Solid contact can end hover in the same frame. LateUpdate sends that frame's knock.
             yield return null;
             felt=Mathf.Max(felt,game.Hands.Motors.x);
-            Require(felt is >.1f and <.6f,$"a good landing is a soft knock in the hands at {felt:F2}");
+            Require(felt<=.15f,$"a good landing is at most a light tap in the hands at {felt:F2}");
             Require(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity==100,"without a scratch");
             yield return Tap(Btn.Left);
             Require(!game.EngineOn,"on the ground a press is enough to stop the engines");
@@ -1577,8 +1578,8 @@ namespace Heliopause
             Require(!game.Cutter.Levels,"and back to digging");
             Set(Btn.R2,true);
             float felt=0;
-            yield return Until(() => { felt=Mathf.Max(felt,game.Hands.Motors.y); return game.Cutter.Hopper>.3f; },10,"holding R2 takes earth");
-            Require(game.Outside && felt>0,$"digging outside is felt in the hands, {felt:F3}");
+            yield return Until(() => { felt=Mathf.Max(felt,game.Hands.Motors.magnitude); return game.Cutter.Hopper>.3f; },10,"holding R2 takes earth");
+            Require(game.Outside && felt==0 && Silent(300),"five minutes of digging stay silent");
             game.Hands.Bump(9);
             game.Hands.Feel(game,.001f);
             Require(game.Hands.Motors.x==0,"a blow to the parked ship is not");
@@ -1591,6 +1592,7 @@ namespace Heliopause
             yield return Aim(game.transform.position+Quaternion.Euler(0,55,0)*way*3);
             Set(Btn.L2,true);
             yield return Until(() => game.Cutter.Hopper<load-.1f,10,"holding L2 gives it back");
+            Require(game.Hands.Motors==Vector2.zero,"pouring stays silent");
             Set(Btn.L2,false);
             yield return Hold(Inventory.Tool.None,Btn.R1);
         }
@@ -1695,11 +1697,23 @@ namespace Heliopause
             Require(game.Hands.OnPad && !game.Paused,"taking away the one that nobody uses changes nothing");
         }
 
+        // Replay the motor update at 60 Hz with the current game state held steady.
+        bool Silent(int seconds)
+        {
+            var hands=game.Hands;
+            for(int i=0;i<seconds*60;i++)
+            {
+                hands.Feel(game,1/60f);
+                if(hands.Motors!=Vector2.zero) return false;
+            }
+            return true;
+        }
+
         // Every way in which the motors have to stop at once, tried from the chair in flight.
         IEnumerator Feeling()
         {
             var hands=game.Hands;
-            bool Runs() { hands.Bump(9); hands.Feel(game,.001f); return hands.Motors.x>.5f; }
+            bool Runs() { hands.Bump(9); hands.Feel(game,11); return hands.Motors.x>.15f; }
             bool Rests() { hands.Bump(9); hands.Feel(game,.001f); return hands.Motors==Vector2.zero; }
             void Told(string name,params object[] with) => typeof(Expedition).GetMethod(name,Any).Invoke(game,with);
             Require(Runs(),"a hard blow is felt in the hands");
@@ -1707,6 +1721,10 @@ namespace Heliopause
             Require(Rests(),"nothing is felt in the pause");
             game.SetPaused(false);
             Require(Runs(),"and again after it");
+            game.Book.Input(hands);
+            Require(game.Reading && Rests(),"opening the Almanac stops the motors before the next input frame");
+            game.Book.Close();
+            Require(Runs(),"a new blow is felt after closing the Almanac");
             game.Settings.rumble=false;
             Require(Rests(),"nor with the switch off");
             game.Settings.rumble=true;

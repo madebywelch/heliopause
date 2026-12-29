@@ -11,6 +11,22 @@ const names = (id: string) => id[0].toUpperCase() + id.slice(1);
 // From the star outwards.
 const ring = ["ochre", "vesper", "lumen", "rime"] as const;
 
+const places = [
+  [0, "Equator", "#ffc47d"],
+  [45, "Halfway", "#f5f3eb"],
+  [90, "Cold pole", "#88dbdc"],
+] as const;
+export const hours = ["Noon", "Sunset", "Midnight"];
+export function temperatures(id: string) {
+  if (!system) return [];
+  const w = system.world(id);
+  return places.map(([latitude, place, colour]) => ({
+    place,
+    colour,
+    values: [0, 0.25, 0.5].map((turn) => `${round(w.celsius(latitude, turn))} °C`),
+  }));
+}
+
 // Open ground over one day at three latitudes. The scale is the same on every page.
 export function Climate({ id }: { id: string }) {
   if (!system) return null;
@@ -18,12 +34,7 @@ export function Climate({ id }: { id: string }) {
   const w = world(id);
   const x = (t: number) => 66 + t * 280;
   const y = (c: number) => 22 + ((150 - c) / 250) * 250;
-  const places = [
-    [0, "Equator", "#ffc47d"],
-    [45, "Halfway", "#f5f3eb"],
-    [90, "Cold pole", "#88dbdc"],
-  ] as const;
-  const row = (latitude: number, turn: number) => `${round(w.celsius(latitude, turn))} °C`;
+  const rows = temperatures(id);
   return (
     <figure className="system grid md:grid-cols-2 gap-6 items-center">
       <svg
@@ -80,13 +91,13 @@ export function Climate({ id }: { id: string }) {
           <thead>
             <tr>
               <th scope="col">Sea level</th>
-              <td>Noon</td>
-              <td>Sunset</td>
-              <td>Midnight</td>
+              {hours.map((h) => (
+                <td key={h}>{h}</td>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {places.map(([latitude, place, colour]) => (
+            {rows.map(({ place, colour, values }) => (
               <tr key={place}>
                 <th scope="row">
                   <span aria-hidden="true" style={{ color: colour }}>
@@ -94,8 +105,8 @@ export function Climate({ id }: { id: string }) {
                   </span>
                   {place}
                 </th>
-                {[0, 0.25, 0.5].map((turn) => (
-                  <td key={turn}>{row(latitude, turn)}</td>
+                {values.map((value, i) => (
+                  <td key={hours[i]}>{value}</td>
                 ))}
               </tr>
             ))}
@@ -221,10 +232,21 @@ export function ReadableOrbits() {
   );
 }
 
-export function Compare() {
-  if (!system) return null;
+export function worldRows() {
+  if (!system) return [];
   const { facts, world } = system;
   const all = ring.map((id) => facts(id));
+  return [
+    ...all[0].slice(0, 9).map(([label, , unit], i) => ({
+      label: i < 8 ? `${label}, ${unit}` : label,
+      values: all.map((f) => f[i][1]),
+    })),
+    { label: "Plants and herds", values: ring.map((id) => (world(id).alive ? "Yes" : "No")) },
+  ];
+}
+export const worldNames = ring.map(names);
+export function Compare() {
+  if (!system) return null;
   return (
     <section className="chart" id="compare">
       <h2>Side by side</h2>
@@ -240,23 +262,14 @@ export function Compare() {
           </tr>
         </thead>
         <tbody>
-          {all[0].slice(0, 9).map(([label, , unit], i) => (
+          {worldRows().map(({ label, values }) => (
             <tr key={label}>
-              <th scope="row">
-                {label}
-                {i < 8 && `, ${unit}`}
-              </th>
-              {all.map((f, k) => (
-                <td key={ring[k]}>{f[i][1]}</td>
+              <th scope="row">{label}</th>
+              {values.map((value, i) => (
+                <td key={ring[i]}>{value}</td>
               ))}
             </tr>
           ))}
-          <tr>
-            <th scope="row">Plants and herds</th>
-            {ring.map((id) => (
-              <td key={id}>{world(id).alive ? "Yes" : "No"}</td>
-            ))}
-          </tr>
         </tbody>
       </table>
     </section>

@@ -11,10 +11,8 @@ namespace Heliopause
     // What the controller gives back to the hands.
     public sealed partial class Hands
     {
-        const float Between=.03f;
         readonly Rumble rumble=new();
         Gamepad shaken;
-        float since;
         int size;               // Of its reports, in bytes.
         byte turn;
         bool told;
@@ -23,32 +21,26 @@ namespace Heliopause
 
         internal void Bump(float speed,bool scrape=false) => rumble.Blow(speed,scrape);
 
-        // Runs after the world has moved. Whoever plays with the mouse feels nothing, and outside only the saddle and the earth tool are felt.
+        internal void Ignition() => rumble.Ignite();
+        internal void Crash() => rumble.Crash();
+
         internal void Feel(Expedition game,float dt)
         {
-            // The tool keeps its last work when the world stops for a lost pilot.
-            float? hardness=!game.Lost && game.Cutter is { Ready: true, Doing: not GroundTool.Work.None } tool ? tool.Hard : null;
-            bool afoot=game.Outside && game.Seat!=Expedition.Station.Riding;
-            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && (!afoot || hardness!=null) &&
-                (Context & (Ctx.Entry|Ctx.Title|Ctx.Menu))==0;
-            if(!live) { Still(); return; }
+            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && !game.Reading &&
+                !Covering && (Context & Ctx.World)!=0 && (!game.Outside || game.Seat==Expedition.Station.Riding);
+            if(!live) { Still(dt); return; }
             if(shaken!=pad)
             {
                 Stop();
                 shaken=pad;
                 size=pad is DualSenseGamepadHID ? HID.HIDDeviceDescriptor.FromJson(pad.description.capabilities).outputReportSize : 0;
             }
-            // What hits the parked ship does not reach a pilot who digs beside it.
-            if(afoot) rumble.Hush();
-            var want=rumble.Tick(dt,hardness);
-            want=new(Mathf.Round(Mathf.Clamp01(want.x)*64)/64,Mathf.Round(Mathf.Clamp01(want.y)*64)/64);
-            since+=dt;
-            bool stopping=want==Vector2.zero || (want.y==0 && Motors.y>0);
-            if(want!=Motors && (since>=Between || stopping || want.x>Motors.x+.1f || want.y>Motors.y+.1f))
-                Drive(want);
+            var want=rumble.Tick(dt);
+            want=new(Mathf.Round(want.x*64)/64,Mathf.Round(want.y*64)/64);
+            if(want!=Motors) Drive(want);
         }
 
-        internal void Still() { rumble.Clear(); Stop(); }
+        internal void Still(float dt=0) { rumble.Clear(dt); Stop(); }
 
         void Stop()
         {
@@ -60,7 +52,6 @@ namespace Heliopause
         void Drive(Vector2 motors)
         {
             Motors=motors;
-            since=0;
             if(shaken is not DualSenseGamepadHID) { shaken.SetMotorSpeeds(motors.x,motors.y); return; }
             var report=DualSenseReport.Of(size,turn++,motors);
             if(shaken.ExecuteCommand(ref report)>=0 || told) return;

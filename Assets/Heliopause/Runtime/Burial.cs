@@ -175,7 +175,11 @@ namespace Heliopause
 
         void Struck(Expedition game,in GroundPlough.Body body)
         {
-            if(!crashing) Crashes++;
+            if(!crashing)
+            {
+                Crashes++;
+                game.Hands.Crash();
+            }
             crashing=true;
             if(soil.EntrySpeed>hardest)
             {

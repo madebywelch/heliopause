@@ -2,52 +2,69 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // How hard the two motors of a controller run, from the ship and the earth tool.
-    // It knows no device, so the checks can follow it over time.
+    // Collect one frame's events before starting either motor.
     internal sealed class Rumble
     {
-        // Contacts come in bursts, one for each physics step and strut. As with
-        // their sound only a clearly harder one takes over.
-        const float Apart=.36f, Harder=.1f;
-        const float Soil=.05f, Rock=.14f;
-        float hard, age=float.PositiveInfinity, lasts, tool, remaining;
-        bool scraping;
+        // Charge one slot per quarter second, rounding up even on slow frames.
+        // Each slot stays spent until ten seconds after the motors stop.
+        readonly double[] available=new double[4];
+        int slot;
+        double clock,started,restUntil,knockUntil;
+        float pending,peak;
 
-        // Metres per second against the hull. Twelve is as hard as it gets, as in ProximityFlight.
-        internal static float Strength(float speed) => float.IsFinite(speed) ? Mathf.Sqrt(Mathf.Clamp01(speed/12)) : 0;
+        internal void Ignite() => pending=Mathf.Max(pending,.08f);
+        internal void Crash() => pending=.55f;
 
         internal void Blow(float speed,bool scrape=false)
         {
-            if(!(speed>=.15f) || !float.IsFinite(speed)) return;
-            float now=Mathf.Max(.18f,Strength(speed));
-            if(age<Apart && now<=hard+Harder) return;
-            (hard,age,scraping)=(now,0,scrape);
-            lasts=scrape ? .18f : Mathf.Lerp(.09f,.28f,now);
+            if(scrape || !float.IsFinite(speed) || speed<=2) return;
+            pending=Mathf.Max(pending,Mathf.Lerp(.10f,.25f,Mathf.InverseLerp(2,12,speed)));
         }
 
-        // x is the heavy motor on the left, y the light one on the right.
-        internal Vector2 Tick(float dt,float? hardness=null)
+        internal Vector2 Tick(float dt)
         {
-            float left=age<lasts ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,lasts,age)) : 0;
-            // The light motor gives the knock its edge and is gone first.
-            float edge=left*left;
-            age+=dt;
-            // One tap per stroke, with a second if the nozzle reaches rock.
-            if(hardness is not float h) tool=remaining=0;
-            else if(tool==0 || (tool==Soil && h>=.5f))
+            clock+=dt;
+            float next=pending;
+            pending=0;
+            // Repeated contacts keep the same knock alive in the filter only.
+            if(next>=.10f && next<=.25f)
             {
-                tool=h>=.5f ? Rock : Soil;
-                remaining=.18f;
+                if(clock<knockUntil) next=0;
+                knockUntil=clock+1;
             }
-            float buzz=tool*Mathf.Clamp01(remaining/.08f);
-            remaining=Mathf.Max(0,remaining-dt);
-            var blow=scraping ? new Vector2(.12f,.5f)*(hard*left) : new Vector2(hard*left,.7f*hard*hard*edge);
-            return left>0 ? blow : new Vector2(0,buzz);
+            if(peak==0 && next>0 && clock>=restUntil && clock>=available[slot])
+            {
+                peak=next;
+                started=clock;
+            }
+            if(peak==0) return Vector2.zero;
+            float duration=peak>.25f ? .20f : peak*.5f+.04f;
+            float age=(float)(clock-started);
+            float left=peak*(1-Mathf.SmoothStep(0,1,age/duration));
+            if(left<1f/128)
+            {
+                Clear();
+                return Vector2.zero;
+            }
+            return new(left,.5f*left*left/peak);
         }
 
-        // Forgets the blow, not the work in hand.
-        internal void Hush() { hard=lasts=0; age=float.PositiveInfinity; }
-
-        internal void Clear() { Hush(); tool=remaining=0; }
+        // Pausing cancels a beat without refunding its rest or its slot.
+        internal void Clear(float dt=0)
+        {
+            clock+=dt;
+            pending=0;
+            if(peak==0) return;
+            peak=0;
+            restUntil=clock+1;
+            double elapsed=clock-started;
+            for(int i=0;i<available.Length;i++)
+            {
+                available[slot]=clock+10;
+                slot=(slot+1)%available.Length;
+                elapsed-=.25;
+                if(elapsed<=0) break;
+            }
+        }
     }
 }
