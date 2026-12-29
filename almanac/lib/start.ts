@@ -1,34 +1,43 @@
-import { find, number, text } from "./source";
+import { changed, find, number, readGame, SourceError, text } from "./game";
 
 const one = (file: string, pattern: RegExp) => number(find(text(file), pattern)[0]);
 
 // Dressing.cs, OutsideAir.cs, Expedition.cs, HullDamage.cs and FlightHint in Instruments.cs.
-export const limits = {
+export const limits = readGame("flight limits", () => ({
   noAir: one("Dressing", /Airless=(\d+)/),
   refill: one("Expedition", /RefillTime=(\d+)/),
   openRefill: one("Expedition", /OpenRefill=(\d+)/) / 60,
   legs: one("Expedition", /GearStowSpeed=(\d+)/),
   touch: one("HullDamage", /GearLimit=(\d+)/),
-};
+}));
 
 // Outfit.cs: seconds of air, and the range of warmth a suit copes with by itself.
-export const suits = [
-  ...text("Outfit").matchAll(/new\("(\w[\w ]* suit)",(\d+),(-?\d+),(\d+)/g),
-].map(([, name, tank, low, high]) => ({
-  name: name[0].toUpperCase() + name.slice(1),
-  minutes: number(tank) / 60,
-  low: number(low),
-  high: number(high),
-}));
-if (suits.length !== 3) throw Error("The number of suits has changed");
+export const suits =
+  readGame("suits", () => {
+    const suits = [...text("Outfit").matchAll(/new\("(\w[\w ]* suit)",(\d+),(-?\d+),(\d+)/g)].map(
+      ([, name, tank, low, high]) => ({
+        name: name[0].toUpperCase() + name.slice(1),
+        minutes: number(tank) / 60,
+        low: number(low),
+        high: number(high),
+      }),
+    );
+    if (suits.length !== 3) changed("The number of suits has changed");
+    return suits;
+  }) ?? [];
 
 // KeyMap.cs: everything a key does before the player moves it.
 export type Place = "Foot" | "Helm" | "Trike" | "Everywhere";
-export const deeds = [
-  ...text("KeyMap").matchAll(/new\(Place\.(\w+),"([\w.]+)","([^"]+)",Key\.(\w+)\)/g),
-].map(([, place, id, title, key]) => ({ place: place as Place, id, title, key }));
+export const deeds =
+  readGame("keyboard actions", () => {
+    const deeds = [
+      ...text("KeyMap").matchAll(/new\(Place\.(\w+),"([\w.]+)","([^"]+)",Key\.(\w+)\)/g),
+    ].map(([, place, id, title, key]) => ({ place: place as Place, id, title, key }));
 
-// What fits on a key cap. A new action in the game stops the build until it has a word here.
+    if (!deeds.length) throw new SourceError("Missing KeyMap table");
+    return deeds;
+  }) ?? [];
+// What fits on a key cap.
 const short: Record<string, string> = {
   "foot.ahead": "Walk",
   "foot.back": "Back",
@@ -80,8 +89,8 @@ const short: Record<string, string> = {
   "all.weather": "Test",
 };
 const cap = (d: (typeof deeds)[number]) => {
-  if (d.place !== "Trike" && !short[d.id]) throw Error(`No short word for ${d.id}`);
-  return { place: d.place, word: short[d.id] };
+  if (d.place !== "Trike" && !short[d.id]) changed(`No short word for ${d.id}`);
+  return { place: d.place, word: short[d.id] ?? d.title };
 };
 const printed: Record<string, string> = {
   LeftShift: "Shift",
@@ -125,4 +134,4 @@ export const keyboard = rows.map((row) =>
   }),
 );
 const drawn = new Set(keyboard.flat().map((k) => k.key));
-for (const d of deeds) if (!drawn.has(d.key)) throw Error(`${d.key} is not on the keyboard`);
+for (const d of deeds) if (!drawn.has(d.key)) changed(`${d.key} is not on the keyboard`);

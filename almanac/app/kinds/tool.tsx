@@ -2,6 +2,7 @@ import { hose, sealing } from "../../lib/ground";
 import { round } from "../../lib/source";
 
 function HoseWork() {
+  if (!hose) return null;
   const ground = "#6b5136";
   const panels = [
     {
@@ -59,7 +60,9 @@ function HoseWork() {
 }
 
 function FoamClock() {
-  const x = (minute: number) => 14 + (minute / sealing.dry) * 332;
+  if (!sealing) return null;
+  const { dry } = sealing;
+  const x = (minute: number) => 14 + (minute / dry) * 332;
   const spans = [
     ["Soft", 0, sealing.firm, "#88dbdc"],
     ["Bears your weight", sealing.firm, sealing.bears, "#92c69e"],

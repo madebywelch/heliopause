@@ -30,6 +30,33 @@ namespace Heliopause
             Check(!FloraField.HollowheathSeedbed(0),"rooted in a closed sward");
         }
 
+        // Dry, damp and dark, then whole days on the recorded heath.
+        internal static void Leaves(FloraField.HeathGroup g,double now,double lead)
+        {
+            Check(Hollowheath.Opening(.4f,.9f,20)==0,"opens in dry air");
+            Check(Hollowheath.Opening(.95f,.5f,15)==1,"stays shut in damp light");
+            Check(Hollowheath.Opening(1,0,15)==0,"opens in the dark");
+            Check(Hollowheath.Opening(1,.5f,-5)==0,"opens in frost");
+            Check(Hollowheath.Damp(25,10,.5f,1)>.9f && Hollowheath.Damp(25,10,0,0)<.45f,"does not feel the rain");
+            Check(Hollowheath.Light(.4f,1)<.3f*Hollowheath.Light(.4f,0)+.001f,"does not feel the cloud");
+
+            // One who stayed and one who arrives later, as a guest does.
+            var stayed=FloraField.SurveyHeath(g.x,g.z);
+            float last=stayed.Leaves(now,lead),fastest=0,least=1,most=0;
+            double length=WorldClimate.DayAt(0,g.east/OceanWorld.Radius,g.north/OceanWorld.Radius,g.level,now).Length;
+            for(double t=10;t<length;t+=10)
+            {
+                float open=stayed.Leaves(now+t,lead);
+                fastest=Mathf.Max(fastest,Mathf.Abs(open-last)/10);
+                (least,most,last)=(Mathf.Min(least,open),Mathf.Max(most,open),open);
+                if((int)t%5000==0)
+                    Check(Mathf.Abs(FloraField.SurveyHeath(g.x,g.z).Leaves(now+t,lead)-open)<1e-4f,"looks different to a guest");
+            }
+            Debug.Log($"LOOK Hollowheath leaves over a day from {least:F2} to {most:F2}, fastest {60*fastest:F3} a minute");
+            Check(fastest<.004f,"moves fast enough to be seen");
+            Check(least<.05f && most>.6f,"does not open and shut within a day");
+        }
+
         // Real squares all over Vesper, by the rules of the design written a second time.
         internal static void Everywhere()
         {

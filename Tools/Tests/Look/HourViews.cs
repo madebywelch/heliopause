@@ -28,7 +28,7 @@ namespace Heliopause
                 (float)(Math.Asin(size/range)*180/Math.PI));
         }
 
-        static IEnumerator PanNight()
+        static IEnumerator PanNight(bool rim)
         {
             OceanWorld.World=OceanWorld.Ochre;
             game.enabled=false;
@@ -48,6 +48,7 @@ namespace Heliopause
                 if(score>best) { calm=t; best=score; }
                 if(!dew.GroundFog && dry==0) dry=t;
             }
+            if(rim) { yield return PanApproach(lat,lon,midnight,calm); yield break; }
             var sun=SolarSystem.Surface(OceanWorld.World,lat,lon,ground,rise).Direction;
             var forward=Vector3.ProjectOnPlane(sun,Vector3.up).normalized;
             var beam=Part<Light>(game.Tools,"beam");
@@ -74,17 +75,19 @@ namespace Heliopause
                 game.eyes.fieldOfView=62;
                 lamp.gameObject.SetActive(foot);
                 typeof(HeldTools).GetProperty("Current").SetValue(game.Tools,foot?Inventory.Tool.Lamp:Inventory.Tool.None);
-                for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
-                Debug.Log($"LOOK {label} ground {ground} epoch {epoch} weather {clock} fog {Shader.GetGlobalVector("_PanFog"):F4}");
+                for(int i=0;i<500;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                Debug.Log($"LOOK {label} ground {ground} epoch {epoch} weather {clock} fog {site.At(epoch,clock).FogDensity:F4} strength {Shader.GetGlobalVector("_PanFog"):F4} slab {Shader.GetGlobalVector("_PanSlab"):F2}");
                 yield return Settle(label);
                 if(hour!="midnight") continue;
                 var fog=new WeatherFog();
                 var watch=System.Diagnostics.Stopwatch.StartNew();
-                fog.Upload(game,east,north,h,h,false);
+                fog.Upload(game,east,north,h,h,false,1f/60);
                 double cold=watch.Elapsed.TotalMilliseconds;
+                for(int i=0;i<1200;i++) fog.Upload(game,east,north,h,h,false,1f/60);
                 watch.Restart();
-                for(int i=0;i<300;i++) fog.Upload(game,east,north,h,h,false);
+                for(int i=0;i<300;i++) fog.Upload(game,east,north,h,h,false,1f/60);
                 double warm=watch.Elapsed.TotalMilliseconds/300;
+                fog.Dispose();
                 Shader.SetGlobalVector("_PanFog",Vector4.zero);
                 yield return Frames(12);
                 var timing=new FrameTiming[1];
@@ -99,12 +102,92 @@ namespace Heliopause
                 }
                 Debug.Log($"LOOK {label} clear gpu {gpu/Math.Max(1,count):F3} fog CPU cold {cold:F3} warm {warm:F4} ms");
             }
+            UnityEngine.Object.Destroy(lamp.gameObject);
+        }
+
+        // Fly from dry ground over the rim and out above the bank. The bank must
+        // stand ahead before the ship reaches it, and must not jump on the way.
+        static IEnumerator PanApproach(double lat,double lon,double epoch,float clock)
+        {
+            float best=float.MaxValue,bearing=0;
+            bool Dry(float b,int d)
+            {
+                var p=Along(lat,lon,b,d);
+                return new WorldClimate.OchreAir(p.latitude*OceanWorld.Radius,p.angle*OceanWorld.Radius).At(epoch,clock).FogDensity<.02f;
+            }
+            for(int i=0;i<16;i++)
+            {
+                float b=i*Mathf.PI/8;
+                for(int d=96;d<best && d<=4000;d+=48)
+                {
+                    if(!Dry(b,d) || !Dry(b,d+150) || !Dry(b,d+400)) continue;
+                    best=d;
+                    bearing=b;
+                }
+            }
+            if(best>4000) throw new InvalidOperationException("No dry rim within 4 km of the pan");
+            Debug.Log($"LOOK pan rim {best} m at bearing {bearing*Mathf.Rad2Deg:F0}");
+            var heading=new Vector3(-Mathf.Sin(bearing),0,-Mathf.Cos(bearing));
+            BinarySystem.Reset(epoch);
+            typeof(HeldTools).GetProperty("Current").SetValue(game.Tools,Inventory.Tool.None);
+            // Hold one height over the datum, as a pilot does.
+            float level=0;
+            for(int d=-400;d<=400;d+=50)
+            {
+                var p=Along(lat,lon,bearing,best+d);
+                level=Mathf.Max(level,Height(p.latitude,p.angle)+26);
+            }
+            void Fly(double from)
+            {
+                // The ship is at the origin. Look out from ahead of it.
+                var p=Along(lat,lon,bearing,from+32);
+                game.Local.ManualEntry(p.latitude,p.angle,level,Vector3.zero);
+                game.weather.Airflow.Seek(clock,level,OceanWorld.Point(p.latitude,p.angle));
+                var turn=Quaternion.Inverse(game.Rotation);
+                game.transform.position=turn*(24*heading-1.7f*Vector3.up);
+                game.eyes.transform.SetPositionAndRotation(turn*(32*heading),turn*Quaternion.LookRotation(heading-.14f*Vector3.up));
+                game.weather.Simulate(game,1f/60);
+            }
+            game.eyes.fieldOfView=62;
+            foreach(int d in new[]{400,150,0,-250})
+            {
+                for(int i=0;i<400;i++) { Fly(best+d); yield return Frames(1); }
+                yield return Settle($"pan-approach-{(d<0?"over":"out")}{Math.Abs(d)}");
+            }
+            for(int i=0;i<200;i++) { Fly(best+150); yield return Frames(1); }
+            var small=RenderTexture.GetTemporary(96,54,0,RenderTextureFormat.ARGB32);
+            var image=new Texture2D(96,54,TextureFormat.RGB24,false);
+            byte[] last=null;
+            var steps=new System.Collections.Generic.List<(float change,int metre)>();
+            for(int d=150;d>=-150;d--)
+            {
+                Fly(best+d);
+                yield return Frames(1);
+                var prior=RenderTexture.active;
+                Graphics.Blit(GameViewTarget(),small);
+                RenderTexture.active=small;
+                image.ReadPixels(new Rect(0,0,96,54),0,0);
+                RenderTexture.active=prior;
+                var now=image.GetRawTextureData();
+                if(last!=null)
+                {
+                    float sum=0;
+                    for(int i=0;i<now.Length;i++) sum+=Math.Abs(now[i]-last[i]);
+                    steps.Add((sum/now.Length,d));
+                }
+                last=now;
+            }
+            RenderTexture.ReleaseTemporary(small);
+            UnityEngine.Object.Destroy(image);
+            steps.Sort((a,b)=>b.change.CompareTo(a.change));
+            Debug.Log($"LOOK pan motion, levels of 255 a metre: median {steps[steps.Count/2].change:F3}, most "+
+                string.Join(", ",steps.GetRange(0,6).ConvertAll(s=>$"{s.change:F3} at {s.metre} m")));
         }
 
         static IEnumerator Hours()
         {
             deadline+=1800;
-            if(Only=="hour-pan") { yield return PanNight(); yield break; }
+            if(Only.StartsWith("hour-pan")) { yield return PanNight(Only=="hour-pan-rim"); yield break; }
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant();

@@ -33,6 +33,9 @@ namespace Heliopause
         {
             var g=new FaunaGesture();
             if(a.Dead || a.Running) return g;
+            // Lips hold the edge of a tall leaf instead of searching the roots.
+            if(a.Act==FaunaAct.Graze && a.Lip>=FanLip)
+                return new FaunaGesture {Reach=true,LipHeight=a.Lip,Jaw=2.5f+2.5f*Sin(a.ActAge*Tau*1.4f)};
             if(FaunaModels.Build(a.Species).Acts?.Invoke(a.Act,a.ActAge) is {} own) return own;
             float t=a.ActAge,odd=(a.Id&63)*.1f,side=(a.Id&2)==0?-1:1;
             float aside=Clamp(Aside(in a),-150,150);

@@ -1,6 +1,6 @@
 // Runtime/HomeShape.cs, HomeLedger.cs, HomeCable.cs, HomePower.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { weight } from "../../lib/stock";
 export default {
   name: "Power post",
   since: "0047",
@@ -9,7 +9,7 @@ export default {
   summary: "A power post links a parked ship to a home in either direction.",
   action: "Set Machines 5 near the ship’s right side and leave a clear walk to the boarding steps.",
   facts: [
-    ["Stock", String(kg("PowerPost")), "kg"],
+    weight("Stock", ["PowerPost"]),
     ["Ship cable", "30", "m"],
     ["Transfer limit", "90", "kW"],
     ["Home bank protected", "25", "%"],

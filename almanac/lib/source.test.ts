@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { endurance, entry, months, paths, travel, worlds } from "./source";
+import { system } from "./source";
+
+if (!system?.orbits) throw Error("Missing system");
+const { endurance, months, worlds } = system;
+const { entry, paths, travel } = system.orbits;
 
 const guide = readFileSync("../docs/flight-guide.md", "utf8");
 const rows = (name: string) =>

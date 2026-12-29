@@ -1,4 +1,4 @@
-import { facts, months, order, paths, round, starRadius, suit, world } from "../lib/source";
+import { order, round, system } from "../lib/source";
 
 const tint = {
   vesper: "#92c69e",
@@ -13,6 +13,8 @@ const ring = ["ochre", "vesper", "lumen", "rime"] as const;
 
 // Open ground over one day at three latitudes. The scale is the same on every page.
 export function Climate({ id }: { id: string }) {
+  if (!system) return null;
+  const { world, suit } = system;
   const w = world(id);
   const x = (t: number) => 66 + t * 280;
   const y = (c: number) => 22 + ((150 - c) / 250) * 250;
@@ -110,6 +112,12 @@ export function Climate({ id }: { id: string }) {
 
 // True sizes, true distances, true paths. One unit is 1,000 km.
 export function TrueOrbits() {
+  if (!system?.orbits) return null;
+  const {
+    world,
+    orbits: { paths },
+    starRadius,
+  } = system;
   const line = (p: [number, number][]) =>
     p.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join("");
   return (
@@ -154,6 +162,8 @@ export function TrueOrbits() {
 // Distances squeezed, so that names and numbers fit. The globes are true to one another.
 // On a screen 320 px wide one unit is 0.8 px: 20 is the size of body text.
 export function ReadableOrbits() {
+  if (!system) return null;
+  const { world, months } = system;
   const rows = [
     ["ochre", 98, null],
     ["vesper", 188, ["cinder", 800, months.cinder]],
@@ -212,6 +222,8 @@ export function ReadableOrbits() {
 }
 
 export function Compare() {
+  if (!system) return null;
+  const { facts, world } = system;
   const all = ring.map((id) => facts(id));
   return (
     <section className="chart" id="compare">
@@ -252,6 +264,8 @@ export function Compare() {
 }
 
 export function System() {
+  if (!system) return null;
+  const { world } = system;
   return (
     <>
       <figure className="system grid md:grid-cols-2 gap-6 items-center">
@@ -264,19 +278,23 @@ export function System() {
           </p>
         </figcaption>
       </figure>
-      <figure className="system grid md:grid-cols-2 gap-6 items-center">
-        <TrueOrbits />
-        <figcaption>
-          <h2>In true proportion</h2>
-          <p>
-            The dots are the real size of the worlds and the star. From Vesper to Lumen there is
-            room for{" "}
-            {round((world("lumen").distance - world("vesper").distance) / world("lumen").diameter)}{" "}
-            globes as wide as Lumen. The wavy lines are the ways of Rime and Cinder, which circle a
-            planet while it circles the star.
-          </p>
-        </figcaption>
-      </figure>
+      {system.orbits && (
+        <figure className="system grid md:grid-cols-2 gap-6 items-center">
+          <TrueOrbits />
+          <figcaption>
+            <h2>In true proportion</h2>
+            <p>
+              The dots are the real size of the worlds and the star. From Vesper to Lumen there is
+              room for{" "}
+              {round(
+                (world("lumen").distance - world("vesper").distance) / world("lumen").diameter,
+              )}{" "}
+              globes as wide as Lumen. The wavy lines are the ways of Rime and Cinder, which circle
+              a planet while it circles the star.
+            </p>
+          </figcaption>
+        </figure>
+      )}
       <Compare />
     </>
   );

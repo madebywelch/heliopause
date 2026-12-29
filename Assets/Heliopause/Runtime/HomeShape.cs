@@ -158,7 +158,7 @@ namespace Heliopause
             HomeKind.Locker=>"Locker", HomeKind.AirUnit=>"Air unit", HomeKind.Panel=>"Home panel",
             HomeKind.Solar=>"Solar panel", HomeKind.Turbine=>"Wind turbine", HomeKind.Battery=>"Battery",
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",
-            HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Printer",
+            HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Large printer",
             HomeKind.Charger=>"Robot", HomeKind.Pad=>"Pad", _=>""
         };
         internal static string Colour(int paint) => paint switch { 1=>"Rust", 2=>"Slate", 3=>"Moss", _=>"Sand" };
@@ -482,10 +482,13 @@ namespace Heliopause
     internal readonly struct HomeCost
     {
         const int Fittings=10; // Bars in the leaf of a door or the pane of a window.
-        internal readonly int Blocks, Steel, Glass, Aluminium, Wire, Cells;
-        internal HomeCost(int blocks,int steel=0,int glass=0,int aluminium=0,int wire=0,int cells=0) =>
-            (Blocks,Steel,Glass,Aluminium,Wire,Cells)=(blocks,steel,glass,aluminium,wire,cells);
-        internal int Kg => Blocks+Steel+Glass+Aluminium+Wire+Cells;
+        // No part takes carbon or hard alloy. They are here for what the large printer makes.
+        internal readonly int Blocks, Steel, Glass, Aluminium, Wire, Cells, Carbon, Alloy;
+        internal HomeCost(int blocks,int steel=0,int glass=0,int aluminium=0,int wire=0,int cells=0,int carbon=0,int alloy=0) =>
+            (Blocks,Steel,Glass,Aluminium,Wire,Cells,Carbon,Alloy)=(blocks,steel,glass,aluminium,wire,cells,carbon,alloy);
+        internal int Kg => Blocks+Steel+Glass+Aluminium+Wire+Cells+Carbon+Alloy;
+        // Without what no part is made of.
+        internal HomeCost Building => new(Blocks,Steel,Glass,Aluminium,Wire,Cells);
 
         internal static HomeCost Of(HomeKind kind)
         {
@@ -521,16 +524,17 @@ namespace Heliopause
         internal static HomeCost Due(in HomePart part) => part.Framed?Of(part.Kind)-Of(part):default;
 
         public static HomeCost operator +(in HomeCost a,in HomeCost b) => new(a.Blocks+b.Blocks,a.Steel+b.Steel,a.Glass+b.Glass,
-            a.Aluminium+b.Aluminium,a.Wire+b.Wire,a.Cells+b.Cells);
+            a.Aluminium+b.Aluminium,a.Wire+b.Wire,a.Cells+b.Cells,a.Carbon+b.Carbon,a.Alloy+b.Alloy);
         public static HomeCost operator -(in HomeCost a,in HomeCost b) => new(a.Blocks-b.Blocks,a.Steel-b.Steel,a.Glass-b.Glass,
-            a.Aluminium-b.Aluminium,a.Wire-b.Wire,a.Cells-b.Cells);
+            a.Aluminium-b.Aluminium,a.Wire-b.Wire,a.Cells-b.Cells,a.Carbon-b.Carbon,a.Alloy-b.Alloy);
 
         // The bars that are missing. Blocks are HomeRefusal.Stock and counted by the ledger.
         internal HomeRefusal Short(in HomeCost have) => Steel>0 && Steel>have.Steel?HomeRefusal.Steel:Glass>0 && Glass>have.Glass?HomeRefusal.Glass:
             Aluminium>0 && Aluminium>have.Aluminium?HomeRefusal.Aluminium:Wire>0 && Wire>have.Wire?HomeRefusal.Wire:
-            Cells>0 && Cells>have.Cells?HomeRefusal.Cells:HomeRefusal.None;
+            Cells>0 && Cells>have.Cells?HomeRefusal.Cells:Carbon>0 && Carbon>have.Carbon?HomeRefusal.Carbon:Alloy>0 && Alloy>have.Alloy?HomeRefusal.Alloy:HomeRefusal.None;
         internal HomeCost Beyond(in HomeCost have) => new(Math.Max(0,Blocks-have.Blocks),Math.Max(0,Steel-have.Steel),Math.Max(0,Glass-have.Glass),
-            Math.Max(0,Aluminium-have.Aluminium),Math.Max(0,Wire-have.Wire),Math.Max(0,Cells-have.Cells));
+            Math.Max(0,Aluminium-have.Aluminium),Math.Max(0,Wire-have.Wire),Math.Max(0,Cells-have.Cells),
+            Math.Max(0,Carbon-have.Carbon),Math.Max(0,Alloy-have.Alloy));
 
         // For the small screen in the hand.
         internal string Brief => Steel>0?$"{Blocks} + {Steel} steel":Glass>0?$"{Blocks} + {Glass} glass":$"{Blocks} blocks";
@@ -544,6 +548,8 @@ namespace Heliopause
                 if(Aluminium>0) text+=(text.Length>0?" + ":"")+$"{Aluminium:N0} aluminium";
                 if(Wire>0) text+=(text.Length>0?" + ":"")+$"{Wire:N0} wire";
                 if(Cells>0) text+=(text.Length>0?" + ":"")+$"{Cells:N0} cells";
+                if(Carbon>0) text+=(text.Length>0?" + ":"")+$"{Carbon:N0} carbon";
+                if(Alloy>0) text+=(text.Length>0?" + ":"")+$"{Alloy:N0} hard alloy";
                 return text;
             }
         }

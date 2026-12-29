@@ -64,7 +64,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.
@@ -124,6 +124,7 @@ namespace Heliopause
             public Feet feet;
             public Vector2 breath;
             public FaunaGaze gaze;
+            public float fan; // Where the lips hold a fan, in body scales above the stance. Nought when they do not
             public Hop hop;
             public bool spent; // Kept from a natural end by the eyes on it
             public bool witness; // Runs from what it has seen itself
@@ -806,7 +807,7 @@ namespace Heliopause
                 (animal.breath,animal.gaze)=(p.Breath,p.Gaze);
                 if(dt>0) Call(ref animal);
                 if(dt>0) PlantFeet(ref animal,up,forward,dt);
-                p.Lip=Lips(in animal);
+                p.Lip=Lips(ref animal);
                 if(!draw) continue;
                 float distance=(p.Position-camera).sqrMagnitude;
                 if(distance>Range*Range ||
@@ -829,9 +830,15 @@ namespace Heliopause
 
         // Where the lips are wanted. Guests work it out from the act and their
         // own ground, so the surface of a pool is never sent.
-        static float Lips(in Animal a)
+        float Lips(ref Animal a)
         {
             ref readonly var p=ref a.pose;
+            // The mouth follows the edge of a fan down as it shortens, and stays at
+            // that height until the head has come up again.
+            if(p.Act!=FaunaAct.Graze || p.Graze<.02f && !p.Feeding) a.fan=0;
+            else if(p.Feeding) a.fan=flora && flora.FanRim(p.East+p.Plant.x,p.North+p.Plant.y,out float rim)?
+                Mathf.Clamp((rim-a.ground-.03f)/p.Scale,FaunaGestures.FanLip,.9f):0;
+            if(a.fan>0) return a.fan;
             switch(p.Act)
             {
                 case FaunaAct.Drink: case FaunaAct.Wade:

@@ -801,7 +801,7 @@ if __name__ == '__main__':
                     print('PASS Two players at a mat lid and a burrow')
                 elif kind == 'touch':
                     aboard(player, port, run, logs / kind, 'CREW_TOUCH', 'Kestrel', seen=False)
-                    print('PASS Each sees the hand of the other on the hatch plate')
+                    print('PASS Each sees the hand of the other on the hatch plate, and the guest\'s on a drawer')
                 elif kind == 'ten':
                     count = int(os.environ.get('CREW_MANY', 10))
                     gathering(player, port, run, logs / kind, count)

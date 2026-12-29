@@ -662,6 +662,53 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        [LookView("dewneck")]
+        static IEnumerator Dewneck(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            OceanWorld.World=OceanWorld.Ochre;
+            const double east=1317647.298,north=-2734484.929;
+            BinarySystem.Reset(138557.46+4.5*3600);
+            if(!OceanWorld.TryLand(east,north,out float deck,out var normal))
+                throw new InvalidOperationException("Missing Ochre pan rim");
+            float ground=deck+LandingGear.Feet[0].y;
+            game.Local.ManualEntry((east+12)/OceanWorld.Radius,north/OceanWorld.Radius,ground+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            for(int i=0;i<120;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+            var at=Place(east,north,ground);
+            normal=Quaternion.Inverse(game.Rotation)*normal;
+            var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,normal).normalized;
+            var front=Quaternion.AngleAxis(64,normal)*sun;
+            var a=new FaunaContact {Species=FaunaKinds.Dewneck,Id=1,Scale=1,Position=at,Forward=front,
+                Normal=normal,Up=normal,Maturity=1,Vitality=1};
+            var models=new FaunaModels();
+            foreach(var pose in new[]{"rise","listen","lick","sink"})
+            {
+                a.ActAge=31;
+                a.Phase=pose switch {
+                    "rise"=>DewneckMotion.Rise(13,30),"listen"=>DewneckMotion.Rise(30,30),
+                    "lick"=>DewneckMotion.Lick(260),_=>DewneckMotion.Sink(.9f,.62f,1)
+                };
+                a.Graze=pose=="lick"?1:0;
+                a.Alarm=pose=="sink"?1:0;
+                var target=at+normal*(a.Graze>0?.12f:pose=="listen"?.31f:a.Phase*.5f)+front*(a.Graze>0?.74f:.04f);
+                var eye=target+sun*1.4f+normal*(a.Graze>0?.84f:.52f);
+                game.eyes.fieldOfView=a.Graze>0?42:pose=="listen"?33:24;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,normal));
+                models.Look(game.eyes);
+                for(int i=0;i<24;i++)
+                {
+                    models.Draw(in a,true,a.ActAge);
+                    models.Flush();
+                    yield return Frames(1);
+                }
+                Save("dewneck-"+pose);
+            }
+            models.Dispose();
+            game.enabled=true;
+        }
+
         [LookView("longhand")]
         static IEnumerator Longhand(Vector3 spot,Vector3 light)
         {

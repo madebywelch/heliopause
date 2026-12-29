@@ -34,7 +34,7 @@ namespace Heliopause
             internal uint seed;
             internal Place sole;
             internal Vector3 axis;
-            internal bool left;
+            internal bool left, running;
             internal bool Live => axis.sqrMagnitude>.99f;
 
             internal byte[] Encode()
@@ -45,7 +45,7 @@ namespace Heliopause
                 writer.Write(seed);
                 writer.Write(sole.East); writer.Write(sole.North); writer.Write(sole.Level);
                 writer.Write(axis.x); writer.Write(axis.y); writer.Write(axis.z);
-                writer.Write(left);
+                writer.Write((byte)((left?1:0)|(running?2:0)));
                 return stream.ToArray();
             }
 
@@ -59,20 +59,21 @@ namespace Heliopause
                 if(!Place.Valid(world,east,north) || !(level is >=Place.Floor and <=100000)) return false;
                 data.sole=new(world,east,north,level);
                 data.axis=new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-                byte side=reader.ReadByte();
-                data.left=side==1;
-                return side<=1 && data.axis.sqrMagnitude is >=.995f and <=1.005f;
+                byte gait=reader.ReadByte();
+                data.left=(gait&1)!=0;
+                data.running=(gait&2)!=0;
+                return gait<=3 && data.axis.sqrMagnitude is >=.995f and <=1.005f;
             }
         }
 
-        internal void Strike(Vector3 point,Vector3 forward,bool left)
+        internal void Strike(Vector3 point,Vector3 forward,bool left,bool running)
         {
             if(!crew.Active || crew.Pilots.Length<2 || !float.IsFinite(point.sqrMagnitude) ||
                 !(forward.sqrMagnitude>.001f)) return;
             var berth=crew.Berth;
             if(berth.Orbit) return;
             outgoing=new StrikeData{seed=OceanWorld.Seed(berth.World),sole=Place.Of(berth).Tread(berth.Rotation*point),
-                axis=berth.Rotation*forward.normalized,left=left};
+                axis=berth.Rotation*forward.normalized,left=left,running=running};
         }
 
         // The walker's ship may be out of sight, on another planet or lost.
@@ -103,7 +104,7 @@ namespace Heliopause
                     !CrewCoordinates.Relative(crew.Berth,step.sole,out var point,out var rotation)) continue;
                 if((point-game.eyes.transform.position).sqrMagnitude>75*75) continue;
                 next[peer]=Time.unscaledTime+.09f;
-                Footprints.Stamp(game,point,rotation*step.axis,step.left,Quaternion.Inverse(game.Rotation)*Vector3.up,true);
+                Footprints.Stamp(game,point,rotation*step.axis,step.left,Quaternion.Inverse(game.Rotation)*Vector3.up,true,step.running);
             }
             pending.Clear();
         }

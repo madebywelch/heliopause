@@ -25,6 +25,10 @@ namespace Heliopause
         [LookView("hollowheath-trodden")]
         static IEnumerator HollowheathTrodden(Vector3 spot,Vector3 light) => WildHeath(3);
 
+        // The same plants at dawn, in the morning, at noon and on a wet dark day, and the test of the leaves.
+        [LookView("hollowheath-leaves")]
+        static IEnumerator HollowheathLeaves(Vector3 spot,Vector3 light) => WildHeath(4);
+
         static IEnumerator WildHeath(int part)
         {
             Helmet(false);
@@ -116,6 +120,35 @@ namespace Heliopause
                     yield return Run(1);
                     if(i>=50 && i<90 && i%4==0) Save($"hollowheath-pass-{i:D3}");
                 }
+                Time.captureDeltaTime=0;
+                yield break;
+            }
+            if(part==4)
+            {
+                double Lead() => game.weather.Airflow.SeaTime-BinarySystem.Time;
+                HollowheathChecks.Leaves(best,BinarySystem.Time,Lead());
+                // Weather that has already stood for hours, so the leaves have followed it.
+                void Sky(WeatherPreset kind) => game.weather.DebugPanel.Follow(new CrewWeather { World=0,Preset=kind,
+                    Start=(float)(game.weather.Airflow.SeaTime-20000),East=bx,North=bz,Direction=Vector2.up });
+                Vector3 far=At(x-7*away.x+along.x,z-7*away.y+along.y,1.75f),at=At(x,z,.2f);
+                Vector3 close=At(x-1.6*away.x,z-1.6*away.y,1.5f),foot=At(x+.4*away.x,z+.4*away.y,.1f);
+                foreach(var (name,share,kind) in new[]{("dawn",.012,WeatherPreset.Clear),("morning",.07,WeatherPreset.Clear),
+                    ("noon",.25,WeatherPreset.Clear),("wet",.08,WeatherPreset.Rain)})
+                {
+                    var day=WorldClimate.DayAt(0,x/globe,z/globe,best.level,BinarySystem.Time);
+                    BinarySystem.Advance(day.Sunrise+share*day.Length);
+                    Sky(kind);
+                    yield return Aim(far,at,62,240);
+                    day=WorldClimate.DayAt(0,x/globe,z/globe,best.level,BinarySystem.Time);
+                    var air=Squall.Falls(0,OceanWorld.PointOn(0,x/globe,z/globe),game.weather.Airflow.Seconds);
+                    Log($"HOLLOWHEATH {name}: open {best.Leaves(BinarySystem.Time,Lead()):F2}, {day.Now:F1} C of {day.Low:F1} to {day.High:F1}, sun {day.Sun():F2}, rain {air.rain:F2}, cover {air.cover:F2}, damp {Hollowheath.Damp(day.Now,day.Low,air.rain,air.cover):F2}");
+                    Save("hollowheath-leaves-"+name);
+                    yield return Aim(close,foot,62,60);
+                    Save("hollowheath-leaves-"+name+"-feet");
+                }
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<200;i++) FloraField.HeathLeaves(x,z,best.level,BinarySystem.Time+i*120,Lead());
+                Log($"HOLLOWHEATH one look at the air takes {clock.Elapsed.TotalMilliseconds/200:F4} ms");
                 Time.captureDeltaTime=0;
                 yield break;
             }

@@ -3,7 +3,7 @@ import { round } from "../../lib/source";
 
 // Where plants stand, by the warmth of the place. The scale is the same for both worlds.
 export default function PlantRanges({ id }: { id: string }) {
-  const rows = ranges[id];
+  const rows = ranges?.[id];
   if (!rows) return null;
   const x = (c: number) => 14 + ((Math.min(24, c) + 10) / 34) * 332;
   const said = ([a, , , d]: number[]) =>

@@ -440,9 +440,9 @@ namespace Heliopause
             return Use(part,false);
         }
 
-        internal string GuestTarget(Ray ray,out int slot,out bool open)
+        internal string GuestTarget(Ray ray,out int slot,out bool open,out RaycastHit contact)
         {
-            var p=Aim(ray);
+            var p=Aim(ray,out contact);
             if(p==stores) p=null;
             slot=p==null || p.bathroom?-1:p.blind ? CutterFittings+blinds.IndexOf(p) : Array.IndexOf(fittings,p);
             open=p!=null && !(p.blind ? p.blind.Pulls : p.open);

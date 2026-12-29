@@ -139,6 +139,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(Wanted("home-lived")) yield return Lived();
+            if(Wanted("home-printer")) yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
             if(Wanted("home-breathe")) yield return Breathing();
             if(only.StartsWith("power")) yield return Power();

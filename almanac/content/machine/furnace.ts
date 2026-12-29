@@ -1,6 +1,6 @@
 // Runtime/HomeShape.cs, Maker.cs, MakerFurnace.cs, HomeBoard.cs, HomePower.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { weight } from "../../lib/stock";
 export default {
   name: "Furnace",
   since: "0098",
@@ -9,7 +9,7 @@ export default {
   summary: "A furnace melts ore into bars for printing.",
   action: "Choose Living 7 and stand it on a finished floor clear of the door.",
   facts: [
-    ["Stock", String(kg("Furnace")), "kg"],
+    weight("Stock", ["Furnace"]),
     ["Maximum draw", "20", "kW"],
     ["Battery reserve", "25", "%"],
   ],

@@ -125,7 +125,11 @@ float3 DesertDust(float3 color, float3 ray, float height, float reach)
     return lerp(color,HazeRadiance(PlanetVector(ray)),1-exp(-_DuneDust*column/9000));
 }
 
-float4 _PanFog; // condensation, datum above pan, hand lamp
+// Fog on the pans of Ochre from a map fixed to the ground. Match WeatherFog.cs.
+TEXTURE2D(_PanMap); // density, density times floor over the datum
+float4 _PanFog;     // strength, hand lamp
+float4 _PanGrid;    // place of the scenery's origin in the map, map turns a metre east and north
+float4 _PanSlab;    // lowest floor and highest top of any bank in the map, height of the origin
 
 // Integral of a linear falloff from the hollow floor to five metres up.
 float PanColumn(float h)
@@ -134,26 +138,67 @@ float PanColumn(float h)
     return min(h,0)+y*(1-.1*y);
 }
 
+// Density and floor at a place in the tangent frame. The map ends out of sight.
+float2 PanSite(float2 xz,float2 eye)
+{
+    float2 away = (xz-eye)*_PanGrid.zw*32;
+    float2 s = SAMPLE_TEXTURE2D_LOD(_PanMap,sampler_WeatherVolume,_PanGrid.xy+xz*_PanGrid.zw,0).rg;
+    return float2(s.x*(1-smoothstep(9,14,length(away))),s.y/max(.0001,s.x));
+}
+
 float3 PanFog(float3 color,float3 ray,float reach)
 {
     [branch] if (_PanFog.x<=0) return color;
     float3 eye = AirTangent(_WorldSpaceCameraPos);
-    float h = _PanFog.y+eye.y;
-    float path = min(reach,480);
-    float rise = ray.y*path;
-    float mean = abs(rise)<.01 ? saturate(1-.2*(h+.5*rise)) :
-        (PanColumn(h+rise)-PanColumn(h))/rise;
-    // Sample breakup near the crossing, anchored to the planet as the ship moves.
-    float along = clamp((2-h)*ray.y/(ray.y*ray.y+.001),0,path);
-    float3 p = _SphereOrigin.xyz+PlanetVector(eye+ray*along);
-    float billow = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/95,0).r;
-    float tau = max(0,mean)*path*_PanFog.x*(.015+.034*billow);
-    float3 fog = lerp(color,_MarineFog.rgb*1.65,1-exp(-tau));
+    // Only the part of the path between the lowest floor and the highest top counts.
+    float rise = abs(ray.y)<.0001 ? .0001 : ray.y;
+    float2 span = (_PanSlab.xy-eye.y)/rise;
+    float from = max(0,min(span.x,span.y));
+    float to = min(min(reach,1400),max(span.x,span.y));
+    float tau = 0, centre = 0;
+    [branch] if (to>from)
+    {
+        // Each stretch lies over a floor of its own. Inside the bank the
+        // short ones come first, from above all are alike.
+        float inside = saturate(1-from/50);
+        float a = from;
+        [unroll] for (int i=1;i<=6;i++)
+        {
+            float b = lerp(from,to,i/6.0*lerp(1,i/6.0,inside)), mid = .5*(a+b);
+            float2 xz = eye.xz+ray.xz*mid;
+            float2 site = PanSite(xz,eye.xz);
+            float2 off = ray.xz*mid;
+            float h = eye.y+ray.y*a+dot(off,off)/(2*_SphereOrigin.w)-site.y;
+            float climb = ray.y*(b-a);
+            float mean = abs(climb)<.01 ? saturate(1-.2*(h+.5*climb)) : (PanColumn(h+climb)-PanColumn(h))/climb;
+            float part = max(0,mean)*(b-a)*site.x;
+            tau += part;
+            centre += part*mid;
+            a = b;
+        }
+    }
+    [branch] if (tau>.001)
+    {
+        // Breakup where most of the fog on this sightline is, anchored to the planet.
+        float along = centre/tau;
+        float3 p = _SphereOrigin.xyz+PlanetVector(eye+ray*along+float3(0,_PanSlab.z,0));
+        float billow = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/95,log2(max(1,along/300))).r;
+        tau *= _PanFog.x*(.03+.068*billow); // sight ends near 100 m in a full bank
+        // Droplets scatter nearly all light, so a bank is as bright as snow would be,
+        // by the moon too. The haze colour left it darker than the ground at night.
+        float3 bank = .95*TerrainLight(AirTangent(_MainLightPosition.xyz).y);
+        color = lerp(color,bank,1-exp(-tau));
+    }
     // The hand lamp points along the wearer's gaze. Only nearby droplets
     // catch its beam, even when the sightline continues through a whole bank.
-    float aim = dot(ray,AirTangent(-UNITY_MATRIX_V[2].xyz));
-    float glow = _PanFog.z*smoothstep(.79,.995,aim)*saturate(1-.2*h)*_PanFog.x;
-    return fog+float3(.105,.087,.064)*glow*(1-exp(-reach*.35));
+    [branch] if (_PanFog.y>0)
+    {
+        float2 here = PanSite(eye.xz,eye.xz);
+        float aim = dot(ray,AirTangent(-UNITY_MATRIX_V[2].xyz));
+        float glow = smoothstep(.79,.995,aim)*saturate(1-.2*(eye.y-here.y))*here.x*_PanFog.x;
+        color += float3(.105,.087,.064)*glow*(1-exp(-reach*.35));
+    }
+    return color;
 }
 
 float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog,float marineShare)

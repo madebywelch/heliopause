@@ -183,6 +183,26 @@ namespace Heliopause
         readonly Dictionary<int,Vector3> sliding=new();
         // Cells over the edge whose fall the host has yet to confirm, by revision.
         readonly Dictionary<int,int> fallen=new();
+
+        internal void JoltVehicles(Vector3 push,float rebound)
+        {
+            push.y=0;
+            // On a straight drop the wheels rebound with no preferred heading.
+            // Let them roll along the deck toward its farther end.
+            foreach(var vehicle in Vehicles)
+            {
+                if(!vehicle.Docked || vehicle.Lashed) continue;
+                var kick=push;
+                if(kick.sqrMagnitude<.01f)
+                {
+                    var ends=Hull.Garage.Ends;
+                    kick=(vehicle.Root.position.z>(ends.x+ends.y)*.5f ? Vector3.back : Vector3.forward)*rebound;
+                }
+                vehicle.DisconnectService();
+                sliding[-1-vehicle.Serial]=kick;
+            }
+        }
+
         void Slide(float dt)
         {
             if(CargoRamp==null) return;
@@ -198,11 +218,15 @@ namespace Heliopause
             fall.y=0;
             bool tipped=open && fall.magnitude>Grip;
             if(!tipped && sliding.Count==0) return;
+            Vector3 Drift(int key)
+            {
+                sliding.TryGetValue(key,out var v);
+                return Vector3.MoveTowards(v+(open ? fall*(9.81f*dt) : Vector3.zero),Vector3.zero,Grip*.8f*9.81f*dt);
+            }
             // Moves whatever it is, and says whether it has left the ramp.
             bool Move(int key,ref Vector3 p,out Vector3 v,bool smooth=false)
             {
-                sliding.TryGetValue(key,out v);
-                v=Vector3.MoveTowards(v+(open ? fall*(9.81f*dt) : Vector3.zero),Vector3.zero,Grip*.8f*9.81f*dt);
+                v=Drift(key);
                 bool inward=smooth && p.z<sill && !(open && RampRequested);
                 if(inward) v=Vector3.forward*2;
                 else if(smooth && p.z<sill && v.sqrMagnitude<.25f) v=Vector3.back*.5f;
@@ -236,11 +260,22 @@ namespace Heliopause
             foreach(var vehicle in Vehicles)
             {
                 int key=-1-vehicle.Serial;
-                if(vehicle.Gone || vehicle.Hung || vehicle.Lashed || vehicle.Docked && !(tipped && fall.magnitude>Brakes) && !sliding.ContainsKey(key) || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
-                var p=vehicle.Root.position;
-                bool gone=Move(key,ref p,out _);
-                vehicle.Root.position=p;
-                if(!gone) continue;
+                if(vehicle.Gone || vehicle.Hung || vehicle.Lashed || vehicle.Riding) { sliding.Remove(key); continue; }
+                if(!sliding.ContainsKey(key) && (!tipped || vehicle.Docked && fall.magnitude<=Brakes)) continue;
+                if(Hull==ShipType.Dray)
+                {
+                    var v=Drift(key);
+                    if(v==Vector3.zero || !vehicle.SlideOnDeck(v*dt,open)) { sliding.Remove(key); continue; }
+                    if(!open || vehicle.Root.position.z>=CargoRamp.Tip.z) { sliding[key]=v; continue; }
+                    sliding.Remove(key);
+                }
+                else
+                {
+                    var p=vehicle.Root.position;
+                    bool gone=Move(key,ref p,out _);
+                    vehicle.Root.position=p;
+                    if(!gone) continue;
+                }
                 var lost=new List<string>();
                 int contracts=Manifest.Orders, goods=0;
                 Cast(vehicle,lost,ref goods);

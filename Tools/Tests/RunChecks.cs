@@ -3946,10 +3946,12 @@ namespace Heliopause
             var clip=e.Feet.LastFootfall;
             bool match=clip && (surface=="Bare" ? Array.Exists(BareGround,name=>clip.name.StartsWith(name,StringComparison.Ordinal))
                 : clip.name.StartsWith(surface,StringComparison.Ordinal));
-            if(!match || clip==previous ||
-                clip!=Resources.Load<AudioClip>("Footsteps/"+clip.name) ||
-                !Array.Exists(e.GetComponents<AudioSource>(),voice=>voice.clip==clip && !voice.loop && voice.volume>0))
-                throw new InvalidOperationException($"Expected a fresh {surface} step at {e.transform.position}, got {clip} after {previous}");
+            // The heels sound from the Boots object under the player.
+            string fault=!match ? "wrong surface" : clip==previous ? "a repeated recording" :
+                clip!=Resources.Load<AudioClip>("Footsteps/"+clip.name) ? "a clip from outside the boot recordings" :
+                !Array.Exists(e.GetComponentsInChildren<AudioSource>(),voice=>voice.clip==clip && !voice.loop && voice.volume>0) ? "no audible voice" : null;
+            if(fault!=null)
+                throw new InvalidOperationException($"Expected a fresh {surface} step at {e.transform.position}, got {clip} after {previous}: {fault}");
             return clip;
         }
 
@@ -5217,7 +5219,9 @@ namespace Heliopause
                 var mesh=part.GetComponent<MeshFilter>().sharedMesh;
                 for(int i=0;i<mesh.subMeshCount;i++) triangles+=mesh.GetIndexCount(i)/3;
             }
-            Check(triangles is >8000 and <25000,$"dome and neck ring stay in budget at {triangles} triangles");
+            // The open visor exposes the neck seal added in BubbleHelmet.Machine.
+            const int neckSeal=48*14*2;
+            Check(triangles is >8000 and <(25000+neckSeal),$"dome and neck ring stay in budget at {triangles} triangles");
             Check(dome.sharedMaterials.Length==1 && dome.sharedMaterial.shader.name=="Heliopause/Bubble" &&
                 Array.Exists(ring.sharedMaterials,m=>m.name=="Orange") && Array.TrueForAll(ring.sharedMaterials,m=>m),
                 "the dome is one sheet of glass and the crew colour is on the ring");
@@ -5796,7 +5800,8 @@ namespace Heliopause
             yield return Tap(Key.F);
             yield return new WaitForSeconds(.5f);
             Check(e.Seat==Expedition.Station.Walking && !e.Outside &&
-                Vector3.Distance(e.transform.position,new Vector3(.67f,.045f,2.7775f))<.12f,"guest stands in the lounge aisle");
+                Vector3.Distance(e.transform.position,new Vector3(1.91f,.045f,4.60f))<.12f,
+                $"guest stands at the open end of the lounge (seat {e.Seat}, outside {e.Outside}, feet {e.transform.position:F3})");
             Station(e,Expedition.Station.Helm);
             yield return null;
             var eye=e.eyes.transform.position;
@@ -5828,19 +5833,30 @@ namespace Heliopause
             }
             Check(anchored,"local world label stayed anchored through 60 live frames");
             var chartMouse=InputSystem.AddDevice<Mouse>();
-            var planet=new MouseState{position=e.Map.WorldPixel(OceanWorld.World)};
             int previousTarget=e.Route.TargetWorld;
-            for(int click=0;click<2;click++)
+            IEnumerator ClickHome()
             {
+                var planet=new MouseState{position=e.Map.WorldPixel(OceanWorld.World)};
                 InputSystem.QueueStateEvent(chartMouse,planet.WithButton(MouseButton.Left));
                 InputSystem.Update();
                 yield return null;
                 InputSystem.QueueStateEvent(chartMouse,planet.WithButton(MouseButton.Left,false));
                 InputSystem.Update();
                 yield return null;
-                Check(e.Map.FocusedWorld==(click==0?-1:OceanWorld.World) && e.Route.TargetWorld==previousTarget,
-                    click==0?"single click selects without changing course":"double click inspects home world without changing course");
             }
+            yield return ClickHome();
+            Check(e.Map.SelectedWorld==OceanWorld.World && e.Map.FocusedWorld<0 && e.Route.TargetWorld==previousTarget,
+                "single click selects without changing course");
+            yield return ClickHome();
+            // Let the camera settle on Vesper and Cinder before aiming at Vesper again.
+            yield return new WaitForSeconds(1);
+            var pairZoom=e.Map.Zoom;
+            Check(pairZoom>1 && e.Map.FocusedWorld<0 && e.Route.TargetWorld==previousTarget,
+                "double click shows home and its moon without changing course");
+            yield return ClickHome();
+            yield return ClickHome();
+            Check(e.Map.FocusedWorld==OceanWorld.World && e.Route.TargetWorld==previousTarget,
+                "double click inspects home world without changing course");
             var zoom=e.Map.Zoom;
             InputSystem.QueueStateEvent(chartMouse,new MouseState
                 {position=e.Map.WorldPixel(OceanWorld.World),scroll=new Vector2(0,120)});
@@ -5848,6 +5864,10 @@ namespace Heliopause
             yield return null;
             Check(e.Map.Zoom>zoom && e.Map.FocusedWorld==OceanWorld.World,"scroll zooms the inspected globe");
             yield return Tap(Key.Escape);
+            Check(e.Map.Open && e.Map.FocusedWorld<0 && !e.Paused && Mathf.Approximately(e.Map.Zoom,pairZoom),
+                "Escape returns to home and its moon");
+            yield return Tap(Key.Escape);
+            yield return new WaitForSeconds(1);
             Check(e.Map.Open && e.Map.FocusedWorld<0 && !e.Paused && Mathf.Approximately(e.Map.Zoom,1),
                 "Escape backs out of planet inspection and restores the system lens");
             InputSystem.RemoveDevice(chartMouse);
@@ -5865,8 +5885,15 @@ namespace Heliopause
                 e.Map.WaypointSet && e.Route.TargetWorld==1,"Shift Escape opens pause over map without discarding course");
             yield return Tap(Key.Escape);
             Check(!e.Paused && Time.timeScale==1,"resume after window recovery");
-            yield return Tap(Key.L);
-            Check(e.GearDown,"a parked vessel cannot fold its landing legs");
+            var parkedGear=e.damage.skin.GetComponent<LandingGear>();
+            foreach(bool down in new[]{false,true})
+            {
+                yield return Tap(Key.L);
+                float deadline=Time.time+8;
+                while(parkedGear.Moving && Time.time<deadline) yield return null;
+                Check(e.GearDown==down && parkedGear.Extension==(down?1:0),
+                    $"parked Kestrel {(down?"extends":"folds")} its legs, gear down={e.GearDown}, extension={parkedGear.Extension:F3}");
+            }
             yield return Tap(Key.I);
             float level=e.Altitude;
             Press(Key.Space);
@@ -5993,18 +6020,25 @@ namespace Heliopause
             job.PickupEast=game.Latitude*OceanWorld.Radius;
             job.PickupNorth=game.SurfaceAngle*OceanWorld.Radius;
             Check(m.Restore(new[]{job},0,1) && !m.Select(1) &&
-                !m.Act(game,0,FreightAction.Secure,0) && !m.Act(game,0,FreightAction.PickUp,1),
+                !m.Act(game,0,FreightAction.Secure,0,-1,default,Pose.identity) && !m.Act(game,0,FreightAction.PickUp,1),
                 "one assigned rack, no phantom case or absent handler");
             Check(m.Act(game,0,FreightAction.PickUp,0) && !m.Act(game,0,FreightAction.PickUp,0) &&
                 !m.Act(game,0,FreightAction.Deliver,0) && !m.Cancel(game,0),
                 "collect once and retain the case through a wrong terminal");
             m.Recall(0);
-            Check(m.Focus.Stage==FreightStage.Pickup && !m.Unsecured && m.CarriedBy(0)==null,"unloaded cases return to their depot on disconnect");
-            Check(m.Act(game,0,FreightAction.PickUp,0) && m.Unsecured && !m.Act(game,0,FreightAction.Secure,0) && m.Unsecured,
-                "a recalled case can be collected again and is not stowed without a place");
+            Check(m.Focus?.Stage==FreightStage.Pickup,"unloaded cases return to their depot on disconnect");
+            Check(!m.Unsecured,"recall clears the unsecured load");
+            Check(m.CarriedBy(0)==null,"recall frees the handler");
+            Check(m.Act(game,0,FreightAction.PickUp,0),"the recalled case can be collected again");
+            Check(m.Unsecured,"the collected case is unsecured");
+            Check(!m.Act(game,0,FreightAction.Secure,0),"a case cannot be stowed without a place");
+            Check(m.Unsecured,"a rejected placement leaves the case unsecured");
             var stand=new Pose(new Vector3(.65f,.2f,-2),Quaternion.Euler(0,90,0));
-            Check(m.Act(game,0,FreightAction.Secure,0,-1,default,stand) && !m.Unsecured && m.CarriedBy(0)==null &&
-                m.Focus.Stage==FreightStage.Secured && m.Focus.Rest==stand.position,"a case is stowed where it is set down");
+            Check(m.Act(game,0,FreightAction.Secure,0,-1,default,stand),"the collected case can be secured aboard");
+            Check(!m.Unsecured,"securing the case clears the unsecured load");
+            Check(m.CarriedBy(0)==null,"securing the case frees the handler");
+            Check(m.Focus?.Stage==FreightStage.Secured,"the case is marked secured");
+            Check(m.Focus.Rest==stand.position,"a case is stowed where it is set down");
             m.Shock(4,1);
             m.Shock(float.NaN,1);
             Check(m.Focus.Value==job.Fee,"ordinary landing preserves calibrated instruments");

@@ -117,7 +117,7 @@ namespace Heliopause
             }
             Machine(ledger,game.CraneShip,dt);
             slings?.Feel(game,dt);
-            Show(ledger,dt);
+            Show(ledger,game.CraneShip,dt);
             if(!Decides) return;
             slings?.Decide(game,game.Manifest.Jolt,dt);
             game.Manifest.Jolt=0;
@@ -131,7 +131,7 @@ namespace Heliopause
             this.game=game;
             if(!frame) Install(game,parent,model.Type,model,bodies);
             Machine(remote,peer,dt);
-            Show(remote,dt);
+            Show(remote,peer,dt);
         }
 
         // The dock for fuel cells and the crane. Whoever has her control moves her.
@@ -166,7 +166,7 @@ namespace Heliopause
         internal bool Lashable(Shipment job) => job?.Stage==FreightStage.Secured && items.TryGetValue(job.Id,out var item) && !item.Loose &&
             (!Decides || item.Down.y<-.7f) && CaseLash.Reaches(ship,job.Stand);
 
-        void Show(CourierManifest ledger,float dt)
+        void Show(CourierManifest ledger,int peer,float dt)
         {
             slings?.Show(game,ledger,dt,Decides);
             foreach(var item in items.Values) item.Seen=false;
@@ -221,21 +221,39 @@ namespace Heliopause
                 Object.Destroy(item.Root.gameObject);
             }
             if(gone.Count>0) check=0;
-            Lash();
+            Lash(peer);
         }
 
         // Once everything is in its place, because a strap also goes over what stands beside.
-        void Lash()
+        void Lash(int peer)
         {
             standing.Clear();
+            parked.Clear();
             foreach(var item in items.Values)
             {
-                if(!item.Tied) { item.Strap?.Show(null,standing); continue; }
-                if(standing.Count==0) foreach(var other in items.Values) if(!other.Loose && !other.Hung) standing.Add(other.Root);
-                (item.Strap??=new CaseLash(frame)).Show(item.Root,standing);
+                if(!item.Tied) { item.Strap?.Show(null,standing,parked); continue; }
+                if(standing.Count==0)
+                {
+                    foreach(var other in items.Values) if(!other.Loose && !other.Hung) standing.Add(other.Root);
+                    Vehicles(peer);
+                }
+                (item.Strap??=new CaseLash(frame)).Show(item.Root,standing,parked);
             }
         }
         readonly List<Transform> standing=new();
+        readonly List<(VehicleSpec spec,Pose at)> parked=new();
+
+        // The vehicles on this deck, with a driver or without. A guest knows those of others from the crew.
+        void Vehicles(int peer)
+        {
+            var garage=ship.Garage;
+            if(garage==null) return;
+            void Add(VehicleSpec spec,Vector3 p,Quaternion r) { if(garage.Holds(p)) parked.Add((spec,new Pose(p,r))); }
+            if(Decides) foreach(var vehicle in game.Vehicles) { if(vehicle.Left==null) Add(vehicle.Spec,vehicle.Root.position,vehicle.Root.rotation); }
+            else if(game.Crew?.Get<CrewTrikes>() is CrewTrikes others)
+                for(int serial=0;serial<2;serial++)
+                    if(others.TryPose(peer,serial,out var pose) && !pose.Left) Add(VehicleSpec.Of(pose.Kind),pose.Position,pose.Rotation);
+        }
 
         Item Make(Shipment job)
         {
@@ -285,8 +303,10 @@ namespace Heliopause
             float struck=game.Manifest.Struck;
             game.Manifest.Struck=0;
             // What was going one way goes on when the ship no longer does.
-            var push=struck<Knock ? Vector3.zero : Vector3.ClampMagnitude(Quaternion.Inverse(game.Rotation)*(pace-speed)*.4f,5)-down*Min(2.5f,.12f*struck);
+            float rebound=Min(2.5f,.12f*struck);
+            var push=struck<Knock ? Vector3.zero : Vector3.ClampMagnitude(Quaternion.Inverse(game.Rotation)*(pace-speed)*.4f,5)-down*rebound;
             pace=Vector3.Lerp(pace,speed,1-Exp(-6*dt));
+            if(struck>=Knock && ship==ShipType.Dray) game.JoltVehicles(push,rebound);
             if(items.Count==0) return;
             Physics.SyncTransforms();
             // The rules of an open hold: tipped too far, nothing stays by itself.

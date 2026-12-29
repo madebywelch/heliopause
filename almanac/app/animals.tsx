@@ -1,7 +1,8 @@
-import { animal, roundMinutes } from "../lib/fauna";
+import { animal, fauna } from "../lib/fauna";
 import { shapes } from "../lib/shapes";
 import { round } from "../lib/source";
 
+type Profile = { id: Id; a: NonNullable<ReturnType<typeof animal>> };
 type Id = keyof typeof shapes;
 export const isAnimal = (id: string): id is Id => Object.hasOwn(shapes, id);
 const names = (id: string) => id[0].toUpperCase() + id.slice(1);
@@ -14,7 +15,7 @@ const colours: Record<string, string> = {
 };
 
 // Both bodies at 84 units to the metre. Editor/Shipyard.cs sets the pilot to 1.76 m.
-function Size({ id }: { id: Id }) {
+function Size({ id, a }: Profile) {
   return (
     <svg viewBox="0 0 360 196" role="img" aria-label={`A pilot of 1.76 m beside a ${names(id)}.`}>
       <path stroke="#557481" d="M0 160H360" />
@@ -26,7 +27,7 @@ function Size({ id }: { id: Id }) {
       <path
         fill="#ffc47d"
         d={shapes[id]}
-        transform={`translate(54 160) scale(${(0.84 * animal(id).scale).toFixed(3)})`}
+        transform={`translate(54 160) scale(${(0.84 * a.scale).toFixed(3)})`}
       />
       <g fontSize="17" fill="#f5f3eb">
         <text x="0" y="184">
@@ -41,8 +42,7 @@ function Size({ id }: { id: Id }) {
 }
 
 // Seen from above, the nose to the top.
-function Sight({ id }: { id: Id }) {
-  const a = animal(id);
+function Sight({ id, a }: Profile) {
   const far = 104;
   const near = (far * a.leave) / a.look;
   const half = (a.view / 2) * (Math.PI / 180);
@@ -82,8 +82,8 @@ function Sight({ id }: { id: Id }) {
   );
 }
 
-function Day({ id }: { id: Id }) {
-  const { day } = animal(id);
+function Day({ a }: Profile) {
+  const { day } = a;
   let at = 0;
   return (
     <>
@@ -118,18 +118,21 @@ const sight: Record<Id, string> = {
 };
 
 export function Animal({ id }: { id: Id }) {
+  const a = animal(id);
+  if (!fauna || !a) return <FoodWeb />;
+  const { roundMinutes } = fauna;
   return (
     <>
       <div className="system grid md:grid-cols-2 gap-10 items-start">
         <figure>
-          <Size id={id} />
+          <Size id={id} a={a} />
           <figcaption>
             <h2>Beside you</h2>
             <p>A grown {names(id)} and a pilot, drawn to the same scale.</p>
           </figcaption>
         </figure>
         <figure>
-          <Sight id={id} />
+          <Sight id={id} a={a} />
           <figcaption>
             <h2>What it sees</h2>
             <p>
@@ -146,7 +149,7 @@ export function Animal({ id }: { id: Id }) {
           One round takes {Number(roundMinutes.toFixed(1))} minutes, then it starts again. These are
           the shares of its time without the walks in between.
         </p>
-        <Day id={id} />
+        <Day id={id} a={a} />
       </section>
       <FoodWeb />
     </>

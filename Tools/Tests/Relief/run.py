@@ -18,6 +18,8 @@ def run():
     check = "TerrainFlights" if flights else "ReliefChecks"
     if sys.argv[1:] == ["--damp"]:
         check = "DampChecks"
+    if sys.argv[1:] == ["--wet"]:
+        check = "WetChecks"
     if sys.argv[1:] == ["--hoarbroom"]:
         check = "HoarbroomChecks"
     files[Path(f"Assets/Heliopause/Runtime/{check}.cs")] = (HERE / f"{check}.cs").read_bytes()

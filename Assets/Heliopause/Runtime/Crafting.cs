@@ -109,7 +109,7 @@ namespace Heliopause
                 if(!print.Real || !Array.Exists(print.Cost,c=>c.what==material)) continue;
                 string made=Items.Of(Stuff.Item(material)).Name.ToLowerInvariant();
                 string tool=Items.Of(print.Makes).Name.ToLowerInvariant();
-                return $"{Plain(ore)}. A furnace makes {made} for the {tool}. Check the recipe at your ship printer.";
+                return $"{Plain(ore)}. A furnace makes {made} for the {tool}. Check the recipe at {(print.Home?"a large printer in a home":"your ship printer")}.";
             }
             return null;
         }
@@ -117,6 +117,7 @@ namespace Heliopause
         static string Plural(Tool item) => item switch
         {
             Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills",
+            Tool.FieldSuit=>"field suits", Tool.ColdSuit=>"deep cold suits",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
         internal static string Plain(Matter ore) => ore switch
@@ -147,8 +148,14 @@ namespace Heliopause
         CrewMakers Remote => game.Crew?.Active==true?game.Crew.Get<CrewMakers>():null;
         ShipType Ship => Guest?game.ObservedHull:game.Hull;
 
-        // What a pilot can reach for a print: the pack, and aboard the own ship its stores.
-        int Available(Tool item) => game.Pack.Store.Holds(item)+(Guest?0:game.Stores.Holds(item));
+        // The home whose large printer this pilot has open, or null.
+        internal HomeSite Yard => game.Pack.Printer==this?game.Pack.LockerSite:null;
+        // What the open page is about.
+        internal MakerState Shown => Yard is HomeSite site?Benches.State(site,game.Pack.Locker):State;
+
+        // What a pilot can reach for a print: the pack, and aboard the own ship its stores. At a home
+        // it is what the ledger will take from, or the page would promise too much.
+        int Available(Tool item) => game.Pack.Store.Holds(item)+(Yard is HomeSite site?site.Lockers[game.Pack.Locker].Holds(item)+(game.Home.Aboard(site)?.Holds(item)??0):Guest?0:game.Stores.Holds(item));
         internal int Has(Substance s) => Available(Stuff.Item(s));
         internal int Raw(Matter ore) => Available(Stuff.Item(ore));
 
@@ -174,6 +181,8 @@ namespace Heliopause
         internal bool Begin(int index)
         {
             ref readonly var row=ref Print.Table[index];
+            if(Yard is HomeSite site) return Begin(site,index);
+            if(row.Home) return false;
             if(Guest && row.Makes==Tool.Box) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
@@ -184,6 +193,53 @@ namespace Heliopause
             game.SwitchSound(true);
             return true;
         }
+        // The ledger takes the bars and starts the work in one step, for guests on the host's machine.
+        bool Begin(HomeSite site,int index)
+        {
+            if(!Print.Table[index].Home || Shown.Recipe!=0 || !Affords(Print.Table[index])) return false;
+            var no=game.Home.Submit(new HomeEdit { Action=HomeAction.Print, Site=site.Id, Revision=site.Revision, Fitting=game.Pack.Locker, State=(byte)(index+1) });
+            if(no!=HomeRefusal.None) { game.CrewNotice(HomeLedger.Explain(no)); return false; }
+            game.Pack.Recount();
+            game.SwitchSound(true);
+            return true;
+        }
+
+        internal string PromptAt(HomeSite site,ushort machine)
+        {
+            var state=Benches.State(site,machine);
+            if(state.Recipe==0) return "E   Open the large printer";
+            string name=Items.Of(Print.Table[state.Recipe-1].Makes).Name;
+            return state.Finished?"E   Take the "+name.ToLowerInvariant():$"E   Open the large printer     {name}, {100*state.Done:0}%{(state.Starved?"    Almost no power":"")}";
+        }
+
+        internal void Use(HomeSite site,ushort machine)
+        {
+            if(Benches.State(site,machine).Finished) Take(site,machine);
+            else game.Pack.Unlock(game,this,site,machine);
+        }
+
+        // A suit fills one place of the pack and shuts another.
+        void Take(HomeSite site,ushort machine)
+        {
+            if(!site.Lockers.TryGetValue(machine,out var tray)) return;
+            var state=Benches.State(site,machine);
+            if(!state.Finished) return;
+            var suit=Print.Table[state.Recipe-1].Makes;
+            int slot=Array.FindIndex(tray.Slots,s=>s.Item==suit);
+            if(slot<0) return;
+            var pack=game.Pack.Store;
+            var item=tray.Slots[slot].Item;
+            int free=0, own=pack.Free(item,Inventory.BeltSize);
+            for(int i=0;i<pack.Slots.Length;i++) if(pack.Slots[i].Empty && pack.Takes(i,item)) free++;
+            if(free<(Outfits.Is(item)?2:1)) { game.CrewNotice("No room in the pack. A suit takes two places"); return; }
+            if(game.Crew?.Active==true && !game.Crew.IsHost) { if(game.Crew.Get<CrewHomes>().Fetch(site,machine,slot,own)) game.SwitchSound(true); return; }
+            if(!Items.Move(tray,slot,tray.Revision,pack,own,pack.Revision)) return;
+            game.Pack.Recount();
+            game.Home.Touch();
+            game.CrewNotice(Items.Of(item).Name+" taken",2);
+            game.SwitchSound(true);
+        }
+
         // A friend's print was not to be. What went in comes out again.
         internal void Refund(int recipe)
         {
@@ -194,7 +250,7 @@ namespace Heliopause
 
         internal bool Start(int recipe)
         {
-            if(own.Recipe!=0 || recipe<1 || recipe>Print.Table.Length || !Print.Table[recipe-1].Real) return false;
+            if(own.Recipe!=0 || recipe<1 || !Print.Aboard(recipe) || !Print.Table[recipe-1].Real) return false;
             own=new MakerState { Kind=MakerState.Printer, Recipe=(byte)recipe, Running=true };
             return true;
         }
@@ -304,7 +360,8 @@ namespace Heliopause
 
         internal void Use()
         {
-            if(State.Finished) Take();
+            if(Yard is HomeSite site) { if(Shown.Finished) Take(site,game.Pack.Locker); }
+            else if(State.Finished) Take();
             else game.Pack.Unlock(game,this);
         }
 
@@ -331,7 +388,7 @@ namespace Heliopause
             else foreach(var store in new[]{game.Pack.Store,game.Stores}) foreach(var s in store.Slots) if(!s.Empty) held.Add(s.Item);
             own=new MakerState { Kind=MakerState.Printer };
             int row=state.Printing is >0 and <Stuff.Range?Print.Row((Tool)state.Printing):0;
-            if(row==0 || !Print.Table[row-1].Real || !(state.Printed is >=0 and <=1)) return;
+            if(!Print.Aboard(row) || !Print.Table[row-1].Real || !(state.Printed is >=0 and <=1)) return;
             own.Recipe=(byte)row;
             own.Done=state.Printed;
             own.Running=own.Done<1;

@@ -228,7 +228,7 @@ namespace Heliopause
             if(third)
                 for(int i=0;i<6;i++)
                 {
-                    crew.Get<CrewTracks>().Strike(game.transform.position,Vector3.forward,true);
+                    crew.Get<CrewTracks>().Strike(game.transform.position,Vector3.forward,true,false);
                     yield return new WaitForSeconds(.2f);
                 }
             else yield return Wait("friend leaves a boot print at "+at,()=>(game.GetComponent<Footprints>()?.Count??0)>prints,10);

@@ -1,6 +1,6 @@
 // Runtime/RobotPlan.cs, Items.cs, HomePad.cs, RobotAway.cs, HomeShape.cs, PadSurvey.cs.
 import { photos, work } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { weight } from "../../lib/stock";
 export default {
   name: "Landing pad",
   since: "0111",
@@ -12,7 +12,7 @@ export default {
     ["Standard pad", "6 × 6", "m"],
     ["Per plate", "1", "crate"],
     ["Stock", "480", "kg"],
-    ["With one robot", String(480 + kg("Charger")), "kg"],
+    weight("With one robot", ["Charger"], 480),
   ],
   sections: [
     {

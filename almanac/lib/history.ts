@@ -1,4 +1,5 @@
 import type { Entry } from "./catalog";
+import { SourceError } from "./game";
 
 type Change = { text: string; ids: string[] };
 type Build = { number: string; date?: string; changes: Change[] };
@@ -56,9 +57,9 @@ export function history(
         )
         .map(({ id }) => id);
       current.changes.push({ text, ids });
-    } else throw Error(`Unexpected change list line: ${line}`);
+    } else throw new SourceError(`Unexpected change list line: ${line}`);
   }
-  if (!builds.length) throw Error("Empty change list");
+  if (!builds.length) throw new SourceError("Empty change list");
   if (dates.size) builds[0].date ??= today;
   // Entries also point to builds from before the change lists.
   dates.set("0008", "2026-12-24");

@@ -24,6 +24,7 @@ it("puts each ore on the worlds the game gives it", () => {
   expect(worlds("Opal")).toEqual(["none", "some", "none", "none"]);
 });
 it("agrees with the flight guide on what the furnace makes", () => {
+  if (!pulse) throw Error("Missing pulse");
   for (const name of [
     "Steel",
     "Glass",

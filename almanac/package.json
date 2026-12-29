@@ -3,7 +3,7 @@
  "private": true,
  "scripts": {
   "check": "node discover.mjs && biome check . && next typegen && tsc --noEmit && vitest run",
-  "build": "node discover.mjs && node brand.mjs && next build && node verify.mjs"
+  "build": "node discover.mjs && node brand.mjs && ALMANAC_EXPORT=1 next build && node verify.mjs"
  },
  "dependencies": {
   "next": "^16.5.3",

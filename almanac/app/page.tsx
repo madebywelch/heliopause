@@ -1,4 +1,5 @@
 import { entries } from "../lib/entries";
+import { system } from "../lib/source";
 import { ReadableOrbits } from "./drawings";
 import Fleet from "./fleet";
 export default function Home() {
@@ -36,20 +37,22 @@ export default function Home() {
           </a>
         ))}
       </div>
-      <figure className="system grid md:grid-cols-2 items-center gap-6">
-        <figcaption>
-          <p className="label">The solar system</p>
-          <h2>From Ochre to Rime</h2>
-          <p>
-            Start on Vesper, orbited by Cinder. Head inward for the heat of Ochre or outward to the
-            snowfields of Lumen and its frozen moon, Rime.
-          </p>
-          <p className="details mt-4">
-            <a href="/system/#compare">Compare the four worlds ↗</a>
-          </p>
-        </figcaption>
-        <ReadableOrbits />
-      </figure>
+      {system && (
+        <figure className="system grid md:grid-cols-2 items-center gap-6">
+          <figcaption>
+            <p className="label">The solar system</p>
+            <h2>From Ochre to Rime</h2>
+            <p>
+              Start on Vesper, orbited by Cinder. Head inward for the heat of Ochre or outward to
+              the snowfields of Lumen and its frozen moon, Rime.
+            </p>
+            <p className="details mt-4">
+              <a href="/system/#compare">Compare the four worlds ↗</a>
+            </p>
+          </figcaption>
+          <ReadableOrbits />
+        </figure>
+      )}
     </>
   );
 }

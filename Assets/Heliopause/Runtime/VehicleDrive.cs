@@ -549,9 +549,31 @@ namespace Heliopause
             return found;
         }
 
+        internal bool SlideOnDeck(Vector3 travel,bool open)
+        {
+            if(!open && !Docked) return false;
+            Physics.SyncTransforms();
+            ObserveCrew();
+            var ride=game.Mounted;
+            var at=Root.position;
+            var facing=Root.rotation;
+            // Keep the last clear pose even when a frame spans a whole obstacle.
+            int steps=Mathf.Max(1,Mathf.CeilToInt(travel.magnitude/.05f));
+            for(int i=1;i<=steps;i++)
+            {
+                var next=at+travel*((float)i/steps);
+                if(!open && !Hold.Holds(Spec,next,facing) ||
+                    game.Seat==Expedition.Station.Walking && SuitGap(Spec,Quaternion.Inverse(facing)*(game.transform.position-next))<0 ||
+                    ride!=null && Physics.ComputePenetration(chassis,next,facing,ride.chassis,ride.Root.position,ride.Root.rotation,out _,out _) ||
+                    Obstacle(next,facing,out _,Vector3.zero,parked:true)) return false;
+                Root.position=next;
+            }
+            return true;
+        }
+
         bool Obstructed(Vector3 feet,Quaternion attitude,out Vector3 normal) => Obstacle(feet,attitude,out normal,Vector3.zero);
 
-        bool Obstacle(Vector3 feet,Quaternion attitude,out Vector3 normal,Vector3 velocity)
+        bool Obstacle(Vector3 feet,Quaternion attitude,out Vector3 normal,Vector3 velocity,bool parked=false)
         {
             normal=Vector3.zero;
             if(CrewInLane(feet,attitude))
@@ -562,7 +584,16 @@ namespace Heliopause
             var up=attitude*Vector3.up;
             var shape=Spec.Shape;
             var center=feet+up*shape.Lift;
-            int count=Physics.OverlapBoxNonAlloc(center,shape.Half,
+            // A parked Drover is wider and lower than its driving clearance.
+            var half=shape.Half;
+            if(parked)
+            {
+                var low=Vector3.Min(Vector3.up*shape.Lift-half,shape.Center-shape.Size*.5f);
+                var high=Vector3.Max(Vector3.up*shape.Lift+half,shape.Center+shape.Size*.5f);
+                center=feet+attitude*((low+high)*.5f);
+                half=(high-low)*.5f;
+            }
+            int count=Physics.OverlapBoxNonAlloc(center,half,
                 solids,attitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(count==solids.Length) return true;
             // One that is put somewhere may stand below the hook that brought it.

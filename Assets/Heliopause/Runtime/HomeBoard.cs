@@ -157,7 +157,9 @@ namespace Heliopause
                 double work=site.Power.Now.Press;
                 Row("Press",work,site.Stock>=HomeLedger.Heap?"Yard is full":work>.005?$"makes {work*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for the battery");
             }
-            if(site.Has(HomeKind.Furnace) && y>=-52)
+            if(site.Has(HomeKind.Printer) && y>=-52)
+                Row(site.Has(HomeKind.Furnace)?"Machines":"Printer",site.Power.Now.Heat,site.Power.Now.Heat>.005?"Working":Furnaces.Load(site)>0?"Needs power":"Idle");
+            else if(site.Has(HomeKind.Furnace) && y>=-52)
             {
                 double heat=site.Power.Now.Heat;
                 Row("Furnace",heat,heat>=.9*Furnace.KW?"Melts at full heat":heat>=Furnace.Least?$"Melts. Could take {Furnace.KW:0}":heat>.005?"Almost no power":"Cold");
@@ -346,9 +348,9 @@ namespace Heliopause
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.Locker=>"E   Open locker",
-                    HomeKind.Printer=>$"E   Open printer    {view.Site.Lockers[fitting].Kg:0} kg"+(view.Site.Power.Dark?"    No power":""),
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),
+                    HomeKind.Printer=>Full || Home.Carried!=null?"Hands full":Goods.PromptAt(view.Site,fitting)+$"    F   Storage   {view.Site.Lockers[fitting].Kg:0} kg"+(view.Site.Power.Dark?"    No power":""),
                     HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
@@ -445,6 +447,11 @@ namespace Heliopause
 
         internal void NameHome()
         {
+            if(homeView!=null && !Full && Home.Carried==null && homeView.Site.Fittings.TryGetValue(homeFitting,out var machine) && machine.Kind==HomeKind.Printer)
+            {
+                OpenLocker(homeView.Site,homeFitting);
+                return;
+            }
             if(homeView!=null && homeFitting!=0 && homeView.Site.Fittings.TryGetValue(homeFitting,out var panel) && panel.Kind==HomeKind.Panel && Mendable(homeView.Site))
             {
                 var home=homeView.Site;
@@ -485,6 +492,7 @@ namespace Heliopause
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
                 if(thing.Kind==HomeKind.Panel) { Board.Next(); SwitchSound(true); return; }
                 if(thing.Kind==HomeKind.PowerPost) { HandlePost(site); return; }
+                if(thing.Kind==HomeKind.Printer) { if(!Full && Home.Carried==null) Goods.Use(site,homeFitting); return; }
                 if(HomeShape.Opens(thing.Kind))
                 {
                     OpenLocker(site,homeFitting);
@@ -513,7 +521,7 @@ namespace Heliopause
 
         internal void LockerShut(HomeSite site,ushort locker)
         {
-            if(Home.Of(site) is HomeField.View v && v.Root && site.Fittings.TryGetValue(locker,out var thing)) Home.Lockers(false,v.Root.TransformPoint(thing.Position+Vector3.up));
+            if(Home.Of(site) is HomeField.View v && v.Root && site.Fittings.TryGetValue(locker,out var thing) && HomeShape.Opens(thing.Kind)) Home.Lockers(false,v.Root.TransformPoint(thing.Position+Vector3.up));
             Home.Touch();
         }
     }

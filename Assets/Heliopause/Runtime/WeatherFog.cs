@@ -3,43 +3,102 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Interpolate fixed surveys. Moving the grid by a cell preserves the
-    // shared edge, including when the two sides disagree about condensation.
-    sealed class WeatherFog
+    // A map of the bank around the observer, fixed to the ground: how dense it is
+    // and where its floor lies. Sightlines read it along their way, so a bank stands
+    // where it is damp however the ship moves. Match PanFog in AerialPerspective.hlsl.
+    sealed class WeatherFog : IDisposable
     {
-        const int Step=48;
-        readonly (int x,int z,WorldClimate.OchreAir air)[] sites=new (int,int,WorldClimate.OchreAir)[4];
-        uint seed;
+        const int Side=32, Step=96, Refresh=24;
+        // A survey takes about half a millisecond, so few are made in one frame.
+        const double Budget=.6;
+        const float Deep=5;
+        static readonly int Fog=Shader.PropertyToID("_PanFog"), Grid=Shader.PropertyToID("_PanGrid"),
+            Slab=Shader.PropertyToID("_PanSlab"), Map=Shader.PropertyToID("_PanMap");
+        static readonly Vector2Int[] Nearest=Order();
 
-        Vector2 Sample(int x,int z,double seconds)
+        struct Site
         {
-            ref var site=ref sites[(x&1)+2*(z&1)];
-            if(site.air==null || site.x!=x || site.z!=z)
-                site=(x,z,new WorldClimate.OchreAir(x*Step,z*Step));
-            float density=site.air.At(BinarySystem.Time,seconds).FogDensity;
-            return new Vector2(density,density*site.air.Floor);
+            internal WorldClimate.OchreAir Air;
+            internal int X,Z;
+            internal float Target,Shown;
+        }
+        readonly Site[] sites=new Site[Side*Side];
+        readonly System.Diagnostics.Stopwatch watch=new();
+        Texture2D map;
+        uint seed;
+        int next;
+
+        static Vector2Int[] Order()
+        {
+            var order=new Vector2Int[Side*Side];
+            for(int i=0;i<order.Length;i++) order[i]=new(i%Side-Side/2+1,i/Side-Side/2+1);
+            Array.Sort(order,(a,b)=>a.sqrMagnitude.CompareTo(b.sqrMagnitude));
+            return order;
         }
 
-        internal void Upload(Expedition game,double east,double north,float height,float altitude,bool roofed)
+        static float Density(in Site site,double seconds) => site.Air.At(BinarySystem.Time,seconds).FogDensity;
+
+        // East and north are map metres of the scenery's origin, height its datum.
+        internal void Upload(Expedition game,double east,double north,float height,float altitude,bool roofed,float dt)
         {
-            Vector4 bank=default;
-            if(OceanWorld.World==OceanWorld.Ochre && altitude<300 && !roofed)
+            if(OceanWorld.World!=OceanWorld.Ochre || altitude>=300 || roofed || SolarSystem.Observe(game).Direction.y>.05f)
             {
-                uint current=OceanWorld.Seed(OceanWorld.World);
-                if(current!=seed) { Array.Clear(sites,0,sites.Length); seed=current; }
-                int x=(int)Math.Floor(east/Step),z=(int)Math.Floor(north/Step);
-                float u=(float)(east/Step-x),v=(float)(north/Step-z);
-                double t=game.weather.Airflow.Seconds;
-                var fog=Vector2.Lerp(Vector2.Lerp(Sample(x,z,t),Sample(x+1,z,t),u),
-                    Vector2.Lerp(Sample(x,z+1,t),Sample(x+1,z+1,t),u),v);
-                if(fog.x>0)
-                {
-                    float floor=fog.y/fog.x;
-                    float fade=Mathf.Clamp01((300-altitude)/120);
-                    bank=new Vector4(fog.x*fade,height-floor,game.Outside && game.Tools?.Current==Inventory.Tool.Lamp ? 1 : 0,0);
-                }
+                Shader.SetGlobalVector(Fog,Vector4.zero);
+                return;
             }
-            Shader.SetGlobalVector("_PanFog",bank);
+            uint current=OceanWorld.Seed(OceanWorld.World);
+            if(current!=seed) { Array.Clear(sites,0,sites.Length); seed=current; }
+            int x=(int)Math.Floor(east/Step), z=(int)Math.Floor(north/Step);
+            double seconds=game.weather.Airflow.Seconds;
+            watch.Restart();
+            foreach(var offset in Nearest)
+            {
+                int sx=x+offset.x, sz=z+offset.y;
+                ref var site=ref sites[(sx&Side-1)+Side*(sz&Side-1)];
+                if(site.Air!=null && site.X==sx && site.Z==sz) continue;
+                site=new Site { Air=new(sx*(double)Step,sz*(double)Step),X=sx,Z=sz };
+                site.Target=Density(site,seconds);
+                if(watch.Elapsed.TotalMilliseconds>Budget) break;
+            }
+            for(int i=0;i<Refresh;i++)
+            {
+                ref var site=ref sites[next=(next+1)%sites.Length];
+                if(site.Air!=null) site.Target=Density(site,seconds);
+            }
+            if(!map) map=new Texture2D(Side,Side,TextureFormat.RGHalf,false,true)
+                { name="Pan fog",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave };
+            var texels=map.GetRawTextureData<Unity.Mathematics.half2>();
+            float ease=1-Mathf.Exp(-dt), low=float.MaxValue, high=float.MinValue;
+            for(int i=0;i<sites.Length;i++)
+            {
+                ref var site=ref sites[i];
+                // A cell that fell behind says nothing until it is surveyed anew.
+                bool about=site.Air!=null && Math.Abs(site.X-x)<=Side/2 && Math.Abs(site.Z-z)<=Side/2;
+                site.Shown=about ? Mathf.Lerp(site.Shown,site.Target,ease) : 0;
+                if(site.Shown<.001f) { texels[i]=default; continue; }
+                float floor=site.Air.Floor-height;
+                low=Mathf.Min(low,floor);
+                high=Mathf.Max(high,floor+Deep);
+                // Floors weighted by density keep dry neighbours out of the blend.
+                texels[i]=new(new Unity.Mathematics.float2(site.Shown,site.Shown*floor));
+            }
+            if(high<low) { Shader.SetGlobalVector(Fog,Vector4.zero); return; }
+            map.Apply(false);
+            const double turn=Side*(double)Step;
+            static float Wrap(double v) => (float)(v-Math.Floor(v));
+            double scale=Math.Max(.05,Math.Cos(east/OceanWorld.Radius));
+            Shader.SetGlobalTexture(Map,map);
+            Shader.SetGlobalVector(Grid,new Vector4(Wrap((east/Step+.5)/Side),Wrap((north/Step+.5)/Side),(float)(1/turn),(float)(1/(turn*scale))));
+            // The planet curves away by less than a metre within the map.
+            Shader.SetGlobalVector(Slab,new Vector4(low-1,high,height));
+            Shader.SetGlobalVector(Fog,new Vector4(Mathf.Clamp01((300-altitude)/120),
+                game.Outside && game.Tools?.Current==Inventory.Tool.Lamp ? 1 : 0));
+        }
+
+        public void Dispose()
+        {
+            if(map) UnityEngine.Object.Destroy(map);
+            map=null;
         }
     }
 }

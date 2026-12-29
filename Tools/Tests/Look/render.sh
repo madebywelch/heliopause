@@ -35,6 +35,7 @@ trap 'rmdir "$cache/.running"' EXIT
 for part in Assets Packages ProjectSettings; do
     rsync -a --delete "$source_root/$part/" "$cache/$part/"
 done
+cp "$tools/TidefeltViews.cs" "$cache/Assets/Heliopause/Editor/"
 cp "$tools/HemlingViews.cs" "$cache/Assets/Heliopause/Editor/"
 cp "$tools/StoveViews.cs" "$tools/StoveRootCheck.cs" "$cache/Assets/Heliopause/Editor/"
 cp "$tools/LookViews.cs" "$tools/BodyViews.cs" "$tools/OrbitViews.cs" "$tools/SizeViews.cs" "$tools/HourViews.cs" "$tools/NavViews.cs" "$tools/WreckViews.cs" "$tools/DrayViews.cs" "$tools/SwiftViews.cs" "$tools/FarViews.cs" "$tools/ShadeViews.cs" "$tools/ShadeProbe.compute" "$tools/GroundViews.cs" "$tools/SeenGround.shader" "$tools/TetherViews.cs" "$tools/OpenDoorViews.cs" "$tools/BlowoutViews.cs" "$tools/DriveViews.cs" "$tools/ContactViews.cs" "$tools/HoleViews.cs" "$tools/VisorViews.cs" "$tools/MirrorViews.cs" "$tools/CloudViews.cs" "$tools/CloudReference.shader" "$tools/MinuteViews.cs" "$tools/LifeCostViews.cs" "$tools/PlacesViews.cs" "$tools/LivesViews.cs" "$tools/ClimberViews.cs" "$tools/WingViews.cs" "$tools/NatureViews.cs" "$tools/MeetingViews.cs" "$tools/SwimViews.cs" "$tools/SeabedViews.cs" "$tools/SwimDepth.shader" "$tools/TitleViews.cs" "$tools/MenuViews.cs" "$tools/MenuDepth.shader" "$tools/ShoreViews.cs" "$tools/WadeViews.cs" "$tools/SurfViews.cs" "$tools/SeaProbe.shader" "$tools/../Ores/OreViews.cs" "$cache/Assets/Heliopause/Editor/"

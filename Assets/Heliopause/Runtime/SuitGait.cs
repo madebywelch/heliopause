@@ -62,8 +62,9 @@ namespace Heliopause
         internal struct BootTurn
         {
             internal float Yaw, Lift;
+            internal float3 Step;
             internal readonly float3 Around(float3 sole) =>
-                Yaw==0?sole:rotate(Unity.Mathematics.quaternion.RotateY(radians(Yaw)),sole);
+                Step+(Yaw==0?sole:rotate(Unity.Mathematics.quaternion.RotateY(radians(Yaw)),sole));
         }
 
         internal readonly BootTurn Boot(int side)

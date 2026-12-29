@@ -234,7 +234,7 @@ namespace Heliopause
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             bool roofed = game.Below || onFoot && GroundLedger.Cover(east + observer.x, height + observer.y, north + observer.z) > 0;
-            fogBank.Upload(game,east+observer.x,north+observer.z,height,eyeAltitude,roofed);
+            fogBank.Upload(game,east,north,height,eyeAltitude,roofed,dt);
             Rain(game, relativeWind, inverse, roofed ? 0 : air.Rain, dt);
 
             float flash = air.Flash*game.Settings.Flash;
@@ -513,6 +513,7 @@ namespace Heliopause
             islands?.Dispose();
             if (quitting) ReliefMap.Release();
             Snow?.Dispose();
+            fogBank.Dispose();
         }
 
         void OnDisable()

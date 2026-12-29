@@ -5,6 +5,7 @@ import { hose, ranges, sealing, wells } from "./ground";
 const guide = readFileSync("../docs/flight-guide.md", "utf8");
 
 it("agrees with the flight guide on the soil hose", () => {
+  if (!hose) throw Error("Missing ground data");
   expect(guide).toContain(`from ${hose.narrow} to ${hose.wide} m`);
   expect(guide).toContain(`It holds ${hose.holds} m³`);
   expect(guide).toContain(`down to ${hose.deepest} m`);
@@ -12,6 +13,7 @@ it("agrees with the flight guide on the soil hose", () => {
   expect(hose.fell).toBe(1.5);
 });
 it("reads wells and their tank", () => {
+  if (!wells) throw Error("Missing ground data");
   expect(guide).toContain(`the ${wells.reach} m drill limit`);
   expect(wells.oil).toMatchObject({ shallow: 12, deep: 25, tooDeep: 300, litres: 14000 });
   expect(wells.oil.flow).toBeCloseTo(35, 0);
@@ -21,6 +23,7 @@ it("reads wells and their tank", () => {
   expect(wells.time(18)).toBeCloseTo(74.6, 0);
 });
 it("reads foam and the edges of the plants", () => {
+  if (!ranges || !sealing) throw Error("Missing ground data");
   expect(sealing).toMatchObject({ spray: 20, dry: 10, firm: 1, store: 10, fill: 7 });
   expect(ranges["vesper-plants"][0][1].slice(0, 2)).toEqual([2, 8]);
   expect(ranges["lumen-plants"][1][1]).toEqual([-5, -3, 6, 8]);

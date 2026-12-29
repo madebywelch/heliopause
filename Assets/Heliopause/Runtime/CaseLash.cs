@@ -10,7 +10,8 @@ namespace Heliopause
     //
     // The web is drawn tight over a cut through the cases themselves, so it lies on what is
     // there. It goes across the ship from rail to rail. Over a case that stands on the rail at
-    // the wall it goes along her, with both hooks in that rail.
+    // the wall it goes along her, with both hooks in that rail. A vehicle carries no strap:
+    // it goes to another rail, or along the one under the case.
     sealed class CaseLash
     {
         // Tools/Blender/dray/hold.py, hold_deck: the rails, and the pockets between their rungs.
@@ -23,11 +24,12 @@ namespace Heliopause
         const float Top=1.6f;
         // Of a hook: half its room along a pocket, from the middle of the slot to the steel it
         // pulls on, the same at a rung, the height of its pin, and from there to the web.
-        const float Slide=.025f, Lip=.0095f, Rung=.033f, Pin=.020f, Shank=.046f;
+        const float Slide=.025f, Lip=.0095f, Rung=.033f;
+        internal const float Pin=.020f, Shank=.046f;
         // What a hook keeps clear of a case, and how far along a rail it may be from it.
         const float Clear=.035f, Far=1.5f;
         // From the pin of its hook to the middle of the ratchet.
-        const float Ratchet=.150f;
+        internal const float Ratchet=.150f;
 
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static Material web;
@@ -39,9 +41,22 @@ namespace Heliopause
 
         readonly GameObject band;
         readonly Mesh mesh;
-        readonly Transform[] claws=new Transform[2], shanks=new Transform[2];
-        readonly Transform lever;
+        internal sealed class Fittings
+        {
+            internal readonly Transform[] Claws=new Transform[2], Shanks=new Transform[2];
+            internal readonly Transform Lever;
+
+            internal Fittings(Transform parent)
+            {
+                if(!web) Cast();
+                for(int i=0;i<2;i++) (Claws[i],Shanks[i])=(claw.Instance(parent),shank.Instance(parent));
+                Lever=ratchet.Instance(parent);
+            }
+        }
+
+        readonly Fittings fittings;
         readonly List<Transform> near=new();
+        readonly List<(Pose at,Vector2 half)> wheels=new();
         readonly List<Vector2> cut=new(), path=new();
         int laid;
 
@@ -55,8 +70,7 @@ namespace Heliopause
             band.transform.SetParent(frame,false);
             band.AddComponent<MeshFilter>().sharedMesh=mesh;
             band.AddComponent<MeshRenderer>().sharedMaterial=Web;
-            for(int i=0;i<2;i++) (claws[i],shanks[i])=(claw.Instance(band.transform),shank.Instance(band.transform));
-            lever=ratchet.Instance(band.transform);
+            fittings=new Fittings(band.transform);
         }
 
         // Millimetres. X is the breadth of the web, Y away from the case.
@@ -101,7 +115,7 @@ namespace Heliopause
         }
 
         // Over this case, among all that stand in the hold. Nothing hides it.
-        internal void Show(Transform at,List<Transform> standing)
+        internal void Show(Transform at,List<Transform> standing,List<(VehicleSpec spec,Pose at)> parked)
         {
             if(band.activeSelf!=(bool)at) band.SetActive(at);
             if(!at) return;
@@ -116,6 +130,13 @@ namespace Heliopause
                 if(off.y>.2f && new Vector2(off.x,off.z).sqrMagnitude<.09f) continue;
                 near.Add(other);
                 key=key*31+Mark(other);
+            }
+            wheels.Clear();
+            foreach(var (spec,place) in parked)
+            {
+                if(Abs(place.position.z-at.localPosition.z)>Far+spec.Shape.BayEnd+.1f) continue;
+                wheels.Add((place,new Vector2(spec.Shape.Bay,spec.Shape.BayEnd)));
+                key=(key*31+place.position.GetHashCode())*31+place.rotation.GetHashCode();
             }
             if(key==laid) return;
             laid=key;
@@ -172,6 +193,8 @@ namespace Heliopause
 
         static float Pocket(int i) => First+Pitch*Clamp(i,0,Pockets-1);
 
+        internal static float AtRung(float z,float pull) => Pocket(RoundToInt((z-First)/Pitch))+pull*Rung;
+
         // From the next free rail on one side to the next on the other. Where the web can also
         // go under the grip a little to the side, it does.
         bool Across(Transform at,out Line best)
@@ -199,15 +222,16 @@ namespace Heliopause
             return least<float.PositiveInfinity;
         }
 
-        // Fore and aft over a case that stands on a rail.
+        // Fore and aft over a case that stands on a rail, or against the one at the wall.
         bool Lengthwise(Transform at,out Line line)
         {
             line=default;
             var p=at.localPosition;
-            float rail=p.x<0 ? Rails[0] : Rails[^1];
+            float rail=Rails[0];
+            foreach(float x in Rails) if(Abs(x-p.x)<Abs(rail-p.x)) rail=x;
             var (low,high)=Extent(at,Vector3.right);
             if(rail<low-.05f || rail>high+.05f) return false;
-            float x=Clamp(rail,low+.03f,high-.03f);
+            float web=Clamp(rail,low+.03f,high-.03f);
             float aft=float.NaN, fore=float.NaN;
             int middle=RoundToInt((p.z-First)/Pitch);
             for(int k=0;k<=Far/Pitch;k++)
@@ -216,20 +240,20 @@ namespace Heliopause
                 if(float.IsNaN(fore) && middle+k<Pockets && Pocket(middle+k)-Rung>p.z && Free(at,new Vector2(rail,Pocket(middle+k)-Rung),Vector2.right)) fore=Pocket(middle+k)-Rung;
             }
             if(float.IsNaN(aft) || float.IsNaN(fore)) return false;
-            line=new Line { Along=Vector3.forward, From=aft, To=fore, Hooks=-rail, Web=-x };
+            line=new Line { Along=Vector3.forward, From=aft, To=fore, Hooks=-rail, Web=-web };
             return true;
         }
 
         // In a corner no rail is free on one side. There it goes straight down beside the case.
-        static Line Short(Transform at)
+        Line Short(Transform at)
         {
             float x=at.localPosition.x, z=at.localPosition.z;
             var (low,high)=Extent(at,Vector3.right);
             var (port,starboard)=(low-.03f,high+.03f);
-            for(int i=0;i<Rails.Length;i++) if(Rails[i]<low-Clear) port=Rails[i]+Lip;
-            for(int i=Rails.Length-1;i>=0;i--) if(Rails[i]>high+Clear) starboard=Rails[i]-Lip;
             float pocket=Pocket(RoundToInt((z-First)/Pitch));
             z=Clamp(z,pocket-Slide,pocket+Slide);
+            for(int i=0;i<Rails.Length;i++) if(Rails[i]<low-Clear && !Parked(at,new Vector2(Rails[i],z))) port=Rails[i]+Lip;
+            for(int i=Rails.Length-1;i>=0;i--) if(Rails[i]>high+Clear && !Parked(at,new Vector2(Rails[i],z))) starboard=Rails[i]-Lip;
             return new Line { Along=Vector3.right, From=port, To=starboard, Hooks=z, Web=z };
         }
 
@@ -242,9 +266,11 @@ namespace Heliopause
             return (middle-reach,middle+reach);
         }
 
-        // Whether nothing stands where the hook goes in, over the breadth of the web.
+        // Whether nothing stands where the hook goes in, over the breadth of the web, and no
+        // vehicle on the way there.
         bool Free(Transform at,Vector2 spot,Vector2 broad)
         {
+            if(Parked(at,spot)) return false;
             for(int k=-1;k<=1;k++)
             {
                 var p=spot+broad*(k*.03f);
@@ -252,6 +278,31 @@ namespace Heliopause
                 foreach(var other in near) if(Covers(other,p)) return false;
             }
             return true;
+        }
+
+        // Whether a vehicle stands on the hook or anywhere between it and the case.
+        bool Parked(Transform at,Vector2 spot)
+        {
+            foreach(var (place,half) in wheels)
+            {
+                Vector2 Beside(float x,float z)
+                {
+                    var off=Quaternion.Inverse(place.rotation)*new Vector3(x-place.position.x,0,z-place.position.z);
+                    return new Vector2(off.x,off.z);
+                }
+                var from=Beside(at.localPosition.x,at.localPosition.z);
+                var way=Beside(spot.x,spot.y)-from;
+                float enter=0, leave=1;
+                for(int k=0;k<2 && enter<=leave;k++)
+                {
+                    float room=half[k]+Clear;
+                    if(Abs(way[k])<1e-5f) { if(Abs(from[k])>=room) leave=-1; continue; }
+                    float a=(-room-from[k])/way[k], b=(room-from[k])/way[k];
+                    (enter,leave)=(Max(enter,Min(a,b)),Min(leave,Max(a,b)));
+                }
+                if(enter<=leave) return true;
+            }
+            return false;
         }
 
         static bool Covers(Transform at,Vector2 spot)
@@ -353,7 +404,7 @@ namespace Heliopause
             bool first=(path[1]-path[0]).sqrMagnitude>(path[^2]-path[^1]).sqrMagnitude;
             var (pin,up)=first ? (path[0],path[1]) : (path[^1],path[^2]);
             float run=(up-pin).magnitude, share=Min(Ratchet/run,.6f);
-            Set(lever,line,pin,up,Vector2.Lerp(pin,up,share),share,true);
+            Set(fittings.Lever,line,pin,up,Vector2.Lerp(pin,up,share),share,true);
             // The web itself ends at the bars of the two bows.
             (path[0],path[^1])=(Vector2.MoveTowards(path[0],path[1],Shank),Vector2.MoveTowards(path[^1],path[^2],Shank));
 
@@ -411,8 +462,8 @@ namespace Heliopause
         // The hook stands in the slot, the bow on its pin follows the web.
         void Fit(int end,in Line line,Vector2 pin,Vector2 up)
         {
-            claws[end].SetLocalPositionAndRotation(line.At(pin.x,0,line.Hooks),Quaternion.LookRotation(line.Along*(end==0 ? 1 : -1),Vector3.up));
-            Set(shanks[end],line,pin,up,pin,0,false);
+            fittings.Claws[end].SetLocalPositionAndRotation(line.At(pin.x,0,line.Hooks),Quaternion.LookRotation(line.Along*(end==0 ? 1 : -1),Vector3.up));
+            Set(fittings.Shanks[end],line,pin,up,pin,0,false);
         }
 
         // On the web between a pin and the case, with Z up the web or down to the pin.

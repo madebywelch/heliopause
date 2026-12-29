@@ -186,6 +186,7 @@ namespace Heliopause
                 if(own>=0!=theirs>=0) Report($"DIFFERS {what}: mat {part[0]} hid only for the {(own>=0==IsHost?"host":"guest")}");
             }
             Report(FormattableString.Invariant($"MATS {what}: {mine.Count} within 14 m, {both} hid on both screens, {here} only here, {there} only there, {none} on neither, {missing} unknown here, at most {late:F2} s apart"));
+            Verify(both>0 && here==0 && there==0,"the same mats hid on both screens after the "+what);
         }
 
         IEnumerator OpeningPair()

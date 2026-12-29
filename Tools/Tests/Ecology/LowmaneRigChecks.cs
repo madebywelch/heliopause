@@ -93,6 +93,15 @@ namespace Heliopause
             a.Graze=1;
             float lip=At(muzzle,lips).y;
             Check(raised>.4f && lip is >0 and <.19f,$"Lowmane lips come from {raised:F2} to {lip:F2} m on reaching the patch");
+            float soil=At(muzzle,lips).z;
+            foreach(float want in new[]{.3f,.45f,.6f,.75f})
+            {
+                a.Lip=want;
+                a.Feeding=true;
+                var tip=At(muzzle,lips);
+                Debug.Log($"LOOK Lowmane lips asked to {want:F2} m are at {tip.y:F2} m, {tip.z:F2} m ahead, {soil:F2} m at the soil");
+                Check(Mathf.Abs(tip.y-want)<.08f && Mathf.Abs(tip.z-Forage.Reach(kind))<.3f,$"Lowmane lips meet the edge of a fan at {want:F2} m");
+            }
         }
     }
 }

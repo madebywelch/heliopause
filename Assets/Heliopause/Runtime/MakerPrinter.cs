@@ -96,11 +96,11 @@ namespace Heliopause
         }
 
         float held=-1;
-        internal void Receive(float kg,float dt)
+        internal void Receive(float kg,in MakerState state,float dt)
         {
             if(held>=0 && kg>held) gulp=0;
             held=kg;
-            Show(new MakerState { Kind=MakerState.HomePrinter },dt);
+            Show(state,dt);
         }
 
         static MakerCasting Case()

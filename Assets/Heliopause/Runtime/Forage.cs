@@ -380,6 +380,32 @@ namespace Heliopause
             return false;
         }
 
+        // The height of the edge of the fan that somebody eats. The tolerance
+        // covers the centimetres that a packet to a guest rounds away.
+        internal bool FanRim(double e,double n,out float rim)
+        {
+            rim=0;
+            if(!Foraging || world!=2) return false;
+            var layer=layers[3];
+            double best=.06*.06;
+            for(int k=0;k<4;k++)
+            {
+                int x=(int)Math.Floor((e+(k%2==0?-.06:.06))/layer.side),z=(int)Math.Floor((n+(k<2?-.06:.06))/layer.side);
+                var patch=layer.At(x,z);
+                if(patch.x!=x || patch.z!=z) continue;
+                for(int i=0;i<patch.count;i++)
+                {
+                    ref var plant=ref patch.plants[i];
+                    double dx=e-x*(double)layer.side-plant.root.x,dz=n-z*(double)layer.side-plant.root.z;
+                    var line=lines[plant.line];
+                    if(!line.Thawfold || dx*dx+dz*dz>=best) continue;
+                    best=dx*dx+dz*dz;
+                    rim=plant.root.y+plant.scale*FloraGeometry.FanHeight(line,plant.remaining);
+                }
+            }
+            return rim!=0;
+        }
+
         // Resolve a reported bite against the live patch, independently of the
         // animal's cached handle. Plant is relative to the feet in arc metres.
         public bool HasForage(in FaunaContact p)

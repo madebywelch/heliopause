@@ -1,3 +1,4 @@
+import { omitted } from "../../lib/game";
 import { sealing } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from Items.cs, FoamClump.cs, FoamPress.cs and FoamFiller.cs. Recipe:
@@ -11,13 +12,15 @@ export default {
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
     "Aboard ship, hold O to find the leak. Aim at the hole and hold the left button until the hiss stops.",
-  facts: [
-    ["One can", String(sealing.spray), "seconds of spray"],
-    ["Seals", "about 6", "holes"],
-    ["Dries in", round(sealing.dry), "minutes"],
-    ["Ship’s supply", round(sealing.store), "cans"],
-    ["Refill at the socket", round(sealing.fill), "seconds"],
-  ],
+  facts: sealing
+    ? [
+        ["One can", String(sealing.spray), "seconds of spray"],
+        ["Seals", "about 6", "holes"],
+        ["Dries in", round(sealing.dry), "minutes"],
+        ["Ship’s supply", round(sealing.store), "cans"],
+        ["Refill at the socket", round(sealing.fill), "seconds"],
+      ]
+    : [omitted],
   hero: {
     src: "/foam-hull.webp",
     alt: "A can sprays green foam onto a ship’s hull beside lumps of white, red and blue foam.",

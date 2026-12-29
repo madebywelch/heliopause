@@ -1,4 +1,4 @@
-import { drillReach, format } from "../../lib/ships";
+import { wellFact } from "../../lib/ships";
 // Runtime/Pools.cs, Drilling.cs, WellPanel.cs and WellState.cs.
 export default {
   name: "Wells",
@@ -15,7 +15,7 @@ export default {
   facts: [
     ["Scan altitude limit", "3,000", "m"],
     ["Search radius", "3", "km"],
-    ["Depth limit", format(drillReach), "m"],
+    wellFact("Depth limit", "Reach", "m"),
   ],
   sections: [
     {

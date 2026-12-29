@@ -1,8 +1,9 @@
-import { deeds, limits, suits } from "../../lib/start";
-
 // Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
 // JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs.
-const field = suits[1];
+import { omitted } from "../../lib/game";
+import { deeds, limits, suits } from "../../lib/start";
+
+const field = suits.find((s) => s.name === "Field suit");
 export default {
   name: "First flight",
   keywords: [
@@ -19,8 +20,8 @@ export default {
   facts: [
     ["Needs", "Windows 10 or 11", "(64-bit)"],
     ["You start in", "Swift", "on Vesper"],
-    ["Air in your suit", String(field.minutes), "minutes"],
-    ["Safe touchdown on land", `under ${limits.touch}`, "m/s"],
+    field ? ["Air in your suit", String(field.minutes), "minutes"] : omitted,
+    limits ? ["Safe touchdown on land", `under ${limits.touch}`, "m/s"] : omitted,
   ],
   hero: {
     src: "/start-hover.webp",

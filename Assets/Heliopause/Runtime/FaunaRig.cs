@@ -156,7 +156,7 @@ namespace Heliopause
                 if(k==0) Rest=mesh.bounds;
                 // Room for a full stride, a raised head and a body on its side.
                 float tall=Rest.max.y, wing=Rest.size.x>2*tall?Rest.size.x:0;
-                mesh.bounds=new Bounds(new Vector3(0,.5f*tall,Rest.center.z),
+                mesh.bounds=build.MotionBounds??new Bounds(new Vector3(0,.5f*tall,Rest.center.z),
                     new Vector3(Mathf.Max(2*tall,wing)+.6f,Mathf.Max(1.4f*tall,wing)+.6f,Mathf.Max(Rest.size.z+1.6f,wing)));
                 mesh.UploadMeshData(true);
                 var level=levels[k]=new Level{mesh=mesh};

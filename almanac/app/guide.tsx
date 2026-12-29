@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { worlds } from "../lib/source";
+import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
 
 const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
@@ -183,8 +183,13 @@ function Flight() {
         ))}
       </ol>
       <p className="mt-6">
-        The legs are already down for this flight. Above {limits.legs} m/s they fold by themselves
-        and come down again before you land. If the ship leans or tumbles, <Key>R</Key> levels it.
+        {limits && (
+          <>
+            The legs are already down for this flight. Above {limits.legs} m/s they fold by
+            themselves and come down again before you land.{" "}
+          </>
+        )}
+        If the ship leans or tumbles, <Key>R</Key> levels it.
       </p>
     </section>
   );
@@ -205,7 +210,7 @@ function Air() {
       <div className="grid md:grid-cols-2 gap-8 items-start">
         <table aria-label="Breathing without a visor">
           <tbody>
-            {worlds.map((w) => (
+            {system?.worlds.map((w) => (
               <tr key={w.id}>
                 <th scope="row">
                   <a href={`/${w.id}/`}>{names[w.id as keyof typeof names]}</a>
@@ -219,24 +224,29 @@ function Air() {
             </tr>
           </tbody>
         </table>
-        <table aria-label="Suits">
-          <tbody>
-            {suits.map((s) => (
-              <tr key={s.name}>
-                <th scope="row">{s.name}</th>
-                <td>
-                  {s.minutes} min, {String(s.low).replace("-", "−")} to {s.high} °C
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {suits.length > 0 && (
+          <table aria-label="Suits">
+            <tbody>
+              {suits.map((s) => (
+                <tr key={s.name}>
+                  <th scope="row">{s.name}</th>
+                  <td>
+                    {s.minutes} min, {String(s.low).replace("-", "−")} to {s.high} °C
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
-      <p className="mt-6">
-        You start in the field suit. It refills in {limits.refill} seconds aboard with the doors
-        shut, or in {limits.openRefill} minutes in good open air. Outside its range of warmth a suit
-        uses air faster. Without any suit you have {limits.noAir} seconds where there is no air.
-      </p>
+      {limits && (
+        <p className="mt-6">
+          You start in the field suit. It refills in {limits.refill} seconds aboard with the doors
+          shut, or in {limits.openRefill} minutes in good open air. Outside its range of warmth a
+          suit uses air faster. Without any suit you have {limits.noAir} seconds where there is no
+          air.
+        </p>
+      )}
     </section>
   );
 }
@@ -254,7 +264,9 @@ const dangers = [
   ],
   [
     "A hard landing",
-    `Above ${limits.touch} m/s the ship can take damage: dents first, then legs, glass and the frame.`,
+    limits
+      ? `Above ${limits.touch} m/s the ship can take damage: dents first, then legs, glass and the frame.`
+      : "The ship can take damage.",
     "Hold X to stop first, then C. Do not dive at the ground.",
   ],
   [
@@ -300,6 +312,7 @@ const groups: [Place, string][] = [
   ["Trike", "In a vehicle"],
 ];
 function Keys() {
+  if (!deeds.length) return null;
   return (
     <section className="chart" id="keys">
       <h2>All keys</h2>

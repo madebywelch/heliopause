@@ -70,10 +70,11 @@ namespace Heliopause
             Plate(new Rect(0,0,Inventory.Width,Inventory.Height),Lip,12,1);
             if(!emblem) emblem=Insignia();
             GUI.DrawTexture(new Rect(31,17,52,52),emblem);
-            Text(97,20,"Printer",30,Ivory,265);
+            bool home=goods.Yard!=null;
+            Text(97,20,home?"Large printer":"Printer",30,Ivory,265);
             Fill(36,86,1088,1,Lip);
             Fill(596,109,1,524,Lip);
-            var state=goods.State;
+            var state=goods.Shown;
             int busy=state.Recipe-1, first=-1, n=0;
             int next=Prints(goods);
             if(prints.Count>0) first=prints.Contains(chosenPrint)?chosenPrint:prints[0];
@@ -108,7 +109,7 @@ namespace Heliopause
             if(n>0)
             {
                 Holdings(goods);
-                Text(36,654,goods.Guest?"Materials in your pack":"Materials in your pack and ship stores",14,SteelText,540);
+                Text(36,654,home?game.Home.Aboard(goods.Yard)!=null?"Materials in the printer, your pack and the ship nearby":"Materials in the printer and your pack":goods.Guest?"Materials in your pack":"Materials in your pack and ship stores",14,SteelText,540);
             }
             if(chosenPrint>=0) DrawPrint(goods,chosenPrint,state);
             Text(36,701,"The world goes on     /     E, Tab or Esc to return",14,SteelText,560);
@@ -198,8 +199,9 @@ namespace Heliopause
             fill.width*=Mathf.Max(.02f,state.Done);
             Plate(fill,Burnished);
             Plate(button,Lip,5,1);
-            int left=Mathf.CeilToInt((1-state.Done)*row.Seconds);
-            Text(button.x,button.y+12,state.Starved?"Waits for power from the ship":$"Printing     {left/60}:{left%60:00}",17,state.Starved?Brass:Ivory,button.width,true);
+            // A home may give less than it wants, and then it takes longer.
+            int left=Mathf.CeilToInt((1-state.Done)*row.Seconds/(row.Home?Mathf.Max(.05f,state.Heat):1));
+            Text(button.x,button.y+12,state.Starved?row.Home?"Waits for power":"Waits for power from the ship":$"Printing     {left/60}:{left%60:00}",17,state.Starved?Brass:Ivory,button.width,true);
         }
     }
 }

@@ -38,7 +38,7 @@ namespace Heliopause
         {
             (game,shot,frames,save)=(owner,photograph,wait,still);
             bool Wanted(string label) => Array.IndexOf(views.Split(','),label)>=0;
-            rover=game.Drover;
+            rover=game.Drover ?? throw new InvalidOperationException($"No Drover aboard. Set HELIOPAUSE_SHIP=Dray for {views}.");
             if(views=="rover-exit") { yield return Dismounts(); yield break; }
             if(!VehicleChecks.Outside(game,rover)) throw new InvalidOperationException("No room for a rover");
             game.GetComponent<CharacterController>().enabled=false;
@@ -58,8 +58,20 @@ namespace Heliopause
 
         static IEnumerator Around(string label,params (string name,Vector3 eye,Vector3 target,float fov)[] views)
         {
-            foreach(var (name,eye,target,fov) in views)
-                yield return shot(label+"-"+name,rover.Root.TransformPoint(eye),rover.Root.TransformPoint(target),fov);
+            // Driving updates helmet visibility every frame until Photograph freezes the game.
+            var shell=rover.Riding ? rover.Helmet.GetComponent<MeshRenderer>() : null;
+            try
+            {
+                foreach(var (name,eye,target,fov) in views)
+                {
+                    SuitRig.SetHelmetView(shell,true);
+                    yield return shot(label+"-"+name,rover.Root.TransformPoint(eye),rover.Root.TransformPoint(target),fov);
+                }
+            }
+            finally
+            {
+                SuitRig.SetHelmetView(shell,rover.Beheld);
+            }
         }
 
         static IEnumerator Look()
@@ -268,9 +280,6 @@ namespace Heliopause
             game.suit.gameObject.SetActive(false);
         }
 
-        // Others see the driver's helmet. The driver does not.
-        static void Dome(bool on) => SuitRig.SetHelmetView(rover.Frame.Body.Find("Drover rider/PilotHelmet").GetComponent<MeshRenderer>(),on);
-
         // Turn the clock until the sun stands about this high over the site.
         static IEnumerator Sun(float degrees)
         {
@@ -297,14 +306,12 @@ namespace Heliopause
             rover.Stow(0,37,1,FreightKind.Trade);
             rover.Stow(1,21,1,FreightKind.Wildlife);
             for(int ring=0;ring<8 && !rover.Park(rover.Root.position+rover.Root.right*(.5f*ring),yaw);ring++) yield return frames(1);
-            Dome(true);
             for(int i=0;i<40;i++) { Press(i<14?new[]{Key.D}:Array.Empty<Key>()); yield return frames(1); }
             yield return Around("shoot",("front",new(-2.9f,1.15f,3.5f),new(0,.66f,.05f),38f),("rear",new(-3.0f,1.75f,-3.3f),new(0,.70f,-.15f),38f),
                 ("side",new(-4.6f,1.05f,.1f),new(0,.72f,0),36f),("low",new(-1.7f,.42f,3.0f),new(-.05f,.62f,.4f),44f),
                 ("wheel",new(-1.75f,.72f,1.95f),new(-.46f,.40f,.90f),34f),("spring",new(-1.05f,.80f,1.75f),new(-.30f,.45f,.88f),36f),
                 ("cab",new(-1.35f,1.35f,.75f),new(-.02f,.78f,.10f),44f),("tail",new(-1.0f,1.05f,-2.35f),new(-.05f,.60f,-1.0f),42f),
                 ("bottles",new(1.35f,1.45f,.75f),new(.10f,.98f,-.55f),44f),("bed",new(1.5f,1.75f,-2.3f),new(0,.85f,-.85f),44f),("pedals",new(-.75f,.95f,.10f),new(-.05f,.42f,.70f),52f));
-            Dome(false);
             yield return frames(6);
             save("shoot-seat");
             for(int i=0;i<20;i++) { Press(Key.W,Key.A); yield return frames(1); }
@@ -338,11 +345,9 @@ namespace Heliopause
             yield return frames(8);
             save("near-seat-down");
             typeof(Expedition).GetField("pitch",Hidden).SetValue(game,20f);
-            Dome(true);
             yield return Around("near",("over",new(-1.35f,1.62f,-.1f),new(.1f,.5f,.2f),64f),("hip",new(1.15f,1.15f,.15f),new(0,.62f,-.05f),50f),
                 ("lap",new(.42f,1.62f,.42f),new(0,.68f,-.05f),40f),("back",new(1.5f,1.0f,-.05f),new(0,.88f,-.35f),40f),
                 ("hose",new(1.05f,1.60f,-.95f),new(.22f,1.15f,-.45f),40f),("hose-over",new(.35f,1.95f,.15f),new(.20f,1.15f,-.48f),44f));
-            Dome(false);
             yield return Sun(-25);
             yield return frames(40);
             save("near-night-seat");
@@ -352,10 +357,8 @@ namespace Heliopause
         static IEnumerator Rain()
         {
             if(!game.weather.DebugPanel.Set(game,WeatherPreset.Rain)) throw new InvalidOperationException("Rain unavailable");
-            Dome(true);
             yield return frames(420);
             yield return Around("rain",("front",new(-2.8f,1.35f,3.3f),new(0,.68f,.05f),40f),("cowl",new(-1.0f,1.25f,1.9f),new(0,.66f,.7f),40f));
-            Dome(false);
             save("rain-seat");
         }
 
@@ -363,7 +366,6 @@ namespace Heliopause
         // the game changes from one to the next. Those pairs should look alike.
         static IEnumerator Levels()
         {
-            Dome(true);
             var detail=rover.Root.GetComponent<VehicleDetail>();
             detail.enabled=false;
             void Force(int level) => detail.Refresh(rover.Root.position+rover.Root.up*1000,level==0?0:1.25f*detail.Slack[level]/900);
@@ -390,7 +392,6 @@ namespace Heliopause
                 }
             }
             detail.enabled=true;
-            Dome(false);
         }
 
         // Both in their berths with a load on the bed, then on their service lines.
@@ -468,13 +469,11 @@ namespace Heliopause
             yield return frames(60);
             Press();
             Log($"port front wheel hangs {1000*rover.Frame.Springs[0].Airborne:F0} mm clear");
-            Dome(true);
             yield return Around("rover",("ditch",new(-2.7f,.9f,2.9f),new(-.2f,.35f,.4f),44f));
             typeof(Vehicle).GetMethod("Overturn",Hidden).Invoke(rover,null);
             rover.Root.SetPositionAndRotation(field.transform.TransformPoint(0,1.5f,22),level*Quaternion.Euler(3,0,80));
             for(int i=0;i<400 && !rover.Resting;i++) yield return frames(1);
             yield return Around("rover",("over",new(3.4f,2.2f,2.8f),new(0,.6f,0),46f));
-            Dome(false);
             Object.DestroyImmediate(field);
             typeof(Vehicle).GetMethod("Rest",Hidden).Invoke(rover,new object[]{home.Item1,home.Item2});
             yield return frames(20);

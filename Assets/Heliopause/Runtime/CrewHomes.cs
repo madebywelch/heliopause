@@ -141,7 +141,7 @@ namespace Heliopause
         }
 
         internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
-        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame;
+        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame or HomeAction.Print;
 
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
@@ -191,7 +191,7 @@ namespace Heliopause
             {
                 w.Write((byte)Kind.Receipt); w.Write(number); w.Write((byte)no); w.Write((byte)edit.Action);
                 w.Write((byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
-                w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells);
+                w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells); w.Write(delta.Carbon); w.Write(delta.Alloy);
                 w.Write(Ledger.Spilled);
             });
             receipts[source]=(number,reply,delta.Beyond(default).Kg);
@@ -205,13 +205,14 @@ namespace Heliopause
             var no=(HomeRefusal)r.ReadByte();
             var action=(HomeAction)r.ReadByte();
             var left=(HomeRefusal)r.ReadByte();
-            var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
+            var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
-            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.Cells || left>HomeRefusal.Cells) return false;
+            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.Alloy || left>HomeRefusal.Alloy) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
-                delta.Wire is <-limit or >limit || delta.Cells is <-limit or >limit || spilled is <0 or >limit ||
+                delta.Wire is <-limit or >limit || delta.Cells is <-limit or >limit ||
+                delta.Carbon is <-limit or >limit || delta.Alloy is <-limit or >limit || spilled is <0 or >limit ||
                 (default(HomeCost)-delta).Short(HomeLedger.Bars(game.Pack.Store,null))!=HomeRefusal.None) return false;
             Building=0;
             pending=null;
@@ -262,9 +263,10 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Expand || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Print || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
                 e.Amount!=0 || e.State!=0 || e.Key!=0 || e.From!=0 || e.Found!=HomeKind.None || e.FoundState!=0 || !End(r))) return false;
+            if(e.Action==HomeAction.Print && (e.Site==0 || e.Fitting==0 || !Print.AtHome(e.State) || e.Amount!=0 || e.Kind!=HomeKind.None)) return false;
             if(e.Action==HomeAction.Frame && (e.Site==0 || e.State>1 || e.Amount!=0 || e.Fitting!=0 || e.Kind!=HomeKind.None ||
                 !HomeShape.Fits(e.Found,e.Key) || !new HomePart(e.Key,e.Found,e.FoundState).Framed)) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
@@ -626,25 +628,33 @@ namespace Heliopause
         void Fires()
         {
             foreach(var site in Ledger.Sites)
-                foreach(var pair in site.Furnaces)
-                    foreach(var pilot in crew.Pilots)
-                    {
-                        if(pilot.Peer==crew.LocalPeer) continue;
-                        var key=(site.Id,pair.Key,pilot.Peer);
-                        bool known=fires.TryGetValue(key,out var last);
-                        if(known && (Time.unscaledTime-last.at<Every || last.state.Same(pair.Value.State))) continue;
-                        if(!game.Home.Nearby(pilot,site,Range)) { fires.Remove(key); continue; }
-                        fires[key]=(Time.unscaledTime,pair.Value.State);
-                        byte id=site.Id;
-                        Send(Pack(w=> { w.Write((byte)Kind.Fire); w.Write(id); w.Write(pair.Key); pair.Value.State.Write(w); }),pilot.Peer);
-                    }
+            {
+                foreach(var pair in site.Furnaces) Burns(site,pair.Key,pair.Value.State);
+                foreach(var pair in site.Printers) Burns(site,pair.Key,pair.Value.State);
+            }
+        }
+        void Burns(HomeSite site,ushort machine,MakerState state)
+        {
+            foreach(var pilot in crew.Pilots)
+            {
+                if(pilot.Peer==crew.LocalPeer) continue;
+                var key=(site.Id,machine,pilot.Peer);
+                bool known=fires.TryGetValue(key,out var last);
+                if(known && (Time.unscaledTime-last.at<Every || last.state.Same(state))) continue;
+                if(!game.Home.Nearby(pilot,site,Range)) { fires.Remove(key); continue; }
+                fires[key]=(Time.unscaledTime,state);
+                byte id=site.Id;
+                Send(Pack(w=> { w.Write((byte)Kind.Fire); w.Write(id); w.Write(machine); state.Write(w); }),pilot.Peer);
+            }
         }
         bool Glow(BinaryReader r)
         {
             var site=Ledger.Find(r.ReadByte());
             ushort id=r.ReadUInt16();
-            if(!MakerState.Read(r,out var state) || state.Kind!=MakerState.Furnace) return false;
-            if(site?.Lockers.ContainsKey(id)==true) Furnaces.Of(site,id).State=state;
+            if(!MakerState.Read(r,out var state) || state.Kind is not (MakerState.Furnace or MakerState.HomePrinter)) return false;
+            if(site?.Lockers.ContainsKey(id)!=true) return true;
+            if(state.Kind==MakerState.Furnace) Furnaces.Of(site,id).State=state;
+            else Benches.Of(site,id).State=state;
             return true;
         }
 
@@ -719,15 +729,26 @@ namespace Heliopause
             if(put ? stack.Empty || !there.Empty : there.Empty || !stack.Empty) return false;
             waiting=Time.unscaledTime+Patience;
             if(put) { pack.Store.Slots[own]=default; pack.Store.Revision++; }
-            Send(Pack(w=>
-            {
-                w.Write((byte)Kind.Ask);
-                w.Write(pack.LockerSite.Id); w.Write(pack.Locker); w.Write(pack.Beside.Revision);
-                w.Write((byte)slot); w.Write((byte)own); w.Write(put);
-                if(put) CrewGear.State.Write(w,stack);
-            }),0);
+            Ask(pack.LockerSite.Id,pack.Locker,pack.Beside.Revision,slot,own,put,stack);
             return true;
         }
+
+        // The same for a thing that lies ready in a machine.
+        internal bool Fetch(HomeSite site,ushort locker,int slot,int own)
+        {
+            if(Busy || !site.Lockers.TryGetValue(locker,out var store)) return false;
+            waiting=Time.unscaledTime+Patience;
+            Ask(site.Id,locker,store.Revision,slot,own,false,default);
+            return true;
+        }
+
+        void Ask(byte site,ushort locker,int revision,int slot,int own,bool put,ItemStack stack) => Send(Pack(w=>
+        {
+            w.Write((byte)Kind.Ask);
+            w.Write(site); w.Write(locker); w.Write(revision);
+            w.Write((byte)slot); w.Write((byte)own); w.Write(put);
+            if(put) CrewGear.State.Write(w,stack);
+        }),0);
 
         static byte[] Hand(int own,in ItemStack stack)
         {
@@ -749,7 +770,7 @@ namespace Heliopause
                 game.Home.Reaches(source,site,thing.Position);
             if(put)
             {
-                if(open && store.Slots[slot].Empty && store.Takes(slot,stack.Item)) { store.Slots[slot]=stack; store.Revision++; }
+                if(open && !Benches.State(site,locker).Running && store.Slots[slot].Empty && store.Takes(slot,stack.Item)) { store.Slots[slot]=stack; store.Revision++; }
                 else Send(Hand(own,stack),source);
                 return true;
             }

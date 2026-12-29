@@ -691,6 +691,15 @@ Shader "Heliopause/Flora"
             float3 fold = float3(v.joint.x,v.tissue.w,v.joint.y);
             if (moss) { v.joint.xy = 0; v.tissue.w = 0; }
             if (!any(life)) return 0;
+            if (life.z<0)
+            {
+                // Hollowheath. Shut leaves are the mesh. One shoot is a little ahead of the next.
+                float open = saturate(1.35*life.x-.35*v.joint.z);
+                v.pos += open*v.tissue.xyz;
+                half light = dot(v.color.rgb,1.0/3);
+                v.color.rgb = lerp(v.color.rgb,half3(1.03,1.40,.57)*light,.8*open*v.tissue.w);
+                return 0;
+            }
             float young = 1-smoothstep(.018,.16,life.x);
             float old = smoothstep(.80,.986,life.x+.073*(v.joint.z-.5));
             // Duskmantle has no grazers. Its biomass channel carries the thaw instead.

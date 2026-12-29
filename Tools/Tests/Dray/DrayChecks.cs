@@ -687,7 +687,19 @@ namespace Heliopause
             var (trike,rover)=(game.Trike,game.Drover);
             Require(trike?.Docked==true && rover?.Docked==true && !trike.Crowded && !rover.Crowded,"trike and Drover have room on the deck");
             Require(game.Cells.Ledger.All.Count>=4,"with their fuel cells");
+            Require(game.CargoRamp.Safe && game.Manifest.Count==0,"the ramp is shut and no cases are aboard");
+            var start=trike.Root.position;
+            rover.Lashed=true;
             var home=(rover.Root.position,rover.Root.rotation);
+            game.Manifest.Shock(7,Time.time);
+            yield return Wait(.5f);
+            Require(trike.Root.position==start && rover.Root.position==home.position,"a normal landing leaves both vehicles parked");
+            game.Manifest.Shock(20,Time.time);
+            yield return Wait(2.5f);
+            Require(Vector3.Distance(start,trike.Root.position)>.1f && trike.Docked && !trike.Crowded &&
+                rover.Root.position==home.position,"a hard landing shifts only the unlashed trike and leaves it clear to drive");
+            trike.Return();
+            rover.Lashed=false;
             yield return Walk(3.3f,-10.4f);
             yield return Use(Panel("Ramp",0),"Lower stern ramp");
             yield return Until(()=>game.CargoRamp.Open,12,"the ramp comes down for the vehicles");

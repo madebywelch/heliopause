@@ -1,9 +1,20 @@
 import { wells } from "../../lib/ground";
-import { lumpKg, materials, oreName, ores, planets, prints, recipes } from "../../lib/ores";
+import {
+  allPrints,
+  allRecipes,
+  lumpKg,
+  materials,
+  oreName,
+  ores,
+  planets,
+  prints,
+  recipes,
+} from "../../lib/ores";
 
 const word = { common: "Common", some: "Some", none: "No" } as const;
 
 function OreTable() {
+  if (!ores.length) return null;
   return (
     <section className="chart" id="all-ores">
       <h2>All {ores.length} ores</h2>
@@ -23,24 +34,30 @@ function OreTable() {
               )}
               {o.name}
             </h3>
-            <p>{o.mark}</p>
-            <ul aria-label={`Where ${o.name} lies`}>
-              {planets.map((p, i) => (
-                <li key={p} className={o.worlds[i]}>
-                  <span aria-hidden="true">
-                    {o.worlds[i] === "common" ? "●" : o.worlds[i] === "some" ? "○" : "–"}
-                  </span>{" "}
-                  {p}
-                  <span className="sr-only">: {word[o.worlds[i] as keyof typeof word]}</span>
-                </li>
-              ))}
-            </ul>
+            {o.mark && <p>{o.mark}</p>}
+            {o.worlds.length > 0 && (
+              <ul aria-label={`Where ${o.name} lies`}>
+                {planets.map((p, i) => (
+                  <li key={p} className={o.worlds[i]}>
+                    <span aria-hidden="true">
+                      {o.worlds[i] === "common" ? "●" : o.worlds[i] === "some" ? "○" : "–"}
+                    </span>{" "}
+                    {p}
+                    <span className="sr-only">: {word[o.worlds[i] as keyof typeof word]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className="makes">
               {o.makes.length ? (
-                <a href="#recipes">{o.makes.join(", ")}</a>
-              ) : (
+                lumpKg ? (
+                  <a href="#recipes">{o.makes.join(", ")}</a>
+                ) : (
+                  o.makes.join(", ")
+                )
+              ) : allRecipes ? (
                 "No use in the furnace"
-              )}
+              ) : null}
             </p>
           </div>
         ))}
@@ -49,60 +66,71 @@ function OreTable() {
   );
 }
 
-const parts = (r: (typeof recipes)[number]) =>
+const parts = (lumpKg: number, r: (typeof recipes)[number]) =>
   r.parts.map((p) => {
     const either = [p.ore, p.or].filter((id) => id !== undefined).map((id) => oreName(id));
     return `${Number((p.share * lumpKg).toFixed(2))} kg ${either.join(" or ")}`;
   });
 
 function Recipes() {
-  const kinds = Object.keys(materials);
+  const weight = lumpKg;
+  const kinds = Object.keys(materials).filter((k) => recipes.some((r) => r.makes === k));
+  if (!prints.length && (!kinds.length || !lumpKg)) return null;
   return (
     <section className="chart" id="recipes">
       <h2>From ore to tool</h2>
-      <p className="mb-6">
-        One lump is {lumpKg} kg. The bars are for one lump of good ore. A rich grade gives more, a
-        poor one less.
-      </p>
-      <div className="ores">
-        {kinds.map((kind) => (
-          <div key={kind} className="ore">
-            <h3>{materials[kind]}</h3>
-            {recipes
-              .filter((r) => r.makes === kind)
-              .map((r) => (
-                <p key={r.main}>
-                  <a href={`#${r.main.toLowerCase()}`}>1 lump {oreName(r.main)}</a>
-                  {parts(r).map((p) => ` + ${p}`)} → {r.bars} bars
+      {weight && kinds.length > 0 && (
+        <>
+          <p className="mb-6">
+            One lump is {lumpKg} kg. The bars are for one lump of good ore. A rich grade gives more,
+            a poor one less.
+          </p>
+          <div className="ores">
+            {kinds.map((kind) => (
+              <div key={kind} className="ore">
+                <h3>{materials[kind]}</h3>
+                {recipes
+                  .filter((r) => r.makes === kind)
+                  .map((r) => (
+                    <p key={r.main}>
+                      <a href={`#${r.main.toLowerCase()}`}>1 lump {oreName(r.main)}</a>
+                      {parts(weight, r).map((p) => ` + ${p}`)} → {r.bars} bars
+                    </p>
+                  ))}
+                <p className="makes">
+                  {prints
+                    .filter((p) => p.cost.some(([what]) => what === kind))
+                    .map((p) => p.name)
+                    .join(", ") || (allPrints ? "No use at the printer" : null)}
                 </p>
-              ))}
-            <p className="makes">
-              {prints
-                .filter((p) => p.cost.some(([what]) => what === kind))
-                .map((p) => p.name)
-                .join(", ") || "No use at the printer"}
-            </p>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <h3 className="mt-8">What the ship’s printer asks for</h3>
-      <table aria-label="Printer costs">
-        <tbody>
-          {prints.map((p) => (
-            <tr key={p.name}>
-              <th scope="row">{p.name}</th>
-              <td>
-                {p.cost.map(([what, n]) => `${n} ${materials[what].toLowerCase()}`).join(", ")}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        </>
+      )}
+      {prints.length > 0 && (
+        <>
+          <h3 className="mt-8">What the ship’s printer asks for</h3>
+          <table aria-label="Printer costs">
+            <tbody>
+              {prints.map((p) => (
+                <tr key={p.name}>
+                  <th scope="row">{p.name}</th>
+                  <td>
+                    {p.cost.map(([what, n]) => `${n} ${materials[what].toLowerCase()}`).join(", ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   );
 }
 
 function Well() {
+  if (!wells) return null;
   const bed = 214;
   return (
     <figure className="system grid md:grid-cols-2 gap-6 items-center">

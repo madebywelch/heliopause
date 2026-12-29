@@ -9,9 +9,9 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -118,6 +118,8 @@ namespace Heliopause
         internal readonly Dictionary<ushort,ItemStore> Lockers=new();
         // A furnace keeps ore and bars in a locker of its own, and its fire here.
         internal readonly Dictionary<ushort,Furnace> Furnaces=new();
+        // The same for a printer. What is ready lies in its locker.
+        internal readonly Dictionary<ushort,Bench> Printers=new();
         internal readonly HomeAir Air=new();
         internal readonly HomePower Power=new();
         // The planets' clock and the weather's, when the power was last worked out.
@@ -536,7 +538,8 @@ namespace Heliopause
 
         // Bars within reach: the pack, and the stores of the own ship if it stands near.
         internal static HomeCost Bars(ItemStore pack,ItemStore ship) => new(0,Held(pack,ship,Substance.Steel),Held(pack,ship,Substance.Glass),
-            Held(pack,ship,Substance.Aluminium),Held(pack,ship,Substance.Wire),Held(pack,ship,Substance.Cells));
+            Held(pack,ship,Substance.Aluminium),Held(pack,ship,Substance.Wire),Held(pack,ship,Substance.Cells),
+            Held(pack,ship,Substance.Carbon),Held(pack,ship,Substance.Alloy));
         static int Held(ItemStore pack,ItemStore ship,Substance s) => (pack?.Holds(Stuff.Item(s))??0)+(ship?.Holds(Stuff.Item(s))??0);
         // Moves bars after a run. Says how many found no room.
         static int Shift(ItemStore pack,ItemStore ship,Substance s,int n)
@@ -553,7 +556,8 @@ namespace Heliopause
         internal static int Shift(ItemStore pack,ItemStore ship,in HomeCost delta) =>
             Shift(pack,ship,Substance.Steel,delta.Steel)+Shift(pack,ship,Substance.Glass,delta.Glass)+
             Shift(pack,ship,Substance.Aluminium,delta.Aluminium)+Shift(pack,ship,Substance.Wire,delta.Wire)+
-            Shift(pack,ship,Substance.Cells,delta.Cells);
+            Shift(pack,ship,Substance.Cells,delta.Cells)+Shift(pack,ship,Substance.Carbon,delta.Carbon)+
+            Shift(pack,ship,Substance.Alloy,delta.Alloy);
 
         // Guests transfer crates separately. Their pack here is for bars only.
         internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack,ItemStore ship=null,bool carry=true)
@@ -566,7 +570,7 @@ namespace Heliopause
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
-            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
+            if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift or HomeAction.Print) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var change=new HomeChange { Action=edit.Action, Key=edit.Key, Fitting=edit.Fitting, Kind=edit.Kind,
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             // A run can roll back if the last affordable face leaves a roof unsupported.
@@ -595,6 +599,7 @@ namespace Heliopause
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
                 HomeAction.Expand=>Expand(site,edit,world,ref left,ref bars),
+                HomeAction.Print=>Print(site,edit,world,ref bars),
                 HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
@@ -1210,9 +1215,31 @@ namespace Heliopause
             if(bars.HasValue) bars=bars.Value-cost;
             site.Fittings[id]=spot;
             if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;
+            // Friends still know the number of the last one that stood under it.
+            if(edit.Kind==HomeKind.Printer) site.Printers[id]=new Bench();
             if(edit.Kind==HomeKind.Pad) site.Pads[id]=surveyed;
             if(edit.Kind==HomeKind.Charger) site.Crews[id]=new RobotCrew(id,spot.Solo);
             change.Fitting=id;
+            return HomeRefusal.None;
+        }
+
+        // Anyone may print, as with every other machine. The bars go in at once and the
+        // thing comes out later, so whoever asks twice pays once.
+        HomeRefusal Print(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeCost? bars)
+        {
+            if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=HomeKind.Printer ||
+                !site.Lockers.TryGetValue(fitting.Id,out var tray) || !Heliopause.Print.AtHome(edit.State) || bars is not HomeCost have) return HomeRefusal.Changed;
+            if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
+            if(Benches.State(site,fitting.Id).Recipe!=0) return HomeRefusal.Changed;
+            ref readonly var row=ref Heliopause.Print.Table[edit.State-1];
+            if(tray.Free(row.Makes)<0) return HomeRefusal.LockerFull;
+            var cost=row.Price;
+            var rest=cost.Beyond(Bars(tray,null));
+            var no=rest.Short(have);
+            if(no!=HomeRefusal.None) return no;
+            Shift(tray,null,rest-cost);
+            bars=have-rest;
+            Benches.Of(site,fitting.Id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=edit.State, Running=true };
             return HomeRefusal.None;
         }
 
@@ -1258,6 +1285,9 @@ namespace Heliopause
             site.Fittings.Remove(edit.Fitting);
             site.Lockers.Remove(edit.Fitting);
             site.Furnaces.Remove(edit.Fitting);
+            // What is not ready yet comes back as the bars that went in.
+            var paid=Benches.Paid(site,edit.Fitting);
+            site.Printers.Remove(edit.Fitting);
             site.Pads.Remove(edit.Fitting);
             if(site.Crews.Remove(edit.Fitting))
             {
@@ -1265,7 +1295,7 @@ namespace Heliopause
                 Unload(site,world);
             }
             change.Kind=fitting.Kind;
-            var cost=HomeCost.Of(fitting);
+            var cost=HomeCost.Of(fitting)+paid;
             if(bars.HasValue) bars=bars.Value+cost;
             // Pad plates are blocks and come back as blocks.
             Pay(site,edit.Peer,-plates*(int)PadWork.PlateKg-(bars.HasValue?cost.Blocks:cost.Kg),world,!site.Standing && site.Fittings.Count==0);
@@ -1438,6 +1468,8 @@ namespace Heliopause
             HomeRefusal.Aluminium=>"Not enough aluminium in your pack or a ship nearby",
             HomeRefusal.Wire=>"Not enough wire in your pack or a ship nearby",
             HomeRefusal.Cells=>"Not enough cells in your pack or a ship nearby",
+            HomeRefusal.Carbon=>"Not enough carbon in your pack or a ship nearby",
+            HomeRefusal.Alloy=>"Not enough hard alloy in your pack or a ship nearby",
             HomeRefusal.Steel=>"Not enough steel in your pack or a ship nearby", HomeRefusal.Glass=>"Not enough glass in your pack or a ship nearby",
             HomeRefusal.Stock=>"Not enough stock", HomeRefusal.Reach=>"Out of reach", HomeRefusal.Steep=>"Too steep",
             HomeRefusal.Water=>"Too close to the water", HomeRefusal.GroundHigh=>"Ground too high here", HomeRefusal.Tree=>"Tree in the way",

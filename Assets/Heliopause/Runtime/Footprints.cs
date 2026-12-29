@@ -231,9 +231,9 @@ namespace Heliopause
 
         // Returns the depth of the new print, so the boot can stand in it.
         public static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left) =>
-            game.Outside && !game.InOrbit ? Stamp(game,sole,forward,left,game.transform.up,false) : 0;
+            game.Outside && !game.InOrbit ? Stamp(game,sole,forward,left,game.transform.up,false,game.Feet?.Pace>3.4f) : 0;
 
-        internal static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote)
+        internal static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote,bool running=false)
         {
             float reach=remote?.32f:.17f;
             if(remote && (sole-game.eyes.transform.position).sqrMagnitude>Earshot*Earshot) return 0;
@@ -242,7 +242,7 @@ namespace Heliopause
                 QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up)<.72f || !GroundBed.Terrain(hit.collider)) return 0;
             if(!game.TryGetComponent<Footprints>(out var tracks))
                 tracks=game.gameObject.AddComponent<Footprints>();
-            return tracks.Contact(hit,forward,left,remote);
+            return tracks.Contact(hit,forward,left,remote,running);
         }
 
         void Tide()
@@ -265,15 +265,15 @@ namespace Heliopause
             sea.Sample(East,North,game.weather.Airflow,game.weather.Airflow.SeaTime);
         }
 
-        float Contact(RaycastHit hit,Vector3 forward,bool left,bool remote)
+        float Contact(RaycastHit hit,Vector3 forward,bool left,bool remote,bool running)
         {
             Tide();
             var p=game.Rotation*hit.point;
             float level=p.y+game.Local.Position.y;
             bool under=GroundLedger.Cover(East+p.x,level,North+p.z)>0;
             if(!under && !OceanWorld.DryPit(East+p.x,North+p.z) && Clearance(p)<-Scour.Deepest) return 0;
-            if(field) field.Step(hit.point,forward,remote);
-            if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
+            if(field) field.Step(hit.point,forward,remote,running);
+            if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left,running);
             var normal=game.Rotation*hit.normal;
             var toe=Vector3.ProjectOnPlane(game.Rotation*forward,normal);
             var heading=new Vector2(toe.x,toe.z);

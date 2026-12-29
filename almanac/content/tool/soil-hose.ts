@@ -1,3 +1,4 @@
+import { omitted } from "../../lib/game";
 import { hose } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
@@ -11,13 +12,15 @@ export default {
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
     "Press 7 outside. Hold the left button to take ground away and the right one to put it back.",
-  facts: [
-    ["Reach", String(hose.reach), "m"],
-    ["Width, set with the wheel", `${hose.narrow} to ${hose.wide}`, "m"],
-    ["Canister", String(hose.holds), "m³"],
-    ["Deepest cut", String(hose.deepest), "m"],
-    ["Rock takes", `about ${round(hose.rockSlower)}`, "times as long as soil"],
-  ],
+  facts: hose
+    ? [
+        ["Reach", String(hose.reach), "m"],
+        ["Width, set with the wheel", `${hose.narrow} to ${hose.wide}`, "m"],
+        ["Canister", String(hose.holds), "m³"],
+        ["Deepest cut", String(hose.deepest), "m"],
+        ["Rock takes", `about ${round(hose.rockSlower)}`, "times as long as soil"],
+      ]
+    : [omitted],
   hero: {
     src: "/dig-hero.webp",
     alt: "The soil hose points into a fresh hole in a meadow, its canister full of brown earth.",
@@ -25,7 +28,7 @@ export default {
   sections: [
     {
       heading: "Dig",
-      body: `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Sweep the rounded edges of a cut to collect the last loose soil. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Sweep the rounded edges of a cut to collect the last loose soil. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "A pilot stands at the edge of a dug hole among ferns and grass.",
@@ -41,7 +44,7 @@ export default {
     },
     {
       heading: "Tunnel",
-      body: `Buried ship? Press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it. Freight terminals stay clear.`,
+      body: `Buried ship? Press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. ${hose ? `The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it. Freight terminals stay clear.`,
       picture: {
         src: "/dig-tunnel.webp",
         alt: "The dark mouth of a shaft opens in the ground in front of the soil hose.",

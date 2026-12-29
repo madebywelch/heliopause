@@ -271,9 +271,9 @@ namespace Heliopause
             if(walkingHead) walkingHead.Look(nod);
             rig.Left.RemoteTurn=gait.Boot(-1);
             rig.Right.RemoteTurn=gait.Boot(1);
-            float turn=0;
-            float reach=tie.Rungs==null ? Bow(touch,out bow,ref lean,out turn,out palm,out fingers) : 0;
-            rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
+            float turn=0, stance=gait.Stance;
+            float reach=tie.Rungs==null ? Bow(touch,grounded ? 1-weight : 0,out bow,ref lean,ref stance,out turn,out palm,out fingers) : 0;
+            rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),stance,gait.Airborne,
                 grounded,0,nod,breath:lungs.Swell,lean:lean,bow:bow,turn:turn);
             Tether(step,tie);
             if(reach>0) rig.Press(touch.Left,palm,touch.Outward,fingers,reach);
@@ -287,9 +287,10 @@ namespace Heliopause
             working=true;
         }
 
-        // What the arm is short of, the hips, the back and the shoulder give. Both boots stay.
+        // What the arm is short of, the hips, the back and the shoulder give, and for
+        // a low drawer the knees. Step only for what is still missing.
         // Nobody reaches behind himself, nor across a room.
-        float Bow(in CrewTouch.Reach touch,out Vector3 hips,ref float lean,out float turn,out Vector3 palm,out Vector3 fingers)
+        float Bow(in CrewTouch.Reach touch,float planted,out Vector3 hips,ref float lean,ref float stance,out float turn,out Vector3 palm,out Vector3 fingers)
         {
             hips=palm=fingers=default;
             turn=0;
@@ -298,18 +299,47 @@ namespace Heliopause
             fingers=Abs(Vector3.Dot(touch.Outward,body.up))>.8f ? body.forward : body.up;
             fingers=Vector3.ProjectOnPlane(fingers,touch.Outward).normalized;
             // The heel of the hand is thicker than the pads and stays out of the glass.
+            // On the way it keeps off, or a turning fingertip dips through.
             palm=touch.At-fingers*.07f+touch.Outward*.010f;
-            float side=touch.Left?-1:1, crouch=SmoothStep(0,1,gait.Stance), stoop=27*crouch+lean;
+            float side=touch.Left?-1:1, upright=lean;
             var to=body.InverseTransformPoint(SuitRig.Limb.Joint(palm,touch.Outward,fingers));
-            var hip=rig.Hips+new Vector3(0,-.405f*crouch,-.095f*crouch);
+            palm+=touch.Outward*(.2f*(1-touch.Raised));
+            Vector3 Hip(float bent) => rig.Hips+new Vector3(0,-.405f,-.095f)*SmoothStep(0,1,bent);
+            var hip=Hip(stance);
             var ahead=new Vector3(to.x-hip.x,0,to.z-hip.z).normalized;
-            float Lack(float t) => (to-hip-ahead*(.22f*t)-Quaternion.Euler(stoop+32*t,-25*side*t,0)*new Vector3(side*.224f,.468f,0)).magnitude-rig.Right.Span;
+            float Lack(float t,float bent,float stride=0) => (to-Hip(bent)-ahead*(.22f*t+stride)-Quaternion.Euler(27*SmoothStep(0,1,bent)+upright+32*t,-25*side*t,0)*new Vector3(side*.224f,.468f,-.008f)).magnitude-rig.Right.Span;
+            // When no step is needed, follow the palm through its approach.
+            if(Lack(1,stance)<=0 || Lack(1,1)<=0)
+            {
+                to=body.InverseTransformPoint(SuitRig.Limb.Joint(palm,touch.Outward,fingers));
+                ahead=new Vector3(to.x-hip.x,0,to.z-hip.z).normalized;
+            }
             float raised=touch.Raised*SmoothStep(0,1,(to.z-hip.z)/.15f)*SmoothStep(0,1,(2.2f-(to-hip).magnitude)/.3f);
-            // As little as lets the arm get there.
-            float give=1, step=.5f;
-            for(int i=0;i<8;i++,step*=.5f) give=Lack(give-step)>0 ? give : give-step;
+            // As little as lets the arm get there, the knees last and only if they help.
+            float knees=stance, step=.5f;
+            if(Lack(1,stance)>0 && Lack(1,1)<Lack(1,stance))
+            {
+                knees=1;
+                for(float cut=(1-stance)*.5f;cut>.004f;cut*=.5f) if(Lack(1,knees-cut)<=0) knees-=cut;
+            }
+            float give=1;
+            for(int i=0;i<8;i++,step*=.5f) give=Lack(give-step,knees)>0 ? give : give-step;
+            // Plan against the final contact so the leading boot stays put while
+            // the hand settles. The other sole stays under the trailing leg.
+            float stride=0;
+            if(planted>0 && Lack(1,knees)>0)
+            {
+                stride=TouchHand.Step;
+                for(float cut=stride*.5f;cut>.001f;cut*=.5f) if(Lack(1,knees,stride-cut)<=0) stride-=cut;
+                stride*=planted;
+                var lead=touch.Left ? rig.Left : rig.Right;
+                float progress=SmoothStep(0,1,raised/.9f);
+                lead.RemoteTurn.Step=ahead*(stride*progress);
+                lead.RemoteTurn.Lift+=Min(.055f,stride*.2f)*Sin(PI*progress);
+            }
+            stance=Lerp(stance,knees,raised);
             give*=raised;
-            hips=ahead*(.22f*give);
+            hips=ahead*(.22f*give+stride*raised);
             lean+=32*give;
             turn=-25*side*give;
             return raised;

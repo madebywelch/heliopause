@@ -133,16 +133,18 @@ namespace Heliopause
         }
     }
 
-    // What the small printer in a ship makes.
+    // What the small printer in a ship makes, and what only the large one at home does.
     internal readonly struct Print
     {
         internal readonly Tool Makes;
         internal readonly float Seconds, KWh;
+        internal readonly bool Home;
         internal readonly (Substance what,int count)[] Cost;
         const float Bar=3; // Seconds that one bar takes.
         Print(Tool makes,float kWh,params (Substance,int)[] cost)
         {
             (Makes,KWh,Cost,Seconds)=(makes,kWh,cost,0);
+            Home=Outfits.Is(makes);
             foreach(var (_,count) in cost) Seconds+=Bar*count;
         }
 
@@ -157,12 +159,23 @@ namespace Heliopause
             new(Tool.Monocular,.15f,(Substance.Glass,4),(Substance.Steel,2)),
             new(Tool.Detector,.50f,(Substance.Circuits,4),(Substance.Cells,2),(Substance.Glass,2),(Substance.Wire,2),(Substance.Aluminium,2)),
             new(Tool.Box,.10f,(Substance.Steel,4),(Substance.Carbon,1)),
-            new(Tool.Mover,.30f,(Substance.Steel,6),(Substance.Circuits,2))
+            new(Tool.Mover,.30f,(Substance.Steel,6),(Substance.Circuits,2)),
+            // A kilogram of suit for each bar. Both draw a little less than a furnace.
+            new(Tool.FieldSuit,.20f,(Substance.Carbon,8),(Substance.Steel,2),(Substance.Glass,2),(Substance.Wire,2)),
+            new(Tool.ColdSuit,.50f,(Substance.Carbon,14),(Substance.Alloy,8),(Substance.Aluminium,3),(Substance.Glass,2),(Substance.Wire,4))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.
         internal static int Row(Tool makes) => makes==Tool.None?0:Array.FindIndex(Table,row => row.Makes==makes)+1;
         internal bool Real => Items.Known(Makes);
+        // Rows as machines count them, from one.
+        internal static bool AtHome(int recipe) => recipe>0 && recipe<=Table.Length && Table[recipe-1].Home;
+        internal static bool Aboard(int recipe) => recipe>0 && recipe<=Table.Length && !Table[recipe-1].Home;
+        // In kW, while it has all it wants.
+        internal double KW => KWh*3600/Seconds;
+        int Count(Substance s) { foreach(var (what,count) in Cost) if(what==s) return count; return 0; }
+        internal HomeCost Price => new(0,Count(Substance.Steel),Count(Substance.Glass),Count(Substance.Aluminium),Count(Substance.Wire),
+            Count(Substance.Cells),Count(Substance.Carbon),Count(Substance.Alloy));
         internal bool Needs(Substance s) { foreach(var (what,_) in Cost) if(what==s) return true; return false; }
 
         // A new bottle is empty. It fills wherever the suit does.

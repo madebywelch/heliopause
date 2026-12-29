@@ -376,6 +376,64 @@ namespace Heliopause
             off?.SetActive(true);
         }
 
+        // The large printer as a player uses it: open, pay, watch, take the suit.
+        static IEnumerator LargePrinter()
+        {
+            Clear(); BinarySystem.Reset(0); Ledger.Provision(0,50000);
+            place(new Vector3(18,0,4),0);
+            HomeSite site=null;
+            Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window, [K(2,0,0,2)]=HomeKind.Window });
+            foreach(var at in new[]{new Vector3(0,2.75f,1.5f),new Vector3(4.5f,2.75f,1.5f)}) Fit(site,HomeKind.Lamp,at,0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Printer,new Vector3(3,0,4.05f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Closet,new Vector3(1.2f,0,4.1f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fit(site,HomeKind.AirUnit,new Vector3(5.4f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+            for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
+            yield return Settle(150);
+            Stand(World(site,new Vector3(3,.05f,2.1f)));
+            yield return Settle(20);
+            // Room for the bars and, afterwards, for the suit.
+            for(int i=0;i<game.Pack.Store.Slots.Length;i++) game.Pack.Store.Draw(i,255);
+            foreach(var (item,n) in new[]{(Inventory.Tool.Carbon,22),(Inventory.Tool.Alloy,8),(Inventory.Tool.Aluminium,3),(Inventory.Tool.Glass,4),(Inventory.Tool.Wire,6),(Inventory.Tool.Steel,2)})
+                game.Pack.Store.Put(item,n,-1,Inventory.BeltSize);
+            yield return frames(3);
+            var printer=At(site,HomeKind.Printer);
+            ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
+            only+=",home-printer-work,home-printer-room,home-printer-done";
+            game.GetComponent<Instruments>().enabled=true;
+            yield return Aim(World(site,printer+Vector3.up*.9f));
+            Require(game.Prompt.StartsWith("E   Open the large printer    F   Storage"),"the printer says so, "+game.Prompt);
+            yield return Tap(Key.E);
+            Require(game.Pack.Open && game.Goods.Yard==site,"E opens its page");
+            yield return frames(20);
+            yield return hold("home-printer-page");
+            int carbon=game.Goods.Has(Substance.Carbon);
+            Require(game.Goods.Begin(Heliopause.Print.Row(Inventory.Tool.ColdSuit)-1),"the deep cold suit begins");
+            Require(game.Goods.Has(Substance.Carbon)==carbon-14 && !game.Goods.Begin(Heliopause.Print.Row(Inventory.Tool.ColdSuit)-1),"it is paid once");
+            for(int i=0;i<3000 && Benches.State(site,id).Done<.55f;i++) yield return frames(1);
+            Debug.Log($"LOOK home-printer done {Benches.State(site,id).Done:F2} heat {Benches.State(site,id).Heat:F2} bank {site.Power.Full:F2}");
+            yield return hold("home-printer-page-work");
+            game.Pack.Close(game);
+            yield return frames(30);
+            yield return View("home-printer-work",site,printer+new Vector3(-.55f,1.45f,-1.55f),printer+new Vector3(.05f,.85f,0),50,false);
+            yield return View("home-printer-room",site,new Vector3(.2f,1.62f,-.9f),new Vector3(3.6f,.95f,4),62,false);
+            for(int i=0;i<3000 && !Benches.State(site,id).Finished;i++) yield return frames(1);
+            yield return frames(150);
+            yield return View("home-printer-done",site,printer+new Vector3(-.55f,1.45f,-1.55f),printer+new Vector3(.05f,.85f,0),50,false);
+            yield return Aim(World(site,printer+Vector3.up*.9f));
+            Require(game.Prompt.StartsWith("E   Take the deep cold suit"),"it is ready, "+game.Prompt);
+            yield return Tap(Key.E);
+            Require(game.Pack.Store.Holds(Inventory.Tool.ColdSuit)==1 && site.Lockers[id].Empty && Benches.State(site,id).Recipe==0,"the suit is in the pack and the printer is free");
+            // A closet looks for its home a few times a second only, so it goes before the home does.
+            ushort closet=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Closet).Id;
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=closet, Found=HomeKind.Closet },Free,out _)==HomeRefusal.None,"the closet comes down");
+            yield return frames(30);
+            Clear();
+            yield return frames(5);
+        }
+
         static IEnumerator Lived()
         {
             Clear(); BinarySystem.Reset(0); Ledger.Provision(0,50000);

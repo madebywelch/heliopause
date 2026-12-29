@@ -15,6 +15,7 @@ namespace Heliopause
         readonly VehicleModel model;
         readonly GameObject band;
         readonly Mesh mesh;
+        readonly CaseLash.Fittings[] fittings;
         readonly List<Vector3> points=new(), normals=new();
         readonly List<int> faces=new();
         (Vector3 at,Quaternion turn,Vector3 sway,Quaternion lean) laid;
@@ -27,6 +28,8 @@ namespace Heliopause
             band.transform.SetParent(model.Root,false);
             band.AddComponent<MeshFilter>().sharedMesh=mesh;
             band.AddComponent<MeshRenderer>().sharedMaterial=CaseLash.Web;
+            fittings=new CaseLash.Fittings[2*model.Spec.Lashing.Length];
+            for(int i=0;i<fittings.Length;i++) fittings[i]=new CaseLash.Fittings(band.transform);
         }
 
         internal void Show(bool taut)
@@ -50,11 +53,16 @@ namespace Heliopause
         {
             points.Clear(); normals.Clear(); faces.Clear();
             var (at,turn,sway,lean)=laid;
+            var local=Quaternion.Inverse(turn);
+            int i=0;
             foreach(var hook in model.Spec.Lashing)
                 for(int side=-1;side<=1;side+=2)
                 {
                     var frame=sway+lean*new Vector3(side*hook.x,hook.y,hook.z);
-                    Strap(frame,Quaternion.Inverse(turn)*(Floor(at+turn*frame,at)-at));
+                    var (floor,pull)=Floor(at+turn*frame,at);
+                    var parts=fittings[i++];
+                    parts.Claws[0].SetLocalPositionAndRotation(local*(floor-at),local*Quaternion.LookRotation(Vector3.forward*pull));
+                    Strap(parts,frame,local*(floor+Vector3.up*CaseLash.Pin-at),local*Vector3.up);
                 }
             mesh.Clear();
             mesh.SetVertices(points);
@@ -66,21 +74,32 @@ namespace Heliopause
 
         // The nearest rail on the outer side of the hook, in ship axes. Against the wall
         // there is none left, and the strap goes to the last one.
-        static Vector3 Floor(Vector3 hook,Vector3 middle)
+        static (Vector3 floor,float pull) Floor(Vector3 hook,Vector3 middle)
         {
             float outward=hook.x<middle.x ? -1 : 1, rail=float.PositiveInfinity;
             foreach(float x in CaseLash.Rails)
                 if((x-hook.x)*outward>=Across && Abs(x-hook.x)<Abs(rail-hook.x)) rail=x;
             if(float.IsInfinity(rail)) rail=outward<0 ? CaseLash.Rails[0] : CaseLash.Rails[^1];
-            float z=hook.z+(hook.z<middle.z ? -Along : Along);
-            return new Vector3(rail,0,Clamp(z,CaseLash.Aft+CaseLash.Half,CaseLash.Fore-CaseLash.Half));
+            float pull=hook.z<middle.z ? 1 : -1;
+            float z=CaseLash.AtRung(hook.z-pull*Along,pull);
+            return (new Vector3(rail,0,z),pull);
         }
 
-        void Strap(Vector3 from,Vector3 to)
+        void Strap(CaseLash.Fittings parts,Vector3 frame,Vector3 pin,Vector3 up)
         {
-            var way=(to-from).normalized;
-            var wide=Vector3.Cross(way,Vector3.up).normalized;
+            var way=(frame-pin).normalized;
+            var wide=Vector3.Cross(way,up).normalized;
+            if(wide==Vector3.zero) wide=Vector3.Cross(way,Vector3.right).normalized;
             var over=Vector3.Cross(wide,way);
+            var down=Quaternion.LookRotation(-way,over);
+            // The frame claw bites into the frame with its pin pointing out along the strap.
+            parts.Claws[1].SetLocalPositionAndRotation(frame,Quaternion.LookRotation(over,-way));
+            var top=frame-way*CaseLash.Pin;
+            parts.Shanks[0].SetLocalPositionAndRotation(pin,Quaternion.LookRotation(way,over));
+            parts.Shanks[1].SetLocalPositionAndRotation(top,down);
+            parts.Lever.SetLocalPositionAndRotation(pin+way*CaseLash.Ratchet,down);
+            var from=pin+way*CaseLash.Shank;
+            var to=top-way*CaseLash.Shank;
             for(int k=0;k<4;k++)
             {
                 // Round the band: its upper face, one edge, the lower face, the other edge.

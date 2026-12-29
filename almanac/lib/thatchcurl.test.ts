@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { entries } from "./entries";
-import { find, number, text } from "./source";
+import { find, number, text } from "./game";
 
 // The page about the Thatchcurl holds these numbers in words. When the game changes them, look again.
 const source = text("HearthThatchcurl");

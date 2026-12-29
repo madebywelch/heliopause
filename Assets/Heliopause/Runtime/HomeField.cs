@@ -464,10 +464,14 @@ namespace Heliopause
         // The host keeps a copy of guest packs. Ship stores stay on the pilot’s machine.
         internal HomeCost Bars(HomeSite site)
         {
-            if(!Host) return HomeLedger.Bars(game.Pack.Store,null);
-            if(site==null) return HomeLedger.Bars(game.Pack.Store,game.Stores);
+            return HomeLedger.Bars(game.Pack.Store,site==null && Host?game.Stores:Aboard(site));
+        }
+        // The stores that work at this home may draw on, or null.
+        internal ItemStore Aboard(HomeSite site)
+        {
+            if(!Host || site==null) return null;
             site.Plan(Vector3.zero,out double e,out double n);
-            return HomeLedger.Bars(game.Pack.Store,ShipNear(game.FreightPeer,site.Anchor.World,e,n)?game.Stores:null);
+            return ShipNear(game.FreightPeer,site.Anchor.World,e,n)?game.Stores:null;
         }
 
         // Every change goes through here, alone or in a crew.
@@ -488,7 +492,7 @@ namespace Heliopause
             bool door=change.Action==HomeAction.SetState && change.Fitting==0 && change.Faces==null;
             if(!door) Touch();
             // A plate more of a pad, or a robot on its tracks again. The house has nothing to do with it.
-            if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
+            if(change.Action is HomeAction.Lay or HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print) { if(change.Action==HomeAction.Lay) Mow(site,change.Fitting,change.Key); return; }
             if(change.Action==HomeAction.Cable) Plugged(site,change);
             if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
             // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.
@@ -1175,7 +1179,7 @@ namespace Heliopause
                 float dim=Dim(site,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out var cell)?cell:(ushort)0,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out _));
                 var room=Sides(dim,dim);
                 float warm=Bounce(site,cell,dim>0);
-                // A furnace moves and glows, and a closet opens and shows what hangs in it,
+                // A furnace and a printer move and glow, and a closet opens and shows what hangs in it,
                 // so each is a thing of its own.
                 if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);

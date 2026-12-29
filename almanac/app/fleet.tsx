@@ -3,6 +3,7 @@ import { pilotHeight } from "../lib/ships";
 
 export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
   const fleet = Object.entries(entries).filter(([, e]) => e.kind === "Ship");
+  if (!fleet.some(([, e]) => e.facts.some(([key]) => key === "Length"))) return null;
   return (
     <section className="fleet my-12" id="ships">
       <h2>Choose a ship</h2>
@@ -60,6 +61,7 @@ export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
 }
 
 export function Scale({ ship }: { ship: Entry }) {
+  if (pilotHeight === null || !ship.facts.some(([key]) => key === "Length")) return null;
   const measure = (key: string) => {
     const value = Number(ship.facts.find(([label]) => label === key)?.[1]);
     if (!(value > 0)) throw Error(`Missing ${key} for ${ship.name}`);

@@ -231,8 +231,8 @@ namespace Heliopause
         int Prints(Crafting goods)
         {
             prints.Clear();
-            for(int i=0;i<Print.Table.Length;i++) if(goods.Knows(Print.Table[i])) prints.Add(i);
-            if(!game.Poor || goods.Guest) return -1;
+            for(int i=0;i<Print.Table.Length;i++) if(Print.Table[i].Home==(goods.Yard!=null) && goods.Knows(Print.Table[i])) prints.Add(i);
+            if(!game.Poor || goods.Guest || goods.Yard!=null) return -1;
             foreach(var item in helpful)
             {
                 int row=Print.Row(item)-1;

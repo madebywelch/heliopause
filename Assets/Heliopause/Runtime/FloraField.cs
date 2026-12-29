@@ -280,11 +280,11 @@ namespace Heliopause
         readonly FloraWind windResponse=new();
         readonly FloraPress pressure=new();
 
-        internal void Step(Vector3 sole,Vector3 forward,bool remote=false)
+        internal void Step(Vector3 sole,Vector3 forward,bool remote,bool running)
         {
             pressure.Step(game,sole,forward);
             var at=game.Rotation*sole;
-            Tremor.Feel(game.Latitude*Radius+at.x,game.SurfaceAngle*Radius+at.z,!remote && game.Feet?.Pace>3.4f?Tremor.Run:Tremor.Step);
+            Tremor.Feel(game.Latitude*Radius+at.x,game.SurfaceAngle*Radius+at.z,running?Tremor.Run:Tremor.Step);
             Tread(sole,forward,remote);
         }
         Texture2D canopy;
@@ -1487,6 +1487,7 @@ namespace Heliopause
             east=game.Latitude*Radius;
             north=game.SurfaceAngle*Radius;
             float above=height-Shoulder(east,north);
+            if(draw && World==LifeLake.Home && !game.InOrbit) ShowFelt();
             draw&=above<LocalRange && HasLife(World);
             if(forest.gameObject.activeSelf!=draw) forest.gameObject.SetActive(draw);
             if(!NearApproach(above,velocity) || !HasLife(World))
@@ -1577,6 +1578,8 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            if(feltMesh) Destroy(feltMesh);
+            if(sulphur) Destroy(sulphur);
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();
             distantWillows?.ClearMesh();

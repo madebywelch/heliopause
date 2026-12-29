@@ -15,6 +15,7 @@ namespace Heliopause
         // How far the wrist gets from the shoulder. He leans into it, which only the
         // arm shows, because the eye must not move. Further off the hand stops short.
         const float Arm=.98f;
+        internal const float Step=.4f;
         readonly Expedition game;
         readonly HeldTools tools;
         readonly CellHands hands;
@@ -147,7 +148,10 @@ namespace Heliopause
             var goal=at-into*.001f-turn*Foremost(Quaternion.Inverse(turn)*into,side);
             var wrist=turn*new Vector3(side*ToolGrip.Cuff.x,ToolGrip.Cuff.y,ToolGrip.Cuff.z);
             var shoulder=arm.Grip.Elbow.parent.position;
-            goal=shoulder+Vector3.ClampMagnitude(goal+wrist-shoulder,Arm)-wrist;
+            // The eye stays level while the knees and leading boot close the gap.
+            var low=Clamp(Vector3.Dot(shoulder-goal-wrist,body.up),0,.405f);
+            shoulder-=body.up*low;
+            goal=shoulder+Vector3.ClampMagnitude(goal+wrist-shoulder,Arm+Step)-wrist;
 
             var rest=arm.Hanging(body);
             var place=Vector3.Lerp(rest.position,goal,raised);

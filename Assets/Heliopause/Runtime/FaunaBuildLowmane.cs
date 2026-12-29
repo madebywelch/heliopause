@@ -78,7 +78,7 @@ namespace Heliopause
             bool cooling=a.Act==FaunaAct.Stand && a.Focus==Vector2.zero && !a.Dead;
             // The field can nominate a patch before the animal reaches it.
             // Keep the brow clear while walking to it or raising the alarm.
-            if(a.Act==FaunaAct.Graze && (a.Graze<.55f || a.Vigilance>.6f))
+            if(a.Act==FaunaAct.Graze && (a.Graze<.55f && a.Lip<FaunaGestures.FanLip || a.Vigilance>.6f))
             {
                 var seeking=a;
                 seeking.Act=FaunaAct.Free;

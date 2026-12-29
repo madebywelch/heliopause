@@ -574,7 +574,7 @@ namespace Heliopause
                 Drawing?Sketch():
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
-                Kind==HomeKind.Printer?"Receives bars from furnaces on this home’s power grid":
+                Kind==HomeKind.Printer?"Prints suits with bars from home furnaces. Up to 20 kW":
                 Kind==HomeKind.Furnace && !Kit?$"Melts ore. Takes up to {Furnace.KW:0} kW, a ship on the cable gives it":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:

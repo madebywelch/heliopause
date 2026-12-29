@@ -45,18 +45,20 @@ export default async function Page({ params }: Props) {
         <p>
           {e.summary} {e.action}
         </p>
-        <table aria-label={`${e.name} facts`}>
-          <tbody>
-            {e.facts.map(([label, value, unit]) => (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                <td>
-                  {value} {unit}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {e.facts.length > 0 && (
+          <table aria-label={`${e.name} facts`}>
+            <tbody>
+              {e.facts.map(([label, value, unit]) => (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>
+                    {value} {unit}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       {id === "first-flight" ? <Guide>{sections}</Guide> : sections}
       {Drawing && <Drawing id={id} entry={e} entries={entries} />}

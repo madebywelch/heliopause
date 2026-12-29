@@ -1204,6 +1204,151 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // A wild family on its own round beside a channel. Nobody is placed and no
+        // plant is cropped by hand: wait until one of them lowers its head to an
+        // open fan, then look on from the side. ThawfoldFamily in LowmaneChecks.cs
+        // finds such places, HELIOPAUSE_CHANNEL=family,time tries another one.
+        [LookView("lowmane-channel")]
+        static IEnumerator LowmaneChannel(Vector3 spot,Vector3 light)
+        {
+            var place=(Environment.GetEnvironmentVariable("HELIOPAUSE_CHANNEL") is {Length:>0} asked?asked:"1322541024,208920").Split(',');
+            uint key=uint.Parse(place[0]);
+            double start=double.Parse(place[1],System.Globalization.CultureInfo.InvariantCulture);
+            OceanWorld.World=2;
+            Helmet(false);
+            LifeAtlas.Forget();
+            LifeAtlas.Survey(LifeAtlas.DemeOf(key));
+            var h=LifeAtlas.Home(key);
+            if(h==null || !LifeScript.Where(h,start,out var plan) || plan.Act!=FaunaAct.Graze) throw new InvalidOperationException("No family grazes there.");
+            var w=new Watch{home=h,time=start,toEast=plan.East,toNorth=LifeLand.Nearest(plan.North,0)};
+            var sky=SolarSystem.Surface(2,w.toEast/OceanWorld.Radius,w.toNorth/OceanWorld.Radius,20,start).Direction;
+            var sunward=new Vector2(sky.x,sky.z).normalized;
+            (w.east,w.north)=(w.toEast+sunward.x*13,w.toNorth+sunward.y*13);
+            (w.ground,w.aim)=(OceanWorld.IntactHeight(w.east,w.north),OceanWorld.IntactHeight(w.toEast,w.toNorth));
+            yield return Attend(w,2);
+            var field=game.Fauna;
+            var plants=game.weather.GetComponent<FloraField>();
+            var eye=game.eyes.transform;
+            void Tick(float dt,bool draw)
+            {
+                BinarySystem.Advance(dt);
+                if(draw)
+                {
+                    Set("Sun",SolarSystem.Observe(game));
+                    game.weather.Simulate(game,dt);
+                    plants.Refresh(false);
+                }
+                field.Tick(dt,draw);
+            }
+            int Of(uint id)
+            {
+                for(int i=0;i<field.Count;i++) if(field[i].Id==id) return i;
+                return -1;
+            }
+            // A fan is only as tall as what is left of it.
+            float Left(double e,double n) => plants.SamplePlant(e,n,.005f,out _,out float left)?left:-1;
+            // Let exposure and shadows settle while hardly any time passes.
+            IEnumerator Rest(int frames)
+            {
+                for(int i=0;i<frames;i++) { Tick(1f/2000,true); yield return Frames(1); }
+                while(UnityEditor.ShaderUtil.anythingCompiling) yield return Frames(1);
+            }
+            int meals=0,hidden=0;
+            for(int i=0;i<6000;i++)
+            {
+                bool draw=i%10==0;
+                if(draw) Aim(Upon(w),60);
+                Tick(.05f,draw);
+                if(draw) yield return Frames(1);
+                int who=-1;
+                for(int j=0;j<field.Count && who<0;j++)
+                    if(field[j].Herd==key && field[j].Maturity>=1 && field[j].Feeding && field[j].FeedingOn=="Thawfold" && field[j].Graze is >.05f and <.4f) who=j;
+                if(who<0) continue;
+                var p=field[who];
+                double east=p.East+p.Plant.x,north=p.North+p.Plant.y;
+                if(Left(east,north)<1 || !OceanWorld.TryFloor(east,north,out float soil) || !plants.FanRim(east,north,out float rim)) continue;
+                meals++;
+                var root=Place(east,north,soil);
+                // From the side, a little ahead of the animal, with the light behind.
+                var ahead=new Vector2(p.Direction.x,p.Direction.y).normalized;
+                var spots=new List<(float score,Vector3 eye)>();
+                for(int a=0;a<24;a++)
+                foreach(float far in new[]{2.7f,3.3f})
+                foreach(float high in new[]{1.35f,1.7f})
+                {
+                    var way=new Vector2(Mathf.Sin(a*Mathf.PI/12),Mathf.Cos(a*Mathf.PI/12));
+                    float along=Vector2.Dot(way,ahead);
+                    if(along is < -.35f or >.75f || !OceanWorld.TryFloor(east+way.x*far,north+way.y*far,out float y) ||
+                        y>soil+.8f || OceanWorld.OverlapsRock(east+way.x*far,north+way.y*far,.6f)) continue;
+                    var from=Place(east+way.x*far,north+way.y*far,y+high);
+                    bool crowded=false;
+                    for(int j=0;j<field.Count && !crowded;j++)
+                    {
+                        if(j==who) continue;
+                        var other=field[j].Position+Vector3.up*.8f;
+                        var line=root-from;
+                        crowded=(from+Mathf.Clamp01(Vector3.Dot(other-from,line)/line.sqrMagnitude)*line-other).magnitude<1.5f;
+                    }
+                    if(!crowded) spots.Add((.5f*Vector2.Dot(way,sunward)-Mathf.Abs(along-.2f)-.1f*far,from));
+                }
+                var aim=Vector3.Lerp(root,p.Position,.42f)+Vector3.up*.5f;
+                bool clear=false;
+                foreach(var (_,from) in spots.OrderByDescending(s=>s.score).Take(16))
+                {
+                    eye.SetPositionAndRotation(from,Quaternion.LookRotation(aim-from));
+                    game.eyes.fieldOfView=46;
+                    yield return Rest(4);
+                    // No other plant may stand before the edge of the fan, the
+                    // head on its way down, or the lower half of the picture.
+                    clear=true;
+                    var right=eye.right*.3f;
+                    var edge=root+Vector3.up*(rim-soil);
+                    foreach(var target in new[]{edge,edge+right,edge-right,edge+Vector3.up*.3f,root+Vector3.up*.3f,
+                        Vector3.Lerp(root,p.Position,.45f)+Vector3.up*.6f,
+                        game.eyes.ViewportToWorldPoint(new(.3f,.12f,1.8f)),game.eyes.ViewportToWorldPoint(new(.5f,.12f,1.8f)),game.eyes.ViewportToWorldPoint(new(.7f,.12f,1.8f))})
+                    {
+                        var way=target-from;
+                        clear&=!plants.Identify(new Ray(from,way.normalized),way.magnitude-.22f,out _,out _,out _);
+                    }
+                    if(clear) break;
+                }
+                if(!clear) { hidden++; continue; }
+                yield return Rest(30);
+                who=Of(p.Id);
+                if(who<0 || !field[who].Feeding || Left(east,north)<1) continue;
+                void Shot(string label)
+                {
+                    int k=Of(p.Id);
+                    var q=field[k];
+                    plants.FanRim(east,north,out float edge);
+                    float gap=(new Vector2((float)(east-q.East),(float)(north-q.North)).magnitude-Forage.Reach(q.Species)*q.Scale);
+                    Debug.Log(FormattableString.Invariant($"LOOK {label} family {key} animal {q.Id} {q.Act} at {BinarySystem.Time:F2}, fan {east:F3},{north:F3} left {Left(east,north):F3}, {100*(edge-soil):F0} cm tall, head {q.Graze:F2} down, lips at {100*q.Lip*q.Scale:F0} cm, {100*gap:F0} cm short of the stalk, feeding on {q.FeedingOn}"));
+                    Save(label);
+                }
+                Shot("lowmane-channel-lowers");
+                bool bitten=false;
+                for(int k=0;k<120 && Left(east,north)>FloraField.FanBase;k++)
+                {
+                    Tick(1f/60,true);
+                    yield return Frames(1);
+                    if(bitten || Left(east,north)>.85f) continue;
+                    bitten=true;
+                    yield return Rest(6);
+                    Shot("lowmane-channel-bites");
+                }
+                if(!bitten || Left(east,north)!=FloraField.FanBase) { Debug.Log($"LOOK meal broken off at {Left(east,north):F2}"); continue; }
+                // Wait until the head is out of the way of the fan.
+                for(int k=0;k<360 && Of(p.Id) is >=0 and var on && field[on].Graze>.15f;k++) { Tick(1f/60,true); yield return Frames(1); }
+                yield return Rest(20);
+                if(Of(p.Id)<0) throw new InvalidOperationException("The animal is gone.");
+                Shot("lowmane-channel-clipped");
+                Debug.Log($"LOOK lowmane-channel took meal {meals}, {hidden} before it had no clear view");
+                game.enabled=true;
+                yield break;
+            }
+            throw new InvalidOperationException($"No clear meal in five minutes: {meals} begun, {hidden} without a clear view, {field.Count} animals, {plants.CompletedMeals} meals of any plant.");
+        }
+
         [LookView("lumen-thawfold")]
         static IEnumerator LumenThawfold(Vector3 spot,Vector3 light)
         {

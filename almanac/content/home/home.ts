@@ -1,7 +1,10 @@
 // Runtime/HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
-import { kg, shell } from "../../lib/stock";
+import { weight } from "../../lib/stock";
+
 // Runtime/Substance.cs (Bars), CrewHomes.cs.
+const shell = ["Deck", "Roof", "Wall", "Wall", "Wall", "Door"];
+const powered = [...shell, "AirUnit", "Lamp", "Panel", "Battery"];
 export default {
   name: "First home",
   since: "0047",
@@ -15,17 +18,9 @@ export default {
     ["Free flight, carbon, cells, circuits and hard alloy", "50", "kg each"],
     ["New journey", "180", "kg blocks"],
     ["Ship supply range", "60", "m"],
-    ["One cell with a door", String(shell), "kg"],
-    [
-      "With air, lamp, panel and battery",
-      String(shell + kg("AirUnit") + kg("Lamp") + kg("Panel") + kg("Battery")),
-      "kg",
-    ],
-    [
-      "With a solar panel too",
-      String(shell + kg("AirUnit") + kg("Lamp") + kg("Panel") + kg("Battery") + kg("Solar")),
-      "kg",
-    ],
+    weight("One cell with a door", shell),
+    weight("With air, lamp, panel and battery", powered),
+    weight("With a solar panel too", [...powered, "Solar"]),
   ],
   sections: [
     {

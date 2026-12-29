@@ -20,6 +20,7 @@ namespace Heliopause
         // A bulky body holds its detail for longer. A body that does not stride
         // brings its own poser, and any body can bring its own gestures.
         public float Bulk=1;
+        public Bounds? MotionBounds;
         // Metres to a metre of the sculpt. A small body is sculpted large, so that every
         // number for limbs still holds, and shrinks to this size.
         public float Size=1;
@@ -91,7 +92,7 @@ namespace Heliopause
 
         static FaunaBuild[] Assemble()
         {
-            var all=new FaunaBuild[FaunaKinds.Hemling+1];
+            var all=new FaunaBuild[FaunaKinds.Dewneck+1];
             Walkers().CopyTo(all,0);
             Ledgehorn(ref all[FaunaKinds.Ledgehorn]);
             Stonepip(ref all[FaunaKinds.Stonepip]);
@@ -103,6 +104,7 @@ namespace Heliopause
             Thatchcurl(ref all[FaunaKinds.Thatchcurl]);
             Longhand(ref all[FaunaKinds.Longhand]);
             Hemling(ref all[FaunaKinds.Hemling]);
+            Dewneck(ref all[FaunaKinds.Dewneck]);
             return all;
         }
         static partial void Ledgehorn(ref FaunaBuild b);
@@ -115,6 +117,7 @@ namespace Heliopause
         static partial void Thatchcurl(ref FaunaBuild b);
         static partial void Longhand(ref FaunaBuild b);
         static partial void Hemling(ref FaunaBuild b);
+        static partial void Dewneck(ref FaunaBuild b);
 
         static FaunaBuild[] Walkers() => new FaunaBuild[] {
             new() {Name="Reedhart",Feet=new Vector3[]{new(.147f,0,.64f),new(.236f,0,.105f),new(.16f,0,-.66f)}},

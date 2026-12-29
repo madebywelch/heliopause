@@ -34,7 +34,9 @@ namespace Heliopause
                 if(printer)
                 {
                     stove.root.SetLocalPositionAndRotation(f.Position+f.Rotation*MakerPrinter.HomeOffset,f.Rotation);
-                    ((MakerPrinter)stove.model).Receive(site.Lockers[f.Id].Kg,dt);
+                    if(!Host && site.Printers.TryGetValue(f.Id,out var bench) && bench.State is { Running:true, Starved:false, Recipe:>0 })
+                        bench.State.Done=Mathf.Min(.995f,bench.State.Done+dt*bench.State.Heat/Print.Table[bench.State.Recipe-1].Seconds);
+                    ((MakerPrinter)stove.model).Receive(site.Lockers[f.Id].Kg,Benches.State(site,f.Id),dt);
                     continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);

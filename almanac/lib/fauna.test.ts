@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import { entries } from "./entries";
-import { animal, onVesper } from "./fauna";
+import { fauna } from "./fauna";
+
 import { shapes } from "./shapes";
+
+if (!fauna) throw Error("Missing fauna");
+const { animal, onVesper } = fauna;
 
 const ids = Object.keys(shapes);
 

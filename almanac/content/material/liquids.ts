@@ -1,3 +1,4 @@
+import { omitted } from "../../lib/game";
 import { wells } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from Pools.cs and WellState.cs. Steps: docs/flight-guide.md, Drilling.cs
@@ -10,14 +11,16 @@ export default {
   related: ["ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action: "Find a bed with the ore scanner, land the Turnstone over it and drill.",
-  facts: [
-    ["Oil, depth in reach", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
-    ["Brine, depth", String(wells.brine.depth), "m"],
-    ["Oil, first flow", round(wells.oil.flow), "L/s"],
-    ["Brine, first flow", round(wells.brine.flow), "L/s"],
-    ["A full tank of oil", `${round(wells.oil.litres)} L,`, `${round(wells.oil.kg)} kg`],
-    ["A full tank of brine", `${round(wells.brine.litres)} L,`, `${round(wells.brine.kg)} kg`],
-  ],
+  facts: wells
+    ? [
+        ["Oil, depth in reach", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
+        ["Brine, depth", String(wells.brine.depth), "m"],
+        ["Oil, first flow", round(wells.oil.flow), "L/s"],
+        ["Brine, first flow", round(wells.brine.flow), "L/s"],
+        ["A full tank of oil", `${round(wells.oil.litres)} L,`, `${round(wells.oil.kg)} kg`],
+        ["A full tank of brine", `${round(wells.brine.litres)} L,`, `${round(wells.brine.kg)} kg`],
+      ]
+    : [omitted],
   hero: {
     src: "/well-turnstone.webp",
     alt: "Turnstone stands on four legs in a meadow, with an orange drill tower amidships.",
@@ -33,7 +36,7 @@ export default {
     },
     {
       heading: "Drill and pump",
-      body: `Land on level ground with all four feet down and press DRILL. In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. The flow gets weaker as the bed empties. Press RECOVER and wait for the drill to come up before you take off.`,
+      body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}The flow gets weaker as the bed empties. Press RECOVER and wait for the drill to come up before you take off.`,
       picture: {
         src: "/well-room.webp",
         alt: "Racks of drill pipe in orange frames stand around the drill, seen from its console.",

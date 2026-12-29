@@ -94,6 +94,26 @@ namespace Heliopause
             internal Quaternion pose;
             internal float shown; // how far the middle bodies have taken over
             internal bool stale;
+            internal float level; // of the land before anybody dug
+            long beat=long.MinValue;
+            float before, after;
+
+            // How far the leaves are open. It follows from the place and the two clocks alone, so
+            // it needs no save and a guest sees the same. Lead is weather time minus world time.
+            internal float Leaves(double now,double lead)
+            {
+                // Each group looks at its own moment.
+                double phase=SiteSeed(0,x,z)/4294967296.0, at=now/LeafStep+phase;
+                long tick=(long)Math.Floor(at);
+                if(tick!=beat)
+                {
+                    float Then(long k) => HeathLeaves(east,north,level,(k-phase)*LeafStep,lead);
+                    before=beat!=long.MinValue && tick==beat+1 ? after : Then(tick-1);
+                    after=Then(tick);
+                    beat=tick;
+                }
+                return Mathf.Lerp(before,after,(float)(at-tick));
+            }
             internal float looked=float.NegativeInfinity; // when its marks were last read
             internal Heather[] plants=Array.Empty<Heather>();
             // First the whole group from far, then each plant from the middle, then each at the feet.
@@ -103,7 +123,29 @@ namespace Heliopause
         internal readonly HeathGroup[] heath=new HeathGroup[HeathRing*HeathRing];
         readonly List<HeathBody> growing=new();
         MaterialPropertyBlock heathCover;
-        static readonly int PlantCover=Shader.PropertyToID("_PlantCoverage");
+        static readonly int PlantCover=Shader.PropertyToID("_PlantCoverage"), PlantLife=Shader.PropertyToID("_PlantLife");
+
+        // Leaves lose and gain water over a quarter of an hour, so a shower opens them slowly.
+        const double LeafStep=120;
+        const int LeafPast=20;
+        const float LeafLag=7; // steps
+
+        internal static float HeathLeaves(double east,double north,float ground,double epoch,double lead)
+        {
+            var day=WorldClimate.DayAt(0,east/Radius,north/Radius,ground,epoch);
+            var point=PointOn(0,east/Radius,north/Radius);
+            float sum=0,all=0;
+            for(int k=0;k<LeafPast;k++)
+            {
+                double ago=-k*LeafStep;
+                var air=Squall.Falls(0,point,(float)(epoch+lead+ago));
+                float celsius=day.At(ago), weight=Mathf.Exp(-k/LeafLag);
+                sum+=weight*Hollowheath.Opening(Hollowheath.Damp(celsius,day.Low,air.rain,air.cover),
+                    Hollowheath.Light(day.Sun(ago),air.cover),celsius);
+                all+=weight;
+            }
+            return sum/all;
+        }
 
         // Where the plants of a square stand and how old they are.
         internal static bool HeathStreamed(int i,int j)
@@ -138,6 +180,7 @@ namespace Heliopause
                 found=Lives(group.east,group.north,out up);
             }
             if(!found) return group;
+            group.level=IntactHeight(group.east,group.north);
             group.pose=Quaternion.FromToRotation(Vector3.up,up);
             // Downhill, and in the lee where the slope is slight.
             var flow=Squall.Flow(World).normalized;
@@ -298,6 +341,7 @@ namespace Heliopause
                 (urgent,next,owner,slot)=(score,body,group,k);
             }
             heathCover??=new MaterialPropertyBlock();
+            double now=game.EcologyTime, lead=game.weather.Airflow.SeaTime-now;
             foreach(var group in heath)
             {
                 if(group==null || group.plants.Length==0) continue;
@@ -334,6 +378,8 @@ namespace Heliopause
                 bool seen=!shut && distance<HeathReach && (view.cone==Vector3.zero || view.Visible(delta,square,HeathWide+3,40*40));
                 var pose=Matrix4x4.TRS(inv*p,inv*group.pose,Vector3.one);
                 float whole=(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(170,HeathReach,distance)))*Mathf.Clamp01(1.2f*(Time.time-group.born));
+                // Biomass below nothing marks Hollowheath for the shader.
+                if(seen) heathCover.SetVector(PlantLife,new Vector4(group.Leaves(now,lead),0,-1,0));
                 void Show(HeathBody body,float weight,bool casts)
                 {
                     if(!seen || !body.mesh || body.mesh.vertexCount==0 || Mathf.Abs(weight)<.002f) return;

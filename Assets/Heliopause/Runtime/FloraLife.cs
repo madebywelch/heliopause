@@ -143,11 +143,11 @@ namespace Heliopause
             var point=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
             air=WorldClimate.Celsius(2,east/OceanWorld.Radius,north/OceanWorld.Radius,
                 plant.ground,plant.ground,epoch);
-            // A shared cold pocket moves the frost front along the
-            // run. Individual fans close within a fifth of a degree.
-            pocket=Mathf.InverseLerp(.30f,.85f,OceanWorld.Noise(point*.19f));
-            float close=1.45f*pocket+.06f*(plant.lineageSite&255)/255;
-            return Mathf.InverseLerp(close,close+.2f,air);
+            // Low noise marks the cold end of the run. The measured row spans
+            // 0.12 C in closure thresholds, so a 0.05 C fold leaves both poses visible.
+            pocket=1-Mathf.InverseLerp(.30f,.85f,OceanWorld.Noise(point*.19f));
+            float close=1.45f*pocket+.06f*(255-(plant.lineageSite&255))/255;
+            return Mathf.InverseLerp(close,close+.05f,air);
         }
 
         // Soil, moisture and litter stay shared across the stand.

@@ -1,0 +1,123 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // The large printer: paid once, made at home alone, and kept through a save.
+    public static partial class HomeChecks
+    {
+        static void Printers()
+        {
+            byte field=(byte)Print.Row(Tool.FieldSuit), cold=(byte)Print.Row(Tool.ColdSuit), lamp=(byte)Print.Row(Tool.Lamp);
+            Check(Print.AtHome(field) && Print.AtHome(cold) && Print.Table.Count(row=>row.Home)==2 && Print.Row(Tool.CabinSuit)==0,"two suits need the home, and nobody prints a cabin suit");
+            foreach(byte row in new[]{field,cold})
+                Check(Print.Table[row-1].Price.Kg==Items.Of(Print.Table[row-1].Makes).Kg && Print.Table[row-1].Price.Kg==Print.Table[row-1].Cost.Sum(c=>c.count),
+                    $"{Print.Table[row-1].Makes} weighs what its bars weigh");
+            bool Sent(MakerState state,out MakerState read)
+            {
+                using var bytes=new MemoryStream();
+                using var w=new BinaryWriter(bytes);
+                state.Write(w);
+                bytes.Position=0;
+                using var r=new BinaryReader(bytes);
+                return MakerState.Read(r,out read);
+            }
+            Check(!Sent(new MakerState { Kind=MakerState.Printer, Recipe=field, Running=true },out _) && !Sent(new MakerState { Kind=MakerState.HomePrinter, Recipe=lamp },out _) &&
+                Sent(new MakerState { Kind=MakerState.HomePrinter, Recipe=cold, Running=true, Done=.5f, Heat=1 },out var heard) && heard.Recipe==cold && heard.Running,
+                "a ship never says that she prints a suit, and a home does");
+
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            ItemStore pack=new(ItemStore.Pack), ship=new(ItemStore.Ship);
+            HomeRefusal Send(HomeEdit edit) { (edit.Site,edit.Revision)=(site.Id,site.Revision); return ledger.Commit(edit,hill,out _,pack,ship); }
+            int Kg() => ledger.Stock(0)+site.Stock+site.StandingKg+(int)Math.Round(pack.Kg+ship.Kg+site.Lockers.Values.Sum(l=>l.Kg))+Benches.Paid(site,1).Kg;
+            var spot=new HomeFitting { Kind=HomeKind.Printer, Mount=HomeMount.Floor };
+            spot.Set(Vector3.zero,0);
+            var place=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Printer, Spot=spot };
+            Check(Send(place)==HomeRefusal.Steel,"the printer itself needs steel");
+            ship.Put(Tool.Steel,7,-1); ship.Put(Tool.Glass,4,-1); ship.Put(Tool.Wire,5,-1);
+            int all=Kg();
+            Check(Send(place)==HomeRefusal.None && ship.Holds(Tool.Steel)==2 && Kg()==all,"it is built for its weight in blocks and bars");
+            HomeRefusal Ask(byte row) => Send(new HomeEdit { Action=HomeAction.Print, Fitting=1, State=row });
+            Check(Ask(field)==HomeRefusal.Carbon && Benches.State(site,1).Recipe==0 && Kg()==all,"without carbon it names carbon and takes nothing");
+            var tray=site.Lockers[1];
+            tray.Put(Tool.Carbon,4,-1);
+            tray.Put(Tool.Alloy,1,-1);
+            pack.Put(Tool.Carbon,26,-1);
+            all=Kg();
+            Check(Ask(lamp)==HomeRefusal.Changed && Ask(0)==HomeRefusal.Changed && Ask(200)==HomeRefusal.Changed && Kg()==all,"what a ship prints is not printed here");
+            Check(ledger.Commit(new HomeEdit { Action=HomeAction.Print, Site=site.Id, Fitting=1, State=field },hill,out _)==HomeRefusal.Changed,"nobody prints without a pack to pay from");
+            Check(Ask(field)==HomeRefusal.None && pack.Holds(Tool.Carbon)==22 && tray.Holds(Tool.Carbon)==0 && ship.Empty && Kg()==all,"a field suit takes 8 carbon, 2 steel, 2 glass and 2 wire from printer, pack and ship");
+            Check(Ask(field)==HomeRefusal.Changed && pack.Holds(Tool.Carbon)==22,"a second press pays nothing");
+
+            void Work(double seconds,double kW)
+            {
+                site.Power.Step(seconds,kW,0,new HomePower.Load { Heat=Furnaces.Load(site) });
+                Furnaces.Run(site,true,seconds);
+            }
+            Work(5,0);
+            Check(Benches.State(site,1) is { Starved:true, Done:0 },"without power it waits");
+            ref readonly var made=ref Print.Table[field-1];
+            for(int i=0;i<21;i++) Work(1,40);
+            float half=Benches.State(site,1).Done;
+            Check(Mathf.Abs(half-21/made.Seconds)<.01f && Benches.State(site,1) is { Running:true, Starved:false } && tray.Holds(Tool.Alloy)==1,$"with all it wants it keeps the time on the page, {half:0.00}");
+            Work(4,made.KW/2);
+            Check(Mathf.Abs(Benches.State(site,1).Done-half-2/made.Seconds)<.01f,"with half the power it takes twice as long");
+            half=Benches.State(site,1).Done;
+
+            HomeSite Again(out HomeLedger copy)
+            {
+                copy=new HomeLedger();
+                HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0))),copy,0,hill);
+                return copy.Sites[0];
+            }
+            Check(Again(out _) is var back && Benches.State(back,1) is { Running:true } kept && kept.Recipe==field && kept.Done==half && back.Lockers[1].Holds(Tool.Alloy)==1,"paid work goes on after Continue");
+            var away=Again(out _);
+            Benches.Of(away,1).State.Done=0;
+            for(int i=0;i<3;i++)
+            {
+                away.Power.Step(60,40,0,new HomePower.Load { Heat=Furnaces.Load(away,60) });
+                Furnaces.Run(away,false,60);
+            }
+            Check(away.Lockers[1].Holds(Tool.FieldSuit)==1 && away.Power.Used<made.KWh*1.01,"it finishes while nobody is there and draws no more than it needs");
+
+            for(int i=0;i<60;i++) Work(1,40);
+            Check(Benches.State(site,1).Finished && site.Lockers[1].Holds(Tool.FieldSuit)==1 && tray.Used==2 && Kg()==all,"one suit lies ready and no kilogram is lost");
+            Check(Again(out _) is var ready && Benches.State(ready,1).Finished && ready.Lockers[1].Holds(Tool.FieldSuit)==1,"it still lies there after Continue");
+            Check(Ask(field)==HomeRefusal.Changed && Send(new HomeEdit { Action=HomeAction.Remove, Fitting=1, Found=HomeKind.Printer })==HomeRefusal.LockerFull,"nothing is printed over it, and the printer stays until it is taken");
+            int slot=Array.FindIndex(tray.Slots,s=>s.Item==Tool.FieldSuit);
+            Check(slot>=0 && Items.Move(tray,slot,tray.Revision,pack,20,pack.Revision) && Benches.State(site,1).Recipe==0 && Again(out _) is var empty && Benches.State(empty,1).Recipe==0 && empty.Lockers[1].Holds(Tool.Alloy)==1 && Kg()==all,"taken once, the printer is free again");
+            var closet=ItemStore.Closet();
+            Check(Items.Move(pack,20,pack.Revision,closet,0,closet.Revision) && closet.Slots[0] is { Item:Tool.FieldSuit, Valid:true },"and it hangs in a closet");
+
+            pack.Put(Tool.Alloy,7,-1); pack.Put(Tool.Aluminium,3,-1); pack.Put(Tool.Glass,2,-1); pack.Put(Tool.Wire,4,-1);
+            all=Kg();
+            Check(Ask(cold)==HomeRefusal.None && pack.Holds(Tool.Carbon)==8 && pack.Holds(Tool.Alloy)==0 && Kg()==all,"a deep cold suit takes 14 carbon and 8 hard alloy");
+            Work(20,40);
+            Check(Send(new HomeEdit { Action=HomeAction.Remove, Fitting=1, Found=HomeKind.Printer })==HomeRefusal.None && pack.Holds(Tool.Carbon)==22 && pack.Holds(Tool.Alloy)==8 &&
+                site.Printers.Count==0 && Kg()==all,"taking the printer down in the middle gives every bar back");
+
+            // A home from before large printers has no list of prints, and its lockers look the same.
+            var record=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
+            record.Sites[0].Prints=null;
+            Check(string.Join(" ",typeof(HomeRecord.LockerRecord).GetFields().Select(f=>f.Name))=="Id Slots Fire","a locker is saved as it always was");
+            var old=new HomeLedger();
+            HomeRecord.Restore(record,old,0,hill);
+            Check(old.Sites.Count==1 && old.Sites[0].Printers.Count==0,"an older home opens as before");
+
+            var ask=new HomeEdit { Action=HomeAction.Print, Site=1, Revision=3, Fitting=4, State=cold };
+            bool Through(HomeEdit edit)
+            {
+                using var r=new BinaryReader(new MemoryStream(CrewHomes.Encode(edit)));
+                r.ReadByte();
+                return CrewHomes.Decode(r,out var got) && got.Equals(edit);
+            }
+            Check(Through(ask),"a guest can ask for a deep cold suit");
+            ask.State=lamp;
+            Check(!Through(ask),"but not for a lamp at home");
+        }
+    }
+}

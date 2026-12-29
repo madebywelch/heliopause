@@ -142,8 +142,27 @@ namespace Heliopause
             return shoots;
         }
 
-        static readonly Color Wine=new(.43f,.245f,.225f), Rust=new(.53f,.35f,.275f), Olive=new(.43f,.42f,.22f),
+        static readonly Color Wine=new(.30f,.145f,.18f), Rust=new(.39f,.205f,.235f), Olive=new(.32f,.31f,.18f),
             Bell=new(.82f,.68f,.62f), Bark=new(.27f,.20f,.16f), Dry=new(.40f,.30f,.21f), Grey=new(.60f,.55f,.48f), Soil=new(.10f,.118f,.125f); // as dark as the bare earth of the heath once the light is on it
+
+        // How far the leaves unroll, 0 shut to 1 open. They want water in the air, light to work
+        // with and no frost. Many leaves of dry open places roll as they lose water and flatten
+        // when they are full again. The thresholds are chosen, not measured.
+        internal static float Opening(float damp,float light,float celsius) =>
+            SmoothStep(0,1,InverseLerp(.52f,.80f,damp))*SmoothStep(0,1,InverseLerp(.02f,.20f,light))*SmoothStep(0,1,InverseLerp(-1,3,celsius));
+
+        // Share of the water that the air could hold. A clear night cools until dew falls, so the
+        // coldest hour tells how much there is (Allen et al. 1998, FAO paper 56, equation 48) and
+        // the warmth of the day how far that goes. Cloud and rain bring more.
+        internal static float Damp(float celsius,float coldest,float rain,float cover)
+        {
+            static float Full(float t) => Exp(17.27f*t/(t+237.3f));
+            float dry=1-Clamp01(Full(coldest)/Full(celsius));
+            return 1-dry*(1-.3f*Clamp01(cover))*Exp(-6*Max(0,rain));
+        }
+
+        // Of the sun straight above. Thick cloud lets a quarter through.
+        internal static float Light(float sun,float cover) => Max(0,sun)*(1-.75f*Clamp01(cover));
 
         internal static Mesh Build(int seed,float age,int detail=0,Func<float,float,float> ground=null)
         {
@@ -158,6 +177,8 @@ namespace Heliopause
             readonly List<Vector3> points=new(), normals=new();
             readonly List<Color32> colors=new();
             readonly List<Vector4> blades=new(), joints=new(), crowns=new();
+            // Where a point goes when the leaves open, and in w how green it turns. See Unfurl in Flora.shader.
+            readonly List<Vector4> folds=new();
             readonly List<int> faces=new();
 
             // Detail 0 is for the feet, 1 from about six metres, 2 for low flight. Ground gives the
@@ -208,13 +229,15 @@ namespace Heliopause
                         p=foot+flat;
                         p.y=Under(p)+height;
                         points[i]=p;
+                        Vector4 fold=folds[i];
+                        folds[i]=new Vector4(fold.x*(1-lie),fold.y*(1-lie),fold.z*(1-lie),fold.w)*(1-dry);
                         if(dry<=0) continue;
                         Color old=colors[i], brown=Dry*(.55f+1.1f*old.grayscale);
                         brown.a=old.a;
                         colors[i]=Color.Lerp(old,brown,dry);
                     }
                 }
-                int Point(Vector3 p,Vector3 normal,Color color,bool leaf,float shelter,float flex)
+                int Point(Vector3 p,Vector3 normal,Color color,bool leaf,float shelter,float flex,Vector3 open=default,float green=0)
                 {
                     points.Add(Turn(p)+new Vector3(place.x,0,place.y));
                     normals.Add(Turn(normal));
@@ -223,6 +246,8 @@ namespace Heliopause
                     blades.Add(new Vector4(0,.5f,flex,100));
                     joints.Add(new Vector4(0,0,phase,2));
                     crowns.Add(new Vector4(shelter,0,0,1));
+                    open=Turn(open);
+                    folds.Add(new Vector4(open.x,open.y,open.z,green));
                     return points.Count-1;
                 }
                 void Face(int a,int b,int c) { faces.Add(a); faces.Add(b); faces.Add(c); }
@@ -239,17 +264,17 @@ namespace Heliopause
                     }
                 }
                 // A closed body of old leaves. Near the eye it fills the shade between the twigs.
-                void Mound(Vector2 at,Vector2 way,float radius,float height,Color color,float shade)
+                void Mound(Vector2 at,Vector2 way,float radius,float height,Color color,float shade,float green=1)
                 {
                     float turn=Draw(0,6.28f);
                     var foot=Foot(at);
                     int top=Point(foot+new Vector3(way.x*.3f*height,height,way.y*.3f*height),
-                        new Vector3(way.x*.4f,1,way.y*.4f).normalized,color,true,0,0);
+                        new Vector3(way.x*.4f,1,way.y*.4f).normalized,color,true,0,0,default,green);
                     for(int k=0;k<5;k++)
                     {
                         float a=turn+k*1.2566f, wide=radius*Draw(.82f,1.2f);
                         var round=new Vector2(Cos(a),Sin(a));
-                        Point(Foot(at+round*wide)+Vector3.up*-.015f,new Vector3(round.x,.65f,round.y).normalized,color*shade,true,.5f,0);
+                        Point(Foot(at+round*wide)+Vector3.up*-.015f,new Vector3(round.x,.65f,round.y).normalized,color*shade,true,.5f,0,default,green);
                     }
                     for(int k=0;k<5;k++) Face(top,top+1+(k+1)%5,top+1+k);
                 }
@@ -282,7 +307,7 @@ namespace Heliopause
                     {
                         float n=c.count, radius=.075f*Sqrt(n)+.02f;
                         if(key.Item3) Mound(c.at/n,c.way/n,radius,.88f*c.height/n,
-                            Color.Lerp(Color.Lerp(Color.Lerp(Wine,Rust,.42f*Draw(.4f,1.6f)),Dry,c.dead/n)*.70f,Soil,c.lost/n),.80f);
+                            Color.Lerp(Color.Lerp(Color.Lerp(Wine,Rust,.42f*Draw(.4f,1.6f)),Dry,c.dead/n)*.70f,Soil,c.lost/n),.80f,(1-c.dead/n)*(1-c.lost/n));
                         else Litter(c.at/n,radius*1.15f,c.chance/n);
                     }
                 }
@@ -328,15 +353,17 @@ namespace Heliopause
                             float t=(l+.8f)/leaves, spin=l*2.4f+a, tuft=detail==0 ? 0 : .07f;
                             var round=new Vector3(Cos(spin),0,Sin(spin));
                             var at=Vector3.Lerp(from,top,t)+round*(tuft*Draw(.3f,1));
-                            var tip=at+(round*.72f+axis*.75f)*(.026f*size*Draw(.8f,1.2f));
+                            float length=.026f*size*Draw(.8f,1.2f);
+                            var tip=at+(round*.72f+axis*.75f)*length;
                             var side=Vector3.Cross(axis,round).normalized*(.0058f*size);
                             var normal=(round*.45f+Vector3.up*.9f+new Vector3(s.Out.x,0,s.Out.y)*.3f).normalized;
                             // New growth at the living edge and at the tips is olive.
                             var color=Draw(0,1)<.12f+.40f*young+.10f*t ? Olive : Color.Lerp(Wine,Rust,Draw(0,.55f)+.45f*t);
                             color*=(detail==0 ? 1 : .88f)*(.76f+.30f*t);
                             float shelter=.32f*(1-t);
-                            Face(Point(at-side,normal,color,true,shelter,.016f*t),Point(at+side,normal,color,true,shelter,.016f*t),
-                                Point(tip,normal,color*1.1f,true,shelter,.016f*t));
+                            // Open, it is flat and wide and stands off from the twig.
+                            Face(Point(at-side,normal,color,true,shelter,.016f*t,-.8f*side,1),Point(at+side,normal,color,true,shelter,.016f*t,.8f*side,1),
+                                Point(tip,normal,color*1.1f,true,shelter,.016f*t,(round*.36f-axis*.30f)*length,1));
                         }
                         if(detail>0 || s.Years<6 || Draw(0,1)>.24f*(1-worn)) continue;
                         for(int b=0;b<2;b++)
@@ -366,6 +393,7 @@ namespace Heliopause
                 mesh.SetColors(colors);
                 mesh.SetUVs(0,blades);
                 mesh.SetUVs(1,joints);
+                mesh.SetUVs(2,folds);
                 mesh.SetUVs(3,crowns);
                 mesh.SetTriangles(faces,0);
                 return mesh;

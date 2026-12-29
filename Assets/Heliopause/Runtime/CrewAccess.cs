@@ -95,13 +95,19 @@ namespace Heliopause
         {
             if(!Visiting || game.Outside || game.Seat!=Expedition.Station.Walking || game.ChangingSeat) return null;
             var eye=game.eyes.transform;
-            var part=game.joinery.GuestTarget(new Ray(eye.position,eye.forward),out int slot,out bool open);
+            // The hand sets out first, and the request waits for its touch.
+            var hand=click ? game.Tools.Touch : null;
+            var part=game.joinery.GuestTarget(new Ray(eye.position,eye.forward),out int slot,out bool open,out var contact);
             if(part!=null)
             {
-                if(click) RequestControl(slot<0?CrewAsk.Wet:CrewAsk.Fitting,slot<0?0:slot,open);
+                if(click)
+                {
+                    if(!hand.Reaching) hand.Begin(contact);
+                    RequestControl(slot<0?CrewAsk.Wet:CrewAsk.Fitting,slot<0?0:slot,open);
+                }
                 return part;
             }
-            var fixture=game.systems.Target(eye.position,eye.forward);
+            var fixture=game.systems.Target(eye.position,eye.forward,hand);
             int circuit=Array.IndexOf(CrewRequest.Circuits,fixture),valve=Array.IndexOf(CrewRequest.Valves,fixture);
             if(circuit<0 && valve<0) return null;
             if(click) RequestControl(circuit>=0?CrewAsk.Circuit:CrewAsk.Valve,Math.Max(circuit,valve),!game.systems.IsOn(fixture));

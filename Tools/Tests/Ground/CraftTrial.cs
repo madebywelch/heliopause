@@ -346,7 +346,8 @@ namespace Heliopause
             var pack=game.Pack.Store;
             foreach(var (s,n) in new[]{(Substance.Steel,3),(Substance.Glass,2),(Substance.Wire,2),(Substance.Carbon,1),(Substance.Aluminium,2),(Substance.Cells,1),(Substance.Circuits,1),(Substance.Alloy,1)})
                 for(int i=0;i<n;i++) pack.Add(Stuff.Item(s),Inventory.BeltSize);
-            for(var ore=Matter.Quartz;ore<=Matter.Diamond;ore++) if(Smelt.Uses(ore)) pack.Add(Stuff.Lump(ore,.7f),Inventory.BeltSize);
+            // Without meteoric iron, which makes steel as iron does: the lamp needs the last free place.
+            for(var ore=Matter.Quartz;ore<=Matter.Diamond;ore++) if(Smelt.Uses(ore) && ore!=Matter.Meteorite) pack.Add(Stuff.Lump(ore,.7f),Inventory.BeltSize);
             yield return frames(6);
             yield return Tap(Key.Tab);
             yield return frames(6);

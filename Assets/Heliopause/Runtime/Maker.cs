@@ -17,7 +17,7 @@ namespace Heliopause
         internal float Heat;
         internal readonly bool Finished => Recipe!=0 && Done>=1 && !Running;
         internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 &&
-            Recipe<=(Kind==Furnace?Smelt.Table.Length:Print.Table.Length);
+            (Recipe==0 || (Kind==Furnace?Recipe<=Smelt.Table.Length:Kind==HomePrinter?Print.AtHome(Recipe):Print.Aboard(Recipe)));
         // The same to the eye. Whoever watches runs the work on by himself in between.
         internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Math.Abs(Done-o.Done)<.004f && Math.Abs(Heat-o.Heat)<.04f;
 
@@ -207,7 +207,7 @@ namespace Heliopause
                 int target=-1;
                 foreach(var f in site.Fittings.Values)
                 {
-                    if(f.Kind!=HomeKind.Printer || !site.Lockers.TryGetValue(f.Id,out var printer)) continue;
+                    if(f.Kind!=HomeKind.Printer || Benches.State(site,f.Id).Running || !site.Lockers.TryGetValue(f.Id,out var printer)) continue;
                     int slot=printer.Room(item);
                     if(slot>=0 && (to==null || printer.Kg<to.Kg)) (to,target)=(printer,slot);
                 }
@@ -238,7 +238,75 @@ namespace Heliopause
         }
     }
 
-    // The furnaces of one home share what its power gives them.
+    // The large printer of a home and what it is at. Every machine follows the same state.
+    internal sealed class Bench
+    {
+        internal MakerState State=new() { Kind=MakerState.HomePrinter };
+    }
+
+    internal static class Benches
+    {
+        // With less of what it wants than this it stands still.
+        const float Least=.05f;
+
+        internal static Bench Of(HomeSite site,ushort id)
+        {
+            if(!site.Printers.TryGetValue(id,out var bench)) site.Printers[id]=bench=new Bench();
+            return bench;
+        }
+
+        // Once the tray is empty the work is over, whoever took it out.
+        internal static MakerState State(HomeSite site,ushort id) =>
+            site.Printers.TryGetValue(id,out var bench) && !(bench.State.Finished && site.Lockers.TryGetValue(id,out var tray) && tray.Holds(Print.Table[bench.State.Recipe-1].Makes)==0)?
+                bench.State:new MakerState { Kind=MakerState.HomePrinter };
+
+        // The bars in a thing that is not ready.
+        internal static HomeCost Paid(HomeSite site,ushort id) => State(site,id) is { Recipe:>0, Finished:false } state?Print.Table[state.Recipe-1].Price:default;
+
+        // In kW. For a long step in the past it is no more than the work needs.
+        internal static double Load(HomeSite site,double seconds)
+        {
+            double sum=0;
+            foreach(var bench in site.Printers.Values) if(bench.State.Running) sum+=Want(bench.State,seconds);
+            return sum;
+        }
+        static double Want(in MakerState state,double seconds)
+        {
+            ref readonly var row=ref Print.Table[state.Recipe-1];
+            return seconds>0?Math.Min(row.KW,(1-state.Done)*row.KWh*3600/seconds):row.KW;
+        }
+
+        // Works with its part of so much energy and gives back what it did not need.
+        internal static double Run(HomeSite site,double kWh,double kW,float share,double seconds)
+        {
+            double left=kWh;
+            foreach(var pair in site.Printers)
+            {
+                ref var state=ref pair.Value.State;
+                if(!state.Running) continue;
+                ref readonly var row=ref Print.Table[state.Recipe-1];
+                double part=Math.Min((1-state.Done)*(double)row.KWh,kWh*Want(state,seconds)/kW);
+                left-=part;
+                state.Done=(float)Math.Min(1,state.Done+part/row.KWh);
+                state.Heat=share;
+                state.Starved=share<Least;
+                if(state.Done<1-1e-6f) continue;
+                state=new MakerState { Kind=MakerState.HomePrinter, Recipe=state.Recipe, Done=1 };
+                // Deliveries pause during a print to keep the output slot free.
+                site.Lockers[pair.Key].Add(row.Thing);
+            }
+            return left;
+        }
+
+        internal static void Restore(HomeSite site,ushort id,int makes,float done)
+        {
+            int row=makes is >0 and <Stuff.Range?Print.Row((Inventory.Tool)makes):0;
+            if(!Print.AtHome(row) || !(done is >=0 and <=1)) return;
+            Of(site,id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=(byte)row, Done=done, Running=done<1 };
+        }
+    }
+
+    // The furnaces and printers of one home share what its power gives them.
     internal static class Furnaces
     {
         internal static Furnace Of(HomeSite site,ushort id)
@@ -250,7 +318,7 @@ namespace Heliopause
         // In kW. For a long step in the past it is no more than the ore needs.
         internal static double Load(HomeSite site,double seconds=0)
         {
-            double sum=0;
+            double sum=Benches.Load(site,seconds);
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id) is var furnace && furnace.Busy(store,seconds<=0))
                     sum+=seconds>0?Math.Min(Furnace.KW,furnace.Due(store)*3600/seconds):Furnace.KW;
@@ -259,7 +327,15 @@ namespace Heliopause
 
         internal static void Run(HomeSite site,bool live,double seconds)
         {
-            double kWh=site.Power.Heated(), flow=site.Power.Now.Heat;
+            // Match Idle's instantaneous demand and Settle's average over a long step.
+            double span=live?0:seconds;
+            double kWh=site.Power.Heated(), flow=site.Power.Now.Heat, print=Benches.Load(site,span);
+            if(print>0)
+            {
+                double all=Load(site,span), part=kWh*print/all;
+                kWh+=Benches.Run(site,part,print,(float)Math.Clamp(flow/all,0,1),span)-part;
+                flow*=1-print/all;
+            }
             int busy=0;
             bool feed=false;
             foreach(var f in site.Fittings.Values)

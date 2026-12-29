@@ -1,7 +1,7 @@
 // Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs.
 // Torn walls: HomeField.cs (Scour, Refresh, Seal), HomeLedger.cs (Machines).
 import { flow, photos } from "../../lib/home";
-import { fitting, kg } from "../../lib/stock";
+import { fitting, weight } from "../../lib/stock";
 // Runtime/HomeSteel.cs.
 export default {
   name: "Room",
@@ -14,11 +14,7 @@ export default {
     ["Bare frame", "5", "kg steel"],
     ["Door beyond the frame", "10", "kg steel"],
     ["Window beyond the frame", "10", "kg glass"],
-    ...["Deck", "Wall", "Window", "Door", "Roof", "Steps"].map((part) => [
-      part,
-      String(kg(part)),
-      "kg",
-    ]),
+    ...["Deck", "Wall", "Window", "Door", "Roof", "Steps"].map((part) => weight(part, [part])),
     ...["Lamp", "Locker", "Bunk", "Table", "Chair", "Shelf", "Closet"].map((part) =>
       fitting(part, part === "Closet" ? "Suit closet" : part),
     ),

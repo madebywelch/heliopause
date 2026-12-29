@@ -304,6 +304,8 @@ namespace Heliopause
                 for(int k=0;k<SlotCount;k++) if(Store.Slots[k].Empty && Store.Takes(k,item)) free++;
                 if(free<2) return false;
             }
+            if(a!=b && LockerSite!=null && Benches.State(LockerSite,Locker).Running &&
+                (b==Beside || !b.Slots[j].Empty)) return false;
             if(a!=b && Remote!=null) return Remote(from,to);
             if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
             if(item==Tool.Cartridge) transferEnd=0;
@@ -487,6 +489,14 @@ namespace Heliopause
             if(Open) return;
             Show(game);
             Printer=printer;
+        }
+
+        internal void Unlock(Expedition game,Crafting printer,HomeSite site,ushort machine)
+        {
+            if(Open || !site.Lockers.ContainsKey(machine)) return;
+            Unlock(game,printer);
+            LockerSite=site;
+            Locker=machine;
         }
 
         void Show(Expedition game)

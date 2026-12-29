@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { omitted } from "./game";
 
 const text = z.string().trim().min(1);
 const build = z.string().regex(/^\d{4}$/);
@@ -11,7 +12,10 @@ const entry = z
     ship: z.strictObject({ work: text, profile: text }).optional(),
     summary: text,
     action: text,
-    facts: z.array(z.tuple([text, text, text])).min(1),
+    facts: z
+      .array(z.union([z.tuple([text, text, text]), z.custom<typeof omitted>((v) => v === omitted)]))
+      .min(1)
+      .transform((rows) => rows.filter((row) => row !== omitted)),
     hero: picture,
     sections: z.array(z.strictObject({ heading: text, body: text, picture })).min(2),
     // Worlds and the system are drawn from the numbers of the game instead.

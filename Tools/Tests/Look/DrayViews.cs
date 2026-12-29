@@ -165,7 +165,8 @@ namespace Heliopause
             }
         }
 
-        // Cases under straps: square, turned both ways, on another case, at the wall, and with one in the way.
+        // Cases under straps: square, turned both ways, on another case, at the wall, with one in the way,
+        // and beside the parked Drover, which stands between the case and the wall.
         static IEnumerator Straps()
         {
             Shipment Case(int slot,float x,float y,float z,float turn,bool lashed)
@@ -180,7 +181,8 @@ namespace Heliopause
             {
                 Case(0,.18f,.183f,-2,0,true),Case(1,.18f,.183f,-3,90,true),Case(2,1.4f,.183f,-1.6f,30,true),
                 Case(3,1.35f,.183f,-3.5f,80,false),Case(4,1.35f,.543f,-3.5f,60,true),Case(5,1.92f,.183f,-2.5f,90,true),
-                Case(6,1.2f,.183f,-.5f,0,true),Case(7,1.62f,.183f,-.5f,90,false)
+                Case(6,1.2f,.183f,-.5f,0,true),Case(7,1.62f,.183f,-.5f,90,false),
+                Case(8,-.3f,.183f,-4.1f,90,true)
             },5000)) throw new InvalidOperationException("Cases refused");
             yield return Frames(30);
             yield return Look("dray-lash",new(.45f,1.62f,-5.2f),new(.85f,.2f,-2.3f),64);
@@ -191,6 +193,7 @@ namespace Heliopause
             yield return Look("dray-lash-slant",new(.9f,.95f,-2.4f),new(1.4f,.2f,-1.6f),56);
             yield return Look("dray-lash-wall",new(1.1f,1.0f,-3.0f),new(2.0f,.2f,-2.5f),56);
             yield return Look("dray-lash-beside",new(1.3f,.95f,-1.45f),new(1.42f,.2f,-.5f),60);
+            yield return Look("dray-lash-drover",new(.75f,1.35f,-5.3f),new(-.5f,.25f,-4.0f),62);
         }
 
         // Every solid trunk that goes through her sections or her legs, as she lies now.

@@ -1,4 +1,4 @@
-import { format, liquidLimit, tankVolume } from "../../lib/ships";
+import { wellFact } from "../../lib/ships";
 // Runtime/WellPanel.cs, TurnstoneModel.cs (Cuttings), WellState.cs and Pools.cs. Brine is 1,200 g/L.
 export default {
   name: "Drilling",
@@ -11,8 +11,8 @@ export default {
   hero: { src: "/drill-room.webp", alt: "Turnstone’s drill assembly inside the rig room." },
   facts: [
     ["Battery to start", "Over 1", "%"],
-    ["Tank volume", format(tankVolume), "L"],
-    ["Liquid mass limit", format(liquidLimit), "kg"],
+    wellFact("Tank volume", "Litres", "L"),
+    wellFact("Liquid mass limit", "Load", "kg"),
     ["Brine at that limit", "10,000", "L"],
   ],
   sections: [

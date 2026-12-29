@@ -618,8 +618,9 @@ namespace Heliopause
         public void Shock(float speed,float time)
         {
             if(Count>0 && float.IsFinite(speed)) Jolt=Math.Max(Jolt,speed);
-            if(Count==0 || !float.IsFinite(speed) || speed<=6) return;
+            if(!float.IsFinite(speed) || speed<=6) return;
             Struck=Math.Max(Struck,speed);
+            if(Count==0) return;
             if(time-lastStrike>.6f || time<lastStrike) peak=0;
             lastStrike=time;
             float load=Mathf.Clamp01((speed*speed-36)/950);

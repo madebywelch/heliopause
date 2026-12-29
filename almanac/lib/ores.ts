@@ -1,11 +1,11 @@
-import { find, number, text } from "./source";
+import { changed, find, number, readGame, SourceError, text } from "./game";
 
 // Ore.cs: names, minerals and worlds. Substance.cs: what the furnace and the printer make.
 // Wares.cs: the two colours of a lump. ShipType.cs: how far each ship's ore pulse goes.
-const ore = text("Ore");
-const substance = text("Substance");
-const wares = text("Wares");
-const ships = text("ShipType");
+const ore = readGame("Ore", () => text("Ore")) ?? "";
+const substance = readGame("Substance", () => text("Substance")) ?? "";
+const wares = readGame("Wares", () => text("Wares")) ?? "";
+const ships = readGame("ShipType", () => text("ShipType")) ?? "";
 
 // How to know it in the field, and where. Colours: Shore/Lodes.hlsl. Places: Ore.Drive,
 // Strata.Sand (black sand) and Strata.cs, line 197 (platinum beside chromite).
@@ -35,33 +35,27 @@ export const planets = ["Vesper", "Ochre", "Lumen", "Rime"] as const;
 const rows = [...ore.matchAll(/new\(Matter\.(\w+),"([^"]+)","([^"]+)",/g)].map(
   ([, id, name, mineral]) => ({ id, name, mineral }),
 );
-if (rows.length !== Object.keys(marks).length) throw Error("The game has other ores now");
+if (rows.length !== Object.keys(marks).length)
+  changed(`Ore table changed: read ${rows.length} ores`);
+for (const row of rows) if (!marks[row.id]) changed(`No field mark for ${row.id}`);
 
-const common = [
-  ...find(ore, /Matter Common\([\s\S]*?\{([\s\S]*?)\};/)[0].matchAll(/=> (draw.*)/g),
-].map((line) => [...line[1].matchAll(/Matter\.(\w+)/g)].map((m) => m[1]));
+const common = readGame("ore locations", () => {
+  const table = [
+    ...find(ore, /Matter Common\([\s\S]*?\{([\s\S]*?)\};/)[0].matchAll(/=> (draw.*)/g),
+  ].map((line) => [...line[1].matchAll(/Matter\.(\w+)/g)].map((m) => m[1]));
+  if (table.length !== planets.length) throw new SourceError("Missing Ore.Common rows");
+  return table;
+});
 const share = (id: string) =>
   find(ore, new RegExp(`Matter\\.${id} => Pick\\(world,([^)]+)\\)`))[0]
     .split(",")
     .map((s) => number(s.trim()));
 
 export type Part = { ore: string; or?: string; share: number };
-export const recipes = [
-  ...substance.matchAll(
-    /new\(Substance\.(\w+),Matter\.(\w+),([\d.]+)f?,([\d.]+)f((?:,new Part\([^)]*\))*)\)/g,
-  ),
-].map(([, makes, main, bars, power, parts]) => ({
-  makes,
-  main,
-  bars: number(bars),
-  power: number(power),
-  parts: [...parts.matchAll(/Matter\.(\w+),([\d.]+)f(?:,Matter\.(\w+))?/g)].map(
-    ([, id, part, or]): Part => ({ ore: id, share: number(part), or }),
-  ),
-}));
-export const lumpKg = number(find(substance, /LumpKg=(\d+)/)[0]);
-export const boxLumps = number(find(text("OreBox"), /Most=(\d+)/)[0]);
-
+export const lumpKg = readGame("lump weight", () => number(find(substance, /LumpKg=(\d+)/)[0]));
+export const boxLumps = readGame("ore box capacity", () =>
+  number(find(text("OreBox"), /Most=(\d+)/)[0]),
+);
 const things: Record<string, string> = {
   "Tool.Lamp": "Hand lamp",
   "Tool.Cartridge": "Spare air",
@@ -82,44 +76,140 @@ export const materials: Record<string, string> = {
   Circuits: "Circuits",
   Alloy: "Hard alloy",
 };
-export const prints = [
-  ...substance.matchAll(/new\((Tool\.\w+|Named\("\w+"\)),[\d.]+f((?:,\(Substance\.\w+,\d+\))+)\)/g),
-].map(([, id, cost]) => {
-  if (!things[id]) throw Error(`The printer makes something new: ${id}`);
-  return {
-    name: things[id],
-    cost: [...cost.matchAll(/Substance\.(\w+),(\d+)/g)].map(
-      ([, what, count]) => [what, number(count)] as [string, number],
-    ),
-  };
-});
+function table(kind: string) {
+  const rows =
+    substance.match(new RegExp(`${kind}\\[\\]\\s+Table\\s*=\\s*\\{([\\s\\S]*?)\\};`))?.[1] ?? "";
+  return rows.replace(/\/\/.*/g, "").replace(/\s/g, "");
+}
+const smelts = table("Smelt");
+const printer = table("Print");
+
+// Stuff.Table uses explicit tools. Items.table uses the numeric slot in Inventory.Tool.
+function itemName(id: string) {
+  const direct = substance
+    .replace(/\/\/.*/g, "")
+    .match(new RegExp(`Row\\(\\s*Tool\\.${id},\\s*"([^"]+)"`))?.[1];
+  if (direct) return direct;
+  const slots = find(text("Inventory"), /enum Tool[^{]*\{([^}]+)\}/)[0];
+  const table = find(text("Items"), /Info\[\] table\s*=\s*\{([\s\S]*?)\};/)[0];
+  const names = table
+    .trim()
+    .split(/\n/)
+    .map((row) => row.trim())
+    .filter((row) => row && !row.startsWith("//"))
+    .map((row) => (row === "default," ? undefined : find(row, /^new\(\s*"([^"]+)".*\),?$/)[0]));
+  let index = 0;
+  for (const slot of slots.split(",")) {
+    const [name, value] = find(slot.trim(), /^(\w+)(?:\s*=\s*(\d+))?$/);
+    if (value) index = number(value);
+    const label = names[index];
+    if (name === id && label) return label;
+    index++;
+  }
+  throw new SourceError(`Missing game name for ${id}`);
+}
+
+function material(id: string) {
+  if (!Object.hasOwn(materials, id)) {
+    changed(`New substance: ${id}`);
+    materials[id] = itemName(id);
+  }
+}
+
+export const oreName = (id: string) => {
+  const name = rows.find((row) => row.id === id)?.name;
+  if (!name) throw new SourceError(`No ore ${id}`);
+  return name;
+};
+export const recipes = [
+  ...smelts.matchAll(
+    /new\(Substance\.(\w+),Matter\.(\w+),([\d.]+)f?,([\d.]+)f((?:,newPart\([^)]*\))*)\)/g,
+  ),
+].flatMap(
+  ([, makes, main, bars, power, ingredients]) =>
+    readGame(`furnace recipe ${makes}`, () => {
+      material(makes);
+      oreName(main);
+      const parts = ingredients
+        .split(",newPart(")
+        .slice(1)
+        .map((ingredient): Part => {
+          const [ore, share, or] = find(
+            ingredient,
+            /^Matter\.(\w+),([\d.]+)f(?:,Matter\.(\w+))?\)$/,
+          );
+          oreName(ore);
+          if (or) oreName(or);
+          return { ore, share: number(share), or };
+        });
+      return [{ makes, main, bars: number(bars), power: number(power), parts }];
+    }) ?? [],
+);
+
+const printRows = [
+  ...printer.matchAll(/new\((Tool\.\w+|Named\("\w+"\)),[\d.]+f((?:,\(Substance\.\w+,\d+\))+)\)/g),
+];
+export const prints = printRows.flatMap(
+  ([, id, cost]) =>
+    readGame(`printer recipe ${id}`, () => {
+      let name = things[id];
+      if (!name) {
+        changed(`The printer makes something new: ${id}`);
+        name = itemName(find(id, /^(?:Tool\.|Named\(")(\w+)/)[0]);
+      }
+      return [
+        {
+          name,
+          cost: [...cost.matchAll(/Substance\.(\w+),(\d+)/g)].map(
+            ([, what, count]): [string, number] => {
+              material(what);
+              return [what, number(count)];
+            },
+          ),
+        },
+      ];
+    }) ?? [],
+);
+
+function complete(kind: string, rows: string, count: number) {
+  if (count && count === rows.match(/\bnew\(/g)?.length) return true;
+  changed(`${kind} table missing or incomplete, read ${count} recipes`);
+  return false;
+}
+export const allPrints = complete("Print", printer, prints.length);
+export const allRecipes = complete("Smelt", smelts, recipes.length);
 
 export const ores = rows.map((row) => {
-  const [rock, mineral] = wares
-    .match(new RegExp(`Matter\\.${row.id}=>\\(0x(\\w{6}),0x(\\w{6})`))
-    ?.slice(1) ?? [undefined, undefined];
+  const [rock, mineral] =
+    wares.match(new RegExp(`Matter\\.${row.id}=>\\(0x(\\w{6}),0x(\\w{6})`))?.slice(1) ?? [];
   const uses = recipes.filter(
     (r) => r.main === row.id || r.parts.some((p) => p.ore === row.id || p.or === row.id),
   );
-  const worlds = share(row.id).map((s, i) =>
-    s === 0 ? "none" : common[i].includes(row.id) ? "common" : "some",
-  );
+  const worlds =
+    common &&
+    readGame(`${row.name} locations`, () => {
+      const values = share(row.id);
+      if (values.length !== planets.length) throw new SourceError("Missing ore shares");
+      return values.map((s, i) =>
+        s === 0 ? "none" : common[i].includes(row.id) ? "common" : "some",
+      );
+    });
   return {
     ...row,
     mark: marks[row.id],
-    worlds,
+    worlds: worlds ?? [],
     makes: [...new Set(uses.map((r) => materials[r.makes]))],
     colours: uses.length && rock ? [`#${rock}`, `#${mineral}`] : undefined,
   };
 });
-export const oreName = (id: string) => {
-  const name = ores.find((o) => o.id === id)?.name;
-  if (!name) throw Error(`No ore ${id}`);
-  return name;
-};
 
-const ranges = [...ships.matchAll(/OreRange(?: \{get;private set;\})?=(\d+)/g)].map((m) =>
-  number(m[1]),
+export const pulse = readGame("ore pulse ranges", () => {
+  const ranges = [...ships.matchAll(/OreRange(?: \{get;private set;\})?=(\d+)/g)].map((m) =>
+    number(m[1]),
+  );
+  if (!ranges.length) throw new SourceError("Missing OreRange");
+  return { least: Math.min(...ranges) / 1000, most: Math.max(...ranges) / 1000 };
+});
+export const scannerReach = readGame("scanner range", () =>
+  number(find(text("LifeDetector"), /IdentificationRange=(\d+)/)[0]),
 );
-export const pulse = { least: Math.min(...ranges) / 1000, most: Math.max(...ranges) / 1000 };
-export const scannerReach = number(find(text("LifeDetector"), /IdentificationRange=(\d+)/)[0]);

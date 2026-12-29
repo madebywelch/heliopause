@@ -161,6 +161,7 @@ namespace Heliopause
             Verify(game.Home.Of(mine).Pieces.Count>6,"both machines draw it with its own legs and rims");
             yield return Sync("home-done");
             yield return FedHome(mine);
+            yield return SharedPrinter(mine);
             yield return SharedFrames();
             if(IsHost)
             {
@@ -344,6 +345,69 @@ namespace Heliopause
             if(!IsHost) { yield return new WaitForSeconds(.3f); game.Home.Ask(site,CableAsk.Stow); }
             yield return Wait("the cable is back on its reel for both",()=>site.Cable.Free);
             yield return Sync("power-done");
+        }
+
+        // The guest builds a large printer, pays for a suit out of its own pack and takes it. The host does the work.
+        IEnumerator SharedPrinter(HomeSite site)
+        {
+            int stock=Land.Stock(guest);
+            var homes=crew.Get<CrewHomes>();
+            var suit=Print.Table[Print.Row(Tool.FieldSuit)-1];
+            var machine=HomeCost.Of(HomeKind.Printer);
+            if(!IsHost)
+            {
+                StandBy(site.Anchor,new Vector3(0,.35f,-3.4f));
+                yield return new WaitForSeconds(.5f);
+                HomeLedger.Shift(game.Pack.Store,null,machine-new HomeCost(machine.Blocks));
+                var spot=new HomeFitting { Kind=HomeKind.Printer, Mount=HomeMount.Floor };
+                spot.Set(new Vector3(0,0,.95f),180);
+                game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Printer, Site=site.Id, Revision=site.Revision, Spot=spot });
+            }
+            yield return Wait("the guest's large printer stands for both",()=>site.Has(HomeKind.Printer));
+            ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
+            yield return Sync("printer-stands");
+            if(IsHost) site.Power.Set(site.Power.Batteries[0].Id,true,9);
+            else
+            {
+                yield return Wait("the line is free for a print",()=>!homes.Busy);
+                int bars=game.Home.Bars(site).Kg;
+                HomeLedger.Shift(game.Pack.Store,null,suit.Price);
+                var ask=new HomeEdit { Action=HomeAction.Print, Site=site.Id, Revision=site.Revision, Fitting=id, State=(byte)Print.Row(Tool.FieldSuit) };
+                game.Home.Submit(ask);
+                yield return Wait("the guest has paid for a field suit",()=>!homes.Busy);
+                Verify(game.Home.Bars(site).Kg==bars,"with fourteen bars out of its own pack");
+                HomeLedger.Shift(game.Pack.Store,null,suit.Price);
+                game.Home.Submit(ask);
+                yield return Wait("a second ask is turned down",()=>!homes.Busy);
+                Verify(game.Home.Bars(site).Kg==bars+suit.Price.Kg,"and costs nothing");
+                HomeLedger.Shift(game.Pack.Store,null,default(HomeCost)-suit.Price);
+            }
+            yield return Wait("both see it at work",()=>Benches.State(site,id) is { Running:true, Done:>.05f and <1 });
+            yield return Wait("both see it ready",()=>Benches.State(site,id).Finished && site.Lockers[id].Holds(Tool.FieldSuit)==1,90);
+            yield return Sync("printer-ready");
+            int suits=game.Pack.Store.Holds(Tool.FieldSuit);
+            if(!IsHost)
+            {
+                yield return Wait("the line is free to take it",()=>!homes.Busy);
+                game.Goods.Use(site,id);
+                yield return Wait("the guest has the suit in its pack",()=>game.Pack.Store.Holds(Tool.FieldSuit)==suits+1);
+            }
+            yield return Wait("the printer is free for both",()=>site.Lockers[id].Empty && Benches.State(site,id).Recipe==0);
+            Verify(game.Pack.Store.Holds(Tool.FieldSuit)==suits+(IsHost?0:1),"one suit, in one pack");
+            yield return Sync("printer-taken");
+            if(!IsHost)
+            {
+                yield return Wait("the line is free to pack up",()=>!homes.Busy);
+                game.Home.Submit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=HomeKind.Printer });
+            }
+            yield return Wait("the printer is taken down again",()=>!site.Has(HomeKind.Printer) && Land.Stock(guest)==stock);
+            if(!IsHost)
+            {
+                yield return Wait("its bars are back in the pack",()=>!homes.Busy);
+                HomeLedger.Shift(game.Pack.Store,null,new HomeCost(machine.Blocks)-machine);
+                while(game.Pack.Store.Holds(Tool.FieldSuit)>suits) game.Pack.Store.Take(Tool.FieldSuit);
+            }
+            yield return Sync("printer-gone");
         }
 
         // Somebody who comes back gets every home whole.

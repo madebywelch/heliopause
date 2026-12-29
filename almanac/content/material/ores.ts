@@ -1,4 +1,14 @@
-import { boxLumps, lumpKg, materials, ores, prints, pulse, scannerReach } from "../../lib/ores";
+import { omitted } from "../../lib/game";
+import {
+  allRecipes,
+  boxLumps,
+  lumpKg,
+  materials,
+  ores,
+  prints,
+  pulse,
+  scannerReach,
+} from "../../lib/ores";
 // Facts: lib/ores.ts names the file of the game behind each. Finding: OreSweep.cs, OreEye.cs,
 // HandheldScanner.cs, Strata.cs. Digging: Crafting.cs, OreBox.cs, Burden.cs. Furnace: Maker.cs.
 export default {
@@ -10,17 +20,19 @@ export default {
   action:
     "Find a deposit from the air, name the rock with the scanner, break it out with the soil hose and carry the lumps to a furnace.",
   keywords: [
-    ...ores.flatMap((o) => [o.name, o.mineral, o.mark]),
+    ...ores.flatMap((o) => [o.name, o.mineral, ...(o.mark ? [o.mark] : [])]),
     ...Object.values(materials),
     ...prints.map((p) => p.name),
   ],
   facts: [
-    ["Kinds of ore", String(ores.length), "on four worlds"],
-    ["Useful in the furnace", String(ores.filter((o) => o.makes.length).length), "of them"],
-    ["Pulse from a ship", `${pulse.least} to ${pulse.most}`, "km"],
-    ["Reach of the hand scanner", String(scannerReach), "m"],
-    ["One lump", String(lumpKg), "kg"],
-    ["A full ore box", String(boxLumps * lumpKg), "kg of ore"],
+    ores.length ? ["Kinds of ore", String(ores.length), "on four worlds"] : omitted,
+    ores.length && allRecipes
+      ? ["Useful in the furnace", String(ores.filter((o) => o.makes.length).length), "of them"]
+      : omitted,
+    pulse ? ["Pulse from a ship", `${pulse.least} to ${pulse.most}`, "km"] : omitted,
+    scannerReach ? ["Reach of the hand scanner", String(scannerReach), "m"] : omitted,
+    lumpKg ? ["One lump", String(lumpKg), "kg"] : omitted,
+    boxLumps && lumpKg ? ["A full ore box", String(boxLumps * lumpKg), "kg of ore"] : omitted,
   ],
   hero: {
     src: "/ores-field.webp",

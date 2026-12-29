@@ -11,7 +11,7 @@ python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 si
 python3 Tools/Tests/Crew/run.py pair matched reverse far
 python3 Tools/Tests/Crew/run.py freightkeep  # restart both players with freight on Sounder, Swift and Dray
 python3 Tools/Tests/Crew/run.py slings       # two players hang boxes below one ship
-python3 Tools/Tests/Crew/run.py openings     # both scan a mat lid and a burrow, and list what hid from a walk and a run
+python3 Tools/Tests/Crew/run.py openings     # both scan a mat lid and a burrow, and must see the same mats hide from a walk and a run
 python3 Tools/Tests/Crew/run.py touch        # each sees the hand of the other on the hatch plate
 ```
 

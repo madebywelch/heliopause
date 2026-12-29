@@ -8,11 +8,15 @@ namespace Heliopause
     {
         // A continuous pleated sheet on a stalk tall enough to clear the
         // loose snow. Each coarser rim keeps every other rib.
+        const float FanStalk=.235f, FanReach=.34f;
+        // Flora.shader draws the sheet in towards the tip of the stalk as it is eaten.
+        internal static float FanHeight(FloraLineage line,float remaining) => FanStalk+FanReach*line.Length*remaining;
+
         void Thawfold()
         {
             stout=.006f;
             int ribs=Pick(16,8,4);
-            var neck=up*.235f+forward*.04f;
+            var neck=up*FanStalk+forward*.04f;
             var stem=new Color(.27f,.23f,.15f,0);
             var jade=new Color(.075f,.32f,.27f);
             var silver=new Color(.83f,.91f,.96f);
@@ -43,7 +47,7 @@ namespace Heliopause
             {
                 float u=2f*j/ribs-1;
                 float ridge=j%2==0?1:-1;
-                float reach=.34f*lineage.Length*(1-.24f*u*u);
+                float reach=FanReach*lineage.Length*(1-.24f*u*u);
                 var open=up*(reach*Cos(u*1.12f))+right*(reach*Sin(u*1.12f))
                     +forward*(.013f*ridge+.063f*u*u);
                 var shut=up*(.32f*lineage.Length*(1-.12f*u*u))+right*(.062f*u)+forward*(.009f*ridge);
