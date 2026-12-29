@@ -189,6 +189,7 @@ namespace Heliopause
         {
             DisconnectService();
             Fetch();
+            Lashed=false;
             speed=0;
             skid=Vector3.zero;
         }

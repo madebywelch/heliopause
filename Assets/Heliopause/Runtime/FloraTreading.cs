@@ -134,6 +134,7 @@ namespace Heliopause
         // are refreshed with the rest of their patch every few seconds.
         void Trample(double left,double low,double right,double high,bool driven)
         {
+            TrampleHeath(left,low,right,high);
             double now=game.EcologyTime;
             const float pad=.6f;
             var eye=game.Rotation*game.eyes.transform.position;
@@ -191,6 +192,7 @@ namespace Heliopause
         // A vehicle on bare ground has nothing to tell anyone.
         bool Grown(double x,double z,float reach)
         {
+            if(HeathGrown(x,z,reach)) return true;
             for(int species=1;species<layers.Length;species++)
             {
                 var layer=layers[species];
@@ -341,6 +343,7 @@ namespace Heliopause
         {
             foreach(var layer in layers)
                 foreach(var patch in layer.patches) patch.nextGrowth=0;
+            foreach(var group in heath) if(group!=null) group.looked=float.NegativeInfinity;
             return true;
         }
 

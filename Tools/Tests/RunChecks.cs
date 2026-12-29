@@ -794,8 +794,8 @@ namespace Heliopause
                         column.Tick(0,column.CloudBase+541,point);
                         if(column.Rain!=0) throw new InvalidOperationException($"Rain above cloud column at {point}");
                     }
-                    Check(regions.Count>=5 && highest>20 && highest<150 && lowest< -10,
-                        $"world {world} spans {regions.Count} geologic regions and {lowest:F0} to {highest:F0} m in 100 global samples");
+                    Check(regions.Count>=5 && highest>20 && highest<OceanWorld.Summit && lowest< -10,
+                        $"world {world} spans {regions.Count} geologic regions and {lowest:F0} to {highest:F0} m in 100 global samples, under the {OceanWorld.Summit:F0} m that flight warnings expect");
                     Check(clear>0 && wet>0,$"world {world} rain follows cloud cover with {clear} clear and {wet} wet samples");
                     winds[world]=air.Wind;
                     Check((now.Wind-later.Wind).magnitude>.1f && (now.Wind-distant.Wind).magnitude>.1f &&
@@ -5632,14 +5632,29 @@ namespace Heliopause
             yield return null;
             Check(!reactor.Cooling && Array.TrueForAll(plumes,p=>!p.isEmitting),"cooling clears the smoke emitters");
             CheckBow(e);
-            float Polish(string finish)
+            // The same finish is worn in several rooms, so a name alone may find
+            // a door sill. Measure every part of the place in question.
+            (float dullest,float brightest) Polish(string path,string finish)
             {
-                foreach(var part in e.Model.Parts) if(part.Material==finish) return part.Renderer.sharedMaterial.GetFloat("_Smoothness");
-                throw new InvalidOperationException("No part wears "+finish);
+                float dullest=float.PositiveInfinity, brightest=float.NegativeInfinity;
+                foreach(var part in e.Model.Parts)
+                {
+                    if(part.Material!=finish || !part.Path.Contains(path)) continue;
+                    float smooth=part.Renderer.sharedMaterial.GetFloat("_Smoothness");
+                    dullest=Mathf.Min(dullest,smooth);
+                    brightest=Mathf.Max(brightest,smooth);
+                }
+                if(dullest>brightest) throw new InvalidOperationException($"No part of {path} wears {finish}");
+                return (dullest,brightest);
             }
-            Check(Polish("Kestrel  /  Drive  /  Polished fasteners")>.7f && Polish("Kestrel  /  Drive  /  Satin titanium")>.6f &&
-                Polish("Kestrel  /  Satin titanium")<.45f && Polish("Kestrel  /  Chromed brass")<.45f,
-                "engine room metal is dull while the nacelles outside keep their polish");
+            float fasteners=Polish("Engine cowls","Kestrel  /  Drive  /  Polished fasteners").dullest;
+            float nacelles=Polish("Engine cowls","Kestrel  /  Drive  /  Satin titanium").dullest;
+            Check(fasteners>.7f && nacelles>.6f,$"the nacelles outside keep their polish, fasteners {fasteners:F2} and titanium {nacelles:F2}");
+            float castings=Polish("Machinery","Kestrel  /  Satin titanium").brightest;
+            Check(castings<.43f,$"engine room castings are dull, {castings:F2}");
+            // Hands keep the compressor rails smoother than the castings.
+            var handrail=Polish("Machinery","Kestrel  /  Chromed brass");
+            Check(handrail.dullest>castings && handrail.brightest<.55f,$"engine room rails are satin from use, {handrail.brightest:F2}");
             Check(e.Model && e.Model.Parts.Count>100 && !e.Outside && !e.DoorOpen &&
                 e.seal.enabled && !e.Bay.Door.Open && e.damage.CanSeal,"Kestrel starts inside a sealed, intact cabin");
             var helmet=e.suit.Find("SuitHelmet").GetComponent<MeshRenderer>();

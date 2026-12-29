@@ -760,22 +760,39 @@ namespace Heliopause
 
         // A case that the sight line ends on and that a strap can hold.
         Shipment lashAimed;
+        // The same for a vehicle. Only its captain lashes one, a guest sees it.
+        Vehicle strapAimed;
+        internal bool Lashing => lashAimed!=null || strapAimed!=null;
+        const string Tie="     L   Lash down", Untie="     L   Undo the strap";
+        bool FreeToLash => !Build.Active && Cutter?.Ready!=true;
 
-        // Only the captain simulates the support under the case and checks it again on request.
+        // After the prompt for hands. Only the captain simulates the support under the case
+        // and checks it again on request.
         void OfferLash(Shipment job)
         {
-            if(Build.Active || Cutter?.Ready==true || !Cargo.Lashable(job)) return;
+            if(!FreeToLash || !Cargo.Lashable(job)) return;
             lashAimed=job;
-            Prompt+=job.Lashed ? "     R   Undo the strap" : "     R   Lash down";
+            Prompt+=job.Lashed ? Untie : Tie;
         }
 
-        void LashCase()
+        void OfferLash(Vehicle vehicle)
         {
-            var action=lashAimed.Lashed ? FreightAction.Unlash : FreightAction.Lash;
-            bool accepted=Crew?.Visiting==true ? Crew.RequestFreight(lashAimed.Slot,action) :
-                Manifest.Act(this,lashAimed.Slot,action,FreightPeer);
-            if(!accepted) Refused();
-            else if(sounds) sounds.Cargo(true);
+            if(Crew?.Visiting==true || !FreeToLash || !vehicle.Lashable || Cells.Held!=null || Freight.CarriedBy(FreightPeer)!=null) return;
+            strapAimed=vehicle;
+            Prompt+=vehicle.Lashed ? Untie : Tie;
+        }
+
+        void Lash()
+        {
+            if(strapAimed!=null) strapAimed.Lashed=!strapAimed.Lashed;
+            else
+            {
+                var action=lashAimed.Lashed ? FreightAction.Unlash : FreightAction.Lash;
+                bool accepted=Crew?.Visiting==true ? Crew.RequestFreight(lashAimed.Slot,action) :
+                    Manifest.Act(this,lashAimed.Slot,action,FreightPeer);
+                if(!accepted) { Refused(); return; }
+            }
+            if(sounds) sounds.Cargo(true);
         }
 
         // The case in hand and the floor of the ship in front of it.

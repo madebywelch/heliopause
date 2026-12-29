@@ -375,9 +375,12 @@ Shader "Heliopause/Breakers"
                 // A crest that stands above the eye still shows its outer face.
                 float seen = smoothstep(-.07,.04,max(v.y,dot(skin.n,v)));
                 water = lerp(submerged,water,seen);
-                // Over the last centimetres the ground draws the water itself.
-                float opacity = (1-glass*seen)*smoothstep(.02,.08,depth);
-                water *= smoothstep(.02,.08,depth)/max(.001,opacity);
+                // Fade to the ground or the outer sea only where already drawn.
+                // Before the sky pass, empty pixels need the full SeaFloor above
+                // or our depth write traps the camera clear colour at the shore.
+                float edge = ground || _HorizonBand>.5 ? smoothstep(.02,.08,depth) : 1;
+                float opacity = (1-glass*seen)*edge;
+                water *= edge/max(.001,opacity);
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
                 opacity *= (1-fade)*cover;

@@ -368,7 +368,7 @@ namespace Heliopause
             }
         }
 
-        static float Ellipsoid(Vector3 start,Vector3 direction,Vector3 radii)
+        internal static float Ellipsoid(Vector3 start,Vector3 direction,Vector3 radii)
         {
             var scale=new Vector3(1/radii.x,1/radii.y,1/radii.z);
             var o=Vector3.Scale(start,scale);

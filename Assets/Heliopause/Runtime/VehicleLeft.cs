@@ -81,6 +81,7 @@ namespace Heliopause
         void Moor(in Perch spot)
         {
             Left=spot;
+            Lashed=false;
             Frame.Springs.Forget();
         }
 

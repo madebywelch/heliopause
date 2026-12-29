@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab, FoamColour, ScanMode
+        Grab, FoamColour, ScanMode, Lash
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -111,7 +111,10 @@ namespace Heliopause
             new(Act.TurnLeft,Ctx.Foot,Btn.Left,"Turn the case",0,g=>g.Stowing),
             new(Act.TurnRight,Ctx.Foot,Btn.Right,"Turn the case",0,g=>g.Stowing),
             new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing),
-            new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch, lash a case",0,g=>!g.Stowing),
+            // Where a strap is offered the button has two meanings. A short press still finds the hose.
+            new(Act.Lash,Ctx.Foot,Btn.Right,"Lash down, undo the strap",.4f,g=>g.Lashing),
+            new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air",Tap,g=>g.Lashing),
+            new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air, winch",0,g=>!g.Stowing && !g.Lashing),
             new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike,Btn.R3,"Outside camera"),
             // Earth mover
             new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),
@@ -232,7 +235,7 @@ namespace Heliopause
             (Act.CaretLeft,new[]{Key.LeftArrow}), (Act.CaretRight,new[]{Key.RightArrow}),
             (Act.Run,new[]{Key.LeftShift,Key.RightShift}), (Act.Jump,new[]{Key.Space}), (Act.Crouch,new[]{Key.LeftCtrl,Key.RightCtrl}),
             (Act.Stir,new[]{Key.W,Key.S,Key.A,Key.D}), (Act.Use,new[]{Key.E}), (Act.Mount,new[]{Key.F}), (Act.Steps,new[]{Key.B}),
-            (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}),
+            (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}), (Act.Lash,new[]{Key.L}),
             (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}),
             (Act.Colour,new[]{Key.R}), (Act.Copy,new[]{Key.C}), (Act.Free,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.RollLeft,new[]{Key.Q}), (Act.RollRight,new[]{Key.E}), (Act.Rise,new[]{Key.Space}), (Act.Sink,new[]{Key.C,Key.LeftCtrl}),

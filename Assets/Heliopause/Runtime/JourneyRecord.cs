@@ -465,6 +465,8 @@ namespace Heliopause
     {
         // Gone fell out of an open stern and waits at the next depot.
         public bool Present, Parked, Drowned, Gone;
+        // While parked: straps hold it to the floor.
+        public bool Lashed;
         // Read from older saves only. First litres out of eight, then the
         // charge of a fixed battery, flagged so that zero can mean flat.
         public float Fuel, Charge;
@@ -517,6 +519,7 @@ namespace Heliopause
                 record.Position=trike.Root.position;
                 record.Rotation=trike.Root.rotation;
                 record.Parked=true;
+                record.Lashed=trike.Lashed;
             }
             else if(trike.Root && trike.Outside is Perch spot && spot.Valid)
             {
@@ -536,7 +539,8 @@ namespace Heliopause
             trike.DisconnectService();
             trike.Tether.Restore(oxygen);
             trike.RestoreFlood(Drowned);
-            if(Parked && trike.RestorePark(Position,Rotation) || Afield && trike.RestoreLeft(Spot,Lying)) return;
+            if(Parked && trike.RestorePark(Position,Rotation)) { trike.Lashed=Lashed; return; }
+            if(Afield && trike.RestoreLeft(Spot,Lying)) return;
             trike.Return();
             if(Gone) trike.Cast();
             if(Parked) Debug.LogWarning($"Saved {trike.Spec.Name} position unavailable. Using its berth.");

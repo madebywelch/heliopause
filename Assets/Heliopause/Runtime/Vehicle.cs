@@ -51,6 +51,17 @@ namespace Heliopause
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
         public bool Inside => Left==null && Ramp!=null && Hold.Holds(Spec,Root.position,Root.rotation);
         public bool Docked => !Riding && !InAir && !Hung && Inside && !Loose;
+        // Straps from its frame to the rails in the floor of the Dray. Whatever moves it
+        // undoes them, so they never hold anybody up.
+        bool lashed;
+        VehicleLash lash;
+        internal bool Lashable => Docked && game.Hull==ShipType.Dray;
+        internal bool Lashed { get => lashed && Lashable; set => lashed=value; }
+        internal void ShowLash()
+        {
+            if(Lashed) lash??=new VehicleLash(Frame);
+            lash?.Show(Lashed);
+        }
         // Left the ship through an open stern. A depot brings it back to its berth.
         internal bool Gone { get; private set; }
         // Far below any deck, where no eye, ray or crewmate meets it.
@@ -148,6 +159,7 @@ namespace Heliopause
         void Rest(Vector3 p,Quaternion r)
         {
             game.Cargo.Unhook(this);
+            Lashed=false;
             Root.SetPositionAndRotation(p,r);
             Frame.Springs.Forget();
             Land();
@@ -245,6 +257,7 @@ namespace Heliopause
             if(Spec.Straps && job!=null && !StrapDown(job)) return false;
             Fetch();
             game.Manifest.Rejoin(Serial);
+            Lashed=false;
             Riding=true;
             mountedFrame=Time.frameCount;
             chassis.enabled=false;
@@ -357,6 +370,7 @@ namespace Heliopause
             GroundLedger.Published-=Moved;
             Tether.Dispose();
             dust?.Dispose();
+            lash?.Dispose();
             DisposeDash();
             bays.Dispose();
             bed.Dispose();

@@ -6,6 +6,48 @@ namespace Heliopause
     // Copied beside the field by render.sh, whose private rows hold every plant.
     public sealed partial class FloraField
     {
+        internal double FanDusk(Vector3 trough,Vector3 axis,double start,double freeze)
+        {
+            var row=new List<(double east,double north,float along,Specimen plant)>();
+            var layer=layers[3];
+            foreach(var patch in layer.patches)
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                {
+                    if(!lines[plant.line].Thawfold || plant.buried) continue;
+                    double e=patch.x*(double)layer.side+plant.root.x,n=patch.z*(double)layer.side+plant.root.z;
+                    var delta=new Vector3((float)(e-game.Latitude*OceanWorld.Radius),0,
+                        (float)(n-game.SurfaceAngle*OceanWorld.Radius))-trough;
+                    float along=Vector3.Dot(delta,axis);
+                    if(along < -1.5f || along>6 || Mathf.Abs(Vector3.Cross(delta,axis).y)>1) continue;
+                    row.Add((e,n,along,plant));
+                }
+            if(row.Count<2) throw new System.InvalidOperationException("Missing Thawfold row");
+            row.Sort((a,b)=>a.along.CompareTo(b.along));
+            // Prefer a balance of fully spread and silver fans over half-folded ones.
+            double dusk=start;
+            float best=-1;
+            for(int i=0;i<=256;i++)
+            {
+                double epoch=start+(freeze-start)*i/256;
+                float open=0,closed=0;
+                foreach(var fan in row)
+                {
+                    float t=FanThaw(fan.east,fan.north,fan.plant,epoch,out _,out _);
+                    open+=t*t*t;
+                    closed+=(1-t)*(1-t)*(1-t);
+                }
+                if(open*closed<=best) continue;
+                best=open*closed;
+                dusk=epoch;
+            }
+            foreach(var fan in row)
+            {
+                float thaw=FanThaw(fan.east,fan.north,fan.plant,dusk,out float pocket,out float air);
+                Debug.Log(System.FormattableString.Invariant($"LOOK fan {fan.east:F3},{fan.north:F3} along {fan.along:F2} pocket {pocket:F3} air {air:F3} thaw {thaw:F3}"));
+            }
+            return dusk;
+        }
+
         internal void SilverDetail(int detail)
         {
             for(int age=0;age<silverFans.Length;age++)

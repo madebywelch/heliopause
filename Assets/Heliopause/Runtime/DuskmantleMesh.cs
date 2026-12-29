@@ -29,15 +29,16 @@ namespace Heliopause
             {
                 faces.Add(a); faces.Add(b); faces.Add(c);
             }
-            for(int i=0;i<4;i++)
+            // Repeat the two neck corners for the jade sheet. Both sides
+            // need the same margin so Thin moves them together.
+            for(int i=0;i<6;i++)
             {
                 float sign=i%2==0?-1:1;
                 var edge=right*(.008f*sign);
-                Vertex((i<2?zero:neck)+edge,edge,zero,stem,sign,0);
+                Vertex((i<2?zero:neck)+edge,edge,zero,i<4?stem:jade,sign,0);
             }
             Triangle(0,2,1);
             Triangle(1,2,3);
-            Vertex(neck,zero,zero,jade,0,0);
             for(int j=0;j<=ribs;j++)
             {
                 float u=2f*j/ribs-1;
@@ -49,16 +50,18 @@ namespace Heliopause
                 var margin=open-up*open.y;
                 var pigment=Color.Lerp(jade,silver,ridge>0?.16f:.01f);
                 int i=points.Count;
+                int anchor=j<=ribs/2?4:5;
+                if(j==ribs/2) Triangle(4,i,5);
                 if(lod==2)
                 {
                     Vertex(neck+open,margin,shut-open,pigment,u,1);
-                    if(j>0) Triangle(4,i-1,i);
+                    if(j>0) Triangle(anchor,i-1,i);
                     continue;
                 }
                 Vertex(neck+open*.96f,margin*.96f,(shut-open)*.96f,pigment,u,.96f);
                 Vertex(neck+open,margin,shut-open,silver,u,1);
                 if(j==0) continue;
-                Triangle(4,i-2,i);
+                Triangle(anchor,i-2,i);
                 Triangle(i-2,i-1,i);
                 Triangle(i,i-1,i+1);
             }

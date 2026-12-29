@@ -401,6 +401,7 @@ namespace Heliopause
             changed=true;
             foreach(var layer in layers)
                 foreach(var patch in layer.patches) Release(patch);
+            DisturbHeath(0,0,float.PositiveInfinity);
         }
 
         void ResetWorld()
@@ -415,6 +416,7 @@ namespace Heliopause
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
             silverEast=double.NaN;
+            ClearHeath();
             world=World;
             seed=Seed(world);
             Array.Clear(bodies,0,bodies.Length);
@@ -578,6 +580,7 @@ namespace Heliopause
 
         void Disturb(double x,double z,float radius,bool refill,Vector2 run=default)
         {
+            DisturbHeath(x,z,radius+run.magnitude);
             for(int species=refill?1:0;species<layers.Length;species++)
             {
                 var layer=layers[species];
@@ -1305,6 +1308,15 @@ namespace Heliopause
                     }
                 }
             }
+            if(IdentifyDrawn(origin,direction,x,z,ref nearest,out string drawn,out var other))
+            {
+                name=variety=drawn;
+                ecology=other;
+                remaining=1;
+                ripeness=-1;
+                range=nearest;
+                return true;
+            }
             if(selected<0) return false;
             range=nearest;
             if(selected<LineCount)
@@ -1533,6 +1545,7 @@ namespace Heliopause
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
                 Mouths(camera,inv,game.EcologyTime);
                 DrawSilver(camera,inv);
+                DrawHeath(camera,inv);
                 shreds.Draw(game,inv,east,north,height,farParams);
             }
             if(!game.Halted && (height>=LocalRange || height>60 && velocity.y<0)) WarmApproach();
@@ -1574,6 +1587,7 @@ namespace Heliopause
             DisposeLee();
             foreach(var mesh in silverFans) if(mesh) Destroy(mesh);
             if(silverSkin) Destroy(silverSkin);
+            ClearHeath();
             if(canopy) Destroy(canopy);
             if(cushionShell) Destroy(cushionShell);
             if(forest) Destroy(forest.gameObject);

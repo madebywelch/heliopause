@@ -259,13 +259,13 @@ namespace Heliopause
             }
             yield return Face(0);
             Debug.Log($"LOOK lash prompt '{e.Prompt}'");
-            yield return Tap(Key.R);
+            yield return Tap(Key.L);
             yield return Wait(.3f);
-            Judge(e.Manifest[0].Lashed && e.Prompt.Contains("Undo the strap"),$"R lashes the case, prompt '{e.Prompt}'");
-            yield return Tap(Key.R);
+            Judge(e.Manifest[0].Lashed && e.Prompt.Contains("Undo the strap"),$"L lashes the case, prompt '{e.Prompt}'");
+            yield return Tap(Key.L);
             yield return Wait(.3f);
-            Judge(!e.Manifest[0].Lashed,"R again frees it");
-            yield return Tap(Key.R);
+            Judge(!e.Manifest[0].Lashed,"L again frees it");
+            yield return Tap(Key.L);
             yield return Wait(.3f);
             IEnumerator Look(string name) => shoot("crash-lash-"+name,new Vector3(-.75f,1.5f,-4.1f),new Vector3(.75f,.1f,-1.9f),Vector3.up,60);
             yield return Look("before");
@@ -293,6 +293,69 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return Wait(.3f);
             Judge(after.Stage==FreightStage.Carried && !after.Lashed,"one press picks up the lashed case");
+        }
+
+        // crash-lash-ride, HELIOPAUSE_SHIP=Dray. The trike lashed with the key and the Drover
+        // loose, through a save, then nose up in flight with the ramp open.
+        static IEnumerator LashedRide(Expedition e,Camera shoot)
+        {
+            if(e.Hull!=ShipType.Dray) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Dray for crash-lash");
+            if(!Find("soil",0,out double x,out double z)) throw new InvalidOperationException("No soil site");
+            yield return Drop(e,x,z,4,0,86,0);
+            e.Trike.Return();
+            e.Drover.Return();
+            IEnumerator Face()
+            {
+                Call(e,"SetStation",Expedition.Station.Walking);
+                var at=e.Trike.Root.position;
+                Put(e,new Vector3(at.x+1.5f,.05f,at.z),-90,35);
+                yield return Wait(.6f);
+            }
+            yield return Face();
+            Judge(e.Prompt.Contains("R   Connect") && e.Prompt.Contains("L   Lash down"),$"hose and strap have a key each, prompt '{e.Prompt}'");
+            yield return Tap(Key.L);
+            yield return Wait(.3f);
+            Judge(e.Trike.Lashed && !e.Trike.Servicing && !e.Drover.Lashed && e.Prompt.Contains("Undo the strap"),$"L lashes the trike, prompt '{e.Prompt}'");
+            yield return shoot("crash-lash-ride",new Vector3(.95f,1.6f,.4f),new Vector3(-.95f,.4f,2.7f),Vector3.up,60);
+            e.Drover.Lashed=true;
+            yield return Wait(.2f);
+            yield return shoot("crash-lash-ride-drover",new Vector3(1.1f,1.6f,-6.2f),new Vector3(-1.1f,.3f,-3.9f),Vector3.up,60);
+            e.Drover.Lashed=false;
+
+            var portrait=Journey.Portrait(e);
+            OceanWorld.TryLand(x,z,out float deck,out _);
+            portrait.Port=new Mooring { World=0, East=x, North=z, Deck=deck, Pose=e.Rotation };
+            string text=JsonUtility.ToJson(portrait);
+            var record=JsonUtility.FromJson<JourneyRecord>(text);
+            Judge(record.Valid() && record.Trike.Lashed && !record.Drover.Lashed,"the save holds the straps");
+            string old=text.Replace("\"Lashed\":true,","").Replace("\"Lashed\":false,","");
+            var before=JsonUtility.FromJson<JourneyRecord>(old);
+            Judge(!old.Contains("Lashed") && before.Valid() && before.Trike.Parked && !before.Trike.Lashed,"a save without the word is valid and unlashed");
+            before.Trike.Restore(e.Trike,300);
+            Judge(e.Trike.Docked && !e.Trike.Lashed,"and leaves the trike loose");
+            record.Trike.Restore(e.Trike,300);
+            Judge(e.Trike.Lashed,"the trike is lashed after loading");
+
+            var held=(e.Trike.Root.position,e.Trike.Root.rotation);
+            Call(e,"SetStation",Expedition.Station.Helm);
+            typeof(Expedition).GetProperty("RampRequested").SetValue(e,true);
+            var nose=Quaternion.Euler(-52,0,0);
+            for(float t=0;t<8 && !e.Drover.Gone;t+=Time.deltaTime)
+            {
+                e.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck+300,Vector3.zero);
+                e.StopTurn(nose);
+                e.CargoRamp.Pose(1,0);
+                yield return null;
+            }
+            Judge(e.Drover.Gone,"the loose Drover slides out of the stern");
+            Judge(!e.Trike.Gone && e.Trike.Lashed && held==(e.Trike.Root.position,e.Trike.Root.rotation),$"the lashed trike stays at {e.Trike.Root.position:F3}");
+            yield return Drop(e,x,z,4,0,86,0);
+            Judge(e.Trike.Lashed,"and through the landing");
+            yield return Face();
+            string offer=e.Prompt;
+            yield return Tap(Key.F);
+            yield return Wait(.3f);
+            Judge(e.Trike.Riding && !e.Trike.Lashed,$"one press of F mounts it and undoes the straps, prompt '{offer}'");
         }
 
         static void Keys(params Key[] down)

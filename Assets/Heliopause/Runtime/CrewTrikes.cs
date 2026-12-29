@@ -16,10 +16,11 @@ namespace Heliopause
         // A service hose uses the fixed sockets already built on each deck.
         internal struct Pose
         {
-            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30, Airborne=0x08, Hooked=0x04;
+            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30, Airborne=0x08, Hooked=0x04, Strapped=0x02;
             internal const int Standing=0x40;
             internal VehicleKind Kind;
             internal ushort Serial;
+            internal bool Lashed; // Straps hold it to the floor of the hold.
             internal bool Loose; // Rolling over or lying where it fell.
             internal bool Flying; // No wheel on the ground. The speed is that of the treads.
             internal bool Hung; // On the crane of its owner's ship.
@@ -51,7 +52,7 @@ namespace Heliopause
                 return new Pose
                 {
                     Position=bike.Left!=null?default:bike.Root.position, Rotation=bike.Left?.Pose??bike.Root.rotation,
-                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Flying=bike.InAir, Hung=bike.Hung, Left=bike.Left!=null, Spot=bike.Left??default,
+                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Flying=bike.InAir, Lashed=bike.Lashed, Hung=bike.Hung, Left=bike.Left!=null, Spot=bike.Left??default,
                     Steer=Coarse(bike.Steer), Air=bike.Air, Docked=bike.Docked, Riding=bike.Riding,
                     Loaded=bike.Riding && bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
                     Powered=bike.Powered, Headlamp=bike.Headlamp, Flood=bike.Flooded, Charge=bike.ChargeKWh,
@@ -74,7 +75,7 @@ namespace Heliopause
             static float Coarse(float degrees) => Mathf.Round(degrees*512)/512;
 
             internal readonly bool Changed(in Pose previous) =>
-                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose || Flying!=previous.Flying || Hung!=previous.Hung || Left!=previous.Left ||
+                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose || Flying!=previous.Flying || Lashed!=previous.Lashed || Hung!=previous.Hung || Left!=previous.Left ||
                 (Left ? !Spot.Same(previous.Spot) : Position!=previous.Position || Rotation!=previous.Rotation) ||
                 Docked!=previous.Docked || Riding!=previous.Riding || Loaded!=previous.Loaded ||
                 Connected!=previous.Connected || Slack!=previous.Slack || Servicing!=previous.Servicing ||
@@ -99,6 +100,7 @@ namespace Heliopause
                 if(Kind>VehicleKind.Drover || (Serial==0)!=(Kind==VehicleKind.Trike)) return false;
                 if(Loose && (Docked || Connected || Speed!=0 || Throttle!=0)) return false;
                 if(Flying && (Loose || Docked)) return false;
+                if(Lashed && !Docked) return false;
                 if(Hung && (Docked || Riding || Servicing || Connected || Loose || Flying || Left)) return false;
                 if(Left && (Docked || Riding || Servicing || Connected || !Spot.Valid)) return false;
                 if(!(Position.sqrMagnitude<=100000f*100000f &&
@@ -126,7 +128,7 @@ namespace Heliopause
                 using var w=new BinaryWriter(bytes);
                 w.Write((byte)((Docked?1:0)|(Riding?2:0)|(Loaded?4:0)|(Connected?8:0)|
                     (Powered?16:0)|(Headlamp?32:0)|(Servicing?64:0)|(Scope.Active?128:0)));
-                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)|(Flying?Airborne:0)|(Hung?Hooked:0)));
+                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)|(Flying?Airborne:0)|(Hung?Hooked:0)|(Lashed?Strapped:0)));
                 w.Write(Serial);
                 if(Left) { w.Write((byte)Spot.World); w.Write(Spot.East); w.Write(Spot.North); w.Write(Spot.Level); }
                 else { w.Write(Position.x); w.Write(Position.y); w.Write(Position.z); }
@@ -163,12 +165,13 @@ namespace Heliopause
                 pose.Servicing=(flags&64)!=0;
                 pose.Scope.Active=(flags&128)!=0;
                 int kind=r.ReadByte();
-                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked|Airborne|Hooked));
+                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked|Airborne|Hooked|Strapped));
                 pose.Flood=(TrikeFlood.Stage)((kind&Soaked)>>4);
                 pose.Loose=(kind&Rolling)!=0;
                 pose.Left=(kind&Standing)!=0;
                 pose.Flying=(kind&Airborne)!=0;
                 pose.Hung=(kind&Hooked)!=0;
+                pose.Lashed=(kind&Strapped)!=0;
                 if(size!=pose.Size) return false;
                 pose.Serial=r.ReadUInt16();
                 if(pose.Left) pose.Spot=new Perch { World=r.ReadByte(),East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle() };
@@ -398,6 +401,7 @@ namespace Heliopause
             TrikeRider rider;
             VisorHinge glass;
             TrikeHose hose;
+            VehicleLash lash;
             TrikeAudio audio;
             TrikeDash dash;
             LiftingStraps straps;
@@ -477,6 +481,8 @@ namespace Heliopause
                     flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude)*buoyed,owner.Hull.Garage.Tip(owner.Frame.RampProgress,owner.Frame.RampSlope),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
                 model.Press(pose.Throttle,false,dt);
                 model.Pose();
+                if(pose.Lashed) lash??=new VehicleLash(model);
+                lash?.Show(pose.Lashed);
                 // Tripped motors leave the rider's lamp burning on wet contacts.
                 bool spare=pose.Riding && pose.Flood==TrikeFlood.Stage.Tripped && pose.Headlamp && pose.Charge>0;
                 model.SetPower(pose.Powered || spare,pose.Headlamp);
@@ -550,6 +556,7 @@ namespace Heliopause
                 straps?.Dispose();
                 dash?.Dispose();
                 hose?.Dispose();
+                lash?.Dispose();
                 bays.Dispose();
                 bed.Dispose();
                 model.Dispose();

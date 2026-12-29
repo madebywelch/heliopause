@@ -120,6 +120,8 @@ Every Sounder also carries a **Drover**, an open four-wheeler with one seat and 
 
 Drive up the stern ramp and park in the hold, and strapped cases count as loaded. They can fly on the bed or go to their own bays. At the destination, drive to the orange terminal, unstrap each case and deliver it by hand.
 
+**Lash it down in the Dray.** Aim at a parked vehicle, or at a case on the floor, and press **L**. Straps to the floor rails hold it, also with the stern open and the nose high. **L** undoes them, and so does getting in or picking the case up.
+
 **When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. This works from anywhere, also for one on another planet or under water. One that fell out of an open stern comes back when you land within 150 m of a depot.
 
 **You can leave anything behind.** The ship always lifts off. A vehicle that stands outside stays where it is, with its fuel cells, charge, air and strapped cases. An open stern ramp closes by itself while you climb. Come back, walk up to the vehicle and ride it. The map (**M**) lists what you left with its distance, or the planet it is on. Click it to be guided there. Within 5 km it also shows on foot and at the helm.
@@ -581,7 +583,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Z | | Cruise at the present speed. W or Shift on top sets a new one, S or X ends it |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
-| L | | Stow or deploy gear. At 90 m/s it folds by itself and comes down again before a landing. On her belly the legs push the ship up, folded under her they let her down |
+| L | On the Dray: lash down a case or a parked vehicle, or undo the strap | Stow or deploy gear. At 90 m/s it folds by itself and comes down again before a landing. On her belly the legs push the ship up, folded under her they let her down |
 | G | | Open or close the stern ramp |
 | R | Connect or disconnect a vehicle's service line in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |
@@ -620,7 +622,7 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
 | Up | Inventory | Landing gear | Headlight | Colour |
 | Left | Hold for the hull scan | Engines, hold to cut them in flight | Motor | Turn the part |
-| Right | Charger and air, winch at the ramp switch | Hold to warp, press to cancel the approach | Next target | Turn the part |
+| Right | Charger and air, winch at the ramp switch. Hold to lash down a case or vehicle in the Dray | Hold to warp, press to cancel the approach | Next target | Turn the part |
 | Down | List with everything else | List with everything else | List with everything else | List with everything else |
 | **Touchpad** | Map | Map | Map | Map |
 | **Create** | Take a picture | Take a picture | Take a picture | Take a picture |

@@ -14,10 +14,11 @@ namespace Heliopause
     sealed class CaseLash
     {
         // Tools/Blender/dray/hold.py, hold_deck: the rails, and the pockets between their rungs.
-        static readonly float[] rails={ -2.075f,-.36f,.72f,2.075f };
-        const float Aft=-8.38f, Fore=4.49f, First=-8.288f, Pitch=.1f;
+        internal static readonly float[] Rails={ -2.075f,-.36f,.72f,2.075f };
+        internal const float Aft=-8.38f, Fore=4.49f;
+        const float First=-8.288f, Pitch=.1f;
         const int Pockets=128;
-        const float Half=.024f, Thick=.0034f;
+        internal const float Half=.024f, Thick=.0034f;
         // The middle of the highest case that a strap still goes over.
         const float Top=1.6f;
         // Of a hook: half its room along a pocket, from the middle of the slot to the steel it
@@ -30,6 +31,7 @@ namespace Heliopause
 
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static Material web;
+        internal static Material Web { get { if(!web) Cast(); return web; } }
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static FreightCase.Stamp claw, shank, ratchet;
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -48,12 +50,11 @@ namespace Heliopause
 
         internal CaseLash(Transform frame)
         {
-            if(!web) Cast();
             mesh=new Mesh { name="Case lashing" };
             band=new GameObject(mesh.name);
             band.transform.SetParent(frame,false);
             band.AddComponent<MeshFilter>().sharedMesh=mesh;
-            band.AddComponent<MeshRenderer>().sharedMaterial=web;
+            band.AddComponent<MeshRenderer>().sharedMaterial=Web;
             for(int i=0;i<2;i++) (claws[i],shanks[i])=(claw.Instance(band.transform),shank.Instance(band.transform));
             lever=ratchet.Instance(band.transform);
         }
@@ -184,14 +185,14 @@ namespace Heliopause
                 float z=Clamp(p.z,Pocket(i)-Slide,Pocket(i)+Slide), off=Abs(z-p.z);
                 if(off>.08f) continue;
                 int port=-1, starboard=-1;
-                for(int r=0;r<rails.Length;r++)
+                for(int r=0;r<Rails.Length;r++)
                 {
-                    if(!Free(at,new Vector2(rails[r],z),Vector2.up)) continue;
-                    if(rails[r]<p.x) port=r;
+                    if(!Free(at,new Vector2(Rails[r],z),Vector2.up)) continue;
+                    if(Rails[r]<p.x) port=r;
                     else if(starboard<0) starboard=r;
                 }
                 if(port<0 || starboard<0) continue;
-                var line=new Line { Along=Vector3.right, From=rails[port]+Lip, To=rails[starboard]-Lip, Hooks=z, Web=z };
+                var line=new Line { Along=Vector3.right, From=Rails[port]+Lip, To=Rails[starboard]-Lip, Hooks=z, Web=z };
                 float cost=off+(Threads(at,line) ? 0 : .06f);
                 if(cost<least) (least,best)=(cost,line);
             }
@@ -203,7 +204,7 @@ namespace Heliopause
         {
             line=default;
             var p=at.localPosition;
-            float rail=p.x<0 ? rails[0] : rails[^1];
+            float rail=p.x<0 ? Rails[0] : Rails[^1];
             var (low,high)=Extent(at,Vector3.right);
             if(rail<low-.05f || rail>high+.05f) return false;
             float x=Clamp(rail,low+.03f,high-.03f);
@@ -225,8 +226,8 @@ namespace Heliopause
             float x=at.localPosition.x, z=at.localPosition.z;
             var (low,high)=Extent(at,Vector3.right);
             var (port,starboard)=(low-.03f,high+.03f);
-            for(int i=0;i<rails.Length;i++) if(rails[i]<low-Clear) port=rails[i]+Lip;
-            for(int i=rails.Length-1;i>=0;i--) if(rails[i]>high+Clear) starboard=rails[i]-Lip;
+            for(int i=0;i<Rails.Length;i++) if(Rails[i]<low-Clear) port=Rails[i]+Lip;
+            for(int i=Rails.Length-1;i>=0;i--) if(Rails[i]>high+Clear) starboard=Rails[i]-Lip;
             float pocket=Pocket(RoundToInt((z-First)/Pitch));
             z=Clamp(z,pocket-Slide,pocket+Slide);
             return new Line { Along=Vector3.right, From=port, To=starboard, Hooks=z, Web=z };

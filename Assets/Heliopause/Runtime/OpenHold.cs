@@ -236,7 +236,7 @@ namespace Heliopause
             foreach(var vehicle in Vehicles)
             {
                 int key=-1-vehicle.Serial;
-                if(vehicle.Gone || vehicle.Hung || vehicle.Docked && !(tipped && fall.magnitude>Brakes) && !sliding.ContainsKey(key) || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
+                if(vehicle.Gone || vehicle.Hung || vehicle.Lashed || vehicle.Docked && !(tipped && fall.magnitude>Brakes) && !sliding.ContainsKey(key) || vehicle.Riding || !tipped && !sliding.ContainsKey(key)) { sliding.Remove(key); continue; }
                 var p=vehicle.Root.position;
                 bool gone=Move(key,ref p,out _);
                 vehicle.Root.position=p;

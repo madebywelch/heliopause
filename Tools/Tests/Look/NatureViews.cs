@@ -1265,13 +1265,14 @@ namespace Heliopause
                 yield return Still(label,eye,trough+axis*.42f+Vector3.up*.14f,Vector3.up,48);
             }
             yield return Shot("thawfold-day",0);
-            yield return Shot("thawfold-dusk",day.Until(1.1f,false));
             // The orbit changes during this long day. Day.Until predicts
             // with a fixed sun path, so check the actual air before shooting.
             double freeze=day.Until(-.5f,false);
             while(freeze<day.Length && WorldClimate.Celsius(2,east/r,north/r,floor,floor,freeze)>-.3f)
                 freeze+=day.Length/256;
             if(freeze>=day.Length) throw new InvalidOperationException("Channel stayed above freezing");
+            double dusk=plants.FanDusk(game.Rotation*trough,axis,day.Until(2,false),freeze);
+            yield return Shot("thawfold-dusk",dusk);
             yield return Shot("thawfold-freeze",freeze);
             BinarySystem.Reset();
             game.enabled=true;

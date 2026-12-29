@@ -20,6 +20,11 @@ namespace Heliopause
                 Rotation=new(0,1,0,0), Air=TrikeTether.Capacity, Docked=true
             };
             Verify(Accept(pose.Write(),out var stowed) && !pose.Changed(stowed),"parked trike uses its bay");
+            var tied=pose;
+            tied.Lashed=true;
+            Verify(tied.Changed(stowed) && Accept(tied.Write(),out var strapped) && strapped.Lashed && strapped.Kind==pose.Kind && !strapped.Changed(tied),"straps replicate");
+            tied.Docked=false;
+            Verify(!Accept(tied.Write(),out _),"only a parked trike is lashed");
             var service=pose;
             service.Servicing=true;
             Verify(Accept(service.Write(),out var pumping) && service.Changed(stowed) && pumping.Servicing &&

@@ -53,6 +53,15 @@ namespace Heliopause
             float side=OceanWorld.OverlapsRock(x+along.x*2,z+along.y*2,.45f)?-1:1;
             yield return Aim(At(-.65f,side*2.1f,1.4f),At(.32f,0,.15f),55);
             Save("backsilver-crescent");
+            var plants=game.weather.GetComponent<FloraField>();
+            int named=0;
+            foreach(var plant in plants.silver)
+            {
+                Vector3 foot=Place(plant.x+.1*plant.away.x,plant.z+.1*plant.away.y,plant.bed),top=Place(plant.x+.1*plant.away.x,plant.z+.1*plant.away.y,plant.bed+1.6f);
+                if(plants.Identify(new Ray(top,(foot-top).normalized),1.65f,out var name,out _,out _) && name=="Backsilver") named++;
+            }
+            Log($"Backsilver named on {named} of {plants.silver.Count} plants");
+            if(named<.8f*plants.silver.Count || named==0) throw new InvalidOperationException("The scanner does not name Backsilver");
             if(Only=="backsilver")
             {
                 for(int k=0;k<14;k++) { Save($"backsilver-wave-{k:D2}"); yield return Run(15); }

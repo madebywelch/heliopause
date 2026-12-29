@@ -709,7 +709,8 @@ Shader "Heliopause/Flora"
             float reach = mobile*rsqrt(1+4*dot(v.pos.xz,v.pos.xz));
             v.pos.xz *= 1+reach*(.26*dwarf+.11*old-.29*young);
             float spread = .48*broad+.17*dwarf-.37*young-old*(.11+.25*v.joint.z)-.24*grazed-.12*dry;
-            float3 lamina = v.color.a>0 ? v.tissue.xyz : 0;
+            // The jade fan base follows the woody stalk through sag and damage.
+            float3 lamina = v.color.a>0 && !(fan && v.blade.y==0) ? v.tissue.xyz : 0;
             float edge = length(lamina);
             // Broad far-LOD quads already represent several leaves. Bound
             // expansion independently of their proxy width and pin the root.

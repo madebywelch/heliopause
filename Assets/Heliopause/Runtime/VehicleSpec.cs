@@ -121,6 +121,7 @@ namespace Heliopause
         internal Dock Hold;
         internal Vector3 Ring; // Where straps from its frame meet for a crane, over the balance of an empty one.
         internal Vector3[] Lugs; // What those straps hold, starboard side only.
+        internal Vector3[] Lashing; // Where a strap to the floor takes hold of its frame, the starboard side.
         internal Voice Sound;
         internal Ford Water;
 
@@ -210,6 +211,8 @@ namespace Heliopause
             Hold=new Dock{Start=new Pose(new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-15.62f),Socket=new(0,.856f,-.499f)},
             Ring=new(0,1.27f,.03f),Lugs=new Vector3[]{new(.105f,.8f,.4f),new(.15f,.716f,-.6f)},
+            // The lifting rail on the flank, and the slotted rail of the rack.
+            Lashing=new Vector3[]{new(.203f,.634f,.33f),new(.272f,.676f,-.970f)},
             Sound=new Voice{Motor="Trike",Tyres="Tyre",Level=1},
             Water=new Ford{Tyres=145,Frame=62,Tread=.40f,Width=.62f,Motors=new(.29f,.45f,10),Bays=new(.47f,.45f,18)},
             // Port first. The drawers follow the fall of the lower frame rail.
@@ -264,6 +267,8 @@ namespace Heliopause
                 Outlet=new(-1.854f,2.067f,-13.05f),Socket=new(.42f,.775f,-.365f)},
             // To the dash bar and to the bends of the roll hoop, clear of the driver's seat and of the cases.
             Ring=new(0,1.45f,-.05f),Lugs=new Vector3[]{new(.192f,.966f,.506f),new(.336f,1.01f,-.584f)},
+            // The bar along the sill, between the wheels.
+            Lashing=new Vector3[]{new(.604f,.296f,.30f),new(.604f,.296f,-.30f)},
             Sound=new Voice{Motor="Drover",Tyres="DroverTyre",Level=.8f},
             // A wheel more, the cells lower down.
             Water=new Ford{Tyres=210,Frame=75,Tread=.55f,Width=.90f,Motors=new(.29f,.45f,10),Bays=new(.31f,.45f,18)},

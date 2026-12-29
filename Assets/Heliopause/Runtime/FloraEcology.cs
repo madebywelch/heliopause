@@ -38,6 +38,20 @@ namespace Heliopause
                 sunlight,moisture,detritus,seconds);
         }
 
+        // Plants that are drawn beside the layers. They stand for years, so they have no cycle to
+        // sample. Heather wants open light and lives on lean dry soil, surfgrass on what waves bring.
+        internal static FloraEcology Heather(float years) => new(FloraRole.Groundcover,
+            years<5 ? FloraStage.Sprout : years<10 ? FloraStage.Juvenile : years<60 ? FloraStage.Mature : FloraStage.Senescent,.80f,.40f,.18f);
+
+        internal static FloraEcology Surfgrass(int age) => new(FloraRole.Groundcover,
+            age<1 ? FloraStage.Sprout : age<3 ? FloraStage.Juvenile : FloraStage.Mature,.70f,1,.45f);
+
+        FloraEcology(FloraRole role,FloraStage stage,float light,float water,float minerals)
+        {
+            this=default;
+            (Role,Stage,LightNeed,WaterNeed,NutrientNeed)=(role,stage,light,water,minerals);
+        }
+
         static float Unit(float x) => x>0 ? Math.Min(1,x) : 0;
 
         static float Smooth(float x)

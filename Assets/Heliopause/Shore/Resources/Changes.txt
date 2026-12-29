@@ -1,3 +1,9 @@
+0186
+- Thawfold fans stay attached to their stalks as they fold
+- Press L in the Dray to lash down a trike, Drover or case
+- Hollowheath breaks under boots and wheels, the scanner names it
+- Pools on Ochre's salt pans no longer glow blue at night
+
 0185
 - Crew see the same Thimbleback escape a Riftstalker
 - Rain and thunder take the lead when you walk through a storm

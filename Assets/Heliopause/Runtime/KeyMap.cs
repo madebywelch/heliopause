@@ -38,6 +38,7 @@ namespace Heliopause
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
             new(Place.Foot,"foot.mount","Ride a vehicle, repair at the hatch",Key.F),
             new(Place.Foot,"foot.hose","Charger and air, builder: color, soil hose: level",Key.R),
+            new(Place.Foot,"foot.lash","Lash down, undo the strap",Key.L),
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
             new(Place.Foot,"foot.parts","Builder: all parts",Key.Q),
             new(Place.Foot,"foot.next","Builder: next place, foam: change colour",Key.T),
@@ -160,22 +161,23 @@ namespace Heliopause
         static Key[] Decode(string text)
         {
             var keys=Normals();
-            int mode=Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode");
-            keys[mode]=Key.None;
+            // Came later than the list of some pilots, who may have given the key away.
+            var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash") };
+            foreach(int deed in late) keys[deed]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {
                 int at=part.IndexOf('=');
                 int deed=at<0?-1:Array.FindIndex(Deeds,d=>d.Id==part[..at]);
                 if(deed>=0 && Enum.TryParse(part[(at+1)..],out Key key) && Enum.IsDefined(typeof(Key),key) && Allowed(key)) keys[deed]=key;
             }
-            // Older pilots could already have assigned N at the helm.
             // Follow the displaced defaults to the key they left free.
-            if(keys[mode]==Key.None)
+            foreach(int mode in late)
             {
+                if(keys[mode]!=Key.None) continue;
                 keys[mode]=Deeds[mode].Normal;
                 for(int i=0;i<keys.Length;i++)
                 {
-                    int taken=Holder(keys,keys[mode],Place.Helm,mode);
+                    int taken=Holder(keys,keys[mode],Deeds[mode].Place,mode);
                     if(taken<0) break;
                     keys[mode]=Deeds[taken].Normal;
                 }

@@ -138,6 +138,18 @@ namespace Heliopause
             }
         }
 
+        static float FanThaw(double east,double north,in Specimen plant,double epoch,out float pocket,out float air)
+        {
+            var point=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
+            air=WorldClimate.Celsius(2,east/OceanWorld.Radius,north/OceanWorld.Radius,
+                plant.ground,plant.ground,epoch);
+            // A shared cold pocket moves the frost front along the
+            // run. Individual fans close within a fifth of a degree.
+            pocket=Mathf.InverseLerp(.30f,.85f,OceanWorld.Noise(point*.19f));
+            float close=1.45f*pocket+.06f*(plant.lineageSite&255)/255;
+            return Mathf.InverseLerp(close,close+.2f,air);
+        }
+
         // Soil, moisture and litter stay shared across the stand.
         void Nourish(Patch patch,int species)
         {
@@ -228,14 +240,7 @@ namespace Heliopause
                     if(species==3 && lines[plant.line].Thawfold)
                     {
                         double east=x-.5*layer.side+plant.root.x,north=z-.5*layer.side+plant.root.z;
-                        var point=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
-                        float air=WorldClimate.Celsius(2,east/OceanWorld.Radius,north/OceanWorld.Radius,
-                            plant.ground,plant.ground,BinarySystem.Time);
-                        // A shared cold pocket moves the frost front along the
-                        // run. Individual fans close within a fifth of a degree.
-                        float pocket=Mathf.InverseLerp(.30f,.85f,OceanWorld.Noise(point*.19f));
-                        float close=1.45f*pocket+.06f*(plant.lineageSite&255)/255;
-                        plant.thaw=Mathf.InverseLerp(close,close+.2f,air);
+                        plant.thaw=FanThaw(east,north,in plant,BinarySystem.Time,out _,out _);
                     }
                     else plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);
                     if(species==3) plant.snow=SnowField.Powder*game.weather.Snow.On(x-.5*layer.side+plant.root.x,
