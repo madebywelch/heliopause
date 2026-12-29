@@ -107,7 +107,7 @@ Open **Heliopause Viewer.app** separately. Check the build number in the upper r
 - Drag to orbit, scroll to zoom, and Shift-drag to move the subject vertically. **R** resets the camera. **H** hides the interface and **Esc** restores it.
 - Wind speed, direction and rain carry between selections. The bearing points downwind in the scene. **Space** pauses the simulation while the camera remains free. Changing a weather slider resumes animation.
 
-Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, both ships, the four grazers in 12 poses, the predator and selected life stages, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Names of pictures after the directory, such as `backsilver-old`, take only those. Keep the Unity log outside that directory.
+Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, both ships, the four grazers in 12 poses, the predator and selected life stages, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Names of pictures after the directory, such as `backsilver-old`, take only those. Hollowheath is grown by `Hollowheath.Grow` from a seed and an age, and `heath-ages` in the look views sets six ages of it on a Vesper heath and logs their triangles. Keep the Unity log outside that directory.
 
 ## Animals
 

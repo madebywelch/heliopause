@@ -189,7 +189,7 @@ float SnowStuck(float4 sides, float3 p, float3 n, float3 dx, float3 dy, float3 n
 // travels and brings its own depth, bit 29 one with no rooms. All else belongs to the ship on which the
 // player stands, or has stood beside it since before the snow. Dry is a face that
 // belongs to a room, or the back of a plate that somebody sees from inside.
-void SnowOnHull(uint tag, float3 p, float3 local, float3 n, bool dry, inout SurfaceData s, inout float3 normal)
+void SnowOnHull(uint tag, float3 p, float3 local, float3 n, bool dry, float wetness, inout SurfaceData s, inout float3 normal)
 {
     bool own = (tag>>30)&1;
     [branch] if ((own ? (tag&0xfffffff)!=0 : any(float4(_Snow.x,_SnowCoat.xy,_HullHoar.x+_HullHoar.y)>.004) || any(_HullDrift+_LandDrift>.004))==false) return;
@@ -239,7 +239,7 @@ void SnowOnHull(uint tag, float3 p, float3 local, float3 n, bool dry, inout Surf
         [branch] if (!own && (lies || hoar>.01)) sky = SnowSky(p+.35*(1-smoothstep(.75,.95,rise))*n,false);
         skin = SnowLies(lies ? depth*sky : 0,stuck,p,n,up,way,pixel);
         // Fine needles: a breath of white that never closes.
-        float thin = hoar*sky*smoothstep(.30,.72,skin.grain+.25*hoar)*.42*(1-skin.cover);
+        float thin = (1-wetness)*hoar*sky*smoothstep(.30,.72,skin.grain+.25*hoar)*.42*(1-skin.cover);
         s.albedo = lerp(s.albedo,SnowTint,thin);
         s.smoothness = lerp(s.smoothness,.34,thin);
         s.metallic *= 1-thin;
@@ -247,6 +247,7 @@ void SnowOnHull(uint tag, float3 p, float3 local, float3 n, bool dry, inout Surf
     }
     float3 bed = SnowRelief(dx,dy,n,skin.height,pixel);
     if (own) bed = TransformObjectToWorldNormal(bed);
+    skin.cover *= 1-wetness;
     normal = normalize(lerp(normal,bed,skin.cover));
     s.albedo = lerp(s.albedo,SnowTint,skin.cover);
     s.smoothness = lerp(s.smoothness,.24,skin.cover);

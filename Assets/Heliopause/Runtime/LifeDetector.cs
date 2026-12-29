@@ -160,7 +160,7 @@ namespace Heliopause
         internal Profile Describe(in FaunaContact animal)
         {
             if(animal.Predator) return new Profile(animal,"HUNTS GRAZERS");
-            if(animal.Species==FaunaKinds.Lowmane) return new Profile(animal,"RAINTRIPE AND STOVECUSHION");
+            if(animal.Species==FaunaKinds.Lowmane) return new Profile(animal,"RAINTRIPE, STOVECUSHION, THAWFOLD");
             int world=OceanWorld.World,kind=Forage.Favorite(animal.Species);
             string diet=favorites[world,kind]??=
                 "FAVORS "+FloraLineage.For(world,kind,0).SpeciesName.ToUpperInvariant();

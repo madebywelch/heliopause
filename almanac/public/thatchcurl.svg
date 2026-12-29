@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 344">
+  <g transform="translate(60 118)">
+    <path fill="#8b6bb0" d="M66 -4Q68 -46 110 -52Q170 -58 204 -34Q220 -24 222 -8L206 -4Z"/>
+    <path fill="none" stroke="#0a131a" stroke-width="2" d="M88 -50Q78 -24 84 -4M122 -54Q114 -26 120 -4M156 -52Q152 -26 158 -4M188 -42Q184 -22 190 -4"/>
+    <path fill="none" stroke="#8b6bb0" stroke-width="8" stroke-linecap="round" d="M72 -6V8M102 -6V8M134 -6V8M166 -6V8M192 -6V8"/>
+    <path fill="none" stroke="#ffc47d" stroke-width="8" stroke-linecap="round" d="M212 -10L232 -4M210 -6L228 6"/>
+    <path fill="#e2d3a0" d="M-30 0L-18 -40 -4 -62 14 -72 30 -86 52 -80 78 -92 104 -82 132 -92 158 -80 184 -84 206 -68 230 -62 206 -56 186 -58 176 -44 160 -50 146 -28 130 -36 112 -14 92 -22 74 -2 52 -10 30 2 8 -8 -8 4Z"/>
+    <path fill="none" stroke="#a08b55" stroke-width="2" d="M-12 -30L40 -70M10 -22L84 -78M46 -24L120 -80M84 -36L166 -74M20 -58L70 -30M70 -66L116 -34M120 -72L156 -48"/>
+  </g>
+  <g fill="none" stroke="#557481" stroke-width="2">
+    <path d="M30 130H290M30 124V136M95 126V134M160 124V136M225 126V134M290 124V136"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="19" fill="#f5f3eb">
+    <text x="30" y="157" text-anchor="middle">0</text>
+    <text x="160" y="157" text-anchor="middle">10</text>
+    <text x="290" y="157" text-anchor="middle">20 cm</text>
+    <text x="302" y="46" fill="#e2d3a0">strip</text>
+    <text x="302" y="68" fill="#e2d3a0">20 cm</text>
+    <text x="302" y="102" fill="#c3a6e6">body</text>
+    <text x="302" y="124" fill="#c3a6e6">12 cm</text>
+    <path stroke="#557481" d="M12 176H388"/>
+    <text x="12" y="204">One round, 32 seconds</text>
+    <path fill="#557481" d="M12 218h22v34h-22zM320 218h68v34h-68z"/>
+    <path fill="#88dbdc" d="M36 218h209v34h-209z"/>
+    <path fill="#ffc47d" d="M247 218h71v34h-71z"/>
+    <g fill="#0a131a"><text x="140" y="242" text-anchor="middle">walks</text><text x="283" y="242" text-anchor="middle">eats</text></g>
+    <text x="354" y="242" text-anchor="middle">hides</text>
+    <text x="23" y="276" text-anchor="middle">2</text>
+    <text x="140" y="276" text-anchor="middle">18</text>
+    <text x="283" y="276" text-anchor="middle">7</text>
+    <text x="354" y="276" text-anchor="middle">5 s</text>
+    <text x="12" y="306">It walks 63 cm, once around a</text>
+    <text x="12" y="330">circle no wider than its strip.</text>
+  </g>
+</svg>

@@ -125,6 +125,37 @@ float3 DesertDust(float3 color, float3 ray, float height, float reach)
     return lerp(color,HazeRadiance(PlanetVector(ray)),1-exp(-_DuneDust*column/9000));
 }
 
+float4 _PanFog; // condensation, datum above pan, hand lamp
+
+// Integral of a linear falloff from the hollow floor to five metres up.
+float PanColumn(float h)
+{
+    float y = clamp(h,0,5);
+    return min(h,0)+y*(1-.1*y);
+}
+
+float3 PanFog(float3 color,float3 ray,float reach)
+{
+    [branch] if (_PanFog.x<=0) return color;
+    float3 eye = AirTangent(_WorldSpaceCameraPos);
+    float h = _PanFog.y+eye.y;
+    float path = min(reach,480);
+    float rise = ray.y*path;
+    float mean = abs(rise)<.01 ? saturate(1-.2*(h+.5*rise)) :
+        (PanColumn(h+rise)-PanColumn(h))/rise;
+    // Sample breakup near the crossing, anchored to the planet as the ship moves.
+    float along = clamp((2-h)*ray.y/(ray.y*ray.y+.001),0,path);
+    float3 p = _SphereOrigin.xyz+PlanetVector(eye+ray*along);
+    float billow = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/95,0).r;
+    float tau = max(0,mean)*path*_PanFog.x*(.015+.034*billow);
+    float3 fog = lerp(color,_MarineFog.rgb*1.65,1-exp(-tau));
+    // The hand lamp points along the wearer's gaze. Only nearby droplets
+    // catch its beam, even when the sightline continues through a whole bank.
+    float aim = dot(ray,AirTangent(-UNITY_MATRIX_V[2].xyz));
+    float glow = _PanFog.z*smoothstep(.79,.995,aim)*saturate(1-.2*h)*_PanFog.x;
+    return fog+float3(.105,.087,.064)*glow*(1-exp(-reach*.35));
+}
+
 float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog,float marineShare)
 {
     float3 eye = AirTangent(_WorldSpaceCameraPos);
@@ -158,7 +189,8 @@ float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog
     float air = AirHaze(distanceToEye,ray.y,h);
     color = lerp(color,mist,air);
     existingFog = 1-(1-existingFog)*(1-air);
-    return AirColumn(color,origin,direction,ray.y,h,distanceToEye,existingFog);
+    color = AirColumn(color,origin,direction,ray.y,h,distanceToEye,existingFog);
+    return PanFog(color,ray,distanceToEye);
 }
 
 float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog)

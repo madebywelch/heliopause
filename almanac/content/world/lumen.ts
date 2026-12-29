@@ -26,7 +26,7 @@ export default {
     },
     {
       heading: "Warm vents",
-      body: "Follow the worn trails to a steaming moss shelter. Hearthkeepers live there, small workers who tend the vent. Stand beside it to warm up. At old hearths, come within 20 m and watch for a ragged mat of brown fibres lifting off the ground. A Thatchcurl carries it on its back.",
+      body: "Follow the worn trails to a steaming moss shelter. Hearthkeepers live there, small workers who tend the vent. Stand beside it to warm up. On the flat peat rings of old hearths, come within 20 m and watch for a ragged mat of straw that lifts off the ground and walks. A Thatchcurl carries it on its back.",
       picture: {
         src: "/lumen-hearth.webp",
         alt: "Steam rises from a moss-covered hearth on Lumen.",

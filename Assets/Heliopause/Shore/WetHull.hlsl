@@ -4,8 +4,9 @@
 
 // Metal that the sea stood against or ran over. It is dark and shines until it has
 // dried. Uses the grunge map of HullSurface.hlsl, whose fourth channel holds runs.
-void WetHull(float3 world,inout SurfaceData s)
+float WetHull(float3 world,inout SurfaceData s)
 {
+    float coverage=0;
     // Taken here, because a pixel leaves the loop at its own ship.
     float3 dx=ddx(world), dy=ddy(world);
     [loop] for(int i=0;i<(int)_HullCount;i++)
@@ -33,6 +34,7 @@ void WetHull(float3 world,inout SurfaceData s)
         above=aboard ? above : min(above,up+.35)-.22*run;
         float wet=1-smoothstep(-.004,aboard ? .03 : .05,above);
         [branch] if(wet<=0) continue;
+        coverage=max(coverage,wet);
         s.albedo*=lerp(1,.55+.3*s.metallic,wet);
         s.smoothness=lerp(s.smoothness,.94,.85*wet);
         s.clearCoatMask*=1-wet;
@@ -47,5 +49,6 @@ void WetHull(float3 world,inout SurfaceData s)
             s.metallic*=1-white;
         }
     }
+    return coverage;
 }
 #endif

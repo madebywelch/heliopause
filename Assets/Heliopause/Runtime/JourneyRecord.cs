@@ -71,6 +71,7 @@ namespace Heliopause
         // Missing from journeys before the frame showed where it broke.
         public HullDamage.FrameRecord[] Frames;
         public float Erosion;
+        public ushort Ice; // Older journeys start with a bare hull and drives.
         public DriftRecord Drift; // Not known in older saves
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
@@ -1137,6 +1138,7 @@ namespace Heliopause
             state.Frames=frames.ToArray();
             state.Erosion=Erosion;
             state.Scour=Scour;
+            state.Ice=Ice.Packed;
             state.Drift=Drift.Known ? Drift : default;
             for(int i=0;i<broken.Length;i++) if(broken[i]) state.LostGear|=1<<i;
         }
@@ -1149,6 +1151,7 @@ namespace Heliopause
             foreach(var hit in strikes) Strike(hit,true);
             Erosion=state.Erosion;
             Scour=state.Scour;
+            Ice=new IceLoad(state.Ice);
             Drift=state.Drift;
             skin.Weather(Erosion,Scour);
             for(int i=0;i<broken.Length;i++)

@@ -1,3 +1,10 @@
+0182
+- Hull and drive frost now survive a reload
+- Fog settles over Ochre's damp salt pans and lifts with the sun
+- Snow and frost fade from wet hull plates at the waterline
+- Flying dirt, orbital rocks and frost crystals are visible again
+- Both scanners now list Thawfold in the Lowmane diet
+
 0181
 - Rime's Menders carry frost home as the tower flag fades
 - Swift's cabin appears with a shorter pause on first launch

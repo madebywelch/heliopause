@@ -21,9 +21,10 @@ it("picks up new builds, matching whole names and retaining unmatched lines", ()
 });
 
 it("dates a build that is not committed yet and lists every build an entry names", () => {
-  const log = "2026-12-29 feat: older in 0176";
-  const builds = history("0177\n- Two chargers\n0176\n- Vesper", log, entries, "2026-12-30");
-  expect(builds[0]).toMatchObject({ number: "0177", date: "2026-12-30" });
+  // Newer than any entry, so new entries never overtake the made-up builds.
+  const log = "2026-12-29 feat: older in 9998";
+  const builds = history("9999\n- Two chargers\n9998\n- Vesper", log, entries, "2026-12-30");
+  expect(builds[0]).toMatchObject({ number: "9999", date: "2026-12-30" });
   expect(builds[0].changes[0].ids).toEqual(["charger"]);
   expect(builds[1].date).toBe("2026-12-29");
   const numbers = builds.map((b) => b.number);

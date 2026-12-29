@@ -218,6 +218,7 @@ Shader "Heliopause/Hull surface"
                 float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeShift);
                 rest.xz+=home.xz;
                 #endif
+                float wetness=0;
                 // Instanced home parts have no impact scours, plating or thruster deposits.
                 // Isolate their room occlusion from the ship finish in Vulkan variants.
                 #if defined(UNITY_INSTANCING_ENABLED)
@@ -256,7 +257,7 @@ Shader "Heliopause/Hull surface"
                 [branch] if(_Field>0)
                 {
                     SurfaceData wet=s;
-                    WetHull(i.world,wet);
+                    wetness=WetHull(i.world,wet);
                     if(!sheltered) s=wet;
                 }
 
@@ -275,7 +276,7 @@ Shader "Heliopause/Hull surface"
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
-                SnowOnHull(_SkinSnow!=0 ? _SkinSnow : unity_RendererUserValue,i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,s,d.normalWS);
+                SnowOnHull(_SkinSnow!=0 ? _SkinSnow : unity_RendererUserValue,i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,wetness,s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
                 d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
                 d.normalizedScreenSpaceUV=screen;

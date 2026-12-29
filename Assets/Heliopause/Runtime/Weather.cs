@@ -13,6 +13,7 @@ namespace Heliopause
         public RainContact Contact {get;private set;}
         public Squall Airflow { get; } = new();
         public WeatherDebug DebugPanel { get; } = new();
+        readonly WeatherFog fogBank=new();
         readonly Squall walkingAir = new();
         readonly StormFront fronts=new();
         const float Shower=19, Span=40;
@@ -233,6 +234,7 @@ namespace Heliopause
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             bool roofed = game.Below || onFoot && GroundLedger.Cover(east + observer.x, height + observer.y, north + observer.z) > 0;
+            fogBank.Upload(game,east+observer.x,north+observer.z,height,eyeAltitude,roofed);
             Rain(game, relativeWind, inverse, roofed ? 0 : air.Rain, dt);
 
             float flash = air.Flash*game.Settings.Flash;
@@ -537,6 +539,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);
             Shader.SetGlobalVector("_AirMass",Vector4.zero);
             Shader.SetGlobalVector("_SandTransport",Vector4.zero);
+            Shader.SetGlobalVector("_PanFog",Vector4.zero);
             Shader.SetGlobalVector("_MarineFog",Vector4.zero);
             Shader.SetGlobalVector("_CloudLayer",Vector4.zero);
             Shader.SetGlobalVector("_WaterPlane",Vector4.zero);

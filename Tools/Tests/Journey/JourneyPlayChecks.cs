@@ -307,6 +307,11 @@ namespace Heliopause
             game.OpenTitle();
             game.NewJourney();
             Require(Journey.Available && Journey.Seed==Seed,"initial safe landing committed");
+            game.damage.Ice=new IceLoad(0x52e6);
+            Journey.Save(game);
+            game.damage.Ice=default;
+            game.RestoreJourney(new JourneyStore(DirectoryPath).Latest);
+            Require(game.damage.Ice.Packed==0x52e6,"hull and drive frost survive a reload independently");
             CheckSpacewalk(game);
             CheckOpenDoors(game);
             CheckSavedOutside(game);

@@ -34,13 +34,14 @@ namespace Heliopause
         readonly string[] speciesNames=new string[5];
         readonly string[] varieties=new string[3];
         const float Side=328;
-        internal const int ShipSlot=5, FaunaSlot=6, SurfSlot=7, ThawfoldSlot=8;
+        internal const int ShipSlot=5, FaunaSlot=6, SurfSlot=7, ThawfoldSlot=8, HeathSlot=10;
         static readonly string[] Conditions={"Frost","Cooling","Thaw"};
         bool Vessel => species==ShipSlot;
         bool Animal => species==FaunaSlot;
         bool Surfgrass => species==SurfSlot;
         bool Folding => species==ThawfoldSlot;
-        static int Extra(int world) => world switch { 0=>SurfSlot, 2=>ThawfoldSlot, _=>-1 };
+        bool Heath => species==HeathSlot;
+        static readonly int[][] Extras={new[]{SurfSlot,HeathSlot},new int[0],new[]{ThawfoldSlot},new int[0]};
         static readonly string[] Motions=Array.ConvertAll((FaunaPose[])Enum.GetValues(typeof(FaunaPose)),
             pose=>pose switch {
                 FaunaPose.Walk=>"Walk forward", FaunaPose.Reverse=>"Walk back",
@@ -114,7 +115,7 @@ namespace Heliopause
 
         void Select(int w,int s,int v,int p)
         {
-            if(s>=SurfSlot && s!=Extra(w)) s=0; // These grow on one world alone.
+            if(s>=SurfSlot && Array.IndexOf(Extras[w],s)<0) s=0; // These grow on one world alone.
             if(s!=species || w!=world) ResetView();
             world=w;
             species=s;
@@ -143,6 +144,13 @@ namespace Heliopause
                 traits="Ribbons that a passing wave folds over";
                 for(int i=0;i<3;i++) varieties[i]=$"No. {i+1}";
             }
+            else if(Heath)
+            {
+                nameplate="Hollowheath";
+                habitat="Mild open heath";
+                traits=$"{FloraViewStage.HeathAges[age]} years   /   Creeps outward and dies in the middle";
+                for(int i=0;i<3;i++) varieties[i]=$"No. {i+1}";
+            }
             else if(Folding)
             {
                 nameplate="Thawfold";
@@ -167,7 +175,7 @@ namespace Heliopause
                 traits=family.Traits;
                 for(int i=0;i<3;i++) varieties[i]=FloraLineage.For(w,s,i).Name.Split(' ')[0];
             }
-            if(!Vessel && !Folding) traits=StageName+"   /   "+(Animal || Surfgrass?"":Forms[(int)mutation]+"   /   ")+traits;
+            if(!Vessel && !Folding) traits=StageName+"   /   "+(Animal || Surfgrass || Heath?"":Forms[(int)mutation]+"   /   ")+traits;
             stage.Show(world,species,variant,population,sounder,hunter,age,mutation);
             dimensions=stage.Height<1?$"{stage.Height*100:0.#} cm":$"{stage.Height:0.00} m";
             dimensions+=$"     /     {stage.Triangles:N0} triangles";
@@ -197,9 +205,10 @@ namespace Heliopause
                     int step=(k.downArrowKey.wasPressedThisFrame?1:0)-(k.upArrowKey.wasPressedThisFrame?1:0);
                     int next=(k.rightArrowKey.wasPressedThisFrame?1:0)-(k.leftArrowKey.wasPressedThisFrame?1:0);
                     if(step!=0 || next!=0) {
-                        // The plant of one world alone follows the caps.
-                        int extra=Extra(world), rows=extra>0?6:5, row=((species==extra?5:species)+step+rows)%rows;
-                        Select(world,row==5?extra:row,(variant+next+3)%3,population);
+                        // The plants of one world alone follow the caps.
+                        var extra=Extras[world];
+                        int own=Array.IndexOf(extra,species), rows=5+extra.Length, row=((own<0?species:5+own)+step+rows)%rows;
+                        Select(world,row>=5?extra[row-5]:row,(variant+next+3)%3,population);
                     }
                     if(k.wKey.wasPressedThisFrame) Select((world+1)%OceanWorld.PlanetCount,species,variant,population);
                 }
@@ -321,7 +330,7 @@ namespace Heliopause
         {
             string item=Vessel?$"{nameplate} / stairs {stairs:P0}"+(sounder?$" / ramp {ramp:P0}":""):$"{Worlds[world]} / {nameplate} / "+
                 (Folding?traits:StageName+" / "+(Animal?MotionName(motion):Forms[(int)mutation]+" / "+
-                    (Surfgrass?"in the surf":species==4?varieties[variant]:$"Population {(population==0?"A":"B")}")));
+                    (Surfgrass?"in the surf":Heath?varieties[variant]:species==4?varieties[variant]:$"Population {(population==0?"A":"B")}")));
             GUIUtility.systemCopyBuffer=FormattableString.Invariant(
                 $"Heliopause {Instruments.BuildNumber} / {item} / wind {speed:0.0} m/s toward {bearing:0} deg / rain {rain:P0} / orbit {yaw:0}, elevation {pitch:0}, zoom {zoom:0.00}, rise {rise:0.00}, pan {pan:0.00} m");
             copiedUntil=Time.unscaledTime+1.6f;
@@ -359,9 +368,10 @@ namespace Heliopause
             {
                 for(int i=0;i<5;i++)
                     if(Button(x,153+i*31,w,speciesNames[i],i==species,true) && species!=i) Select(world,i,variant,0);
-                if(world==0 && Button(x,308,w,"Backsilver",Surfgrass,true) && !Surfgrass) Select(world,SurfSlot,variant,0);
+                if(world==0 && Button(x,308,138,"Backsilver",Surfgrass,true) && !Surfgrass) Select(world,SurfSlot,variant,0);
+                if(world==0 && Button(x+142,308,138,"Hollowheath",Heath,true) && !Heath) Select(world,HeathSlot,variant,0);
                 if(world==2 && Button(x,308,w,"Thawfold",Folding,true) && !Folding) Select(world,ThawfoldSlot,2,0);
-                Label(x,344,w,Folding?"AIR TEMPERATURE":species==4?"COLONY":Surfgrass?"PLANT":"VARIETY",12,Cyan);
+                Label(x,344,w,Folding?"AIR TEMPERATURE":species==4?"COLONY":Surfgrass || Heath?"PLANT":"VARIETY",12,Cyan);
                 for(int i=0;i<3;i++)
                     if(Button(x+i*95,373,90,varieties[i],i==variant) && variant!=i) Select(world,species,i,population);
                 if(species<4)
@@ -393,7 +403,7 @@ namespace Heliopause
                     age=(age+1)%4;
                     Select(world,species,variant,population);
                 }
-                if(!Animal && !Surfgrass && Button(x+142,494,138,"Form   /   "+Forms[(int)mutation],true))
+                if(!Animal && !Surfgrass && !Heath && Button(x+142,494,138,"Form   /   "+Forms[(int)mutation],true))
                 {
                     mutation=(FloraMutation)(((int)mutation+1)%4);
                     Select(world,species,variant,population);

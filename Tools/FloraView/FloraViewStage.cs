@@ -239,6 +239,7 @@ namespace Heliopause
         }
 
         HoarbroomMesh broom;
+        internal static readonly float[] HeathAges={8,32,70,110};
 
         public void Weather(FloraHoarbroom state,float left,float right,float fall,float drip)
         {
@@ -333,14 +334,15 @@ namespace Heliopause
                 }
                 else
                 {
-                    bool folding=species==FloraView.ThawfoldSlot;
+                    bool folding=species==FloraView.ThawfoldSlot, heath=species==FloraView.HeathSlot;
                     growth = folding ? Thawfold.Build(Thawfold.Opening(.25f,.5f,variant*3))
+                        : heath ? Hollowheath.Build(Hollowheath.Seeds[2*variant+1],HeathAges[age])
                         : species == 4 ? FloraFungi.Build(world,variant,0)
                         : FloraGeometry.Build(FloraLineage.For(world,species,variant,population),0);
                     plant.sharedMesh = growth;
                     Triangles = (int)growth.GetIndexCount(0)/3;
                     // Plant bounds include the full storm envelope and buried roots.
-                    if(!folding)
+                    if(!folding && !heath)
                     {
                         var life=Specimen(world,species,variant,population,age,mutation);
                         plant.transform.localScale=Vector3.one*life.Scale;

@@ -87,6 +87,8 @@ namespace Heliopause
                 ("vesper-fungi",0,4,2,0,default),
                 ("backsilver-young",0,SurfSlot,0,0,default),
                 ("backsilver-old",0,SurfSlot,0,0,default),
+                ("hollowheath-young",0,HeathSlot,1,0,default),
+                ("hollowheath-old",0,HeathSlot,1,0,default),
                 ("thawfold-open",2,ThawfoldSlot,2,0,default),
                 ("thawfold-half",2,ThawfoldSlot,1,0,default),
                 ("thawfold-closed",2,ThawfoldSlot,0,0,default),
@@ -131,7 +133,7 @@ namespace Heliopause
                     stairs=name is "closed" or "sounder"?0:1;
                     ramp=name=="hold"?1:0;
                     hunter=name=="riftstalker";
-                    age=name switch { "sprout" or "young" or "backsilver-young"=>0, "elder" or "backsilver-old"=>3, _=>2 };
+                    age=name switch { "sprout" or "young" or "backsilver-young" or "hollowheath-young"=>0, "elder" or "backsilver-old" or "hollowheath-old"=>3, _=>2 };
                     mutation=name switch {
                         "broad"=>FloraMutation.Broad,"pale"=>FloraMutation.Pale,
                         "dwarf"=>FloraMutation.Dwarf,_=>FloraMutation.None
@@ -164,7 +166,7 @@ namespace Heliopause
                 // hiding the controls without switching subjects or weather.
                 yield return null;
                 CheckSelection(w,s,v,p);
-                if(Folding) Debug.Log($"FLORA CHECK {name} {stage.Triangles} triangles");
+                if(Folding || Heath) Debug.Log($"FLORA CHECK {name} {stage.Triangles} triangles");
                 string file=Path.Combine(folder,name+".png");
                 double begin=Time.realtimeSinceStartupAsDouble;
                 ScreenCapture.CaptureScreenshot(file);

@@ -624,6 +624,7 @@ Shader "Heliopause/Horizon"
                 float held = d>0 ? AirHaze(d,rayY,height) : .92*(1-vacuum);
                 fog = max(fog,held*(1-smoothstep(.12,.76,_CloudLayer.z)));
                 color = AirColumn(color,origin,direction,rayY,height,depth,fog);
+                color = PanFog(color,ray,depth);
                 float immersion = smoothstep(.02,.68,-eye.seaDepth);
                 float3 brine = float3(.003,.039,.071)*(.28+.72*saturate(ray.y+.42));
                 return Settled(lerp(distant,lerp(color,brine,immersion),detail));

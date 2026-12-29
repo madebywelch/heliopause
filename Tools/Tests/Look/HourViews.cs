@@ -28,9 +28,83 @@ namespace Heliopause
                 (float)(Math.Asin(size/range)*180/Math.PI));
         }
 
+        static IEnumerator PanNight()
+        {
+            OceanWorld.World=OceanWorld.Ochre;
+            game.enabled=false;
+            Set("InOrbit",false);
+            const double east=-309814.394,north=2206190.446;
+            double lat=east/OceanWorld.Radius,lon=north/OceanWorld.Radius;
+            float ground=OceanWorld.Height(east,north);
+            var site=new WorldClimate.OchreAir(east,north);
+            var day=WorldClimate.DayAt(OceanWorld.World,lat,lon,ground,0);
+            double rise=day.Sunrise+day.Length,midnight=rise-day.Length*.25;
+            float calm=0,dry=0,best=0;
+            for(int i=1;i<=500;i++)
+            {
+                float t=i*600;
+                var dew=site.At(midnight,t);
+                float score=Mathf.Min(dew.FogDensity,site.At(rise-3900,t).FogDensity);
+                if(score>best) { calm=t; best=score; }
+                if(!dew.GroundFog && dry==0) dry=t;
+            }
+            var sun=SolarSystem.Surface(OceanWorld.World,lat,lon,ground,rise).Direction;
+            var forward=Vector3.ProjectOnPlane(sun,Vector3.up).normalized;
+            var beam=Part<Light>(game.Tools,"beam");
+            var lamp=UnityEngine.Object.Instantiate(beam,game.eyes.transform);
+            lamp.transform.localPosition=new Vector3(.26f,-.24f,.4f);
+            lamp.transform.localRotation=Quaternion.identity;
+            lamp.intensity=160;
+            foreach(var (hour,epoch,clock) in new[]{("midnight",midnight,calm),("before",rise-3900,calm),
+                ("sunrise",rise+2600,calm),("dry",midnight,dry)})
+            foreach(bool foot in new[]{true,false})
+            {
+                string label="pan-"+hour+(foot?"-foot":"-flight");
+                BinarySystem.Reset(epoch);
+                float h=ground+(foot?4:26);
+                var from=Along(lat,lon,Mathf.Atan2(-forward.x,-forward.z),32);
+                game.Local.ManualEntry(from.latitude,from.angle,h,Vector3.zero);
+                game.weather.Airflow.Seek(clock,h,OceanWorld.Point(lat,lon));
+                var level=Quaternion.Inverse(game.Rotation);
+                var eye=level*(forward*32+Vector3.up*(ground+(foot?1.7f:26)-h));
+                // Keep the stationary suit behind the lens while the camera
+                // samples weather at the same point at both heights.
+                game.transform.position=eye-level*(forward*8+Vector3.up*1.7f);
+                game.eyes.transform.SetPositionAndRotation(eye,level*Quaternion.LookRotation(forward-Vector3.up*(foot?.12f:.38f)));
+                game.eyes.fieldOfView=62;
+                lamp.gameObject.SetActive(foot);
+                typeof(HeldTools).GetProperty("Current").SetValue(game.Tools,foot?Inventory.Tool.Lamp:Inventory.Tool.None);
+                for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                Debug.Log($"LOOK {label} ground {ground} epoch {epoch} weather {clock} fog {Shader.GetGlobalVector("_PanFog"):F4}");
+                yield return Settle(label);
+                if(hour!="midnight") continue;
+                var fog=new WeatherFog();
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                fog.Upload(game,east,north,h,h,false);
+                double cold=watch.Elapsed.TotalMilliseconds;
+                watch.Restart();
+                for(int i=0;i<300;i++) fog.Upload(game,east,north,h,h,false);
+                double warm=watch.Elapsed.TotalMilliseconds/300;
+                Shader.SetGlobalVector("_PanFog",Vector4.zero);
+                yield return Frames(12);
+                var timing=new FrameTiming[1];
+                double gpu=0;
+                int count=0;
+                for(int i=0;i<60;i++)
+                {
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0)
+                    { gpu+=timing[0].gpuFrameTime; count++; }
+                }
+                Debug.Log($"LOOK {label} clear gpu {gpu/Math.Max(1,count):F3} fog CPU cold {cold:F3} warm {warm:F4} ms");
+            }
+        }
+
         static IEnumerator Hours()
         {
             deadline+=1800;
+            if(Only=="hour-pan") { yield return PanNight(); yield break; }
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant();

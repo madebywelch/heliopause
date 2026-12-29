@@ -14,6 +14,7 @@ namespace Heliopause
             const int Home=OchreStorms.World;
             readonly double latitude,longitude;
             readonly float ground;
+            internal float Floor => ground;
             readonly Vector3 point;
             readonly Vector2[] water=new Vector2[Directions],brine=new Vector2[Directions];
             readonly float local;
@@ -90,6 +91,7 @@ namespace Heliopause
         {
             public readonly float Damp,Air,Ground,DewPoint;
             public readonly bool GroundFog;
+            internal readonly float FogDensity;
             public bool FreezingFog => GroundFog && Air<0;
 
             internal Dew(float damp,float air,float sun,float cover,float speed)
@@ -106,6 +108,8 @@ namespace Heliopause
                 float cooling=4*Mathf.Clamp01(-sun*10)*(1-cover)*Mathf.Clamp01(1-speed/6);
                 Ground=air-cooling;
                 GroundFog=sun<0 && cover<.25f && speed<3 && Ground<DewPoint;
+                FogDensity=GroundFog ? Mathf.Clamp01((DewPoint-Ground)/1.2f)*
+                    Mathf.Clamp01((.25f-cover)*16)*Mathf.Clamp01((3-speed)/1.5f) : 0;
             }
         }
     }
