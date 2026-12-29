@@ -1,3 +1,6 @@
+0215
+- Ask the Almanac a question and open the entries it cites
+
 0214
 - On Mac, installing repairs an empty launcher in place
 

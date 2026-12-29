@@ -3465,9 +3465,9 @@ namespace Heliopause
                 yield break;
             }
 
-            if(Only=="almanac" || Only=="chat")
+            if(Only=="almanac" || Only=="almanac-ask" || Only=="chat")
             {
-                yield return Only=="almanac"?ReadAlmanac(light):Chat(light);
+                yield return Only=="almanac-ask"?AskAlmanac(light):Only=="almanac"?ReadAlmanac(light):Chat(light);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

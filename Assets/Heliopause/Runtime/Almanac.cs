@@ -10,7 +10,7 @@ using Step=Heliopause.Instruments.MenuStep;
 
 namespace Heliopause
 {
-    internal sealed class Almanac
+    internal sealed partial class Almanac
     {
         internal sealed class Picture { public string src,alt; }
         internal sealed class Section { public string heading,text; public Picture picture; }
@@ -34,8 +34,9 @@ namespace Heliopause
         int row;
         float scroll;
 
-        internal Almanac(string json)
+        internal Almanac(string json,System.Net.Http.HttpClient client=null)
         {
+            this.client=client;
             if(string.IsNullOrWhiteSpace(json)) return;
             try
             {
@@ -67,6 +68,9 @@ namespace Heliopause
 
         internal void Filter(string input)
         {
+            StopAsk();
+            Answer=null;
+            askSelected=false;
             query=input;
             results.Clear();
             var words=input.Split(' ',StringSplitOptions.RemoveEmptyEntries);
@@ -114,6 +118,7 @@ namespace Heliopause
 
         void Visit(Entry next,int i)
         {
+            StopAsk();
             history.Push((Page,i,scroll));
             Page=next;
             row=0;
@@ -126,7 +131,7 @@ namespace Heliopause
             else Close();
         }
 
-        const string Letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ";
+        const string Letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ?";
         const int Columns=8, Visible=9;
         int letter,first;
         bool keys;
@@ -135,6 +140,7 @@ namespace Heliopause
         readonly Dictionary<string,Texture2D> pictures=new();
         static float Scale => Mathf.Min(Screen.width/1280f,Screen.height/800f);
         static Vector2 Origin => new Vector2(Screen.width/Scale-1080,Screen.height/Scale-696)*.5f;
+        static readonly Rect AskBox=new(780,20,112,42);
         static readonly Rect Return=new(912,20,140,42);
         static Rect KeyBox(int i) => new(26+i%Columns*38,170+i/Columns*40,36,38);
         static Rect Row(int i) => new(26,156+i*54,304,50);
@@ -142,12 +148,13 @@ namespace Heliopause
         internal void Close()
         {
             if(Open) Hands.Ignore(Type);
-            Open=keys=false;
+            StopAsk();
+            Open=keys=askSelected=false;
         }
 
         void Type(char c)
         {
-            if(Page==null && !char.IsControl(c) && !Hands.Command && query.Length<40) Filter(query+c);
+            if(Page==null && !char.IsControl(c) && !Hands.Command && query.Length<300) Filter(query+c);
         }
 
         internal void Input(Hands k)
@@ -171,7 +178,9 @@ namespace Heliopause
             if(entries.Count==0) return;
             if(Page==null)
             {
-                if(step==Step.NextPage) keys=!keys;
+                PollAnswer();
+                if(click && AskBox.Contains(point)) { Ask(); return; }
+                if(step==Step.NextPage) { keys=!keys; askSelected=false; }
                 if((step==Step.LastPage || k.Down(Act.Erase)) && query.Length>0) Filter(query[..^1]);
                 if(keys)
                 {
@@ -181,6 +190,9 @@ namespace Heliopause
                     if(click) for(int i=0;i<Letters.Length;i++) if(KeyBox(i).Contains(point)) Type(Letters[i]);
                     return;
                 }
+                if(step==Step.More && !Waiting && !string.IsNullOrWhiteSpace(query)) askSelected=true;
+                if(step is Step.Less or Step.Up or Step.Down || click) askSelected=false;
+                if(askSelected && step==Step.Use) { Ask(); return; }
             }
             int count=Page?.Related.Length??Count;
             int move=step==Step.Down?1:step==Step.Up?-1:0;
@@ -252,9 +264,17 @@ namespace Heliopause
                 Fill(new Rect(26,638,1026,1),Rule);
                 if(Page==null)
                 {
-                    Fill(new Rect(26,84,304,48),Recess);
-                    Text(40,96,278,query.Length==0?"Type to search":query,18,query.Length==0?Rain:Porcelain);
-                    Text(376,32,480,Count==1?"1 entry":Count+" entries",16,Sounding);
+                    Fill(new Rect(224,20,544,42),Recess);
+                    string input=query.Length==0?"Search or type a question":query;
+                    face.fontSize=18;
+                    face.alignment=TextAnchor.UpperRight;
+                    if(face.CalcSize(new GUIContent(input)).x<=516) face.alignment=TextAnchor.UpperLeft;
+                    Text(238,29,516,input,18,query.Length==0?Rain:Porcelain);
+                    face.alignment=TextAnchor.UpperLeft;
+                    Fill(AskBox,askSelected || !k.OnPad && AskBox.Contains(Event.current.mousePosition)?Focus:Raised);
+                    if(askSelected) Fill(new Rect(780,60,112,2),Cabin);
+                    Text(802,29,90,Waiting?"Asking...":"Ask",18,Waiting || string.IsNullOrWhiteSpace(query)?Rain:Cabin);
+                    Text(26,96,304,Count==1?"1 entry":Count+" entries",20,Sounding);
                 }
                 else
                 {
@@ -285,6 +305,20 @@ namespace Heliopause
                     }
                 }
                 if(Page!=null) Article(Page);
+                else if(Answer!=null)
+                {
+                    face.wordWrap=true;
+                    face.fontSize=20;
+                    var content=new GUIContent(Answer);
+                    while(face.fontSize>14 && face.CalcHeight(content,676)>530) face.fontSize--;
+                    float bottom=Text(376,90,676,Answer,face.fontSize,Porcelain,true)+24;
+                    if(Count>0 && bottom<540)
+                    {
+                        var entry=results[row];
+                        Text(376,bottom,676,entry.name,22,Sounding);
+                        if(bottom<470) Photo(entry.hero,new Rect(376,bottom+42,676,580-bottom));
+                    }
+                }
                 else if(Count==0) Text(376,96,600,"No matching entries",22,Rain);
                 else
                 {
@@ -295,10 +329,12 @@ namespace Heliopause
                     Text(376,y+16,666,e.action,18,Sounding,true);
                 }
                 string hint=k.OnPad ? keys ? $"{Hands.Sign(Btn.Cross)}  Type      {Hands.Sign(Btn.L1)}  Erase      {Hands.Sign(Btn.R1)}  Done" :
-                    Page==null ? $"{Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.R1)}  Search      {Hands.Sign(Btn.Circle)}  Close" :
+                    Page==null && askSelected ? $"{Hands.Sign(Btn.Cross)}  Ask online      {Hands.Sign(Btn.Left)}  Entries" :
+                    Page==null ? $"{Hands.Sign(Btn.Right)}  Ask      {Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.R1)}  Search      {Hands.Sign(Btn.Circle)}  Close" :
                     $"{Hands.Sign(Btn.RS)}  Scroll      {Hands.Sign(Btn.Left)} {Hands.Sign(Btn.Right)}  Related      {Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.Circle)}  Back" :
                     keys?"Arrows   Choose      Enter   Type      Backspace   Erase      Tab   Done":
-                    Page==null?"Up / Down   Choose       Enter   Read       Backspace   Erase       F1   Close":
+                    Page==null && askSelected?"Enter   Ask online       Left   Entries":
+                    Page==null?"Right   Ask       Up / Down   Choose       Enter   Read       Backspace   Erase       F1   Close":
                     "Up / Down   Scroll       Left / Right   Related       Enter   Read       Esc   Back       F1   Close";
                 face.fontSize=16;
                 face.wordWrap=false;
