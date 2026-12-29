@@ -119,7 +119,8 @@ namespace Heliopause
         internal Pose[] Cells;
         internal Grip Tread;
         internal Dock Hold;
-        internal Vector3 Ring; // Where straps from its frame meet over its balance, for a crane. A kind without it is not lifted.
+        internal Vector3 Ring; // Where straps from its frame meet for a crane, over the balance of an empty one.
+        internal Vector3[] Lugs; // What those straps hold, starboard side only.
         internal Voice Sound;
         internal Ford Water;
 
@@ -129,6 +130,14 @@ namespace Heliopause
 
         internal bool Slides => Tread!=null;
         internal float Kilograms(float air,int cells) => Dry+FuelCell.Kilograms*cells+air/TrikeTether.Capacity*Air;
+
+        // The ring over its balance. Cases on the bed draw it aft.
+        internal Vector3 Over(float bare,Vector4 load)
+        {
+            float moment=bare*Body.Z, sum=bare;
+            for(int i=0;i<Cargo.Length;i++) (moment,sum)=(moment+load[i]*Cargo[i].Z,sum+load[i]);
+            return new(Ring.x,Ring.y,moment/sum);
+        }
 
         VehicleSpec Finish()
         {
@@ -200,7 +209,7 @@ namespace Heliopause
             },
             Hold=new Dock{Start=new Pose(new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-15.62f),Socket=new(0,.856f,-.499f)},
-            Ring=new(0,1.27f,.03f),
+            Ring=new(0,1.27f,.03f),Lugs=new Vector3[]{new(.105f,.8f,.4f),new(.15f,.716f,-.6f)},
             Sound=new Voice{Motor="Trike",Tyres="Tyre",Level=1},
             Water=new Ford{Tyres=145,Frame=62,Tread=.40f,Width=.62f,Motors=new(.29f,.45f,10),Bays=new(.47f,.45f,18)},
             // Port first. The drawers follow the fall of the lower frame rail.
@@ -253,6 +262,8 @@ namespace Heliopause
             // alone. A walker passes between them and to starboard of it.
             Hold=new Dock{Start=new Pose(new(-.45f,TrikeModel.Deck,-13.255f),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-13.05f),Socket=new(.42f,.775f,-.365f)},
+            // To the dash bar and to the bends of the roll hoop, clear of the driver's seat and of the cases.
+            Ring=new(0,1.45f,-.05f),Lugs=new Vector3[]{new(.192f,.966f,.506f),new(.336f,1.01f,-.584f)},
             Sound=new Voice{Motor="Drover",Tyres="DroverTyre",Level=.8f},
             // A wheel more, the cells lower down.
             Water=new Ford{Tyres=210,Frame=75,Tread=.55f,Width=.90f,Motors=new(.29f,.45f,10),Bays=new(.31f,.45f,18)},

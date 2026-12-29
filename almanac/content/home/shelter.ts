@@ -1,9 +1,10 @@
 // Runtime/HomeLedger.cs (Kit), HomeBuild.cs, HomePower.cs, Items.cs.
 import { flow, photos } from "../../lib/home";
+// Runtime/HullSweep.cs, HomeField.cs, HomeLeaks.cs.
 export default {
   name: "Folding shelter",
   since: "0047",
-  changed: "0093",
+  changed: "0177",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air supply in its door.",
   action:
@@ -16,7 +17,7 @@ export default {
   sections: [
     {
       heading: "Face the entrance",
-      body: "Stand on the side where you want the door. Wait for the panels to unfold, step inside and let the door shut. The closed shell keeps out rain and snow.",
+      body: "Stand on the side where you want the door. Wait for the panels to unfold, step inside and let the door shut. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: photos.yard,
     },
     {
@@ -26,5 +27,5 @@ export default {
     },
   ],
   drawing: flow,
-  related: ["home", "room", "air-unit", "cell-dock"],
+  related: ["home", "room", "air-unit", "cell-dock", "sealing-foam"],
 };

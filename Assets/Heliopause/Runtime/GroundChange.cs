@@ -40,7 +40,11 @@ namespace Heliopause
         // and older round cuts, which have nought, keep the walls they were left with.
         const int Low=2047;
         internal const float Runs=.1f;
-        internal bool Slides => Fine && Kind==GroundKind.Dig && Form==GroundForm.Round && Girth>Low;
+        // Header 2 is a sliding dig. Hull records start at 4. Round hose cuts
+        // keep their original crest mark so both encodings replay unchanged.
+        const byte Sand=2;
+        readonly bool sand;
+        internal bool Slides => sand || Fine && Kind==GroundKind.Dig && Form==GroundForm.Round && Girth>Low;
         public float Radius => (Girth&Low)*.01f;
         public float Crest => (Girth>>11)*.1f;
         public double X => East*.01;
@@ -75,6 +79,7 @@ namespace Heliopause
             Girth=(ushort)Centi(radius,MaxRadius);
             if(!fits) Girth=0;
             Time=time;
+            sand=fits && kind==GroundKind.Dig && GroundMatter.Runs(world??OceanWorld.World,East*.01,North*.01);
         }
 
         // A stroke of the terrain tool.
@@ -83,6 +88,11 @@ namespace Heliopause
         {
             Fine=true;
             Form=form;
+            if(sand && form==GroundForm.Round)
+            {
+                crest=Runs;
+                sand=false;
+            }
             if(Girth>0) Girth=(ushort)(Girth|math.clamp((int)math.round(crest*10),0,31)<<11);
         }
 
@@ -96,7 +106,8 @@ namespace Heliopause
         GroundChange(BinaryReader r)
         {
             byte head=r.ReadByte();
-            Kind=(GroundKind)(head&15);
+            sand=(head&15)==Sand;
+            Kind=sand?GroundKind.Dig:(GroundKind)(head&15);
             Level=(head&16)!=0;
             Fine=(head&32)!=0;
             Form=(GroundForm)(head>>6);
@@ -113,7 +124,7 @@ namespace Heliopause
 
         public void Write(BinaryWriter w)
         {
-            w.Write((byte)((int)Kind|(Level?16:0)|(Fine?32:0)|(int)Form<<6));
+            w.Write((byte)((sand?Sand:(int)Kind)|(Level?16:0)|(Fine?32:0)|(int)Form<<6));
             w.Write(East);
             w.Write(North);
             w.Write(Height);
@@ -138,13 +149,13 @@ namespace Heliopause
         // The record does not say where it belongs. Whoever keeps it does.
         internal bool On(int world) => Valid && Math.Abs(X)<=Math.PI*OceanWorld.RadiusOf(world)*.5 && Math.Abs(Z)<=Math.PI*OceanWorld.RadiusOf(world)+.01;
 
-        public bool Valid => Kind<=GroundKind.Fill && (Girth&Low) is >=5 and <=(int)(MaxRadius*100) &&
+        public bool Valid => Kind<=GroundKind.Fill && !(sand && Fine && Form==GroundForm.Round) && (Girth&Low) is >=5 and <=(int)(MaxRadius*100) &&
             (Fine ? Form<=(Kind==GroundKind.Dig?GroundForm.Ramp:GroundForm.Lump) && !Level : Form==0 && Girth<=Low) && Math.Abs(Y)<=MaxHeight &&
             math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Widest*.5 &&
             Math.Abs(Z)<=Math.PI*OceanWorld.Widest+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
 
         internal bool Same(in GroundChange o) => Equals(new GroundChange(o,Time));
-        public bool Equals(GroundChange o) => Kind==o.Kind && Level==o.Level && Fine==o.Fine && Form==o.Form && Added==o.Added && East==o.East && North==o.North &&
+        public bool Equals(GroundChange o) => Kind==o.Kind && sand==o.sand && Level==o.Level && Fine==o.Fine && Form==o.Form && Added==o.Added && East==o.East && North==o.North &&
             Height==o.Height && RunEast==o.RunEast && RunUp==o.RunUp && RunNorth==o.RunNorth && Girth==o.Girth && Time==o.Time;
         public override bool Equals(object o) => o is GroundChange change && Equals(change);
         public override int GetHashCode() => HashCode.Combine(East,North,Height,Girth,Time);

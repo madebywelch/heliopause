@@ -1153,8 +1153,9 @@ namespace Heliopause
         static void CheckTrajectories()
         {
             double time=BinarySystem.Time;
-            // Pairs keep to their stations, near enough to fill a sky and far
-            // enough for a ship to orbit either one.
+            // Only moons stay close to their parents. On different rings the
+            // separation sweeps from the difference of the radii to their sum.
+            // EphemerisTable allows 5% radial variation on each ring.
             for(int i=0;i<OceanWorld.WorldCount;i++) for(int j=0;j<i;j++)
             {
                 double near=double.PositiveInfinity,far=0,mean=0;
@@ -1166,9 +1167,13 @@ namespace Heliopause
                     mean+=r/400;
                 }
                 double named=BinarySystem.Distance(i,j);
-                Check(BinarySystem.Distance(j,i)==named && Math.Abs(mean/named-1)<.02 && far/near<1.45 &&
+                double a=BinarySystem.Distance(Ephemeris.Star,i),b=BinarySystem.Distance(Ephemeris.Star,j);
+                bool parentPair=OceanWorld.Host(i)==j || OceanWorld.Host(j)==i;
+                bool range=parentPair ? far/near<1.45 :
+                    Math.Abs(near-Math.Abs(a-b))<.05*(a+b) && Math.Abs(far-(a+b))<.05*(a+b);
+                Check(BinarySystem.Distance(j,i)==named && Math.Abs(mean/named-1)<.02 && range &&
                     near>BinarySystem.Reach(i)+OceanWorld.RadiusOf(j) && near>BinarySystem.Reach(j)+OceanWorld.RadiusOf(i),
-                    $"{OceanWorld.Name(i)} and {OceanWorld.Name(j)} stay between {near*1e-6:F1} and {far*1e-6:F1} thousand km for a century");
+                    $"{OceanWorld.Name(i)} and {OceanWorld.Name(j)} stay between {near*1e-6:F1} and {far*1e-6:F1} thousand km for a century (mean {mean*1e-6:F1}, expected {named*1e-6:F1})");
             }
             var local=new ProximityFlight();
             local.ManualEntry(145005,.27,0);

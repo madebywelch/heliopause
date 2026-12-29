@@ -2,11 +2,12 @@ import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Heat: Elements.cs, 128 seconds from well
 // to fainting at 143 °C, and Outfit.cs for the suit. Storms: OchreStorms.cs, HurricaneCount, radius
 // 157 to 236 km, three funnels each, funnel wind 74 to 108 m/s. Belt: DebrisField.cs. Brine: WellPanel.cs.
+// Runtime/HomeField.cs (Scour).
 export default {
   name: "Ochre",
   order: 1,
   since: "0008",
-  changed: "0166",
+  changed: "0173",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -26,7 +27,7 @@ export default {
     },
     {
       heading: "Six storms, always",
-      body: "Six hurricanes circle the planet, each over 300 km wide with a calm eye. Up to three tornadoes turn around each eye, with winds of up to 108 m/s that can tip a ship over. The rain is acid and eats hull and suit. Open WX at the helm before you land.",
+      body: "Six hurricanes circle the planet, each over 300 km wide with a calm eye. Up to three tornadoes turn around each eye, with winds of up to 108 m/s that can tip a ship over. Check home and shelter walls after a tornado. A hiss means a panel needs sealing foam. The rain is acid and eats hull and suit. Open WX at the helm before you land.",
       picture: {
         src: "/ochre-dusk.webp",
         alt: "Dusk on Ochre in fair weather, with a red mesa under a brown sky.",

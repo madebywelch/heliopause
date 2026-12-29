@@ -359,7 +359,8 @@ function Keys() {
       <p className="mt-6">
         <Key>Esc</Key> opens the menu. Under <b>Keys</b> you can move every key in these lists. On a
         Mac, Alt is Option. A PlayStation or Xbox controller works as soon as you press a button on
-        it.
+        it. Choose <b>Swap buttons on foot</b> and select two buttons in turn. The hints follow your
+        layout. Select the same button twice to cancel.
       </p>
     </section>
   );

@@ -241,17 +241,25 @@ Shader "Heliopause/Man"
                 // It gathers where he bends and lies flat on the shoulders.
                 float waist=exp(-pow((r.y-1.02)/.10,2)), pit=exp(-pow((r.y-1.33)/.08,2))*smoothstep(.12,.19,side);
                 float groin=exp(-pow((r.y-.93)/.06,2)), ankle=exp(-pow((r.y-.10)/.05,2));
-                float slack=wool?.5*ankle+.15:.38+.85*waist+.8*pit+.6*groin;
+                float flat_=smoothstep(1.36,1.44,r.y);
+                float slack=wool?.5*ankle+.15:lerp(.38,.10,flat_)+1.75*waist+.8*pit+.6*groin;
                 float4 broad=Lumps(r*float3(7,9,7)+2.3), fine=Lumps(r*31+7);
                 float3 q3=r+.016*broad.yzw*.14+.004*fine.yzw;
                 // Soft rolls only. A crease in every valley would close into cells, like dry mud.
-                float4 rolls=Roll(q3,float3(4,17,4),.0030*slack), small=Roll(q3.zyx+5.3,float3(9,30,9),.0010*slack*slack);
+                float4 rolls=Roll(q3,float3(4,17,4),.0030*slack), small=Roll(q3.zyx+5.3,float3(9,30,9),.0010*slack*min(slack,1.2));
                 // Drawn from the armpits towards the middle of the chest.
-                float reach=smoothstep(.02,.13,side)*(1-smoothstep(.20,.26,side))*exp(-pow((r.y-1.30)/.12,2))*(wool?0:1);
-                float4 drawn=Roll(float3(side*.55+r.y*.85,side*.5-r.y*.3,r.z)+3.7,float3(17,4,5),.0026*reach);
+                float reach=smoothstep(.02,.13,side)*(1-smoothstep(.20,.26,side))*exp(-pow((r.y-1.30)/.12,2))*(1-flat_)*(wool?0:1);
+                float4 drawn=Roll(float3(side*.55+r.y*.85,side*.5-r.y*.3,r.z)+3.7,float3(17,4,5),.0062*reach);
                 drawn.xyz=float3((drawn.x*.55+drawn.y*.5)*sign(r.x),drawn.x*.85-drawn.y*.3,drawn.z);
-                f.slope+=rolls.xyz+small.zyx+drawn.xyz;
-                f.open*=lerp(1,smoothstep(-.3,.9,rolls.w),.30*saturate(slack));
+                // Rings round the sleeve, deepest on its inside: along the upper arm from the
+                // shoulder joint of man.py, and across it towards the ribs.
+                float2 arm=float2(side-.191,r.y-1.424);
+                float along=dot(arm,float2(.662,-.750)), inner=dot(arm,float2(-.750,-.662));
+                float cuff=smoothstep(.03,.10,along)*smoothstep(.085,.060,inner)*lerp(.35,1,smoothstep(-.03,.05,inner))*(wool?0:1);
+                float4 ring=Roll(float3(along,inner,r.z)+float3(1.9+sign(r.x),6.1,2.7),float3(20,5,5),.0042*cuff);
+                ring.xyz=float3((ring.x*.662-ring.y*.750)*sign(r.x),-ring.x*.750-ring.y*.662,ring.z);
+                f.slope+=rolls.xyz+small.zyx+drawn.xyz+ring.xyz;
+                f.open*=lerp(1,smoothstep(-.3,.9,rolls.w),.30*saturate(slack))*lerp(1,smoothstep(-.3,.9,drawn.w),.30*reach)*lerp(1,smoothstep(-.3,.9,ring.w),.30*cuff);
                 // Knit: rows of small loops, coarser on the socks.
                 float pitch=wool?.0021:.00105;
                 float around=atan2(r.x-(wool||r.y<.93?sign(r.x)*(wool?.19:.125):0),r.z+.02)*(wool||r.y<.93?.055:.15);

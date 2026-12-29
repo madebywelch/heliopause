@@ -39,8 +39,9 @@ Shader "Heliopause/HearthSteam"
                     // One sheet over the whole view, Bank() measures the fog behind each pixel.
                     // Dozens of thin layers would lose their blue to rounding in the HDR target.
                     o.pos=v.z<.5?float4(v.xy,UNITY_NEAR_CLIP_VALUE,1):0;
-                    // It gathers light from the whole sky, so at dusk it is paler than the ground.
-                    o.color*=1.5;
+                    // Snow bounce softens the sunset tint. Keep the bank dark when the sky goes dark.
+                    float grey=dot(sky,float3(.2126,.7152,.0722));
+                    o.color=lerp(grey.xxx,sky,.3)*float3(2.8,3.1,3.4);
                     o.uv=0;
                     o.opacity=0;
                     return o;
@@ -64,21 +65,31 @@ Shader "Heliopause/HearthSteam"
                 return o;
             }
 
-            // Fog between the eye and the ground in a flat ellipsoid, densest in the middle
-            // and nothing at its skin: the integral of 1-r^2 along the ray.
+            // Cut a level sheet out of the dense middle of the ellipsoid.
+            // At the top the centre still has 75% density, but the rim fades to zero.
             float Bank(float2 uv)
             {
                 float3 ray=normalize(ComputeWorldSpacePosition(uv,.5,UNITY_MATRIX_I_VP)-_WorldSpaceCameraPos);
                 float ground=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams)/max(.01,dot(ray,-UNITY_MATRIX_I_V._m02_m12_m22));
-                float3 scale=float3(_Rime.z,3,_Rime.z);
+                float3 scale=float3(_Rime.z,6,_Rime.z);
                 float3 eye=TransformWorldToObject(_WorldSpaceCameraPos)/scale, way=TransformWorldToObjectDir(ray)/scale;
                 float a=dot(way,way), b=dot(eye,way), c=dot(eye,eye)-1, root=b*b-a*c;
                 if(root<=0) return 0;
                 root=sqrt(root);
                 float from=max(0,(-b-root)/a), to=min(ground,(-b+root)/a);
+                if(abs(way.y)>1e-7)
+                {
+                    float2 caps=(float2(-.5,.5)-eye.y)/way.y;
+                    from=max(from,min(caps.x,caps.y));
+                    to=min(to,max(caps.x,caps.y));
+                }
+                else if(abs(eye.y)>.5) return 0;
                 if(to<=from) return 0;
-                float metres=-c*(to-from)-b*(to*to-from*from)-a*(to*to*to-from*from*from)/3;
-                return 1-exp(-.04*_Rime.y*max(0,metres));
+                // Integrate 1-r^2 about the midpoint to avoid subtracting distant cubes.
+                float span=to-from;
+                float3 mid=eye+way*(from+.5*span);
+                float metres=span*(1-dot(mid,mid)-a*span*span/12);
+                return 1-exp(-.085*_Rime.y*max(0,metres));
             }
 
             half4 Fog(Mist i):SV_Target

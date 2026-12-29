@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -57,7 +57,8 @@ namespace Heliopause
             internal float Level, At;
             internal int Stock, Owner;
             internal bool Racked, Extended;
-            internal int Queued;
+            internal readonly List<ushort> Orders=new();
+            internal byte[] Waits; // Null while nothing waits.
             internal readonly Dictionary<ushort,int> Crews=new();
         }
 
@@ -352,14 +353,19 @@ namespace Heliopause
                 // Claim moves a paid frame onto a rack without editing the building.
                 // All waiting frames and both racks must travel together.
                 bool extended=RobotCode.Extended(site);
-                bool orders=last.Extended!=extended || last.Queued!=site.Orders.Count;
+                bool orders=last.Extended!=extended || !Queued(last,site);
                 if(!known || shifted || edited || racks || orders || last.Stock!=site.Stock && Time.unscaledTime-last.At>5)
                 {
                     if(racks) change=new HomeLedger.HomeChange { Action=HomeAction.Haul, Kind=HomeKind.Pad };
                     Send(Encode(site,change,last.Parts,last.Fittings,!known || extended || orders,racks?last.Crews:null));
                     Learn(last,site);
                     foreach(var robots in site.Crews.Values) last.Crews[robots.Id]=robots.Revision;
+                    // A whole yard forgets the reasons, so they follow it.
+                    last.Waits=null;
                 }
+                var waits=site.Queued.HasValue?Waits(site):null;
+                if(waits!=null && (last.Waits==null || !waits.AsSpan().SequenceEqual(last.Waits))) Send(waits);
+                last.Waits=waits;
                 // A robot has begun something else, or has to wait. In between everybody
                 // follows the same timetable, so nothing is sent.
                 foreach(var pilot in crew.Pilots)
@@ -414,6 +420,42 @@ namespace Heliopause
             w.Write(crew.Write());
         });
 
+        // One order can be claimed and another paid between two ticks.
+        static bool Queued(Told last,HomeSite site)
+        {
+            if(last.Orders.Count!=site.Orders.Count) return false;
+            for(int i=0;i<last.Orders.Count;i++) if(last.Orders[i]!=site.Orders[i].Key) return false;
+            return true;
+        }
+
+        // Why paid frames wait: one reason for the yard, and one for every
+        // face that is barred. Only the host looks for a way.
+        internal static byte[] Waits(HomeSite site) => Pack(w=>
+        {
+            w.Write((byte)Kind.Waits);
+            w.Write(site.Id); w.Write((byte)site.Delay); w.Write((byte)site.Barred.Count);
+            foreach(var (key,why) in site.Barred) { w.Write(key); w.Write((byte)why); }
+        });
+
+        internal static bool Await(HomeLedger ledger,BinaryReader r)
+        {
+            var site=ledger.Find(r.ReadByte());
+            var delay=(HomeRefusal)r.ReadByte();
+            var barred=new (ushort key,HomeRefusal why)[r.ReadByte()];
+            bool fits=delay<=HomeRefusal.Cells;
+            for(int i=0;i<barred.Length;i++)
+            {
+                barred[i]=(r.ReadUInt16(),(HomeRefusal)r.ReadByte());
+                fits&=barred[i].why<=HomeRefusal.Cells;
+            }
+            if(!fits || !End(r)) return false;
+            if(site==null) return true;
+            site.Delay=delay;
+            site.Barred.Clear();
+            foreach(var (key,why) in barred) if(site.OrderIndex(key)>=0) site.Barred[key]=why;
+            return true;
+        }
+
         // The channel also checks the end, too late to undo a changed yard.
         static bool End(BinaryReader r) => r.BaseStream.Position==r.BaseStream.Length;
 
@@ -444,7 +486,8 @@ namespace Heliopause
         static void Learn(Told last,HomeSite site)
         {
             last.Extended=RobotCode.Extended(site);
-            last.Queued=site.Orders.Count;
+            last.Orders.Clear();
+            foreach(var frame in site.Orders) last.Orders.Add(frame.Key);
             last.Name=site.Name;
             last.Level=site.Anchor.Level;
             (last.Stock,last.Owner,last.At)=(site.Stock,site.Owner,Time.unscaledTime);
@@ -485,6 +528,7 @@ namespace Heliopause
             {
                 flows.Remove((site.Id,peer));
                 Send(Encode(site,default,null,null,true),peer);
+                if(site.Queued.HasValue) Send(Waits(site),peer);
                 foreach(var pair in site.Lockers) Send(Contents(site,pair.Key,pair.Value),peer);
             }
             foreach(var pilot in crew.Pilots) Send(Holding(pilot.Peer,Ledger.Stock(pilot.Peer)),peer);
@@ -791,6 +835,7 @@ namespace Heliopause
                 case Kind.Power: return Hear(r);
                 case Kind.Fire: return Glow(r);
                 case Kind.Robots: return Hears(Ledger,r);
+                case Kind.Waits: return Await(Ledger,r);
                 case Kind.Site: return Follow(r);
                 default: return false;
             }
@@ -919,6 +964,7 @@ namespace Heliopause
                     current.Orders.Clear();
                     current.Orders.AddRange(site.Orders);
                     current.Delay=site.Delay;
+                    current.Barred.Clear();
                 }
                 foreach(var (key,crew) in site.Crews)
                 {

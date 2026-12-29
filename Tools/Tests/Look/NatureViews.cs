@@ -1051,6 +1051,97 @@ namespace Heliopause
         static IEnumerator LumenMoss(Vector3 spot,Vector3 light) => LumenBank(false);
         [LookView("lumen-frost")]
         static IEnumerator LumenFrost(Vector3 spot,Vector3 light) => LumenBank(true);
+        [LookView("lowmane-thawfold")]
+        static IEnumerator LowmaneThawfold(Vector3 spot,Vector3 light)
+        {
+            // The recorded lumen-thawfold channel. Stage one adult beside a
+            // live root and let the same field as the herd choose its meal.
+            const double east=940662.975,north=2913357.632;
+            OceanWorld.World=2;
+            BinarySystem.Reset();
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            if(!Bare(east,north,out float ground)) throw new InvalidOperationException("No channel");
+            game.Local.ManualEntry((east+16)/OceanWorld.Radius,north/OceanWorld.Radius,ground+2.6f,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Set("Sun",SolarSystem.Observe(game));
+            var plants=game.weather.GetComponent<FloraField>();
+            var bank=Place(east,north,ground);
+            game.eyes.transform.SetPositionAndRotation(bank+new Vector3(0,1,-3),Quaternion.LookRotation(new Vector3(0,-1,3)));
+            for(int i=0;i<150;i++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            plants.AdvanceForage(.05f);
+            var p=new FaunaContact{Species=FaunaKinds.Lowmane,Id=7,Scale=1,East=east-1.3,North=north,
+                Direction=Vector2.right,Up=Vector3.up,Normal=Vector3.up,Travel=Vector2.up};
+            if(!plants.FindFood(in p,ground,Vector3.up,double.PositiveInfinity,0,out var tip,true) ||
+                tip.name!="Thawfold" || !plants.Claim(in tip,p.Id) || !plants.Standing(in tip))
+                throw new InvalidOperationException($"No open fan, found {tip.name}");
+            p.East=tip.east-Forage.Reach(p.Species);
+            p.North=tip.north;
+            if(!Bare(p.East,p.North,out float feet)) throw new InvalidOperationException("No footing");
+            p.Position=Place(p.East,p.North,feet);
+            p.Forward=Vector3.right;
+            p.Plant=tip.Offset(in p);
+            p.Act=FaunaAct.Graze;
+            p.Feeding=true;
+            p.FeedingOn=tip.name;
+            p.Graze=1;
+            var root=Place(tip.east,tip.north,tip.ground);
+            var models=new FaunaModels();
+            IEnumerator Feed()
+            {
+                while(true)
+                {
+                    models.Draw(p,true,1.7f);
+                    models.Flush();
+                    yield return null;
+                }
+            }
+            var feeding=game.StartCoroutine(Feed());
+            yield return Still("lowmane-fan",root+new Vector3(.9f,2.1f,-2.4f),root+new Vector3(-.65f,.55f,0),Vector3.up,46);
+            game.StopCoroutine(feeding);
+            models.Dispose();
+            plants.Crop(in tip,p.Id,4);
+            for(uint id=10;id<20;id++)
+                if(plants.Claim(in tip,id)) throw new InvalidOperationException("Herd reclaimed clipped fan");
+            float Remaining()
+            {
+                if(!plants.SamplePlant(tip.east,tip.north,.005f,out var live,out float left) ||
+                    live.Role!=FloraRole.PeatFormer) throw new InvalidOperationException("Runner lost");
+                return left;
+            }
+            if(Remaining()!=FloraField.FanBase) throw new InvalidOperationException("Wrong bite depth");
+            var bites=new List<CrewPlants.Change>();
+            plants.CollectBrowse(bites,true);
+            var bite=bites.Single(b=>b.kind==3 && b.x==tip.x && b.z==tip.z && b.site==tip.site);
+            if(!bite.Valid()) throw new InvalidOperationException("Invalid bite for guest");
+            var eye=root+new Vector3(.35f,1.85f,-.85f);
+            var aim=root+Vector3.up*.45f;
+            yield return Still("thawfold-clipped",eye,aim,Vector3.up,41);
+            double day=SolarSystem.DayOf(2);
+            BinarySystem.Reset(day*.1);
+            plants.AdvanceForage(.05f);
+            float middle=Remaining();
+            if(middle<=FloraField.FanBase || middle>=1) throw new InvalidOperationException("No partial regrowth");
+            BinarySystem.Reset(day);
+            plants.AdvanceForage(.05f);
+            if(Remaining()!=1) throw new InvalidOperationException("No new fan");
+            // Replay the bite into a field with no local record of it.
+            if(!plants.ApplyBrowse(in bite,day*.1) || Remaining()!=middle)
+                throw new InvalidOperationException("Guest regrowth differs");
+            plants.AdvanceForage(.05f);
+            Debug.Log(FormattableString.Invariant($"LOOK Thawfold {tip.east:F3},{tip.north:F3} left {bite.clipped} then {middle} then {Remaining()}"));
+            yield return Still("thawfold-renewed",eye,aim,Vector3.up,41);
+            BinarySystem.Reset();
+            game.enabled=true;
+        }
+
         [LookView("lumen-thawfold")]
         static IEnumerator LumenThawfold(Vector3 spot,Vector3 light)
         {
@@ -1081,8 +1172,22 @@ namespace Heliopause
             if(!OceanWorld.TryFloor(east,north,out float floor)) throw new InvalidOperationException("Missing channel");
             var day=WorldClimate.DayAt(2,east/r,north/r,floor,0);
             var root=Place(east,north,floor);
-            var axis=alongNorth?Vector3.forward:Vector3.right;
-            var eye=root-axis*1.45f+Vector3.up*.56f+Vector3.Cross(axis,Vector3.up)*.48f;
+            // The ship is east of the channel. Look away from it and
+            // centre the trough between the two four-metre bank samples.
+            var axis=alongNorth?Vector3.forward:Vector3.left;
+            var across=alongNorth?Vector3.right:Vector3.forward;
+            float lowest=floor;
+            var trough=root;
+            for(int i=-12;i<=12;i++)
+            {
+                var offset=across*(i*.25f);
+                if(OceanWorld.TryFloor(east+offset.x,north+offset.z,out float h) && h<lowest)
+                {
+                    lowest=h;
+                    trough=root+offset+Vector3.up*(h-floor);
+                }
+            }
+            var eye=trough-axis*2.6f+Vector3.up*1.45f+across*.85f;
             var plants=game.weather.GetComponent<FloraField>();
             IEnumerator Shot(string label,double epoch)
             {
@@ -1095,7 +1200,7 @@ namespace Heliopause
                     yield return Frames(1);
                 }
                 Debug.Log(FormattableString.Invariant($"LOOK {label} {east:F3},{north:F3} epoch {epoch:F1} air {WorldClimate.Celsius(2,east/r,north/r,floor,floor,epoch):F2}"));
-                yield return Still(label,eye,root+axis*.42f+Vector3.up*.11f,Vector3.up,54);
+                yield return Still(label,eye,trough+axis*.42f+Vector3.up*.14f,Vector3.up,48);
             }
             yield return Shot("thawfold-day",0);
             yield return Shot("thawfold-dusk",day.Until(1.1f,false));

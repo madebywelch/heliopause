@@ -1,10 +1,11 @@
 // Runtime/HomeShape.cs, HomeAir.cs, HomePower.cs, Elements.cs, OutsideAir.cs.
 import { flow, photos } from "../../lib/home";
 import { kg } from "../../lib/stock";
+// Runtime/HomeAir.cs, HomeSources.cs.
 export default {
   name: "Air unit",
   since: "0047",
-  changed: "0103",
+  changed: "0172",
   hero: photos.inside,
   summary: "An air unit fills a sealed room and replenishes your suit.",
   action: "Choose Machines 1 and place it on the finished floor inside.",
@@ -23,10 +24,10 @@ export default {
     },
     {
       heading: "If the room gets cold",
-      body: "Check the home panel. Full power moderates heat and cold. A power cut stops pumping, but the room keeps its air while sealed. A door left open exposes you to outside temperatures.",
+      body: "Check the home panel. During a power cut a sealed room keeps its air but slowly cools in the cold. The unit draws extra power to warm it again. If you hear a hiss, check the walls for a tear.",
       picture: photos.board,
     },
   ],
   drawing: flow,
-  related: ["home", "room", "home-panel", "battery", "shelter"],
+  related: ["home", "room", "home-panel", "battery", "shelter", "sealing-foam"],
 };

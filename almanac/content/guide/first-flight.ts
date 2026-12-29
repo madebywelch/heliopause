@@ -1,18 +1,18 @@
 import { deeds, limits, suits } from "../../lib/start";
 
 // Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
-// JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs.
+// JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs.
 const field = suits[1];
 export default {
   name: "First flight",
   keywords: [
-    "download install controls keys keyboard controller multiplayer friends host join land",
+    "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "breathe oxygen air cold heat die death crash lost",
     ...deeds.map((d) => d.title),
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0168",
+  changed: "0177",
   related: ["swift", "vesper"],
   summary: "From the download to your first landing in about ten steps.",
   action: "Start the engines, rise above the trees, fly a little way and set the ship down.",

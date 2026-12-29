@@ -225,7 +225,7 @@ namespace Heliopause
                 int id=ground.sliding[n].id;
                 var op=ground.ops[id];
                 float age=(Time.time-ground.born[id])/GroundLedger.Slide;
-                if(!op.fine || op.side<=0 || age>=1) continue;
+                if(!op.sand || op.side<=0 || age>=1) continue;
                 if((tool.Seen(new double3(op.x,op.y,op.z))-game.eyes.transform.position).sqrMagnitude>900) continue;
                 if(!dyed) { Dye(); dyed=true; }
                 float share=places*60*dt*(1-age*age);

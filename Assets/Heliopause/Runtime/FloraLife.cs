@@ -41,7 +41,7 @@ namespace Heliopause
             // A clipped tuft retains its crown and roots. Change the scan
             // surface and instance together, anchored at the original soil.
             // Lowmanes take the berries, never the solid cushion underfoot.
-            float crown=plant.ecology.Role==FloraRole.Cushion?1:.23f+.77f*plant.remaining;
+            float crown=plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
             plant.scale=plant.adultScale*plant.ecology.Scale*crown*(1-plant.harm.lost);
             if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);
             if(plant.ecology.Role==FloraRole.Cushion)
@@ -233,7 +233,7 @@ namespace Heliopause
                             plant.ground,plant.ground,BinarySystem.Time);
                         // Neighbouring runners share a pocket of cold air. Each
                         // fan closes over half a degree before the first ice.
-                        float close=1.6f*OceanWorld.Noise(point*.19f)+.12f*(plant.lineageSite&255)/255;
+                        float close=Mathf.Max(0,1.6f*OceanWorld.Noise(point*.19f)-.22f)+.12f*(plant.lineageSite&255)/255;
                         plant.thaw=Mathf.InverseLerp(close,close+.5f,air);
                     }
                     else plant.thaw=Mathf.InverseLerp(-1.5f,1.5f,temperature-.16f*(plant.ground-baseHeight)+.5f*exposure);

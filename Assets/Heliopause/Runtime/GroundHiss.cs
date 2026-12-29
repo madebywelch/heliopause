@@ -44,7 +44,7 @@ namespace Heliopause
                     var op=ground.ops[id];
                     float age=(Time.time-ground.born[id])/GroundLedger.Slide;
                     // The same banks as in GroundStream.Run, which draws the grains.
-                    if(!op.fine || op.side<=0 || age<=0 || age>=1) continue;
+                    if(!op.sand || op.side<=0 || age<=0 || age>=1) continue;
                     var at=tool.Seen(new double3(op.x+.5f*op.run.x,op.y,op.z+.5f*op.run.z));
                     float metres=Mathf.Max(0,(at-ear).magnitude-op.side);
                     if(metres>=Range) continue;

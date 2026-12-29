@@ -33,6 +33,7 @@ namespace Heliopause
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind==1) return planet==2 && mask!=0;
+                if(planet==2 && kind==3 && clipped<FanBase) return false;
                 if(kind!=0) return (uint)site<(kind==Cushion?ShrubRows*ShrubRows:kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f;
                 return log!=null && log.axis.sqrMagnitude is >.99f and <1.01f &&

@@ -847,6 +847,17 @@ namespace Heliopause
             yield return Frames(40);
             var way=game.Rotation*Vector3.forward;
             var old=new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(x-way.x*7,Turf(x-way.x*7,z-way.z*7)-.5,z-way.z*7),new float3(0,-.7f,0),.8f,0,0);
+            // Before sand ran, only the radius occupied the girth of a round cut.
+            using(var bytes=new System.IO.MemoryStream())
+            {
+                using var writer=new System.IO.BinaryWriter(bytes);
+                old.Write(writer);
+                bytes.Position=GroundChange.Bytes-7;
+                writer.Write((ushort)80);
+                bytes.Position=0;
+                using var reader=new System.IO.BinaryReader(bytes);
+                Require(GroundChange.Read(reader,out old),"read the unmarked round cut");
+            }
             GroundJudge.Now(1,old);
             yield return Settle();
             Say($"a cut without the mark stands at {Steepest(old.X,old.Z,2):F0} degrees");
@@ -894,7 +905,24 @@ namespace Heliopause
             Require(rest is >28 and <41,"the hole has run back to the angle of rest of dry sand");
             Require(Steepest(old.X,old.Z,2)>50 || Math.Abs(old.X-hx)+Math.Abs(old.Z-hz)<7,"the old cut has not moved");
             Holes(hx,hz,12,"a hole in dry sand");
-            yield return Reload(hx,hz,"a hole in dry sand");
+            // Keep the new cuts in the same save and guest replay as the old one.
+            var trench=new GroundChange(GroundKind.Dig,GroundForm.Ramp,new double3(x-9,Turf(x-9,z)-2.7,z),
+                new float3(0,.4f,3),.8f,GroundField.Slanted(.12f),0);
+            var plane=new GroundChange(GroundKind.Dig,GroundForm.Plane,new double3(x+9,Turf(x+9,z)-2,z),
+                new float3(0,0,2),1,0,0);
+            var hull=new GroundChange(GroundKind.Dig,x+8,Turf(x+8,z-9)-1,z-9,default,1,level:true);
+            foreach(var cut in new[]{trench,plane,hull})
+                Require(cut.Slides && GroundLedger.Submit(1,cut),"a new cut carries the sand mark");
+            yield return Settle();
+            foreach(var cut in new[]{trench,plane,hull})
+            {
+                float angle=Steepest(cut.X,cut.Z,3);
+                Say($"{cut.Form} in sand rests at {angle:F1} degrees");
+                Require(angle is >28 and <41,"a sand bank rests near 34 degrees");
+            }
+            Require(math.abs(Top(trench.X,trench.Z)-trench.Y)<.1f,"the passage opens to the sky down to its floor");
+            yield return Shot("break-sand-trench",trench.X,trench.Z,new(5,3,-6),new(0,-1,1),62);
+            yield return Reload(hx,hz,"cuts in dry sand");
             // A guest sees his own stroke first and gets the record later, one after the other.
             var host=GroundDigest.Of(hx,hz);
             var order=new List<GroundRecord>(GroundLog.Order);

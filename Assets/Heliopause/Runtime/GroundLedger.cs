@@ -361,7 +361,7 @@ namespace Heliopause
         static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false)
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
-                kind=change.Kind, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest };
+                kind=change.Kind, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest };
             if(op.fine)
             {
                 Bounds(ref op);
@@ -392,7 +392,7 @@ namespace Heliopause
             float side=pad;
             // Sand comes down from far up the flank of a dune, so its bank takes
             // more steps to find its upper end.
-            for(int pass=0;pass<(op.fine?12:3);pass++)
+            for(int pass=0;pass<(op.sand?12:3);pass++)
             {
                 float top=float.MinValue, rock=float.MaxValue;
                 int left=Cell(op.x+math.min(0,op.run.x)-side,Spacing), right=Cell(op.x+math.max(0,op.run.x)+side,Spacing)+1;
@@ -407,8 +407,9 @@ namespace Heliopause
                 var (sunk,raised)=Moves(planet,world,left*Spacing,back*Spacing,(right-left)*Spacing+1,(front-back)*Spacing+1);
                 top+=raised;
                 rock+=sunk;
-                if(shallow+op.radius<rock) break;
-                Slump(ref op,math.max(deep,rock-op.radius),top+.6f,op.fine?GroundField.Heap:GroundField.Bank);
+                float roof=op.Trench?op.Roof:op.radius;
+                if(shallow+roof<rock) break;
+                Slump(ref op,math.max(deep,rock-roof),top+.6f,op.sand?GroundField.Heap:GroundField.Bank);
                 if(op.side<=side) break;
                 side=op.side;
             }

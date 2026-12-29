@@ -144,11 +144,13 @@ namespace Heliopause
         }
 
         // A vehicle that is rolling over hangs its wheels at full droop.
-        internal void Hang()
+        // Keep is the share of its sag that the frame still has, for one that a crane takes the weight of.
+        internal void Hang(float keep=0)
         {
             live=coasting=Free=false;
             Moving=true;
-            Heave=Pitch=Roll=heaveRate=pitchRate=rollRate=0;
+            (Heave,Pitch,Roll)=(Heave*keep,Pitch*keep,Roll*keep);
+            heaveRate=pitchRate=rollRate=0;
             for(int i=0;i<wheels.Length;i++)
             {
                 ref var w=ref wheels[i];

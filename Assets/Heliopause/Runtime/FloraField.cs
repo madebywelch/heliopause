@@ -48,16 +48,19 @@ namespace Heliopause
                 // A hard dome cannot be trampled. The spare fraction of
                 // the injury word carries the thickness of its snow cap.
                 if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);
+                // The same fraction carries the missing fan tip on Lumen.
+                if(ecology.Role==FloraRole.PeatFormer) mutation+=.5f*(1-remaining);
                 float amount=kind==0 ? thaw+2*plumes+(frozen?512:0) :
                     ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
-                return new(ecology.Age,mutation,amount,ecology.Growth);
+                // The second thaw interval marks tall bank shoots in Flora.shader.
+                return new(ecology.Age,mutation,bank?2+amount:amount,ecology.Growth);
             }
             public FloraEcology ecology;
             public FloraHarm harm;
             public int line, site;
             public byte drawn;
             // See FloraShy.cs. The moments are seconds of the shared clock.
-            public bool shy,meltOnly,frozen;
+            public bool shy,meltOnly,frozen,bank;
             // See FloraCover.cs. How much of it soil hides, and whether that lasts.
             public bool buried,doomed;
             public float cover;
@@ -780,6 +783,15 @@ namespace Heliopause
             return north || Mathf.Min(s,n)>y+.025f && Mathf.Min(w,e)<y;
         }
 
+        // A channel spans both banks. Only runners lower than the soil
+        // half a metre to either side follow the bottom of the trough.
+        static bool ChannelBottom(double x,double z,float y,bool north)
+        {
+            double dx=north?.55:0,dz=north?0:.55;
+            return TryGround(x-dx,z-dz,out float left) && TryGround(x+dx,z+dz,out float right) &&
+                y<Mathf.Min(left,right);
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
             bool lichen=world==2 && species==2;
@@ -864,23 +876,28 @@ namespace Heliopause
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
+                bool bank=false;
                 if(world==2 && species==3)
                 {
                     // Reserve the second fen population for runner sites. Use
                     // a fixed climate cycle even when streaming in at night.
                     int fen=species*LinesPerSpecies+2*FloraLineage.Populations;
                     if(line==fen+1) line=fen;
-                    if(habitat.Moisture>=.61f && Channel(e,b,y,out _))
+                    if(habitat.Moisture>=.61f && Channel(e,b,y,out bool north))
                     {
                         var cycle=WorldClimate.DayAt(world,e/Radius,b/Radius,y,0);
-                        if(ThawfoldBed(habitat.Moisture,cycle.High,cycle.Low)) line=fen+1;
+                        if(ThawfoldBed(habitat.Moisture,cycle.High,cycle.Low))
+                        {
+                            if(ChannelBottom(e,b,y,north)) line=fen+1;
+                            else bank=true;
+                        }
                     }
                 }
                 approaching[line]=true;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
+                    site=a, line=line, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     meltOnly=lichen && habitat.Zone.Celsius<=-3,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,

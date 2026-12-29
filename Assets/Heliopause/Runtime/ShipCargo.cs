@@ -153,6 +153,7 @@ namespace Heliopause
         // For the hook and what hangs on it. Boots do not stop her, and she does not stop herself.
         bool Touches(Vector3 at,Vector3 half,Quaternion turn)
         {
+            if(Hanging?.Nears(at-turn*Vector3.up*Hanging.Spec.Shape.Lift,turn)==true) return true;
             int n=Physics.OverlapBoxNonAlloc(at,half,touched,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++) if(touched[i].transform!=game.transform && (Hanging==null || touched[i].transform!=Hanging.Root) && Solid(touched[i],null)) return true;
             return false;
@@ -629,6 +630,9 @@ namespace Heliopause
                         var job=ledger.StrappedTo(b.Number(k));
                         if(loaded ? job==null && b.Free(k) : job!=null && !job.Afield) Offer(job,b.Number(k),Aboard(b.Mount(k)),.38f);
                     }
+            // The ring of a laden vehicle is not far from its cases. The nearer one counts.
+            if(found!=null && !loaded && Lift(at+Vector3.up*DrayCrane.Hang,false,out var ring)!=null &&
+                new Vector2(at.x-ring.position.x,at.z-ring.position.z).sqrMagnitude<near) (found,seat,best)=(null,-1,default);
             (place,bed)=(best,seat);
             return found;
         }
@@ -709,7 +713,6 @@ namespace Heliopause
         {
             Unhook(Hanging);
             Remove();
-            webbing?.Dispose();
             if(!owner) return;
             CargoInterior.Release();
             PillowShape.Dispose();

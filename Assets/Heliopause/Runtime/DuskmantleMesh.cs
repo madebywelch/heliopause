@@ -13,7 +13,7 @@ namespace Heliopause
             stout=.006f;
             int ribs=Pick(16,8,4);
             var neck=up*.235f+forward*.04f;
-            var stem=new Color(.27f,.23f,.15f);
+            var stem=new Color(.27f,.23f,.15f,0);
             var jade=new Color(.075f,.32f,.27f);
             var silver=new Color(.83f,.91f,.96f);
             void Vertex(Vector3 pos,Vector3 margin,Vector3 fold,Color pigment,float u,float t)
@@ -37,7 +37,7 @@ namespace Heliopause
             }
             Triangle(0,2,1);
             Triangle(1,2,3);
-            Vertex(neck,zero,zero,stem,0,0);
+            Vertex(neck,zero,zero,jade,0,0);
             for(int j=0;j<=ribs;j++)
             {
                 float u=2f*j/ribs-1;
@@ -45,7 +45,7 @@ namespace Heliopause
                 float reach=.34f*lineage.Length*(1-.24f*u*u);
                 var open=up*(reach*Cos(u*1.12f))+right*(reach*Sin(u*1.12f))
                     +forward*(.013f*ridge+.063f*u*u);
-                var shut=up*(.32f*lineage.Length*(1-.07f*u*u))+right*(.043f*u)+forward*(.009f*ridge);
+                var shut=up*(.32f*lineage.Length*(1-.12f*u*u))+right*(.062f*u)+forward*(.009f*ridge);
                 var margin=open-up*open.y;
                 var pigment=Color.Lerp(jade,silver,ridge>0?.16f:.01f);
                 int i=points.Count;

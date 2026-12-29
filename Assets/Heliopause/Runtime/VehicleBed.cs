@@ -162,7 +162,7 @@ namespace Heliopause
         }
 
         // Hands may work on a bed only while the vehicle stands still and empty.
-        internal bool Receives(int number) => number>=0 && Owned(number/VehicleBed.Receivers) is { Available:true, Riding:false, Loose:false } vehicle &&
+        internal bool Receives(int number) => number>=0 && Owned(number/VehicleBed.Receivers) is { Available:true, Riding:false, Loose:false, Hung:false } vehicle &&
             vehicle.Spec.Straps && number%VehicleBed.Receivers<vehicle.Spec.Cargo.Length;
     }
 }

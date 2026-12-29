@@ -1,10 +1,11 @@
 // FloraLineage.cs (names, habitats), FloraGeometry.cs (heights, measured by the view vesper-plants),
 // Wickwood.cs, Stovecushion.cs, Raintripe.cs, PlantLine.cs (where they stand and how they answer
 // the weather), Forage.cs and docs/flight-guide.md (Lowmanes).
+// Runtime/FloraField.cs (ThawfoldBed), FloraLife.cs, DuskmantleMesh.cs.
 export default {
   name: "Plants of Lumen",
   since: "0119",
-  changed: "0162",
+  changed: "0176",
   related: ["lumen", "lowmane", "vesper-plants"],
   summary:
     "Lumen’s plants live with frost and long nights, and you can read the weather from them.",
@@ -23,7 +24,7 @@ export default {
   sections: [
     {
       heading: "Duskmantle",
-      body: "The moss that colours whole valleys red and olive. It is thickest in wet hollows and thins out on dry ground. In frost it closes where it stands.",
+      body: "The moss that colours whole valleys red and olive. It is thickest in wet hollows and thins out on dry ground. Deep snow hides it. Along meltwater channels look for Thawfold, a form of Duskmantle whose round fans flash silver as they fold.",
       picture: {
         src: "/plants-moss.webp",
         alt: "Pointed red shoots of Duskmantle stand close together on dark wet soil.",

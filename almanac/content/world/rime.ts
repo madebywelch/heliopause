@@ -1,15 +1,17 @@
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Cold: Elements.cs, 218 seconds from well
 // to fainting at -62 °C, and Outfit.cs, field suit to -10 and deep cold suit to -130 °C.
-// Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
+// Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long, 8 to 10 openings at each end, a third to half
+// with a tower. Towers: LifeBreathstack.cs, 6 to 15.6 m, Horizon 7200 m. Scope: Changes.txt 0178. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
+// Runtime/LifeFog.cs, LifeTide.cs.
 export default {
   name: "Rime",
   order: 4,
   since: "0008",
-  changed: "0166",
+  changed: "0178",
   related: ["system", "lumen", "vesper", "ochre"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
-  action: "Put on the deep cold suit, then follow the frosted cracks in the snow to a buried lake.",
+  action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
   facts: facts("rime"),
   hero: {
     src: "/rime-dusk.webp",
@@ -26,10 +28,18 @@ export default {
     },
     {
       heading: "Ice over water",
-      body: "The sea is covered in pack ice. It does not carry you, and a landing ship breaks through. Inland, lakes up to 1 km long lie under 15 to 20 m of ice. Openings at both ends give them away.",
+      body: "The sea is covered in pack ice. It does not carry you, and a landing ship breaks through. Inland, lakes up to 1 km long lie under 15 to 20 m of ice. A frosted crack with eight to ten openings runs across each end.",
       picture: {
         src: "/rime-lake.webp",
         alt: "A dark crack runs through the snow of Rime to an opening ringed with frost.",
+      },
+    },
+    {
+      heading: "Breathstacks",
+      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Use the 6× scope to spot one from 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore.",
+      picture: {
+        src: "/rime-towers.webp",
+        alt: "Three towers of ice stand along a thin crack in the snow, with a dark opening between two of them.",
       },
     },
   ],

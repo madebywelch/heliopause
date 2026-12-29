@@ -2,12 +2,13 @@ import { lumenLife } from "../../lib/lumen-life";
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Life: LifeNiche.cs (Lowmane, ground
 // between -7 and 0 °C), Wickwood.cs (above 0 °C), PlantLine.cs, HearthRange.cs, docs/flight-guide.md.
+// Old hearths: HearthThatchcurl.cs (DrawThatchcurls), FaunaField.cs.
 // Visor: OutsideAir.cs and docs/flight-guide.md. Snow: SnowClimate.cs.
 export default {
   name: "Lumen",
   order: 3,
   since: "0008",
-  changed: "0166",
+  changed: "0178",
   related: ["system", "rime", "vesper", "ochre"],
   summary:
     "Lumen is the largest planet, cold and far from the star, and the only one besides Vesper with life.",
@@ -25,7 +26,7 @@ export default {
     },
     {
       heading: "Warm vents",
-      body: "Follow the worn trails to a steaming moss shelter. Hearthkeepers live there, small workers who tend the vent. Stand beside it and it warms you too.",
+      body: "Follow the worn trails to a steaming moss shelter. Hearthkeepers live there, small workers who tend the vent. Stand beside it to warm up. At old hearths, come within 20 m and watch for a ragged mat of brown fibres lifting off the ground. A Thatchcurl carries it on its back.",
       picture: {
         src: "/lumen-hearth.webp",
         alt: "Steam rises from a moss-covered hearth on Lumen.",

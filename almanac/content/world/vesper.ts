@@ -1,12 +1,14 @@
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. JourneyStart.cs (stock).
+// Glades: Habitat.cs (glade, youth). Cloud banks near the first landing: Synoptic.cs, some 45 km wide.
 // Visor: OutsideAir.cs and docs/flight-guide.md. Cold: WorldClimate.cs.
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
+// Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
   name: "Vesper",
   order: 2,
   since: "0008",
-  changed: "0165",
+  changed: "0176",
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -25,8 +27,16 @@ export default {
       },
     },
     {
+      heading: "Woodland and marshes",
+      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+      picture: {
+        src: "/vesper-glade.webp",
+        alt: "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge.",
+      },
+    },
+    {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass. From orbit, look through gaps in the clouds for the white valleys where snow covers the rock.",
+      body: "As you climb into colder air, trees give way to ferns, then grass. Higher still, the clouds around the first landing lie in banks about 45 km wide with clearings between them. Look for bare rock on windswept slopes and deep snow in sheltered valleys.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",

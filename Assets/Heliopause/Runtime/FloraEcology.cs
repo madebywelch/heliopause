@@ -27,7 +27,7 @@ namespace Heliopause
                 (2,1)=>FloraRole.Cushion, (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
             };
             return new(role,line.World,line.Seed,site,line.Width,line.Stiffness,
-                sunlight,moisture,detritus,seconds,spread);
+                sunlight,moisture,detritus,seconds,spread,line.Thawfold);
         }
 
         public static FloraEcology Fungus(int world,uint site,float sunlight,float moisture,
@@ -55,7 +55,7 @@ namespace Heliopause
         }
 
         FloraEcology(FloraRole role,int world,uint seed,uint site,float width,float stiffness,
-            float sunlight,float moisture,float detritus,double seconds,float spread=1)
+            float sunlight,float moisture,float detritus,double seconds,float spread=1,bool fan=false)
         {
             Role=role;
             // Each rare form occupies one of 128 slots. Separate bits phase
@@ -71,7 +71,7 @@ namespace Heliopause
             var (light,water,food,browse,shed,lifetime)=role switch
             {
                 FloraRole.Cushion    => (.38f,.42f,.24f,.36f,.49f,240*Raintripe.Year),
-                FloraRole.PeatFormer => (.22f,.58f,.19f,0.00f,.80f, 1108800f),
+                FloraRole.PeatFormer => (.22f,.58f,.19f,fan?.33f:0f,.80f, 1108800f),
                 // Young stems add up to 47 cm in roughly 23 Earth years.
                 FloraRole.Canopy when world==2 => (.32f,.69f,.24f,.11f,.83f,145*Raintripe.Year),
                 FloraRole.Canopy     => (.80f,.62f,.56f,.40f,1.00f,21600f),

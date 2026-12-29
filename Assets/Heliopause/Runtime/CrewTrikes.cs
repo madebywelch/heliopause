@@ -16,12 +16,13 @@ namespace Heliopause
         // A service hose uses the fixed sockets already built on each deck.
         internal struct Pose
         {
-            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30, Airborne=0x08;
+            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30, Airborne=0x08, Hooked=0x04;
             internal const int Standing=0x40;
             internal VehicleKind Kind;
             internal ushort Serial;
             internal bool Loose; // Rolling over or lying where it fell.
             internal bool Flying; // No wheel on the ground. The speed is that of the treads.
+            internal bool Hung; // On the crane of its owner's ship.
             // The owner's ship has gone without it. It has a place on a planet
             // instead of a position on that ship's deck.
             internal bool Left;
@@ -50,7 +51,7 @@ namespace Heliopause
                 return new Pose
                 {
                     Position=bike.Left!=null?default:bike.Root.position, Rotation=bike.Left?.Pose??bike.Root.rotation,
-                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Flying=bike.InAir, Left=bike.Left!=null, Spot=bike.Left??default,
+                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Flying=bike.InAir, Hung=bike.Hung, Left=bike.Left!=null, Spot=bike.Left??default,
                     Steer=Coarse(bike.Steer), Air=bike.Air, Docked=bike.Docked, Riding=bike.Riding,
                     Loaded=bike.Riding && bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
                     Powered=bike.Powered, Headlamp=bike.Headlamp, Flood=bike.Flooded, Charge=bike.ChargeKWh,
@@ -73,7 +74,7 @@ namespace Heliopause
             static float Coarse(float degrees) => Mathf.Round(degrees*512)/512;
 
             internal readonly bool Changed(in Pose previous) =>
-                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose || Flying!=previous.Flying || Left!=previous.Left ||
+                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose || Flying!=previous.Flying || Hung!=previous.Hung || Left!=previous.Left ||
                 (Left ? !Spot.Same(previous.Spot) : Position!=previous.Position || Rotation!=previous.Rotation) ||
                 Docked!=previous.Docked || Riding!=previous.Riding || Loaded!=previous.Loaded ||
                 Connected!=previous.Connected || Slack!=previous.Slack || Servicing!=previous.Servicing ||
@@ -98,6 +99,7 @@ namespace Heliopause
                 if(Kind>VehicleKind.Drover || (Serial==0)!=(Kind==VehicleKind.Trike)) return false;
                 if(Loose && (Docked || Connected || Speed!=0 || Throttle!=0)) return false;
                 if(Flying && (Loose || Docked)) return false;
+                if(Hung && (Docked || Riding || Servicing || Connected || Loose || Flying || Left)) return false;
                 if(Left && (Docked || Riding || Servicing || Connected || !Spot.Valid)) return false;
                 if(!(Position.sqrMagnitude<=100000f*100000f &&
                     Quaternion.Dot(Rotation,Rotation) is >=.995f and <=1.005f &&
@@ -124,7 +126,7 @@ namespace Heliopause
                 using var w=new BinaryWriter(bytes);
                 w.Write((byte)((Docked?1:0)|(Riding?2:0)|(Loaded?4:0)|(Connected?8:0)|
                     (Powered?16:0)|(Headlamp?32:0)|(Servicing?64:0)|(Scope.Active?128:0)));
-                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)|(Flying?Airborne:0)));
+                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)|(Flying?Airborne:0)|(Hung?Hooked:0)));
                 w.Write(Serial);
                 if(Left) { w.Write((byte)Spot.World); w.Write(Spot.East); w.Write(Spot.North); w.Write(Spot.Level); }
                 else { w.Write(Position.x); w.Write(Position.y); w.Write(Position.z); }
@@ -161,11 +163,12 @@ namespace Heliopause
                 pose.Servicing=(flags&64)!=0;
                 pose.Scope.Active=(flags&128)!=0;
                 int kind=r.ReadByte();
-                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked|Airborne));
+                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked|Airborne|Hooked));
                 pose.Flood=(TrikeFlood.Stage)((kind&Soaked)>>4);
                 pose.Loose=(kind&Rolling)!=0;
                 pose.Left=(kind&Standing)!=0;
                 pose.Flying=(kind&Airborne)!=0;
+                pose.Hung=(kind&Hooked)!=0;
                 if(size!=pose.Size) return false;
                 pose.Serial=r.ReadUInt16();
                 if(pose.Left) pose.Spot=new Perch { World=r.ReadByte(),East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle() };
@@ -228,6 +231,13 @@ namespace Heliopause
             return false;
         }
 
+        // A vehicle of that ship hangs on her crane.
+        internal bool Hangs(int ship)
+        {
+            foreach(var pair in states) if(pair.Key.peer==ship && pair.Value.Hung) return true;
+            return false;
+        }
+
         // What the vehicles in a ship's hold weigh.
         internal float Stowed(int peer,out bool riding,out bool within)
         {
@@ -241,7 +251,7 @@ namespace Heliopause
                 var pose=pair.Value;
                 var spec=VehicleSpec.Of(pose.Kind);
                 riding|=pose.Riding;
-                if(pose.Left || !hold.Holds(spec,pose.Position,pose.Rotation)) continue;
+                if(pose.Left || !pose.Hung && !hold.Holds(spec,pose.Position,pose.Rotation)) continue;
                 within|=pose.Riding;
                 sum+=spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,peer,vehicle:pair.Key.serial));
             }
@@ -351,7 +361,7 @@ namespace Heliopause
                 bool drawn=pose.Left ? pose.Spot.Locate(game,out stand) : !owner.Frame.Lost && !(pose.Riding && owner.Aboard!=peer) &&
                     crew.DeckPose(peer,out position,out rotation);
                 if(pose.Left) (position,rotation)=(stand.position,Quaternion.Inverse(game.Rotation));
-                else if(drawn && !pose.Docked) CrewCoordinates.Lay(crew.Berth,owner.Frame,pose.Position,ref position,ref rotation);
+                else if(drawn && !pose.Docked && !pose.Hung) CrewCoordinates.Lay(crew.Berth,owner.Frame,pose.Position,ref position,ref rotation);
                 if(!drawn || (peer==mine && !crew.Visiting) ||
                     (game.eyes.transform.position-position-rotation*pose.Position).sqrMagnitude>350*350)
                 {
@@ -360,7 +370,7 @@ namespace Heliopause
                 }
                 if(view==null) views[id]=view=new Proxy(game,peer,pose.Kind,id.serial);
                 view.Show(game,owner,pose,position,rotation,blend,dt);
-                if(!pose.Docked && !pose.Left) crew.Get<CrewTracks>()?.Trike(peer,view.Root,pose.Riding,id.serial);
+                if(!pose.Docked && !pose.Left && !pose.Hung) crew.Get<CrewTracks>()?.Trike(peer,view.Root,pose.Riding,id.serial);
             }
         }
 
@@ -390,7 +400,8 @@ namespace Heliopause
             TrikeHose hose;
             TrikeAudio audio;
             TrikeDash dash;
-            Vector3 coupling;
+            LiftingStraps straps;
+            Vector3 coupling, slip;
             Waters.Wash wash;
             bool attached,visible,simple,stood;
             Renderer[] shell;
@@ -424,6 +435,21 @@ namespace Heliopause
                 var facing=seen.Turn;
                 bool snap=!visible || pose.Docked || pose.Left || (to-from).sqrMagnitude>9;
                 float t=snap?1:blend;
+                // The strapped cases are in the manifest that everybody has.
+                var manifest=owner.Peer==game.FreightPeer?game.Manifest:owner.Mirror;
+                bed.Tick(owner.Peer,manifest,!pose.Riding && !pose.Loose && !pose.Hung,pose.Loaded?manifest?.CarriedBy(owner.Peer):null);
+                float bare=model.Spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer,vehicle:serial));
+                if(pose.Hung!=(straps!=null)) slip=new(float.NaN,0,0);
+                var ring=model.Spec.Over(bare,bed.Load);
+                if(!pose.Hung || straps!=null && (straps.Ring-ring).sqrMagnitude>.03f*.03f) { straps?.Dispose(); straps=null; }
+                if(pose.Hung) straps??=new LiftingStraps(model.Spec,ring,model.Body);
+                // Its place and the hook come over the wire apart. On the deck where both are seen the hook has it.
+                if(pose.Hung && game.Cargo.HookOf(owner.Peer) is Vector3 hook)
+                {
+                    var on=hook-facing*straps.Ring;
+                    slip=float.IsNaN(slip.x)?Vector3.ClampMagnitude(from-on,visible?.4f:0):slip*Mathf.Exp(-9*dt);
+                    to=on+slip;
+                }
                 // It may turn up where somebody stands. They get to walk out of it.
                 bool close=(position+rotation*to-game.transform.position).sqrMagnitude<4;
                 if(!close) hull.enabled=true;
@@ -434,13 +460,9 @@ namespace Heliopause
                 model.Drive(steer,pose.Flying?pose.Speed*dt:travel,pose.Speed);
                 // Compression is never sent. The same springs follow the same
                 // path here, over the same ground.
-                // The strapped cases are in the manifest that everybody has.
-                var manifest=owner.Peer==game.FreightPeer?game.Manifest:owner.Mirror;
-                bed.Tick(owner.Peer,manifest,!pose.Riding && !pose.Loose,pose.Loaded?manifest?.CarriedBy(owner.Peer):null);
                 bool flying=!pose.Left && !owner.Frame.Landed;
-                float bare=model.Spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer,vehicle:serial));
                 model.Springs.Burden(bare,pose.Riding,bed.Load);
-                float water=pose.Docked ? 0 : game.Waters.Depth(Root.position);
+                float water=pose.Docked || pose.Hung ? 0 : game.Waters.Depth(Root.position);
                 float buoyed=Wading.TrikeLoad(water,bare+bed.Kilograms+(pose.Riding?model.Spec.RiderKg:0),model.Spec);
                 if(!visible) { model.Springs.Forget(); stood=false; }
                 // A deck can turn solid some frames after its ship is seen. Until
@@ -448,6 +470,7 @@ namespace Heliopause
                 var bedding=Vehicle.Survey(model,out bool solid);
                 stood|=solid;
                 if(pose.Loose) model.Springs.Hang();
+                else if(pose.Hung) model.Springs.Hang(Mathf.Exp(-9*dt));
                 else if(pose.Flying) model.Springs.Coast(Root.localPosition,flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,dt);
                 else if(pose.Left) model.Suspend(Vector3.up,Orbit.GravityAt(pose.Spot.Level)*buoyed,new Vector3(0,0,1e6f),stood?bedding:default,dt); // Open ground.
                 else model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
@@ -462,12 +485,12 @@ namespace Heliopause
                 if(!visible) deck.gameObject.SetActive(true);
                 model.Service(pose.Servicing);
                 bays.Tick(owner.Peer,dt);
-                coat.Tick(game,pose.Docked,pose.Riding?.02f:0,dt);
+                coat.Tick(game,pose.Docked || pose.Hung,pose.Riding?.02f:0,dt);
                 visible=true;
                 // A machine across the field is one small mesh in the crowd. Keep
                 // the real one for its wheels, its springs and its voice.
                 float range=(game.eyes.transform.position-Root.position).magnitude;
-                bool small=pose.Kind==VehicleKind.Trike && game.Throng?.Ready(Throng.Trikes)==true && !pose.Connected && !pose.Servicing &&
+                bool small=pose.Kind==VehicleKind.Trike && game.Throng?.Ready(Throng.Trikes)==true && !pose.Connected && !pose.Servicing && !pose.Hung &&
                     range>(bed.Kilograms>0?60:simple?14:16);
                 if(small) game.Throng.Trike(owner.Peer,Root,pose.Steer,roll+=travel/TrikeModel.Radius*Mathf.Rad2Deg,pose.Riding,pose.Powered,pose.Headlamp);
                 if(small!=simple)
@@ -524,6 +547,7 @@ namespace Heliopause
             internal void Dispose()
             {
                 if(deck) deck.gameObject.SetActive(false);
+                straps?.Dispose();
                 dash?.Dispose();
                 hose?.Dispose();
                 bays.Dispose();

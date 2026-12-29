@@ -50,7 +50,7 @@ namespace Heliopause
         internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,Peer,Serial);
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
         public bool Inside => Left==null && Ramp!=null && Hold.Holds(Spec,Root.position,Root.rotation);
-        public bool Docked => !Riding && !InAir && Inside && !Loose;
+        public bool Docked => !Riding && !InAir && !Hung && Inside && !Loose;
         // Left the ship through an open stern. A depot brings it back to its berth.
         internal bool Gone { get; private set; }
         // Far below any deck, where no eye, ray or crewmate meets it.
@@ -264,7 +264,7 @@ namespace Heliopause
 
         // A sheet without straps keeps the case on the manifest in its rider's
         // hands. Only the picture changes, from the glove to the receiver.
-        internal void ShowFreight() => bed.Tick(Peer,game.Manifest,!Riding && !Loose,Riding?game.Manifest.CarriedBy(Peer):null);
+        internal void ShowFreight() => bed.Tick(Peer,game.Manifest,!Riding && !Loose && !Hung,Riding?game.Manifest.CarriedBy(Peer):null);
         internal void Stow(int receiver,float kilograms,float condition=1,FreightKind kind=FreightKind.Dispatch) =>
             bed.Stow(receiver,kilograms,condition,kind);
 
@@ -272,6 +272,8 @@ namespace Heliopause
         // Resolve it before replacing the local cabin with the host's.
         internal void Visit()
         {
+            // Nobody is left to hold the crane.
+            if(Hung && !(Shelf is Pose shelf && Place(shelf.position,shelf.rotation))) Return();
             DisconnectService();
             ReleaseRider();
             bays.Rest();

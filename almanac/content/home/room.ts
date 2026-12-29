@@ -2,6 +2,7 @@
 // Torn walls: HomeField.cs (Scour, Refresh, Seal), HomeLedger.cs (Machines).
 import { flow, photos } from "../../lib/home";
 import { kg } from "../../lib/stock";
+// Runtime/HomeSteel.cs.
 export default {
   name: "Room",
   since: "0067",
@@ -27,7 +28,7 @@ export default {
   sections: [
     {
       heading: "Finish the shell",
-      body: "The frame counts toward the finished price. Swap a wall frame for a window or door free. A finished wall costs only the difference to upgrade. Hold E to close frames before hanging anything on them.",
+      body: "The frame counts toward the finished price. Take it down with X held to get the steel back. Swap a wall frame for a window or door free. A finished wall costs only the difference to upgrade. Hold E to close frames before hanging anything on them.",
       picture: photos.builder,
     },
     {

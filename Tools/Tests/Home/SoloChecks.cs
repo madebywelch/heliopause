@@ -176,6 +176,21 @@ namespace Heliopause
                 site.Barred[PairFace]==HomeRefusal.Lane && ledger.Stock(0)==stock-100,"a barred face lets the next one go first and says why");
             HomeLedger.Claim(site,world);
             Check(site.Barred[PairFace]==HomeRefusal.Lane && site.Delay==HomeRefusal.Busy,"it still says why while the builder is away");
+            var guest=new HomeLedger();
+            HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),guest,0,new BuilderYard());
+            var far=guest.Sites.Single();
+            bool Hear(byte[] packet)
+            {
+                using var r=new BinaryReader(new MemoryStream(packet));
+                r.ReadByte();
+                return CrewHomes.Await(guest,r);
+            }
+            var waits=CrewHomes.Waits(site);
+            far.Delay=HomeRefusal.None;
+            Check(far.Barred.Count==0 && Hear(waits) && far.Barred.Count==1 && far.Barred[PairFace]==HomeRefusal.Lane && far.Delay==HomeRefusal.Busy,
+                "a guest reads the same reasons on the same frames");
+            waits[^1]=byte.MaxValue;
+            Quiet(!Hear(waits) && far.Barred[PairFace]==HomeRefusal.Lane,"an unknown reason is turned down and changes nothing");
             Finish();
             HomeLedger.Claim(site,world);
             Quiet(robot.Task==RobotTask.Parked && site.Rest>0,"with no way to any face the builder stays and the search rests");

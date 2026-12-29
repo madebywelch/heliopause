@@ -1,10 +1,11 @@
 // Runtime/RobotCrew.cs (Supply), HomeBoard.cs, HomeLedger.cs, HomeField.cs, HomeShape.cs, HomePad.cs.
 import { photos, work } from "../../lib/home";
 import { kg } from "../../lib/stock";
+// Runtime/HomeBoard.cs (charger prompts).
 export default {
   name: "Robot charger",
   since: "0111",
-  changed: "0169",
+  changed: "0176",
   hero: photos.charger,
   summary: "The charger is the parking bay and power supply that comes with a builder robot.",
   action: "Choose Robots 2 and click level ground with a clear lane from the bay to the job.",
@@ -17,7 +18,7 @@ export default {
   sections: [
     {
       heading: "Add a second robot",
-      body: "Wait until the last plate is down and the robot has parked. Leave level ground clear to the right of the first dock. Then stow the Builder and face the charger. Press E when you see Add second robot and dock.",
+      body: "Wait until the last plate is down and the robot has parked. Leave level ground clear to the right of the first dock. Then stow the Builder and face the charger. Press E at Add second robot and dock. If the dock will not fit, read the prompt for what to clear.",
       picture: photos.strip,
     },
     {

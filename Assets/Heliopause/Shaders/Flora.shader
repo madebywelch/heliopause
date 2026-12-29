@@ -691,7 +691,8 @@ Shader "Heliopause/Flora"
             float young = 1-smoothstep(.018,.16,life.x);
             float old = smoothstep(.80,.986,life.x+.073*(v.joint.z-.5));
             // Duskmantle has no grazers. Its biomass channel carries the thaw instead.
-            float ice = moss ? 1-life.z : 0;
+            bool bank = moss && life.z>=2;
+            float ice = moss ? 1-life.z+(bank ? 2 : 0) : 0;
             float grazed = moss ? 0 : 1-life.z;
             float broad = life.y==2 ? 1 : 0;
             float dwarf = life.y==3 ? 1 : 0;
@@ -719,6 +720,8 @@ Shader "Heliopause/Flora"
                 if (fan)
                 {
                     v.pos += ice*fold;
+                    // Only the pleated sheet shortens. Its base is the stalk tip.
+                    v.pos = lerp(v.pos,float3(0,.235,.04),cap*step(.5,v.blade.y));
                     v.tissue.xz += ice*fold.xz;
                 }
                 else
@@ -726,6 +729,14 @@ Shader "Heliopause/Flora"
                     v.pos.y = .032+(v.pos.y-.032)*(1-.32*ice);
                     v.pos += ice*v.blade.y*fold;
                     v.pos.xz -= v.tissue.xz*(.52*ice*rooted);
+                    if (bank)
+                    {
+                        // Long wet-bank shoots stand through 20 cm of powder.
+                        v.pos.y += 3.6*max(0,v.pos.y-.032);
+                        v.pos.xz += v.tissue.xz;
+                        v.tissue.xz *= 2;
+                        v.joint.w = 3.5;
+                    }
                 }
                 v.blade.z *= 1-ice;
             }
@@ -750,7 +761,8 @@ Shader "Heliopause/Flora"
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             pigment = lerp(pigment,half3(.55,.64,.68),ice*smoothstep(.55,.93,t));
-            if (fan) pigment = lerp(pigment,half3(.83,.91,.96)*(.84+.16*rim),ice*smoothstep(.05,.6,t));
+            if (bank) pigment = lerp(half3(.27,.048,.027),half3(.76,.17,.095),.65*t+.35*v.joint.z);
+            if (fan) pigment = lerp(base,half3(.78,.90,1)*(.88+.12*rim),ice);
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
             [branch] if (harm.dead>0)
             {
@@ -1051,18 +1063,22 @@ Shader "Heliopause/Flora"
                 if (thin) o.uv.z = 1;
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
-                o.blade = v.crown.w;
+                // Keep the parallel veins but skip yellow leaf transmission
+                // and random hue shifts on wax and red bank shoots.
+                bool wax = _WorldVariant==2 && (v.joint.w==3.25 || v.joint.w==3.5);
+                o.blade = wax ? 1 : v.crown.w;
                 float3 outward = float3(v.crown.y,sqrt(saturate(1-dot(v.crown.yz,v.crown.yz))),v.crown.z);
                 if (v.crown.w==-2 || v.crown.w==-3)
                     outward = SafeNormalize(v.pos*float3(1,2.60,1));
                 o.crown = float4(BentNormal(outward,tilt),v.crown.x);
                 o.local = v.pos;
                 o.seed = hue*23.87+v.joint.z*3.73;
-                o.tint = half4(SRGBToLinear(v.color.rgb) * (1+hue*half3(1.4,.5,-.4)),v.color.a);
+                o.tint = half4(SRGBToLinear(v.color.rgb),v.color.a);
                 // Each root's yaw is a fixed random pair. Neighbours differ in
                 // vigour and in how much they lean towards yellow.
                 float3 face = TransformObjectToWorldDir(float3(1,0,0));
-                o.tint.rgb *= (1+.17*dot(face,_FloraNorth.xyz))*(1+dot(face,_FloraEast.xyz)*half3(.24,.05,-.16));
+                if (!wax) o.tint.rgb *= (1+hue*half3(1.4,.5,-.4))*(1+.17*dot(face,_FloraNorth.xyz))
+                    *(1+dot(face,_FloraEast.xyz)*half3(.24,.05,-.16));
                 if (v.blade.y < 0) TipDrop(o);
                 o.positionCS = TransformWorldToHClip(o.p);
                 // Vesper's Tidewillows and Rainferns shed snow even in a cold spell.

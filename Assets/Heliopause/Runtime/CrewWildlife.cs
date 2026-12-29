@@ -52,9 +52,11 @@ namespace Heliopause
             static short Scaled(double v,double unit) => (short)Math.Clamp(Math.Round(v/unit),-32767,32767);
             static byte Tick(float v,float unit) => (byte)Clamp(RoundToInt(v/unit),0,255);
 
+            const byte FanMeal=255;
             static string Meal(int world,int code) => code switch
             {
                 0 => null,
+                FanMeal => "Thawfold",
                 1 or 2 => FloraLineage.For(world,world==2?3-code:code+1,0).SpeciesName,
                 _ => new FaunaContact { Species=code-3 }.Name
             };
@@ -93,7 +95,8 @@ namespace Heliopause
                     w.Write(Tick(recovery,.1f)); w.Write(Tick(returnDelay,.1f));
                 }
                 byte food=0;
-                if(p.FeedingOn!=null)
+                if(world==2 && p.FeedingOn==Meal(world,FanMeal)) food=FanMeal;
+                else if(p.FeedingOn!=null)
                     for(byte i=1;i<3+FaunaKinds.Count;i++) if(Meal(world,i)==p.FeedingOn) { food=i; break; }
                 w.Write(food);
             }
@@ -149,7 +152,7 @@ namespace Heliopause
                 }
                 if(!(escape<=5)) return false;
                 int food=r.ReadByte();
-                if(food>=3+FaunaKinds.Count || p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Perch || p.Feeding && p.Focus.sqrMagnitude>400 ||
+                if((food>=3+FaunaKinds.Count && !(world==2 && food==FanMeal)) || p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Perch || p.Feeding && p.Focus.sqrMagnitude>400 ||
                     !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
                 if(p.Feeding) (p.Plant,p.Focus)=(p.Focus,Vector2.zero);
                 p.FeedingOn=Meal(world,food);

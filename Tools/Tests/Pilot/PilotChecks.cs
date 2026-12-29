@@ -839,15 +839,15 @@ namespace Heliopause
             yield return Way(1.2f,1,1.2f,-6.6f);
             yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,20,"the ramp comes down");
-            Must(game.Trike.Lands(new Vector3(.2f,.3f,-10.4f),Quaternion.identity,out var spot,out _) && game.Trike.Place(spot.position,spot.rotation),"the trike stands on the ramp");
+            Must(Load.Lands(new Vector3(.2f,.3f,-10.4f),Quaternion.identity,out var spot,out _) && Load.Place(spot.position,spot.rotation),"the trike stands on the ramp");
             yield return Way(1.2f,-4,.65f,3.8f);
             yield return Use(game.Cargo.Crane.Control,"Take the crane control");
             yield return Wait(.6f);
             Must(game.CraneDriving,"the pilot drives the crane");
             yield return Hooked();
             yield return Shot("lens-hung");
-            Must(!game.Trike.Docked && game.VehicleOnRamp,"it hangs over the ramp, which waits");
-            var saved=TrikeRecord.Capture(game.Trike);
+            Must(!Load.Docked && game.VehicleOnRamp,"it hangs over the ramp, which waits");
+            var saved=TrikeRecord.Capture(Load);
             Note(saved.Parked && saved.Valid(game.Hull.Garage),$"a save over the ramp stands it in the hold at {saved.Position:F2}");
             yield return Look("over-the-ramp");
             yield return Haul(game.Cargo.Crane,1.2f,-9.4f);
@@ -858,7 +858,7 @@ namespace Heliopause
             yield return Wait(8);
             Rest();
             yield return Wait(1);
-            float nose=game.Trike.Root.position.z+1.1f;
+            float nose=Load.Root.position.z+Load.Spec.Shape.BayEnd;
             Note(nose is >3 and <4.6f,$"its nose stops at {nose:F2}");
             yield return Haul(game.Cargo.Crane,1.2f,-1.2f);
         }
@@ -872,19 +872,23 @@ namespace Heliopause
             yield return Walk(.3f,3.6f);
         }
 
+        // The trike, or what a trial lifts instead.
+        static bool Rover => Environment.GetEnvironmentVariable("PILOT_LOAD")=="Drover" || Environment.GetEnvironmentVariable("PILOT_CREW")=="hoist";
+        Vehicle Load => Rover ? game.Drover : game.Trike;
+
         IEnumerator Hooked()
         {
             var hoist=game.Cargo.Crane;
-            var ring=game.Trike.Root.TransformPoint(game.Trike.Spec.Ring);
+            var ring=Load.Root.TransformPoint(Load.Ring);
             yield return Haul(hoist,ring.x,ring.z);
             yield return Shot("lens-over");
-            Say($"over the trike: '{game.Prompt}'");
+            Say($"over the vehicle: '{game.Prompt}'");
             Press(Key.F,Btn.Square,true);
-            yield return Until(() => game.Cargo.Hanging==game.Trike,12,"the trike hangs on the hook");
+            yield return Until(() => game.Cargo.Hanging==Load,12,"the vehicle hangs on the hook");
             Press(Key.F,Btn.Square,false);
-            float low=game.Trike.Root.position.y;
+            float low=Load.Root.position.y;
             yield return Wait(3);
-            Note(game.Trike.Root.position.y>low+.3f && game.Trike.Root.up.y>.99f,$"it comes up from {low:F2} to {game.Trike.Root.position.y:F2} and hangs level");
+            Note(Load.Root.position.y>low+.3f && Load.Root.up.y>.99f,$"it comes up from {low:F2} to {Load.Root.position.y:F2} and hangs level");
         }
 
         // With his own eyes, and back to the lens.
@@ -892,7 +896,7 @@ namespace Heliopause
         {
             yield return Tap(Key.V,Btn.R3);
             yield return Wait(.7f);
-            yield return Aim(game.Trike.Root.position+Vector3.up*.6f);
+            yield return Aim(Load.Root.position+Vector3.up*.6f);
             var hud=game.GetComponent<Instruments>();
             hud.enabled=false;
             yield return Shot(label);
@@ -903,8 +907,8 @@ namespace Heliopause
 
         IEnumerator Hung()
         {
-            Must(game.Cargo.Hanging==game.Trike,"it still hangs");
-            var at=game.Trike.Root.position;
+            Must(game.Cargo.Hanging==Load,"it still hangs");
+            var at=Load.Root.position;
             float weight=game.Mass.Kilograms;
             yield return Wait(21);
             Must(Journey.Available && Journey.SavedShip==Ship,"the flight is in the save");
@@ -919,8 +923,8 @@ namespace Heliopause
             yield return Tap(Key.Enter,Btn.None);
             yield return Real(Aboard,400,"the saved flight opens");
             yield return Frames(40);
-            var now=game.Trike.Root.position;
-            Must(game.Trike.Docked && new Vector2(now.x-at.x,now.z-at.z).magnitude<.2f && Mathf.Abs(now.y)<.1f,$"the trike hung at {at:F2} and stands at {now:F2}");
+            var now=Load.Root.position;
+            Must(Load.Docked && new Vector2(now.x-at.x,now.z-at.z).magnitude<.2f && Mathf.Abs(now.y)<.1f,$"the trike hung at {at:F2} and stands at {now:F2}");
             Note(Mathf.Abs(game.Mass.Kilograms-weight)<5,$"the ship weighed {weight:F0} kg with it on the hook and {game.Mass.Kilograms:F0} with it on the deck");
         }
 
@@ -933,29 +937,29 @@ namespace Heliopause
             yield return Wait(.6f);
             Must(game.CraneDriving,"the pilot drives the crane");
             yield return Hooked();
-            yield return Haul(hoist,.9f,.4f);
+            yield return Haul(hoist,Rover ? 1.2f : .9f,.4f);
             yield return Shot("lens-down");
             Press(Key.F,Btn.Square,true);
             yield return Until(() => game.Cargo.Hanging==null,12,"the hook lets go");
             Press(Key.F,Btn.Square,false);
             yield return Wait(2);
-            Must(game.Trike.Docked,$"the trike stands in the hold at {game.Trike.Root.position:F2}");
+            Must(Load.Docked,$"the trike stands in the hold at {Load.Root.position:F2}");
             yield return Look("set-down");
             yield return Tap(Key.E,Btn.Circle);
             yield return Wait(.6f);
-            var beside=game.Trike.Root.position;
-            yield return Way(-.5f,2.6f,beside.x-1.2f,beside.z);
+            var beside=Load.Root.position;
+            yield return Way(Rover ? .1f : -.5f,2.6f,beside.x-1.2f,beside.z);
             yield return Aim(beside+Vector3.up*.6f);
             Say($"beside it: '{game.Prompt}'");
             yield return Tap(Key.F,Btn.Square);
             yield return Wait(1);
-            Must(game.Trike.Riding,"the pilot sits on it");
+            Must(Load.Riding,"the pilot sits on it");
             yield return Tap(Key.I,Btn.None);
             Press(Key.S,Btn.None,true);
             yield return Wait(1.5f);
             Rest();
             yield return Wait(1);
-            Note((game.Trike.Root.position-beside).magnitude>.5f,$"and drives to {game.Trike.Root.position:F2}");
+            Note((Load.Root.position-beside).magnitude>.5f,$"and drives to {Load.Root.position:F2}");
             yield return Shot("driven");
         }
 
@@ -2049,6 +2053,115 @@ namespace Heliopause
             Note(done(),$"{Part}: {what}");
         }
 
+        // The host's laden Drover on her crane, as both of them see it. PILOT_CREW=hoist.
+        IEnumerator Hoisted()
+        {
+            var load=Load;
+            string told=Path.Combine(Meeting,"hung");
+            if(Hosting)
+            {
+                var jobs=new Shipment[2];
+                for(int i=0;i<2;i++)
+                    jobs[i]=new Shipment { Id=Guid.NewGuid().ToString("N"),Slot=i,Name=Shipment.OreBox,Kind=FreightKind.Ore,Origin=-1,Destination=-1,LoadedOnce=true,Condition=1,
+                        Stage=FreightStage.Strapped,Bed=load.Serial*VehicleBed.Receivers+i,Lumps=Ore() };
+                Must(game.Manifest.Restore(jobs,1000) && jobs[0].Kilograms>190,"two full boxes on the bed");
+            }
+            // The host opens the door for both.
+            if(Hosting) yield return Within();
+            else
+            {
+                yield return Walk(0,5.6f);
+                yield return Clock(() => game.Bay.CargoDoor.Aperture==1,30,"the hold door opens");
+                yield return Way(.3f,3.6f,1.2f,2,1.35f,.9f);
+            }
+            yield return Clock(() => game.Freight.Count==2,20,"both boxes are known");
+            yield return Wait(2);
+            float before=game.Mass.Kilograms;
+            yield return Sync("ready");
+            if(Hosting)
+            {
+                Say($"the Drover weighs {load.Kilograms:F0} kg and carries {load.FreightKg:F0}, its ring is at {load.Ring:F3}");
+                yield return Way(.65f,3.8f);
+                yield return Use(game.Cargo.Crane.Control,"Take the crane control");
+                yield return Wait(1);
+                Must(game.CraneDriving,"the host drives the crane");
+                yield return Hooked();
+                yield return Haul(game.Cargo.Crane,-.2f,-3.2f);
+                yield return Wait(3);
+                yield return Shot("lens-hung");
+                yield return Look("drover-hung");
+                Note(game.Cargo.Lift(game.Cargo.Crane.Hook,false,out _)==null && !load.Mount(),"nobody boards it there");
+                File.WriteAllText(told,FormattableString.Invariant($"{load.Root.position.x} {load.Root.position.y} {load.Root.position.z} {load.Root.eulerAngles.y}"));
+            }
+            yield return Sync("hung");
+            Note(Mathf.Abs(game.Mass.Kilograms-before)<2,$"{Part}: the ship weighs {before:F1} kg before and {game.Mass.Kilograms:F1} with it on the hook");
+            if(!Hosting)
+            {
+                var seen=GameObject.Find("Crew drover frame 0 1").transform.Find("Drover");
+                var said=Array.ConvertAll(File.ReadAllText(told).Split(' '),v=>float.Parse(v,System.Globalization.CultureInfo.InvariantCulture));
+                var at=new Vector3(said[0],said[1],said[2]);
+                Note((seen.localPosition-at).magnitude<.03f && Mathf.Abs(Mathf.DeltaAngle(seen.localEulerAngles.y,said[3]))<1 && at.y>.3f,
+                    $"the host has it at {at:F3}, the guest at {seen.localPosition:F3}");
+                Note(seen.GetComponentsInChildren<Transform>().Any(t=>t.name=="Lifting straps"),"the guest sees the straps");
+                yield return Aim(seen.position+Vector3.up*.7f);
+                Say($"the guest looks at it: '{game.Prompt}'");
+                var hud=game.GetComponent<Instruments>();
+                hud.enabled=false;
+                yield return Shot("friend-sees-it");
+                hud.enabled=true;
+                yield return Way(1.2f,2.4f,.65f,3.6f);
+                yield return Aim(crew.Deck.Rig.Root.TransformPoint(game.Cargo.Crane.Control));
+                Say($"the guest at the crane control: '{game.Prompt}'");
+                // Under it, where it must not come down.
+                yield return Way(1.2f,2.4f,1.2f,-2.35f,.82f,-2.35f);
+                Say($"the guest stands at {game.transform.position:F2}");
+            }
+            yield return Sync("near");
+            if(Hosting)
+            {
+                yield return Wait(1);
+                Say($"a friend stands beside it: '{game.Prompt}'");
+                float high=load.Root.position.y;
+                Press(Key.F,Btn.Square,true);
+                yield return Wait(3);
+                Press(Key.F,Btn.Square,false);
+                Note(game.Cargo.Hanging==load && Mathf.Abs(load.Root.position.y-high)<.05f,"it does not come down beside a friend");
+            }
+            yield return Sync("held");
+            if(!Hosting) yield return Way(1.35f,-2.2f,1.35f,.9f);
+            yield return Sync("clear");
+            if(Hosting)
+            {
+                yield return Wait(1);
+                Press(Key.F,Btn.Square,true);
+                yield return Until(() => game.Cargo.Hanging==null,14,"the hook lets go");
+                Press(Key.F,Btn.Square,false);
+                yield return Wait(2);
+                Must(load.Docked,$"it stands in the hold at {load.Root.position:F2}");
+                yield return Look("drover-down");
+                File.WriteAllText(told,FormattableString.Invariant($"{load.Root.position.x} {load.Root.position.y} {load.Root.position.z} {load.Root.eulerAngles.y}"));
+            }
+            yield return Sync("down");
+            Note(Mathf.Abs(game.Mass.Kilograms-before)<2 && game.Freight.Count==2,$"{Part}: and {game.Mass.Kilograms:F1} kg with it on the deck again");
+            if(!Hosting)
+            {
+                yield return Wait(2);
+                var seen=GameObject.Find("Crew drover frame 0 1").transform.Find("Drover");
+                var said=Array.ConvertAll(File.ReadAllText(told).Split(' '),v=>float.Parse(v,System.Globalization.CultureInfo.InvariantCulture));
+                var at=new Vector3(said[0],said[1],said[2]);
+                Note((seen.localPosition-at).magnitude<.03f && !seen.GetComponentsInChildren<Transform>().Any(t=>t.name=="Lifting straps"),
+                    $"set down at {at:F3} for the host and {seen.localPosition:F3} for the guest, without straps");
+            }
+            yield return Sync("done");
+        }
+
+        static ItemStack[] Ore()
+        {
+            var box=new List<ItemStack>();
+            for(int left=Shipment.Most;left>0;left-=Stuff.Lumps) box.Add(new ItemStack { Item=Inventory.Tool.Ore,Count=(byte)Mathf.Min(left,Stuff.Lumps) });
+            return box.ToArray();
+        }
+
         IEnumerator Crew()
         {
             Time.captureDeltaTime=0;
@@ -2119,6 +2232,7 @@ namespace Heliopause
                 }
             }
             yield return Sync("aboard");
+            if(Environment.GetEnvironmentVariable("PILOT_CREW")=="hoist") { yield return Hoisted(); yield break; }
             if(Van)
             {
                 // The guest opens her doors, walks through her and takes the seat beside the pilot.

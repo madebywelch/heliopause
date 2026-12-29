@@ -74,6 +74,7 @@ namespace Heliopause
         // The vehicle that hangs there by its ring, or nothing for a case. How it leans
         // with the slope that it touches, and how far down the hook is when it stands.
         internal VehicleSpec Carried;
+        internal Vector3 Ring;
         internal Quaternion Tilt=Quaternion.identity;
         internal float? Floor;
         // The asked speed along each axis of the ship, up in the middle, for one frame.
@@ -166,7 +167,7 @@ namespace Heliopause
             var want=new Vector3(push.x*Cross,push.y*Hoist*Lerp(1,.6f,heavy),push.z*Travel);
             // Nothing may hang in the way of a ramp that shuts.
             // A vehicle has its middle on the hook, and its length has to clear the ramp too.
-            float aft=Carried==null ? Sill : Sill+Carried.Shape.BayEnd+.15f;
+            float aft=Carried==null ? Sill : Sill+Carried.Shape.BayEnd+.15f+(Quaternion.Euler(0,pose.Turn,0)*Ring).z;
             bool recall=!Out && pose.At.y<aft-.01f;
             if(recall) want=new Vector3(0,Hoist,Travel);
             float low=pose.At.y>Sill ? Aboard : Lowest;
@@ -241,7 +242,7 @@ namespace Heliopause
             next.At=Vector2.Max(Least,Vector2.Min(Most,next.At));
             return Try(next);
         }
-        float Length(in CranePose p) => Drum-Seat+p.Drop+(Carried!=null ? Carried.Ring.y-Carried.Body.Y : Load>0 ? Hang : 0);
+        float Length(in CranePose p) => Drum-Seat+p.Drop+(Carried!=null ? Ring.y-Carried.Body.Y : Load>0 ? Hang : 0);
 
         bool Try(in CranePose next)
         {
@@ -262,7 +263,7 @@ namespace Heliopause
             var turn=Leaning(p)*Quaternion.Euler(0,p.Turn,0);
             if(Carried==null) return new(Below(p,Hang),turn);
             turn=Tilt*turn;
-            return new(Below(p,0)-turn*Carried.Ring,turn);
+            return new(Below(p,0)-turn*Ring,turn);
         }
         public Pose Case() => Case(pose);
         public Vector3 Hook => Below(pose,0);

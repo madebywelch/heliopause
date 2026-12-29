@@ -1,15 +1,16 @@
 import { shipFacts } from "../../lib/ships";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
-// lib/ships.ts reads the figures. LoadSlings.cs, Expedition.cs and LandingStruts.cs.
+// lib/ships.ts reads the figures. LoadSlings.cs, LandingStruts.cs, Expedition.cs (steadySeconds, 45 to 60 s).
+// Runtime/ProximityFlight.cs, Expedition.cs (RightSwift), LandingGear.cs.
 export default {
   name: "Swift",
   order: 5,
   since: "0116",
-  changed: "0170",
+  changed: "0177",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary: "Swift is the small runabout you start with on Vesper.",
-  action: "Fly low to spot ore, then carry freight in the slings beneath the hull.",
+  action: "Fly low to spot ore, then carry cargo in the slings beneath the hull.",
   ship: {
     work: "First journeys",
     profile:
@@ -33,10 +34,26 @@ export default {
     },
     {
       heading: "Land for loading",
-      body: "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with space beside the hull. Use the hatch plate outside to load the slings. Watch Swift lean towards the load as the sling lifts a heavy case. Your pack, stock and stores count toward the lower journey limit.",
+      body: "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with room beside the hull. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
+      picture: {
+        src: "/start-door.webp",
+        alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      heading: "Dive or roll upright",
+      body: "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
+      },
+    },
+    {
+      heading: "Four fans",
+      body: "Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
+      picture: {
+        src: "/swift-fans.webp",
+        alt: "Swift hovers over the grass. Two of the green fan pods hang beside the hull.",
       },
     },
   ],

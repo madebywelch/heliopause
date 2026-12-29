@@ -1,10 +1,11 @@
 // Runtime/RobotFrame.cs, RobotPlan.cs, RobotCrew.cs, HomeBoard.cs, HomeFrames.cs, HomeShape.cs.
 import { photos, work } from "../../lib/home";
 import { kg } from "../../lib/stock";
+// Runtime/RobotFrame.cs (Orders), RobotCrew.cs (CanPair).
 export default {
   name: "Builder robot",
   since: "0111",
-  changed: "0169",
+  changed: "0178",
   hero: photos.builder,
   summary: "A builder robot hauls steel, closes frames and lays landing pads.",
   action: "Draw the room, then place Robot from slot 2 on the Robots page near an outside wall.",
@@ -16,7 +17,7 @@ export default {
   sections: [
     {
       heading: "Send or recall",
-      body: "Aim the Builder at a bare frame. Press Option + E on Mac or Alt + E on Windows. The order reserves the full cost to finish it. Repeat on that frame to return the steel. Hold E alone for parts you can reach only from inside.",
+      body: "Aim the Builder at a bare frame. Press Option + E on Mac or Alt + E on Windows. The order reserves the full cost to finish it. Order more frames the same way. A lone robot takes them in turn. If a route is blocked, it tries the next frame and comes back later. Repeat the command on a queued frame to reclaim its materials. Hold E alone for parts you can reach only from inside.",
       picture: photos.house,
     },
     {
@@ -26,7 +27,7 @@ export default {
     },
     {
       heading: "Working in pairs",
-      body: "After paving ends, press E at the charger to add a second robot and dock. With one charger and at most one finished pad, order a different frame for each. Order a third and look for Queued. The next free robot takes it.",
+      body: "After paving ends, press E at the charger to add a second robot and dock. Two robots can close two frames at once, even from separate chargers. With at most one finished pad, order a third frame and look for Queued. The next free robot takes it if the route is clear.",
       picture: photos.press,
     },
   ],

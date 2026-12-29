@@ -4,7 +4,7 @@ import { kg } from "../../lib/stock";
 export default {
   name: "Home panel",
   since: "0047",
-  changed: "0152",
+  changed: "0171",
   hero: photos.board,
   summary: "The home panel shows air, power and the ship connection.",
   action: "Fit Machines 8 on a finished wall and press E to turn pages.",
@@ -16,7 +16,7 @@ export default {
   sections: [
     {
       heading: "Read a dark room",
-      body: "Compare Sun, Wind and Ship with Air and Lights. Lamps cut out first when supply and stored charge fall short. If air slows too, close doors and connect the ship.",
+      body: "Compare Sun, Wind and Ship with Air and Lights. Lamps cut out first when supply and stored charge fall short. If air slows too, close doors and connect the ship. The air readout counts down the seconds until your visor opens.",
       picture: photos.inside,
     },
     {

@@ -1,16 +1,18 @@
 // Runtime/HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
 import { kg, shell } from "../../lib/stock";
+// Runtime/Substance.cs (Bars), CrewHomes.cs.
 export default {
   name: "First home",
   since: "0047",
-  changed: "0175",
+  changed: "0176",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
   facts: [
     ["Free flight", "1,200", "kg blocks"],
-    ["Steel, glass, aluminium, wire and cells", "50", "kg each"],
+    ["Free flight, steel, glass, aluminium and wire", "50", "kg each"],
+    ["Free flight, carbon, cells, circuits and hard alloy", "50", "kg each"],
     ["New journey", "180", "kg blocks"],
     ["Ship supply range", "60", "m"],
     ["One cell with a door", String(shell), "kg"],
@@ -28,7 +30,7 @@ export default {
   sections: [
     {
       heading: "Draw one square",
-      body: "Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. Z undoes the last placement.",
+      body: "Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, bring the bars for your parts in your own pack. Z undoes the last placement.",
       picture: photos.yard,
     },
     {

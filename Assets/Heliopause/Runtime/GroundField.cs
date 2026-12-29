@@ -18,9 +18,12 @@ namespace Heliopause
         public GroundKind kind;
         public bool level;
         // Of the terrain tool, and whether the hand is still on it.
-        public bool fine, live;
+        public bool fine, live, sand;
         public GroundForm form;
         public float crest;
+
+        public readonly bool Trench => fine && sand && form!=GroundForm.Round;
+        public readonly float Roof => Trench ? (form==GroundForm.Plane?GroundField.Over:GroundField.Tall*radius) : .95f*radius;
 
         // The bank by itself, and then everything that the stroke can touch.
         public readonly void Bank(out float3 least,out float3 most)
@@ -345,7 +348,7 @@ namespace Heliopause
                 float over=(max(-along,along-1))*sqrt(flat)-.25f*op.radius;
                 ball=max(ball,max(along*op.run.y-p.y-op.radius*.62f+.14f*rough,over+.3f*rough));
             }
-            return solid ? ball : Run(p,op,ball,east,y,north,c,spoil,spoil?Heap:Bank,1,ref grain);
+            return solid ? ball : Run(p,op,ball,east,y,north,c,spoil,spoil || op.sand?Heap:Bank,op.sand?.3f:1,ref grain);
         }
 
         // The bank above a bore, on its way from a wall to its angle of rest.
@@ -353,7 +356,7 @@ namespace Heliopause
         {
             sincos(lerp(1.48f,rest,op.settle),out float sine,out float cosine);
             // Earth above a bore stays up only while rock carries it.
-            float from=0, to=1, roof=c.head-op.y-.95f*op.radius;
+            float from=0, to=1, roof=c.head-op.y-op.Roof;
             if(!spoil)
             {
                 if(abs(op.run.y)<.001f) { if(roof>0) return ball; }
@@ -365,14 +368,18 @@ namespace Heliopause
             }
             var q=p-op.run*Foot(p,op,op.run.y,sine,cosine,from,to);
             float edge=length(q.xz), reach=op.radius, up=c.head-(y-q.y);
-            if(!spoil && up>-op.radius*cosine)
+            // A passage opens from the edges of its floor. A cone tangent
+            // to a round bore would scoop out the floor itself.
+            if(op.Trench) reach=op.radius*sine;
+            else if(!spoil && up>-op.radius*cosine)
                 reach=sqrt(max(0,op.radius*op.radius-up*up))*sine-up*cosine;
             if(edge*cosine+q.y*sine<0) return ball;
             float face=edge*sine-q.y*cosine-reach;
             // A face of 72 degrees through the bank at the crown.
             if(op.fine) face=max(face,(edge-Crown)*.951f-(q.y-(Crown*sine-reach)/cosine)*.309f);
             grain.Clods(east,y,north,out float slides);
-            return min(ball,face+ragged*slides*min(1,1.2f*op.radius));
+            face+=ragged*slides*min(1,1.2f*op.radius);
+            return min(ball,op.Trench?max(-q.y,face):face);
         }
 
         // The foot of a heap lies on the lowest ground that it covers, which

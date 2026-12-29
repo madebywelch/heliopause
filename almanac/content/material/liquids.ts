@@ -1,11 +1,12 @@
 import { wells } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from Pools.cs and WellState.cs. Steps: docs/flight-guide.md, Drilling.cs
-// (level ground, 3,000 m), FreightEconomy.cs and docs/flight-guide.md (terminals and their tanks).
+// (level ground, 3,000 m), FreightEconomy.cs (ship services).
+// Runtime/FreightBoard.cs.
 export default {
   name: "Oil and brine",
   since: "0119",
-  changed: "0171",
+  changed: "0175",
   related: ["ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action: "Find a bed with the ore scanner, land the Turnstone over it and drill.",
@@ -40,7 +41,7 @@ export default {
     },
     {
       heading: "What it is for",
-      body: "What you pump stays in the Turnstone as weight. It can go back into the bed, but nobody buys it and no machine burns it. Paid loads are separate: freight terminals fill their own 600 L tanks with oil on Vesper and brine on Ochre, and you carry those.",
+      body: "What you pump stays in the Turnstone as weight. It can go back into the bed, but nobody buys it and no machine burns it.",
       picture: {
         src: "/well-pumping.webp",
         alt: "Turnstone stands lit in a dark meadow under heavy clouds.",

@@ -1,11 +1,12 @@
 // FloraLineage.cs (names, habitats), FloraGeometry.cs (heights, measured by the view vesper-plants),
 // Habitat.cs (glades), PlantLine.cs (cold), FloraShy.cs (Brook Lantern Mats), Forage.cs (grazing), GroundHand.cs (felling).
+// Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
   since: "0008",
-  changed: "0170",
+  changed: "0176",
   related: ["vesper", "lumen-plants", "soil-hose"],
-  summary: "Four kinds of plant cover Vesper: a tree, a fern, a creeping mat and a grass.",
+  summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
     "Take the life detector with 3, hold right click on a plant and read its name, its age and what it needs.",
   facts: [
@@ -21,7 +22,7 @@ export default {
   sections: [
     {
       heading: "Tidewillow",
-      body: "The only tree here. Its fronds hang from the boughs like curtains. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. It falls away from you. Plants grow faster in the gap it leaves.",
+      body: "The only tree here. Its fronds hang from the boughs like curtains. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. It falls away from you. Plants grow faster in the gap. Grass returns before ferns.",
       picture: {
         src: "/plants-tidewillow.webp",
         alt: "The sun shines through the hanging fronds of a Tidewillow in front of a mountain.",
@@ -37,7 +38,7 @@ export default {
     },
     {
       heading: "Lantern Mat",
-      body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, feels your steps. It folds up, slides into the ground and shuts a lid. Stand still for a minute and it comes back. At night it stays down.",
+      body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, hides from footsteps, passing trikes and landing ships. It folds up, slides into the ground and shuts a lid. Stand still for a minute and it comes back. At night it stays down.",
       picture: {
         src: "/plants-lantern.webp",
         alt: "Two orange bulbs hang from bent stalks over broad leaves, a parked ship behind them.",
@@ -45,7 +46,7 @@ export default {
     },
     {
       heading: "Ribbon Sedge",
-      body: "The grass of Vesper, and what Reedharts graze on. It bends under your boots and goes further into the cold than any other plant here. Where it ends, the ground stays frozen.",
+      body: "Reedharts graze this grass. It bends under your boots and reaches the edge of permanently frozen ground. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",

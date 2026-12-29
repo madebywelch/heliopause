@@ -112,7 +112,7 @@ namespace Heliopause
             if(action is FreightAction.Strap or FreightAction.Unstrap)
             {
                 // The captain and the guest both know the vehicle by its last pose.
-                if(Get<CrewTrikes>()?.TryPose(Me.Aboard,bed/VehicleBed.Receivers,out var ride)!=true || ride.Riding || ride.Loose ||
+                if(Get<CrewTrikes>()?.TryPose(Me.Aboard,bed/VehicleBed.Receivers,out var ride)!=true || ride.Riding || ride.Loose || ride.Hung ||
                     !ride.In(Find(Me.Aboard).Frame,out var at)) return false;
                 var beds=VehicleSpec.Of(ride.Kind).Cargo;
                 int receiver=bed%VehicleBed.Receivers;
