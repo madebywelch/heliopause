@@ -178,6 +178,7 @@ namespace Heliopause
 
         void OnGUI()
         {
+            if(Snapshots.HidingText) return;
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
             if(game.Reading) return;
             var e=Event.current;

@@ -83,6 +83,7 @@ namespace Heliopause
         public HullDamage.ScourRecord Scour;
         // Sealing foam and the welds it left, with their age. Older saves have none.
         public string Foam;
+        public DungPat[] Dung;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
         public int[] Learned;
@@ -233,6 +234,7 @@ namespace Heliopause
                 if(cell?.Place==CellPlace.Ground) cell.Place=CellPlace.Lost;
             Trodden=null;
             PlantDamage=null;
+            Dung=null;
             Life=null; // The herds of other squares
         }
 

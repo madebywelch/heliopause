@@ -28,6 +28,7 @@ namespace Heliopause
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
         // CrewMortality must set the local ledger aside before loading this one.
+        internal DungPat[] ResumingDung => IsHost ? coming?.Dung : null;
         internal string ResumingLife => IsHost ? coming?.Life : null;
         // If the solo flight is on different terrain, retain this crew's own survey.
         internal List<SurfacePinRecord> Landmarks => Journey.Keeps ? Journey.Places : coming?.SurfacePins;
@@ -143,6 +144,7 @@ namespace Heliopause
                 // The ship is parked. Its pilot still owns the live world.
                 own.Ground=GroundLog.Capture();
                 own.Life=LifeLedger.Save();
+                own.Dung=game.Dung.ToArray();
                 own.Wells=game.Drill.Capture();
                 game.weather.GetComponent<FloraField>()?.Capture(own);
             }
@@ -336,6 +338,7 @@ namespace Heliopause
             if(!host)
             {
                 state.Trodden=null;
+                state.Dung=null;
                 state.Ground=state.Life=state.PlantDamage=null;
             }
             return state;

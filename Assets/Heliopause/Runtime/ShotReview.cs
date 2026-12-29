@@ -70,7 +70,7 @@ namespace Heliopause
             };
         }
 
-        const int MaxSource=32*1024*1024, MaxImage=4*1024*1024;
+        const int MaxSource=32*1024*1024, MaxImage=ShotDelivery.MaxBody-ShotReport.MaxText-1;
         // The shot as it was taken. It becomes a report only when somebody opens the review.
         Record? held;
         string[] lines;
@@ -79,30 +79,49 @@ namespace Heliopause
         float readUntil,nextRead;
         internal int Number => number;
         internal bool Reviewing => Preview;
-        internal bool CanReview => source!=null && !Reviewing && !Sensitive;
+        internal bool CanReview => source!=null && crewShot==WithCrew && !Reviewing && !Sensitive;
         internal Texture2D Preview { get; private set; }
         internal ShotReport Report { get; private set; }
         internal ReadOnlyMemory<byte> Image { get; private set; }
         internal string Note="";
-        bool PrivateContent => game.Writing || game.Crew?.Connecting==true || game.Chat && game.Chat.enabled;
-        bool Unsafe => PrivateContent || game.Crew?.Active==true || game.Boarding || game.Lost || game.Hands.Context==Ctx.Entry;
+        bool PrivateContent => game.Writing || game.Crew?.Connecting==true || (!WithCrew && game.Chat && game.Chat.enabled);
+        bool WithCrew => game.Crew?.Active==true;
+        bool Unsafe => PrivateContent || game.Boarding || game.Lost || game.Hands.Context==Ctx.Entry || (Busy && crewShot!=WithCrew);
         bool Sensitive => Unsafe || PrivateScreen;
-        bool PrivateScreen => PrivateContent || GetComponent<Instruments>() is { } ui &&
+        // A picture for a report is taken without the menu, so its pages show nothing.
+        bool PrivateScreen => PrivateContent || !Framing && GetComponent<Instruments>() is { } ui &&
             (ui.Capturing || ui.SettingsPage==SettingsTable.Crew && (game.Paused || game.TitleSettings));
 
         internal bool SafeReview => Reviewing && !Unsafe;
 
-#if UNITY_EDITOR
-        internal bool TrySynthetic(Action<byte[]> sink)
+        // Somebody asked in the menu to report a problem and there is no shot yet.
+        // The menu stays away until the game took one.
+        internal bool Framing { get; private set; }
+        bool framed;
+        internal bool CanFrame => !Reviewing && !Framing && !Busy && !waitingForFile && !Unsafe;
+
+        internal void Frame()
         {
-            if(!SafeReview || Report.Write(Note,Image.Span) is not { } body) return false;
-            sink(body);
-            return true;
+            if(!CanFrame) return;
+            Framing=true;
+            framed=false;
         }
-#endif
+
+        void AdvanceFrame()
+        {
+            if(!framed)
+            {
+                framed=true;
+                Take();
+                return;
+            }
+            Framing=false;
+            GetComponent<Instruments>().OpenReport();
+        }
 
         internal void Dismiss()
         {
+            ForgetDelivery();
             waitingForFile=false;
             source=null;
             held=null;
@@ -196,7 +215,8 @@ namespace Heliopause
                     }
                     finally { RenderTexture.active=previous; RenderTexture.ReleaseTemporary(target); }
                 }
-                var jpeg=picture.EncodeToJPG(90);
+                byte[] jpeg=null;
+                for(int quality=90;quality>=30 && (jpeg==null || jpeg.Length>MaxImage);quality-=15) jpeg=picture.EncodeToJPG(quality);
                 if(jpeg==null || jpeg.Length is 0 or >MaxImage || !picture.LoadImage(jpeg,true)) return false;
                 var folders=GameLog.Folders();
                 var report=ShotReport.From(Facts(held.Value,lines,folders,GameLog.Names(game.Crew?.Name)),jpeg,w,h);
@@ -242,6 +262,7 @@ namespace Heliopause
         GUIStyle noteStyle;
         int returnFocus;
         bool focusNote;
+        float openedAt;
         (string name,string value)[] summary;
         string[] everything;
         int firstLine;
@@ -255,8 +276,28 @@ namespace Heliopause
             if(!NoticeAvailable || !shots.OpenReview()) return;
             if(game.AtTitle) OpenTitleSettings();
             else game.SetPaused(true);
-            returnFocus=0;
+            BeginReview(0);
+        }
+
+        internal void OpenReport()
+        {
+            if(Choosing && shots.OpenReview()) BeginReview(0);
+        }
+
+        void BeginReview(int focus)
+        {
+            returnFocus=focus;
             focusNote=true;
+            openedAt=Time.unscaledTime;
+        }
+
+        // The press that opened the review must not send it as well.
+        bool Settled => Time.unscaledTime-openedAt>.5f;
+
+        void LeaveReview()
+        {
+            if(shots.Sending) shots.StopSending();
+            else CloseReview();
         }
 
         void CloseReview()
@@ -274,7 +315,13 @@ namespace Heliopause
         bool ReviewInput(Hands hands)
         {
             var step=hands?.OnPad==true ? hands.Step() : MenuStep.None;
-            if(!Choosing || !shots.SafeReview || hands?.Down(Act.Menu)==true || step==MenuStep.Use) CloseReview();
+            if(!Choosing || !shots.SafeReview) CloseReview();
+            else if(hands?.Down(Act.Menu)==true) LeaveReview();
+            else if(step==MenuStep.Use)
+            {
+                if(shots.Arrived || shots.Refused) CloseReview();
+                else if(Settled) shots.Send();
+            }
             else if(step is MenuStep.NextPage or MenuStep.LastPage) ReadEverything();
             else if(step is MenuStep.Up or MenuStep.Down) firstLine+=step==MenuStep.Down?PageLines/2:-PageLines/2;
             return true;
@@ -312,8 +359,8 @@ namespace Heliopause
             GUI.depth=-12;
             Fill(0,0,w,h,CabinLight.Hull);
             GUI.BeginGroup(new Rect((w-932)/2,(h-598)/2,932,598));
-            Text(0,0,$"Review feedback   /   Shot {shots.Number}",26,frost);
-            Plain(500,8,"Local only     /     Nothing is sent yet",16,water,432,TextAnchor.MiddleRight);
+            Text(0,0,$"Report a problem   /   Shot {shots.Number}",26,frost);
+            Plain(500,8,shots.Arrived?"Arrived":shots.Sending?"Sending":shots.Frozen?"Not confirmed":"Nothing is sent yet",16,water,432,TextAnchor.MiddleRight);
             Fill(0,52,932,1,rail);
             Fill(0,72,608,342,CabinLight.Recess);
             if(everything!=null) DrawEverything();
@@ -341,17 +388,26 @@ namespace Heliopause
             Plain(182,427,"The image and your words may identify you or others.",14,muted,426,TextAnchor.MiddleRight);
             noteStyle??=new GUIStyle(GUI.skin.textArea){ fontSize=16,wordWrap=true,richText=false,padding=new RectOffset(10,10,8,8) };
             GUI.SetNextControlName("Shot note");
+            bool enabled=GUI.enabled;
+            GUI.enabled=enabled && !shots.Frozen;
             shots.Note=GUI.TextArea(new Rect(0,462,608,76),shots.Note,noteStyle);
+            GUI.enabled=enabled;
             if(focusNote) { GUI.FocusControl("Shot note"); focusNote=false; }
             string issue=Snapshots.Problem(shots.Note);
-            Plain(0,541,issue==""?"Closing this review discards your note. The screenshot stays in Shots.":issue,14,issue==""?muted:amber,608,TextAnchor.MiddleLeft);
-            Plain(0,563,"Once sent, a report goes to the makers and is kept for up to a year. Nobody answers.",14,frost,932,TextAnchor.MiddleLeft);
-            string keep=game.Hands.OnPad?$"{Hands.Sign(Btn.Cross)}  Keep local":"Keep local";
-            string open=everything!=null?"Show the picture":"Read everything";
-            bool close=Button(new Rect(636,462,296,42),keep,true);
-            if(Button(new Rect(636,512,296,42),game.Hands.OnPad?$"{Hands.Sign(Btn.R1)}  {open}":open)) ReadEverything();
+            string say=shots.Said ?? (issue==""?"Closing this discards your note. The screenshot stays in Shots.":issue);
+            Plain(0,541,say,14,shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,608,TextAnchor.MiddleLeft);
+            Plain(0,563,"Goes to the makers, is stored privately and deleted after 365 days. Nobody answers.",14,frost,608,TextAnchor.MiddleLeft);
+            bool pad=game.Hands.OnPad, over=shots.Arrived || shots.Refused;
+            string Signed(Btn button,string label) => pad?$"{Hands.Sign(button)}  {label}":label;
+            GUI.enabled=enabled && shots.CanSend;
+            bool send=Button(new Rect(636,458,296,36),shots.Arrived?"Arrived":shots.Refused?"Not accepted":shots.Sending?"Sending":
+                Signed(Btn.Cross,shots.Frozen?"Send again":"Send"),!over);
+            GUI.enabled=enabled;
+            bool close=Button(new Rect(636,500,296,36),over?Signed(Btn.Cross,"Close"):Signed(Btn.Circle,shots.Sending?"Stop":shots.Frozen?"Close":"Keep local"),over);
+            if(Button(new Rect(636,542,296,36),Signed(Btn.R1,everything!=null?"Show the picture":"Read everything"))) ReadEverything();
             GUI.EndGroup();
-            if(close) CloseReview();
+            if(send && Settled) shots.Send();
+            else if(close) LeaveReview();
         }
     }
 }

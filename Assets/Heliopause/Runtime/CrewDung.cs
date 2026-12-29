@@ -1,0 +1,141 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // The herd's observer knows about meals. Only the host removes a pat.
+    internal sealed class CrewDung : CrewReplica
+    {
+        enum Op : byte { Drop, Weather, Pick, Return }
+        readonly DungPat[] solo;
+        // A guest may lose the last free slot between reaching and receiving.
+        readonly Dictionary<int,DungPat> handed=new();
+        internal override void Left(int peer) => handed.Remove(peer);
+
+        internal CrewDung(CrewSession crew,Expedition game):base(crew,game)
+        {
+            solo=game.Dung.ToArray();
+            game.RestoreDung(crew.ResumingDung);
+        }
+
+        public override void Dispose() => game.RestoreDung(solo);
+
+        internal bool Local => Authority(crew.LocalPeer,CrewWildlife.AuthorityRadius)==crew.LocalPeer;
+
+        void Publish(Op op,DungPat pat,int winner=-1,int target=-1)
+        {
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)op);
+            w.Write(pat.id);
+            if(op==Op.Pick) w.Write(winner);
+            else if(op!=Op.Return)
+            {
+                if(op==Op.Drop) { w.Write(pat.east); w.Write(pat.north); w.Write((byte)pat.units); }
+                w.Write(pat.dry);
+                w.Write(Mathf.Min(1,pat.rain));
+            }
+            Send(bytes.ToArray(),target);
+        }
+
+        internal override void Joined(int peer)
+        {
+            foreach(var pat in game.Dung) Publish(Op.Drop,pat,target:peer);
+        }
+
+        internal void Drop(DungPat pat)
+        {
+            if(Local) Submit(Op.Drop,pat);
+        }
+
+        internal void Expose(DungPat pat) => Submit(Op.Weather,pat);
+        internal void Pick(DungPat pat) => Submit(Op.Pick,pat,crew.LocalPeer);
+
+        void Submit(Op op,DungPat pat,int winner=-1)
+        {
+            if(!crew.IsHost) Publish(op,pat,winner,0);
+            else if(Apply(op,pat,winner)) Publish(op,pat,winner);
+        }
+
+        bool Apply(Op op,DungPat pat,int winner)
+        {
+            int i=game.PatIndex(pat.id);
+            if(op==Op.Drop)
+            {
+                if(i>=0 || game.Dung.Count>=DungPat.Capacity) return false;
+                game.Dung.Add(pat);
+                return true;
+            }
+            if(i<0) return false;
+            if(op==Op.Weather)
+            {
+                if(pat.rain>=1) game.Dung.RemoveAt(i);
+                else game.Dung[i]=pat;
+                return true;
+            }
+            if(game.TakePat(pat.id,winner==crew.LocalPeer?game.Pack.Store:null)) return true;
+            if(!crew.IsHost)
+            {
+                game.Dung.RemoveAt(i);
+                Publish(Op.Return,pat,target:0);
+                game.CrewNotice("Pack full");
+            }
+            return false;
+        }
+
+        internal override Verdict Receive(int source,BinaryReader r)
+        {
+            if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
+            var op=(Op)r.ReadByte();
+            long id=r.ReadInt64();
+            int i=game.PatIndex(id);
+            var pat=i<0?new DungPat{id=id}:game.Dung[i];
+            if(op==Op.Return)
+            {
+                if(!crew.IsHost || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+                if(!handed.TryGetValue(source,out var given) || given.id!=id) return Verdict.Ignored;
+                handed.Remove(source);
+                Submit(Op.Drop,given);
+                return Verdict.Applied;
+            }
+            int winner=-1;
+            if(op==Op.Pick)
+            {
+                winner=r.ReadInt32();
+                if(winner<0 || crew.IsHost && winner!=source) return Verdict.Malformed;
+            }
+            else
+            {
+                if(op==Op.Drop) { pat.east=r.ReadDouble(); pat.north=r.ReadDouble(); pat.units=r.ReadByte(); }
+                else if(op!=Op.Weather) return Verdict.Malformed;
+                pat.dry=r.ReadSingle();
+                pat.rain=r.ReadSingle();
+                if(!(pat.dry is >=0 and <=1 && pat.rain is >=0 and <=1) || op==Op.Drop && !pat.Valid) return Verdict.Malformed;
+            }
+            if(r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            if(op!=Op.Drop && i<0) return Verdict.Ignored;
+            if(crew.IsHost)
+            {
+                if(Vessel(source) is not {} ship || Pilot(source) is not {} pilot) return Verdict.Ignored;
+                var f=ship.Frame;
+                var p=pilot.Frame;
+                if(f.World!=0 || f.Orbit || f.InTransfer || p.Lost) return Verdict.Ignored;
+                var feet=p.Outside?f.Rotation*p.Feet:Vector3.zero;
+                double radius=OceanWorld.RadiusOf(0);
+                double d=pat.Distance(f.Latitude*radius+feet.x,f.Longitude*radius+feet.z);
+                if(op==Op.Pick ? !p.Outside || d>36 :
+                    d>400*400 || Authority(source,CrewWildlife.AuthorityRadius)!=source) return Verdict.Ignored;
+            }
+            if(!Apply(op,pat,winner)) return Verdict.Ignored;
+            if(crew.IsHost)
+            {
+                if(op==Op.Pick) handed[source]=pat;
+                Publish(op,pat,winner);
+            }
+            return Verdict.Applied;
+        }
+    }
+}

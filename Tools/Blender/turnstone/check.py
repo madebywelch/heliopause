@@ -202,7 +202,11 @@ def clear(solid, p, rad=R, low=None, tall=TALL):
     return least, who
 
 
-ROUTES = {"ground to lock": [(4.9, 5.05), (4.3, 5.05), (3.6, 5.05), (2.4, 5.05), (1.3, 5.05)], "lock to the driller's stand": [(1.3, 5.05), (1.64, 4.6), (1.52, 3.80), (1.0, 3.60), (0, 3.68), (-1.0, 3.68), (-1.53, 3.60), (-1.53, 2.80)], "drill room, port side aft": [(-1.53, 2.80), (-1.535, 1.55), (-1.535, .95)], "drill room, starboard side aft": [(1.0, 3.66), (1.54, 3.3), (1.535, 1.55), (1.535, .95)],
+# Walking ends at Rungway.Root(0) and resumes at BoardingLadder.Refresh's Stand.
+# The doors-return check takes the player across the rungs in both directions.
+ROUTES = {"ground to ladder": [(4.9, 5.05), (4.3, 5.05), (3.525, 5.05)],
+          "ladder to lock": [(2.27, 5.05), (1.3, 5.05)],
+          "lock to the driller's stand": [(1.3, 5.05), (1.64, 4.6), (1.52, 3.80), (1.0, 3.60), (0, 3.68), (-1.0, 3.68), (-1.53, 3.60), (-1.53, 2.80)], "drill room, port side aft": [(-1.53, 2.80), (-1.535, 1.55), (-1.535, .95)], "drill room, starboard side aft": [(1.0, 3.66), (1.54, 3.3), (1.535, 1.55), (1.535, .95)],
           "lock to workshop": [(1.3, 5.05), (1.0, 4.92), (-.3, 4.92), (-.9, 5.0), (-.45, 5.6)], "workshop to cab": [(-.9, 5.0), (-1.44, 5.2), (-1.44, 7.18), (-.9, 7.30), (-.7, 8.3)], "cab to stores": [(-.7, 8.3), (.2, 8.35), (1.08, 8.2), (1.09, 7.9), (1.09, 7.46)], "deck, starboard": [(1.76, 3.75), (1.76, .4), (1.79, -.2), (1.79, -1.3), (1.76, -5.6)], "deck, port": [(-1.76, 3.75), (-1.76, .4), (-1.79, -.2), (-1.79, -1.3), (-1.76, -5.6)]}
 START = {"ground": 0.0, "deck": 3.472, "drill": F.FP, "cab": F.F2}
 LOW = {"cab to the loft, crouching": [(-.7, 8.3), (-.19, 7.4), (-.19, 5.82)]}

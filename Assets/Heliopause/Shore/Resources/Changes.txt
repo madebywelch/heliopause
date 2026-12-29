@@ -1,3 +1,8 @@
+0235
+- Pick up dung where Vesper grazers rest before rain washes it away
+- Report a problem from the pause menu. Sending opens soon
+- Report problems while flying with friends without sharing chat
+
 0234
 - Deep snow on Ochre now hides Panewort until the snow melts
 - Lifted Ribbon Sedge comes up in torn, dark soil with hanging roots

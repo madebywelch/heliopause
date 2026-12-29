@@ -37,7 +37,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -755,7 +755,7 @@ namespace Heliopause
             Plate(new Rect(824,110,300,232),CabinLight.Raised,7);
             KitImage(item,new Rect(827,120,294,207));
             Text(824,357,about.Name,23,Ivory,230);
-            Text(1044,362,$"{about.Kg:0.0} kg",15,SteelText,80,true);
+            Text(1044,362,about.Kg<.05f?$"{about.Kg*1000:0} g":$"{about.Kg:0.0} kg",15,SteelText,80,true);
             Text(824,393,oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
             Paragraph(new Rect(824,430,300,92),kit.Delivery??about.Purpose,15,SteelText);
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";

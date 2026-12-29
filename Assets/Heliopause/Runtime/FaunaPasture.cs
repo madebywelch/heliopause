@@ -103,23 +103,27 @@ namespace Heliopause
         }
 
         // Several slow pulls, down to the stubble that it grows from again.
-        void CropPlanted(ref Browse plot,in CrewPlants.Change plug,float dt)
+        float CropPlanted(ref Browse plot,in CrewPlants.Change plug,float dt)
         {
             const float duration=9;
             double now=game.EcologyTime;
-            float left=Mathf.Max(Stubble,plug.Blades(now)-dt*(1-Stubble)/duration);
+            float before=plug.Blades(now);
+            float left=Mathf.Max(Stubble,before-dt*(1-Stubble)/duration);
             int shoot=ShootAt(plug.Bed,out var patch);
             float renewal=shoot>=0?patch.plants[shoot].ecology.Regrowth:plug.renewal>0?plug.renewal:.5f;
-            if(!BiteSedge(plug.bedX,plug.bedZ,plug.bedSite,left,renewal,now)) return;
+            if(!BiteSedge(plug.bedX,plug.bedZ,plug.bedSite,left,renewal,now)) return 0;
             if(shoot>=0)
             {
                 patch.plants[shoot].remaining=left;
                 Resize(ref patch.plants[shoot],3);
             }
             (plot.remaining,plot.clipped,plot.clippedAt,plot.renewal,plot.changed)=(left,left,now,renewal,true);
-            if(left>Eaten) return;
-            plot.owner=0;
-            CompletedMeals++;
+            if(left<=Eaten)
+            {
+                plot.owner=0;
+                CompletedMeals++;
+            }
+            return Mathf.Clamp((before-left)*duration/(1-Stubble),0,dt);
         }
 
         // Do plants stand in full here? Farther out there is only turf to crop.

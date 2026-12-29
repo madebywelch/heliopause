@@ -1,7 +1,14 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
@@ -13,6 +20,36 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        // The service that stores reports, and every way it can fail. Nothing here leaves the machine.
+        sealed class Mailbox : HttpMessageHandler
+        {
+            internal readonly List<byte[]> Bodies=new();
+            internal volatile string Fault="";
+            internal Func<HttpResponseMessage> Next;
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+            {
+                var body=await request.Content.ReadAsByteArrayAsync();
+                if(request.Method!=HttpMethod.Post || request.RequestUri.AbsoluteUri!="https://heliopause-reports.madebywelch.com/report" ||
+                    request.Headers.Any() || request.Content.Headers.ContentType.ToString()!="application/vnd.heliopause.report") Fault="a wrong request";
+                Bodies.Add(body);
+                if(Next!=null) return Next();
+                await Task.Delay(30000,token);
+                return null;
+            }
+        }
+
+        // A window that draws the review and takes real clicks.
+        sealed class ReviewDesk : EditorWindow
+        {
+            internal Action Draw;
+            internal Vector2 Landed;
+            void OnGUI()
+            {
+                if(Event.current.type==EventType.MouseDown) Landed=Event.current.mousePosition;
+                Draw?.Invoke();
+            }
+        }
+
         [LookView("shot-review")]
         static IEnumerator ShotReview(Vector3 spot,Vector3 light)
         {
@@ -43,10 +80,28 @@ namespace Heliopause
                 Set(field,home+" 192.0.2.1");
             Set("FramesPerSecond",float.NaN);
             Set("RenderScale",float.PositiveInfinity);
-            int calls=0;
-            void Sink(byte[] body)
+            var mail=new Mailbox();
+            using var http=new HttpClient(mail);
+            shots.Client=http;
+            HttpResponseMessage Say(int status,string json="{}") => new((HttpStatusCode)status){ Content=new StringContent(json) };
+            string Digest(byte[] body)
             {
-                calls++;
+                using var hash=SHA256.Create();
+                return string.Concat(hash.ComputeHash(body).Select(x=>x.ToString("x2")));
+            }
+            IEnumerator Answered()
+            {
+                double end=Time.realtimeSinceStartupAsDouble+10;
+                while(shots.Sending && Time.realtimeSinceStartupAsDouble<end) yield return null;
+                Require(!shots.Sending,"an answer ends the sending");
+            }
+            IEnumerator Settle(float seconds=.7f)
+            {
+                double end=Time.realtimeSinceStartupAsDouble+seconds;
+                while(Time.realtimeSinceStartupAsDouble<end) yield return null;
+            }
+            void Inspect(byte[] body)
+            {
                 int end=Array.IndexOf(body,(byte)'\n');
                 string text=System.Text.Encoding.UTF8.GetString(body,0,end);
                 // The graphics field keeps the name of the file, never its folder.
@@ -54,9 +109,9 @@ namespace Heliopause
                 int leak=rest.IndexOf("canary",StringComparison.Ordinal);
                 Require(rest!=text && leak<0 && !rest.Contains(Application.persistentDataPath) && !rest.Contains("192.0.2.1"),
                     leak<0 ? "nothing private leaves the record" : "found "+rest.Substring(leak,Math.Min(40,rest.Length-leak)));
-                Require(text.Contains("\"Note\":\"\"") && !text.Contains("\"Ship\"") && !text.Contains("\"World\":\"/") && text.Contains("\"Id\":\""+shots.Report.Id),
+                Require(text.EndsWith("\"Note\":\"\"}") && !text.Contains("\"Ship\"") && !text.Contains("\"World\":\"/") && text.Contains("\"Id\":\""+shots.Report.Id),
                     "unknown names are left out");
-                Require(body.AsSpan(end+1).SequenceEqual(shots.Image.Span) && shots.Image.Length<=4194304 && body[end+1]==255 && body[end+2]==216 &&
+                Require(body.AsSpan(end+1).SequenceEqual(shots.Image.Span) && body.Length<=ShotDelivery.MaxBody && body[end+1]==255 && body[end+2]==216 &&
                     shots.Preview.width<=1920 && shots.Preview.height<=1080,"one bounded preview JPEG and blank note");
             }
             void Saved()
@@ -64,14 +119,40 @@ namespace Heliopause
                 void Put(string key,object value)=>type.GetField(key,Instance).SetValue(shots,value);
                 Put("file",file);
                 Put("number",12);
-                Put("held",record);
-                Put("lines",GameLog.Latest());
+                type.GetMethod("Hold",Instance).Invoke(shots,new[]{record});
                 Put("asked",Time.unscaledTime);
                 type.GetMethod("Saved",Instance).Invoke(shots,new object[]{bytes});
             }
+            // Keep the invented roster within one frame, away from the network tick.
+            var crew=game.Crew;
+            var pilots=crew.Pilots;
+            var me=new CrewPilot { Name="PilotCanary" };
+            var friend=new CrewPilot { Peer=1,Name="GuestCanary" };
+            try
+            {
+                typeof(CrewSession).GetProperty("Me").SetValue(crew,me);
+                typeof(CrewSession).GetProperty("Pilots").SetValue(crew,new[]{me,friend});
+                game.Chat.enabled=true;
+                Set("Message","GuestCanary joined");
+                Debug.Log("GuestCanary ChatCanary");
+                Saved();
+                Require(Snapshots.HidingText && Shader.GetGlobalFloat("_HideInstrumentText")==1,"crew capture masks HUD, feed and cockpit text");
+                Require(ui.NoticeAvailable && shots.OpenReview() && shots.SafeReview,"two pilots can review during a chat feed");
+                string facts=shots.Report.Facts.ToString();
+                Require(!facts.Contains("PilotCanary") && !facts.Contains("GuestCanary") && !facts.Contains("ChatCanary"),"crew report excludes names and chat");
+            }
+            finally
+            {
+                shots.Dismiss();
+                game.Chat.enabled=false;
+                typeof(CrewSession).GetProperty("Pilots").SetValue(crew,pilots);
+                typeof(CrewSession).GetProperty("Me").SetValue(crew,null);
+            }
+            yield return Frames(2);
+            Require(!Snapshots.HidingText && Shader.GetGlobalFloat("_HideInstrumentText")==0,"text returns after capture");
             Saved();
             yield return Frames(3);
-            Require(ui.NoticeAvailable && !game.Paused && !shots.TrySynthetic(Sink),"ignored notice leaves play alone");
+            Require(ui.NoticeAvailable && !game.Paused && !shots.Send(),"ignored notice leaves play alone");
             InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Middle));
             InputSystem.Update();
             yield return null;
@@ -82,19 +163,19 @@ namespace Heliopause
             foreach(var bad in new[]{"a@b.org","127.0.0.1","fe80::1",home,"C:\\canary","access_token=x","\ud800",new string('é',1025)})
             {
                 shots.Note=bad;
-                Require(!shots.TrySynthetic(Sink),"unsafe note blocked");
+                Require(!shots.Send(),"unsafe note blocked");
             }
             Require(Snapshots.Problem(new string('é',1024))=="","2048 UTF-8 bytes accepted");
             shots.Note="";
             game.Chat.enabled=true;
-            Require(!shots.TrySynthetic(Sink),"chat blocks sink");
+            Require(!shots.Send(),"chat blocks sending");
             game.Chat.enabled=false;
-            Require(shots.TrySynthetic(Sink) && calls==1,"explicit synthetic review only");
+            Inspect(shots.Report.Write("",shots.Image.Span));
             Press(Key.Escape);
             yield return null;
             Press();
             yield return Frames(2);
-            Require(!shots.Reviewing && !shots.TrySynthetic(Sink) && calls==1,"cancel discards review");
+            Require(!shots.Reviewing && !shots.Send() && mail.Bodies.Count==0,"cancel discards the review and sent nothing");
             game.SetPaused(false);
             yield return Frames(4);
             record=type.GetMethod("Describe",Instance).Invoke(shots,null);
@@ -120,8 +201,8 @@ namespace Heliopause
             Create(0);
             yield return Frames(4);
             File.Delete(file);
-            Require(game.Hands.OnPad && game.Paused && shots.Reviewing && shots.Number==12 && !shots.Busy && calls==1,
-                "DualSense Create opens without recapture or sink");
+            Require(game.Hands.OnPad && game.Paused && shots.Reviewing && shots.Number==12 && !shots.Busy && mail.Bodies.Count==0,
+                "DualSense Create opens without recapture or sending");
             Save("shot-review");
             void Shoulder(float value)
             {
@@ -136,8 +217,142 @@ namespace Heliopause
             yield return null;
             Shoulder(0);
             yield return Frames(3);
-            Require(shots.Reviewing && calls==1,"R1 reads everything and sends nothing");
+            Require(shots.Reviewing && mail.Bodies.Count==0,"R1 reads everything and sends nothing");
             Save("shot-everything");
+
+            // Every failure keeps the same bytes, and only a press sends them again.
+            void Cross(float value)
+            {
+                using(StateEvent.From(pad,out var ev))
+                {
+                    pad.buttonSouth.WriteValueIntoEvent(value,ev);
+                    InputSystem.QueueEvent(ev);
+                }
+                InputSystem.Update();
+            }
+            IEnumerator Tapped()
+            {
+                Cross(1);
+                yield return null;
+                Cross(0);
+                yield return Frames(2);
+            }
+            yield return Settle();
+            mail.Next=null;
+            yield return Tapped();
+            Require(shots.Sending,"Cross sends");
+            yield return Tapped();
+            yield return Settle(.2f);
+            Require(shots.Sending && mail.Bodies.Count==1 && !shots.Send(),"a second press while sending does nothing");
+            Require(mail.Bodies[0].AsSpan().SequenceEqual(shots.Report.Write("",shots.Image.Span)),"what goes out is the report under review");
+            Press(Key.Escape);
+            yield return null;
+            Press();
+            yield return Frames(2);
+            Require(shots.Reviewing && !shots.Sending && shots.Said==ShotDelivery.Unconfirmed,"stopping says that it may have arrived");
+            int sent=1;
+            foreach(var (what,next,said) in new (string,Func<HttpResponseMessage>,string)[]
+            {
+                ("a broken line",()=>throw new HttpRequestException("lost"),ShotDelivery.Unconfirmed),
+                ("a receipt for something else",()=>Say(201,"{\"receipt\":\""+new string('0',64)+"\"}"),ShotDelivery.Unconfirmed),
+                ("no receipt",()=>Say(201,"thanks"),ShotDelivery.Unconfirmed),
+                ("a redirect",()=>Say(302),ShotDelivery.Unconfirmed),
+                ("a closed service",()=>Say(503),"Reports cannot be taken right now. Try again later."),
+                ("a limit",()=>Say(429),"Too many reports for now. Try again later.")
+            })
+            {
+                mail.Next=next;
+                yield return Tapped();
+                yield return Answered();
+                yield return Settle(.2f);
+                Require(shots.Reviewing && !shots.Arrived && !shots.Refused && shots.Said==said && mail.Bodies.Count==++sent &&
+                    mail.Bodies[^1].AsSpan().SequenceEqual(mail.Bodies[0]),what+" keeps the same bytes and waits for a press");
+            }
+            Save("shot-again");
+            mail.Next=()=>Say(201,"{\"receipt\":\""+Digest(mail.Bodies[^1])+"\"}");
+            yield return Tapped();
+            yield return Answered();
+            yield return Frames(2);
+            Require(shots.Arrived && !shots.Send() && mail.Bodies.Count==sent+1 && mail.Bodies[^1].AsSpan().SequenceEqual(mail.Bodies[0]) && mail.Fault=="",
+                "the right receipt says that it arrived"+mail.Fault);
+            Save("shot-arrived");
+            yield return Tapped();
+            Require(!shots.Reviewing && game.Paused,"Cross closes what has arrived");
+
+            // The real line, without anybody at the other end.
+            foreach(string nowhere in new[]{"https://127.0.0.1:9/report","https://reports.invalid/report"})
+            {
+                var lost=Task.Run(()=>ShotDelivery.Send(ShotDelivery.Service,mail.Bodies[0],new CancellationTokenSource(20000).Token,nowhere));
+                while(!lost.IsCompleted) yield return null;
+                Require(lost.Result==(ShotDelivery.Outcome.Again,"No connection to the report service. Nothing was sent."),nowhere+" says that nothing was sent, "+lost.Result);
+            }
+
+            // From the pause menu without a shot: the game takes one without the menu.
+            string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"), profile=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",profile);
+            Save("pause-report");
+            Require(!shots.CanReview && shots.CanFrame,"the pause menu offers a report without a shot");
+            shots.Frame();
+            yield return Frames(2);
+            Save("report-frame");
+            string taken=(string)type.GetField("file",Instance).GetValue(shots);
+            Require(taken.StartsWith(profile),"one shot is asked for while the menu stays away");
+            for(int i=0;i<600 && !shots.Reviewing;i++) yield return null;
+            Require(shots.Reviewing && !shots.Framing && shots.Number==1 && File.Exists(taken) && mail.Bodies.Count==sent+1,"its review opens by itself and sends nothing");
+
+            // A click with the mouse, and a refusal that no further press can change.
+            shots.Note="It shook.";
+            yield return Settle();
+            mail.Next=()=>Say(409);
+            var desk=ScriptableObject.CreateInstance<ReviewDesk>();
+            var draw=typeof(Instruments).GetMethod("DrawReview",Instance);
+            desk.position=new Rect(0,0,1280,840);
+            desk.Draw=()=>{ if(shots.Reviewing) draw.Invoke(ui,new object[]{1280f,800f}); };
+            desk.ShowUtility();
+            yield return Frames(3);
+            void Mouse_(EventType what,Vector2 at) => desk.SendEvent(new Event{type=what,button=0,clickCount=1,mousePosition=at});
+            Mouse_(EventType.MouseDown,Vector2.one*20);
+            Mouse_(EventType.MouseUp,Vector2.one*20);
+            var shift=desk.Landed-Vector2.one*20;
+            for(int i=0;i<2;i++)
+            {
+                Mouse_(EventType.MouseDown,new Vector2(958,577)-shift);
+                Mouse_(EventType.MouseUp,new Vector2(958,577)-shift);
+            }
+            yield return Answered();
+            Require(mail.Bodies.Count==sent+2 && shots.Refused && !shots.Send(),"two quick clicks send once, and a refusal ends it");
+            Require(System.Text.Encoding.UTF8.GetString(mail.Bodies[^1]).Contains("\"Note\":\"It shook.\"}\n"),"the note goes along");
+            desk.Close();
+            Require(File.Exists(taken),"the screenshot stays in Shots");
+            Press(Key.Escape);
+            yield return null;
+            Press();
+            yield return Frames(2);
+            Require(!shots.Reviewing,"Escape closes it");
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",root);
+            Directory.Delete(profile,true);
+
+            // Grain makes the picture too large for quality 90.
+            var grain=new Texture2D(2,2,TextureFormat.RGB24,false);
+            grain.LoadImage(bytes);
+            var pixels=grain.GetPixels32();
+            var dice=new System.Random(7);
+            for(int i=0;i<pixels.Length;i++)
+            {
+                byte Rough(byte v) => (byte)Mathf.Clamp(v+dice.Next(-60,61),0,255);
+                pixels[i]=new Color32(Rough(pixels[i].r),Rough(pixels[i].g),Rough(pixels[i].b),255);
+            }
+            grain.SetPixels32(pixels);
+            int fine=grain.EncodeToJPG(90).Length, room=ShotDelivery.MaxBody-ShotReport.MaxText-1;
+            bytes=grain.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(grain);
+            File.WriteAllBytes(file,bytes);
+            Saved();
+            bool opened=shots.OpenReview();
+            File.Delete(file);
+            Require(opened && fine>room && shots.Image.Length<=room && shots.Report.Write("",shots.Image.Span)!=null,
+                $"{fine} bytes of picture at quality 90 became {shots.Image.Length}");
+            shots.Dismiss();
         }
     }
 }

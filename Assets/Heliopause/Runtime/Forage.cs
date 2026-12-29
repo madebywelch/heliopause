@@ -100,11 +100,11 @@ namespace Heliopause
         internal static bool Level(Vector2 offset,float rise,Vector3 slope) =>
             Mathf.Abs(offset.x*slope.x+offset.y*slope.z+rise*slope.y)<.14f;
 
-        internal void Bite(float dt)
+        internal float Bite(float dt)
         {
-            if(!field || !field.Standing(in target)) return;
-            field.Crop(in target,animal,dt);
+            if(!field || !field.Standing(in target)) return 0;
             stalled=0;
+            return field.Crop(in target,animal,dt);
         }
 
         internal void Reject()
@@ -282,19 +282,20 @@ namespace Heliopause
             else plots[i].owner=0;
         }
 
-        internal void Crop(in Forage.Root root,uint id,float dt)
+        internal float Crop(in Forage.Root root,uint id,float dt)
         {
-            if(!(dt>0) || !float.IsFinite(dt) || !CanBrowse(root.kind,root.x,root.z,root.site)) return;
+            if(!(dt>0) || !float.IsFinite(dt) || !CanBrowse(root.kind,root.x,root.z,root.site)) return 0;
             int i=Plot(root.east,root.north);
-            if(i<0 || plots[i].owner!=id) return;
-            if(Planted(in root,out var plug)) { CropPlanted(ref plots[i],in plug,dt); return; }
-            if(Locate(in root) is not Patch patch) return;
+            if(i<0 || plots[i].owner!=id) return 0;
+            if(Planted(in root,out var plug)) return CropPlanted(ref plots[i],in plug,dt);
+            if(Locate(in root) is not Patch patch) return 0;
             ref var plot=ref plots[i];
             ref var plant=ref patch.plants[root.index];
             bool fan=lines[plant.line].Thawfold;
-            if(fan && !OpenFan(in plant)) return;
+            if(fan && !OpenFan(in plant)) return 0;
             float limit=fan?FanBase:Stubble;
             float duration=3+.68f*plant.ecology.Forage;
+            float before=plant.remaining;
             plot.remaining=plant.remaining=Mathf.Max(limit,plant.remaining-dt*(1-Stubble)/duration);
             plot.renewal=plant.ecology.Regrowth;
             // The change per frame on Lumen is below float precision.
@@ -306,9 +307,12 @@ namespace Heliopause
                 plot.changed=true;
             }
             Resize(ref plant,root.kind);
-            if(plot.remaining>limit) return;
-            plot.owner=0;
-            CompletedMeals++;
+            if(plot.remaining<=limit)
+            {
+                plot.owner=0;
+                CompletedMeals++;
+            }
+            return Mathf.Clamp((before-plot.remaining)*duration/(1-Stubble),0,dt);
         }
 
         internal static float Regrow(int kind,float clipped,float renewal,double elapsed,int planet=0)

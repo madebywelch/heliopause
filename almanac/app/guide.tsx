@@ -5,7 +5,7 @@ import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start"
 const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
 export const shotReview =
-  "Press U or Create on a PlayStation controller. Flying solo, middle-click or press Create again while the shot number is visible. You can also choose Review feedback in Settings. Select Read everything to see the full report, including your position and frame times. Nothing is sent. Closing the review discards your note and keeps the picture in Shots.";
+  "Press U or Create on a PlayStation controller. Flying solo, middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. The game confirms when the report arrives. The makers store it privately and delete it after 365 days. Keep local discards your note and keeps the picture in Shots.";
 
 // Runtime/FlightOptions.cs and SettingsTable.cs.
 export const refresh =

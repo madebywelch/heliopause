@@ -122,6 +122,17 @@ namespace Heliopause
             Material[] palette;
             switch(item)
             {
+                case Tool.Dung:
+                    var pat=new MakerCasting();
+                    pat.Turn(0,Vector3.zero,new Vector2[]{new(0,0),new(92,0),new(100,14),new(93,31),new(72,39),new(77,48),new(65,62),new(41,66),new(31,72),new(0,69)},17);
+                    for(int i=0;i<17;i++)
+                    {
+                        float a=i*2.4f,r=68+12*Mathf.Sin(i*5);
+                        var at=new Vector3(r*Mathf.Cos(a),14,r*Mathf.Sin(a));
+                        pat.Turn(0,at,new Vector2[]{new(36,-16),new(39,0),new(32,18),new(17,26),new(0,28)},9);
+                        pat.Rod(1,at*.74f+Vector3.up*49,at*.55f+Vector3.up*55,1.6f,.7f);
+                    }
+                    return pat.Finish("Grazer dung",new[]{finish(0x49301b,0,.28f),finish(0xa27b45,0,.1f)},out used);
                 case Tool.Steel:
                     // Three cast bars with a groove to break them at.
                     palette=new[]{finish(0x8b9298,.82f,.55f),finish(0x565d63,.7f,.4f)};

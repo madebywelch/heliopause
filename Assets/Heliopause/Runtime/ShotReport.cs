@@ -63,7 +63,7 @@ namespace Heliopause
         }
 
         static byte[] Line(JToken token) => Encoding.UTF8.GetBytes(token.ToString(Formatting.None));
-        static string Hex(byte[] bytes) => string.Concat(bytes.Select(b=>b.ToString("x2",CultureInfo.InvariantCulture)));
+        internal static string Hex(byte[] bytes) => string.Concat(bytes.Select(b=>b.ToString("x2",CultureInfo.InvariantCulture)));
 
         static JObject Follow(JToken rule,JObject root) =>
             (string)rule["$ref"] is { } link ? (JObject)root["$defs"][link.Substring("#/$defs/".Length)] : (JObject)rule;

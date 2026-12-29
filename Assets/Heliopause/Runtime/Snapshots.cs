@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Heliopause
 {
-    // U takes a picture of exactly what the player sees and shows its number,
+    // U takes a picture and shows its number,
     // so they can say "shot 12". A record beside it says where to stand to see it again.
     [DisallowMultipleComponent]
     public sealed partial class Snapshots : MonoBehaviour
@@ -191,12 +191,13 @@ namespace Heliopause
         // it times out, let Unity take new pictures while this one drains.
         void Abandon()
         {
+            HideText(false);
             if(picture!=null) draining=picture;
             picture=null;
             asked=-1;
         }
 
-        void OnDisable() { Abandon(); Dismiss(); }
+        void OnDisable() { Framing=false; Abandon(); Dismiss(); }
         void OnApplicationQuit() { Abandon(); Dismiss(); }
 
         async Task<byte[]> Capture()
@@ -251,6 +252,7 @@ namespace Heliopause
 
         void Update()
         {
+            PollDelivery();
             if(history.Advance(Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime*1000,Application.isFocused,game.Paused))
             {
                 ref var sample=ref history.Latest;
@@ -262,6 +264,7 @@ namespace Heliopause
                 if(sample.Walking) sample.Feet=game.transform.position;
                 if(game.Crew?.Active==true) foreach(var pilot in game.Crew.Pilots) GameLog.Hide(pilot.Name);
             }
+            HideText(false);
             if(draining is { IsCompleted:true })
             {
                 if(draining.IsFaulted) Debug.LogWarning(draining.Exception.GetBaseException().Message);
@@ -269,6 +272,11 @@ namespace Heliopause
             }
             if(Busy && Sensitive) held=null;
             if(waitingForFile) ReadNative();
+            if(Framing && !Busy && !waitingForFile)
+            {
+                AdvanceFrame();
+                return;
+            }
             if(asked>=0)
             {
                 if(picture!=null)
@@ -293,6 +301,33 @@ namespace Heliopause
             if(!game.Reading && game.Hands.Down(Act.Picture) && !PrivateScreen) Take();
         }
 
+        bool crewShot;
+        internal static bool HidingText { get; private set; }
+
+        // Names can appear in prompts and in cached cockpit meshes as well as chat.
+        // Mask the rendered frame only, independent of how long PNG encoding takes.
+        static void HideText(bool hide)
+        {
+            if(HidingText==hide) return;
+            HidingText=hide;
+            Shader.SetGlobalFloat("_HideInstrumentText",hide?1:0);
+        }
+
+        void Hold(Record shot)
+        {
+            crewShot=WithCrew;
+            if(crewShot)
+            {
+                HideText(true);
+                // Free text can mention a pilot who already left the session.
+                shot.Message=null;
+                shot.Contacts=null;
+                lines=null;
+            }
+            else lines=GameLog.Latest();
+            held=shot;
+        }
+
         void Take()
         {
             try
@@ -302,7 +337,7 @@ namespace Heliopause
                 number=Next(Folder);
                 string name=Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
                 var shot=Describe();
-                if(!Sensitive) (held,lines)=(shot,GameLog.Latest());
+                if(!Sensitive) Hold(shot);
                 string record=JsonUtility.ToJson(shot,true);
                 using(var writer=new StreamWriter(File.Open(name+".json",FileMode.CreateNew,FileAccess.Write)))
                     writer.Write(record);
@@ -379,8 +414,8 @@ namespace Heliopause
             bool review=GetComponent<Instruments>().NoticeAvailable;
             if(CanReview && (game.Paused && !game.Pack.Open || game.TitleSettings)) return;
             bool pad=game.Hands.OnPad;
-            string action=pad ? game.Hands.Sony ? Hands.Sign(Btn.Create)+"  Review feedback" : "Review feedback in Settings"
-                : "Middle click   Review feedback";
+            string action=pad ? game.Hands.Sony ? Hands.Sign(Btn.Create)+"  Report a problem" : "Report a problem in the pause menu"
+                : "Middle click   Report a problem";
             string notice=review ? label+"     /     "+action : label;
             style??=new GUIStyle(GUI.skin.label){ alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold };
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);

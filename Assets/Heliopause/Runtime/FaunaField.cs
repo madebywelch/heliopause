@@ -121,6 +121,7 @@ namespace Heliopause
             public Herd.Member member;
             public Hunter hunt;
             public Forage forage;
+            public float forageGrams;
             public Trail trail;
             public Feet feet;
             public Vector2 breath;
@@ -577,7 +578,13 @@ namespace Heliopause
             bool feeding=a.food && state.Feeding && !p.Running && p.Speed<.10f &&
                 Vector2.Dot(p.Direction,plant.normalized)>.95f;
             // One that lifts its head over a planted tuft takes nothing until it is down again.
-            if(feeding && p.Graze>=.80f) a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt);
+            float chewed=0;
+            if(p.Graze>=.80f && !p.Running && p.Speed<.10f)
+            {
+                if(feeding) chewed=a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt);
+                else if(a.crop && a.mind.act==FaunaAct.Graze) chewed=dt;
+            }
+            if(world==0) Digest(ref a,chewed);
             if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
             p.Feeding=feeding;
             p.FeedingOn=feeding?a.forage.PlantName:null;
@@ -777,6 +784,7 @@ namespace Heliopause
             }
             draw&=!Sightlines.Of(game,game.eyes).Empty;
             if(draw) GeometryUtility.CalculateFrustumPlanes(game.eyes,planes);
+            if(world==0) PastureFloor(dt,draw);
             Rendered=0;
             int detailed=0;
             var camera=game.eyes.transform.position;

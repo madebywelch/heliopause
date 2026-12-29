@@ -248,6 +248,7 @@ namespace Heliopause
 
         internal bool MenuInput(Hands hands)
         {
+            if(shots.Framing) return true;
             if(shots.Reviewing) return ReviewInput(hands);
             if(hands==null || !Choosing) return false;
             List();
@@ -285,6 +286,7 @@ namespace Heliopause
 
         void SettingsPanel(float w,float h)
         {
+            if(shots.Framing) return;
             if(shots.Reviewing) { DrawReview(w,h); return; }
             List();
             var e=Event.current;
@@ -545,10 +547,11 @@ namespace Heliopause
             else if(!confirmQuit && FootButton(new Rect(RowsLeft,y,130,42),"Reset page")) confirmReset=true;
             if(keyNote!=null && !confirmReset && !confirmQuit) Line(RowsLeft+146,y+6,keyNote,amber,280);
             if(!confirmReset && !confirmQuit && keyNote==null && !Capturing && before==null && !PictureOptions.Racing &&
-                shots.CanReview && FootButton(new Rect(RowsLeft+146,y,259,42),$"Review feedback   /   Shot {shots.Number}"))
+                (shots.CanReview || shots.CanFrame) &&
+                FootButton(new Rect(RowsLeft+146,y,259,42),shots.CanReview?$"Report a problem   /   Shot {shots.Number}":"Report a problem"))
             {
-                returnFocus=GUIUtility.keyboardControl;
-                if(shots.OpenReview()) focusNote=true;
+                if(!shots.CanReview) shots.Frame();
+                else if(shots.OpenReview()) BeginReview(GUIUtility.keyboardControl);
                 else foot=0;
                 return;
             }

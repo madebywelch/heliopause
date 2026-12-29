@@ -13,6 +13,7 @@ Shader "Heliopause/Instrument"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             sampler2D _MainTex;
             float4 _MainTex_TexelSize;
+            float _HideInstrumentText;
             struct Display { float4 position : SV_POSITION; float2 uv:TEXCOORD0; float4 glyph:TEXCOORD1; float4 color:COLOR; };
             Display Vert(float3 p:POSITION, float4 uv:TEXCOORD0, float4 color:COLOR)
             {
@@ -22,6 +23,7 @@ Shader "Heliopause/Instrument"
                 float2 inset=abs(_MainTex_TexelSize.xy)*.5;
                 o.glyph=float4(min(uv.xy,uv.zw)+inset,max(uv.xy,uv.zw)-inset);
                 o.color=color;
+                if(uv.x>=0 && _HideInstrumentText>0) o.color.a=0;
                 return o;
             }
             half Ink(float2 uv,float4 glyph)
