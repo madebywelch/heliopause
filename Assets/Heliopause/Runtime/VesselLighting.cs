@@ -14,7 +14,6 @@ namespace Heliopause
         public const float Blend=.17f;
         public static readonly Bounds Cabin=Box(new(-3.8f,-.23f,-5.95f),new(3.8f,2.66f,11.25f)),
             Machinery=Box(new(-2.4f,-.35f,-5.25f-4.7f),new(2.4f,2.5f,-5.25f)),
-            Hold=Box(new(-2.25f,-.23f,-17.34f),new(2.25f,2.78f,-9.32f)),
             // The hauler's, from the bow: cell and cab over their steps, lock, hold.
             Cell=Box(new(-1.8f,-.2f,7.55f),new(1.8f,3.75f,16.4f)), Lock=Box(new(-2.4f,-.23f,4.43f),new(2.4f,3,7.9f)),
             Bay=Box(new(-2.4f,-.23f,-8.75f),new(2.4f,3,4.77f)),
@@ -45,8 +44,8 @@ namespace Heliopause
         }
 
         // The share of a surface's reflections that comes from inside the ship.
-        public static float Indoors(Vector3 p,bool sounder) =>
-            Mathf.Min(1,Weight(Cabin,p)+Weight(Machinery,p)+(sounder ? Weight(Hold,p) : 0));
+        public static float Indoors(Vector3 p) =>
+            Mathf.Min(1,Weight(Cabin,p)+Weight(Machinery,p));
     }
 
     // The ship stays at the origin. Its interior is the only stable volume
@@ -111,7 +110,6 @@ namespace Heliopause
                 Probe("Machinery radiance",new(0,1.25f,-7.55f),RoomImages.Machinery,64,5,.6f);
             }
             else Probe("Cabin radiance",new(0,1.35f,.61f),new(new(0,1.13f,0),new(3.66f,2.32f,9.2f)),128,6.8f,.68f);
-            if(Fleet.Active.Stern) Probe("Hold radiance",new(0,1.4f,-13.3f),RoomImages.Hold,128,9,.68f);
             // Keep the first-person suit and glass out of the cached image.
             int fx=LayerMask.NameToLayer("TransparentFX");
             foreach(var r in weather.GetComponentsInChildren<Renderer>(true))

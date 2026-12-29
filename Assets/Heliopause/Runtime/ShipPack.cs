@@ -38,7 +38,6 @@ namespace Heliopause
         }
 
         const int Tile=128;
-        internal readonly HashSet<(string path,string name,string finish)> Replaced;
         internal readonly List<Paint> Paints=new();
         internal readonly List<Piece> Pieces=new();
         readonly byte[] data, wear;
@@ -53,21 +52,10 @@ namespace Heliopause
         static readonly VertexAttributeDescriptor[] mappedWear={position,normal,mapped[2],rubbed}, numberedWear={position,normal,numbered[2],rubbed};
         VertexAttributeDescriptor[] Layout(bool veneer) => Worn ? veneer ? mappedWear : numberedWear : veneer ? mapped : numbered;
 
-        // Touches no engine object. overlay names a file that lists what it takes
-        // the place of in its donor. worn is the wear map beside it, or null.
-        internal ShipPack(byte[] packed,byte[] worn,bool overlay,DrayBinnacle binnacle=null)
+        internal ShipPack(byte[] packed,byte[] worn,DrayBinnacle binnacle=null)
         {
             data=Unpack(packed);
             uint magic=(uint)Int();
-            if(overlay)
-            {
-                // A legacy additive layer would leave the original transom across the new hold.
-                if(magic!=0x31444e53) throw new InvalidDataException("Expected SND1. Rebuild Sounder.bytes");
-                Replaced=new();
-                int removed=Count(4096);
-                for(int i=0;i<removed;i++) Replaced.Add((Tag(),Tag(),Tag()));
-                magic=(uint)Int();
-            }
             if(magic!=0x3154534b) throw new InvalidDataException("Expected KST1 ship geometry");
             int paints=Count(1024);
             var grain=new Dictionary<string,Vector3>(paints);
@@ -95,7 +83,6 @@ namespace Heliopause
                 Measure(piece);
                 Pieces.Add(piece);
             }
-            if(overlay) foreach(var piece in Pieces) Replaced.Add((piece.Path,piece.Name,piece.Finish));
             if(at!=data.Length) throw new InvalidDataException("Unexpected trailing Kestrel data");
             if(worn==null) return;
             // Four bytes for every vertex, in the same order: rubbed, heated, stained, sheltered.
@@ -359,7 +346,6 @@ namespace Heliopause
             static IEnumerable<string> Files(ShipType wanted)
             {
                 yield return wanted.Model;
-                if(wanted.Donor!=null) yield return wanted.Donor.Model;
                 if(wanted.Fitout!=null) yield return wanted.Fitout;
                 foreach(string level in wanted.Coarser) yield return level;
             }
@@ -387,7 +373,7 @@ namespace Heliopause
                     {
                         all=false;
                         if(!file.Model.isDone || !file.Wear.isDone) continue;
-                        file.Pack=Open(name,(TextAsset)file.Model.asset,(TextAsset)file.Wear.asset,name==ship.Model && ship.Donor!=null);
+                        file.Pack=Open(name,(TextAsset)file.Model.asset,(TextAsset)file.Wear.asset);
                     }
                     else if(!file.Pack.IsCompleted) { all=false; continue; }
                     else if(file.Model!=null) file.Close();
@@ -397,13 +383,12 @@ namespace Heliopause
                 }
                 if(!all) return false;
                 MakeRoom();
-                var own=files[ship.Model].Pack.Result;
                 parts=new();
                 foreach(string name in Files(ship))
                 {
                     var pack=files[name].Pack.Result;
                     foreach(var piece in pack.Pieces)
-                        if(pack==own || own.Replaced?.Contains((piece.Path,piece.Name,piece.Finish))!=true) parts.Add((pack,piece));
+                        parts.Add((pack,piece));
                 }
                 return true;
             }
@@ -430,14 +415,14 @@ namespace Heliopause
                 }
             }
 
-            static Task<ShipPack> Open(string name,TextAsset asset,TextAsset map,bool overlay)
+            static Task<ShipPack> Open(string name,TextAsset asset,TextAsset map)
             {
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
                 // Both stay loaded until the worker is through with them.
                 var bytes=asset.GetData<byte>();
                 var worn=map ? map.GetData<byte>() : default;
                 var plan=Fitted(name);
-                return Task.Run(async()=>new ShipPack(bytes.ToArray(),worn.IsCreated ? worn.ToArray() : null,overlay,plan==null ? null : (await plan).Binnacle));
+                return Task.Run(async()=>new ShipPack(bytes.ToArray(),worn.IsCreated ? worn.ToArray() : null,plan==null ? null : (await plan).Binnacle));
             }
 
             // Whose rooms these are.
@@ -453,7 +438,7 @@ namespace Heliopause
             }
 
             // What was read ahead for this file, or the file itself.
-            internal static ShipPack Take(string name,bool overlay)
+            internal static ShipPack Take(string name)
             {
                 if(files.Remove(name,out var file))
                 {
@@ -464,7 +449,7 @@ namespace Heliopause
                 }
                 var asset=Resources.Load<TextAsset>(name);
                 if(!asset) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
-                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),overlay,Fitted(name)?.GetAwaiter().GetResult().Binnacle); }
+                try { return new ShipPack(asset.bytes,Map(Resources.Load<TextAsset>(name+"Wear")),Fitted(name)?.GetAwaiter().GetResult().Binnacle); }
                 finally { Resources.UnloadAsset(asset); }
             }
 

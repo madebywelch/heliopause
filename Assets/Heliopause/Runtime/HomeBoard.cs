@@ -348,6 +348,7 @@ namespace Heliopause
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
+                    HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),

@@ -276,7 +276,7 @@ namespace Heliopause
             else
             {
                 var p=hit.point;
-                if(game.Hull.Walls.Outside(p) || p.z<=game.Hull.Aft.Sill.z+.55f) return No("Too close to the ramp");
+                if(game.Hull.Walls.Outside(p) || game.Hull.Ramped && p.z<=game.Hull.Aft.Sill.z+.55f) return No("Too close to the ramp");
                 if(p.y is <=-.05f or >=.12f) return No("No room here");
                 // Nothing may slide across it.
                 if(game.Hull==ShipType.Turnstone ? Abs(p.z-4.14f)<=.45f || Abs(p.x-.3f)<=.45f || p.x>2.02f :

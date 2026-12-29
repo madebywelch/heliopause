@@ -24,11 +24,11 @@ namespace Heliopause
         // The swivel on the bottles that feeds a suit.
         internal Transform AirPort { get; private protected set; }
         private protected TrikeService service;
-        internal VehicleHold Hold { get; private set; }=VehicleHold.Freighter;
+        internal VehicleHold Hold { get; private set; }=VehicleHold.Hauler;
         // Every kind is built the same. The ship it belongs to says where its line hangs.
         internal void Bind(VehicleHold hold)
         {
-            Hold=hold??VehicleHold.Freighter;
+            Hold=hold??VehicleHold.Hauler;
             service.Hang(Hold.Outlet(Spec),Hold.Posts,end=>Hold.Outlet(Spec,end));
         }
         // What the rain lands on.

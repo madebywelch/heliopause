@@ -149,8 +149,8 @@ namespace Heliopause
             var full=Sightlines.Full(64,2.03f);
             Quaternion Yaw(float y,float x=0) => Quaternion.Euler(x,y,0);
             Sightlines.Window Look(Vector3 eye,Quaternion turn,Sightlines.Openings doors) => Sightlines.Look(eye,turn,full,doors);
-            var shut=new Sightlines.Openings(ShipType.Kestrel.Air,false,false,false,false);
-            var open=new Sightlines.Openings(ShipType.Kestrel.Air,true,true,false,false);
+            var shut=new Sightlines.Openings(ShipType.Kestrel.Air,false,false);
+            var open=new Sightlines.Openings(ShipType.Kestrel.Air,true,true);
             Check(Look(new(0,1.67f,-7.4f),Yaw(180),shut).Empty,
                 "closed compartments hide the landscape");
             Check(!Look(new(1.2f,1.67f,-4.1f),Yaw(90),shut).Empty &&
@@ -215,7 +215,7 @@ namespace Heliopause
             Vector3 at=default;
             void Sample(Vector3 p)
             {
-                float share=RoomImages.Indoors(p,false);
+                float share=RoomImages.Indoors(p);
                 if(share>=least) return;
                 least=share;
                 at=p;
@@ -8590,7 +8590,6 @@ namespace Heliopause
                 field.Refresh(true);
                 Physics.SyncTransforms();
                 float before=e.damage.Integrity;
-                int felled=field.Felled;
                 for(int i=0;i<20;i++)
                 {
                     e.weather.Simulate(e,.1f);
@@ -8599,7 +8598,6 @@ namespace Heliopause
                 Check(exposure.HullAcid>.1f && exposure.Sheltered && exposure.SuitDose==0 &&
                     exposure.SuitDrain==0 && e.damage.Integrity<before && e.damage.CanSeal,
                     $"storm abrades {before-e.damage.Integrity:F2}% hull while the pilot stays sheltered");
-                Check(field.Felled>felled,$"local vortex topples {field.Felled-felled} trees in its path");
                 Station(e,Expedition.Station.Walking);
                 e.GetComponent<CharacterController>().enabled=false;
                 var wind=Vector3.ProjectOnPlane(air.Wind,Vector3.up);

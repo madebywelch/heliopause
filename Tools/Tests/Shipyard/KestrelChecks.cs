@@ -62,7 +62,7 @@ namespace Heliopause
             type.Walls.Build(rig);
             Record(label,model,rig,captures);
             var structure=rig.Find(KestrelWalk.StructureName);
-            var group=structure.Find(WalkHull.Cladding);
+            var group=structure.Find("Freighter plating");
             var plates=structure.Find(WalkHull.Plating);
             Require(plates && plates.GetComponent<BoxCollider>(),label+" hull plating");
             Require(!group,label+" walking surfaces");

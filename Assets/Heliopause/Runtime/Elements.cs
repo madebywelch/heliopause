@@ -19,12 +19,12 @@ namespace Heliopause
         // Open space, and what bare ground gives and takes where no air carries it. A
         // vacuum takes heat away slowly.
         const float Space=-25, Thin=.45f;
-        const float Room=21;
+        internal float HullOutside { get; private set; }=ShipAir.Comfort;
 
         // Celsius on open ground here, what waits outside the door, and what reaches the suit or the skin.
         internal float Open { get; private set; }=12;
         internal float Outdoors { get; private set; }=12;
-        internal float Felt { get; private set; }=Room;
+        internal float Felt { get; private set; }=ShipAir.Comfort;
         // From none to 3. Over Limit the suit loses.
         internal float Strain { get; private set; }
         // From -1, frozen, over 0, well, to 1, out from the heat.
@@ -92,11 +92,19 @@ namespace Heliopause
             float altitude=game.Local.Position.y+(game.Outside?offset.y:0), ground=space ? 0 : Mathf.Max(0,OceanWorld.Height(east,north));
             Open=space ? -20 : WorldClimate.Celsius(world,east/radius,north/radius,ground,altitude,BinarySystem.Time);
             Outdoors=space ? Space : airy ? Open : 12+(Open-12)*Thin;
+            // A walker can be far from the parked ship.
+            HullOutside=Outdoors;
+            if(game.Outside && !space)
+            {
+                float deck=Mathf.Max(0,OceanWorld.Height(game.Latitude*radius,game.SurfaceAngle*radius));
+                float air=WorldClimate.Celsius(world,game.Latitude,game.SurfaceAngle,deck,game.Local.Position.y,BinarySystem.Time);
+                HullOutside=airy ? air : 12+(air-12)*Thin;
+            }
             // The drill room of the Turnstone has a roof and no floor. It is as hot as the shade.
             yard=!game.Outside && game.ObservedHull.Air.Airy && game.AirRoom==ShipAir.Room.Cargo;
             float mean=airy ? WorldClimate.Zone(world,east/radius,north/radius,ground).Celsius : 0;
             if(yard) Felt=airy ? WorldClimate.Felt(Open,mean,1,0) : Outdoors;
-            else if(!game.Outside) Felt=Within(Room,game.Atmosphere.Pressure(game.AirRoom),game.Atmosphere.Exposed(game.AirRoom));
+            else if(!game.Outside) Felt=game.Atmosphere.Pressure(game.AirRoom)<2 ? Space : game.Atmosphere.Celsius(game.AirRoom);
             else if(game.Home.Gas is HomeAir.Gas gas)
                 Felt=Within((float)gas.Celsius,(float)gas.Pressure,gas.Exposed);
             else if(airy)

@@ -138,6 +138,7 @@ namespace Heliopause
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
+            if(only.StartsWith("home-compost")) yield return Compost();
             if(Wanted("home-order")) yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer")) yield return LargePrinter();
@@ -563,6 +564,48 @@ namespace Heliopause
                 }
             }
             yield return shot(label,from,World(site,target),fov);
+        }
+
+        static IEnumerator Compost()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            HomeSite site=null;
+            var anchor=Find(1,1,1.2f,heading:25,clear:1);
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            var bed=new Vector3(.35f,0,.75f);
+            Fit(site,HomeKind.Compost,bed,180,HomeMount.Floor);
+            ushort id=site.Lockers.Keys.Single();
+            var bin=site.Lockers[id];
+            Stand(World(site,new Vector3(-1,.05f,-1)));
+            yield return Settle(90);
+            IEnumerator See(string name) => View("home-compost-"+name,site,bed+new Vector3(-.64f,1.29f,-1.29f),bed+Vector3.up*.43f,43,false);
+            yield return See("empty");
+            Require(!bin.Add(Tool.Steel),"only pasture goods fit");
+            bin.Put(Tool.Dung,25,0);
+            bin.Put(Tool.Cuttings,25,1);
+            bin.Put(Tool.Compost,2200,2);
+            int before=bin.Revision;
+            for(int i=0;i<10;i++) HomeCompost.Step(site,true,true);
+            Require(before==bin.Revision && bin.Holds(Tool.Dung)==25 && bin.Holds(Tool.Cuttings)==25,"full output stops before taking a gram");
+            for(int i=2;i<bin.Slots.Length;i++) bin.Draw(i,100);
+            for(int i=0;i<3;i++) HomeCompost.Step(site,true,true);
+            byte stage=site.Fittings[id].State;
+            Require(HomeCompost.Stage(stage)==3 && Mathf.Abs(bin.Kg-.25f)<.0001f,"125 g each in the steaming bin");
+            yield return See("steam");
+            var saved=HomeRecord.Capture(Ledger,0).Sites.Single();
+            Require(HomeRecord.Read(saved,0,out var back) && back.Fittings[id].State==stage && back.Lockers[id].Bin,"reload the damp mix");
+            for(int i=0;i<100;i++) HomeCompost.Step(back,false,true);
+            Require(back.Fittings[id].State==stage && back.Lockers[id].Kg==bin.Kg,"no catch-up while away");
+            for(int i=0;i<4;i++)
+            {
+                HomeCompost.Step(back,true,true);
+                HomeCompost.Step(site,true,true);
+            }
+            Require(bin.Used==1 && bin.Holds(Tool.Compost)==25 && Mathf.Abs(bin.Kg-.15f)<.0001f &&
+                back.Lockers[id].Kg==bin.Kg && back.Fittings[id].State==0,"150 g cured, 100 g lost, same after reload");
+            yield return See("done");
+            Clear();
         }
 
         static IEnumerator PrinterOrder()

@@ -43,7 +43,6 @@ namespace Heliopause
         Expedition game;
         Transform frame;
         public Transform Interior => frame;
-        CargoInterior hold;
         CellDock cells;
         DrayCrane crane;
         LoadSlings slings;
@@ -78,7 +77,6 @@ namespace Heliopause
             rig=bodies;
             frame=new GameObject(ship.Name+" cargo").transform;
             frame.SetParent(parent,false);
-            if(ship.Stern) hold=new CargoInterior(frame,owner);
             if(ship.Craned)
             {
                 crane=new DrayCrane(rig,model);
@@ -103,7 +101,6 @@ namespace Heliopause
             bool visible=ledger!=null && !game.damage.Debris;
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
             if(!visible) return;
-            hold?.Lighting(game);
             bool home=game.Crew?.Visiting!=true;
             if(own!=home && crane!=null)
             {
@@ -727,7 +724,6 @@ namespace Heliopause
             slings=null;
             hooked=null;
             rig=null;
-            hold=null;
         }
 
         public void Dispose()
@@ -735,7 +731,6 @@ namespace Heliopause
             Unhook(Hanging);
             Remove();
             if(!owner) return;
-            CargoInterior.Release();
             FreightCase.Dispose();
         }
     }

@@ -31,57 +31,12 @@ namespace Heliopause
         public string Prompt => game.Route.Active ? "Drive locked during transfer" :
             Isolated ? "E   Reset drive isolator" : "E   Isolate propulsion";
 
-        // Same rigid frame as Tools/Blender/Sounder/sounder_bulkhead.py.
-        // The freighter carries the complete reactor on the starboard liner.
         internal Transform Stations { get; }
 
-        internal static Quaternion Facing(ShipType ship) => Quaternion.Euler(0,ship.ReactorTurn,0);
-
-        internal static void LeverPose(ShipType ship,float angle,out Vector3 position,out Quaternion rotation)
+        internal static void LeverPose(float angle,out Vector3 position,out Quaternion rotation)
         {
-            var frame=Facing(ship);
-            var grip=ship.ReactorShift+frame*Hinge;
-            rotation=Quaternion.AngleAxis(angle,frame*Vector3.right);
-            position=grip-rotation*grip;
-        }
-
-        internal static void BuildBulkhead(Transform root)
-        {
-            void Block(string name,Vector3 at,Vector3 size,float pitch=0)
-            {
-                var part=new GameObject(name).transform;
-                part.SetParent(root,false);
-                part.SetLocalPositionAndRotation(at,Quaternion.Euler(pitch,0,0));
-                part.gameObject.AddComponent<BoxCollider>().size=size;
-            }
-            for(int side=-1;side<=1;side+=2)
-                Block("Engineering jamb",new(1.47f*side,1.33f,-9.413f),new(1.44f,2.66f,.27f));
-            Block("Engineering crown",new(0,2.319f,-9.413f),new(1.50f,.682f,.27f));
-            float pitch=-Mathf.Atan2(.028f,.252f)*Mathf.Rad2Deg;
-            var top=new Vector3(0,.034f,-9.424f);
-            Block("Engineering sill",top-Quaternion.Euler(pitch,0,0)*Vector3.up*.04f,
-                new(1.50f,.08f,.254f),pitch);
-            Block("Shield flange",new(2.02f,1.077f,-11.12f),new(.32f,1.98f,2.96f));
-            Block("Reactor housing",new(1.869f,1.077f,-11.12f),new(.122f,1.57f,1.57f));
-        }
-
-        // The shared interaction rig follows the currently boarded deck.
-        // Authored lever geometry is already in each hull's own rest frame.
-        internal void UseVessel(ShipType ship)
-        {
-            if(!Stations) return;
-            if(ship.Stern) CargoDoor??=new CargoDoor(game,motor);
-            else if(CargoDoor!=null)
-            {
-                CargoDoor.Dispose();
-                CargoDoor=null;
-            }
-            Stations.SetLocalPositionAndRotation(ship.ReactorShift,Facing(ship));
-            // Her sister brings the lever that the plate has replaced.
-            if(game.Crew?.Deck is KestrelModel deck && deck!=game.Model)
-                foreach(var part in deck.Parts)
-                    if(part.Name=="Kestrel moving Isolator") part.Renderer.enabled=false;
-            redraw=0;
+            rotation=Quaternion.AngleAxis(angle,Vector3.right);
+            position=Hinge-rotation*Hinge;
         }
 
         public Engineering(Expedition game)
@@ -99,7 +54,6 @@ namespace Heliopause
             {
                 Stations=new GameObject("Engineering stations").transform;
                 Stations.SetParent(game.Interior.Root,false);
-                UseVessel(game.Hull);
                 reactorPanel=new ReactorPanel(game,Stations);
                 game.Interior.Retire("Isolator");
                 plate=new TouchPlate(Stations,KestrelPlates.Isolator,Sign.Drive);

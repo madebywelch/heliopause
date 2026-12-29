@@ -111,8 +111,8 @@ namespace Heliopause
                 if(Fleet.Active.Plan!=null) return Fleet.Active.Panes.Window(x,y);
                 if(!Kestrel.Active) return y>-.08f && y<.46f && Mathf.Abs(x)<.84f;
                 // The starboard pane is the nearest and reaches higher and
-                // lower. Sounder's own nose stands in the one ahead.
-                float sill=Fleet.Active.Visor && x>-.4f && x<.1f ? -.135f : -.17f-.3f*Mathf.Max(0,x-.5f);
+                // lower.
+                float sill=-.17f-.3f*Mathf.Max(0,x-.5f);
                 return x>-.88f && x<1.85f && y>sill && y<.185f+.13f*Mathf.Max(0,x-.1f);
             }
 

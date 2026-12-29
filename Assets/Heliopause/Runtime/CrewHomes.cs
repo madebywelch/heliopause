@@ -505,6 +505,7 @@ namespace Heliopause
             w.Write(site.Id); w.Write(locker); w.Write(store.Revision); w.Write((byte)store.Used);
             for(int i=0;i<store.Slots.Length;i++)
                 if(!store.Slots[i].Empty) { w.Write((byte)i); CrewGear.State.Write(w,store.Slots[i]); }
+            if(store.Bin) w.Write(site.Fittings[locker].State);
         });
 
         internal override void Joined(int peer)
@@ -726,7 +727,7 @@ namespace Heliopause
             int own=put?from:to, slot=(put?to:from)-Inventory.SlotCount;
             var there=pack.Beside.Slots[slot];
             var stack=pack.Store.Slots[own];
-            if(put ? stack.Empty || !there.Empty : there.Empty || !stack.Empty) return false;
+            if(put ? stack.Empty || !there.Empty || !pack.Beside.Takes(slot,stack.Item) : there.Empty || !stack.Empty) return false;
             waiting=Time.unscaledTime+Patience;
             if(put) { pack.Store.Slots[own]=default; pack.Store.Revision++; }
             Ask(pack.LockerSite.Id,pack.Locker,pack.Beside.Revision,slot,own,put,stack);
@@ -885,8 +886,16 @@ namespace Heliopause
                 if(slot>=fresh.Length) return false;
                 fresh[slot]=CrewGear.State.Stack(r);
             }
+            bool bin=!End(r);
+            byte stage=bin?r.ReadByte():(byte)0;
             if(site==null || !site.Lockers.TryGetValue(locker,out var store)) return true;
-            if(!store.Load(fresh)) return false;
+            if(store.Bin!=bin || !store.Load(fresh)) return false;
+            if(bin)
+            {
+                var f=site.Fittings[locker];
+                f.State=stage;
+                site.Fittings[locker]=f;
+            }
             store.Revision=revision;
             return true;
         }
@@ -951,7 +960,8 @@ namespace Heliopause
                 racks=false;
                 if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;
                 site.Fittings[f.Id]=f;
-                if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers.TryAdd(f.Id,store);
+                if(HomeShape.Store(f.Kind) is ItemStore store &&
+                    (!site.Lockers.TryGetValue(f.Id,out var previous) || previous.Bin!=store.Bin)) site.Lockers[f.Id]=store;
             }
             for(int n=r.ReadUInt16();n>0;n--) { racks=false; ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
             if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);

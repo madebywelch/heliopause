@@ -343,6 +343,10 @@ namespace Heliopause
 
         static void TransferPilot(ref PilotRecord pilot,ShipType dray)
         {
+            static bool OnOldRamp(Vector3 p) => Mathf.Abs(p.x)<2.29f && p.z<=-17.10f && p.z>=-25.28f;
+            static bool Outside(Vector3 p) => p.z < -9.35f
+                ? p.z < -17.6f || p.y < -.22f || p.y>2.65f || Mathf.Abs(p.x)>2.18f
+                : KestrelWalk.Outside(p);
             if(!pilot.Present || pilot.Overboard.Present) return;
             if(pilot.Tether.Present)
             {
@@ -358,13 +362,13 @@ namespace Heliopause
                 case Expedition.Station.Window: pilot.Feet=dray.Deck.LoungeAft; break;
                 case Expedition.Station.Berth: pilot.Feet=dray.Deck.BerthApproach; break;
                 case Expedition.Station.Riding:
-                    if(KestrelWalk.Outside(pilot.At,true)) return;
+                    if(Outside(pilot.At)) return;
                     var berth=dray.Garage.Start(pilot.Ride==1 ? VehicleSpec.Drover : VehicleSpec.Trike);
                     (pilot.At,pilot.Pose)=(berth.position,berth.rotation);
                     pilot.Feet=pilot.At;
                     break;
                 case Expedition.Station.Walking:
-                    if(!KestrelWalk.Outside(pilot.Feet,true) || CargoRamp.InFootprint(pilot.Feet))
+                    if(!Outside(pilot.Feet) || OnOldRamp(pilot.Feet))
                         pilot.Feet=dray.Deck.Spawn;
                     break;
             }
@@ -456,7 +460,7 @@ namespace Heliopause
             if(Now.Present && !Now.Valid) { Debug.LogWarning("The saved flight cannot be read. It continues at the last landing."); Now=default; }
             if(!Drift.Valid) Drift=default; // Nor does snow
             var hull=Hull;
-            if(hull==null || Sounder!=(hull.Id==SounderId) || !Wells.Valid(hull)) return false;
+            if(hull==null || Sounder || !Wells.Valid(hull)) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
             if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) ||
@@ -508,7 +512,7 @@ namespace Heliopause
         internal readonly void Restore(Expedition game)
         {
             if(!Present || game.Hull.Plan==null) return;
-            game.systems.FollowSwitches((uint)(Switches&CabinSystems.SwitchMask(game.Hull)),game.systems.Temperature,true);
+            game.systems.FollowSwitches((uint)(Switches&CabinSystems.SwitchMask(game.Hull)),true);
             game.systems.Panel?.Restore(Wipers);
             game.Skylight?.Settle(Roof);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };

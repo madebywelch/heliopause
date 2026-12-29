@@ -14,12 +14,11 @@ namespace Heliopause
         public Transform Root { get; }
 
         readonly Transform shield=new GameObject("Reactor mounts").transform;
-        readonly Quaternion shieldFrame;
 
         // Move only the shield mesh. Controls, deck, player and colliders stay put.
         public void Vibrate(float strength,float time)
         {
-            shield.localPosition=shieldFrame*new Vector3(.00045f*Mathf.Sin(time*79),
+            shield.localPosition=new Vector3(.00045f*Mathf.Sin(time*79),
                 .00037f*Mathf.Sin(time*102+.6f),.00023f*Mathf.Sin(time*61))*strength;
         }
 
@@ -28,7 +27,6 @@ namespace Heliopause
             Root=new GameObject("Cabin mechanisms").transform;
             Root.SetParent(model.transform,false);
             shield.SetParent(Root,false);
-            shieldFrame=Engineering.Facing(model.Type);
             foreach(var part in model.Parts)
             {
                 if(part.Name=="Reactor   /   shield and bus") part.Transform.SetParent(shield,false);
@@ -47,7 +45,6 @@ namespace Heliopause
             game.joinery.BindInterior(this);
         }
 
-        // The Sounder still carries the lever of her own engine room.
         internal void Retire(string name)
         {
             if(assemblies.TryGetValue(name,out var old)) old.pose.gameObject.SetActive(false);

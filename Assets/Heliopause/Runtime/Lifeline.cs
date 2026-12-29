@@ -268,11 +268,10 @@ namespace Heliopause
         {
             if(Ship.Plan!=null)
             {
-                if(p.z<Ship.Aft.Sill.z) return Abs(p.x)<1.9f && p.z>Ship.Aft.Sill.z-5.8f ? .02f : float.NegativeInfinity;
+                if(Ship.Ramped && p.z<Ship.Aft.Sill.z) return Abs(p.x)<1.9f && p.z>Ship.Aft.Sill.z-5.8f ? .02f : float.NegativeInfinity;
                 // Her ladder stays in its drawer in orbit, so the deck ends at the sill.
                 return p.x*Ship.Entry.Out<Ship.Entry.Seal+.15f ? .02f : float.NegativeInfinity;
             }
-            if(p.z<CargoRamp.Hinge.z) return Abs(p.x)<1.9f && p.z>-24.9f ? .02f : float.NegativeInfinity;
             return p.x<4.66f ? .02f : float.NegativeInfinity;
         }
 
@@ -499,10 +498,5 @@ namespace Heliopause
     {
         // The forward grab handle in the recess outside the seal.
         internal static readonly Vector3 SafetyRail=new(3.196f,.96f,-3.285f);
-    }
-
-    public sealed partial class CargoRamp
-    {
-        internal static readonly Vector3 SafetyRail=new(1.795f,1.16f,-17.40f);
     }
 }

@@ -1,3 +1,9 @@
+0244
+- Fly through single clouds on Vesper, under a sky without rings
+- Build a bin to turn grazer dung and cut sedge into compost
+- Existing flights keep their original Vesper terrain
+- Cabins lose heat without power, faster through holes and open doors
+
 0243
 - Tidewillows show bare wood between their full hanging boughs
 - Footsteps and earth moving through the hose sound clearer

@@ -51,7 +51,7 @@ namespace Heliopause
         }
     }
 
-    // Kestrel's raked struts, which Sounder stands on too.
+    // Kestrel's raked struts.
     sealed class CutterGear : Undercarriage
     {
         internal override float Ankle => KestrelGear.Ankle;

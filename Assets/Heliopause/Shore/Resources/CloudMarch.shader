@@ -11,6 +11,7 @@ Shader "Heliopause/CloudMarch"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
         #include "../../Shaders/Observer.hlsl"
         #include "../../Shaders/TerrainNoise.hlsl"
+        #define CLOUD_PASSED
         #include "../../Shaders/CloudBanks.hlsl"
 
         float4 _CloudPattern; // pixel of each block marched now, frame, angle of a gathered pixel
@@ -39,13 +40,14 @@ Shader "Heliopause/CloudMarch"
 
             TEXTURE2D(_CloudGrain); // tileable blue noise, 64 texels wide
             float _CloudPace; // longer steps for the lower cloud settings
-            struct Marched { float4 cloud : SV_Target0; float distance : SV_Target1; };
+            struct Marched { float4 cloud : SV_Target0; float distance : SV_Target1; float4 passed : SV_Target2; };
 
             Marched Frag(Varyings i)
             {
                 Marched o;
                 o.cloud = float4(0,0,0,1);
                 o.distance = -1;
+                o.passed = 1;
                 // Each pixel stands for a block of four by four on the screen.
                 // Skip it where ground or hull covers all that filters from it.
                 // The image may be smaller than the window. RenderScale sees to that
@@ -68,6 +70,7 @@ Shader "Heliopause/CloudMarch"
                 o.cloud = CloudRay(eye.origin,eye.direction,eye.rayY,eye.height,eye.ground,eye.world,
                     offset,_CloudPattern.w,110,pace,o.distance);
                 if (o.distance<=0) o.distance = 1e7;
+                o.passed = CloudPassed;
                 return o;
             }
             ENDHLSL

@@ -216,10 +216,7 @@ namespace Heliopause
         string plate, masthead;
         public string Plate => plate??=Name.ToUpperInvariant();
         public string Masthead => masthead??=string.Join<char>(" ",Plate)+(Role==null?"":"    /    "+Role);
-        // The model under Resources. A ship with a donor holds only the parts
-        // that differ from it.
         public string Model {get;private set;}
-        public ShipType Donor {get;private set;}
         // A hull with a table of its own moving parts, and the model of its
         // rooms if that is a file of its own.
         internal string Plan {get;private set;}
@@ -262,7 +259,7 @@ namespace Heliopause
         internal bool UtilityRoom => this==Surveyor || Deck==Layout.Cutter || Plumbing==Pipes.Basin;
         internal Doorway Entry {get;private set;}
         internal Exit Side {get;private set;}=new(BoardingSteps.SafetyRail,new(4.05f,1.08f,-4.10f),new(1.62f,.05f,-4.10f),new(4.5f,.05f,KestrelWalk.Entrance),Vector3.right);
-        internal Exit Aft {get;private set;}=new(CargoRamp.SafetyRail,new(0,1.25f,-18.15f),new(0,.05f,-16.1f),CargoRamp.Hinge,Vector3.back);
+        internal Exit Aft {get;private set;}
         internal Exit Way(Lifeline.Rail rail) => rail==Lifeline.Rail.Stern ? Aft : Side;
         // The ground power socket, on an upright face that a person can reach.
         internal PowerPort.Socket Port {get;private set;}=PowerPort.Beside;
@@ -304,12 +301,11 @@ namespace Heliopause
         internal HullWalls Walls {get;private set;}
         // What the ground and other ships meet, and the farthest that any of it
         // lies from the origin.
-        Func<KestrelHull.Form> buildForm;
         KestrelHull.Form form;
         internal KestrelHull.Form Form
         {
             // Unity reads no table while it builds the scene's objects.
-            get => form??=buildForm?.Invoke()??ShipPlan.Load(Plan).Form(this==Heron ? -3.92f : .388f);
+            get => form??=ShipPlan.Load(Plan).Form(this==Heron ? -3.92f : .388f);
             private set => form=value;
         }
         internal float Reach {get;private set;}
@@ -331,21 +327,12 @@ namespace Heliopause
         internal Undercarriage Gear {get;private set;}
         // Which parts are plate, frame or lining.
         internal HullSkin Skin {get;private set;}=HullSkin.Cutter;
-        // The aft body is the closed hold that CargoInterior fits out, behind the
-        // doors of CargoDoor and CargoRamp. A ship with any other hold leaves this
-        // false and brings its own.
-        internal bool Stern {get;private set;}
         // Opens its hold with a ramp, of whichever kind.
-        internal bool Ramped => Stern || Plan!=null && Air.Leaf(ShipAir.Control.Ramp)!=null;
-        // How the reactor and its stations stand, from their place on Kestrel.
-        internal Vector3 ReactorShift {get;private set;}
-        internal float ReactorTurn {get;private set;}
+        internal bool Ramped => Plan!=null && Air.Leaf(ShipAir.Control.Ramp)!=null;
         // The number by which ShipVolume.hlsl knows the hull, the rows in its
-        // section map at 32 to a metre, and whether the foredeck lies open under a
-        // visor, which takes a second section through the bow.
+        // section map at 32 to a metre.
         internal int ShellKind {get;private set;}
         internal int ShellRows {get;private set;}
-        internal bool Visor {get;private set;}
         public string Stowage {get;private set;}
         // One plain line on what it is for.
         public string Purpose {get;private set;}
@@ -404,7 +391,7 @@ namespace Heliopause
             Id=1, Name="Kestrel", Role="Survey cutter", Model="Kestrel",
             Size=new(11.9f,6.0f,27.0f), DryKg=14500, LoadKg=3000,
             Deck=Layout.Cutter, Air=new(new(160,29,14),ShipAir.CutterDoors,ShipAir.CutterPlan), legs=cutterLegs, Shoe=cutterShoe,
-            Entry=cutterEntry, Walls=new KestrelWalls(false), Form=KestrelHull.Cutter, Reach=14.75f, Ports=KestrelDrives.CutterPorts,
+            Entry=cutterEntry, Walls=new KestrelWalls(), Form=KestrelHull.Cutter, Reach=14.75f, Ports=KestrelDrives.CutterPorts,
             Outlets=KestrelDrives.CutterOutlets, Gear=new CutterGear(),
             ShellKind=1, ShellRows=1024,
             Floor=cutterFloor, Stowage="Cargo anywhere on her decks",
@@ -414,24 +401,6 @@ namespace Heliopause
             // On the bare lining opposite the hatch.
             Foam=new(new(-1.03f,1.2f,-4.62f),Quaternion.LookRotation(Vector3.right)),
             Purpose="Quick trips and surveys"
-        };
-
-        public static readonly ShipType Sounder=new()
-        {
-            OreRange=4000, WildlifeRange=218,
-            Id=2, Name="Sounder", Role="Freighter", Model="Sounder", Donor=Kestrel,
-            // The wider freighter presents more area to the air. Its hold hangs
-            // aft of the gear, so freight there also resists a turn.
-            Size=new(14.4f,7.0f,33.2f), DryKg=16300, Drag=1.10f, CargoArm=-12, CargoInertia=1,
-            Deck=Layout.Cutter, Air=new(new(160,29,14,64),ShipAir.FreightDoors,ShipAir.FreightPlan), legs=cutterLegs, Shoe=cutterShoe,
-            Entry=cutterEntry, Walls=new KestrelWalls(true), buildForm=Heliopause.Sounder.BuildForm, Reach=KestrelHull.FreightRadius, Ports=KestrelDrives.FreightPorts,
-            Outlets=KestrelDrives.FreightOutlets, Gear=new CutterGear(),
-            Stern=true, ReactorShift=new(-7.515f,.04f,-11.12f), ReactorTurn=-90,
-            // The ramp threshold sits beyond the cutter's last row.
-            ShellKind=2, ShellRows=1152, Visor=true, Tone=.84f,
-            Floor=new(0,.2f,-13.4f), Stowage="One open hold", Garage=VehicleHold.Freighter,
-            Foam=new(new(-1.03f,1.2f,-4.62f),Quaternion.LookRotation(Vector3.right)),
-            Purpose="Bulk freight, with a trike for the last mile"
         };
 
         // Port and starboard, fore and aft. The numbers of DrayPlan.json, which
@@ -591,7 +560,8 @@ namespace Heliopause
             Purpose="A small van that flies. Your first ship"
         };
 
-        static readonly ShipType[] all={Surveyor,Kestrel,Sounder,Dray,Turnstone,Heron,Swift};
+        // Wire ID 2 is reserved for old saves.
+        static readonly ShipType[] all={Surveyor,Kestrel,Dray,Turnstone,Heron,Swift};
         // Keep the fleet in ascending wire ID order. Throng sizes its tables from the last entry.
         public static ReadOnlySpan<ShipType> All => all;
 

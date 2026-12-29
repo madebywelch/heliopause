@@ -11,12 +11,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
 
 
-def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038)):
-    """Scale baked vertices to game metres. Bind supplies joint pivots in metres."""
+def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel=.006, apart=()):
+    """Scale baked vertices to game metres. Bind supplies joint pivots in metres.
+
+    Skin of the bones in apart lies over other skin that faces the same way. One
+    chart would fold the two onto each other, so it gets charts of its own."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(Path(sys.argv[-1]).resolve()), use_custom_normals=False)
     high, = [o for o in bpy.context.scene.objects if o.type == 'MESH']
-    texture, = [i for i in bpy.data.images if i.packed_file]
+    packed = [i for i in bpy.data.images if i.packed_file]
+    texture, = packed if len(packed) == 1 else [i for i in packed if 'basecolor' in i.name]
     joints, skin = bind(high, high.find_armature().data if high.find_armature() else None)
     high.modifiers.clear()
     high.vertex_groups.clear()
@@ -27,7 +31,7 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038)):
     tree.balance()
     shell = build.level(high, 1)
     build.select(shell)
-    shell.data.remesh_voxel_size = .006
+    shell.data.remesh_voxel_size = voxel
     shell.data.use_remesh_preserve_attributes = False
     bpy.ops.object.voxel_remesh()
     # Loose fragments otherwise survive every decimation as tetrahedra.
@@ -36,11 +40,24 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038)):
     low = build.level(shell, 6000 / len(faces))
     low.data.shade_smooth()
     build.select(low)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=1.1, island_margin=.004)
-    bpy.ops.object.mode_set(mode='OBJECT')
     w = skin[[tree.find(v.co)[1] for v in low.data.vertices]]
+    over = w[:, [i for i, j in enumerate(joints) if j[0] in apart]].sum(1) > .5
+    over = np.array([over[list(f.vertices)].any() for f in low.data.polygons])
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    for part in (~over, over) if apart else (~over,):
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='DESELECT')
+        bpy.ops.object.mode_set(mode='OBJECT')
+        low.data.polygons.foreach_set('select', part)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.uv.smart_project(angle_limit=1.1, island_margin=.004)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    if apart:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=.004)
+        bpy.ops.object.mode_set(mode='OBJECT')
     order = np.argsort(-w, axis=1)[:, :4]
     build.attach(low, order, np.take_along_axis(w, order, axis=1))
     build.SIZE = 1024

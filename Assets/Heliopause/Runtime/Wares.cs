@@ -122,6 +122,17 @@ namespace Heliopause
             Material[] palette;
             switch(item)
             {
+                case Tool.Cuttings:
+                    for(int i=0;i<28;i++)
+                        c.Body(i%2,new(9*(i%7-3),8*(i/7),0),7,5,132+i%5*9,2,1,Quaternion.Euler(i%9-4,i%13-6,i*37));
+                    return c.Finish("Dry sedge",new[]{finish(0xb49b54,0,.1f),finish(0x817436,0,.1f)},out used);
+                case Tool.Compost:
+                    for(int i=0;i<48;i++)
+                    {
+                        float r=10*Mathf.Sqrt(i);
+                        c.Body(i%2,new(r*Mathf.Sin(i*2.4f),37-r*.45f,r*Mathf.Cos(i*2.4f)),27,23,29,10,5,Quaternion.Euler(i*41,i*73,i*13));
+                    }
+                    return c.Finish("Cured compost",new[]{finish(0x302016,0,.13f),finish(0x483326,0,.1f)},out used);
                 case Tool.Dung:
                     return GrazerDung(finish,out used);
                 case Tool.Steel:

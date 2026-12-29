@@ -1086,7 +1086,7 @@ namespace Heliopause
             Require(game.Prompt.Contains(trike.Spec.Verb),"the trike is in reach");
             trike.RestoreCharge(CargoTrike.BatteryKWh*.8f);
             yield return Tap(Btn.Right);
-            Require(trike.Servicing,"right connects its charger");
+            Require(reached.Contains(Act.Service) && trike.Servicing,"right connects its charger");
             yield return Tap(Btn.Right);
             Require(!trike.Servicing,"and takes it off");
             yield return Tap(Btn.Triangle);
@@ -1244,9 +1244,10 @@ namespace Heliopause
             // Home by the winch.
             typeof(Expedition).GetProperty("RampRequested").SetValue(game,true);
             yield return Until(() => game.CargoRamp.Open,30,"the ramp is down");
-            Place(new Vector3(1,.05f,-7.3f));
+            Place(new Vector3(1.2f,.09f,-6.6f));
             yield return Frames(10);
-            yield return Aim(game.Model.Rig.Plan.Door("Ramp").panels[0].position);
+            var inside=game.Model.Rig.Plan.Door("Ramp").panels.OrderByDescending(p=>p.position.z).First();
+            yield return Aim(inside.position);
             Require(game.Prompt.Contains("Winch") && game.Hands.Say(game.Prompt).Contains(Hands.Sign(Btn.Right)),"right offers the winch: "+Hands.Print(game.Prompt));
             yield return Tap(Btn.Right);
             yield return Frames(4);
@@ -2018,7 +2019,7 @@ namespace Heliopause
         void Reached()
         {
             var alone=new HashSet<Act> { Act.Crew };
-            if(game.Trike==null) alone.UnionWith(new[]{Act.Ramp,Act.Drive,Act.Reverse,Act.TrikeBrake,Act.Dismount,Act.Power,Act.Lamp,Act.Goal,Act.Page,Act.Distance,Act.Inspect});
+            if(game.Trike==null) alone.UnionWith(new[]{Act.Service,Act.Ramp,Act.Drive,Act.Reverse,Act.TrikeBrake,Act.Dismount,Act.Power,Act.Lamp,Act.Goal,Act.Page,Act.Distance,Act.Inspect});
             if(game.steps.Laddered) { alone.Add(Act.Steps); Debug.Log("PAD Steps not tried, the hatch controls the ladder"); }
             // Only a hull with a crane has something to grab with.
             if(game.Cargo.Crane==null) { alone.Add(Act.Grab); Debug.Log("PAD Grab not tried, this ship has no crane"); }

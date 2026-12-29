@@ -14,7 +14,7 @@ namespace Heliopause
     // marching inside the sky shader.
     public sealed class CloudMarch : ScriptableRenderPass, IDisposable
     {
-        static readonly int Clouds=Shader.PropertyToID("_CloudMarch"), Distance=Shader.PropertyToID("_CloudDistance");
+        static readonly int Clouds=Shader.PropertyToID("_CloudMarch"), Distance=Shader.PropertyToID("_CloudDistance"), Passed=Shader.PropertyToID("_CloudPassed");
         static readonly int Depth=Shader.PropertyToID("_CameraDepthTexture");
         static readonly int Fresh=Shader.PropertyToID("_CloudFresh"), Past=Shader.PropertyToID("_CloudPast");
         static readonly int Memory=Shader.PropertyToID("_CloudMemory"), Noise=Shader.PropertyToID("_CloudGrain");
@@ -201,6 +201,9 @@ namespace Heliopause
             small.format=GraphicsFormat.R32_SFloat;
             small.name="Cloud distance";
             var distance=graph.CreateTexture(small);
+            small.format=GraphicsFormat.R8G8B8A8_UNorm;
+            small.name="Cloud passed";
+            var passed=graph.CreateTexture(small);
             using(var builder=graph.AddRasterRenderPass<March>("Cloud march",out var pass))
             {
                 pass.material=material;
@@ -208,6 +211,8 @@ namespace Heliopause
                 builder.UseTexture(resources.cameraDepthTexture);
                 builder.SetRenderAttachment(fresh,0,AccessFlags.WriteAll);
                 builder.SetRenderAttachment(distance,1,AccessFlags.WriteAll);
+                builder.SetRenderAttachment(passed,2,AccessFlags.WriteAll);
+                builder.SetGlobalTextureAfterPass(passed,Passed);
                 builder.SetRenderFunc(static (March pass,RasterGraphContext context) =>
                 {
                     // The global binding only follows once the opaque pass begins.

@@ -39,22 +39,6 @@ namespace Heliopause
             return Mathf.Max(hull,Mathf.Max(p.z-7.08f,-7.8f-p.z));
         }
 
-        // Pose in the aft/up plane. The loading gate moves independently of
-        // the fixed section map. Share its two axes across all weather passes.
-        internal static void Gate(SternGate gate)
-        {
-            if(gate is not CargoRamp ramp)
-            {
-                Shader.SetGlobalVector("_CargoDeck",Vector4.zero);
-                return;
-            }
-            var lower=ramp.Tilt*Vector3.up;
-            var upper=ramp.HoodTilt*Vector3.up;
-            var pivot=CargoRamp.Hinge;
-            Shader.SetGlobalVector("_CargoDeck",new Vector4(-lower.z,lower.y,ramp.RunLength,ramp.Aperture));
-            Shader.SetGlobalVector("_CargoHood",new Vector4(-upper.z,upper.y,pivot.y,pivot.z));
-        }
-
         public static Texture2D Build(KestrelModel model)
         {
             // Keep the original 31.25 mm samples on every vessel.

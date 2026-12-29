@@ -66,11 +66,14 @@ namespace Heliopause
                 {
                     Expect(game.Hull==ShipType.Dray && !OceanWorld.Highland(0),"The old flight resumed in Dray on the old terrain");
                     game.OpenTitle();
+                    ReliefMap.NewFlight=2;
                     game.NewJourney();
                     return;
                 }
                 if(step==3)
                 {
+                    Expect(record.Terrain==2,"The trial flight saved revision 2");
+                    ReliefMap.NewFlight=1;
                     exploration=LandingSite.Current;
                     Expect(game.Hull==ShipType.Swift && OceanWorld.Highland(0) && exploration.Valid,"Opening exploration replaced the old terrain");
                     game.OpenTitle();
@@ -79,6 +82,7 @@ namespace Heliopause
                 }
                 if(step==4)
                 {
+                    Expect(record.Terrain==2,"Continue kept revision 2 after the new flight default changed");
                     var site=LandingSite.Current;
                     Expect(exploration.Valid && site.Valid && Math.Abs(site.East-exploration.East)<.1 &&
                         Math.Abs(site.North-exploration.North)<.1 && Mathf.Abs(site.Deck-exploration.Deck)<.15,
@@ -87,7 +91,7 @@ namespace Heliopause
                     game.SettleOut();
                     return;
                 }
-                Expect(game.Poor && OceanWorld.Highland(0) && LandingSite.Current.Finds.Length==3 && game.Map.SurfacePinCount(0)==3,
+                Expect(record.Terrain==1 && game.Poor && OceanWorld.Highland(0) && LandingSite.Current.Finds.Length==3 && game.Map.SurfacePinCount(0)==3,
                     "Guided Swift returned to its surveyed ground with all three named ore sites");
                 EditorApplication.update-=Check;
                 SessionState.EraseInt(Key);

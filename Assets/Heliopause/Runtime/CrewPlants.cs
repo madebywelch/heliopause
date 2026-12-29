@@ -194,6 +194,30 @@ namespace Heliopause
             if(!crew.IsHost || field.AcceptSedge(ref move,crew.LocalPeer)) outgoing.Add(move);
         }
 
+        // Zero marks a control record. Three bytes already start a snapshot.
+        // Only the host cuts the bed and awards the bundle to the first hand.
+        internal void CutSedge(Change move)
+        {
+            if(!crew.IsHost)
+            {
+                using var bytes=new MemoryStream();
+                using var writer=new BinaryWriter(bytes);
+                writer.Write((byte)0);
+                move.Write(writer);
+                Send(bytes.ToArray(),0);
+            }
+            else if(field.Cut(move,out var cut))
+            {
+                outgoing.Add(cut);
+                Gather();
+            }
+        }
+
+        void Gather()
+        {
+            if(game.Pack.Store.Put(Inventory.Tool.Cuttings,Bundle,-1,Inventory.BeltSize)<Bundle) game.CrewNotice("Pack full");
+        }
+
         internal override void Left(int peer)
         {
             if(!crew.IsHost || !field.CarriedSedge(peer,out var plug)) return;
@@ -294,6 +318,24 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
+            if(!crew.IsHost && reader.BaseStream.Length==1)
+            {
+                if(reader.ReadByte()!=0) return Verdict.Malformed;
+                Gather();
+                return Verdict.Applied;
+            }
+            if(crew.IsHost && reader.ReadByte()==0)
+            {
+                var move=Change.Read(reader);
+                if(reader.BaseStream.Position!=reader.BaseStream.Length || !move.Valid() || move.kind!=Change.Sedge) return Verdict.Malformed;
+                if(move.carrier!=source || Vessel(source) is not {} ship || Pilot(source) is not {} hand ||
+                    !move.WithinReach(ship.Frame,hand.Frame) || Math.Abs(game.EcologyTime-move.time)>15 ||
+                    !field.Cut(move,out var cut)) return Verdict.Ignored;
+                outgoing.Add(cut);
+                Send(new byte[]{0},source);
+                return Verdict.Applied;
+            }
+            if(crew.IsHost) reader.BaseStream.Position=0;
             if(!crew.IsHost && reader.BaseStream.Length==3)
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;

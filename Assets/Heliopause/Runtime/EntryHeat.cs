@@ -148,19 +148,6 @@ namespace Heliopause
                         skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, stowed));
                     }
                 }
-                if (game.CargoRamp is CargoRamp gate)
-                {
-                    // Only the two outer enamel plates see the airstream.
-                    // Keep the exposure in the stowed frame as they unfold.
-                    void Shield(MeshRenderer plate)
-                    {
-                        var stowed = new MaterialPropertyBlock();
-                        stowed.SetMatrix("_SkinToShip", plate.transform.localToWorldMatrix);
-                        skins.Add((plate.GetComponent<MeshFilter>(), CargoRamp.Enamel, stowed));
-                    }
-                    Shield(gate.HoodShield);
-                    Shield(gate.RampShield);
-                }
                 centre = bounds.center;
                 extents = bounds.extents;
                 radii = Vector3.Scale(extents, new Vector3(1.09f, 1.15f, 1.09f));

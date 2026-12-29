@@ -79,7 +79,7 @@ Shader "Heliopause/Flora"
         float4 _FloraSoleL, _FloraSoleR, _FloraKneeL, _FloraKneeR;
         float4 _FloraSweepL, _FloraSweepR, _FloraToeL, _FloraToeR;
         float4 _FloraAxes[8], _FloraTrail, _FloraSpan;
-        float4 _FloraCrew, _CrewWalkers[18], _CrewShips[3], _CrewAccess[9], _CrewSupports[24], _CrewBikes[3], _CrewScale;
+        float4 _FloraCrew, _CrewWalkers[18], _CrewShips[3], _CrewAccess[6], _CrewSupports[24], _CrewBikes[3], _CrewScale;
         float4x4 _CrewHullFrames[3], _CrewBikeFrames[3];
         TEXTURE2D(_CrewShell);
 
@@ -104,14 +104,6 @@ Shader "Heliopause/Flora"
         float3 DeckFrame(float3 p,float2 axis)
         {
             return float3(dot(p.xy,axis),dot(p.xy,float2(-axis.y,axis.x)),p.z);
-        }
-
-        float3 LoadSlide(float3 p,out float3 extent)
-        {
-            float height=max(.045,1.86*_CargoDeck.w*_CargoDeck.x);
-            float3 center=float3(.5*_CargoDeck.z,.5*(height-.28),0);
-            extent=float3(center.x+.09,.5*(height+.28),1.95);
-            return CargoFrame(p,_CargoDeck.xy,_CargoHood.z)-center;
         }
 
         void RampSection(out float3 center,out float3 extent)
@@ -148,8 +140,7 @@ Shader "Heliopause/Flora"
             return TrikeSection(mul(_FloraToTrike,float4(p,1)).xyz,_FloraTrike.w,extent);
         }
 
-        // Each observer owns one projection per hull type. The stair and
-        // cargo leaf follow their own vessel rather than the observer's.
+        // Each observer owns one projection per hull type. Each stair follows its ship.
         float CrewClearance(float3 p)
         {
             float d=8;
@@ -168,7 +159,7 @@ Shader "Heliopause/Flora"
                     d=min(d,max(section.x-q.y,q.y-section.y)-.018);
                     if(_CrewShips[i].w<2.5) d=min(d,BoxClearance(q-float3(3.505,.43,-4.1),float3(.865,1.67,.97)));
                 }
-                float4 stair=_CrewAccess[3*i], deck=_CrewAccess[3*i+2];
+                float4 stair=_CrewAccess[2*i];
                 if(q.y<.2 && abs(q.z)>6.8 && abs(q.x)<(_CrewShips[i].w<2.5?5.2:6.6))
                 {
                     [unroll] for(int n=0;n<8;n+=2)
@@ -179,14 +170,8 @@ Shader "Heliopause/Flora"
                 }
                 if(stair.w>0 && abs(q.z-stair.z)<1.1)
                 {
-                    float3 t=DeckFrame(q-stair.xyz,_CrewAccess[3*i+1].xy);
+                    float3 t=DeckFrame(q-stair.xyz,_CrewAccess[2*i+1].xy);
                     d=min(d,BoxClearance(t-float3(0,.65,0),float3(stair.w,1.01,.99)));
-                }
-                if(deck.z>0 && q.z< -17.1 && abs(q.x)<2.4)
-                {
-                    float3 t=DeckFrame(float3(-17.60-q.z,q.y-.02,q.x),deck.xy);
-                    float h=max(.045,1.86*deck.w*deck.x);
-                    d=min(d,BoxClearance(t-float3(deck.z*.5,(h-.28)*.5,0),float3(deck.z*.5+.09,(h+.28)*.5,1.95)));
                 }
             }
             [loop] for(int j=0;j<(int)_FloraCrew.z;j++)
@@ -213,8 +198,8 @@ Shader "Heliopause/Flora"
         {
             // One comparison at the end. Where this chooses between bools, Unity
             // writes Metal code that casts one to a float and no plant is drawn.
-            float3 reach=HAULER ? float3(8.6,5.6,18.5) : FREIGHTER ? float3(8.6,5.6,21) : float3(8.6,4.6,14.5);
-            float3 over=abs(p+float3(0,0,FREIGHTER ? 4.7 : 0))-reach;
+            float3 reach=HAULER ? float3(8.6,5.6,18.5) : float3(8.6,4.6,14.5);
+            float3 over=abs(p)-reach;
             float beyond=_KestrelWeather>.5 ? max(over.x,max(over.y,over.z)) : dot(p,p)-110;
             return beyond<0;
         }
@@ -245,12 +230,6 @@ Shader "Heliopause/Flora"
                 if(_KestrelWeather>.5)
                 {
                     clip(LandingClearance(p)-.018);
-                    if(FREIGHTER && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
-                    {
-                        float3 extent;
-                        float3 deck=LoadSlide(p,extent);
-                        clip(BoxClearance(deck,extent));
-                    }
                     if(abs(p.z-_FloraHinge.z)<1)
                     {
                         [unroll] for(int i=0;i<4;i+=2)
@@ -386,16 +365,6 @@ Shader "Heliopause/Flora"
                     // Fold soft stems beneath the keel without dragging a
                     // branch across the whole deck during a glancing strike.
                     push=float3(0,clamp(.046-d,0,.53)*(root.y<0?-1:1),0);
-                    if(FREIGHTER && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
-                    {
-                        float2 axis=_CargoDeck.xy;
-                        float3 extent;
-                        float3 deck=LoadSlide(p+push,extent);
-                        float3 base=LoadSlide(root,extent);
-                        float3 offset=ClearBox(deck,base,extent);
-                        float2 aft=axis*offset.x+float2(-axis.y,axis.x)*offset.y;
-                        push+=float3(offset.z,aft.y,-aft.x);
-                    }
                     if(abs(p.z-_FloraHinge.z)<1.16)
                     {
                         [unroll] for(int i=0;i<4;i+=2)

@@ -6,19 +6,12 @@ namespace Heliopause
     // passage at the stern. Outboard shoulders carry engines, not cabin air.
     static class KestrelLiner
     {
-        // Sounder's load-bearing bay walls are bare gunmetal through
-        // waist height. Do not apply that finish rule to cabin fittings.
         internal static bool Plating(KestrelModel.Part part) =>
             part.Material is "K / ablation shield" or "K / opaline titanium" or "K / deep ocean enamel"
-                or "K / burnished petrol" or "K / ceramic hatches" or "K / hairline" ||
-            part.Material is ("K / gunmetal" or "K / seam stainless") &&
-                part.Name.StartsWith("Topsides / Sounder / ",System.StringComparison.Ordinal);
+                or "K / burnished petrol" or "K / ceramic hatches" or "K / hairline";
 
-        internal static Vector3 Inside(Vector3 p,bool hatch,bool freight)
+        internal static Vector3 Inside(Vector3 p,bool hatch)
         {
-            if(freight && p.z < -9.35f)
-                return new Vector3(Mathf.Clamp(p.x,-2.18f,2.18f),Mathf.Clamp(p.y,.02f,2.65f),
-                    Mathf.Max(p.z,-17.30f));
             if(hatch) return new Vector3(2.61f,p.y,p.z);
             float z=Mathf.Clamp(p.z,-9.85f,11.93f);
             float bow=Mathf.InverseLerp(4,12,z);
@@ -30,14 +23,10 @@ namespace Heliopause
             return new Vector3(Mathf.Clamp(p.x,-width,starboard),Mathf.Clamp(p.y,.02f,ceiling),z);
         }
 
-        internal static bool Loads(Vector3 p,Vector3 inward,bool freight)
+        internal static bool Loads(Vector3 p,Vector3 inward)
         {
-            if(freight && p.z < -9.35f)
-            {
-                if(p.z < -17.7f || Mathf.Abs(p.x)>2.66f) return false;
-            }
-            else if(p.z < -10.18f || p.z < -5.3f && Mathf.Abs(p.x)>3.65f || p.z>12.7f && p.y>.22f) return false;
-            return Vector3.Dot(inward,(Inside(p,false,freight)-p).normalized)>.4f;
+            if(p.z < -10.18f || p.z < -5.3f && Mathf.Abs(p.x)>3.65f || p.z>12.7f && p.y>.22f) return false;
+            return Vector3.Dot(inward,(Inside(p,false)-p).normalized)>.4f;
         }
 
         // Outermost linings and trim of the accommodation, measured from the
@@ -65,16 +54,8 @@ namespace Heliopause
         }
 
         // Room behind a point on the skin before metal would show in the cabin.
-        internal static float Clearance(Vector3 p,bool freight) =>
-            Mathf.Min(Mathf.Min((p-Inside(p,false,freight)).magnitude-.08f,Lining(p)-.02f),Mathf.Min(Openings(p),freight ? Stern(p) : float.PositiveInfinity));
-
-        // The hold stays open to the very end. Round its mouth the room behind the
-        // skin is only what lies beside it, or bent ribs come out over the ramp.
-        static float Stern(Vector3 p)
-        {
-            float beside=Mathf.Max(Mathf.Abs(p.x)-2.18f,Mathf.Max(.02f-p.y,p.y-2.65f));
-            return p.z<-17 && beside>0 ? Mathf.Max(0,beside-.04f) : float.PositiveInfinity;
-        }
+        internal static float Clearance(Vector3 p) =>
+            Mathf.Min(Mathf.Min((p-Inside(p,false)).magnitude-.08f,Lining(p)-.02f),Openings(p));
 
         // Distance to the hatch and the glazing, which hold their shape.
         internal static float Openings(Vector3 p)
@@ -91,17 +72,6 @@ namespace Heliopause
             float beam=3.98f-1.95f*Mathf.Pow(Mathf.InverseLerp(1,12.25f,p.z),1.85f);
             float rim=Mathf.Max(Mathf.Max(beam-.26f-Mathf.Abs(p.x),tip-p.z),Mathf.Max(sill-p.y,p.y-top));
             return Mathf.Max(0,Mathf.Min(hatch,rim));
-        }
-
-        internal static bool SternSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)
-        {
-            seal=default;
-            if(point.z is >-17.55f or <-17.95f || inward.z<.65f || speed*inward.z<16) return false;
-            var rim=point+inward*((-17.596f-point.z)/inward.z);
-            // The compression strips on the two jambs are 54 mm wide.
-            if(rim.y is <.057f or >2.563f || Mathf.Abs(Mathf.Abs(rim.x)-1.927f)>.04f) return false;
-            seal=rim;
-            return true;
         }
 
         // Measured against the pressure collar's 14 mm lip, behind the

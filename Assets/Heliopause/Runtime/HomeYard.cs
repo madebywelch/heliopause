@@ -150,7 +150,15 @@ namespace Heliopause
             if(!Host) return;
             double now=BinarySystem.Time;
             if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,Weather);
-            bool near=v.Distance<Working || site.Cable.Plugged || Attended(site);
+            bool attended=v.Distance<Working || Attended(site);
+            bool near=attended || site.Cable.Plugged;
+            // A cable can keep the lights on, but only a pilot tends the bin.
+            // Never use the power clock's catch-up interval for a pasture.
+            if(attended && site.Lockers.Count>0 && (v.CompostSeconds+=dt)>=5)
+            {
+                v.CompostSeconds-=5;
+                if(site.Has(HomeKind.Compost)) HomeCompost.Step(site,attended,HomeCompost.Warm(site));
+            }
             double gap=now-site.Epoch;
             if(!near)
             {

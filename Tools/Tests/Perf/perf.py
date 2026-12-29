@@ -316,16 +316,18 @@ def report(out):
             print(line)
     frames = table(out / "frames.tsv")
     timing = table(out / "gpu.tsv") if (out / "gpu.tsv").exists() else []
-    # The first Update has no preceding capture. Check both boundaries
-    # against elapsed time so a late Update does not lose the rest of a run.
+    # Update i reports the preceding frame. With sync, Unity can spread a
+    # stall across two delta times. Match both Update clocks to the Metal
+    # frame boundaries instead. Anchor early so a lost sample cannot shift
+    # the rest of the run into a plausible but incorrect pairing.
     aligned = {}
-    if any(f["leg"] == "builder" for f in frames):
-        drift = 0
-        for i, (f, t) in enumerate(zip(frames[1:], timing), 1):
-            start = drift
-            drift += float(f["ms"]) - float(t["frame"])
-            if max(abs(start), abs(drift)) < 3:
-                aligned[i] = t
+    if timing and any(f["leg"] == "builder" for f in frames):
+        offsets = [float(f["at"]) * 1000 - int(t["frameStartTimestamp"]) / 1e6
+                   for f, t in zip(frames, timing)]
+        origin = statistics.median(offsets[:120])
+        for i in range(1, len(offsets)):
+            if max(abs(offsets[i - 1] - origin), abs(offsets[i] - origin)) < 3:
+                aligned[i] = timing[i - 1]
     excluded = sum(t["leg"] == "unknown" for t in timing)
     if excluded:
         print(f"Excluded {excluded} timing samples at leg boundaries")

@@ -742,7 +742,7 @@ namespace Heliopause
                 float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
                 p.Text(62,-61,$"SLOPE  {slope:0.0}°",19,slope>20?Gold:White);
             }
-            else p.Text(62,-61,$"CLOUD BASE {wx.CloudBase:0} M",17,White,false,171);
+            else p.Text(62,-61,$"CLOUD BASE {wx.LowestCloud:0} M",17,White,false,171);
             var wind=wx.SurfaceWind;
             var hazard=SurfaceHazard();
             var alert=HazardName(hazard);
@@ -1433,8 +1433,9 @@ namespace Heliopause
         void AirAndWater(Panel p)
         {
             p.Text(-226,74,"ZONE",16,Muted);
-            p.Text(-102,74,"kPa",16,Muted,true);
-            p.Text(-36,74,"AIR",16,Muted,true);
+            p.Text(-137,74,"kPa",15,Muted,true);
+            p.Text(-82,74,"AIR",15,Muted,true);
+            p.Text(-30,74,game.Settings.celsius?"°C":"°F",15,Muted,true);
             p.Bar(0,-1,1.5f,194,Grid);
             string report=null;
             Color reportColor=Muted;
@@ -1453,9 +1454,11 @@ namespace Heliopause
                     reportColor=leak?Red:rank==1?Cyan:Gold;
                     report=label+"   /   "+(leak?"LEAK":open?"OPEN":pressure<80?"LOW PRESSURE":oxygen<85?"LOW AIR":"PUMPING");
                 }
-                p.Text(-226,y,label,17,tint,false,91);
-                p.Text(-102,y,$"{pressure:0.0}",18,pressure<80?Gold:White,true,58);
-                p.Text(-36,y,$"{oxygen:0}%",18,oxygen<85?Gold:White,true,56);
+                p.Text(-226,y,label,15,tint,false,61);
+                p.Text(-137,y,$"{pressure:0.0}",16,pressure<80?Gold:White,true,53);
+                p.Text(-82,y,$"{oxygen:0}%",16,oxygen<85?Gold:White,true,48);
+                float c=game.Atmosphere.Celsius(room);
+                p.Text(-30,y,$"{(game.Settings.celsius?c:c*1.8f+32):0}",16,c is <5 or >35?Gold:White,true,48);
             }
             Zone(41,Swift?"HELM":"CABIN",ShipAir.Room.Cabin);
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);

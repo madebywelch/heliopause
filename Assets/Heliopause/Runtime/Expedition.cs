@@ -279,7 +279,6 @@ namespace Heliopause
                     HullLevels.Install(this,Model);
                 }
                 else Interior=new KestrelInterior(this,Model);
-                if(Hull.Stern) CargoRamp=new CargoRamp(weather.transform);
             }
             VesselLights=new VesselLighting(this);
             Bunk=new Berth(this,motor);
@@ -840,6 +839,7 @@ namespace Heliopause
             else if(!Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount) && HandleBox()) { }
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
+            else if(focus==Use.Sedge && !Build.Active && k.Down(Act.Mount)) CutSedge();
             else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
             else if(doorAimed is ShipAir.Control door && !weatherInput && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
             Simulate(k,dt);
@@ -1839,33 +1839,6 @@ namespace Heliopause
             if(EngineSpool==0 && !EngineOn && engines.isPlaying) engines.Stop();
         }
 
-        // Fit the projection before terrain avoidance. Use the unzoomed lens
-        // so the inspection control can still magnify a detail on the hull.
-        float FreightView(Vector3 target,Quaternion view,CargoRamp ramp)
-        {
-            float distance=32;
-            var inverse=Quaternion.Inverse(view);
-            float vertical=.9f*Mathf.Tan(ViewAngle*Mathf.Deg2Rad*.5f);
-            float horizontal=vertical*eyes.aspect;
-            void Corner(float width,float y,float z)
-            {
-                for(int side=-1;side<=1;side+=2)
-                {
-                    var p=inverse*(new Vector3(side*width,y,z)-target);
-                    float needed=Mathf.Max(Mathf.Abs(p.y)/vertical,Mathf.Abs(p.x)/horizontal);
-                    distance=Mathf.Max(distance,needed-p.z);
-                }
-            }
-            Corner(2.65f,-.47f,-17.6f);
-            Corner(2.65f,3.44f,-17.6f);
-            Corner(7.25f,-.42f,-12.7f);
-            Corner(7.25f,4.85f,-12.7f);
-            Corner(1.4f,-1,15.6f);
-            Corner(1.4f,3,15.6f);
-            if(!ramp.Safe) Corner(2,ramp.Tip.y,ramp.Tip.z);
-            return distance;
-        }
-
         // The keys belong to the ship. Seen from ahead, its left is on the right.
         internal bool FacingBow => Exterior && Mathf.Cos(azimuth*Mathf.Deg2Rad)<0;
         internal bool UpsideDown => !InOrbit && Hovering && (Rotation*Vector3.up).y<-.17f;
@@ -1912,7 +1885,7 @@ namespace Heliopause
                 bool bore=damage.SurveyTip(out var tip);
                 var view=level*Quaternion.Euler(bore?Mathf.Clamp(elevation,12,65):elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
-                float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model ? ObservedHull.Size.z<15 ? 15 : Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
+                float distance=Model ? ObservedHull.Size.z<15 ? 15 : Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
                 if(bore)
                 {
                     var p=Quaternion.Inverse(view)*(tip-center);

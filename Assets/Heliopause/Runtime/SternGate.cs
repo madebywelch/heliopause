@@ -74,9 +74,9 @@ namespace Heliopause
         internal virtual float Drop(Vector3 deck) => 0;
 
         // Hinge and far edge of the open ramp of any ship, from what crews send.
-        internal static (Vector3 sill,Vector3 tip) Line(ShipType ship,float progress,float slope)
+        internal static (Vector3 sill,Vector3 tip) Line(ShipType ship,float slope)
         {
-            if(ship.Plan==null) return (CargoRamp.Hinge,CargoRamp.TipAt(progress,slope,out _,out _));
+            if(!ship.Ramped) return default;
             var ramp=ShipPlan.Load(ship.Plan).ramp;
             return (ramp.hinge,ramp.hinge+Quaternion.Euler(ramp.slope-slope,0,0)*(ramp.toe-ramp.hinge));
         }

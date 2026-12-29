@@ -86,7 +86,7 @@ namespace Heliopause
             Rut=1<<(int)LifeSeason.Rut, Birth=1<<(int)LifeSeason.Birth,
             AtWater=1<<(int)LifeStation.Water|1<<(int)LifeStation.Crossing;
 
-        // Carry, Rear, Soar and FaunaAct.Perch belong to bodies with minds of their own.
+        // Carry, Rear, Soar, FaunaAct.Perch, Dig and Tamp belong to bodies with minds of their own.
         static readonly Row[] Listed={
             new(Free,1.5f,130),
             new(Graze,6,240,species:Grazers),
@@ -119,7 +119,7 @@ namespace Heliopause
         static readonly int[] at=Index();
         static int[] Index()
         {
-            var index=new int[(int)FaunaAct.Perch+1];
+            var index=new int[(int)FaunaAct.Tamp+1];
             Array.Fill(index,-1);
             for(int i=0;i<Listed.Length;i++) index[(int)Listed[i].Act]=i;
             return index;

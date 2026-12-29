@@ -9,10 +9,11 @@ namespace Heliopause
     // owner's state onto the common walking deck without replaying inputs.
     internal sealed class CrewSystems : CrewReplica
     {
+        const int Header=sizeof(uint)+4*sizeof(float)+sizeof(byte);
         sealed class State
         {
             internal uint Switches;
-            internal float Celsius;
+            internal ShipAir.Temperatures Heat;
             internal byte Flags;
             internal int Revision;
             internal readonly byte[] Fittings;
@@ -22,21 +23,26 @@ namespace Heliopause
             {
                 uint switches=game.systems.SwitchState;
                 byte flags=(byte)((game.Bay.Isolated?1:0)|(game.Power.Live?2:0));
-                float temperature=game.systems.Temperature;
+                var t=game.Atmosphere.TemperaturesNow;
                 bool changed=game.joinery.CaptureFittings(Fittings);
-                changed|=Switches!=switches || Flags!=flags || Math.Abs(Celsius-temperature)>=.5f;
+                changed|=Switches!=switches || Flags!=flags || Math.Abs(Heat.Cabin-t.Cabin)>=.1f ||
+                    Math.Abs(Heat.Engineering-t.Engineering)>=.1f || Math.Abs(Heat.Cargo-t.Cargo)>=.1f ||
+                    Math.Abs(Heat.Wet-t.Wet)>=.1f;
                 Switches=switches;
                 Flags=flags;
-                if(changed) Celsius=temperature;
+                if(changed) Heat=t;
                 return changed;
             }
 
             internal byte[] Encode()
             {
-                using var stream=new MemoryStream(9+Fittings.Length);
+                using var stream=new MemoryStream(Header+Fittings.Length);
                 using var output=new BinaryWriter(stream);
                 output.Write(Switches);
-                output.Write(Celsius);
+                output.Write(Heat.Cabin);
+                output.Write(Heat.Engineering);
+                output.Write(Heat.Cargo);
+                output.Write(Heat.Wet);
                 output.Write(Flags);
                 output.Write(Fittings);
                 return stream.ToArray();
@@ -58,7 +64,8 @@ namespace Heliopause
 
             internal void Apply(Expedition game,bool entering,bool powerChanged,ShipType owner=null)
             {
-                game.systems.FollowSwitches(Switches,Celsius,entering || powerChanged);
+                game.Atmosphere.FollowHeat(Heat);
+                game.systems.FollowSwitches(Switches,entering || powerChanged);
                 game.Bay.FollowIsolator((Flags&1)!=0,entering);
                 game.joinery.FollowFittings(ForDeck(owner,game.Hull),entering);
             }
@@ -86,11 +93,15 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             int count=game.joinery.FittingCount;
-            if(reader.BaseStream.Length-reader.BaseStream.Position!=9+count) return Verdict.Malformed;
+            if(reader.BaseStream.Length-reader.BaseStream.Position!=Header+count) return Verdict.Malformed;
             uint switches=reader.ReadUInt32();
-            float temperature=reader.ReadSingle();
+            var heat=new ShipAir.Temperatures
+            {
+                Cabin=reader.ReadSingle(), Engineering=reader.ReadSingle(),
+                Cargo=reader.ReadSingle(), Wet=reader.ReadSingle()
+            };
             byte flags=reader.ReadByte();
-            if((switches&~(uint)CabinSystems.SwitchMask(Pilot(source)?.Hull))!=0 || !(temperature is >=-273.15f and <=1000) ||
+            if((switches&~(uint)CabinSystems.SwitchMask(Pilot(source)?.Hull))!=0 || !heat.Valid ||
                 flags>3) return Verdict.Malformed;
             // A visiting player cannot publish the borrowed deck. The host
             // passes on only what it accepted, perhaps long after they left.
@@ -102,7 +113,7 @@ namespace Heliopause
             }
             if(!known) ships[source]=ship=new State(count);
             ship.Switches=switches;
-            ship.Celsius=temperature;
+            ship.Heat=heat;
             ship.Flags=flags;
             ship.Revision++;
             return reader.Read(ship.Fittings,0,count)==count ? Verdict.Applied : Verdict.Malformed;
@@ -160,8 +171,8 @@ namespace Heliopause
             if(!ships.TryGetValue(peer,out var state)) return false;
             if(key=="Isolator")
             {
-                if(Pilot(peer)?.Hull is not ShipType ship) return false;
-                Engineering.LeverPose(ship,(state.Flags&1)!=0?30:-30,out position,out rotation);
+                if(Pilot(peer)?.Hull is null) return false;
+                Engineering.LeverPose((state.Flags&1)!=0?30:-30,out position,out rotation);
                 return true;
             }
             return game.joinery.FittingPose(key,state.ForDeck(Pilot(peer)?.Hull,ShipType.Kestrel),out position,out rotation);

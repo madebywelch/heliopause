@@ -151,7 +151,8 @@ namespace Heliopause
             const int bits=14;
             w.Fraction(ref f.Door,bits); w.Fraction(ref f.Ramp,bits); w.Fraction(ref f.RampProgress,bits);
             w.Fraction(ref f.BayProgress,bits); w.Fraction(ref f.CargoDoorProgress,bits); w.Fraction(ref f.WetProgress,bits);
-            w.Step(ref f.RampSlope,CargoRamp.Highest,CargoRamp.Lowest,1d/256);
+            // Preserve the signed slope range on the wire.
+            w.Step(ref f.RampSlope,-28,35,1d/256);
             w.Step(ref f.RampPitch,-68,14,1d/256);
             w.Step(ref f.RampExtension,0,.989,1d/4096);
         }

@@ -2,21 +2,16 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The Blender arch is a closed extrusion. Both leaves run on its cargo
-    // face, clear of the two captive gaskets and the sloping 28 mm sill.
     public sealed class CargoDoor
     {
-        public const float Plane=-9.60f;
         const float Reach=1.85f, Duration=.87f;
-        public static readonly Vector3 ForwardPad=new(.782f,1.24f,Plane+.352f);
-        public static readonly Vector3 AftPad=new(-.811f,1.24f,Plane-.099f);
 
         readonly Expedition game;
         readonly CharacterController motor;
-        readonly IGate rig;
-        readonly float plane=Plane, middle, half=.75f;
+        readonly Leaf rig;
+        readonly float plane, middle, half;
         // Middle and half the height of the clear opening.
-        readonly float level=1, tall=.97f;
+        readonly float level, tall;
         readonly AudioSource drive;
         readonly Collider[] contacts=new Collider[8];
         internal Transform Root => rig.Root;
@@ -30,17 +25,6 @@ namespace Heliopause
         string Name => game.ObservedHull.Air.Title(ShipAir.Control.Cargo)??"cargo bulkhead";
         // There is nothing but the open drill room behind it.
         bool Spills => Airy && game.Presses(ShipAir.Room.Engineering);
-
-        internal CargoDoor(Expedition owner,CharacterController player)
-        {
-            game=owner;
-            motor=player;
-            rig=new Rig(game.weather.transform);
-            var actuator=new GameObject("Cargo gate drive").transform;
-            actuator.SetParent(rig.Root,false);
-            actuator.localPosition=new(0,2.06f,0);
-            drive=EngineeringDoor.Motor(actuator);
-        }
 
         // The single leaf of a hull with a plan, which slides into its bulkhead.
         internal CargoDoor(Expedition owner,CharacterController player,ShipRig hull)
@@ -116,14 +100,7 @@ namespace Heliopause
             Object.Destroy(rig.Root.gameObject);
         }
 
-        interface IGate
-        {
-            Transform Root {get;}
-            bool Target(Collider hit);
-            void Pose(float stroke);
-        }
-
-        sealed class Leaf : IGate
+        sealed class Leaf
         {
             readonly ShipRig hull;
             readonly BoxCollider leaf;
@@ -153,51 +130,6 @@ namespace Heliopause
             {
                 hull.Open(door,Mathf.SmoothStep(0,1,stroke));
                 panel.Show(stroke);
-            }
-        }
-
-        // Nearby peer hulls use the same physical gate, without a second
-        // actuator, interaction target or independent simulation.
-        internal sealed class Rig : IGate
-        {
-            public Transform Root {get;}
-            readonly BoxCollider aft,forward;
-            readonly Transform left,right;
-            float last=-1;
-
-            public bool Target(Collider hit) => hit==aft || hit==forward ||
-                hit.transform==left || hit.transform==right;
-
-            internal Rig(Transform parent)
-            {
-                (Root,left,right)=CargoInterior.Gate(parent);
-                Root.localPosition=Vector3.forward*Plane;
-                static BoxCollider Box(Transform child,Vector3 position,Vector3 size)
-                {
-                    var box=child.gameObject.AddComponent<BoxCollider>();
-                    box.center=position;
-                    box.size=size;
-                    return box;
-                }
-                Box(Root,new(0,2.06f,-.014f),new(3.19f,.084f,.124f));
-                for(int i=0;i<2;i++)
-                {
-                    Box(Root,new((i==0?-1:1)*1.183f,1.019f,-.012f),new(.866f,1.998f,.128f));
-                    Box(i==0?left:right,new(.39f,1.018f,0),new(.78f,1.996f,.058f));
-                }
-                forward=Box(Root,ForwardPad-Vector3.forward*Plane,new(.064f,.20f,.060f));
-                aft=Box(Root,AftPad-Vector3.forward*Plane,new(.095f,.20f,.060f));
-                left.localRotation=Quaternion.Euler(0,180,0);
-                Pose(0);
-            }
-
-            public void Pose(float stroke)
-            {
-                if(stroke==last) return;
-                last=stroke;
-                var offset=Vector3.right*(.764f*Mathf.SmoothStep(0,1,stroke));
-                left.localPosition=-offset;
-                right.localPosition=offset;
             }
         }
     }

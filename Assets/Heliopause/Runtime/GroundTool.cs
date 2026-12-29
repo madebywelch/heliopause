@@ -111,7 +111,7 @@ namespace Heliopause
                 }
                 // Nor on a stern ramp that is down, where a heap from one pair of
                 // hands is hardly a metre wide.
-                var (sill,tip)=ramp>.5f ? SternGate.Line(ship,ramp,slope) : default;
+                var (sill,tip)=ramp>.5f ? SternGate.Line(ship,slope) : default;
                 for(int i=1;i<=20 && ramp>.5f;i++)
                 for(int side=-3;side<=3;side++)
                 {

@@ -60,11 +60,8 @@ namespace Heliopause
             readonly Transform[] shutter;
             Transform cabin;
             readonly ShipCargo cargo;
-            readonly CargoRamp gate;
-            readonly Collider[] rampContacts;
             Collider[] cabinContacts;
             bool? colliding;
-            CargoDoor.Rig cargoDoor;
             readonly Transform[] leaves=new Transform[2];
             readonly Transform[] privacy=new Transform[2];
             readonly Dictionary<string,Transform> fittings=new();
@@ -82,11 +79,6 @@ namespace Heliopause
             internal KestrelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 addLamp=Lamp;
-                if(model.Type.Stern)
-                {
-                    ramp=gate=new CargoRamp(owner.root);
-                    rampContacts=ramp.Root.GetComponentsInChildren<Collider>(true);
-                }
                 cargo=new ShipCargo();
                 trim=Child(owner.root,"Exterior detail");
                 foreach(var part in model.Parts)
@@ -174,16 +166,7 @@ namespace Heliopause
             {
                 Systems(peer,frame,damage);
                 entrance?.Show(frame.HatchOpen ? 1 : 0);
-                if(ramp!=null && (ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope))
-                {
-                    ramp.Pose(frame.RampProgress,frame.RampSlope);
-                    if(colliding!=true) gate.Interlock.enabled=false;
-                }
-                ramp?.LightWork(frame.DeckLight);
-                if((owner.root.position-owner.game.eyes.transform.position).sqrMagnitude<85*85) ramp?.Bed(owner.game,frame.Landed,Time.deltaTime);
-                else ramp?.Depart(owner.game);
                 if(!cabin || !cabin.gameObject.activeSelf) return;
-                cargoDoor?.Pose(frame.CargoDoorProgress);
                 cargo.Present(owner.game,cabin,model,manifest,peer,dt);
                 var travel=EngineeringDoor.LeafOffset(frame.BayProgress);
                 for(int i=0;i<leaves.Length;i++)
@@ -200,7 +183,6 @@ namespace Heliopause
             {
                 revision=int.MinValue;
                 cabin=Child(owner.root,"Accommodation");
-                if(model.Type.Stern) cargoDoor=new CargoDoor.Rig(cabin);
                 foreach(var part in model.Parts)
                 {
                     if(!Interior(part.Path)) continue;
@@ -254,16 +236,13 @@ namespace Heliopause
                     walking=true;
                 }
                 Visible(owner.contacts,solid);
-                // Animated cabin and stern colliders travel on their own pivots,
+                // Animated cabin colliders travel on their own pivots,
                 // outside the static contact group. Keep them on the same policy.
                 if(colliding!=solid)
                 {
                     colliding=solid;
                     if(cabinContacts!=null)
                         foreach(var shape in cabinContacts) shape.enabled=solid;
-                    if(rampContacts!=null)
-                        foreach(var shape in rampContacts)
-                            shape.enabled=solid && (shape!=gate.Interlock || ramp.Moving && !ramp.Walkable);
                 }
                 if(lastDoor!=door)
                 {

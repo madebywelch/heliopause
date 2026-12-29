@@ -15,19 +15,19 @@ namespace Heliopause
         static readonly int Full = Shader.PropertyToID("_UplandLight");
         static float shown = 1, target = 1;
         static int wait;
-        static int world = -1;
+        static ulong terrain;
 
         internal static void Apply(Light sun, double east, double north, float eye, Vector3 toward, float dt)
         {
             var light = sun.color.linear * sun.intensity;
             Shader.SetGlobalVector(Full, new Vector4(light.r, light.g, light.b));
-            if (!OceanWorld.Highland(OceanWorld.World)) { shown = 1; world = OceanWorld.World; return; }
-            if (--wait <= 0 || world != OceanWorld.World)
+            if (!OceanWorld.Highland(OceanWorld.World)) { shown = 1; terrain = OceanWorld.GroundKey(OceanWorld.World); return; }
+            if (--wait <= 0 || terrain != OceanWorld.GroundKey(OceanWorld.World))
             {
                 wait = Rest;
                 target = eye < 5200 && toward.y > -.02f ? Walk(east, north, eye, toward) : 1;
-                if (world != OceanWorld.World) shown = target;
-                world = OceanWorld.World;
+                if (terrain != OceanWorld.GroundKey(OceanWorld.World)) shown = target;
+                terrain = OceanWorld.GroundKey(OceanWorld.World);
             }
             shown = Mathf.MoveTowards(shown, target, dt * .5f);
             sun.intensity *= shown;

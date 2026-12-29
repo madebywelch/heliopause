@@ -19,9 +19,9 @@ namespace Heliopause
         public readonly struct Openings
         {
             public readonly ShipAir.Layout Air;
-            public readonly bool Hatch, Bay, Cargo, Ramp;
-            public Openings(ShipAir.Layout air,bool hatch,bool bay,bool cargo,bool ramp) =>
-                (Air,Hatch,Bay,Cargo,Ramp)=(air,hatch,bay,cargo,ramp);
+            public readonly bool Hatch, Bay;
+            public Openings(ShipAir.Layout air,bool hatch,bool bay) =>
+                (Air,Hatch,Bay)=(air,hatch,bay);
         }
 
         // Tangents to the left, bottom, right and top of the camera axis.
@@ -86,7 +86,7 @@ namespace Heliopause
             !game.ObservedHull.Walls.Outside(new(at.x,Mathf.Clamp(at.y-1.62f,0,2),at.z));
 
         static Openings Doors(Expedition game) => new(game.ObservedHull.Air,
-            game.SideHatchOpen,game.Bay.Door.Progress>0,game.Bay.CargoDoor?.Aperture>0,game.RampUnsealed);
+            game.SideHatchOpen,game.Bay.Door.Progress>0);
 
         // The part of the game camera that can hold the landscape.
         internal static Window Of(Expedition game,Camera camera)
@@ -98,12 +98,7 @@ namespace Heliopause
 
         // A tree behind the viewer still shades the deck ahead. Only a room
         // that no window lights can do without what stands outside.
-        public static bool Daylit(ShipAir.Room room,Openings doors) => room switch
-        {
-            ShipAir.Room.Cargo=>doors.Ramp || doors.Cargo && doors.Bay,
-            ShipAir.Room.Engineering=>doors.Bay || doors.Cargo && doors.Ramp,
-            _=>true
-        };
+        public static bool Daylit(ShipAir.Room room,Openings doors) => room!=ShipAir.Room.Engineering || doors.Bay;
 
         internal static bool Shaded(Expedition game,Camera camera)
         {
@@ -156,14 +151,7 @@ namespace Heliopause
             // The leaves carry portholes, so a closed door still shows a little.
             Window Bay(Window w) => eye.Through(w,new(0,doors.Bay?1.03f:1.59f,EngineeringDoor.PlaneFor(true)),
                 Vector3.right*(doors.Bay?.82f:.70f),Vector3.up*(doors.Bay?1.03f:.24f));
-            Window Cargo(Window w) => doors.Cargo ? eye.Through(w,new(0,1,CargoDoor.Plane),Vector3.right*.76f,Vector3.up*1.02f) : Window.Closed;
-            Window Stern(Window w) => doors.Ramp ? eye.Through(w,new(0,1.21f,CargoRamp.Hinge.z),Vector3.right*2.18f,Vector3.up*1.44f) : Window.Closed;
-            return room switch
-            {
-                ShipAir.Room.Cargo=>Stern(view).With(Cabin(Bay(Cargo(view)))),
-                ShipAir.Room.Engineering=>Cabin(Bay(view)).With(Stern(Cargo(view))),
-                _=>Cabin(view).With(Stern(Cargo(Bay(view))))
-            };
+            return Cabin(room==ShipAir.Room.Engineering ? Bay(view) : view);
         }
     }
 }

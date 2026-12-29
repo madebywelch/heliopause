@@ -4,7 +4,6 @@ namespace Heliopause
 {
     // Where the Kestrel has her touch plates, in deck metres. Every place is a
     // flat clean piece of wall in her model, see Tools/Blender/Kestrel/Game/aft.py.
-    // The Sounder borrows these rooms and has them too.
     static class KestrelPlates
     {
         static ShipPlan.Plate At(string name,Vector3 center,Vector3 normal,params string[] fields) =>
@@ -26,7 +25,6 @@ namespace Heliopause
         // Beside the sliding doors, on both faces of their wall.
         internal static readonly ShipPlan.Panel[] Washroom={ new(){position=new(-1.0465f,1.2f,-2.40f),normal=Vector3.right}, new(){position=new(-1.3875f,1.2f,-4.10f),normal=Vector3.left} };
         internal static readonly ShipPlan.Panel[] Engineering={ new(){position=new(1.29f,1.2f,-5.2685f),normal=Vector3.forward}, new(){position=new(.97f,1.2f,-5.6465f),normal=Vector3.back} };
-        // In the frame of the reactor, which stands elsewhere in the Sounder.
         internal static readonly ShipPlan.Panel[] Isolator={ new(){position=new(.239f,1.048f,-9.192f),normal=Vector3.forward} };
     }
 }

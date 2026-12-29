@@ -27,7 +27,7 @@ namespace Heliopause
         internal static bool IsMaterial(Tool item) => item is >=Tool.Steel and <=Tool.Alloy;
         internal static bool IsOre(Tool item) => (int)item>=FirstOre && (int)item<FirstOre+Ores;
         // Goods are carried and worked, but no hand holds them up like a tool.
-        internal static bool Loose(Tool item) => IsMaterial(item) || IsOre(item) || item is Tool.Strap or Tool.Dung or Tool.HullPlate;
+        internal static bool Loose(Tool item) => IsMaterial(item) || IsOre(item) || item is Tool.Strap or Tool.Dung or Tool.HullPlate or Tool.Cuttings or Tool.Compost;
         internal static Tool Item(Matter ore) => (Tool)(FirstOre+(int)ore-(int)Matter.Quartz);
         internal static Matter Ore(Tool item) => IsOre(item)?(Matter)((int)item-FirstOre+(int)Matter.Quartz):Matter.Air;
 
@@ -52,6 +52,8 @@ namespace Heliopause
             Row(Tool.Strap,"Cargo strap","In the Dray, aim at a case or a parked vehicle on the floor and press L. The strap holds it in a crash, and comes back when you undo it.","One for each case or vehicle",10,1.9f);
             Row(Tool.HullPlate,"Hull plate","A replacement steel panel for a torn ship hull.","Reinforced steel",1,4);
             Row(Tool.Dung,"Grazer dung","Mix with spent sedge for compost. Keep out of water.","Dry weight   /   5 g",100,DungPat.Grams*.001f);
+            Row(Tool.Cuttings,"Dry sedge","Mix with an equal weight of grazer dung in a compost bin.","Dry weight   /   5 g",100,.005f);
+            Row(Tool.Compost,"Cured compost","Dark crumbs for the roots of Ribbon Sedge.","Dry weight   /   6 g",100,.006f);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
             Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);
             Row(Tool.Aluminium,"Aluminium","Light and tight. For housings and foam.","Out of bauxite, with a lot of power",Bars,1);

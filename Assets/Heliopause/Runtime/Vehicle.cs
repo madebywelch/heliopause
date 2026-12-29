@@ -107,10 +107,6 @@ namespace Heliopause
                 (use.Climb+(use.ClimbLaden-use.Climb)*laden)*Mathf.Max(0,rise));
         }
 
-        // Deck coordinates stay fixed as the hull rolls, pitches or enters
-        // orbit. Test the whole wheel envelope before authorising takeoff.
-        internal static bool InBay(VehicleSpec spec,Vector3 p,Quaternion r) => VehicleHold.Freighter.Holds(spec,p,r);
-
         public void RestoreCharge(float kWh)
         {
             DisconnectService();
@@ -380,7 +376,7 @@ namespace Heliopause
         }
     }
 
-    // The Sounder's own three wheeler. It takes no more than its rider can carry.
+    // The cargo trike. It takes no more than its rider can carry.
     public sealed class CargoTrike : Vehicle
     {
         internal TrikeModel Model => (TrikeModel)Frame;
@@ -388,10 +384,7 @@ namespace Heliopause
         // The trike's own figures, for the wire and the checks.
         internal static double LoadKW(float drive,bool loaded,float strength,float rise) =>
             LoadKW(VehicleSpec.Trike,drive,loaded?1:0,strength,rise);
-        internal static bool InBay(Vector3 p) => VehicleHold.Freighter.Holds(p);
-        internal static bool InBay(Vector3 p,Quaternion r) => InBay(VehicleSpec.Trike,p,r);
         internal static float SuitGap(Vector3 local) => SuitGap(VehicleSpec.Trike,local);
-        internal static Vector3 Soil(Vector3 position,Quaternion rotation,Vector3 tip) => Soil(VehicleHold.Freighter,VehicleSpec.Trike,position,rotation,tip);
 
         internal CargoTrike(Expedition game):base(game,new TrikeModel(game.weather.transform),0) {}
     }

@@ -551,8 +551,6 @@ namespace Heliopause
             yield return One("galley",new(-1.1f,1.62f,.4f),new(-2.8f,.7f,2.4f),s=>Joints(fittings,s));
             game.joinery.enabled=true;
             yield return One("hatch",new(.9f,1.62f,-3.9f),new(3,1.1f,-4.1f),s=>{ slide.SetValue(game,s); carry.Invoke(game,null); });
-            if(game.CargoRamp is CargoRamp ramp)
-                yield return One("ramp",new(.2f,1.62f,-12),new(0,1.1f,-17.6f),s=>ramp.Pose(s,2));
         }
 
         struct Price { public float gpu,main,render,triangles,draws,shadows; }

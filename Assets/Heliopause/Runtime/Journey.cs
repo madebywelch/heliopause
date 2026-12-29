@@ -251,7 +251,7 @@ namespace Heliopause
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port,
                 Parked=game.Crew?.Active==true ? null : parked,
-                Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=GroundLog.Capture(),
+                Ship=ship.Id, Ground=GroundLog.Capture(),
                 Credits=game.Manifest.Credits,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
                 Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds, Walked=game.Walked|JourneyRecord.Counted,

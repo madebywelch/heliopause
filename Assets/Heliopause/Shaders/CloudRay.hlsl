@@ -30,7 +30,7 @@ float3 CloudSky(float dust) { return lerp(float3(.19,.31,.52),float3(.40,.32,.25
 
 // Light on one point of a cloud from the sun and the open sky.
 float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float anvil, float rain, float3 lobes,
-                 float3 sun, float world, float dust, float stride, float trans, float aloft)
+                 float3 sun, float world, float dust, float stride, float trans, float aloft, float heaps)
 {
     float extinction = dense+anvil+rain;
     // Coloured extinction: the sun is still up over a head that stands
@@ -55,7 +55,30 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
         // fine shadow. Nor do far heads: a second tap in their long strides
         // reaches past the crease and darkens a crest that stands in the sun.
         // The domes on a plate of ice are wide enough for one at any distance.
-        int taps = trans>.7 && (dense>anvil+rain ? p.see<22 && depth.r<14 : anvil>rain && p.y>AnvilBase) ? 2 : 1;
+        [branch] if (heaps>0)
+        {
+            // Two strides through its own body, for the creases and for the side that
+            // is turned away. The cells of the light hold the rest.
+            step = max(50,stride*.45);
+            [loop] for (int k=0;k<2;k++)
+            {
+                float at = along+step*.5;
+                CloudPlace q = p;
+                q.surface = p.surface+(sun-p.up*slope)*at; q.y = p.y+slope*at;
+                q.air = p.air+sun*at; q.see = max(p.see,step*.3);
+                Heap h;
+                CloudColumn b = HeapColumn(q,heaps,1,h);
+                if (h.mass>-.5 && h.hn>0)
+                {
+                    float mass = HeapOutline(h,b.shape);
+                    if (k<1) mass += (CloudDetail(q.air+float3(b.shape.b-.5,0,.5-b.shape.b)*150,1300,q.see).b-.40)*.34*smoothstep(-.05,.1,mass);
+                    optical += CloudThick*saturate((mass-.06)*3)*step;
+                }
+                along += step;
+                step *= 3.4;
+            }
+        }
+        int taps = heaps>0 ? 0 : trans>.7 && (dense>anvil+rain ? p.see<22 && depth.r<14 : anvil>rain && p.y>AnvilBase) ? 2 : 1;
         for (int j=0;j<taps;j++)
         {
             float at = along+step*.5, hn, h = p.y+slope*at;
@@ -128,6 +151,12 @@ float CloudHaze(float away, float rayY, float height)
     return 1-pow(1-min(.999,AirHaze(away,rayY,height)),.28)*exp(-far*far*_AirMass.w);
 }
 
+#ifdef CLOUD_PASSED
+// What is left of a sightline after 2, 6 and 18 kilometres and at its end. The
+// ranges are drawn later and ask how much cloud stands before them.
+static float4 CloudPassed = 1;
+#endif
+
 // March one sightline. Returns the light added and the share of whatever
 // lies behind that remains, with the mean distance of what was met. A pixel
 // spans so many metres per metre of distance. A quicker pace is coarser.
@@ -164,6 +193,10 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         ice = lerp(ice,CloudIce(q,q+drift,direction,sheet*pixel,world,lobes,sun,dust),limb*smoothstep(0,4000,sheet));
         mist = CloudHaze(sheet,rayY,height);
     }
+    // Metres of the way that the low heaps may fill. From orbit they are too fine.
+    float low = Heaped() ? 1-smoothstep(45000,75000,height) : 0;
+    float heaps = 0, asked = -1e9; // share of low heaps, and where it was read
+    float free = -1; // how far along the deck and its rain are known to be absent
     float t = path.x, clear = path.x, shut = 0, grow = 1, owed = 1e9;
     float3 glow = 0;
     CloudColumn c = (CloudColumn)0;
@@ -194,22 +227,67 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         p.surface = q-p.up*p.y;
         p.air = q+drift;
         p.see = max(t*pixel,fine*lerp(.42,.6,aloft));
-        float rise = dot(p.up,direction);
+        float rise = dot(p.up,direction), room = 1e9;
+        float mass = -1, hn = 0;
+        bool heaped = false;
+        [branch] if (low>0)
+        {
+            // A level sightline climbs too, for the planet falls away under it.
+            float under = HeapFoot-p.y;
+            room = under>0 ? 2*under/(rise+sqrt(rise*rise+2*under/Radius)) : p.y>HeapLid ? rise<0 ? (p.y-HeapLid)/-rise : 1e9 : 0;
+            [branch] if (room<=0)
+            {
+                // It changes over kilometres, and a stride inside a heap is thirty metres.
+                if (abs(t-asked)>250) { heaps = HeapsShare(p); asked = t; }
+                // Where the air holds none for kilometres the map of their share says so.
+                room = 2600;
+                [branch] if (heaps>0)
+                {
+                    Heap h;
+                    CloudColumn b = HeapColumn(p,heaps,max(.15,sqrt(saturate(1-rise*rise))),h);
+                    room = max(h.clear,fine*.5);
+                    heaped = h.mass>-.5 && h.hn>0;
+                    if (heaped)
+                    {
+                        mass = HeapOutline(h,b.shape); hn = h.hn;
+                        heaped = mass>-.15;
+                    }
+                    if (heaped) c = b;
+                }
+            }
+        }
         // Between the foot and the tops of low heaps the map alone knows of no gap.
         bool among = p.y>c.base-200 && p.y<c.scraps;
-        float gap = 0;
-        [branch] if (shut<=0 && grow<=1 && !among) gap = CloudGap(p,weather.w,rise);
-        if (gap>fine)
+        [branch] if (!heaped && t>=free && shut<=0 && grow<=1 && !among) free = t+CloudGap(p,weather.w,rise);
+        // The deck is known to be empty as far as that. Between two low heaps ask only
+        // for the way to the next one: the whole column of the deck costs many times more.
+        if (!heaped && free-t>(shut>0 ? 0 : fine))
         {
             clear = t;
-            t += max(gap,spare)*(.85+.15*offset);
+            if (shut>0)
+            {
+                t = !late && shut-t>fine*skin ? .5*(t+shut) : shut;
+                if (t==shut) clear = shut-fine*.5;
+            }
+            else
+            {
+                grow = 1;
+                t += max(max(min(room,free-t),fine*.8),spare)*(.85+.15*offset);
+            }
             continue;
         }
-        c = CloudColumnAt(p,weather.w);
+        float clearing = room;
+        [branch] if (!heaped)
+        {
+            c = CloudColumnAt(p,weather.w);
+            mass = CloudMass(c,c.shape,p.y,hn);
+            clearing = CloudAway(c,mass,hn,p.y,t);
+        }
         // The heads of a great storm stand many deep. A sightline that comes near
         // one may take longer, or its far crest is leapt over and turns to glass.
         if (c.trunk<6000) budget = most;
-        CloudPoint o = CloudAt(c,p,t);
+        CloudPoint o = CloudWhole(c,p,mass,hn,clearing,heaped);
+        if (heaped) o.extinction *= low;
         bool dense = o.extinction>2e-6;
         // A leap ended inside. Halve the way back until the skin is about a
         // stride away. The uneven strides hide what is left.
@@ -222,9 +300,9 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             continue;
         }
         shut = 0;
-        float anvil = CloudAnvil(c,p,true);
+        float anvil = heaped ? 0 : CloudAnvil(c,p,true);
         // Around the eye the rain is drawn as drops and as fog.
-        float rain = CloudRain(c,p)*lerp(.15,1,smoothstep(700,6500,t));
+        float rain = heaped ? 0 : CloudRain(c,p)*lerp(.15,1,smoothstep(700,6500,t));
         float extinction = o.extinction+anvil+rain, step;
         if (dense)
         {
@@ -251,6 +329,7 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             if (extinction<1e-7 && c.anvil>.01)
                 thin = min(thin,max(1.4*glide,max((plate.x-p.y)/(max(0,rise)+.06),(p.y-plate.y)/(max(0,-rise)+.06))));
             step = clamp(step,fine*1.3,max(fine*1.3,thin));
+            step = min(step,max(fine*1.3,room));
             step = max(step,spare);
         }
         // Neighbours stride out of step. What each one misses is then grain that
@@ -277,9 +356,9 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             float share = trans*(1-fade);
             // What adds next to nothing takes the light of the point before.
             owed += share;
-            [branch] if (owed>.02*pace)
+            [branch] if (owed>(heaped ? .05 : .02)*pace)
             {
-                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans,aloft);
+                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans,aloft,heaped ? heaps : 0);
                 owed = 0;
             }
             light += share*(1-haze)*o.albedo*glow;
@@ -287,10 +366,16 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             far += share*t;
             weight += share;
             trans *= fade;
+            #ifdef CLOUD_PASSED
+                CloudPassed.xyz = t<float3(2000,6000,18000) ? trans : CloudPassed.xyz;
+            #endif
         }
         t += step;
         if (dense) clear = t;
     }
+    #ifdef CLOUD_PASSED
+        CloudPassed.w = trans;
+    #endif
     trans = CloudTransmission(trans);
     distance = weight>0 ? far/weight : path.y;
     // Looking down, the haze lies before the ground and not before the sky.

@@ -105,7 +105,8 @@ namespace Heliopause
         {
             if(installed || Role is not ("host" or "guest")) return;
             installed=true;
-            if(IsHost && !LandedTest && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart) SaveFlight();
+            if(LandedTest) SaveFlight(IsHost ? 2 : 1);
+            else if(IsHost && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -204,7 +205,7 @@ namespace Heliopause
         IEnumerator LandedHost()
         {
             NetChecks.Terrain(Verify);
-            int terrain=ReliefMap.NewFlight;
+            const int terrain=2;
             if(IsHost)
             {
                 yield return Connect(announce:false);
@@ -214,7 +215,7 @@ namespace Heliopause
                 crew.Disconnect();
                 Verify(Journey.Shelf(Role+".Host")?.Latest?.Terrain==terrain,"the crew save keeps its original terrain");
                 yield return Title();
-                game.SelectTerrain(terrain==0 ? 1 : 0);
+                game.SelectTerrain(1);
                 yield return Connect(continuing:true);
                 Verify(sites.AsSpan().SequenceEqual(LandingSite.Berths),"continued flight keeps its original landing clearings");
                 var home=LandingSite.Current;
@@ -226,7 +227,7 @@ namespace Heliopause
             }
             else
             {
-                game.SelectTerrain(terrain==0 ? 1 : 0);
+                game.SelectTerrain(1);
                 yield return Connect();
             }
             Verify(ReliefMap.Revision==terrain,"the continued crew returns to its saved terrain from a different title");
@@ -248,6 +249,7 @@ namespace Heliopause
             else
             {
                 yield return Title();
+                Verify(Journey.Terrain==1 && ReliefMap.Revision==1,"the guest returns to solo terrain 1");
                 finished=true;
                 Debug.Log("CREW DONE "+Role);
                 Application.Quit(0);
@@ -432,7 +434,9 @@ namespace Heliopause
 
         IEnumerator Title()
         {
-            yield return Wait("back at title",()=>FindAnyObjectByType<Expedition>() is {AtTitle:true} e && e.Crew!=null);
+            // A lost host allows 30 seconds for reconnect before the guest reloads the title.
+            yield return Wait("back at title",()=>FindAnyObjectByType<Expedition>() is {AtTitle:true} e && e.Crew!=null,
+                LandedTest && !IsHost ? 90 : null);
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
             SpoilAir();

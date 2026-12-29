@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // Every vehicle in the session, named by its owner and a serial in that
-    // owner's fleet. A Sounder's trike is serial zero of the one channel. Only
+    // owner's fleet. The trike is serial zero of the one channel. Only
     // the owner samples the wheels and charges the air supply. The crew
     // manifest remains authoritative for the case.
     internal sealed class CrewTrikes : CrewReplica
@@ -96,7 +96,7 @@ namespace Heliopause
 
             internal readonly bool Valid(VehicleHold hold=null)
             {
-                hold??=VehicleHold.Freighter;
+                hold??=VehicleHold.Hauler;
                 if(Kind>VehicleKind.Drover || (Serial==0)!=(Kind==VehicleKind.Trike)) return false;
                 if(Loose && (Docked || Connected || Speed!=0 || Throttle!=0)) return false;
                 if(Flying && (Loose || Docked)) return false;

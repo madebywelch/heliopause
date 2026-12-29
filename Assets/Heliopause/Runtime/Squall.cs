@@ -19,6 +19,7 @@ namespace Heliopause
         public float Coverage => Conditions.Coverage;
         public float CloudBase => Conditions.CloudBase;
         public float CloudTop => Conditions.CloudTop;
+        public float LowestCloud => Conditions.LowestCloud;
         public float Visibility => Conditions.Visibility;
         public float Severity => Conditions.Severity;
         public float Flash { get; private set; }
@@ -184,6 +185,11 @@ namespace Heliopause
             public readonly float Severity, Visibility, Downburst;
             public readonly OchreStorms.Reading Hazard;
             internal readonly float extinction;
+            public readonly float Heap; // how deep inside one of the low clouds
+
+            // What a pilot meets first on the way up.
+            public float LowestCloud => heaped ? Heaps.Foot : CloudBase;
+            readonly bool heaped;
 
             public string Warning => Hazard.Tornado >= .18f ? "TORNADO" :
                 Hazard.Hurricane >= .38f ? "HURRICANE" : Hazard.Eye > .5f ? "CYCLONE EYE" :
@@ -232,10 +238,39 @@ namespace Heliopause
                     + .072f * Hazard.Tornado;
                 float cloud = Coverage * Fade(CloudBase - 180, CloudBase + 60, altitude) *
                     (1 - Fade(CloudTop - 220, CloudTop + 100, altitude));
+                Heap = world == 0 && altitude > Heaps.Foot && altitude < Heaps.Lid
+                    ? HeapAt(point, seconds, altitude, Storm) : 0;
+                heaped = world == 0 && HeapsNear(point, seconds, Storm);
                 extinction = Density * (aerosol + spray / (1 + altitude / 26 + altitude * altitude / 2600)
-                    + veil + cloud * (.003f + .012f * Storm));
+                    + veil + cloud * (.003f + .012f * Storm) + .0118f * Heap);
                 Visibility = extinction > 0 ? 1.9778835f / extinction : float.PositiveInfinity;
             }
+        }
+
+        static bool HeapsNear(Vector3 surface, float seconds, float storm) =>
+            Heaps.Share(surface + DomainOffset(0, Flow(0), seconds), storm, 1) > .1f;
+
+        static float HeapAt(Vector3 surface, float seconds, float altitude, float storm)
+        {
+            var layer = surface + DomainOffset(0, Flow(0), seconds);
+            float share = Heaps.Share(layer, storm, WeatherDebug.On(0, seconds)?.Open(surface) ?? 1);
+            return share > 0 ? Heaps.Within(layer, surface / (float)RadiusOf(0) + Vector3.up, altitude, share) : 0;
+        }
+
+        // The part of the sunlight that the low heaps take on its way to a point,
+        // counted as CloudShade does. The deck above them is in Coverage.
+        internal float HeapShade(Vector3 origin, SolarLight star, float altitude)
+        {
+            float slope = star.Direction.y;
+            if (World != 0 || slope < .03f || altitude >= Heaps.Lid) return 0;
+            float foot = Mathf.Max(altitude, Heaps.Foot), stride = (Heaps.Lid - foot) / 8, depth = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                float y = foot + stride * (i + .5f);
+                var column = origin + (star.PlanetDirection - slope * (origin / (float)Radius + Vector3.up)) * ((y - altitude) / slope);
+                depth += .027f * stride / slope * HeapAt(column, Seconds, y, Storm);
+            }
+            return 1 - Mathf.Exp(-.30f * depth);
         }
 
         public float CoverageAt(Vector3 surfacePoint, float secondsAhead = 0)
@@ -266,7 +301,7 @@ namespace Heliopause
             return field.AtHeight(0, local.CloudBase, local.CloudTop, local.Rain, local.Storm);
         }
 
-        internal const float VesperLift = 4150, VesperDrying = .16f, ShowerStart = .60f, ShowerFull = .80f;
+        internal const float VesperLift = 4150, VesperDrying = .16f, ShowerStart = .48f, ShowerFull = .70f;
 
         // BankCover in CloudBanks.hlsl samples this same advected column.
         // The storm sets the regional humidity. Passing cells can leave

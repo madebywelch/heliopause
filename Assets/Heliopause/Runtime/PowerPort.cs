@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // The ground power socket behind a small hinged cover. It lies on the one
     // upright face of the hull beside the boarding stairs, the same on
-    // Kestrel and Sounder, 1.6 m above the ground. Lower down the belly curves away under it.
+    // Kestrel, 1.6 m above the ground. Lower down the belly curves away under it.
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Loaded once and shared by every ship.
     internal static class PowerPort
     {

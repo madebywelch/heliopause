@@ -945,9 +945,12 @@ namespace Heliopause
             Press();
             if(game.Hovering) throw new InvalidOperationException("Failed to land");
             yield return For(2);
+            Debug.Log($"PERF landing camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} scale {((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+            Snapshot("landing");
             Leg("exit");
             Sit(Expedition.Station.Walking);
             yield return For(1);
+            Snapshot("exit");
             Leg("dig setup");
             Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
             yield return For(2,_=>Face(0,55));
@@ -1027,6 +1030,7 @@ namespace Heliopause
             float yaw=facing.eulerAngles.y;
             Stand(Ground(centre+facing*new Vector3(0,0,-7))+Vector3.up*.05f,yaw);
             yield return For(2,_=>Face(yaw,12));
+            Snapshot("beforeShelter");
             Leg("shelter");
             var placed=ledger.Commit(shelter,free,out site);
             if(placed!=HomeRefusal.None) throw new InvalidOperationException("Shelter placement failed "+placed);
@@ -1099,6 +1103,7 @@ namespace Heliopause
                     var at=Quaternion.Inverse(game.Rotation)*new Vector3(offset.x,ground.x-game.Local.Position.y,offset.y);
                     Stand(Ground(at-Vector3.forward*.65f)+Vector3.up*.05f,0);
                     yield return For(2,_=>Face(0,78));
+                    Snapshot("beforeOre");
                     yield return Dig(true);
                     yield break;
                 }

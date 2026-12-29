@@ -31,7 +31,7 @@ namespace Heliopause
         readonly Vector3 surveyorOrigin;
         internal float? SwiftLift => kestrel is ChannelPeer ship && ship.model.Type==ShipType.Swift ? ship.StepLift : null;
         internal BoardingLadder Ladder => kestrel?.Ladder;
-        internal CargoRamp Stern => kestrel?.ramp as CargoRamp;
+        internal SternGate Stern => kestrel?.ramp;
         internal BoxCollider Stair => kestrel?.stair;
         float folded, lastDrive=-1, lastDensity;
         bool close, lastLights, cabinVisible=true;

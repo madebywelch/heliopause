@@ -421,7 +421,7 @@ namespace Heliopause
                 Field(game,"yaw",0f);
                 Field(game,"pitch",0f);
                 walk.Tick(Tick);
-                walk.Begin(speed);
+                walk.Begin(new Vector3(speed.x*game.Hull.Entry.Out,speed.y,speed.z));
             }
             // Home from every side, watching the planet all the way.
             foreach(var way in new[]{new Vector3(1.6f,.3f,0),new Vector3(1.6f,.1f,-.6f),new Vector3(1.6f,-.2f,.6f),new Vector3(1.2f,.9f,.9f),new Vector3(.9f,-.9f,-1)})
@@ -493,14 +493,17 @@ namespace Heliopause
             string far="";
             int tried=0,wrapped=0;
             knock=0;
+            // Sweep around the active hatch, or just inside the hold for a stern exit.
+            var exit=game.Hull.Way(rail);
+            var centre=new Vector3(0,.8f,exit.Landing.z-outward.z*2);
             while(tried<240)
             {
                 // Spread evenly round the hull and drop the ones inside it.
                 double z=2*random.NextDouble()-1,turn=2*Math.PI*random.NextDouble(),ring=Math.Sqrt(1-z*z);
                 var way=new Vector3((float)(ring*Math.Cos(turn)),(float)z,(float)(ring*Math.Sin(turn)));
-                var place=(rail==Rail.Stern?new Vector3(0,.8f,-5):new Vector3(0,.8f,6.5f))+
+                var place=centre+
                     Vector3.Scale(way,new Vector3(9,7,13))*(.55f+.6f*(float)random.NextDouble());
-                if(walk.Clearance(place)<.7f || Vector3.Distance(place,game.Hull.Way(rail).Hook)>27) continue;
+                if(walk.Clearance(place)<.7f || Vector3.Distance(place,exit.Hook)>27) continue;
                 tried++;
                 // Go there from the doorway along the line it would really have,
                 // so the corners are the ones a drifting pilot collects.
@@ -509,7 +512,6 @@ namespace Heliopause
                 walk.Tick(Tick);
                 walk.Begin(Vector3.zero);
                 // Round the outside, not back past the open door, which would take them in.
-                var centre=new Vector3(0,.8f,rail==Rail.Stern?-5:6.5f);
                 var first=(step+Vector3.up+outward*4-centre).normalized;
                 var last=(place-centre).normalized;
                 for(int leg=0;leg<=8;leg++)

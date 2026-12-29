@@ -23,7 +23,7 @@ namespace Heliopause
             var groups=new Dictionary<(uint casts,Transform mount,int stretch),List<KestrelModel.Part>>();
             foreach(var part in model.Parts)
             {
-                if(!Joins(model,part)) continue;
+                if(!Joins(part)) continue;
                 var mount=part.Transform.parent;
                 int stretch=mount!=hull ? 0 : Mathf.FloorToInt((part.Bounds.center.z+20)/Stretch);
                 var key=((uint)part.Renderer.renderingLayerMask,mount,stretch);
@@ -42,12 +42,10 @@ namespace Heliopause
             }
         }
 
-        // Everything aft of the engine room door is another part on a Sounder.
-        // A guest there hides ours, so those keep their own shadows.
-        static bool Joins(KestrelModel model,KestrelModel.Part part)
+        static bool Joins(KestrelModel.Part part)
         {
             var renderer=part.Renderer;
-            return renderer.enabled && renderer.shadowCastingMode!=ShadowCastingMode.Off && !model.Replaces(part) &&
+            return renderer.enabled && renderer.shadowCastingMode!=ShadowCastingMode.Off &&
                 (renderer.renderingLayerMask&~(HullFinish.Lamplit|HullFinish.Sunlit))==0 && part.Mesh.GetIndexCount(0)<3*Small &&
                 HullFinish.Site(part.Material) is HullFinish.Place.Cabin or HullFinish.Place.Entry &&
                 (part.Bounds.max.z>-5.4f || part.Name.StartsWith("Kestrel moving Bay",System.StringComparison.Ordinal));

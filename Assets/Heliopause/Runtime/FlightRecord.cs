@@ -108,11 +108,13 @@ namespace Heliopause
     internal struct CabinRecord
     {
         public bool Present, Isolated, Overdrive, Wet, Cell, Hold;
-        public float WetAt, CellAt, HoldAt, Celsius;
+        public float WetAt, CellAt, HoldAt;
+        public bool HasTemperatures;
+        public ShipAir.Temperatures Temperatures;
         public int Switches, Plumbing;
         public string Fittings;
 
-        internal readonly bool Valid => !Present || WetAt is >=0 and <=1 && CellAt is >=0 and <=1 && HoldAt is >=0 and <=1 && Celsius is >-300 and <1000 &&
+        internal readonly bool Valid => !Present || WetAt is >=0 and <=1 && CellAt is >=0 and <=1 && HoldAt is >=0 and <=1 && (!HasTemperatures || Temperatures.Valid) &&
             Plumbing is >=0 and <256 && CabinSystems.ValidPlumbing((byte)Plumbing);
     }
 
@@ -252,7 +254,7 @@ namespace Heliopause
             {
                 Present=true, Isolated=Bay.Isolated, Overdrive=Power.Reactor?.Overdrive==true, Wet=joinery.WetOpen, WetAt=joinery.WetProgress,
                 Cell=Bay.Door.Open, CellAt=Bay.Door.Progress, Hold=Bay.CargoDoor?.Open==true, HoldAt=Bay.CargoDoor?.Progress??0,
-                Celsius=systems.Temperature, Switches=(int)systems.SwitchState, Plumbing=systems.Plumbing
+                HasTemperatures=true, Temperatures=Atmosphere.TemperaturesNow, Switches=(int)systems.SwitchState, Plumbing=systems.Plumbing
             };
             if(Hull.Plan!=null) return cabin;
             var fittings=new byte[joinery.FittingCount];
@@ -264,8 +266,10 @@ namespace Heliopause
         // Set and not worked, or every door would swing and every relay click again.
         void Furnish(in CabinRecord cabin)
         {
+            if(cabin.Present && cabin.HasTemperatures) Atmosphere.FollowHeat(cabin.Temperatures);
+            else Atmosphere.WarmStart();
             if(!cabin.Present) return;
-            systems.FollowSwitches((uint)cabin.Switches,cabin.Celsius,true);
+            systems.FollowSwitches((uint)cabin.Switches,true);
             systems.FollowWater(systems.Water,(byte)cabin.Plumbing,1);
             if(Bay.Isolated!=cabin.Isolated) Bay.Isolate();
             Bay.FollowIsolator(cabin.Isolated,true);

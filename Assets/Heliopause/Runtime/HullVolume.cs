@@ -47,15 +47,7 @@ namespace Heliopause
         {
             var parts=new List<(Mesh,Matrix4x4)>();
             foreach(var part in model.Parts) parts.Add((part.Mesh,model.Rest(part)));
-            if(!model.Type.Stern) return new(model.Type.Name,parts);
-            // The stern gate is the one closure that is built in code.
-            var rig=new GameObject("Stern gate at rest");
-            var gate=new CargoRamp(rig.transform,false);
-            Gather(rig.transform,parts);
-            var volume=new HullVolume(model.Type.Name,parts);
-            if(Application.isPlaying) { gate.Dispose(); UnityEngine.Object.Destroy(rig); }
-            else UnityEngine.Object.DestroyImmediate(rig);
-            return volume;
+            return new(model.Type.Name,parts);
         }
 
         [AutoStaticsCleanup] static Mesh box;

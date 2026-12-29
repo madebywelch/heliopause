@@ -29,10 +29,8 @@ namespace Heliopause
         Transform surfaces;
         BoxCollider liner, aft, cargo;
         Expedition player;
-        CargoRamp ramp;
         // A coarse copy of a hull with a plan, hung on the same moving bodies.
         KestrelModel coarse;
-        readonly List<(BoxCollider source,BoxCollider proxy)> gate = new();
         Renderer shell;
         enum Surface : byte { Fitting, Plating, Glass, SideGlass, Liner }
         readonly Dictionary<EntityId,Surface> surface = new();
@@ -156,8 +154,6 @@ namespace Heliopause
                 Liner("Lounge liner",new(0,1,2.61f),new(7.06f,2.20f,7.92f));
                 Liner("Bridge liner",new(0,1,7.56f),new(5.62f,2.12f,3.63f));
                 Liner("Bow liner",new(0,.92f,10.21f),new(3.92f,1.95f,3.14f));
-                if(model.Type.Stern)
-                    cargo=Liner("Cargo rain liner",new(0,1.325f,-13.45f),new(4.36f,2.65f,8.30f));
                 // A visiting pilot keeps the animated boarding assembly and
                 // glazing while the pressure skin follows the hosted ship.
                 foreach(var part in model.Parts)
@@ -247,52 +243,6 @@ namespace Heliopause
             return system;
         }
 
-        // Mirror the walking contacts onto the weather layer so the wet
-        // frame, hood and nested treads follow the actual angle and stroke.
-        void SyncGate(CargoRamp current)
-        {
-            if(current!=ramp)
-            {
-                foreach(var (_,box) in gate)
-                {
-                    box.enabled=false;
-                    catchment.Remove(box);
-                    surface.Remove(box.GetEntityId());
-                    Destroy(box.gameObject);
-                }
-                gate.Clear();
-                ramp=current;
-                moved=true;
-                if(ramp==null) return;
-                foreach(var source in ramp.Root.GetComponentsInChildren<BoxCollider>(true))
-                {
-                    if(source==ramp.Interlock) continue;
-                    var box=new GameObject("Catch "+source.name){layer=RainLayer}.AddComponent<BoxCollider>();
-                    box.transform.SetParent(surfaces,false);
-                    box.excludeLayers=~0;
-                    box.center=source.center;
-                    box.size=source.size;
-                    catchment.Add(box);
-                    surface.Add(box.GetEntityId(),Surface.Fitting);
-                    gate.Add((source,box));
-                }
-            }
-            foreach(var (source,box) in gate)
-            {
-                bool active=source && source.enabled && source.gameObject.activeInHierarchy;
-                if(box.enabled!=active) { box.enabled=active; moved=true; }
-                if(!active) continue;
-                var from=source.transform;
-                var to=box.transform;
-                if(to.position!=from.position || to.rotation!=from.rotation)
-                {
-                    to.SetPositionAndRotation(from.position,from.rotation);
-                    moved=true;
-                }
-                if(to.localScale!=from.lossyScale) to.localScale=from.lossyScale;
-            }
-        }
-
         bool stirred;
         bool moved { get=>stirred; set { stirred=value; if(value) Version++; } }
         // For the pictures that Snowfall takes of the same skin.
@@ -306,7 +256,6 @@ namespace Heliopause
 
         void SyncSkin()
         {
-            if(cargo && !coarse) SyncGate(player.ObservedRamp as CargoRamp);
             // Keep the full-detail hull as a stable catchment. Binding its
             // mutable render mesh makes PhysX recook half a million triangles
             // on every strike. Smaller fractured panes still update in place.
@@ -572,7 +521,7 @@ namespace Heliopause
                 // The ship takes its own strikes from the finer skin above.
                 if(Struck(i,out var hit,out _) || hit.collider is not MeshCollider ground) continue;
                 var t=ground.transform;
-                if(!t.IsChildOf(damage.transform) && (ramp==null || !t.IsChildOf(ramp.Root)))
+                if(!t.IsChildOf(damage.transform))
                     Splash(hit.point,hit.normal,velocity,Vector3.zero);
             }
             rayCount=shipRays=groundRays=0;

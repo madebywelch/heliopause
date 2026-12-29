@@ -130,6 +130,13 @@ namespace Heliopause
                 return t;
             }
 
+            // Room for the low heaps. A clear front keeps them out as well.
+            internal float Open(Vector3 position)
+            {
+                float storm=0;
+                return 1-Blend(position,ref storm)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.5f,profile.z)));
+            }
+
             internal void Apply(float t,ref float cover,ref float gust,ref Vector3 wind)
             {
                 if(t<=0) return;

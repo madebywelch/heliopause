@@ -4,6 +4,7 @@
 #ifndef HELIOPAUSE_CLOUD_FIELD
 #define HELIOPAUSE_CLOUD_FIELD
 #include "CloudShadow.hlsl"
+#include "CloudHeaps.hlsl"
 // What stands in the air at one point. CloudMaps.compute samples the same
 // fields as Squall into _CloudMap, so rain, gaps and storms are drawn where
 // the forecast has them. Everything here only gives them a form.
@@ -255,8 +256,17 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     {
         float4 warp = CloudShape(p.air-p.up*(p.y*.75),29000,p.see);
         float climb = StormClimb(p.y), ragged = (warp.r-.5)*6+(warp.g-.5)*4;
-        float trunk = StormTrunk(c.place.xy,climb)+ragged;
-        c.great = c.place.z*smoothstep(2.7,-2.7,trunk);
+        // The young towers of a storm stand up to thirty kilometres from its middle,
+        // past half the way to the next storm. Asking only the nearest one cut them
+        // off there in a straight wall from foot to crown.
+        float trunk = 1e5;
+        [loop] for (int i=0;i<4;i++)
+        {
+            [branch] if (_CloudStorm[i].w<=0 || c.storms.away[i]>=70) continue;
+            float skin = StormTrunk(float2(c.storms.along[i],c.storms.across[i]),climb)+ragged;
+            trunk = min(trunk,skin);
+            c.great = max(c.great,_CloudStorm[i].w*smoothstep(2.7,-2.7,skin));
+        }
         c.trunk = (trunk-2.7)*600;
         // Near the ice it dissolves outwards into the plate that it feeds.
         c.melt = Most(StormForce()*smoothstep(70,50,c.storms.away))*max(smoothstep(.78,.95,climb),max(smoothstep(.55,.86,climb)*smoothstep(-5,4,trunk),
@@ -332,6 +342,8 @@ float CloudMass(CloudColumn c, float4 shape, float y, out float hn)
     // A lobe only stands where the broad mass below it does. Alone in the sky
     // the peaks of the finer noise looked like balloons.
     float parent = saturate((shape.r-.20)/.58)-(1-fill);
+    // In dry air only the peak of a peak was left, a hard white ball by itself.
+    mass -= .16*(1-smoothstep(.06,.34,c.moist))*(1-max(c.deep,c.great));
     return min(mass,lerp(parent*2.2+.16,1,max(c.deep,c.sheet)));
 }
 
@@ -425,7 +437,10 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
     if (patch<=0) return 0;
     float3 side = cross(up,_CloudTrade.xyz);
     float2 flow = float2(dot(air,side),dot(air,_CloudTrade.xyz));
-    flow += float2((jet.b-.5)*19000+(eddy.b-.5)*4200,(jet.b-.5)*9000);
+    // Bend the threads less than a third of the way in which the bend itself turns.
+    // Bent by 19 km over a noise 58 km wide they folded over one another and ran
+    // round its hills like the lines of a chart: rings, ripples and combs.
+    flow += float2((jet.b-.5)*7000+(eddy.b-.5)*1100,(jet.b-.5)*4000);
     // Two winds aloft comb it, each in places of its own. Crossed in one place
     // they looked woven.
     float other = smoothstep(.44,.56,jet.a+.3*(eddy.a-.5)), strands = 0;
@@ -437,12 +452,14 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
         // A broken veil of tufts that frays into threads and dries up behind each.
         // The threads only shade it: left to stand alone, or run on without a
         // break, they looked like strokes of a brush, worst of all in a low sun.
-        float4 comb = CloudFibre(q,float2(15000,70000),.31+.3*i,see);
+        // Three to four times as long as wide and no more. Drawn out twenty times, a
+        // tile 430 m wide came back every few degrees as the teeth of a comb.
+        float4 comb = CloudFibre(q,float2(15000,46000),.31+.3*i,see);
         float trail = frac(q.y/17000+1.2*comb.b+eddy.b);
-        float4 hair = CloudFibre(q,float2(2000,38000),.77-.3*i,see);
-        float4 thread = CloudFibre(q+float2(0,(hair.b-.5)*2500),float2(430,9000),.13+.4*i,1.2*see);
-        float veil = smoothstep(.36,.80,.40*comb.r+.12*hair.r+.20*eddy.a+.28*puff.r);
-        float fray = .55+.95*smoothstep(.20,.90,.25*hair.g+.75*thread.r);
+        float4 hair = CloudFibre(q,float2(5300,19000),.77-.3*i,see);
+        float4 thread = CloudFibre(q+(hair.gb-.5)*float2(300,900),float2(2300,7900),.13+.4*i,1.2*see);
+        float veil = smoothstep(.36,.80,.34*comb.r+.16*hair.r+.16*eddy.a+.34*puff.r);
+        float fray = .55+.95*smoothstep(.20,.90,.45*hair.g+.30*thread.r+.25*thread.a);
         strands += share*veil*fray*(.6+.88*smoothstep(0,.4,trail)*(1-trail));
     }
     return .24*open*patch*strands;
@@ -483,15 +500,15 @@ float CloudAway(CloudColumn c, float mass, float hn, float y, float reach)
     return min(max(away,c.arid),max(slope,c.trunk));
 }
 
-// So far from the eye, which a coarser search will do for.
-CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
+// The skin of a cloud, for a point so far inside its outline and so high up in it.
+CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float clear)
 {
     CloudPoint o;
-    float4 shape = c.shape; float hn;
-    float mass = CloudMass(c,shape,p.y,hn), see = p.see;
+    float4 shape = c.shape;
     float3 air = p.air;
+    float see = p.see;
     o.extinction = 0; o.sky = o.albedo = o.relief = 1;
-    o.clear = CloudAway(c,mass,hn,p.y,reach);
+    o.clear = clear;
     float lod = clamp(log2(max(see,1)/92),0,6);
     float blur = .20*smoothstep(1,4,lod)+.22*smoothstep(110,300,see);
     if (hn>0 && hn<1.2 && mass>-blur-.12)
@@ -518,7 +535,7 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
         heads = lerp(heads,(lerp(1-bulk.b,1-bulk.a,root)*.8+.2*(1-fine.b))*.6,large);
         float eat = lerp(wisp*.62,heads,heaping);
         // Close by, the same heads and wisps again at the next finer sizes.
-        float near = (1-smoothstep(9,60,see))*(1-.75*c.deep), rag = .5;
+        float near = (1-smoothstep(9,60,see))*(1-.35*c.deep), rag = .5;
         if (near>0)
         {
             float4 fold = CloudDetail(air+curl,403,see), curd = CloudDetail(air+curl*.7,131,see);
@@ -537,7 +554,7 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
         // faster in some places than in others: pouches, shreds and hollows.
         float hang = (1-saturate((.6*shape.g+.4*shape.a-.25)*2))*lerp(95,260,c.deep)*(1+.75*c.great);
         float ragged = saturate(.55*bulk.r+.45*fine.g-.28)*1.5;
-        body *= lerp(smoothstep(0,1,(hn*c.depth-hang)/(40+450*ragged)),1,smoothstep(3,5,finer));
+        body *= lerp(smoothstep(0,1,(hn*c.depth-hang)/(35+230*ragged)),1,smoothstep(3,5,finer));
         o.extinction = CloudThick*body*lerp(.55,1.15,saturate(hn*1.4))*lerp(1,.6,c.sheet)
                      * lerp(.2,1,smoothstep(.02,.40,max(c.moist,c.deep)))*exp(-8*c.melt);
         // Far off a sample holds many small clouds and the gaps between them.
@@ -553,14 +570,10 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
         float belly = smoothstep(.30,.70,.40*shape.r+.25*shape.g+.20*c.broad.r+.15*bulk.r);
         o.sky *= lerp(1,.35+1.6*(1-belly),saturate(c.deep+1.6*c.sheet)*smoothstep(.45,.04,hn));
         o.sky *= lerp(1,lerp(.52,.46,smoothstep(.02,.34,hn))+.54*smoothstep(.72,1,hn),c.deep);
+        // Light that the drops pass on to one another keeps even the darkest belly
+        // grey. Without it the foot of a tower was a black smear without a form.
+        o.sky = max(o.sky,.17*(.6+.8*ragged));
         o.albedo = lerp(1,.965,saturate(c.rain*1.2)*(1-saturate(hn*1.6)));
-    }
-    float2 shelf = CloudShelf(c,p);
-    if (shelf.x>o.extinction)
-    {
-        o.extinction = shelf.x;
-        o.sky = shelf.y;
-        o.albedo = .975;
     }
     return o;
 }
@@ -576,6 +589,60 @@ float CloudBulk(CloudColumn c, CloudPlace p)
     float gloom = max(smoothstep(.25,.8,c.great),c.place.z*smoothstep(15,11,length(c.place.xy)));
     body = max(body,.006*gloom*smoothstep(c.base+2800,c.base+1500,p.y));
     return body+CloudAnvil(c,p,false);
+}
+
+// With the shelf of a storm, which no heap has.
+CloudPoint CloudWhole(CloudColumn c, CloudPlace p, float mass, float hn, float clear, bool heaped)
+{
+    CloudPoint o = CloudSkin(c,p,mass,hn,clear);
+    [branch] if (!heaped)
+    {
+        float2 shelf = CloudShelf(c,p);
+        if (shelf.x>o.extinction) { o.extinction = shelf.x; o.sky = shelf.y; o.albedo = .975; }
+    }
+    return o;
+}
+
+// So far from the eye, which a coarser search will do for.
+CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
+{
+    float hn, mass = CloudMass(c,c.shape,p.y,hn);
+    return CloudWhole(c,p,mass,hn,CloudAway(c,mass,hn,p.y,reach),false);
+}
+
+// The low heaps of Vesper.
+bool Heaped() { return _CloudCentre.w==0 && _VesperBanks.x>0; }
+
+float HeapsShare(CloudPlace p) { return HeapShare(p.surface+_Weather[0].xyz,p.surface,CloudMap(p.surface,p.see,0).g); }
+
+// The lobes push the outline in and out, more over the crown than at the foot.
+float HeapOutline(Heap h, float4 shape)
+{
+    float lumps = saturate((dot(shape.rga,float3(.40,.40,.20))-.20)/.58);
+    float outline = h.mass+(lumps-.5)*HeapRough*lerp(.55,1,saturate(h.hn*2.5));
+    // A lobe stands on the body below it. By themselves over the crown they were crumbs.
+    return min(outline,h.mass*1.8+lerp(.30,.16,saturate(h.hn)));
+}
+
+// A heap as the column that the light and the skin ask for.
+CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
+{
+    CloudColumn c = (CloudColumn)0;
+    h = HeapAt(p.surface+_Weather[0].xyz,p.up,p.y,share,level);
+    c.cover = .62; c.moist = .75; c.full = .82; c.broad = .5;
+    c.base = HeapFoot; c.depth = h.depth;
+    c.lid = HeapLid; c.trunk = 1e5;
+    [branch] if (h.mass>-.5 && h.hn>0) c.shape = CloudShape(p.air-_CloudLee.xyz*(p.y*.12),3100,p.see);
+    return c;
+}
+
+// Extinction of the heaps without their skin.
+float HeapBulk(CloudPlace p, float share)
+{
+    Heap h;
+    CloudColumn c = HeapColumn(p,share,1,h);
+    if (h.mass<=-.5 || h.hn<=0) return 0;
+    return CloudThick*.8*saturate((HeapOutline(h,c.shape)-.06)*3.4)*smoothstep(0,.05,h.hn);
 }
 
 // Where on the tangent plane a cell stands. The inverse of LightCell.

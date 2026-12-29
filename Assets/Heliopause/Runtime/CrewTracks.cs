@@ -15,7 +15,7 @@ namespace Heliopause
         const int Others=3;
         readonly float[] peopleRange=new float[Others], hullRange=new float[Others], bikeRange=new float[Others];
         readonly Vector4[] walkers=new Vector4[Others*6], ships=new Vector4[Others], trikes=new Vector4[Others];
-        readonly Vector4[] access=new Vector4[Others*3], supports=new Vector4[Others*8];
+        readonly Vector4[] access=new Vector4[Others*2], supports=new Vector4[Others*8];
         readonly Matrix4x4[] hullFrames=new Matrix4x4[Others], bikeFrames=new Matrix4x4[Others];
         int frame=-1, people, hulls, bikes;
         // Section map of a ship nearby that is not the class underfoot. Flora.shader has room for one.
@@ -211,8 +211,8 @@ namespace Heliopause
                 if(Pilot(peer) is CrewPilot captain)
                     game.Waters.Berth(1+captain.Dock,leg,box.center+Vector3.down*box.extents.y,flight,Time.deltaTime);
             }
-            int i=3*slot;
-            access[i]=access[i+1]=access[i+2]=default;
+            int i=2*slot;
+            access[i]=access[i+1]=default;
             if(ship.Stair && state.Ramp>.999f)
             {
                 var box=ship.Stair;
@@ -220,11 +220,6 @@ namespace Heliopause
                 var axis=matrix.MultiplyVector(box.transform.right);
                 access[i]=Point(center,box.size.x*.5f+.24f);
                 access[i+1]=new(axis.x,axis.y,0,0);
-            }
-            if(ship.Stern is CargoRamp ramp)
-            {
-                var axis=ramp.Tilt*Vector3.up;
-                access[i+2]=new(-axis.z,axis.y,ramp.RunLength,ramp.Aperture);
             }
         }
 

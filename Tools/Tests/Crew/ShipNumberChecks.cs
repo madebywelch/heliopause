@@ -66,7 +66,7 @@ namespace Heliopause
             Verify(Refused(99),"a pilot in an unknown ship is turned away");
             // The retired freighter's number is never given to another ship.
             const int retired=2;
-            Verify(ShipType.Dray.Id==3 && ShipType.Kestrel.Id==1 && (ShipType.Find(retired)!=null || Refused(retired)),
+            Verify(ShipType.Dray.Id==3 && ShipType.Kestrel.Id==1 && ShipType.Find(retired)==null && Refused(retired),
                 "without its ship, number 2 is refused like any unknown one");
         }
     }

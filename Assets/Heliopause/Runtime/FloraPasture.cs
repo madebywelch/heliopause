@@ -285,6 +285,22 @@ namespace Heliopause
             return true;
         }
 
+        // A ripe planted tuft feeds one grazer for about nine seconds.
+        // Take 80 dry grams at most, leaving the crown and all the stubble.
+        internal const int Bundle=16;
+        internal bool CanCut(in Change move) => move.carrier>=0 && sedges.TryGetValue(move.Donor,out var plug) &&
+            plug.Bed==move.Bed && Ripe(move.Bed,move.Donor,out _);
+
+        internal bool Cut(in Change move,out Change cut)
+        {
+            cut=default;
+            if(!CanCut(move)) return false;
+            var plug=sedges[move.Donor];
+            cut=new Change {kind=3,seed=plug.seed,x=plug.bedX,z=plug.bedZ,site=plug.bedSite,
+                clipped=Stubble,renewal=plug.renewal>0?plug.renewal:.5f,time=game.EcologyTime};
+            return ApplyBrowse(cut,cut.time);
+        }
+
         internal void MoveSedge(Change move)
         {
             if(game.Crew?.Get<CrewPlants>() is { } crew) crew.MoveSedge(move);
@@ -305,7 +321,8 @@ namespace Heliopause
             if(!Outside || World!=0 || Pack.Held!=Inventory.Tool.None || Pack.Open || Home?.Carried!=null ||
                 !GroundBed.Terrain(hit.collider)) return false;
             var point=Rotation*hit.point;
-            if(!weather.GetComponent<FloraField>().AimSedge(Latitude*Radius+point.x,SurfaceAngle*Radius+point.z,
+            var field=weather.GetComponent<FloraField>();
+            if(!field.AimSedge(Latitude*Radius+point.x,SurfaceAngle*Radius+point.z,
                 out sedgeMove,out string hint))
             {
                 if(hint!=null) Prompt=hint;
@@ -313,7 +330,8 @@ namespace Heliopause
             }
             sedgeHit=hit;
             Prompt=hint;
-            if(sedgeMove.carrier!=-2) weather.GetComponent<FloraField>().MarkBed(sedgeMove.Bed,
+            if(field.CanCut(sedgeMove)) Prompt+="     F   Cut dry sedge";
+            if(sedgeMove.carrier!=-2) field.MarkBed(sedgeMove.Bed,
                 sedgeMove.carrier>=0?FloraField.BedMark.Lift:sedgeMove.suitable?FloraField.BedMark.Roots:FloraField.BedMark.Wilts);
             return true;
         }
@@ -325,6 +343,20 @@ namespace Heliopause
         internal float Uprooting { get; private set; }
         Site uprooted;
         float wiltTold=float.NegativeInfinity;
+
+        void CutSedge()
+        {
+            var field=weather.GetComponent<FloraField>();
+            var move=sedgeMove;
+            if(!field.CanCut(move)) return;
+            Tools.Touch.Begin(sedgeHit);
+            Tools.Touch.Then(()=>
+            {
+                if(Pack.Store.Fits(Inventory.Tool.Cuttings)<FloraField.Bundle) { Notify("Pack full"); return; }
+                if(Crew?.Get<CrewPlants>() is {} net) net.CutSedge(move);
+                else if(field.Cut(move,out _)) Pack.Store.Put(Inventory.Tool.Cuttings,FloraField.Bundle,-1,Inventory.BeltSize);
+            });
+        }
 
         void HandleSedge()
         {

@@ -131,6 +131,7 @@ namespace Heliopause
         internal int Revision;
         // The first places of a closet are hangers.
         internal readonly int Hangers;
+        internal bool Bin;
         // One bit for every place that takes something. A pack has as many as the suit has pockets.
         internal uint Open=uint.MaxValue;
 
@@ -138,7 +139,7 @@ namespace Heliopause
         internal static ItemStore Closet() => new(Locker,3);
 
         // What lies in a place that is shut can still be taken out of it.
-        internal bool Takes(int slot,Tool item) => (Open>>slot&1)!=0 && (slot>=Hangers || Outfits.Is(item));
+        internal bool Takes(int slot,Tool item) => (Open>>slot&1)!=0 && (!Bin || item is Tool.Dung or Tool.Cuttings or Tool.Compost) && (slot>=Hangers || Outfits.Is(item));
 
         internal bool Empty => Used==0;
         internal int Used

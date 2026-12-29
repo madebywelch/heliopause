@@ -26,14 +26,14 @@ namespace Heliopause
             public bool Present(int peer,HomeSite site) => true;
         }
         static string Saves => Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
-        static void SaveFlight()
+        static void SaveFlight(int terrain=0)
         {
             var ledger=new HomeLedger();
             ledger.Provision(0);
             var ask=new HomeEdit { Action=HomeAction.Bundle, Kind=HomeKind.FieldFloor, Key=HomeShape.Origin, Amount=2, Anchor=new HomeAnchor { World=2, East=1200, North=-800, Level=5.2f } };
             if(ledger.Commit(ask,new Flat(),out var site)!=HomeRefusal.None) throw new InvalidOperationException("No home for the solo flight");
             site.Name="Far Camp";
-            var data=new JourneyRecord { Version=JourneyRecord.Schema, Seed=7, Ship=ShipType.Dray.Id, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
+            var data=new JourneyRecord { Version=JourneyRecord.Schema, Terrain=terrain, Seed=7, Ship=ShipType.Dray.Id, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
                 Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
                 Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=HomeRecord.Capture(ledger,0) };
             var store=new JourneyStore(Saves);
@@ -64,6 +64,47 @@ namespace Heliopause
             Place(at+turn*local);
         }
 
+        IEnumerator SharedCompost(HomeSite site)
+        {
+            if(!IsHost) game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Compost,
+                Site=site.Id, Revision=site.Revision, Spot=new HomeFitting { Kind=HomeKind.Compost, Mount=HomeMount.Floor } });
+            yield return Wait("both see the compost bin",()=>site.Has(HomeKind.Compost));
+            ushort id=site.Lockers.Keys.Single();
+            var bin=site.Lockers[id];
+            if(IsHost) bin.Put(Tool.Dung,16,0);
+            yield return Wait("the host adds dung",()=>bin.Holds(Tool.Dung)==16);
+            int slot=-1;
+            if(!IsHost)
+            {
+                var pack=game.Pack;
+                slot=pack.Store.Free(Tool.Cuttings);
+                pack.Store.Put(Tool.Cuttings,16,slot);
+                pack.Unlock(game,site,id);
+                pack.Remote=crew.Get<CrewHomes>().Swap;
+                Verify(pack.BeginDrag(slot) && pack.Drop(Inventory.SlotCount+1),"guest adds dry sedge");
+            }
+            yield return Wait("both see equal weights",()=>bin.Holds(Tool.Cuttings)==16);
+            if(IsHost) HomeCompost.Step(site,true,true);
+            yield return Wait("both see steam",()=>site.Fittings[id].State>0);
+            yield return Sync("compost-working");
+            if(IsHost) for(int i=0;i<6;i++) HomeCompost.Step(site,true,true);
+            yield return Wait("both see one yield",()=>site.Fittings[id].State==0 && bin.Holds(Tool.Compost)==16 && bin.Used==1);
+            if(!IsHost)
+            {
+                var pack=game.Pack;
+                int ready=Array.FindIndex(bin.Slots,s=>s.Item==Tool.Compost);
+                Verify(pack.BeginDrag(Inventory.SlotCount+ready) && pack.Drop(slot),"guest claims compost");
+                yield return Wait("one stack reaches the guest",()=>pack.Store.Holds(Tool.Compost)==16);
+                pack.Close(game);
+                pack.Store.Draw(slot,16);
+            }
+            yield return Wait("nothing left to claim",()=>bin.Empty);
+            yield return Sync("compost-empty");
+            if(!IsHost) game.Home.Submit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id,
+                Revision=site.Revision, Fitting=id, Found=HomeKind.Compost });
+            yield return Wait("empty bin packs up",()=>!site.Has(HomeKind.Compost) && Land.Stock(guest)==HomeLedger.Issued-55);
+        }
+
         // Each pilot starts a home beside their own ship. The host decides, and
         // both see the same walls, stock, names and lockers.
         IEnumerator SharedHome()
@@ -89,6 +130,7 @@ namespace Heliopause
             yield return Wait("both see the captain's shelter closed",()=>Land.Sites.Count==3 && Land.Sites.Count(s=>s.Parts.Count==6 && s.Rooms.Count==1)==2);
             yield return Sync("home-shelter");
             var mine=Land.Sites.First(s=>s.Owner==guest);
+            yield return SharedCompost(mine);
             var turbine=HomeCost.Of(HomeKind.Turbine);
             var homes=crew.Get<CrewHomes>();
             var turbineAsk=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Turbine, Site=mine.Id, Revision=mine.Revision,

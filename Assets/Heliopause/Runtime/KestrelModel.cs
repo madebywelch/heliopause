@@ -84,15 +84,10 @@ namespace Heliopause
             return taken;
         }
 
-        // Keep the omitted donor components on the layer as well. A guest
-        // changing ships must hide them even when there is no replacement.
-        HashSet<(string path,string name,string finish)> replaced;
-        public bool Replaces(Part part) => replaced?.Contains((part.Path,part.Name,part.Material))==true;
         internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish : null;
 
         public static KestrelModel Load(Transform parent,ShipType type) => Build(parent,type,false);
-        // Only what a ship shows on the outside, or the parts it does not share
-        // with its donor.
+        // Only what a ship shows on the outside.
         public static KestrelModel LoadPreview(Transform parent,ShipType type) => Build(parent,type,true);
 
         // Another level of a hull with a plan, on the same moving bodies and read
@@ -125,12 +120,7 @@ namespace Heliopause
             try
             {
                 if(type.Plan!=null) model.Rig=ShipRig.Of(root.transform,type);
-                if(type.Donor==null) model.Unpack(type.Model,hullOnly:preview);
-                else
-                {
-                    model.Unpack(type.Model);
-                    if(!preview) model.Unpack(type.Donor.Model,shared:true);
-                }
+                model.Unpack(type.Model,hullOnly:preview);
                 if(type.Fitout!=null && !preview) model.Unpack(type.Fitout);
                 if(!preview) SuitClosets.MakeRoom(model);
                 if(type.Plan==null) return model;
@@ -150,10 +140,10 @@ namespace Heliopause
             }
         }
 
-        void Unpack(string name,bool shared=false,bool hullOnly=false)
+        void Unpack(string name,bool hullOnly=false)
         {
-            var pack=ShipPack.Ahead.Take(name,Type.Donor!=null && name==Type.Model);
-            try { Assemble(pack,shared,hullOnly); }
+            var pack=ShipPack.Ahead.Take(name);
+            try { Assemble(pack,hullOnly); }
             finally { pack.Dispose(); }
         }
 
@@ -258,9 +248,8 @@ namespace Heliopause
             internal readonly List<(Part part,int first)> Pieces=new();
         }
 
-        void Assemble(ShipPack pack,bool shared,bool hullOnly)
+        void Assemble(ShipPack pack,bool hullOnly)
         {
-            if(pack.Replaced!=null) replaced=pack.Replaced;
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             var pane=Shader.Find("Heliopause/Pressure glass");
             if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");
@@ -278,7 +267,7 @@ namespace Heliopause
             foreach(var piece in pack.Pieces)
             {
                 if(Type.Plan!=null && (piece.Empty || piece.Parent==ShipPlan.Stair)) continue;
-                if(hullOnly && !HullPath(piece.Path) || shared && replaced.Contains((piece.Path,piece.Name,piece.Finish))) continue;
+                if(hullOnly && !HullPath(piece.Path)) continue;
                 var material=finishes[piece.Finish];
                 var site=HullFinish.Engineering(piece.Name,material.name);
                 if(!site.HasValue && Type.Skin.Sheltered(piece.Path) &&

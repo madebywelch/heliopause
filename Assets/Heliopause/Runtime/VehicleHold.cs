@@ -56,7 +56,6 @@ namespace Heliopause
         // the slope that its owner sent.
         internal Vector3 Tip(float progress,float slope)
         {
-            if(!hauler) return CargoRamp.TipAt(progress,slope,out _,out _);
             return progress<DrayRamp.Flat ? Hinge : Hinge+Quaternion.Euler(-slope,0,0)*new Vector3(0,.16f,-5.74f);
         }
 
@@ -79,11 +78,12 @@ namespace Heliopause
         internal bool Serves(VehicleSpec spec,Vector3 p,Quaternion r) => Holds(spec,p,r) &&
             TrikeService.Route(Outlet(spec,p+r*spec.Hold.Socket),p+r*spec.Hold.Socket,null)<=TrikeService.Reach;
 
+        // Only the old save transfer validates parking against this deck.
         internal static readonly VehicleHold Freighter=new(VehicleSpec.Trike.Hold.Start,VehicleSpec.Drover.Hold.Start,
             VehicleSpec.Trike.Hold.Outlet,VehicleSpec.Drover.Hold.Outlet,false)
         {
             Deck=TrikeModel.Deck, Wall=2.19f, Ends=new(-17.58f,-9.69f), Fore=-9.2f, Track=2.32f,
-            Hinge=CargoRamp.Hinge, Cells=CellDock.Center
+            Hinge=new(0,.02f,-17.60f), Cells=CellDock.Center
         };
 
         // The trike goes in first, to the front wall, and the Drover last. Either

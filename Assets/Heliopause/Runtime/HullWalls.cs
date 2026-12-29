@@ -75,37 +75,26 @@ namespace Heliopause
         }
     }
 
-    // Kestrel's accommodation, closed by its transom or by the freight stern.
     sealed class KestrelWalls : HullWalls
     {
-        readonly bool stern;
-        internal KestrelWalls(bool stern):base(stern ? -16.4f : -11.6f,11.4f) => this.stern=stern;
+        internal KestrelWalls():base(-11.6f,11.4f) {}
 
-        internal override bool Outside(Vector3 feet) => KestrelWalk.Outside(feet,stern);
-        internal override Vector3 Inside(Vector3 point,bool hatch) => KestrelLiner.Inside(point,hatch,stern);
-        internal override bool Loads(Vector3 point,Vector3 inward) => KestrelLiner.Loads(point,inward,stern);
+        internal override bool Outside(Vector3 feet) => KestrelWalk.Outside(feet);
+        internal override Vector3 Inside(Vector3 point,bool hatch) => KestrelLiner.Inside(point,hatch);
+        internal override bool Loads(Vector3 point,Vector3 inward) => KestrelLiner.Loads(point,inward);
         internal override bool Seal(Vector3 point,Vector3 inward,float speed,bool gateShut,out Vector3 seal) =>
-            stern && gateShut && KestrelLiner.SternSeal(point,inward,speed,out seal) || KestrelLiner.Seal(point,inward,speed,out seal);
-        internal override bool Stern(Vector3 seal) => seal.z<-17;
-        internal override float Clearance(Vector3 point) => KestrelLiner.Clearance(point,stern);
+            KestrelLiner.Seal(point,inward,speed,out seal);
+        internal override bool Stern(Vector3 seal) => false;
+        internal override float Clearance(Vector3 point) => KestrelLiner.Clearance(point);
         internal override float Openings(Vector3 point) => KestrelLiner.Openings(point);
-        // The hold has a double wall. Its inner sheet shows between the ribs and is
-        // no plate: torn, it would curl through the deck and the door frame.
-        internal override bool Outer(Vector3 p,Vector3 n)
-        {
-            if(!stern || p.z>=-9.35f || n.z<-.7f) return true;
-            var beside=p-KestrelLiner.Inside(p,false,true);
-            beside.z=0;
-            return beside.sqrMagnitude>4e-4f && Vector3.Dot(n,beside.normalized)>-.3f;
-        }
         internal override bool Floor(float x,float z,out float y)
         {
             y=.02f;
-            return z>(stern ? -16.8f : -9.2f) && z<11.4f && Mathf.Abs(x)<Mathf.Abs(Inside(new(x<0 ? -9 : 9,1,z),false).x)-.05f;
+            return z>-9.2f && z<11.4f && Mathf.Abs(x)<Mathf.Abs(Inside(new(x<0 ? -9 : 9,1,z),false).x)-.05f;
         }
         // Engine room, washroom, lounge arch and the hold's door.
         static readonly Bounds[] doors={ Box(-.85f,.85f,0,2.1f,-5.5f,-5.3f), Box(-1.27f,-1.03f,0,2.1f,-3.95f,-2.68f), Box(-.72f,.72f,0,2.1f,-1.45f,-1.18f), Box(-.85f,.85f,0,2.1f,-9.7f,-9.3f) };
         internal override Bounds[] Doors => doors;
-        internal override void Build(Transform ship) => KestrelWalk.Build(ship,stern);
+        internal override void Build(Transform ship) => KestrelWalk.Build(ship);
     }
 }

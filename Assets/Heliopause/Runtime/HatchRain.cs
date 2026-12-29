@@ -63,7 +63,7 @@ namespace Heliopause
                     lockFrame=new Bounds(opening.center,opening.size);
                 }
             }
-            sill = game.ObservedRamp?.Sill.z ?? CargoRamp.Hinge.z;
+            sill = game.ObservedRamp?.Sill.z ?? game.ObservedHull.Aft.Sill.z;
             portal = game.ObservedRamp?.Portal ?? new Vector2(1.90f,2.60f);
             pressurePlane = stern ? sill : side*liner.center.x + .5f*liner.size.x;
             spray = RainContact.Droplets(liner.transform.parent,"Threshold rain",water,Capacity,.012f);

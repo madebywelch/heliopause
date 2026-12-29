@@ -92,11 +92,11 @@ namespace Heliopause
         };
 
         // Retain the open stair recess on starboard.
-        static readonly Bounds[] cutterFairings=Shoulders(false);
-        static Bounds[] Shoulders(bool sounder)
+        static readonly Bounds[] cutterFairings=Shoulders();
+        static Bounds[] Shoulders()
         {
             var result=new List<Bounds>(wings);
-            foreach(var b in engines) result.Add(new Bounds(b.center+KestrelDrives.Seat(sounder),b.size));
+            result.AddRange(engines);
             for(int i=0,n=result.Count;i<n;i++)
                 result.Add(new Bounds(Vector3.Reflect(result[i].center,Vector3.right),result[i].size));
             result.Add(Box(-4.35f,-2.52f,-.82f,2.31f,-5.31f,-2.87f));
@@ -121,61 +121,6 @@ namespace Heliopause
             Box(-3.47f,-1.65f,-.59f,-.54f,-8.35f,-5.38f),
             Box(1.65f,3.47f,-.59f,-.54f,-8.35f,-5.38f)
         };
-
-        static Bounds[] Append(Bounds[] primary,params Bounds[] extra)
-        {
-            var result=new Bounds[primary.Length+extra.Length];
-            primary.CopyTo(result,0);
-            extra.CopyTo(result,primary.Length);
-            return result;
-        }
-
-        // Deck-frame loft in Tools/Blender/Sounder/stern.py. Sidewalls
-        // stop below the rolled shoulders and inside the engine bells.
-        internal static readonly (float z,float width,float floor,float roof)[] bay={
-            (-7.81f,2.515f,-.44f,3.43f),(-8.65f,2.555f,-.77f,3.89f),
-            (-9.30f,2.594f,-1.048f,4.07f),(-10.54f,2.594f,-1.033f,4.09f),
-            (-12.75f,2.575f,-.926f,3.97f),(-14.15f,2.575f,-.79f,3.84f),
-            (-16.97f,2.648f,-.479f,3.494f),(-17.60f,2.65f,-.47f,3.44f)
-        };
-
-        static Bounds[] Trunk(bool underside)
-        {
-            var sections=new List<Bounds>();
-            for(int i=1;i<bay.Length;i++)
-            {
-                var a=bay[i-1];
-                var b=bay[i];
-                float sole=Mathf.Min(a.floor,b.floor),w=Mathf.Max(a.width,b.width);
-                if(underside) sections.Add(Box(-w+.55f,w-.55f,sole,sole+.05f,b.z,a.z));
-                else
-                {
-                    sections.Add(Box(-w+.45f,w-.45f,sole,Mathf.Max(a.roof,b.roof),b.z,a.z));
-                    sections.Add(Box(-w,w,sole+.30f,2.89f,b.z,a.z));
-                }
-            }
-            // The stowed leaf and lift cylinders extend aft of the ring.
-            if(!underside)
-            {
-                sections.Add(Box(-1.93f,1.93f,.02f,1.78f,-17.944f,-17.6f));
-                sections.Add(Box(-1.93f,1.93f,1.78f,2.65f,-17.903f,-17.6f));
-            }
-            return sections.ToArray();
-        }
-
-        internal static Form Freighter(Bounds[] cladding)
-        {
-            var hull=Append(Append(vessel,cladding),Trunk(false));
-            var stems=Append(Append(keel,Trunk(true)),
-                Box(4.0f,6.24f,-.41f,-.36f,-10.86f,-7.10f),
-                Box(-6.24f,-4.0f,-.41f,-.36f,-10.86f,-7.10f),
-                Box(-1.23f,1.23f,-1.18f,-1.11f,9.61f,12.89f),
-                Box(-.71f,.71f,-1.11f,-1.02f,12.84f,14.29f),
-                Box(-.37f,.37f,-1.02f,-.94f,14.22f,14.78f),
-                Box(.686f,.898f,-1.405f,-1.19f,11.59f,11.78f),
-                Box(-.898f,-.686f,-1.405f,-1.19f,11.59f,11.78f));
-            return new(hull,Shoulders(true),stems,Bearings(stems,true));
-        }
 
         // Of the ship this pilot flies.
         internal static Bounds[] Hull => Fleet.Active.Form.Hull;
@@ -234,12 +179,12 @@ namespace Heliopause
             return result.ToArray();
         }
 
-        internal static readonly Form Cutter=new(vessel,cutterFairings,keel,Bearings(keel,false));
+        internal static readonly Form Cutter=new(vessel,cutterFairings,keel,Bearings(keel));
         // Room for the bearings of any class. Counting them would read the
         // tables of ships that nobody flies, before Unity allows it.
         internal const int StationCapacity=512;
 
-        static Vector3[] Bearings(Bounds[] underside,bool freight)
+        static Vector3[] Bearings(Bounds[] underside)
         {
             var pts=new List<Vector3>{new(0,-Keel,.72f)};
             void Pair(float x,float y,float z)
@@ -247,8 +192,7 @@ namespace Heliopause
                 pts.Add(new(x,y,z));
                 pts.Add(new(-x,y,z));
             }
-            var seat=KestrelDrives.Seat(freight);
-            void Bell(float x,float y) => Pair(x+seat.x,y+seat.y,-13.47f);
+            void Bell(float x,float y) => Pair(x,y,-13.47f);
             foreach(var frame in frames)
             {
                 var l=frame.lower;
@@ -307,59 +251,6 @@ namespace Heliopause
             Pair(2.33f,2.84f,6.8f);
             Pair(1.64f,2.81f,9.13f);
             Pair(.30f,2.47f,11.68f);
-            if(freight)
-            {
-                Pair(.11f,.40f,15.56f);
-                Pair(.15f,-.98f,14.78f);
-                Pair(.87f,-1.17f,11.01f);
-                Pair(1.5f,-1.19f,9.74f);
-                Pair(1.78f,-.93f,11.96f);
-                Pair(2.55f,-.42f,12.38f);
-                Pair(1.97f,.31f,13.52f);
-                Pair(1.23f,.37f,14.52f);
-                Pair(.58f,2.71f,13.01f);
-                Pair(2.18f,3.05f,10.91f);
-                Pair(3.53f,2.61f,8.08f);
-                Pair(2.14f,3.28f,8.17f);
-                Pair(4.61f,2.59f,-5.87f);
-                Pair(5.68f,2.84f,-7.12f);
-                Pair(5.64f,2.69f,-11.27f);
-                Pair(6.18f,2.09f,-7.46f);
-                Pair(6.18f,2.09f,-11.64f);
-                Pair(6.39f,.95f,-11.5f);
-                Pair(6.39f,.95f,-7.68f);
-                Pair(6.18f,.39f,-11.64f);
-                Pair(6.18f,.39f,-7.46f);
-                Pair(5.17f,-.13f,-7.69f);
-                Pair(5.17f,-.07f,-10.46f);
-                Pair(5.46f,2.02f,-12.44f);
-                foreach(var (z,w,floor,roof) in bay)
-                {
-                    Pair(w*.68f,floor,z);
-                    Pair(w,floor+.46f,z);
-                    Pair(w,2.74f,z);
-                    Pair(w-.91f,roof,z);
-                }
-                Pair(1.545f,.45f,-17.944f);
-                Pair(1.545f,1.29f,-17.944f);
-                Pair(1.88f,2.60f,-17.903f);
-                Pair(7.20f,.91f,-7.65f);
-                Pair(7.20f,.91f,-11.47f);
-                Pair(7.20f,1.98f,-7.65f);
-                Pair(7.20f,1.98f,-11.47f);
-                Pair(7.03f,2.72f,-8.25f);
-                Pair(7.03f,2.48f,-11.45f);
-                Pair(5.77f,3.96f,-8.16f);
-                Pair(5.77f,3.88f,-10.66f);
-                Pair(1.22f,4.25f,-9.82f);
-                Pair(1.36f,4.79f,-6.49f);
-                Pair(1.48f,4.845f,-.43f);
-                Pair(1.50f,4.81f,3.60f);
-                Pair(1.38f,4.61f,7.45f);
-                Pair(2.36f,4.22f,7.31f);
-                Pair(2.03f,3.93f,10.60f);
-                Pair(1.64f,3.59f,12.24f);
-            }
             return pts.ToArray();
         }
     }

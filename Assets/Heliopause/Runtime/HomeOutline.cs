@@ -16,7 +16,7 @@ namespace Heliopause
             get
             {
                 if(hull) return hull;
-                var pack=new ShipPack(Resources.Load<TextAsset>("DrayVeryFar").bytes,null,false);
+                var pack=new ShipPack(Resources.Load<TextAsset>("DrayVeryFar").bytes,null);
                 return hull=pack.Join("Dray silhouette",pack.Pieces);
             }
         }

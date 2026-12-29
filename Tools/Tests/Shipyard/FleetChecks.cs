@@ -10,7 +10,7 @@ namespace Heliopause
         {
             var type=ship.Type;
             var ids=ShipType.All.ToArray().Select(t=>t.Id).ToArray();
-            Require(ids.Distinct().Count()==ids.Length && ShipType.Surveyor.Id==0 && ShipType.Kestrel.Id==1 &&
+            Require(ids.SequenceEqual(new[]{0,1,3,4,5,6}) && ShipType.Surveyor.Id==0 && ShipType.Kestrel.Id==1 &&
                 ShipType.Dray.Id==3 && ShipType.Turnstone.Id==4 && ShipType.Heron.Id==5 && ShipType.Swift.Id==6,"ship numbers are unique and never change");
             foreach(var t in ShipType.All) Require(ShipType.Find(t.Id)==t && ShipType.Named(t.Name)==t,t+" found by number and name");
             Require(ShipType.Find(ids.Max()+1)==null && ShipType.Find(-1)==null && ShipType.Named("Unknown")==null &&

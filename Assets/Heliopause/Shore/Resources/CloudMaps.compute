@@ -127,6 +127,22 @@ float2 LightAt(uint3 id, float3 size)
             t += step;
             step *= 1.65;
         }
+        // The heaps lie far below the deck, where those strides have not begun or have
+        // grown past them. Cross their layer in strides of its own. At the rim of the
+        // volume a cell is wider than any heap and would show as a square.
+        float fall = 1-smoothstep(14000,30000,length(plane));
+        [branch] if (Heaped() && fall>0 && y<HeapLid && slope>-.02)
+        {
+            float steep = max(.14,slope), from = max(0,HeapFoot-y)/steep;
+            float stride = min((HeapLid-max(y,HeapFoot))/steep,9000)/6;
+            [loop] for (int k=0;k<6;k++)
+            {
+                CloudPlace p;
+                p.up = up; p.surface = surface+(sun-up*slope)*(from+stride*(k+.5));
+                p.y = y+steep*(from+stride*(k+.5)); p.air = p.surface+up*p.y+drift; p.see = 90;
+                depth.x += fall*HeapBulk(p,HeapsShare(p))*stride;
+            }
+        }
     }
     float rise = (CloudRoof-y)/5;
     [loop] for (int j=0;j<5;j++)
@@ -136,6 +152,16 @@ float2 LightAt(uint3 id, float3 size)
         CloudPlace p;
         p.surface = surface; p.up = up; p.air = q+drift; p.y = h; p.see = min(rise*.35,190);
         depth.y += CloudBulk(CloudColumnAt(p,weather.w),p)*rise;
+    }
+    [branch] if (Heaped() && y<HeapLid && length(plane)<30000)
+    {
+        float stride = (HeapLid-max(y,HeapFoot))/3;
+        [loop] for (int k=0;k<3;k++)
+        {
+            CloudPlace p;
+            p.surface = surface; p.up = up; p.y = max(y,HeapFoot)+stride*(k+.5); p.air = surface+up*p.y+drift; p.see = 90;
+            depth.y += (1-smoothstep(14000,30000,length(plane)))*HeapBulk(p,HeapsShare(p))*stride;
+        }
     }
     return min(depth,60);
 }

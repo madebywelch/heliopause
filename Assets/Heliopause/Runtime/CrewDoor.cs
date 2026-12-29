@@ -43,7 +43,7 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=4;
+        internal const int Layout=5;
         internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
         internal bool Resumed;

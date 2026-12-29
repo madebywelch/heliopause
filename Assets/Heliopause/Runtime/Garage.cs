@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Everything on wheels that this pilot owns, the trike first. A Sounder
+    // Everything on wheels that this pilot owns, the trike first. A Dray
     // carries one of each kind from the start of a journey.
     internal sealed class Garage : IDisposable
     {

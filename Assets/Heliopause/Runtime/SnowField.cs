@@ -528,7 +528,9 @@ namespace Heliopause
         {
             stop=true;
             bell.Release(hands.Length);
-            foreach(var hand in hands) hand.Join(200);
+            // A row can still be reading the native relief buffers until its worker exits.
+            foreach(var hand in hands) hand.Join();
+            bell.Dispose();
             Hide();
             foreach(var made in new UnityEngine.Object[]{near,far,plate,chart}) if(made) UnityEngine.Object.Destroy(made);
         }

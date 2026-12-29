@@ -29,15 +29,16 @@ namespace Heliopause
         // Revision zero is the ground of every journey before schema 14.
         // Keep generation seeds independent of this choice. They determine
         // the identities of trees, ore camps and wind, including in old saves.
-        internal const int Current = 1;
+        internal const int Current = 2;
+        const int DefaultTerrain = 1;
         internal static int Revision { get; private set; }
 #if UNITY_EDITOR
         // Editor reload and preview changes can bypass Weather.SelectTerrain.
         internal static event Action<int> BeforeChange;
         internal static void Drain(int world) => BeforeChange?.Invoke(world);
-        internal static int NewFlight { get; set; } = Current;
+        internal static int NewFlight { get; set; } = DefaultTerrain;
 #else
-        internal static int NewFlight => Current;
+        internal static int NewFlight => DefaultTerrain;
 #endif
 
         internal static void Use(int revision)
@@ -45,7 +46,8 @@ namespace Heliopause
             if (revision is < 0 or > Current) throw new ArgumentOutOfRangeException(nameof(revision));
             if (revision == Revision) return;
             // Read the asset on the main thread before any worker can sample it.
-            if (revision == Current) Load();
+            if (revision != 0) Load(revision);
+            else Release();
             Revision = revision;
             LandingSite.ForgetTerrain();
             LifeAtlas.Forget();
@@ -64,31 +66,30 @@ namespace Heliopause
             }
             public void Dispose() => resizing = previous;
         }
-        internal static bool Covers(int world) => world == 0 && Revision == Current &&
+        internal static bool Covers(int world) => world == 0 && Revision != 0 &&
             !resizing && OceanWorld.Seed(0) == OceanWorld.DefaultSeed(0);
 
-        [ThreadStatic] static (long key, Vector3 valley, bool valid)[] floors;
+        [ThreadStatic] static (long key, Vector3 valley, int revision)[] floors;
         internal static Vector3 ValleyFloor(long x, long z, int stride)
         {
             const int slots = 4096;
-            floors ??= new (long, Vector3, bool)[slots];
+            floors ??= new (long, Vector3, int)[slots];
             long key = x << 32 ^ (z & 0xffffffffL);
             ref var slot = ref floors[(int)((x * 73 + z * 1021) & (slots - 1))];
-            if (!slot.valid || slot.key != key)
+            if (slot.revision != Revision || slot.key != key)
             {
                 var t = Sample(x * (double)stride, z * (double)stride, 160);
-                slot = (key, new Vector3(t.floor, t.flow, t.cut), true);
+                slot = (key, new Vector3(t.floor, t.flow, t.cut), Revision);
             }
             return slot.valley;
         }
 
-        internal static NativeArray<ReliefNode> Nodes { get { Load(); return nodes; } }
-        internal static NativeArray<uint> Apron { get { Load(); return apron; } }
-        internal static NativeArray<float2> Columns { get { Load(); return columns; } }
+        internal static NativeArray<ReliefNode> Nodes => nodes;
+        internal static NativeArray<uint> Apron => apron;
+        internal static NativeArray<float2> Columns => columns;
 
         static Relief Job(float width, NativeArray<double2> points, NativeArray<Relief.Terrain> ground)
         {
-            Load();
             return new Relief { nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
                 radius = (float)Radius, cell = (float)(Radius * PI_DBL / (2 * Relief.N)), width = max(width, OceanWorld.Spacing) };
         }
@@ -107,14 +108,23 @@ namespace Heliopause
             Job(width, points, ground).Schedule(points.Length, 32).Complete();
         }
 
-        static void Load()
+        static void Load(int revision)
         {
-            if (nodes.IsCreated) return;
+            string name = revision == 1 ? "Vesper" : "Vesper2";
+            var asset = Resources.Load<TextAsset>(name);
+            if (!asset) throw new InvalidDataException($"Missing terrain resource {name}.");
             const int cells = 6 * Relief.N * Relief.N;
             var planes = new byte[8 * cells];
-            using (var file = new GZipStream(new MemoryStream(Resources.Load<TextAsset>("Vesper").bytes), CompressionMode.Decompress))
+            try
+            {
+                using var file = new GZipStream(new MemoryStream(asset.bytes), CompressionMode.Decompress);
                 for (int n = 0, read; n < planes.Length; n += read)
-                    if ((read = file.Read(planes, n, planes.Length - n)) == 0) throw new InvalidDataException("Vesper's map is cut short.");
+                    if ((read = file.Read(planes, n, planes.Length - n)) == 0) throw new InvalidDataException($"{name} is cut short.");
+            }
+            finally { Resources.UnloadAsset(asset); }
+
+            // Validate the incoming planes before discarding the only expanded map.
+            Release();
             apron = new(6 * Relief.M * Relief.M, Allocator.Persistent);
             columns = new(Relief.M, Allocator.Persistent);
             for (int i = 0; i < Relief.M; i++)

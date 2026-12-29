@@ -3,31 +3,6 @@ using static Heliopause.TrikeModel;
 
 namespace Heliopause
 {
-    public sealed partial class CargoRamp
-    {
-        // The ray has already hit a real tread. The tyre can still be
-        // resting on the trailing edge of the preceding, higher slide.
-        // Solve that circle contact along the same axis as the wheel ray.
-        internal override float TyreRise(Vector3 hit,Vector3 up,float radius)
-        {
-            var inverse=Quaternion.Inverse(Tilt);
-            var p=inverse*(hit-Hinge);
-            int i=Mathf.RoundToInt(-p.z/Step);
-            if(i<1 || i>4) return 0;
-            return EdgeRise(p.y-PanelEnd-(i-1)*SlideSpacing,inverse*up,radius);
-        }
-
-        internal static float EdgeRise(float past,Vector3 axis,float radius=Radius)
-        {
-            float h=radius-Step;
-            float inside=radius*radius-h*h-past*past;
-            if(inside<=0 || axis.z<.5f) return 0;
-            float b=past*axis.y+h*axis.z;
-            float a=axis.y*axis.y+axis.z*axis.z;
-            return Mathf.Min(Step/axis.z,inside/(b+Mathf.Sqrt(b*b+a*inside)));
-        }
-    }
-
     public abstract partial class Vehicle
     {
         readonly RaycastHit[] hits=new RaycastHit[16];

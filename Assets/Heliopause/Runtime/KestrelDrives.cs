@@ -74,19 +74,13 @@ namespace Heliopause
             return mount ? mount.GetComponent<MeshRenderer>() : null;
         }
 
-        // The freighter carries the cutter's engine pair in the middle of its
-        // cargo shoulder. This is how far outboard and up the starboard pair
-        // moves. SEAT in Tools/Blender/Sounder/shipcut.py moves the model, and
-        // the ship check measures one against the other.
-        internal static Vector3 Seat(bool sounder) => sounder ? new(1.2f,.2f,0) : default;
-
         // Main exits from port to starboard, then the fore and aft lift jets.
         // Exhaust, dust, sound, smoke, soot and contacts all start from here.
-        static Vector3 Outlet(int i,bool sounder)
+        static Vector3 Outlet(int i)
         {
             if(i<4)
             {
-                var exit=new Vector3(i is 0 or 3 ? 4.165f : 3.155f,1.45f,-13.47f)+Seat(sounder);
+                var exit=new Vector3(i is 0 or 3 ? 4.165f : 3.155f,1.45f,-13.47f);
                 if(i<2) exit.x=-exit.x;
                 return exit;
             }
@@ -110,11 +104,11 @@ namespace Heliopause
             }
         }
 
-        internal static readonly Bore[] CutterOutlets=Bells(false), FreightOutlets=Bells(true);
-        static Bore[] Bells(bool sounder)
+        internal static readonly Bore[] CutterOutlets=Bells();
+        static Bore[] Bells()
         {
             var result=new Bore[8];
-            for(int i=0;i<8;i++) result[i]=new(Outlet(i,sounder),i<4?.415f:.465f);
+            for(int i=0;i<8;i++) result[i]=new(Outlet(i),i<4?.415f:.465f);
             return result;
         }
 
@@ -190,19 +184,6 @@ namespace Heliopause
             new(new(5f,1.576f,-9.41f),new(-.232f,.97f,-.078f),Vector3.up,.098f),
             new(new(.79f,2.3859f,11.69f),new(.046f,.981f,.190f),new(0,.68f,.733f),.109f),
             new(new(.79f,-.5865f,11.69f),new(.096f,-.964f,.25f),new(0,-.68f,.733f),.109f)
-        };
-
-        // Surveyed on the freight cladding. Keep the original horizontal
-        // moment arms and thrust axes for the shared control mixer.
-        internal static readonly Port[] FreightPorts={
-            new(new(3.4398f,-.22f,8.76f),new(.890f,-.443f,.109f),Vector3.right,.084f),
-            new(new(7.035f,.68f,-9.1f),Vector3.right,Vector3.right,.084f),
-            new(new(1.5f,-1.1420f,9.74f),new(.056f,-.993f,-.106f),Vector3.down,.098f),
-            new(new(1.5f,4.1149f,9.74f),new(.032f,.992f,.120f),Vector3.up,.098f),
-            new(new(5,-.3443f,-9.41f),new(-.017f,-.999f,-.039f),Vector3.down,.098f),
-            new(new(5,3.9305f,-9.41f),new(-.033f,.999f,-.018f),Vector3.up,.098f),
-            new(new(.79f,3.7618f,11.69f),new(.022f,.980f,.20f),new(0,.68f,.733f),.109f),
-            new(new(.79f,-1.1713f,11.69f),new(.011f,-1,.014f),new(0,-.68f,.733f),.109f)
         };
 
         // Modelled jets blow along their own axis. No mounting plane is needed.

@@ -316,22 +316,23 @@ namespace Heliopause
         {
             var home=new JourneyStore(DirectoryPath).Latest;
             Doors(game,true,false);
-            Ashore(game,new Vector3(4.02f,.035f,-4.1f));
-            game.Face(90);
+            var ladder=game.steps.Rungs();
+            Ashore(game,ladder.Stand);
+            game.Face(90*game.Hull.Entry.Out);
             Journey.Save(game);
             var porch=new JourneyStore(DirectoryPath).Latest;
             // The old stairs ran through what is now solid hull.
             var old=porch.Now;
             old.Pilot.Feet=new(4.6f,-.45f,-4.1f);
             game.RestoreJourney(porch,old);
-            Require(game.steps.OnPorch(game.transform.position) && game.transform.position.y>=0,
+            Require(game.steps.OnPorch(game.transform.position) && game.transform.position.y>=ladder.Edge.y,
                 $"old stair save wakes on the porch at {game.transform.position:F2}");
             game.RestoreJourney(porch,porch.Now);
             Require(game.HatchRequested && game.steps.OnPorch(game.transform.position) &&
                 game.transform.position==porch.Now.Pilot.Feet,"the open door and standing place survive a reload");
             // Live steps the pilot and flight without the ladder's LateUpdate.
             typeof(BoardingSteps).GetMethod("TickLadder",Hidden).Invoke(game.steps,new object[]{2f});
-            Live(game,3,Vector3.forward,until:()=>game.Feet.OnDoorLadder && game.transform.position.y<-.4f);
+            Live(game,3,Vector3.forward,until:()=>game.Feet.OnDoorLadder && game.transform.position.y<ladder.Edge.y-2*BoardingLadder.Pitch);
             Require(game.Feet.OnDoorLadder,$"down the ladder to {game.transform.position:F2}");
             Journey.Save(game);
             var climb=new JourneyStore(DirectoryPath).Latest;

@@ -79,11 +79,9 @@ namespace Heliopause
             }
         }
 
-        internal static bool Outside(Vector3 feet,bool stern)
+        internal static bool Outside(Vector3 feet)
         {
             float x=feet.x,z=feet.z;
-            if(stern && z < -9.35f)
-                return z < -17.6f || feet.y < -.22f || feet.y>2.65f || Mathf.Abs(x)>2.18f;
             // Nobody aboard stands higher than the headliner, even upside down.
             if(feet.y<-.3f || feet.y>2.75f || z < -9.68f || z>13.08f) return true;
             if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
@@ -123,19 +121,16 @@ namespace Heliopause
             return Mathf.Lerp(Ceiling[i-1].y,Ceiling[i].y,Mathf.InverseLerp(Ceiling[i-1].z,Ceiling[i].z,z));
         }
 
-        internal static void Build(Transform ship,bool stern)
+        internal static void Build(Transform ship)
         {
             var root=new GameObject(StructureName).transform;
             root.SetParent(ship,false);
             var structure=new Structure(root);
-            structure.Shell(stern);
+            structure.Shell();
             structure.Bridge();
             structure.Saloon();
-            structure.Aft(stern);
-            WalkHull.Build(root,stern);
-            if(!stern) return;
-            Engineering.BuildBulkhead(root);
-            CargoInterior.BuildWalk(root);
+            structure.Aft();
+            WalkHull.Build(root);
         }
 
         sealed class Structure
@@ -174,7 +169,7 @@ namespace Heliopause
                     new(halfWidth*2,.30f,(z1-z0)/normal.y+.016f),pitch:grade*Mathf.Rad2Deg);
             }
 
-            public void Shell(bool stern)
+            public void Shell()
             {
                 var wide=new[]{3.55f,3.55f,3.57f,3.3f,2.9f,2.2f,1.35f};
                 for(int i=0;i<wide.Length;i++) Headliner(Ceiling[i].z,Ceiling[i].y,Ceiling[i+1].z,Ceiling[i+1].y,wide[i]);
@@ -228,7 +223,7 @@ namespace Heliopause
                 }
                 // The engine room is a narrow tube. WalkHull fills everything
                 // that is drawn outside of the rooms.
-                float aft=stern?-9.35f:-9.68f;
+                float aft=-9.68f;
                 Box("Pressure deck",-2.2f,2.2f,-.2f,.016f,aft,-5.3f);
                 Box("Cabin overhead",-2.12f,2.12f,1.98f,2.3f,aft,-5.3f);
                 // Return the shell to the pressure collar on each side of
@@ -300,7 +295,7 @@ namespace Heliopause
                 Box("Lounge lintel",-.70f,.70f,2.049f,2.43f,-1.44f,-1.19f);
             }
 
-            public void Aft(bool stern)
+            public void Aft()
             {
                 Box("Entry mat",1.019f,2.424f,.018f,.034f,-4.92f,-3.263f);
                 Box("Stowage return",2.579f,3.62f,0,2.1f,-2.947f,-2.89f);
@@ -317,8 +312,8 @@ namespace Heliopause
                 Box("Stores top",-3.501f,-2.932f,.959f,1.020f,-4.123f,-2.981f);
                 Box("Stores cheek",-3.501f,-2.932f,.168f,.959f,-4.123f,-4.075f);
                 Box("Stores cheek",-3.501f,-2.932f,.168f,.959f,-3.029f,-2.981f);
-                Box("Engineering deck",-.80f,.80f,.015f,.048f,stern?-9.30f:-9.618f,-5.374f);
-                if(!stern) Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
+                Box("Engineering deck",-.80f,.80f,.015f,.048f,-9.618f,-5.374f);
+                Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
                 Box("Engineering lintel",-.823f,.823f,2.024f,2.13f,-5.50f,-5.345f);
                 for(int side=-1;side<=1;side+=2)
                 {
@@ -327,7 +322,7 @@ namespace Heliopause
                         new(end-.814f,2.15f,.22f));
                     Block("Induction compressor",new(side*1.43f,.981f,-7.66f),
                         new(1.217f,1.91f,3.27f));
-                    float aft=stern?-9.30f:-9.7945f;
+                    float aft=-9.7945f;
                     Block("Service lining",new(side*2.04f,1.031f,(aft-5.4795f)*.5f),
                         new(.078f,2.062f,-5.4795f-aft));
                 }

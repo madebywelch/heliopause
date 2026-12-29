@@ -118,6 +118,26 @@ Shader "Heliopause/Highland"
             HLSLPROGRAM
             #pragma multi_compile_fragment _ _CLOUD_MARCH
             TEXTURE2D(_CloudMarch);
+            TEXTURE2D(_CloudPassed); float4 _CloudPassed_TexelSize;
+
+            // The march passed through the ranges, which it cannot see. On Vesper it
+            // meets single heaps that stand before a slope or behind it. How much of
+            // the light from the ground their nearer part takes away.
+            float CloudBefore(float2 uv, float dist, float gathered)
+            {
+                // One pixel in sixteen was marched, and no frame before smooths this.
+                float2 wide = _CloudPassed_TexelSize.xy;
+                float4 left = .25*(SAMPLE_TEXTURE2D_LOD(_CloudPassed,sampler_LinearClamp,uv+wide,0)
+                                  +SAMPLE_TEXTURE2D_LOD(_CloudPassed,sampler_LinearClamp,uv-wide,0)
+                                  +SAMPLE_TEXTURE2D_LOD(_CloudPassed,sampler_LinearClamp,uv+float2(wide.x,-wide.y),0)
+                                  +SAMPLE_TEXTURE2D_LOD(_CloudPassed,sampler_LinearClamp,uv+float2(-wide.x,wide.y),0));
+                float at = log2(max(dist,1)/2000)/log2(3.0);
+                float open = at<0 ? lerp(1,left.x,saturate(1+at)) : at<1 ? lerp(left.x,left.y,at) : at<2 ? lerp(left.y,left.z,at-1) : lerp(left.z,left.w,saturate(at-2));
+                // Where nothing stands behind the ground, the gathered image says the same
+                // and is smooth. These few samples would lay a weave over the slope.
+                float all = (1-open)/max(.004,1-left.w);
+                return saturate(lerp(1-open,1-gathered,smoothstep(.80,.97,all)));
+            }
 
             half4 Frag(Varyings i) : SV_Target
             {
@@ -193,16 +213,20 @@ Shader "Heliopause/Highland"
                     // part of it that lies on this side of the ground.
                     float2 span = float2(min(eye,u.height),max(eye,u.height));
                     float part = saturate((min(span.y,_CloudLayer.y)-max(span.x,_CloudLayer.x))/max(1,_CloudLayer.y-_CloudLayer.x));
+                    // Match the horizon at the actual render resolution.
+                    float2 uv = i.pos.xy/_ScaledScreenParams.xy;
+                    bool heaps = _WorldVariant==0;
+                    float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv,0);
+                    [branch] if (heaps) part = CloudBefore(uv,dist,cloud.a);
                     [branch] if (part>0)
                     {
-                        // Match the horizon at the actual render resolution.
-                        float2 uv = i.pos.xy/_ScaledScreenParams.xy;
-                        float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,uv,0);
                         // Undo the march cutoff before shortening the path. A stored
                         // zero would otherwise hide even the nearest slope in full.
                         float trans = (cloud.a+CloudCutoff)/(1+CloudCutoff);
-                        float clear = CloudTransmission(pow(trans,part));
-                        rock = rock*clear+cloud.rgb*((1-clear)/max(1e-3,1-cloud.a));
+                        // Over the horizon the image holds the haze before far clouds as clear
+                        // sky, so its own share would leave a line along the ranges there.
+                        float clear = heaps ? 1-part : CloudTransmission(pow(trans,part));
+                        rock = rock*clear+cloud.rgb*min((1-clear)/max(1e-3,1-cloud.a),1.6);
                     }
                 #endif
                 return half4(rock,coverage);

@@ -273,7 +273,6 @@ namespace Heliopause
                 vessel??=new FloraViewShip(root.transform);
                 vessel.Show(true);
             }
-            else WeatherShell.Gate(null);
             plant.gameObject.SetActive(!Ship && !animal);
             Triangles = 0;
             if (Ship)
@@ -522,7 +521,6 @@ namespace Heliopause
         public void Dispose()
         {
             vessel?.Dispose();
-            CargoInterior.Release();
             FreightCase.Dispose();
             // Scene unload can remove the mesh filters before the viewer.
             animals?.Dispose();

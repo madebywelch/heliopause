@@ -19,10 +19,6 @@ namespace Heliopause
         internal SternGate GuestRamp {get;private set;}
         readonly List<MeshRenderer> hidden=new();
 
-        bool Swapped(KestrelModel.Part part,KestrelModel other) =>
-            game.Model.Type.Plan!=other.Type.Plan || part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" ||
-            game.Model.Replaces(part) || other.Replaces(part);
-
         internal KestrelModel Vessel(ShipType type)
         {
             // The old rig has no model of its own. Others see a Kestrel.
@@ -32,8 +28,6 @@ namespace Heliopause
             var model=KestrelModel.Load(game.Model.transform.parent,type);
             model.gameObject.SetActive(false);
             if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
-            foreach(var part in model.Parts)
-                if(!Swapped(part,model)) part.Renderer.enabled=false;
             others[type]=(model,KestrelDrives.BuildPorts(model,model.transform));
             homeWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName);
             type.Walls.Build(model.transform);
@@ -48,13 +42,10 @@ namespace Heliopause
             HullForm.Board(captain?.Hull);
             game.CargoRamp?.Depart(game);
             GuestRamp?.Depart(game);
-            if(game.CargoRamp is CargoRamp own) own.Root.gameObject.SetActive(captain==null);
-            if(captain?.Hull.Stern==true) GuestRamp??=new CargoRamp(game.weather.transform);
             // Two haulers share the leaves of the model on screen.
-            else if(captain?.Hull.Plan!=null && captain.Hull.Ramped && captain.Hull==game.Model.Type) GuestRamp??=new DrayRamp(game.Model.Rig);
+            if(captain?.Hull.Ramped==true && captain.Hull==game.Model.Type) GuestRamp??=new DrayRamp(game.Model.Rig);
             else if(GuestRamp!=null)
             {
-                if(GuestRamp is CargoRamp) GuestRamp.Root.gameObject.SetActive(false);
                 GuestRamp.Dispose();
                 GuestRamp=null;
                 if(game.CargoRamp is DrayRamp home) home.Pose(home.Progress,home.SlopeDegrees);
@@ -73,7 +64,7 @@ namespace Heliopause
             if(other)
             {
                 foreach(var part in game.Model.Parts)
-                    if(Swapped(part,other)) Hide(part.Renderer);
+                    Hide(part.Renderer);
                 if(KestrelDrives.Ports(game,game.Model) is MeshRenderer ports) Hide(ports);
                 other.gameObject.SetActive(true);
             }
@@ -85,7 +76,6 @@ namespace Heliopause
             {
                 game.weather.exhaust.UseVessel(Deck.Type,visited?others[Deck.Type].ports:null);
                 game.weather.UseVessel(game,Deck);
-                game.Bay.UseVessel(Deck.Type);
             }
         }
 

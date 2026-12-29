@@ -127,6 +127,7 @@ namespace Heliopause
             // Power: the sky over it, what turns, what glows and where cells sit.
             internal HomeSky Sky;
             internal OutsideAir Open; // As it comes in through a door.
+            internal float CompostSeconds;
             internal float Looked=-9, Probed, Checked;
             internal int Probe, Heap;
             internal bool Dark, Dormant=true;
@@ -277,6 +278,7 @@ namespace Heliopause
             if(root) Object.Destroy(root.gameObject);
             if(Homes.Ledger==Ledger) Homes.Ledger=null;
             ReleaseScars();
+            compostSteam?.Dispose();
             HomeParts.Dispose();
             PowerPort.Dispose();
             HomeCord.Shed();
@@ -1226,7 +1228,7 @@ namespace Heliopause
             block=default;
             Vector3 bulk=f.Kind switch
             {
-                HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
+                HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
                 HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
@@ -1648,6 +1650,7 @@ namespace Heliopause
                 Sort();
             }
             DrawScars(eye.position);
+            DrawCompost();
             foreach(var v in order)
                 if(v.Root && v.Outlines.Count>0)
                     foreach(var pose in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false);

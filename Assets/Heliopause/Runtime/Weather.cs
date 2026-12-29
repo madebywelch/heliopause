@@ -84,6 +84,8 @@ namespace Heliopause
             if (islands != null && revision == ReliefMap.Revision) return;
             Minerals.Clear();
             islands?.Dispose();
+            Snow?.Dispose();
+            Snow=null;
             ReliefMap.Use(revision);
             var shelf = landscape.Find("Basalt shelf");
             Rock = shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial;
@@ -110,7 +112,6 @@ namespace Heliopause
         {
             if(game.Model && !pressureShell) UseVessel(game,game.Model);
             if(!game.Model && sea.Decks.Own==null) BoardOldRig(game);
-            if(vessel && vessel.Type.Stern) WeatherShell.Gate(game.ObservedRamp);
             if(!Contact) Drench(game);
             // Flakes that melt on the panes go through the same beads as rain.
             float melt = Snow.Melt;
@@ -244,6 +245,7 @@ namespace Heliopause
             float bottom = air.CloudBase, top = air.CloudTop;
             float mist = air.Coverage * Mathf.SmoothStep(0,1,Mathf.InverseLerp(bottom-210,bottom+190,eyeAltitude)) *
                          Mathf.SmoothStep(0,1,Mathf.InverseLerp(top+120,top-270,eyeAltitude));
+            mist = Mathf.Max(mist,air.Conditions.Heap);
             Shader.SetGlobalFloat("_SheetFlash", flash);
             Shader.SetGlobalFloat("_Flight", space);
             Shader.SetGlobalFloat("_Mist", mist * (.08f + .18f * storm));
@@ -336,6 +338,7 @@ namespace Heliopause
             {
                 Vector3 column = Squall.LightColumn(OceanWorld.World,origin,star,altitude,bottom,top);
                 beamCoverage = air.CoverageAt(column)*overhead;
+                beamCoverage = 1-(1-beamCoverage)*(1-air.HeapShade(origin,star,altitude));
             }
             // Falling snow scatters the sun until nothing casts a sharp shadow, and
             // the white ground sends the light back up.
@@ -526,8 +529,8 @@ namespace Heliopause
             Crash.Dispose();
             Minerals.Clear();
             islands?.Dispose();
-            if (quitting) ReliefMap.Release();
             Snow?.Dispose();
+            if (quitting) ReliefMap.Release();
             fogBank.Dispose();
         }
 

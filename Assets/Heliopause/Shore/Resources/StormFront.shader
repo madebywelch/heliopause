@@ -61,9 +61,9 @@ Shader "Heliopause/Ochre storm column"
                 // Begin outside the pressure envelope for an interior observer.
                 if(start<.2 && HullDistance(_WorldSpaceCameraPos)<.01)
                 {
-                    float3 low=HAULER?float3(-2.8,-.4,-8.8):FREIGHTER?float3(-7.25,-1.33,-17.6):
+                    float3 low=HAULER?float3(-2.8,-.4,-8.8):
                         _KestrelWeather>.5?float3(-5.96,-1.33,-12.71):float3(-2.02,-.48,-7.82);
-                    float3 high=HAULER?float3(2.8,4.2,17):FREIGHTER?float3(7.25,4.85,15.56):
+                    float3 high=HAULER?float3(2.8,4.2,17):
                         _KestrelWeather>.5?float3(5.96,3.86,13.52):float3(2.02,2.72,7.10);
                     float3 edge=lerp(low,high,step(0,ray));
                     float3 leave=(edge-_WorldSpaceCameraPos)/(ray+1e-7);

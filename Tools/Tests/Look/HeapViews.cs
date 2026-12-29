@@ -1,0 +1,142 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Robert's shot 154 at its own place and moment, and a flight between the low
+    // heaps of Vesper from Swift's helm.
+    // HELIOPAUSE_LOOK_TURNS=0,60,120 looks other ways, HELIOPAUSE_SHARED=0 adds the
+    // cost of the clouds on the GPU.
+    public static partial class LookViews
+    {
+        // On a shared machine HELIOPAUSE_LOOK_COST=1 still shows a big difference.
+        static bool Costed=>Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")=="0" || Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_COST")=="1";
+
+        static float[] Turns(string usual) =>
+            (Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_TURNS")??usual).Split(',')
+                .Select(s=>float.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+
+        [LookView("shot-154")]
+        static IEnumerator Shot154(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            const double latitude=-.013029549266713143, angle=-.031245787163366595;
+            const float clock=77462.59f;
+            BinarySystem.Reset(62.5940775629133);
+            float ground=Mathf.Max(0,Height(latitude,angle));
+            game.Local.ManualEntry(latitude,angle,Mathf.Max(4.087f,ground+2),Vector3.zero);
+            game.weather.Airflow.Seek(clock,4,OceanWorld.Point(latitude,angle));
+            var level=Quaternion.Inverse(game.Rotation);
+            game.eyes.fieldOfView=64;
+            bool settled=false;
+            foreach(float turn in Turns("0"))
+            {
+                game.eyes.transform.SetPositionAndRotation(level*(new Vector3(5.6f,0,2.7f)+Vector3.up*3),
+                    level*Quaternion.Euler(-13,turn,0));
+                for(int i=0;i<(settled ? 40 : 150);i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                settled=true;
+                var air=game.weather.Airflow;
+                Debug.Log(FormattableString.Invariant($"LOOK shot-154 turn {turn} ground {ground:F1} sun {SolarSystem.Observe(game).Direction} seconds {air.Seconds:F0} cover {air.Coverage:F3} storm {air.Storm:F2} base {air.CloudBase:F0} top {air.CloudTop:F0}"));
+                Save($"shot-154-{turn:000}");
+                if(Costed) yield return Cost($"shot-154-{turn:000}");
+            }
+            game.enabled=true;
+        }
+
+        // His shots 156 and 157 with the look he had: rings and combs in the high ice.
+        [LookView("shot-156")]
+        static IEnumerator Shot156(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            const double latitude=-.025103999445682732, angle=.007962000044916671;
+            BinarySystem.Reset(62.645148313604295);
+            game.Local.ManualEntry(latitude,angle,Mathf.Max(11.5f,Height(latitude,angle)+2),Vector3.zero);
+            game.weather.Airflow.Seek(70075.65f,11,OceanWorld.Point(latitude,angle));
+            var level=Quaternion.Inverse(game.Rotation);
+            game.eyes.fieldOfView=64;
+            // As he looked, a little higher so that more of the sky is in it, and straight up.
+            var looks=new[]{ Quaternion.Euler(-8,16.8f,0),Quaternion.Euler(-10,217.7f,0),Quaternion.Euler(-60,16.8f,0),Quaternion.Euler(-25,110,0) };
+            for(int k=0;k<looks.Length;k++)
+            {
+                game.eyes.transform.SetPositionAndRotation(level*new Vector3(16.5f,2.5f,2.3f),level*looks[k]);
+                for(int i=0;i<(k==0 ? 150 : 60);i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                var air=game.weather.Airflow;
+                Debug.Log(FormattableString.Invariant($"LOOK shot-156 {k} storm {air.Storm:F2} cover {air.Coverage:F2} base {air.CloudBase:F0} rain {air.Rain:F2}"));
+                Save($"shot-156-{k}");
+                if(Costed) yield return Cost($"shot-156-{k}");
+            }
+            game.enabled=true;
+        }
+
+        // One picture of the film. A thousand of them as PNG would be gigabytes.
+        static void Film(int number)
+        {
+            var source=GameViewTarget();
+            var copy=RenderTexture.GetTemporary(source.width,source.height,0,RenderTextureFormat.ARGB32);
+            var image=new Texture2D(source.width,source.height,TextureFormat.RGB24,false);
+            var prior=RenderTexture.active;
+            if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(source,copy,new Vector2(1,-1),Vector2.up);
+            else Graphics.Blit(source,copy);
+            RenderTexture.active=copy;
+            image.ReadPixels(new Rect(0,0,source.width,source.height),0,0);
+            Directory.CreateDirectory(Path.Combine(Folder,"film"));
+            File.WriteAllBytes(Path.Combine(Folder,"film",$"{number:0000}.jpg"),image.EncodeToJPG(93));
+            RenderTexture.active=prior;
+            RenderTexture.ReleaseTemporary(copy);
+            UnityEngine.Object.Destroy(image);
+        }
+
+        // Thirty six seconds at 150 m/s and thirty pictures a second.
+        // HELIOPAUSE_LOOK_FLIGHT=stills keeps one picture in ninety.
+        [LookView("heap-flight")]
+        static IEnumerator HeapFlight(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            game.enabled=false;
+            Set("InOrbit",false);
+            Set("Exterior",false);
+            BinarySystem.Reset(0);
+            string[] asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_ROUTE")??"78452,115261,119.3,1500,8952").Split(',');
+            float[] route=asked.Select(s=>float.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            double latitude=route[0]/OceanWorld.Radius, angle=route[1]/OceanWorld.Radius;
+            float heading=route[2]*Mathf.Deg2Rad, height=route[3], speed=150;
+            bool stills=Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_FLIGHT")=="stills";
+            var air=game.weather.Airflow;
+            var eye=game.Hull.Deck.Helm+game.Hull.Deck.Eye;
+            const int rate=30, count=36*rate;
+            void Pose(float seconds)
+            {
+                var p=Along(latitude,angle,heading,speed*seconds);
+                // A pilot weaves a little and is never quite level.
+                float bank=7*Mathf.Sin(seconds*.37f);
+                game.Local.ManualEntry(p.latitude,p.angle,height+45*Mathf.Sin(seconds*.21f),Vector3.zero);
+                game.StopTurn(Quaternion.Euler(1.5f,heading*Mathf.Rad2Deg,-bank));
+                game.weather.Simulate(game,1f/rate);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.identity);
+            }
+            Pose(0);
+            air.Seek(route[4],height,OceanWorld.Point(latitude,angle));
+            game.eyes.fieldOfView=66;
+            for(int i=0;i<150;i++) { Pose(0); yield return Frames(1); }
+            int inside=0;
+            for(int i=0;i<count;i++)
+            {
+                Pose(i/(float)rate);
+                yield return Frames(1);
+                if(air.Visibility<2000) inside++;
+                if(stills ? i%90==0 : i%180==0) Save($"heap-{i:0000}");
+                if(!stills) Film(i);
+                if(i%90==0) Debug.Log(FormattableString.Invariant($"LOOK heap-flight {i/rate} s sight {air.Visibility:F0} ground {Height(game.Latitude,game.SurfaceAngle):F0} height {game.Local.Position.y:F0}"));
+                if(stills && i%300==150 && Costed) yield return Cost($"heap-{i:0000}");
+            }
+            Debug.Log($"LOOK heap-flight {inside/(float)rate:F1} s of {count/rate} with less than 2 km of sight");
+            game.enabled=true;
+        }
+    }
+}

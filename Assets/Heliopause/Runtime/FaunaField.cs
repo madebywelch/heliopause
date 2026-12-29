@@ -44,7 +44,7 @@ namespace Heliopause
         public bool Predator => Species==FaunaPopulation.Riftstalker;
         public int BodyPlan => FaunaPopulation.BodyPlan(Species);
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
-        internal bool CarryingFrost;
+        internal bool CarryingFrost, Nut; // Nut: a Keepnut lies in the pouch
         public bool Dead;
         public float DeathTime, Clearance;
         public Vector2 Impact;
@@ -65,7 +65,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.

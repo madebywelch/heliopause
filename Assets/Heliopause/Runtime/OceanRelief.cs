@@ -11,13 +11,13 @@ namespace Heliopause
     public static partial class OceanWorld
     {
         const int Coarse = 32;
-        static (double east, double north, uint seed, float under, float near, float broad) below;
+        static (double east, double north, ulong key, float under, float near, float broad) below;
 
         public static bool Highland(int world) => ReliefMap.Covers(world);
 
         // A cached physical sample depends on both the world seed and the
         // terrain revision. The procedural site hashes keep using Seed alone.
-        internal static ulong GroundKey(int world) => Seed(world) | (Highland(world) ? 1UL << 32 : 0);
+        internal static ulong GroundKey(int world) => Seed(world) | (Highland(world) ? (ulong)ReliefMap.Revision << 32 : 0);
 
         // Height as soil, plants and animals feel it. Up to ten metres above
         // the valley floor it is the true height, so wet ground stays by the
@@ -48,7 +48,7 @@ namespace Heliopause
 
         static void Below(double east, double north)
         {
-            if (below.east == east && below.north == north && below.seed == Seed(World)) return;
+            if (below.east == east && below.north == north && below.key == GroundKey(World)) return;
             float under = Mathf.Max(0, ReliefMap.Sample(east, north, 30).height), near = under, broad = under;
             // A ridge beside the ship matters before it lies underneath.
             for (int i = 0; i < 4; i++)
@@ -57,7 +57,7 @@ namespace Heliopause
                 near = Mathf.Max(near, side);
                 broad += side;
             }
-            below = (east, north, Seed(World), under, near, broad / 5);
+            below = (east, north, GroundKey(World), under, near, broad / 5);
         }
 
         // A square of bare ground on the contact lattice, from its lowest corner.

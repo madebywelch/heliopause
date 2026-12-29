@@ -8,7 +8,7 @@ namespace Heliopause
         public Drover Drover { get; private set; }
         Vehicle driving;
 
-        // The captain owns one of each for the lifetime of their Sounder.
+        // The captain owns one of each for the lifetime of their ship.
         // Boarding changes the observed deck, never who owns what is parked.
         void EnsureVehicles()
         {

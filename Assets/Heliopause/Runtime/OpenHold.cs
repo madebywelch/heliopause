@@ -18,7 +18,7 @@ namespace Heliopause
 
         float strain;
         bool strained;
-        Vector3 SternRim => new(Hull.Stern ? 1.927f : 1.96f,1.30f,Hull.Aft.Sill.z-.1f);
+        Vector3 SternRim => new(1.96f,1.30f,Hull.Aft.Sill.z-.1f);
 
         // A leaf held out into too much wind bends on its hinges and takes the seal
         // with it. It still moves, but the room behind it leaks until it is patched.

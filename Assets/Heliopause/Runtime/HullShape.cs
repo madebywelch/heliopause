@@ -74,22 +74,12 @@ namespace Heliopause
                 if(ship.Plan!=null) foreach(var b in ship.Walls.Drift) Add(b);
                 else
                 {
-                    foreach(var b in ship.Form.Hull)
-                        // The stern ring is a doorway. Its frame is added below.
-                        if(!ship.Stern || b.center.z>-16.9f) Add(b);
+                    foreach(var b in ship.Form.Hull) Add(b);
                     foreach(var b in ship.Form.Fairings) Add(b);
                     foreach(var b in KestrelWalk.Flanks()) Add(b);
                     // The thick jambs of the boarding recess, which hold the rail.
                     Add(new(2.75f,-1.22f,-3.19f),new(4.35f,2.18f,-2.90f));
                     Add(new(2.75f,-1.22f,-5.30f),new(4.35f,2.18f,-5.01f));
-                }
-                if(ship.Stern)
-                {
-                    const float aft=-17.60f, fore=-16.97f;
-                    Add(new(-2.65f,-.48f,aft),new(-1.95f,3.44f,fore));
-                    Add(new(1.95f,-.48f,aft),new(2.65f,3.44f,fore));
-                    Add(new(-1.95f,2.62f,aft),new(1.95f,3.49f,fore));
-                    Add(new(-1.95f,-.48f,aft),new(1.95f,.02f,fore));
                 }
                 fixedParts=solids.Count;
             }
@@ -107,13 +97,6 @@ namespace Heliopause
                 var fall=Quaternion.Euler(-102*Mathf.SmoothStep(0,1,gate),0,0);
                 solids.Add(new(ship.Aft.Sill+fall*new Vector3(0,run*.5f,-thick),new(1.96f,run*.5f,thick),fall));
                 return;
-            }
-            if(ship.Stern)
-            {
-                CargoRamp.TipAt(gate,0,out var tilt,out float run);
-                solids.Add(new(CargoRamp.Hinge+tilt*new Vector3(0,run*.5f,-.18f),new(1.9f,run*.5f,.17f),tilt));
-                if(gate==0) Add(new(-1.93f,1.6f,-17.90f),new(1.93f,2.65f,-17.60f));
-                else Add(new(-1.93f,2.62f,-18.47f),new(1.93f,2.84f,-17.60f));
             }
         }
 

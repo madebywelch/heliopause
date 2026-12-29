@@ -303,6 +303,7 @@ namespace Heliopause
         int world=-1;
         int reservationEpoch;
         uint seed;
+        int terrain;
         RenderParams nearParams,farParams;
         double east,north;
         float height;
@@ -429,6 +430,7 @@ namespace Heliopause
             ClearHeath();
             world=World;
             seed=Seed(world);
+            terrain=ReliefMap.Revision;
             Array.Clear(bodies,0,bodies.Length);
             shreds.Clear();
             rolling=false;
@@ -1521,7 +1523,7 @@ namespace Heliopause
                 if(height<6000) Canopy(east,north,false);
                 return;
             }
-            if(world!=World || seed!=Seed(World)) ResetWorld();
+            if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision) ResetWorld();
             else if(reservationEpoch!=LandingSite.ReservationEpoch) ResetSites();
             var inv=Quaternion.Inverse(game.Rotation);
             forest.rotation=inv;

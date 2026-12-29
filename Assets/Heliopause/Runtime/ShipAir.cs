@@ -19,6 +19,35 @@ namespace Heliopause
         }
 
         readonly Gas[] gas=new Gas[4];
+        internal const float Comfort=21;
+        // Pressure frames arrive independently of the ship's systems on a visit.
+        readonly double[] heat=new double[4];
+        public float Celsius(Room room) => (float)heat[(int)room];
+
+        [Serializable]
+        internal struct Temperatures
+        {
+            public float Cabin, Engineering, Cargo, Wet;
+            static bool Safe(float value) => value is >=-273.15f and <=1000;
+            internal readonly bool Valid => Safe(Cabin) && Safe(Engineering) && Safe(Cargo) && Safe(Wet);
+        }
+
+        internal Temperatures TemperaturesNow => new()
+        {
+            Cabin=Celsius(Room.Cabin), Engineering=Celsius(Room.Engineering),
+            Cargo=Celsius(Room.Cargo), Wet=Celsius(Room.WetRoom)
+        };
+
+        internal void WarmStart() => Array.Fill(heat,Comfort);
+
+        internal void FollowHeat(Temperatures t)
+        {
+            heat[(int)Room.Cabin]=t.Cabin;
+            heat[(int)Room.Engineering]=t.Engineering;
+            heat[(int)Room.Cargo]=t.Cargo;
+            heat[(int)Room.WetRoom]=t.Wet;
+        }
+
         int pumps, exposed, leaks;
         float fresh;
 
@@ -72,6 +101,8 @@ namespace Heliopause
             readonly Door[] doors;
             readonly Zone[] plan;
             readonly float[] volumes;
+            readonly double[] thermalScale=new double[4];
+            internal double ThermalScale(Room room) => thermalScale[(int)room];
             internal readonly int Active;
             // Behind the side door.
             internal readonly Room Entry;
@@ -98,7 +129,11 @@ namespace Heliopause
                 foreach(var door in doors) if(door.Control==Control.Cargo) Bulkhead=door.Sill.z;
                 volumes=new[] {rooms.Cabin,rooms.Engineering,rooms.Hold,rooms.Washroom};
                 for(int i=0;i<volumes.Length;i++)
-                    if(volumes[i]>0) Active|=1<<i;
+                {
+                    if(volumes[i]<=0) continue;
+                    Active|=1<<i;
+                    thermalScale[i]=Math.Pow(volumes[i]/15d,1d/3);
+                }
             }
 
             public Room At(Vector3 point)
@@ -128,13 +163,6 @@ namespace Heliopause
         internal static readonly Zone[] CutterPlan={
             new(Room.Engineering,EngineeringDoor.PlaneFor(true)),new(Room.WetRoom,-1.54f,-1.314f)
         };
-        internal static readonly Door[] FreightDoors={
-            CutterDoors[0],CutterDoors[1],CutterDoors[2],
-            new(Control.Cargo,Room.Engineering,Room.Cargo,new(0,0,CargoDoor.Plane)),
-            new(Control.Ramp,Room.Cargo)
-        };
-        internal static readonly Zone[] FreightPlan={ new(Room.Cargo,CargoDoor.Plane),CutterPlan[0],CutterPlan[1] };
-
         // The hauler's side door opens into the works lock, which stands between
         // the hold and the crew.
         internal static readonly Door[] HaulerDoors={
@@ -237,6 +265,7 @@ namespace Heliopause
         public void Reset(float pressure,float oxygen)
         {
             if(!(pressure is >=0 and <=250 && oxygen is >=0 and <=100)) return;
+            WarmStart();
             pumps=exposed=leaks=0;
             for(int i=0;i<gas.Length;i++)
                 gas[i]=new Gas {Pressure=pressure,Oxygen=Math.Min(oxygen,100*pressure/Standard)};
@@ -287,6 +316,9 @@ namespace Heliopause
             ref var second=ref gas[(int)b];
             double dp=(second.Pressure-first.Pressure)*t/(va+vb);
             double air=(second.Oxygen-first.Oxygen)*t/(va+vb);
+            double warmth=(heat[(int)b]-heat[(int)a])*t/(va+vb);
+            heat[(int)a]+=warmth*vb;
+            heat[(int)b]-=warmth*va;
             first.Pressure+=dp*vb;
             second.Pressure-=dp*va;
             first.Oxygen+=air*vb;
@@ -365,6 +397,35 @@ namespace Heliopause
             }
         }
 
+        // Like HomeAir.Condition, one thermal mass per room. For equal insulation
+        // volume / surface scales with length. A sealed 15 m³ room loses 63% of
+        // its temperature difference in 30 minutes, six times slower in vacuum.
+        internal void Condition(double dt,Layout layout,float outside,bool vacuum,bool heater,float hobKW)
+        {
+            if(!float.IsFinite(outside)) return;
+            for(int i=0;i<heat.Length;i++)
+            {
+                var room=(Room)i;
+                double volume=layout.Volume(room);
+                if(volume<=0) continue;
+                double scale=layout.ThermalScale(room);
+                bool active=Pumping(room);
+                double rate;
+                if(active)
+                    rate=1/((heater && heat[i]<Comfort ? 45 : 120)*scale);
+                else
+                {
+                    // A standard puncture rates 25 kPa/s. Even at equal pressure
+                    // an opening conducts heat. No continuing blast into vacuum.
+                    double gap=gas[i].Opening/30+gas[i].Leak/7500;
+                    rate=(1/(1800*scale)+gap*15/volume)/(vacuum?6:1);
+                }
+                double target=active ? Comfort : outside;
+                if(room==Room.Cabin) target+=hobKW*2;
+                heat[i]+=(target-heat[i])*(1-Math.Exp(-dt*rate));
+            }
+        }
+
         internal void Breathe(Room room,Layout layout,double demand,float minimum)
         {
             if(Pumping(room) || Exposed(room) || Oxygen(room)<minimum) return;
@@ -413,11 +474,13 @@ namespace Heliopause
         void SimulateAir(float dt)
         {
             var layout=Hull.Air;
-            Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,layout,
+            float ambient=AmbientPressure;
+            Atmosphere.Step(dt,ambient,systems.IsOn("Ventilation") && damage.Integrity>0,layout,
                 hatch:Mathf.Max(HatchAperture,Bleeds(layout.Entry)?Bleed:0),
                 ramp:layout.Airy?1:Mathf.Max(Skylight?.Aperture??SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
                 cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh,
                 landed:!InOrbit && !Hovering && !WaterSite);
+            Atmosphere.Condition(dt,layout,Elements.HullOutside,InOrbit || ambient<2,systems.Heating,systems.HobHeat);
             double demand=BreathDemand*dt;
             if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);
             if(Crew?.Active!=true) return;

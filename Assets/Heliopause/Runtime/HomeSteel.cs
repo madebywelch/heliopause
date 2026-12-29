@@ -32,8 +32,52 @@ namespace Heliopause
                 case Part.OneBay: Charger(-1); break;
                 case Part.Slab: Slab(); break;
                 case Part.Robot: Robot(); break;
+                case Part.Bin: Bin(); break;
+                case Part.Litter: Heap(false); break;
+                case Part.Humus: Heap(true); break;
                 case Part.Rip: Rip(); break;
                 default: Rim(); break;
+            }
+        }
+
+        void Bin()
+        {
+            Body(new(0,52,0),800,38,680,16,5);
+            for(int s=-1;s<=1;s+=2)
+            {
+                for(int t=-1;t<=1;t+=2)
+                {
+                    Body(new(s*377,0,t*317),52,756,52,8,1);
+                    Body(new(s*377,738,t*317),59,24,59,7,3);
+                }
+                for(int i=0;i<7;i++)
+                {
+                    float y=128+91*i;
+                    int coat=i==6?3:9;
+                    Bar(new(-400,y,s*341),new(400,y,s*341),Vector3.up,64,18,coat);
+                    Bar(new(s*402,y,-331),new(s*402,y,331),Vector3.up,64,18,coat);
+                    if(level==0) for(int t=-1;t<=1;t+=2)
+                        Bar(new(t*377,y,s*350),new(t*377,y,s*356),Vector3.up,15,15,Bolt);
+                }
+                Bar(new(-410,734,s*341),new(410,734,s*341),Vector3.up,25,36,5);
+                Bar(new(s*395,734,-330),new(s*395,734,330),Vector3.up,25,36,5);
+                Bar(new(s*416,580,-99),new(s*416,580,99),Vector3.up,32,32,5);
+            }
+        }
+
+        void Heap(bool cured)
+        {
+            Body(Vector3.zero,738,500,612,43,cured?5:9);
+            var random=new System.Random(183);
+            for(int i=0;i<170;i++)
+            {
+                float x=random.Next(-329,330),z=random.Next(-270,271);
+                float y=560-42*(x*x/110000+z*z/74000)+random.Next(-20,20);
+                Body(new(x,y-63,z),79,76,74,28,cured?i%2*5:i%3==0?5:9);
+                if(cured) continue;
+                var tip=new Vector3(random.Next(-48,49),random.Next(4,22),random.Next(-37,38));
+                var at=new Vector3(x,y+14,z);
+                Bar(at-tip,at+tip,Vector3.up,7,10,i%2==0?8:6);
             }
         }
 

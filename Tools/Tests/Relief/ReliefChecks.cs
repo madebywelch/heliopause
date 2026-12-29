@@ -33,11 +33,25 @@ namespace Heliopause
                 var oldKey=GroundKey(0);
                 var hash=SiteSeed(0,4,7);
                 var oldHeight=IntactHeight(0,15824,18600,0);
-                ReliefMap.Use(ReliefMap.NewFlight);
+                ReliefMap.Use(1);
                 Check(!start.Valid && GroundKey(0)!=oldKey && SiteSeed(0,4,7)==hash,
                     "Changing terrain expires the berth and physical caches without changing site identity");
                 Check(Highland(0),"A fresh exploration starts on the new Vesper");
                 var raised=CrewGround.Survey();
+                var key=GroundKey(0);
+                var landing=LandingSite.Find(1);
+                var floor=ReliefMap.ValleyFloor(0,0,32);
+                float under=Ground(0,0);
+                ReliefMap.Use(2);
+                Check(Highland(0) && GroundKey(0)!=key && !landing.Valid && SiteSeed(0,4,7)==hash &&
+                    ReliefMap.Nodes[0].height==3000 && Ground(0,0)!=under && !ReliefMap.ValleyFloor(0,0,32).Equals(floor) &&
+                    CrewGround.Compare(raised,CrewGround.Survey(),out _,out _)==0,
+                    "Revision 2 uses the marked survey and expires revision 1 ground, valley and landing caches");
+                ReliefMap.Use(1);
+                Check(landing.Valid && Ground(0,0)==under && ReliefMap.ValleyFloor(0,0,32).Equals(floor) &&
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes(raised.AsSpan()).SequenceEqual(
+                        System.Runtime.InteropServices.MemoryMarshal.AsBytes(CrewGround.Survey().AsSpan())),
+                    "Revision 1 ground returns bit for bit");
                 Check(CrewGround.Compare(raised,original,out _,out _)==0,"Crew rejects a Vesper terrain mismatch");
                 for(int i=CrewGround.Samples;i<raised.Length;i++)
                     if(raised[i]!=original[i]) throw new InvalidOperationException($"Changed non-Vesper crew sample {i}");
@@ -92,6 +106,9 @@ namespace Heliopause
                 }
                 finally { Fleet.Select(own); }
                 ReliefMap.Use(0);
+                Check(!ReliefMap.Nodes.IsCreated && System.Runtime.InteropServices.MemoryMarshal.AsBytes(original.AsSpan()).SequenceEqual(
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes(CrewGround.Survey().AsSpan())),
+                    "Original terrain releases the bake and restores every sampled height bit for bit");
                 var restored=LandingSite.Find(1);
                 Check(restored.East==start.East && restored.North==start.North && restored.Deck==start.Deck,
                     "Original landing and deck height return unchanged");

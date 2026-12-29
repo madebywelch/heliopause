@@ -5,10 +5,9 @@ namespace Heliopause
 {
     public sealed class CabinSystems : MonoBehaviour
     {
-        const float Setpoint=23, HeaterKW=1.6f, HobKW=1.4f;
-        float celsius=19;
+        const float HeaterKW=1.6f, HobKW=1.4f;
         bool heating;
-        public float Fahrenheit => celsius*1.8f+32;
+        public float Fahrenheit => game.Atmosphere.Celsius(ShipAir.Room.Cabin)*1.8f+32;
         public GameObject stream;
         public Light[] hotplates;
         public Expedition game;
@@ -38,7 +37,16 @@ namespace Heliopause
         // Three of them belong to hulls with a plan. No other ship sends those.
         internal static int SwitchMask(ShipType ship) => (1<<(ship?.Plan!=null ? Every : Rooms))-1 | 1<<Every;
         internal static int SwitchIndex(string name) => System.Array.IndexOf(Switches,name);
-        internal float Temperature => celsius;
+        internal bool Heating => heating;
+        internal float HobHeat
+        {
+            get
+            {
+                float heat=0;
+                foreach(var hob in hotplates) if(hob.enabled) heat+=.22f*HobKW;
+                return heat;
+            }
+        }
         internal uint SwitchState
         {
             get
@@ -50,9 +58,8 @@ namespace Heliopause
             }
         }
 
-        internal void FollowSwitches(uint bits,float temperature,bool refresh)
+        internal void FollowSwitches(uint bits,bool refresh)
         {
-            celsius=temperature;
             if(bits!=SwitchState)
             {
                 for(int i=0;i<Switches.Length;i++)
@@ -402,9 +409,19 @@ namespace Heliopause
             if(game.Seat!=Expedition.Station.Helm && game.sounds) game.sounds.Panel(on);
         }
 
-        // A half-degree deadband prevents heater chatter. The same relay
-        // drives pack draw and cabin heating, including losses at an open hatch.
-        void Thermostat() => heating=IsOn("Heater") && celsius<(heating?Setpoint:Setpoint-.5f);
+        // The optional booster speeds up the fan's return to comfort.
+        void Thermostat()
+        {
+            float threshold=ShipAir.Comfort-(heating?.05f:.5f);
+            heating=false;
+            if(!IsOn("Heater") || !IsOn("Ventilation")) return;
+            for(int i=0;i<4;i++)
+            {
+                var room=(ShipAir.Room)i;
+                if(game.Atmosphere.Pumping(room) && game.Atmosphere.Celsius(room)<threshold)
+                    heating=true;
+            }
+        }
 
         void Update()
         {
@@ -414,13 +431,6 @@ namespace Heliopause
                 water.Draw(game.Calm(Time.deltaTime),IsOn("Tap"),IsOn("Basin tap"),IsOn("Shower"));
                 if(!water.CanDraw) CloseOutlets();
             }
-            bool exposed=game.Atmosphere.Exposed(ShipAir.Room.Cabin) || game.Atmosphere.Leaking(ShipAir.Room.Cabin);
-            // An open hatch lets the weather in. A shut hull only leans toward it.
-            float air=Mathf.Clamp(game.Elements.Open,-40,55);
-            float loss=exposed?.07f:IsOn("Ventilation")?.014f:.009f;
-            float heatKW=heating ? HeaterKW : 0;
-            foreach(var hob in hotplates) if(hob.enabled) heatKW+=.22f*HobKW;
-            celsius+=game.Calm(Time.deltaTime)*(.27f*heatKW+loss*((exposed?air:12+.3f*(air-12))-celsius));
             Thermostat();
         }
 

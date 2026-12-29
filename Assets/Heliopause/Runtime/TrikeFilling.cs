@@ -13,7 +13,6 @@ namespace Heliopause
         // Both service lines and the cell dock at once.
         internal const double MaxServiceKW=3600*((2*ChargePerSecond+FuelCells.DockPerSecond)*KWhPerCharge+2*AirPerSecond*KWhPerBreathSecond);
         internal bool Servicing { get; private set; }
-        internal static bool InRange(VehicleSpec spec,Vector3 p,Quaternion r) => VehicleHold.Freighter.Serves(spec,p,r);
         internal bool CanService => Hold.Serves(Spec,Root.localPosition,Root.localRotation);
         bool ReadyAtPort => Available && Docked && !Powered && !Tether.Connected && CanService;
         bool NeedAir => Tether.Seconds<TrikeTether.Capacity;
