@@ -1,18 +1,14 @@
 // Runtime/HomeShape.cs, HomeBoard.cs, HomeLedger.cs, HomePower.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 export default {
   name: "Home panel",
   since: "0047",
-  changed: "0171",
+  changed: "0179",
   hero: photos.board,
   summary: "The home panel shows air, power and the ship connection.",
   action: "Fit Machines 8 on a finished wall and press E to turn pages.",
-  facts: [
-    ["Stock", String(kg("Panel")), "kg"],
-    ["Draw", "20", "W"],
-    ["Limit", "1", "per home"],
-  ],
+  facts: [fitting("Panel", "Stock"), ["Draw", "20", "W"], ["Limit", "1", "per home"]],
   sections: [
     {
       heading: "Read a dark room",

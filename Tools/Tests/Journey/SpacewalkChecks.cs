@@ -68,6 +68,8 @@ namespace Heliopause
             var walk=game.Walk;
             var path=game.Path;
             var home=game.transform.position;
+            // As a climb ends: the struts let go of the ground.
+            game.Local.Exit();
             Set(game,"InOrbit",true);
             Set(game,"Path",new Orbit(.4,.2,0));
             Require(game.Path.OrbitSafe && game.SpacePrompt(ShipAir.Room.Cabin).Contains("air"),"a stable orbit offers the hatch and says what happens to the air");
@@ -388,8 +390,7 @@ namespace Heliopause
                 {
                     door.Invoke(game,new object[]{Tick});
                     if(ramp.Safe) left=game.Atmosphere.Pressure(ShipAir.Room.Cargo);
-                    // The struts under this ship were never let go, and the gate waits for them.
-                    if(game.RampRequested) ramp.Pose(Mathf.MoveTowards(ramp.Progress,1,Tick/4.5f),0);
+                    ramp.Tick(game,Tick,game.RampRequested);
                     Physics.SyncTransforms();
                     game.Bay.Tick(Tick);
                     air.Invoke(game,new object[]{Tick});

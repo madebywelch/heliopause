@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 386">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 416">
   <path stroke="#557481" d="M12 160H388M12 12H65M82 35H290M308 126H388" stroke-dasharray="3 4"/>
   <g fill="#88dbdc">
     <circle cx="42" cy="23" r="11"/>
@@ -15,17 +15,17 @@
     <text x="42" y="187">Pilot</text><text x="181" y="187">Lowmane</text><text x="328" y="187">Hearthkeeper</text>
     <text x="42" y="212">1.76 m</text><text x="181" y="212">~1.5 m</text><text x="328" y="212">~40 cm</text>
     <path stroke="#557481" d="M12 229H388"/>
-    <text x="322" y="261">Raintripe</text><text x="322" y="290">Stovecushion</text>
-    <text x="78" y="276">Lowmane</text>
-    <text x="78" y="327">Hearthkeeper</text><text x="322" y="327">peat home</text>
-    <text x="78" y="369">Thatchcurl</text><text x="322" y="369">fungus</text>
+    <text x="322" y="261">Thawfold</text><text x="322" y="290">Raintripe</text><text x="322" y="319">Stovecushion</text>
+    <text x="78" y="290">Lowmane</text>
+    <text x="78" y="357">Hearthkeeper</text><text x="322" y="357">peat home</text>
+    <text x="78" y="399">Thatchcurl</text><text x="322" y="399">fungus</text>
     <g fill="none" stroke-width="2.5">
-      <path stroke="#88dbdc" d="M134 269H222L248 254M238 252L248 254 245 264M222 269L248 284 245 274M248 284L238 286M134 362H254M246 355L254 362 246 369"/>
-      <path stroke="#ffc47d" stroke-dasharray="6 4" d="M148 320H254"/>
-      <path stroke="#ffc47d" d="M247 313L255 320 247 327"/>
+      <path stroke="#88dbdc" d="M134 283H248M240 276L248 283 240 290M222 283L248 254H238M248 254V264M222 283L248 312H238M248 312V302M134 392H254M246 385L254 392 246 399"/>
+      <path stroke="#ffc47d" stroke-dasharray="6 4" d="M148 350H254"/>
+      <path stroke="#ffc47d" d="M247 343L255 350 247 357"/>
     </g>
-    <text x="180" y="260" fill="#88dbdc">eats</text>
-    <text x="194" y="353" fill="#88dbdc">eats</text>
-    <text x="202" y="311" fill="#ffc47d">carries</text>
+    <text x="180" y="274" fill="#88dbdc">eats</text>
+    <text x="194" y="383" fill="#88dbdc">eats</text>
+    <text x="202" y="341" fill="#ffc47d">carries</text>
   </g>
 </svg>

@@ -11,9 +11,9 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0176",
+  changed: "0180",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
-  action: "Use the crane to move cases or lift a parked trike.",
+  action: "Use the crane to move cases or lift a trike or a loaded Drover.",
   facts: shipFacts("Dray"),
   related: ["freight", "sounder", "kestrel"],
   hero: {
@@ -28,10 +28,19 @@ export default {
     },
     {
       heading: "Take the crane",
-      body: "In the hold, free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Hold F over a case to grab it. Flying solo, you can also pick up a parked trike from the ramp or hold. Centre the hook over its ring. At NO ROOM, move to clear deck. Hold F again at SET DOWN.",
+      body: "Solo or as host, you can lift a parked trike or Drover. Leave the seat empty. Cases can stay on the Drover. Free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Centre the hook over a case or the vehicle’s ring and hold F to grab it. At NO ROOM, clear the deck and ask crew to step back. Hold F again at SET DOWN.",
       picture: {
         src: "/dray-deck.webp",
         alt: "Two vehicles parked under the overhead crane rail on Dray’s cargo deck.",
+      },
+    },
+    // Runtime/CaseLash.cs and ShipCargo.cs (OfferLash, Lashable).
+    {
+      heading: "Strap it down",
+      body: "Set a case on the hold floor. Aim at it and press R at Lash down. An orange strap runs over it from rail to rail and holds it in a crash. Press R again to undo it. Guests can do both.",
+      picture: {
+        src: "/dray-strap.webp",
+        alt: "An orange strap holds a white case to the slotted rails in Dray’s hold, a loose case behind it.",
       },
     },
   ],
@@ -39,6 +48,6 @@ export default {
     src: "/crane.svg",
     alt: "Lower the hook over a case, lift it clear and travel across the hold before lowering it.",
     caption:
-      "A heavy case off centre makes the parked ship lean and slows manual turns. Keep it near the centre. As captain, aim at a case on the floor rails and press R at Lash down. The orange strap holds it in a crash. Press R again to undo it.",
+      "A heavy case off centre makes the parked ship lean and slows manual turns. Keep it near the centre.",
   },
 };

@@ -326,7 +326,7 @@ namespace Heliopause
             float lost=Mathf.Min(fast,.35f*hard+into);
             if(fast>.01f) along*=1-lost/fast;
             float pitching=-Vector3.Dot(spin,right)-Mathf.Min(1.5f,.4f*Mathf.Min(into,fast)*springs.mass*springs.height/springs.pitchInertia);
-            if(hard>0) Impact=Mathf.Max(Impact,2+hard);
+            Impact=Mathf.Max(Impact,closing);
             float sink=Vector3.Dot(along,vertical)+Vector3.Dot(origin,over)*Vector3.Dot(over,vertical);
             var wasUp=turn*Vector3.up;
             Root.SetPositionAndRotation(at-over*height,rotation);

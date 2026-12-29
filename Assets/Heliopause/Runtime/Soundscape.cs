@@ -534,7 +534,7 @@ namespace Heliopause
                 if(channel.leaving && channel.grip==0) { Release(channel); continue; }
                 Playing++;
                 var source=channel.source;
-                float bed=(Layer)i==Layer.Helmet ? StormAudio.Bed : 1;
+                float bed=(Layer)i==Layer.Helmet ? StormAudio.Bed*game.weather.StormSound.RainGain : 1;
                 source.volume=ambience*bed*level[i]*Mathf.Sin(channel.grip*Mathf.PI*.5f);
                 Place(channel,(Layer)i,ear);
             }

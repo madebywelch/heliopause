@@ -106,10 +106,45 @@ namespace Heliopause
             if(Wants("pictures")) yield return Pictures(body);
             if(Wants("automatic")) yield return Automatic();
             if(Wants("cost")) yield return Costs();
+            if(Wants("captures")) yield return Captures();
             yield return Try();
             game.Settings=new FlightSettings();
             Debug.Log(failures==0?"ROUTE PASS":$"ROUTE FAILED {failures}");
             Application.Quit();
+        }
+
+        [Serializable]
+        struct ShotPace
+        {
+            public int SelectedFps, TargetFrameRate, VSyncCount;
+        }
+
+        IEnumerator Captures()
+        {
+            string folder=Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"),"Shots");
+            var shots=game.GetComponent<Snapshots>();
+            var previous=game.Settings;
+            try
+            {
+                foreach(int frames in new[]{30,60,0})
+                {
+                    game.Settings=new FlightSettings { frames=frames, vsync=frames!=60 };
+                    PictureOptions.Pace(game.Settings,true);
+                    yield return null;
+                    int target=Application.targetFrameRate, sync=QualitySettings.vSyncCount;
+                    string path=Path.Combine(folder,Snapshots.Next(folder).ToString("0000")+".json");
+                    yield return Tap(Key.U);
+                    while(shots.Busy) yield return null;
+                    var shot=JsonUtility.FromJson<ShotPace>(File.ReadAllText(path));
+                    Check(shot.SelectedFps==frames && shot.TargetFrameRate==target && shot.VSyncCount==sync,
+                        $"U captured {shot.SelectedFps} fps, target {shot.TargetFrameRate}, sync {shot.VSyncCount}, expected {frames}, {target}, {sync}");
+                }
+            }
+            finally
+            {
+                game.Settings=previous;
+                PictureOptions.Pace(previous,true);
+            }
         }
 
         // Written by the run before this one, so it went through a real restart.

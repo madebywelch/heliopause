@@ -77,7 +77,6 @@ namespace Heliopause
                 DontDestroyOnLoad(check);
                 Application.logMessageReceived+=(message,stack,type)=>
                 {
-                    if(message.StartsWith("ArgumentOutOfRangeException",StringComparison.Ordinal) && stack.Contains("UnityEditor.Search.SearchInit") && !stack.Contains("Heliopause.")) return;
                     if(type is not (LogType.Exception or LogType.Assert or LogType.Error)) return;
                     File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
                     EditorApplication.Exit(1);
@@ -795,8 +794,11 @@ namespace Heliopause
             Send();
             float felt=0;
             yield return Until(() => { felt=Mathf.Max(felt,game.Hands.Motors.x); return !game.Hovering; },200,"L2 sets the ship down");
-            Require(felt is >.1f and <.6f,$"a good landing is a soft knock in the hands at {felt:F2}");
             Rest();
+            // Solid contact can end hover in the same frame. LateUpdate sends that frame's knock.
+            yield return null;
+            felt=Mathf.Max(felt,game.Hands.Motors.x);
+            Require(felt is >.1f and <.6f,$"a good landing is a soft knock in the hands at {felt:F2}");
             Require(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity==100,"without a scratch");
             yield return Tap(Btn.Left);
             Require(!game.EngineOn,"on the ground a press is enough to stop the engines");

@@ -678,7 +678,7 @@ namespace Heliopause
 
         void Clear()
         {
-            banks=0; surveyAt=0; warnings.Clear(); taken.Clear();
+            banks=0; surveyAt=0; lastBankReport=-1; warnings.Clear(); taken.Clear();
             while(Count>0) Remove(Count-1);
             herd.Reset();
             Detours=Rendered=first=0;
@@ -737,7 +737,7 @@ namespace Heliopause
             }
             bool followed=dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)==true;
             if(dt>0) { ObserveCrew(); Listen(dt); for(int i=0;i<cries.Length;i++) cries[i].age+=dt; }
-            Gather(x,z);
+            Gather(x,z,followed);
             if(dt>0 && !followed)
             {
                 Stage(dt);

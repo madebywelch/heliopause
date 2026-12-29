@@ -1,15 +1,15 @@
 // Runtime/HomeShape.cs, HomeSources.cs, HomeShape.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 export default {
   name: "Wind turbine",
   since: "0047",
-  changed: "0173",
+  changed: "0179",
   hero: photos.wind,
   summary: "A wind turbine can power your home through the night.",
   action: "Choose Machines 4 on open ground and leave room between towers.",
   facts: [
-    ["Total stock", String(kg("Turbine")), "kg"],
+    fitting("Turbine", "Total stock"),
     ["Steel included", "12", "kg"],
     ["Wire included", "4", "kg"],
     ["Starts at", "3", "m/s"],

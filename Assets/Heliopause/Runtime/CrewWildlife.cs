@@ -14,6 +14,7 @@ namespace Heliopause
         const float Calm=.25f, Alarmed=.1f; // Seconds between two reports of a herd
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
+        internal const byte BankTag=254;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
@@ -52,10 +53,11 @@ namespace Heliopause
             static short Scaled(double v,double unit) => (short)Math.Clamp(Math.Round(v/unit),-32767,32767);
             static byte Tick(float v,float unit) => (byte)Clamp(RoundToInt(v/unit),0,255);
 
-            const byte FanMeal=255;
+            const byte ThimbleMeal=254, FanMeal=255;
             static string Meal(int world,int code) => code switch
             {
                 0 => null,
+                ThimbleMeal => new FaunaContact { Species=FaunaKinds.Thimbleback }.Name,
                 FanMeal => "Thawfold",
                 1 or 2 => FloraLineage.For(world,world==2?3-code:code+1,0).SpeciesName,
                 _ => new FaunaContact { Species=code-3 }.Name
@@ -96,6 +98,7 @@ namespace Heliopause
                 }
                 byte food=0;
                 if(world==2 && p.FeedingOn==Meal(world,FanMeal)) food=FanMeal;
+                else if(world==0 && p.FeedingOn==Meal(world,ThimbleMeal)) food=ThimbleMeal;
                 else if(p.FeedingOn!=null)
                     for(byte i=1;i<3+FaunaKinds.Count;i++) if(Meal(world,i)==p.FeedingOn) { food=i; break; }
                 w.Write(food);
@@ -152,7 +155,8 @@ namespace Heliopause
                 }
                 if(!(escape<=5)) return false;
                 int food=r.ReadByte();
-                if((food>=3+FaunaKinds.Count && !(world==2 && food==FanMeal)) || p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Perch || p.Feeding && p.Focus.sqrMagnitude>400 ||
+                if(food>=3+FaunaKinds.Count && !(world==2 && food==FanMeal) && !(world==0 && food==ThimbleMeal)) return false;
+                if(p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Perch || p.Feeding && p.Focus.sqrMagnitude>400 ||
                     !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
                 if(p.Feeding) (p.Plant,p.Focus)=(p.Focus,Vector2.zero);
                 p.FeedingOn=Meal(world,food);
@@ -212,7 +216,13 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(reader.ReadByte()==HearthField.AlarmTag)
+            byte tag=reader.ReadByte();
+            if(tag==BankTag)
+            {
+                bool local=OceanWorld.World==0 && source==Authority(crew.LocalPeer,AuthorityRadius);
+                return FaunaField.ReadBanks(reader,local?game.Fauna:null,LifeClock.Now);
+            }
+            if(tag==HearthField.AlarmTag)
             {
                 var local=OceanWorld.HasKeepers(OceanWorld.World) && source==Authority(crew.LocalPeer,AuthorityRadius);
                 return HearthField.ReadAlarms(reader,local?game.Fauna?.Hearths:null,game.EcologyTime);
@@ -290,6 +300,11 @@ namespace Heliopause
             }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
+            if(OceanWorld.World==0 && game.Fauna.WriteBanks(writer,whole,LifeClock.Now))
+            {
+                Send(stream.ToArray());
+                stream.SetLength(0);
+            }
             if(game.Fauna.WriteHerd(writer,whole)) Send(stream.ToArray());
         }
 
@@ -311,6 +326,84 @@ namespace Heliopause
 
     public sealed partial class FaunaField
     {
+        double lastBankReport=-1;
+        const byte NoSeat=2;
+
+        // Nest seats are stable across surveys. The caller's original sighting
+        // drives both paths, even if a guest missed the call or the bite.
+        internal bool WriteBanks(BinaryWriter w,bool whole,double now)
+        {
+            if(world!=0 || seed!=OceanWorld.Seed(0)) return false;
+            bool wrote=false;
+            for(int i=0;i<banks;i++)
+            {
+                ref readonly var nest=ref nests[i];
+                bool alarmed=warnings.TryGetValue(nest.key,out var alarm) && alarm.seen>=nest.Departure(now) && alarm.seen<=now;
+                if(!whole && !alarmed) continue;
+                if(!wrote)
+                {
+                    w.Write(CrewWildlife.BankTag);
+                    w.Write(seed);
+                    w.Write(now);
+                    wrote=true;
+                }
+                w.Write(nest.key);
+                w.Write(taken.TryGetValue(nest.key,out byte caught)?caught:NoSeat);
+                if(!alarmed) { w.Write(NoSeat); continue; }
+                w.Write((byte)(alarm.caller==LifeHash.Of(nest.key,0)?0:1));
+                w.Write(alarm.seen);
+                w.Write(alarm.danger.x);
+                w.Write(alarm.danger.y);
+                w.Write(alarm.called);
+            }
+            return wrote;
+        }
+
+        internal static Verdict ReadBanks(BinaryReader r,FaunaField field,double now)
+        {
+            uint origin=r.ReadUInt32();
+            double sent=r.ReadDouble();
+            if(!(sent is >=0 and <=1e10)) return Verdict.Malformed;
+            Span<uint> keys=stackalloc uint[BankCapacity];
+            Span<byte> caught=stackalloc byte[BankCapacity];
+            Span<ThimbleNest.Alarm> alarms=stackalloc ThimbleNest.Alarm[BankCapacity];
+            alarms.Clear();
+            int count=0;
+            while(r.BaseStream.Position<r.BaseStream.Length)
+            {
+                if(count==keys.Length) return Verdict.Malformed;
+                int i=count++;
+                uint key=keys[i]=r.ReadUInt32();
+                caught[i]=r.ReadByte();
+                byte caller=r.ReadByte();
+                if(keys[..i].IndexOf(key)>=0 || caught[i]>NoSeat || caller>NoSeat) return Verdict.Malformed;
+                if(caller==NoSeat) continue;
+                ref var alarm=ref alarms[i];
+                alarm.caller=LifeHash.Of(key,caller);
+                alarm.seen=r.ReadDouble();
+                alarm.danger=new(r.ReadSingle(),r.ReadSingle());
+                byte called=r.ReadByte();
+                if(called>1 || !(alarm.seen>=0 && alarm.seen<=sent && sent-alarm.seen<=ThimbleNest.PairInterval) ||
+                    !(alarm.danger.sqrMagnitude<=ThimbleNest.Reach*ThimbleNest.Reach)) return Verdict.Malformed;
+                alarm.called=called==1;
+            }
+            if(count==0) return Verdict.Malformed;
+            if(field==null || field.world!=0 || field.seed!=origin || sent<=field.lastBankReport ||
+                Math.Abs(now-sent)>=CrewWildlife.Fresh) return Verdict.Ignored;
+            field.lastBankReport=sent;
+            for(int k=0;k<field.banks;k++)
+            {
+                uint key=field.nests[k].key;
+                int i=keys[..count].IndexOf(key);
+                if(i<0) continue;
+                if(caught[i]==NoSeat) field.taken.Remove(key);
+                else field.taken[key]=caught[i];
+                if(alarms[i].caller==0) field.warnings.Remove(key);
+                else field.warnings[key]=alarms[i];
+            }
+            return Verdict.Applied;
+        }
+
         struct Observer
         {
             public Vector3 hull,feet,velocity;

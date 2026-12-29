@@ -199,10 +199,13 @@ namespace Heliopause
             internal float Height => height;
             internal readonly double Epoch; // of the moment that seconds are counted from
             readonly double angle, rate;
+            readonly double3 up;
+            readonly float zone;
 
-            internal Day(int world,float mean,float height,double angle,double rate,double epoch,bool extremes=true) : this()
+            internal Day(int world,double3 up,float zone,float height,double angle,in Path path,bool extremes) : this()
             {
-                (World,this.mean,this.height,this.angle,this.rate,Epoch)=(world,mean,height,angle,rate,epoch);
+                (World,this.up,this.zone,this.height,this.angle)=(world,up,zone,height,angle);
+                (mean,rate,Epoch)=(HasAir(world) ? zone+path.Season : 0,path.Rate,path.Epoch);
                 static double Ahead(double a) => a-2*Math.PI*Math.Floor(a/(2*Math.PI));
                 Length=2*Math.PI/rate;
                 if(!extremes) return;
@@ -233,7 +236,16 @@ namespace Heliopause
             public double Until(float celsius,bool hotter)
             {
                 var day=this;
-                bool Past(double t) => hotter ? day.At(t)>=celsius : day.At(t)<=celsius;
+                bool Past(double t)
+                {
+                    // Ochre can gain ten degrees on a fixed-rate forecast by morning.
+                    // Its whole day fits within one ephemeris span, so the two cached
+                    // stretches cover the search even across a boundary.
+                    float air=day.World==OchreStorms.World
+                        ? DayAt(Over(day.World,day.Epoch+t),day.World,day.up,day.zone,false).At(0)
+                        : day.At(t);
+                    return hotter ? air>=celsius : air<=celsius;
+                }
                 if(Past(0)) return 0;
                 const int parts=96;
                 for(int i=1;i<=parts;i++)
@@ -267,13 +279,17 @@ namespace Heliopause
         }
         internal static Day DayAt(in Path c,int world,double latitude,double longitude,float ground,bool extremes=false)
         {
-            var up=Orbit.Radial(latitude,longitude);
+            float zone=HasAir(world) ? Zone(world,latitude,longitude,Mathf.Max(0,ground)).Celsius : 0;
+            return DayAt(c,world,Orbit.Radial(latitude,longitude),zone,extremes);
+        }
+
+        static Day DayAt(in Path c,int world,double3 up,float zone,bool extremes)
+        {
             var noon=up-c.Axis*math.dot(up,c.Axis);
             double height=math.length(noon);
             noon=height>1e-9 ? noon/height : math.normalize(math.cross(c.Axis,new double3(0,0,1)));
             double angle=Math.Atan2(math.dot(math.cross(noon,c.Sun),c.Axis),math.dot(noon,c.Sun));
-            float mean=HasAir(world) ? Zone(world,latitude,longitude,Mathf.Max(0,ground)).Celsius+c.Season : 0;
-            return new Day(world,mean,(float)height,angle,c.Rate,c.Epoch,extremes);
+            return new Day(world,up,zone,(float)height,angle,c,extremes);
         }
 
         // Ground without air in so much light. It has no neighbour to share with.

@@ -54,10 +54,6 @@ namespace Heliopause
         static void OnLog(string message, string stack, LogType type)
         {
             if (type is not (LogType.Exception or LogType.Error or LogType.Assert)) return;
-            // Unity 6000.7 may race its editor-only search index during batch startup.
-            if (message.StartsWith("ArgumentOutOfRangeException:") && stack.Contains("UnityEditor.Search.SearchDatabase")
-                && stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup")
-                && !stack.Contains("Heliopause.")) return;
             Application.logMessageReceived -= OnLog;
             Debug.Log($"FAIL {message}\n{stack}");
             EditorApplication.Exit(1);

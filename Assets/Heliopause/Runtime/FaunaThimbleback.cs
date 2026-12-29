@@ -65,6 +65,7 @@ namespace Heliopause
         internal uint key;
         internal Vector2 path;
         internal bool brood;
+        internal const int PairInterval=72;
         internal int interval;
         double dawn,length;
         // Seconds after dawn. Out from first to hot and again from cool to last.
@@ -103,7 +104,7 @@ namespace Heliopause
             // Hot noons and nights are spent below, so the trips follow quickly
             // enough to fetch the whole ration in half of the daylight. A fern
             // needs half again as much leaf catchment to water hatchlings.
-            const int pair=72,family=48;
+            const int pair=PairInterval,family=48;
             // Both schedules need the same time (24 x 72 = 36 x 48).
             double open=nest.hot-nest.first+nest.last-nest.cool;
             if(open<24*hours*pair || tips<open/pair) return false;
@@ -152,7 +153,9 @@ namespace Heliopause
         // Whose turn it is on the trip that began at this second.
         int Runner(double start) => (int)((long)Math.Round(start/interval)&1);
 
-        internal const float Reach=7,CallDelay=.24f;
+        // Motion in the open is visible just beyond the Riftstalker's 11 m burst.
+        internal const float Reach=12,CallRange=7,CallDelay=.24f;
+        internal const float SurveyRange=Reach+2; // Include the far end of the feeding trail.
         internal struct Alarm
         {
             public double seen;
@@ -288,21 +291,22 @@ namespace Heliopause
 
     public sealed partial class FaunaField
     {
-        readonly ThimbleNest[] nests=new ThimbleNest[25];
+        const int BankCapacity=25;
+        readonly ThimbleNest[] nests=new ThimbleNest[BankCapacity];
         int banks;
         double surveyAt;
         Mesh entrance;
         Material earth;
 
         readonly Dictionary<uint,ThimbleNest.Alarm> warnings=new();
-        readonly HashSet<uint> taken=new();
-        readonly FaunaContact[] pairPoses=new FaunaContact[50];
+        readonly Dictionary<uint,byte> taken=new();
+        readonly FaunaContact[] pairPoses=new FaunaContact[2*BankCapacity];
         internal ReadOnlySpan<FaunaContact> Foragers => pairPoses.AsSpan(0,2*banks);
 
         internal Vector3 BankPosition(in FaunaContact p) => inverse*Relative(p.East,p.North,p.Position.y);
 
         // Survey before decisions, even with the nest behind the camera.
-        void Gather(double x,double z)
+        void Gather(double x,double z,bool followed)
         {
             if(World!=0 || !flora || !flora.Foraging) { banks=0; return; }
             double now=LifeClock.Now;
@@ -320,29 +324,19 @@ namespace Heliopause
                 ref var nest=ref nests[k];
                 ref var left=ref pairPoses[2*k];
                 ref var right=ref pairPoses[2*k+1];
-                left=right=default;
-                if(warnings.TryGetValue(nest.key,out var alarm) && (alarm.seen<nest.Departure(now) || alarm.seen>now))
+                if(warnings.TryGetValue(nest.key,out var alarm) && (alarm.seen<nest.Departure(now) || alarm.seen>now+CrewWildlife.Fresh))
                 {
                     warnings.Remove(nest.key);
                     alarm=default;
                 }
-                for(int seat=0;seat<2;seat++)
-                {
-                    ref var p=ref pairPoses[2*k+seat];
-                    if(!nest.Pose(now,seat,out p,alarm) || taken.Contains(p.Id)) p=default;
-                }
-                // Preserve the last adult, as Exposed does for a herd.
-                if(taken.Count>0)
-                {
-                    if(taken.Contains(LifeHash.Of(nest.key,0))) right.Exposed=false;
-                    if(taken.Contains(LifeHash.Of(nest.key,1))) left.Exposed=false;
-                }
+                PosePair(k,now,alarm);
+                if(followed) continue;
                 if(alarm.caller==0)
                 {
                     for(int i=0;i<Count;i++)
                     {
                         ref readonly var hunter=ref animals[i];
-                        if(!hunter.pose.Predator || DistanceSq(hunter.pose.East-nest.east,hunter.pose.North-nest.north)>9*9) continue;
+                        if(!hunter.pose.Predator || DistanceSq(hunter.pose.East-nest.east,hunter.pose.North-nest.north)>ThimbleNest.SurveyRange*ThimbleNest.SurveyRange) continue;
                         if(Spots(in left,in hunter) || Spots(in right,in hunter)) break;
                     }
                 }
@@ -352,8 +346,20 @@ namespace Heliopause
                     if(caller.Id!=alarm.caller) { warnings.Remove(nest.key); continue; }
                     alarm.called=true;
                     warnings[nest.key]=alarm;
-                    CryOut(in caller,caller.Position.y,ThimbleNest.Reach,FaunaSight.Eye(in caller));
+                    CryOut(in caller,caller.Position.y,ThimbleNest.CallRange,FaunaSight.Eye(in caller));
                 }
+            }
+        }
+
+        void PosePair(int k,double now,ThimbleNest.Alarm alarm)
+        {
+            ref readonly var nest=ref nests[k];
+            bool lost=taken.TryGetValue(nest.key,out byte caught);
+            for(int seat=0;seat<2;seat++)
+            {
+                ref var p=ref pairPoses[2*k+seat];
+                if(lost && caught==seat || !nest.Pose(now,seat,out p,alarm)) p=default;
+                if(lost) p.Exposed=false; // Preserve the last adult.
             }
         }
 
@@ -362,7 +368,8 @@ namespace Heliopause
             if(p.Gaze.Facing==Vector2.zero) return false;
             var to=Offset(in p,in hunter.pose);
             float d=to.magnitude;
-            if(d>=ThimbleNest.Reach*FaunaSight.See(in p,to,Clamp01(hunter.pose.Speed)) ||
+            float motion=Clamp01(hunter.pose.Speed);
+            if(d>=Lerp(7,ThimbleNest.Reach,motion)*FaunaSight.See(in p,to,motion) ||
                 !Sight(in hunter,in p,p.Position.y,d)) return false;
             warnings[p.Herd]=new ThimbleNest.Alarm{seen=LifeClock.Now,caller=p.Id,danger=to};
             return true;

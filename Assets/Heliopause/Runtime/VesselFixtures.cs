@@ -419,11 +419,11 @@ namespace Heliopause
                 foreach(var part in model.Parts)
                 {
                     if(part.Material!=finish) continue;
+                    vessel.damage.skin.Plating?.Release(part.Renderer);
                     var filter=part.Transform.GetComponent<MeshFilter>();
                     // The Dray already split this mesh by switch. Retain each
                     // slot's paint, including the dim setting and its switch.
                     var source=filter.sharedMesh;
-                    var paints=part.Renderer.sharedMaterials;
                     var rest=vessel.Model.Rest(part);
                     var groups=new List<(int slot,Fixture lamp,List<int> faces)>();
                     for(int slot=0;slot<source.subMeshCount;slot++)
@@ -449,6 +449,7 @@ namespace Heliopause
                     var shape=Object.Instantiate(source);
                     lenses.Add(shape);
                     shape.subMeshCount=groups.Count;
+                    var paints=vessel.damage.Finishes(part.Renderer);
                     var materials=new Material[groups.Count];
                     int index=0;
                     foreach(var (slot,lamp,faces) in groups)
@@ -458,7 +459,7 @@ namespace Heliopause
                         independent.Add((part.Renderer,index++,lamp));
                     }
                     filter.sharedMesh=shape;
-                    part.Renderer.sharedMaterials=materials;
+                    vessel.damage.SetFinishes(part.Renderer,materials);
                 }
             }
         }

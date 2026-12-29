@@ -1,15 +1,15 @@
 // Runtime/HomeShape.cs, HomeSources.cs, HomeLedger.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 export default {
   name: "Solar panel",
   since: "0047",
-  changed: "0173",
+  changed: "0179",
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
   action: "Select Machines 3 and compare the next 12 hours at several spots before clicking.",
   facts: [
-    ["Total stock", String(kg("Solar")), "kg"],
+    fitting("Solar", "Total stock"),
     ["Glass included", "6", "kg"],
     ["Aluminium included", "6", "kg"],
     ["Wire included", "4", "kg"],

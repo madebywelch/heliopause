@@ -7,7 +7,7 @@ import { lumenLife } from "../../lib/lumen-life";
 export default {
   name: "Lowmane",
   since: "0142",
-  changed: "0170",
+  changed: "0180",
   related: ["swift", "lumen", "lumen-plants"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
@@ -27,7 +27,7 @@ export default {
   sections: [
     {
       heading: "Watch the brow",
-      body: "A feeding Lowmane sweeps its broad brow from side to side. It sees well past its shoulders. Walk past instead of straight at it and it lets you come about twice as close. Crouch behind it and move quietly. Even in its blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",
+      body: "Watch for a broad brow sweeping side to side beside a meltwater channel. The Lowmane bites off the outer third of an open Thawfold fan and leaves the stalk to grow back. It sees well past its shoulders. Walk past instead of straight at it and it lets you come about twice as close. Crouch behind it and move quietly. Even in its blind spot, a heavy footfall can send it running. A trike doubles the distance at which it bolts.",
       picture: {
         src: "/lowmane-brow.webp",
         alt: "A ridged plate reaches out over the Lowmane’s nose between two amber eyes.",

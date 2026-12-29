@@ -4,7 +4,7 @@ import { boxLumps, lumpKg, materials, ores, prints, pulse, scannerReach } from "
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0163",
+  changed: "0183",
   related: ["soil-hose", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
   summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
   action:

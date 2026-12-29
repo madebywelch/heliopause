@@ -28,6 +28,7 @@ BESIDE = {Path("Tools/Tests")/folder/name: Path("Assets/Heliopause/Runtime")/nam
 AUDIO = Path("ProjectSettings/AudioManager.asset")
 SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
 VERSION = Path("ProjectSettings/ProjectVersion.txt")
+SEARCH = Path("UserSettings/Search.settings")
 LANES = ("quick", "kestrel", "surveyor")
 STOP = threading.Event()
 
@@ -128,6 +129,10 @@ def mirror(project, files):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.unlink(missing_ok=True)
         target.write_bytes(data)
+    # Unity cannot create its search index once a check is in play mode, and then throws at startup.
+    search = project / SEARCH
+    search.parent.mkdir(exist_ok=True)
+    search.write_text("indexOnEditorStartup = false\n")
 
 
 SLOTS = 14

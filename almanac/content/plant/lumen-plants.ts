@@ -5,12 +5,11 @@
 export default {
   name: "Plants of Lumen",
   since: "0119",
-  changed: "0176",
+  changed: "0180",
   related: ["lumen", "lowmane", "vesper-plants"],
   summary:
     "Lumen’s plants live with frost and long nights, and you can read the weather from them.",
-  action:
-    "Find the red moss first. The other three grow around it, each on its own kind of ground.",
+  action: "Find the red moss first. Follow meltwater channels to find its silver fans.",
   facts: [
     ["Wickwood, height", "about 3", "m"],
     ["Stovecushion, height", "about 0.6", "m"],
@@ -24,10 +23,18 @@ export default {
   sections: [
     {
       heading: "Duskmantle",
-      body: "The moss that colours whole valleys red and olive. It is thickest in wet hollows and thins out on dry ground. Deep snow hides it. Along meltwater channels look for Thawfold, a form of Duskmantle whose round fans flash silver as they fold.",
+      body: "The moss that colours whole valleys red and olive. It is thickest in wet hollows and thins out on dry ground. Deep snow hides it.",
       picture: {
         src: "/plants-moss.webp",
         alt: "Pointed red shoots of Duskmantle stand close together on dark wet soil.",
+      },
+    },
+    {
+      heading: "Thawfold",
+      body: "This form of Duskmantle grows in narrow lines along meltwater channels. The fans flash silver as they fold. Lowmanes crop the tips while the fans are open. The stalks survive and the tips grow back.",
+      picture: {
+        src: "/thawfold.webp",
+        alt: "A row of pleated green fans with silver edges stands among red shoots in the snow.",
       },
     },
     {
@@ -48,7 +55,7 @@ export default {
     },
     {
       heading: "Raintripe",
-      body: "A flat, dark lichen on rock, and the Lowmanes’ first choice. Its lobes lie open in rain or melting snow. When it is dry or frozen, the edges roll up and show their pale underside.",
+      body: "A flat, dark lichen on rock. Lowmanes turn to it when they find no open Thawfold. Its lobes lie open in rain or melting snow. When it is dry or frozen, the edges roll up and show their pale underside.",
       picture: {
         src: "/plants-raintripe.webp",
         alt: "The edges of a dark, spotted Raintripe roll up and show a pale underside.",

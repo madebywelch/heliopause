@@ -25,10 +25,10 @@ namespace Heliopause
 
         internal void Bump(float speed,bool scrape=false) => rumble.Blow(speed,scrape);
 
-        // Runs after the world has moved. Whoever plays with the mouse feels nothing.
+        // Runs after the world has moved. Whoever plays with the mouse feels nothing, and outside only the saddle is felt.
         internal void Feel(Expedition game,float dt)
         {
-            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && !game.Outside &&
+            bool live=OnPad && pad!=null && pad.added && game.Settings.rumble && Awake() && !game.Paused && (!game.Outside || game.Seat==Expedition.Station.Riding) &&
                 (Context & (Ctx.Entry|Ctx.Title|Ctx.Menu))==0;
             if(!live) { Still(); return; }
             if(shaken!=pad)
@@ -37,17 +37,19 @@ namespace Heliopause
                 shaken=pad;
                 size=pad is DualSenseGamepadHID ? HID.HIDDeviceDescriptor.FromJson(pad.description.capabilities).outputReportSize : 0;
             }
-            var want=rumble.Tick(Load(game),dt);
+            float? hardness=game.Cutter is { Doing: not GroundTool.Work.None } tool ? tool.Hard : null;
+            var want=rumble.Tick(Load(game),dt,hardness);
             want=new(Mathf.Round(Mathf.Clamp01(want.x)*64)/64,Mathf.Round(Mathf.Clamp01(want.y)*64)/64);
             since+=dt;
-            if(want==Motors ? want!=Vector2.zero && since>=Again : since>=Between || want==Vector2.zero || want.x>Motors.x+.1f || want.y>Motors.y+.1f)
+            bool stopping=want==Vector2.zero || (want.y==0 && Motors.y>0);
+            if(want==Motors ? want!=Vector2.zero && since>=Again : since>=Between || stopping || want.x>Motors.x+.1f || want.y>Motors.y+.1f)
                 Drive(want);
         }
 
         // The seat carries the drive to the pilot, wherever the camera is. Elsewhere aboard it is felt near the machine.
         static float Load(Expedition game)
         {
-            if(game.Lost || game.Route.Active || game.Power.Reactor is not {} core) return 0;
+            if(game.Lost || game.Outside || game.Route.Active || game.Power.Reactor is not {} core) return 0;
             float load=DriveVibration.Strength(game.PilotSpeed,core.Heat,game.EngineSpool);
             return game.Seat==Expedition.Station.Helm ? load : load*DriveVibration.Attenuation(game.sounds.ToMachinery,true);
         }

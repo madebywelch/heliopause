@@ -2,12 +2,12 @@ import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Heat: Elements.cs, 128 seconds from well
 // to fainting at 143 °C, and Outfit.cs for the suit. Storms: OchreStorms.cs, HurricaneCount, radius
 // 157 to 236 km, three funnels each, funnel wind 74 to 108 m/s. Belt: DebrisField.cs. Brine: WellPanel.cs.
-// Runtime/HomeField.cs (Scour).
+// Runtime/HomeField.cs (Scour), GroundChange.cs (Slides).
 export default {
   name: "Ochre",
   order: 1,
   since: "0008",
-  changed: "0173",
+  changed: "0180",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -19,7 +19,7 @@ export default {
   sections: [
     {
       heading: "Noon is deadly",
-      body: "In the open at noon you pass out after about two minutes and wake up aboard. Shade, a tunnel, water or a powered home stops it. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
+      body: "In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
       picture: {
         src: "/ochre-day.webp",
         alt: "Yellow gravel and a red mesa on Ochre by day, with Vesper and Cinder in the sky.",

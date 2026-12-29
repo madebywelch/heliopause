@@ -788,7 +788,7 @@ namespace Heliopause
                 if(target<0)
                 {
                     // Swallowed on the spot. No herd ledger or full carcass.
-                    taken.Add(prey.Id);
+                    taken[prey.Herd]=prey.Seat;
                     pairPoses[~target]=default;
                     PredationCount++;
                     p.Hunger=Max(0,p.Hunger-.015f);

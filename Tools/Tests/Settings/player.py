@@ -3,7 +3,7 @@
 player.py build SOURCE CACHE APP
 player.py play APP OUT      starts it twice, so that saving is tried across a real restart
 
-HELIOPAUSE_SETTINGS_LEGS takes saved, pages, window, pictures, automatic and cost, and from
+HELIOPAUSE_SETTINGS_LEGS takes saved, pages, window, pictures, automatic, cost and captures, and from
 TryRoute.cs every (alone), scenes, camera, controls, sound, hud, keys, odd, shapes and costs.
 HELIOPAUSE_SETTINGS_PLACE limits scenes to ship, outside, rain, flight, clouds or orbit. The
 costs are only worth reading on a quiet machine. Do not use the Mac meanwhile.

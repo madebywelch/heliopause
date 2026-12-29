@@ -1,3 +1,16 @@
+0185
+- Crew see the same Thimbleback escape a Riftstalker
+- Rain and thunder take the lead when you walk through a storm
+- The star map now warns of deadly heat it used to miss on Ochre
+- Thimblebacks warn their mates sooner as a Riftstalker approaches
+- Soil Hose: see and hear if it takes sand, clay or rock
+- Your controller lets you feel hard landings and knocks on the trike
+- When you dig, the controller vibrates more in rock than in soil
+- The Soil Hose digs loose fill in rock pits at soil speed
+- The stern ramp opens in orbit once the hold has let its air out
+- Other lamps stay lit if one fails during a damage scan
+- Swift skips eight loading frames before the cabin first appears
+
 0184
 - Hemlings tuck their feet under pearl plates to clamp flat
 - Red Duskmantle now lines both banks of Lumen's meltwater channels

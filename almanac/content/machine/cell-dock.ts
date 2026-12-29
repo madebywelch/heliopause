@@ -1,15 +1,15 @@
 // Runtime/HomeShape.cs, HomePower.cs, HomeLedger.cs, FuelCell.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 export default {
   name: "Cell dock",
   since: "0047",
-  changed: "0173",
+  changed: "0179",
   hero: photos.dock,
   summary: "A cell dock lets removable fuel cells share power with a home.",
   action: "Place Machines 6 on a deck and use E to fit or release a cell.",
   facts: [
-    ["Total stock", String(kg("Dock")), "kg"],
+    fitting("Dock", "Total stock"),
     ["Steel included", "4", "kg"],
     ["Wire included", "2", "kg"],
     ["Sockets", "2", "cells"],

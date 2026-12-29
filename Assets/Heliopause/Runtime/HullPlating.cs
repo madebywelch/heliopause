@@ -582,6 +582,19 @@ namespace Heliopause
             return paint;
         }
 
+        // Somebody is about to cut this part into more slots. It gets its own mesh and
+        // paint back for that, and the next cut starts from what it has become.
+        internal void Release(MeshRenderer renderer)
+        {
+            var sheet=sheets.Find(s=>s.renderer==renderer);
+            if(sheet==null || sheet.plate) return;
+            // A cut on its way still counts the old slots.
+            if(work!=null || ready.Count>0) Pump(true);
+            Restore(sheet);
+            (sheet.finish,sheet.shape)=(null,null);
+            dirty|=wounds.Count>0;
+        }
+
         static void Restore(Sheet sheet)
         {
             sheet.state=0;

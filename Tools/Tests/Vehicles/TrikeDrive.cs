@@ -12,11 +12,9 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // One fixed drive of the trike, with every number it produced in build
-    // 0181. The controls, frame lengths, road and gravity are all scripted, so
-    // any change to the shared vehicle code shows up here as a different path.
-    // After a change of handling that is meant, the trike-drive.txt that the run
-    // leaves beside its log is the new recording.
+    // One fixed drive with scripted controls, frame lengths, road and gravity.
+    // After an intended handling change, run with HELIOPAUSE_HEADLESS=0 and 1.
+    // Each run leaves its recording beside the log under the matching filename.
     public static partial class VehicleChecks
     {
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
@@ -224,11 +222,10 @@ namespace Heliopause
             var trace=new List<float[]>();
             yield return TrikeDrive(trace);
             var output=Environment.GetEnvironmentVariable("HELIOPAUSE_CAPTURES");
-            using(var file=new StreamWriter(Path.Combine(output,"trike-drive.txt")))
+            var golden=Environment.GetEnvironmentVariable("HELIOPAUSE_TRIKE_DRIVE");
+            using(var file=new StreamWriter(Path.Combine(output,Path.GetFileName(golden))))
                 foreach(var row in trace)
                     file.WriteLine(string.Join(" ",Array.ConvertAll(row,v=>BitConverter.SingleToInt32Bits(v).ToString("x8",CultureInfo.InvariantCulture))));
-            var golden=Environment.GetEnvironmentVariable("HELIOPAUSE_TRIKE_DRIVE");
-            if(!File.Exists(golden)) { Debug.Log($"PASS recorded {trace.Count} samples of the trike"); yield break; }
             var lines=File.ReadAllLines(golden);
             Require(lines.Length==trace.Count,$"the recorded drive has {lines.Length} samples, this one {trace.Count}");
             int same=0;

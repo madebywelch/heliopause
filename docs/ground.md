@@ -39,7 +39,7 @@ Dual contouring, not marching cubes: it puts a vertex where the planes of a cell
 | `Strata.hlsl` | Soil and rock in a cut wall |
 | `GroundTool`, `GroundHand` | The soil hose: the rules for what one pair of hands may do, and what they do with it frame by frame |
 | `GroundLive` | Strokes that a hand is still working on |
-| `GroundStream`, `Digging.hlsl`, `MoverRig` | Grains, dust, sparks and sound, the light on the ground, the canister and its lamps |
+| `GroundStream`, `Digging.hlsl`, `MoverRig` | Grains, dust, sparks and sound, each for loam, sand, clay and rock as `GroundLedger.Stuff` names them, the light on the ground, the canister and its lamps |
 | `CrewTerrain` | The host orders and sends, guests ask |
 | `SoilMotor` | How a pilot walks where somebody has dug |
 | `Ledge`, `Leap` | The edge that a jump can catch, and the jump itself |

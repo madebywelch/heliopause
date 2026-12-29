@@ -70,6 +70,7 @@ const things: Record<string, string> = {
   "Tool.Monocular": "Monocular",
   "Tool.Detector": "Life detector",
   "Tool.Box": "Ore box",
+  "Tool.Mover": "Soil hose",
 };
 export const materials: Record<string, string> = {
   Steel: "Steel",

@@ -1,15 +1,15 @@
 // Runtime/HomeShape.cs, HomePower.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 export default {
   name: "Battery",
   since: "0047",
-  changed: "0173",
+  changed: "0179",
   hero: photos.battery,
   summary: "A battery stores spare power for calm weather, storms and darkness.",
   action: "Set Machines 2 on a finished deck and check for charging at the home panel.",
   facts: [
-    ["Total stock", String(kg("Battery")), "kg"],
+    fitting("Battery", "Total stock"),
     ["Steel included", "4", "kg"],
     ["Wire included", "4", "kg"],
     ["Cells included", "12", "kg"],

@@ -46,7 +46,6 @@ namespace Heliopause
             Application.logMessageReceived+=(message,stack,type)=>
             {
                 if(!SessionState.GetBool(Running,false) || type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
-                if(stack.Contains("UnityEditor.Search.") && !stack.Contains("Heliopause.")) return;
                 SessionState.SetBool(Running,false);
                 Debug.Log($"FAIL {message}\n{stack}");
                 EditorApplication.Exit(1);
@@ -308,6 +307,9 @@ namespace Heliopause
 
         static Vector3 Panel(string door,int side) => game.Model.Rig.Plan.Door(door).panels[side].position;
 
+        // A switch answers when the hand lies on it, a sixth of a second after the key.
+        const float Touch=.5f;
+
         static IEnumerator Use(Vector3 point,string prompt)
         {
             yield return Aim(point);
@@ -349,23 +351,39 @@ namespace Heliopause
                 EditorApplication.Exit(0);
                 yield break;
             }
+            // One part alone, each in a run of its own beside the others. All of them without a name.
+            string part=Environment.GetEnvironmentVariable("HELIOPAUSE_DRAY_PART") ?? "";
+            Require(part is "" or "aboard" or "flight" or "blows" or "wreck" or "saves" or "space",$"part '{part}' is known");
+            bool Runs(string name) => part=="" || part==name;
             yield return Standing();
-            yield return Shifting();
-            Rain();
-            yield return Inside();
-            yield return Hands();
-            yield return Ramp();
-            yield return Vehicles();
-            yield return Stair();
-            yield return Flight();
-            yield return Friend(ShipType.Kestrel);
-            yield return Friend(Ship);
-            yield return Blows();
-            yield return Sea();
-            yield return Fall();
-            yield return Wreck();
-            Saved();
-            yield return Space();
+            if(Runs("aboard"))
+            {
+                yield return Shifting();
+                Rain();
+                yield return Inside();
+                yield return Hands();
+                yield return Ramp();
+                yield return Vehicles();
+                yield return Stair();
+            }
+            if(Runs("flight"))
+            {
+                yield return Flight();
+                yield return Friend(ShipType.Kestrel);
+                yield return Friend(Ship);
+            }
+            if(Runs("blows"))
+            {
+                yield return Blows();
+                yield return Sea();
+            }
+            if(Runs("wreck"))
+            {
+                yield return Fall();
+                yield return Wreck();
+            }
+            if(Runs("saves")) Saved();
+            if(Runs("space")) yield return Space();
             Debug.Log("PASS completed");
             SessionState.SetBool(Running,false);
             EditorApplication.Exit(0);
@@ -487,6 +505,7 @@ namespace Heliopause
             yield return Until(()=>game.Bay.Door.Aperture==1,3,"the cell door slides open");
             yield return Walk(.065f,7.6f);
             yield return Tap(Key.E);
+            yield return Wait(Touch);
             Require(game.Bay.Door.Open,"it does not close on somebody in the doorway");
             yield return Landing(.17f,9.95f);
             Require(game.transform.position.y is >1.36f and <1.46f && game.AirRoom==Room.Cabin,"seven steps lead up to the crew");
@@ -533,7 +552,7 @@ namespace Heliopause
             yield return Walk(1.2f,-6.6f);
             Capture("hold");
             yield return Use(Panel("Ramp",2),"Lower stern ramp");
-            Require(game.RampRequested,"the ramp starts down");
+            yield return Until(()=>game.RampRequested,Touch,"the ramp starts down");
             yield return Until(()=>game.CargoRamp.Progress>.3f,6,"its leaves unfold");
             Require(!game.CargoRamp.Walkable && Pressure(Room.Cargo)<101.2f,"nobody can walk on a folding ramp, and the hold is open to the weather");
             yield return Until(()=>game.CargoRamp.Open,10,"the ramp is down");
@@ -784,7 +803,7 @@ namespace Heliopause
         static IEnumerator Flight()
         {
             yield return Helm();
-            Require(!game.EngineOn && game.steps.Deployment==1,"cold engines, stair down");
+            Require(!game.EngineOn && game.steps.Stowed,"cold engines, the ladder away behind a shut door");
             yield return Tap(Key.Space);
             Require(!game.Hovering,"it does not lift on a dead drive");
             yield return Tap(Key.I);
@@ -793,7 +812,6 @@ namespace Heliopause
             yield return Fly(4,Key.Space);
             Require(game.Hovering && game.Local.Position.y>ground+3,$"it lifts, {game.Local.Position.y-ground:F1} m in four seconds");
             yield return Fly(5,Key.Space);
-            yield return Until(()=>game.steps.Stowed,8,"the stair hoists itself");
             yield return Tap(Key.L);
             yield return Until(()=>game.damage.skin.GetComponent<LandingGear>().Extension==0,4,"the legs rise");
             float low=float.PositiveInfinity;
@@ -838,7 +856,8 @@ namespace Heliopause
             yield return Until(()=>!game.Hovering && game.Local.Seated,20,"it lands and settles");
             Require(game.damage.LegsIntact==4 && game.damage.Integrity==100 && !game.Local.Tumbling,"softly, on four legs");
             yield return Tap(Key.I);
-            yield return Until(()=>game.steps.Deployment==1,8,"the stair comes down by itself");
+            yield return Wait(1);
+            Require(game.steps.Stowed,"the ladder waits for the door");
         }
 
         // Somebody else's ship, drawn from the few numbers that crews exchange.
@@ -931,6 +950,28 @@ namespace Heliopause
                     for(float z=-1.6f;z<1.6f;z+=.1f) deepest=Mathf.Min(deepest,hull.skin.WetSurface(new(2.5f,flank.y-1.5f+y,flank.z+z)).x);
                 Require(deepest is >2.4f and <2.49f,$"at {speed:F0} m/s its plates stop at {deepest:F3} m, in front of the lining");
             }
+            // Lamps that fail during a dent and after a repair split their glass, and the next blow bends that.
+            var lights=game.VesselLights;
+            // The plating alone, because a blow through the hull would break the lamp first.
+            void Bend()
+            {
+                for(int i=0;i<lights.Count;i++)
+                {
+                    var at=lights.Center(i);
+                    var inward=new Vector3(-at.x,Mathf.Min(2-at.y,-.5f),0).normalized;
+                    hull.skin.Plating.Strike(new HullDamage.StrikeRecord{ Point=at,Normal=inward,Speed=20 },false,out _,out _);
+                }
+                hull.skin.Pump(true);
+            }
+            hull.Service();
+            Bend();
+            lights.Impact(lights.Center(0),39);
+            hull.Service();
+            hull.skin.Pump(true);
+            for(int i=0;i<lights.Count;i++) lights.Impact(lights.Center(i),39);
+            Bend();
+            lights.Apply(game);
+            Require(Enumerable.Range(0,lights.Count).All(lights.Broken),$"{lights.Count} broken lamps keep their glass through a blow, a repair and another blow");
             hull.Service();
             Require(Moved(flank)==0,"the depot takes the dent out");
             Require(hull.skin.Surface(new(9,3.8f,-8),Vector3.left,out var cowl),"the nacelle has plates");
@@ -1078,7 +1119,7 @@ namespace Heliopause
                 Require(store.Write(state),"a flight in the Dray can be saved");
                 var back=new JourneyStore(folder).Latest;
                 Require(back!=null,"and opens again, "+store.Problem);
-                Require(back.Hull==Ship && back.Version==4 && !back.Sounder && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
+                Require(back.Hull==Ship && back.Version==JourneyRecord.Schema && !back.Sounder && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
                 Require(back.Vessel.Present && (back.Vessel.Switches&1<<CabinSystems.SwitchIndex("Cab"))==0 && back.Vessel.CellDoor==game.Bay.Door.Open,"with her switches and doors");
                 game.systems.Toggle("Cab");
                 game.RestoreJourney(back);
@@ -1086,7 +1127,7 @@ namespace Heliopause
                 game.systems.Toggle("Cab");
                 // As the first build with a Dray wrote it.
                 var first=back.Copy();
-                (first.Version,first.Trike,first.Drover,first.Cells,first.Vessel)=(3,default,default,null,default);
+                (first.Version,first.Terrain,first.Trike,first.Drover,first.Cells,first.Vessel)=(3,0,default,default,null,default);
                 Require(first.Valid(),"a flight from before her vehicles opens");
                 game.RestoreJourney(first);
                 Require(game.Trike.Docked && game.Drover.Docked && game.Cells.Ledger.All.Count>=4,"and finds them in the hold with their cells");
@@ -1100,6 +1141,8 @@ namespace Heliopause
         static IEnumerator Space()
         {
             game.damage.Service();
+            // As a climb ends: the struts let go of the ground.
+            game.Local.Exit();
             Set("InOrbit",true);
             Set("Path",new Orbit(.4,.2,0));
             Aisle();
@@ -1108,11 +1151,12 @@ namespace Heliopause
             Require(!game.Venting && game.AirRoom==Room.Engineering && game.Bay.Door.Open,"in orbit in the lock, with the way to the cab open");
             yield return Walk(-.6f,6.5f);
             yield return Use(new(-2.48f,1.2f,6.5f),"The air goes out");
-            Require(game.Venting && !game.HatchRequested,"the first press lets the air out of the lock");
+            yield return Until(()=>game.Venting,Touch,"the first press lets the air out of the lock");
+            Require(!game.HatchRequested,"and leaves the door shut");
             yield return Until(()=>game.HatchAperture==1,40,"then the crew door opens by itself");
             Require(Pressure(Room.Engineering)<3 && Pressure(Room.Cabin)>100 && Pressure(Room.Cargo)>100 && !game.Bay.Door.Open,
                 $"cab {Pressure(Room.Cabin):F0} and hold {Pressure(Room.Cargo):F0} kPa keep their air, the lock has {Pressure(Room.Engineering):F1}");
-            Require(game.OnSuit && !game.Outside && game.Walk.State==Spacewalk.Phase.Aboard && game.steps.Deployment==1,"the pilot stands in the open lock on suit air");
+            Require(game.OnSuit && !game.Outside && game.Walk.State==Spacewalk.Phase.Aboard && game.steps.Clear && game.steps.Stowed,"the pilot stands in the open lock on suit air");
             Capture("space-door");
             yield return Walk(-2.15f,6.5f);
             Require(game.Walk.State==Spacewalk.Phase.Clipped && game.HatchBlocked,"the hook closes before the first step outside");
@@ -1173,7 +1217,9 @@ namespace Heliopause
                     var stop=leg==8?place:centre+Vector3.Scale(Vector3.Slerp(first,last,leg/8f),new Vector3(11,8,23));
                     for(int i=0;i<400 && walk.Floating && Vector3.Distance(walk.Position,stop)>.6f;i++)
                     {
-                        walk.Shove(Vector3.ClampMagnitude((stop-walk.Position)*4,6));
+                        // The same speed again every tick against a taut line breaks it.
+                        float most=walk.Line.Way>=Spacewalk.Reach ? .9f*Spacewalk.Strength*tick/Spacewalk.Mass : 6;
+                        walk.Shove(Vector3.ClampMagnitude((stop-walk.Position)*4,most));
                         walk.Tick(tick);
                     }
                 }

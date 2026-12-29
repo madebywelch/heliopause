@@ -1,16 +1,16 @@
 // Runtime/HomeShape.cs, HomeAir.cs, HomePower.cs, Elements.cs, OutsideAir.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 // Runtime/HomeAir.cs, HomeSources.cs.
 export default {
   name: "Air unit",
   since: "0047",
-  changed: "0172",
+  changed: "0179",
   hero: photos.inside,
   summary: "An air unit fills a sealed room and replenishes your suit.",
   action: "Choose Machines 1 and place it on the finished floor inside.",
   facts: [
-    ["Stock", String(kg("AirUnit")), "kg"],
+    fitting("AirUnit", "Stock"),
     ["Filling", "0.8", "kW"],
     ["Target pressure", "101.3", "kPa"],
     ["One empty cell to breathable", "≈19", "s"],

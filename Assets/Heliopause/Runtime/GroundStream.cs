@@ -13,12 +13,18 @@ namespace Heliopause
     sealed class GroundStream : IDisposable
     {
         const int Most=1000, Puffs=90, Flashes=90;
+        // The order of GroundTool.Stuff. Sand pours in a thin fast stream, clay comes
+        // off in clumps, rock in flat chips.
+        const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4;
+        static readonly float4 Rates=new(1650,3600,130,620);     // Grains in a second
+        static readonly float4 Dusts=new(18,24,2,12);
 
         struct Grain
         {
             internal Vector3 ground, bend;
             internal float age, life, size, seed, swirl;
-            internal bool rock, back;
+            internal int stuff;
+            internal bool back;
             internal bool runs;         // Down a bank, from ground to bend
         }
 
@@ -27,18 +33,25 @@ namespace Heliopause
         readonly Expedition game;
         readonly Grain[] grains=new Grain[Most];
         readonly Puff[] puffs=new Puff[Puffs];
-        readonly Matrix4x4[] soils=new Matrix4x4[Most], rocks=new Matrix4x4[Most];
+        readonly Matrix4x4[][] poses={ new Matrix4x4[Most], new Matrix4x4[Most], new Matrix4x4[Most], new Matrix4x4[Most] };
+        readonly int[] posed=new int[Kinds];
+        readonly Material[] stuffs=new Material[Kinds];
         readonly ParticleSystem.Particle[] drawn=new ParticleSystem.Particle[Puffs];
         int count, clouds;
-        float due, dusty, fly, click, work;
-        Material soil, rock, powder, ember;
+        float dusty, fly, click, work, gulp;
+        float4 due, mix=new(1,0,0,0);
+        // What the canister holds, so that it pours what it took.
+        float4 load=new(1,0,0,0);
+        bool plop;
+        Material powder, ember;
         Mesh clod;
         ParticleSystem haze, sparks;
         Light glow;
-        AudioSource hum, rush;
+        AudioSource hum, rush, pour;
         GroundHiss hiss;
         readonly AudioSource[] stones=new AudioSource[3];
         AudioClip[] knocks;
+        Takes slaps, chips;
         int stone;
 
         // The step that the surface is on.
@@ -67,9 +80,8 @@ namespace Heliopause
         // Made with the flight and not with the first press, which would hold up its frame.
         internal void Ready()
         {
-            if(soil) return;
-            soil=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
-            rock=new Material(soil) { enableInstancing=true };
+            if(clod) return;
+            for(int k=0;k<Kinds;k++) stuffs[k]=new Material(Resources.Load<Shader>("PackedSoil")) { enableInstancing=true };
             powder=new Material(Resources.Load<Shader>("JetDust"));
             ember=new Material(Resources.Load<Shader>("Spark"));
             clod=Clod();
@@ -151,6 +163,11 @@ namespace Heliopause
                 knocks[i].SetData(data,0);
             }
             for(int i=0;i<stones.Length;i++) stones[i]=Voice(null);
+            // Recorded ground. The slide of dry sand at -30 LUFS is as loud at .55 as the
+            // earth in the hose, boots in mud and on ledge give the clumps and the chips.
+            pour=Voice(Resources.Load<AudioClip>("Outdoors/RunningSand"));
+            slaps=new Takes("Footsteps/Mud",5);
+            chips=new Takes("Footsteps/Rock",5);
         }
 
         static Vector3 Any() => Random.insideUnitSphere;
@@ -182,7 +199,7 @@ namespace Heliopause
             var mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f;
             var way=nozzle?nozzle.forward:eye.forward;
             if(busy) Feed(tool,doing,mouth,dt);
-            else due=dusty=fly=0;
+            else { due=0; dusty=fly=gulp=0; plop=false; }
             if(runs) Run(tool,dt);
             Fly(mouth,way,dt);
             Drift(dt);
@@ -196,16 +213,24 @@ namespace Heliopause
         {
             if(hum && hum.isPlaying) hum.Stop();
             if(rush && rush.isPlaying) rush.Stop();
+            if(pour && pour.isPlaying) pour.Stop();
             if(glow && glow.enabled) glow.enabled=false;
             Shader.SetGlobalVector(StepId,Vector4.zero);
         }
 
-        void Dye()
+        void Dye(Vector3 at)
         {
-            double x=game.Latitude*OceanWorld.Radius, z=game.SurfaceAngle*OceanWorld.Radius;
+            var place=game.Rotation*at;
+            double x=game.Latitude*OceanWorld.Radius+place.x, z=game.SurfaceAngle*OceanWorld.Radius+place.z;
             Earth=CrashPlume.Tint(OceanWorld.World,x,z,0);
-            soil.SetVector("_Tint",CrashPlume.Lit(Earth));
-            rock.SetVector("_Tint",CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,x,z,.8f)));
+            void Tint(int stuff,Color tint) => stuffs[stuff].SetVector("_Tint",CrashPlume.Lit(tint));
+            bool red=OceanWorld.Biome(OceanWorld.World)==1;
+            Tint(Loam,Earth);
+            // Grains get half the sun of the ground behind them, and a dune is the brightest ground.
+            Tint(Sand,red?new Color(.98f,.50f,.15f):Earth*1.7f);
+            // The clay of the cut wall in Strata.hlsl, still damp from inside the bank.
+            Tint(Clay,(red?new Color(.315f,.150f,.070f):new Color(.176f,.138f,.089f))*.62f);
+            Tint(Rock,CrashPlume.Tint(OceanWorld.World,x,z,.8f));
             var pale=Color.Lerp(Earth,Color.white,.10f)*2.1f;
             powder.SetVector("_Powder",new Vector4(pale.r,pale.g,pale.b,.8f));
         }
@@ -227,7 +252,7 @@ namespace Heliopause
                 float age=(Time.time-ground.born[id])/GroundLedger.Slide;
                 if(!op.sand || op.side<=0 || age>=1) continue;
                 if((tool.Seen(new double3(op.x,op.y,op.z))-game.eyes.transform.position).sqrMagnitude>900) continue;
-                if(!dyed) { Dye(); dyed=true; }
+                if(!dyed) { Dye(tool.Seen(new double3(op.x,op.y,op.z))); dyed=true; }
                 float share=places*60*dt*(1-age*age);
                 for(int k=(int)share+(Random.value<share%1?1:0);k>0 && left>0;k--,left--)
                 {
@@ -243,7 +268,7 @@ namespace Heliopause
                     {
                         float seed=Random.value;
                         var aside=Vector3.ProjectOnPlane(Any(),Vector3.up)*.22f;
-                        grains[count++]=new Grain { ground=from+aside, bend=to+aside*1.5f, seed=seed, runs=true, life=Random.Range(.45f,.9f),
+                        grains[count++]=new Grain { ground=from+aside, bend=to+aside*1.5f, seed=seed, stuff=Sand, runs=true, life=Random.Range(.45f,.9f),
                             size=.016f+.034f*seed*seed*seed, swirl=Random.Range(-1f,1f) };
                     }
                     if(Random.value<.12f && clouds<Puffs && OceanWorld.HasAir(world))
@@ -256,8 +281,11 @@ namespace Heliopause
         void Feed(GroundTool tool,GroundTool.Work doing,Vector3 mouth,float dt)
         {
             bool give=doing==GroundTool.Work.Give;
-            float hard=give?0:tool.Hard;
-            Dye();
+            mix=give?load:tool.Stuff;
+            // Some two cubic metres in a second go into what is there already.
+            if(!give) load=math.lerp(load,mix,2*dt/(2*dt+Mathf.Max(.5f,tool.Level*GroundTool.Full)));
+            float hard=give?0:mix.w;
+            Dye(tool.Contact);
             float wide=doing==GroundTool.Work.Bore?1:tool.Brush;
             var at=tool.Contact;
             var out_=(mouth-at).normalized;
@@ -266,26 +294,39 @@ namespace Heliopause
             var over=Vector3.Cross(side,normal);
             float range=(mouth-at).magnitude;
             float lift=Mathf.Min(range*.28f,.26f+.18f*wide);
-            float rate=Mathf.Lerp(1650,1050,hard)*(.62f+.45f*wide);
-            due+=dt*rate;
-            for(;due>=1;due--)
+            var rates=Rates*mix*(.62f+.45f*wide);
+            due+=dt*rates;
+            // Clay sticks together, and tears off a handful at a time.
+            gulp-=dt;
+            bool torn=gulp<=0;
+            if(torn) { gulp=Random.Range(.10f,.24f); plop=mix.z>.25f; }
+            for(int stuff=0;stuff<Kinds;stuff++)
+            for(;due[stuff]>=1 && (stuff!=Clay || torn);due[stuff]--)
             {
-                if(count==Most) { due=0; break; }
+                if(count==Most) { due[stuff]=0; break; }
                 // Sample the face of the brush. A dense core feeds the hose.
                 float turn=Random.value*2*Mathf.PI, r=wide*Random.value;
                 var offset=(side*Mathf.Cos(turn)+over*Mathf.Sin(turn))*r;
-                float seed=Random.value;
-                bool stoneLike=Random.value<Mathf.Lerp(.10f,.85f,hard);
+                float seed=Random.value, cube=seed*seed*seed;
+                // How wide it flies, how long it takes, and how large it is.
+                var (loose,slow,size)=stuff switch
+                {
+                    Sand=>(.40f,.62f,.007f+.007f*seed),
+                    Clay=>(1.1f,1.45f,.045f+.065f*seed),
+                    Rock=>(1.7f,.95f,.022f+.055f*cube),
+                    _=>(1f,1f,.015f+.043f*cube+.013f*Random.value)
+                };
                 // Pull crumbs together just above the cut. The spray travels
                 // farther before it spreads and falls onto the growing mound.
-                var ground=at+offset*(give?.63f:.50f);
-                var bend=at+normal*lift+offset*(give?.44f:.10f)+Any()*.035f;
-                grains[count++]=new Grain { ground=ground, bend=bend, seed=seed, rock=stoneLike, back=give,
-                    age=(due-1)/rate-dt, life=(.14f+.062f*range)*Random.Range(.85f,1.15f),
-                    size=(.015f+.043f*seed*seed*seed+.013f*Random.value)*(.83f+.19f*wide), swirl=Random.Range(-1f,1f) };
+                var ground=at+offset*(give?.63f*Mathf.Min(1,loose):.50f);
+                var bend=at+normal*lift+(offset*(give?.44f:.10f)+Any()*.035f)*loose;
+                // A few stones lie in any earth.
+                grains[count++]=new Grain { ground=ground, bend=bend, seed=seed, stuff=stuff==Loam && Random.value<.10f?Rock:stuff, back=give,
+                    age=(stuff==Clay?.05f*Random.value:(due[stuff]-1)/rates[stuff])-dt, life=(.14f+.062f*range)*slow*Random.Range(.85f,1.15f),
+                    size=size*(.83f+.19f*wide), swirl=Random.Range(-1f,1f)*Mathf.Min(1.6f,loose) };
             }
             // Keep powder on the surface. A spray throws it outward.
-            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*Mathf.Lerp(18,12,hard);
+            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*math.dot(mix,Dusts);
             for(;dusty>=1;dusty--)
             {
                 if(clouds==Puffs) { dusty=0; break; }
@@ -309,7 +350,7 @@ namespace Heliopause
                 g.age+=dt;
                 if(g.age>=g.life) grains[i]=grains[--count];
             }
-            int s=0, r=0;
+            Array.Clear(posed,0,Kinds);
             var side=Vector3.Cross(way,Vector3.up).normalized;
             for(int i=0;i<count;i++)
             {
@@ -319,7 +360,7 @@ namespace Heliopause
                 {
                     // Off slowly and faster on the way, and gone into the sand at its end.
                     var rolled=Vector3.Lerp(g.ground,g.bend,t*(.4f+.6f*t));
-                    soils[s++]=Matrix4x4.TRS(rolled,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-t))));
+                    poses[Sand][posed[Sand]++]=Matrix4x4.TRS(rolled,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-t))));
                     continue;
                 }
                 // Accelerate into the mouth. The outgoing jet leaves quickly
@@ -328,13 +369,22 @@ namespace Heliopause
                 float u=1-t;
                 var c=mouth+way*.46f+side*(g.swirl*.065f);
                 var p=g.ground*(u*u*u)+g.bend*(3*u*u*t)+c*(3*u*t*t)+mouth*(t*t*t);
+                if(g.stuff is Sand or Clay)
+                {
+                    // Sand is a streak and clay a rope, both along the way they fly.
+                    var ahead=(g.bend-g.ground)*(u*u)+(c-g.bend)*(2*u*t)+(mouth-c)*(t*t);
+                    if(ahead.sqrMagnitude<1e-8f) ahead=way;
+                    poses[g.stuff][posed[g.stuff]++]=Matrix4x4.TRS(p,Quaternion.LookRotation(ahead)*Quaternion.Euler(0,0,g.seed*900+g.age*150*g.swirl),
+                        (g.stuff==Sand?new Vector3(.8f,.8f,3.4f):new Vector3(.62f,.5f+.25f*g.seed,2.1f-.7f*g.seed))*(g.size*Mathf.Lerp(1,.55f,t*t)));
+                    continue;
+                }
                 float size=g.size*Mathf.Lerp(1,.55f,t*t);
-                var pose=Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700,g.seed*521,g.age*430*g.swirl),new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1)*size);
-                if(g.rock) rocks[r++]=pose; else soils[s++]=pose;
+                // Chips are flat and tumble fast.
+                float spin=g.stuff==Rock?2.2f:1;
+                var shape=g.stuff==Rock?new Vector3(1.35f,.34f,.75f+.5f*g.seed):new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1);
+                poses[g.stuff][posed[g.stuff]++]=Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700*spin,g.seed*521,g.age*430*g.swirl*spin),shape*size);
             }
-            (soilCount,rockCount)=(s,r);
         }
-        int soilCount, rockCount;
 
         void Drift(float dt)
         {
@@ -366,25 +416,28 @@ namespace Heliopause
             }
             if(!SystemInfo.supportsInstancing) return;
             var bounds=new Bounds(game.eyes.transform.position,Vector3.one*40);
-            if(soilCount>0) Graphics.RenderMeshInstanced(new RenderParams(soil) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,soils,soilCount);
-            if(rockCount>0) Graphics.RenderMeshInstanced(new RenderParams(rock) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,rocks,rockCount);
+            for(int k=0;k<Kinds;k++)
+                if(posed[k]>0) Graphics.RenderMeshInstanced(new RenderParams(stuffs[k]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,poses[k],posed[k]);
         }
 
         void Sound(GroundTool tool,GroundTool.Work doing,float dt)
         {
             // The tool runs on and on, so it steps back for a piece like every steady voice.
             float loud=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1);
-            float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?tool.Hard:0;
+            float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?mix.w:0;
             if(work>0)
             {
-                if(!hum.isPlaying) { hum.Play(); rush.Play(); }
+                if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
                 hum.volume=.055f*loud;
                 // It rises a little while the canister fills, never into a whine.
                 hum.pitch=Mathf.Lerp(.62f,1+.22f*tool.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
-                rush.volume=.075f*loud;
+                // Clumps leave the hose half empty, and between chips there is mostly air.
+                rush.volume=.075f*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
+                pour.volume=.55f*loud*mix.y;
+                pour.pitch=(doing==GroundTool.Work.Give?.95f:1.12f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
                 rush.pitch=(doing==GroundTool.Work.Give?.86f:1)*(.94f+.1f*Mathf.PerlinNoise1D(Time.time*1.3f));
             }
-            else if(hum.isPlaying) { hum.Stop(); rush.Stop(); }
+            else if(hum.isPlaying) { hum.Stop(); rush.Stop(); pour.Stop(); }
             bool lit=hard>.3f && doing!=GroundTool.Work.None;
             if(glow.enabled!=lit) glow.enabled=lit;
             if(lit)
@@ -393,12 +446,23 @@ namespace Heliopause
                 glow.intensity=hard*(.16f+.12f*Mathf.PerlinNoise1D(Time.time*13));
             }
             if(doing==GroundTool.Work.None) return;
-            click-=dt*Mathf.Lerp(5,13,hard);
+            void Hit(AudioClip clip,float pitch,float level)
+            {
+                if(!clip) return;
+                var source=stones[stone++%stones.Length];
+                source.pitch=pitch;
+                source.PlayOneShot(clip,level*loud);
+            }
+            if(plop) Hit(slaps.Next(),Random.Range(.62f,.85f),Random.Range(.10f,.19f)*mix.z);
+            plop=false;
+            // There are no stones in a dune, and few in clay.
+            float loam=5*mix.x+mix.z, ledge=11*mix.w;
+            if(loam+ledge<.05f) return;
+            click-=dt*(loam+ledge);
             if(click>0) return;
             click=Random.Range(.4f,1.9f);
-            var source=stones[stone++%stones.Length];
-            source.pitch=Random.Range(.7f,1.25f);
-            source.PlayOneShot(knocks[Random.Range(0,knocks.Length)],Random.Range(.03f,.09f)*loud);
+            if(Random.value*(loam+ledge)<ledge) Hit(chips.Next(),Random.Range(1.2f,1.7f),Random.Range(.18f,.38f));
+            else Hit(knocks[Random.Range(0,knocks.Length)],Random.Range(.7f,1.25f),Random.Range(.03f,.09f));
         }
 
         static readonly int HeadId=Shader.PropertyToID("_DigHead"), StepId=Shader.PropertyToID("_DigStep"), KindId=Shader.PropertyToID("_DigKind");
@@ -450,7 +514,8 @@ namespace Heliopause
 
         public void Dispose()
         {
-            foreach(var o in new Object[] { soil,rock,powder,ember,clod }) if(o) Object.Destroy(o);
+            foreach(var o in new Object[] { powder,ember,clod }) if(o) Object.Destroy(o);
+            foreach(var o in stuffs) if(o) Object.Destroy(o);
             if(haze) Object.Destroy(haze.gameObject);
             if(sparks) Object.Destroy(sparks.gameObject);
             if(glow) Object.Destroy(glow.gameObject);

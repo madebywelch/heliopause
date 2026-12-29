@@ -46,6 +46,28 @@ namespace Heliopause
         // How fast the listener is carried through the air.
         public float Motion {get; set;}
 
+        // On foot the rain replaces the wind. Thunder leads the rain, and a
+        // struggling suit takes precedence even over thunder.
+        internal float OnFoot {get; private set;}
+        float dangerLevel;
+        float downpour, rumble, visor;
+        internal float HeelGain => Mathf.Lerp(1,.15f,OnFoot)*(1-rumble);
+        float WeatherGain => 1-.8f*dangerLevel;
+        internal float RainGain => WeatherGain*(1-.4f*rumble);
+
+        internal void Walk(Expedition game,float danger,float dt)
+        {
+            var air=game.weather.LocalAir;
+            bool exposed=game.Seat==Expedition.Station.Walking && !game.Exterior && game.Outside &&
+                !game.InOrbit && !Home.Indoors && air.Density>0 && game.Settings.weather>0;
+            float storm=exposed ? Rise(.2f,.45f,air.Storm)*Sky : 0;
+            OnFoot=Mathf.MoveTowards(OnFoot,storm,dt/.8f);
+            dangerLevel=Mathf.MoveTowards(dangerLevel,OnFoot*danger,dt/(OnFoot*danger>dangerLevel ? .2f : 2));
+            downpour=Mathf.MoveTowards(downpour,storm*Rise(.1f,.35f,air.Rain),dt/.8f);
+            bool rolling=rolls[0].source.isPlaying || rolls[1].source.isPlaying;
+            rumble=Mathf.MoveTowards(rumble,rolling ? OnFoot : 0,dt/(rolling ? .2f : 1.5f));
+        }
+
         // Consecutive discharges can arrive out of order. Even at the far
         // edge of the cloud bank only two can be in transit at once.
         sealed class Roll
@@ -53,7 +75,7 @@ namespace Heliopause
             public AudioSource source;
             public AudioLowPassFilter filter;
             public Vector3 direction;
-            public float delay, strength, range, metres;
+            public float delay, strength, range, metres, fade;
         }
 
         readonly Roll[] rolls = new Roll[2];
@@ -189,17 +211,19 @@ namespace Heliopause
             }
             Settled = Mathf.Lerp(Settled,air.Wind.magnitude,1-Mathf.Exp(-dt/12));
             float weather = Blow(Settled*Lee)*Sky;
-            float blow = Mathf.Max(weather*(1-Drift),Rush(Motion));
+            float blow = Mathf.Max(weather*(1-Drift)*(1-downpour),Rush(Motion));
             level = Mathf.MoveTowards(level,1,dt*3);
             float gain = ambience*level*Mathf.Sqrt(air.Density)*Yield;
             // Thunder is brief and keeps its level.
             float bed = gain*Bed*(1-.4f*Hush)*Others;
             float wet = Mathf.Sqrt(air.Rain);
-            Level(Wind,bed*Exposure*.55f*blow);
+            Level(Wind,bed*Exposure*.55f*blow*WeatherGain);
             Wind.panStereo = pan*.52f;
             Wind.pitch = .84f+.27f*blow;
             // For a bare head in the open, at an open door or under the roof of a home.
-            Level(Rain,bed*wet*(1-Helmet)*.56f*(Home.Indoors ? Home.Gain : Exposure));
+            // The visor can close in one frame. Give helmet rain time to fade in.
+            visor = Mathf.MoveTowards(visor,Helmet,dt/.8f);
+            Level(Rain,bed*RainGain*wet*(1-Mathf.Lerp(Helmet,visor,OnFoot))*.56f*(Home.Indoors ? Home.Gain : Exposure));
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
 
@@ -207,17 +231,17 @@ namespace Heliopause
             float flow = air.Wind.magnitude;
             mean = Mathf.Lerp(mean,flow,1-Mathf.Exp(-dt/4));
             cooldown -= dt;
-            if(flow-mean>1.35f && weather>.1f && cooldown<=0 && Gust.clip && !Gust.isPlaying)
+            if(flow-mean>1.35f && weather>.1f && downpour<1 && cooldown<=0 && Gust.clip && !Gust.isPlaying)
             {
                 cooldown = 30;
                 gustGain = Mathf.Clamp01((flow-mean)*.55f);
                 Gust.Play();
             }
             Gust.panStereo = pan*.65f;
-            Gust.volume = bed*gustGain*Mathf.Sqrt(weather)*.34f*(Home.Indoors ? Home.Gain : Exposure);
+            Gust.volume = bed*WeatherGain*(1-downpour)*gustGain*Mathf.Sqrt(weather)*.34f*(Home.Indoors ? Home.Gain : Exposure);
             float cutoff = Mathf.Min(Home.Cutoff,Hearing.Aperture(Cutoff,Exposure));
             windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency = cutoff;
-            Thunderstorm(air,listenerRight,gain,dt);
+            Thunderstorm(air,listenerRight,gain*WeatherGain,dt);
         }
 
         void Thunderstorm(Squall air,Vector3 right,float gain,float dt)
@@ -244,6 +268,7 @@ namespace Heliopause
                         if(bank==middle) roll.strength *= .7f;
                         var take = bank.Next();
                         if(!take) continue;
+                        roll.fade = 0;
                         Thunder = roll.source;
                         Thunder.clip = take;
                         Thunder.pitch = .95f+.1f*(float)random.NextDouble();
@@ -254,7 +279,9 @@ namespace Heliopause
                     }
                 }
                 if(!roll.source.clip) continue;
-                roll.source.volume = gain*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
+                // A new strike takes over from the previous tail.
+                if(roll.source!=Thunder) roll.fade = Mathf.MoveTowards(roll.fade,OnFoot,dt/.25f);
+                roll.source.volume = gain*(1-roll.fade)*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
                 roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
             }

@@ -23,7 +23,10 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
         HELIOPAUSE_SHIP=${HELIOPAUSE_SHIP:-Kestrel} ;;
     vehicles)
         method=Heliopause.VehicleChecks.Start
-        export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/trike-drive.txt"
+        # With -nographics, small rounding differences accumulate on the rough road.
+        drive=trike-drive.txt
+        if [[ "${HELIOPAUSE_HEADLESS:-0}" == 1 ]]; then drive=trike-drive-headless.txt; fi
+        export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/$drive"
         HELIOPAUSE_SHIP=Sounder ;;
     helm) method=Heliopause.HelmChecks.Start ;;
     walk) method=Heliopause.WalkChecks.Start ;;

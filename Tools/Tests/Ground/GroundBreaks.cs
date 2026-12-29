@@ -959,6 +959,118 @@ namespace Heliopause
             yield return Shot("break-sand-flank",e,n,new(9,9,-9),new(0,-.5f,0),66);
         }
 
+        // Sand, clay and rock beside one landing, each taken by the hose for the same time.
+        // What it shows differs. Metres in a second and cubic metres in the canister do not:
+        // the numbers below were measured before the hose told the three apart.
+        static IEnumerator Stuffs()
+        {
+            const int w=1;
+            Require(CrashChecks.Find("dune",w,out double dx,out double dz),"a dune");
+            var names=new[]{"sand","clay","rock"};
+            // Cubic metres in two seconds and mean metres in a second, from the game before. It strays
+            // up to 5 percent from itself, by the frame in which a new mesh arrives.
+            var known=new (float volume,float speed)[]{ (32.8475f,.95f), (5.8075f,.5365f), (1.3450f,.34f) };
+            var spots=new (double x,double z,bool set)[3];
+            float Bare(double e,double n) => OceanWorld.IntactHeight(w,e,n,0);
+            void Search(double e,double n)
+            {
+                Array.Clear(spots,0,3);
+                for(int i=0;i<300 && !(spots[0].set && spots[1].set && spots[2].set);i++)
+                {
+                    double turn=i*2.39996, far=26+i, a=Math.Round(e+far*Math.Sin(turn)), b=Math.Round(n+far*Math.Cos(turn));
+                    var (share,loose)=OceanWorld.SandAt(w,a,b);
+                    float thick=Strata.Layers(w,a,b).y;
+                    int kind=loose>.7f?0:share>.02f?-1:thick>1.1f?1:thick<.5f?2:-1;
+                    if(kind<0 || spots[kind].set || Math.Abs(Bare(a+2,b)-Bare(a-2,b))>1 || Math.Abs(Bare(a,b+2)-Bare(a,b-2))>1) continue;
+                    spots[kind]=(a,b,true);
+                }
+            }
+            // The edge of the sand sea has all three. Walk out of it and halve the last step.
+            int most=0;
+            double ex=dx, ez=dz;
+            for(int k=0;k<12 && most<3;k++)
+            {
+                double sine=Math.Sin(k*Math.PI/6), cosine=Math.Cos(k*Math.PI/6), near=0, far=0;
+                float Share(double r) => OceanWorld.SandAt(w,dx+r*sine,dz+r*cosine).share;
+                while(far<120000 && Share(far)>.5f) far+=400;
+                if(far>=120000) continue;
+                near=far-400;
+                for(int i=0;i<10;i++) { double half=(near+far)*.5; if(Share(half)>.5f) near=half; else far=half; }
+                for(int step=-1;step<=8;step++)
+                {
+                    double r=far+step*150;
+                    Search(dx+r*sine,dz+r*cosine);
+                    int n=0;
+                    foreach(var spot in spots) if(spot.set) n++;
+                    if(n>most) (most,ex,ez)=(n,dx+r*sine,dz+r*cosine);
+                }
+                Say($"edge of the sand {far:F0} m out at {30*k} degrees, {most} grounds together");
+            }
+            yield return Land(ex,ez);
+            Search(East,North);
+            Say($"sand {spots[0]}, clay {spots[1]}, rock {spots[2]} round {East:F0}, {North:F0}");
+            typeof(Inventory).GetField("equipped",Any).SetValue(game.Pack,Inventory.Tool.Mover);
+            if(Mouse.current==null) InputSystem.AddDevice<Mouse>().MakeCurrent();
+            void Button(bool down)
+            {
+                var state=new UnityEngine.InputSystem.LowLevel.MouseState();
+                InputSystem.QueueStateEvent(Mouse.current,down?state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left):state);
+                InputSystem.Update();
+            }
+            float pace=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/60;
+            var speed=typeof(GroundTool).GetMethod("Speed",Any);
+            for(int kind=2;kind>=0;kind--)
+            {
+                string name=names[kind];
+                if(!spots[kind].set)
+                {
+                    // Not all of them round one landing, so go to the next dune.
+                    Time.captureDeltaTime=pace;
+                    yield return Land(dx,dz);
+                    Search(East,North);
+                    Time.captureDeltaTime=1f/60;
+                }
+                Require(spots[kind].set,name+" near a landing");
+                if(!spots[kind].set) continue;
+                var (x,z,_)=spots[kind];
+                spots[kind].set=false;
+                float thick=Strata.Layers(w,x,z).y;
+                // Down to the pale clay, which lies in the lower half of the soil.
+                // Bare rock lies under a little earth as well.
+                if(name!="sand") for(int i=-1;i<=1;i++)
+                    GroundJudge.Now(w,new GroundChange(GroundKind.Dig,x+i,Turf(x,z)-(name=="clay"?.55*thick:thick+.35)+1,z+.5,new float3(0,0,1.5f),1));
+                Stand(game.transform,x,Surface(x,z-1.7)+.1,z-1.7);
+                typeof(Expedition).GetField("yaw",Any).SetValue(game,0f);
+                typeof(Expedition).GetField("pitch",Any).SetValue(game,42f);
+                yield return Settle();
+                yield return Frames(60);
+                Require(game.Cutter.Ready,"the soil hose is in hand");
+                float before=game.Cutter.Hopper, fast=0;
+                Button(true);
+                for(int i=0;i<120;i++)
+                {
+                    typeof(Expedition).GetField("yaw",Any).SetValue(game,24*Mathf.Sin(i*.05f));
+                    yield return null;
+                    // The next frame aims at the mesh of this one. Wait for it with the clock all but
+                    // still, or the workers decide how much ground is taken. Running sand never rests, so there is an end.
+                    Time.captureDeltaTime=1e-6f;
+                    for(int n=0;n<40 && (n<2 || !DugGround.Idle || !GroundJudge.Idle);n++) yield return null;
+                    Time.captureDeltaTime=1f/60;
+                    fast+=(float)speed.Invoke(game.Cutter,new object[]{.8f})/120;
+                    if(i is 24 or 34 or 44) Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor").GetMethod("Save",Any).Invoke(null,new object[]{$"stuff-{name}-{i}"});
+                    if(i%20==19) Say($"{name} at {i}: {typeof(GroundTool).GetProperty("Stuff",Any)?.GetValue(game.Cutter)} rock {game.Cutter.Hard:F2}");
+                }
+                Button(false);
+                for(int i=0;i<200 && (i<3 || GroundLedger.Shown(w)>0 || !GroundJudge.Idle);i++) yield return null;
+                yield return Frames(10);
+                Say($"STUFF {name} at {x:F0}, {z:F0}, {thick:F2} m of soil: {game.Cutter.Hopper-before:F4} m3 in 2 s, {fast:F4} m/s");
+                Require(Mathf.Abs((game.Cutter.Hopper-before)/known[kind].volume-1)<.06f && Mathf.Abs(fast/known[kind].speed-1)<.02f,
+                    $"{name} gives as much in as much time as before the hose told grounds apart");
+            }
+            Time.captureDeltaTime=pace;
+        }
+
         internal static IEnumerator Visit(Expedition expedition,string wanted,CrashChecks.Camera photograph)
         {
             game=expedition;
@@ -966,7 +1078,7 @@ namespace Heliopause
             failed=false;
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             foreach(var (name,run) in new (string,Func<IEnumerator>)[]{ ("park",Park), ("low",Low), ("sites",Sites), ("renew",Renew), ("ramp",Ramp), ("trike",Trike), ("tunnel",Tunnel), ("slope",Slope),
-                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand) })
+                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand), ("stuff",Stuffs) })
             {
                 if(wanted!="dig-break" && Array.IndexOf(wanted.Split('-'),name)<0) continue;
                 Say($"=== {name}");

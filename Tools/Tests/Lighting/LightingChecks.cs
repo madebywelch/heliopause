@@ -44,9 +44,6 @@ namespace Heliopause
             };
             Application.logMessageReceived+=(message,trace,type)=>{
                 if(type is not (LogType.Exception or LogType.Error or LogType.Assert))return;
-                // In batch mode the editor indexer can start before its search database exists.
-                if(message.StartsWith("ArgumentOutOfRangeException",StringComparison.Ordinal) &&
-                    trace.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") && !trace.Contains("Heliopause."))return;
                 failed=true;
                 File.AppendAllText(Path.Combine(Folder,"failure.txt"),message+"\n"+trace+"\n");
                 if(type==LogType.Exception) EditorApplication.Exit(1);

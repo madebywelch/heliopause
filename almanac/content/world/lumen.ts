@@ -1,24 +1,23 @@
 import { lumenLife } from "../../lib/lumen-life";
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Life: LifeNiche.cs (Lowmane, ground
-// between -7 and 0 °C), Wickwood.cs (above 0 °C), PlantLine.cs, HearthRange.cs, docs/flight-guide.md.
+// between -7 and 0 °C), Wickwood.cs (above 0 °C), Forage.cs, PlantLine.cs, HearthRange.cs, docs/flight-guide.md.
 // Old hearths: HearthThatchcurl.cs (DrawThatchcurls), FaunaField.cs.
 // Visor: OutsideAir.cs and docs/flight-guide.md. Snow: SnowClimate.cs.
 export default {
   name: "Lumen",
   order: 3,
   since: "0008",
-  changed: "0178",
+  changed: "0180",
   related: ["system", "rime", "vesper", "ochre"],
-  summary:
-    "Lumen is the largest planet, cold and far from the star, and the only one besides Vesper with life.",
+  summary: "Lumen is the largest planet, a cold world far from the star.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",
   facts: facts("lumen"),
   hero: { src: "/lumen-herd.webp", alt: "Shaggy Lowmanes graze on a snowy slope on Lumen." },
   sections: [
     {
       heading: "Life by the degree",
-      body: "Lowmane families graze where the yearly mean is between −7 and 0 °C, among Duskmantle moss and the Raintripe that grows on rock. Wickwood trees need ground above freezing and a sheltered, damp hollow.",
+      body: "Lowmane families graze where the yearly mean is between −7 and 0 °C, nipping open Thawfold fans along meltwater channels and browsing Raintripe on rock. Wickwood trees need ground above freezing and a sheltered, damp hollow.",
       picture: {
         src: "/lumen-wickwood.webp",
         alt: "Wickwood, several felted stems growing from one root.",
@@ -26,10 +25,18 @@ export default {
     },
     {
       heading: "Warm vents",
-      body: "Follow the worn trails to a steaming moss shelter. Hearthkeepers live there, small workers who tend the vent. Stand beside it to warm up. On the flat peat rings of old hearths, come within 20 m and watch for a ragged mat of straw that lifts off the ground and walks. A Thatchcurl carries it on its back.",
+      body: "Follow the worn trails to a steaming moss shelter. Hearthkeepers live there, small workers who tend the vent. Stand beside it to warm up.",
       picture: {
         src: "/lumen-hearth.webp",
         alt: "Steam rises from a moss-covered hearth on Lumen.",
+      },
+    },
+    {
+      heading: "Thatchcurl",
+      body: "Come within 20 m of the centre of an old hearth’s damp peat ring. Watch for a tuft of pale straw that walks in a tiny circle. A Thatchcurl carries it on its back and scrapes fungus from underneath.",
+      picture: {
+        src: "/thatchcurl.webp",
+        alt: "A dark armoured head and two amber combs poke out from under a tangle of pale straw.",
       },
     },
     {

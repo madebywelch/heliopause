@@ -254,7 +254,7 @@ namespace Heliopause
             {
                 if(p.Id==0 || p.Alarm==0 && speaker.id!=p.Id) continue;
                 // Borrow a short herd alarm at a small animal's pitch.
-                Offer(p.Id,FaunaKinds.Reedhart,herd.BankPosition(in p),p.Alarm>0?Call.Alarm:Call.Quiet,ThimbleNest.Reach);
+                Offer(p.Id,FaunaKinds.Reedhart,herd.BankPosition(in p),p.Alarm>0?Call.Alarm:Call.Quiet,ThimbleNest.CallRange);
                 if(candidate.id==p.Id) pitch=2.4f;
             }
             for(int i=0;i<herd.CarcassCount;i++)

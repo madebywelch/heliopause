@@ -1,17 +1,17 @@
 // Runtime/RobotCrew.cs (Supply), HomeBoard.cs, HomeLedger.cs, HomeField.cs, HomeShape.cs, HomePad.cs.
 import { photos, work } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 // Runtime/HomeBoard.cs (charger prompts).
 export default {
   name: "Robot charger",
   since: "0111",
-  changed: "0176",
+  changed: "0179",
   hero: photos.charger,
   summary: "The charger is the parking bay and power supply that comes with a builder robot.",
   action: "Choose Robots 2 and click level ground with a clear lane from the bay to the job.",
   facts: [
-    ["Robot and bay", String(kg("Charger")), "kg"],
-    ["Second robot and dock", String(kg("Charger")), "kg"],
+    fitting("Charger", "Robot and bay"),
+    fitting("Charger", "Second robot and dock"),
     ["Supply range", "60", "m"],
     ["Charging per robot", "9", "kW"],
   ],

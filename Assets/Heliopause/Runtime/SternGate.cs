@@ -101,8 +101,8 @@ namespace Heliopause
                 bool occupied=requested
                     ? BlocksLowering(game.transform.position) || game.Crew?.RampSweepBlocked==true
                     : InUse(game);
-                // Hold the gate until the struts stop moving, then measure.
-                if(!occupied && (!requested || !Safe || game.Local.Settled && CanDeploy(game)))
+                // Hold the gate until the struts stop moving, then measure. In orbit none do.
+                if(!occupied && (!requested || !Safe || (game.InOrbit || game.Local.Settled) && CanDeploy(game)))
                     Pose(Mathf.MoveTowards(Progress,target,dt/Duration),SlopeDegrees);
                 (fitted,measured)=(SlopeDegrees,true);
             }

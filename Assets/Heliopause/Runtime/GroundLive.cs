@@ -29,11 +29,30 @@ namespace Heliopause
             return false;
         }
 
-        // Whether the ground is rock there, as it was before anybody dug.
+        // Loose fill can sit below the original rock surface.
         internal static bool Rock(int planet,double east,double height,double north)
         {
-            var c=At(planet,Make(planet),Cell(east,Chunk),Cell(north,Chunk)).field.At(east,north);
-            return height<c.head;
+            var field=At(planet,Make(planet),Cell(east,Chunk),Cell(north,Chunk)).field;
+            var c=field.At(east,north);
+            return height<c.head && !field.Evaluate(east,(float)height,north,c).spoil;
+        }
+
+        // What a hose takes there, as shares of loam, sand, clay and rock. The same
+        // rule paints the cut wall in Strata.hlsl: clay lies in the lower part of the
+        // soil. It takes water to make it, so ice and airless worlds have none.
+        // Ground that somebody poured is a mixture, also where it fills a hole in rock.
+        // It is only for the eye and the ear. Rock above decides how fast one digs.
+        internal static float4 Stuff(int planet,double east,double height,double north)
+        {
+            var field=At(planet,Make(planet),Cell(east,Chunk),Cell(north,Chunk)).field;
+            var c=field.At(east,north);
+            if(field.Evaluate(east,(float)height,north,c).spoil) return new(1,0,0,0);
+            if(height<c.head) return new(0,0,0,1);
+            // In a sand sea all that is soft is sand, also where it lies too thin to run.
+            if(OceanWorld.SandAt(planet,east,north).share>.5f) return new(0,1,0,0);
+            bool wet=OceanWorld.HasAir(planet) && planet!=3;
+            float clay=wet?math.smoothstep(.40f,.80f,(float)(c.height-height)/math.max(.2f,c.height-c.head)):0;
+            return new(1-clay,0,clay,0);
         }
 
         // Take them all away for a moment. Null where there are none.

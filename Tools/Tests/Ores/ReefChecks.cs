@@ -162,6 +162,7 @@ namespace Heliopause
             {
                 Open(tile);
                 fresh=true;
+                SurveyHeights();
                 Cut();
             }
         }

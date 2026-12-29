@@ -632,6 +632,7 @@ namespace Heliopause
                 return;
             }
             GiveWay(Time.deltaTime);
+            game.weather.StormSound?.Walk(game,Suit.Danger,Time.deltaTime);
             var settings=game.Settings;
             bool outside=game.Exterior || game.Outside;
             var home=game.Passage;

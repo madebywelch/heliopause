@@ -357,8 +357,6 @@ namespace Heliopause
                 return slings;
             }
         }
-        // Takes orders for freight.
-        internal bool Carries {get;private set;}=true;
         // Carries a trike, its fuel cells and their dock, and where they stand.
         public bool Trike => Garage!=null;
         internal VehicleHold Garage {get;private set;}
@@ -500,7 +498,7 @@ namespace Heliopause
             ShellKind=3, ShellRows=1152,
             Table=TurnstonePlan.Load, Hangs=at=>at.AddComponent<TurnstoneModel>(), Coarser=new[]{"TurnstoneNear","TurnstoneMid","TurnstoneLow","TurnstoneFar","TurnstoneVeryFar"}, Catchment="TurnstoneMid",
             Displays=new[]{"scan 2","well 3","tanks 1"}, Panes=new(.58f,.80f,1.6f,.7f,-.38f,-.38f,.8f,1.2f,.6f), Machines=ShipAcoustics.Plant.Driller,
-            Carries=false, Floor=new(1.35f,.18f,5.3f), Stowage="14,000 L   /   12 t",
+            Floor=new(1.35f,.18f,5.3f), Stowage="14,000 L   /   12 t",
             // Over the bench in the lock. Its hoses end at the ceiling.
             Printer=new(new(-.52f,.92f,6.58f),Quaternion.Euler(0,180,0)),
             // On the bulkhead of the workshop, between its window and the hull.

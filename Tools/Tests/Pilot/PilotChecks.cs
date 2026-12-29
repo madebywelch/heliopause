@@ -73,7 +73,6 @@ namespace Heliopause
         void Heard(string message,string stack,LogType type)
         {
             if(type is not (LogType.Exception or LogType.Assert or LogType.Error)) return;
-            if(stack.Contains("UnityEditor.Search.") && !stack.Contains("Heliopause.")) return;
             if(!told.Add(message)) return;
             faults++;
             Debug.Log($"PILOT ERROR while {doing}: {message}\n{stack}");

@@ -2,12 +2,12 @@ import { hose } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
 // Rules: GroundTool.Veto and docs/flight-guide.md.
-// Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs.
+// Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
 export default {
   name: "Soil hose",
   since: "0081",
-  changed: "0176",
-  related: ["ores", "sealing-foam", "vesper-plants"],
+  changed: "0180",
+  related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
     "Press 7 outside. Hold the left button to take ground away and the right one to put it back.",
@@ -41,7 +41,7 @@ export default {
     },
     {
       heading: "Tunnel",
-      body: `Buried ship? Press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. Roofs don’t fall in. A parked ship does sink when you take the ground from under it. Freight terminals stay clear.`,
+      body: `Buried ship? Press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it. Freight terminals stay clear.`,
       picture: {
         src: "/dig-tunnel.webp",
         alt: "The dark mouth of a shaft opens in the ground in front of the soil hose.",

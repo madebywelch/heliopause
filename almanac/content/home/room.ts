@@ -1,12 +1,12 @@
 // Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs.
 // Torn walls: HomeField.cs (Scour, Refresh, Seal), HomeLedger.cs (Machines).
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting, kg } from "../../lib/stock";
 // Runtime/HomeSteel.cs.
 export default {
   name: "Room",
   since: "0067",
-  changed: "0175",
+  changed: "0179",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Shell 1 to draw another room.",
@@ -19,11 +19,9 @@ export default {
       String(kg(part)),
       "kg",
     ]),
-    ...["Lamp", "Locker", "Bunk", "Table", "Chair", "Shelf", "Closet"].map((part) => [
-      part === "Closet" ? "Suit closet" : part,
-      String(kg(part)),
-      "kg",
-    ]),
+    ...["Lamp", "Locker", "Bunk", "Table", "Chair", "Shelf", "Closet"].map((part) =>
+      fitting(part, part === "Closet" ? "Suit closet" : part),
+    ),
   ],
   sections: [
     {

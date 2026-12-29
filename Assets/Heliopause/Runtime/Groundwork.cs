@@ -81,8 +81,7 @@ namespace Heliopause
                 if (whole)
                 {
                     tile.changed = tile.calm = tile.trail = tile.scatter = tile.undercut = false;
-                    if (Highland(tile.world))
-                        OceanWorld.Survey(heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
+                    SurveyHeights();
                     tile.before = null;
                     tile.since = float.NegativeInfinity;
                     past.Clear();
@@ -275,6 +274,12 @@ namespace Heliopause
                 }
                 fractures.Pack();
                 veneer.Pack();
+            }
+
+            void SurveyHeights()
+            {
+                if (Highland(cell.world))
+                    OceanWorld.Survey(heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
             }
 
             void Level()

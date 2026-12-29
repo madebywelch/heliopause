@@ -1,15 +1,15 @@
 // Runtime/HomeShape.cs, HomePower.cs, HomeSources.cs, HomeLedger.cs.
 import { flow, photos } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 export default {
   name: "Soil press",
   since: "0047",
-  changed: "0047",
+  changed: "0179",
   hero: photos.press,
   summary: "A soil press turns the ground beneath it into building stock.",
   action: "Choose Machines 7 and set it on dry earth within cable reach of the deck.",
   facts: [
-    ["Stock", String(kg("Press")), "kg"],
+    fitting("Press", "Stock"),
     ["Maximum output", "300", "kg/h"],
     ["Full draw", "1.5", "kW"],
     ["Stock limit", "5,000", "kg"],

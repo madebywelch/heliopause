@@ -316,6 +316,9 @@ namespace Heliopause
             heave=flying?rise:Mathf.Lerp(heave,jumped?0:rise,1-Mathf.Exp(-14*dt));
             float strike=local ? driven.Impact : 0;
             float hard=jumped ? 0 : Mathf.Max(flying?0:Mathf.InverseLerp(.45f,2.4f,change),Mathf.InverseLerp(.3f,5,strike));
+            // The rider's hands feel it too, also with the sound turned down. Only what
+            // struck: the change of height is a guess that grows with the frame rate.
+            if(riding && strike>2) game.Hands.Bump(strike);
             if(hard<=.35f || jolt>0 || !(gain>0)) return;
             jolt=.4f;
             knock.volume=gain*(riding?.5f:.62f)*Mathf.InverseLerp(.1f,1,hard);

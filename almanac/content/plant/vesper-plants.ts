@@ -14,6 +14,7 @@ export default {
     ["Rainfern, height", "about 1 to 2", "m"],
     ["Lantern Mat, height", "about 0.3 to 0.5", "m"],
     ["Ribbon Sedge, height", "about 0.3 to 0.5", "m"],
+    ["Backsilver, ribbons", "up to 1", "m long"],
   ],
   hero: {
     src: "/plants-meadow.webp",
@@ -50,6 +51,15 @@ export default {
       picture: {
         src: "/plants-sedge.webp",
         alt: "Long blades of Ribbon Sedge seen from close to the ground.",
+      },
+    },
+    // Runtime/FloraBacksilver.cs (BacksilverSite), Backsilver.cs (length, turning in the waves).
+    {
+      heading: "Backsilver",
+      body: "A grass that grows under water. Wade along a calm marsh shore where rocks break the waves and look on their landward side, in water 15 to 50 cm deep. The tufts stand in a curved row. Each wave folds the green ribbons over and shows their silver backs.",
+      picture: {
+        src: "/plants-backsilver.webp",
+        alt: "A tuft of green, yellow-edged ribbons with silver undersides lies in clear shallow water and casts a shadow on the sand.",
       },
     },
   ],

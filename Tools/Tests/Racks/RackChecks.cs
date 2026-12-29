@@ -18,10 +18,6 @@ namespace Heliopause
             {
                 if(!SessionState.GetBool(Running,false) ||
                     type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
-                if(message.Contains("ArgumentOutOfRangeException") &&
-                    stack.Contains("UnityEditor.Search.SearchDatabase") &&
-                    stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") &&
-                    !stack.Contains("Heliopause.")) return;
                 Check(false,message+"\n"+stack);
             };
             EditorApplication.playModeStateChanged+=state=>

@@ -16,9 +16,12 @@ class ShellTests(unittest.TestCase):
                 patch.object(sys, "platform", "darwin"), patch.object(os, "execvp") as execute, \
                 patch.object(subprocess, "check_output", return_value="/Games/Heliopause"):
             with self.assertRaisesRegex(RuntimeError, "Heliopause is open"):
-                guarded_unity.main(["editor", "-batchmode"])
+                guarded_unity.main(["editor", "-batchmode", "-projectPath", home])
             with self.assertRaisesRegex(SystemExit, "batch command"):
                 guarded_unity.main(["editor"])
+            with self.assertRaisesRegex(SystemExit, "-projectPath"):
+                guarded_unity.main(["editor", "-batchmode"])
+            self.assertFalse((Path(home) / verify.SEARCH).exists())
             execute.assert_not_called()
 
     def test_editor_inherits_pid_arguments_lock_and_exit_status(self):
@@ -43,7 +46,7 @@ except RuntimeError as exc:
     sys.exit(73)
 """
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
-            args = ["-batchmode", "-logFile", "a path with spaces"]
+            args = ["-batchmode", "-projectPath", home, "-logFile", "a path with spaces"]
             result = subprocess.run([sys.executable, "-B", "-c", driver, sys.executable, "-B", "-c", editor, *args],
                                     text=True, cwd=Path(__file__).parent, capture_output=True, timeout=5)
             self.assertEqual(result.returncode, 73, result.stderr)
@@ -51,6 +54,7 @@ except RuntimeError as exc:
             self.assertEqual(before, after)
             self.assertEqual(received, str(args))
             self.assertIn("Another Heliopause check", error)
+            self.assertEqual((Path(home) / verify.SEARCH).read_text(), "indexOnEditorStartup = false\n")
             with patch.object(sys, "platform", "darwin"), patch.object(subprocess, "check_output", return_value="ps"):
                 with verify.unity_slot() as fd:
                     self.assertIsNotNone(fd)

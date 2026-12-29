@@ -153,7 +153,7 @@ export function Animal({ id }: { id: Id }) {
   );
 }
 
-// Forage.cs (plants), FaunaHunt.cs (prey), KiteField.cs (the dead), ColonyField.cs (alarm).
+// Forage.cs (plants), FaunaThimbleback.cs (fallen sedge), FaunaHunt.cs (prey), KiteField.cs (the dead), ColonyField.cs (alarm).
 const nodes: Record<string, [number, number, string, string?]> = {
   galekite: [84, 24, "Galekite", "/galekite/"],
   carrion: [84, 98, "Carrion"],
@@ -165,10 +165,13 @@ const nodes: Record<string, [number, number, string, string?]> = {
   ferndiver: [250, 226, "Ferndiver", "/ferndiver/"],
   sedge: [70, 306, "Ribbon Sedge", "/vesper-plants/"],
   mat: [240, 306, "Lantern Mat", "/vesper-plants/"],
+  thimbleback: [70, 366, "Thimbleback", "/thimbleback/"],
 };
+const plants = ["sedge", "mat"];
 const eaten = [
   ["carrion", "galekite"],
   ["sedge", "reedhart"],
+  ["sedge", "thimbleback"],
   ["mat", "frostback"],
   ["mat", "ledgehorn"],
   ["mat", "ferndiver"],
@@ -191,7 +194,7 @@ export function FoodWeb() {
   };
   return (
     <figure className="system grid md:grid-cols-2 gap-6 items-center" id="food-web">
-      <svg viewBox="0 0 360 330">
+      <svg viewBox="0 0 360 390">
         <title>Who eats whom on Vesper. The text beside it says the same.</title>
         <defs>
           <marker
@@ -226,7 +229,7 @@ export function FoodWeb() {
                 width={wide}
                 height="30"
                 rx="4"
-                fill={y > 290 ? "#1b3b3e" : "#1c2a35"}
+                fill={plants.includes(id) ? "#1b3b3e" : "#1c2a35"}
                 stroke="#557481"
               />
               <text x={x} y={y + 6} textAnchor="middle" fontSize="16" fill="#f5f3eb">
@@ -248,7 +251,7 @@ export function FoodWeb() {
         <p>
           Reedharts look for Ribbon Sedge first, the other grazers for Lantern Mats. When they find
           none, they take the other. The Riftstalker hunts all four. Galekites come down to the
-          dead, and she walks to where they circle.
+          dead, and she walks to where they circle. Thimblebacks gather only fallen blades of sedge.
         </p>
         <p className="mt-4">
           The dashed lines are fear. Stonepips live in colonies and bolt into their burrows when

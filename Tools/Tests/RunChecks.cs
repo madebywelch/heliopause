@@ -28,11 +28,6 @@ namespace Heliopause
                 if (type is not (LogType.Error or LogType.Exception or LogType.Assert) ||
                     !SessionState.GetBool(Running, false)) return;
 
-                // Unity 6000.7 can race its own search index during play-mode entry.
-                if (message.Contains("ArgumentOutOfRangeException") &&
-                    stack.Contains("UnityEditor.Search.SearchDatabase") &&
-                    stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") &&
-                    !stack.Contains("Heliopause.")) return;
                 Check(false, message + "\n" + stack);
             };
             EditorApplication.playModeStateChanged += state =>
@@ -297,6 +292,18 @@ namespace Heliopause
             cruise.Blow(9);
             cruise.Clear();
             Check(cruise.Tick(0,dt)==Vector2.zero,"nothing is left after a pause");
+            var dig=new Rumble();
+            var soil=dig.Tick(0,dt,0);
+            Vector2 steady=soil;
+            for(int i=0;i<120*60;i++) steady=dig.Tick(0,dt,0);
+            Check(soil.x==0 && soil.y is >.03f and <.08f && steady.y<.005f,
+                $"soil starts at {soil.y:F2} on the light motor and fades to {steady.y:F3} in two minutes");
+            var rock=Vector2.zero;
+            for(int i=1;i<=15;i++) rock=dig.Tick(0,dt,i/15f);
+            Check(rock.x==0 && rock.y>2*soil.y && rock.y<.16f,$"reaching rock brings the tool back at {rock.y:F2}");
+            Check(dig.Tick(load,dt).y==0 && dig.Tick(0,dt,0)==soil,"release stops the tool at once and a fresh stroke is felt");
+            dig.Blow(.6f);
+            Check(dig.Tick(0,dt,1)==soft,"even a soft knock takes over from rock");
             uint sum=~0u;
             foreach(char c in "123456789") sum=DualSenseReport.Add(sum,(byte)c);
             var cable=DualSenseReport.Of(48,0,new Vector2(1,.5f));
@@ -512,6 +519,8 @@ namespace Heliopause
         static void CheckBiomes(int world)
         {
             var names=new System.Collections.Generic.HashSet<string>();
+            // The landing grid can be mostly sea. Judge diversity across the planet.
+            int[] biomeCounts=new int[4];
             int land=0,edges=0,frozen=0;
             for(int i=0;i<2048;i++)
             {
@@ -526,9 +535,16 @@ namespace Heliopause
                     throw new InvalidOperationException($"Abrupt thermal edge on {world} at {east}, {north}");
                 if(h.Zone.Frost is >0 and <1 || h.Zone.Heat is >0 and <1) edges++;
                 if(h.Zone.Frost==1) frozen++;
+                var mix=h.Region;
+                if(mix.Heath>.5f) biomeCounts[0]++;
+                if(mix.Meadow>.5f) biomeCounts[1]++;
+                if(mix.Woodland>.5f) biomeCounts[2]++;
+                if(mix.Marsh>.5f) biomeCounts[3]++;
                 names.Add(h.BiomeName);
                 land++;
             }
+            Check(Array.FindAll(biomeCounts,count=>count>0).Length>=3,
+                $"world {world} dominant biomes at {land} dry samples: {biomeCounts[0]} heath, {biomeCounts[1]} meadow, {biomeCounts[2]} woodland, {biomeCounts[3]} marsh");
             // Rime stays frozen across all three types of bare ground.
             if(world==3)
             {
@@ -674,7 +690,6 @@ namespace Heliopause
                         $"world {world} current {flow} m/s evolves to {laterFlow} m/s and wraps the longitude seam");
                     currents[world]=flow;
                     int land=0,sea=0,grass=0,rock=0;
-                    int[] biomeCounts=new int[4];
                     bool consistent=true;
                     // Sample in reverse on the second visit to detect generation
                     // that depends on the order in which tiles were requested.
@@ -699,10 +714,7 @@ namespace Heliopause
                             var weights=new Vector4(mix.Heath,mix.Meadow,mix.Woodland,mix.Marsh);
                             consistent&=Mathf.Abs(Vector4.Dot(weights,Vector4.one)-1)<.00001f;
                             for(int zone=0;zone<4;zone++)
-                            {
                                 consistent&=weights[zone] is >=0 and <=1;
-                                if(weights[zone]>.5f) biomeCounts[zone]++;
-                            }
                             for(int channel=0;channel<4;channel++)
                                 if(!(bed[channel] is >=0 and <=1 && site.Cover[channel] is >=0 and <=1))
                                     throw new InvalidOperationException($"World {world} at ({x},{z}) has invalid substrate {bed} or cover {site.Cover}");
@@ -720,8 +732,6 @@ namespace Heliopause
                     }
                     Check(consistent && land>0 && sea>0,
                         $"world {world} {(replay?"return":"first visit")} has matching terrain and contact at {land} land and {sea} sea samples");
-                    Check(Array.FindAll(biomeCounts,count=>count>0).Length>=3,
-                        $"world {world} dominant biomes at dry samples: {biomeCounts[0]} heath, {biomeCounts[1]} meadow, {biomeCounts[2]} woodland, {biomeCounts[3]} marsh");
                     // Lumen is frozen and bare at its origin, so look across the climates too.
                     for(int n=0;n<256;n++)
                     {
@@ -732,11 +742,17 @@ namespace Heliopause
                     // Only a world with life of its own carries turf (OceanWorld.HasLife).
                     Check(grass>0==OceanWorld.HasLife(world) && rock>0,
                         $"world {world} has {grass} grass sites and {rock} exposed rock sites, {land} dry samples at the origin");
-                    var flooded=Habitat.Sample(0,434000,OceanWorld.Height(0,434000),Vector3.up);
+                    // Stay below even the marsh reeds' shallow-water allowance.
+                    float floor=OceanWorld.Waterline(0,0)-OpenOcean.Draft-1;
+                    var flooded=Habitat.Sample(0,0,floor,Vector3.up);
                     var cliff=Habitat.Sample(0,0,12,Vector3.right);
                     for(int species=0;species<5;species++)
-                        if(flooded.Suitable(species) || cliff.Suitable(species))
-                            throw new InvalidOperationException($"World {world} species {species} accepts open water or vertical rock");
+                    {
+                        if(flooded.Suitable(species))
+                            throw new InvalidOperationException($"World {world} species {species} accepts open water at clearance {flooded.Clearance} m");
+                        if(cliff.Suitable(species))
+                            throw new InvalidOperationException($"World {world} species {species} accepts vertical rock with up {cliff.Up}");
+                    }
                     var air=new Squall();
                     const double lat=.18,lon=-.26;
                     var now=air.Forecast(lat,lon);
@@ -5544,13 +5560,21 @@ namespace Heliopause
             }
             int slots=Slots(out int before,out int bad);
             Check(cuts.Count>50 && slots>cuts.Count && before>3 && bad==0,$"the washroom mirror repeats all {slots} finishes of {cuts.Count} parts");
-            foreach(string circuit in new[]{"Washroom","Cabin"})
-            {
-                e.systems.Toggle(circuit);
-                Slots(out int after,out bad);
-                e.systems.Toggle(circuit);
-                Check(after!=before && bad==0,$"switching {circuit} lamps shows in the mirror, {before} to {after} lit");
-            }
+            e.systems.Toggle("Washroom");
+            Slots(out int washroomOff,out bad);
+            e.systems.Toggle("Washroom");
+            Check(washroomOff<before && bad==0,$"switching Washroom lamps shows in the mirror, {before} to {washroomOff} lit");
+
+            // The room switch cycles full, off, night, full. Toggling Cabin
+            // directly leaves the same fittings glowing at night brightness.
+            const string room="Room lamps";
+            e.systems.Toggle(room);
+            Slots(out int cabinOff,out bad);
+            Check(cabinOff<before && bad==0,$"switching Cabin lamps shows in the mirror, {before} to {cabinOff} lit");
+            e.systems.Toggle(room);
+            Slots(out int night,out bad);
+            e.systems.Toggle(room);
+            Check(night==before && bad==0,$"the mirror shows the Cabin lamps at night, {night} lit");
             var pane=((MeshRenderer)cuts[0].GetType().GetField("source").GetValue(cuts[0]));
             block.Clear();
             block.SetFloat("_FaultCount",2);
@@ -5585,7 +5609,7 @@ namespace Heliopause
             Check(reactor.Cooling && plumes.Length==3 && Array.TrueForAll(plumes,p=>p.isEmitting && p.particleCount>0),
                 "thermal trip vents in the bay and at both outlets, particles " +
                 string.Join(", ",Array.ConvertAll(plumes,p=>$"{p.particleCount} (emitting {p.isEmitting})")));
-            bool Audible()=>Array.Exists(e.GetComponents<AudioSource>(),v=>v.clip==vent && v.loop && v.volume>0);
+            bool Audible()=>Array.Exists(e.sounds.GetComponentsInChildren<AudioSource>(),v=>v.clip==vent && v.loop && v.volume>0);
             Check(vent && !Audible(),"reactor vent is silent forward of the bay");
             var start=e.transform.position;
             var motor=e.GetComponent<CharacterController>();
@@ -5598,8 +5622,9 @@ namespace Heliopause
             }
             MoveTo(new(0,.035f,-8.1f));
             yield return new WaitForSeconds(.35f);
-            Check(Audible() && Array.Exists(plumes,p=>Vector3.Distance(p.transform.position,new(0,1.47f,-9.04f))<.01f),
-                "the fizzle is audible at the reactor and smoke stays on the ship");
+            Check(Audible(),"the fizzle is audible at the reactor");
+            Check(Array.Exists(plumes,p=>Vector3.Distance(p.transform.position,new(0,1.47f,-9.04f))<.01f),
+                "reactor smoke stays on the ship");
             MoveTo(start);
             yield return new WaitForSeconds(.35f);
             Check(!Audible(),"leaving the bay fades the fizzle");
@@ -5939,8 +5964,12 @@ namespace Heliopause
                 !m.Act(game,0,FreightAction.Deliver,0) && !m.Cancel(game,0),
                 "collect once and retain the case through a wrong terminal");
             m.Recall(0);
-            Check(m.Focus.Stage==FreightStage.Pickup && !m.Unsecured && m.Act(game,0,FreightAction.PickUp,0) && m.Unsecured &&
-                m.Act(game,0,FreightAction.Secure,0) && !m.Unsecured && m.CarriedBy(0)==null,"unloaded cases return to their depot on disconnect");
+            Check(m.Focus.Stage==FreightStage.Pickup && !m.Unsecured && m.CarriedBy(0)==null,"unloaded cases return to their depot on disconnect");
+            Check(m.Act(game,0,FreightAction.PickUp,0) && m.Unsecured && !m.Act(game,0,FreightAction.Secure,0) && m.Unsecured,
+                "a recalled case can be collected again and is not stowed without a place");
+            var stand=new Pose(new Vector3(.65f,.2f,-2),Quaternion.Euler(0,90,0));
+            Check(m.Act(game,0,FreightAction.Secure,0,-1,default,stand) && !m.Unsecured && m.CarriedBy(0)==null &&
+                m.Focus.Stage==FreightStage.Secured && m.Focus.Rest==stand.position,"a case is stowed where it is set down");
             m.Shock(4,1);
             m.Shock(float.NaN,1);
             Check(m.Focus.Value==job.Fee,"ordinary landing preserves calibrated instruments");
@@ -8420,15 +8449,21 @@ namespace Heliopause
                 same&=a.low.Equals(b.low) && a.high.Equals(b.high) && a.side==b.side && a.loose==b.loose && a.top==b.top;
             }
             Check(same,$"{script.Count} strokes in one frame and after the banks have settled decide the same");
-            float last=OceanWorld.Height(x,z);
-            bool climbs=true;
-            for(float r=.4f;r<9;r+=.2f)
+            // The cuts start up to 2 m west of centre and run east. Follow
+            // the west bank from the outermost cut, beyond the uneven floor.
+            float last=OceanWorld.Height(x-2,z);
+            float maxDrop=float.NegativeInfinity, dropAt=0;
+            for(int step=1;step<=35;step++)
             {
-                float y=OceanWorld.Height(x-r,z);
-                climbs&=y>last-.45f;
+                float r=2+step*.2f;
+                float y=OceanWorld.Height(x-r,z), drop=last-y;
+                if(!float.IsFinite(drop)) { maxDrop=drop; dropAt=r; break; }
+                if(drop>maxDrop) { maxDrop=drop; dropAt=r; }
                 last=y;
             }
-            Check(climbs && Mathf.Abs(OceanWorld.Height(x-12,z)-OceanWorld.IntactHeight(x-12,z))<.05f,"the settled bank climbs back to the turf");
+            float turfDelta=OceanWorld.Height(x-12,z)-OceanWorld.IntactHeight(x-12,z);
+            Check(Mathf.Abs(turfDelta)<.05f,$"the turf at 12 m differs from intact ground by {turfDelta:F3} m");
+            Check(float.IsFinite(maxDrop) && maxDrop<.45f,$"the settled bank drops at most {maxDrop:F3} m per 0.2 m at {dropAt:F1} m");
             GroundLedger.Reset();
 
             // A bore in rock leaves the turf alone, however long it is.

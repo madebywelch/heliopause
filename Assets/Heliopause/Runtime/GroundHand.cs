@@ -127,6 +127,7 @@ namespace Heliopause
         double3 level;              // A point of the plane that is being drawn
         float3 tilt;                // and its normal
         float hard;                 // Share of rock under the nozzle
+        float4 stuff=new(1,0,0,0);  // What it is, for the stream and its sound
         float push, bite;
 
         Matter standing;            // What the block is made of that the sight line ends on, or air
@@ -135,6 +136,7 @@ namespace Heliopause
         internal Vector3 Contact => aim;
         internal Vector3 Outward => Quaternion.Inverse(game.Rotation)*(Vector3)up;
         internal float Hard => hard;
+        internal float4 Stuff => stuff;
 
         static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
         internal void Tick(Hands hands,float dt)
@@ -329,6 +331,7 @@ namespace Heliopause
             aim=hit.point;
             distance=hit.distance;
             hard=Mathf.MoveTowards(hard,GroundLedger.Rock(World,place.x,place.y-.1,place.z)?1:0,dt*4);
+            stuff=math.lerp(stuff,GroundLedger.Stuff(World,place.x,place.y-.1,place.z),1-Mathf.Exp(-9*dt));
         }
 
         // Bring the middle of the brush over the place that the pilot aims at and

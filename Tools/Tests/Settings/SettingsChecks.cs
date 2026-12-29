@@ -51,8 +51,6 @@ namespace Heliopause
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key_,false)) return;
                 SessionState.EraseBool(Key_);
                 Application.logMessageReceived+=(message,stack,type)=>{
-                    if(message.StartsWith("ArgumentOutOfRangeException",StringComparison.Ordinal) &&
-                        stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") && !stack.Contains("Heliopause.")) return;
                     if(type is not (LogType.Exception or LogType.Assert or LogType.Error)) return;
                     File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
                     broken=true;

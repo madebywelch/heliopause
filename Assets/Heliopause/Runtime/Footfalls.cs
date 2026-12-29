@@ -178,6 +178,9 @@ namespace Heliopause
             // The first step on a new world stands alone.
             else if (GroundBed.Terrain(hit.collider) && game.sounds && game.sounds.Landfall()) loud *= 1.6f;
             loud *= Outfits.Of(game.Outfit).Loud;
+            // Keep the heel under the rain and lose the toe in a full storm.
+            var storm = indoors ? null : game.weather.StormSound;
+            loud *= storm?.HeelGain ?? 1;
             voice.volume = bank.gain * loud;
             voice.clip = clip;
             voice.timeSamples = bank.lead;
@@ -186,10 +189,11 @@ namespace Heliopause
             facing = yaw;
             // A walker rolls off the toe. A runner drags it, sooner and harder.
             var grit = sunk > 0 || suit.enabled || pace < .55f && turned < 35 && hit.normal.y > .9f ? null : Drag(bank);
-            if (grit == null) return clip;
+            float dragGain = 1 - (storm?.OnFoot ?? 0);
+            if (grit == null || dragGain <= 0) return clip;
             var toe = scuffs[drag];
             drag = (drag + 1) % scuffs.Length;
-            Follow(toe, grit, side, loud, Mathf.Lerp(.13f, .07f, pace));
+            Follow(toe, grit, side, loud * dragGain, Mathf.Lerp(.13f, .07f, pace));
             return clip;
         }
 

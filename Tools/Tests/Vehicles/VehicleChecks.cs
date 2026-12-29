@@ -37,7 +37,6 @@ namespace Heliopause
             {
                 if(!SessionState.GetBool(Running,false) ||
                    type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
-                if(stack.Contains("UnityEditor.Search.") && !stack.Contains("Heliopause.")) return;
                 SessionState.SetBool(Running,false);
                 Debug.Log($"FAIL {message}\n{stack}");
                 EditorApplication.Exit(1);

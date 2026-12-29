@@ -122,6 +122,18 @@ namespace Heliopause
         internal Material[] Finishes(MeshRenderer renderer) =>
             surfaces.TryGetValue(renderer,out var paint)?paint:renderer.sharedMaterials;
 
+        // A lamp can split into several slots while the survey covers its glass.
+        internal void SetFinishes(MeshRenderer renderer,Material[] finishes)
+        {
+            if(!surfaces.ContainsKey(renderer))
+            {
+                renderer.sharedMaterials=finishes;
+                return;
+            }
+            surfaces[renderer]=finishes;
+            Cover(renderer,renderer.sharedMaterial,finishes.Length);
+        }
+
         internal Material Finish(MeshRenderer renderer) =>
             surfaces.TryGetValue(renderer,out var original) && original.Length>0 ? original[0] : renderer.sharedMaterial;
 
@@ -141,10 +153,15 @@ namespace Heliopause
         Material[] Replace(MeshRenderer renderer,Material material)
         {
             var original=renderer.sharedMaterials;
-            paint.Clear();
-            for(int i=0;i<original.Length;i++) paint.Add(material);
-            renderer.SetSharedMaterials(paint);
+            Cover(renderer,material,original.Length);
             return original;
+        }
+
+        void Cover(MeshRenderer renderer,Material material,int count)
+        {
+            paint.Clear();
+            for(int i=0;i<count;i++) paint.Add(material);
+            renderer.SetSharedMaterials(paint);
         }
 
         void LateUpdate()

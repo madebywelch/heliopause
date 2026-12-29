@@ -2,12 +2,12 @@ import { shipFacts } from "../../lib/ships";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
 // lib/ships.ts reads the figures. LoadSlings.cs, LandingStruts.cs, Expedition.cs (steadySeconds, 45 to 60 s).
-// Runtime/ProximityFlight.cs, Expedition.cs (RightSwift), LandingGear.cs.
+// Runtime/ProximityFlight.cs, Expedition.cs (RightSwift, ToggleDepthHold), LandingGear.cs.
 export default {
   name: "Swift",
   order: 5,
   since: "0116",
-  changed: "0177",
+  changed: "0179",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
   summary: "Swift is the small runabout you start with on Vesper.",
   action: "Fly low to spot ore, then carry cargo in the slings beneath the hull.",
@@ -42,7 +42,7 @@ export default {
     },
     {
       heading: "Dive or roll upright",
-      body: "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
+      body: "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

@@ -85,11 +85,13 @@ namespace Heliopause
                 source.clip=clip;
                 source.volume=gain*cues;
                 source.pitch=pitch;
-                if(clip) source.PlayDelayed(delay);
+                if(clip && gain>0) source.PlayDelayed(delay);
             }
-            Play(hinge,(shut?slides:catches).Next(),shut?.30f:.34f,shut?1.15f:1.1f,0);
+            // In a storm keep just the catch opening or the seal closing.
+            float slide=1-(game.weather.StormSound?.OnFoot ?? 0);
+            Play(hinge,(shut?slides:catches).Next(),shut?.30f*slide:.34f,shut?1.15f:1.1f,0);
             // The slide ends on the seal, or follows the catch.
-            Play(seal,(shut?seals:slides).Next(),shut?.30f:.24f,shut?1.28f:.92f,shut?.16f:.05f);
+            Play(seal,(shut?seals:slides).Next(),shut?.30f:.24f*slide,shut?1.28f:.92f,shut?.16f:.05f);
         }
 
         internal void Breathe(float volume,float exhaleFlow,float effort,float visor,float alarm=0)
@@ -124,6 +126,7 @@ namespace Heliopause
 
         internal void Fright() => fright=1;
 
+        internal float Danger => Mathf.Max(Mathf.Max(Starved,fright),Mathf.Max(alarm,Mathf.Clamp01(game.Distress)));
         // Below about a tenth of the bottle the valve starts to starve.
         internal float Starved => game.OnSuit ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,13,game.Air)) : 0;
 
@@ -163,6 +166,8 @@ namespace Heliopause
             said=effort>.58f || Starved>0 || alarm>.2f ? 1 : Mathf.Max(adrift ? .5f : 0,Mathf.Clamp01((5-breaths)/4f));
             told=Mathf.MoveTowards(told,said*Mathf.Lerp(owner.Others,1,Mathf.Max(Starved,Mathf.Max(fright,adrift ? 1 : 0))),dt/1.2f);
             float near=worn?Near*settings.breath*told:0;
+            if(game.weather.StormSound is StormAudio storm)
+                near*=Mathf.Lerp(1,Mathf.Clamp01(Danger*4),storm.OnFoot);
             float peak=Mathf.Lerp(RestFlow,HardFlow,effort*effort);
             float moving=Mathf.Clamp01(flow/peak);
             for(int i=0;i<2;i++)

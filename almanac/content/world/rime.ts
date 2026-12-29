@@ -3,12 +3,12 @@ import { facts } from "../../lib/source";
 // to fainting at -62 °C, and Outfit.cs, field suit to -10 and deep cold suit to -130 °C.
 // Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long, 8 to 10 openings at each end, a third to half
 // with a tower. Towers: LifeBreathstack.cs, 6 to 15.6 m, Horizon 7200 m. Scope: Changes.txt 0178. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
-// Runtime/LifeFog.cs, LifeTide.cs.
+// Runtime/LifeFog.cs, LifeTide.cs, LifeFrost.cs (MouthFog, Wicks), LifeRedwick.cs (Tremor).
 export default {
   name: "Rime",
   order: 4,
   since: "0008",
-  changed: "0178",
+  changed: "0180",
   related: ["system", "lumen", "vesper", "ochre"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
@@ -36,10 +36,18 @@ export default {
     },
     {
       heading: "Breathstacks",
-      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Use the 6× scope to spot one from 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore.",
+      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Use the 6× scope to spot one from 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore. At night the fog settles in the hollows on that side.",
       picture: {
         src: "/rime-towers.webp",
         alt: "Three towers of ice stand along a thin crack in the snow, with a dark opening between two of them.",
+      },
+    },
+    {
+      heading: "Redwick",
+      body: "Look down a frosted opening without a tower. In calm, bright sun, dark plumes rise from pale tubes as air rushes out. Stop more than 5 m away on foot. A running step can make the plumes fold away from 10 m off.",
+      picture: {
+        src: "/rime-redwick.webp",
+        alt: "Dark brush-like plumes on ribbed tubes line the icy opening beside a cloud of fog.",
       },
     },
   ],

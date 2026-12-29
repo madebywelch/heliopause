@@ -138,7 +138,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(game.Way?.CabinView==null) Sightlines.Mask(game,game.eyes);
+            Sightlines.Mask(game,game.eyes);
             float dt = Time.unscaledDeltaTime;
             float fov = game.eyes.fieldOfView;
             float angle = tracking ? Quaternion.Angle(previousRotation,transform.rotation) : 0;

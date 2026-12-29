@@ -1,23 +1,23 @@
 // Runtime/RobotFrame.cs, RobotPlan.cs, RobotCrew.cs, HomeBoard.cs, HomeFrames.cs, HomeShape.cs.
 import { photos, work } from "../../lib/home";
-import { kg } from "../../lib/stock";
+import { fitting } from "../../lib/stock";
 // Runtime/RobotFrame.cs (Orders), RobotCrew.cs (CanPair).
 export default {
   name: "Builder robot",
   since: "0111",
-  changed: "0178",
+  changed: "0180",
   hero: photos.builder,
   summary: "A builder robot hauls steel, closes frames and lays landing pads.",
   action: "Draw the room, then place Robot from slot 2 on the Robots page near an outside wall.",
   facts: [
-    ["With charger", String(kg("Charger")), "kg"],
+    fitting("Charger", "With charger"),
     ["Per trip", "30", "kg"],
     ["Onboard battery", "1.2", "kWh"],
   ],
   sections: [
     {
       heading: "Send or recall",
-      body: "Aim the Builder at a bare frame. Press Option + E on Mac or Alt + E on Windows. The order reserves the full cost to finish it. Order more frames the same way. A lone robot takes them in turn. If a route is blocked, it tries the next frame and comes back later. Repeat the command on a queued frame to reclaim its materials. Hold E alone for parts you can reach only from inside.",
+      body: "Aim the Builder at a bare frame. Press Option + E on Mac or Alt + E on Windows. The order reserves the full cost to finish it. Order more frames the same way. A lone robot takes them in turn. If a route is blocked, it tries the next frame and comes back later. Aim at the waiting frame to read the reason beside Queued, even as a guest. Repeat the command on a queued frame to reclaim its materials. Hold E alone for parts you can reach only from inside.",
       picture: photos.house,
     },
     {

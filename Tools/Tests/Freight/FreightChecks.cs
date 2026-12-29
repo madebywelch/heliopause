@@ -42,9 +42,6 @@ namespace Heliopause
             {
                 if(!SessionState.GetBool(Running,false) ||
                    type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
-                // Unity 6000.7 may race its own search index during editor startup.
-                if(message.Contains("ArgumentOutOfRangeException") && stack.Contains("UnityEditor.Search.SearchDatabase") &&
-                   stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") && !stack.Contains("Heliopause.")) return;
                 SessionState.SetBool(Running,false);
                 Debug.Log($"FAIL {message}\n{stack}");
                 EditorApplication.Exit(1);

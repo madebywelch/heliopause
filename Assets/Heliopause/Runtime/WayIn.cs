@@ -66,7 +66,6 @@ namespace Heliopause
         internal (HomeSite site,Vector3 feet)? Floor;
         internal float Settling, Resting;
         internal int Frames, Steady;
-        internal (int mask,CameraClearFlags clear)? CabinView;
         // What a frame takes here, so that a pause stands out on any machine.
         internal float Pace=1/60f;
         internal string Fault {get;private set;}
@@ -305,7 +304,6 @@ namespace Heliopause
         internal void LeaveWay()
         {
             if(!Boarding) return;
-            RestoreCabinView();
             var left=way;
             left.Close();
             if(view) view.Back();
@@ -361,16 +359,8 @@ namespace Heliopause
             if(packed && way.Load.progress>=.9f && (!view || view.Listed)) way.Load.allowSceneActivation=true;
         }
 
-        void RestoreCabinView()
-        {
-            if(way.CabinView is not {} full) return;
-            (eyes.cullingMask,eyes.clearFlags)=full;
-            way.CabinView=null;
-        }
-
         void Prepare(float dt)
         {
-            RestoreCabinView();
             bool shadersWereReady=Pipelines.Ready;
             PrepareSite(dt);
             way.Count(WayIn.Step.Flight,1,1,true);
@@ -384,23 +374,8 @@ namespace Heliopause
             // Keep the last cold shader job out of the first draw.
             if(!shadersWereReady && Pipelines.Cold) return;
             eyes.enabled=true;
-            // Metal still compiles fragment shaders on the first draw. Separate
-            // post effects, sky, sea and ground under cover. The render thread
-            // can finish a frame later, so give each view two frames.
-            const int perView=2;
-            int extra=view && Pipelines.Cold && rehearsed==0 ? 4*perView : 0;
-            if(way.Frames<extra)
-            {
-                way.CabinView=(eyes.cullingMask,eyes.clearFlags);
-                if(way.Frames<perView) eyes.clearFlags=CameraClearFlags.SolidColor;
-                eyes.cullingMask&=(way.Frames/perView) switch
-                {
-                    2=>1<<Sightlines.Sea,
-                    3=>1<<Sightlines.Landscape,
-                    _=>0
-                };
-            }
-            if(way.Frames++<extra+perView) return;
+            // Give the render thread two covered frames with the full view.
+            if(way.Frames++<2) return;
             way.Frames=0;
             if(view) view.Mute();
             way.Aboard=true;

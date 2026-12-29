@@ -5,7 +5,7 @@ import { kg, shell } from "../../lib/stock";
 export default {
   name: "First home",
   since: "0047",
-  changed: "0176",
+  changed: "0179",
   summary: "A home is a room you build from stock in your ship or pack.",
   action: "Choose Free flight, step outside Swift on Vesper and press 4 for the Builder.",
   hero: photos.house,
@@ -35,12 +35,12 @@ export default {
     },
     {
       heading: "Leave a way in",
-      body: "Hold Q. Click to change pages until you see Shell. Press 5 for Door, release Q and click a wall frame. Hold E to close the panels. If you run short, bring more building crates and hold E again.",
+      body: "Hold Q. Click to change pages until you see Shell. Press 5 for Door, release Q and click a wall frame. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again.",
       picture: photos.builder,
     },
     {
       heading: "Bring the room to life",
-      body: "Press 4 to stow the Builder, then E to open the door. Inside, press 4 again. Hold Q and turn to Machines. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
+      body: "Press 4 to stow the Builder, then E to open the door. Inside, press 4 again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
       picture: photos.inside,
     },
     {

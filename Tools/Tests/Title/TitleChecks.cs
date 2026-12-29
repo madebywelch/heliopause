@@ -44,9 +44,6 @@ namespace Heliopause
                 var check=new GameObject("Title checks").AddComponent<TitleChecks>();
                 DontDestroyOnLoad(check);
                 Application.logMessageReceived+=(message,stack,type)=>{
-                    // Batch indexing can start before the editor's search database exists.
-                    if(message.StartsWith("ArgumentOutOfRangeException",StringComparison.Ordinal) &&
-                        stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") && !stack.Contains("Heliopause.")) return;
                     if(type==LogType.Exception || type==LogType.Assert || type==LogType.Error)
                     {
                         File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
@@ -437,25 +434,31 @@ namespace Heliopause
                 "only the expected flight rig remains");
         }
 
-        // Compare the published ship figures with the actual flight rig.
         void CheckFigures(ShipType ship)
         {
-            var shown=new ShipFigures(ship);
             var mass=game.Mass;
-            // The ledger has the same slots on every ship, also on one that is not built for cases.
-            int cases=ship.Carries ? game.Manifest.Capacity : 0;
-            Require(shown.EmptyKg==mass.DryKg && shown.Cases==cases && shown.Vehicles==game.Vehicles.Count,
-                $"empty weight, cases and vehicles match the live ship, shown/live: {shown.EmptyKg:F0}/{mass.DryKg:F0} kg, {shown.Cases}/{cases} cases, {shown.Vehicles}/{game.Vehicles.Count} vehicles");
+            Require(ship.DryKg==mass.DryKg && game.Vehicles.Count==(ship.Trike ? 2 : 0),
+                $"live ship has the expected dry weight and vehicles, {mass.DryKg:F0} kg, {game.Vehicles.Count} vehicles");
             Require(!game.Poor && Mathf.Abs(mass.StoreKg-HomeLedger.Issued-game.Pack.Store.Kg-game.Stores.Kg)<.1f,
                 $"free flight weighs stock, stores and pack exactly once: poor={game.Poor}, outside={game.Outside}, kg={mass.StoreKg}, stock={HomeLedger.Issued}, stores={game.Stores.Kg}, pack={game.Pack.Store.Kg}");
-            float space=float.IsPositiveInfinity(mass.RatedKg)?shown.CargoKg:mass.RatedKg-mass.LoadKg;
-            Require(mass.CargoKg==0 && Mathf.Abs(shown.FullKg-space-mass.Kilograms)<1,
-                $"full weight is the provisioned ship plus its remaining payload, {shown.FullKg-space:F0} kg stocked, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");
-            float heaviest=0;
-            for(int from=0;from<OceanWorld.WorldCount;from++)
-            for(int to=0;to<OceanWorld.WorldCount;to++)
-                if(from!=to) heaviest=Mathf.Max(heaviest,CourierManifest.CargoFixture.Sample(from,to,FreightKind.Trade).Kilograms);
-            Require(heaviest>0 && shown.CargoKg>=heaviest*shown.Cases && ShipFigures.CaseKg<=heaviest+.01f,"cargo weight is what the depots hand out");
+            // A rated load includes provisions. Otherwise weigh the full free flight kit.
+            float full=ship.DryKg+WaterState.FreshCapacity;
+            float space=0;
+            if(float.IsPositiveInfinity(ship.LoadKg))
+            {
+                full+=HomeLedger.Issued;
+                for(int i=1;i<Items.Count;i++) full+=Items.Of((Inventory.Tool)i).Kg;
+                foreach(var item in Expedition.FreeGoods) full+=Expedition.FreeBars(item)*Items.Of(item).Kg;
+                if(ship.Trike) full+=VehicleSpec.Trike.Kilograms(TrikeTether.Capacity,CellLedger.Issued)
+                    +VehicleSpec.Drover.Kilograms(TrikeTether.Capacity,CellLedger.Bays);
+            }
+            else
+            {
+                full+=ship.LoadKg;
+                space=mass.RatedKg-mass.LoadKg;
+            }
+            Require(mass.CargoKg==0 && Mathf.Abs(full-space-mass.Kilograms)<1,
+                $"full weight is the provisioned ship plus its remaining payload, {full-space:F0} kg stocked, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");
             var hull=new Bounds();
             bool any=false;
             foreach(var part in game.Model.Parts)
@@ -464,8 +467,8 @@ namespace Heliopause
                 if(any) hull.Encapsulate(part.Bounds); else hull=part.Bounds;
                 any=true;
             }
-            Debug.Log($"TITLE {ship.Name} hull {hull.size:F2} shown {shown.Size:F2}");
-            Require(any && Mathf.Abs(hull.size.z-shown.Size.z)<1.2f && Mathf.Abs(hull.size.x-shown.Size.x)<1.2f,"length and width match the model");
+            Debug.Log($"TITLE {ship.Name} hull {hull.size:F2} specified {ship.Size:F2}");
+            Require(any && Mathf.Abs(hull.size.z-ship.Size.z)<1.2f && Mathf.Abs(hull.size.x-ship.Size.x)<1.2f,"length and width match the model");
         }
 
         // The site gets ready out of sight and then stands still.
