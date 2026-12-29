@@ -741,10 +741,14 @@ namespace Heliopause
             var old=ledger.Sites.First(s=>s.Name!="Tents");
             Check(old.Fittings.Count==4 && old.Lockers.Count==1 && Math.Abs(old.Power.Batteries[0].Charge-7.5)<.01 && Math.Abs(old.Air.Rooms[0].Oxygen-81.25)<.01 && old.Parts.Values.Select(p=>p.Colour).Distinct().Count()==4,"with its locker, its charge, its air and all four colours");
             var again=HomeRecord.Capture(ledger,0);
+            var next=new HomeLedger();
+            HomeRecord.Restore(again,next,0,hill);
+            var reloaded=next.Sites.First(s=>s.Name=="Old Harbour");
+            Check(reloaded.Stock==old.Stock && reloaded.Lockers[1].Holds(Inventory.Tool.Kit)==0,"Old Harbour adds its locker crate to stock only once");
             for(int i=0;i<2;i++) Quiet(again.Sites[i].Panels==record.Sites[i].Panels && again.Sites[i].Fittings==record.Sites[i].Fittings,"byte for byte");
             Check(true,"written again, they are the same bytes");
         }
-        static readonly (int stock,(int,int,int,int) tents,(int,int,int,int) house) Kept=(37912,(30,150,5,0),(38,1778,2,310));
+        static readonly (int stock,(int,int,int,int) tents,(int,int,int,int) house) Kept=(37912,(30,150,5,0),(38,1778,2,310+Items.KitKg));
         const string Build0059=
             "{\"Present\":true,\"Stock\":37912,\"Sites\":[{\"Id\":1,\"Stock\":0,\"Revision\":5,\"Anchor\":{\"World\":0,\"East\":0.0,\"North\":0.0,\"Level\":20.399999618530273,\"Heading\":0.0},\"Radius\":170000"+
             "0.0,\"Name\":\"Tents\",\"Panels\":\"EAoHABEqCAEwSggBECoIABBKCvgQDgkAcAoHAHEqCAGQSggBcCoIAHBKCuhwDgkA0AoHANEqCAHwSggB0CoIANBKCtjQDgkAMAsHADErCAFQSwgBMCsIADBLCsgwDwkAkAsHAJErCAGwS"+

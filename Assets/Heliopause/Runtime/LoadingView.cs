@@ -176,10 +176,9 @@ namespace Heliopause
             if(!emblem) emblem=Insignia();
             float x=Mathf.Max(58,w*.063f), y=h*.082f;
             GUI.color=new Color(1,1,1,alpha);
-            GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
+            Masthead(new Rect(x-5,y,78,78),emblem);
             GUI.color=Color.white;
-            Text(x+90,y+13,"H E L I O P A U S E",34,Faint(frost,alpha),435);
-            Text(x+92,y+55,masthead,14,Faint(water,alpha),350);
+            Text(x+98,y+59,masthead,14,Faint(water,alpha),350);
         }
 
         void List(WayIn shown,float w,float h,float alpha)

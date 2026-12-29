@@ -1,0 +1,7 @@
+<!-- The name beside the mark. Same 64 unit grid: it begins 84 to the right and 16 down from the corner of Mark.svg. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="32" viewBox="84 16 380 32">
+  <g transform="translate(85 18)" fill="none" stroke="#F5F3EB" stroke-width="3.5">
+  <path d="M2 0v28M2 14h28M30 0v28M71 2H44v24h27M44 14h22M84 0v26h26M122 0v28"/>
+  <rect x="137" y="1.5" width="31" height="25" rx="10"/>
+  <path d="M182 28V2h20q8 0 8 7t-8 7h-20M217 28 232 1.8h2L249 28m-28-8h24M261 0v17q0 9.5 10 9.5h9q10 0 10-9.5V0M331 8Q331 1.5 323 1.5h-11q-8 0-8 6.25 0 5.75 7 6l14 .5q7 .25 7 6 0 6.25-8 6.25h-12q-9 0-9-7M374 2h-28v24h28M346 14h22"/></g>
+</svg>

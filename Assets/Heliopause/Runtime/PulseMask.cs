@@ -13,11 +13,12 @@ namespace Heliopause
         void Start() => pulseMask=new PulseMask(this);
 
         // IMGUI has no guarantee of seeing the main camera's depth attachment.
-        // Keep only the pixels where a pressure pane passed its normal depth test.
+        // Inside, show the scan through glass. Outside, exclude glass and hull.
         sealed class PulseMask : ScriptableRenderPass, System.IDisposable
         {
             readonly Instruments hud;
             readonly ShaderTagId pane=new("SRPDefaultUnlit");
+            readonly ShaderTagId hull=new("UniversalForwardOnly");
             Material pen;
             RTHandle mask;
             int drawn=-1;
@@ -34,7 +35,7 @@ namespace Heliopause
                 var game=hud.game;
                 if(!game || camera!=game.eyes) return;
                 drawn=-1;
-                if(!hud.isActiveAndEnabled || game.Exterior || game.Seat!=Expedition.Station.Helm ||
+                if(!hud.isActiveAndEnabled || game.Seat!=Expedition.Station.Helm ||
                     !game.avionics || !game.avionics.OreMode || !Glowing(game.avionics.Minerals) ||
                     !game.Settings.hud || !game.Settings.markers || game.Map.Open || game.Paused || !hud.CanShowPin())
                 {
@@ -56,7 +57,8 @@ namespace Heliopause
 
             sealed class Data
             {
-                internal RendererListHandle panes;
+                internal RendererListHandle panes,skin;
+                internal bool exterior;
                 internal PulseMask owner;
             }
 
@@ -79,12 +81,24 @@ namespace Heliopause
                     renderQueueRange=new RenderQueueRange(glass,glass),
                     overrideMaterial=pen, overrideMaterialPassIndex=1
                 });
+                data.exterior=hud.game.Exterior;
+                if(data.exterior)
+                {
+                    data.skin=graph.CreateRendererList(new RendererListDesc(hull,frame.Get<UniversalRenderingData>().cullResults,view.camera)
+                    {
+                        renderQueueRange=RenderQueueRange.opaque,
+                        renderingLayerMask=HullFinish.Lamplit|HullFinish.Sunlit|HullFinish.Merged,
+                        overrideMaterial=pen, overrideMaterialPassIndex=1
+                    });
+                    builder.UseRendererList(data.skin);
+                }
                 data.owner=this;
                 builder.UseRendererList(data.panes);
                 builder.SetRenderAttachment(output,0);
                 builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.Read);
                 builder.SetRenderFunc(static (Data data,RasterGraphContext context) =>
                 {
+                    if(data.exterior) context.cmd.DrawRendererList(data.skin);
                     context.cmd.DrawRendererList(data.panes);
                     data.owner.drawn=Time.frameCount;
                 });
@@ -93,6 +107,7 @@ namespace Heliopause
             internal Material Pen(float w,float h)
             {
                 if(drawn!=Time.frameCount || mask==null) return null;
+                pen.SetFloat("_Exterior",hud.game.Exterior?1:0);
                 pen.SetTexture("_Pane",mask.rt);
                 pen.SetVector("_PaneScale",new Vector4(1/w,1/h,.25f/mask.rt.width,.25f/mask.rt.height));
                 return pen;

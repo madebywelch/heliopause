@@ -17,6 +17,7 @@ Shader "Heliopause/Scan windows"
             TEXTURE2D(_Pane);
             SAMPLER(sampler_Pane);
             float4 _PaneScale;
+            half _Exterior;
             struct Pixel { float4 position : SV_POSITION; half4 color : COLOR; float2 uv : TEXCOORD0; };
 
             Pixel Vert(float3 vertex : POSITION,half4 color : COLOR)
@@ -34,7 +35,7 @@ Shader "Heliopause/Scan windows"
                 // .75*.75 coverage. A straight pane edge still gets .75.
                 half a=SAMPLE_TEXTURE2D(_Pane,sampler_Pane,i.uv-_PaneScale.zw).r;
                 half b=SAMPLE_TEXTURE2D(_Pane,sampler_Pane,i.uv+_PaneScale.zw).r;
-                clip(min(a,b)-.7);
+                clip((_Exterior ? 1-max(a,b) : min(a,b))-.7);
                 return i.color;
             }
             ENDHLSL
@@ -43,11 +44,24 @@ Shader "Heliopause/Scan windows"
         {
             Cull Off ZWrite Off ZTest LEqual ColorMask R
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            float4 Vert(float3 vertex : POSITION) : SV_POSITION { return TransformObjectToHClip(vertex); }
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            struct Attributes
+            {
+                float3 position : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            float4 Vert(Attributes v) : SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                return TransformObjectToHClip(v.position);
+            }
             half4 Frag() : SV_Target { return half4(1,0,0,1); }
             ENDHLSL
         }

@@ -236,3 +236,53 @@ fn a_store_that_was_changed_is_noticed() {
     bad(publish(76, true, false), "never published one");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A bad build is taken back: launchers out there get the files of the one before by themselves, and later the next build.
+#[test]
+fn a_bad_build_is_taken_back() {
+    let root = std::env::temp_dir().join(format!("heliopause-again-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let out = root.join("store");
+    let desk = Desk { root: root.clone(), address: String::new() };
+    let publish = |build: u32, big: &[u8], again: Option<u32>| {
+        let folder = desk.folder(build, big);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_publish"));
+        command.args(["feed", "--out"]).arg(&out).arg("--windows").arg(&folder).arg("--changes").arg(root.join(format!("changes{build}")));
+        if let Some(bad) = again { command.args(["--build", &build.to_string(), "--again", &bad.to_string()]); }
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        writeln!(child.stdin.take().unwrap(), "{}", BASE64.encode([7; 32])).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let refused = |out: Output, why: &str| { let said = String::from_utf8_lossy(&out.stderr).into_owned(); assert!(!out.status.success() && said.contains(why), "{said}"); };
+    let player = |name: &str| { let mut b = Bench::new(name); b.store.system = "windows".into(); b };
+    let show = |b: &Bench| *b.host.files.lock().unwrap() = fs::read_dir(&out).unwrap().flatten().map(|e| (e.file_name().into_string().unwrap(), fs::read(e.path()).unwrap())).collect();
+    let plays = |b: &Bench, number: u32, big: &[u8]| { let now = b.store.current().unwrap(); b.store.ready(&now).unwrap(); assert_eq!(now.release.build, number); assert!(fs::read(now.folder.join("Game_Data/big.assets")).unwrap() == big); };
+    let (good, bad, next) = (noise(3, 3_000_000), noise(4, 3_000_000), noise(5, 3_000_000));
+    // One takes every build, one went back by hand, one was away while the bad build was out, one comes later.
+    let (every, back, away, late) = (player("again-every"), player("again-back"), player("again-away"), player("again-late"));
+
+    fine(publish(165, &good, None));
+    for b in [&every, &back, &away] { show(b); assert!(b.go().unwrap()); }
+    fine(publish(166, &bad, None));
+    for b in [&every, &back] { show(b); assert!(b.go().unwrap()); plays(b, 166, &bad); }
+    back.store.go_back().unwrap();
+
+    refused(publish(165, &good, None), "older than the one in the feed");
+    refused(publish(165, &good, Some(165)), "cannot take the place");
+    refused(publish(164, &good, Some(165)), "older than the one in the feed");
+    fine(publish(165, &good, Some(166)));
+    for b in [&every, &back, &away, &late] {
+        show(b);
+        b.sent();
+        assert!(b.go().unwrap());
+        plays(b, 166, &good);
+        assert_eq!(b.store.current().unwrap().release.notes, ["This is build 0165 again", "One", "Two", "Three"]);
+        assert!(!b.go().unwrap(), "it comes once");
+    }
+    assert!(every.sent() < 100_000, "the good files still lie on the computer");
+
+    fine(publish(167, &next, None));
+    for b in [&every, &back, &away, &late] { show(b); assert!(b.go().unwrap()); plays(b, 167, &next); }
+    fs::remove_dir_all(&root).unwrap();
+}

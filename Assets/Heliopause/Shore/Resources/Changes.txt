@@ -1,3 +1,9 @@
+0167
+- Reservoir scans show names and reach the edge of the view
+- A new mark in the menus, while loading and as the app icon
+- New journey keeps your newer flight and backup after a rollback
+- Socks and boots no longer clip through narrow sills
+
 0166
 - Guests see the first robot keep working when a second one joins
 - No bright circle follows the Swift over Ochre and Lumen

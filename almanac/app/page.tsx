@@ -1,0 +1,46 @@
+import { entries } from "../lib/entries";
+export default function Home() {
+  return (
+    <>
+      <section className="cover relative">
+        <img
+          src="/orbit.webp"
+          alt="Kestrel above the blue edge of Vesper."
+          width="1680"
+          height="945"
+        />
+        <div>
+          <h1>Almanac</h1>
+          <p>
+            A field guide to the worlds and ships of Heliopause, a first-person space exploration
+            game.
+          </p>
+        </div>
+      </section>
+      <div className="grid md:grid-cols-2 gap-8">
+        {Object.entries(entries).map(([id, e]) => (
+          <a key={id} href={`/${id}/`} className="story">
+            <img src={e.hero.src} alt={e.hero.alt} width="1440" height="810" />
+            <p className="label">{e.kind}</p>
+            <h2 className="flex items-center justify-between">
+              {e.name}
+              <span aria-hidden="true">↗</span>
+            </h2>
+            <p>{e.summary}</p>
+          </a>
+        ))}
+      </div>
+      <figure className="system grid md:grid-cols-2 items-center gap-6">
+        <figcaption>
+          <p className="label">The solar system</p>
+          <h2>From Ochre to Rime</h2>
+          <p>
+            Start on Vesper. Head inward for the heat of Ochre or outward to the snowfields of Lumen
+            and its frozen moon, Rime.
+          </p>
+        </figcaption>
+        <img src="/orbits.svg" alt={entries.vesper.drawing.alt} width="520" height="178" />
+      </figure>
+    </>
+  );
+}

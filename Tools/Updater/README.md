@@ -36,4 +36,14 @@ For a separate distribution, set `FEED_URL` to your HTTPS origin without a trail
 
 The client reads `feed.json`, a signed description of the available builds. Each build references a compressed file list and content-addressed packs. [download.rs](src/download.rs) handles progress, cancellation and resuming partial downloads. [report.rs](src/report.rs) creates local diagnostic archives.
 
+## Take a bad build back
+
+Publish the last good build under the number of the bad one. If 0166 is bad and 0165 was good:
+
+```sh
+./publish.sh --windows FOLDER_OF_0165 --build 165 --again 166 --changes CHANGES_OF_0165
+```
+
+For the Mac feed give `--mac Heliopause.app` instead. Every launcher loads the files of 0165 by itself, mostly from what is still on the computer, and takes 0167 as usual. The launcher shows 0166 with the line "This is build 0165 again", the game itself says 0165. Use the number of the newest build: a higher one would keep the next real build away. Try it with `--to FOLDER` first. A save in a format that only the bad build knows does not open until a newer build comes.
+
 Inter Regular and SemiBold are distributed under the [SIL Open Font License 1.1](assets/Inter-OFL.txt). See the [project notices](../../NOTICE.md) for licensing.

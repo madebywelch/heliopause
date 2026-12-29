@@ -30,7 +30,7 @@ namespace Heliopause
         Task pending;
         // Callers can reuse a record. Only a successful publish advances the disk format.
         int committedVersion=JourneyRecord.Schema;
-        bool newerVersion;
+        internal bool NewerVersion { get; private set; }
         internal bool Recovered { get; private set; }
         internal string Problem { get; private set; }
 
@@ -38,7 +38,7 @@ namespace Heliopause
         {
             file=Path.Combine(directory,"Journey.sav");
             latest=Read(file);
-            if(latest!=null || newerVersion) return;
+            if(latest!=null || NewerVersion) return;
             latest=Read(file+".bak");
             Recovered=latest!=null;
         }
@@ -64,7 +64,7 @@ namespace Heliopause
                 {
                     // Loading a stale backup would let the next autosave
                     // overwrite a flight made by a newer installation.
-                    newerVersion=true;
+                    NewerVersion=true;
                     Problem="Newer game required";
                     return null;
                 }
@@ -75,7 +75,7 @@ namespace Heliopause
                 {
                     if(record!=null && (record.Version>JourneyRecord.Schema || record.SchemaForOrders()>JourneyRecord.Schema))
                     {
-                        newerVersion=true;
+                        NewerVersion=true;
                         Problem="Invalid queued work";
                         return null;
                     }
@@ -156,6 +156,7 @@ namespace Heliopause
                 return false;
             }
             latest=record;
+            NewerVersion=false;
             Recovered=false;
             Problem=null;
             return true;
@@ -197,6 +198,13 @@ namespace Heliopause
             }
             string backup=file+".bak";
             Stage(file);
+            if(NewerVersion)
+            {
+                // Move the backup first so an interruption cannot revive a stale flight.
+                string archive=file+".newer-"+Guid.NewGuid().ToString("N");
+                if(File.Exists(backup)) File.Move(backup,archive+".bak");
+                if(File.Exists(file)) File.Move(file,archive);
+            }
             if(version==committedVersion)
             {
                 Publish(file,alone?null:backup);

@@ -1,0 +1,6 @@
+{
+  "files": { "includes": ["app/**", "lib/**", "content/**", "*.mjs", "next.config.ts"] },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": { "rules": { "performance": { "noImgElement": "off" } } }
+}

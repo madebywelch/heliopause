@@ -31,15 +31,12 @@ namespace Heliopause
                 float distance=Vector3.Distance(position,game.eyes.transform.position);
                 if(distance<.5f || distance>2*sweep.Reach) continue;
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));
-                if(fade>0 && distance<950) TraceDeposit(hit,w,h,bottom,fade*Mathf.Clamp01((950-distance)/250));
-                if(marked<6 && elapsed>=OreSweep.GlowSeconds-.5f &&
+                if(fade>0 && distance<950) TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250));
+                if(marked<6 && (hit.Liquid || elapsed>=OreSweep.GlowSeconds-.5f) &&
                     DepositTag(hit,position,w,h,scale,bottom,distance,i<0)) marked++;
             }
-            // Navigation captions stay on the HUD. The sweep and the deposit
-            // itself must be seen through this frame's actual windows.
-            bool cabin=helm && !game.Exterior;
-            var pen=cabin?pulseMask?.Pen(w,h):null;
-            if(cabin && !pen) { lines.Clear(); return; }
+            var pen=helm?pulseMask?.Pen(w,h):null;
+            if(helm && !pen) { lines.Clear(); return; }
             if(scanFill.Count>0)
             {
                 if(!pen) Ink();
@@ -109,70 +106,64 @@ namespace Heliopause
             }
         }
 
-        void TraceDeposit(OreSweep.Echo hit,float w,float h,float bottom,float fade)
+        void TraceDeposit(OreSweep.Echo hit,float w,float h,float fade)
         {
             var body=hit.Solid;
-            Vector3 centre;
+            int count=0;
+            void Pixel(Vector4 clip) =>
+                veinPixels[count++]=new Vector2((1+clip.x/clip.w)*w*.5f,(1-clip.y/clip.w)*h*.5f);
             if(hit.Liquid)
             {
-                centre=SurfaceOffset(game,hit.Site.East,hit.Site.North,hit.Ground-hit.Pool.Depth);
-                veinPoints.Clear();
-                const int sides=24;
-                for(int i=0;i<sides;i++)
+                var centre=SurfaceOffset(game,hit.Site.East,hit.Site.North,hit.Ground-hit.Pool.Depth);
+                // The camera can be over the bed. Clip its ordered rim before
+                // dividing by depth so the part ahead of the eye stays visible.
+                const int sides=48;
+                const float near=.1f;
+                var previous=Project(deck*(centre+Vector3.forward*hit.Pool.Radius));
+                for(int i=1;i<=sides;i++)
                 {
                     float angle=i*(2*Mathf.PI/sides);
-                    veinPoints.Add(new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*hit.Pool.Radius);
+                    var offset=new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*hit.Pool.Radius;
+                    var current=Project(deck*(centre+offset));
+                    if((previous.w<near)!=(current.w<near))
+                        Pixel(Vector4.Lerp(previous,current,(near-previous.w)/(current.w-previous.w)));
+                    if(current.w>=near) Pixel(current);
+                    previous=current;
                 }
             }
             else
             {
-                centre=SurfaceOffset(game,body.x,body.z,body.y);
+                var centre=SurfaceOffset(game,body.x,body.z,body.y);
                 PulseShape.Sample(body,veinPoints);
-            }
-
-            // Skip a rim crossing the eye plane. Projecting through it would
-            // turn a close return into a shape covering the entire display.
-            int count=0;
-            foreach(var offset in veinPoints)
-            {
-                var point=offset;
-                if(!hit.Liquid)
+                foreach(var offset in veinPoints)
                 {
+                    var point=offset;
                     float ceiling=hit.Ground-body.y;
                     if(centre.sqrMagnitude<160*160 && OceanWorld.TryFloor(body.x+point.x,body.z+point.z,out float y))
                         ceiling=y-body.y;
                     point.y=Mathf.Min(point.y,ceiling);
+                    var clip=Project(deck*(centre+point));
+                    if(clip.w<.1f) return;
+                    Pixel(clip);
                 }
-                Vector4 clip=Project(deck*(centre+point));
-                if(clip.w<.1f) return;
-                veinPixels[count++]=new Vector2((1+clip.x/clip.w)*w*.5f,(1-clip.y/clip.w)*h*.5f);
             }
             int n=PulseHull.Outline(veinPixels,count,contour);
             if(n<3) return;
             Color ink=hit.Tint.gamma;
             var sum=Vector2.zero;
-            int inside=0;
+            for(int i=0;i<n;i++) sum+=contour[i];
+            var middle=sum/n;
+            Color rim=ink;
+            ink.a=.055f*fade;
+            rim.a=.21f*fade;
             for(int i=0;i<n;i++)
             {
                 var a=contour[i];
                 var b=contour[(i+1)%n];
-                bool entering=a.y>bottom && b.y<=bottom;
-                if(!AboveBrow(ref a,ref b,bottom)) continue;
-                if(entering) veinPixels[inside++]=a;
-                veinPixels[inside++]=b;
                 GlowEdge(a,b,ink,.86f*fade,1.6f);
-            }
-            if(inside<3) return;
-            for(int i=0;i<inside;i++) sum+=veinPixels[i];
-            var middle=sum/inside;
-            Color rim=ink;
-            ink.a=.055f*fade;
-            rim.a=.21f*fade;
-            for(int i=0;i<inside;i++)
-            {
                 scanFill.Add((middle,ink));
-                scanFill.Add((veinPixels[i],rim));
-                scanFill.Add((veinPixels[(i+1)%inside],rim));
+                scanFill.Add((a,rim));
+                scanFill.Add((b,rim));
             }
         }
 

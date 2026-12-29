@@ -349,7 +349,8 @@ namespace Heliopause
             Check(Ask(CableAsk.Lever,1,0,HomeLever.Off,HomeLever.ToShip)==HomeRefusal.Changed && Ask(CableAsk.Lever,1,0,HomeLever.ToShip,HomeLever.FromShip)==HomeRefusal.None,"a lever that somebody moved first is not moved again");
             Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.PowerPost)==HomeRefusal.Plugged,"the post stays while its cable is out");
             ledger.Release(site,CableEnd.Left);
-            Check(site.Cable.Free && site.Cable.Count==1 && Ask(CableAsk.Stow)==HomeRefusal.Changed,"a ship that leaves lets go of it");
+            Check(site.Cable.Lies && !site.Cable.Plugged && site.Cable.Carrier==-1 && site.Cable.Count==1,"a departing ship leaves the plug on the ground");
+            Check(Ask(CableAsk.Stow)==HomeRefusal.None && site.Cable.Free && Ask(CableAsk.Stow)==HomeRefusal.Changed,"the loose cable reels in once");
             // Down to a quarter and no further.
             var bank=Bank(2,12);
             var ship=new PowerSupply();

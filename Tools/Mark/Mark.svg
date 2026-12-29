@@ -1,0 +1,6 @@
+<!-- The mark of Heliopause, 02 Bow shock. The one master: change it here, then run draw.sh. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="#F5F3EB">
+  <path d="M63 7C29 7 13 17 13 32s16 25 50 25C20 64 3 49 3 32S20 0 63 7Z"/>
+  <path id="inner" d="M60 18C42 18 30 23 30 32s12 14 30 14C36 51 20 43 20 32s16-19 40-14Z"/>
+  <circle cx="45" cy="32" r="8" fill="#FFC47D"/>
+</svg>

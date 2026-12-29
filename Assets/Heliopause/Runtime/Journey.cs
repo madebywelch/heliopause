@@ -98,7 +98,7 @@ namespace Heliopause
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
             if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); return; }
-            Keep();
+            if(!store.NewerVersion) Keep();
             owner=game;
             seed=sessionSeed;
             game.Map.ClearSurfacePins();

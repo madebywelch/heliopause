@@ -270,8 +270,9 @@ namespace Heliopause
             Fill(width-1,0,1,h,rail);
             Fill(0,0,width,2,line);
             Fill(0,0,128,2,water);
-            Text(40,24,"H E L I O P A U S E",22,frost);
-            Text(277,29,BuildLabel,15,muted,144);
+            if(!emblem) emblem=Insignia();
+            Masthead(new Rect(38,16,40,40),emblem);
+            Text(345,29,BuildLabel,15,muted,144);
             string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
                 game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
             bool live=game.Crew?.Active==true;

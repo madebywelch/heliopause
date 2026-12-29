@@ -400,6 +400,108 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // A real sweep at the starter's first seep. The other two ships put
+        // the worn and rebuilt pane streams through the same camera pass.
+        IEnumerator RecordScan()
+        {
+            Leg("scan");
+            Sit(Expedition.Station.Helm);
+            var hud=game.GetComponent<Instruments>();
+            var nav=game.avionics;
+            var sweep=nav.Minerals;
+            var old=(hud.enabled,game.Settings.hud,game.Settings.markers);
+            bool swift=game.Hull==ShipType.Swift;
+            PressurePane rebuilt=null;
+            void Picture(string name)
+            {
+                var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                try { File.WriteAllBytes(Path.Combine(Folder,name+".png"),shot.EncodeToPNG()); }
+                finally { UnityEngine.Object.Destroy(shot); }
+            }
+            try
+            {
+                hud.enabled=game.Settings.hud=game.Settings.markers=true;
+                if(swift && !game.EngineOn) game.HelmAction("Engine");
+                for(float t=0;t<90;t+=Time.unscaledDeltaTime)
+                {
+                    if(game.Paused) game.SetPaused(false);
+                    if(OreSweep.AtHelm(game) && game.weather.TerrainReady && nav.MapMount &&
+                        (!swift || game.DriveReady && !game.Starting)) break;
+                    yield return null;
+                }
+                if(!OreSweep.AtHelm(game) || !game.weather.TerrainReady || !nav.MapMount)
+                    throw new InvalidOperationException("Survey needs the helm, loaded terrain and powered instruments");
+                var look=Quaternion.identity;
+                if(swift)
+                {
+                    var oil=game.Drill.Finder.First;
+                    if(!oil.Valid || !oil.Seep || oil.Kind!=Pool.Oil || !game.DriveReady || game.Starting)
+                        throw new InvalidOperationException("Survey needs the starter seep and a ready drive");
+                    double east=oil.East-55, north=oil.North-360;
+                    float height=OceanWorld.Ground(east,north)+120;
+                    game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,Vector3.zero);
+                    if(!game.Holding) game.HelmAction("Hover");
+                    float down=Mathf.Atan2(height-OceanWorld.Height(oil.East,oil.North),360)*Mathf.Rad2Deg;
+                    look=Quaternion.Euler(down+2,4,0);
+                    yield return For(3,_=>game.StopTurn(look));
+                }
+                else if(game.Hull==ShipType.Kestrel)
+                {
+                    // Real damaged-glass mesh, with its float3 UVs, without
+                    // punching the hull or persisting a damage record.
+                    rebuilt=(PressurePane)typeof(HullDamage).GetField("forward",Hidden).GetValue(game.damage);
+                    if(rebuilt==null) throw new InvalidOperationException("No Kestrel forward glazing");
+                    typeof(PressurePane).GetMethod("Rebuild",Hidden).Invoke(rebuilt,null);
+                }
+                if(!nav.OreMode) nav.SwitchScan();
+                if(!nav.OreMode || game.Exterior || game.InOrbit)
+                    throw new InvalidOperationException("Survey could not open the helm ore scanner");
+                yield return new WaitForEndOfFrame();
+                if(swift) Picture("scan-clear");
+                nav.Pulse();
+                double deadline=Time.realtimeSinceStartupAsDouble+180;
+                while(!sweep.Active || sweep.Age<1.23f)
+                {
+                    if(!sweep.Running || sweep.Failed || Time.realtimeSinceStartupAsDouble>=deadline)
+                        throw new InvalidOperationException("Ore sweep did not reach the window");
+                    if(game.Paused) game.SetPaused(false);
+                    if(swift) game.StopTurn(look);
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                var pane=hud.SurveyPane(out int fill);
+                if(!pane || pane.graphicsFormat!=UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm ||
+                    !sweep.Active || !sweep.Running || game.Exterior || (swift && (fill<3 || sweep.Count==0)))
+                    throw new InvalidOperationException($"Missing {game.Hull.Name} scan. Pane {pane?.graphicsFormat}, active {sweep.Active}, running {sweep.Running}, outside {game.Exterior}, fill {fill}, hits {sweep.Count}, age {sweep.Age}");
+                if(swift) Picture("scan");
+                var read=AsyncGPUReadback.Request(pane,0);
+                read.WaitForCompletion();
+                if(read.hasError) throw new InvalidOperationException("Cannot read scan windows");
+                var pixels=read.GetData<byte>().ToArray();
+                int visible=0;
+                foreach(byte p in pixels) if(p>127) visible++;
+                if(pixels.Length!=pane.width*pane.height || visible<pixels.Length/100 || visible>pixels.Length*.99f)
+                    throw new InvalidOperationException("Scan mask must contain both window and frame pixels");
+                File.WriteAllBytes(Path.Combine(Folder,"windows.r8"),pixels);
+                Debug.Log($"PERF scan {game.Hull.Name} R8 {pane.width}x{pane.height} visible {visible} fill {fill} hits {sweep.Count}");
+                if(swift)
+                {
+                    yield return Tap(Key.V);
+                    yield return new WaitForEndOfFrame();
+                    if(!game.Exterior || !sweep.Active || !hud.SurveyOutside)
+                        throw new InvalidOperationException("Missing exterior survey ink");
+                    Debug.Log("PERF scan exterior DebugLines");
+                }
+            }
+            finally
+            {
+                rebuilt?.Repair();
+                sweep.Clear();
+                nav.ResetScan();
+                (hud.enabled,game.Settings.hud,game.Settings.markers)=old;
+            }
+        }
+
         IEnumerator Route()
         {
             keys=InputSystem.AddDevice<Keyboard>();
@@ -422,6 +524,13 @@ namespace Heliopause
             if(Wants("start"))
             {
                 yield return Launch();
+                if(Wants("survey") && game.Hull==ShipType.Swift)
+                {
+                    Leg("foam");
+                    yield return For(.5f,_=>Face(90,-12));
+                    yield return game.Foam.RecordColours(Folder);
+                    yield return RecordScan();
+                }
                 yield break;
             }
             // The title builds the shaders in the background. The other legs are
@@ -434,6 +543,8 @@ namespace Heliopause
             // A world without the weather asked for must not pass for a clear day.
             if(Setting("WEATHER","") is {Length:>0} sky && !game.weather.DebugPanel.Set(game,Enum.Parse<WeatherPreset>(sky)))
                 throw new InvalidOperationException(sky+" weather unavailable");
+            if(Wants("survey") && (game.Hull==ShipType.Dray || game.Hull==ShipType.Kestrel))
+                yield return RecordScan();
             Sit(Expedition.Station.Walking);
             foreach(var (name,feet,yaw) in new[]{("salon",new Vector3(0,.05f,3),0f),("helm",new(0,.05f,8.2f),180),
                 ("washroom",new(-2.2f,.05f,-4.1f),90),("engineering",new(0,.06f,-7.4f),180)})
@@ -1354,6 +1465,126 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Overcast;
             asset.renderScale=normal;
             game.enabled=true;
+        }
+    }
+
+    public sealed partial class Instruments
+    {
+        internal RenderTexture SurveyPane(out int fill)
+        {
+            fill=scanFill.Count;
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            var ink=pulseMask?.Pen(Screen.width/scale,Screen.height/scale);
+            if(!ink || ink.shader.name!="Heliopause/Scan windows" || ink.passCount!=2) return null;
+            // The shader samples an HLSL texture, not a ShaderLab material property.
+            // Read the RTHandle only after Pen has verified the camera and frame.
+            var handle=typeof(PulseMask).GetField("mask",BindingFlags.Instance|BindingFlags.NonPublic);
+            return (handle?.GetValue(pulseMask) as RTHandle)?.rt;
+        }
+
+        internal bool SurveyOutside => stylus && stylus.shader.name=="Heliopause/DebugLines" && !SurveyPane(out _);
+    }
+
+    // Only compiled into the performance player. These marks never enter the save or crew lists.
+    sealed partial class FoamClump
+    {
+        internal bool Recorded(MaterialPropertyBlock block,Vector4 dye)
+        {
+            var renderer=Seal.Any ? weld : coat;
+            if(!renderer || !renderer.isVisible || renderer.sharedMaterial!=FoamYard.Material) return false;
+            renderer.GetPropertyBlock(block);
+            if(Seal.Any) return block.GetFloat("_Metal")==1 && plate.GetVertexAttributeDimension(VertexAttribute.TexCoord0)==2 &&
+                plate.GetVertexAttributeFormat(VertexAttribute.TexCoord0)==VertexAttributeFormat.Float32;
+            return block.GetFloat("_Metal")==0 && block.GetVector("_Pigment")==dye && (block.GetFloat("_Wet")>0)==Wet;
+        }
+    }
+
+    sealed partial class FoamYard
+    {
+        internal IEnumerator RecordColours(string folder)
+        {
+            if(Material.shader.name!="Heliopause/Foam" || !Material.shader.isSupported || Material.FindPass("ForwardLit")!=0)
+                throw new InvalidOperationException("Missing foam lighting pass");
+            var pack=game.Pack;
+            int slot=Array.FindIndex(pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Inventory.Tool.Foam);
+            if(slot<0) throw new InvalidOperationException("No foam on the belt");
+            if(!Ready) pack.Use(game,slot);
+            for(int i=0;i<120 && !game.Tools.Spout;i++) yield return null;
+            if(!Ready || !game.Tools.Spout) throw new InvalidOperationException("Foam nozzle did not appear");
+            var eye=game.eyes;
+            var marks=new List<FoamClump>();
+            var mouse=InputSystem.AddDevice<Mouse>();
+            var before=selected;
+            var block=new MaterialPropertyBlock();
+            FoamClump Mark(float x,float y,FoamTint tint,float age)
+            {
+                var at=eye.ViewportToWorldPoint(new Vector3(x,y,1.1f));
+                var c=new FoamClump { At=at, Up=-eye.transform.forward, Age=age, Tint=tint, Outer=true };
+                marks.Add(c);
+                if(age>=FoamClump.Dry)
+                    c.Seal=new FoamSeal { Any=true, Hole=HullDamage.Hole(at,-c.Up,HullDamage.Pane.None,false), Wide=.075f };
+                else
+                {
+                    c.Add(Vector3.zero,.065f);
+                    c.Rest();
+                    c.Skin(true);
+                }
+                c.Show(true,at,Quaternion.identity,false);
+                return c;
+            }
+            var uv=new List<Vector4>();
+            bool Dyed(GameObject go,Mesh mesh,FoamTint a,FoamTint b)
+            {
+                if(!go || !go.activeSelf || !go.TryGetComponent<MeshRenderer>(out var renderer) ||
+                    !renderer.isVisible || renderer.sharedMaterial!=Material ||
+                    !mesh || mesh.vertexCount==0 || mesh.GetIndexCount(0)==0 ||
+                    mesh.GetVertexAttributeDimension(VertexAttribute.TexCoord1)!=4 ||
+                    mesh.GetVertexAttributeFormat(VertexAttribute.TexCoord1)!=VertexAttributeFormat.Float32) return false;
+                mesh.GetUVs(1,uv);
+                // Lerp at the far end of the strand can differ by a float rounding step.
+                return uv.Count==mesh.vertexCount && uv.Exists(v=>v==Dye(a)) && uv.Exists(v=>v==Dye(b));
+            }
+            var link=default(Strand);
+            try
+            {
+                for(int i=0;i<4;i++) Mark(.30f+.10f*i,.74f,(FoamTint)i,90);
+                Mark(.70f,.74f,FoamTint.Cream,FoamClump.Dry);
+                var a=Mark(.29f,.56f,FoamTint.Blue,2);
+                var b=Mark(.42f,.56f,FoamTint.Green,2);
+                if(!a.Wet || !b.Wet || marks.FindAll(c=>c.Firm).Count!=4)
+                    throw new InvalidOperationException("Foam samples have the wrong cure");
+                link=new Strand { A=a, B=b, Wide=.013f, Rest=Vector3.Distance(a.At,b.At), Limit=.2f };
+                strands.Add(link);
+                Web();
+                selected=FoamTint.Coral;
+                mouse.MakeCurrent();
+                var held=new MouseState { position=new Vector2(Screen.width*.5f,Screen.height*.5f) }.WithButton(MouseButton.Left);
+                int seen=0;
+                for(int i=0;i<120;i++)
+                {
+                    InputSystem.QueueStateEvent(mouse,held);
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    if(Force<=0 || !Dyed(stream,jet,selected,selected) || !Dyed(web,strings,a.Tint,b.Tint) ||
+                        !marks.TrueForAll(c=>c.Recorded(block,Dye(c.Tint)))) continue;
+                    if(++seen<3) continue;
+                    var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                    try { File.WriteAllBytes(Path.Combine(folder,"foam.png"),shot.EncodeToPNG()); }
+                    finally { UnityEngine.Object.Destroy(shot); }
+                    Debug.Log($"PERF foam material {Material.shader.name} ForwardLit");
+                    Debug.Log($"PERF foam jet {jet.vertexCount} strand {strings.vertexCount} float4 UV1 set 4 weld 1");
+                    yield break;
+                }
+                throw new InvalidOperationException("Foam jet, wet strand, set colours and weld did not render together");
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                selected=before;
+                strands.Remove(link);
+                Web();
+                foreach(var c in marks) c.Dispose();
+            }
         }
     }
 }

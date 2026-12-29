@@ -187,7 +187,7 @@ PlayerSettings:
     Standalone: com.madebywelch.heliopause
     iPhone: com.unity.template.get-started
   buildNumber:
-    Standalone: 166
+    Standalone: 167
     VisionOS: 0
     iPhone: 0
     tvOS: 0
@@ -323,42 +323,42 @@ PlayerSettings:
   - m_BuildTarget: Standalone
     m_Icons:
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 478e1b6ade014f90bab585e9364de7d0, type: 3}
       m_Width: 1024
       m_Height: 1024
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 478e1b6ade014f90bab585e9364de7d0, type: 3}
       m_Width: 512
       m_Height: 512
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 478e1b6ade014f90bab585e9364de7d0, type: 3}
       m_Width: 256
       m_Height: 256
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 478e1b6ade014f90bab585e9364de7d0, type: 3}
       m_Width: 128
       m_Height: 128
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 478e1b6ade014f90bab585e9364de7d0, type: 3}
       m_Width: 64
       m_Height: 64
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 7742390e1af9485a896845ef041bd32d, type: 3}
       m_Width: 48
       m_Height: 48
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: cf79ac722ec74bdf9deffae7b4cffa6b, type: 3}
       m_Width: 32
       m_Height: 32
       m_Kind: 0
     - serializedVersion: 2
-      m_Icon: {fileID: 2800000, guid: b08ff6cb20e9b44398fb92b16b4f85cb, type: 3}
+      m_Icon: {fileID: 2800000, guid: 58a8ab10808046ec9164111567f338ca, type: 3}
       m_Width: 16
       m_Height: 16
       m_Kind: 0

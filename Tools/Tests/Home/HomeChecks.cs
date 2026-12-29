@@ -99,7 +99,11 @@ namespace Heliopause
             site.Plan(new Vector3(0,0,9),out e,out n);
             Check(Math.Abs(n)<=Math.PI*OceanWorld.Radius && site.Local(e,n).magnitude<13,"a home lies across the date line");
             foreach(HomeKind kind in Enum.GetValues(typeof(HomeKind)))
-                Quiet(kind==HomeKind.None || HomeShape.Kg(kind)>0 && HomeShape.Name(kind).Length>0,"every part has a weight and a name");
+            {
+                if(kind==HomeKind.None) continue;
+                int kg=HomeShape.Kg(kind);
+                Quiet(HomeShape.Name(kind).Length>0 && (kind==HomeKind.Pad?kg==0:kg>0),$"{kind} needs a name and a weight. Only pads are paid plate by plate");
+            }
             int home=4*60+4*40+8*0+(2*4-3)*35+45+2*40+30+5+2*3+15;
             Check(home==756,"the home on the plan weighs 756 kg");
             var fitting=new HomeFitting { Id=7, Kind=HomeKind.Lamp, State=1, Mount=HomeMount.Wall };
@@ -499,17 +503,18 @@ namespace Heliopause
             pack.Slots[0]=ItemStack.Of(Tool.Cartridge);
             pack.Slots[0].Charge=101.75;
             pack.Slots[4]=ItemStack.Of(Tool.Kit,3);
-            stores.Slots[2]=ItemStack.Of(Tool.Kit,3);
+            const int limit=CrateShelf.Stack;
+            stores.Slots[2]=ItemStack.Of(Tool.Kit,limit-1);
             stores.Slots[3]=ItemStack.Of(Tool.Monocular);
             int Kits() => pack.Holds(Tool.Kit)+stores.Holds(Tool.Kit);
-            Check(Items.Move(pack,4,pack.Revision,stores,2,stores.Revision) && stores.Slots[2].Count==4 && pack.Slots[4].Count==2 && Kits()==6,"a stack fills to its limit and the rest stays");
-            Check(!Items.Move(pack,4,pack.Revision,stores,2,stores.Revision) && Kits()==6,"a full stack takes no more");
+            Check(Items.Move(pack,4,pack.Revision,stores,2,stores.Revision) && stores.Slots[2].Count==limit && pack.Slots[4].Count==2 && Kits()==limit+2,"a stack fills to its limit and the rest stays");
+            Check(!Items.Move(pack,4,pack.Revision,stores,2,stores.Revision) && Kits()==limit+2,"a full stack takes no more");
             int seen=stores.Revision;
             Check(Items.Move(pack,0,pack.Revision,stores,3,stores.Revision) && stores.Slots[3].Charge==101.75 && pack.Slots[0].Item==Tool.Monocular,"unlike things change places with their charge");
             Check(!Items.Move(stores,3,seen,pack,9,pack.Revision),"a move from an old picture is turned down");
             Check(Items.Move(pack,4,pack.Revision,pack,20,pack.Revision,1) && pack.Slots[4].Count==1 && pack.Slots[20].Count==1,"one of a stack can go alone");
             Check(!Items.Move(pack,9,pack.Revision,pack,10,pack.Revision) && !Items.Move(pack,4,pack.Revision,pack,99,pack.Revision),"nothing comes from an empty slot or goes to one that is not there");
-            Check(!new ItemStack { Item=Tool.Kit, Count=5 }.Valid && !new ItemStack { Item=(Tool)99, Count=1 }.Valid && !new ItemStack { Item=Tool.Cartridge, Count=1, Charge=601 }.Valid &&
+            Check(!new ItemStack { Item=Tool.Kit, Count=limit+1 }.Valid && !new ItemStack { Item=(Tool)99, Count=1 }.Valid && !new ItemStack { Item=Tool.Cartridge, Count=1, Charge=601 }.Valid &&
                 !new ItemStack { Item=Tool.Monocular, Count=1, Charge=1 }.Valid && default(ItemStack).Valid,"impossible stacks are invalid");
             var own=new Inventory();
             Check(own[0]==Tool.Cartridge && own[3]==Tool.Builder && own[4]==Tool.Kit && own.Reserve==600,"a new pack has every tool on its key and ten minutes of spare air");
@@ -528,13 +533,15 @@ namespace Heliopause
             ledger.Commit(new HomeEdit { Action=HomeAction.Name, Site=site.Id, Name="Low Harbour" },hill,out _);
             ledger.Commit(new HomeEdit { Action=HomeAction.Haul, Site=site.Id, Amount=250 },hill,out _);
             site.Lockers[1].Add(Tool.Kit);
+            site.Lockers[1].Add(Tool.Monocular);
             site.Air.Set(site.Rooms[0].Id,99.5,88.25);
             var record=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
             var copy=new HomeLedger();
             HomeRecord.Restore(record,copy,0,hill);
             var back=copy.Sites[0];
-            Check(copy.Stock(0)==ledger.Stock(0) && back.Stock==250 && back.Name=="Low Harbour" && back.Parts.Count==site.Parts.Count && back.StandingKg==site.StandingKg &&
-                back.Bearing.Count==site.Bearing.Count && back.Rooms.Count==1 && back.Lockers[1].Holds(Tool.Kit)==1 && back.Anchor.Equals(site.Anchor),"a home comes back as it was");
+            Check(copy.Stock(0)==ledger.Stock(0) && back.Name=="Low Harbour" && back.Parts.Count==site.Parts.Count && back.StandingKg==site.StandingKg &&
+                back.Bearing.Count==site.Bearing.Count && back.Rooms.Count==1 && back.Lockers[1].Holds(Tool.Monocular)==1 && back.Anchor.Equals(site.Anchor),"a home comes back as it was");
+            Check(back.Stock==250+Items.KitKg && back.Lockers[1].Holds(Tool.Kit)==0,"a locker crate joins home stock on load");
             Check(Math.Abs(back.Air.Rooms[0].Oxygen-88.25)<.001 && Math.Abs(back.Air.Rooms[0].Pressure-99.5)<.001,"with the air in its rooms");
             Check(record.Sites[0].Panels.Length<=(site.Parts.Count*4+2)/3*4,"a panel takes four bytes");
             record.Sites[0].Panels="not base64!";
@@ -574,10 +581,11 @@ namespace Heliopause
             Check(size<16384,$"the largest home fits one record, {size} bytes");
             var parts=new Dictionary<ushort,HomePart>(site.Parts);
             var fittings=new Dictionary<ushort,HomeFitting>(site.Fittings);
+            int unchanged=CrewHomes.Encode(site,default,parts,fittings,false).Length;
             ushort wall=K(0,0,2,1);
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             size=CrewHomes.Encode(site,default,parts,fittings,false).Length;
-            Check(size<80,$"one more wall costs {size} bytes");
+            Check(size==unchanged+4 && size<=85,$"one wall adds four bytes to a {unchanged} byte update, {size} bytes total");
         }
     }
 }

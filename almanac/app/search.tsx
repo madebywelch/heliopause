@@ -1,0 +1,71 @@
+"use client";
+import { useState } from "react";
+export default function Search({
+  index,
+}: {
+  index: { id: string; name: string; kind: string; words: string }[];
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const results = index.filter((e) =>
+    query
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .every((word) => e.words.includes(word)),
+  );
+  return (
+    <search
+      className="search relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setOpen(false);
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (results.length === 1) location.assign(`/${results[0].id}/`);
+          else setOpen(true);
+        }}
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        >
+          <circle cx="10" cy="10" r="7" />
+          <path d="M15 15L22 22" />
+        </svg>
+        <input
+          aria-label="Search the Almanac"
+          placeholder="Search"
+          type="search"
+          value={query}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+        />
+      </form>
+      {open && query.trim() && (
+        <div className="results absolute right-0 z-10">
+          {results.map((e) => (
+            <a className="flex justify-between" key={e.id} href={`/${e.id}/`}>
+              {e.name}
+              <span>{e.kind}</span>
+            </a>
+          ))}
+          {!results.length && <p role="status">No entries found</p>}
+        </div>
+      )}
+    </search>
+  );
+}

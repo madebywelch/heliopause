@@ -242,7 +242,7 @@ fn write(words: &[String]) -> Done<()> {
     let mut given: BTreeMap<&str, &str> = BTreeMap::new();
     for pair in words.chunks(2) {
         let [name, value] = pair else { return stop("Every option needs a value.") };
-        if !["--out", "--store", "--mac", "--windows", "--changes", "--build", "--launcher-mac", "--launcher-windows", "--needs", "--sample", "--place", "--book", "--anew"].contains(&name.as_str()) { return stop(format!("Unknown option {name}")); }
+        if !["--out", "--store", "--mac", "--windows", "--changes", "--build", "--launcher-mac", "--launcher-windows", "--needs", "--sample", "--place", "--book", "--anew", "--again"].contains(&name.as_str()) { return stop(format!("Unknown option {name}")); }
         given.insert(name, value);
     }
     let path = |name: &str| given.get(name).map(PathBuf::from);
@@ -331,12 +331,19 @@ fn write(words: &[String]) -> Done<()> {
         builds.push(("windows", number, folder, None, run));
     }
     if let Some(other) = builds.iter().find(|b| b.1 != asked.unwrap_or(builds[0].1)) { return stop(format!("These builds do not belong together: the one for {} is {:04}.", other.0, other.1)); }
+    // Takes a bad build back: a good one from before goes out under the number of the bad one. Launchers refuse a lower number,
+    // but take the same number with other files, and the next real build follows as always.
+    let again = given.get("--again").map(|b| b.parse::<u32>()).transpose()?;
+    if again.is_some() && builds.is_empty() { return stop("--again needs the good build: --mac or --windows."); }
+    if let Some(bad) = again { if let Some(b) = builds.iter().find(|b| b.1 >= bad) { return stop(format!("Build {:04} cannot take the place of {bad:04}. Only an older one can.", b.1)); } }
     let Some(changes) = path("--changes") else { return stop("Name the list of changes with --changes.") };
     let text = fs::read_to_string(changes)?;
-    for (system, build, root, only, run) in builds {
+    for (system, own, root, only, run) in builds {
+        let build = again.unwrap_or(own);
         if old.as_ref().and_then(|f| f.games.get(system)).is_some_and(|r| r.build > build) { return stop(format!("Build {build:04} for {system} is older than the one in the feed.")); }
         let before = feeder.fresh;
-        let mut lines = notes(&text, build)?;
+        let mut lines = notes(&text, own)?;
+        if again.is_some() { lines.insert(0, format!("This is build {own:04} again")); lines.truncate(8); }
         if system == "windows" { for line in &mut lines { *line = windows_words(line); } }
         let release = feeder.release(build, &root, only.as_deref(), &run, lines)?;
         println!("{system} {build:04}: {} on the disk, {} for a first install, {} new in this feed", size(release.bytes), size(release.load), size(feeder.fresh - before));

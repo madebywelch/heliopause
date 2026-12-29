@@ -1,0 +1,68 @@
+import { entries } from "../../lib/entries";
+
+type Props = { params: Promise<{ id: string }> };
+export const generateStaticParams = () => Object.keys(entries).map((id) => ({ id }));
+export async function generateMetadata({ params }: Props) {
+  const e = entries[(await params).id];
+  return { title: e.name, description: e.summary };
+}
+export default async function Page({ params }: Props) {
+  const e = entries[(await params).id];
+  return (
+    <article>
+      <div className="hero relative">
+        <img src={e.hero.src} alt={e.hero.alt} width="1440" height="810" />
+        <div>
+          <p className="label">
+            <a href="/">Almanac</a>　/　{e.kind}
+          </p>
+          <h1>{e.name}</h1>
+        </div>
+      </div>
+      <div className="intro grid md:grid-cols-2 items-start gap-8">
+        <p>
+          {e.summary} {e.action}
+        </p>
+        <table aria-label={`${e.name} facts`}>
+          <tbody>
+            {e.facts.map(([label, value, unit]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>
+                  {value} {unit}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {e.sections.map((s) => (
+        <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
+          <img loading="lazy" src={s.picture.src} alt={s.picture.alt} width="1440" height="810" />
+          <div>
+            <h2>{s.heading}</h2>
+            <p>{s.body}</p>
+          </div>
+        </section>
+      ))}
+      <figure className="system grid md:grid-cols-2 gap-6 items-center">
+        <img src={e.drawing.src} alt={e.drawing.alt} loading="lazy" />
+        <figcaption>{e.drawing.caption}</figcaption>
+      </figure>
+      <div className="flex flex-wrap gap-4 justify-between details">
+        <div>
+          Related{" "}
+          {e.related.map((id) => (
+            <a className="ml-2" key={id} href={`/${id}/`}>
+              {entries[id].name} ↗
+            </a>
+          ))}
+        </div>
+        <div>
+          Since build <a href={`/build/${e.since}/`}>{e.since}</a> · Last changed{" "}
+          <a href={`/build/${e.changed}/`}>{e.changed}</a>
+        </div>
+      </div>
+    </article>
+  );
+}

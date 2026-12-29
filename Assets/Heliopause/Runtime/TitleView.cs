@@ -220,7 +220,6 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Begin;
             foreach(var ship in plates.Values) ship.Dispose();
             CoreUtils.Destroy(paint);
-            if(emblem) Destroy(emblem);
             score?.Dispose();
             if(Current==this) Current=null;
         }

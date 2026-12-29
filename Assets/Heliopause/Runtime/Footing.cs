@@ -1247,7 +1247,7 @@ namespace Heliopause
             const float High = .24f;
             bool placed;
             float raised;
-            readonly Vector2[] under = new Vector2[4];
+            readonly Vector2[] under = new Vector2[7];
 
             // A sole is stiff. It lies on the two highest points under it, one before
             // the ankle and one behind, whatever the rest of it hangs over: a sill,
@@ -1261,7 +1261,20 @@ namespace Heliopause
                     float along = i == 0 ? -.095f : i == 1 ? .115f : .195f;
                     if (Physics.Raycast(body.TransformPoint(foot+axis*along)+body.up*probe,-body.up,out var hit,2*probe-.02f,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Vector3.Dot(hit.normal,body.up) > .5f && hit.distance > .01f)
+                    {
                         under[n++] = new Vector2(along,probe-hit.distance);
+                        // On a raised tread the sole meets the near lip before the
+                        // probe. Trace just under the top, parallel to its surface.
+                        if (middle-hit.distance <= .005f) continue;
+                        var span = body.TransformDirection(axis*along);
+                        span -= body.up*(Vector3.Dot(span,hit.normal)/Vector3.Dot(body.up,hit.normal));
+                        var start = hit.point-span-body.up*.002f;
+                        if (hit.collider.Raycast(new Ray(start,span),out var nearLip,span.magnitude))
+                        {
+                            float fraction = nearLip.distance/span.magnitude;
+                            under[n++] = new Vector2(along*fraction,probe-hit.distance-Vector3.Dot(span,body.up)*(1-fraction));
+                        }
+                    }
                 }
                 if (n < 2) return;
                 float best = float.NegativeInfinity, slope = 0;

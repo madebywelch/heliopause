@@ -1,8 +1,9 @@
 #!/bin/bash
-# publish.sh [--mac Heliopause.app] [--windows FOLDER] [--launchers FOLDER] [--build N] [--needs N] [--anew yes] [--to FOLDER] : gives a release to the testers.
+# publish.sh [--mac Heliopause.app] [--windows FOLDER] [--launchers FOLDER] [--build N] [--needs N] [--anew yes] [--again BAD] [--to FOLDER] : gives a release to the testers.
 # It sends only what the store does not have yet. The last file it sends makes the release visible, until then nobody sees anything.
 # --launchers is the folder that build.sh filled. Give it the first time and for every new launcher.
 # --anew yes takes nothing over from the feed in the store. Needed when the script says that somebody changed the store.
+# --again BAD takes a bad build back: the good build you give goes out under the number BAD, and every launcher loads it by itself.
 # --to puts everything into a folder on this Mac instead, for trying things out. Notes come from Changes.txt.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P); . "$here/settings.sh"
@@ -11,7 +12,7 @@ while [[ $# -gt 1 ]]; do
     case $1 in
         --launchers) words+=(--launcher-windows "$2/HeliopauseSetup.exe" --launcher-mac "$2/Heliopause Launcher.app");;
         --to) folder=$2;;
-        --mac|--windows|--build|--needs|--changes|--anew) words+=("$1" "$2");;
+        --mac|--windows|--build|--needs|--changes|--anew|--again) words+=("$1" "$2");;
         *) echo "Unknown option $1" >&2; exit 2;;
     esac
     shift 2

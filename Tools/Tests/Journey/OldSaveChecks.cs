@@ -75,6 +75,18 @@ namespace Heliopause
                 JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(3-ship.Id)));
                 var mixed=new JourneyStore(folder);
                 Require(mixed.Recovered && mixed.Latest.Hull==ship,$"a number and flag that disagree fall back to the {ship} backup");
+
+                JourneyChecks.FileRecord(file,after.Replace($"\"Version\":{JourneyRecord.Schema},",
+                    $"\"Version\":{JourneyRecord.LatestSchema+1},"));
+                var newer=File.ReadAllBytes(file);
+                var backup=File.ReadAllBytes(file+".bak");
+                var rollback=new JourneyStore(folder);
+                Require(rollback.Latest==null && rollback.Problem=="Newer game required" && rollback.Write(old),
+                    $"a new {ship} journey can start after rolling back");
+                string archive=Directory.GetFiles(folder,"Journey.sav.newer-*").Single(path=>!path.EndsWith(".bak"));
+                Require(rollback.Write(old) && new JourneyStore(folder).Latest?.Hull==ship &&
+                    File.ReadAllBytes(archive).SequenceEqual(newer) && File.ReadAllBytes(archive+".bak").SequenceEqual(backup),
+                    $"the newer {ship} flight and its backup survive the next checkpoint byte for byte");
             }
             // Builds before the worlds had sizes of their own read up to version 4,
             // and would put the ship on other ground.

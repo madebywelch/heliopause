@@ -27,10 +27,46 @@ namespace Heliopause
         static Vector3 Local3(double x,float y,double z) => Quaternion.Inverse(game.Rotation)*
             new Vector3((float)(x-game.Latitude*OceanWorld.Radius),y-game.Local.Position.y,(float)(z-game.SurfaceAngle*OceanWorld.Radius));
 
+        // Shot 148. Hold one scan at four seconds across both views.
+        static IEnumerator Reservoir()
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Swift");
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            game.GetComponent<Instruments>().enabled=true;
+            yield return Frames(60);
+            BinarySystem.Reset(30.9384);
+            void Hover()
+            {
+                game.Local.ManualEntry(-.012785869533655184,-.030847966909291112,33.00755,Vector3.zero);
+                game.StopTurn(new Quaternion(-.086092f,-.119984f,-.011815f,.988965f));
+            }
+            Hover();
+            Set(game,"InOrbit",false);
+            for(int i=0;i<90;i++) { Hover(); yield return Frames(1); }
+            Set(game.avionics,"OreMode",true);
+            var sweep=game.avionics.Minerals;
+            if(!sweep.Start(game)) throw new InvalidOperationException("Swift could not scan");
+            for(int i=0;i<300 && sweep.Age<4;i++) { Hover(); yield return Frames(1); }
+            if(sweep.Count==0 || !sweep[0].Liquid) throw new InvalidOperationException("Missing reservoir at shot 148");
+            Time.timeScale=0;
+            Hover();
+            Set(game,"pitch",34f);
+            Set(game,"yaw",24f);
+            yield return Frames(5);
+            Save("reservoir-helm");
+            Set(game,"Exterior",true);
+            Set(game,"azimuth",61f);
+            Set(game,"elevation",44f);
+            yield return Frames(5);
+            Save("reservoir-exterior");
+            Time.timeScale=1;
+        }
+
         static IEnumerator Ores()
         {
             deadline=EditorApplication.timeSinceStartup+2400;
             using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only=="ore-reservoir") yield return Reservoir();
             if(Only.Contains("ore-map"))
             {
                 OreSurvey.Parity();

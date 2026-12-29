@@ -11,7 +11,6 @@ namespace Heliopause
 
         void OnDestroy()
         {
-            if(emblem) Destroy(emblem);
             if(shade) Destroy(shade);
             if(plain) Destroy(plain);
             if(aperture) Destroy(aperture);
@@ -19,36 +18,18 @@ namespace Heliopause
             if(stylus) Destroy(stylus);
         }
 
-        // A single antialiased solar limb and the boundary of its wind.
-        internal static Texture2D Insignia()
+        // The mark of the game, drawn from Tools/Mark/Mark.svg.
+        internal static Texture2D Insignia() => Resources.Load<Texture2D>("Mark");
+
+        static Texture2D letters;
+
+        // Mark and name together, spaced as in Tools/Mark/Name.svg.
+        internal static void Masthead(Rect mark,Texture2D emblem)
         {
-            const int n=256;
-            var pixels=new Color32[n*n];
-            // This emblem is an sRGB texture, unlike the solid IMGUI colors.
-            var sun=amber.gamma;
-            var limb=frost.gamma;
-            var track=new Vector2(.87f,.493f);
-            for(int y=0;y<n;y++)
-            for(int x=0;x<n;x++)
-            {
-                var p=new Vector2((2*x+1f)/n-1,(2*y+1f)/n-1);
-                float across=Vector2.Dot(p,track);
-                float above=Vector2.Dot(p,Vector2.Perpendicular(track));
-                float radius=p.magnitude;
-                float rim=Mathf.Abs(radius-.78f)-.028f;
-                float ray=Mathf.Max(Mathf.Abs(above)-.031f,Mathf.Abs(across)-.97f);
-                float transit=(p-track*.785f).magnitude;
-                float disk=Mathf.Max(radius-.5f,.086f-above);
-                float crescent=Mathf.Max(Mathf.Abs(radius-.5f)-.032f,above+.086f);
-                float outline=Mathf.Min(Mathf.Min(disk,crescent),Mathf.Max(Mathf.Min(ray,rim),.154f-transit));
-                var tint=transit<.14f?sun:limb;
-                tint.a=Mathf.Clamp01(.5f-Mathf.Min(outline,transit-.094f)*n*.5f);
-                pixels[x+n*y]=tint;
-            }
-            var emblem=new Texture2D(n,n,TextureFormat.RGBA32,true){name="Heliopause insignia",filterMode=FilterMode.Trilinear};
-            emblem.SetPixels32(pixels);
-            emblem.Apply(true,true);
-            return emblem;
+            if(!letters) letters=Resources.Load<Texture2D>("Name");
+            float unit=mark.height/64;
+            GUI.DrawTexture(mark,emblem);
+            GUI.DrawTexture(new Rect(mark.x+84*unit,mark.y+16*unit,380*unit,32*unit),letters);
         }
 
         const float MenuWidth=322, ChoiceWidth=(MenuWidth-6)/2;
@@ -168,9 +149,8 @@ namespace Heliopause
             if(!named)
             {
                 GUI.color=new Color(1,1,1,presence);
-                GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
+                Masthead(new Rect(x-5,y,78,78),emblem);
                 GUI.color=Color.white;
-                Text(x+90,y+13,"H E L I O P A U S E",34,frost,435);
             }
             // Left alone, the menu steps back behind the picture. The name stays.
             if(picture) presence*=picture.RestAlpha;
