@@ -152,6 +152,11 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     float3 incident = bounce+tint*direct*illumination*(.70-.55*shade)+float3(.013,.018,.032);
     [branch] if (highland && land>0)
     {
+        // Two coarse height texels can span both sides of a crest. Give the
+        // surviving gradient more weight in the light alone, easing off on
+        // steep faces and before whole ranges shrink into a pixel.
+        float relief = smoothstep(130,300,see)*(1-smoothstep(900,2600,see));
+        upland.slope *= 1+3.5*relief/(1+16*dot(upland.slope,upland.slope));
         float slope = dot(HighlandNormal(n,upland),axis);
         float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),up,slope,dust);
         incident = lerp(incident,slopes,land);

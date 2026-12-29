@@ -117,13 +117,16 @@ def lock(r):
         for a, b in ((d0 - .05, d0), (d1, d1 + .05)): k.span(x - .015, x + .075, a, b, z, z + 2.09, "chand")
         k.span(x - .015, x + .075, d0 - .05, d1 + .05, z + 2.04, z + 2.09, "chand")
         k.span(x - .050, x - .012, d0 - .05, 10.86, z + 2.091, z + 2.15, "trim"); k.span(x - .050, x, 10.80, 10.86, z + 2.10, TOP, "trim")                        # the rail its door hangs on
-    # The leaf slides ahead along the wall on the aisle side. Its window shows who is in the lock
-    D = r.part("Lock door", (x - .030, (d0 + d1) / 2, z + 1.0), "slide", Y, 0, .70, None, "Lock door", "door"); a, b = d0 + .23, d1 - .23
-    with k.on(body=D, tier=2, r=.004): [k.span(x - .052, x - .0155, *q, "hteal") for q in ((d0 - .01, a, z + .02, z + 2.09), (b, d1 + .01, z + .02, z + 2.09), (a, b, z + .02, z + 1.18), (a, b, z + 1.62, z + 2.09))]; k.span(x - .038, x - .032, a - .01, b + .01, z + 1.17, z + 1.63, "glass")
+    # The leaf slides ahead along the wall on the aisle side. Its window shows who is in the lock.
+    # Shut, it laps both jambs by 30 mm: with 10 mm the rounded edges left a sight line through the running gap.
+    # It slides 20 mm further for that, so the open doorway stays as wide.
+    lap = .03
+    D = r.part("Lock door", (x - .030, (d0 + d1) / 2, z + 1.0), "slide", Y, 0, .69 + lap, None, "Lock door", "door"); a, b = d0 + .23, d1 - .23
+    with k.on(body=D, tier=2, r=.004): [k.span(x - .052, x - .0155, *q, "hteal") for q in ((d0 - lap, a, z + .02, z + 2.09), (b, d1 + lap, z + .02, z + 2.09), (a, b, z + .02, z + 1.18), (a, b, z + 1.62, z + 2.09))]; k.span(x - .038, x - .032, a - .01, b + .01, z + 1.17, z + 1.63, "glass")
     w = At(k, (x - .052, (d0 + d1) / 2, z), -Y)
     with k.on(body=D, tier=1, r=.004): [w.box(*q, -.033, .008, "trim") for q in ((-.185, -.155, 1.155, 1.645), (.155, .185, 1.155, 1.645), (-.155, .155, 1.155, 1.185), (-.155, .155, 1.615, 1.645))]; r.pull(w, -.27, 1.05, .26, 0, "chand", True)
     for n, *q in (("Lock wall aft of the door", x, x + .06, y0, d0, z, TOP), ("Lock wall ahead of the door", x, x + .06, d1, y1, z, TOP), ("Lock wall over the door", x, x + .06, d0, d1, z + 2.04, TOP), ("Lock forward wall", x, 1.70, y1, y1 + .06, z, TOP), ("Lock aft wall", x, 1.72, y0 - .02, y0, z, TOP)): r.block(n, *q)
-    r.block("Lock door leaf", x - .052, x - .018, d0 - .01, d1 + .01, z + .02, z + 2.09, body=D)
+    r.block("Lock door leaf", x - .052, x - .018, d0 - lap, d1 + lap, z + .02, z + 2.09, body=D)
 
 
 def store(r):
