@@ -13,6 +13,7 @@ namespace Heliopause
     // How it feels to walk, in numbers. First the bare curves, then the real
     // controller on a course of boxes, then a played walk through the ship.
     // Run HELIOPAUSE_FREIGHT_TEST=walk Tools/Tests/Freight/freight-tests.sh.
+    // HELIOPAUSE_WALK_PART=Hops runs one part alone.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class WalkChecks
     {
@@ -60,13 +61,18 @@ namespace Heliopause
             yield return new WaitForSeconds(1);
             game.enabled=false;
             var settled=game.Rotation;
-            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
+            string only=Environment.GetEnvironmentVariable("HELIOPAUSE_WALK_PART");
+            int ran=0;
+            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Hops,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
             {
+                if(!string.IsNullOrEmpty(only) && part.Method.Name!=only) continue;
+                ran++;
                 try { part(); }
                 catch(Exception error) { Check(false,part.Method.Name+" "+error); }
                 game.StopTurn(settled);
                 yield return null;
             }
+            Check(ran>0,"a part ran");
             if(!failed) Debug.Log("PASS completed");
             EditorApplication.Exit(failed?1:0);
         }
@@ -240,7 +246,7 @@ namespace Heliopause
             {
                 var robot=yard.Robots(1,RobotCrew.Many,null)[0];
                 yard.Solid[1][1].enabled=false;
-                var box=(BoxCollider)robot.Own;
+                var box=(BoxCollider)yard.Solid[1][0];
                 var hull=robot.Root.Find("Hull");
                 feet.Style=WalkStyle.New;
                 foreach(var (tilt,grade,dug) in new[]{(0,0,false),(2,0,false),(2,12,false),(2,-12,false),(0,0,true),(2,12,true)})
@@ -519,6 +525,87 @@ namespace Heliopause
                 }
             }
             finally { Clean(); }
+        }
+
+        // Runs one way and presses jump again and again before every landing. Each
+        // flight goes where he runs, and no farther aside than after a single press.
+        static void Hops()
+        {
+            var o=new Vector3(80,300,0);
+            int world=OceanWorld.World;
+            var held=new List<GroundChange>(GroundLedger.Current?.live ?? new());
+            try
+            {
+                foreach(var (grade,tilt,dug) in new[]{(0f,0f,false),(0f,3f,false),(12f,0f,false),(12f,3f,false),(25f,0f,false),(25f,3f,false),(0f,0f,true),(12f,3f,true)})
+                {
+                    game.StopTurn(Quaternion.Euler(0,0,tilt));
+                    var frame=Quaternion.Inverse(game.Rotation);
+                    var slab=GameObject.CreatePrimitive(PrimitiveType.Plane);
+                    slab.name=dug?"Fractured basalt":"Course";
+                    slab.transform.SetPositionAndRotation(o,frame*Quaternion.Euler(-grade,0,0));
+                    slab.transform.localScale=new(40,1,40);
+                    boxes.Add(slab);
+                    if(dug)
+                    {
+                        var changes=new List<GroundChange>();
+                        for(int x=-40;x<=40;x+=8) for(int z=-40;z<=40;z+=8)
+                        {
+                            var p=game.Rotation*(o+frame*new Vector3(x,z*Mathf.Tan(grade*Mathf.Deg2Rad),z));
+                            changes.Add(new GroundChange(GroundKind.Dig,game.Latitude*OceanWorld.Radius+p.x,
+                                game.Local.Position.y+p.y,game.SurfaceAngle*OceanWorld.Radius+p.z,default,.5f));
+                        }
+                        GroundLedger.Show(world,changes);
+                    }
+                    Physics.SyncTransforms();
+                    var up=frame*Vector3.up;
+                    foreach(int rate in new[]{30,60,120})
+                    {
+                        float worst=0, first=0, kept=1;
+                        int fewest=4, soft=0;
+                        string at="", line="";
+                        for(int yaw=0;yaw<360;yaw+=45)
+                        {
+                            Put(o+up*.08f,yaw);
+                            for(int i=0;i<rate;i++) Step(Vector3.forward,true,false,1f/rate);
+                            var from=body.position;
+                            bool flying=false;
+                            int n=0;
+                            line+=$" | {yaw}:";
+                            for(int i=0;i<rate*12 && n<4;i++)
+                            {
+                                // One press starts it. Then a finger that hammers, eight times a second.
+                                bool press=i==0 || flying && i%(rate/8)==0 || n>0 && !flying && i%(rate/8)==0;
+                                float ran=Vector3.Dot(feet.Momentum,body.forward);
+                                Step(Vector3.forward,true,press,1f/rate);
+                                if(feet.OnSoil) soft++;
+                                if(!feet.Grounded && !flying)
+                                {
+                                    flying=true;
+                                    from=body.position;
+                                    kept=Mathf.Min(kept,Vector3.Dot(feet.Momentum,body.forward)/Mathf.Max(.1f,ran));
+                                }
+                                else if(feet.Grounded && flying)
+                                {
+                                    flying=false;
+                                    var way=Vector3.ProjectOnPlane(body.position-from,up);
+                                    if(way.magnitude<.5f) continue;
+                                    float aside=Vector3.SignedAngle(body.forward,way,up);
+                                    line+=$" {aside:F1}";
+                                    if(n++==0) first=Mathf.Max(first,Mathf.Abs(aside));
+                                    else if(Mathf.Abs(aside)>Mathf.Abs(worst)) (worst,at)=(aside,$"heading {yaw}, jump {n}");
+                                }
+                            }
+                            fewest=Mathf.Min(fewest,n);
+                        }
+                        Say($"hops grade {grade:F0} tilt {tilt:F0} dug {dug} {rate} Hz: degrees aside{line}");
+                        Check(fewest>=2 && dug==soft>0 && Mathf.Abs(worst)<1.5f && first<1.5f && kept>.95f,
+                            $"hammering jump keeps the way of a run, grade {grade:F0}, tilt {tilt:F0}, dug {dug}, {rate} Hz: {worst:F1} degrees at {at}, first jump {first:F1}, a take-off keeps {kept:P0} of the pace, soil {soft>0}, at least {fewest} jumps");
+                    }
+                    GroundLedger.Show(world,held);
+                    Clean();
+                }
+            }
+            finally { GroundLedger.Show(world,held); Clean(); }
         }
 
         // Lets go shortly before a drop outside, as on the roof of a home.

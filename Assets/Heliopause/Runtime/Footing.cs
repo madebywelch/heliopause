@@ -861,7 +861,7 @@ namespace Heliopause
                 var along=Vector3.ProjectOnPlane(moved,up);
                 var lost=step-(gravityWalk && lift>0 ? along.normalized*moved.magnitude : along);
                 float into=Vector3.Dot(momentum,lost.normalized);
-                if (into>0 && (!pushing || lift<Mathf.Max(.5f*lost.magnitude,.7f*along.magnitude)))
+                if (into>0 && (pushing ? lift<Mathf.Max(.5f*lost.magnitude,.7f*along.magnitude) : !Hillside(lost.normalized)))
                     momentum-=lost.normalized*Mathf.Min(into,lost.magnitude/dt);
             }
             if (leaping && outside && Catch(travelDirection,ascend)) supported = false;
@@ -988,6 +988,17 @@ namespace Heliopause
             if (pace<.1f || !Physics.CapsuleCast(body.position+body.up*.45f,body.position+body.up*Mathf.Max(.5f,motor.height-.4f),.16f,
                 speed/pace,out var wall,.9f*pace,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || Vector3.Dot(wall.normal,body.up)>.5f) return 0;
             return pace*pace/(2*Mathf.Max(.12f,.35f*wall.distance));
+        }
+
+        // In the air the controller also calls the slope under the boots a side. It takes
+        // nothing from a jump, unless something steep stands on it that way.
+        bool Hillside(Vector3 way)
+        {
+            var up=body.up;
+            return Physics.Raycast(body.position+up*.3f,-up,out var ground,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                Vector3.Dot(ground.normal,up)>.7f && Vector3.Dot(Vector3.ProjectOnPlane(ground.normal,up).normalized,way)<-.7f &&
+                !(Physics.Raycast(body.position+up*(stepOffset+.1f),way,out var wall,motor.radius+.15f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                    Vector3.Dot(wall.normal,up)<=.7f);
         }
 
         bool Drops(Vector3 at) => !Physics.Raycast(at+body.up*.52f,-body.up,1.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&

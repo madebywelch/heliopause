@@ -253,7 +253,9 @@ namespace Heliopause
                     // Somebody who brushes along a wall comes nearer by less than the
                     // margin with every step. Keep half of it square to the wall, or
                     // the capsule ends up inside, where no sweep finds the floor.
-                    slope=stepHeight>0 && WalkableFace(wall);
+                    // Boots that leave a hillside or land on it meet it as ground too. Taken
+                    // for a wall it would turn a jump along the hill.
+                    slope=stepHeight>0 ? WalkableFace(wall) : Vector3.Dot(wall.normal,Up)>=Walkable;
                     float margin=slope ? Skin : Mathf.Max(Skin,.5f*Skin/Mathf.Max(.06f,-Vector3.Dot(direction,wall.normal)));
                     free=Mathf.Max(0,wall.distance-margin);
                 }

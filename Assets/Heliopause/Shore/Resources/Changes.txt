@@ -1,3 +1,6 @@
+0206
+- Jumping while you run uphill keeps your direction and speed
+
 0205
 - Repairs that you will not notice
 
