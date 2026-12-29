@@ -1,3 +1,7 @@
+0159
+- Builder robots steer around the corners of angled solar panels
+- A blocked lane makes a builder look for another route
+
 0158
 - Continue on the floor of your home with the ship on its pad
 - Sprint and jump onto power posts without passing through walls

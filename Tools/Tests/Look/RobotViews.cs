@@ -29,10 +29,33 @@ namespace Heliopause
         }
 
         static Vector3 Flat(Vector3 p) => new(p.x,0,p.z);
+        // A pair of clear half-metre grid points can straddle the corner
+        // of a turned solar fitting. Check the connecting stretch too.
+        static void ShortEdges()
+        {
+            var planner=new RobotWay();
+            var path=new System.Collections.Generic.List<Vector2>();
+            var goal=new Vector2(2.5f,0);
+            bool Free(Vector2 p) => RobotWay.Off(p,new(1.25f,1.15f),45,Vector2.one*.4f)>=RobotWay.Wide;
+            Require(planner.Find(Vector2.zero,goal,Free,path),"route past a solar corner");
+            var start=Vector2.zero;
+            foreach(var point in path)
+            {
+                int steps=Mathf.Max(1,Mathf.CeilToInt((point-start).magnitude/.02f));
+                for(int i=0;i<=steps;i++)
+                    if(!Free(Vector2.Lerp(start,point,i/(float)steps)))
+                        throw new InvalidOperationException("Builder clips the solar corner");
+                start=point;
+            }
+            Require(start==goal && !planner.Find(Vector2.zero,goal,p=>Mathf.Abs(p.x-1.25f)>.2f,path),
+                "short edges clear the fitting and stop at a closed lane");
+        }
+
         // One charger, real home steps and measured gaps. Seed only the
         // approaching routes. The host has to resolve every encounter.
         static IEnumerator RobotPassing()
         {
+            ShortEdges();
             Clear();
             BinarySystem.Reset(0);
             yield return frames(10);
@@ -77,7 +100,7 @@ namespace Heliopause
             }
             static bool Touch(Collider a,Collider b) =>
                 Physics.ComputePenetration(a,a.transform.position,a.transform.rotation,b,b.transform.position,b.transform.rotation,out _,out _);
-            float Run(string tag,int seconds,Func<bool> until=null)
+            float Run(string tag,int seconds,Func<bool> until=null,Vector2? parked=null)
             {
                 Physics.SyncTransforms();
                 float nearest=float.MaxValue,side=0;
@@ -87,6 +110,8 @@ namespace Heliopause
                     game.Home.Tick(.05f);
                     ticks++;
                     nearest=Mathf.Min(nearest,(c.At[0]-c.At[1]).magnitude);
+                    if(parked is Vector2 fixedAt && (c.At[1]-fixedAt).sqrMagnitude>1e-6f)
+                        throw new InvalidOperationException(tag+" moved the disabled partner");
                     var tracks=game.Home.Of(site).Yard.Solid[c.Id];
                     if(Touch(tracks[0],tracks[1])) throw new InvalidOperationException(tag+" bodies touch "+Tell(site));
                     for(int i=0;i<2;i++)
@@ -156,7 +181,7 @@ namespace Heliopause
                 Fence(.45f,-5,.2f,34);
                 Stop(-5);
                 Open();
-                Run("around a disabled partner when the side opens",35,()=>!c.Units[0].Out);
+                Run("around a stationary disabled partner when the side opens",35,()=>!c.Units[0].Out,c.At[1]);
 
                 Fit(site,HomeKind.Pad,new Vector3(12,0,0),0,HomeMount.Ground);
                 c.Pad=site.Pads.Keys.Single();

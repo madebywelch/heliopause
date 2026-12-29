@@ -26,7 +26,10 @@ namespace Heliopause
 
         // The stands may touch a fixed fitting. That allowance at either end
         // must never make a route through another robot look free.
-        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way,Vector2? beside=null,bool strict=false)
+        internal bool Find(Vector2 from,Vector2 to,Free free,List<Vector2> way,Vector2? beside=null,bool strict=false) =>
+            Search(from,to,free,way,beside,strict,false);
+
+        bool Search(Vector2 from,Vector2 to,Free free,List<Vector2> way,Vector2? beside,bool strict,bool edges)
         {
             way.Clear();
             seen.Clear();
@@ -40,6 +43,10 @@ namespace Heliopause
                 if(beside is Vector2 peer && (p-peer).sqrMagnitude<room*room) return false;
                 return !strict && ((p-from).sqrMagnitude<.8f*.8f || (p-to).sqrMagnitude<.8f*.8f) || free(p);
             };
+            // The first step can lead away from an already close partner.
+            // Good checks the far end before this midpoint is considered.
+            bool Edge(Vector2 a,Vector2 b) => beside is Vector2 peer && a==from &&
+                (a-peer).sqrMagnitude<room*room && Vector2.Dot(b-a,a-peer)>=0 || openCell((a+b)*.5f);
             if(!openCell(to)) return false;
             if(Clear(from,to,openCell)) { way.Add(to); return true; }
             Vector2 low=Vector2.Min(from,to)-Vector2.one*Margin, high=Vector2.Max(from,to)+Vector2.one*Margin;
@@ -73,11 +80,10 @@ namespace Heliopause
                     if(p.x<low.x || p.y<low.y || p.x>high.x || p.y>high.y || !Good(next)) continue;
                     if(dx!=0 && dz!=0 && (!Good(Key(x+dx,z)) || !Good(Key(x,z+dz)))) continue;
                     float sum=cost+Step*(dx!=0 && dz!=0?1.41421f:1);
-                    if(seen.TryGetValue(next,out var had))
-                    {
-                        if(had.done || had.cost<=sum) continue;
-                        open.Remove((had.cost+Left(next),next));
-                    }
+                    bool found=seen.TryGetValue(next,out var had);
+                    if(found && (had.done || had.cost<=sum)) continue;
+                    if(edges && !Edge(At((x,z)),p)) continue;
+                    if(found) open.Remove((had.cost+Left(next),next));
                     seen[next]=(sum,here,false);
                     open.Add((sum+Left(next),next));
                 }
@@ -92,6 +98,10 @@ namespace Heliopause
             {
                 int j=points.Count-1;
                 while(j>i+1 && !Clear(points[i],points[j],openCell)) j--;
+                // Two clear grid points can straddle a blocked corner. Only
+                // then pay to check the midpoint of every candidate edge.
+                if(j==i+1 && j<points.Count-1 && !Edge(points[i],points[j]))
+                    return !edges && Search(from,to,free,way,beside,strict,true);
                 way.Add(points[j]);
                 i=j;
             }
