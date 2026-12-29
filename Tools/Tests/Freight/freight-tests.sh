@@ -14,6 +14,7 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     left)
         [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "left requires Sounder." >&2; exit 2; }
         HELIOPAUSE_SHIP=Sounder ;;
+    exits) method=Heliopause.ExitChecks.Start ;;
     ramp)
         [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Sounder." >&2; exit 2; }
         method=Heliopause.CargoRampChecks.Start
@@ -30,8 +31,12 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     climb) method=Heliopause.ClimbChecks.Start ;;
     # Compares what is drawn with what stops a suit. Takes any hull the game knows.
     solid) : "${HELIOPAUSE_SHIP:=Sounder}" ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, doors, left, ramp, vehicles, helm, climb, walk or solid." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, doors, left, ramp, vehicles, helm, climb, walk, exits or solid." >&2; exit 2 ;;
 esac
+if [[ "$method" == Heliopause.ExitChecks.Start ]]; then
+    ships=(Swift Kestrel Sounder Dray Turnstone)
+    if [[ -n "${HELIOPAUSE_SHIP:-}" ]]; then ships=("$HELIOPAUSE_SHIP"); fi
+else
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
     Kestrel|Sounder) ships=("$HELIOPAUSE_SHIP") ;;
@@ -44,6 +49,7 @@ case "${HELIOPAUSE_SHIP:-both}" in
     *) [[ "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] && ships=("$HELIOPAUSE_SHIP") ||
         { echo "Expected HELIOPAUSE_SHIP=Kestrel, Sounder or both." >&2; exit 2; } ;;
 esac
+fi
 
 output=${HELIOPAUSE_FREIGHT_OUTPUT:-${TMPDIR:-/tmp}}
 base=$(cd "$output" && pwd)
@@ -73,7 +79,9 @@ fi
 cp -R Assets Packages ProjectSettings "$project/"
 sed -i.bak -E 's/^  m_Volume: .*/  m_Volume: 0/' "$project/ProjectSettings/AudioManager.asset"
 sed -i.bak -E "s/^  productName: .*/  productName: HeliopauseFreightQA$$/" "$project/ProjectSettings/ProjectSettings.asset"
-if [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
+if [[ "$method" == Heliopause.ExitChecks.Start ]]; then
+    cp Tools/Tests/Ramp/ExitChecks.cs "$project/Assets/Heliopause/Runtime/"
+elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
     cp Tools/Tests/Ramp/CargoRampChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
     cp Tools/Tests/Vehicles/*.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"

@@ -790,18 +790,12 @@ namespace Heliopause
             }
         }
 
-        // Closed rooms stay as they were. An air unit had time to finish its
-        // work while nobody was near, as far as there was power for it.
         void Refresh(View v,double away,float share)
         {
             v.Asleep=0;
             if(!(away>0)) return;
             Openings(v);
-            // A breach vents even while the air units have no power.
-            if(!(share>.01f) && openings.Count==v.Doors.Count) return;
-            const int steps=64;
-            double time=Math.Min(away,512*30);
-            for(int i=0;i<steps;i++) v.Site.Air.Step(time/steps,Ambient,openings,share,v.Open.Fresh);
+            v.Site.Air.CatchUp(away,Ambient,openings,share,v.Open.Fresh);
         }
 
         double Ambient => WorldAtmosphere.Pressure(OceanWorld.World,Max(0,game.Altitude),game.weather.Airflow.PressureSeverity);

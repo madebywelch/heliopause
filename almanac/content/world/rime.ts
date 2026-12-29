@@ -4,12 +4,13 @@ import { facts } from "../../lib/source";
 // Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long, 8 to 10 openings at each end, a third to half
 // with a tower. Towers: LifeBreathstack.cs, 6 to 15.6 m, Horizon 7200 m. Scope: Changes.txt 0178. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
 // Runtime/LifeFog.cs, LifeTide.cs, LifeFrost.cs (MouthFog, Wicks), LifeRedwick.cs (Tremor), LifeMender.cs (Watch).
+// Tidefelt: FloraTidefelt.cs (only mouths without a tower), Tidefelt.shader (colours by height), WorldRime.cs (RimePit, PoolLevel).
 export default {
   name: "Rime",
   order: 4,
   since: "0008",
-  changed: "0181",
-  related: ["system", "lumen", "vesper", "ochre", "mender"],
+  changed: "0195",
+  related: ["system", "lumen", "vesper", "ochre", "mender", "hemling"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
   facts: facts("rime"),
@@ -48,6 +49,14 @@ export default {
       picture: {
         src: "/rime-redwick.webp",
         alt: "Dark brush-like plumes on ribbed tubes line the icy opening beside a cloud of fog.",
+      },
+    },
+    {
+      heading: "Tidefelt",
+      body: "Below an opening without a tower lies a dark hall in the ice, with a ledge of rock beside a tidal pool. Bring a lamp and come at low water. A wet, slimy felt covers the wall between low and high tide: black at the bottom, chalk white with hanging strings in the middle, rust red on top. At high water the stripes disappear. Listen for Hemlings rasping on the wall.",
+      picture: {
+        src: "/rime-tidefelt.webp",
+        alt: "By lamplight a wall under the ice shows a wet rust-red stripe above a pale one hung with fine white strings.",
       },
     },
   ],

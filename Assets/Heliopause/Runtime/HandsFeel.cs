@@ -11,9 +11,7 @@ namespace Heliopause
     // What the controller gives back to the hands.
     public sealed partial class Hands
     {
-        // A slow change need not be sent at every frame. A controller on the air may
-        // stop by itself, so a hum that goes on is sent again.
-        const float Between=.03f, Again=2;
+        const float Between=.03f;
         readonly Rumble rumble=new();
         Gamepad shaken;
         float since;
@@ -42,20 +40,12 @@ namespace Heliopause
             }
             // What hits the parked ship does not reach a pilot who digs beside it.
             if(afoot) rumble.Hush();
-            var want=rumble.Tick(Load(game),dt,hardness);
+            var want=rumble.Tick(dt,hardness);
             want=new(Mathf.Round(Mathf.Clamp01(want.x)*64)/64,Mathf.Round(Mathf.Clamp01(want.y)*64)/64);
             since+=dt;
             bool stopping=want==Vector2.zero || (want.y==0 && Motors.y>0);
-            if(want==Motors ? want!=Vector2.zero && since>=Again : since>=Between || stopping || want.x>Motors.x+.1f || want.y>Motors.y+.1f)
+            if(want!=Motors && (since>=Between || stopping || want.x>Motors.x+.1f || want.y>Motors.y+.1f))
                 Drive(want);
-        }
-
-        // The seat carries the drive to the pilot, wherever the camera is. Elsewhere aboard it is felt near the machine.
-        static float Load(Expedition game)
-        {
-            if(game.Lost || game.Outside || game.Route.Active || game.Power.Reactor is not {} core) return 0;
-            float load=DriveVibration.Strength(game.PilotSpeed,core.Heat,game.EngineSpool);
-            return game.Seat==Expedition.Station.Helm ? load : load*DriveVibration.Attenuation(game.sounds.ToMachinery,true);
         }
 
         internal void Still() { rumble.Clear(); Stop(); }

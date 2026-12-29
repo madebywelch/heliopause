@@ -1,6 +1,6 @@
 // Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
 // JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs,
-// Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, ShotReview.cs.
+// Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
 import { omitted } from "../../lib/game";
 import { deeds, limits, suits } from "../../lib/start";
 
@@ -15,7 +15,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0185",
+  changed: "0190",
   related: ["swift", "vesper"],
   summary: "From the download to your first landing in about ten steps.",
   action: "Start the engines, rise above the trees, fly a little way and set the ship down.",

@@ -2,11 +2,11 @@
 // FloraLineage.cs (names, habitats), FloraGeometry.cs (heights, measured by the view vesper-plants),
 // Wickwood.cs, Stovecushion.cs, Raintripe.cs, PlantLine.cs (where they stand and how they answer
 // the weather), Forage.cs and docs/flight-guide.md (Lowmanes).
-// Runtime/FloraField.cs (ThawfoldBed), FloraLife.cs, DuskmantleMesh.cs.
+// Runtime/FloraField.cs (ThawfoldBed), FloraLife.cs (FanThaw, shut between 1.5 and 0 °C), DuskmantleMesh.cs.
 export default {
   name: "Plants of Lumen",
   since: "0119",
-  changed: "0184",
+  changed: "0193",
   related: ["lumen", "lowmane", "vesper-plants"],
   summary:
     "Lumen’s plants live with frost and long nights, and you can read the weather from them.",
@@ -32,10 +32,10 @@ export default {
     },
     {
       heading: "Thawfold",
-      body: "This form of Duskmantle grows along the channel floor. Its green fans fold shut as the air cools, showing their silver backs. Lowmanes nip off the outer third of an open fan. The stalk and runner survive to grow a new tip.",
+      body: "This form of Duskmantle grows along the channel floor. As the air cools towards freezing, its green fans fold shut one after another, from the cold end of the row to the mild one, and show their silver backs. Lowmanes nibble the edge of an open fan and leave it up to a third shorter. Look for short fans where a herd has fed. They grow back.",
       picture: {
-        src: "/thawfold-freeze.webp",
-        alt: "A row of narrow silver fans stands above red shoots in fresh snow.",
+        src: "/thawfold-pleats.webp",
+        alt: "A row of shut silver fans with dark pleats stands among red shoots in the snow at low sun.",
       },
     },
     {

@@ -86,6 +86,15 @@ namespace Heliopause
             g.Oxygen=Math.Min(oxygen,100*pressure/Standard);
         }
 
+        internal void CatchUp(double away,double ambient,List<Door> doors,float supply,double fresh)
+        {
+            // Open doors and torn panels pass air even when the pumps are off.
+            if(!(supply>.01f) && !doors.Exists(d => d.Aperture>0 && d.A!=d.B)) return;
+            const int steps=64;
+            double time=Math.Min(away,512*30);
+            for(int i=0;i<steps;i++) Step(time/steps,ambient,doors,supply,fresh);
+        }
+
         // Supply runs from 0 to 1, the share of the power the units ask for.
         internal void Step(double dt,double ambient,IReadOnlyList<Door> doors,float supply,double fresh=0)
         {

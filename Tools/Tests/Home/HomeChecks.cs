@@ -478,6 +478,22 @@ namespace Heliopause
             site.Air.Step(1,double.PositiveInfinity,none,1);
             site.Air.Step(1,94,none,1,double.NaN);
             Check(site.Air.Rooms[0].Oxygen==80,"bad numbers change nothing");
+            Set(parted);
+            var porch=site.Air.Rooms[0];
+            var hall=site.Air.Rooms[1];
+            porch.Pressure=hall.Pressure=HomeAir.Standard;
+            porch.Oxygen=hall.Oxygen=100;
+            var doors=new List<HomeAir.Door> {
+                new() { A=porch.Room.Id, B=HomeAir.Outdoors, Aperture=1 },
+                new() { A=porch.Room.Id, B=hall.Room.Id, Aperture=0 }
+            };
+            site.Air.CatchUp(3600,94,doors,0,0);
+            Check(porch.Oxygen==0 && porch.Pressure==94 && hall.Oxygen==100 && hall.Pressure==HomeAir.Standard,
+                "an hour away without power vents the porch but a closed inner door protects the hall");
+            doors[1]=new HomeAir.Door { A=porch.Room.Id, B=hall.Room.Id, Aperture=1 };
+            site.Air.CatchUp(3600,94,doors,0,0);
+            Check(porch.Oxygen<.01 && hall.Oxygen<.01 && Math.Abs(hall.Pressure-94)<.01,
+                "an open inner door lets the hall vent through the porch while away");
             // Vesper has good air of its own. A home there only makes it better.
             var cabin=new HomeSite { Anchor=new HomeAnchor { World=0, Level=9 } };
             foreach(var p in Box(1,1).Values) cabin.Parts[p.Key]=p;

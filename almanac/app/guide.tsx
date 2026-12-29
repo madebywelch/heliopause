@@ -388,10 +388,11 @@ function Keys() {
         <div>
           <h3>Take a picture</h3>
           <p>
-            Press <Key>U</Key> and the game shows the number of your shot. Flying alone, open the
-            settings and choose <b>Review feedback</b> to see it with the ship, the world and the
-            frame rate, and to write a note. Nothing is sent. Closing the review drops the note, the
-            picture stays in the folder <b>Shots</b>.
+            Press <Key>U</Key> or Create on a PlayStation controller. Flying alone, middle-click or
+            press Create again while the shot number is visible. You can also choose
+            <b> Review feedback</b> in Settings. Check the ship, world and frame rate or write a
+            note. Nothing is sent. Closing the review discards the note and keeps the picture in
+            <b> Shots</b>.
           </p>
         </div>
       </div>

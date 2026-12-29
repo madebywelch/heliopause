@@ -228,7 +228,10 @@ namespace Heliopause
             var feet=body.position;
             bool sill=Line.On==Rail.Stern ? game.ObservedRamp?.Blocked(feet)==true : game.InHatch(feet);
             // On the treads or in the doorway the air runs out just the same.
-            if((AirLeft<Recall(game.Outfit) || game.UntilAir<Expedition.Fetched) && (game.Outside || sill) || game.Route.Active && game.Outside)
+            // Flight can only take over the descent once the pilot is outside.
+            // Reeling them in on the inner sill prevents that handoff every time.
+            if(AirLeft<Recall(game.Outfit) && (game.Outside || sill) ||
+                game.Outside && (game.UntilAir<Expedition.Fetched || game.Route.Active))
             {
                 Fetch();
                 return;
@@ -340,6 +343,10 @@ namespace Heliopause
         // Out there on the line as they were, after the doors stand open again.
         internal void Resume(in PilotRecord.Line saved)
         {
+            // A save during boarding also has a tether. Once inside, Wake has
+            // already restored the pilot on deck. Drifting there would eject
+            // them through the solid hull, and landing again would shut the door.
+            if(!saved.Left && saved.Rail!=0 && !game.Outside) return;
             Line.Ship=game.ObservedHull;
             hull.Fit(game.ObservedHull,game.ObservedRamp?.Progress??0,game.steps.Deployment);
             Begin(saved.Speed);

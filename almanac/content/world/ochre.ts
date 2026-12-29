@@ -10,7 +10,7 @@ export default {
   name: "Ochre",
   order: 1,
   since: "0008",
-  changed: "0188",
+  changed: "0194",
   related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -20,6 +20,15 @@ export default {
     alt: "A white ship stands with its lights on among orange dunes on Ochre, a mesa behind them.",
   },
   sections: [
+    // Runtime/FloraHoarbroomField.cs (Survey), FloraHoarbroom.cs (Advance, Brush), HoarbroomVoice.cs.
+    {
+      heading: "Hoarbroom",
+      body: "Look for a fan of straw on damp, rocky ground near the salt pans. Freezing fog coats one side in ice. Brush past and listen for the patter of falling flakes. On a mild morning, green leaves spread at the base. As the air warms past 26 °C they draw in. Take that as your cue to find shade.",
+      picture: {
+        src: "/hoarbroom-thaw.webp",
+        alt: "Green leaves spread at the foot of a golden fan with white frost along its right side.",
+      },
+    },
     {
       heading: "Noon is deadly",
       body: "Before landing, point at a spot on the star map. “Deadly outside” tells you how soon the air will reach 75 °C or how long the heat will last. In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",

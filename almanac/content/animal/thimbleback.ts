@@ -1,11 +1,11 @@
 // Runtime/FaunaThimbleback.cs: FloraField.Bank (marsh, 1.2 to 12 m above the water, under a fern),
 // ThimbleNest.Provision (trips of 48 or 72 s), Safe (air 5 to 32 °C, sand under 38 °C), Pose (turns, plug),
-// Alarm: Reach, CallRange, Spots and PosePair. The bite: FaunaHunt.cs, ResolveHunts. Crew: CrewWildlife.cs.
+// Alarm: Reach, CallRange, Spots, PosePair, Departure and Prowled (SurveyRange). The bite: FaunaHunt.cs, ResolveHunts. Crew: CrewWildlife.cs.
 // FaunaField.Gather (seen from 16 m). FaunaBuildThimbleback.cs: height .544 at size .18.
 export default {
   name: "Thimbleback",
   since: "0175",
-  changed: "0185",
+  changed: "0187",
   related: ["vesper", "vesper-plants", "riftstalker"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -14,7 +14,7 @@ export default {
   facts: [
     ["Height", "about 10", "cm"],
     ["At a nest", "2", "adults"],
-    ["A new trip starts every", "48 or 72", "seconds"],
+    ["Time between trips", "48 or 72", "seconds"],
     ["Out while the air is", "5 to 32", "°C"],
     ["Goes in before the sand reaches", "38", "°C"],
     ["Spots a running Riftstalker within", "12", "m"],
@@ -35,15 +35,15 @@ export default {
     },
     {
       heading: "One calls, both run",
-      body: "A Riftstalker hunts them. The first to see her lifts its head and gives a short, high call. A moment later both run for the hole. You hear the call only within about 7 m. If you do, look up: she is near.",
+      body: "A Riftstalker hunts them. The first to see her lifts its head and gives a short, high call. A moment later both run for the hole. You hear the call only within about 7 m. Look up to spot her.",
       picture: {
         src: "/thimbleback-alarm.webp",
         alt: "A Thimbleback with its head up and its mouth open calls beside the nest, its mate behind it.",
       },
     },
     {
-      heading: "In time or too late",
-      body: "Movement gives her away. They spot her running from up to 12 m, but standing still only within 7. If the warning comes late, she swallows one whole and the other stays at the nest. Friends in your crew see the same escape.",
+      heading: "When the burrow stays quiet",
+      body: "They can spot her from up to 12 m away at a run or 7 m at a standstill. If the warning comes late, she swallows one whole and the other stays at the nest. Your crew sees the same escape. After an alarm, the pair skip each trip while a Riftstalker prowls less than 14 m from the burrow. They can come out on the next trip if she leaves, rests, feeds or drags prey away.",
       picture: {
         src: "/thimbleback-hunt.webp",
         alt: "A Riftstalker leaps with open jaws over the grass and ferns of a marsh bank.",
@@ -62,6 +62,6 @@ export default {
     src: "/thimbleback-day.svg",
     alt: "A Thimbleback is out in the morning, shut in while the sand is hot, out again in the afternoon and shut in at night.",
     caption:
-      "A day at a warm bank. Where the sand stays cool, they are out from morning to evening.",
+      "A warm day without a hunter. Where the sand stays cool, they are out from morning to evening.",
   },
 };

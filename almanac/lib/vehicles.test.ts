@@ -12,3 +12,10 @@ it("keeps how far a Thimbleback sees its hunter", () => {
   const fact = entries.thimbleback.facts.find((f) => f[0] === "Spots a running Riftstalker within");
   expect(fact?.[1]).toBe(reach);
 });
+it("keeps how near a hunter holds Thimblebacks below", () => {
+  find(text("FaunaThimbleback"), /const float SurveyRange=Reach\+(2);/);
+  find(text("FaunaThimbleback"), /const float (near=ThimbleNest\.SurveyRange);/);
+});
+it("keeps the knock that sends a loose vehicle sliding", () => {
+  find(text("ShipCargo"), /const float Knock=(8);/);
+});

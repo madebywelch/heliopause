@@ -1,11 +1,11 @@
-// Runtime/CourierManifest.cs, FreightDepot.cs, LoadSlings.cs, Avionics.cs (lift warning).
+// Runtime/CrewFreight.cs, ShipCargo.cs, CourierManifest.cs, FreightDepot.cs, LoadSlings.cs, Avionics.cs (lift warning).
 // CourierManifest first shipped with the 0008 playtest.
 // Runtime/StarMap.cs, FreightBoard.cs, FreightEconomy.cs (RestoreSaved, StockPrice), Items.cs (KitKg), HomeLedger.cs (Issued).
 export default {
   name: "Ship services and freight",
   order: 10,
   since: "0008",
-  changed: "0176",
+  changed: "0192",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
   related: ["swift", "kestrel", "dray", "sounder", "home"],
@@ -27,7 +27,7 @@ export default {
     },
     {
       heading: "Carry a case",
-      body: "Press E to pick up a case and E again to set it down on clear deck or dry ground. If you fly away, select the case on the map to find your way back. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
+      body: "Press E to pick up a case and E again to set it down on clear deck or dry ground. Guests can carry cases and press L to strap them down in Dray. You need no delivery job. When you continue an older save, you keep your own cargo and receive refunds for pending pickups and payment for loaded orders.",
       picture: { src: "/sounder-hold.webp", alt: "Room for cases in Sounder’s hold." },
     },
     {

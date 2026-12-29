@@ -1,3 +1,8 @@
+0201
+- You can walk out of Swift in space without being pulled back
+- Unpowered homes lose air through open doors while you're away
+- Engine starts and digging now give brief controller taps
+
 0200
 - Repairs that you will not notice
 

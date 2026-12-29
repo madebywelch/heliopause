@@ -1,7 +1,7 @@
 import { shipFacts } from "../../lib/ships";
 
 // Runtime/ShipType.cs, ShipMass.cs, Expedition.cs, CraneFreight.cs and LandingStruts.cs. EngineDray.ogg.
-// Runtime/CraneVehicle.cs, ShipCargo.cs (OfferLash), CaseLash.cs, DriveVoices.cs.
+// Runtime/CrewCrane.cs, CraneVehicle.cs, ShipCargo.cs (OfferLash), CaseLash.cs, DriveVoices.cs.
 export default {
   name: "Dray",
   order: 8,
@@ -11,7 +11,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0186",
+  changed: "0197",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   action: "Use the crane to move cases or lift a trike or a loaded Drover.",
   facts: shipFacts("Dray"),
@@ -28,7 +28,7 @@ export default {
     },
     {
       heading: "Take the crane",
-      body: "Solo or as host, you can lift a parked trike or Drover. Leave the seat empty. Cases can stay on the Drover. Free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Centre the hook over a case or the vehicle’s ring and hold F to grab it. At NO ROOM, clear the deck and ask crew to step back. Hold F again at SET DOWN.",
+      body: "Anyone in the crew can lift and park a trike or Drover. Leave the seat empty. Cases can stay on the Drover. Free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Centre the hook over a case or the vehicle’s ring and hold F to grab it. At NO ROOM, clear the deck and ask crew to step back. Hold F again at SET DOWN.",
       picture: {
         src: "/dray-deck.webp",
         alt: "Two vehicles parked under the overhead crane rail on Dray’s cargo deck.",
@@ -41,6 +41,15 @@ export default {
       picture: {
         src: "/dray-strap.webp",
         alt: "An orange strap holds a white case to the slotted rails in Dray’s hold, a loose case behind it.",
+      },
+    },
+    // ShipCargo.cs (Knock, 8 m/s), OpenHold.cs (JoltVehicles, Slide), VehicleDrive.cs (SlideOnDeck), CaseLash.cs (parked).
+    {
+      heading: "What a crash does",
+      body: "Hit something at 8 m/s or more and a loose trike or Drover slides along the deck. A lashed one stays put. Getting in undoes the straps, so lash it again after every drive. You can park close to a lashed case: its strap runs round the vehicle to a free rail.",
+      picture: {
+        src: "/dray-vehicles.webp",
+        alt: "A Drover stands in Dray’s hold, held by orange straps with steel ratchets hooked into the floor rails, a lashed trike behind it.",
       },
     },
   ],

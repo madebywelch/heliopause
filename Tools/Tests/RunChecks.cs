@@ -254,7 +254,7 @@ namespace Heliopause
                 float felt=0;
                 for(float t=0;t<2;t+=step)
                 {
-                    var now=hands.Tick(0,step);
+                    var now=hands.Tick(step);
                     peak=Vector2.Max(peak,now);
                     if(now!=Vector2.zero) felt=t+step;
                 }
@@ -270,40 +270,35 @@ namespace Heliopause
             Check(Feel(float.NaN,false).peak==Vector2.zero && Feel(-3,false).peak==Vector2.zero && Feel(1000,false).peak.x<=1,"no speed breaks it");
             var wreck=new Rumble();
             wreck.Blow(9);
-            for(int i=0;i<6;i++) { wreck.Tick(0,dt); wreck.Blow(9); }
+            for(int i=0;i<6;i++) { wreck.Tick(dt); wreck.Blow(9); }
             float after=0;
-            for(int i=0;i<20;i++) after=wreck.Tick(0,dt).x;
+            for(int i=0;i<20;i++) after=wreck.Tick(dt).x;
             Check(after==0,"many struts in one landing are one knock");
-            // Ten minutes at one speed, then more power.
             var cruise=new Rumble();
-            float load=DriveVibration.Strength(300,.2f,1), begin=0, minute=0, end=0, all=0;
-            for(int i=0;i<600*60;i++)
-            {
-                float now=cruise.Tick(load,dt).x;
-                all=Mathf.Max(all,now);
-                if(i==0) begin=now;
-                if(i==60*60) minute=now;
-                end=now;
-            }
-            float news=0;
-            for(int i=0;i<30;i++) news=Mathf.Max(news,cruise.Tick(DriveVibration.Strength(900,.6f,1),dt).x);
-            Check(begin is >.04f and <.16f && all<=.16f && minute<.01f && end<.01f && news>.05f,
-                $"the engines hum at {begin:F2}, {minute:F3} after a minute and {end:F3} after ten, and {news:F2} when they work harder");
+            cruise.Blow(.6f);
+            Check(cruise.Tick(dt)==soft,"the starter taps once");
+            bool quiet=true;
+            for(int i=0;i<120;i++)
+                if(cruise.Tick(dt)!=Vector2.zero && i>=12) quiet=false;
+            Check(quiet,"the controller rests after ignition");
             cruise.Blow(9);
             cruise.Clear();
-            Check(cruise.Tick(0,dt)==Vector2.zero,"nothing is left after a pause");
+            Check(cruise.Tick(dt)==Vector2.zero,"nothing is left after a pause");
             var dig=new Rumble();
-            var soil=dig.Tick(0,dt,0);
+            var soil=dig.Tick(dt,0);
             Vector2 steady=soil;
-            for(int i=0;i<120*60;i++) steady=dig.Tick(0,dt,0);
-            Check(soil.x==0 && soil.y is >.03f and <.08f && steady.y<.005f,
-                $"soil starts at {soil.y:F2} on the light motor and fades to {steady.y:F3} in two minutes");
+            for(int i=0;i<15;i++) steady=dig.Tick(dt,0);
+            Check(soil.x==0 && soil.y is >.03f and <.08f && steady==Vector2.zero,
+                $"soil starts at {soil.y:F2} on the light motor and fades to {steady.y:F3} within a quarter second");
             var rock=Vector2.zero;
-            for(int i=1;i<=15;i++) rock=dig.Tick(0,dt,i/15f);
+            for(int i=1;i<=15;i++) rock=dig.Tick(dt,i/15f);
             Check(rock.x==0 && rock.y>2*soil.y && rock.y<.16f,$"reaching rock brings the tool back at {rock.y:F2}");
-            Check(dig.Tick(load,dt).y==0 && dig.Tick(0,dt,0)==soil,"release stops the tool at once and a fresh stroke is felt");
+            for(int i=0;i<15;i++) steady=dig.Tick(dt,1);
+            Check(steady==Vector2.zero && dig.Tick(dt,0)==Vector2.zero && dig.Tick(dt,1)==Vector2.zero,
+                "crossing mixed ground cannot keep the tool buzzing");
+            Check(dig.Tick(dt).y==0 && dig.Tick(dt,0)==soil,"release stops the tool at once and a fresh stroke is felt");
             dig.Blow(.6f);
-            Check(dig.Tick(0,dt,1)==soft,"even a soft knock takes over from rock");
+            Check(dig.Tick(dt,1)==soft,"even a soft knock takes over from rock");
             uint sum=~0u;
             foreach(char c in "123456789") sum=DualSenseReport.Add(sum,(byte)c);
             var cable=DualSenseReport.Of(48,0,new Vector2(1,.5f));

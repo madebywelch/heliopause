@@ -27,49 +27,6 @@ namespace Heliopause
         static Vector3 Local3(double x,float y,double z) => Quaternion.Inverse(game.Rotation)*
             new Vector3((float)(x-game.Latitude*OceanWorld.Radius),y-game.Local.Position.y,(float)(z-game.SurfaceAngle*OceanWorld.Radius));
 
-        // Shot 148. Hold one scan at four seconds across both views.
-        static IEnumerator Reservoir()
-        {
-            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Swift");
-            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
-            game.GetComponent<Instruments>().enabled=true;
-            yield return Frames(60);
-            BinarySystem.Reset(30.9384);
-            void Hover(float back=0)
-            {
-                var turn=new Quaternion(-.086092f,-.119984f,-.011815f,.988965f);
-                var ahead=turn*Vector3.forward*back;
-                game.Local.ManualEntry(-.012785869533655184-ahead.x/OceanWorld.Radius,-.030847966909291112-ahead.z/OceanWorld.Radius,33.00755,Vector3.zero);
-                game.StopTurn(turn);
-            }
-            Hover();
-            Set(game,"InOrbit",false);
-            for(int i=0;i<90;i++) { Hover(); yield return Frames(1); }
-            Set(game.avionics,"OreMode",true);
-            var sweep=game.avionics.Minerals;
-            if(!sweep.Start(game)) throw new InvalidOperationException("Swift could not scan");
-            for(int i=0;i<300 && sweep.Age<4;i++) { Hover(); yield return Frames(1); }
-            if(sweep.Count==0 || !sweep[0].Liquid) throw new InvalidOperationException("Missing reservoir at shot 148");
-            Time.timeScale=0;
-            Hover();
-            Set(game,"pitch",34f);
-            Set(game,"yaw",24f);
-            yield return Frames(5);
-            Save("reservoir-helm");
-            // The sill hides the whole rim at shot 148. From 30 m back it crosses the glass.
-            Hover(30);
-            Set(game,"yaw",0f);
-            yield return Frames(5);
-            Save("reservoir-glass");
-            Hover();
-            Set(game,"Exterior",true);
-            Set(game,"azimuth",61f);
-            Set(game,"elevation",44f);
-            yield return Frames(5);
-            Save("reservoir-exterior");
-            Time.timeScale=1;
-        }
-
         static IEnumerator SwiftLiquid()
         {
             if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Swift");
@@ -105,9 +62,9 @@ namespace Heliopause
         {
             deadline=EditorApplication.timeSinceStartup+2400;
             using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only=="ore-reservoir") throw new ArgumentException("Shot 148 retired. Use ore-swift-liquid for the Swift scanner.");
             if(Only=="ore-swift-liquid" || Only.Contains("ore-truth")) OreSurvey.ScannerChecks();
             if(Only=="ore-swift-liquid") yield return SwiftLiquid();
-            if(Only=="ore-reservoir") yield return Reservoir();
             if(Only.Contains("ore-map"))
             {
                 OreSurvey.Parity();

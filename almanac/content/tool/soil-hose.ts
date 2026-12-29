@@ -1,14 +1,14 @@
 import { omitted } from "../../lib/game";
 import { hose } from "../../lib/ground";
 import { round } from "../../lib/source";
-// Kinds of ground: GroundLive.cs (Stuff, Rock) and GroundStream.cs.
 // Facts: lib/ground.ts, from GroundTool.cs, GroundHand.cs, GroundJudge.cs and GroundField.cs.
 // Rules: GroundTool.Veto and docs/flight-guide.md. Vibration: HandsFeel.cs, Rumble.cs.
+// Kinds of ground: GroundLive.cs (Stuff, Rock) and GroundStream.cs (Sound). Drawing: first 250 ms of Outdoors/RunningSand, Clump1 and Chip1, each scaled to its own peak.
 // Substance.cs, Print.Table (cost, 3 s a bar). Runtime/WreckExit.cs, GroundHiss.cs, GroundHand.cs, GroundChange.cs, GroundField.cs.
 export default {
   name: "Soil hose",
   since: "0081",
-  changed: "0185",
+  changed: "0198",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -26,6 +26,12 @@ export default {
     src: "/dig-hero.webp",
     alt: "The soil hose points into a fresh hole in a meadow, its canister full of brown earth.",
   },
+  drawing: {
+    src: "/hose-sounds.svg",
+    alt: "Sand makes a continuous sound. A clay clump makes a short pulse and a rock chip a briefer one.",
+    caption:
+      "A quarter of a second of each sound, shown at the same peak height. Listen for the gaps between clumps or chips. Sand runs without a break.",
+  },
   sections: [
     {
       heading: "Print another",
@@ -37,15 +43,16 @@ export default {
     },
     {
       heading: "Dig",
-      body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Sweep the rounded edges of a cut to collect the last loose soil. With a controller you feel the hose work, and rock shakes harder than soil. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. With a controller you feel the hose work, and rock shakes harder than soil. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "A pilot stands at the edge of a dug hole among ferns and grass.",
       },
     },
     {
-      heading: "Read the stream",
-      body: "Watch and listen to what flies into the nozzle. Sand hisses in as a thin, fast stream. Clay comes in wet clumps and rock in flat, clattering chips. Loose fill in a rock pit digs as fast as soil.",
+      // Runtime/CrewHose.cs and MoverRig.cs (load and running light).
+      heading: "Digging sounds",
+      body: "Listen at the nozzle. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
       picture: {
         src: "/dig-kinds.webp",
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",

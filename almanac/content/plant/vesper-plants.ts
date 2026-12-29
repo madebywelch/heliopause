@@ -1,5 +1,5 @@
 // FloraLineage.cs (names, habitats), FloraGeometry.cs (heights, measured by the view vesper-plants),
-// Habitat.cs (glades), PlantLine.cs (cold), FloraShy.cs (Brook Lantern Mats), Forage.cs (grazing), GroundHand.cs (felling).
+// Habitat.cs (glades), PlantLine.cs (cold), FloraShy.cs and Tremor.cs (Brook Lantern Mats, step 3.4 m, run 6 m), Forage.cs (grazing), GroundHand.cs (felling).
 // Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
@@ -48,7 +48,7 @@ export default {
     },
     {
       heading: "Lantern Mat",
-      body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, hides from footsteps, passing trikes and landing ships. It folds up, slides into the ground and shuts a lid. Stand still for a minute and it comes back. At night it stays down.",
+      body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, hides from footsteps, passing trikes and landing ships. It feels a walker from about 3 m and a runner from about 6 m. In a crew, the same plants hide on every screen. It folds up, slides into the ground and shuts a lid. Stand still for a minute and it comes back. At night it stays down.",
       picture: {
         src: "/plants-lantern.webp",
         alt: "Two orange bulbs hang from bent stalks over broad leaves, a parked ship behind them.",

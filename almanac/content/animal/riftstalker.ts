@@ -1,10 +1,11 @@
 import { animalFacts } from "../../lib/fauna";
 // lib/fauna.ts names the file of the game behind each number. Shoulder: lib/shapes.ts, in the middle of the adult sizes.
 // Den: LifeSurvey.cs, Prowl. Hunt, hunger and young: FaunaHunt.cs, SeekForager for Thimblebacks. She only ever picks animals as prey.
+// FaunaThimbleback.cs: Spots (stationary and running limits), Prowled (SurveyRange from the nest).
 export default {
   name: "Riftstalker",
   since: "0021",
-  changed: "0185",
+  changed: "0187",
   related: ["vesper", "reedhart", "frostback", "ledgehorn", "ferndiver", "thimbleback"],
   summary:
     "The Riftstalker is the hunter of Vesper, a long, low animal with rust-red lines in its dark coat.",
@@ -14,6 +15,12 @@ export default {
   hero: {
     src: "/riftstalker.webp",
     alt: "A Riftstalker walks past boulders, long tail out behind it, two spotted young in the background.",
+  },
+  drawing: {
+    src: "/riftstalker-alarm.svg",
+    alt: "A Thimbleback can spot a still hunter up to 7 m away or a running one up to 12 m away. After the alarm, a prowling hunter less than 14 m from the nest keeps the pair underground.",
+    caption:
+      "Watch the burrow after a warning call. Even beyond the pair’s sight, a Riftstalker prowling less than 14 m from the nest keeps them below. Once she lies down to rest, they can venture out on their next trip.",
   },
   sections: [
     {

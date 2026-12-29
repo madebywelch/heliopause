@@ -8,6 +8,13 @@ type Build = { number: string; date?: string; changes: Change[] };
 const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
+  "first-flight": /\breview a saved shot\b/i,
+  freight: /\bsecure cargo\b/i,
+  furnace: /\b(?:large printer|order a suit)\b/i,
+  "lumen-plants": /\bThawfold\b/i,
+  "vesper-plants": /\b(?:Hollowheath|lantern mats?)\b/i,
+  rime: /\bTidefelt\b/i,
+  vesper: /\bfootsteps again once thunder fades\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
   drilling: /\bdrill(?:s|ing)?\b/i,

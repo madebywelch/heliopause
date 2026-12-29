@@ -10,7 +10,7 @@ export default {
   name: "Vesper",
   order: 2,
   since: "0008",
-  changed: "0185",
+  changed: "0195",
   related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -46,7 +46,7 @@ export default {
     },
     {
       heading: "What can hurt you",
-      body: "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you. Walk through a storm and rain drowns out the wind and your steps, and thunder the rain. A suit in trouble is heard above both.",
+      body: "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you. In a storm, rain drowns out the wind. Thunder masks your footsteps, but you can hear them again as the roll fades. A suit in trouble is heard above both.",
       picture: {
         src: "/orbit.webp",
         alt: "Kestrel above the blue edge of Vesper, with white cloud far below.",
