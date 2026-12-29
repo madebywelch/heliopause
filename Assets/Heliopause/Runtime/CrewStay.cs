@@ -14,6 +14,7 @@ namespace Heliopause
         public bool Account;
         public string Receipts;
         public string[] PilotHashes;
+        public int[] Climbers;
         public CrewSession.CrewShare[] Unpaid,WorkProof;
     }
 
@@ -73,6 +74,10 @@ namespace Heliopause
                     Fail("The saved crew has invalid pilot numbers.");
                     return;
                 }
+            // Only the captain can restore a visitor. Pilot numbers belong to
+            // the saved session and are reclaimed through the hashes above.
+            foreach(int peer in coming.Stay.Climbers??Array.Empty<int>())
+                if(peer>0 && peer<=issued) slept[peer]=(0,0);
             if(coming.Stay.WorkProof!=null) workProof.AddRange(coming.Stay.WorkProof);
             if(coming.Stay.Unpaid!=null) unpaid.AddRange(coming.Stay.Unpaid);
             flight=coming.Now.At(FlightRecord.Now);
@@ -110,6 +115,8 @@ namespace Heliopause
         void Return()
         {
             if(coming==null || !IsHost && !heard) return;
+            // The roster can precede the first snapshot with the captain's ladder.
+            if(Visiting && coming.Stay.Aboard==Me.Aboard && Find(Me.Aboard) is { Heard:false }) return;
             var data=coming;
             coming=null;
             if(!IsHost) flight=data.Now.Until(BinarySystem.Time);
@@ -134,7 +141,8 @@ namespace Heliopause
             {
                 own=own.Copy();
                 own.Now.Pilot=game.CapturePilot();
-                // Only the pilot and the account change on the parked ship.
+                // The pack goes with the visitor, even if he picked up the kit aboard.
+                game.Pack.Capture(own);
                 own.Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null);
                 own.Credits=game.Manifest.Credits;
                 if(IsHost) (own.Epoch,own.Weather)=(BinarySystem.Time,(float)WeatherTime);
@@ -162,6 +170,16 @@ namespace Heliopause
             own.Stay.Unpaid=unpaid.ToArray();
             if(IsHost)
             {
+                if(!Visiting && Me.Leader==LocalPeer && game.steps.LadderReady)
+                {
+                    var gear=Get<CrewGear>();
+                    List<int> climbers=null;
+                    foreach(var pilot in Pilots)
+                        if(pilot!=Me && pilot.Aboard==LocalPeer && pilot.Leader==LocalPeer &&
+                            game.steps.OnLadder(pilot.Frame.Feet) && gear.For(pilot.Peer).OnBack)
+                            (climbers??=new()).Add(pilot.Peer);
+                    own.Stay.Climbers=climbers?.ToArray();
+                }
                 own.Stay.PilotHashes=new string[issued];
                 foreach(var pair in known) own.Stay.PilotHashes[pair.Value-1]=pair.Key;
                 own.Stay.WorkProof=workProof.ToArray();

@@ -104,7 +104,7 @@ namespace Heliopause
                     !CrewCoordinates.Relative(crew.Berth,step.sole,out var point,out var rotation)) continue;
                 if((point-game.eyes.transform.position).sqrMagnitude>75*75) continue;
                 next[peer]=Time.unscaledTime+.09f;
-                Footprints.Stamp(game,point,rotation*step.axis,step.left,Quaternion.Inverse(game.Rotation)*Vector3.up,true,step.running);
+                Footprints.Stamp(game,point,rotation*step.axis,step.left,Quaternion.Inverse(game.Rotation)*Vector3.up,true,step.running,peer);
             }
             pending.Clear();
         }
@@ -113,6 +113,7 @@ namespace Heliopause
         {
             pending.Remove(peer);
             next.Remove(peer);
+            game.Feet?.boots.Forget(peer);
             frame=-1;
         }
 

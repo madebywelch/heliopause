@@ -1,0 +1,102 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Heliopause
+{
+    public sealed partial class TwoPilots
+    {
+        static readonly string LadderPhase=Environment.GetEnvironmentVariable("CREW_LADDER_KEEP");
+        static bool LadderRestart=>LadderPhase is "save" or "resume";
+
+        bool KitOnBack()=>crew.Get<CrewGear>().For(guest).OnBack && Loads("kit")==1 && Strapped(guest)=="Kit";
+
+        IEnumerator LadderReturn()
+        {
+            AudioListener.pause=true;
+            bool resume=LadderPhase=="resume";
+            JourneyRecord Saved()=>Journey.Shelf(Role+(IsHost?".Host":".Guest"))?.Latest;
+            var old=resume ? Saved() : null;
+            yield return Connect(continuing:IsHost && resume);
+            yield return Wait("both pilots connected",()=>crew.Pilots?.Length==2 && Find(0)!=null && Find(1)!=null,60);
+            (host,guest)=(0,1);
+            if(resume)
+            {
+                yield return Wait("first roster",()=>!game.Boarding && Find(host).Heard);
+                yield return Sync("roster");
+                Verify(Find(guest).Aboard==host,$"guest aboard captain after restart, aboard={Find(guest).Aboard} leader={Find(guest).Leader} ladder={game.steps.LadderReady}");
+                if(!IsHost)
+                {
+                    float gap=Vector3.Distance(old.Now.Pilot.Feet,game.transform.position);
+                    Verify(game.Feet.OnDoorLadder && game.Feet.OnBack && game.Pack.KitInHand && gap<.05f,$"kit on back at saved rung, gap={gap:F3} ready={game.steps.LadderReady} climbing={game.Feet.OnDoorLadder} kit={game.Pack.KitInHand}");
+                }
+                else yield return Wait("one kit on the guest's back",KitOnBack);
+                yield return Sync("resumed");
+                finished=true;
+                Debug.Log("CREW DONE "+Role);
+                Application.Quit(0);
+                yield break;
+            }
+            yield return Wait("both landed",()=>Find(host).Frame.Landed && Find(guest).Frame.Landed);
+            if(IsHost) Act(CrewAction.Invite,guest);
+            else
+            {
+                yield return Wait("invited",()=>crew.Can(CrewAction.Accept,host));
+                Act(CrewAction.Accept,host);
+            }
+            yield return Wait("one party",()=>Find(host).Leader==Find(guest).Leader);
+            if(!IsHost) Act(CrewAction.Board,host);
+            yield return Wait("guest aboard",()=>Find(guest).Aboard==host);
+            if(IsHost) yield return Wait("the captain is on his feet",()=>{ if(game.Seat!=Expedition.Station.Walking && !game.ChangingSeat) Hand("Interact"); return game.Seat==Expedition.Station.Walking && !game.ChangingSeat; });
+            Verify(game.ObservedHull.Entry.Out!=0 && game.steps.Laddered,"her crew door has a ladder");
+            var door=game.ObservedHull.Entry;
+            if(IsHost)
+            {
+                var at=new Vector3(door.Out*(door.Seal+2.6f),0,door.Z+2.6f);
+                Verify(Physics.Raycast(at+Vector3.up*1.5f,Vector3.down,out var ground,9,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),"ground beside the ladder");
+                Place(ground.point+Vector3.up*.05f);
+            }
+            if(IsHost)
+            {
+                // Opened from outside it stays open. A captain who steps out shuts it behind him.
+                yield return Wait("the captain stands outside",()=>game.Outside && game.Feet.Grounded);
+                if(!game.HatchRequested) typeof(Expedition).GetMethod("ToggleHatch",Inside).Invoke(game,new object[]{false});
+            }
+            yield return Wait("the ladder hangs",()=>game.steps.LadderReady && game.steps.Deployment==1,40);
+            yield return Sync("ladder");
+            if(!IsHost)
+            {
+                Place(new Vector3(door.Out*(door.Seal-.94f),.045f,door.Z));
+                game.Pack.Store.Clear();
+                Verify(game.Pack.Store.Add(Inventory.Tool.Kit),"a building crate picked up aboard");
+                game.Pack.Use(game,0);
+                yield return Wait("kit in hand",()=>game.Pack.KitInHand);
+                LookAt(game.eyes.transform.position+new Vector3(door.Out,-.3f,0));
+                yield return Wait("the guest takes the ladder",()=>{ KeyState(Key.W); return game.Feet.OnDoorLadder; },15);
+                var way=game.steps.Rungs();
+                var middle=way.Root(Mathf.Round(way.Most/2));
+                yield return Wait("half way down",()=>{ KeyState(Key.W); return game.transform.position.y<=middle.y+.03f; },15);
+                KeyState();
+                // With no input the boots finish the step to the nearest rung.
+                yield return Wait("settled on a middle rung",()=>
+                {
+                    var feet=game.transform.position;
+                    float rung=Mathf.Round(way.Find(feet.y));
+                    return rung>0 && rung<way.Most && Vector3.Distance(feet,way.Root(rung))<.001f;
+                });
+                Verify(game.Feet.OnDoorLadder && game.Feet.OnBack,"the guest stopped on the ladder");
+            }
+            else yield return Wait("the captain sees one kit on the guest's back",KitOnBack,25);
+            yield return Sync("climbing");
+            if(IsHost) crew.Disconnect();
+            yield return Title();
+            var saved=Saved();
+            Verify(saved!=null && (IsHost ? saved.Stay.Climbers is { Length:1 } && saved.Stay.Climbers[0]==guest :
+                saved.Stay.Aboard==host && saved.Now.Pilot.Ladder==1),"saved guest on captain's ladder");
+            finished=true;
+            Debug.Log("CREW DONE "+Role);
+            Application.Quit(0);
+        }
+    }
+}

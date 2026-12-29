@@ -270,8 +270,12 @@ namespace Heliopause
         {
             var spine=rig?.Spine;
             bool freight=job!=null;
+            float before=Swing;
             Swing=gripping ? 1 : MoveTowards(Swing,strapped ? 1 : 0,dt/.60f);
             if(!spine || !freight && cell==null && !kit) Swing=0;
+            // A restored grip snaps straight to the back. Only a local hand moves the web.
+            else if(local && !gripping && (before==0)!=(Swing==0))
+                game.sounds?.Suit?.Webbing(Swing>0);
             if(reaching && !gripping && (Swing==0 || Swing==1)) rig?.Right.Bare();
             reaching=false;
             if(Swing==0)

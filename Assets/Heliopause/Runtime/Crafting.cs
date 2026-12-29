@@ -12,7 +12,7 @@ namespace Heliopause
     {
         // Cubic metres of ore face for one good lump. OreFlight lets one through a second.
         // On a new journey half of it, so that a full box leaves a pit that one climbs out of.
-        float Face => game.Poor?.07f:.14f;
+        internal float Face => game.Poor?.07f:.14f;
         readonly Expedition game;
         readonly HashSet<Tool> held=new();
         // Everything this pilot has ever had in the pack, as numbers of Tool.

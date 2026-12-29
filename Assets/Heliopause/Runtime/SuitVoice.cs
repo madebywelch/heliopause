@@ -28,7 +28,7 @@ namespace Heliopause
         // A breath in can start while the last one out is still in the hose.
         readonly AudioSource[] mouth=new AudioSource[2];
         readonly float[] trims=new float[2], levels=new float[2];
-        readonly AudioSource valve, fabric, hinge, seal;
+        readonly AudioSource valve, fabric, webbing, hinge, seal;
         float volume=-1, flow, effort, visor, alarm, hiss, sway, facing, fright, said, told;
         int active, frame=-2, breaths;
         bool inhaling, crouched;
@@ -67,6 +67,8 @@ namespace Heliopause
             mouth[0]=Voice();
             mouth[1]=Voice();
             fabric=Voice();
+            webbing=Voice();
+            webbing.panStereo=.18f;
             hinge=Voice();
             seal=Voice();
             valve=Voice();
@@ -213,6 +215,19 @@ namespace Heliopause
             if(fabric.clip) fabric.Play();
         }
 
+        // Match the four dry takes to -34 LUFS before the rung mix.
+        // Keep the hand below the first boot and let go another 4 dB down.
+        internal void Webbing(bool pull)
+        {
+            if(game.Halted || AudioListener.pause || game.Lost || game.Settings.steps<=0 || game.Settings.volume<=0) return;
+            var clip=cloth.Next();
+            if(!clip) return;
+            float trim=clip.name switch { "Fabric1"=>.67f, "Fabric2"=>.41f, "Fabric3"=>.58f, _=>.39f };
+            webbing.volume=trim*(pull?.23f:.145f)*game.Settings.steps;
+            webbing.clip=clip;
+            webbing.Play();
+        }
+
         // A glove drawn once across the glass, right in front of the face.
         internal void Wipe()
         {
@@ -228,6 +243,7 @@ namespace Heliopause
             foreach(var voice in mouth) if(voice) voice.Stop();
             if(valve) valve.Stop();
             if(fabric) fabric.Stop();
+            if(webbing) webbing.Stop();
             if(hinge) hinge.Stop();
             if(seal) seal.Stop();
             hiss=levels[0]=levels[1]=0;

@@ -131,8 +131,25 @@ Shader "Heliopause/Dune rocks"
                 scene.ao = i.state.x*GetScreenSpaceAmbientOcclusion(screenUV,false).indirectAmbientOcclusion;
                 [branch] if (Highland(_WorldVariant))
                 {
-                    float grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,(at+_WaveOffset.zw)*3).g;
-                    float3 basalt = float3(.15,.16,.18)*(.48+.79*i.piece.x)*(.55+grain);
+                    // Project the shore rock onto the flanks as well as the crown.
+                    // The 100 m origin wrap spans exactly 125 texture repeats.
+                    float3 q = i.local;
+                    q.xz += _WaveOffset.xy;
+                    q *= 1.25;
+                    float3 w = scene.normal*scene.normal;
+                    w *= w;
+                    w /= w.x+w.y+w.z;
+                    float3 grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,q.zy).rgb*w.x
+                                 + SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,q.xz).rgb*w.y
+                                 + SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,q.xy).rgb*w.z;
+                    // Centre the contrast on the same linear rock tone as Sand.hlsl.
+                    float3 mineral = clamp(grain/.052,.35,1.8);
+                    float3 basalt = float3(.15,.16,.18)*(.48+.79*i.piece.x)*.60*mineral;
+                    float2 nx = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,q.zy).rg*2-1;
+                    float2 ny = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,q.xz).rg*2-1;
+                    float2 nz = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,q.xy).rg*2-1;
+                    float3 bump = float3(0,nx.yx)*w.x + float3(ny.x,0,ny.y)*w.y + float3(nz,0)*w.z;
+                    scene.normal = normalize(scene.normal+.80*bump);
                     float3 sky = GroundLight()*float3(.37,.44,.55)*scene.ao*(.62+.38*scene.normal.y);
                     float3 direct = _MainLightColor.rgb*scene.shadow*saturate(dot(scene.normal,scene.sun));
                     float3 color = basalt*(sky+direct);

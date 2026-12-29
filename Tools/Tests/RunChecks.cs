@@ -8442,20 +8442,18 @@ namespace Heliopause
         {
             // Land above a wooded valley over six metres below deck. A
             // ship-relative depth check used to recall a dry walker there.
-            var survey=typeof(LandingSite).GetMethod("Survey",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic,null,
-                new[]{typeof(int),typeof(int),typeof(int),typeof(float),typeof(LandingSite).MakeByRefType(),typeof(float).MakeByRefType()},null);
+            // Flat ground beside such a drop is rare, about one clearing in a
+            // thousand, so start at a known one and widen if the land has changed.
             LandingSite site=default;
             Vector3 below=default;
             float best=0;
             for(int candidate=0;candidate<20000 && best<6;candidate++)
             {
                 float out_=400*Mathf.Sqrt(candidate), way=candidate*2.39996f;
-                int x=4*Mathf.RoundToInt((-17596+Mathf.Cos(way)*out_)/4), z=4*Mathf.RoundToInt((-7660+Mathf.Sin(way)*out_)/4);
+                int x=19396+4*Mathf.RoundToInt(Mathf.Cos(way)*out_/4), z=9000112+4*Mathf.RoundToInt(Mathf.Sin(way)*out_/4);
                 float y=OceanWorld.Height(x,z);
                 if(y<10) continue;
-                var found=new object[]{0,x,z,y,null,null};
-                if(!(bool)survey.Invoke(null,found)) continue;
-                var place=(LandingSite)found[4];
+                if(!LandingSite.Survey(OceanWorld.World,x,z,y,out var place,out _)) continue;
                 float count=0;
                 Vector3 sum=default;
                 for(int i=0;i<160;i++)
@@ -8468,7 +8466,7 @@ namespace Heliopause
                     if(at.y is >-7.4f or <-14 || ground<2) continue;
                     var spot=Habitat.Sample(place.East+at.x,place.North+at.z,ground,slope);
                     if(!spot.Suitable(0)) continue;
-                    float wood=Niche.Abundance(0,spot.Region.Heath,spot.Region.Meadow,spot.Region.Woodland,spot.Region.Marsh,spot.Zone.Frost,spot.Zone.Heat);
+                    float wood=spot.Abundance(0);
                     count+=wood;
                     sum+=wood*at;
                 }
@@ -8537,7 +8535,10 @@ namespace Heliopause
                 int jumps=e.Feet.Jumps;
                 Check(e.Outside && e.Feet.Grounded && e.transform.position.y< -6 && e.Recovery==0,
                     $"walker remains on dry land at deck-relative height {e.transform.position.y:F2} m");
-                yield return Tap(Key.Space);
+                // Hold through the knee bend, until the boots leave the ground.
+                Press(Key.Space);
+                for(float until=Time.time+.25f;e.Feet.Jumps==jumps && Time.time<until;) yield return null;
+                Press();
                 float top=0,stop=Time.time+2.5f;
                 while(!e.Feet.Grounded && Time.time<stop)
                 {

@@ -136,7 +136,7 @@ namespace Heliopause
         public static string SoundName(string clip)
         {
             string stem=clip.TrimEnd(digits), take=clip[stem.Length..];
-            string label=take.Length>0 && stem is "Cabin" or "Ramp" or "Grass" or "Gravel" or "Soil" or "Mud" or "Rock" or "Snow" or "Shallow"
+            string label=take.Length>0 && stem is "Cabin" or "Ramp" or "Grass" or "Gravel" or "Soil" or "Mud" or "Oil" or "Bitumen" or "Rock" or "Snow" or "Shallow"
                 ? "Footstep "+(stem=="Cabin" ? "deck" : stem.ToLowerInvariant()) : stem switch
             {
                 "Suit"=>"Suit rustle", "Air"=>"Wind", "Fabric"=>"Suit cloth", "Sand"=>"Blowing sand",

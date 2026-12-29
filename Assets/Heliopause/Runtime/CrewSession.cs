@@ -654,6 +654,7 @@ namespace Heliopause
 
         void SyncRide()
         {
+            if(coming!=null && Visiting) return;
             SyncFreight();
             int next=Visiting?Me.Aboard:-1;
             bool change=next!=riding;

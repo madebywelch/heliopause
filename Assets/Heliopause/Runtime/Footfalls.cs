@@ -55,6 +55,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly Transform ship, steps, toe, sill, berth, pillow;
         readonly Bank cabin, ramp, gravel, grass, soil, mud, rock, snow, shallow;
+        readonly Bank oil, bitumen, peel;
         readonly Bank loose, blades, hard, powder, wet;
         readonly System.Random random = new();
         // At the fastest sideways run a boot lands every 200 ms, and each heel
@@ -87,6 +88,11 @@ namespace Heliopause
             rock = new Bank("Rock", 1.12f, game.gravel, .042f);
             snow = new Bank("Snow", 1.05f, game.gravel, .042f);
             shallow = new Bank("Shallow", 1.10f, game.gravel, .042f);
+            // Match the meadow at the heel. The rim sits 3 dB below it,
+            // the short release 8 dB down even at a walk.
+            oil = new Bank("Oil", .36f);
+            bitumen = new Bank("Bitumen", .36f);
+            peel = new Bank("ScuffOil", .32f);
             // What brings each drag eight decibels under the heel it belongs to.
             loose = new Bank("ScuffLoose", .20f);
             blades = new Bank("ScuffGrass", .11f);
@@ -123,7 +129,30 @@ namespace Heliopause
             if (support.name == "Home shell") return game.Home.Fabric(hit) ? soil : cabin;
             // Freight decks, cases and the trike are plate. A log is not.
             if (!GroundBed.Terrain(support)) return support.TryGetComponent<FloraTrunk>(out _) || support.name==FloraField.CushionName ? soil : ramp;
-            return GroundBed.Read(game, hit).Surface switch
+            return Ground(hit, GroundBed.Read(game, hit).Surface);
+        }
+
+        Bank Ground(RaycastHit hit, GroundBed.Kind surface)
+        {
+            // Match SeepFilm in Lodes.hlsl, including the two noise bands
+            // that break up the outline. Only the outer apron stays damp
+            // as the vent drains. Exposed ground inside it is dry again.
+            var seep = game.Drill.Seep(OceanWorld.World, game.Latitude * OceanWorld.Radius, game.SurfaceAngle * OceanWorld.Radius);
+            if (seep.w > 0 && hit.collider.name != "Fractured basalt")
+            {
+                var p = game.Rotation * hit.point;
+                var q = new Vector2(p.x - seep.x, p.z - seep.y);
+                float up = (game.Rotation * hit.normal).y;
+                if (q.sqrMagnitude < 36 && up > .58f)
+                {
+                    float broad = OceanWorld.Noise(new Vector3(q.x * 1.3f, q.y * 1.3f, 2));
+                    float fine = OceanWorld.Noise(new Vector3(q.x * 6, q.y * 6, 7));
+                    float d = q.magnitude * (.85f + .24f * broad + .06f * fine);
+                    if (d < seep.z && up > .78f) return oil;
+                    if (d >= 3 && d < 4.6f) return bitumen;
+                }
+            }
+            return surface switch
             {
                 GroundBed.Kind.Shallow => shallow,
                 GroundBed.Kind.Snow => snow,
@@ -139,6 +168,18 @@ namespace Heliopause
             heel == soil || heel == gravel ? loose :
             // A clean sole rolls off plate without dragging grit across it.
             heel == rock ? hard : null;
+
+        int sticky;
+        float Release(Bank bank, ref int remaining)
+        {
+            if (bank == oil)
+            {
+                remaining = 3;
+                return 1;
+            }
+            if (bank == shallow || rung) remaining = 0;
+            return remaining > 0 ? .22f * remaining-- : 0;
+        }
 
         // A boot that finds a rung.
         bool rung;
@@ -158,7 +199,12 @@ namespace Heliopause
             // Knees and hips push slower, heavier water than ankles do. With
             // the dome under, only the sole reaches the ear, through the suit.
             float deep = Mathf.InverseLerp(.15f,1.1f,water), sunk = Mathf.InverseLerp(1.45f,1.65f,water);
-            if (water > .03f) bank = sunk > .5f ? mud : shallow;
+            if (water > .03f)
+            {
+                bank = sunk > .5f ? mud : shallow;
+                sticky = 0;
+            }
+            float residue = Release(bank, ref sticky);
             var clip = bank.Draw(random);
             if (!clip) return null;
             // The impact already follows the pace. A lighter world unloads the
@@ -202,8 +248,10 @@ namespace Heliopause
             float yaw = game.transform.eulerAngles.y, turned = Mathf.Abs(Mathf.DeltaAngle(facing, yaw));
             facing = yaw;
             // A walker rolls off the toe. A runner drags it, sooner and harder.
-            var grit = sunk > 0 || suit.enabled || pace < .55f && turned < 35 && hit.normal.y > .9f ? null : Drag(bank);
+            var grit = sunk > 0 || suit.enabled ? null : residue > 0 ? peel :
+                pace < .55f && turned < 35 && hit.normal.y > .9f ? null : Drag(bank);
             float dragGain = 1 - (storm?.OnFoot ?? 0);
+            if (grit == peel) dragGain *= residue;
             if (grit == null || dragGain <= 0) return clip;
             var toe = scuffs[drag];
             drag = (drag + 1) % scuffs.Length;
@@ -218,12 +266,67 @@ namespace Heliopause
             voice.pitch = .94f + .12f * (float)random.NextDouble();
             voice.panStereo = pan;
             // No two steps drag alike.
-            voice.volume = bank.gain * gain * (.65f + .6f * (float)random.NextDouble());
+            voice.volume = bank.gain * gain * (bank == peel ? 1 : .65f + .6f * (float)random.NextDouble());
             voice.PlayDelayed(delay);
+        }
+
+        readonly System.Collections.Generic.Dictionary<int, int> soles = new();
+        readonly AudioSource[] nearby = new AudioSource[6];
+
+        internal void Forget(int peer) => soles.Remove(peer);
+
+        // A received strike has already been fitted to a local terrain triangle.
+        // Keep other pilots outside the listener's suit and off their voice pool.
+        internal void Nearby(int peer, RaycastHit hit, bool running, GroundBed.Kind surface)
+        {
+            float range = Vector3.Distance(game.eyes.transform.position, hit.point);
+            if (range >= 10 || !game.Outside || game.Halted || AudioListener.pause || game.Lost ||
+                game.Settings.steps <= 0 || game.Settings.volume <= 0)
+            {
+                Forget(peer);
+                return;
+            }
+            var bank = Ground(hit, surface);
+            soles.TryGetValue(peer, out int remaining);
+            float residue = Release(bank, ref remaining);
+            if (remaining > 0) soles[peer] = remaining;
+            else Forget(peer);
+            if (residue == 0 && bank != bitumen) return;
+            float air = Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)));
+            float gain = (running ? .23f : .16f) * game.Settings.steps * air * Mathf.InverseLerp(10, 6, range);
+            if (gain <= 0) return;
+            for (int i = 0; i < nearby.Length; i += 2)
+            {
+                if (!nearby[i])
+                {
+                    var source = new GameObject("Crew boots");
+                    source.transform.SetParent(ship, false);
+                    for (int j = i; j < i + 2; j++)
+                    {
+                        var voice = nearby[j] = source.AddComponent<AudioSource>();
+                        voice.playOnAwake = false;
+                        voice.spatialBlend = 1;
+                        voice.dopplerLevel = 0;
+                    }
+                }
+                var heel = nearby[i];
+                var lift = nearby[i + 1];
+                if (heel.isPlaying || lift.isPlaying) continue;
+                heel.transform.position = hit.point;
+                heel.clip = bank.Draw(random);
+                if (!heel.clip) return;
+                heel.volume = gain * bank.gain;
+                heel.Play();
+                if (residue > 0) Follow(lift, peel, 0, gain * residue, running ? .07f : .13f);
+                return;
+            }
         }
 
         public void Reset()
         {
+            sticky = 0;
+            soles.Clear();
+            foreach (var voice in nearby) if (voice) voice.Stop();
             lastBank = null;
             foreach (var voice in heels) voice.Stop();
             foreach (var voice in scuffs) voice.Stop();

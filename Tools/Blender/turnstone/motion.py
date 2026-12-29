@@ -89,7 +89,7 @@ channel("well hose", 0, 1, 1, 2)
 STATES = {
     "work": {n: c["work"] for n, c in CHANNELS.items()},
 }
-STATES["parked"] = dict(STATES["work"], **{"tower": 0, "drive": D["stow"], "string": D["stow"], "well": 1, "belly doors": 0, "chute": 1, "slats": 1, "shutters": 1, "rails": 1, "screws": 1, "well hose": 0, "drill seat": 1})
+STATES["parked"] = dict(STATES["work"], **{"tower": 0, "drive": D["stow"], "string": D["stow"], "well": 1, "belly doors": 0, "chute": 1, "slats": 1, "shutters": 1, "rails": 1, "screws": 1, "well hose": 0})
 STATES["flight"] = dict(STATES["parked"], **{"stair": 1, "ladders": 1}, **{"leg " + n: 1 for n in LEGS})
 STATES["search"] = dict(STATES["flight"], scanner=1)
 

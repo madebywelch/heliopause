@@ -35,6 +35,12 @@ namespace Heliopause
         // Soil with a trace of gold in it, and with a crumb of another ore at most.
         internal static bool Dusty(in Yield got) => got.best==Matter.Gold && got.grade<2*Dust;
 
+        // A machine can keep the fractions of several ores between strokes.
+        internal struct Sample
+        {
+            internal double volume, assay;
+        }
+
         sealed class Case
         {
             internal int world;
@@ -42,6 +48,7 @@ namespace Heliopause
             internal Action<Yield> done;
             internal Func<float> available;
             internal bool crumb, measure, rejected;
+            internal Sample[] samples;
         }
 
         [NoAutoStaticsCleanup] static readonly LinkedList<Case> waiting=new();
@@ -60,9 +67,10 @@ namespace Heliopause
 
         internal static bool Idle => current==null && waiting.Count==0;
 
-        internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null)
+        internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null,Sample[] samples=null)
         {
-            waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available });
+            if(samples!=null && samples.Length!=Kinds) throw new ArgumentException(nameof(samples));
+            waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available, samples=samples });
             Tick();
         }
 
@@ -82,7 +90,7 @@ namespace Heliopause
         }
 
         // Checks and machines that cannot wait for a worker.
-        internal static Yield Now(int world,in GroundChange wish)
+        internal static Yield Now(int world,in GroundChange wish,Sample[] samples=null)
         {
             Yield sum=default;
             Ask(world,wish,got=>
@@ -96,7 +104,7 @@ namespace Heliopause
                 got.poured+=sum.poured;
                 got.refusal??=sum.refusal;
                 sum=got;
-            });
+            },samples:samples);
             while(!Idle)
             {
                 handle.Complete();
@@ -218,7 +226,7 @@ namespace Heliopause
             Strata.Near(c.world,x,z,math.cmax(extent.xz)*.5f+1,near);
             count=new Count { field=field, op=op, x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step, size=(int3)math.ceil(extent/step),
                 placer=Strata.Placer(c.world,x,z,surface), sand=Strata.Sand(c.world,x,z,surface), lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Persistent),
-                tally=new NativeArray<float>(Kinds+3,Allocator.Persistent) };
+                tally=new NativeArray<float>(Kinds+3+(c.samples==null?0:Kinds),Allocator.Persistent) };
             handle=count.Schedule();
         }
 
@@ -244,9 +252,9 @@ namespace Heliopause
             got.grade=got.ore>0?tally[Kinds]/got.ore:0;
             got.poured=c.wish.Kind==GroundKind.Fill?tally[(int)Matter.Air]:0;
             got.crumb=c.crumb;
-            count.Dispose();
             if(c.measure)
             {
+                count.Dispose();
                 current=null;
                 c.done(got);
                 return;
@@ -255,6 +263,7 @@ namespace Heliopause
             // because another stroke can spend it while this one waits.
             if(got.poured>.002f && c.available!=null && !(got.poured<=c.available()))
             {
+                count.Dispose();
                 current=null;
                 c.done(new Yield { refusal="Not enough earth. Use a smaller brush" });
                 return;
@@ -262,10 +271,20 @@ namespace Heliopause
             // A stroke through empty air is not worth a record for ever.
             if(got.Volume+got.poured<=(c.wish.Fine?.002f:0) || !GroundLedger.Submit(c.world,c.wish))
             {
+                count.Dispose();
                 current=null;
                 if(!c.crumb) c.done(default);
                 return;
             }
+            if(c.samples!=null)
+            {
+                for(int i=(int)Matter.Quartz;i<Kinds;i++)
+                {
+                    c.samples[i].volume+=tally[i];
+                    c.samples[i].assay+=tally[Kinds+3+i];
+                }
+            }
+            count.Dispose();
             if(c.crumb || c.wish.Kind==GroundKind.Fill || c.wish.Fine && c.wish.Form!=GroundForm.Round || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { current=null; c.done(got); return; }
             // Neither is a shard hanging in the air worth looking at.
             stage=2;
@@ -288,7 +307,7 @@ namespace Heliopause
             {
                 float4 a=sift.crumbs[2*i], b=sift.crumbs[2*i+1];
                 if(a.w<=0) continue;
-                waiting.AddFirst(new Case { world=c.world, done=c.done, crumb=true, wish=c.wish.Fine ?
+                waiting.AddFirst(new Case { world=c.world, done=c.done, samples=c.samples, crumb=true, wish=c.wish.Fine ?
                     new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(sift.x+a.x,sift.y+a.y,sift.z+a.z),b.xyz-a.xyz,a.w,0,c.wish.Time) :
                     new GroundChange(GroundKind.Dig,sift.x+a.x,sift.y+a.y,sift.z+a.z,b.xyz-a.xyz,a.w,c.wish.Time) });
             }
@@ -371,8 +390,11 @@ namespace Heliopause
                         var s=field.Evaluate(px,py,pz,c);
                         if(s.distance>=0 || GroundField.AfterCut(s.distance,s.spoil?loose:firm,op.fine)<0) continue;
                         var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade,sand);
+                        // Drill cuttings exclude loose gold dust, even in a mixed sample.
+                        if(tally.Length>Kinds+3 && matter==Matter.Gold && grade<=Dust) { matter=Matter.Soil; grade=0; }
                         tally[(int)matter]+=unit;
                         tally[Kinds]+=unit*grade;
+                        if(tally.Length>Kinds+3) tally[Kinds+3+(int)matter]+=unit*grade;
                         if(matter!=Matter.Gold || grade>Dust) continue;
                         tally[Kinds+1]+=unit;
                         tally[Kinds+2]+=unit*grade;

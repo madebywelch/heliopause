@@ -233,7 +233,7 @@ namespace Heliopause
         public static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left) =>
             game.Outside && !game.InOrbit ? Stamp(game,sole,forward,left,game.transform.up,false,game.Feet?.Pace>3.4f) : 0;
 
-        internal static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote,bool running=false)
+        internal static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote,bool running=false,int peer=0)
         {
             float reach=remote?.32f:.17f;
             if(remote && (sole-game.eyes.transform.position).sqrMagnitude>Earshot*Earshot) return 0;
@@ -242,7 +242,7 @@ namespace Heliopause
                 QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up)<.72f || !GroundBed.Terrain(hit.collider)) return 0;
             if(!game.TryGetComponent<Footprints>(out var tracks))
                 tracks=game.gameObject.AddComponent<Footprints>();
-            return tracks.Contact(hit,forward,left,remote,running);
+            return tracks.Contact(hit,forward,left,remote,running,peer);
         }
 
         void Tide()
@@ -265,7 +265,7 @@ namespace Heliopause
             sea.Sample(East,North,game.weather.Airflow,game.weather.Airflow.SeaTime);
         }
 
-        float Contact(RaycastHit hit,Vector3 forward,bool left,bool remote,bool running)
+        float Contact(RaycastHit hit,Vector3 forward,bool left,bool remote,bool running,int peer)
         {
             Tide();
             var p=game.Rotation*hit.point;
@@ -281,6 +281,7 @@ namespace Heliopause
             if(left) Left++; else Right++;
             double east=East+p.x, north=North+p.z;
             var bed=GroundBed.Read(game,hit);
+            if(remote) game.Feet?.boots.Nearby(peer,hit,running,bed.Surface);
             // The wind packs level sand. Grains that slid down a lee face lie loose.
             float loose=bed.Dune*Mathf.InverseLerp(.93f,.88f,normal.y);
             float depth=Mathf.Lerp(Sinkage,SlipSinkage,loose)*bed.Give;

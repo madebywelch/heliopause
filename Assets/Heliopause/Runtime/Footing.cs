@@ -13,7 +13,7 @@ namespace Heliopause
         readonly Transform body, suit;
         readonly SuitRig rig;
         internal Vector3 SuitRest {get;}
-        readonly Footfalls boots;
+        internal readonly Footfalls boots;
         readonly float stepOffset;
         readonly Vector3 standingCenter;
         const float CrouchDrop = .56f, RampReach = 1.65f;

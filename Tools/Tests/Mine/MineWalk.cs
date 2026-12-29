@@ -442,6 +442,60 @@ namespace Heliopause
             yield return Hop();
         }
 
+        void Bore()
+        {
+            var near=new List<Lode>();
+            int world=OceanWorld.World;
+            Strata.Near(world,East,North,4000,near);
+            foreach(var body in near)
+            {
+                if(!Smelt.Uses(body.ore)) continue;
+                float y=OceanWorld.IntactHeight(body.x,body.z);
+                if(y<3 || !body.Holds(new float3(0,y-30-body.y,0),30)) continue;
+                var at=new double3(body.x,y,body.z);
+                var box=Shipment.EmptyBox();
+                box.Stage=FreightStage.Ground;
+                float oil=2000;
+                GroundBore Drill()
+                {
+                    var rig=new GroundBore(world,at,game.Goods);
+                    if(!rig.AddRod() || rig.AddRod()) throw new Exception("rod feed");
+                    float dry=0, initial=oil;
+                    var full=Shipment.EmptyBox();
+                    full.Stage=FreightStage.Ground;
+                    for(int i=0;i<Shipment.Most;i++) full.Take(Stuff.Lump(body.ore,.5f));
+                    if(rig.Advance(0,31,false,false,ref dry,box)!=GroundBore.State.Dry ||
+                       rig.Advance(0,31,false,false,ref oil,full)!=GroundBore.State.Box ||
+                       rig.Advance(0,0,false,false,ref oil,box)!=GroundBore.State.Off ||
+                       rig.Advance(0,31,true,false,ref oil,box)!=GroundBore.State.Tilted ||
+                       rig.Advance(0,31,false,true,ref oil,box)!=GroundBore.State.Buried ||
+                       rig.Advance(0,31,false,false,ref oil,null)!=GroundBore.State.Box || rig.Feed!=0 || oil!=initial)
+                        throw new Exception("stalled drill advanced");
+                    for(int step=0;step<4000;step++)
+                    {
+                        if(rig.Depth==rig.Rods && rig.Depth<40 && !rig.AddRod()) throw new Exception("missing rod");
+                        int before=box.Filled;
+                        var state=rig.Advance(0,31,false,false,ref oil,box);
+                        if(box.Filled>before) Say($"depth {rig.Depth} m, {box.Filled*Stuff.LumpKg} kg at {step*.25f+.25f} s");
+                        if(state==GroundBore.State.Bottom && !rig.AddRod()) return rig;
+                        if(state is not (GroundBore.State.Feeding or GroundBore.State.Sorting)) throw new Exception(state+" "+rig.Trouble);
+                    }
+                    throw new Exception("no bottom");
+                }
+                Say($"target {body.ore} at {at} on {world}");
+                var first=Drill();
+                int lumps=box.Filled;
+                if(first.Depth!=40 || lumps==0 || !box.Packed) throw new Exception("no valid ore at depth");
+                int records=GroundLog.Order.Count;
+                Drill();
+                Say($"second pass added {GroundLog.Order.Count-records} cuts");
+                if(box.Filled!=lumps) throw new Exception("paid twice");
+                Say($"PASS bore {lumps*Stuff.LumpKg} kg {box.Mostly}, second hole empty");
+                return;
+            }
+            throw new Exception("no vein at 30 m");
+        }
+
         IEnumerator Run()
         {
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -459,6 +513,7 @@ namespace Heliopause
             game=Object.FindAnyObjectByType<Expedition>();
             part="start";
             yield return Frames(90);
+            if(Wanted=="bore") { Bore(); yield break; }
             // A dry, fairly flat place away from the ship.
             float best=1e9f;
             for(int r=26;r<=70;r+=6)

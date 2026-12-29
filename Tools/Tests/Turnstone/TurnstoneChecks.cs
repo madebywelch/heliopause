@@ -394,8 +394,8 @@ namespace Heliopause
             foreach(var (order,from,to) in new[]{("work","parked","work"),("leave","work","flight"),("search","flight","search")})
             {
                 rig.Set(from);
-                // The orders move the rig. The drill seat stays where it was, even though the pose presets differ.
-                float seat=rig["drill seat"];
+                // The orders move the rig. The drill seat stays where it was.
+                float seat=rig["drill seat"]=1;
                 rig.Begin(order);
                 float seconds=0;
                 while(rig.Working && seconds<120)
@@ -548,6 +548,11 @@ namespace Heliopause
                         start.z=ship.transform.TransformPoint(points[0]).z;
                     }
                     var pilot=Pilot(ship,start+Vector3.up*.06f,way.height);
+                    // Footing on a level ship at 60 Hz, fully crouched and supported.
+                    bool crouched=way.height<1.76f;
+                    if(crouched) pilot.center=Vector3.up*(.89f-(1.76f-way.height)*.5f);
+                    float stride=(crouched ? 1.02f : 1.6f)/60;
+                    float down=crouched ? .025f : .05f;
                     string stuck="";
                     for(int i=1;i<points.Length && stuck=="";i++)
                     {
@@ -560,7 +565,7 @@ namespace Heliopause
                             if(way3.magnitude<.09f) break;
                             left-=1f/60;
                             if(left<0) { stuck=$" stuck at {ship.transform.InverseTransformPoint(pilot.transform.position):F2} before point {i}"; break; }
-                            pilot.Move(way3.normalized*Mathf.Min(way3.magnitude,1.6f/60)+Vector3.down*.05f);
+                            pilot.Move(way3.normalized*Mathf.Min(way3.magnitude,stride)+Vector3.down*down);
                         }
                     }
                     Expect(stuck=="",$"{state}: {way.name}{(back?", back":"")} on foot{stuck}, ends at {ship.transform.InverseTransformPoint(pilot.transform.position):F2}");

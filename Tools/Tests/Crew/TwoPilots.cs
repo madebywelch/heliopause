@@ -100,7 +100,7 @@ namespace Heliopause
         {
             if(installed || Role is not ("host" or "guest")) return;
             installed=true;
-            if(IsHost && !LandedTest && !PlantRun && !BoardingRun && !FreightRun) SaveFlight();
+            if(IsHost && !LandedTest && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -390,7 +390,7 @@ namespace Heliopause
         // Every return to the title loads a new Expedition, which starts with clean air.
         void SpoilAir()
         {
-            if(!PlantRun && !BoardingRun && !FreightRun) FoulAir.Set(game,true);
+            if(!PlantRun && !BoardingRun && !FreightRun && !LadderRestart) FoulAir.Set(game,true);
         }
 
         IEnumerator Title()
@@ -1498,6 +1498,7 @@ namespace Heliopause
             if(PlantRun) { yield return PlantReturn(); yield break; }
             if(Touching) { yield return PairOfHands(); yield break; }
             if(Laddering) { yield return PairOnLadder(); yield break; }
+            if(LadderRestart) { yield return LadderReturn(); yield break; }
             if(Hosing) { yield return PairOfHoses(); yield break; }
             if(Slinging) { yield return PairOfSlings(); yield break; }
             if(LandedTest)

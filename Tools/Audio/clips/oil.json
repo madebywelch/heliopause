@@ -1,0 +1,5 @@
+[
+  {"file": "Resources/Footsteps/Oil.wav", "prompt": "Close dry foley, one single heavy rubber boot pressing down into thick black treacle over earth. Immediate low cushioned thud and a dense viscous oily squelch squeezing sideways, very short. No splash, no lift, no other steps, no room or background.", "seconds": 0.32, "loop": false, "channels": 1, "peakDb": -7, "loudDb": -27, "variants": 4},
+  {"file": "Resources/Footsteps/Bitumen.wav", "prompt": "Close dry foley, one single boot landing on damp packed earth coated in soft tar. Immediate dull padded low thump, faint tacky compression, dies immediately. No crunch, no splash, no extra movement, no room or background.", "seconds": 0.31, "loop": false, "channels": 1, "peakDb": -7, "loudDb": -30, "highCut": 1800, "variants": 3},
+  {"file": "Resources/Footsteps/ScuffOil.wav", "prompt": "Isolated close dry foley of a rubber sole peeling free from sticky molasses. One tiny wet suction sound, brief elastic slurp ending softly. Starts immediately. No impact, no footsteps, no mouth, no voice, no room or background.", "seconds": 0.21, "loop": false, "channels": 1, "peakDb": -9, "loudDb": -34, "variants": 3}
+]

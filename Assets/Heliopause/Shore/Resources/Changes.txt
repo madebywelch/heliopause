@@ -1,3 +1,10 @@
+0236
+- You wake on the captain's ladder with your kit on your back
+- You can now crouch up to the loft in a parked Turnstone
+- Loose stones on Vesper now show flecks of mineral colour
+- Hear straps pull and ease as you get on and off a ladder
+- Boots squelch in oil and stay sticky for three more steps
+
 0235
 - Pick up dung where Vesper grazers rest before rain washes it away
 - Report a problem from the pause menu. Sending opens soon
