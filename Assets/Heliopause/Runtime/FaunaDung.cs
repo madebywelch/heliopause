@@ -168,7 +168,7 @@ namespace Heliopause
                     Quaternion.Euler(0,pat.id%360,0),new Vector3(1,1-.23f*pat.dry,.86f)*size);
                 var (mesh,finish)=game.Tools.Real(Inventory.Tool.Dung);
                 patFinish.SetColor("_BaseColor",Color.Lerp(new Color32(55,36,21,255),new Color32(145,110,69,255),pat.dry));
-                patFinish.SetFloat("_Smoothness",.43f-.36f*pat.dry);
+                patFinish.SetFloat("_Smoothness",.11f-.09f*pat.dry);
                 Graphics.RenderMesh(new RenderParams(finish[0]){layer=Sightlines.Landscape,matProps=patFinish},mesh,0,pose);
                 Graphics.RenderMesh(new RenderParams(finish[1]){layer=Sightlines.Landscape},mesh,1,pose);
             }

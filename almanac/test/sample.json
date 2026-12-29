@@ -228,9 +228,9 @@
           }
         },
         {
-          "id": "dive-or-roll-upright",
-          "heading": "Dive or roll upright",
-          "text": "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
+          "id": "diving",
+          "heading": "Diving",
+          "text": "Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
           "picture": {
             "src": "cabin.webp",
             "alt": "A red suit hangs at the foot of the bunk in Swift’s aft cabin."

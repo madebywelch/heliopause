@@ -195,12 +195,6 @@ namespace Heliopause
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             return support.Height(up,sampledMask,out _)>support.Belly(up)+.01f;
         }
-        // Change in potential energy per unit weight, including the springs.
-        internal float RollHeight(Vector3 up)
-        {
-            support.Height(up,sampledMask,out float energy);
-            return energy/(4*support.load)+Fleet.Active.Heart*up.y;
-        }
 
         internal float Keel(Expedition game,float elevation) =>
             elevation+Belly(Quaternion.Inverse(game.Rotation)*Vector3.up,elevation);
@@ -555,7 +549,7 @@ namespace Heliopause
         // hull sections sweep the same collider until the stern clears it.
         readonly System.Collections.Generic.List<Collider> crossedLogs=new();
 
-        public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt,bool probeOnly=false)
+        public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt)
         {
             timberLevel=float.NegativeInfinity;
             Leaning=false;
@@ -808,7 +802,6 @@ namespace Heliopause
                 }
                 offset+=translation*limit;
                 if(part<0) break;
-                if(probeOnly) return closing;
 
                 var pose=Quaternion.Slerp(startPose,turn,limit);
                 float stemMass=0;

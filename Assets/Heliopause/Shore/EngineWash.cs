@@ -393,16 +393,14 @@ public sealed class EngineWash : MonoBehaviour
         pulse??=new MaterialPropertyBlock();
         pulse.SetFloat("_Control",1);
         float differential=0;
-        // Gear recovery can power the attitude jets with the main drive off.
-        bool recovery=game.Local.RollJet!=0;
         foreach(var bank in controls)
         {
             if(bank.outlets.Length==0) continue;
             // The second pair of end jets faces aft on the Heron.
             float target=builder && bank.circuit==Circuit.Brake
-                ? push : (recovery ? 1 : spool)*loads.Demand(bank.circuit,bank.side);
+                ? push : spool*loads.Demand(bank.circuit,bank.side);
             float previous=bank.drive;
-            bank.drive=active || recovery ? Mathf.MoveTowards(previous,target,dt*14) : 0;
+            bank.drive=active ? Mathf.MoveTowards(previous,target,dt*14) : 0;
             if(bank.circuit==Circuit.RollUp) differential+=bank.side*bank.drive;
             if(bank.circuit==Circuit.RollDown) differential-=bank.side*bank.drive;
             bool on=bank.drive>.012f;

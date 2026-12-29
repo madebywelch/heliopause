@@ -1,3 +1,7 @@
+0240
+- Grazer dung has a rougher edge and visible strands of chewed sedge
+- L moves Swift's landing gear without rolling her upright
+
 0239
 - An idle controller no longer makes you walk on keyboard
 - You shiver in the cold, gasp in thin air and black out in vacuum

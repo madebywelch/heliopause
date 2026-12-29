@@ -225,7 +225,7 @@ namespace Heliopause
             if (parked || legs == null || !game || Time.deltaTime <= 0) return;
             float goal = game.GearDown ? 0 : 1;
             if (goal > folded && struts != null && (!System.Array.TrueForAll(struts, leg => leg.Free) ||
-                folded == 0 && !game.InOrbit && !game.WaterSite && game.Local.Clearance < type.Gear.Room && !game.Local.OnSide(game))) goal = folded;
+                folded == 0 && !game.Jacking && !game.InOrbit && !game.WaterSite && game.Local.Clearance < type.Gear.Room)) goal = folded;
             bool moving = folded != goal;
             // Under the weight of the ship the rams take their time.
             folded = Mathf.MoveTowards(folded, goal, Time.deltaTime * (game.Jacking ? game.Local.JackPace : .72f));

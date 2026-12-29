@@ -2,7 +2,7 @@ import { shipFacts } from "../../lib/ships";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
 // lib/ships.ts reads the figures. LoadSlings.cs, LandingStruts.cs, Expedition.cs (steadySeconds, 45 to 60 s).
-// Runtime/ProximityFlight.cs, Expedition.cs (RightSwift, ToggleDepthHold), LandingGear.cs, Spacewalk.cs.
+// Runtime/ProximityFlight.cs, Expedition.cs (ToggleDepthHold), LandingGear.cs, Spacewalk.cs.
 export default {
   name: "Swift",
   keywords: ["starter ship", "first ship", "beginner"],
@@ -58,9 +58,9 @@ export default {
       },
     },
     {
-      heading: "Dive or roll upright",
+      heading: "Diving",
       keywords: ["ship float", "water landing"],
-      body: "Swift floats on water. Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks. On dry ground, if Swift tips onto her side, press L to deploy the legs and fire the roll jets. You need power and four working legs.",
+      body: "Swift floats on water. Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

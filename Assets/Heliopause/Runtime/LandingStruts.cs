@@ -106,51 +106,6 @@ namespace Heliopause
             return force;
         }
 
-        // The roll jets form a couple. Keep the lowest point on the ground,
-        // with no vertical impulse or free flight between successive bearings.
-        bool RollOnGround(Expedition game,Quaternion prior,in ShipMass mass,float dt)
-        {
-            if(Offshore || !HullRest || groundNormal.y<.88f) return false;
-            var inverse=Quaternion.Inverse(prior);
-            var normal=inverse*groundNormal;
-            float angle=Mathf.Atan2(-normal.x,normal.y);
-            float remaining=Mathf.Abs(angle);
-            if(remaining<.015f)
-            {
-                ClearContact();
-                hull.Stir();
-                return false;
-            }
-            // Slow down before the first shoe takes weight. Size the couple
-            // from the rise of the loaded centre along the next milliradian.
-            float side=Mathf.Sign(angle);
-            var up=inverse*Vector3.up;
-            var next=Quaternion.AngleAxis(-side*.001f*Mathf.Rad2Deg,Vector3.forward)*up;
-            float arm=(hull.RollHeight(next)-hull.RollHeight(up))*1000;
-            float resistance=Orbit.GravityAt(Position.y)*arm;
-            float inertia=game.Hull.Inertia.z;
-            float limit=mass.Lift; // Opposed banks, half the lift budget each, 2 m apart.
-            float speed=Mathf.Min(remaining*2,Mathf.Lerp(.09f,.26f,Mathf.InverseLerp(.5f,.85f,remaining)));
-            float demand=resistance+inertia*Mathf.Clamp((speed-rightRate)/dt,-.45f,.45f);
-            float thrust=Mathf.Clamp(demand,-limit,limit);
-            rightRate=Mathf.Min(speed,rightRate+dt*(thrust-resistance)/inertia);
-            if(rightRate<=0) return false;
-            float step=Mathf.Min(remaining,rightRate*dt);
-            game.StopTurn(prior*Quaternion.AngleAxis(side*step*Mathf.Rad2Deg,Vector3.forward));
-            float floor=hull.Floor(game,elevation,groundNormal);
-            var move=Vector3.up*(floor-Position.y);
-            var velocity=Vector3.zero;
-            if(hull.Resolve(game,prior,ref velocity,ref move,dt,probeOnly:true)>0)
-            {
-                game.StopTurn(prior);
-                return false;
-            }
-            altitudeMetres=floor;
-            Clearance=0;
-            RollJet=side*thrust/limit;
-            return true;
-        }
-
         // Returns false when the ordinary flight and crash solvers apply: in
         // the air, on fewer than four legs, on the belly, or arriving faster
         // than the struts can take. Shoes that already bear slide to a stop.

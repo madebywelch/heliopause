@@ -1,0 +1,254 @@
+using System.Collections.Generic;
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    // Knotbloom, the flower in the gaps of Vesper's Ribbon Sedge. One mesh holds
+    // every age: each petal carries its shut, open and hanging place, and Knot in
+    // Flora.shader moves it between them. A head flowers from the bottom up and its
+    // spent florets fold down below the fresh ones, as in white clover (Trifolium
+    // repens), so the lowest petals carry the lowest rank and go first.
+    internal static class Knotbloom
+    {
+        internal const int Forms=4;
+        // Same as Burial of low plants in FloraField. The soil lies this high in the mesh.
+        internal const float Soil=.032f;
+        const int Budget=300;
+        // What Knot and Margin in Flora.shader read from the texture coordinate.
+        const int PetalPart=1, MoonPart=2, StemPart=3, StalkPart=4, DiscPart=5;
+
+        static readonly Color Stem=new(.33f,.40f,.20f), Deep=new(.20f,.32f,.20f), Leaf=new(.35f,.48f,.28f),
+            Rose=new(.72f,.30f,.33f), Cream=new(.96f,.86f,.66f);
+
+        internal readonly struct Head
+        {
+            // Middle of the ball of petals, where a visitor lands on the rim.
+            internal readonly Vector3 centre;
+            internal readonly Vector3 foot,knee,top,axis;
+            internal readonly float size,delay;
+
+            internal Head(Vector3 foot,Vector3 knee,Vector3 top,Vector3 axis,float size,float delay)
+            {
+                (this.foot,this.knee,this.top,this.axis,this.size,this.delay)=(foot,knee,top,axis,size,delay);
+                centre=top+axis*(.010f*size);
+            }
+        }
+
+        // Shut in the cold and after dusk. The sun is the sine of its height: open
+        // until it sets, for the Wickwing flies at dusk, and shut eight degrees below.
+        internal static float Opening(float sun,float celsius) =>
+            SmoothStep(0,1,InverseLerp(-.14f,-.01f,sun))*SmoothStep(0,1,InverseLerp(4,9,celsius));
+
+        // Frost takes the leaves and leaves the stalks. The crown lives below the soil.
+        internal static float Leaves(float coldest) => SmoothStep(0,1,InverseLerp(-5,-1,coldest));
+
+        // Season runs from 0, all in bud, to 1, all in seed. Harm is FloraHarm.Pack.
+        // An empty vector means a plant in a gallery, so season never is quite zero.
+        internal static Vector4 Life(float season,float harm,float opening,float leaves) =>
+            new(Clamp(season,.001f,1),harm,opening,leaves);
+
+        static Vector3 Ray(float a) => new(Cos(a),0,Sin(a));
+
+        internal static Head[] Heads(int form)
+        {
+            var random=new System.Random(91+form);
+            float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
+            var heads=new Head[form switch {0=>5, 1=>4, 2=>6, _=>5}];
+            for(int i=0;i<heads.Length;i++)
+            {
+                bool first=i==0;
+                var o=Ray(i*2.4f+form);
+                float lean=first ? .012f : Draw(.022f,.075f), high=first ? .185f : Draw(.115f,.172f);
+                var soil=Vector3.up*Soil;
+                heads[i]=new Head(o*.004f+Vector3.up*(Soil-.012f),soil+o*(lean*.36f)+Vector3.up*(high*.58f),
+                    soil+o*lean+Vector3.up*high,(Vector3.up*3+o).normalized,first ? 1 : Draw(.68f,.98f),
+                    first ? .30f : Clamp((i-Draw(.1f,.9f))/(heads.Length-1),.02f,1));
+            }
+            return heads;
+        }
+
+        // Three resolutions of the same stems. 300 triangles, about 100, and 20.
+        internal static Mesh Build(int form,int lod) => new Body(form,lod).Finish();
+
+        sealed class Body
+        {
+            readonly List<Vector3> points=new(), normals=new();
+            readonly List<Color> colors=new();
+            readonly List<Vector4> blades=new(), joints=new(), tissue=new(), crowns=new();
+            readonly List<int> faces=new();
+            readonly System.Random random;
+            readonly string name;
+
+            float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
+
+            int Point(Vector3 p,Vector3 n,Color c,int part,float x,float t,float flex,float delay,float rank,
+                float shade,Vector3 outward,Vector3 shut,Vector3 last)
+            {
+                points.Add(p); normals.Add(n);
+                c.a=1; colors.Add(c);
+                blades.Add(new Vector4(x,2*part+.01f+.98f*t,flex,100));
+                joints.Add(new Vector4(last.x,last.z,Max(.02f,delay),3.25f));
+                tissue.Add(new Vector4(shut.x,shut.y,shut.z,last.y));
+                crowns.Add(new Vector4(shade,.98f*outward.x,.98f*outward.z,1+Clamp(rank,.02f,.98f)));
+                return points.Count-1;
+            }
+
+            // The first two corners lie at the root. The front is the upper side.
+            void Quad(int a,Vector3 front)
+            {
+                bool turned=Vector3.Dot(Vector3.Cross(points[a+2]-points[a],points[a+3]-points[a]),front)<0;
+                faces.AddRange(turned ? new[]{a,a+3,a+2,a,a+1,a+3} : new[]{a,a+2,a+3,a,a+3,a+1});
+            }
+
+            internal Body(int form,int lod)
+            {
+                random=new System.Random(417+form);
+                name=$"Knotbloom {form}.{lod}";
+                var heads=Heads(form);
+                int leaves=lod==0 ? 8 : lod==1 ? 4 : 0;
+                for(int i=0;i<leaves;i++) HalfMoons(i*2.4f+Draw(-.3f,.3f),i/(float)leaves,lod);
+                if(lod==2)
+                    Disc(new Vector3(0,Soil+.030f,0),.024f,Deep,.5f,.5f,StalkPart,0);
+                foreach(var h in heads) Stalk(h,lod);
+                int florets=lod==0 ? (Budget-faces.Count/3)/2-heads.Length : 0;
+                float area=0;
+                foreach(var h in heads) area+=h.size*h.size;
+                int left=florets;
+                for(int i=heads.Length-1;i>=0;i--)
+                {
+                    var h=heads[i];
+                    int count=lod==0 ? (i==0 ? left : (int)(florets*h.size*h.size/area)) : lod==1 ? 8 : 0;
+                    left-=count;
+                    for(int f=0;f<count;f++) Floret(h,f,count);
+                    // The heart keeps one from looking through a head and becomes the
+                    // knot of seed. From afar the same disc stands for all the petals.
+                    if(lod==0) Disc(h.centre,.0056f*h.size,Rose*.55f,h.delay,.5f,DiscPart,1);
+                    else Disc(h.centre,(lod==1 ? .0105f : .0165f)*h.size,Color.Lerp(Rose,Cream,.60f),h.delay,.5f,DiscPart,0);
+                }
+            }
+
+            // Each quad holds two narrow petals side by side, cut out by KnotPetal.
+            void Floret(Head h,int f,int count)
+            {
+                float y=1-1.5f*(f+.5f)/count, r=Sqrt(1-y*y), a=f*2.39996f, rank=1-(f+.5f)/count;
+                var u=Vector3.Cross(h.axis,Vector3.right).normalized;
+                var level=u*Cos(a)+Vector3.Cross(h.axis,u)*Sin(a);
+                var round=Vector3.Cross(h.axis,level);
+                var d=h.axis*y+level*r;
+                // All lean the same way round, so the head looks tied.
+                var turn=round*(.85f*r);
+                float s=h.size, length=.0125f*s*Draw(.92f,1.08f), wide=.0060f*s*(count<=8 ? 1.25f : 1);
+                var from=h.centre+d*(.0045f*s);
+                var way=(d+turn*.55f+h.axis*.18f).normalized*length;
+                var bend=(turn*.6f+h.axis*.55f-d*.25f)*(length*.62f);
+                var across=Vector3.Cross(way,h.axis+turn*.2f+Vector3.right*.01f).normalized;
+                if(Vector3.Dot(across,round)<0) across=-across;
+                // Shut, the petals wind up into a spindle, the lowest shortest.
+                var bud=h.centre+h.axis*(-.005f*s)+level*((.0022f+.0026f*r)*s);
+                var point=bud+h.axis*(length*(.75f+.6f*rank))+round*(length*.25f)-level*(.0021f*r*s);
+                // Spent, they hang around the stem, the last ones over the first.
+                var hinge=h.centre+level*(.0050f*s)+h.axis*((.004f*rank+.0005f)*s);
+                var hem=hinge+(level*(.28f+.25f*rank)-h.axis+round*.25f).normalized*(length*1.08f);
+                Color tip=Color.Lerp(Color.Lerp(Rose,Cream,.45f),Cream,InverseLerp(1,.35f,y));
+                int first=points.Count;
+                var face=Vector3.zero;
+                for(int t=0;t<2;t++)
+                {
+                    var along=(way+2*t*bend).normalized;
+                    var n=Vector3.Cross(along,across).normalized;
+                    if(Vector3.Dot(n,h.axis-.3f*level)<0) n=-n;
+                    face+=n;
+                    var mid=t==0 ? from : from+way+bend;
+                    for(int k=-1;k<=1;k+=2)
+                    {
+                        var p=mid+across*(k*wide);
+                        Point(p,(n-across*(k*.55f)).normalized,t==0 ? Rose : tip,PetalPart,k,t,.012f,h.delay,rank,
+                            t==0 ? .30f : 0,Vector3.ClampMagnitude(new Vector3(d.x,0,d.z),1),
+                            (t==0 ? bud : point)+round*(k*wide*.8f)-p,(t==0 ? hinge : hem)+round*(k*wide)-p);
+                    }
+                }
+                Quad(first,face);
+            }
+
+            // A strip that Knot turns to the eye. Its normal slot holds the axis.
+            void Strip(Vector3 a,Vector3 m,Vector3 b,float r0,float r1,Color low,Color high,int part,int steps,float flex,float delay,bool point)
+            {
+                int first=points.Count;
+                for(int i=0;i<=steps;i++)
+                {
+                    float t=i/(float)steps;
+                    var p=(1-t)*(1-t)*a+2*t*(1-t)*m+t*t*b;
+                    var way=((1-t)*(m-a)+t*(b-m)).normalized;
+                    for(int k=-1;k<=1;k+=2)
+                        Point(p,way,Color.Lerp(low,high,t),part,point && i==steps ? 0 : k,t,flex*t*t,delay,.5f,
+                            .45f*(1-t),Vector3.zero,Vector3.zero,Vector3.up*Lerp(r0,r1,t));
+                }
+                for(int i=0;i<steps;i++)
+                {
+                    int q=first+2*i;
+                    faces.AddRange(point && i==steps-1 ? new[]{q,q+2,q+1} : new[]{q,q+2,q+3,q,q+3,q+1});
+                }
+            }
+
+            void Stalk(Head h,int lod) =>
+                Strip(h.foot,h.knee,h.top+h.axis*(.004f*h.size),lod==2 ? .0024f : .0016f,.0011f,Stem,Color.Lerp(Stem,Rose,.35f),
+                    StemPart,lod==0 ? 2 : 1,.012f,h.delay,lod==2);
+
+            void Disc(Vector3 at,float radius,Color tint,float delay,float rank,int part,float heart)
+            {
+                int first=points.Count;
+                for(int i=0;i<4;i++)
+                {
+                    float x=(i&1)==0 ? -1 : 1, y=i<2 ? -1 : 1;
+                    // The far ones lose their corners, they need no cut outline.
+                    if(heart==0) (x,y)=((x-y)*.5f,(x+y)*.5f);
+                    Point(at,Vector3.up,tint,DiscPart,x,.5f+.5f*y,.012f,delay,rank,0,Vector3.zero,
+                        new Vector3(y,part==StalkPart ? 2 : heart,0),Vector3.up*radius);
+                }
+                faces.AddRange(new[]{first,first+2,first+3,first,first+3,first+1});
+            }
+
+            // Two half moons on a hinge. By day they lie open like a book, at
+            // night they stand closed. Their spare slot holds the shut normal.
+            void HalfMoons(float angle,float phase,int lod)
+            {
+                var o=Ray(angle);
+                var side=Vector3.Cross(Vector3.up,o);
+                float reach=Draw(.035f,.090f), high=Draw(.035f,.085f);
+                var root=Vector3.up*(Soil-.010f);
+                var tip=new Vector3(o.x*reach,Soil+high,o.z*reach);
+                if(lod==0) Strip(root,Vector3.up*(Soil+high*.9f)+o*(reach*.35f),tip,.0011f,.0008f,Stem,Stem,StalkPart,1,.004f,phase,false);
+                var hinge=(o+Vector3.down*.18f).normalized*(Draw(.027f,.036f)*(lod==0 ? 1 : 1.25f));
+                float deep=hinge.magnitude*.62f;
+                for(int k=-1;k<=1;k+=2)
+                {
+                    var open=side*(k*.93f)+Vector3.up*.36f;
+                    var shut=(side*(k*.12f)+Vector3.up).normalized;
+                    var upper=Vector3.Cross(open,hinge).normalized*k;
+                    if(upper.y<0) upper=-upper;
+                    int first=points.Count;
+                    for(int t=0;t<2;t++)
+                    for(int x=0;x<2;x++)
+                    {
+                        var p=tip+hinge*(t-.12f)+open*(deep*x);
+                        Point(p,(upper+Vector3.up*(.2f*x)).normalized,Color.Lerp(Deep,Leaf,.25f+.75f*x),MoonPart,2*x-1,t,.004f,phase,.35f+.4f*phase,
+                            .25f*(1-x),o*(reach/.09f*.6f),(shut-open)*(deep*x),side*-k);
+                    }
+                    Quad(first,upper);
+                }
+            }
+
+            internal Mesh Finish()
+            {
+                var mesh=new Mesh{name=name,hideFlags=HideFlags.DontSave};
+                mesh.SetVertices(points); mesh.SetNormals(normals); mesh.SetColors(colors);
+                mesh.SetUVs(0,blades); mesh.SetUVs(1,joints); mesh.SetUVs(2,tissue); mesh.SetUVs(3,crowns);
+                mesh.SetTriangles(faces,0);
+                // Discs and stems have no width of their own before the shader.
+                mesh.bounds=new Bounds(new Vector3(0,.12f,0),new Vector3(.28f,.30f,.28f));
+                return mesh;
+            }
+        }
+    }
+}

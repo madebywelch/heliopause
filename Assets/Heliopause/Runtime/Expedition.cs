@@ -1376,12 +1376,6 @@ namespace Heliopause
                 gearKept=!GearDown || Hull==ShipType.Dray;
                 gearLoadWarned=false;
                 Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
-                if(Jacking && GearDown && Local.OnSide(this))
-                {
-                    if(damage.LegsIntact<4) Deny("Repair the broken leg before righting Swift");
-                    else if(!Power.Live) Deny("Restore power to the roll jets");
-                    else Local.RightSwift();
-                }
                 return;
             }
             if(action=="Warp")
@@ -1698,7 +1692,6 @@ namespace Heliopause
                     Notify("HULL OPEN   /   WATER CAN GET IN",4);
                     diveWarned=true;
                 }
-                if(Local.RollJet!=0) RollTorque=Local.RollJet;
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Local.TakeRelease())
                 {
@@ -1767,8 +1760,8 @@ namespace Heliopause
             Home.Exchange(dt);
             float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
             if(Hull==ShipType.Turnstone) services+=Drill.Power(this,dt);
-            Power.Tick(elapsed,services,EngineOn || Local.RollJet!=0,DriveReady?Output:0,
-                Translation.magnitude+Torque.magnitude+Mathf.Abs(roll)+Mathf.Abs(Local.RollJet));
+            Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,
+                Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
             if(live!=Power.Live)
             {
                 if(!Power.Live)

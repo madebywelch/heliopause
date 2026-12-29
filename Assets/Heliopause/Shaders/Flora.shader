@@ -609,6 +609,83 @@ Shader "Heliopause/Flora"
             return root+flat+way*(reach-along+lean)+up*(bed+level);
         }
 
+        bool IsKnot(Bud v) { return _WorldVariant==0 && v.joint.w==3.25; }
+
+        // Knotbloom. Its life holds season, harm, opening and leaves, see
+        // Knotbloom.Life, and the length along a blade names the part as well.
+        void Knot(inout Bud v, float4 life)
+        {
+            if (!any(life)) life = float4(.5,0,1,1);
+            int part = (int)(v.blade.y*.5);
+            float rank = frac(v.crown.w), t = frac(v.blade.y);
+            float3 shut = v.tissue.xyz, last = float3(v.joint.x,v.tissue.w,v.joint.y);
+            // The heads of one plant come one after another, and in each the
+            // lowest petals open and fade first.
+            float age = saturate(1.6*life.x-.6*v.joint.z);
+            float opened = smoothstep(0,.14,age-.02-.12*rank);
+            float spent = smoothstep(0,.09,age-.42-.48*rank);
+            float seed = smoothstep(.88,1,age);
+            float closed = (1-opened*life.z)*(1-spent);
+            half3 brown = lerp(half3(.52,.34,.22),half3(.47,.38,.29),seed);
+            half3 bud = half3(.55,.40,.29);
+            if (part==1)
+            {
+                v.pos += closed*shut+spent*last;
+                float3 outward = SafeNormalize(float3(v.crown.y,.001,v.crown.z));
+                v.normal = SafeNormalize(v.normal*(1-max(closed,spent))+outward*(spent-closed));
+                v.color.rgb = lerp(v.color.rgb,bud,.65*(1-opened));
+                v.color.rgb = lerp(v.color.rgb,brown*(.72+.28*t),spent);
+            }
+            else if (part==2)
+            {
+                float asleep = 1-life.z;
+                v.pos += asleep*shut;
+                v.normal = SafeNormalize(lerp(v.normal,last,asleep));
+            }
+            else
+            {
+                // Turn strips and discs to the eye. Without the inverse matrix,
+                // which these instances do not carry.
+                float3 view = normalize(mul(_WorldSpaceCameraPos-TransformObjectToWorld(v.pos),(float3x3)GetObjectToWorldMatrix()));
+                float wide = v.tissue.w;
+                if (part==5)
+                {
+                    float3 right = normalize(cross(view,float3(.01,1,.02)));
+                    float2 corner = float2(v.blade.x,shut.x);
+                    if (shut.y==1)
+                    {
+                        wide *= 1+.25*seed;
+                        v.color.rgb = lerp(v.color.rgb,half3(.36,.25,.17),max(spent,seed));
+                    }
+                    else if (shut.y==0)
+                    {
+                        // The whole head, as wide and as brown as its petals.
+                        corner *= float2(1-.45*closed,1-.15*closed)*(1-.22*spent);
+                        v.color.rgb = lerp(v.color.rgb,bud,.65*(1-opened));
+                        v.color.rgb = lerp(v.color.rgb,brown*.86,spent);
+                    }
+                    else wide *= life.w;
+                    v.pos += (right*corner.x+cross(right,view)*corner.y)*wide;
+                    v.normal = normalize(view+right*corner.x+cross(right,view)*corner.y);
+                }
+                else
+                {
+                    float3 axis = v.normal, right = SafeNormalize(cross(view,axis));
+                    v.pos += right*(v.blade.x*wide);
+                    v.normal = SafeNormalize(cross(axis,right)*.6+right*v.blade.x);
+                    v.color.rgb = lerp(v.color.rgb,brown,part==3 ? .7*seed : 0);
+                }
+            }
+            if (part==2 || part==4)
+            {
+                // Frosted leaves brown first, then sink back to the crown.
+                v.color.rgb = lerp(half3(.40,.31,.18),v.color.rgb,smoothstep(.45,1,life.w));
+                v.pos = lerp(float3(0,.032,0),v.pos,smoothstep(0,.6,life.w));
+            }
+            v.tissue = 0;
+            v.joint.xy = 0;
+        }
+
         // Unfold a shared mesh before wind or contact. The same geometry feeds
         // colour, shadows, depth and normals. Gallery specimens omit life data.
         half2 Unfurl(inout Bud v, out Harm harm)
@@ -616,6 +693,11 @@ Shader "Heliopause/Flora"
             float4 life = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantLife);
             float cap = frac(life.y)*2;
             harm = Injury(life.y);
+            [branch] if (IsKnot(v))
+            {
+                Knot(v,life);
+                return 0;
+            }
             if (v.crown.w==-2 || v.crown.w==-3)
             {
                 // A single rooted dome carries eight cohorts. Only the oldest
@@ -846,7 +928,8 @@ Shader "Heliopause/Flora"
         bool Thin(inout Bud v)
         {
             float id = frac(v.crown.w);
-            if (id==0 || v.blade.y<0) return false;
+            // A head of Knotbloom covers four pixels where its meshes change places.
+            if (id==0 || v.blade.y<0 || IsKnot(v)) return false;
             float weight = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage).x;
             if (weight==0)
                 weight = 1-smoothstep(.75,1,distance(TransformObjectToWorld(float3(0,0,0)),_WorldSpaceCameraPos)/v.blade.w);
@@ -1006,6 +1089,16 @@ Shader "Heliopause/Flora"
             return float2(edge-width,min(1,t));
         }
 
+        // Two pointed petals of Knotbloom that part towards their tips. Returns the
+        // place across the nearer one and the distance to its edge.
+        float2 KnotPetal(float2 uv)
+        {
+            float t = frac(uv.y)*(uv.x<0 ? 1 : 1.12), u = abs(uv.x);
+            float wide = .46*(.34+.66*sin(PI*min(.80,.10+.8*t)))*sqrt(saturate(1-t*t*t));
+            u -= .20+.28*t;
+            return float2(u/max(.02,wide),wide-abs(u));
+        }
+
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
@@ -1042,7 +1135,15 @@ Shader "Heliopause/Flora"
                 clip(max(lerp(.84-abs(uv.x),l.y-l.x,gap),.04-abs(uv.x)));
                 return;
             }
-            if (pairs>.5) return;
+            if (pairs>.5)
+            {
+                // Only Knotbloom counts past two: petals, half moons and hearts.
+                float t = frac(uv.y);
+                if (uv.y>=10) clip(1-uv.x*uv.x-4*(t-.5)*(t-.5));
+                else if (uv.y>=4 && uv.y<6) clip(1-Sq(uv.x*.5+.5)-Sq(2*t-1));
+                else if (uv.y>=2 && uv.y<4) clip(KnotPetal(uv.xy).y);
+                return;
+            }
             float serration = 1-smoothstep(.22,.49,abs(frac(phase)-.5));
             float lobes = .5 + .5*sin(uv.y*29 + uv.x*2);
             float depth = (.051+.26*lobes*lobes) * (1-saturate(grain*1.6));
@@ -1273,6 +1374,25 @@ Shader "Heliopause/Flora"
                     float ribs = (1-smoothstep(.02,.09+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
                     albedo *= (.92+.22*u+.20*ribs)*(1-i.condition.x*.34*id);
                     relief = .0002*ribs;
+                    [branch] if (skin.y>=2)
+                    {
+                        // Knotbloom has no veins to see. Its petals are cupped, its
+                        // leaves lie smooth and its heart is a knot of small seeds.
+                        albedo = i.tint.rgb;
+                        relief = 0;
+                        if (skin.y<4)
+                        {
+                            float2 petal = KnotPetal(skin);
+                            relief = .0007*petal.x*petal.x;
+                            albedo *= (.86+.14*petal.x*petal.x)*(skin.x<0 ? .93 : 1.05);
+                        }
+                        else if (skin.y>=10)
+                        {
+                            float grain = sin(skin.x*15)*sin(frac(skin.y)*30);
+                            relief = .0005*grain;
+                            albedo *= .8+.25*grain;
+                        }
+                    }
                 }
                 else if (i.blade==-2)
                 {

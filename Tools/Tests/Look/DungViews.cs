@@ -15,7 +15,7 @@ namespace Heliopause
             game.Pack.Stow();
             RunChecks.Planting t=null;
             DungPat pat=default;
-            FaunaContact animal=default;
+            Vector2 view=default;
             foreach(int seed in new[]{741,722,701,703,742,740,720,700})
             {
                 game.Dung.Clear();
@@ -34,7 +34,8 @@ namespace Heliopause
                         {
                             var p=game.Fauna[i];
                             if(p.Herd!=t.home.key || p.Rest<.9f || candidate.Distance(p.East,p.North)>2) continue;
-                            (pat,animal)=(candidate,p);
+                            if(!BedView(candidate,p,out view)) continue;
+                            pat=candidate;
                             break;
                         }
                     }
@@ -45,16 +46,13 @@ namespace Heliopause
             var suit=Array.FindAll(game.GetComponentsInChildren<Renderer>(),r=>r.enabled);
             foreach(var part in suit) part.enabled=false;
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            var side=new Vector2(-animal.Direction.y,animal.Direction.x);
-            var sun=game.Sun.Direction;
-            if(Vector2.Dot(side,new Vector2(sun.x,sun.z))<0) side=-side;
-            IEnumerator Take(string label,Vector2 from,float height,float aim,float fov)
+            IEnumerator Take(string label,Vector2 from,float aim,float fov)
             {
                 (t.feetEast,t.feetNorth)=(pat.east+from.x,pat.north+from.y);
                 for(int i=0;i<55 || ShaderUtil.anythingCompiling;i++)
                 {
                     t.Stand(true);
-                    var eye=t.At(t.feetEast,t.feetNorth,height);
+                    var eye=game.eyes.transform.position;
                     var target=t.At(pat.east,pat.north,aim);
                     game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
                     game.eyes.fieldOfView=fov;
@@ -65,16 +63,52 @@ namespace Heliopause
                 }
                 Save(label);
             }
-            yield return Take("pasture-rest-1",side*4+animal.Direction*.55f,1.05f,.55f,46);
+            yield return Take("pasture-rest-1",view,.55f,46);
             for(int tick=0;tick<240;tick++)
             {
                 t.Live(false,tick);
                 if(tick%60==0) yield return Frames(1);
             }
-            yield return Take("pasture-rest-2",side*.70f,.61f,.04f,40);
+            yield return Take("pasture-rest-2",view.normalized*.72f,.04f,26);
             CheckPat(pat);
             foreach(var part in suit) if(part) part.enabled=true;
             game.enabled=true;
+        }
+
+        static bool BedView(DungPat pat,FaunaContact subject,out Vector2 view)
+        {
+            var side=new Vector2(-subject.Direction.y,subject.Direction.x);
+            var sun=game.Sun.Direction;
+            var light=new Vector2(sun.x,sun.z).normalized;
+            float best=float.NegativeInfinity;
+            view=default;
+            for(int step=0;step<36;step++)
+            {
+                float angle=step*10*Mathf.Deg2Rad;
+                var axis=side*Mathf.Cos(angle)+subject.Direction*Mathf.Sin(angle);
+                var eye=axis*4+subject.Direction*(.55f*subject.Scale);
+                float clearance=2;
+                for(int i=0;i<game.Fauna.Count;i++)
+                {
+                    var p=game.Fauna[i];
+                    if(p.Herd!=subject.Herd || p.Id==subject.Id) continue;
+                    var centre=new Vector2((float)(p.East-pat.east),(float)(LifeLand.Nearest(p.North,pat.north)-pat.north));
+                    // Leave room for the whole resting body in the frame, narrowing to the eye.
+                    for(int part=-1;part<=2;part++)
+                    {
+                        var point=centre+p.Direction*(part*.65f*p.Scale);
+                        float along=Mathf.Clamp01(Vector2.Dot(point,eye)/eye.sqrMagnitude);
+                        float gap=(point-eye*along).magnitude-.72f*p.Scale-(1-along)*subject.Scale;
+                        clearance=Mathf.Min(clearance,gap);
+                    }
+                }
+                if(clearance<0) continue;
+                float score=clearance+Mathf.Abs(Mathf.Cos(angle))+.4f*Vector2.Dot(axis,light);
+                if(score<=best) continue;
+                best=score;
+                view=eye;
+            }
+            return view!=default;
         }
 
         static void CheckPat(DungPat pat)
