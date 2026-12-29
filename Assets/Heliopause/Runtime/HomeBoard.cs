@@ -254,7 +254,7 @@ namespace Heliopause
 
         void Typed(char c)
         {
-            if(typing!=null && HomeLedger.Typed(c) && text.Length<HomeSite.NameLimit) text+=c;
+            if(!game.Reading && typing!=null && HomeLedger.Typed(c) && text.Length<HomeSite.NameLimit) text+=c;
         }
 
         // True while the keyboard is taken.
@@ -284,6 +284,7 @@ namespace Heliopause
         internal HomeBoard Board { get; private set; }
         HomeField.View homeView;
         ushort homeKey, homeFitting;
+        bool warnedAboutAir;
         (ushort charger,int robot) robot; // The one that the eye rests on, and whether it lies on its side.
         bool tipped;
         const float HomeReach=2.45f;
@@ -355,8 +356,16 @@ namespace Heliopause
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
                 };
-            else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind))
+            else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed)
+            {
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
+                if(!Build.Active) prompt+=part.Is(HomePart.AutoClose)?"     F   Close behind me":"     F   Stay open";
+                if(!warnedAboutAir && view.Doors.Exists(d=>d.Key==key && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)))
+                {
+                    warnedAboutAir=true;
+                    Notify("An open door lets warmth and air out",5);
+                }
+            }
             // What has no switch still says how it is doing.
             if(prompt==null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var dumb) && (Status(view,dumb) ?? Home.About(view,dumb)) is string state)
             {
@@ -447,6 +456,11 @@ namespace Heliopause
 
         internal void NameHome()
         {
+            if(homeView!=null && homeFitting==0 && homeView.Site.Parts.TryGetValue(homeKey,out var door) && HomeShape.Doorway(door.Kind))
+            {
+                HandleHome(HomePart.AutoClose);
+                return;
+            }
             if(homeView!=null && !Full && Home.Carried==null && homeView.Site.Fittings.TryGetValue(homeFitting,out var machine) && machine.Kind==HomeKind.Printer)
             {
                 OpenLocker(homeView.Site,homeFitting);
@@ -480,7 +494,7 @@ namespace Heliopause
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
         }
 
-        void HandleHome()
+        void HandleHome(byte doorFlag=HomePart.Open)
         {
             if(homeView==null) return;
             if(tipped) { Home.Right(homeView,robot.charger,robot.robot); return; }
@@ -505,8 +519,9 @@ namespace Heliopause
             else if(site.Parts.TryGetValue(homeKey,out var part))
             {
                 // One word before the first step out into a place his clothes are no good for.
-                if(!part.Is(HomePart.Open) && Home.Indoors && homeView.Doors.Exists(d=>d.Key==homeKey && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)) && Heed()) return;
-                edit.State=(byte)(part.State^HomePart.Open);
+                if(doorFlag==HomePart.Open && !part.Is(HomePart.Open) && Home.Indoors && homeView.Doors.Exists(d=>d.Key==homeKey && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)) && Heed()) return;
+                edit.Amount=doorFlag;
+                edit.State=(byte)(part.State^doorFlag);
             }
             else return;
             var no=Home.Submit(edit);

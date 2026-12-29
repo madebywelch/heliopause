@@ -859,10 +859,10 @@ namespace Heliopause
                 if(HomeShape.Fabric(now.Kind) || now.Kind==HomeKind.None && was.Kind==HomeKind.None) { No(HomeRefusal.Changed); continue; }
                 if(now.Kind!=HomeKind.None && !HomeShape.Fits(now.Kind,now.Key)) { No(HomeRefusal.Loose); continue; }
                 now.State=(byte)(now.Kind==HomeKind.None?0:now.State&(HomePart.Flipped|(HomeShape.Painted(now.Kind)?HomePart.Paint:0)|(HomeShape.Framable(now.Kind)?HomePart.Frame:0)));
-                // Only another door in the same place stays open or locked.
+                // Keep the door's position and setting when repainting or turning it.
                 if(was.Kind==now.Kind && !was.Framed && !now.Framed)
                 {
-                    now.State|=(byte)(was.State&(HomePart.Open|HomePart.Locked));
+                    now.State|=(byte)(was.State&(HomePart.Open|HomePart.AutoClose));
                     now.Condition=was.Condition;
                     now.FoamSeconds=was.FoamSeconds;
                 }
@@ -1035,7 +1035,7 @@ namespace Heliopause
             if(no!=HomeRefusal.None) return no;
             site.Parts.Remove(edit.From);
             part.Key=edit.Key;
-            part.State=(byte)(edit.State&HomePart.Flipped|part.State&((HomeShape.Painted(part.Kind)?HomePart.Paint:0)|(HomeShape.Framable(part.Kind)?HomePart.Frame:0)));
+            part.State=(byte)(edit.State&HomePart.Flipped|part.State&~HomePart.Flipped);
             site.Parts[edit.Key]=part;
             Bear(site,world);
             return HomeRefusal.None;
@@ -1311,7 +1311,17 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        // Anyone may open a door or a lamp. Only the owner's crew may lock.
+        // The host runs the closer even when only a guest is near this home.
+        internal void CloseBehind(HomeSite site,ushort key)
+        {
+            if(!site.Parts.TryGetValue(key,out var part) || !HomeShape.Doorway(part.Kind) || part.Framed ||
+                !part.Is(HomePart.Open) || !part.Is(HomePart.AutoClose)) return;
+            part.State=(byte)(part.State&~HomePart.Open);
+            site.Parts[key]=part;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Key=key, State=part.State });
+        }
+
         HomeRefusal SetState(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
         {
             if(edit.Fitting!=0)
@@ -1324,10 +1334,9 @@ namespace Heliopause
             }
             if(!site.Parts.TryGetValue(edit.Key,out var part) || !HomeShape.Doorway(part.Kind) || part.Framed) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,HomeShape.Centre(edit.Key))) return HomeRefusal.Reach;
-            byte next=(byte)(part.State&~(HomePart.Open|HomePart.Locked)|edit.State&(HomePart.Open|HomePart.Locked));
-            bool crew=world.MayBuild(edit.Peer,site.Owner);
-            if(!crew && (((next^part.State)&HomePart.Locked)!=0 || part.Is(HomePart.Locked) && (next&HomePart.Open)!=0)) return HomeRefusal.Owner;
-            part.State=change.State=next;
+            // A guest changing the setting may have seen the door before somebody opened it.
+            byte mask=edit.Amount==HomePart.AutoClose?HomePart.AutoClose:HomePart.Open;
+            part.State=change.State=(byte)(part.State&~mask|edit.State&mask);
             site.Parts[edit.Key]=part;
             return HomeRefusal.None;
         }

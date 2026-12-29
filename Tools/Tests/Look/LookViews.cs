@@ -1671,6 +1671,65 @@ namespace Heliopause
             Face(angles.y,Mathf.DeltaAngle(0,angles.x));
         }
 
+        static IEnumerator ReadAlmanac(Vector3 light)
+        {
+            deadline+=1200;
+            game.GetComponent<Instruments>().enabled=true;
+            Place(new Vector3(light.x>0?15:-15,0,-4),Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg+140);
+            var book=game.Book;
+            void Require(bool ok,string message)
+            {
+                if(!ok) throw new InvalidOperationException("Almanac "+message);
+            }
+            foreach(string bad in new[]{null,"{","{\"format\":2,\"entries\":[]}","{\"format\":1,\"entries\":[null]}"})
+                Require(new Almanac(bad).Count==0,"bad data");
+            foreach(var (w,h) in new[]{(1280,800),(2974,1466)})
+            {
+                Resize(w,h);
+                yield return Frames(60);
+                while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                var start=Time.realtimeSinceStartupAsDouble;
+                Press(Key.F1);
+                yield return Frames(1);
+                Debug.Log($"LOOK Almanac {w} opening frame {(Time.realtimeSinceStartupAsDouble-start)*1000:F2} ms");
+                Press();
+                yield return Frames(5);
+                Require(game.Reading && book.Count>=3,"open");
+                Save($"almanac-index-{w}x{h}");
+                book.Filter("buGGy");
+                yield return Frames(4);
+                Require(book.Count==1,"case-insensitive alias search");
+                Save($"almanac-search-{w}x{h}");
+                book.Filter("crane");
+                yield return Tap(Key.Enter);
+                Require(book.Page?.id=="dray","read Dray");
+                void CheckPicture(Almanac.Picture picture)
+                {
+                    string name=Path.GetFileNameWithoutExtension(picture.src);
+                    Require(Resources.Load<Texture2D>("AlmanacPictures/"+name)!=null,"missing texture "+name);
+                }
+                CheckPicture(book.Page.hero);
+                foreach(var section in book.Page.sections)
+                    if(section.picture!=null) CheckPicture(section.picture);
+                yield return Frames(4);
+                Save($"almanac-entry-{w}x{h}");
+                yield return Tap(Key.Tab);
+                yield return Tap(Key.Tab);
+                yield return Frames(4);
+                Save($"almanac-scroll-{w}x{h}");
+                var target=book.Page.Related[0].id;
+                yield return Tap(Key.Enter);
+                Require(book.Page?.id==target,"follow link");
+                yield return Tap(Key.Escape);
+                Require(book.Page?.id=="dray","back to article");
+                yield return Tap(Key.Escape);
+                Require(book.Page==null && game.Reading,"back to results");
+                book.Filter("");
+                yield return Tap(Key.F1);
+                Require(!game.Reading,"close");
+            }
+        }
+
         static IEnumerator Tap(Key key)
         {
             Press(key);
@@ -3398,9 +3457,9 @@ namespace Heliopause
                 yield break;
             }
 
-            if(Only=="chat")
+            if(Only=="almanac" || Only=="chat")
             {
-                yield return Chat(light);
+                yield return Only=="almanac"?ReadAlmanac(light):Chat(light);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

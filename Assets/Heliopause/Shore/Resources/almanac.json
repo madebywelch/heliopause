@@ -1,0 +1,289 @@
+{
+  "format": 1,
+  "build": "0197",
+  "entries": [
+    {
+      "id": "dray",
+      "kind": "Ship",
+      "name": "Dray",
+      "names": [
+        "cargo ship",
+        "freighter"
+      ],
+      "summary": "Dray is a heavy hauler with an overhead crane inside the hold.",
+      "action": "Use the crane to move cases or lift a trike or a loaded Drover.",
+      "facts": [
+        [
+          "Length",
+          "33.86",
+          "m"
+        ],
+        [
+          "Width",
+          "13.08",
+          "m"
+        ],
+        [
+          "Parked height",
+          "7.48",
+          "m"
+        ],
+        [
+          "Dry mass",
+          "34,000",
+          "kg"
+        ],
+        [
+          "Main thrust",
+          "1.45",
+          "× Kestrel"
+        ],
+        [
+          "Battery",
+          "2,400",
+          "kWh"
+        ],
+        [
+          "Reactor",
+          "650",
+          "kW"
+        ],
+        [
+          "Crew seats",
+          "1 pilot +",
+          "1 passenger"
+        ],
+        [
+          "Ore scan range",
+          "4.5",
+          "km"
+        ],
+        [
+          "Lift thrust",
+          "784",
+          "kN"
+        ],
+        [
+          "Rated load",
+          "24,000",
+          "kg"
+        ]
+      ],
+      "hero": {
+        "src": "/dray.webp",
+        "alt": "Dray at low sun with an orange frame around the hold and a white cab out front."
+      },
+      "sections": [
+        {
+          "id": "dray-0",
+          "heading": "Choose a long clearing",
+          "text": "Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Hold C until the flight display reads LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
+          "picture": {
+            "src": "/dray-helm.webp",
+            "alt": "The view from Dray’s high central pilot seat."
+          }
+        },
+        {
+          "id": "dray-1",
+          "heading": "Take the crane",
+          "text": "Solo or as host, you can lift a parked trike or Drover. Leave the seat empty. Cases can stay on the Drover. Free your hands and press E at the crane control. Use W A S D to move, Space to raise and Ctrl to lower. Centre the hook over a case or the vehicle’s ring and hold F to grab it. At NO ROOM, clear the deck and ask crew to step back. Hold F again at SET DOWN.",
+          "picture": {
+            "src": "/dray-deck.webp",
+            "alt": "Two vehicles parked under the overhead crane rail on Dray’s cargo deck."
+          }
+        },
+        {
+          "id": "dray-2",
+          "heading": "Strap it down",
+          "text": "Print a cargo strap at the ship printer for 1 steel and 1 carbon. On foot in the hold, aim at a case on the floor or a parked trike or Drover. Press L at Lash down. One strap from your pack secures the load in a crash. You’ll see one orange band over a case or four around a vehicle. Press L again to return the strap to your pack. Guests can lash cases with their own straps and release them. Only the host can lash vehicles.",
+          "picture": {
+            "src": "/dray-strap.webp",
+            "alt": "An orange strap holds a white case to the slotted rails in Dray’s hold, a loose case behind it."
+          }
+        }
+      ],
+      "links": [
+        "sounder",
+        "drover"
+      ],
+      "since": "0067",
+      "changed": "0186"
+    },
+    {
+      "id": "sounder",
+      "kind": "Ship",
+      "name": "Sounder",
+      "names": [
+        "cargo ship",
+        "freighter"
+      ],
+      "summary": "Sounder is a legacy freighter with a vehicle hold behind the engine room.",
+      "action": "Drive a trike down the stern ramp to reach a pickup beyond the landing site.",
+      "facts": [
+        [
+          "Length",
+          "33.2",
+          "m"
+        ],
+        [
+          "Width",
+          "14.4",
+          "m"
+        ],
+        [
+          "Parked height",
+          "7.0",
+          "m"
+        ],
+        [
+          "Dry mass",
+          "16,300",
+          "kg"
+        ],
+        [
+          "Main thrust",
+          "1",
+          "× Kestrel"
+        ],
+        [
+          "Battery",
+          "2,400",
+          "kWh"
+        ],
+        [
+          "Reactor",
+          "650",
+          "kW"
+        ],
+        [
+          "Crew seats",
+          "1 pilot +",
+          "2 passengers"
+        ],
+        [
+          "Ore scan range",
+          "4",
+          "km"
+        ],
+        [
+          "Cargo",
+          "Open",
+          "hold"
+        ]
+      ],
+      "hero": {
+        "src": "/sounder.webp",
+        "alt": "Sounder with its long freight hold in low sunlight."
+      },
+      "sections": [
+        {
+          "id": "sounder-0",
+          "heading": "Leave room behind you",
+          "text": "Sounder has Kestrel’s main thrust and a heavier hull. Freight sits aft and slows turns. Brake early with H, level with R and lower the gear with L below 70 m/s. Hold C to land with flat ground behind the stern.",
+          "picture": {
+            "src": "/sounder-helm.webp",
+            "alt": "Looking forward from Sounder’s helm across the flight displays."
+          }
+        },
+        {
+          "id": "sounder-1",
+          "heading": "Roll out",
+          "text": "Press F and walk aft through engineering. Open the bulkhead with E and shut it behind you to keep air in the engine room. Facing the stern, use the control on your left. Wait for the end of the ramp to touch down. Drive a heavy vehicle to one side of the hold and the parked ship leans that way. In orbit the same control first lets the air out of the hold, then lowers the ramp for a spacewalk.",
+          "picture": {
+            "src": "/sounder-hold.webp",
+            "alt": "A trike on Sounder’s cargo deck, seen from the stern."
+          }
+        }
+      ],
+      "links": [
+        "dray",
+        "drover"
+      ],
+      "since": "0015",
+      "changed": "0185"
+    },
+    {
+      "id": "drover",
+      "kind": "Vehicle",
+      "name": "Drover",
+      "names": [
+        "rover",
+        "buggy"
+      ],
+      "summary": "The Drover is an open four-wheeler with one seat and a bed for two cases, carried in the holds of Sounder and Dray.",
+      "action": "Aim at it and press F to drive down the ramp and fetch what lies too far to walk.",
+      "facts": [
+        [
+          "Seats",
+          "1",
+          "driver"
+        ],
+        [
+          "Bed",
+          "2",
+          "cases"
+        ],
+        [
+          "Size",
+          "2.55 by 1.46",
+          "m"
+        ],
+        [
+          "Weight, empty",
+          "340",
+          "kg"
+        ],
+        [
+          "Top speed",
+          "8",
+          "m/s"
+        ],
+        [
+          "Top speed with 90 kg or more",
+          "6.6",
+          "m/s"
+        ],
+        [
+          "Power",
+          "2",
+          "fuel cells of 4.8 kWh"
+        ],
+        [
+          "Air for the driver",
+          "20",
+          "minutes"
+        ]
+      ],
+      "hero": {
+        "src": "/drover.webp",
+        "alt": "A Drover with four big wheels and a tall roll bar stands beside a trike on the pale sand of Ochre."
+      },
+      "sections": [
+        {
+          "id": "drover-0",
+          "heading": "Over ditches and ridges",
+          "text": "All four wheels drive. When one hangs over a narrow ditch, the others pull the Drover across. It climbs low, rocky ridges too. A steep side slope can still roll it over: press F to climb out, then aim at it and press F to heave it back onto its wheels.",
+          "picture": {
+            "src": "/drover-seat.webp",
+            "alt": "The driver’s view: two gloves on the wheel, a small screen behind it and dunes ahead."
+          }
+        },
+        {
+          "id": "drover-1",
+          "heading": "Two cases on the bed",
+          "text": "With a case in your hands, aim at the Drover and press E to strap it down. Fetch the second the same way. They stay strapped when you step off. A loaded Drover pulls away more slowly and swings wider in a corner. Back in the hold, press R to charge its cells and fill its air.",
+          "picture": {
+            "src": "/drover-bed.webp",
+            "alt": "Two cases strapped side by side on the bed behind the Drover’s roll bar."
+          }
+        }
+      ],
+      "links": [
+        "dray",
+        "sounder"
+      ],
+      "since": "0051",
+      "changed": "0183"
+    }
+  ]
+}

@@ -361,7 +361,7 @@ namespace Heliopause
 
         void Type(char c)
         {
-            if(char.IsControl(c) || typist==null || Hands.Command || !Landmark.Allowed(c)) return;
+            if(char.IsControl(c) || typist==null || typist.Reading || Hands.Command || !Landmark.Allowed(c)) return;
             if(opener is Act key && typist.Held(key)) return;
             opener=null;
             if(wholeName) { draft.Clear(); caret=0; wholeName=false; }

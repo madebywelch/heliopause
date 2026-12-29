@@ -160,6 +160,7 @@ namespace Heliopause
 
         Ctx Where(Expedition game)
         {
+            if(game.Reading) return Ctx.Menu;
             if(game.Boarding || TitleView.Covers) return Ctx.Entry;
             if(game.Crew?.MenuOpen==true) return Ctx.Menu;
             if(game.AtTitle) return game.TitleSettings || TitleAsks ? Ctx.Menu : Ctx.Title;
@@ -240,7 +241,7 @@ namespace Heliopause
         void Press(Expedition game,bool returning)
         {
             bool was=panel;
-            panel=game.weather.DebugPanel.Open;
+            panel=!game.Reading && game.weather.DebugPanel.Open;
             arriving|=panel && !was;
             for(var b=Btn.Cross;b<=Btn.Touch;b++)
             {

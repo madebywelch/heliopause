@@ -276,7 +276,7 @@ namespace Heliopause
                 ui.ReviewNotice();
                 return;
             }
-            if(game.Hands.Down(Act.Picture) && !PrivateScreen) Take();
+            if(!game.Reading && game.Hands.Down(Act.Picture) && !PrivateScreen) Take();
         }
 
         void Take()

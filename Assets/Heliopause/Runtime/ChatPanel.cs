@@ -179,6 +179,7 @@ namespace Heliopause
         void OnGUI()
         {
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
+            if(game.Reading) return;
             var e=Event.current;
             if(e.type is EventType.Used or EventType.Layout || !Open && e.type!=EventType.Repaint) return;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
@@ -640,6 +641,6 @@ namespace Heliopause
         // Something gets a name, and Enter saves it.
         internal bool Naming => Board?.Typing==true || Map.Naming;
         // Somebody writes a name or a message. No letter is a command now.
-        internal bool Writing => Naming || Crew?.MenuOpen==true || Chat && Chat.Open;
+        internal bool Writing => Reading || Naming || Crew?.MenuOpen==true || Chat && Chat.Open;
     }
 }

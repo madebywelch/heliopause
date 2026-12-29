@@ -85,6 +85,7 @@ namespace Heliopause
             new(Place.Everywhere,"all.outside","Outside view",Key.V),
             new(Place.Everywhere,"all.steps","Boarding steps",Key.B),
             new(Place.Everywhere,"all.numbers","Sound names and debug layer",Key.P),
+            new(Place.Everywhere,"all.almanac","Almanac",Key.F1),
             new(Place.Everywhere,"all.news","What is new",Key.Y),
             new(Place.Everywhere,"all.shot","Take a picture",Key.U),
             new(Place.Everywhere,"all.crew","Crew in multiplayer",Key.F2),
@@ -218,7 +219,7 @@ namespace Heliopause
                 Expedition.Station.Riding => Place.Trike,
                 _ => Place.Foot
             };
-            Enter(game.Map.Naming || game.Board?.Typing==true || game.Chat?.Open==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
+            Enter(game.Reading || game.Map.Naming || game.Board?.Typing==true || game.Chat?.Open==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
                 game.Map.Open || game.Crew?.MenuOpen==true ? Place.Everywhere : seat);
         }
 
@@ -356,7 +357,7 @@ namespace Heliopause
         // slash or a gap, and before a gap, a slash or what it does. Single
         // letters that mean something else, such as N 040, never look like that.
         const string After=@"(?<=\b(?:[Pp]ress|PRESS|[Hh]old|HOLD|[Uu]se|[Tt]hen|[Oo]r|[Aa]nd|[Ww]ith) )",
-            Before=@"(?<=^|[/\[] +|  |[.,:] |\b(?:Option|Alt) \+ )", Word="(?:Space|SPACE|Shift|SHIFT|Ctrl|Option|Opt|Tab|TAB|F2|F4)";
+            Before=@"(?<=^|[/\[] +|  |[.,:] |\b(?:Option|Alt) \+ )", Word="(?:Space|SPACE|Shift|SHIFT|Ctrl|Option|Opt|Tab|TAB|F1|F2|F4)";
         internal const char Told='\u2060';
         // What key names need beyond the letters every screen has.
         internal const string Signs="[]\\;',.-=`/+*";
@@ -388,7 +389,7 @@ namespace Heliopause
             var key=m.Value.ToUpperInvariant() switch
             {
                 "SPACE" => Key.Space, "SHIFT" => Key.LeftShift, "CTRL" => Key.LeftCtrl, "OPTION" or "OPT" => Key.LeftAlt,
-                "TAB" => Key.Tab, "F2" => Key.F2, "F4" => Key.F4, var letter => Key.A+(letter[0]-'A')
+                "TAB" => Key.Tab, "F1" => Key.F1, "F2" => Key.F2, "F4" => Key.F4, var letter => Key.A+(letter[0]-'A')
             };
             for(int i=0;i<Deeds.Length;i++)
                 if(Deeds[i].Normal==key && (Deeds[i].Place==there || Deeds[i].Place==Place.Everywhere))

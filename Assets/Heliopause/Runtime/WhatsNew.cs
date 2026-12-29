@@ -58,6 +58,7 @@ namespace Heliopause
 
         void OnGUI()
         {
+            if(game.Reading) return;
             // Only the line in the menu can be pressed. The list itself is drawn and no more.
             bool paint=Event.current.type==EventType.Repaint;
             if(game.Crew?.MenuOpen==true || (game.AtTitle ? game.TitleSettings : !Open || !paint)) return;

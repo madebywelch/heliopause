@@ -5765,8 +5765,8 @@ namespace Heliopause
             var front=e.weather.DebugPanel;
             yield return Tap(Key.F4);
             Check(front.Open && !e.InOrbit && e.CanTestShip && !e.TestFlight,"F4 opens the solo ship picker");
-            string[] choices={"Swift","Kestrel","Sounder","Dray","Turnstone","Heron"};
-            Check(WeatherDebug.ShipCount==choices.Length,"six playable ships in the test menu");
+            string[] choices={"Swift","Kestrel","Dray","Turnstone","Heron"};
+            Check(WeatherDebug.ShipCount==choices.Length,"F4 lists only the playable ships");
             float bottom=WeatherDebug.Gait(1280,front.Count,0).yMax;
             for(int i=0;i<choices.Length;i++)
             {

@@ -192,6 +192,25 @@ namespace Heliopause
             Check(Do(tents,hill,tent,HomeKind.None,K(0,0,3),0,HomeAction.Fold)==HomeRefusal.Cell && Do(tents,hill,tent,HomeKind.Door,door.Key)==HomeRefusal.Cell &&
                 Do(tents,hill,tent,HomeKind.None,door.Key,HomePart.Open,HomeAction.SetState)==HomeRefusal.None && HomeShape.Socket(tent.Parts[door.Key].State)==15,
                 "with a cell in it a shelter neither folds nor changes its door, and opening it loses no socket");
+            var slide=new HomeField.Doorway();
+            var open=tent.Parts[door.Key];
+            Check(!open.Is(HomePart.AutoClose) && !slide.ShouldClose(open.Is(HomePart.AutoClose),false,600),
+                "a shelter stays open for ten minutes with nobody near");
+            var saved=Saved(HomeRecord.Capture(tents,0));
+            Check(HomeRecord.Read(saved.Sites[0],0,out var back) && back.Parts[door.Key].State==open.State,
+                "Continue leaves the shelter open");
+            var setting=new HomeEdit { Action=HomeAction.SetState, Site=tent.Id, Key=door.Key, Peer=1,
+                Amount=HomePart.AutoClose, State=HomePart.AutoClose };
+            Check(tents.Commit(setting,hill,out _)==HomeRefusal.None && tent.Parts[door.Key].State==(open.State|HomePart.AutoClose),
+                "a guest choosing Close behind me leaves the door open and its socket alone");
+            var guest=new HomeSite();
+            Check(HomeCode.Panels(guest,HomeCode.Panels(tent)) && guest.Parts[door.Key].State==tent.Parts[door.Key].State,
+                "a joining guest sees the setting and the open door");
+            Check(!slide.ShouldClose(true,false,1) && !slide.ShouldClose(true,true,600) && !slide.ShouldClose(true,false,1) &&
+                slide.ShouldClose(true,false,1),"a pilot or builder in the doorway restarts the delay");
+            tents.CloseBehind(tent,door.Key);
+            Check(tent.Parts[door.Key].State==((open.State&~HomePart.Open)|HomePart.AutoClose),
+                "the host closes the clear door and keeps its setting");
             hill.Cells.Clear();
             for(int i=0;i<7;i++) Quiet(Fit(HomeKind.Dock,new Vector3(3,0,0)+Vector3.forward*(20+i*2)+Vector3.down*.4f,HomeMount.Ground)==HomeRefusal.None,"eight docks");
             Check(Fit(HomeKind.Dock,new Vector3(12,-.4f,0),HomeMount.Ground)==HomeRefusal.Sockets,"sixteen sockets are the most for one home");

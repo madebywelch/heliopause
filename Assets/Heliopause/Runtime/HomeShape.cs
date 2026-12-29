@@ -25,7 +25,7 @@ namespace Heliopause
         // A shelter's door has one socket. Its number is in the upper four bits.
         // The hard panels keep their colour there.
         // A frame is a hard panel that waits for its skin. Bits 8 and 0x80 are free on hard panels.
-        internal const byte Flipped=1, Open=2, Locked=4, Socketed=8, Paint=0x30, Frame=0x40;
+        internal const byte Flipped=1, Open=2, AutoClose=4, Socketed=8, Paint=0x30, Frame=0x40;
         internal const int Paints=4;
         internal ushort Key;
         internal HomeKind Kind;
@@ -42,7 +42,7 @@ namespace Heliopause
         internal readonly bool Is(byte flag) => (State&flag)!=0;
         // The kind comes first, since a shelter's door has its socket number in that bit.
         internal readonly bool Framed => (State&Frame)!=0 && HomeShape.Framable(Kind);
-        internal readonly bool Alike(in HomePart other) => Kind==other.Kind && ((State^other.State)&~(Open|Locked))==0;
+        internal readonly bool Alike(in HomePart other) => Kind==other.Kind && ((State^other.State)&~(Open|AutoClose))==0;
         internal readonly int Colour => HomeShape.Painted(Kind)?(State&Paint)>>4:0;
         internal static byte Coat(int colour) => (byte)(colour<<4&Paint);
     }

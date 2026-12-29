@@ -506,6 +506,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            Book?.Close();
             hands.Still();
             SetPointer(true);
             Pack.Hide();
@@ -520,6 +521,10 @@ namespace Heliopause
             Journey.Save(this);
             Crew?.Keep(true);
         }
+
+        internal Almanac Book;
+        internal bool Reading => Book?.Open==true;
+        bool pointerBeforeBook;
 
         void Update()
         {
@@ -544,6 +549,20 @@ namespace Heliopause
             }
             if(Halted && !AtTitle && !Crew.Active) Pipelines.Build(0);
             if(Lost) SetPointer(true);
+            if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !GetComponent<Instruments>().Binding)
+            {
+                if(!Reading) pointerBeforeBook=Cursor.lockState==CursorLockMode.None;
+                Book.Input(hands);
+                SetPointer(Reading || pointerBeforeBook);
+                if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
+                else if(!Lost && (!Halted || Crew.Active))
+                {
+                    StandStill();
+                    Simulate(null,Time.deltaTime);
+                }
+                else { Marine.Tick(0); Fauna.Tick(0); }
+                return;
+            }
             // The open settings use keys and buttons first.
             if(GetComponent<Instruments>()?.MenuInput(k)==true)
             {

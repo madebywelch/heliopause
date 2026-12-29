@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab, FoamColour, ScanMode, Lash
+        Grab, FoamColour, ScanMode, Lash, Almanac
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -67,7 +67,8 @@ namespace Heliopause
             new(Act.Menu,Ctx.Map|Ctx.Card|Ctx.Typing|Ctx.Pack|Ctx.Menu|Ctx.Entry|Ctx.Panel,Btn.Circle,"Back"),
             new(Act.Menu,Ctx.Aim|Ctx.Dash,Btn.Circle,"Back",0,g=>g.pointer.MapFocused),
             new(Act.Menu,Ctx.Any,Btn.Options,"Pause"),
-            new(Act.Map,Ctx.World|Ctx.Map,Btn.Touch,"Map"),
+            new(Act.Map,Ctx.World|Ctx.Map,Btn.Touch,"Map",Tap),
+            new(Act.Almanac,Ctx.Any,Btn.Touch,"Almanac",Quick),
             new(Act.Picture,Ctx.Any&~(Ctx.Card|Ctx.Typing),Btn.Create,"Take a picture"),
             new(Act.More,Ctx.Listed,Btn.Down,"More"),
             new(Act.Move,Ctx.World&~Ctx.Space,Btn.LS,"Move"),
@@ -229,7 +230,7 @@ namespace Heliopause
         internal static readonly (Act act,Key[] keys)[] Keys=
         {
             (Act.Menu,new[]{Key.Escape}), (Act.NextPage,new[]{Key.Tab}), (Act.Crew,new[]{Key.F2}), (Act.Chat,new[]{Key.Enter,Key.NumpadEnter}), (Act.Weather,new[]{Key.F4}), (Act.Layer,new[]{Key.P}),
-            (Act.Picture,new[]{Key.U}), (Act.News,new[]{Key.Y}), (Act.Map,new[]{Key.M}), (Act.Mark,new[]{Key.K}),
+            (Act.Picture,new[]{Key.U}), (Act.News,new[]{Key.Y}), (Act.Almanac,new[]{Key.F1}), (Act.Map,new[]{Key.M}), (Act.Mark,new[]{Key.K}),
             (Act.MarkShip,new[]{Key.S}), (Act.Undo,new[]{Key.Z}), (Act.Pointer,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.Enter,new[]{Key.Enter,Key.NumpadEnter}), (Act.Restart,new[]{Key.Enter}), (Act.Erase,new[]{Key.Backspace}),
             (Act.CaretLeft,new[]{Key.LeftArrow}), (Act.CaretRight,new[]{Key.RightArrow}),
@@ -423,6 +424,7 @@ namespace Heliopause
         internal static void Listen(Action<char> typed) { if(Board!=null) (typist=Board).onTextInput+=typed; }
         internal static void Ignore(Action<char> typed) { if(typist!=null) typist.onTextInput-=typed; }
         static Keyboard typist;
+        internal bool Reading => game && game.Reading;
         // Told true while an input method of the system puts a word together.
         internal static void Compose(Action<bool> told)
         {

@@ -1,19 +1,5 @@
+import { chooseModel, type Env } from "./models";
 import { type Book, searchBook } from "./search";
-
-type Env = {
-  AI_GATEWAY_ID?: string;
-  AI?: {
-    run(
-      model: string,
-      input: {
-        messages: { role: string; content: string }[];
-        reasoning_effort: string;
-        max_tokens: number;
-      },
-      options: { gateway: { id: string; skipCache: boolean; collectLog: boolean } },
-    ): Promise<{ response?: string; choices?: { message?: { content?: string } }[] }>;
-  };
-};
 
 const unknown = "The Almanac does not know that yet.";
 const unavailable = "Answers are unavailable right now. Try these entries.";
@@ -72,28 +58,18 @@ export function createWorker(book: Book) {
       const sources = search(question);
       const nearest = [...new Set(sources.map((source) => source.id))];
       if (!sources.length || steering(question)) return reply(unknown, nearest);
-      if (!env.AI || !env.AI_GATEWAY_ID) return reply(unavailable, nearest);
+      const askModel = chooseModel(env);
+      if (!askModel) return reply(unavailable, nearest);
 
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const result = await Promise.race([
-          env.AI.run(
-            "@cf/openai/gpt-oss-20b",
-            {
-              messages: [
-                { role: "system", content: rules + JSON.stringify(sources) },
-                { role: "user", content: question },
-              ],
-              reasoning_effort: "low",
-              max_tokens: 700,
-            },
-            { gateway: { id: env.AI_GATEWAY_ID, collectLog: false, skipCache: true } },
-          ),
+          askModel(rules + JSON.stringify(sources), question),
           new Promise<undefined>((resolve) => {
             timer = setTimeout(() => resolve(undefined), 3000);
           }),
         ]);
-        const raw = result?.response ?? result?.choices?.[0]?.message?.content;
+        const raw = result?.text;
         if (!raw) return reply(unavailable, nearest);
         const { answer, entries } = JSON.parse(raw) ?? {};
         if (

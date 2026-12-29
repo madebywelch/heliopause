@@ -189,10 +189,10 @@ namespace Heliopause
 
         internal static Rect Ship(float w,int count,int i) => new(w-202,Supply(w,count).y+126+31*i,178,27);
         internal static Rect Return(float w,int count) => new(w-202,count==0?96:Ship(w,count,ShipCount).y,178,27);
-        internal const int ShipCount=6;
+        internal const int ShipCount=5;
         internal static ShipType Choice(int i) => i switch
         {
-            0=>ShipType.Swift, 1=>ShipType.Kestrel, 2=>ShipType.Sounder, 3=>ShipType.Dray, 4=>ShipType.Turnstone, 5=>ShipType.Heron,
+            0=>ShipType.Swift, 1=>ShipType.Kestrel, 2=>ShipType.Dray, 3=>ShipType.Turnstone, 4=>ShipType.Heron,
             _=>throw new System.ArgumentOutOfRangeException(nameof(i))
         };
 
@@ -360,7 +360,7 @@ namespace Heliopause
                 Fill(row.x,row.y,row.width,row.height,hot?CabinLight.Focus:dim);
                 if(hot) Fill(row.x,row.y,2,row.height,water);
                 Text(row.x+8,row.y-1,ship.Name,14,hot?water:frost,75);
-                Plain(row.x+84,row.y,ship==ShipType.Sounder?"Legacy":ship.Role,13,muted,86,TextAnchor.MiddleRight);
+                Plain(row.x+84,row.y,ship.Role,13,muted,86,TextAnchor.MiddleRight);
             }
         }
     }

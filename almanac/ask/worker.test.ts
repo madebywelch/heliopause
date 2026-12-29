@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { chooseModel } from "./models";
 import { searchBook } from "./search";
 import { createWorker } from "./worker";
 
@@ -17,7 +18,13 @@ const worker = createWorker(book);
 const unknown = "The Almanac does not know that yet.";
 const unavailable = "Answers are unavailable right now. Try these entries.";
 const answer = { answer: "The Dray weighs 35,360 kg empty with stores.", entries: ["dray"] };
-const model = () => vi.fn(async () => ({ response: JSON.stringify(answer) }));
+const gemini = "google/gemini-3.5-flash-lite";
+const oss = "@cf/openai/gpt-oss-20b";
+// The shape of the examples on Cloudflare's page for the model.
+const says = (text: string) => ({
+  candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
+});
+const model = () => vi.fn(async (): Promise<unknown> => says(JSON.stringify(answer)));
 function ask(question: string, run = model()) {
   return worker.fetch(
     new Request("https://example.org/ask", { method: "POST", body: JSON.stringify({ question }) }),
@@ -78,8 +85,10 @@ it.each([
 it("keeps nearby entries when the model is unavailable", async () => {
   for (const run of [
     model().mockRejectedValue(new Error("private")),
-    model().mockResolvedValue({ response: "" }),
-    model().mockResolvedValue({ response: "{" }),
+    model().mockResolvedValue(says("")),
+    model().mockResolvedValue(says("{")),
+    model().mockResolvedValue({}),
+    model().mockResolvedValue(null),
   ]) {
     expect(await (await ask("Dray", run)).json()).toEqual({
       answer: unavailable,
@@ -112,7 +121,7 @@ it("rejects unsupported answers, invented citations and markup", async () => {
     { ...answer, answer: "<b>Dray</b>" },
     { ...answer, answer: "https://example.org" },
   ]) {
-    const run = model().mockResolvedValue({ response: JSON.stringify(value) });
+    const run = model().mockResolvedValue(says(JSON.stringify(value)));
     expect(await (await ask("Dray", run)).json()).toEqual({ answer: unknown, entries: ["dray"] });
   }
 });
@@ -143,18 +152,107 @@ it("sends only four matching sources and the question through the private gatewa
   expect(await result.json()).toEqual(answer);
   expect(result.headers.get("Cache-Control")).toBe("no-store");
   expect(run).toHaveBeenCalledWith(
-    "@cf/openai/gpt-oss-20b",
+    gemini,
     {
-      messages: [
-        { role: "system", content: expect.stringContaining("35,360 kg") },
-        { role: "user", content: question },
-      ],
-      reasoning_effort: "low",
-      max_tokens: 700,
+      contents: [{ role: "user", parts: [{ text: question }] }],
+      systemInstruction: { parts: [{ text: expect.stringContaining("35,360 kg") }] },
+      generationConfig: {
+        maxOutputTokens: 700,
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: "MINIMAL" },
+      },
     },
     { gateway: { id: "test", collectLog: false, skipCache: true } },
   );
   const prompt = JSON.stringify(run.mock.calls);
   expect(prompt).not.toContain("never send");
   expect(prompt.match(/heading/g)).toHaveLength(4);
+});
+
+function askWith(AI_MODEL: string, run: ReturnType<typeof model>) {
+  return worker.fetch(
+    new Request("https://example.org/ask", { method: "POST", body: '{"question":"Dray"}' }),
+    { AI: { run }, AI_GATEWAY_ID: "test", AI_MODEL },
+  );
+}
+
+it("changes to gpt-oss-20b with one variable", async () => {
+  for (const said of [
+    { choices: [{ message: { content: JSON.stringify(answer) } }] },
+    { response: JSON.stringify(answer) },
+  ]) {
+    const run = model().mockResolvedValue(said);
+    expect(await (await askWith(oss, run)).json()).toEqual(answer);
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      oss,
+      {
+        messages: [
+          { role: "system", content: expect.stringContaining("35,360 kg") },
+          { role: "user", content: "Dray" },
+        ],
+        reasoning_effort: "low",
+        max_tokens: 700,
+      },
+      { gateway: { id: "test", collectLog: false, skipCache: true } },
+    );
+  }
+});
+
+it.each(["", "gemini", "google/gemini-3.6-flash-lite", "constructor"])(
+  "keeps answers off and search on for the unknown model '%s'",
+  async (name) => {
+    const run = model();
+    expect(await (await askWith(name, run)).json()).toEqual({
+      answer: unavailable,
+      entries: ["dray"],
+    });
+    expect(run).not.toHaveBeenCalled();
+  },
+);
+
+it("never asks the other model when the chosen one fails", async () => {
+  for (const name of [gemini, oss]) {
+    const run = model().mockRejectedValue(new Error("out of credit"));
+    expect((await (await askWith(name, run)).json()).answer).toBe(unavailable);
+    expect(run).toHaveBeenCalledOnce();
+  }
+});
+
+const read = (name: string, said: unknown) =>
+  chooseModel({ AI: { run: async () => said }, AI_GATEWAY_ID: "test", AI_MODEL: name })?.("", "");
+
+it("reads the tokens of both models with thinking as output", async () => {
+  const usageMetadata = {
+    promptTokenCount: 1000,
+    candidatesTokenCount: 110,
+    thoughtsTokenCount: 40,
+    totalTokenCount: 1150,
+  };
+  expect(await read(gemini, { ...says("yes"), usageMetadata })).toEqual({
+    text: "yes",
+    tokens: { input: 1000, output: 150 },
+  });
+  const usage = { prompt_tokens: 1000, completion_tokens: 150, total_tokens: 1150 };
+  expect(await read(oss, { response: "yes", usage })).toEqual({
+    text: "yes",
+    tokens: { input: 1000, output: 150 },
+  });
+  // Blocked or cut off before any text, billed all the same.
+  expect((await read(gemini, { usageMetadata }))?.tokens).toEqual({ input: 1000, output: 150 });
+});
+
+it("reports no tokens rather than zero when a reply has none that make sense", async () => {
+  for (const [promptTokenCount, totalTokenCount] of [[], [10], [10, 5], [-1, 5], ["10", "20"]]) {
+    const usageMetadata = { promptTokenCount, totalTokenCount };
+    expect(await read(gemini, { ...says("yes"), usageMetadata })).toEqual({ text: "yes" });
+    const usage = { prompt_tokens: promptTokenCount, total_tokens: totalTokenCount };
+    expect(await read(oss, { response: "yes", usage })).toEqual({ text: "yes" });
+  }
+  expect(await read(gemini, says("yes"))).toEqual({ text: "yes" });
+  expect(await read(oss, { response: "yes" })).toEqual({ text: "yes" });
+});
+
+it("leaves thoughts out of the answer", async () => {
+  const parts = [{ text: "hm", thought: true }, { text: "y" }, { text: "es" }];
+  expect((await read(gemini, { candidates: [{ content: { parts } }] }))?.text).toBe("yes");
 });

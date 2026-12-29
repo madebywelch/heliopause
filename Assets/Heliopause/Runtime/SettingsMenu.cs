@@ -33,6 +33,7 @@ namespace Heliopause
         int numbersShown=2;
 
         // A key pressed for the list must not open a map or take a picture.
+        internal bool Binding => waiting>=0;
         internal bool Capturing => waiting>=0 || typingName || caughtAt==Time.frameCount || shots && shots.Reviewing;
         internal bool Pending => before!=null;
         internal string SettingsPage => page;

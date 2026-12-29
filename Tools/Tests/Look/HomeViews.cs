@@ -1177,12 +1177,16 @@ namespace Heliopause
             yield return Pause(5.1f);
             var door=site.Parts[K(1,0,0,2)];
             yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
-            Require(game.Prompt=="E   Open door","the door says so, "+game.Prompt);
+            Require(game.Prompt=="E   Open door     F   Stay open","the door says so, "+game.Prompt);
             yield return Tap(Key.E);
             yield return frames(30);
             var view=game.Home.Of(site);
             Require(game.Message!=warning,"aiming again and opening do not repeat the air warning");
             Require(view.Doors.Count==1 && view.Doors[0].Aperture==1,"E slides it open");
+            yield return frames(100);
+            Require(view.Doors[0].Aperture==1 && site.Parts[door.Key].Is(HomePart.Open),"the clear doorway stays open");
+            yield return Tap(Key.F);
+            Require(site.Parts[door.Key].Is(HomePart.AutoClose),"F selects Close behind me");
             // Up the steps and in, on foot.
             face(game.transform.eulerAngles.y+0,2);
             Look(World(site,new Vector3(3,1.4f,3)));
@@ -1193,7 +1197,7 @@ namespace Heliopause
             Require(inside.z>.5f && inside.y is >-.1f and <.15f,$"the player walks up the steps and through the door to {inside:F2}, {game.Feet.Jumps} jumps");
             Require(game.Home.Indoors && !game.OnSuit,"the room is closed in and holds the air of Vesper");
             for(int i=0;i<260 && view.Doors[0].Aperture>0;i++) yield return frames(1);
-            Require(view.Doors[0].Aperture==0,"the door closes by itself");
+            Require(view.Doors[0].Aperture==0,"Close behind me shuts the clear doorway");
             // The air unit.
             yield return Tap(Key.Digit4);
             yield return Choose(8);

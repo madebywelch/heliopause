@@ -1,3 +1,8 @@
+0202
+- Home doors stay open. Press F at one for Close behind me
+- The retired Sounder no longer appears in F4 test flights
+- Press F1 or hold the touchpad to search the Almanac in flight
+
 0201
 - You can walk out of Swift in space without being pulled back
 - Unpowered homes lose air through open doors while you're away

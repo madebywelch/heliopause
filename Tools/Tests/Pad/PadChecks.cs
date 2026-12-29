@@ -27,6 +27,7 @@ namespace Heliopause
     {
         const BindingFlags Any=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
         const string Key="Heliopause.CheckPad", Done="Heliopause.PadDone";
+        const int Rate=30; // Frames in a second of the game
         static string Output => Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_OUTPUT");
 
         [StructLayout(LayoutKind.Explicit,Size=64)]
@@ -160,11 +161,24 @@ namespace Heliopause
             for(int i=0;i<n;i++) { view.Repaint(); yield return null; }
         }
 
+        // The seconds have to pass on the clock and in the game. A busy machine
+        // draws less than a frame a second, and a warp then takes minutes.
         IEnumerator Until(Func<bool> done,float seconds,string what)
         {
             double end=Time.realtimeSinceStartupAsDouble+seconds;
-            while(!done() && Time.realtimeSinceStartupAsDouble<end) { view.Repaint(); yield return null; }
+            int last=Time.frameCount+Mathf.CeilToInt(seconds*Rate);
+            while(!done() && (Time.realtimeSinceStartupAsDouble<end || Time.frameCount<last)) { view.Repaint(); yield return null; }
             Require(done(),what);
+        }
+
+        // Sticks and triggers move the map by real time, so a number of frames
+        // is a long way on one machine and nothing on another.
+        IEnumerator Push(Func<bool> done,string what)
+        {
+            Send();
+            yield return Until(done,10,what);
+            Rest();
+            yield return Frames(2);
         }
 
         void Set(Btn b,bool on)
@@ -302,7 +316,7 @@ namespace Heliopause
             });
             pad=sony;
             QualitySettings.vSyncCount=0;
-            Time.captureDeltaTime=1f/30;
+            Time.captureDeltaTime=1f/Rate;
             ShaderUtil.allowAsyncCompilation=false;
             SetView();
             yield return null;
@@ -759,6 +773,14 @@ namespace Heliopause
             yield return Tap(Btn.Cross);
             yield return Choose(Act.Layer);
             yield return Tap(Btn.Cross);
+            yield return Keep(Btn.Touch);
+            Require(game.Reading,"hold the map button for the Almanac");
+            yield return Tap(Btn.Cross);
+            Require(game.Book.Page!=null,"open the selected article");
+            yield return Tap(Btn.Circle);
+            Require(game.Reading && game.Book.Page==null,"back to the index");
+            yield return Tap(Btn.Circle);
+            Require(!game.Reading,"close the Almanac");
             yield return Choose(Act.News);
             yield return Tap(Btn.Cross);
             yield return Shot("11-news");
@@ -811,6 +833,10 @@ namespace Heliopause
             Require(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity==100,"without a scratch");
             yield return Tap(Btn.Left);
             Require(!game.EngineOn,"on the ground a press is enough to stop the engines");
+            // A rock beside her keeps ramp and steps shut, as it should.
+            Settle();
+            yield return Frames(10);
+            yield return Until(() => game.weather.Ground is var ground && ground.ready==ground.all,30,"the ground at the clearing stands");
             Require(game.Hands.Say("G   Open the stern ramp")==Hands.Sign(Btn.Down)+"   Open the stern ramp","the helm says where the ramp is");
             yield return Choose(Act.Ramp);
             yield return Shot("11b-helm-list");
@@ -857,29 +883,19 @@ namespace Heliopause
             Require(!game.Map.Naming && game.Map.PinName(OceanWorld.World,0)==named && named.Length>0,$"Cross keeps the name \"{named}\"");
             float zoom=game.Map.Zoom;
             r2=1;
-            Send();
-            yield return Frames(20);
-            Rest();
-            yield return Frames(3);
-            Require(game.Map.Zoom>zoom*1.1f,"R2 comes closer");
+            yield return Push(() => game.Map.Zoom>zoom*1.1f,"R2 comes closer");
             l2=1;
-            Send();
-            yield return Frames(30);
-            Rest();
+            yield return Push(() => game.Map.Zoom<=zoom,"L2 goes back out");
+            // Far enough that Square there means new ground. Near the player it
+            // names the place that is already marked.
+            var ground=new Vector2(Screen.width*.45f,Screen.height*.5f);
             var here=game.Map.HerePixel(game);
             right=new(1,.4f);
-            Send();
-            yield return Frames(8);
-            Rest();
-            yield return Frames(2);
-            Require((game.Map.HerePixel(game)-here).magnitude>20,"the right stick turns the globe");
+            yield return Push(() => (game.Map.HerePixel(game)-here).magnitude>20 && (game.Map.HerePixel(game)-ground).magnitude>60,"the right stick turns the globe");
             var at=game.Hands.Point;
             left=new(.8f,.6f);
-            Send();
-            yield return Frames(8);
-            Rest();
-            Require((game.Hands.Point-at).magnitude>30,"the left stick moves the pointer");
-            game.Hands.Put(new Vector2(Screen.width*.45f,Screen.height*.5f));
+            yield return Push(() => (game.Hands.Point-at).magnitude>30,"the left stick moves the pointer");
+            game.Hands.Put(ground);
             yield return Frames(2);
             int pins=game.Map.SurfacePinCount(OceanWorld.World);
             yield return Tap(Btn.Square);
@@ -1786,11 +1802,17 @@ namespace Heliopause
             yield return Frames(20);
             var from=game.Manifest[0].Rest;
             yield return Aim(from);
+            int Straps() => game.Pack.Store.Holds(Inventory.Tool.Strap);
+            Require(Straps()==0 && game.Prompt.Contains("No strap in your pack. The ship printer makes them"),$"the empty pack hint points to the printer, '{Hands.Print(game.Prompt)}'");
+            game.Goods.Restore(new JourneyRecord { Printing=(int)Inventory.Tool.Strap, Printed=1 });
+            Require(game.Goods.Take() && Straps()==1,"the printer puts one strap in the pack");
+            yield return Frames(2);
             Require(game.Lashing && game.Hands.Say(game.Prompt).Contains($"{Hands.Sign(Btn.Right)}   Lash down"),$"the hint shows right to lash it down, '{Hands.Print(game.Prompt)}'");
             yield return Keep(Btn.Right);
-            Require(game.Manifest[0].Lashed,"holding right lashes it down");
+            bool lashed=game.Manifest[0].Lashed;
+            Require(lashed && Straps()==0,"holding right lashes it down with the strap from the pack");
             yield return Keep(Btn.Right);
-            Require(!game.Manifest[0].Lashed && reached.Contains(Act.Lash),"and holding it again undoes the strap");
+            Require(lashed && !game.Manifest[0].Lashed && Straps()==1 && reached.Contains(Act.Lash),"holding right again frees the case and returns the strap to the pack");
 
             var crane=game.Cargo.Crane;
             yield return Walk(.6f,3.9f);

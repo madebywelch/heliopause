@@ -78,7 +78,17 @@ namespace Heliopause
         internal sealed class Doorway
         {
             internal ushort Key, Inner, Outer; // Rooms, or HomeAir.Outdoors.
-            internal float Aperture, Clear;
+            internal float Aperture;
+            float clear;
+
+            internal bool ShouldClose(bool enabled,bool occupied,float dt)
+            {
+                clear=enabled && !occupied?clear+dt:0;
+                if(clear<Linger) return false;
+                clear=0;
+                return true;
+            }
+
             internal bool Open;
             internal readonly BoxCollider[] Leaves=new BoxCollider[2];
             internal readonly int[] Pieces={-1,-1,-1,-1};
@@ -488,10 +498,9 @@ namespace Heliopause
         // Runs on every machine, for its own edits and for those it hears of.
         internal void Edited(HomeSite site,HomeLedger.HomeChange change)
         {
-            // A door slides by itself. Nothing else has to be drawn or saved
-            // again, since nobody leaves one open behind them.
+            // Door edits need saving, but the leaves slide without rebuilding the home.
             bool door=change.Action==HomeAction.SetState && change.Fitting==0 && change.Faces==null;
-            if(!door) Touch();
+            Touch();
             if(change.Action is HomeAction.Place or HomeAction.Set or HomeAction.Bundle && Close(site) &&
                 (change.Kind!=HomeKind.None || change.Faces!=null))
             {
@@ -913,7 +922,6 @@ namespace Heliopause
                 if(open!=d.Open)
                 {
                     d.Open=open;
-                    d.Clear=0;
                     Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),VesselAudio.Answer);
                 }
                 float next=MoveTowards(d.Aperture,open?1:0,dt/Slide);
@@ -925,13 +933,8 @@ namespace Heliopause
                     v.Lively=true;
                     edition++;
                 }
-                if(!open || game.Crew?.Active==true && !game.Crew.IsHost) continue;
-                d.Clear=Standing(v,d,1.5f)?0:d.Clear+dt;
-                if(d.Clear>=Linger)
-                {
-                    d.Clear=0;
-                    Submit(new HomeEdit { Action=HomeAction.SetState, Site=v.Site.Id, Key=d.Key, State=(byte)(part.State&~HomePart.Open) });
-                }
+                bool automatic=open && part.Is(HomePart.AutoClose) && Host;
+                if(d.ShouldClose(automatic,automatic && Standing(v,d,1.5f),dt)) Ledger.CloseBehind(v.Site,d.Key);
             }
         }
 
