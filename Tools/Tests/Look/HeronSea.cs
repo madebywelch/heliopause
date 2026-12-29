@@ -45,7 +45,7 @@ namespace Heliopause
             Ditch(game.Mass,60,false);
             yield return Frames(60);
             game.Feet.ShowHelmet(true);
-            try { yield return Still("heron-sea",new(22,6,20),new(0,4,1),Vector3.up,37); }
+            try { yield return Still("heron-sea",new(22,15,20),new(0,4,1),Vector3.up,37); }
             finally { game.Feet.ShowHelmet(game.Exterior); }
         }
     }

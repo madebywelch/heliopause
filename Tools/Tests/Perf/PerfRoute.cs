@@ -15,6 +15,7 @@ using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using Debug=UnityEngine.Debug;
 
@@ -58,7 +59,7 @@ namespace Heliopause
         readonly ProfilerRecorder[] recorders=new ProfilerRecorder[Markers.Length];
         readonly List<string> legs=new(){"start"};
         readonly FrameTiming[] latest=new FrameTiming[8];
-        readonly (int leg,ulong stamp,double main,double render,double gpu)[] samples=new (int,ulong,double,double,double)[Limit];
+        readonly (int leg,ulong stamp,double main,double render,double gpu,double frame,double wait)[] samples=new (int,ulong,double,double,double,double,double)[Limit];
         // Unity delays results four frames. Also exclude the frame that changes
         // the leg mid-frame. Count only updates with fresh results, so gaps
         // extend the guard and a backlog cannot exhaust it in one update.
@@ -160,7 +161,7 @@ namespace Heliopause
                 var t=latest[i];
                 if(t.frameStartTimestamp<=stamped || timings==Limit) continue;
                 stamped=t.frameStartTimestamp;
-                samples[timings++]=(owner,stamped,t.cpuMainThreadFrameTime,t.cpuRenderThreadFrameTime,t.gpuFrameTime);
+                samples[timings++]=(owner,stamped,t.cpuMainThreadFrameTime,t.cpuRenderThreadFrameTime,t.gpuFrameTime,t.cpuFrameTime,t.cpuMainThreadPresentWaitTime);
             }
             if(pending>0 && stamped!=previous) pending--;
         }
@@ -216,11 +217,11 @@ namespace Heliopause
                 text.AppendLine();
             }
             File.WriteAllText(Path.Combine(Folder,"frames.tsv"),text.ToString());
-            text.Clear().AppendLine("leg\tmain\trender\tgpu\tframeStartTimestamp");
+            text.Clear().AppendLine("leg\tmain\trender\tgpu\tframeStartTimestamp\tframe\tpresentWait");
             for(int i=0;i<timings;i++)
             {
                 var t=samples[i];
-                text.AppendLine(FormattableString.Invariant($"{(t.leg<0?"unknown":legs[t.leg])}\t{t.main:F3}\t{t.render:F3}\t{t.gpu:F3}\t{t.stamp}"));
+                text.AppendLine(FormattableString.Invariant($"{(t.leg<0?"unknown":legs[t.leg])}\t{t.main:F3}\t{t.render:F3}\t{t.gpu:F3}\t{t.stamp}\t{t.frame:F3}\t{t.wait:F3}"));
             }
             File.WriteAllText(Path.Combine(Folder,"gpu.tsv"),text.ToString());
             foreach(var recorder in recorders) recorder.Dispose();
@@ -577,6 +578,11 @@ namespace Heliopause
             if(Wants("survey") && (game.Hull==ShipType.Dray || game.Hull==ShipType.Kestrel))
                 yield return RecordScan();
             Sit(Expedition.Station.Walking);
+            if(Wants("present"))
+            {
+                yield return Present();
+                yield break;
+            }
             foreach(var (name,feet,yaw) in new[]{("salon",new Vector3(0,.05f,3),0f),("helm",new(0,.05f,8.2f),180),
                 (game.Hull==ShipType.Swift?"swift-port":"washroom",new(-2.2f,.05f,-4.1f),90),("engineering",new(0,.06f,-7.4f),180)})
             {
@@ -1012,6 +1018,75 @@ namespace Heliopause
             Press(Key.Space);
             yield return For(2);
             Press();
+        }
+
+        // Read the scene target after window and pipeline scale limits have applied.
+        sealed class TargetSize : ScriptableRenderPass
+        {
+            internal Vector2Int size;
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame)
+            {
+                var target=frame.Get<UniversalCameraData>().cameraTargetDescriptor;
+                size=new(target.width,target.height);
+            }
+        }
+
+        IEnumerator Present()
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("present needs Swift");
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            var target=new TargetSize();
+            void MeasureTarget(ScriptableRenderContext context,Camera camera)
+            {
+                if(camera==game.eyes) camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(target);
+            }
+            IEnumerator Compare(string view,int height)
+            {
+                // Match the scene pixel count even on a shorter Studio display.
+                int pixels=3424*height;
+                game.Settings.size=Mathf.Sqrt(pixels/(float)(Screen.width*Screen.height));
+                RenderScale.Choose(asset,game.Settings);
+                int beats=PictureOptions.Beats(60,Screen.currentResolution.refreshRateRatio.value);
+                if(beats==0) throw new InvalidOperationException("Display cannot sync to 60");
+                int leg=0;
+                foreach(var mode in new[]{"free","sync","cap","cap","sync","free"})
+                {
+                    Leg("settle");
+                    cap=mode=="cap"?60:-1;
+                    QualitySettings.vSyncCount=mode=="sync"?beats:0;
+                    yield return For(3);
+                    target.size=default;
+                    RenderPipelineManager.beginCameraRendering+=MeasureTarget;
+                    yield return null;
+                    RenderPipelineManager.beginCameraRendering-=MeasureTarget;
+                    var size=target.size;
+                    Debug.Log($"PERF {view} {mode} target {size.x}x{size.y} display {Screen.currentResolution.refreshRateRatio.value} "+
+                        $"sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate} eye {game.eyes.transform.position}");
+                    if(Math.Abs(size.x*size.y-pixels)>pixels*.005 || QualitySettings.vSyncCount!=(mode=="sync"?beats:0) || Application.targetFrameRate!=cap)
+                        throw new InvalidOperationException("Wrong pixel count or pacing");
+                    Leg($"{view} {mode} {++leg}");
+                    yield return For(mode=="free"?8:60);
+                }
+            }
+            Stand(Ground(new Vector3(-5.944f,0,26.477f))+Vector3.up*.05f,-36);
+            Face(-36,22);
+            yield return Tap(Key.Digit2);
+            yield return Compare("soil",1990);
+            Leg("rise");
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+.5f);
+            const double height=96250;
+            game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,height,
+                Vector3.forward*(float)Math.Sqrt(BinarySystem.Mu(OceanWorld.World)/(OceanWorld.Radius+height)));
+            typeof(Expedition).GetProperty("Path").SetValue(game,game.Local.Exit());
+            typeof(Expedition).GetProperty("InOrbit").SetValue(game,true);
+            game.StopTurn(new Quaternion(.194075f,.319567f,-.064165f,.925254f));
+            Sit(Expedition.Station.Walking);
+            game.CrewHatch(true);
+            Stand(new Vector3(1.051f,.05f,0),90);
+            Face(90,60);
+            yield return Compare("hatch",2060);
         }
 
         // The places from which a big hull costs most, each with a picture that

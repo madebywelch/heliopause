@@ -9,12 +9,16 @@ perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipel
 perf.py first APP OUT SOURCE     renew only PipelinesFirst, the part that the first minute needs
 perf.py compare SOURCE           count both lists and name what only the first one has
 
-The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat,yard,woods and, only when named, flight), _CAP (60, or 0 for
+The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat,yard,woods and, only when named, flight or present), _CAP (60, or 0 for
 no limit), _SYNC (0 leaves the display out of it), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
 frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
 last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
-scripts honestly but names no markers. On the farm use --on apm1
+scripts honestly but names no markers.
+For present use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_WEATHER=Clear
+HELIOPAUSE_PERF_SIZE=1900x933 and leave _SYNC unset. Each view runs uncapped,
+then synced and software 60 in both orders, then uncapped again. gpu.tsv pairs
+each CPU frame and its present wait with the same Metal timing sample. On the farm use --on apm1
 for development builds and shader recordings. Do not use the machine during play.
 """
 import contextlib
