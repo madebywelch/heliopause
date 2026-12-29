@@ -37,7 +37,11 @@ def run():
         for line in log.read_text(errors="replace").splitlines():
             if line.startswith(("PASS ", "PAD ", "FAIL ")):
                 print(line)
-        if code or failure or last != "controller checks completed" or (logs / "failure.txt").exists():
+        # The first error of the game stops the run. Name it, no check does.
+        stopped = logs / "failure.txt"
+        if stopped.exists():
+            failure = stopped.read_text(errors="replace").partition("\n")[0]
+        if code or failure or last != "controller checks completed":
             raise RuntimeError(f"Controller checks failed ({code}), see {log}. {failure}")
         if not (logs / "profile/Journey.sav").exists():
             raise RuntimeError(f"Quitting with the controller saved nothing, see {log}.")

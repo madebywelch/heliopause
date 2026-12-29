@@ -1,3 +1,6 @@
+0189
+- Prices in the builder wheel no longer run over the edge
+
 0188
 - Lumen's Thawfold fans turn silver in sequence as the air cools
 - When a friend runs, the same lantern mats hide on both screens

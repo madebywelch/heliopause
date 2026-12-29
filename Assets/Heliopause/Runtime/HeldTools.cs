@@ -224,7 +224,9 @@ namespace Heliopause
             for(int slot=0;slot<materials.Length;slot++)
             {
                 var surface=materials[slot];
-                finish[slot]=(surface.GetColor("_BaseColor").linear,surface.GetFloat("_Metallic"),
+                // The glazing of a home has a shader of its own and names no colour.
+                finish[slot]=!surface.HasProperty("_BaseColor") ? (new Color(.012f,.014f,.016f),0,true,false) :
+                    (surface.GetColor("_BaseColor").linear,surface.GetFloat("_Metallic"),
                     surface==finishes[Glass] || surface==finishes[Lens],surface==finishes[Lens] && optic);
                 triangles[slot]=mesh.GetTriangles(slot);
             }

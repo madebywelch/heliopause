@@ -174,7 +174,10 @@ namespace Heliopause
                 var at=middle+WheelWay(i)*184;
                 var price=HomeCost.Of(parts[i]);
                 // Two rows stay clear of the shortcut and inside their sector. The battery has the widest.
-                float lift=price.Kg==price.Blocks?0:parts[i]==HomeKind.Battery?38:i switch { 0=>12, 1 or 2 or 6 or 7=>28, _=>0 };
+                // The lower side sectors are too narrow for two items beside each other: three items take three rows.
+                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} blocks":price.Words;
+                bool narrow=i is 3 or 5 && cost.Split(" + ").Length==3;
+                float lift=price.Kg==price.Blocks?0:parts[i]==HomeKind.Battery?38:narrow?16:i switch { 0=>12, 1 or 2 or 6 or 7=>28, _=>0 };
                 if(game.Tools.Sketch(parts[i]) is Texture2D picture)
                 {
                     GUI.color=new Color(1,1,1,seen);
@@ -189,18 +192,17 @@ namespace Heliopause
                 }
                 string title=HomeWheel.Name(parts[i]);
                 at.y-=lift;
-                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} blocks":price.Words;
                 Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
-                Materials(at.x,at.y+33,cost,chosen?Brass:SteelText);
+                Materials(at.x,at.y+33,cost,chosen?Brass:SteelText,narrow);
             }
-            // Two rows per part, with room for a third row in the hub.
-            void Materials(float x,float y,string words,Color tint)
+            // Two rows per part, three in a narrow sector, with room for a third row in the hub.
+            void Materials(float x,float y,string words,Color tint,bool single=false)
             {
                 var items=words.Split(" + ");
                 for(int i=0;i<items.Length;i++)
                 {
                     string line=items[i];
-                    if(i+1<items.Length && (i>0 || items.Length>=4)) line+="   "+items[++i];
+                    if(!single && i+1<items.Length && (i>0 || items.Length>=4)) line+="   "+items[++i];
                     Text(x-75,y,line,13,tint,150,true);
                     y+=16;
                 }

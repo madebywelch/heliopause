@@ -1770,6 +1770,12 @@ namespace Heliopause
             yield return Until(() => game.Manifest[0].Stage==FreightStage.Secured,3,"Square sets it on the deck");
             yield return Frames(20);
             var from=game.Manifest[0].Rest;
+            yield return Aim(from);
+            Require(game.Lashing && game.Hands.Say(game.Prompt).Contains($"{Hands.Sign(Btn.Right)}   Lash down"),$"the hint shows right to lash it down, '{Hands.Print(game.Prompt)}'");
+            yield return Keep(Btn.Right);
+            Require(game.Manifest[0].Lashed,"holding right lashes it down");
+            yield return Keep(Btn.Right);
+            Require(!game.Manifest[0].Lashed && reached.Contains(Act.Lash),"and holding it again undoes the strap");
 
             var crane=game.Cargo.Crane;
             yield return Walk(.6f,3.9f);
@@ -1860,12 +1866,14 @@ namespace Heliopause
             Require(!game.Lost && !game.Paused,"the saved flight goes on");
         }
 
-        // Everything in the table arrived through the real loop, but for the crew and a crane that is not aboard.
+        // Everything in the table arrived through the real loop, but for the crew and what only another ship has.
         void Reached()
         {
             var alone=new HashSet<Act> { Act.Crew };
             // Only a hull with a crane has something to grab with.
             if(game.Cargo.Crane==null) { alone.Add(Act.Grab); Debug.Log("PAD Grab not tried, this ship has no crane"); }
+            // Only the Dray has rails for a strap. Her own run ties one.
+            if(game.Hull!=ShipType.Dray) { alone.Add(Act.Lash); Debug.Log("PAD Lash not tried, this ship has no rails"); }
             var missing=Hands.Rows.Select(r => r.Act).Distinct().Where(a => !reached.Contains(a) && !alone.Contains(a)).ToArray();
             Require(missing.Length==0,"every action was reached with the controller"+(missing.Length>0?", missing "+string.Join(", ",missing):""));
             Debug.Log($"PAD {reached.Count} of {Hands.Acts} actions were heard");
