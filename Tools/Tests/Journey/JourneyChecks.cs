@@ -130,7 +130,7 @@ namespace Heliopause
             data.Reserve=0;
             var pack=new Inventory();
             pack.Draw(498.25);
-            pack.Store.Slots[9]=ItemStack.Of(Inventory.Tool.Kit,3);
+            pack.Store.Slots[9]=ItemStack.Of(Inventory.Tool.Kit,CrateShelf.Stack);
             pack.Capture(data);
             data.Stores=new ItemStore(ItemStore.Ship).Slots;
             data.Homes=HomeRecord.Capture(ledger,0);
@@ -138,7 +138,7 @@ namespace Heliopause
             var saved=new JourneyStore(root).Latest;
             var again=new Inventory();
             again.Restore(saved);
-            Require(again.Reserve==101.75 && again.Store.Slots[9].Count==3 && again[3]==Inventory.Tool.Builder,"stacks and a part-used bottle survive");
+            Require(again.Reserve==101.75 && again.Store.Slots[9].Count==CrateShelf.Stack && again[3]==Inventory.Tool.Builder,"stacks and a part-used bottle survive");
             var back=new HomeLedger();
             HomeRecord.Restore(saved.Homes,back,0,world);
             Require(back.Sites.Count==1 && back.Sites[0].Parts.Count==6 && back.Sites[0].Name=="Low Harbour" && back.Sites[0].Anchor.Equals(site.Anchor) &&
@@ -168,7 +168,7 @@ namespace Heliopause
             var after=new JourneyStore(root).Latest;
             HomeRecord.Restore(after.Homes,back,0,world);
             Require(back.Sites.Count==0 && after.Credits==1200 && after.Cargo.Length==1,"the home is left out and everything else is there");
-            saved.Pack[4].Count=9;
+            saved.Pack[9].Count=CrateShelf.Stack+1;
             Require(!store.Write(saved),"an impossible stack is not saved");
             Require(store.Write(Sample()),"put the older journey back");
         }

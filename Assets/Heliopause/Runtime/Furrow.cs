@@ -22,7 +22,8 @@ namespace Heliopause
         // Metres of loose snow for a full cover, and its density.
         const float Powder=.2f, PowderDensity=150;
         const float Bite=.15f;       // Seconds to sink in.
-        const float LegDepth=.7f, BellyDepth=.9f;
+        const float LegDepth=.7f;
+        internal const float BellyDepth=.9f;
         // The most that a strut takes from ahead, in units of the parked load on it at 1 g.
         const float Snap=6;
         const float RutOpens=5, RutCloses=4; // m/s

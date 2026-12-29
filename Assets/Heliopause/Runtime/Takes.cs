@@ -14,7 +14,7 @@ namespace Heliopause
 
         // The scene owns the first take of the original cues. Numbered
         // recordings in Resources extend it, or stand alone from 1.
-        internal Takes(string path,int count,AudioClip first=null)
+        internal Takes(string path,int count,AudioClip first=null,System.Random shuffle=null)
         {
             var found=new System.Collections.Generic.List<AudioClip>(count);
             if(first) found.Add(first);
@@ -24,7 +24,7 @@ namespace Heliopause
                 if(clip) found.Add(clip);
             }
             clips=found.ToArray();
-            random=new System.Random(path.Length*7919+count);
+            random=shuffle??new System.Random(path.Length*7919+count);
             remaining=clips.Length;
         }
 

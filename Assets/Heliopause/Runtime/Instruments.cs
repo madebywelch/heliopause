@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0170";
+        public const string BuildNumber="0171";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -130,6 +130,7 @@ namespace Heliopause
             if(HullDamage.SolarHeat(game.Sun.Flux)>0) return "High solar flux. Steer away from the star before the hull overheats.";
             if(game.GearDown && game.damage.GearLoad>=Avionics.GearCaution)
                 return game.Local.Clearance<1.8f ? "Landing gear under load. Slow down and climb clear of the ground." :
+                    game.GearHeldDown ? "Airflow is straining the legs. Slow down or press L to retract them." :
                     "Airflow is straining the gear. Reduce speed until the struts finish retracting.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(game.damage.CanPatch) return $"{game.damage.Fault}. Hold O to inspect. At the hatch press F to {game.damage.PatchAction.ToLowerInvariant()}."+(game.damage.CanSeal?"":" Seal the leaks by hand with foam.");

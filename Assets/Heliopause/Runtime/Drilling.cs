@@ -51,8 +51,14 @@ namespace Heliopause
         {
             Finder.First=saved.First.Kind!=0 ? saved.First : Starter(landing);
             Store.Restore(saved.Beds);
+            if(saved.Beds!=null) foreach(var row in saved.Beds) Finder.Remember(row.Bed);
+            if(saved.Own.Attached) Finder.Remember(saved.Own.Bed);
             Visitors.Clear();
-            if(saved.Guests!=null) foreach(var row in saved.Guests) Visitors.Add(row.Pilot,Measured(row.Ship));
+            if(saved.Guests!=null) foreach(var row in saved.Guests)
+            {
+                if(row.Ship.Attached) Finder.Remember(row.Ship.Bed);
+                Visitors.Add(row.Pilot,Measured(row.Ship));
+            }
             Own=Measured(saved.Own);
             // The clock never drills while the game is closed. The pilot checks
             // that the gear still stands on the same bed before resuming.

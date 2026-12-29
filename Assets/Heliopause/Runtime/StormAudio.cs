@@ -52,12 +52,11 @@ namespace Heliopause
             public AudioLowPassFilter filter;
             public Vector3 direction;
             public float delay, strength, range, metres;
-            public AudioClip take;
-            public float force;
         }
 
         readonly Roll[] rolls = new Roll[2];
-        readonly AudioClip near, middle, far;
+        readonly Takes near, middle, far;
+        readonly System.Random random = new System.Random(731);
         readonly AudioLowPassFilter gustFilter, windFilter, rainFilter;
         int lightning;
         bool running;
@@ -95,9 +94,11 @@ namespace Heliopause
             }
             Gust = Voice("Wind gust",Load("Gust"));
             gustFilter = Gust.gameObject.AddComponent<AudioLowPassFilter>();
-            near = Load("ThunderNear");
-            middle = Load("ThunderRoll");
-            far = Load("ThunderFar");
+            // Share the shuffle so equal-length names cannot pair each crack with the same tail.
+            Takes Bank(string name) => new Takes("Storm/"+name,3,Load(name),random);
+            near = Bank("ThunderNear");
+            middle = Bank("ThunderRoll");
+            far = Bank("ThunderFar");
             for (int i=0;i<rolls.Length;i++)
             {
                 var voice = Voice("Thunder",null);
@@ -225,29 +226,33 @@ namespace Heliopause
                 var roll = rolls[lightning%2];
                 float metres = air.Discharge.magnitude;
                 roll.metres = metres;
-                roll.delay = metres/343;
+                roll.delay = metres/Hearing.SpeedOfSound;
                 roll.range = Mathf.InverseLerp(600,2850,metres);
                 roll.direction = air.Discharge.normalized;
                 roll.strength = Mathf.Sqrt(air.DischargeStrength)*Mathf.Lerp(.65f,.32f,roll.range);
-                roll.take = metres<1320 ? near : metres<1830 ? middle : far;
-                // The recordings do not know how close they are. Near is the loudest.
-                roll.force = roll.take==near ? 2.5f : roll.take==middle ? .7f : 1;
             }
             foreach(var roll in rolls)
             {
                 if(roll.delay>0)
                 {
                     roll.delay = Mathf.Max(0,roll.delay-dt);
-                    if(roll.delay==0 && roll.take)
+                    if(roll.delay==0)
                     {
+                        var bank = roll.metres<1320 ? near : roll.metres<1830 ? middle : far;
+                        if(bank==middle) roll.strength *= .7f;
+                        var take = bank.Next();
+                        if(!take) continue;
                         Thunder = roll.source;
-                        Thunder.clip = roll.take;
+                        Thunder.clip = take;
+                        Thunder.pitch = .95f+.1f*(float)random.NextDouble();
                         Thunder.Play();
+                        // The nearest channel cracks first. Its softer roll shares the same pan and shelter.
+                        if(bank==near && middle.Next() is AudioClip tail) Thunder.PlayOneShot(tail,.5f);
                         ThunderCount++;
                     }
                 }
                 if(!roll.source.clip) continue;
-                roll.source.volume = gain*roll.strength*roll.force*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
+                roll.source.volume = gain*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
                 roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
             }

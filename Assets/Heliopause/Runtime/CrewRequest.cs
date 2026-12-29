@@ -11,7 +11,7 @@ namespace Heliopause
     internal enum CrewAnswer : byte
     {
         Pending, Done, Stale, Reach, Locked, Blocked, Moving, Aboard, Unfit, Busy, Gone,
-        Party, Invited, Distance, Landing, Trike, Passenger
+        Party, Invited, Distance, Landing, Trike, Passenger, NotReceived
     }
 
     // Ask for an end state, never a toggle, and say what was seen. Asking twice
@@ -19,7 +19,7 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=8;
+        internal const int Layout=9;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading","Galley","Washroom","Porch","Ventilation","Heater",
@@ -119,6 +119,7 @@ namespace Heliopause
             CrewAnswer.Distance => "Land within 250 m first.",
             CrewAnswer.Landing => "Both ships must be landed.",
             CrewAnswer.Trike => "Step off your vehicle before boarding.",
+            CrewAnswer.NotReceived => "The captain never received that request.",
             CrewAnswer.Passenger => "One of the ships has a passenger aboard.",
             _ => ""
         };
@@ -147,8 +148,18 @@ namespace Heliopause
         uint questions;
         internal int Unanswered => asked.Count;
 
+        // One outstanding host switch per guest lets the seat retain just its
+        // latest decision. Neither side forgets it when the socket goes away.
+        readonly Dictionary<int,(uint number,int slot,bool open,CrewAnswer answer)> circuits=new();
+        (uint number,int slot,bool open)? pendingCircuit;
+        bool checkingCircuit;
+
+        partial void BeforeCircuitSend(int peer,ref bool drop);
+
         void Ask(CrewRequest r)
         {
+            bool circuit=!IsHost && r.What==CrewAsk.Circuit && r.Ship==0;
+            if(circuit && pendingCircuit.HasValue) { Told(CrewAnswer.Busy); return; }
             r.Number=++questions;
             r.Actor=LocalPeer;
             if(IsHost)
@@ -163,6 +174,50 @@ namespace Heliopause
             PublishFrames();
             if(!Post(0,r)) { Told(CrewAnswer.Unfit); return; }
             asked.Add(r.Number,Time.unscaledTimeAsDouble+CrewRequest.Patience);
+            if(circuit) pendingCircuit=(r.Number,r.Slot,r.Open);
+        }
+
+        static void WalkCircuitCheck(CrewWire w,ref (uint number,int slot,bool open) request)
+        {
+            w.Number(ref request.number);
+            w.Int(ref request.slot,0,CrewRequest.Circuits.Length-1);
+            w.Flag(ref request.open);
+        }
+
+        void CheckCircuit()
+        {
+            if(pendingCircuit is not { } request || Returning) return;
+            checkingCircuit=true;
+            asked[request.number]=Time.unscaledTimeAsDouble+CrewRequest.Patience;
+            var w=wire.Write();
+            w.Bits((byte)Kind.CircuitCheck,8);
+            WalkCircuitCheck(w,ref request);
+            Transmit(0,w.Written);
+        }
+
+        bool ReadCircuitCheck(int peer,byte[] bytes)
+        {
+            var w=reader.Read(bytes,1);
+            (uint,int,bool) request=default;
+            WalkCircuitCheck(w,ref request);
+            if(!w.Finished) return false;
+            var (number,slot,open)=request;
+            // A check follows the request on the ordered line or replaces
+            // that line. Seal a missing ID so even a late copy cannot act.
+            if(!PriorCircuit(peer,number,slot,open))
+            {
+                circuits[peer]=(number,slot,open,CrewAnswer.NotReceived);
+                Reply(peer,number,CrewAnswer.NotReceived);
+            }
+            return true;
+        }
+
+        bool PriorCircuit(int peer,uint number,int slot,bool open)
+        {
+            if(!circuits.TryGetValue(peer,out var last) || unchecked((int)(number-last.number))>0) return false;
+            bool same=number==last.number && slot==last.slot && open==last.open;
+            Reply(peer,number,same?last.answer:CrewAnswer.Stale);
+            return true;
         }
 
         void Told(CrewAnswer answer)
@@ -179,6 +234,7 @@ namespace Heliopause
             foreach(var entry in asked) if(now>entry.Value) overdue.Add(entry.Key);
             foreach(uint number in overdue)
             {
+                if(pendingCircuit?.number==number) { CheckCircuit(); continue; }
                 asked.Remove(number);
                 Status="No answer from the other pilot.";
                 game.CrewNotice(Status);
@@ -189,8 +245,17 @@ namespace Heliopause
         void Consider(CrewPilot actor,CrewRequest r)
         {
             r.Actor=actor.Peer;
+            bool circuit=r.What==CrewAsk.Circuit && r.Ship==LocalPeer;
+            if(circuit && PriorCircuit(r.Actor,r.Number,r.Slot,r.Open)) return;
             var member=members[actor.Peer];
             var answer=!member.Allowance.Take(Time.unscaledTimeAsDouble) ? CrewAnswer.Busy : Decide(actor,r);
+            if(circuit)
+            {
+                circuits[r.Actor]=(r.Number,r.Slot,r.Open,answer);
+                bool drop=false;
+                BeforeCircuitSend(r.Actor,ref drop);
+                if(drop) return;
+            }
             if(answer!=CrewAnswer.Pending) Reply(r.Actor,r.Number,answer);
         }
 
@@ -253,7 +318,9 @@ namespace Heliopause
             var w=wire.Write();
             w.Bits((byte)Kind.Request,8);
             CrewRequest.Walk(w,ref r);
-            if(w.Ok) Transmit(peer,w.Written);
+            bool drop=false;
+            if(peer==0 && r.What==CrewAsk.Circuit && r.Ship==0) BeforeCircuitSend(peer,ref drop);
+            if(w.Ok && !drop) Transmit(peer,w.Written);
             return w.Ok;
         }
 
@@ -275,7 +342,7 @@ namespace Heliopause
                 w.Int(ref v.Actor,0,65535);
                 w.Number(ref v.Number);
                 int answer=(int)v.Answer;
-                w.Int(ref answer,1,(int)CrewAnswer.Passenger);
+                w.Int(ref answer,1,(int)CrewAnswer.NotReceived);
                 if(w.Reading) v.Answer=(CrewAnswer)answer;
             }
         }
@@ -285,7 +352,21 @@ namespace Heliopause
             if(!IsHost)
             {
                 if(v.Actor!=LocalPeer) return false;
-                if(asked.Remove(v.Number)) Told(v.Answer);
+                if(!asked.Remove(v.Number)) return true;
+                if(pendingCircuit is { } request && request.number==v.Number)
+                {
+                    pendingCircuit=null;
+                    if(checkingCircuit)
+                    {
+                        checkingCircuit=false;
+                        string action=$"turn {CrewRequest.Circuits[request.slot]} {(request.open?"on":"off")}";
+                        Status=v.Answer==CrewAnswer.Done ? $"The captain accepted your request to {action}." :
+                            $"Your request to {action} failed. "+CrewRequest.Describe(v.Answer);
+                        game.CrewNotice(Status);
+                        return true;
+                    }
+                }
+                Told(v.Answer);
                 return true;
             }
             // Only the captain that was asked can answer, and only once.

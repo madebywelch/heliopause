@@ -479,7 +479,7 @@ namespace Heliopause
         }
 
         // Follow the sheet to the land. Mirrors IslandStream.Reefs.
-        internal static (double x,double z,float y,float thickness) Meet(int world,in Lode lode,float u)
+        internal static (double x,double z,float y,float thickness) Meet(int world,in Lode lode,float u,float depth=0)
         {
             lode.Axes(out var along,out var dip);
             if(lode.form!=Form.Sheet)
@@ -499,7 +499,7 @@ namespace Heliopause
                 p=along*u+dip*v;
                 p-=lode.normal*lode.Across(p,out _);
                 y=OceanWorld.IntactHeight(world,lode.x+p.x,lode.z+p.z,0);
-                v+=(lode.y+p.y-y)/max(.12f,-dip.y);
+                v+=(lode.y+p.y-y+depth)/max(.12f,-dip.y);
             }
             lode.Across(p,out float thickness);
             return (lode.x+p.x,lode.z+p.z,y,thickness);
@@ -513,6 +513,7 @@ namespace Heliopause
             public float height, deck, width;
             public Vector3 strike;
             internal object lode;
+            internal LandingSite berth;
         }
 
         // A beach where the surf has sorted its sand, with firm ground behind it.
@@ -577,7 +578,7 @@ namespace Heliopause
         }
 
         // The finest sunlit outcrop of one ore, with room for the ship nearby.
-        public static bool Find(int world,string wanted,bool main,out Site site)
+        public static bool Find(int world,string wanted,bool main,out Site site,bool forDig=false)
         {
             var ore=Enum.Parse<Matter>(wanted,true);
             var random=new System.Random(900+world*31+(int)ore);
@@ -602,18 +603,26 @@ namespace Heliopause
                         float gx=OceanWorld.IntactHeight(world,ox+8,oz,0)-OceanWorld.IntactHeight(world,ox-8,oz,0), gz=OceanWorld.IntactHeight(world,ox,oz+8,0)-OceanWorld.IntactHeight(world,ox,oz-8,0);
                         float slope=Mathf.Sqrt(gx*gx+gz*gz)/16;
                         float score=(1+Mathf.Min(thickness,main?60:3))*(.3f+swell)*(.6f+Mathf.Min(slope,.12f)*4)*(slope>.20f?.25f:1)*(y<6?.3f:1);
+                        if(forDig) score=thickness/(.02f+slope);
                         if(score<=best) continue;
                         for(int k=0;k<48;k++)
                         {
                             float a=k*.26f, r=46+k*1.6f;
                             double sx=Math.Round(ox+Math.Cos(a)*r), sz=Math.Round(oz+Math.Sin(a)*r);
+                            LandingSite berth=default;
+                            if(forDig)
+                            {
+                                sx=4*Math.Round(sx/4);
+                                sz=4*Math.Round(sz/4);
+                                if(!LandingSite.Survey(world,(int)sx,(int)sz,OceanWorld.Height(sx,sz),out berth,out _)) continue;
+                            }
                             if(!OceanWorld.TryLand(world,sx,sz,out float deck,out var up) || up.y<.991f || deck<1.5f) continue;
                             bool level=true;
                             for(int c=0;c<8;c++) level&=Mathf.Abs(OceanWorld.IntactHeight(world,sx+15*Math.Cos(c*.785),sz+15*Math.Sin(c*.785),0)-OceanWorld.IntactHeight(world,sx,sz,0))<2.2f;
                             if(!level) continue;
                             lode.Axes(out var along,out _);
                             best=score;
-                            site=new Site { world=world, x=ox, z=oz, height=y, width=thickness, shipX=sx, shipZ=sz, deck=deck, strike=along, lode=lode,
+                            site=new Site { world=world, x=ox, z=oz, height=y, width=thickness, shipX=sx, shipZ=sz, deck=deck, strike=along, lode=lode, berth=berth,
                                 label=$"{OceanWorld.Name(world).ToLowerInvariant()}-{wanted.ToLowerInvariant()}{(main?"-main":"")}",
                                 text=FormattableString.Invariant($"{Ore.Of(ore).Name} on {OceanWorld.Name(world)} at latitude {ox/R*180/Math.PI:F4} longitude {oz/R*180/Math.PI:F4}, {y:F0} m above the sea, {2*thickness:F1} m wide at the surface, reach {lode.reach:F0} m, {lode.down:F0} m down the dip of {degrees(acos(lode.normal.y)):F0} degrees, slope {slope:F2}, grade {lode.Grade(default,.5f):F2}") };
                             break;

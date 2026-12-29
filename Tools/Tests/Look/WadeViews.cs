@@ -548,7 +548,7 @@ namespace Heliopause
             Call(trike,"RestoreFlood",true);
             Press();
             yield return Frames(3);
-            if(!game.CargoRamp.Walkable) Log($"ramp {Call(game,"ToggleCargoRamp")}");
+            if(!game.CargoRamp.Walkable) Log($"ramp {game.ToggleCargoRamp()}");
             for(int i=0;i<400 && !game.CargoRamp.Walkable;i++) yield return null;
             Leave(at(12),yaw+40);
             Place(game.CargoRamp.Tip+new Vector3(4,0,-2),0);

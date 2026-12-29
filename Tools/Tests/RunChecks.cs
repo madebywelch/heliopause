@@ -1413,7 +1413,8 @@ namespace Heliopause
             var wind=Load("Air");
             var rain=Load("Rain");
             var gust=Load("Gust");
-            var thunder=Array.ConvertAll(new[]{"ThunderNear","ThunderRoll","ThunderFar"},Load);
+            var thunder=Array.ConvertAll(new[]{"ThunderNear","ThunderNear2","ThunderNear3",
+                "ThunderRoll","ThunderRoll2","ThunderRoll3","ThunderFar","ThunderFar2","ThunderFar3"},Load);
             static bool Loaded(AudioClip clip) => clip && clip.samples>0 && clip.loadState!=AudioDataLoadState.Failed;
             var sources=e.weather.GetComponentsInChildren<AudioSource>();
             AudioSource ShipLoop(string name)
@@ -1458,8 +1459,8 @@ namespace Heliopause
                     $"{action} has a distinct mechanical sound");
             }
             Check(Loaded(wind) && Loaded(rain) && Loaded(gust) && Array.TrueForAll(thunder,Loaded) &&
-                thunder[0]!=thunder[1] && thunder[0]!=thunder[2] && thunder[1]!=thunder[2],
-                "wind, rain, gust and three distinct thunder recordings load");
+                new System.Collections.Generic.HashSet<AudioClip>(thunder).Count==thunder.Length,
+                "wind, rain, gust and nine distinct thunder recordings load");
             Check(mix.Wind==e.weather.outside && mix.Rain==e.weather.rain &&
                 mix.Wind.clip==wind && mix.Rain.clip==rain && glass.clip!=rain &&
                 Array.TrueForAll(loops,s=>s.isActiveAndEnabled && s.loop) && !mix.Thunder.loop && !mix.Gust.loop && mix.Gust.clip==gust,
@@ -4758,7 +4759,7 @@ namespace Heliopause
         static void CheckChangeList()
         {
             var builds=WhatsNew.Read(WhatsNew.Source);
-            Check(builds.Count>0 && builds[0].build==Instruments.BuildNumber && builds[0].lines.Count is >0 and <=8 &&
+            Check(builds.Count>0 && builds[0].build==Instruments.BuildNumber && builds[0].lines.Count is >0 and <=24 &&
                 builds[0].lines.TrueForAll(line=>line.Length<=70),
                 $"the change list starts with build {Instruments.BuildNumber} and stays short");
         }

@@ -283,7 +283,7 @@ namespace Heliopause
             if(Time.time<blowAt+1) return;
             float metres=Mathf.Sqrt(square);
             if(metres>ClashReach || !firm.Any) return;
-            blowAt=Time.time+metres/(330*Mathf.Sqrt(Mathf.Max(.05f,game.weather.LocalAir.Density))+30);
+            blowAt=Time.time+metres/Hearing.SpeedOfSound;
             blow.transform.position=animal.Position+animal.Forward*animal.Scale;
             blow.clip=firm.Draw(random);
             blow.pitch=.52f+.12f*(float)random.NextDouble();

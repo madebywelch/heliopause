@@ -7,6 +7,7 @@
 #include "Soil.hlsl"
 
 float _RainAmount;
+float4 _SandTransport; // Surface wind east and north, then metres along and across at the observer
 float4 _DuneSkin; // Finer grid underfoot: middle from the ship in arc metres, half its width, 1 when drawn
 float4 _DuneMaps[3]; // Centre in arc metres from the ship, 1/span, layer
 TEXTURE2D_ARRAY(_DuneSlopes); SAMPLER(sampler_DuneSlopes);
@@ -336,11 +337,12 @@ float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, inout SandSc
         shade *= lag.shade*lerp(1,.80+.4*crest,.5*(1-lag.stone));
         glint = Glints(p,n,l,s.view,footprint,s.dist)*(1-lag.stone);
         // A strong wind carries a knee-high sheet of grains in long threads.
-        float speed = length(_AirMass.xy), lift = smoothstep(11,19,speed)*saturate(1-3*_RainAmount);
+        float speed = length(_SandTransport.xy), lift = smoothstep(11,19,speed)*saturate(1-3*_RainAmount);
         [branch] if (lift>0)
         {
-            float2 q = m-_WindDrift.xz*.55;
-            q = float2(dot(q,wind),dot(q,float2(-wind.y,wind.x)));
+            float2 flow = _SandTransport.xy/speed;
+            float2 offset = arc-_GroundObserver.xz;
+            float2 q = _SandTransport.zw+float2(dot(offset,flow),dot(offset,float2(-flow.y,flow.x)));
             float4 thread = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
                 float3(q.x/31,q.y/3.1+.4*broad,.13),log2(max(1,footprint*30)));
             float4 gust = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(q/210,.61),0);

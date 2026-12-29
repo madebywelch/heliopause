@@ -4,10 +4,10 @@ import { facts } from "../../lib/source";
 // 157 to 236 km, three funnels each, funnel wind 74 to 108 m/s. Belt: DebrisField.cs. Brine: WellPanel.cs.
 export default {
   name: "Ochre",
-  kind: "World",
+  order: 1,
   since: "0008",
   changed: "0166",
-  related: ["system", "vesper", "lumen", "rime", "swift"],
+  related: ["system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
   facts: facts("ochre"),

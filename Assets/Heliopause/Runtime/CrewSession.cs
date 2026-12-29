@@ -16,7 +16,7 @@ namespace Heliopause
         readonly UTF8Encoding Utf8=new(false,true);
         // The first byte of every message. The three used before admission
         // keep their numbers for good. See CrewHello.
-        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Share, Replica, Bye }
+        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Share, Replica, Bye, CircuitCheck }
 
         // Facts. They go in order, only when one changes, and always before
         // anything that depends on them. Nothing may withhold them.
@@ -469,6 +469,7 @@ namespace Heliopause
                     return true;
                 }
                 case Kind.Roster when !IsHost: return ReadRoster(bytes);
+                case Kind.CircuitCheck when IsHost: return ReadCircuitCheck(peer,bytes);
                 case Kind.Request:
                 {
                     var request=new CrewRequest();
@@ -553,6 +554,7 @@ namespace Heliopause
         {
             var pilot=Find(peer);
             absent.Remove(peer);
+            circuits.Remove(peer);
             if(pilot==null) return;
             slept[peer]=(pilot.Leader,pilot.Aboard);
             CrewParty.Depart(Pilots,peer);
@@ -854,6 +856,9 @@ namespace Heliopause
             calling=false;
             rosterOpen=invited=false;
             asked.Clear();
+            circuits.Clear();
+            pendingCircuit=null;
+            checkingCircuit=false;
             relays.Clear();
             frames=new();
             probe=new();

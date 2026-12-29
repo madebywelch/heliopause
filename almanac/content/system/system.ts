@@ -8,7 +8,7 @@ const near = (km: number) => round(Math.round(km / 100) * 100);
 const range = (i: number) => `${near(paths.near[i])} to ${near(paths.far[i])}`;
 export default {
   name: "Solar system",
-  kind: "System",
+  order: 0,
   since: "0071",
   changed: "0103",
   related: ["ochre", "vesper", "lumen", "rime"],

@@ -6,7 +6,8 @@ namespace Heliopause
     // The strokes that a hand is still working on. They shape the ground like
     // any other and stand at the end of the order, but nobody has written them
     // down yet, so they can grow and change several times a second. Letting go
-    // makes one record of each. The ground that it gives is the same to the bit.
+    // makes one record of each. The ground that it gives is the same to the bit,
+    // except in dry sand, where the bank starts to run once the record stands.
     public static partial class GroundLedger
     {
         // The strokes from here on replace the ones before.

@@ -83,6 +83,22 @@ impl Store {
     pub fn current(&self) -> Option<Build> { let s = self.state().ok()?; s.current.and_then(|id| self.build(&id)).or_else(|| s.previous.and_then(|id| self.build(&id))) }
     pub fn previous(&self) -> Option<Build> { let s = self.state().ok()?; let now = self.current()?; s.previous.filter(|id| *id != now.id).and_then(|id| self.build(&id)) }
 
+    /// Keep trial results beside the signed lists so a game exit cannot overwrite a concurrent update to state.json.
+    pub fn ended(&self, build: &Build, elapsed: Duration, success: bool) -> Option<Trouble> {
+        let played = self.builds().join(format!("{}.played", build.id));
+        let early = elapsed < Duration::from_secs(8);
+        if played.is_file() {
+            return (early && (cfg!(target_os = "macos") || !success)).then(|| Trouble::new(Kind::Closed, "closed early"));
+        }
+        // A long first session counts for future starts even if it ended with an error.
+        if (success && !early) || elapsed >= Duration::from_secs(180) {
+            if let Err(e) = fs::write(&played, []) {
+                crate::report::note(&self.root, &format!("Cannot remember build {} ran: {e}", build.id));
+            }
+        }
+        (early || !success).then(|| Trouble::new(Kind::TrialClosed(build.release.build), "closed on trial"))
+    }
+
     pub fn list(&self, id: &str, release: &Release) -> Result<List, Trouble> {
         let path = self.builds().join(format!("{id}.list"));
         read_list(&fs::read(&path).map_err(|e| Trouble::new(Kind::Damaged, format!("{}: {e}", path.display())))?, release)
@@ -139,7 +155,7 @@ impl Store {
         let keep = [state.current, state.previous];
         for entry in fs::read_dir(self.builds()).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if keep.iter().flatten().any(|id| name == *id || name == format!("{id}.json") || name == format!("{id}.list")) { continue; }
+            if keep.iter().flatten().any(|id| name == *id || name == format!("{id}.json") || name == format!("{id}.list") || name == format!("{id}.played")) { continue; }
             let path = entry.path();
             // The game may still run from an old folder. Moving it first tells, without taking half of it away.
             if path.is_dir() {

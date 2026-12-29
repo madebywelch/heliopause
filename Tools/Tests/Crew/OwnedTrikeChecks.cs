@@ -11,9 +11,11 @@ namespace Heliopause
         {
             var port=new Vector3(-1.6f,TrikeModel.Deck,-14.52f);
             var angle=Quaternion.Euler(0,168,0);
-            Verify(CargoTrike.InBay(port,angle) && !CargoTrike.InBay(port,Quaternion.Euler(0,90,0)) &&
+            var across=Quaternion.Euler(0,90,0);
+            Verify(CargoTrike.InBay(port,angle) && CargoTrike.InBay(port,across) &&
+                !CargoTrike.InBay(new Vector3(-1.5f,.02f,-14.52f),across) &&
                 !CargoTrike.InBay(new Vector3(0,.02f,-16.6f),angle),
-                "parking validates the rotated chassis at the liner and ramp");
+                "parking holds at any angle beside the liner, not through it nor over the ramp");
             var incoming=new Vector3(3,0,-7);
             var glance=CargoTrike.Deflect(incoming,Vector3.forward,true,out float impact);
             var empty=CargoTrike.Deflect(incoming,Vector3.forward,false,out _);

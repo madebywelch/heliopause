@@ -120,6 +120,7 @@ namespace Heliopause
             if(welcome.Berths.Length>have) LandingSite.Add(welcome.Berths[have..]);
             rosterOpen=false;
             // Whatever this machine alone can tell was perhaps lost on the way.
+            CheckCircuit();
             ReplayShares(0);
             facts.All(LocalPeer,packet=>Transmit(0,packet));
             urgent=rosterDue=true;

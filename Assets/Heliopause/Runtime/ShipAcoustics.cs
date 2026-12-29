@@ -83,6 +83,8 @@ namespace Heliopause
             return 10*Mathf.Log10(16*Mathf.PI/(lining.Absorption*Area(lining.Volume)))-18.5f;
         }
 
+        internal static float Cutoff(float air) => 150*Mathf.Pow(120,air);
+
         // Air carries the whole spectrum between two rooms. The frame under
         // the listener's boots passes only bass, whatever the pressure.
         internal static float Path(float doors,float source,float listener,bool contact,out float cutoff)
@@ -90,7 +92,7 @@ namespace Heliopause
             cutoff=150;
             if(!float.IsFinite(doors) || !float.IsFinite(source) || !float.IsFinite(listener)) return 0;
             float air=Mathf.Clamp01(doors)*Mathf.Sqrt(Mathf.Clamp01(Mathf.Min(source,listener)));
-            cutoff=150*Mathf.Pow(120,air);
+            cutoff=Cutoff(air);
             return air+(contact?.09f:0)*(1-air);
         }
 

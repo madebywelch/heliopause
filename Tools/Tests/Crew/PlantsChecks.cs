@@ -30,11 +30,14 @@ namespace Heliopause
                 cuts[0].log.displacement!=wood.log.displacement || cuts[0].log.limit!=1.21f ||
                 cuts[1].site!=483 || cuts[1].clipped!=.28f || Read(plant,true))
                 throw new InvalidOperationException("Tree motion and grazing packet round trip");
-            var frame=new CrewFrame{World=2,Latitude=wood.x*(64d/7)/OceanWorld.Radius,
-                Longitude=wood.z*(64d/7)/OceanWorld.Radius,Rotation=Quaternion.identity};
-            if(!wood.Near(frame,frame) || plant.Near(frame,frame) ||
-                FloraField.Regrow(3,.28f,.8f,30) is not (>.28f and <1) || FloraField.Regrow(2,.28f,.8f,200)!=1)
-                throw new InvalidOperationException("Plant world boundary or deterministic regrowth");
+            // The frame is on Lumen, whatever world is underfoot.
+            double spacing=CrewPlants.Change.SpacingFor(0),lumen=OceanWorld.RadiusOf(2);
+            var frame=new CrewFrame{World=2,Latitude=wood.x*spacing/lumen,Longitude=wood.z*spacing/lumen,Rotation=Quaternion.identity};
+            if(!wood.Near(frame,frame)) throw new InvalidOperationException("Timber beside the ship counts as far away");
+            if(plant.Near(frame,frame)) throw new InvalidOperationException("Forage on Vesper counts as near a ship on Lumen");
+            float turf=FloraField.Regrow(3,.28f,.8f,30),bed=FloraField.Regrow(2,.28f,.8f,200);
+            if(turf is not (>.28f and <1)) throw new InvalidOperationException($"Turf is {turf} grown after 30 s");
+            if(bed!=1) throw new InvalidOperationException($"A bed is {bed} grown after 200 s");
             var fruit=new CrewPlants.Change{planet=2,seed=wood.seed,kind=CrewPlants.Change.Cushion,site=63,
                 x=-2,z=43,time=5,clipped=.28f,renewal=.6f};
             if(!Read(fruit) || cuts[1].kind!=CrewPlants.Change.Cushion || cuts[1].site!=63 || cuts[1].clipped!=.28f)

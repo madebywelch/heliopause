@@ -6,7 +6,7 @@ const picture = z.strictObject({ src: z.string().regex(/^\/[a-z0-9-]+\.webp$/), 
 const entry = z
   .strictObject({
     name: text,
-    kind: z.enum(["World", "Ship", "System"]),
+    order: z.number().optional(),
     summary: text,
     action: text,
     facts: z.array(z.tuple([text, text, text])).min(1),
@@ -25,13 +25,26 @@ const entry = z
     changed: build,
   })
   .refine((e) => e.changed >= e.since, "Change predates introduction");
-export type Entry = z.infer<typeof entry>;
-export function catalog(data: Record<string, unknown>) {
-  const entries = z.record(z.string().regex(/^[a-z0-9-]+$/), entry).parse(data);
+export type Entry = z.infer<typeof entry> & { kind: string };
+
+export function catalog(content: Record<string, unknown>) {
+  const data = z.record(z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/), entry).parse(content);
+  const entries: Record<string, Entry> = {};
+  const sorted = Object.entries(data).sort(
+    ([, a], [, b]) => (a.order ?? Infinity) - (b.order ?? Infinity),
+  );
+  for (const [path, value] of sorted) {
+    const [kind, id] = path.split("/");
+    if (Object.hasOwn(entries, id)) throw Error(`${path}: duplicate entry id ${id}`);
+    entries[id] = { ...value, kind: kind[0].toUpperCase() + kind.slice(1) };
+  }
   for (const [id, e] of Object.entries(entries)) {
-    for (const link of e.related)
+    for (const link of e.related) {
       if (link === id || !Object.hasOwn(entries, link))
         throw Error(`${id}: invalid related entry ${link}`);
+      const reverse = entries[link].related;
+      if (!reverse.includes(id)) reverse.push(id);
+    }
   }
   return entries;
 }

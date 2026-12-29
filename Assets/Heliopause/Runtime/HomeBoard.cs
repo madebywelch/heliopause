@@ -67,7 +67,7 @@ namespace Heliopause
             var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
             // An open room most often waits for somebody to close its frames.
-            if(room==null && site.Waiting(out int missing) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {missing:N0} kg to close";
+            if(room==null && site.Waiting(out _) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {game.Home.Price(site.Owed).Words} to close";
             string name=typing==site?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
@@ -207,13 +207,23 @@ namespace Heliopause
             figures="";
             tint=Warn;
             if(gas==null) return "Room is open";
-            figures=$"Air {gas.Oxygen:0}%      {gas.Pressure:0} kPa      {gas.Cells} {(gas.Cells==1?"cell":"cells")}";
+            float oxygen=(float)gas.Oxygen, pressure=(float)gas.Pressure;
+            figures=$"Air {FloorToInt(oxygen)}%      {pressure:0} kPa      {gas.Cells} {(gas.Cells==1?"cell":"cells")}";
             if(gas.Exposed && !fresh) return "Door open. Losing air";
-            if(gas.Oxygen>=HomeAir.Breathable) { tint=Good; return gas.Exposed?"Door open. Good air outside":gas.Pumping && gas.Oxygen<98?"Breathable. Still filling":"Breathable"; }
-            if(!gas.Pumping) return gas.Units>0?"Closed. Needs power":"Closed. Needs an air unit";
-            // The same rate that fills it, so the number counts down honestly.
-            float seconds=(float)((HomeAir.Breathable-gas.Oxygen)*gas.Cells/(4*gas.Units*Max(.01f,share)));
-            return $"Filling. Breathable in {CeilToInt(seconds)} s";
+            if(OutsideAir.Breathable(oxygen,pressure,bare:false))
+            {
+                tint=Good;
+                return gas.Exposed?"Door open. Good air outside":gas.Pumping && oxygen<98?"Breathable. Still filling":"Breathable";
+            }
+            bool canStayOpen=OutsideAir.Breathable(oxygen,pressure,bare:true);
+            if(gas.Pumping && gas.Units>0 && share>0)
+            {
+                string status=canStayOpen?"Breathable":"Filling";
+                return $"{status}. Visors open in {Math.Ceiling(gas.SecondsToOpen(share)):0} s";
+            }
+            if(canStayOpen) return $"Breathable. Visors open at {OutsideAir.Ample}%";
+            if(gas.Exposed) return "Door open. Taking in air";
+            return gas.Units>0?"Closed. Needs power":"Closed. Needs an air unit";
         }
 
         // Typing. Every key belongs to the text until Enter or Esc.
@@ -524,7 +534,7 @@ namespace Heliopause
             if(game.Prompt.Length>0) y-=39;
             Plate(new Rect(left,y-20,wide,75),panel);
             // A room says on one line what it takes and what there is.
-            bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=sized?build.Whole>build.Stock:build.Cost>build.Stock;
+            bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;
             Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);
             if(!sized) Text(left+wide-166,y-15,build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} kg left":$"{build.Stock:N0} kg stock",15,scarce?Brass:SteelText,150,true);
             Text(left+16,y+7,build.Note,14,no || sized && scarce?Brass:Ivory,wide-32);

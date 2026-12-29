@@ -23,8 +23,73 @@ namespace Heliopause
         {
             (game,only,save,frames,press,face,place)=(owner,views,picture,wait,keys,look,stand);
             Ledger.Provision(0,50000);
+            if(only.StartsWith("touch",StringComparison.Ordinal)) { yield return Touches(); yield break; }
             if(Wanted("wipe-ship")) yield return IntoShip();
             if(Wanted("wipe-home") || Wanted("wipe-hands") || Wanted("wipe-cost")) yield return IntoHome();
+        }
+
+        // HELIOPAUSE_LOOK_VIEWS=touch. A hand at the plates of Kestrel's doors, frame by
+        // frame, with the gap from the fingertips to the glass. Then he walks on at once.
+        static IEnumerator Touches()
+        {
+            Require(game.Hull==ShipType.Kestrel,"aboard Kestrel");
+            var hatch=new Vector3(1.55f,.045f,-3.25f);
+            var bay=new Vector3(1.05f,.045f,-4.52f);
+            yield return Touch("touch-hatch-suit",hatch,BoardingSteps.HatchPanels[0],()=>game.HatchRequested,false);
+            yield return Touch("touch-bay-suit",bay,KestrelPlates.Engineering[0],()=>game.Bay.Door.Open,false);
+            yield return Touch("touch-wet-suit",new Vector3(-.32f,.045f,-2.25f),KestrelPlates.Washroom[0],()=>game.joinery.WetOpen,false);
+            typeof(Inventory).GetField("equipped",Hidden).SetValue(game.Pack,Tool.Monocular);
+            yield return Touch("touch-left-suit",bay,KestrelPlates.Engineering[0],()=>game.Bay.Door.Open,false);
+            Expect(game.Tools.Current==Tool.Monocular,"the right hand keeps its tool");
+            typeof(Inventory).GetField("equipped",Hidden).SetValue(game.Pack,Tool.None);
+            game.Wear(Outfit.None);
+            yield return Touch("touch-hatch-bare",hatch,BoardingSteps.HatchPanels[0],()=>game.HatchRequested,false);
+            yield return Touch("touch-walk",new Vector3(1.05f,.045f,-4.52f),KestrelPlates.Engineering[0],()=>game.Bay.Door.Open,true);
+            Require(missed==0,$"every hand and door as it should, {missed} are not");
+        }
+
+        // One run shows every fault, not only the first.
+        static int missed;
+        static void Expect(bool ok,string what)
+        {
+            if(!ok) missed++;
+            Debug.Log($"LOOK touch {(ok?"PASS":"MISS")} {what}");
+        }
+
+        static IEnumerator Touch(string label,Vector3 feet,ShipPlan.Panel panel,Func<bool> wide,bool leave)
+        {
+            var hand=game.Tools.Touch;
+            object Field(string name) => typeof(TouchHand).GetField(name,Hidden).GetValue(hand);
+            Stand(feet);
+            yield return frames(30);
+            yield return Aim(panel.position);
+            yield return frames(20);
+            yield return Aim(panel.position);
+            bool was=wide();
+            Debug.Log($"LOOK {label} open {was}, prompt {game.Prompt}, eye {game.eyes.transform.position:F2}");
+            press(new[]{Key.E});
+            int answered=-1;
+            float nearest=1, deepest=1;
+            for(int i=0;i<30;i++)
+            {
+                yield return frames(1);
+                if(i==0) { Expect(hand.Active,$"{label}: the hand starts with the key"); press(leave?new[]{Key.S}:Array.Empty<Key>()); }
+                if(leave && i==1) face(game.transform.eulerAngles.y+150,0);
+                if(answered<0 && wide()!=was) answered=i;
+                if(!hand.Active) { Debug.Log($"LOOK {label} let go at frame {i}"); break; }
+                var arm=(CellHands.Hand)Field("arm");
+                var into=-panel.normal;
+                var tip=arm.Mount.TransformPoint((Vector3)typeof(TouchHand).GetMethod("Foremost",Hidden).Invoke(hand,new object[]{arm.Mount.InverseTransformDirection(into),arm.Side}));
+                float gap=Vector3.Dot(panel.position+panel.normal*TouchPlate.Proud-tip,into);
+                nearest=Mathf.Min(nearest,Mathf.Abs(gap));
+                deepest=Mathf.Min(deepest,gap);
+                Debug.Log(FormattableString.Invariant($"LOOK {label} {i:00} side {arm.Side} gap {gap*1000:F1} mm, shoulder to wrist {(arm.Grip.Wrist.position-arm.Grip.Elbow.parent.position).magnitude:F2}, open {wide()}"));
+                if(i is 2 or 5 or 11) save($"{label}-{i:00}");
+            }
+            press(Array.Empty<Key>());
+            Expect(answered>=0,$"{label}: the door answers at frame {answered}");
+            if(!leave) Expect(nearest<.003f && deepest>-.002f,$"{label}: touches, {nearest*1000:F1} mm, deepest {deepest*1000:F1} mm");
+            yield return frames(45);
         }
 
         // Every frame while the arm is up, then the glass as it dries.

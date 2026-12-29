@@ -235,6 +235,6 @@ namespace Heliopause
             yield return Pair("wreck-rebroken-near",new(lit*8.6f,1.7f,1.8f),flank,46,false);
         }
 
-        static Vector3 KestrelEye() => (Vector3)typeof(Expedition).Assembly.GetType("Heliopause.KestrelHelm").GetField("Eye",Static).GetValue(null)+new Vector3(.91f,0,8.83f);
+        static Vector3 KestrelEye() => KestrelHelm.Seat+KestrelHelm.Eye;
     }
 }

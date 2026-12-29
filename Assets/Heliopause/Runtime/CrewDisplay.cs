@@ -388,7 +388,8 @@ namespace Heliopause
                 bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
                     busy && range<Holding;
                 glass.Step(dt,frame.Outside && game.weather.LocalAir.Rain>.15f || game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
-                if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut,game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field);
+                if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut,
+                    game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field,facing,snap?null:suit);
                 if(!whole)
                 {
                     Return(display);
@@ -403,7 +404,7 @@ namespace Heliopause
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
                     Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
-                    Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut);
+                    Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.Carry(seated?null:carried);
                 suit.Haul(cell);

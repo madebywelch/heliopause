@@ -63,6 +63,10 @@ namespace Heliopause
         // Every block knows all strokes within this distance of its border. An
         // open cell has no wall within the other one.
         public const float Near=.8f, Clear=.4f;
+        // Sand that runs after the terrain tool comes from no further than this.
+        // On the steep side of a dune it would never end. The bank breaks off
+        // steeply in the last part, as an avalanche does at its crown.
+        public const float Far=10, Crown=7;
 
         [ReadOnly] public NativeArray<GroundOp> ops;
         [ReadOnly] public NativeArray<int> ids;     // Strokes of each block, in order
@@ -308,15 +312,20 @@ namespace Heliopause
 
         internal static float Cut(float3 p,in GroundOp op,double east,float y,double north,in Column c,bool spoil,ref Grain grain)
         {
-            if(op.fine) return Carve(p,op,east,y,north,y<c.head && !spoil,ref grain);
+            if(op.fine)
+            {
+                bool firm=y<c.head && !spoil;
+                float bore=Carve(p,op,east,y,north,firm,ref grain);
+                return firm || op.side<=0 ? bore : Run(p,op,bore,east,y,north,c,spoil,Heap,.3f,ref grain);
+            }
             float square=lengthsq(op.run);
             float t=square>1e-6f?saturate(dot(p,op.run)/square):0;
             var q=p-op.run*t;
             float ball=length(q)-op.radius;
             bool solid=y<c.head && !spoil;
-            float amount=min(solid?.30f:.10f,op.radius*(solid?.24f:.20f)), rough=0, slides=0;
+            float amount=min(solid?.30f:.10f,op.radius*(solid?.24f:.20f)), rough=0;
             if(abs(ball)<1 || !solid)
-                rough=amount*(solid?grain.Facets(east,y,north):grain.Clods(east,y,north,out slides));
+                rough=amount*(solid?grain.Facets(east,y,north):grain.Clods(east,y,north,out _));
             ball+=rough;
             // A digger levels its floor, so that boots and wheels can use it,
             // and squares off both ends. A round end would sink a step into
@@ -327,9 +336,13 @@ namespace Heliopause
                 float over=(max(-along,along-1))*sqrt(flat)-.25f*op.radius;
                 ball=max(ball,max(along*op.run.y-p.y-op.radius*.62f+.14f*rough,over+.3f*rough));
             }
-            if(solid) return ball;
+            return solid ? ball : Run(p,op,ball,east,y,north,c,spoil,spoil?Heap:Bank,1,ref grain);
+        }
 
-            sincos(lerp(1.48f,spoil?Heap:Bank,op.settle),out float sine,out float cosine);
+        // The bank above a bore, on its way from a wall to its angle of rest.
+        static float Run(float3 p,in GroundOp op,float ball,double east,float y,double north,in Column c,bool spoil,float rest,float ragged,ref Grain grain)
+        {
+            sincos(lerp(1.48f,rest,op.settle),out float sine,out float cosine);
             // Earth above a bore stays up only while rock carries it.
             float from=0, to=1, roof=c.head-op.y-.95f*op.radius;
             if(!spoil)
@@ -341,12 +354,16 @@ namespace Heliopause
                 from=max(from,0);
                 to=min(to,1);
             }
-            q=p-op.run*Foot(p,op,op.run.y,sine,cosine,from,to);
+            var q=p-op.run*Foot(p,op,op.run.y,sine,cosine,from,to);
             float edge=length(q.xz), reach=op.radius, up=c.head-(y-q.y);
             if(!spoil && up>-op.radius*cosine)
                 reach=sqrt(max(0,op.radius*op.radius-up*up))*sine-up*cosine;
             if(edge*cosine+q.y*sine<0) return ball;
-            return min(ball,edge*sine-q.y*cosine-reach+slides*min(1,1.2f*op.radius));
+            float face=edge*sine-q.y*cosine-reach;
+            // A face of 72 degrees through the bank at the crown.
+            if(op.fine) face=max(face,(edge-Crown)*.951f-(q.y-(Crown*sine-reach)/cosine)*.309f);
+            grain.Clods(east,y,north,out float slides);
+            return min(ball,face+ragged*slides*min(1,1.2f*op.radius));
         }
 
         // The foot of a heap lies on the lowest ground that it covers, which

@@ -58,11 +58,29 @@ float3 SkyIllumination(float elevation)
     return lerp(float3(.016,.023,.041),float3(1,1,1),day);
 }
 
-float3 SolarTint(float elevation, float dust)
+float3 SolarDepth(float elevation, float dust)
 {
     float mass = 1-smoothstep(-.086,.34,elevation);
     float3 extinction = lerp(float3(.29,1.53,3.68),float3(.44,2.16,5.08),dust);
-    return exp2(-mass*extinction);
+    return mass*extinction;
+}
+
+float3 SolarTint(float elevation, float dust)
+{
+    return exp2(-SolarDepth(elevation,dust));
+}
+
+float RemainingAir(float altitude, float dust)
+{
+    return exp2(-altitude/lerp(5500,4350,dust));
+}
+
+// The incoming beam already has its sea-level tint. Undo only the optical
+// depth below the slope, leaving the horizon and hill shadows in charge of visibility.
+float3 HighlandSunGain(float elevation, float dust, float height)
+{
+    float missing = 1-RemainingAir(max(0,height),dust);
+    return exp2(missing*SolarDepth(elevation,dust));
 }
 
 float3 GroundLight()

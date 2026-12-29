@@ -36,8 +36,8 @@ export default function Home() {
           <p className="label">The solar system</p>
           <h2>From Ochre to Rime</h2>
           <p>
-            Start on Vesper. Head inward for the heat of Ochre or outward to the snowfields of Lumen
-            and its frozen moon, Rime.
+            Start on Vesper, orbited by Cinder. Head inward for the heat of Ochre or outward to the
+            snowfields of Lumen and its frozen moon, Rime.
           </p>
           <p className="details mt-4">
             <a href="/system/#compare">Compare the four worlds ↗</a>

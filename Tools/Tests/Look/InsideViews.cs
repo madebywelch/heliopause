@@ -538,7 +538,7 @@ namespace Heliopause
         {
             var slide=typeof(Expedition).GetField("slide",Hidden);
             var carry=typeof(Expedition).GetMethod("MoveHatch",Hidden);
-            var move=typeof(Joinery).GetMethod("Move",BindingFlags.Static|BindingFlags.NonPublic);
+            var move=typeof(Joinery).GetMethod("Move",Hidden);
             var panels=(Array)typeof(Joinery).GetField("panels",Hidden).GetValue(game.joinery);
             var fittings=(Array)typeof(Joinery).GetField("fittings",Hidden).GetValue(game.joinery);
             float at=0;
@@ -551,7 +551,7 @@ namespace Heliopause
                     dt=>{ pose(at=Mathf.MoveTowards(at,open?1:0,dt/.78f)); Rest(); },()=>open=!open,()=>at,pose,4);
                 pose(0);
             }
-            void Joints(Array parts,float s) { foreach(var part in parts) move.Invoke(null,new[]{part,(object)s}); }
+            void Joints(Array parts,float s) { foreach(var part in parts) move.Invoke(game.joinery,new[]{part,(object)s}); }
             game.joinery.enabled=false;
             yield return One("washroom",new(.2f,1.62f,-3.2f),new(-2,1.2f,-3.4f),s=>Joints(panels,s));
             yield return One("lockers",new(.8f,1.62f,-1.6f),new(2.8f,1.1f,-2),s=>Joints(fittings,s));

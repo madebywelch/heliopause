@@ -2,7 +2,7 @@
 use std::{fmt::Display, io};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind { Offline, NoAnswer, Login, Gone, Clock, DiskFull, Held, NoWrite, Damaged, Spoiled, Unsigned, Running, Blocked, Refused, Closed, NoGame, Stopped, Other }
+pub enum Kind { Offline, NoAnswer, Login, Gone, Clock, DiskFull, Held, NoWrite, Damaged, Spoiled, Unsigned, Running, Blocked, Refused, Closed, TrialClosed(u32), NoGame, Stopped, Other }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Help { TryAgain, LogIn, SetClock, MakeRoom, Repair, ShowGame, Report }
@@ -50,6 +50,7 @@ impl Trouble {
             Kind::Running => "Heliopause is already open.".into(),
             Kind::Blocked => "The virus scanner of this computer blocked the game.".into(),
             Kind::Refused => "Windows does not let the game start, because it does not know it yet.".into(),
+            Kind::TrialClosed(build) => format!("Build {build:04} closed."),
             Kind::Closed => "The game closed right after it started.".into(),
             Kind::NoGame => "There is no game for this kind of computer yet.".into(),
             Kind::Stopped => format!("The download was stopped.{play}"),
@@ -65,7 +66,7 @@ impl Trouble {
             Kind::DiskFull => (Help::MakeRoom, "Make room"),
             Kind::Damaged | Kind::Blocked => (Help::Repair, "Repair"),
             Kind::Running => (Help::ShowGame, "Show the game"),
-            Kind::Closed | Kind::Refused => (Help::Report, "Make a report"),
+            Kind::Closed | Kind::TrialClosed(_) | Kind::Refused => (Help::Report, "Make a report"),
             _ => (Help::TryAgain, "Try again"),
         }
     }

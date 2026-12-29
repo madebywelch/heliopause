@@ -45,6 +45,7 @@ namespace Heliopause
             public float since = float.NegativeInfinity;
             public bool hollow; // Built round the cabin of a wreck
             public bool calm; // Changed, but nothing rests on it that could not wait a frame
+            public bool trail; // Changed by the rut of a hull that slides on
             public bool scatter; // Its clods still lie as they did before that
             public Vector2[] coast;
             public bool surveyed;
@@ -64,7 +65,7 @@ namespace Heliopause
             public void Retire()
             {
                 if (land) collider.gameObject.SetActive(false);
-                land = ready = changed = shiftRock = surveyed = calm = scatter = sunk = waded = undercut = false;
+                land = ready = changed = shiftRock = surveyed = calm = trail = scatter = sunk = waded = undercut = false;
                 x = int.MinValue;
                 // The thread that builds it still holds its lists. It ends here too.
                 if (work != null) return;
@@ -101,6 +102,9 @@ namespace Heliopause
         readonly DuneSkin skin;
         readonly DuneSkin.Lay carve;
         bool atlasDirty, recut;
+        // Ruts whose tiles are still on their way.
+        readonly List<(int world, double east, double north, float reach)> ruts = new();
+        bool standing;
         // The ship in the grid of the last update, for tiles built in it and for
         // whoever waits until the ring is complete.
         int ringX, ringZ;
@@ -270,13 +274,26 @@ namespace Heliopause
         // Beside a pit the tiles wait until the volume has the crater too.
         void OnCrash(int world, double east, double north, float radius)
         {
+            if (ImpactField.Trailing) ruts.Add((world, east, north, radius));
             if (!GroundLedger.Waits(world, east, north, radius)) OnImpact(world, east, north, radius);
+        }
+
+        // Whatever stands on the ground asks the published tiles for its height.
+        void Stand()
+        {
+            if (ruts.Count == 0) return;
+            foreach (var cell in cells)
+                if (cell.ready && cell.land && cell.trail && (cell.changed || cell.work is { Grounding: true })) return;
+            standing = true;
+            foreach (var rut in ruts) GroundLedger.Stand(rut.world, rut.east, rut.north, rut.reach);
+            standing = false;
+            ruts.Clear();
         }
 
         void OnImpact(int world, double east, double north, float radius) => Flag(world, east, north, radius, true);
 
         // A tool changes no tile, but stones and clods go with the ground below.
-        void OnDug(int world, double east, double north, float radius) => Flag(world, east, north, radius, false);
+        void OnDug(int world, double east, double north, float radius) { if (!standing) Flag(world, east, north, radius, false); }
 
         // A sweep can register several marks. Never replace its colliders
         // mid-query. Coalesce the work until the next scenery update.
@@ -292,6 +309,7 @@ namespace Heliopause
                     float reach = radius + 7;
                     if (x < -reach || z < -reach || x > Side + reach || z > Side + reach) continue;
                     if (land) cell.calm = ImpactField.Calm && (cell.calm || !cell.changed);
+                    if (land) cell.trail = ImpactField.Trailing && (cell.trail || !cell.changed);
                     cell.changed |= land;
                     cell.undercut = true;
                     if (ImpactField.Slumping) continue;
@@ -444,6 +462,9 @@ namespace Heliopause
             // altitude should not keep cooking complete 49-tile coastlines.
             int warm = low > 2500 ? 1 : low > 1500 ? 2 : RadiusInCells;
             bool urgent = false, bedded = false;
+            // Whoever comes to rest does so on the ground as it is by now.
+            bool slides = velocity.sqrMagnitude > 1;
+            bool Late(Cell cell) => cell.ready && cell.trail && (slides || !cell.work.Grounding);
             Cell shifting = null;
             var first = (cell: (Cell)null, i: 0, j: 0, distance: float.MaxValue);
             var coastal = (cell: (Cell)null, distance: float.MaxValue);
@@ -455,7 +476,7 @@ namespace Heliopause
                 var delta = new Vector2(dx * Side, dz * Side) - offset;
                 float gap = (delta + Vector2.one * (Side * .5f) - lead).sqrMagnitude;
                 bool near = Underfoot(delta) || Underfoot(delta - viewer);
-                if (cell.work != null && near) cell.work.Finish();
+                if (cell.work != null && near && !Late(cell)) cell.work.Finish();
                 if (cell.work != null && cell.Holds(i, j) && !cell.ready) continue;
                 if (!cell.Matches(i, j))
                 {
@@ -483,14 +504,17 @@ namespace Heliopause
                 if (cell.shiftRock && !cell.changed && cell.work == null) shifting ??= cell;
                 if (cell.changed && cell.land)
                 {
-                    if (!cell.calm && near)
+                    // One that is being worked on has its turn after that.
+                    if (cell.work != null) { }
+                    else if (cell.trail && (slides || !near)) Idle()?.Trail(cell);
+                    else if (!cell.calm && near)
                     {
                         hand.Regrade(cell);
                         urgent = true;
                     }
                     else if (first.distance > -1) first = (cell, i, j, -1);
                 }
-                else if (cell.scatter && first.distance >= 0) first = (cell, i, j, -.5f);
+                else if (cell.scatter && cell.work == null && first.distance >= 0) first = (cell, i, j, -.5f);
                 if (cell.undercut && !cell.changed && cell.work == null) Sink(cell);
                 if (!cell.surveyed && gap < coastal.distance) coastal = (cell, gap);
                 // Open water needs no bed until somebody wades out to it. Then
@@ -516,7 +540,7 @@ namespace Heliopause
                 {
                     var cell = cells[Slot(z + dz) * Width + Slot(x + dx)];
                     var delta = new Vector2(dx * Side, dz * Side) - offset;
-                    if (cell.work != null && (Underfoot(delta) || Underfoot(delta - viewer))) cell.work.Finish();
+                    if (cell.work != null && (Underfoot(delta) || Underfoot(delta - viewer)) && !Late(cell)) cell.work.Finish();
                     if (cell.land && cell.Holds(x + dx, z + dz)) cell.collider.transform.localPosition = new Vector3(delta.x, 0, delta.y);
                 }
             else if (first.distance < 0)
@@ -537,6 +561,7 @@ namespace Heliopause
                     }
                 }
             }
+            Stand();
             if (!active) return;
             // Suppress regional triangles only where the physical ring has
             // actually published the replacement. A leading grid can leave

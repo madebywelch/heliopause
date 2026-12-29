@@ -247,7 +247,7 @@ Shader "Heliopause/Horizon"
                 float3 local = TerrainLight(facing,(1-.68*shade)/(1-.68*_LocalSun.w));
                 [branch] if (highland)
                 {
-                    float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),elevation,facing);
+                    float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),elevation,facing,Aerosol(world));
                     color *= lerp(lighting,slopes,land);
                 }
                 else color *= lerp(lighting,local,land*(1-distant));
@@ -336,7 +336,7 @@ Shader "Heliopause/Horizon"
                 float power = saturate(Insolation(normal,world));
                 float sunward = saturate(dot(ray,axis));
                 float forward = .045/(.045+1-sunward);
-                float air = exp2(-altitude/lerp(5500,4350,dust));
+                float air = RemainingAir(altitude,dust);
                 float slant = rsqrt(1+175*cosine*cosine);
                 float low = exp2(-altitude/1720)*slant;
                 float high = saturate(altitude/40000);

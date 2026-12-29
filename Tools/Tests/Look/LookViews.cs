@@ -490,8 +490,7 @@ namespace Heliopause
         static IEnumerator Trike()
         {
             var root=game.Trike.Root;
-            var model=typeof(CargoTrike).GetProperty("Model",Instance).GetValue(game.Trike);
-            void Power(bool on,bool lamp) => model.GetType().GetMethod("SetPower").Invoke(model,new object[]{on,lamp});
+            var model=game.Trike.Model;
             foreach(var (label,eye,target,fov) in new[]{
                 ("trike",new Vector3(-1.75f,1.45f,1.55f),new Vector3(0,.53f,.02f),52f),
                 ("trike-rear",new(-1.6f,1.5f,-1.75f),new(0,.5f,-.15f),54),
@@ -503,20 +502,19 @@ namespace Heliopause
                 ("trike-seat",new(0,1.636f,.07f),new(0,1.06f,.72f),62)})
             {
                 if(!Wanted(label)) continue;
-                Power(label!="trike-near",label=="trike-front");
+                model.SetPower(label!="trike-near",label=="trike-front");
                 yield return Shot(label,root.TransformPoint(eye),root.TransformPoint(target),fov);
             }
-            Power(false,false);
+            model.SetPower(false,false);
             yield return Hose(root,model);
             if(!Wanted("trike-rider") && !Wanted("trike-ride")) yield break;
             // Seat a crewmate and strap down a case to check reach and clearance.
-            var type=typeof(CargoTrike).Assembly.GetType("Heliopause.TrikeRider");
-            var rider=Activator.CreateInstance(type,Instance,null,new object[]{game.pilot,model,1},null);
-            type.GetMethod("Show",Instance).Invoke(rider,new object[]{root.Find("Chassis/Steering head")});
-            var load=FreightCase.Build(root.Find("Chassis/Case receiver"));
+            var rider=new TrikeRider(game.pilot,model,1);
+            rider.Show(model.Fork);
+            var load=FreightCase.Build(model.Mounts[0]);
             yield return Shot("trike-rider",root.TransformPoint(-1.9f,1.5f,.9f),root.TransformPoint(0,.75f,-.05f),52);
             yield return Shot("trike-ride",root.TransformPoint(0,1.76f,.02f),root.TransformPoint(0,.98f,.72f),68);
-            type.GetMethod("Hide",Instance).Invoke(rider,null);
+            rider.Hide();
             UnityEngine.Object.Destroy(load.gameObject);
         }
 
@@ -1604,7 +1602,7 @@ namespace Heliopause
                 Stand(home.position,home.rotation.eulerAngles.y);
                 root.SetPositionAndRotation(home.position,home.rotation);
                 yield return Frames(20);
-                Log($"ramp {Call(game,"ToggleCargoRamp")}");
+                Log($"ramp {game.ToggleCargoRamp()}");
                 yield return Frames(170);
                 Log($"ramp progress {game.CargoRamp.Progress:F2} slope {game.CargoRamp.SlopeDegrees:F1}");
                 yield return Chase("ride-ramp",new(-1.9f,.75f,-1.5f),new(0,.45f,-.1f),58,190,10,i=>i<165?w0:brake);
@@ -2923,14 +2921,13 @@ namespace Heliopause
                 yield return Frames(3);
                 game.enabled=false;
                 Time.timeScale=0;
-                var rig=(Array)Get(Legs,"kestrel");
+                var rig=(GearLeg[])Get(Legs,"struts");
                 var home=game.eyes.transform;
                 game.eyes.fieldOfView=30;
                 int shot=0;
                 foreach(float travel in new[]{.129f,.06f,0,-.08f,-.16f,-.237f})
                 {
-                    for(int i=0;i<4;i++)
-                        rig.GetValue(i).GetType().GetMethod("Pose",Instance).Invoke(rig.GetValue(i),new object[]{travel,0f,Vector3.up});
+                    foreach(var leg in rig) leg.Pose(travel,0f,Vector3.up);
                     foreach(var (view,eye,target) in new[]{
                         ("fore",new Vector3(5.1f,-1.0f,11.2f),new Vector3(2.25f,-1.42f,8.4f)),
                         ("side",new Vector3(6.4f,-1.5f,7.7f),new Vector3(2.25f,-1.42f,8.45f)),
@@ -2992,11 +2989,10 @@ namespace Heliopause
                 Drop(.02f,0,rest,false);
                 yield return Frames(500);
                 Log("gear-cargo stowed",0);
-                var type=typeof(ShipMass);
                 game.enabled=false;
                 foreach(var (bike,freight) in new[]{(0f,0f),(310f,0f),(310f,100f),(310f,1500f),(0f,0f)})
                 {
-                    var mass=(ShipMass)Activator.CreateInstance(type,Instance,null,new object[]{Fleet.Active,WaterState.Full,bike,freight},null);
+                    var mass=new ShipMass(Fleet.Active,WaterState.Full,bike,freight);
                     for(int i=0;i<400;i++)
                     {
                         game.Local.Tick(game,Vector3.zero,dt,game.Rotation,mass);
@@ -3272,7 +3268,7 @@ namespace Heliopause
                 yield return Still("gear-ramp",new Vector3(6,-.8f,-29),new Vector3(0,-1.4f,-23),44);
                 foreach(float freight in new[]{1810f,5000f,0f})
                 {
-                    var mass=(ShipMass)Activator.CreateInstance(typeof(ShipMass),Instance,null,new object[]{Fleet.Active,WaterState.Full,0f,freight,0f},null);
+                    var mass=new ShipMass(Fleet.Active,WaterState.Full,0f,freight);
                     game.enabled=false;
                     for(int i=0;i<400;i++)
                     {
@@ -3639,6 +3635,8 @@ namespace Heliopause
             if(Only.StartsWith("drives",StringComparison.Ordinal))
             {
                 yield return Drives();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
                 yield break;
             }
             // Neither does this. It flies past the clouds at the size of that window.
@@ -3783,7 +3781,7 @@ namespace Heliopause
             }
 
             // Walks in out of the rain and waits for a glove on the visor.
-            if(Only.StartsWith("wipe",StringComparison.Ordinal))
+            if(Only.StartsWith("wipe",StringComparison.Ordinal) || Only.StartsWith("touch",StringComparison.Ordinal))
             {
                 Helmet(false);
                 yield return HomeViews.Wipes(game,Only,Save,Frames,Press,Face,Place);

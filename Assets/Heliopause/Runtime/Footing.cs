@@ -953,6 +953,7 @@ namespace Heliopause
                 old ? -.043f*compression : knees.Step-1.5f*knees.Bend-.13f*Dip,
                 // A runner leans into the start, the turn and the stop.
                 // Up a slope or a ledge he leans in, and down a little back.
+                standingTime:Grounded && !sliding && !Swimming && weight==0 ? dt : 0,
                 walking:!old && Grounded && !sliding && !Swimming && actual>.3f,
                 brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave)+
                     (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero)+Vector3.back*(6*bent) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
@@ -1150,8 +1151,33 @@ namespace Heliopause
         internal void Press(bool left,Vector3 at,Vector3 outward,Vector3 ahead,float weight) =>
             (left?Left:Right).Press(body,at,outward,ahead,weight);
 
+        Limb swinging;
+        bool follow;
+        float pivot;
+
+        // Open the stance on the side of the turn, then bring the other boot
+        // round even if the player has already stopped moving the mouse.
+        void Pivot(Vector3 origin,float dt)
+        {
+            if(dt<=0)
+            {
+                swinging=null;
+                return;
+            }
+            float left=Left.Twist(body,origin), right=Right.Twist(body,origin);
+            float turn=Mathf.Abs(left)>Mathf.Abs(right) ? left : right;
+            if(swinging==null)
+            {
+                if(Mathf.Abs(turn)<30) return;
+                swinging=turn<0 ? Right : Left;
+                follow=true;
+                pivot=0;
+            }
+            pivot=Mathf.Min(1,pivot+dt/.16f);
+        }
+
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0)
+            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0, float standingTime=0)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -1166,8 +1192,15 @@ namespace Heliopause
             float shift = Mathf.Clamp(Room(-body.right) - Room(body.right), -.1f, .1f);
             Vector3 origin = rest + Vector3.right * shift;
             var hips = origin + new Vector3(sway,lift-.405f*crouch-.007f*weight,-.095f*crouch);
-            Left.Place(body,origin,phase,direction,stride,weight,airborne,grounded,walking);
-            Right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,grounded,walking);
+            Pivot(origin,standingTime);
+            Left.Place(body,origin,phase,direction,stride,weight,airborne,grounded,walking,standingTime>0,swinging==Left ? pivot : 0);
+            Right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,grounded,walking,standingTime>0,swinging==Right ? pivot : 0);
+            if(swinging!=null && pivot>=1)
+            {
+                swinging=follow ? (swinging==Left ? Right : Left) : null;
+                follow=false;
+                pivot=0;
+            }
             // Both legs constrain the pelvis. Lower it just far enough for
             // the more extended leg to reach its sampled support on a grade.
             float reach = Left.OnStair || Right.OnStair ? .24f : .19f;
@@ -1199,6 +1232,7 @@ namespace Heliopause
             internal float Sag { get; set; }
             // Sealing foam on the floor under it. Rays go through foam.
             internal float Foam { get; set; }
+            internal SuitGait.BootTurn RemoteTurn;
             bool onSoil;
             public RaycastHit Floor { get; private set; }
             public Vector3 Knee => knee.position;
@@ -1325,6 +1359,32 @@ namespace Heliopause
             Vector3 planted, pointing, offset;
             float turn, previous;
 
+            bool plantedAtRest;
+
+            void RelativeToFloor(Transform body,Vector3 home,float yaw)
+            {
+                var at=body.InverseTransformPoint(support.TransformPoint(planted));
+                var ahead=body.InverseTransformDirection(support.TransformDirection(pointing));
+                offset=at-home;
+                offset.y=0;
+                turn=Mathf.DeltaAngle(yaw,Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg);
+            }
+
+            internal float Twist(Transform body,Vector3 origin)
+            {
+                if(!plantedAtRest || !support) return 0;
+                var home=origin+new Vector3(side*.156f,0,.012f);
+                RelativeToFloor(body,home,0);
+                // Allow the loaded leg a little extra reach while its mate
+                // swings. A flick or teleport must never leave it across the body.
+                if((home.x+offset.x)*side<.075f || offset.sqrMagnitude>.15f*.15f || Mathf.Abs(turn)>55)
+                {
+                    support=null;
+                    return 0;
+                }
+                return turn;
+            }
+
             // The stride curve cancels forward travel, but it cannot cancel a change
             // in heading. Keep the loaded sole in the coordinates of its support.
             // Once the heel leaves, blend out the last correction as the foot swings.
@@ -1335,14 +1395,10 @@ namespace Heliopause
                 if(!support) return;
                 if(phase<stand)
                 {
-                    var at=body.InverseTransformPoint(support.TransformPoint(planted));
-                    var ahead=body.InverseTransformDirection(support.TransformDirection(pointing));
-                    offset=at-foot;
-                    offset.y=0;
-                    turn=Mathf.DeltaAngle(twist,Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg);
+                    RelativeToFloor(body,foot,twist);
                     // Give up the foothold on a pivot or teleport, before the boots
                     // cross or the ankle twists beyond its range.
-                    if(at.x*side<.088f || offset.sqrMagnitude>.12f*.12f || Mathf.Abs(turn)>30)
+                    if((foot.x+offset.x)*side<.088f || offset.sqrMagnitude>.12f*.12f || Mathf.Abs(turn)>30)
                     {
                         support=null;
                         return;
@@ -1355,17 +1411,26 @@ namespace Heliopause
             }
 
             public void Place(Transform body, Vector3 rest, float phase, Vector3 travel, float stride,
-                float weight, float airborne, bool grounded, bool walking)
+                float weight, float airborne, bool grounded, bool walking, bool pivoting, float step)
             {
                 float lateral = Mathf.Abs(travel.x);
                 bool standing = weight == 0;
                 weight = Legs.Settle(weight,phase);
                 float width = .156f + .083f * lateral * weight;
                 float stand = Legs.Contact(travel,stride), reach = stride*Legs.Stroke(phase,stand);
-                float twist = (12*travel.x + side*(3+9*lateral))*weight;
-                foot = rest + new Vector3(side*width + travel.x*reach*weight, 0, .012f + travel.z*reach*weight + airborne*side*.072f);
+                float twist = RemoteTurn.Yaw + (12*travel.x + side*(3+9*lateral))*weight;
+                foot = RemoteTurn.Around(rest + new Vector3(side*width + travel.x*reach*weight, 0, .012f + travel.z*reach*weight + airborne*side*.072f));
                 walking &= weight>=.99f;
-                Hold(body,walking,phase,stand,ref twist);
+                if(pivoting!=plantedAtRest) support=null;
+                plantedAtRest=pivoting;
+                if(!pivoting) Hold(body,walking,phase,stand,ref twist);
+                else if(step>=1) support=null;
+                else if(support)
+                {
+                    float held=1-Mathf.SmoothStep(0,1,step);
+                    foot+=held*offset;
+                    twist+=held*turn;
+                }
                 var toe = Quaternion.Euler(0,twist,0);
 
                 // Even in a backward step the outside toe can turn into a
@@ -1393,7 +1458,7 @@ namespace Heliopause
                         if (!onSoil) Sink = 0;
                     }
                     if(support && floor.colliderEntityId!=Floor.colliderEntityId) support=null;
-                    if(walking && !support && phase<stand && !steep && !ramp && !OnStair)
+                    if(!support && (pivoting || walking && phase<stand && !steep && !ramp && !OnStair))
                     {
                         support=floor.transform;
                         planted=support.InverseTransformPoint(floor.point);
@@ -1436,11 +1501,12 @@ namespace Heliopause
                 // ankle roll and raises the heel less than a forward stride.
                 float swing = Mathf.InverseLerp(Mathf.Min(.96f,stand),2,phase);
                 float lift = Legs.Lift(Mathf.Sin(Mathf.PI*swing),stand)*weight;
+                foot.y += RemoteTurn.Lift;
                 float roll = 15*travel.z*Mathf.Sin(2*Mathf.PI*swing)*lift;
                 boot = Quaternion.FromToRotation(Vector3.up,normal)*toe*Quaternion.Euler(roll,0,0);
                 float height = .116f + .035f*Mathf.InverseLerp(.72f,1.12f,stride) - .029f*lateral;
                 foot.y -= onSoil ? Sink : Sag;
-                foot += .171f*(boot*Vector3.up) + Vector3.up*(height*lift + Legs.Home(weight,reach) + airborne*(.086f+side*.025f));
+                foot += .171f*(boot*Vector3.up) + Vector3.up*(height*lift + .055f*Mathf.Sin(Mathf.PI*step) + Legs.Home(weight,reach) + airborne*(.086f+side*.025f));
             }
 
             internal void Float(Transform body,Vector3 pull,float cadence,float ready,float tuck,float breath)

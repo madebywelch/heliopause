@@ -71,6 +71,7 @@ namespace Heliopause
             public int x=int.MinValue,z,count;
             public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering;
             public float born,cover,litter,low,high;
+            public Vector2 dirtyMin,dirtyMax;
             public double nextGrowth,dawn;
             public Raintripe.Film rain,melt;
             public Wickwood.Canopy wick;
@@ -534,22 +535,49 @@ namespace Heliopause
         bool Fallen(Patch patch,Layer layer,int site) => fallen.Count!=0 &&
             fallen.ContainsKey((world,seed,patch.x*layer.rows+site%layer.rows,patch.z*layer.rows+site/layer.rows));
 
+        readonly List<GroundStroke> strokes=new();
+
         // A crash can register multiple cuts in one physics sweep. Flag
         // touched patches here, and retire their colliders only after the
         // sweep, when the terrain has published its replacement surface.
         void Impact(int planet,double x,double z,float radius)
         {
-            if(world!=planet || ImpactField.Slumping) return;
+            // The tiles of a rut are told again when they stand.
+            if(world!=planet || ImpactField.Slumping || ImpactField.Trailing) return;
             Tremor.Feel(x,z,radius+9,true);
+            // Published radii include the full run behind the ship. Narrow a
+            // surface furrow to its banks, keeping the full notice for digs,
+            // replacement strokes and ambiguous hits at the same point.
+            if(float.IsFinite(radius) && planet==World)
+            {
+                ImpactField.Gather(x,z,strokes);
+                GroundStroke? hit=null;
+                foreach(var stroke in strokes)
+                {
+                    if(stroke.east!=x || stroke.north!=z || stroke.Extent!=radius) continue;
+                    if(hit.HasValue || stroke.op!=GroundStroke.Op.Furrow) { hit=null; break; }
+                    hit=stroke;
+                }
+                if(hit is GroundStroke rut && !GroundLedger.Opened(planet,x,z,radius))
+                {
+                    // Same capsule bounds as GroundStroke.Rasterize.
+                    var half=rut.axis*(rut.length*.5f);
+                    Disturb(x-half.x,z-half.y,rut.radius+rut.reach,false,new Vector2(Mathf.Abs(half.x),Mathf.Abs(half.y)));
+                    return;
+                }
+            }
             Disturb(x,z,radius,false);
         }
 
-        void Disturb(double x,double z,float radius,bool refill)
+        void Disturb(double x,double z,float radius,bool refill,Vector2 run=default)
         {
             for(int species=refill?1:0;species<layers.Length;species++)
             {
                 var layer=layers[species];
-                float edge=radius+layer.side*.5f+(species==0?16:1.5f);
+                // A fallen tree can rest away from its root. Low plants
+                // follow the vertices of the one metre ImpactPatch triangles.
+                float half=layer.side*.5f;
+                var reach=run+Vector2.one*(radius+(species==0?16:1.5f));
                 foreach(var patch in layer.patches)
                 {
                     if(patch.x==int.MinValue) continue;
@@ -559,11 +587,16 @@ namespace Heliopause
                         Release(patch);
                         continue;
                     }
-                    if(Math.Abs(x-(patch.x+.5)*layer.side)>edge) continue;
+                    double dx=x-(patch.x+.5)*layer.side;
+                    if(Math.Abs(dx)>half+reach.x) continue;
                     double dz=Math.IEEERemainder(z-(patch.z+.5)*layer.side,2*Math.PI*Radius);
-                    if(Math.Abs(dz)>edge) continue;
-                    if(refill) patch.refill=true;
-                    else patch.disturbed=true;
+                    if(Math.Abs(dz)>half+reach.y) continue;
+                    if(refill) { patch.refill=true; continue; }
+                    // Several skids may publish before the next Stream.
+                    var centre=new Vector2((float)dx+half,(float)dz+half);
+                    patch.dirtyMin=patch.disturbed?Vector2.Min(patch.dirtyMin,centre-reach):centre-reach;
+                    patch.dirtyMax=patch.disturbed?Vector2.Max(patch.dirtyMax,centre+reach):centre+reach;
+                    patch.disturbed=true;
                 }
             }
         }
@@ -602,6 +635,8 @@ namespace Heliopause
             for(int i=prior-1;i>=0;i--)
             {
                 ref var plant=ref patch.plants[i];
+                if(plant.root.x<patch.dirtyMin.x || plant.root.x>patch.dirtyMax.x ||
+                    plant.root.z<patch.dirtyMin.y || plant.root.z>patch.dirtyMax.y) continue;
                 double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
                 bool gone=Scoured(x,z) || Homes.Overgrown(world,x,z,species);
                 // Fresh soil covers low plants. They go once they are out of sight.

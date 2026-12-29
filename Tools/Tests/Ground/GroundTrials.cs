@@ -58,6 +58,27 @@ namespace Heliopause
             InputSystem.Update();
         }
 
+        static void Trigger(bool held)
+        {
+            var state=new MouseState { position=new Vector2(Screen.width*.5f,Screen.height*.5f) };
+            InputSystem.QueueStateEvent(Mouse.current,held?state.WithButton(MouseButton.Left):state);
+            InputSystem.Update();
+        }
+
+        // The soil hose out of its own slot into the hand.
+        static IEnumerator Hose()
+        {
+            if(Mouse.current==null) InputSystem.AddDevice<Mouse>().MakeCurrent();
+            game.Pack.Stow();
+            int slot=Array.FindIndex(game.Pack.Store.Slots,t=>t.Item==Inventory.Tool.Mover);
+            Require(slot>=0,"the soil hose is in the pack");
+            Press(Key.Digit1+slot);
+            yield return null;
+            Press();
+            yield return Frames(30);
+            Require(game.Cutter.Ready,"the soil hose is in hand");
+        }
+
         static void Face(float yaw,float pitch)
         {
             typeof(Expedition).GetField("yaw",Any).SetValue(game,yaw);
@@ -520,25 +541,26 @@ namespace Heliopause
             return Turf(East+f.x,North+f.z)-(game.Local.Position.y+f.y);
         }
 
-        // Only the keys: a pit in front, a shaft under the feet, a ramp back
+        // Only the soil hose and the keys: a pit in front, a shaft under the feet, a ramp back
         // out, a gallery to stand in, and the spoil on a heap.
         static IEnumerator Keys()
         {
             var (x,z)=Spot(40,2,30,0);
             place(World(x,Surface(x,z),z),0);
             yield return Frames(200);
+            yield return Hose();
             Face(0,62);
             yield return Frames(30);
             Start();
-            Press(Key.G);
+            Trigger(true);
             for(int i=0;i<600;i++)
             {
                 Face(28*Mathf.Sin(i*.021f),56+12*Mathf.Sin(i*.0083f));
                 yield return null;
                 Count();
             }
-            Press();
-            Tell($"holding G for 20 s, {GroundLedger.Count} strokes, hopper {game.Cutter.Hopper:F1} m3");
+            Trigger(false);
+            Tell($"holding the button for 20 s, {GroundLedger.Count} strokes, hopper {game.Cutter.Hopper:F1} m3");
             yield return Settle();
             var eye=game.eyes.transform.position;
             var at=eye+game.eyes.transform.forward*2.2f;
@@ -552,22 +574,22 @@ namespace Heliopause
             Face(0,62);
             yield return Frames(10);
             Start();
-            Press(Key.G);
+            Trigger(true);
             for(int i=0;i<90;i++) { yield return null; Count(); }
-            Press();
+            Trigger(false);
             Tell("the first three seconds of digging in another place");
             yield return Settle();
 
             place(World(x-16,Surface(x-16,z),z),0);
             yield return Frames(60);
-            Press(Key.G);
+            Trigger(true);
             for(int i=0;i<900 && Depth()<9;i++)
             {
                 Face(i*4,80);
                 yield return null;
                 if(i%90==89) Where($"digging under my feet for {(i+1)/30} s");
             }
-            Press();
+            Trigger(false);
             yield return Settle();
             Where("at the bottom");
             Require(Depth()>8,"a pilot follows his own shaft down");
@@ -578,9 +600,9 @@ namespace Heliopause
             IEnumerator Bite(float pitch)
             {
                 Face(turn,pitch);
-                Press(Key.G);
+                Trigger(true);
                 yield return Frames(18);
-                Press();
+                Trigger(false);
             }
             IEnumerator Climb(int frames,params Key[] keys)
             {

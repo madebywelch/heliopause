@@ -169,7 +169,7 @@ namespace Heliopause
         // Closing. One frame after another, always the next one to the last, for as
         // long as E is held. It needs no aim: on a controller the thumb that looks is on the button.
         // Once something was set by a click, only that closes.
-        bool solidly, dry, sole, said;
+        bool solidly, dry, barless, sole, said;
         float pressed, next, hushed;
         int shut, enclosed;
         HomeSite closing;
@@ -180,7 +180,7 @@ namespace Heliopause
 
         void StopClosing()
         {
-            solidly=dry=sole=said=false;
+            solidly=dry=barless=sole=said=false;
             shut=0;
             closing=null;
             stuck.Clear();
@@ -232,12 +232,16 @@ namespace Heliopause
             }
             if(Ledger.Find(closing.Id)!=closing) { StopClosing(); return; }
             if(Time.time<next || Busy) return;
-            int purse=Field.BuildStock(closing), lot=Guest?Lot:1;
+            int lot=Guest?Lot:1;
+            var have=new HomeCost(Field.BuildStock(closing))+Field.Bars(closing);
             lots.Clear();
             while(lots.Count<lot && Following(out var frame))
             {
-                if(HomeShape.Due(frame)>purse) { dry=true; break; }
-                purse-=HomeShape.Due(frame);
+                var due=Field.Price(HomeCost.Due(frame));
+                if(due.Blocks>have.Blocks) { dry=true; break; }
+                // A door that waits for steel keeps no wall from closing.
+                if(due.Short(have)!=HomeRefusal.None) { stuck.Add(frame.Key); barless=true; continue; }
+                have-=due;
                 reached=Middle(frame.Key);
                 var whole=new HomePart(frame.Key,frame.Kind,(byte)(frame.State&~HomePart.Frame));
                 lots.Add(new HomeWish(whole,frame));
@@ -252,17 +256,24 @@ namespace Heliopause
                 shut+=lots.Count;
                 if(Ask(closing,lots.ToArray())!=HomeRefusal.None) foreach(var wish in lots) stuck.Add(wish.Key);
             }
-            if(!dry) return;
-            int n=closing.Waiting(out int kg);
-            game.CrewNotice($"{Max(1,kg-Field.BuildStock(closing)):N0} kg short. {n} frame{(n==1?" waits":"s wait")}{(Distant(closing)?". Your ship is too far away":"")}");
+            // Said once. Whoever walks on with E held closes what comes into reach.
+            if(!dry && !(barless && lots.Count==0)) return;
+            barless=false;
+            int n=closing.Waiting(out _);
+            var lacks=Missing(closing);
+            game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(Distant(closing,lacks)?". Your ship is too far away":"")}");
         }
         const float Deciding=.6f;
 
-        // The stock is in a ship that stands too far from this home.
-        bool Distant(HomeSite home)
+        // What the frames of this home still lack.
+        HomeCost Missing(HomeSite home) => Field.Price(home.Owed).Beyond(new HomeCost(Field.BuildStock(home))+Field.Bars(home));
+
+        // Some of it is in a ship that stands too far from this home.
+        bool Distant(HomeSite home,in HomeCost lacks)
         {
             home.Plan(Vector3.zero,out double e,out double n);
-            return Ledger.Stock(game.FreightPeer)>0 && !Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n);
+            return (lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0 || lacks.Steel>0 && game.Stores.Holds(Tool.Steel)>0 || lacks.Glass>0 && game.Stores.Holds(Tool.Glass)>0) &&
+                !Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n);
         }
 
         // What the panels have come to, said once: a room, or walls with a side still open.
@@ -339,7 +350,7 @@ namespace Heliopause
         int lacking, gone; // Parts that something is in the way of, and steel walls that end up inside.
         internal (int w,int d) Size { get; private set; }
         internal int Frames { get; private set; }
-        internal int Whole { get; private set; } // Kilograms that finish it, all of it.
+        internal HomeCost Whole { get; private set; } // What finishes it, all of it.
         readonly List<HomePart> shape=new();
         readonly List<HomeWish> room=new();
         readonly Dictionary<ushort,(float low,float high,HomeRefusal no)> soil=new();
@@ -424,7 +435,8 @@ namespace Heliopause
             Size=(w,d);
             shape.Clear();
             room.Clear();
-            Whole=Frames=Cost=lacking=gone=0;
+            Frames=lacking=gone=0;
+            Whole=Price=default;
             // A new home stands clear of the highest hump under all of it.
             if(site==draft)
             {
@@ -452,13 +464,13 @@ namespace Heliopause
             if(plan.Count-gone<shape.Count)
             {
                 (lacking,lack)=(shape.Count-plan.Count+gone,Ledger.Left);
-                foreach(var part in shape) Whole-=HomeShape.Kg(part.Kind);
+                foreach(var part in shape) Whole-=HomeCost.Of(part.Kind);
                 shape.Clear();
-                foreach(var (_,now) in plan) if(now.Kind!=HomeKind.None) { shape.Add(now); Whole+=HomeShape.Kg(now.Kind); }
+                foreach(var (_,now) in plan) if(now.Kind!=HomeKind.None) { shape.Add(now); Whole+=HomeCost.Of(now.Kind); }
             }
             Frames=shape.Count;
-            Cost=(Frames-gone)*HomeShape.FrameKg;
-            Whole-=gone*HomeShape.FrameKg;
+            Price=new((Frames-gone)*HomeShape.FrameKg);
+            Whole=Field.Price(Whole-new HomeCost(gone*HomeShape.FrameKg));
             return HomeRefusal.None;
         }
 
@@ -487,9 +499,9 @@ namespace Heliopause
             void Face(ushort face,HomeKind kind,bool turned)
             {
                 if(!HomeShape.Legal(face)) return;
-                if(site.Parts.TryGetValue(face,out var there)) { if(!site.Reserved(face)) Whole+=HomeShape.Due(there); return; }
+                if(site.Parts.TryGetValue(face,out var there)) { if(!site.Reserved(face)) Whole+=HomeCost.Due(there); return; }
                 var part=new HomePart(face,kind,(byte)(HomePart.Frame|(turned?HomePart.Flipped:0)|(HomeShape.Painted(kind)?HomePart.Coat(Colour):0)));
-                Whole+=HomeShape.Kg(kind);
+                Whole+=HomeCost.Of(kind);
                 if(HomeShape.Slot(face)==HomeShape.Floor && kind==HomeKind.Deck) floors++;
                 shape.Add(part);
                 room.Add(new HomeWish(part,new HomePart(face,HomeKind.None)));
@@ -535,27 +547,28 @@ namespace Heliopause
         {
             bool painted=!Kit && (HomeShape.Painted(Kind) || Drawing);
             var near=Aimed && site!=draft?site:view?.Site;
-            int kg=0, wait=near?.Waiting(out kg) ?? 0;
-            bool light=Aimed && !Drawing && Light(Kind), whole=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
+            int wait=near?.Waiting(out _) ?? 0;
+            HomeCost whole=Field.Price(HomeCost.Of(Kind)), first=new(HomeShape.FrameKg);
+            bool light=Aimed && !Drawing && Light(Kind), solid=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
             string coat=painted?"    "+HomeShape.Colour(Colour):"";
             Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
-                Drawing?!Aimed || Why!=HomeRefusal.None?"Room"+coat:$"{Size.w} x {Size.d} cells    {Whole:N0} kg to finish    you have {Stock:N0}":
-                HomeShape.Framable(Kind) && !whole?$"{HomeShape.Name(Kind)} frame    {HomeShape.FrameKg} kg now    {HomeShape.Kg(Kind)-HomeShape.FrameKg} to close{coat}":
-                $"{HomeShape.Name(Kind)}    {HomeShape.Kg(Kind)} kg{coat}";
+                Drawing?!Aimed || Why!=HomeRefusal.None?"Room"+coat:$"{Size.w} x {Size.d} cells    {Whole.Words} to finish    you have {Stock:N0}":
+                HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
+                HomeShape.Fitted(Kind)?$"{HomeShape.Name(Kind)}    {HomeShape.Kg(Kind)} kg":$"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
             string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
             Note=shut>0 && wait>0?$"{wait} frame{(wait==1?"":"s")} left":
                 hinders?HomeLedger.Explain(HomeRefusal.Framed):
                 already && just==0?"This one stands already. For one inside look at its line on the floor":
                 already && wait==0?"This one stands already":
-                (already || Drawing && !Aimed) && wait>0?Waiting(near,wait,kg):
+                (already || Drawing && !Aimed) && wait>0?Waiting(near,wait):
                 !Aimed?Drawing?"Aim at open ground or at a floor":Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
                 Why==HomeRefusal.Far?$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m":
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?$"Take the {thing} down first":
-                Why==HomeRefusal.Stock && Distant(site)?"Your ship is too far away to give its stock":
+                Why is HomeRefusal.Stock or HomeRefusal.Steel or HomeRefusal.Glass && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?"Your ship is too far away to give its stock":
                 Why!=HomeRefusal.None?HomeLedger.Explain(Why):
-                Drawing && !rectangle && wait>0?Waiting(near,wait,kg):
+                Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
@@ -563,7 +576,7 @@ namespace Heliopause
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
-                wait>0?Waiting(near,wait,kg):"";
+                wait>0?Waiting(near,wait):"";
             if((Paving || Roboting) && moveSite==null && shut==0)
             {
                 Card=CardOf(spot);
@@ -574,35 +587,35 @@ namespace Heliopause
             {
                 var worker=view.Site.WorkingOn(struck);
                 string order=FlightSettings.Windows?"Alt + E":"Option + E";
-                string panel=HomeShape.Name(target.Kind);
+                string panel=HomeShape.Name(target.Kind), due=Field.Price(HomeCost.Due(target)).Words;
                 if(view.Site.Queued?.Key==struck)
                 {
-                    Card=$"{panel}    {HomeShape.Due(target)} kg reserved";
+                    Card=$"{panel}    {due} reserved";
                     Note=Guest?"Queued":"Queued    "+HomeLedger.Explain(view.Site.Delay);
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
-                else if(worker==null) Note=$"{order} send robot    {panel}    {HomeShape.Due(target)} kg"+(Doorless(view.Site)?"    No door yet":"");
+                else if(worker==null) Note=$"{order} send robot    {panel}    {due}"+(Doorless(view.Site)?"    No door yet":"");
                 else
                 {
-                    Card=$"{panel}    {HomeShape.Due(target)} kg reserved";
+                    Card=$"{panel}    {due} reserved";
                     Note="Robot    "+worker.FrameWork;
                     Keys=$"{order} recall     Hold E close other frames     Hold Q parts";
                 }
             }
-            if(!Aimed) Stock=Field.BuildStock(near,Kind!=HomeKind.Pad);
+            if(!Aimed) (Stock,purse)=(Field.BuildStock(near,Kind!=HomeKind.Pad),near);
         }
 
-        string Waiting(HomeSite home,int n,int kg) => $"{n} frame{(n==1?" waits":"s wait")}    {kg:N0} kg to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
+        string Waiting(HomeSite home,int n) => $"{n} frame{(n==1?" waits":"s wait")}    {Field.Price(home.Owed).Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
         string Joined => $"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(FlightSettings.Windows?"Alt":"Option")} to start a new one";
 
         // What a room says before anybody has let go.
         string Sketch() => room.Count==0?"This one stands already. Pull past its edge":
-            Cost>Stock?$"Stock for {Stock/HomeShape.FrameKg+gone} of {Frames} frames{(Distant(site)?". Your ship is too far away":"")}":
+            Cost>Stock?$"Stock for {Stock/HomeShape.FrameKg+gone} of {Frames} frames{(Distant(site,new HomeCost(1))?". Your ship is too far away":"")}":
             lacking>0?$"{HomeLedger.Explain(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
             rectangle && grown!=HomeRefusal.None?"It ends here. "+HomeLedger.Explain(grown):
             rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
             rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
-            Whole>Stock?$"{Whole-Stock:N0} kg short. {(Distant(site)?"Your ship is too far away to help":"The frame stands and waits for you")}":
+            Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(Distant(site,lacks)?"Your ship is too far away to help":"The frame stands and waits for you")}":
             joining && !rectangle?Joined:
             $"Stands as a frame for {Cost} kg";
 

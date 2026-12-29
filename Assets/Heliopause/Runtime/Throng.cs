@@ -47,7 +47,7 @@ namespace Heliopause
         struct Body
         {
             internal float3 At, Travel;
-            internal quaternion Turn;
+            internal quaternion Turn, FloorFacing;
             internal SuitGait Gait;
             internal float4 Tint;
             internal float2 Slope;
@@ -271,7 +271,8 @@ namespace Heliopause
         // is a complete suit right now. Their stride is kept up to date for the
         // moment they step back into the crowd.
         internal void Walk(int id,int peer,Vector3 feet,Quaternion facing,Vector3 velocity,float pitch,
-            bool crouched,bool grounded,bool outside,bool drawn,float shut=1,Outfit outfit=Outfit.Field)
+            bool crouched,bool grounded,bool outside,bool drawn,float shut=1,Outfit outfit=Outfit.Field,
+            Quaternion? floorFacing=null,CrewSuit previous=null)
         {
             int at=Enter(id,People);
             if(at<0) return;
@@ -281,6 +282,12 @@ namespace Heliopause
             b.Person=true;
             b.At=feet;
             b.Turn=facing;
+            b.FloorFacing=floorFacing??facing;
+            if(drawn && previous!=null)
+            {
+                b.Gait=previous.Stride;
+                b.Fresh=b.Posed=false;
+            }
             b.Travel=math.rotate(math.conjugate(facing),velocity);
             b.Pitch=pitch;
             b.Crouched=crouched;
@@ -523,12 +530,12 @@ namespace Heliopause
             {
                 bool fresh=b.Fresh;
                 float carries=b.Outside?lope:1;
-                b.Gait.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,carries,fresh,dt);
+                b.Gait.Step(b.Travel,b.FloorFacing,b.Grounded,b.Crouched,b.Pitch,carries,fresh,dt);
                 b.Effort=math.lerp(b.Effort,math.saturate(math.length(b.Travel)/5.2f),1-math.exp(-dt/20));
                 b.Breath=math.frac(b.Breath+dt*math.lerp(13,38,b.Effort)/60);
                 b.Fresh=false;
                 if(!wanted) { b.Posed=false; return; }
-                int span=level<2?1:level==2?2:level==3?3:5;
+                int span=level<2 || b.Gait.Turning?1:level==2?2:level==3?3:5;
                 float breath=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
                 if(b.Posed && b.Span==span && frame<b.Due) { b.Blend=1-(b.Due-frame)/(float)b.Span; return; }
                 bool still=b.Posed && b.Span==span;
@@ -542,7 +549,7 @@ namespace Heliopause
                     // feet stay with the ground they stand on.
                     if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last);
                     var ahead=b.Gait;
-                    ahead.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,carries,false,dt*span);
+                    ahead.Step(b.Travel,b.FloorFacing,b.Grounded,b.Crouched,b.Pitch,carries,false,dt*span);
                     SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next);
                     b.Blend=0;
                 }

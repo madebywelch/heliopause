@@ -572,7 +572,7 @@ namespace Heliopause
                 var line=At(l.Wrist)-At(l.Arm);
                 var pole=Vector3.ProjectOnPlane(At(l.Elbow)-At(l.Arm),line.normalized);
                 if(pole.sqrMagnitude<.0004f) pole=chestTurn*new Vector3(side*.55f,-.8f,-.25f);
-                float span=(wrist-shoulder).magnitude, stretch=Clamp(span/(a+b-.004f),1,1.16f);
+                float span=(wrist-shoulder).magnitude, stretch=Clamp(span/(a+b-.004f),1,1.6f);
                 Two(shoulder,wrist,a*stretch,b*stretch,pole,out elbow,out _);
             }
             Set(collar,root_,shrug*chestTurn);

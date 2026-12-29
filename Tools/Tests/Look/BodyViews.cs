@@ -13,7 +13,7 @@ namespace Heliopause
     // of himself. "body" takes all, or name some: body-face, body-whole, body-walk,
     // body-eyes, body-helm, body-trike, body-rover, body-mirror, body-crew, body-suit.
     // Run body-lap alone aboard Kestrel for seated suit contact checks,
-    // body-grip for the builder, body-crewlook for a guest beside Swift, body-turn for a planted turn,
+    // body-grip for the builder, body-crewlook for a guest beside Swift, body-turn for a walking turn, body-pivot for a standing turn,
     // body-fit aboard Dray for the collar, or body-swap to check the rail.
     public static partial class LookViews
     {
@@ -592,9 +592,9 @@ namespace Heliopause
                 yield return CrewLook(Ground(start+body.forward*4-body.right*2),sunward+38);
                 yield break;
             }
-            if(Only=="body-turn")
+            if(Only is "body-turn" or "body-pivot")
             {
-                // A level pad beside the ship. Turn steadily through a walk at full weight.
+                // A level pad beside the ship.
                 game.Wear(Outfit.Field);
                 var pad=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
                 var centre=Ground(start)+Vector3.up;
@@ -602,6 +602,63 @@ namespace Heliopause
                 pad.localScale=new Vector3(15,.2f,15);
                 Physics.SyncTransforms();
                 var feet=game.Feet;
+                if(Only=="body-pivot")
+                {
+                    Time.captureDeltaTime=1f/60;
+                    Place(start,sunward);
+                    yield return Frames(60);
+                    Vector3 Sole(bool left) => feet.TryLeg(left,out _,out var p) ? p : throw new InvalidOperationException("No visible boots");
+                    var l=Sole(true);
+                    var r=Sole(false);
+                    var lt=feet.Toe(true);
+                    var rt=feet.Toe(false);
+                    float slide=0,twist=0;
+                    bool first=false,second=false;
+                    // Use actual contact, since a view can advance more than one
+                    // simulation tick between samples. Check again after touchdown.
+                    void Check(bool left,ref Vector3 anchor,ref Vector3 toe,out float height)
+                    {
+                        var sole=Sole(left);
+                        var ahead=feet.Toe(left);
+                        height=sole.y-centre.y;
+                        if(height<=.002f && anchor.y-centre.y<=.002f)
+                        {
+                            slide=Mathf.Max(slide,Vector3.Distance(sole,anchor));
+                            twist=Mathf.Max(twist,Vector3.Angle(ahead,toe));
+                        }
+                        else
+                        {
+                            anchor=sole;
+                            toe=ahead;
+                        }
+                    }
+                    for(int i=1;i<=100;i++)
+                    {
+                        Face(sunward+Mathf.Min(35,i*.5f),82);
+                        yield return Frames(1);
+                        Check(true,ref l,ref lt,out float leftHeight);
+                        Check(false,ref r,ref rt,out float rightHeight);
+                        if(i>=60 && rightHeight>.025f && leftHeight<=.002f) first=true;
+                        if(first && leftHeight>.025f && rightHeight<=.002f) second=true;
+                    }
+                    Face(sunward-145,82);
+                    yield return Frames(1);
+                    bool crossed=Vector3.Dot(Sole(false)-Sole(true),body.right)<.15f;
+                    string result=$"PIVOT slide {slide*1000:F2} mm, twist {twist:F2} degrees, first {first}, second {second}, crossed {crossed}";
+                    if(slide>.003f || twist>.5f || !second || crossed) Debug.LogError(result);
+                    else Debug.Log(result);
+                    UnityEngine.Object.Destroy(pad.gameObject);
+                    yield return Frames(1);
+                    Place(start,sunward);
+                    yield return Frames(60);
+                    for(int i=1;i<=80;i++)
+                    {
+                        Face(sunward-i*.5f,84);
+                        yield return Frames(1);
+                        if(i==65 || i==75) Save("body-pivot-"+i);
+                    }
+                    yield break;
+                }
                 foreach(int rate in new[]{30,60,120})
                 {
                     Time.captureDeltaTime=1f/rate;

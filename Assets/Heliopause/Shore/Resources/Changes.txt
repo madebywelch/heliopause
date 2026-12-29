@@ -1,3 +1,25 @@
+0171
+- Doors now take 10 steel and windows take 10 glass
+- Your trailing boot clears the top rung and door sill both ways
+- The helm warns when your load leaves too little lift to hover
+- Home panels count down to when closed visors can open
+- Blowing sand on Ochre now turns with the local wind
+- Vesper's peaks catch less red sunlight than valleys at sunset
+- Dry sand runs back into a hole you dig in a dune
+- Find oil in Vesper's basins and brine in Ochre's low salt flats
+- The flight guide shows what to click when Windows warns you
+- If a new build closes, play the previous one with one click
+- Closed ship doors now muffle the washroom and machinery
+- Thunder cracks and rolls differently with each strike
+- See if your switch request went through after reconnecting
+- Your hand now reaches out and touches the plate to open a ship door
+- Your boots stay planted, then step around as you turn in place
+- Dray legs you lower stay down through a fast descent
+- Friends now lift one boot at a time when turning in place
+- A ship skidding over soft ground cuts its rut with less stutter
+- Skidding through grass stutters less as your ship cuts a rut
+- Long change lists fit in flight. The launcher counts the rest
+
 0170
 - Lantern mats grow in groups along damp woodland edges on Vesper
 - Descend through Rime's frost collars to black water below the ice

@@ -32,6 +32,17 @@ namespace Heliopause
     {
         const int Spacing=1024, Range=3000;
         Pool seep;
+        // A saved bore or drawdown is evidence even where today's survey
+        // predicts nothing. Keep its address until the expedition changes.
+        readonly Dictionary<(int,int,int),Pool> known=new();
+        internal IEnumerable<Pool> Known => known.Values;
+
+        internal void Remember(Pool bed)
+        {
+            if(bed.Key==seep.Key || !known.TryAdd(bed.Key,bed)) return;
+            surveyed=(-1,0,0,0);
+            window=(-1,0,0);
+        }
         // Surveying the terrain is the expensive part. Reuse one window until
         // the ship crosses a whole cell. No terrain edits move a buried bed.
         readonly List<Pool> beds=new();
@@ -44,16 +55,32 @@ namespace Heliopause
         internal Pool First
         {
             get => seep;
-            set { seep=value; surveyed=(-1,0,0,0); window=(-1,0,0); }
+            set { known.Clear(); seep=value; surveyed=(-1,0,0,0); window=(-1,0,0); }
         }
 
         void Search(int world,int x,int z)
         {
             if(window==(world,x,z)) return;
             window=(world,x,z);
-            beds.Clear();
-            if(seep.Kind!=0 && world==seep.World) beds.Add(seep);
+            Begin(world,beds);
             Collect(world,x,z,4,beds);
+        }
+
+        void Begin(int world,List<Pool> found)
+        {
+            found.Clear();
+            if(seep.Kind!=0 && world==seep.World) found.Add(seep);
+            foreach(var bed in known.Values)
+                if(bed.World==world) found.Add(bed);
+        }
+
+        // USGS OFR 2013-1006 and Bulletin 2007. Salt-bearing basins stand
+        // in for closed drainage. In oil basins, favour traps on fold flanks.
+        static float Chance(int world,in Cause land)
+        {
+            if(world==OchreStorms.World) return land.Basin*land.Salt;
+            float flank=4*land.Fold*(1-land.Fold);
+            return land.Basin*(.55f+.45f*flank);
         }
 
         void Collect(int world,int x,int z,int span,List<Pool> found)
@@ -62,18 +89,39 @@ namespace Heliopause
                 for(int j=z-span;j<=z+span;j++)
                 {
                     uint seed=OceanWorld.SiteSeed(world,i^0x2570,j);
-                    int east=i*Spacing+(int)(seed&511)-256;
-                    int north=j*Spacing+(int)((seed>>9)&511)-256;
-                    if(!Place.Valid(world,east,north)) continue;
-                    if(world==0 && seep.Kind!=0 && Math.Abs(east-seep.East)<80 && Math.Abs(north-seep.North)<80) continue;
-                    float height=OceanWorld.IntactHeight(world,east,north,4);
-                    if(height<3 || height>(world==0?80:24)) continue;
-                    found.Add(new Pool { Kind=world==0 ? Pool.Oil : Pool.Brine, East=east, North=north });
+                    TryBed(i*Spacing+(int)(seed&511)-256,j*Spacing+(int)((seed>>9)&511)-256);
+                    // A second prospect around the corner lets productive
+                    // districts cluster without overlapping old bore sites.
+                    seed=OceanWorld.SiteSeed(world,i^0x48a3,j);
+                    TryBed(i*Spacing+384+(int)(seed&255),j*Spacing+384+(int)((seed>>8)&255));
                 }
+
+            void TryBed(int east,int north)
+            {
+                var bed=new Pool { Kind=world==0 ? Pool.Oil : Pool.Brine, East=east, North=north };
+                if(!bed.Valid || known.ContainsKey(bed.Key)) return;
+                bool proven=false;
+                if(world==0 && seep.Kind!=0)
+                {
+                    double dx=east-seep.East, dz=north-seep.North;
+                    if(Math.Abs(dx)<80 && Math.Abs(dz)<80) return;
+                    // The first seep proves a small local field even where
+                    // the regional basin model misses the landing valley.
+                    proven=dx*dx+dz*dz<=750*750;
+                }
+                float height=OceanWorld.IntactHeight(world,east,north,4);
+                if(height<3 || height>(world==0?80:24)) return;
+                if(!proven)
+                {
+                    float chance=Chance(world,OceanWorld.Causes(world,east,north));
+                    if((OceanWorld.SiteSeed(world,east,north)>>8)>=chance*16777216f) return;
+                }
+                found.Add(bed);
+            }
         }
 
-        // A pulse does not move the WELL window. At the edge of the origin
-        // cell a bed five cells away can be only 4352 m from the ship.
+        // A pulse does not move the WELL window. Include the outermost
+        // prospects even when the ship is halfway to the next cell.
         internal void Scan(in Place origin,float radius,PoolStore store,List<Pool> results)
         {
             results.Clear();
@@ -84,8 +132,7 @@ namespace Heliopause
             if(surveyed!=key)
             {
                 const int span=5;
-                survey.Clear();
-                if(seep.Kind!=0 && world==seep.World) survey.Add(seep);
+                Begin(world,survey);
                 Collect(world,x,z,span,survey);
                 // The grid ends at the longitude seam, but distance wraps.
                 double edge=Math.PI*OceanWorld.RadiusOf(world);

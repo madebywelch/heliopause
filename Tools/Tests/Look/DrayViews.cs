@@ -95,8 +95,10 @@ namespace Heliopause
             yield return Look("dray-eave",new(4.600f,1.400f,2.000f),new(2.500f,2.900f,1.000f),64);
             if(Asked("dray-panel")) yield return Panels();
             // Where one level of detail hands over to the next.
-            foreach(float away in new[]{31f,112,410})
-                yield return Look($"dray-far-{away:0}",new(-6.5f-away,ground+4,14),new(0,2,0),away>300 ? 7 : away>100 ? 18 : 48);
+            yield return Look("dray-far-31",new(-37.5f,ground+4,14),new(0,2,0),48);
+            yield return Look("dray-far-112",new(-118.5f,ground+4,14),new(0,2,0),18);
+            // Look over the trees from 410 m off the hull (328 m out, 246 m up).
+            yield return Look("dray-far-410",new(-334.5f,252.25f,14),new(0,2,0),7);
             if(Asked("dray-ramp") || Asked("dray-ramp-in") || Asked("dray-ramp-half"))
             {
                 game.ToggleCargoRamp();

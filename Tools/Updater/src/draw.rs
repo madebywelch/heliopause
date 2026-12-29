@@ -84,8 +84,19 @@ impl Painter {
 
         if let Some((title, lines)) = view.notes.as_ref().filter(|n| !n.1.is_empty()) {
             let (x, y, wide) = (630.0, 40.0, RIGHT - 630.0);
-            let wrapped: Vec<Vec<String>> = lines.iter().take(8).map(|l| self.wrap(l, 14.0, wide - 50.0)).collect();
-            let high = 78.0 + wrapped.iter().map(|l| l.len() as f32 * 19.0 + 7.0).sum::<f32>();
+            // Leave room above the status message for the count of hidden changes.
+            let mut wrapped = Vec::new();
+            let mut high = 78.0;
+            for note in lines.iter().take(8) {
+                let parts = self.wrap(note, 14.0, wide - 50.0);
+                let height = parts.len() as f32 * 19.0 + 7.0;
+                let footer = if wrapped.len() + 1 < lines.len() { 26.0 } else { 0.0 };
+                if y + high + height + footer > 400.0 { break; }
+                high += height;
+                wrapped.push(parts);
+            }
+            let more = lines.len() - wrapped.len();
+            if more > 0 { high += 26.0; }
             slab(&mut map, s, x, y, wide, high, 8.0, HULL, 237);
             self.text(&mut map, s, "What is new", x + 18.0, y + 29.0, 13.0, true, RAIN, 255);
             self.text(&mut map, s, title, x + 18.0, y + 53.0, 16.0, true, SOUNDING, 255);
@@ -94,6 +105,9 @@ impl Painter {
                 disc(&mut map, s, x + 21.0, line - 4.6, 1.9, SOUNDING);
                 for part in note { self.text(&mut map, s, part, x + 32.0, line, 14.0, false, PORCELAIN, 255); line += 19.0; }
                 line += 7.0;
+            }
+            if more > 0 {
+                self.text(&mut map, s, &format!("{more} more in the game menu"), x + 18.0, line, 14.0, true, SOUNDING, 255);
             }
         }
 

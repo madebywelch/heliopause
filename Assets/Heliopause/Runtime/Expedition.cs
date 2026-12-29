@@ -82,12 +82,13 @@ namespace Heliopause
         // near the automatic stow point cannot immediately reverse the motors.
         public const float GearStowSpeed=90, GearDeploySpeed=70;
         public bool GearTooFast => PilotSpeed>GearDeploySpeed;
-        // The pilot has raised the gear himself and may land on the belly. What the
-        // flight computer folded for speed, it lowers again before the ground.
-        bool gearKept;
+        // A manual fold allows a belly landing until the next fast flight.
+        // On Dray a manual deployment also holds, until the pilot folds it.
+        bool gearKept, gearLoadWarned;
+        internal bool GearHeldDown => GearDown && gearKept && Hull==ShipType.Dray;
         void LowerGear()
         {
-            if(InOrbit || PilotSpeed>=GearStowSpeed) gearKept=false;
+            if(!GearDown && (InOrbit || PilotSpeed>=GearStowSpeed)) gearKept=false;
             if(GearDown || gearKept || GearBlocked || GearTooFast || InOrbit || !Hovering || WaterSite || Local.Tumbling ||
                 Local.Clearance is <3 or >40 || Local.Lifting || VerticalSpeed>-1) return;
             GearDown=true;
@@ -732,7 +733,7 @@ namespace Heliopause
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
-            if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward));
+            if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
             if (Seat==Station.Helm)
             {
                 if(!weatherInput && !Exterior) Target=pointer.Use(this,k);
@@ -1038,24 +1039,25 @@ namespace Heliopause
                 case Use.Home: HandleHome(); break;
                 case Use.Printer: Goods.Use(); break;
                 case Use.Hatch:
+                    TouchHatch();
                     if(Crew.Visiting) { if(open || Dare(ObservedHull.Air.Entry)) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard); }
-                    else ToggleHatch();
+                    else Tools.Touch.Then(()=>ToggleHatch());
                     break;
                 case Use.ReactorPower: Bay.ToggleReactor(false); break;
                 case Use.ReactorBoost: Bay.ToggleReactor(true); break;
                 case Use.Isolator: Bay.Toggle(); break;
                 case Use.Stern:
                     if(Crew.Visiting) { if(ObservedRamp is { Open:true } || Dare(ShipAir.Room.Cargo)) Crew.RequestRamp(); }
-                    else if(RampRequested || !Heed()) ToggleCargoRamp();
+                    else Tools.Touch.Then(()=> { if(RampRequested || !Heed()) ToggleCargoRamp(); });
                     break;
                 case Use.Vehicle: UseVehicle(); break;
                 case Use.CargoDoor:
                     if(Crew.Visiting) Crew.RequestCargoDoor();
-                    else Bay.CargoDoor?.Toggle();
+                    else Tools.Touch.Then(()=>Bay.CargoDoor?.Toggle());
                     break;
                 case Use.BayDoor:
                     if(Crew.Visiting) Crew.RequestEngineeringDoor();
-                    else Bay.Door.Toggle();
+                    else Tools.Touch.Then(Bay.Door.Toggle);
                     break;
                 case Use.Desk: SetStation(Station.Window); break;
                 case Use.Chair: SetStation(Station.Helm); break;
@@ -1111,6 +1113,13 @@ namespace Heliopause
             }
             RampRequested=!RampRequested;
             return true;
+        }
+
+        // Whoever looks at the door itself and not at its plate lays the hand on the door.
+        void TouchHatch()
+        {
+            if(!Tools.Touch.Reaching && Physics.Raycast(eyes.transform.position,eyes.transform.forward,out var hit,2.95f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                hit.collider==seal) Tools.Touch.Begin(null,hit.point,hit.normal);
         }
 
         void ToggleHatch(bool guest=false)
@@ -1284,7 +1293,8 @@ namespace Heliopause
                     return;
                 }
                 GearDown=!GearDown;
-                gearKept=!GearDown;
+                gearKept=!GearDown || Hull==ShipType.Dray;
+                gearLoadWarned=false;
                 Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
                 return;
             }
@@ -1352,7 +1362,7 @@ namespace Heliopause
             {
                 if(Route.Begin(Path,Rotation))
                 {
-                    GearDown=false;
+                    if(!GearHeldDown) GearDown=false;
                     StopTurn(Rotation);
                     sounds.Warp(true);
                     WarnOpen();
@@ -1623,7 +1633,15 @@ namespace Heliopause
             LowerGear();
             // The struts still carry air loads until physically folded. Leave
             // them extended while supporting a crash, even on a fast slide.
-            if(GearDown && damage.Integrity>0 && damage.LegsIntact>0 &&
+            if(GearHeldDown)
+            {
+                if(!gearLoadWarned && damage.GearLoad>=Avionics.GearCaution)
+                {
+                    gearLoadWarned=true;
+                    Notify("Airflow can tear off the legs. Slow down or retract them.");
+                }
+            }
+            else if(GearDown && damage.Integrity>0 && damage.LegsIntact>0 &&
                (InOrbit || Hovering && !Local.Tumbling && !Local.HullRest && Local.Clearance>5) &&
                (PilotSpeed>=GearStowSpeed || damage.GearLoad>=Avionics.GearCaution))
             {

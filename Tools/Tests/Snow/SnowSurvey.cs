@@ -125,6 +125,42 @@ namespace Heliopause
             game.weather.Airflow.Seek((float)clock,altitude,OceanWorld.Point(lat,lon));
         }
 
+        static IEnumerator Bank()
+        {
+            OceanWorld.World=0;
+            game.weather.DebugPanel.Clear();
+            game.suit.gameObject.SetActive(false);
+            typeof(Expedition).GetMethod("SetStation",Inner).Invoke(game,new object[]{Expedition.Station.Helm});
+            game.eyes.fieldOfView=56;
+            game.eyes.transform.localRotation=Quaternion.identity;
+            lead=248400;
+            const double clock=52000;
+            const double east=1395767, north=-1729391;
+            float pad=OceanWorld.Height(east,north);
+            Set(east/OceanWorld.Radius,north/OceanWorld.Radius,pad+6,clock,60);
+            yield return Run(30);
+            yield return Still();
+            // Still waits for workers. Each published ring also needs 1.6 simulated seconds to fade in.
+            yield return Run(125);
+            while(UnityEditor.ShaderUtil.anythingCompiling) yield return Run(1,1f/4000);
+            yield return Still();
+            var forward=game.Rotation*Vector3.forward;
+            double u=east+65*forward.x,v=north+65*forward.z;
+            float ground=OceanWorld.Height(u,v);
+            var normal=new Vector3(OceanWorld.Height(u-2,v)-OceanWorld.Height(u+2,v),4,OceanWorld.Height(u,v-2)-OceanWorld.Height(u,v+2)).normalized;
+            float depth=Snow.On(u,v,ground,normal).depth;
+            var air=game.weather.Airflow;
+            Log($"bank east {east} north {north} ground {pad:F3} heading 060 clock {air.Seconds:F3} lead {lead} slope at {u:F2},{v:F2} height {ground:F3} normal {normal:F3} snow {depth:F3} lying {Snow.Lying:F3} rain {air.Rain:F3} visibility {air.Visibility:F0} veil {Snow.Veil:F5}");
+            var arrival=Shader.GetGlobalFloatArray("_SnowArrival");
+            if(arrival.Length!=SnowField.Rings || !Array.TrueForAll(arrival,value=>value>=1) ||
+                !(depth>=.18f && Snow.Lying>=.15f && normal.y<=.982f))
+                throw new InvalidOperationException("Snow has not settled on the steep bank ahead");
+            if(!(air.Rain<=.001f && air.Visibility>=1500 && Snow.Veil<=.0001f))
+                throw new InvalidOperationException("Weather obscures the bank ahead");
+            yield return frames(10);
+            save("snow-bank");
+        }
+
         static IEnumerator Films2()
         {
             OceanWorld.World=0;

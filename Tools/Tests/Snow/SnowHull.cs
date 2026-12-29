@@ -4,12 +4,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
     // Driven snow and hoar on a ship, on vehicles and on a home, from the windward and
     // the lee side at the same moment. HELIOPAUSE_LOOK_VIEWS=snow-sides, -sides-hoar,
-    // -sides-home or -sides-cost, for HELIOPAUSE_SHIP.
+    // -sides-home or -sides-cost, for HELIOPAUSE_SHIP. -sides-drover parks the Drover
+    // out there, for a ship that carries one, and -sides-walk goes into a home on foot.
     public static partial class SnowChecks
     {
         static HullFrost Frost => (HullFrost)typeof(EntryHeat).GetField("frost",Hidden).GetValue(UnityEngine.Object.FindAnyObjectByType<EntryHeat>());
@@ -229,6 +231,18 @@ namespace Heliopause
                 yield return Run(60);
                 yield return HomeViews.Wintry(game,frames,save);
             }
+            if(Wanted("snow-sides-drover"))
+            {
+                Front(WeatherPreset.Rain,14);
+                yield return Run(60);
+                yield return Rover();
+            }
+            if(Wanted("snow-sides-walk"))
+            {
+                Front(WeatherPreset.Rain,14);
+                yield return Run(60);
+                yield return HomeViews.WalkIn(game,frames,save,keys=>Press(keys),Face);
+            }
             if(Wanted("snow-sides-trike"))
             {
                 Front(WeatherPreset.Rain,14);
@@ -251,6 +265,47 @@ namespace Heliopause
                 }
             }
             if(Wanted("snow-sides-cost")) yield return Dues();
+        }
+
+        // The Drover as the player finds it, with nothing set by hand. The game runs until
+        // the cover has settled.
+        static IEnumerator Rover()
+        {
+            var rover=game.Drover ?? throw new InvalidOperationException("Choose a ship that carries a Drover");
+            if(!VehicleChecks.Outside(game,rover)) throw new InvalidOperationException("No room for a Drover");
+            Time.captureDeltaTime=1f/60;
+            game.enabled=true;
+            yield return frames(270);
+            game.enabled=false;
+            Time.captureDeltaTime=0;
+            var root=rover.Root;
+            var wind=Level*game.weather.Airflow.SurfaceWind;
+            var past=root.InverseTransformDirection(wind).normalized;
+            float side=past.x>0 ? -1 : 1;
+            var load=(SnowLoad)typeof(SnowCoat).GetField("load",Hidden).GetValue(rover.Coat);
+            var drift=(DriftLoad)typeof(SnowCoat).GetField("drift",Hidden).GetValue(rover.Coat);
+            Log($"shelter drover at {root.position:F1}, wind past her {past:F2} at {wind.magnitude:F1} m/s, fall {Snow.Air.Fall:F2}, {Snow.Air.Celsius:F0} C, ground {Snow.Lying:F2}, lying {load.Depth:F2}, sides {drift.Sides:F2}, inside {rover.Inside}");
+            var faces=(List<MeshRenderer>)typeof(SnowCoat).GetField("faces",Hidden).GetValue(rover.Coat);
+            foreach(var face in root.GetComponentsInChildren<Renderer>())
+                if(face.enabled) Log($"shelter drover part {face.name} {face.GetType().Name} coated {face is MeshRenderer mesh && faces.Contains(mesh)}");
+            foreach(var (name,eye,at,fov) in new[]{
+                ("wind",new Vector3(side*3.4f,1.7f,2.2f),new Vector3(0,.6f,0),52f),
+                ("lee",new Vector3(-side*3.4f,1.7f,-2.2f),new Vector3(0,.6f,0),52),
+                ("top",new Vector3(side*1.2f,2.9f,-2.2f),new Vector3(0,.6f,-.2f),50),
+                ("wheel",new Vector3(side*1.9f,.9f,1.9f),new Vector3(side*.6f,.45f,.86f),42),
+                ("seat",new Vector3(side*1.5f,1.7f,.9f),new Vector3(0,.6f,.1f),48),
+                ("under",new Vector3(side*1.9f,.35f,-.1f),new Vector3(0,.4f,-.1f),56)})
+            {
+                game.suit.gameObject.SetActive(false);
+                var from=root.TransformPoint(eye);
+                game.transform.position=from-Level*Vector3.up*1.7f;
+                game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(root.TransformPoint(at)-from,Level*Vector3.up));
+                game.eyes.fieldOfView=fov;
+                yield return Run(24);
+                while(UnityEditor.ShaderUtil.anythingCompiling) yield return Run(1);
+                yield return Run(6);
+                save("sides-drover-"+name);
+            }
         }
 
         // Frame by frame by turns, so that others on the machine disturb both alike.
@@ -309,6 +364,74 @@ namespace Heliopause
             game.eyes.transform.SetPositionAndRotation(inside,Quaternion.LookRotation(World(site,new Vector3(8,1,2))-inside));
             for(int i=0;i<40;i++) { game.weather.Simulate(game,1f/60); yield return frames(1); }
             save("sides-home-inside");
+            Clear();
+        }
+
+        // From the storm through a door that looks into the wind, with real keys. The front
+        // was put here all at once, so its minutes are given to the walls first.
+        public static IEnumerator WalkIn(Expedition owner,Func<int,IEnumerator> wait,Action<string> picture,Action<Key[]> keys,Action<float,float> look)
+        {
+            (game,save,frames,press,face)=(owner,picture,wait,keys,look);
+            game.gameObject.AddComponent<Painter>();
+            Ledger.Provision(0,50000);
+            var wind=game.weather.Airflow.SurfaceWind;
+            HomeSite site=null;
+            Room(ref site,Find(2,2,1.8f,0,Mathf.Repeat(Mathf.Atan2(wind.x,wind.z)*Mathf.Rad2Deg,360),30),0,1,0,1,
+                new Dictionary<ushort,HomeKind>{ [K(1,0,0,2)]=HomeKind.Door, [K(0,0,0,2)]=HomeKind.Window });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Battery,new Vector3(1.5f,0,4.2f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Locker,new Vector3(3.6f,0,4.2f),180,HomeMount.Floor);
+            Fill(site,9);
+            Vector3 Feet() => game.Home.Into(site,game.transform.position);
+            void Tell(string label)
+            {
+                var snow=game.weather.Snow;
+                Debug.Log(FormattableString.Invariant($"LOOK snow shelter home {label} feet {Feet():F2} indoors {game.Home.Indoors} fall {snow.Air.Fall:F2} ground {snow.Lying:F2} land sides {Shader.GetGlobalVector("_LandDrift"):F2} suit {snow.Suit:F2}"));
+                picture("sides-home-"+label);
+            }
+            var frost=(HullFrost)typeof(EntryHeat).GetField("frost",Hidden).GetValue(UnityEngine.Object.FindAnyObjectByType<EntryHeat>());
+            for(int i=0;i<600;i++) frost.Tick(game,1,0);
+            site.Plan(new Vector3(3,0,-6.5f),out double east,out double north);
+            if(!game.Home.Ground(OceanWorld.World,east,north,out float ground)) throw new InvalidOperationException("No ground before the door");
+            Time.captureDeltaTime=1f/60;
+            game.eyes.fieldOfView=60;
+            Stand(World(site,new Vector3(3,ground-site.Anchor.Level+.1f,-6.5f)));
+            game.Feet.Reset();
+            yield return Settle(270);
+            yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
+            Tell("before");
+            press(new[]{Key.W});
+            bool sill=false;
+            for(int i=0;i<900 && Feet().z<1.4f;i++)
+            {
+                Look(World(site,new Vector3(3,1.35f,4)));
+                if(game.Prompt.Contains("Open door"))
+                {
+                    press(Array.Empty<Key>());
+                    yield return Tap(Key.E);
+                    yield return frames(40);
+                    Tell("open");
+                    press(new[]{Key.W});
+                }
+                if(!sill && Feet().z>-1.5f) { sill=true; Tell("sill"); }
+                yield return frames(1);
+            }
+            press(Array.Empty<Key>());
+            Require(sill && game.Home.Indoors,$"through the door on foot, {Feet():F2}");
+            yield return Aim(World(site,new Vector3(1.5f,1.1f,4.4f)));
+            Tell("entered");
+            yield return Aim(World(site,new Vector3(3,1,-1.5f)));
+            Tell("door-behind");
+            yield return frames(270);
+            foreach(var (name,at) in new[]{("inside-door",new Vector3(3,1.1f,-1.5f)),("inside-window",new Vector3(0,1.3f,-1.5f)),
+                ("inside-back",new Vector3(1.5f,1.1f,4.4f)),("inside-floor",new Vector3(.4f,0,.6f))})
+            {
+                yield return Aim(World(site,at));
+                yield return frames(40);
+                Tell(name);
+            }
+            game.enabled=false;
+            Time.captureDeltaTime=0;
             Clear();
         }
     }

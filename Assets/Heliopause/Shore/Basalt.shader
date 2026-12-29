@@ -190,6 +190,8 @@ Shader "Heliopause/Wet Basalt"
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
                 sun.shadowAttenuation *= CloudBeam(p);
+                if (Highland(_WorldVariant))
+                    sun.color *= HighlandSunGain(_LocalSun.x,Aerosol(_WorldVariant),local.y);
                 float3 sandColor = 0;
                 float2 arcX = ddx(seaUV), arcY = ddy(seaUV);
                 DuneSample dune = ReadDunes(seaUV,arcX,arcY);
@@ -687,7 +689,7 @@ Shader "Heliopause/Wet Basalt"
                 // The threads lie flat on the land. Down a steep wall they would run as
                 // long flickering streaks, and in a hole the wind does not reach them.
                 drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));
-                color = lerp(color,SnowTint*(daylight*.52+.45*_MainLightColor.rgb*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
+                color = lerp(color,SnowTint*(daylight*.52+.45*sun.color*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
                 if (blend > 0)
                 {

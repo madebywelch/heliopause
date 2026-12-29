@@ -66,6 +66,9 @@ namespace Heliopause
         internal static bool Sandy(int world, double east, double north) => OceanWorld.Biome(world) == 1 ||
             world == OceanWorld.World && OceanWorld.Province(east, north) is OceanWorld.Landform.Dunes or OceanWorld.Landform.SaltFlats;
 
+        // Dry sand many metres deep, which no wall stands in. Strata.Soil has the depth.
+        internal static bool Runs(int world, double east, double north) => OceanWorld.SandAt(world, east, north).loose > .5f;
+
         internal static GroundMatter Loose(int world, double east, double north) => world == 3 ? Snow : Sandy(world, east, north) ? Sand : Soil;
     }
 }

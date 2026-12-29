@@ -24,7 +24,7 @@ namespace Heliopause
         public readonly GroundKind Kind;
         public readonly bool Level;
         // Made by the terrain tool, which binds the wall that it leaves. No bank
-        // slides after it, and the faces are smooth.
+        // slides after it, unless it Slides, and the faces are smooth.
         public readonly bool Fine;
         public readonly GroundForm Form;
         public readonly Matter Added;
@@ -36,8 +36,11 @@ namespace Heliopause
         // The low bits hold centimetres. A fill of the terrain tool keeps the width
         // of its crest in decimetres above them, which older records leave empty. A
         // ramp and a plane that slopes keep the slope of their ends there, since centimetres of a short run
-        // say little about it.
+        // say little about it. A round cut has no crest. One in dry sand says so there,
+        // and older round cuts, which have nought, keep the walls they were left with.
         const int Low=2047;
+        internal const float Runs=.1f;
+        internal bool Slides => Fine && Kind==GroundKind.Dig && Form==GroundForm.Round && Girth>Low;
         public float Radius => (Girth&Low)*.01f;
         public float Crest => (Girth>>11)*.1f;
         public double X => East*.01;

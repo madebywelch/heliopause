@@ -103,6 +103,7 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
+            game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only=="home-route-flight") { yield return RouteFlight(); yield break; }
             if(only=="home-robot-frame") { yield return FitFrame(); yield break; }
@@ -269,8 +270,9 @@ namespace Heliopause
             Require(held && landed && crossed && aboard && drift<.01f,"Swift parks and pilot lands on the deck");
         }
 
-        // Clear ground near the ship for a plan of w by d cells.
-        static HomeAnchor Find(int w,int d,float steep,float least=0,float heading=0,float from=20,float to=58,bool rough=false)
+        // Clear ground near the ship for a plan of w by d cells. Who builds by hand asks for
+        // clear cells before and behind it too: a tree in the line of sight takes the aim.
+        static HomeAnchor Find(int w,int d,float steep,float least=0,float heading=0,float from=20,float to=58,bool rough=false,int clear=0)
         {
             HomeAnchor best=default;
             float score=float.PositiveInfinity;
@@ -292,7 +294,7 @@ namespace Heliopause
                 float rise=high-low;
                 if(!ok || rise>steep || rise<least || rise+.3f>=score) continue;
                 draft.Anchor.Level=high+.18f;
-                for(int x=0;x<w && ok && !rough;x++) for(int z=0;z<d && ok;z++) ok=game.Home.Blocked(draft,HomeShape.Key(16+x,16+z,2,0),HomeKind.Deck)==HomeRefusal.None;
+                for(int x=0;x<w && ok && !rough;x++) for(int z=-clear;z<d+clear && ok;z++) ok=game.Home.Blocked(draft,HomeShape.Key(16+x,16+z,2,0),HomeKind.Deck)==HomeRefusal.None;
                 if(!ok) continue;
                 best=draft.Anchor;
                 score=rise+.3f;
@@ -1054,7 +1056,7 @@ namespace Heliopause
             Clear();
             BinarySystem.Reset(0);
             Ledger.Provision(0);
-            var anchor=Find(2,2,1.3f,0,0);
+            var anchor=Find(2,2,1.3f,clear:2);
             game.Pack.Reset();
             var draft=new HomeSite { Anchor=anchor };
             place(World(draft,new Vector3(1.5f,0,-4.6f)),0);
@@ -1235,7 +1237,7 @@ namespace Heliopause
             // The kit.
             Clear();
             yield return frames(3);
-            var spot=Find(1,1,1.2f,0,0);
+            var spot=Find(1,1,1.2f,clear:2);
             draft=new HomeSite { Anchor=spot };
             place(World(draft,new Vector3(0,0,-5)),0);
             yield return Settle(20);

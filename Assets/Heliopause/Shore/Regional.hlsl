@@ -9,12 +9,12 @@ float4 _FlightPosition;
 #endif
 #include "Excavation.hlsl"
 #include "Lodes.hlsl"
+float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 #include "Sand.hlsl"
 #include "Relief.hlsl"
 #include "../Shaders/Snow.hlsl"
 #include "Highland.hlsl"
 float4 _TerrainFocus;
-float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 float _GroundCoverage;
 float4 _RegionalBands; // Band edges as a multiple of their spacing, less an offset
 float _GroundRise; // Contact height above that of the planets, for the altitude fades
@@ -343,7 +343,8 @@ float3 HighlandLight(float3 rock, float facing, float beam, Upland u)
 {
     float open = lerp(.34,1,u.open*u.open);
     float3 diffuse = GroundLight()*(.59-.12*saturate(-facing))*open;
-    return rock*(diffuse+.47*_UplandLight.rgb*beam*saturate(facing)*u.sun);
+    float3 sun = _UplandLight.rgb*HighlandSunGain(_LocalSun.x,Aerosol(_WorldVariant),u.height);
+    return rock*(diffuse+.47*sun*beam*saturate(facing)*u.sun);
 }
 
 // Ground close by draws its own ore, so it asks for the land without it.

@@ -6,6 +6,20 @@ namespace Heliopause
 {
     public sealed partial class CrewSession
     {
+        internal bool CutCircuit;
+        partial void BeforeCircuitSend(int peer,ref bool drop)
+        {
+            if(!CutCircuit) return;
+            CutCircuit=false;
+            drop=true;
+            if(IsHost)
+            {
+                if(game.systems.IsOn("Reading")) throw new InvalidOperationException("Guest switch did not apply");
+                game.systems.Toggle("Reading");
+            }
+            link.Disconnect(members[peer].Socket,"Dropped circuit message");
+        }
+
         internal JourneyRecord ParkedForTest => own;
         internal JourneyRecord SavedForTest => notes?.Latest;
     }
@@ -35,6 +49,33 @@ namespace Heliopause
             Verify(LifeLedger.Valid(death) && LifeLedger.Add(death),"a new wildlife record committed after boarding");
             LifeLedger.Judge(VisitingHerd,-1);
             crew.Get<CrewMortality>().Share(death);
+        }
+
+        IEnumerator CircuitReturn()
+        {
+            // Put a reachable switch in the Sounder hold on both decks.
+            var target=new Vector3(.7f,1.5f,-11.15f);
+            game.systems.AddFixture("Reading",target,Vector3.one*.25f);
+            if(!IsHost)
+            {
+                Place(new Vector3(0,.09f,-11.15f));
+                yield return AimControl(target);
+                yield return Wait("guest reaches reading switch",()=>game.systems.Target(game.eyes.transform.position,game.eyes.transform.forward)=="Reading");
+            }
+            foreach(bool applied in new[]{false,true})
+            {
+                crew.CutCircuit=IsHost==applied;
+                yield return Sync("cut-ready-"+applied);
+                if(!IsHost)
+                {
+                    crew.CabinControl(true);
+                    yield return Wait("switch connection interrupted",()=>crew.Returning);
+                    yield return Wait("guest learns switch outcome",()=>!crew.Returning && crew.Unanswered==0 &&
+                        crew.Status.Contains(applied?"accepted":"never received"),15);
+                }
+                yield return Sync("cut-returned-"+applied);
+                Verify(!crew.CutCircuit && game.systems.IsOn("Reading"),"captain's final switch position stands");
+            }
         }
 
         IEnumerator EarlyBoard()
@@ -101,6 +142,7 @@ namespace Heliopause
             yield return Wait("change to shared world after boarding",()=>field.PlumesForCrew(iceX,iceZ)==(first?1:3));
             if(!first)
             {
+                yield return CircuitReturn();
                 if(passenger)
                 {
                     yield return Wait("automatic save during a full visit",()=>crew.SavedForTest is { } saved &&

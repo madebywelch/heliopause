@@ -99,7 +99,7 @@ namespace Heliopause
             var deadline=now+limit;
             while(!ready())
             {
-                if(now>deadline) throw new TimeoutException($"{label}; active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
+                if(now>deadline) throw new TimeoutException($"{label}; boarding={game?.Way?.Open()}, landed={crew?.Me?.Frame.Landed}, active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
                 yield return null;
             }
             Debug.Log("CREW PASS "+Role+" "+label);
@@ -160,7 +160,8 @@ namespace Heliopause
             if(IsHost)
             {
                 yield return Connect(announce:false);
-                yield return Wait("host ready to leave on land",()=>!game.Boarding && crew.Me.Frame.Landed);
+                // A cold windowed player can spend minutes preparing shaders after Connect.
+                yield return Wait("host ready to leave on land",()=>!game.Boarding && crew.Me.Frame.Landed,240);
                 var sites=LandingSite.Berths;
                 crew.Disconnect();
                 Verify(Journey.Shelf(Role+".Host")?.Latest?.Terrain==terrain,"the crew save keeps its original terrain");
@@ -1442,20 +1443,25 @@ namespace Heliopause
                 yield break;
             }
             stage="replication packet checks";
-            NetChecks.Run(Verify);
-            CheckPlantPackets();
-            WildlifeChecks();
-            MortalityChecks();
-            CheckMarinePackets();
-            CheckGear();
-            CheckPlacePackets();
-            CheckTransport();
-            CheckDamageWire();
-            TracksChecks();
-            ClockChecks();
-            TrikePackets();
-            RoverPackets();
-            StrapRecords();
+            // In a window the title stands at the captain's saved port on Ochre.
+            // The packets below come from Vesper, whose size and calendar differ.
+            using(new CrewMortality.Elsewhere(0))
+            {
+                NetChecks.Run(Verify);
+                CheckPlantPackets();
+                WildlifeChecks();
+                MortalityChecks();
+                CheckMarinePackets();
+                CheckGear();
+                CheckPlacePackets();
+                CheckTransport();
+                CheckDamageWire();
+                TracksChecks();
+                ClockChecks();
+                TrikePackets();
+                RoverPackets();
+                StrapRecords();
+            }
             CheckCells();
             CheckCellAuthority(game);
             yield return Connect();

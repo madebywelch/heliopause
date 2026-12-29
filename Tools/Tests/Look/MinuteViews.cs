@@ -231,8 +231,9 @@ namespace Heliopause
             Stand(Ground(new Vector3(30,0,-40))+Vector3.up*.1f,0);
             yield return Frames(30);
             yield return Minute("trike",60,t=>Press(t%9<6?new[]{Key.W}:t%9<7.5f?new[]{Key.W,Key.A}:new Key[0]));
-            Press(); yield return Frames(60);
-            game.GetType().GetMethod("Dismount",Instance)?.Invoke(game,null);
+            Press(Key.Space); yield return Frames(60);
+            yield return Tap(Key.F);
+            if(game.Trike.Riding) throw new InvalidOperationException("Could not dismount: "+game.Message);
         }
 
         static IEnumerator AtHome()

@@ -288,7 +288,7 @@ namespace Heliopause
             }
             if(survey==null) return false;
             Why=HomeRefusal.None;
-            Cost=0;
+            Price=default;
             Stock=Ledger.Stock(game.FreightPeer);
             if(Grade==null)
             {

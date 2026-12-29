@@ -1,5 +1,11 @@
+import type { ComponentType } from "react";
+import type { Entry } from "../../lib/catalog";
+import { kinds } from "../../lib/discovered";
 import { entries } from "../../lib/entries";
-import { Climate, System } from "../drawings";
+
+const drawings = new Map<string, ComponentType<{ id: string; entry: Entry }>>(
+  Object.entries(kinds),
+);
 
 type Props = { params: Promise<{ id: string }> };
 export const generateStaticParams = () => Object.keys(entries).map((id) => ({ id }));
@@ -10,6 +16,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const e = entries[id];
+  const Drawing = drawings.get(e.kind.toLowerCase());
   return (
     <article>
       <div className="hero relative">
@@ -47,8 +54,7 @@ export default async function Page({ params }: Props) {
           </div>
         </section>
       ))}
-      {e.kind === "World" && <Climate id={id} />}
-      {e.kind === "System" && <System />}
+      {Drawing && <Drawing id={id} entry={e} />}
       {e.drawing && (
         <figure className="system grid md:grid-cols-2 gap-6 items-center">
           <img src={e.drawing.src} alt={e.drawing.alt} loading="lazy" />

@@ -380,3 +380,32 @@ fn a_temporary_file_lock_does_not_disqualify_a_working_launcher() {
     }
     let _lock = open();
 }
+
+#[test]
+fn first_run_failure_offers_the_previous_build() {
+    use launcher::{trouble::Help, view::{Action, Deck, View}};
+    let b = Bench::new("trial");
+    b.publish(72, &[("Game.exe", vec![72])]);
+    b.go().unwrap();
+    let old = b.store.current().unwrap();
+    assert!(b.store.ended(&old, Duration::from_secs(180), false).is_some());
+    b.publish(73, &[("Game.exe", vec![73])]);
+    b.go().unwrap();
+    assert!(b.store.ended(&old, Duration::from_secs(60), false).is_none());
+    let build = b.store.current().unwrap();
+    let view = |seconds, success| View::of(&Deck {
+        installed: Some(build.release.build),
+        previous: b.store.previous().map(|p| p.release.build),
+        trouble: b.store.ended(&build, Duration::from_secs(seconds), success),
+        ..Deck::default()
+    });
+    for failed in [view(60, false), view(3, true)] {
+        assert_eq!(failed.main, Some(("Play build 0072".into(), Action::PlayPrevious(72))));
+        assert_eq!(failed.second, Some(("Make a report".into(), Action::Help(Help::Report))));
+        assert!(failed.links.iter().any(|(_, action)| *action == Action::Play));
+        assert_eq!(b.store.current().unwrap().id, build.id);
+    }
+    assert!(!view(60, true).worry);
+    assert!(b.store.ended(&b.store.current().unwrap(), Duration::from_secs(60), false).is_none());
+    assert_eq!(view(3, false).main.unwrap().1, Action::Play);
+}

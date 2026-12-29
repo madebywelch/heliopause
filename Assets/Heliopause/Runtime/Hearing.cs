@@ -5,6 +5,9 @@ namespace Heliopause
     // How a sound in the open air reaches the listener's ears.
     public static class Hearing
     {
+        // Metres per second. Density changes the level, not the travel time.
+        internal const float SpeedOfSound=343;
+
         // The shell and the visor pass the outside world slightly dulled. The
         // suit's own fabric, the rain on it and its boots are never filtered.
         const float Shell=7800, Open=19000;

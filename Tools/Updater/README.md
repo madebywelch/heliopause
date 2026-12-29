@@ -20,7 +20,14 @@ Windows and Mac read separate feeds, so a release for one cannot disturb the oth
 FEED_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac
 ```
 
-A local signature is enough on the Mac that builds the app. An app that others download needs a Developer ID signature and Apple's notarization.
+For browser downloads, follow Apple's [Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). On the signing Mac, run `xcrun notarytool store-credentials heliopause` once and enter the credentials at its prompts. Allow codesign to use the Developer ID Application identity when prompted. Use a fresh output folder.
+
+```sh
+SIGN_AS='Developer ID Application' NOTARY_PROFILE=heliopause \
+  FEED_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac-release
+```
+
+If several identities match, use the full certificate name in `SIGN_AS`. The app appears in the output folder only after Apple accepts it, stapler validates the attached ticket and Gatekeeper approves it. Give that app to the Mac feed publisher. It creates `Heliopause-Mac.zip` from the stapled app. The ZIP sent to Apple lacks the ticket.
 
 The default client reads the Windows feed at `https://heliopause-dl.madebywelch.com`. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
 

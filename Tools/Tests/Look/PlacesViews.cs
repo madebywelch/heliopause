@@ -422,30 +422,12 @@ namespace Heliopause
             game.enabled=true;
         }
 
-        [LookView("sailback-home")]
-        static IEnumerator SailbackHome(Vector3 spot,Vector3 light)
-        {
-            var w=Await(1,1,26,p=>p.Act==FaunaAct.Bask && p.ActAge>40 && p.ActLeft>40,(here,there,slope)=>slope<14 && here>there-1 && here<there+6);
-            yield return Attend(w,4);
-            yield return Still("sailback-home",w,44,1.3f);
-            game.enabled=true;
-        }
-
         [LookView("frostback-home")]
         static IEnumerator FrostbackHome(Vector3 spot,Vector3 light)
         {
             var w=Await(0,3,30,p=>p.Act==FaunaAct.Graze && p.Station==LifeStation.Feed && p.ActAge>40 && p.ActLeft>40,(here,there,slope)=>slope<14 && Mathf.Abs(here-there)<6);
             yield return Attend(w,4);
             yield return Still("frostback-home",w,50,.8f);
-            game.enabled=true;
-        }
-
-        [LookView("tidecrown-home")]
-        static IEnumerator TidecrownHome(Vector3 spot,Vector3 light)
-        {
-            var w=Await(2,2,34,p=>p.Act==FaunaAct.Wade && p.ActAge>40 && p.ActLeft>40,(here,there,slope)=>slope<14 && here<9);
-            yield return Attend(w,4);
-            yield return Still("tidecrown-home",w,52,1);
             game.enabled=true;
         }
 

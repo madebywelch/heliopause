@@ -73,8 +73,9 @@ float3 FarPlants(float3 q, float h, float spread, float detail, float world, flo
 
 // Even where the mesh no longer reaches, ranges shade each other and
 // sheltered valleys see less of the sky. Match the near horizon.
-float3 HighlandRadiance(Upland u, float3 bounce, float3 sun, float elevation, float facing)
+float3 HighlandRadiance(Upland u, float3 bounce, float3 sun, float elevation, float facing, float dust)
 {
+    sun *= HighlandSunGain(elevation,dust,u.height);
     return bounce*u.open+float3(.013,.018,.032)+sun*smoothstep(-.03,.05,elevation)*saturate(1.25*facing)*u.sun;
 }
 
@@ -152,7 +153,7 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
     [branch] if (highland && land>0)
     {
         float slope = dot(HighlandNormal(n,upland),axis);
-        float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),up,slope);
+        float3 slopes = HighlandRadiance(upland,bounce,tint*illumination*(.70-.55*shade),up,slope,dust);
         incident = lerp(incident,slopes,land);
     }
     float3 color = lerp(water,rock,land)*incident;

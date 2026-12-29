@@ -13,6 +13,65 @@ namespace Heliopause
         internal float Phase, Weight, Length, Stance, Airborne, Look;
         internal float3 Direction;
 
+        quaternion heading;
+        float left, right, progress;
+        int swinging;
+        bool follow;
+        internal bool Turning { get; private set; }
+
+        // A stationary walker rotates about the same point on the ground or deck.
+        // Keep each boot's heading relative to the hips until it leaves the floor.
+        void Pivot(quaternion facing,bool standing,float dt)
+        {
+            Turning=false;
+            var previous=heading;
+            heading=standing?facing:default;
+            if(!standing || lengthsq(previous.value)==0)
+            {
+                left=right=progress=0;
+                swinging=0;
+                return;
+            }
+            var ahead=rotate(mul(conjugate(facing),previous),float3(0,0,1));
+            float delta=degrees(atan2(ahead.x,ahead.z));
+            Turning=swinging!=0 || abs(delta)>.001f;
+            left+=delta;
+            right+=delta;
+            float turn=abs(left)>abs(right)?left:right;
+            if(swinging==0)
+            {
+                if(abs(turn)<22) return;
+                swinging=turn<0?1:-1;
+                follow=true;
+            }
+            // The ankles sit 156 mm out and 105 mm behind the root. At 48
+            // degrees the trailing ankle still clears the centre by 26 mm.
+            // Finish sooner on a fast turn, before that limit is reached.
+            left=clamp(left,-48,48);
+            right=clamp(right,-48,48);
+            float planted=swinging<0?right:left;
+            progress=min(1,max(progress+dt/.16f,(abs(planted)-28)/20));
+            if(progress<1) return;
+            if(swinging<0) left=0;
+            else right=0;
+            swinging=follow?-swinging:0;
+            follow=false;
+            progress=0;
+        }
+
+        internal struct BootTurn
+        {
+            internal float Yaw, Lift;
+            internal readonly float3 Around(float3 sole) =>
+                Yaw==0?sole:rotate(Unity.Mathematics.quaternion.RotateY(radians(Yaw)),sole);
+        }
+
+        internal readonly BootTurn Boot(int side)
+        {
+            float t=swinging==side?progress:0;
+            return new BootTurn { Yaw=(side<0?left:right)*(1-smoothstep(0,1,t)), Lift=.055f*sin(PI*t) };
+        }
+
         // Where the chin and the back of the head still clear the glass.
         internal static float Nod(float degrees) => clamp(degrees,-30,32);
 
@@ -26,7 +85,7 @@ namespace Heliopause
         }
 
         // Travel is in the walker's own frame. Lope is how far a step carries here.
-        internal void Step(float3 travel,bool grounded,bool crouched,float pitch,float lope,bool snap,float step,bool swimming=false)
+        internal void Step(float3 travel,quaternion facing,bool grounded,bool crouched,float pitch,float lope,bool snap,float step,bool swimming=false)
         {
             float aim=clamp(pitch,-36,41);
             Look=snap?aim:lerp(Look,aim,1-exp(-17*step));
@@ -57,6 +116,8 @@ namespace Heliopause
                 Phase=Wrap(Legs.Next(Phase,speed*step,was,Length));
             }
             Weight=Toward(Weight,drive,step/(drive>Weight?.155f:.36f));
+            if(snap) heading=default;
+            Pivot(facing,grounded && !swimming && Weight==0,min(step,.15f));
         }
 
         static float Toward(float a,float b,float most) => abs(b-a)<=most?b:a+sign(b-a)*most;
@@ -107,8 +168,9 @@ namespace Heliopause
             weight=Legs.Settle(weight,phase);
             float width=.156f+.083f*lateral*weight;
             float stand=Legs.Contact(travel,g.Length), reach=g.Length*Legs.Stroke(phase,stand);
-            var toe=Unity.Mathematics.quaternion.RotateY(radians((12*travel.x+side*(3+9*lateral))*weight));
-            foot=rest+float3(side*width+travel.x*reach*weight,0,.012f+travel.z*reach*weight+g.Airborne*side*.072f);
+            var turn=g.Boot(side);
+            var toe=Unity.Mathematics.quaternion.RotateY(radians(turn.Yaw+(12*travel.x+side*(3+9*lateral))*weight));
+            foot=turn.Around(rest+float3(side*width+travel.x*reach*weight,0,.012f+travel.z*reach*weight+g.Airborne*side*.072f));
             var normal=float3(0,1,0);
             if(g.Airborne<.5f)
             {
@@ -120,7 +182,7 @@ namespace Heliopause
             float roll=15*travel.z*sin(2*PI*swing)*lift;
             boot=mul(mul(Between(float3(0,1,0),normal),toe),Euler(roll,0,0));
             float height=.116f+.035f*saturate(unlerp(.72f,1.12f,g.Length))-.029f*lateral;
-            foot+=.171f*rotate(boot,float3(0,1,0))+float3(0,height*lift+Legs.Home(weight,reach)+g.Airborne*(.086f+side*.025f),0);
+            foot+=.171f*rotate(boot,float3(0,1,0))+float3(0,turn.Lift+height*lift+Legs.Home(weight,reach)+g.Airborne*(.086f+side*.025f),0);
         }
 
         static float Drop(float3 foot,float3 hips,int side,float reach)

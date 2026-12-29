@@ -164,6 +164,7 @@ namespace Heliopause
             gait=stride;
             inherited=true;
         }
+        internal SuitGait Stride => gait;
         bool inherited;
 
         internal bool Shown => body && body.gameObject.activeSelf;
@@ -173,7 +174,7 @@ namespace Heliopause
             Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default,outside,shut);
 
         internal void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
-            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut)
+            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut, Quaternion? floorFacing=null)
         {
             if(!body) return;
             var outfit=game.Crew?.Get<CrewGear>()?.Worn(peer)??Outfit.Field;
@@ -222,7 +223,7 @@ namespace Heliopause
             // Somebody who steps out of the crowd arrives in mid-stride.
             if(snap && !seated && inherited) snap=false;
             inherited=false;
-            gait.Step(seated?Vector3.zero:travel,grounded,crouched,pitch,
+            gait.Step(seated?Vector3.zero:travel,floorFacing??facing,grounded,crouched,pitch,
                 outside && !game.InOrbit?Heliopause.Legs.Lope(Orbit.GravityAt(game.Altitude)):1,snap,step,water>.9f && !grounded);
             if(seated)
             {
@@ -251,6 +252,8 @@ namespace Heliopause
             // The rungs dictate the whole lean while climbing.
             if(tie.Rungs!=null) nod=SuitGait.Nod(gait.Look);
             if(walkingHead) walkingHead.Look(nod);
+            rig.Left.RemoteTurn=gait.Boot(-1);
+            rig.Right.RemoteTurn=gait.Boot(1);
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
                 grounded,0,nod,breath:lungs.Swell,lean:lean);
             Tether(step,tie);

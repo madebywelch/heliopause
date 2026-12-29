@@ -25,7 +25,8 @@ namespace Heliopause
         // A cut this close under the surface hands the four metre square above
         // it to the volume. The margin keeps the border on untouched ground.
         const float Lid=2.2f;
-        const float Sight=15, Slide=2;
+        const float Sight=15;
+        internal const float Slide=2;
         // A block thins its list each time this many strokes have come in.
         internal const int Batch=24;
         const int Busy=8;
@@ -149,7 +150,8 @@ namespace Heliopause
             for(int i=0;i<world.live.Count;i++)
             {
                 if(!world.live[i].Same(change)) continue;
-                if(i==0) { Keep(world,change); return; }
+                // Sand has stood as long as the hand was on it. Now it runs.
+                if(i==0 && !change.Slides) { Keep(world,change); return; }
                 Lift(world,i,false);
                 break;
             }
@@ -162,7 +164,7 @@ namespace Heliopause
         {
             int id=world.ops.Count;
             world.changes++;
-            var op=Shape(planet,world,change,id);
+            var op=Shape(planet,world,change,id,live);
             op.live=live;
             if(live) world.live.Add(change); else world.log.Add(change);
             world.ops.Add(op);
@@ -356,11 +358,16 @@ namespace Heliopause
 
         internal static GroundOp Shape(int planet,in GroundChange change) => Shape(planet,Make(planet),change,int.MaxValue);
 
-        static GroundOp Shape(int planet,World world,in GroundChange change,int id)
+        static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false)
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
                 kind=change.Kind, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest };
-            if(op.fine) { Bounds(ref op); return op; }
+            if(op.fine)
+            {
+                Bounds(ref op);
+                if(change.Slides && !live) Loosen(planet,world,ref op,op.radius+.35f,id);
+                return op;
+            }
             if(op.kind==GroundKind.Fill)
             {
                 // The clods and the blunt tip stay inside this margin.
@@ -383,7 +390,9 @@ namespace Heliopause
         {
             float deep=op.y+math.min(0,op.run.y), shallow=op.y+math.max(0,op.run.y);
             float side=pad;
-            for(int pass=0;pass<3;pass++)
+            // Sand comes down from far up the flank of a dune, so its bank takes
+            // more steps to find its upper end.
+            for(int pass=0;pass<(op.fine?12:3);pass++)
             {
                 float top=float.MinValue, rock=float.MaxValue;
                 int left=Cell(op.x+math.min(0,op.run.x)-side,Spacing), right=Cell(op.x+math.max(0,op.run.x)+side,Spacing)+1;
@@ -399,7 +408,7 @@ namespace Heliopause
                 top+=raised;
                 rock+=sunk;
                 if(shallow+op.radius<rock) break;
-                Slump(ref op,math.max(deep,rock-op.radius),top+.6f,GroundField.Bank);
+                Slump(ref op,math.max(deep,rock-op.radius),top+.6f,op.fine?GroundField.Heap:GroundField.Bank);
                 if(op.side<=side) break;
                 side=op.side;
             }
@@ -454,7 +463,7 @@ namespace Heliopause
 
         static void Slump(ref GroundOp op,float from,float top,float angle)
         {
-            float side=math.min(30,op.radius/math.sin(angle)+math.max(0,top-from)/math.tan(angle)+.3f);
+            float side=math.min(op.fine?GroundField.Far:30,op.radius/math.sin(angle)+math.max(0,top-from)/math.tan(angle)+.3f);
             float loose=from-op.radius-op.y;
             op.loose=op.side>0?math.min(op.loose,loose):loose;
             op.top=op.side>0?math.max(op.top,top-op.y):top-op.y;
@@ -894,6 +903,9 @@ namespace Heliopause
                 Retired.RemoveAt(i);
             }
         }
+
+        // The tiles under a rut stand, a little after its stroke. No tool dug there.
+        internal static void Stand(int planet,double x,double z,float reach) => Published?.Invoke(planet,x,z,reach);
 
         // The new ground stands. Plants, stones and ships can go by it now.
         internal static void Publish(int planet,List<(double x,double z,float reach,bool crash,bool step)> news)

@@ -3,7 +3,7 @@ use crate::{download::{Download, State, Why}, feed::*, net::Net, platform, repor
 use std::{fs, sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{channel, Receiver, Sender}, Arc, Mutex}, time::{Duration, Instant}};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Job { Check, Install, StartOver, Repair, GoBack, Remove }
+enum Job { Check, Install, StartOver, Repair, GoBack(Option<u32>), Remove }
 
 pub struct Engine {
     pub deck: Mutex<Deck>,
@@ -111,7 +111,8 @@ impl Engine {
             Action::Show => if let Some(&id) = platform::games(&self.store.builds()).first() {
                 platform::show(id, self.store.current().map(|b| b.folder.join(b.release.run)).as_deref());
             },
-            Action::GoBack => send(Job::GoBack),
+            Action::GoBack => send(Job::GoBack(None)),
+            Action::PlayPrevious(build) => send(Job::GoBack(Some(build))),
             Action::Remove => send(Job::Remove),
             Action::Pause => { self.download.pause(Why::Asked); self.set(|d| d.paused = true); }
             Action::GoOn => { self.download.resume(Why::Asked); *self.pace.lock().unwrap() = Pace::default(); self.set(|d| d.paused = false); }
@@ -151,10 +152,18 @@ impl Engine {
                 Job::Install => self.install(),
                 Job::StartOver => self.start_over(),
                 Job::Repair => self.repair(),
-                Job::GoBack => { self.set(|d| d.phase = Phase::Returning); self.go_back() }
+                Job::GoBack(play) => {
+                    // A second click or a queued update can change which build is previous.
+                    if let Some(target) = play {
+                        if self.store.previous().is_none_or(|b| b.release.build != target) { continue; }
+                    }
+                    self.set(|d| d.phase = Phase::Returning);
+                    self.go_back()
+                }
                 Job::Remove => { self.set(|d| { d.phase = Phase::Removing; d.trouble = None; }); self.remove() }
             };
             if let Err(t) = &result { self.log(format!("{job:?}: {:?} {}", t.kind, t.detail)); }
+            let play = result.is_ok() && matches!(job, Job::GoBack(Some(_)));
             self.refresh();
             self.download.resume(Why::Asked);
             self.set(|d| {
@@ -162,6 +171,7 @@ impl Engine {
                 d.paused = false;
                 match result { Ok(()) => if d.trouble.as_ref().is_some_and(|t| t.passes()) || job != Job::Check { d.trouble = None }, Err(t) if t.kind == Kind::Stopped => {}, Err(t) => d.trouble = Some(t) }
             });
+            if play { self.act(Action::Play); }
         }
     }
 
@@ -301,29 +311,32 @@ impl Engine {
     fn play(&self) {
         {
             let mut deck = self.deck.lock().unwrap();
-            if deck.phase == Phase::Starting || deck.running { return; }
+            if matches!(deck.phase, Phase::Starting | Phase::Returning) || deck.running { return; }
             if deck.phase == Phase::Idle { deck.phase = Phase::Starting; }
             deck.said = None;
             deck.trouble = None;
         }
         (self.wake)();
-        let started = Instant::now();
         let result = self.store.current().ok_or_else(|| Trouble::new(Kind::Damaged, "no build")).and_then(|build| {
             if !platform::games(&self.store.builds()).is_empty() { return Err(Trouble::new(Kind::Running, "")); }
             let program = self.store.ready(&build)?;
-            platform::start(&program).map_err(|e| Trouble::at(&program, e))
+            platform::start(&program).map(|child| (build, child)).map_err(|e| Trouble::at(&program, e))
         });
         let idle = |d: &mut Deck| if d.phase == Phase::Starting { d.phase = Phase::Idle };
         match result {
             Err(t) => { self.log(format!("Play: {:?} {}", t.kind, t.detail)); self.set(|d| { idle(d); d.trouble = Some(t); }); }
-            Ok(mut child) => {
+            Ok((build, mut child)) => {
+                let started = Instant::now();
                 self.download.pause(Why::Playing);
                 self.set(|d| { idle(d); d.running = true; });
                 let end = child.wait();
-                let bad = started.elapsed() < Duration::from_secs(8) && (cfg!(target_os = "macos") || !end.as_ref().is_ok_and(|e| e.success()));
-                self.log(format!("the game ended after {} s: {end:?}", started.elapsed().as_secs()));
+                let elapsed = started.elapsed();
+                self.log(format!("build {:04} ended after {} s: {end:?}", build.release.build, elapsed.as_secs()));
+                let trouble = self.store.ended(&build, elapsed, end.is_ok_and(|e| e.success()));
                 for _ in 0..20 { self.watch(); if !self.deck.lock().unwrap().running { break; } std::thread::sleep(Duration::from_millis(100)); }
-                if bad && !self.deck.lock().unwrap().running { self.set(|d| d.trouble = Some(Trouble::new(Kind::Closed, "closed early"))); }
+                if let Some(t) = trouble {
+                    self.set(|d| if !d.running && d.installed == Some(build.release.build) { d.trouble = Some(t); });
+                }
             }
         }
     }

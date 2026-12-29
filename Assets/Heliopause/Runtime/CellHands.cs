@@ -33,7 +33,7 @@ namespace Heliopause
             internal Hand(Transform mount,ToolGrip grip,float side) { Mount=mount; Grip=grip; Side=side; }
 
             // Where the grip would sit with the arm hanging as the suit left it.
-            Pose Hanging(Transform body)
+            internal Pose Hanging(Transform body)
             {
                 var wrist=Grip.Wrist;
                 var turn=Quaternion.LookRotation(wrist.position-Grip.Elbow.position,body.up);
@@ -46,13 +46,13 @@ namespace Heliopause
             }
 
             // Part of the way from where the arm hangs, with hold below one.
-            internal void Bring(Transform body,Vector3 at,Quaternion turn,float hold,float flare,float scale)
+            internal void Bring(Transform body,Vector3 at,Quaternion turn,float hold,float flare,float scale,bool placed=false)
             {
                 if(!Grip.Wrist) return;
                 Mount.localScale=Vector3.one*scale;
                 var rest=hold<1?Hanging(body):default;
                 Mount.SetPositionAndRotation(Vector3.Lerp(rest.position,at,hold),hold<1?Quaternion.Slerp(rest.rotation,turn,hold):turn);
-                Grip.Pose(1,1,scale,flare);
+                Grip.Pose(1,1,scale,flare,placed);
             }
         }
 

@@ -3,7 +3,13 @@
 # SIGN_AS names a Developer ID for the Mac launcher. Without it the signature is only valid on paper (ad hoc).
 set -euo pipefail
 cd "$(dirname "$0")"; . ./settings.sh
-out=${1:-../../Build/Launcher}; mkdir -p "$out"; out=$(cd "$out" && pwd -P)
+out=${1:-../../Build/Launcher}
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    [[ -n "${SIGN_AS:-}" && "$SIGN_AS" != - ]] || { echo 'Set SIGN_AS to a Developer ID Application identity for notarization.' >&2; exit 1; }
+    [[ -z "${FEATURES:-}" ]] || { echo 'Use a release build for notarization.' >&2; exit 1; }
+    [[ ! -e "$out/Heliopause Launcher.app" ]] || { echo 'Choose a fresh output folder for notarization.' >&2; exit 1; }
+fi
+mkdir -p "$out"; out=$(cd "$out" && pwd -P)
 [[ "$FEED_URL" == https://* && "$FEED_URL" != */ ]] || { echo 'Set FEED_URL in settings.sh first. It begins with https:// and has no slash at the end.' >&2; exit 1; }
 [[ -z "$SECOND_URL" || "$SECOND_URL" == https://* ]] || { echo 'SECOND_URL in settings.sh begins with https://' >&2; exit 1; }
 FEED_URL="$FEED_URL${SECOND_URL:+ $SECOND_URL}"
@@ -16,7 +22,9 @@ number=$(sed -nE 's/^version = "([0-9]+)\..*/\1/p' Cargo.toml | head -1)
 cargo build --release --locked --bin Heliopause --features "${FEATURES:-}" --target x86_64-pc-windows-gnullvm --target aarch64-apple-darwin
 cp target/x86_64-pc-windows-gnullvm/release/Heliopause.exe "$out/HeliopauseSetup.exe"
 
-app="$out/Heliopause Launcher.app"; rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+stage=$(mktemp -d "$out/.launcher.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Heliopause Launcher.app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/aarch64-apple-darwin/release/Heliopause "$app/Contents/MacOS/"
 cp mac/Heliopause.icns "$app/Contents/Resources/"
 plist="$app/Contents/Info.plist"; plutil -create xml1 "$plist"
@@ -33,4 +41,20 @@ put NSHumanReadableCopyright madebywelch
 plutil -insert NSHighResolutionCapable -bool true "$plist"
 if [[ -n "${SIGN_AS:-}" ]]; then codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$app"; else codesign --force --options runtime --timestamp=none --sign - "$app"; fi
 codesign --verify --strict "$app"
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    ditto -c -k --keepParent "$app" "$stage/submit.zip"
+    if ! xcrun notarytool submit "$stage/submit.zip" --keychain-profile "$NOTARY_PROFILE" --wait --output-format plist > "$stage/result.plist" ||
+       [[ $(plutil -extract status raw "$stage/result.plist") != Accepted ]]; then
+        echo 'Notarization failed. Check the submission with xcrun notarytool log.' >&2
+        if [[ -s "$stage/result.plist" ]]; then plutil -p "$stage/result.plist" >&2; fi
+        exit 1
+    fi
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    spctl --assess --type execute --verbose "$app"
+else
+    rm -rf "$out/Heliopause Launcher.app"
+fi
+mv "$app" "$out/"
+app="$out/Heliopause Launcher.app"
 ls -l "$out/HeliopauseSetup.exe" "$app/Contents/MacOS/Heliopause" | awk '{printf "%.1f MB  ", $5/1e6; $1=$2=$3=$4=$5=$6=$7=$8=""; print}'

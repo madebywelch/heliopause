@@ -471,7 +471,7 @@ namespace Heliopause
             var drive=At("Propulsion audio",ship).gameObject;
             e.engines=drive.AddComponent<AudioSource>();
             drive.AddComponent<AudioLowPassFilter>().cutoffFrequency=12500;
-            e.engines.clip=Asset<AudioClip>("Audio/Turbine.wav");
+            e.engines.clip=Asset<AudioClip>("Audio/Turbine.ogg");
             e.engines.playOnAwake=false;
             e.engines.loop=true;
             e.engines.volume=0;
@@ -486,7 +486,7 @@ namespace Heliopause
             sounds.relayOn=Clip("Relay");
             sounds.ignition=Clip("Ignition");
             sounds.lift=Clip("Lift");
-            sounds.shower=Clip("Shower");
+            sounds.shower=Asset<AudioClip>("Audio/Shower.ogg");
             sounds.hatchOpen=Clip("HatchOpen") ?? w.latch.clip;
             sounds.hatchClose=Clip("HatchClose") ?? w.latch.clip;
             sounds.warpStart=Clip("WarpStart");

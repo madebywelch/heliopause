@@ -58,35 +58,33 @@ namespace Heliopause
         {
             var near=new List<Lode>();
             Strata.Near(OceanWorld.World,East,North,160,near);
-            Say($"{near.Count} lodes within 150 m of the ship");
+            Say($"{near.Count} lodes within 160 m of the ship");
             (Lode,double,double,float2) best=default;
             float score=float.MaxValue;
             foreach(var lode in near)
             {
                 Say($"{lode.ore} at {lode.x-East:F0}, {lode.z-North:F0} m from the ship, {Surface(lode.x,lode.z)-lode.y:F0} m under a surface at {Surface(lode.x,lode.z):F1} m, half {lode.half:F2} reach {lode.reach:F0} dip {math.degrees(math.acos(lode.normal.y)):F0}");
-                if(lode.normal.y>.6f) continue;
-                var along=math.normalize(new float2(-lode.normal.z,lode.normal.x));
+                if(lode.form!=Form.Sheet || lode.normal.y>.6f) continue;
                 var way=math.normalize(lode.normal.xz);
                 for(int k=-14;k<=14;k++)
-                for(int side=-1;side<=1;side+=2)
                 {
-                    double x=lode.x+along.x*k*2, z=lode.z+along.y*k*2;
+                    // Target the middle of the bore, including the bends in the seam.
+                    var (x,z,_,thickness)=OreSurvey.Meet(OceanWorld.World,lode,k*2,4.5f);
                     float y=Surface(x,z);
-                    // Follow the dip from the anchor to six metres down.
-                    float drop=y-6-lode.y;
-                    x-=way.x*drop*lode.normal.y/math.length(lode.normal.xz);
-                    z-=way.y*drop*lode.normal.y/math.length(lode.normal.xz);
-                    var q=new float3((float)(x-lode.x),drop,(float)(z-lode.z));
-                    lode.Across(q,out float thickness);
+                    var q=new float3((float)(x-lode.x),y-4.5f-lode.y,(float)(z-lode.z));
+                    if(!lode.Holds(q,4.5f)) continue;
                     double r=Math.Sqrt((x-East)*(x-East)+(z-North)*(z-North));
                     if(thickness<.10f || r<34 || r>160 || y<1.5f) continue;
-                    var w=way*side;
-                    float rough=0;
-                    for(int i=0;i<=8;i++) rough=math.max(rough,math.abs(Surface(x-w.x*i*4,z-w.y*i*4)-y));
-                    float s=rough+.02f*(float)r-3*thickness-(lode.ore==Matter.Copper?2:0);
-                    if(s>=score) continue;
-                    score=s;
-                    best=(lode,x,z,w);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var w=way*side;
+                        float rough=0;
+                        for(int i=0;i<=8;i++) rough=math.max(rough,math.abs(Surface(x-w.x*i*4,z-w.y*i*4)-y));
+                        float s=rough+.02f*(float)r-3*thickness-(lode.ore==Matter.Copper?2:0);
+                        if(s>=score) continue;
+                        score=s;
+                        best=(lode,x,z,w);
+                    }
                 }
             }
             return best;
@@ -124,15 +122,15 @@ namespace Heliopause
                 yield break;
             }
             var site=Site();
-            if(site.x==0 && OreSurvey.Find(OceanWorld.World,"Iron",false,out var reef))
+            foreach(string mineral in new[]{"Copper","Quartz"})
             {
-                // Ore is rare. Go to where some comes out of the land.
+                if(site.lode.half>0) break;
+                if(!OreSurvey.Find(OceanWorld.World,mineral,false,out var reef,forDig:true)) continue;
                 GroundWrecks.game=game;
-                // On her legs, since a ship that lies tilted tilts every place below.
-                yield return GroundBreaks.Land(reef.x,reef.z-60);
+                yield return GroundBreaks.Land(reef.berth);
                 site=Site();
             }
-            Require(site.x!=0,"a vein lies within reach of the ship");
+            Require(site.lode.half>0,"a vein lies within reach of the ship");
             var (lode,vx,vz,way)=site;
             float level=Surface(vx,vz);
             Say($"vein of {lode.ore} at {vx:F1}, {vz:F1}, {level:F1} m above datum, {Math.Sqrt((vx-East)*(vx-East)+(vz-North)*(vz-North)):F0} m from the ship, half thickness {lode.half:F2} m");
@@ -220,10 +218,11 @@ namespace Heliopause
             float start=Surface(At(-26,0).x,At(-26,0).z)-level;
             // The ramp drops one in four until there is rock overhead.
             const float bore=1.45f;
-            float Floor(float t) => math.lerp(start+.4f,-5.4f,saturate((t+27)/20f));
+            const float rampStart=-27, rampEnd=-7;
+            float Floor(float t) => math.lerp(start+.4f,-5.4f,saturate((t-rampStart)/(rampEnd-rampStart)));
             static float saturate(float v) => math.clamp(v,0,1);
             var work=new Queue<Action>();
-            for(float t=-27;t<9;t+=2.5f)
+            for(float t=rampStart;t<9;t+=2.5f)
             {
                 float a=t, b=math.min(9,t+2.5f);
                 work.Enqueue(()=>Cut(a,b,0,Floor(a)+.9f,Floor(b)+.9f,bore,true));
@@ -311,8 +310,10 @@ namespace Heliopause
                 var (x,z)=At(t,0);
                 float axis=Floor(t)+.9f;
                 bool under=Physics.Raycast(World(x,level+axis,z),Quaternion.Inverse(game.Rotation)*Vector3.down,out var floor,4);
-                bool over=Physics.Raycast(World(x,level+axis,z),Quaternion.Inverse(game.Rotation)*Vector3.up,out var roof,4);
                 rough=math.max(rough,under?math.abs(floor.distance-.9f):4);
+                // Loose ground can leave the ramp open until the level bore begins.
+                if(t<rampEnd) continue;
+                bool over=Physics.Raycast(World(x,level+axis,z),Quaternion.Inverse(game.Rotation)*Vector3.up,out var roof,4);
                 headroom=math.min(headroom,over?roof.distance+.9f:0);
             }
             Say($"tunnel floor within {rough:F2} m of the plan, at least {headroom:F2} m high");

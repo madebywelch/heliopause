@@ -81,9 +81,14 @@ namespace Heliopause
         internal override void Joined(int peer)
         {
             if(!crew.IsHost) return;
-            // A resumed guest may have missed a refill. Replay only dry sites,
-            // then let attached rigs supply their normal pressure readings.
+            // Saved beds can predate the current survey, including idle
+            // drills with zero drawdown. Replay those and newly dry beds.
             Send(Reset(game.Drill.Finder.First),peer);
+            foreach(var bed in game.Drill.Finder.Known)
+            {
+                int used=game.Drill.Store.Used(bed);
+                if(used<bed.Stock) Send(BedReport(bed,used),peer);
+            }
             foreach(var row in game.Drill.Store.Capture())
                 if(row.Grams==row.Bed.Stock) Send(BedReport(row.Bed,row.Grams),peer);
             if(Pilot(peer) is { } pilot && pilot.Hull==ShipType.Turnstone && !ships.ContainsKey(peer))
@@ -212,6 +217,7 @@ namespace Heliopause
                     bed.Seep=seep==1;
                     int used=r.ReadInt32();
                     if(seep>1 || !bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
+                    if(game.Drill.Store.Survey==PoolStore.Replay.Receiving) game.Drill.Finder.Remember(bed);
                     game.Drill.Store.SetUsed(bed,used);
                     return Verdict.Applied;
                 case Report.Rig: break;

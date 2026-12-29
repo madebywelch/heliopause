@@ -12,12 +12,18 @@ namespace Heliopause
         internal const float PoorLoad=1000;
         // A furnace and the post for the cable that feeds it, and a lamp over them.
         const int PoorStock=180;
+        const int FreeBars=50; // Of steel and of glass.
         internal bool Poor { get; private set; }
 
         internal void Equip(bool poor)
         {
             Poor=poor;
-            if(!poor) return;
+            if(!poor)
+            {
+                // Nothing is melted in a free flight, and doors and windows take bars.
+                foreach(var item in new[]{Tool.Steel,Tool.Glass}) Stores.Put(item,FreeBars-Stores.Holds(item),-1);
+                return;
+            }
             var pack=Pack.Store;
             pack.Clear();
             // In the order in which they are needed. On a controller R1 goes from one to the next, but not past the builder.

@@ -139,7 +139,7 @@ export function TrueOrbits() {
               x={a + (moon ? -14 : 14)}
               y={b + (moon ? -8 : 10)}
               textAnchor={moon ? "end" : "start"}
-              fontSize="28"
+              className="orbit-name"
             >
               {names(id)}
             </text>
@@ -151,21 +151,25 @@ export function TrueOrbits() {
 }
 
 // Distances squeezed, so that names and numbers fit. The globes are true to one another.
+// On a screen 320 px wide one unit is 0.8 px: 20 is the size of body text.
 export function ReadableOrbits() {
   const rows = [
-    ["ochre", 92, null],
-    ["vesper", 178, ["cinder", 800, months.cinder]],
-    ["lumen", 280, ["rime", world("rime").diameter, months.rime]],
+    ["ochre", 98, null],
+    ["vesper", 188, ["cinder", 800, months.cinder]],
+    ["lumen", 302, ["rime", world("rime").diameter, months.rime]],
   ] as const;
   const size = (km: number) => km / 230;
   return (
     <svg
-      viewBox="0 0 360 336"
+      viewBox="0 0 360 370"
       role="img"
       aria-label="The star, its planets and their moons in order."
+      style={{ maxWidth: 440 }}
+      fontSize="20"
+      fill="#a9bec8"
     >
       <circle cx="78" cy="-44" r="70" fill="#ffc47d" />
-      <text x="160" y="20" fontSize="15" fill="#f5f3eb">
+      <text x="156" y="22" fill="#f5f3eb">
         The star
       </text>
       {rows.map(([id, y, moon]) => (
@@ -186,19 +190,20 @@ export function ReadableOrbits() {
             </>
           )}
           <circle cx="78" cy={y} r={size(world(id).diameter)} fill={tint[id]} />
-          <text x="160" y={y - 8} fontSize="17" fill="#f5f3eb">
+          <text x="156" y={y - 16} fill={tint[id]}>
             {names(id)}
           </text>
-          <g fontSize="13" fill="#a9bec8">
-            <text x="160" y={y + 10}>
-              {round(world(id).distance)} km out, {round(world(id).day)} h a turn
+          <text x="156" y={y + 8}>
+            {round(world(id).distance)} km out
+          </text>
+          <text x="156" y={y + 32}>
+            {round(world(id).day)} h a turn
+          </text>
+          {moon && (
+            <text x="156" y={y + 56}>
+              <tspan fill={tint[moon[0]]}>{names(moon[0])}</tspan>, {round(moon[2])} h around
             </text>
-            {moon && (
-              <text x="160" y={y + 27}>
-                {names(moon[0])} circles it in {round(moon[2])} h
-              </text>
-            )}
-          </g>
+          )}
         </g>
       ))}
     </svg>

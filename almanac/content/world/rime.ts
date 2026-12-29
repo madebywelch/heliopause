@@ -4,10 +4,10 @@ import { facts } from "../../lib/source";
 // Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
 export default {
   name: "Rime",
-  kind: "World",
+  order: 4,
   since: "0008",
   changed: "0166",
-  related: ["system", "lumen", "vesper", "ochre", "swift"],
+  related: ["system", "lumen", "vesper", "ochre"],
   summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
   action: "Put on the deep cold suit, then follow the frosted cracks in the snow to a buried lake.",
   facts: facts("rime"),

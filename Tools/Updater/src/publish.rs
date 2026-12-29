@@ -191,7 +191,7 @@ fn notes(text: &str, build: u32) -> Done<Vec<String>> {
     builds.retain(|b| b.0 <= build);
     builds.sort_by_key(|b| std::cmp::Reverse(b.0));
     let mut lines: Vec<String> = Vec::new();
-    for (number, more) in builds { let room = if number == build { 8 } else { 3usize.saturating_sub(lines.len()) }; lines.extend(more.into_iter().take(room)); }
+    for (number, more) in builds { let room = if number == build { 24 } else { 3usize.saturating_sub(lines.len()) }; lines.extend(more.into_iter().take(room)); }
     if let Some(bad) = lines.iter().find(|l| l.chars().count() > 160 || l.chars().any(char::is_control)) { return stop(format!("This line is too long or not plain: {bad}")); }
     Ok(lines)
 }
@@ -343,7 +343,7 @@ fn write(words: &[String]) -> Done<()> {
         if old.as_ref().and_then(|f| f.games.get(system)).is_some_and(|r| r.build > build) { return stop(format!("Build {build:04} for {system} is older than the one in the feed.")); }
         let before = feeder.fresh;
         let mut lines = notes(&text, own)?;
-        if again.is_some() { lines.insert(0, format!("This is build {own:04} again")); lines.truncate(8); }
+        if again.is_some() { lines.insert(0, format!("This is build {own:04} again")); }
         if system == "windows" { for line in &mut lines { *line = windows_words(line); } }
         let release = feeder.release(build, &root, only.as_deref(), &run, lines)?;
         println!("{system} {build:04}: {} on the disk, {} for a first install, {} new in this feed", size(release.bytes), size(release.load), size(feeder.fresh - before));
@@ -537,7 +537,7 @@ fn pictures(out: &Path) -> Done<()> {
         ("08-update-small", Deck { phase: Phase::Loading { done: 1_240_000, total: 1_960_000, speed: 2_900_000, left: None }, ..here.clone() }),
         ("08-update-many-lines", Deck { phase: load(1_240_000_000, Some(1300)), notes: Some((74, ["Four planets of different size and gravity. On Rime you jump high", "New moon Cinder: no air, craters, and a belt of rocks to land on",
             "Dig into an ore hill: the walls show the ore where it really is", "Your cutter brings up ore by name and grade", "Aim the scanner (3) at rock or a pit wall to name the ore",
-            "Crash into an ore body and the hole shows what lies below", "The Dray carries cargo", "Dig, tunnel and pour earth"].map(String::from).to_vec())), ..here.clone() }),
+            "Crash into an ore body and the hole shows what lies below", "The Dray carries cargo", "Dig, tunnel and pour earth"].map(String::from).into_iter().cycle().take(24).collect())), ..here.clone() }),
         ("08-paused", Deck { phase: Phase::Paused { done: 672_000_000, total: 1_640_000_000 }, paused: true, ..here.clone() }),
         ("08-paused-first", Deck { phase: Phase::Paused { done: 672_000_000, total: 1_640_000_000 }, paused: true, ..new.clone() }),
         ("09-running", Deck { running: true, ..here.clone() }),
@@ -597,5 +597,7 @@ mod tests {
         assert_eq!(notes(text, 73).unwrap(), ["a", "b", "c"]);
         assert_eq!(notes(text, 72).unwrap(), ["c", "d", "e"]);
         assert!(notes(text, 74).is_err());
+        let full = format!("0074\n{}{text}", "- change\n".repeat(24));
+        assert_eq!(notes(&full, 74).unwrap().len(), 24);
     }
 }

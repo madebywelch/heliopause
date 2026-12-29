@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heliopause for Windows</title>
+<style>
+  @font-face { font-family: Inter; src: url(../Tools/Updater/assets/Inter-Regular.ttf); font-display: swap }
+  @font-face { font-family: Inter; src: url(../Tools/Updater/assets/Inter-SemiBold.ttf); font-weight: 600; font-display: swap }
+  body { margin: 0; background: #101c25; color: #f5f3eb; font: 1rem/1.55 Inter, sans-serif }
+  main { max-width: 64rem; margin: auto; padding: clamp(1rem, 4vw, 3rem) }
+  header, li { display: grid; gap: 1rem 3rem; align-items: center; grid-template-columns: 1.3fr 1fr }
+  header { grid-template-columns: 1fr 1fr }
+  .ship { width: 100%; border-radius: .4rem }
+  h1 { display: flex; align-items: center; gap: 4.31%; margin: 0; max-width: 29rem }
+  h1 img { width: 13.79% }
+  h1 img + img { width: 81.9% }
+  a { display: block; text-align: center; background: #ffc47d; color: #101c25; padding: .9rem;
+      font-size: 1.2rem; text-decoration: none; border-radius: .35rem; margin-top: 1.5rem }
+  a:hover, a:focus-visible { outline: 2px solid #ffc47d; outline-offset: 4px }
+  h2, a, strong { font-weight: 600 }
+  h2 { margin: 0; font-size: 1.25rem }
+  p { margin: .5rem 0 0; overflow-wrap: anywhere }
+  header p, aside { color: #a9bec8 }
+  ol { padding: 0; margin: 2rem 0 0; counter-reset: step }
+  li { counter-increment: step; padding: 1.35rem 0; border-top: 1px solid #a9bec840 }
+  h2::before { content: counter(step) "."; margin-right: .65rem; color: #ffc47d }
+  aside { border-left: 2px solid #ffc47d; padding-left: 1rem; margin-top: 1rem }
+  .example { background: #0067b8; color: white; padding: 1.25rem; font: .95rem/1.45 "Segoe UI", sans-serif }
+  .example strong { font-size: 1.25rem }
+  .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem }
+  .actions span { background: #ffffff30; padding: .35rem .75rem }
+  .actions span:first-child { outline: 2px solid white }
+  @media (max-width: 48rem) {
+    header, li { grid-template-columns: minmax(0, 1fr) }
+    .ship { max-height: 12rem; object-fit: cover }
+    ol { margin-top: 1rem }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1><img src="../Tools/Mark/Mark.svg" alt=""><img src="../Tools/Mark/Name.svg" alt="Heliopause"></h1>
+      <a href="https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe" download>Download for Windows</a>
+      <p>You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan, and internet access for the first download.</p>
+    </div>
+    <img class="ship" src="images/swift.webp" alt="Swift with its steps down in the tall grass on Vesper">
+  </header>
+  <ol>
+    <li>
+      <div>
+        <h2>Open the file</h2>
+        <p>In Downloads, double-click <strong>HeliopauseSetup.exe</strong>.</p>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h2>Check the blue window</h2>
+        <p>You may see <strong>Windows protected your PC</strong>. This is expected because Heliopause is new and the installer is unsigned.</p>
+        <p>Only continue if you downloaded the file from <strong>heliopause-dl.madebywelch.com</strong>. Click <strong>More info</strong>, check that the app is <strong>HeliopauseSetup.exe</strong>, then click <strong>Run anyway</strong>.</p>
+        <aside>If <strong>Smart App Control</strong> blocks the file, there is no <strong>Run anyway</strong> button. This PC can’t run Heliopause yet. Leave your protection on.</aside>
+      </div>
+      <div class="example" role="img" aria-label="SmartScreen example. More info is below the warning. Run anyway then appears to the left of Don’t run.">
+        <strong>Windows protected your PC</strong>
+        <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</p>
+        <p><u>More info</u></p>
+        <p>App: HeliopauseSetup.exe<br>Publisher: Unknown publisher</p>
+        <div class="actions"><span>Run anyway</span><span>Don’t run</span></div>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h2>Install and play</h2>
+        <p>Choose <strong>Install</strong>. When the game finishes downloading, choose <strong>Play</strong>.</p>
+      </div>
+    </li>
+  </ol>
+</main>
+</body>
+</html>

@@ -36,24 +36,44 @@ namespace Heliopause
 
             float[] samples = new float[Row * Row];
 
-            // What was seen until now is where the new ground starts from.
-            void Remember(Cell cell, float[] old)
+            // What was seen until now is where the new ground starts from. The clock is
+            // read on the main thread, and the tile gets all of it with its new mesh.
+            internal sealed class Memory
             {
-                bool live = cell.changed && Time.time - ImpactField.Stirred < ImpactField.Ease;
-                if (!live) { cell.before = null; return; }
-                float lag = cell.Lag;
-                if (cell.before == null || old == null)
+                public float[] before;
+                public float since;
+                float[] spare;
+                float lag, stirred;
+                bool live;
+
+                public void Open(Cell cell)
                 {
-                    cell.before ??= new float[Row * Row];
-                    if (old == null) System.Array.Clear(cell.before, 0, cell.before.Length);
-                    else System.Array.Copy(old, cell.before, old.Length);
+                    (before, since, lag, stirred) = (cell.before, cell.since, cell.Lag, ImpactField.Stirred);
+                    live = cell.changed && Time.time - stirred < ImpactField.Ease;
                 }
-                else for (int i = 0; i < old.Length; i++) cell.before[i] = old[i] + lag * (cell.before[i] - old[i]);
-                cell.since = ImpactField.Stirred;
+
+                public void Clear() => (before, since) = (null, float.NegativeInfinity);
+
+                public void Renew(float[] old)
+                {
+                    if (!live) { before = null; return; }
+                    var next = spare ?? new float[Row * Row];
+                    spare = null;
+                    if (old == null) System.Array.Clear(next, 0, next.Length);
+                    else if (before == null) System.Array.Copy(old, next, old.Length);
+                    else for (int i = 0; i < old.Length; i++) next[i] = old[i] + lag * (before[i] - old[i]);
+                    (before, since) = (next, stirred);
+                }
+
+                public void Publish(Cell cell)
+                {
+                    if (cell.before != before) spare ??= cell.before;
+                    (cell.before, cell.since) = (before, since);
+                }
             }
 
-            // Regraded is the tile when people have already seen it, or else null.
-            public bool Sample(int x0, int z0, List<GroundStroke> strokes, ref float[] cuts, Cell regraded = null)
+            // Past belongs to a tile that people have already seen, or else it is null.
+            public bool Sample(int x0, int z0, List<GroundStroke> strokes, ref float[] cuts, Memory past = null)
             {
                 bool moved = false;
                 if (strokes.Count > 0)
@@ -66,27 +86,27 @@ namespace Heliopause
                     // A tile with holes keeps an empty field. That is not a change.
                     bool restore = cuts != null && System.Array.Exists(cuts, v => v != 0);
                     cuts = null;
-                    if (regraded != null) regraded.before = null;
+                    if (past != null) past.before = null;
                     return restore;
                 }
                 var old = cuts;
                 if (old != null && System.MemoryExtensions.SequenceEqual<float>(old, samples)) return false;
-                if (regraded != null) Remember(regraded, old);
+                past?.Renew(old);
                 cuts = samples;
                 samples = old ?? new float[Row * Row];
                 return true;
             }
 
-            static bool Broken(Cell cell, float[] cuts, int x, int z)
+            static bool Broken(float[] before, float[] cuts, int x, int z)
             {
                 for (int j = z; j <= z + Spacing; j++)
                 for (int i = x; i <= x + Spacing; i++)
-                    if (cuts[j * Row + i] != 0 || cell.before != null && cell.before[j * Row + i] != 0) return true;
+                    if (cuts[j * Row + i] != 0 || before != null && before[j * Row + i] != 0) return true;
                 return false;
             }
 
             // Pierced marks the squares that the volume draws instead.
-            public void Fill(Cell cell, int x0, int z0, float[] cuts, List<GroundStroke> strokes, bool[] pierced,
+            public void Fill(Cell cell, Memory past, int x0, int z0, float[] cuts, List<GroundStroke> strokes, bool[] pierced,
                 Vector3[] basePoints, Vector3[] baseNormals, Color32[] baseColors)
             {
                 System.Array.Fill(vertex, -1);
@@ -98,8 +118,8 @@ namespace Heliopause
                 colors.Clear();
                 indices.Clear();
                 System.Array.Fill(rock, -1);
-                float since = cell.since;
-                float Late(int x, int z) => cell.before[z * Row + x] - cuts[z * Row + x];
+                var (before, since) = (past.before, past.since);
+                float Late(int x, int z) => before[z * Row + x] - cuts[z * Row + x];
                 // The slope is one-sided along the edge of the tile.
                 Vector4 Lean(int x, int z)
                 {
@@ -147,7 +167,7 @@ namespace Heliopause
                     if (!cell.reserve)
                     {
                         cover.Add(w * cell.cover[a] + u * cell.cover[b] + v * cell.cover[c]);
-                        bool late = cell.before != null;
+                        bool late = before != null;
                         broken.Add(new Vector4(cuts[slot] == 0 ? 0 : w * Rock(a) + u * Rock(b) + v * Rock(c),
                             y <= -OpenOcean.Draft ? 0 : cuts[slot] < -.3f ? 1.3f : 1, 0, cuts[slot]));
                         lean.Add(late ? Lean(x, z) : Vector4.zero);
@@ -199,7 +219,7 @@ namespace Heliopause
                 for (int x = 0; x < Side; x += Spacing)
                 {
                     if (pierced != null && pierced[z / Spacing * Quads + x / Spacing]) continue;
-                    int step = Broken(cell, cuts, x, z) ? 1 : Spacing;
+                    int step = Broken(before, cuts, x, z) ? 1 : Spacing;
                     for (int j = z; j < z + Spacing; j += step)
                     for (int i = x; i < x + Spacing; i += step)
                     {
@@ -214,7 +234,7 @@ namespace Heliopause
             // Clods lie where the stroke threw them: a few slabs of sod on the
             // bank and many small crumbs beyond it. The same planet, place and
             // stroke always scatter the same ones, so nobody has to send them.
-            public bool Strew(Cell cell, int tx, int tz, float[] cuts, List<GroundStroke> strokes,
+            public bool Strew(Cell cell, Memory past, int tx, int tz, float[] cuts, List<GroundStroke> strokes,
                 System.Func<float, float, float> bed, System.Func<double, float, double, Vector4> ore)
             {
                 points.Clear();
@@ -257,7 +277,7 @@ namespace Heliopause
                         var half = new Vector3(size * (.4f + .25f * U(7)), size * (sod ? .22f + .14f * U(8) : .28f + .2f * U(8)), size * (.35f + .25f * U(9)));
                         Rubble.Lump(points, normals, indices, new Vector3(x, y + half.y * (sod ? .45f : .2f), z), turn, half, cell.world, seed + i);
                         // A lump goes up and down with the ground under it.
-                        float late = cell.before == null ? 0 : Delta(cell.before, x, z) - Delta(cuts, x, z);
+                        float late = past.before == null ? 0 : Delta(past.before, x, z) - Delta(cuts, x, z);
                         // It came from somewhere in the hole, which may cut a body of ore.
                         float from = mark.radius * .6f * U(11), deep = mark.depth * (.15f + .7f * U(12));
                         double e = mark.east - mark.axis.x * along + Mathf.Cos(angle) * from, n = mark.north - mark.axis.y * along + Mathf.Sin(angle) * from;
@@ -271,7 +291,7 @@ namespace Heliopause
                             colors.Add(shade);
                             cover.Add(turf ? green : new Vector4(0, .10f, 0, .95f));
                             broken.Add(new Vector4(turf ? -1 : stone, turf ? 1 : 2, 0, 0));
-                            lean.Add(new Vector4(0, 0, late, cell.before == null ? 0 : cell.since));
+                            lean.Add(new Vector4(0, 0, late, past.before == null ? 0 : past.since));
                             tags.Add(tag);
                         }
                     }

@@ -4,7 +4,7 @@ use crate::trouble::{size, Help, Trouble};
 pub const TITLE: &str = "Heliopause Launcher";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { Install, Play, Show, Help(Help), Report, GoBack, Pause, GoOn, StartOver, Remove, Close }
+pub enum Action { Install, Play, Show, Help(Help), Report, GoBack, PlayPrevious(u32), Pause, GoOn, StartOver, Remove, Close }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase { Idle, Checking, Looking(f32), Loading { done: u64, total: u64, speed: u64, left: Option<u64> }, Paused { done: u64, total: u64 }, Finishing, Starting, Returning, Removing }
@@ -128,6 +128,12 @@ impl View {
             else if view.large.is_none() && view.small.is_none() { view.second = button; }
         } else if let Some(said) = &deck.said { view.line = said.clone(); }
         if let (Some(now), Some(old), false, Phase::Idle) = (deck.installed, deck.previous, deck.running, deck.phase) {
+            if old < now && wrong.is_some_and(|t| t.kind == crate::trouble::Kind::TrialClosed(now)) {
+                view.heading = "Try the previous build".into();
+                view.main = Some((format!("Play build {old:04}"), Action::PlayPrevious(old)));
+                view.links.push((format!("Try build {now:04} again"), Action::Play));
+                return view;
+            }
             view.links.push((if old < now { format!("Back to build {old:04}") } else { format!("Take build {old:04} again") }, Action::GoBack));
         }
         match deck.phase {

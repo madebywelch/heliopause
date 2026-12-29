@@ -22,13 +22,14 @@ namespace Heliopause
     {
         // One deliberate order for one face. The steel is paid out of the
         // caller's reach now, so leaving a ship nearby cannot buy another part.
-        HomeRefusal Order(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried)
+        HomeRefusal Order(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried,ref HomeCost? bars)
         {
             if(edit.Revision!=site.Revision || !site.Parts.TryGetValue(edit.Key,out var frame) || !frame.Framed ||
                 frame.Kind!=edit.Found || frame.State!=edit.FoundState || edit.State>1) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,HomeShape.Centre(frame.Key))) return HomeRefusal.Reach;
             var working=site.WorkingOn(frame.Key);
-            int kg=HomeShape.Due(frame);
+            var due=HomeCost.Due(frame);
+            int kg=bars.HasValue?due.Blocks:due.Kg;
             bool queued=site.Queued?.Key==frame.Key;
             if(edit.State==1)
             {
@@ -37,7 +38,11 @@ namespace Heliopause
                 if(queued)
                 {
                     var refund=Pay(site,edit.Peer,-kg,world,ref carried);
-                    if(refund==HomeRefusal.None) site.Queued=null;
+                    if(refund==HomeRefusal.None)
+                    {
+                        site.Queued=null;
+                        if(bars.HasValue) bars=bars.Value+due;
+                    }
                     return refund;
                 }
             }
@@ -45,6 +50,7 @@ namespace Heliopause
             {
                 if(working!=null || queued) return HomeRefusal.Busy;
                 if(Within(edit.Peer,site,world)+carried<kg) return HomeRefusal.Stock;
+                if(bars is HomeCost have && due.Short(have) is var lacks && lacks!=HomeRefusal.None) return lacks;
             }
             var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);
             if(why==HomeRefusal.Busy && working==null && site.Queued==null &&
@@ -54,7 +60,11 @@ namespace Heliopause
                     if(c.Pad!=0 || !System.Array.TrueForAll(c.Units,u=>u.Task==RobotTask.Frame)) return why;
                 if(!world.CanReserve(site)) return HomeRefusal.Busy;
                 var paid=Pay(site,edit.Peer,kg,world,ref carried);
-                if(paid==HomeRefusal.None) { site.Queued=frame; site.Delay=why; }
+                if(paid==HomeRefusal.None)
+                {
+                    (site.Queued,site.Delay)=(frame,why);
+                    if(bars.HasValue) bars=bars.Value-due;
+                }
                 return paid;
             }
             if(why!=HomeRefusal.None) return why;
@@ -62,6 +72,7 @@ namespace Heliopause
                 return HomeRefusal.Busy;
             why=Pay(site,edit.Peer,working==null?kg:-kg,world,ref carried);
             if(why!=HomeRefusal.None) return why;
+            if(bars.HasValue) bars=working==null?bars.Value-due:bars.Value+due;
             Dispatch(site,frame,crew,i,route,working!=null);
             return HomeRefusal.None;
         }

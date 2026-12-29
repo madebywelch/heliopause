@@ -112,6 +112,7 @@ namespace Heliopause
             (finish,signs)=(null,null);
             all.Clear();
             touched=null;
+            late=false;
         }
 
         // ---------------------------------------------------------------- state
@@ -207,13 +208,15 @@ namespace Heliopause
             plate.TransformPoint((field-(states.Length-1)*.5f)*Pitch,.004f,-Proud);
 
         // A finger on the glass of whatever plate the ray meets. The light answers
-        // at once. When nothing has changed a moment later, the field turns amber.
+        // at once, on a door when the hand arrives. When nothing has changed a
+        // moment later, the field turns amber.
         static TouchPlate touched;
+        static bool late;
         static State before;
         static int spot;
         static float since;
 
-        internal static void Press(Ray ray,float slack=.02f)
+        internal static void Press(Ray ray,float slack=.02f,TouchHand hand=null)
         {
             TouchPlate plate=null;
             float reach=Finger;
@@ -233,7 +236,15 @@ namespace Heliopause
             (touched,spot,before,since)=(plate,field,plate.states[field],0);
             press=at;
             pressed=at.InverseTransformPoint(plate.Middle(at,field));
-            Glow();
+            late=plate.pads.Length>0 && hand?.Begin(at,pressed,Vector3.back)==true;
+            if(!late) Glow();
+        }
+
+        internal static void Land()
+        {
+            if(!late) return;
+            late=false;
+            if(touched!=null && press) Glow();
         }
         static Transform press;
         static Vector3 pressed;
@@ -248,7 +259,7 @@ namespace Heliopause
         // True in the frame in which the answer turns out to be no.
         internal static bool Tick(float dt,float slow=0)
         {
-            if(touched==null) return false;
+            if(touched==null || late) return false;
             float was=since;
             since+=dt;
             if(!press || !touched.frame)

@@ -15,7 +15,7 @@ namespace Heliopause
     // it, dig on a slope, on the beach, beside a depot, across the corner of
     // four tiles and over the date line, and a hundred times in one place.
     // HELIOPAUSE_LOOK_VIEWS=dig-break runs all, dig-break-park-slope
-    // those two. Copied into an isolated project by Look/render.sh.
+    // those two, dig-break-sand a hole in a dune. Copied into an isolated project by Look/render.sh.
     static class GroundBreaks
     {
         const BindingFlags Any=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
@@ -31,14 +31,15 @@ namespace Heliopause
         static void Sit(Expedition.Station station) => typeof(Expedition).GetMethod("SetStation",Any).Invoke(game,new object[]{station});
 
         // Down on four legs near a place, wherever the survey allows a landing.
-        internal static IEnumerator Land(double x,double z)
+        internal static IEnumerator Land(double x,double z) => Land(Berth(x,z));
+
+        internal static IEnumerator Land(LandingSite site)
         {
             GroundLog.Reset();
             game.damage.Service();
             if(game.EngineOn) game.HelmAction("Engine");
             Sit(Expedition.Station.Helm);
             typeof(Expedition).GetProperty("GearDown").SetValue(game,true);
-            var site=Berth(x,z);
             game.Local.Park(site);
             game.StopTurn(site.Pose);
             yield return Fair();
@@ -806,6 +807,125 @@ namespace Heliopause
         }
         static double last;
 
+        // The steepest metre of ground from a place outwards, in degrees.
+        static float Steepest(double x,double z,float reach)
+        {
+            float steep=0;
+            for(int i=0;i<16;i++)
+            for(float r=0;r<reach;r+=.25f)
+            {
+                double s=Math.Sin(i*Math.PI/8), k=Math.Cos(i*Math.PI/8);
+                steep=math.max(steep,math.abs(OceanWorld.Height(x+s*(r+1),z+k*(r+1))-OceanWorld.Height(x+s*r,z+k*r)));
+            }
+            return math.degrees(math.atan(steep));
+        }
+
+        // Dry sand runs back after the tool. A cut from before the rule stands.
+        static IEnumerator Sand()
+        {
+            Require(CrashChecks.Find("dune",1,out double x,out double z),"a dune");
+            yield return Land(x,z);
+            bool Fits(double e,double n,float reach)
+            {
+                for(int i=0;i<9;i++) if(!GroundMatter.Runs(1,e+reach*(i%3-1),n+reach*(i/3-1))) return false;
+                return Steepest(e,n,3)<16;
+            }
+            (x,z)=(0,0);
+            for(int i=0;i<900 && x==0;i++)
+            {
+                double turn=i*2.39996, far=30+i*.06;
+                if(Fits(East+far*Math.Sin(turn),North+far*Math.Cos(turn),12)) (x,z)=(East+far*Math.Sin(turn),North+far*Math.Cos(turn));
+            }
+            Require(x!=0,"deep, fairly level sand beside the ship");
+            Stand(game.transform,x,Surface(x,z)+.1,z);
+            typeof(Inventory).GetField("equipped",Any).SetValue(game.Pack,Inventory.Tool.Mover);
+            yield return Frames(10);
+            Require(game.Pack.Held==Inventory.Tool.Mover,"the earth mover is in hand");
+            Say($"seat {game.Seat}, outside {game.Outside}, ready {game.Cutter.Ready}, free {game.Cutter.Free}");
+            typeof(Expedition).GetField("yaw",Any).SetValue(game,0f);
+            typeof(Expedition).GetField("pitch",Any).SetValue(game,38f);
+            yield return Frames(40);
+            var way=game.Rotation*Vector3.forward;
+            var old=new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(x-way.x*7,Turf(x-way.x*7,z-way.z*7)-.5,z-way.z*7),new float3(0,-.7f,0),.8f,0,0);
+            GroundJudge.Now(1,old);
+            yield return Settle();
+            Say($"a cut without the mark stands at {Steepest(old.X,old.Z,2):F0} degrees");
+            Require(!old.Slides && GroundLedger.Current.ops[^1].side==0 && Steepest(old.X,old.Z,2)>50,"a cut from an old save keeps its walls");
+            int before=GroundLedger.Count;
+            void Button(bool down)
+            {
+                var state=new UnityEngine.InputSystem.LowLevel.MouseState();
+                InputSystem.QueueStateEvent(Mouse.current,down?state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left):state);
+                InputSystem.Update();
+            }
+            Button(true);
+            for(int i=0;i<150;i++) yield return null;
+            float worst=0, start=Time.time, deepest=float.MaxValue;
+            double px=GroundLedger.Current.ops[^1].x, pz=GroundLedger.Current.ops[^1].z;
+            Button(false);
+            deepest=Top(px,pz);
+            for(int i=0;i<200 && (i<3 || GroundLedger.Shown(1)>0 || !GroundJudge.Idle);i++) { yield return null; }
+            Require(Top(px,pz)<deepest+.05f,"the sand under the hand does not jump back when he lets go");
+            bool ran=GroundLedger.Count>before && GroundLedger.Log(1)[^1].Slides;
+            Require(ran,$"the tool wrote {GroundLedger.Count-before} strokes that slide");
+            if(!ran) { Say($"doing {game.Cutter.Doing}, says '{game.Message}'"); yield break; }
+            var last=GroundLedger.Log(1)[^1];
+            double hx=last.X, hz=last.Z;
+            var eye=new Vector3(-way.z*4.2f-way.x*3,2.3f,way.x*4.2f-way.z*3);
+            for(int part=0;part<3;part++)
+            {
+                for(int i=0;i<16;i++) { yield return null; worst=Mathf.Max(worst,Time.unscaledDeltaTime*1000); }
+                Say($"{Time.time-GroundLedger.Current.born[^1]:F2} s after the last record, {Time.time-start:F2} s after the button, the bank stands at {Steepest(hx,hz,6):F0} degrees, hole {Turf(hx,hz)-Top(hx,hz):F2} m");
+                // What the pilot sees, with the game running, or no grain would move.
+                Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor").GetMethod("Save",Any).Invoke(null,new object[]{"break-sand-run-"+part});
+                var stream=typeof(GroundTool).GetField("stream",Any).GetValue(game.Cutter);
+                Say($"{typeof(GroundStream).GetProperty("Count",Any).GetValue(stream)} grains on their way");
+            }
+            while(Time.time-start<2.2f) yield return null;
+            yield return Settle();
+            float rest=Steepest(hx,hz,6);
+            Say($"at rest {rest:F0} degrees, {Turf(hx,hz)-Top(hx,hz):F2} m deep, bank {GroundLedger.Current.ops[^1].side:F1} m, canister {game.Cutter.Hopper:F1} m3, worst frame {worst:F0} ms");
+            yield return Shot("break-sand",hx,hz,eye,new(0,-.7f,0),58);
+            Require(rest is >28 and <41,"the hole has run back to the angle of rest of dry sand");
+            Require(Steepest(old.X,old.Z,2)>50 || Math.Abs(old.X-hx)+Math.Abs(old.Z-hz)<7,"the old cut has not moved");
+            Holes(hx,hz,12,"a hole in dry sand");
+            yield return Reload(hx,hz,"a hole in dry sand");
+            // A guest sees his own stroke first and gets the record later, one after the other.
+            var host=GroundDigest.Of(hx,hz);
+            var order=new List<GroundRecord>(GroundLog.Order);
+            GroundLog.Reset();
+            foreach(var record in order)
+            {
+                GroundLedger.Show(1,new List<GroundChange>{record.Change});
+                yield return Frames(6);
+                GroundLog.Take(record);
+                yield return Frames(3);
+            }
+            yield return Settle();
+            Require(host==GroundDigest.Of(hx,hz),"a guest who has watched every stroke stands on the same ground to the last bit");
+            // The steepest flank around, for the eye. The ledges of rock there stand off from the
+            // surface that Holes compares with, before anybody has dug as well.
+            double e=0, n=0;
+            float slope=0;
+            for(int i=0;i<4900;i++)
+            {
+                double a=hx+60+i%70*5, b=hz-175+i/70*5, d=1.5;
+                if(!GroundMatter.Runs(1,a,b)) continue;
+                float dx=Turf(a+d,b)-Turf(a-d,b), dz=Turf(a,b+d)-Turf(a,b-d), now=math.degrees(math.atan(math.length(new float2(dx,dz))/3));
+                if(now>slope) (slope,e,n)=(now,a,b);
+            }
+            game.Local.ManualEntry((e-60)/OceanWorld.Radius,n/OceanWorld.Radius,Turf(e,n)+60,Vector3.zero);
+            yield return Frames(90);
+            Stand(game.transform,e-7,Surface(e-7,n)+.1,n);
+            yield return Settle();
+            for(int i=0;i<3;i++)
+                GroundJudge.Now(1,new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(e,Turf(e,n)-.4-i,n),new float3(0,-1,0),.8f,GroundChange.Runs,0));
+            yield return Settle();
+            Say($"on a flank of {slope:F0} degrees the bank reaches {GroundLedger.Current.ops[^1].side:F1} m, steepest metre {Steepest(e,n,13):F0} degrees");
+            Require(GroundLedger.Current.ops[^1].side<=GroundField.Far,"the bank on a steep flank has an end");
+            yield return Shot("break-sand-flank",e,n,new(9,9,-9),new(0,-.5f,0),66);
+        }
+
         internal static IEnumerator Visit(Expedition expedition,string wanted,CrashChecks.Camera photograph)
         {
             game=expedition;
@@ -813,7 +933,7 @@ namespace Heliopause
             failed=false;
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             foreach(var (name,run) in new (string,Func<IEnumerator>)[]{ ("park",Park), ("low",Low), ("sites",Sites), ("renew",Renew), ("ramp",Ramp), ("trike",Trike), ("tunnel",Tunnel), ("slope",Slope),
-                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far) })
+                ("shore",Shore), ("freight",Freight), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand) })
             {
                 if(wanted!="dig-break" && Array.IndexOf(wanted.Split('-'),name)<0) continue;
                 Say($"=== {name}");

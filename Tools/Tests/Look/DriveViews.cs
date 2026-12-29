@@ -96,12 +96,11 @@ namespace Heliopause
             }
             if(Asked("peer"))
             {
-                var load=typeof(KestrelModel).GetMethod("Load",new[]{typeof(Transform),typeof(bool)});
-                foreach(bool heavy in new[]{false,true})
+                foreach(var type in new[]{ShipType.Kestrel,ShipType.Sounder})
                 {
                     var store=new GameObject("Peer model");
-                    var model=(KestrelModel)load.Invoke(null,new object[]{store.transform,heavy});
-                    typeof(Expedition).Assembly.GetType("Heliopause.KestrelDrives").GetMethod("BuildPorts",Static).Invoke(null,new object[]{model,model.transform});
+                    var model=KestrelModel.Load(store.transform,type);
+                    KestrelDrives.BuildPorts(model,model.transform);
                     store.SetActive(false);
                     using(var other=new CrewShip(game,model))
                     {
@@ -111,7 +110,7 @@ namespace Heliopause
                             other.Show(at,Quaternion.identity,true,0,1,.05f,lights:true);
                             yield return Frames(1);
                         }
-                        yield return Pair($"{ship}-sees-{(heavy?"Sounder":"Kestrel")}",at+new Vector3(9,4.2f,-25),at+new Vector3(0,1.2f,-11),44,false);
+                        yield return Pair($"{ship}-sees-{type.Name}",at+new Vector3(9,4.2f,-25),at+new Vector3(0,1.2f,-11),44,false);
                     }
                     UnityEngine.Object.Destroy(store);
                 }

@@ -34,6 +34,9 @@ namespace Heliopause
         // same moment on, when the last one is there.
         internal static bool Calm { get; private set; }
         const float Laying = .1f;
+        // A shallow rut behind a hull that still slides. Its tiles are built on another
+        // thread and are seen to move once they are there, as above.
+        internal static bool Trailing { get; private set; }
 
         // Index marks only in affected tiles. Ordinary terrain samples avoid
         // scanning a planet's history even after long flights and revisits.
@@ -388,9 +391,11 @@ namespace Heliopause
             Calm = stroke.Opening || old.Opening;
             // The volume beside a pit has no memory and changes in one frame, so the
             // tiles there change with it. Eased, they would stand apart until then.
-            Stirred = GroundLedger.Waits(world, stroke.east, stroke.north, reach) ? float.NegativeInfinity : Time.time + (Calm ? Laying : 0);
+            bool waits = GroundLedger.Waits(world, stroke.east, stroke.north, reach);
+            Trailing = !known && !waits && stroke.op == GroundStroke.Op.Furrow && stroke.depth is > 0 and <= ProximityFlight.BellyDepth;
+            Stirred = waits ? float.NegativeInfinity : Time.time + (Calm || Trailing ? Laying : 0);
             Changed?.Invoke(world, stroke.east, stroke.north, reach);
-            Slumping = Calm = false;
+            Slumping = Calm = Trailing = false;
         }
 
         // The shader needs only the nearest visible cuts. Query the local

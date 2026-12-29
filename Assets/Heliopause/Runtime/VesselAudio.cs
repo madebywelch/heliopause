@@ -56,7 +56,7 @@ namespace Heliopause
 
         // Moving parts of the hull are heard through the walls of a home. They
         // share a place of their own, or its filter would dull the suit as well.
-        AudioLowPassFilter walls;
+        AudioLowPassFilter walls, washroom, machinery, entry, hold;
 
         AudioSource Voice(bool loop=false,GameObject on=null)
         {
@@ -85,19 +85,28 @@ namespace Heliopause
         void Awake()
         {
             game=GetComponent<Expedition>();
-            var hull=new GameObject("Hull cues");
-            hull.transform.SetParent(transform,false);
+            GameObject Group(string name)
+            {
+                var child=new GameObject(name);
+                child.transform.SetParent(transform,false);
+                return child;
+            }
+            var hull=Group("Hull cues");
+            var wet=Group("Washroom cues");
+            var bay=Group("Machinery cues");
+            var hatch=Group("Entry cues");
+            var ramp=Group("Ramp cues");
             fabric=Voice();
             relay=Voice();
             cruise=Voice();
-            door=Voice(on:hull);
+            door=Voice(on:hatch);
             starter=Voice(on:hull);
             crank=Voice(on:hull);
             turnover=Resources.Load<AudioClip>("Flight/DriveCrank");
             takeoff=Voice(on:hull);
             crossing=Voice();
             transit=Voice(true);
-            water=Voice(true);
+            water=Voice(true,wet);
             music=Voice();
             // The score and the clicks under a fingertip have no room around them.
             music.bypassListenerEffects=relay.bypassListenerEffects=true;
@@ -106,22 +115,26 @@ namespace Heliopause
             gearTurn=Resources.Load<AudioClip>("Flight/GearUp");
             crash=Resources.Load<AudioClip>("Flight/Crash");
             scrape=Resources.Load<AudioClip>("Flight/Scrape");
-            compressor=Voice(true);
+            compressor=Voice(true,bay);
             valve=Voice();
-            thermal=Voice(true);
+            thermal=Voice(true,bay);
             ignition=Resources.Load<AudioClip>("Flight/SpoolUp") ?? ignition;
             shutdown=Resources.Load<AudioClip>("Flight/SpoolDown");
             thermalVent=Resources.Load<AudioClip>("Flight/ThermalVent");
             compressorLoop=Resources.Load<AudioClip>("Flight/Compressor");
             valveSeat=Resources.Load<AudioClip>("Flight/Sealed");
-            stairs=Voice(on:hull);
-            stern=Voice(on:hull);
+            stairs=Voice(on:hatch);
+            stern=Voice(on:ramp);
+            bowl=Voice(on:wet);
+            washroom=wet.AddComponent<AudioLowPassFilter>();
+            machinery=bay.AddComponent<AudioLowPassFilter>();
+            entry=hatch.AddComponent<AudioLowPassFilter>();
+            hold=ramp.AddComponent<AudioLowPassFilter>();
             // With a filter present, Unity tries to play a newly added source
             // before Voice can turn off playOnAwake. Install the filter last.
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
             handling=Voice();
-            bowl=Voice();
             opens=new Takes("Ship/HatchOpen",3,hatchOpen);
             closes=new Takes("Ship/HatchClose",3,hatchClose);
             chairs=new Takes("Ship/Chair",3,chair);
@@ -356,7 +369,7 @@ namespace Heliopause
                 sternMotion=0;
             }
             if(!stern.clip) return;
-            stern.volume=Answer*gain*(game.Exterior || game.Outside?1:ThroughDoors(game,Room.Cargo));
+            stern.volume=Answer*gain*RoomGain(Room.Cargo,hold);
             Pan(stern,ramp.Sill);
         }
 
@@ -373,7 +386,7 @@ namespace Heliopause
             stairMotion=direction;
             if(!stairs.isPlaying) return;
             bool outside=game.Exterior || game.Outside;
-            stairs.volume=Answer*gain*(outside?1:.5f*ThroughDoors(game,game.ObservedHull.Air.Entry));
+            stairs.volume=Answer*gain*(outside?1:.5f)*RoomGain(game.ObservedHull.Air.Entry,entry);
             Pan(stairs,game.seal.transform.position+Vector3.down*.9f);
         }
 
@@ -384,7 +397,7 @@ namespace Heliopause
             if(now>0 && flushed==0) Cue(bowl,flushing);
             flushed=now;
             if(!bowl.isPlaying) return;
-            bowl.volume=.33f*gain*ThroughDoors(game,Room.WetRoom);
+            bowl.volume=.33f*gain*RoomGain(Room.WetRoom,washroom);
             Pan(bowl,game.Model && game.Model.Rig?.Plan.Washroom is { } room ? room.seat : game.Hull.Plan!=null ? game.Hull.Deck.LoungeFore+Vector3.up*.55f : new(-3,.45f,-4.8f));
         }
 
@@ -409,17 +422,32 @@ namespace Heliopause
         // source and listener affect this sound, even during a reversal.
         public static float Bulkheads(Room source,Room listener,float forward,float aft,float wet)
         {
+            const float shut=.089125f; // 21 dB, like a closed door in a home.
             static bool Stern(Room room) => room is Room.Engineering or Room.Cargo;
             float gain=1;
-            if(Stern(source)!=Stern(listener)) gain*=Mathf.Lerp(.38f,1,forward);
-            if((source==Room.Cargo)!=(listener==Room.Cargo)) gain*=Mathf.Lerp(.38f,1,aft);
-            if((source==Room.WetRoom)!=(listener==Room.WetRoom)) gain*=Mathf.Lerp(.38f,1,wet);
+            if(Stern(source)!=Stern(listener)) gain*=Mathf.Lerp(shut,1,forward);
+            if((source==Room.Cargo)!=(listener==Room.Cargo)) gain*=Mathf.Lerp(shut,1,aft);
+            if((source==Room.WetRoom)!=(listener==Room.WetRoom)) gain*=Mathf.Lerp(shut,1,wet);
             return gain;
         }
 
         internal static float ThroughDoors(Expedition game,Room source) =>
             Bulkheads(source,game.AirRoom,game.Bay?.Door.Aperture??0,
                 game.Bay?.CargoDoor?.Aperture??0,game.joinery?.WetAperture??0);
+
+        // The leaves already ease in and out. Keep the filter running through
+        // the whole stroke so opening a door never switches an effect mid-take.
+        float RoomGain(Room source,AudioLowPassFilter filter)
+        {
+            if(game.Exterior || game.Outside)
+            {
+                filter.cutoffFrequency=game.Passage.Cutoff;
+                return 1;
+            }
+            float gain=ThroughDoors(game,source);
+            filter.cutoffFrequency=ShipAcoustics.Cutoff(gain);
+            return gain;
+        }
 
         static Vector3 Machinery(Transform stations) =>
             stations ? stations.TransformPoint(EngineSmoke.Bay) : Engineering.Pivot;
@@ -534,7 +562,7 @@ namespace Heliopause
             if(game.Exterior || game.Outside) return 0;
             // The set stands in engineering. Its floor mounts reach every room.
             return EngineFeedback.Compressor(game.damage.Pressure/101.3f)*game.Settings.cabin*
-                Mathf.Lerp(.6f,1,ThroughDoors(game,Room.Engineering));
+                Mathf.Lerp(.6f,1,RoomGain(Room.Engineering,machinery));
         }
 
         static void Loop(AudioSource source,AudioClip clip,bool active,ref float amount,float rate,float gain)
@@ -612,7 +640,7 @@ namespace Heliopause
                 float metres=Vector3.Distance(game.eyes.transform.position,bay);
                 // A warning, so it says nothing while the core only runs warm.
                 float gain=EngineFeedback.Fizzle(Mathf.InverseLerp(.5f,1,heat),metres,!outside,game.damage.Pressure/101.3f);
-                Loop(thermal,thermalVent,gain>0,ref fizz,5,settings.engine*gain*ThroughDoors(game,Room.Engineering));
+                Loop(thermal,thermalVent,gain>0,ref fizz,5,settings.engine*gain*RoomGain(Room.Engineering,machinery));
                 Pan(thermal,bay);
             }
             if(!game.AtTitle)
@@ -648,7 +676,7 @@ namespace Heliopause
                 refusal.volume=relay.volume;
                 if(again>0 && Time.time>=again) { again=0; Cue(refusal,panelOff,.80f); }
             }
-            door.volume=Answer*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,game.ObservedHull.Air.Entry));
+            door.volume=Answer*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin)*RoomGain(game.ObservedHull.Air.Entry,entry);
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;
@@ -678,7 +706,7 @@ namespace Heliopause
                 var offset=game.systems.ShowerHead-eye.position;
                 float distance=1/(1+.29f*offset.sqrMagnitude);
                 water.panStereo=.68f*Vector3.Dot(eye.right,offset.normalized);
-                float gain=.62f*settings.cabin*cabin*distance*Others*ThroughDoors(game,Room.WetRoom);
+                float gain=.62f*settings.cabin*cabin*distance*Others*RoomGain(Room.WetRoom,washroom);
                 Loop(water,shower,showering,ref flow,5,gain);
             }
             PlayScore(settings.music);

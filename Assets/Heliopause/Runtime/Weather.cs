@@ -161,6 +161,24 @@ namespace Heliopause
         // Every room and the sky have the images that the surfaces in them reflect.
         internal bool Mirrored => lit && (radiance==null || radiance.Fresh) && lighting?.Lit!=false;
 
+        double sandEast, sandNorth, sandAlong, sandAcross;
+
+        // Turn streamers about the observer. Rotating the whole accumulated
+        // drift would sweep the sheet sideways whenever the wind veers.
+        void SandTransport(double east, double north, Vector3 wind, float dt)
+        {
+            double x=east-sandEast, z=north-sandNorth;
+            sandEast=east;
+            sandNorth=north;
+            var flow=new Vector2(wind.x,wind.z);
+            float speed=flow.magnitude;
+            var heading=flow.normalized;
+            // 6510 metres repeats both thread pitches (31 and 3.1) and the 210 m gust.
+            sandAlong=(sandAlong+x*heading.x+z*heading.y-.55*speed*dt)%6510;
+            sandAcross=(sandAcross-x*heading.y+z*heading.x)%6510;
+            Shader.SetGlobalVector("_SandTransport",new Vector4(flow.x,flow.y,(float)sandAlong,(float)sandAcross));
+        }
+
         public void Simulate(Expedition game, float dt)
         {
             if (dt <= 0) return;
@@ -202,6 +220,8 @@ namespace Heliopause
             OchreStorms.Upload(Airflow.Seconds);
             Shader.SetGlobalVector("_Aerosols",aerosols);
             Shader.SetGlobalVector("_AirMass",new Vector4(air.Wind.x,air.Wind.z,Airflow.Seconds,atmosphere));
+            if(OceanWorld.World==OceanWorld.Ochre)
+                SandTransport(east+observer.x,north+observer.z,air.SurfaceWind,dt*game.Warp);
             // Whoever falls has a wind of their own.
             var relativeWind = air.Wind - (game.Fall?.Loose==true ? game.Fall.Speed : game.Local.Velocity);
             var wind = inverse * Vector3.ClampMagnitude(relativeWind, 36);
@@ -503,6 +523,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_Gust",Vector4.zero);
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);
             Shader.SetGlobalVector("_AirMass",Vector4.zero);
+            Shader.SetGlobalVector("_SandTransport",Vector4.zero);
             Shader.SetGlobalVector("_MarineFog",Vector4.zero);
             Shader.SetGlobalVector("_CloudLayer",Vector4.zero);
             Shader.SetGlobalVector("_WaterPlane",Vector4.zero);

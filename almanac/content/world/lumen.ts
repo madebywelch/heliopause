@@ -4,10 +4,10 @@ import { facts } from "../../lib/source";
 // Visor: OutsideAir.cs and docs/flight-guide.md. Snow: SnowClimate.cs.
 export default {
   name: "Lumen",
-  kind: "World",
+  order: 3,
   since: "0008",
   changed: "0166",
-  related: ["system", "rime", "vesper", "ochre", "swift"],
+  related: ["system", "rime", "vesper", "ochre"],
   summary:
     "Lumen is the largest planet, cold and far from the star, and the only one besides Vesper with life.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",

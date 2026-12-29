@@ -1247,11 +1247,18 @@ namespace Heliopause
             yield return Change(door,HomeKind.Door);
             Stand(On(site,0,-5.2f)+Vector3.up*.04f);
             yield return Settle(12);
-            yield return Change(window,HomeKind.Window);
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
+            only+=",home-frame-wheel";
+            press(new[]{Key.Q});
+            yield return frames(3);
+            Require(game.Build.Choosing && game.Build.Bars.Steel==50 && game.Build.Bars.Glass==50,"the wheel counts the bars in the stores");
+            yield return hold("home-frame-wheel");
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            yield return Change(window,HomeKind.Window);
             only+=",home-frame-quote,home-frame-working,home-frame-load,home-frame-weld,home-frame-lift,home-frame-closed";
-            Require(game.Build.Note.Contains("send robot") && game.Build.Note.Contains("35 kg"),"the order quotes the window's balance");
+            Require(game.Build.Note.Contains("send robot") && game.Build.Note.Contains("25 blocks + 10 glass"),"the order quotes the window's balance");
             yield return hold("home-frame-quote");
             IEnumerator Send()
             {
@@ -1264,20 +1271,20 @@ namespace Heliopause
             bool Step(RobotLeg.Sort step)=>Unit() is RobotUnit u && u.Leg<u.Legs.Count && u.Legs[u.Leg].Kind==step;
             yield return Send();
             Require(Unit()!=null && site.Waiting(out int due)==6 && due==190 && site.Rooms.Count==0 &&
-                Ledger.Stock(0)==895 && game.Build.Keys.Contains("recall"),"one paid order leaves every frame open");
+                Ledger.Stock(0)==905 && game.Stores.Holds(Inventory.Tool.Glass)==40 && game.Build.Keys.Contains("recall"),"one paid order leaves every frame open");
             yield return hold("home-frame-working");
             yield return Hurry(12,()=>Unit()?.Laden==true);
             Require(Unit()?.Laden==true,"the robot holds its first load");
             yield return Send();
             yield return Hurry(22,()=>pair.Idle);
-            Require(pair.Idle && site.Parts[window].Framed && Ledger.Stock(0)+site.Stock==930,"a loaded recall returns exactly 35 kg");
+            Require(pair.Idle && site.Parts[window].Framed && Ledger.Stock(0)+site.Stock==930 && game.Stores.Holds(Inventory.Tool.Glass)+game.Pack.Store.Holds(Inventory.Tool.Glass)==50,"a loaded recall returns 25 blocks and 10 glass");
             yield return Send();
-            Require(Unit()!=null && Ledger.Stock(0)==895,"only a fresh press can order this frame again");
+            Require(Unit()!=null && Ledger.Stock(0)==905,"only a fresh press can order this frame again");
             yield return Down(Key.E);
             for(int j=0;j<150 && site.Waiting(out _)>1;j++) yield return frames(1);
             press(Array.Empty<Key>());
             yield return frames(5);
-            Require(site.Waiting(out _)==1 && site.Parts[window].Framed && site.Rooms.Count==0 && Ledger.Stock(0)==705,
+            Require(site.Waiting(out _)==1 && site.Parts[window].Framed && site.Rooms.Count==0 && Ledger.Stock(0)==725,
                 "hand closure skips the paid window and fits the other five faces");
             hud.enabled=false;
             yield return Tap(Key.Digit4);
@@ -1287,7 +1294,7 @@ namespace Heliopause
             HomeRecord.Restore(saved,Ledger,0,game.Home);
             site=Yard;
             pair=site.Crews.Values.Single();
-            Require(Unit() is { Held:true, Laden:true } && Ledger.Stock(0)==705,"Continue keeps the hold and its paid load");
+            Require(Unit() is { Held:true, Laden:true } && Ledger.Stock(0)==725,"Continue keeps the hold and its paid load");
             Stand(On(site,4,-5)+Vector3.up*.04f);
             yield return Settle(10);
             yield return Hurry(25,()=>Unit()?.Laden==false);
@@ -1333,10 +1340,10 @@ namespace Heliopause
             Require(Mode(game.Exterior?ShadowCastingMode.On:ShadowCastingMode.ShadowsOnly),"the lift camera restores the pilot view");
             yield return Hurry(25,()=>pair.Idle);
             Require(pair.Idle && site.Rooms.Count==1 && site.Air.Rooms.Count==1 && site.Parts[window] is { Kind:HomeKind.Window, Framed:false }
-                && site.StandingKg+Ledger.Stock(0)+site.Stock==HomeLedger.Issued,"a sealed room and all the steel accounted for");
+                && site.StandingKg+Ledger.Stock(0)+site.Stock+game.Home.Bars(site).Kg==HomeLedger.Issued+100,"a sealed room and all the steel accounted for");
             yield return View("home-frame-closed",site,new Vector3(-5.7f,2.1f,-8.3f),new Vector3(0,.8f,-2.45f),55);
             yield return Hurry(25);
-            Require(pair.Units.All(u=>u.Charge>=.9999f) && Ledger.Stock(0)==705,"the pair recharge without ordering anything else");
+            Require(pair.Units.All(u=>u.Charge>=.9999f) && Ledger.Stock(0)==725,"the pair recharge without ordering anything else");
         }
 
         // The shared edge of two real Vesper grades must stay clear of

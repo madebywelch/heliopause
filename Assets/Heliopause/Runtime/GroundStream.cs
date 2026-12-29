@@ -19,6 +19,7 @@ namespace Heliopause
             internal Vector3 ground, bend;
             internal float age, life, size, seed, swirl;
             internal bool rock, back;
+            internal bool runs;         // Down a bank, from ground to bend
         }
 
         struct Puff { internal Vector3 p, v; internal float age, life, size, seed, load; }
@@ -171,7 +172,8 @@ namespace Heliopause
                 doing=GroundTool.Work.None;
             }
             bool busy=doing!=GroundTool.Work.None;
-            if(!busy && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }
+            bool runs=GroundLedger.Current is { sliding: { Count: >0 } };
+            if(!busy && !runs && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }
             Ready();
             work=Mathf.MoveTowards(work,busy?1:0,dt*(busy?4:3));
             var eye=game.eyes.transform;
@@ -179,6 +181,7 @@ namespace Heliopause
             var way=nozzle?nozzle.forward:eye.forward;
             if(busy) Feed(tool,doing,mouth,dt);
             else due=dusty=fly=0;
+            if(runs) Run(tool,dt);
             Fly(mouth,way,dt);
             Drift(dt);
             Sound(tool,doing,dt);
@@ -193,16 +196,64 @@ namespace Heliopause
             Shader.SetGlobalVector(StepId,Vector4.zero);
         }
 
-        void Feed(GroundTool tool,GroundTool.Work doing,Vector3 mouth,float dt)
+        void Dye()
         {
-            bool give=doing==GroundTool.Work.Give;
-            float hard=give?0:tool.Hard;
             double x=game.Latitude*OceanWorld.Radius, z=game.SurfaceAngle*OceanWorld.Radius;
             Earth=CrashPlume.Tint(OceanWorld.World,x,z,0);
             soil.SetVector("_Tint",CrashPlume.Lit(Earth));
             rock.SetVector("_Tint",CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,x,z,.8f)));
             var pale=Color.Lerp(Earth,Color.white,.10f)*2.1f;
             powder.SetVector("_Powder",new Vector4(pale.r,pale.g,pale.b,.8f));
+        }
+
+        // Grains that run down a bank of sand while it slides, whoever has dug there.
+        // Each place asks the ground for its height, so a frame has only a few.
+        void Run(GroundTool tool,float dt)
+        {
+            const int places=8, handful=5;
+            var ground=GroundLedger.Current;
+            int world=OceanWorld.World;
+            float tan=math.tan(GroundField.Heap);
+            bool dyed=false;
+            int left=places;
+            for(int n=ground.sliding.Count-1;n>=0 && left>0;n--)
+            {
+                int id=ground.sliding[n].id;
+                var op=ground.ops[id];
+                float age=(Time.time-ground.born[id])/GroundLedger.Slide;
+                if(!op.fine || op.side<=0 || age>=1) continue;
+                if((tool.Seen(new double3(op.x,op.y,op.z))-game.eyes.transform.position).sqrMagnitude>900) continue;
+                if(!dyed) { Dye(); dyed=true; }
+                float share=places*60*dt*(1-age*age);
+                for(int k=(int)share+(Random.value<share%1?1:0);k>0 && left>0;k--,left--)
+                {
+                    float turn=Random.value*2*math.PI, along=Random.value, edge=op.radius+(op.side-op.radius)*Random.value;
+                    math.sincos(turn,out float sine,out float cosine);
+                    double x=op.x+op.run.x*along+cosine*edge, z=op.z+op.run.z*along+sine*edge;
+                    float land=GroundLedger.Land(world,x,z), y=GroundLedger.Top(world,x,z,land);
+                    if(y>land-.1f) continue;
+                    float far=math.min(edge-.5f*op.radius,Random.Range(.5f,1.4f));
+                    var from=tool.Seen(new double3(x,y+.03,z));
+                    var to=tool.Seen(new double3(x-cosine*far,y+.03-far*tan,z-sine*far));
+                    for(int g=0;g<handful && count<Most;g++)
+                    {
+                        float seed=Random.value;
+                        var aside=Vector3.ProjectOnPlane(Any(),Vector3.up)*.22f;
+                        grains[count++]=new Grain { ground=from+aside, bend=to+aside*1.5f, seed=seed, runs=true, life=Random.Range(.45f,.9f),
+                            size=.016f+.034f*seed*seed*seed, swirl=Random.Range(-1f,1f) };
+                    }
+                    if(Random.value<.12f && clouds<Puffs && OceanWorld.HasAir(world))
+                        puffs[clouds++]=new Puff { p=from, v=(to-from)*.8f, life=Random.Range(.5f,1.1f), size=Random.Range(.3f,.8f),
+                            seed=Random.value, load=Random.Range(.15f,.35f) };
+                }
+            }
+        }
+
+        void Feed(GroundTool tool,GroundTool.Work doing,Vector3 mouth,float dt)
+        {
+            bool give=doing==GroundTool.Work.Give;
+            float hard=give?0:tool.Hard;
+            Dye();
             float wide=doing==GroundTool.Work.Bore?1:tool.Brush;
             var at=tool.Contact;
             var out_=(mouth-at).normalized;
@@ -260,6 +311,13 @@ namespace Heliopause
             {
                 ref var g=ref grains[i];
                 float t=g.age/g.life;
+                if(g.runs)
+                {
+                    // Off slowly and faster on the way, and gone into the sand at its end.
+                    var rolled=Vector3.Lerp(g.ground,g.bend,t*(.4f+.6f*t));
+                    soils[s++]=Matrix4x4.TRS(rolled,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-t))));
+                    continue;
+                }
                 // Accelerate into the mouth. The outgoing jet leaves quickly
                 // and reaches the surface at full size before settling into it.
                 t=g.back?1-t*(1.22f-.22f*t):t*(.52f+.48f*t);

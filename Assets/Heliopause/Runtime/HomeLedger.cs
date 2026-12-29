@@ -8,7 +8,7 @@ namespace Heliopause
     internal enum HomeRefusal : byte
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
-        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable
+        Room, Full, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -146,12 +146,22 @@ namespace Heliopause
         internal int Waiting(out int kg)
         {
             int n=0;
-            kg=0;
-            foreach(var p in Parts.Values) if(p.Framed) { n++; kg+=HomeShape.Due(p); }
-            if(Queued is HomePart pending) kg-=HomeShape.Due(pending);
-            foreach(var crew in Crews.Values)
-                foreach(var u in crew.Units) if(u.Task==RobotTask.Frame) kg-=HomeShape.Due(u.Frame);
+            foreach(var p in Parts.Values) if(p.Framed) n++;
+            kg=Owed.Kg;
             return n;
+        }
+        // The same in blocks and bars, without what is paid and waits for a robot.
+        internal HomeCost Owed
+        {
+            get
+            {
+                var due=default(HomeCost);
+                foreach(var p in Parts.Values) due+=HomeCost.Due(p);
+                if(Queued is HomePart pending) due-=HomeCost.Due(pending);
+                foreach(var crew in Crews.Values)
+                    foreach(var u in crew.Units) if(u.Task==RobotTask.Frame) due-=HomeCost.Due(u.Frame);
+                return due;
+            }
         }
 
         // Plain metres, as the terrain mesh is laid out flat.
@@ -522,8 +532,25 @@ namespace Heliopause
 
         internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site) => Commit(edit,world,out site,null);
 
-        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack)
+        // Steel and glass within reach: the pack, and the stores of the own ship if it stands near.
+        internal static HomeCost Bars(ItemStore pack,ItemStore ship) => new(0,Held(pack,ship,Substance.Steel),Held(pack,ship,Substance.Glass));
+        static int Held(ItemStore pack,ItemStore ship,Substance s) => (pack?.Holds(Stuff.Item(s))??0)+(ship?.Holds(Stuff.Item(s))??0);
+        // Moves bars after a run. Says how many found no room.
+        static int Shift(ItemStore pack,ItemStore ship,Substance s,int n)
         {
+            var item=Stuff.Item(s);
+            for(;n<0;n++) if(!pack.Take(item)) ship?.Take(item);
+            if(n>0) n-=pack.Put(item,n,-1,Inventory.BeltSize);
+            if(n>0 && ship!=null) n-=ship.Put(item,n,-1);
+            return n;
+        }
+        // Bars of the last edit that found no room and lie in the building stock now, by their weight.
+        internal int Spilled { get; private set; }
+
+        // Whoever comes without a pack is a guest, and pays the whole weight in blocks.
+        internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack,ItemStore ship=null)
+        {
+            Spilled=0;
             site=Find(edit.Site);
             if(edit.Site==0)
             {
@@ -537,11 +564,19 @@ namespace Heliopause
             // A run can roll back if the last affordable face leaves a roof unsupported.
             // Reserve whole crates here and open them only once the work stands.
             int carried=edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame or HomeAction.Expand?Carried(pack):0, left=carried;
+            // Bars are only counted until then as well, so a run that rolls back has moved none.
+            if(ship!=null)
+            {
+                site.Plan(Vector3.zero,out double e,out double n);
+                if(!world.ShipNear(edit.Peer,site.Anchor.World,e,n)) ship=null;
+            }
+            var had=Bars(pack,ship);
+            HomeCost? bars=pack!=null?had:null;
             var no=edit.Action switch
             {
-                HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change,ref left):Set(site,One(edit,edit.Kind),world,ref change,ref left),
-                HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change):Set(site,One(edit,HomeKind.None),world,ref change,ref left),
-                HomeAction.Set=>Set(site,edit,world,ref change,ref left),
+                HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change,ref left):Set(site,One(edit,edit.Kind),world,ref change,ref left,ref bars),
+                HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change):Set(site,One(edit,HomeKind.None),world,ref change,ref left,ref bars),
+                HomeAction.Set=>Set(site,edit,world,ref change,ref left,ref bars),
                 HomeAction.Move=>Move(site,edit,world),
                 HomeAction.Bundle=>Bundle(site,edit,world),
                 HomeAction.SetState=>SetState(site,edit,world,ref change),
@@ -552,12 +587,17 @@ namespace Heliopause
                 HomeAction.Repair=>Repair(site,edit,world),
                 HomeAction.Lift=>Lift(site,edit,world),
                 HomeAction.Expand=>Expand(site,edit,world,ref left),
-                HomeAction.Frame=>Order(site,edit,world,ref left),
+                HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
             };
             if(no!=HomeRefusal.None) return no;
             for(int kg=left;kg<carried;kg+=Items.KitKg) pack.Take(Inventory.Tool.Kit);
+            if(bars is HomeCost now)
+            {
+                Spilled=Shift(pack,ship,Substance.Steel,now.Steel-had.Steel)+Shift(pack,ship,Substance.Glass,now.Glass-had.Glass);
+                if(Spilled>0) Pay(site,edit.Peer,-Spilled,world,!site.Standing && site.Fittings.Count==0);
+            }
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
             if(edit.Action is HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
@@ -907,7 +947,7 @@ namespace Heliopause
             return stands;
         }
 
-        HomeRefusal Set(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref int carried)
+        HomeRefusal Set(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref int carried,ref HomeCost? bars)
         {
             Faces=0;
             change.Action=HomeAction.Set;
@@ -917,12 +957,16 @@ namespace Heliopause
             Weigh(site,edit,world);
             if(plan.Count==0 || site.Parts.Count==0 && plan[0].now.Key!=HomeShape.Origin) return Left!=HomeRefusal.None?Left:HomeRefusal.Changed;
             int before=site.Stock, mine=Stock(edit.Peer), theirs=Stock(site.Owner), last=site.Parts.Count, paid=0;
+            var broke=HomeRefusal.None;
             bool cleared=false, shape=false;
             foreach(var (was,now) in plan)
             {
                 last+=(now.Kind!=HomeKind.None?1:0)-(was.Kind!=HomeKind.None?1:0);
-                int kg=(now.Kind==HomeKind.None?0:HomeShape.Kg(now))-(was.Kind==HomeKind.None?0:HomeShape.Kg(was));
-                if(Pay(site,edit.Peer,kg,world,ref carried,last==0 && site.Fittings.Count==0)!=HomeRefusal.None) { if(Left==HomeRefusal.None) Left=HomeRefusal.Stock; break; }
+                var cost=HomeCost.Of(now)-HomeCost.Of(was);
+                broke=bars is HomeCost have?cost.Short(have):HomeRefusal.None;
+                if(broke==HomeRefusal.None) broke=Pay(site,edit.Peer,bars.HasValue?cost.Blocks:cost.Kg,world,ref carried,last==0 && site.Fittings.Count==0);
+                if(broke!=HomeRefusal.None) { if(Left==HomeRefusal.None) Left=broke; break; }
+                if(bars.HasValue) bars=bars.Value-cost;
                 cleared|=now.Kind==HomeKind.None || was.Kind!=HomeKind.None && was.Kind!=now.Kind;
                 shape|=was.Kind!=now.Kind;
                 paid++;
@@ -940,7 +984,7 @@ namespace Heliopause
                     site.Stock=before;
                     if(stores.ContainsKey(edit.Peer)) stores[edit.Peer]=mine;
                     if(stores.ContainsKey(site.Owner)) stores[site.Owner]=theirs;
-                    return HomeRefusal.Stock;
+                    return broke;
                 }
             }
             if(shape) Bear(site,world);
@@ -1372,6 +1416,7 @@ namespace Heliopause
 
         internal static string Explain(HomeRefusal why) => why switch
         {
+            HomeRefusal.Steel=>"Not enough steel in your pack or a ship nearby", HomeRefusal.Glass=>"Not enough glass in your pack or a ship nearby",
             HomeRefusal.Stock=>"Not enough stock", HomeRefusal.Reach=>"Out of reach", HomeRefusal.Steep=>"Too steep",
             HomeRefusal.Water=>"Too close to the water", HomeRefusal.GroundHigh=>"Ground too high here", HomeRefusal.Tree=>"Tree in the way",
             HomeRefusal.Rock=>"Rock in the way", HomeRefusal.Ship=>"Too close to the ship", HomeRefusal.Loose=>"Nothing holds it up",

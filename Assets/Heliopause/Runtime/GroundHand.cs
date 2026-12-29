@@ -80,7 +80,8 @@ namespace Heliopause
                 }
                 return new(kind,form,start,run,kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,
                     kind==GroundKind.Dig && (form==GroundForm.Ramp || form==GroundForm.Plane && lie!=0)?
-                        GroundField.Slanted(far>(form==GroundForm.Ramp?.5f:.1f)?run.y/far:lie):crest,time);
+                        GroundField.Slanted(far>(form==GroundForm.Ramp?.5f:.1f)?run.y/far:lie):
+                    kind==GroundKind.Dig && form==GroundForm.Round && GroundMatter.Runs(World,start.x,start.z)?GroundChange.Runs:crest,time);
             }
         }
 

@@ -4,10 +4,10 @@ import { facts } from "../../lib/source";
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
 export default {
   name: "Vesper",
-  kind: "World",
+  order: 2,
   since: "0008",
   changed: "0165",
-  related: ["system", "ochre", "lumen", "rime", "swift"],
+  related: ["system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
   facts: facts("vesper"),

@@ -176,29 +176,46 @@ namespace Heliopause
             string[] names={"Spine","SuitHelmet","LeftArm pivot","RightArm pivot","LeftForearm pivot","RightForearm pivot","LeftGlove pivot","RightGlove pivot",
                 "LeftLeg pivot","RightLeg pivot","LeftShin pivot","RightShin pivot","LeftBoot pivot","RightBoot pivot"};
             var worst=new float[names.Length];
-            float turned=0;
+            float turned=0, drift=0;
+            Vector3 lastLeft=default,lastRight=default;
+            bool liftedLeft=false,liftedRight=false;
             var air=typeof(CrewSuit).GetField("lungs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
             var bones=new Unity.Collections.NativeArray<SuitPose.Bone>(SuitPose.Bones,Unity.Collections.Allocator.Persistent);
             foreach(var (velocity,crouch) in new[]{(Vector3.zero,false),(Vector3.forward*1.3f,false),(Vector3.forward*Footing.GroundSprint,false),
                 (Vector3.back*1.1f,false),(Vector3.right*1.2f,false),(new Vector3(-1,0,1),false),(Vector3.forward*.8f,true)})
             for(int i=0;i<90;i++)
             {
-                suit.Show(at,Quaternion.identity,12,velocity,false,crouch,1/60f);
-                mine.Step(velocity,true,crouch,12,1,i==0 && velocity==Vector3.zero,1/60f);
+                bool pivot=velocity==Vector3.zero;
+                var facing=Quaternion.Euler(0,pivot?Mathf.Clamp(60-Mathf.Abs(i-30)*2,0,60):0,0);
+                if(pivot && i==19) { suit.Hide(); suit.Adopt(mine); }
+                suit.Show(at,facing,12,velocity,false,crouch,1/60f);
+                mine.Step(velocity,facing,true,crouch,12,1,i==0 && pivot,1/60f);
+                if(pivot)
+                {
+                    if(!suit.Legs(out _,out var left,out _,out var right,out _,out _)) throw new InvalidOperationException("Missing boots");
+                    if(Vector3.Dot(right-left,facing*Vector3.right)<.15f) throw new InvalidOperationException("Crossed boots");
+                    if(i>0) drift=Mathf.Max(drift,Mathf.Min(Vector3.Distance(left,lastLeft),Vector3.Distance(right,lastRight)));
+                    liftedLeft|=left.y>at.y+.04f;
+                    liftedRight|=right.y>at.y+.04f;
+                    lastLeft=left;
+                    lastRight=right;
+                }
                 SuitPose.Solve(mine,float2.zero,game.Feet.SuitRest,((Respiration)air.GetValue(suit)).Swell,bones,0);
-                if(i<30) continue;
+                if(!pivot && i<30) continue;
                 var root=GameObject.Find("Crew 1").transform.Find("Walking suit");
                 foreach(var t in root.GetComponentsInChildren<Transform>())
                 {
                     int k=Array.IndexOf(names,t.name);
                     if(k<0) continue;
                     var b=bones[k];
-                    var expected=at+(Vector3)(math.rotate(b.Turn,SuitPose.Pivot(k))+b.Shift.xyz);
+                    var expected=at+facing*(Vector3)(math.rotate(b.Turn,SuitPose.Pivot(k))+b.Shift.xyz);
                     worst[k]=Mathf.Max(worst[k],(t.position-expected).magnitude);
-                    if(k!=1) turned=Mathf.Max(turned,Quaternion.Angle(t.rotation,b.Turn));
+                    if(k!=1) turned=Mathf.Max(turned,Quaternion.Angle(t.rotation,facing*(Quaternion)b.Turn));
                 }
             }
             Debug.Log("LOOK crowd pose error mm "+string.Join(" ",names.Select((n,i)=>FormattableString.Invariant($"{n.Replace(" pivot","")}:{worst[i]*1000:F2}")))+FormattableString.Invariant($" turn {turned:F3} deg"));
+            Debug.Log($"LOOK crowd turn support drift {drift*1000:F2} mm, lifted {liftedLeft}/{liftedRight}");
+            if(!liftedLeft || !liftedRight || drift>.001f) throw new InvalidOperationException("Standing turn lost its footing.");
             if(worst.Max()>.001f || turned>.2f) throw new InvalidOperationException("The crowd no longer walks like the suit.");
             suit.Dispose();
             bones.Dispose();
@@ -244,6 +261,25 @@ namespace Heliopause
                     var f=crowd.Figure(kind);
                     Debug.Log(FormattableString.Invariant($"LOOK {f.Name} {f.Seconds:F2} s ({f.Laps}). Triangles {string.Join("/",f.Levels.Select(l=>l.Triangles))} strays mm {string.Join("/",f.Levels.Select(l=>(l.Slack*1000).ToString("F1")))}"));
                 }
+            }
+            if(Wanted("crowd-turn"))
+            {
+                using var friend=new CrewSuit(game,1);
+                var centre=new Vector3(side*12,0,-6);
+                var view=Quaternion.LookRotation(new Vector3(-side,0,.5f));
+                Floor(centre-view*Vector3.right*.78f,out var a);
+                Floor(centre+view*Vector3.right*.78f,out var b);
+                var eye=(a+b)*.5f+Vector3.up*1.45f;
+                Look(eye-view*Vector3.forward*3.3f,eye-Vector3.up*.56f,37);
+                for(int i=0;i<=20;i++)
+                {
+                    var turn=view*Quaternion.Euler(0,130+2*i,0);
+                    friend.Show(a,turn,0,Vector3.zero,false,false,1/60f);
+                    crowd.Walk(2,2,b,view*Quaternion.Euler(0,230-2*i,0),Vector3.zero,0,false,true,true,true);
+                    crowd.Draw(game.eyes,1/60f);
+                    yield return frames(1);
+                }
+                save("crowd-turn");
             }
             Gather(1000,other);
             if(Wanted("crowd-levels")) yield return LevelsSheet(light,false);

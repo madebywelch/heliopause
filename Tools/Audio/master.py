@@ -9,7 +9,9 @@ an even level and a quiet seam for a loop, one clean attack for a one-shot.
 A recipe can name its take, counted from 0, where the level alone picks wrong:
 a drifting tone can be as even as a steady one.
 Each clip takes the loudness of its synthesised stand-in, if Build/Audio/Standins
-has one, so replacing a sound does not upset the mix.
+has one, so replacing a sound does not upset the mix. A recipe can set it with
+loudDb, so the takes of one cue match, and let a one-shot run out with decay,
+the seconds in which it falls to a third.
 Clips over five seconds are stored as Vorbis, shorter ones as 16-bit PCM.
 """
 import json
@@ -55,12 +57,16 @@ def loop(x, seconds):
     return body, -(np.std(decibels) + join)
 
 
-def shot(x, seconds):
+def shot(x, seconds, decay=None):
     level, n = envelope(x)
     top = level.max()
     loud = np.flatnonzero(level > .12 * top)
     start = max(0, loud[0] * n - int(.004 * RATE))
     x = x[start:start + int(seconds * RATE)].copy()
+    if decay:
+        # Generated debris keeps falling evenly. This lets it run out like one load.
+        x *= np.exp(-np.arange(len(x)) / RATE / decay)[:, None]
+        top = envelope(x)[0].max()
     level, n = envelope(x)
     # A second attack almost as strong as the first is another footstep.
     rises = np.flatnonzero((level[4:] > .5 * top) & (level[4:] > 3 * level[:-4]))
@@ -147,9 +153,10 @@ def main(manifests):
                     if music:
                         scored.append((0, x))
                     else:
-                        x, score = (loop if clip.get("loop") else shot)(x, clip["seconds"])
+                        x, score = loop(x, clip["seconds"]) if clip.get("loop") else shot(x, clip["seconds"], clip.get("decay"))
                         scored.append((score, x))
-                name = clip["file"].removesuffix(".wav") + (str(number + 1) if variants > 1 else "")
+                numbered = variants > 1 and (number > 0 or not clip.get("unnumberedFirst"))
+                name = clip["file"].removesuffix(".wav") + (str(number + 1) if numbered else "")
                 if not scored:
                     print("MISSING", name)
                     continue
@@ -159,7 +166,8 @@ def main(manifests):
                     x = x.mean(axis=1, keepdims=True)
                 if "lowCut" in clip:
                     x = lowcut(x, clip["lowCut"])
-                x = levelled(x, None if music else standin(name), 10 ** (clip.get("peakDb", -3) / 20))
+                wanted = 10 ** (clip["loudDb"] / 20) if "loudDb" in clip else None if music else standin(name)
+                x = levelled(x, wanted, 10 ** (clip.get("peakDb", -3) / 20))
                 target = install(clip, name, x)
                 print(f"{target.relative_to(AUDIO)} {len(x) / RATE:.2f}s rms {20 * np.log10(np.sqrt(np.mean(x * x)) + 1e-9):.1f} dB score {score:.2f}")
 

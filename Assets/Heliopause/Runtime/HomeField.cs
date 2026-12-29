@@ -453,12 +453,24 @@ namespace Heliopause
             return carry && Host?kg+HomeLedger.Carried(game.Pack.Store):kg;
         }
 
+        // Steel and glass for this home, and what a part costs whoever asks. A guest pays in blocks alone.
+        internal HomeCost Bars(HomeSite site)
+        {
+            if(!Host) return default;
+            if(site==null) return HomeLedger.Bars(game.Pack.Store,game.Stores);
+            site.Plan(Vector3.zero,out double e,out double n);
+            return HomeLedger.Bars(game.Pack.Store,ShipNear(game.FreightPeer,site.Anchor.World,e,n)?game.Stores:null);
+        }
+        internal HomeCost Price(in HomeCost cost) => Host?cost:cost.Flat;
+
         // Every change goes through here, alone or in a crew.
         internal HomeRefusal Submit(HomeEdit edit)
         {
             edit.Peer=game.FreightPeer;
             if(!Host) return game.Crew.Get<CrewHomes>().Request(edit);
-            return Ledger.Commit(edit,this,out _,game.Pack.Store);
+            var no=Ledger.Commit(edit,this,out _,game.Pack.Store,game.Stores);
+            if(Ledger.Spilled>0) game.CrewNotice($"No room for {Ledger.Spilled} bars. They are building stock now");
+            return no;
         }
 
         // Runs on every machine, for its own edits and for those it hears of.

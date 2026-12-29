@@ -332,7 +332,8 @@ namespace Heliopause
                 game.transform.position=root.position-root.right*1.2f;
                 game.eyes.transform.SetPositionAndRotation(game.transform.position+root.up*1.6f,Quaternion.LookRotation(root.position+root.up*.6f-game.transform.position-root.up*1.6f));
                 Physics.SyncTransforms();
-                Call(game,"MountTrike");
+                if(trike.Servicing) trike.ToggleService();
+                game.Mount(trike);
                 if(!trike.Riding) throw new InvalidOperationException("Could not mount");
             }
             Mount();

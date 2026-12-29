@@ -247,12 +247,20 @@ def flicker(D):
         if all(tree.ray_cast(V(q + n[i] * .002), V(w).normalized(), .25)[0] for w in [n[i], *(n[i] + g.normal(size=(6, 3)) * .7)]): continue                  # covered, nobody sees it
         depth = float(W.hull.inside(*[np.array([c]) for c in q])[0])
         if .004 < depth < W.SKIN - .01 and max(float(np.asarray(f(*[np.array([c]) for c in q])).ravel()[0]) for f in OPENINGS) < 0: continue          # inside the wall of the hull
-        up = tree.ray_cast(V(q + n[i] * .002), V(n[i]))[1]
+        hit, up, _, _ = tree.ray_cast(V(q + n[i] * .002), V(n[i]))
         if up and up.dot(V(n[i])) > 0: continue                                                         # under a box that stands on it
         for _ in range(4):
             h, _, j, l = tree.ray_cast(at, d, left)
             if h is None: break
-            if j != i and who[j] != who[i] and n[i][2] > -.9 and abs(n[j] @ n[i]) > .999 and not (n[j] @ n[i] < 0 and n[i][2] > .9): bad.setdefault(tuple(sorted((who[i], who[j]))), []).append(tuple(round(float(c), 2) for c in q)); break
+            alignment = n[j] @ n[i]
+            if who[j] != who[i] and n[i][2] > -.9 and abs(alignment) > .999 and not (alignment < 0 and n[i][2] > .9):
+                if alignment < 0:
+                    # At a butt joint the next board's entry can tie the covering board's exit.
+                    # Check both faces at the hit, even beyond the short visibility rays.
+                    if hit is not None and any(who[k] == who[j] and normal.dot(V(n[i])) > 0
+                                               for _, normal, k, _ in tree.find_nearest_range(hit, .0001)): break
+                bad.setdefault(tuple(sorted((who[i], who[j]))), []).append(tuple(round(float(c), 2) for c in q))
+                break
             at = h + d * 1e-5; left -= l + 1e-5
     bad = {k: v for k, v in bad.items() if len(v) > 4}; say(not bad, "no two paints lie in one plane, asked at 200000 places", "".join(f"\n     {a} and {b}: {len(v)} at {v[0]}, {v[-1]}" for (a, b), v in sorted(bad.items(), key=lambda q_: -len(q_[1]))[:25]))
 

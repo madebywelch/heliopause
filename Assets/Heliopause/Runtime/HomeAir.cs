@@ -19,6 +19,10 @@ namespace Heliopause
             internal bool Exposed;   // Joined to the open air through a door.
             internal bool Pumping;
             internal int Cells => Room.Cells.Count;
+
+            // In a sealed room pressure raises the oxygen cap faster than the pump adds oxygen.
+            internal double SecondsToOpen(float share) =>
+                (OutsideAir.Ample-Oxygen)*Cells/(FillOxygen*Units*share);
         }
 
         // A door joins two rooms, or a room and the open air.

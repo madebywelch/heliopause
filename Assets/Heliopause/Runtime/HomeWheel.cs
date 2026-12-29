@@ -185,9 +185,11 @@ namespace Heliopause
                     Text(key.x-16,key.y-14,BeltKeys[i],14,chosen?Brass:Ivory,32,true);
                 }
                 string title=HomeWheel.Name(parts[i]);
-                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":$"{HomeShape.Kg(parts[i])} kg";
+                string cost=parts[i]==HomeWheel.Room?"Draw it":parts[i]==HomeKind.Pad?$"{PadWork.Plates*Items.KitKg} kg":HomeShape.Fitted(parts[i])?$"{HomeShape.Kg(parts[i])} kg":game.Home.Price(HomeCost.Of(parts[i])).Words;
                 Text(at.x-75,at.y+12,title,17,chosen?Color.white:Ivory,150,true);
-                Text(at.x-75,at.y+33,cost,13,chosen?Brass:SteelText,150,true);
+                // The segments at the bottom are too narrow for blocks and bars on one line.
+                var lines=cost.Split(" + ");
+                for(int n=0;n<lines.Length;n++) Text(at.x-75,at.y+33+16*n,lines[n],13,chosen?Brass:SteelText,150,true);
             }
             // Show all pages before the first click, even at the largest text setting.
             int pages=HomeWheel.Pages.Length;
@@ -202,6 +204,7 @@ namespace Heliopause
             Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
             Text(middle.x-80,middle.y-32,"Stock",14,SteelText,160,true);
             Text(middle.x-80,middle.y-9,$"{game.Build.Stock:N0} kg",19,Ivory,160,true);
+            if(game.Build.Bars is { Kg:>0 } bars) Text(middle.x-80,middle.y+17,bars.Words,13,SteelText,160,true);
             if(wheel.Push.magnitude>.08f)
             {
                 var tip=middle+new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(52,WheelHub-13,Clamp01(wheel.Push.magnitude));

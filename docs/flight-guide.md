@@ -399,7 +399,7 @@ Hold **O** to inspect the local ship. Internal structure shows through the press
 
 ## Build a home
 
-Your ship carries 1,200 kg of building stock and one shelter kit. Stand outside within 60 m of the ship, or of a home with stock of its own.
+Your ship carries 1,200 kg of building stock and one shelter kit. In Free flight 50 steel and 50 glass lie in the ship stores as well. Stand outside within 60 m of the ship, or of a home with stock of its own.
 
 Press **5** for the shelter kit. Look at open ground and click. Six panels unfold into a closed room in about eight seconds, with a lamp, an air unit and a door on your side. Hold **X** to fold it again.
 
@@ -415,6 +415,7 @@ The wheel has three pages of eight, for the shell, the machines and what you liv
 
 With a single part in the hand, hold the button and look or walk along to lay a row. Outer walls come first. For a wall inside, look at its line on the floor, or press **T** to step to the next place. Clicking twice on the same spot sets one part. The mouse wheel turns a part. The first floor goes anywhere the ground allows, and **Option** with the wheel raises it. Everything after it snaps to what stands. Within ten meters of your home the next room joins it. Hold **Option** to start a second home there. A part that does not fit turns amber and the card says why. Decks reach the ground on legs up to three meters long, and a door above the ground brings its own steps.
 
+- Walls, decks, roofs and steps are blocks from your building stock. A door also takes 10 steel and a window 10 glass, due when you close the frame. They come out of your pack, or out of the ship stores if the ship stands within 60 m. Taking the part down gives them back. On a crew flight a guest still pays the whole weight in blocks.
 - A frame holds no air, keeps no rain out and carries no lamp. Close it first.
 - **F** lifts the part you look at so that you can set it down elsewhere. **C** copies it. Hold **X** to take it down. You always get the full weight back.
 - A roof reaches three cells from a wall, so a hall can be 18 m wide without columns. A part that carries something stays until you take that away.
@@ -728,11 +729,20 @@ Rejoin a running session from the same installation and host address to get your
 
 ### Windows
 
-Use 64-bit Windows 10 or 11 and a graphics card with Direct3D 12 feature level 12.1 or Vulkan support.
+[Download for Windows](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe)
 
-1. Download [HeliopauseSetup.exe](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe) and open it. If Windows blocks it, keep your security settings in place and report the exact message.
-2. Choose **Install**. The launcher installs for your account and adds Heliopause to the Start menu and desktop. The first download needs an internet connection.
-3. Choose **Play**. Include the four-digit build number in feedback so we can reproduce it on the same version.
+You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan, and internet access for the first download.
+
+1. **Open the file**. In Downloads, double-click **HeliopauseSetup.exe**.
+2. **Check the blue window**. You may see **Windows protected your PC**. This is expected because Heliopause is new and the installer is unsigned.
+
+   Only continue if you downloaded the file from **heliopause-dl.madebywelch.com**. Click **More info**, check that the app is **HeliopauseSetup.exe**, then click **Run anyway**.
+
+   If **Smart App Control** blocks the file, there is no **Run anyway** button. This PC can’t run Heliopause yet. Leave your protection on.
+
+3. **Install and play**. Choose **Install**. When the game finishes downloading, choose **Play**.
+
+The launcher installs for your account and adds Heliopause to the Start menu and desktop. Include the four-digit build number in feedback so we can reproduce it on the same version.
 
 Reopen Heliopause to check for updates. **What is new** lists changes for the displayed build. The launcher downloads changed pieces and waits for you to close the game before finishing an update. **Pause** suspends the transfer and **Go on** resumes it. You can play an installed build offline.
 

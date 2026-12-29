@@ -341,6 +341,14 @@ namespace Heliopause
                 yield break;
             }
             Require(Fleet.Active==Ship && game.Model.Type==Ship && game.Hull==Ship,"the pilot flies the Dray");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_DRAY_DESCENT")=="1")
+            {
+                yield return FastDescent();
+                Debug.Log("PASS completed");
+                SessionState.SetBool(Running,false);
+                EditorApplication.Exit(0);
+                yield break;
+            }
             yield return Standing();
             yield return Shifting();
             Rain();
@@ -749,6 +757,28 @@ namespace Heliopause
         {
             for(float t=0;t<seconds;t+=Frame) { Input(default,hands); yield return null; }
             Input();
+        }
+
+        static IEnumerator FastDescent()
+        {
+            var home=LandingSite.Current;
+            var legs=game.damage.skin.GetComponent<LandingGear>();
+            Set("Seat",Expedition.Station.Helm);
+            game.StopTurn(Quaternion.identity);
+            game.Local.ManualEntry(home.Latitude,home.Longitude,home.Deck+550,Vector3.zero);
+            game.HelmAction("Gear");
+            yield return Until(()=>!game.GearDown && legs.Extension==0,4,"the pilot folds the legs");
+            game.Local.ManualEntry(home.Latitude,home.Longitude,home.Deck+500,Vector3.zero);
+            game.HelmAction("Gear");
+            yield return Until(()=>game.GearDown && legs.Extension==1,4,"legs lowered at 500 m");
+            game.Local.ManualEntry(home.Latitude,home.Longitude,game.Local.Position.y,Vector3.down*100);
+            for(float t=0;t<10 && game.damage.LegsIntact==4;t+=Frame)
+            {
+                Input();
+                yield return null;
+                if(!game.GearDown || legs.Extension!=1) Require(false,"legs stay out throughout the fast descent");
+            }
+            Require(game.damage.LegsIntact<4 && game.Local.Position.y<home.Deck+5,"the extended legs take the impact");
         }
 
         static IEnumerator Flight()

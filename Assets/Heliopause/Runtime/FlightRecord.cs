@@ -338,7 +338,8 @@ namespace Heliopause
         void Reopen(in FlightRecord flight)
         {
             GearDown=flight.Gear;
-            gearKept=!GearDown && flight.GearKept;
+            gearKept=flight.GearKept && (!GearDown || Hull==ShipType.Dray);
+            gearLoadWarned=false;
             doorsLocked=flight.Locked;
             boarding=flight.Boarding;
             open=flight.Hatch;

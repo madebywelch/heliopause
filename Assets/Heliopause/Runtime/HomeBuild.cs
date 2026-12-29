@@ -32,7 +32,12 @@ namespace Heliopause
         // Aboard there is no aim to sample, and a nearby home no longer supplies the tool.
         int available;
         internal int Stock { get => Active?available:Ledger.Stock(game.FreightPeer); private set => available=value; }
-        internal int Cost { get; private set; }
+        internal int Cost => Price.Blocks;
+        // What the part in hand takes here, and the bars there are for it.
+        internal HomeCost Price { get; private set; }
+        internal HomeCost Bars => Field.Bars(Active?purse:null);
+        internal bool Scarce => (Ready && Drawing?Whole:Price).Beyond(new HomeCost(Stock)+Bars).Kg>0;
+        HomeSite purse; // The home that the stock on the card is counted for.
         internal float Undoing { get; private set; }
         // How many places the look could mean. The first is shown.
         internal int Offered => choices.Count;
@@ -675,19 +680,22 @@ namespace Heliopause
             bool there=site.Parts.TryGetValue(key,out var old);
             // With E held a click on a frame of the same kind closes that one.
             if(there && (!old.Framed || solidly && old.Kind==kind)) return false;
-            return !solidly || HomeShape.Kg(kind)-(there?HomeShape.FrameKg:0)>Stock;
+            var cost=Field.Price(HomeCost.Of(kind)-new HomeCost(there?HomeShape.FrameKg:0));
+            return !solidly || cost.Blocks>Stock || cost.Short(Field.Bars(site))!=HomeRefusal.None;
         }
 
         void Judge()
         {
             Aimed=set && site!=null;
-            if(!Aimed) { Why=HomeRefusal.None; Cost=0; return; }
+            if(!Aimed) { Why=HomeRefusal.None; Price=default; return; }
             Stock=Field.BuildStock(site,Kind!=HomeKind.Pad);
+            purse=site;
             if(Drawing) { Measure(); return; }
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);
-            Cost=Kit || moveSite!=null?0:Kind==HomeKind.Pad?PadWork.Plates*Items.KitKg:HomeShape.Fitted(Kind)?HomeShape.Kg(Kind):HomeShape.Kg(now)-(site.Parts.TryGetValue(key,out var old)?HomeShape.Kg(old):0);
+            Price=Kit || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?new(HomeShape.Kg(Kind)):
+                Field.Price(HomeCost.Of(now)-(site.Parts.TryGetValue(key,out var old)?HomeCost.Of(old):default));
             if(!state.Equals(tested) || Time.time>asked)
             {
                 tested=state;
@@ -699,6 +707,7 @@ namespace Heliopause
                 if(Why==HomeRefusal.None && edit.Kind is HomeKind.Panel or HomeKind.PowerPost && moveSite==null && site.Has(edit.Kind)) Why=HomeRefusal.Single;
                 if(Why==HomeRefusal.None && edit.Kind==HomeKind.Dock && moveSite==null && site.FreeSocket(2)<0) Why=HomeRefusal.Sockets;
                 if(Why==HomeRefusal.None && Cost>Stock && Kind!=HomeKind.Pad) Why=HomeRefusal.Stock;
+                if(Why==HomeRefusal.None) Why=Price.Short(Bars);
             }
             if(site==draft && !HomeShape.Fitted(Kind)) Survey(); else counted=0;
             Forecast();

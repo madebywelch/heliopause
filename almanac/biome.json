@@ -1,5 +1,7 @@
 {
-  "files": { "includes": ["app/**", "lib/**", "content/**", "*.mjs", "next.config.ts"] },
+  "files": {
+    "includes": ["app/**", "lib/**", "content/**", "*.mjs", "next.config.ts", "!lib/discovered.ts"]
+  },
   "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": { "rules": { "performance": { "noImgElement": "off" } } }

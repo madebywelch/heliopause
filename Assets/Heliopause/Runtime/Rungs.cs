@@ -468,6 +468,12 @@ namespace Heliopause
                         game.Swivel(heading*(s-turned));
                         turned=s;
                         feet.phase=Repeat(.5f+2*t,2);
+                        if(t==1 && Door)
+                        {
+                            phase=Phase.Back;
+                            Cross(t);
+                            break;
+                        }
                         if(feet.suit) feet.rig.Pose(feet.phase,Vector3.back,.45f,Sin(PI*t),0,0,0,true,0,breath:game.Visor.Lungs.Swell);
                         if(t==1) phase=Phase.Back;
                         break;
@@ -537,7 +543,15 @@ namespace Heliopause
                     first.y=SmoothStep(lead.y,onto.y,InverseLerp(.06f,.25f,s))+.10f*Sin(PI*InverseLerp(.02f,.40f,s));
                 }
                 else first=Arc(lead,onto,InverseLerp(.02f,.40f,s),.10f);
-                var second=Arc(trail,endTrail,InverseLerp(.42f,.86f,s),.16f);
+                Vector3 second;
+                if(Door)
+                {
+                    // Pull the trailing toe out from under the bar before lifting it over the sill.
+                    static float Part(float s,float from,float to) => SmoothStep(0,1,InverseLerp(from,to,s));
+                    second=Vector3.Lerp(trail+way.Out*(.12f*Part(s,.40f,.50f)),endTrail,Part(s,.58f,.94f));
+                    second.y=Lerp(trail.y,endTrail.y+.04f,Part(s,.46f,.66f))-.04f*Part(s,.64f,.94f);
+                }
+                else second=Arc(trail,endTrail,InverseLerp(.42f,.86f,s),.16f);
                 var (a,b)=way.Hands(top);
                 // Up the rails with the body, and off them at the end.
                 if(way.RailTop>0)

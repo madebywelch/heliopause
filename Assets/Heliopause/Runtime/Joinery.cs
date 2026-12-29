@@ -467,7 +467,11 @@ namespace Heliopause
                     if (other.open || other.progress>0) return "Close "+other.title+" first";
             if (activate)
             {
-                if (choice.bathroom) SetWet(!choice.open);
+                if (choice.bathroom)
+                {
+                    bool wide=!choice.open;
+                    game.Tools.Touch.Then(()=>SetWet(wide));
+                }
                 else
                 {
                     SetOpen(choice,!choice.open);

@@ -41,13 +41,13 @@ fn program_of(id: i32) -> Option<PathBuf> {
 }
 fn bundle(program: &Path) -> Option<&Path> { program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) }
 
-/// `open -W` lives as long as the game. A window of 1280 x 800, as the launcher before this one asked for.
+/// Wait on the game itself so the trial sees its exit status, not that of open -W.
 pub fn start(program: &Path) -> io::Result<Child> {
-    match bundle(program) {
-        Some(app) => Command::new("/usr/bin/open").arg("-W").arg("-n").arg(app)
-            .args(["--args", "-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "800"]).spawn(),
-        None => Command::new(program).spawn(),
+    let mut game = Command::new(program);
+    if bundle(program).is_some() {
+        game.args(["-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "800"]);
     }
+    game.spawn()
 }
 pub fn show(_id: u32, program: Option<&Path>) { if let Some(app) = program.and_then(bundle) { open(app); } }
 fn open(what: impl AsRef<std::ffi::OsStr>) { let _ = Command::new("/usr/bin/open").arg(what).status(); }

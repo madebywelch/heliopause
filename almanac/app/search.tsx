@@ -7,13 +7,12 @@ export default function Search({
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const results = index.filter((e) =>
-    query
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .every((word) => e.words.includes(word)),
-  );
+  const term = query.trim().toLowerCase();
+  const words = term.split(/\s+/);
+  const results = index.filter((entry) => words.every((word) => entry.words.includes(word)));
+  const exact = results.findIndex((entry) => entry.name.toLowerCase() === term);
+  if (exact > 0) results.unshift(...results.splice(exact, 1));
+  const target = exact >= 0 || results.length === 1 ? results[0] : undefined;
   return (
     <search
       className="search relative"
@@ -27,7 +26,7 @@ export default function Search({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (results.length === 1) location.assign(`/${results[0].id}/`);
+          if (target) location.assign(`/${target.id}/`);
           else setOpen(true);
         }}
       >
@@ -55,7 +54,7 @@ export default function Search({
           }}
         />
       </form>
-      {open && query.trim() && (
+      {open && term && (
         <div className="results absolute right-0 z-10">
           {results.map((e) => (
             <a className="flex justify-between" key={e.id} href={`/${e.id}/`}>

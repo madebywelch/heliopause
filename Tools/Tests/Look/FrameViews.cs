@@ -83,7 +83,7 @@ namespace Heliopause
             yield return Drop();
             Require(Ledger.Sites.Count==0 && Ledger.Stock(0)==1200,"Z gives up a room before it is set");
             yield return Draw(a,b,20);
-            Require(game.Build.Size==(3,2) && game.Build.Card=="3 x 2 cells    950 kg to finish    you have 1,200",$"the card says what the room will take, {game.Build.Card}");
+            Require(game.Build.Size==(3,2) && game.Build.Card=="3 x 2 cells    950 blocks to finish    you have 1,230",$"the card says what the room will take, {game.Build.Card}");
             yield return hold("home-frame-draw");
             yield return Drop();
             Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==22 && Ledger.Stock(0)==1090,"letting go sets 22 frames for 110 kg");
@@ -130,9 +130,9 @@ namespace Heliopause
             Ledger.Provision(0,500);
             Look(World(site,new Vector3(3,1.6f,8)));
             yield return Down(Key.E);
-            for(int i=0;i<400 && !game.Message.Contains("short");i++) yield return frames(1);
-            int waits=site.Waiting(out int due);
-            Require(waits is >8 and <20 && game.Message==$"{due-Ledger.Stock(0)} kg short. {waits} frames wait",$"the stock runs out in the middle and one line says so, {game.Message}");
+            for(int i=0;i<400 && !game.Message.Contains("missing");i++) yield return frames(1);
+            int waits=site.Waiting(out _), due=site.Owed.Blocks;
+            Require(waits is >6 and <20 && game.Message==$"{due-Ledger.Stock(0)} blocks missing. {waits} frames wait",$"the stock runs out in the middle and one line says so, {game.Message}");
             yield return hold("home-frame-short");
             press(Array.Empty<Key>());
             yield return frames(3);
@@ -172,7 +172,7 @@ namespace Heliopause
             yield return Take(HomeWheel.Room);
             yield return Aim(World(site,new Vector3(-3,-.1f,0)));
             yield return frames(3);
-            Require(game.Build.Ready && game.Build.Card.StartsWith("1 x 1 cells    205 kg"),$"one more cell needs three walls, a deck and a roof, {game.Build.Card}");
+            Require(game.Build.Ready && game.Build.Card.StartsWith("1 x 1 cells    205 blocks"),$"one more cell needs three walls, a deck and a roof, {game.Build.Card}");
             yield return Click();
             yield return frames(3);
             Require(site.Parts.Count==27 && !site.Parts[K(0,0,0,1)].Framed,"and leaves the wall of the house alone");
@@ -266,7 +266,7 @@ namespace Heliopause
             yield return Pause(1);
             press(Array.Empty<Key>());
             yield return frames(4);
-            Require(site.Parts.Values.Count(p=>!p.Framed)==2 && site.Parts.Values.Count(p=>p.Kind==HomeKind.Window && !p.Framed)==2 && stock-Ledger.Stock(0)==70,$"E and two clicks finish two windows and nothing else, {30-site.Waiting(out _)} for {stock-Ledger.Stock(0)} kg");
+            Require(site.Parts.Values.Count(p=>!p.Framed)==2 && site.Parts.Values.Count(p=>p.Kind==HomeKind.Window && !p.Framed)==2 && stock-Ledger.Stock(0)==50,$"E and two clicks finish two windows and nothing else, {30-site.Waiting(out _)} for {stock-Ledger.Stock(0)} kg");
             yield return Tap(Key.Z);
             yield return frames(6);
             Require(site.Waiting(out _)==30 && site.Parts.Values.All(p=>p.Kind!=HomeKind.Window) && Ledger.Stock(0)==stock,"and one Z takes both back");

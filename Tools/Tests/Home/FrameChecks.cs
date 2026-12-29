@@ -10,7 +10,7 @@ namespace Heliopause
     // on one house, and what a look means. Failures come first.
     public static partial class HomeChecks
     {
-        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
+        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
 
         const byte Steel=HomePart.Frame;
         static HomeRefusal Lay(HomeLedger ledger,IHomeWorld world,HomeSite site,IEnumerable<HomeWish> run,int peer=0) =>
@@ -111,6 +111,15 @@ namespace Heliopause
             }
             Check(restored.Stock(0)==stock-100 && restored.Sites.Single().Crews[1].Units[0].Charge==.75f,
                 "Continue preserves the charge and the paid orders beside all sixteen plates");
+            // The same order called back and given again by somebody with a pack. It was paid in blocks before there were bars.
+            var pack=new ItemStore(ItemStore.Pack);
+            HomeRefusal Ours(byte recall) => ledger.Commit(new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision,
+                Key=door, Found=HomeKind.Door, FoundState=site.Parts[door].State, State=recall },world,out _,pack);
+            Check(Ours(1)==HomeRefusal.None && ledger.Stock(0)==stock-70 && pack.Holds(Inventory.Tool.Steel)==10,"a recalled door gives 30 blocks and ten steel");
+            Check(Ours(0)==HomeRefusal.None && site.Queued?.Key==door && ledger.Stock(0)==stock-100 && pack.Empty,"and takes them again when it is ordered");
+            Quiet(Ours(1)==HomeRefusal.None,"back once more");
+            pack.Clear();
+            Check(Ours(0)==HomeRefusal.Steel && site.Queued==null && ledger.Stock(0)==stock-70,"without steel no robot is sent for a door");
         }
 
         static void RunsOut()
@@ -205,12 +214,51 @@ namespace Heliopause
             Do(ledger,hill,site,HomeKind.Roof,K(0,0,3));
             hill.Near=false;
             pack.Add(kit);
+            pack.Put(Inventory.Tool.Glass,10,-1);
             untouched=pack.Revision;
             string before=Text(site);
             var swap=new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=new[]{
                 Clear(site,west),Want(K(1,0),HomeKind.Deck,0),Want(K(0,0,2,HomeShape.South),HomeKind.Window,0)} };
             Check(ledger.Commit(swap,hill,out _,pack)==HomeRefusal.Stock && Text(site)==before && site.Stock==0 &&
                 pack.Revision==untouched,"an affordable extra deck rolls back with its crate if the replacement wall cannot carry the roof");
+        }
+
+        // Doors take steel and windows glass, and both come back with the same weight.
+        static void Bars()
+        {
+            const Inventory.Tool steel=Inventory.Tool.Steel, glass=Inventory.Tool.Glass;
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            ItemStore pack=new(ItemStore.Pack), ship=new(ItemStore.Ship);
+            ushort south=K(0,0,2,HomeShape.South), west=K(0,0,2,HomeShape.West);
+            HomeRefusal Send(params HomeWish[] run) => ledger.Commit(new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=run },hill,out _,pack,ship);
+            int Kg() => ledger.Stock(0)+site.Stock+site.StandingKg+(int)Math.Round(pack.Kg+ship.Kg);
+            Quiet(Send(Want(south,HomeKind.Door),Want(west,HomeKind.Window))==HomeRefusal.None,"two frames without a bar");
+            Check(Send(Close(site,south))==HomeRefusal.Steel && Send(Close(site,west))==HomeRefusal.Glass && site.Waiting(out _)==2,"without bars a door names steel and a window glass");
+            pack.Put(steel,4,-1);
+            ship.Put(steel,6,-1);
+            ship.Put(glass,10,-1);
+            int all=Kg(), stock=ledger.Stock(0)+site.Stock;
+            hill.Near=false;
+            Check(Send(Close(site,south))==HomeRefusal.Steel && Kg()==all,"the stores of a ship that is far away do not count");
+            hill.Near=true;
+            Check(Send(Close(site,south),Close(site,west))==HomeRefusal.None && ledger.Stock(0)+site.Stock==stock-55 && pack.Empty && ship.Empty && Kg()==all,
+                "closing both takes 55 blocks, ten steel out of pack and ship and ten glass");
+            Check(Send(Clear(site,south))==HomeRefusal.None && pack.Holds(steel)==10 && ledger.Stock(0)+site.Stock==stock-20 && Kg()==all,"taking the door down gives 35 blocks and ten steel");
+            Check(Send(Want(south,HomeKind.Door,0))==HomeRefusal.None && pack.Empty && Kg()==all,"and it can be set again with them");
+            (pack.Open,ship.Open)=(0,0);
+            Check(Send(Clear(site,south))==HomeRefusal.None && pack.Empty && ship.Empty && ledger.Spilled==10 && Kg()==all,"bars without room lose no weight");
+            (pack.Open,ship.Open)=(uint.MaxValue,uint.MaxValue);
+            Check(ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.Door, Key=south },hill,out _)==HomeRefusal.None && Kg()==all,
+                "a guest closes a door for its weight in blocks");
+            // A run that rolls back has moved no bar.
+            Do(ledger,hill,site,HomeKind.Wall,west);
+            Do(ledger,hill,site,HomeKind.Roof,K(0,0,3));
+            pack.Put(steel,10,-1);
+            int seen=pack.Revision;
+            string before=Text(site);
+            Check(Send(Clear(site,south),Clear(site,west),Want(K(1,0,2,HomeShape.West),HomeKind.Window,0))==HomeRefusal.Glass && Text(site)==before && pack.Revision==seen,
+                "a run that ends without glass rolls back and moves no bar");
         }
 
         static string Text(HomeSite site) => string.Join(" ",site.Parts.Values.OrderBy(p=>p.Key).Select(p=>$"{p.Key}:{p.Kind}:{p.State}"));

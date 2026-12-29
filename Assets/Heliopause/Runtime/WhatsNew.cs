@@ -124,19 +124,32 @@ namespace Heliopause
                 return y;
             }
             y=Line(left+14,49,game.Hands.Say("What is new   /   Y closes"),15,Water,draw)+3;
+            float limit=Screen.height/GUI.matrix.m11-40-10;
             for(int i=0;i<Pages;i++)
             {
-                y=Line(left+14,y+4,"Build "+builds[i].build,14,i==0?Frost:Water,draw);
-                foreach(var line in builds[i].lines) y=Line(left+24,y,"·  "+KeyMap.Alt(line),14,Frost,draw);
+                // Keep the build heading with its first complete change.
+                var entry=builds[i];
+                if(entry.lines.Count==0) continue;
+                string heading="Build "+entry.build;
+                Color color=i==0?Frost:Water;
+                float top=Line(left+14,y+4,heading,14,color,false);
+                for(int j=0;j<entry.lines.Count;j++)
+                {
+                    float bottom=Line(left+24,top,"·  "+KeyMap.Alt(entry.lines[j]),14,Frost,draw,limit);
+                    if(bottom>limit) return y;
+                    if(j==0 && draw) Line(left+14,y+4,heading,14,color,true);
+                    y=top=bottom;
+                }
             }
             return y;
         }
 
-        float Line(float x,float y,string message,int size,Color color,bool draw)
+        float Line(float x,float y,string message,int size,Color color,bool draw,float limit=float.PositiveInfinity)
         {
             text.fontSize=size;
             text.normal.textColor=color;
             float width=Screen.width/GUI.matrix.m00-18-x-12, height=text.CalcHeight(new GUIContent(message),width);
+            if(y+height>limit) return y+height;
             if(draw && Hands.Signed(message)) PadSigns.Write(new Rect(x,y,width,height),message,game.Hands.Sony,color,text);
             else if(draw) GUI.Label(new Rect(x,y,width,height),message,text);
             return y+height;

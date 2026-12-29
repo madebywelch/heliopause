@@ -34,6 +34,8 @@ namespace Heliopause
         // Where the earth goes in and out, while the earth mover is in hand.
         internal Transform Nozzle => Current==Tool.Mover && mount.gameObject.activeSelf?mover?.Mouth:null;
         readonly VisorWipe wipe;
+        internal readonly TouchHand Touch;
+        internal void StopWipe() => wipe.End();
         static readonly Vector3 ScreenCenter=new(0,.124f,-.034f);
         static readonly Color White=CabinLight.Porcelain,Cyan=CabinLight.Sounding,
             Grid=CabinLight.Rule,Amber=CabinLight.Cabin;
@@ -63,6 +65,7 @@ namespace Heliopause
             hand=ToolGrip.Create(game,mount);
             cells=new CellHands(game,this,mount,hand);
             wipe=new VisorWipe(game,cells);
+            Touch=new TouchHand(game,this,cells);
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             void Finish(int i,string label,uint hex,float metal,float smooth)
             {
@@ -128,6 +131,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Touch.Dispose();
             wipe.Dispose();
             mover.Dispose();
             hand.Dispose();
@@ -395,6 +399,7 @@ namespace Heliopause
                 wipe.Drop();
                 if(wipe.Side>0) desired=Current;
             }
+            if(Touch.Side>0 && (desired!=Tool.None || laden || job!=null)) Touch.End();
             if(desired!=Tool.Mover && Current==Tool.Mover) cells.Left().Lent=false;
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
@@ -415,8 +420,9 @@ namespace Heliopause
                 if(cargo) cargo.gameObject.SetActive(job!=null);
                 if(Visible) items[(int)Current].gameObject.SetActive(true);
             }
-            wipe.Tick(spare,Current,dt);
-            bool used=Visible || job!=null || laden || wipe.Side>0;
+            wipe.Tick(spare && !Touch.Active,Current,dt);
+            Touch.Tick(dt);
+            bool used=Visible || job!=null || laden || wipe.Side>0 || Touch.Side>0;
             if(mount.gameObject.activeSelf!=used) mount.gameObject.SetActive(used);
             if(control) { game.HoldCrane(mount,hand,dt); return; }
             if(job!=null) { Carry(job,dt); return; }
@@ -588,7 +594,7 @@ namespace Heliopause
             else if(build.DrawingSurvey) p.Text(-47,-1,$"{build.SurveyKg:N0} kg",9,tint);
             else
             {
-                p.Text(-47,-1,sized?$"{build.Whole:0} kg":room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":$"{(build.Aimed?build.Cost:HomeShape.Kg(build.Kind))} kg",9,sized && build.Whole>build.Stock?Amber:tint);
+                p.Text(-47,-1,sized?build.Whole.Brief:room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":HomeShape.Fitted(build.Kind)?$"{HomeShape.Kg(build.Kind)} kg":(build.Aimed?build.Price:game.Home.Price(HomeCost.Of(build.Kind))).Brief,9,sized && build.Scarce?Amber:tint);
                 p.Text(33,-1,build.Kind==HomeKind.Pad?no?"NO":"":build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
             }
             p.Text(-47,-17,"STOCK",6.4f,Cyan);

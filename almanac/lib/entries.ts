@@ -1,9 +1,25 @@
-import swift from "../content/ship/swift";
-import system from "../content/system/system";
-import lumen from "../content/world/lumen";
-import ochre from "../content/world/ochre";
-import rime from "../content/world/rime";
-import vesper from "../content/world/vesper";
 import { catalog } from "./catalog";
-export const entries = catalog({ system, ochre, vesper, lumen, rime, swift });
+import { content } from "./discovered";
+
+export const entries = catalog(content);
 export const builds = [...new Set(Object.values(entries).flatMap((e) => [e.since, e.changed]))];
+export const index = Object.entries(entries).map(([id, e]) => ({
+  id,
+  name: e.name,
+  kind: e.kind,
+  words: [
+    e.name,
+    e.kind,
+    e.summary,
+    e.action,
+    ...e.facts.flat(),
+    ...e.sections.flatMap((s) => [s.heading, s.body, s.picture.alt]),
+    e.drawing?.caption,
+    e.drawing?.alt,
+    e.hero.alt,
+    e.since,
+    e.changed,
+  ]
+    .join(" ")
+    .toLowerCase(),
+}));

@@ -2,8 +2,8 @@
  "name": "almanac",
  "private": true,
  "scripts": {
-  "check": "biome check . && next typegen && tsc --noEmit && vitest run",
-  "build": "next build && node verify.mjs"
+  "check": "node discover.mjs && biome check . && next typegen && tsc --noEmit && vitest run",
+  "build": "node discover.mjs && next build && node verify.mjs"
  },
  "dependencies": {
   "next": "^16.5.3",

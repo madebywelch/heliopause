@@ -114,6 +114,12 @@ namespace Heliopause
                 OceanWorld.World=world;
                 bool any=ore.StartsWith("any",StringComparison.Ordinal);
                 if(!(any?OreSurvey.Any(world,ore[3]-'0',main,out var site):OreSurvey.Find(world,ore,main,out site))) continue;
+                if(cut && site.lode==null)
+                {
+                    Log($"Skipping cut for {name}: surface sand has no ore body");
+                    if(!shoot) continue;
+                    cut=false;
+                }
                 if(any) name+="-"+site.label;
                 game.Local.ManualEntry(site.shipX/OceanWorld.Radius,site.shipZ/OceanWorld.Radius,site.deck+3,Vector3.zero);
                 typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);

@@ -475,4 +475,46 @@ namespace Heliopause
             return !(Apart(ax) || Apart(ay) || Apart(bx) || Apart(by));
         }
     }
+
+    // What a part is made of, and what somebody has of it. The weight of a part is
+    // HomeShape.Kg and stays that. This only says how much of it is bars, a kilogram each.
+    internal readonly struct HomeCost
+    {
+        const int Fittings=10; // Bars in the leaf of a door or the pane of a window.
+        internal readonly int Blocks, Steel, Glass;
+        internal HomeCost(int blocks,int steel=0,int glass=0) => (Blocks,Steel,Glass)=(blocks,steel,glass);
+        internal int Kg => Blocks+Steel+Glass;
+        // The same weight in blocks alone. Guests pay so, because their bars are on another machine.
+        internal HomeCost Flat => new(Kg);
+
+        internal static HomeCost Of(HomeKind kind) => kind switch
+        {
+            HomeKind.Door=>new(HomeShape.Kg(kind)-Fittings,Fittings),
+            HomeKind.Window=>new(HomeShape.Kg(kind)-Fittings,0,Fittings),
+            _=>new(HomeShape.Kg(kind))
+        };
+        // Every frame is blocks. The bars are due when it is closed.
+        internal static HomeCost Of(in HomePart part) => part.Framed?new(HomeShape.FrameKg):Of(part.Kind);
+        internal static HomeCost Due(in HomePart part) => part.Framed?Of(part.Kind)-Of(part):default;
+
+        public static HomeCost operator +(in HomeCost a,in HomeCost b) => new(a.Blocks+b.Blocks,a.Steel+b.Steel,a.Glass+b.Glass);
+        public static HomeCost operator -(in HomeCost a,in HomeCost b) => new(a.Blocks-b.Blocks,a.Steel-b.Steel,a.Glass-b.Glass);
+
+        // The bars that are missing. Blocks are HomeRefusal.Stock and counted by the ledger.
+        internal HomeRefusal Short(in HomeCost have) => Steel>0 && Steel>have.Steel?HomeRefusal.Steel:Glass>0 && Glass>have.Glass?HomeRefusal.Glass:HomeRefusal.None;
+        internal HomeCost Beyond(in HomeCost have) => new(Math.Max(0,Blocks-have.Blocks),Math.Max(0,Steel-have.Steel),Math.Max(0,Glass-have.Glass));
+
+        // For the small screen in the hand.
+        internal string Brief => Steel>0?$"{Blocks} + {Steel} steel":Glass>0?$"{Blocks} + {Glass} glass":$"{Blocks} blocks";
+        internal string Words
+        {
+            get
+            {
+                string text=Blocks!=0 || Steel<=0 && Glass<=0?$"{Blocks:N0} blocks":"";
+                if(Steel>0) text+=(text.Length>0?" + ":"")+$"{Steel:N0} steel";
+                if(Glass>0) text+=(text.Length>0?" + ":"")+$"{Glass:N0} glass";
+                return text;
+            }
+        }
+    }
 }

@@ -31,7 +31,8 @@ namespace Heliopause
             (int from, int to) vein;
             const float Mined = .6f;
             readonly List<GroundStroke> strokes = new();
-            readonly Action cut, bake;
+            readonly ImpactPatch.Memory past = new();
+            readonly Action cut, bake, reshape, press;
             internal List<Vector3> footprint = new();
             LandingSite.Claims claims;
             readonly HearthRange[] hearths = new HearthRange[4];
@@ -41,6 +42,8 @@ namespace Heliopause
             Task task;
             Step step;
             internal int x0, z0;
+            // Only the ground of a tile that stands, and whether any of it moved.
+            bool ground, moved;
             bool fresh, land, sunk, desert, ore, rocky, strewn;
             // Squares that the volume of a dug place draws, and whether anybody has dug
             // under this tile. The volume itself is asked on the main thread only.
@@ -61,9 +64,12 @@ namespace Heliopause
                 reefs = new Reefs(this);
                 cut = Cut;
                 bake = Bake;
+                reshape = Reshape;
+                press = () => Cook(bed, cooking);
             }
 
             internal bool Busy => step != Step.Idle;
+            internal bool Grounding => Busy && ground;
 
             // Raise a whole tile, or only the rocks of one that stands.
             internal void Begin(Cell tile, bool whole)
@@ -74,19 +80,36 @@ namespace Heliopause
                 tile.shiftRock = false;
                 if (whole)
                 {
-                    tile.changed = tile.calm = tile.scatter = tile.undercut = false;
+                    tile.changed = tile.calm = tile.trail = tile.scatter = tile.undercut = false;
                     if (Highland(tile.world))
                         OceanWorld.Survey(heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
                     tile.before = null;
                     tile.since = float.NegativeInfinity;
+                    past.Clear();
                 }
                 step = Step.Cutting;
                 task = Task.Run(cut);
             }
 
+            // The ground under a hull that still slides. It lies in its rut at the same
+            // height until the new collider is cooked, and touches the old one until
+            // then. The rocks follow by themselves.
+            internal void Trail(Cell tile)
+            {
+                Open(tile);
+                fresh = false;
+                ground = true;
+                tile.work = this;
+                tile.changed = false;
+                step = Step.Cutting;
+                task = Task.Run(reshape);
+            }
+
             void Open(Cell tile)
             {
                 cell = tile;
+                ground = false;
+                past.Open(tile);
                 (x0, z0) = (tile.x, tile.z);
                 (heights, cuts, land, sunk, desert) = (tile.heights, tile.cuts, tile.land, tile.sunk, tile.desert);
                 double east = x0 * (double)Side, north = z0 * (double)Side;
@@ -155,6 +178,8 @@ namespace Heliopause
                 {
                     if (step == Step.Idle)
                     {
+                        // Failed. The next update does it at once, or says why not.
+                        if (ground && !task.IsCompletedSuccessfully) (cell.changed, cell.trail) = (true, false);
                         cell.work = null;
                         if (!cell.ready) cell.Retire();
                     }
@@ -163,6 +188,17 @@ namespace Heliopause
 
             Step Next(Step last)
             {
+                if (ground)
+                {
+                    if (last == Step.Cutting && moved)
+                    {
+                        Lay();
+                        task = Task.Run(press);
+                        return Step.Baking;
+                    }
+                    Renew();
+                    return Step.Idle;
+                }
                 if (last == Step.Cutting && undermined) Drop();
                 if (last == Step.Cutting && fresh && land)
                 {
@@ -289,11 +325,11 @@ namespace Heliopause
                 strewn = false;
                 cell.hollow = false;
                 if (cuts == null) return;
-                patch.Fill(cell, x0, z0, cuts, strokes, pierced, points, normals, colors);
+                patch.Fill(cell, past, x0, z0, cuts, strokes, pierced, points, normals, colors);
                 if (!cell.scatter) Strew();
             }
 
-            void Strew() => strewn = cuts != null && !cell.reserve && spoil.Strew(cell, x0, z0, cuts, strokes, Surface, reefs.Piece);
+            void Strew() => strewn = cuts != null && !cell.reserve && spoil.Strew(cell, past, x0, z0, cuts, strokes, Surface, reefs.Piece);
 
             // The clods of ground that sank under a hull, in a frame of their own.
             internal void Scatter(Cell tile)
@@ -311,31 +347,48 @@ namespace Heliopause
             // update of the blow. The rocks of a tile with ore follow a little later.
             internal void Regrade(Cell tile)
             {
+                tile.work?.Finish();
                 Open(tile);
                 fresh = false;
-                bool moved = patch.Sample(x0, z0, strokes, ref cuts, tile) | holes != tile.holes;
-                Pierce();
-                tile.cuts = cuts;
-                tile.holes = holes;
+                Reshape();
                 tile.changed = false;
-                // A long skid can pass beside a tile within the event radius.
-                // Leave its mesh and collider live when no sample moved. A cabin that
-                // was cut out of it has to be filled in once the wreck has moved.
-                if (moved || tile.hollow || Wreck.Near(x0 * (double)Side, z0 * (double)Side, Side))
+                if (moved)
                 {
-                    // The clods of ground that sinks under a hull follow later.
-                    tile.scatter = tile.calm;
-                    reefs.Find(tile.desert);
-                    Slope(false);
-                    Turn();
-                    Chart();
                     Lay();
                     Cook(bed, cooking);
-                    Tread();
                 }
+                Renew();
                 if (!tile.shiftRock || tile.ore) return;
                 Begin(tile, false);
                 Finish();
+            }
+
+            // The new shape of a tile that stands, on any thread.
+            void Reshape()
+            {
+                moved = patch.Sample(x0, z0, strokes, ref cuts, past) | holes != cell.holes;
+                Pierce();
+                // A long skid can pass beside a tile within the event radius.
+                // Leave its mesh and collider live when no sample moved. A cabin that
+                // was cut out of it has to be filled in once the wreck has moved.
+                moved |= cell.hollow || Wreck.Near(x0 * (double)Side, z0 * (double)Side, Side);
+                if (!moved) return;
+                // The clods of ground that sinks under a hull follow later.
+                cell.scatter = cell.calm;
+                reefs.Find(desert);
+                Slope(false);
+                Turn();
+            }
+
+            // What is felt, seen and asked for changes together.
+            void Renew()
+            {
+                (cell.cuts, cell.holes) = (cuts, holes);
+                past.Publish(cell);
+                if (!moved) return;
+                Chart();
+                if (ground) Pile();
+                Tread();
             }
 
             // The bed of the sea for the water and the far ground.
@@ -400,7 +453,8 @@ namespace Heliopause
                 cell.mesh.UploadMeshData(false);
                 bed = cell.mesh.GetEntityId();
                 cooking = cell.collider.cookingOptions;
-                Pile();
+                // Behind a sliding hull they come with the collider, a frame later.
+                if (!ground) Pile();
             }
 
             // While the ring sleeps it is the other way round. Of two meshes handed to

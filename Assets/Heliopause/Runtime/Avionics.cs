@@ -1146,9 +1146,42 @@ namespace Heliopause
             return ProximityFlight.BrakeDistance(speed,accelerationScale)*Mathf.Clamp01(-verticalSpeed/speed);
         }
 
+        // Forecast H in still air. Speed adds lift only while moving, so the
+        // engines must support the load unaided at the end of the stop.
+        internal static float VerticalBrakeDistance(Vector3 velocity,float altitude,Quaternion pose,
+            float scale,float lift,float dragScale,float spool)
+        {
+            float drop=0;
+            for(int i=0;i<128 && velocity.y<0;i++)
+            {
+                float height=Mathf.Max(0,altitude-drop);
+                float pull=Orbit.GravityAt(height);
+                if(lift<=pull) return float.PositiveInfinity;
+                if(spool>=1 && velocity.sqrMagnitude<.01f) break;
+                float air=Squall.DensityAt(height);
+                // Short steps through ignition, then resolve the controller's
+                // response time even on a light hull.
+                float dt=Mathf.Min(spool<1?.1f:.25f,.16f/scale);
+                var gravity=Vector3.down*pull;
+                float radius=(float)OceanWorld.Radius+height;
+                Vector3 Acceleration(Vector3 v,float engineSpool) => gravity+
+                    Vector3.up*((v.x*v.x+v.z*v.z)/radius)+
+                    ProximityFlight.Thrust(pose,Vector3.zero,1,true,v,gravity,height,air,dt,
+                        Vector3.zero,engineSpool,scale,dragScale,lift:lift)+
+                    ProximityFlight.Drag(-v,air,pose,dragScale);
+                var mid=velocity+Acceleration(velocity,spool)*(.5f*dt);
+                velocity+=Acceleration(mid,DriveResponse.Step(spool,true,.5f*dt))*dt;
+                drop-=Mathf.Min(0,mid.y)*dt;
+                spool=DriveResponse.Step(spool,true,dt);
+            }
+            // Finish the trim, or the remaining track of a long orbital burn.
+            return drop+VerticalBrakeDistance(velocity.magnitude,velocity.y,scale);
+        }
+
         void Flight(Panel p)
         {
             if(Driller && wellPage) { ShowWell(p); return; }
+            var mass=game.Mass;
             bool flying=game.Local.Active;
             bool space=game.InOrbit;
             float rate=game.VerticalSpeed;
@@ -1221,7 +1254,6 @@ namespace Heliopause
                     else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
                     if(!space && !flying && game.Crew?.Visiting!=true)
                     {
-                        var mass=game.Mass;
                         if(float.IsPositiveInfinity(mass.RatedKg)) Metric(-86,"MASS",$"{mass.Kilograms:N0} KG",White);
                         else Metric(-86,"LOAD",$"{mass.LoadKg/1000:0.0} / {mass.RatedKg/1000:0} T",mass.Strain>=1?Red:mass.Strain>0?Gold:White);
                     }
@@ -1238,8 +1270,12 @@ namespace Heliopause
                 else p.Text(0,-135,"AUTO CAPTURE   /   J   EXIT WARP",18,White,true,465);
                 return;
             }
-            var thrustScale=game.Mass.AccelerationScale;
-            float drop=VerticalBrakeDistance(game.PilotSpeed,rate,thrustScale);
+            float thrustScale=mass.AccelerationScale;
+            bool descending=(space || flying) && rate<0;
+            float drop=descending && (rate< -limit || mass.Lift<=Orbit.GravityAt(game.Altitude))
+                ? VerticalBrakeDistance(game.PilotVelocity,game.Altitude,game.Rotation,
+                    thrustScale*game.BoostGain,mass.Lift,mass.DragScale,game.EngineSpool) : 0;
+            bool insufficient=float.IsPositiveInfinity(drop);
             float clearance=space?game.Altitude:game.Local.Clearance;
             bool urgent=(space || flying) && rate< -limit && clearance<=drop-rate*3;
             string cue;
@@ -1258,7 +1294,7 @@ namespace Heliopause
             }
             else if(game.Warning is { Seconds: >0 } risk)
             {
-                string action=!engine?"I  IGNITION":game.Holding?"BRAKING":"H  BRAKE";
+                string action=insufficient?"INSUFFICIENT LIFT":!engine?"I  IGNITION":game.Holding?"BRAKING":"H  BRAKE";
                 cue=$"{risk.Text}    /    {risk.Seconds:0.0} S    /    {action}";
                 color=risk.Urgent?Red:Gold;
             }
@@ -1267,6 +1303,11 @@ namespace Heliopause
                 string action=!engine?"I  IGNITION":game.Holding?"MATCHING":rocks?"H  MATCH SPEED":"TURN AWAY";
                 cue=$"ROCK AHEAD    /    {game.Debris.Threat:0.0} S    /    {action}";
                 color=game.Debris.Threat<5?Red:Gold;
+            }
+            else if(insufficient)
+            {
+                cue="INSUFFICIENT LIFT    /    CANNOT HOLD ALTITUDE";
+                color=Red;
             }
             else if(urgent)
             {

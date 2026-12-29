@@ -376,6 +376,8 @@ namespace Heliopause
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
             // Request 4: with setting a case down and lifting it, a freight action
             // takes one more bit. Build 0058 still called that 3.
+            // Request 8: more circuits, valves, freight slots and actions since 4.
+            // Secure, Hook and Unhook also carry the case position and rotation.
             // Welcome 2: the number of landings is no longer four but sent along.
             // Frame 5 and welcome 3: a fifth world, and one that is wider.
             // Welcome 4: a returning flight retains its terrain revision.

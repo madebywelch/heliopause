@@ -102,21 +102,35 @@ namespace Heliopause
             }
         }
 
+        // Where the skin of a hand in this shape lies, seen from a point of its frame.
+        internal static Vector3[] Points(Shape shape,Vector3 from) => Points(shape,from,Quaternion.identity);
+        static Vector3[] Points(Shape shape,Vector3 from,Quaternion cuff)
+        {
+            Bend(shape,shape,0,cuff);
+            var at=new Vector3[points.Length];
+            for(int i=0;i<at.Length;i++)
+            {
+                var w=weights[i];
+                ref var a=ref bones[w.boneIndex0];
+                ref var b=ref bones[w.boneIndex1];
+                at[i]=Vector3.LerpUnclamped(b.Turn*(points[i]-b.From)+b.To,a.Turn*(points[i]-a.From)+a.To,w.weight0)-from;
+            }
+            return at;
+        }
+
         // A still copy for a tool, a stick or an arm that hangs. place moves it
         // out of the frame of the wrist, and may mirror it.
         internal static Mesh Cast(Shape shape,Quaternion cuff,Matrix4x4 place)
         {
-            Bend(shape,shape,0,cuff);
-            var at=new Vector3[points.Length];
+            var at=Points(shape,default,cuff);
             var normal=new Vector3[points.Length];
             for(int i=0;i<at.Length;i++)
             {
                 var w=weights[i];
                 ref var a=ref bones[w.boneIndex0];
                 ref var b=ref bones[w.boneIndex1];
-                var p=Vector3.LerpUnclamped(b.Turn*(points[i]-b.From)+b.To,a.Turn*(points[i]-a.From)+a.To,w.weight0);
                 var n=Vector3.LerpUnclamped(b.Turn*normals[i],a.Turn*normals[i],w.weight0);
-                at[i]=place.MultiplyPoint3x4(p);
+                at[i]=place.MultiplyPoint3x4(at[i]);
                 normal[i]=place.MultiplyVector(n).normalized;
             }
             var mesh=Surface("Pressure glove "+(int)shape,at,normal,1,place.determinant<0);

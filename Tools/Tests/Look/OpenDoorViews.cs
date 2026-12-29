@@ -83,7 +83,7 @@ namespace Heliopause
             Load(true);
             Helmet(false);
             Stand(new Vector3(1.05f,.05f,-15.6f),180,8);
-            Call(game,"OpenToSpace",ShipAir.Room.Cargo);
+            game.OpenToSpace(ShipAir.Room.Cargo);
             yield return Until("an open stern",()=>game.CargoRamp.Open,900);
             Stand(new Vector3(.2f,.05f,-12.4f),180,8);
             yield return Frames(30);
@@ -416,7 +416,12 @@ namespace Heliopause
                     float u=(float)Get(climber,"u"), t=(float)Get(climber,"t");
                     string at=FormattableString.Invariant($"{phase} u {u:F2} t {t:F2}");
                     var gaps=Gaps(rungs);
-                    foreach(var (key,gap) in gaps) if(!least.TryGetValue(key,out var was) || gap<was.gap) least[key]=(gap,at);
+                    // The rungs and the edge apart, or one hides what the other does.
+                    foreach(var (part,gap) in gaps)
+                    {
+                        string key=(phase is "Over" or "Back" ? "edge " : "rungs ")+part;
+                        if(!least.TryGetValue(key,out var was) || gap<was.gap) least[key]=(gap,at);
+                    }
                     // Quarters of the way over the edge, and halves of a step on the rungs.
                     string stop=phase=="On" ? "step-"+Mathf.RoundToInt(2*u) : phase.ToLowerInvariant()+"-"+Mathf.RoundToInt(4*t);
                     if(taken.Add(stop))
