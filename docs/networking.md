@@ -61,6 +61,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |
+| [Parked ships](../Assets/Heliopause/Runtime/CrewParked.cs) | Host | State. Replace the list on join, reconnect and change. Each machine draws nearby hulls from the saved Place, attitude and damage. No seed or clock prediction. |
 | Hull damage, cabin switches, pack and suit, vehicles | Its pilot | State. A vehicle is named by its owner and its place in their garage. |
 | A safety line in orbit | The pilot on it | Its rail and length, with the body. Everyone hangs the same line from those. |
 | Whether the drives are locked for someone outside, and the door shut behind the last one in | Nobody. The captain's machine sees who is outside and how much suit air they have. | Not sent |
@@ -72,6 +73,8 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | A hand on its way to a plate | That pilot | Stream, once, as the hand sets out. What the plate does travels as before. |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 | A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |
+
+A parked list costs 12 bytes per listener for framing, replica header and count, plus 71 per hull, 35 per strike and 13 per bent frame. At most eight ships fit. The host sends no cargo or pilot records for them. Meshes, ground contact and visibility are local. At rest the list costs zero bytes per second. Run `python3 -B Tools/Tests/Crew/run.py parked` on a Studio to check both ends of a broken link.
 
 The pilot simulates, the host judges, and the host alone commits anything of shared value. The host does not fly the ships. Contact flight depends on frame rate and Unity physics, so replaying a pilot's inputs elsewhere gives a different path.
 

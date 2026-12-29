@@ -197,6 +197,7 @@ namespace Heliopause
             Pilots=new[]{self};
             display=new CrewDisplay(game);
             StartReplicas();
+            if(IsHost) SetParked(coming?.Parked);
             Survey();
             PlayerPrefs.SetString(Prefs+"Name",Name);
             PlayerPrefs.Save();
@@ -730,46 +731,6 @@ namespace Heliopause
             }
         }
 
-        CrewShip parked;
-        KestrelModel parkedSource;
-        Place berth;
-        Quaternion attitude;
-
-        // Test switch. The place is the deck datum, like a landed CrewFrame.
-        // No pilot, seat, manifest or network identity belongs to this hull.
-        internal void ParkForCheck(int? hull,Place place=default)
-        {
-            parked?.Dispose();
-            parked=null;
-            if(parkedSource) UnityEngine.Object.Destroy(parkedSource.gameObject);
-            parkedSource=null;
-            if(hull==null) return;
-            var type=ShipType.Find(hull.Value);
-            if(!game.Model || type?.Model==null) throw new ArgumentException("Expected a modelled hull.");
-            if(!OceanWorld.TryLand(place.World,place.East,place.North,out _,out var normal))
-                throw new ArgumentException("Expected a landing site.");
-            berth=place;
-            attitude=Quaternion.FromToRotation(Vector3.up,normal);
-            var model=game.Model;
-            if(type!=model.Type)
-            {
-                model=parkedSource=KestrelModel.Load(model.transform.parent,type);
-                model.gameObject.SetActive(false);
-                if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
-            }
-            parked=new CrewShip(game,model);
-        }
-
-        internal void PresentParked()
-        {
-            if(parked==null) return;
-            var observer=Berth;
-            if(observer.Orbit || observer.InTransfer || !CrewCoordinates.Relative(observer,berth,out var at,out var basis) ||
-                (game.eyes.transform.position-at).sqrMagnitude>CrewInterest.Sight*CrewInterest.Sight)
-                parked.Hide();
-            else parked.Stand(at,basis*attitude);
-        }
-
         internal void Present(float dt)
         {
             PresentParked();
@@ -854,7 +815,7 @@ namespace Heliopause
             EndReplicas();
             if(!retired) link?.Dispose();
             retired=false;
-            ParkForCheck(null);
+            ClearParked();
             display?.Dispose();
             link=null;
             display=null;

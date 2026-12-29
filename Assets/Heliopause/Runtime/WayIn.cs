@@ -16,30 +16,50 @@ namespace Heliopause
     internal sealed partial class WayIn
     {
 #if ENABLE_MONO && !UNITY_EDITOR
-        // Mono compiles these paths on the first preview, shelter and robot.
-        // Resolve the code once while loading, without running gameplay or
-        // touching Unity objects. A late worker never holds up boarding.
+        // Mono compiles a method the first time it runs, up to 20 ms in the
+        // frame of a first step, dig or build. Compile the whole game while the
+        // title and the loading screen are up. A worker only lists the methods:
+        // compiling can run static initializers, which belong on the main thread.
+        static Task<RuntimeMethodHandle[]> code;
+        static int compiled;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void PrepareBuilding()
+        static void ListCode()
         {
             const BindingFlags flags=BindingFlags.DeclaredOnly|BindingFlags.Instance|BindingFlags.Static|
                 BindingFlags.Public|BindingFlags.NonPublic;
-            Task.Run(()=>
+            compiled=0;
+            code=Task.Run(()=>
             {
-                try
+                var found=new System.Collections.Generic.List<RuntimeMethodHandle>(20000);
+                foreach(var type in typeof(WayIn).Assembly.GetTypes())
                 {
-                    foreach(var type in new[]{typeof(HomeBuild),typeof(HomeField),typeof(HomeLedger),typeof(HomeSite),
-                        typeof(RobotModel),typeof(RobotHose),typeof(RobotTrack),typeof(RobotSound),typeof(RobotYard)})
-                    {
-                        foreach(var method in type.GetMethods(flags))
-                            if(!method.ContainsGenericParameters && !method.IsAbstract) method.MethodHandle.GetFunctionPointer();
-                        foreach(var ctor in type.GetConstructors(flags))
-                            if(!ctor.IsStatic) ctor.MethodHandle.GetFunctionPointer();
-                    }
+                    if(type.ContainsGenericParameters) continue;
+                    foreach(var method in type.GetMethods(flags))
+                        if(!method.ContainsGenericParameters && !method.IsAbstract) found.Add(method.MethodHandle);
+                    foreach(var maker in type.GetConstructors(flags))
+                        if(!maker.IsStatic) found.Add(maker.MethodHandle);
                 }
-                catch(Exception error) { Debug.LogWarning($"Building code will compile on first use: {error}"); }
+                return found.ToArray();
             });
         }
+
+        internal static void Compile(double seconds)
+        {
+            if(code==null || !code.IsCompleted) return;
+            try
+            {
+                var methods=code.Result;
+                double end=Time.realtimeSinceStartupAsDouble+seconds;
+                while(compiled<methods.Length && Time.realtimeSinceStartupAsDouble<end) methods[compiled++].GetFunctionPointer();
+                if(compiled<methods.Length) return;
+                Debug.Log(FormattableString.Invariant($"Compiled {compiled} methods by {Time.realtimeSinceStartup:F1} s"));
+            }
+            catch(Exception error) { Debug.LogWarning($"The rest of the code will compile on first use: {error}"); }
+            code=null;
+        }
+#else
+        internal static void Compile(double seconds) { }
 #endif
 
         internal enum Step { Flight, Ship, Ground, Plants, Animals, Shaders, Sounds, Sky, Cabin }
@@ -463,6 +483,7 @@ namespace Heliopause
             if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
             way.Settling+=dt;
             way.Frames++;
+            WayIn.Compile(.012);
             // Unpack the tracks and synthesize the four loops on separate
             // covered frames. Neither belongs on the first robot placement.
             if(way.Frames==1) RobotKit.Load();

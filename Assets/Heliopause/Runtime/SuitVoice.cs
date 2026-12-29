@@ -22,6 +22,10 @@ namespace Heliopause
         readonly Expedition game;
         readonly VesselAudio owner;
         readonly Takes[] inhales=new Takes[4], exhales=new Takes[4];
+        readonly Takes pantIn=new("Suit/PantIn",8), pantOut=new("Suit/PantOut",8);
+        readonly Takes raggedIn=new("Suit/RaggedIn",38), raggedOut=new("Suit/RaggedOut",38);
+        readonly Takes shudder=new("Suit/Shudder",10), teeth=new("Suit/Teeth",9);
+        readonly Takes cough=new("Suit/Cough",8), gasp=new("Suit/LastGasp",3);
         readonly Takes cloth=new("Suit/Fabric",4);
         // Up: a catch lets go and the shell slides back. Down: it lands on the seal.
         readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3), seals=new("Ship/LockerClose",3);
@@ -31,7 +35,8 @@ namespace Heliopause
         readonly AudioSource valve, fabric, webbing, hinge, seal;
         float volume=-1, flow, effort, visor, alarm, hiss, sway, facing, fright, said, told;
         int active, frame=-2, breaths;
-        bool inhaling, crouched;
+        bool inhaling, crouched, held, panting, bareVoice, chatter=true;
+        float nextShiver, nextCough, bareGain;
 
         internal float Breath => Mathf.Max(Level(0),Level(1));
         internal float Regulator => valve.isPlaying ? valve.volume : 0;
@@ -146,21 +151,84 @@ namespace Heliopause
             if(effort>.58f || short_>.35f || alarm>.2f) breaths=0;
             else if(inhaling) breaths++;
             if(said==0 && told==0) return;
-            active^=1;
-            var voice=mouth[active];
             // Fit the take to the time this breath will last at this rate.
             float share=inhaling?.4f:Mathf.Lerp(.5f,.6f,effort), breath=60/Mathf.Lerp(13,38,effort)*share;
-            voice.clip=clip;
-            voice.pitch=Mathf.Clamp(clip.length/breath,.9f,1.12f);
-            voice.volume=levels[active]=0;
+            Speak(clip,Mathf.Clamp(clip.length/breath,.9f,1.12f),false);
             trims[active]=(inhaling?.8f:1)*Mathf.Lerp(.62f,1,Mathf.Max(effort,short_));
+        }
+
+        void Speak(AudioClip clip,float pitch,bool bare)
+        {
+            if(!clip) return;
+            bareVoice=bare;
+            active^=1;
+            var voice=mouth[active];
+            voice.bypassListenerEffects=voice.bypassReverbZones=bare || visor>.5f;
+            voice.clip=clip;
+            voice.pitch=pitch;
+            voice.volume=levels[active]=0;
             voice.Play();
+        }
+
+        // Follow the same chest turns as the visible mist. A cough or a
+        // shudder takes the place of an exhale so the pilot never doubles up.
+        void Exposure(bool bare,float dt)
+        {
+            bool vacuum=game.Outfit==Outfit.None && game.Breathless && !(game.Outside && game.Waters.Head>0);
+            bool thin=bare && game.Pant>0;
+            bool cold=bare && !game.Breathless && game.Warmth<-.02f && game.Mist>0;
+            if(!cold) { nextShiver=0; chatter=true; }
+            if(!thin) nextCough=0;
+            if(bare && vacuum && !held)
+            {
+                inhaling=true;
+                Speak(gasp.Next(),1,true);
+                bareGain=.68f;
+            }
+            held=vacuum;
+            if(!bare || !(vacuum || thin || cold)) bareGain=0;
+            if(thin || cold)
+            {
+                bool drawing=game.Visor.Lungs.Flow<=0;
+                nextShiver-=dt;
+                nextCough-=dt;
+                if(thin && !panting || drawing!=inhaling)
+                {
+                    inhaling=drawing;
+                    bool ragged=game.Grey>=.34f || game.Breath<.85f;
+                    Takes take=null;
+                    if(!drawing && thin && OceanWorld.World==OceanWorld.Ochre && nextCough<=0)
+                    {
+                        take=cough;
+                        nextCough=8;
+                        bareGain=.56f;
+                    }
+                    else if(!drawing && cold && nextShiver<=0)
+                    {
+                        take=thin && !chatter?shudder:teeth;
+                        chatter=!chatter;
+                        nextShiver=Mathf.Lerp(10,7,-game.Warmth);
+                        bareGain=take==shudder?.48f:.36f;
+                    }
+                    else if(thin)
+                    {
+                        take=drawing?(ragged?raggedIn:pantIn):(ragged?raggedOut:pantOut);
+                        bareGain=(drawing?.43f:.32f)*Mathf.Lerp(1,1.45f,game.Grey);
+                    }
+                    if(take!=null) Speak(take.Next(),1,true);
+                }
+            }
+            panting=thin;
         }
 
         internal void Tick(float dt)
         {
             if(!(dt>0)) return;
-            bool worn=Time.frameCount-frame<=1 && !game.Exterior && !game.Lost;
+            bool present=!game.Exterior && !game.Lost;
+            bool bare=game.Outfit==Outfit.None;
+            bool worn=!bare && present && Time.frameCount-frame<=1;
+            if(bare) volume=-1;
+            Exposure(bare && present,dt);
             var settings=game.Settings;
             // Four quiet breaths, each softer than the last. Space keeps half of them, and a
             // walk is no effort yet.
@@ -175,6 +243,7 @@ namespace Heliopause
             for(int i=0;i<2;i++)
             {
                 float goal=i==active?near*trims[i]*Mathf.Lerp(.40f,.64f,Mathf.Max(alarm,Starved))*(.12f+.88f*Mathf.Sqrt(moving)):0;
+                if(i==active && bareVoice) goal=bareGain*settings.breath;
                 levels[i]=Mathf.Lerp(levels[i],goal,1-Mathf.Exp(-(i==active?16:9)*dt));
                 mouth[i].volume=levels[i];
                 if(levels[i]<.0006f && i!=active && mouth[i].isPlaying) mouth[i].Stop();
@@ -248,6 +317,8 @@ namespace Heliopause
             if(seal) seal.Stop();
             hiss=levels[0]=levels[1]=0;
             volume=-1;
+            held=panting=bareVoice=false;
+            bareGain=nextShiver=nextCough=0;
         }
     }
 }

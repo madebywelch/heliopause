@@ -95,6 +95,7 @@ namespace Heliopause
                     if(Pipelines.Cold && !Pipelines.Ready) warmAt=Time.realtimeSinceStartupAsDouble+Opening;
                 }
             }
+            WayIn.Compile(hurry ? .012 : .002);
             if(!hurry && Pipelines.Cold && Time.realtimeSinceStartupAsDouble<warmAt) return;
             if(hurry) Pipelines.Hurry();
             if(spent) { if(!hurry) Pipelines.Build(until); return; }

@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class CrewSession
+    {
+        // No pilot, seat, manifest or network identity belongs to these hulls.
+        sealed class ParkedHull
+        {
+            internal ShipType Type;
+            internal Place Place;
+            internal Quaternion Pose;
+            internal CrewDamage.Snapshot Damage;
+            internal CrewShip View;
+            internal KestrelModel Source;
+        }
+
+        readonly List<ParkedHull> parked=new();
+
+        void ClearParked()
+        {
+            foreach(var hull in parked)
+            {
+                hull.View?.Dispose();
+                if(hull.Source) UnityEngine.Object.Destroy(hull.Source.gameObject);
+            }
+            parked.Clear();
+        }
+
+        internal void SetParked(ShipRecord[] ships)
+        {
+            if(Active && !IsHost) throw new InvalidOperationException("Only the host can park ships.");
+            if(ships?.Length>JourneyRecord.ParkedLimit) throw new ArgumentException("Too many parked ships.");
+            ClearParked();
+            if(ships!=null) foreach(var ship in ships)
+            {
+                var type=ShipType.Find(ship.Ship);
+                if(type?.Model==null) continue;
+                var port=ship.Port;
+                parked.Add(new ParkedHull {
+                    Type=type,Place=new Place(port.World,port.East,port.North,port.Deck),Pose=port.Pose,
+                    Damage=new CrewDamage.Snapshot {
+                        Revision=1,LostGear=ship.LostGear,Strikes=ship.Strikes??Array.Empty<HullDamage.StrikeRecord>(),
+                        Frames=ship.Frames??Array.Empty<HullDamage.FrameRecord>(),Scour=ship.Scour,
+                        Erosion=(byte)Mathf.RoundToInt(255*ship.Erosion),Ice=ship.Ice,Drift=CrewDamage.Snapshot.PackDrift(ship.Drift)
+                    }
+                });
+            }
+            Get<CrewParked>()?.Changed();
+        }
+
+        internal void ParkForCheck(int? hull,Place place=default)
+        {
+            if(hull==null) { SetParked(null); return; }
+            if(!game.Model || ShipType.Find(hull.Value)?.Model==null) throw new ArgumentException("Expected a modelled hull.");
+            if(!OceanWorld.TryLand(place.World,place.East,place.North,out _,out var normal))
+                throw new ArgumentException("Expected a landing site.");
+            SetParked(new[]{new ShipRecord { Ship=hull.Value,Port=new Mooring {
+                World=place.World,East=place.East,North=place.North,Deck=(float)place.Level,
+                Pose=Quaternion.FromToRotation(Vector3.up,normal) } }});
+        }
+
+        internal void PresentParked()
+        {
+            if(parked.Count==0 || !game.Model) return;
+            var observer=Berth;
+            foreach(var hull in parked)
+            {
+                if(observer.Orbit || observer.InTransfer || !CrewCoordinates.Relative(observer,hull.Place,out var at,out var basis) ||
+                    (game.eyes.transform.position-at).sqrMagnitude>CrewInterest.Sight*CrewInterest.Sight)
+                {
+                    hull.View?.Hide();
+                    continue;
+                }
+                if(hull.View==null)
+                {
+                    var model=game.Model;
+                    if(hull.Type!=model.Type)
+                    {
+                        model=hull.Source=KestrelModel.Load(model.transform.parent,hull.Type);
+                        model.gameObject.SetActive(false);
+                        if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
+                    }
+                    hull.View=new CrewShip(game,model);
+                }
+                hull.View.Stand(at,basis*hull.Pose,hull.Damage);
+            }
+        }
+
+        // One ordered replacement, including an empty list on rejoin after a removal.
+        sealed class CrewParked : CrewReplica
+        {
+            internal CrewParked(CrewSession crew,Expedition game):base(crew,game) {}
+
+            internal override void Joined(int peer) => Changed(peer);
+
+            internal void Changed(int peer=-1)
+            {
+                using var stream=new MemoryStream();
+                using var writer=new BinaryWriter(stream);
+                writer.Write((byte)crew.parked.Count);
+                foreach(var hull in crew.parked)
+                {
+                    writer.Write((byte)hull.Type.Id);
+                    writer.Write((byte)hull.Place.World);
+                    writer.Write(hull.Place.East);
+                    writer.Write(hull.Place.North);
+                    writer.Write((float)hull.Place.Level);
+                    writer.Write(hull.Pose.x);
+                    writer.Write(hull.Pose.y);
+                    writer.Write(hull.Pose.z);
+                    writer.Write(hull.Pose.w);
+                    writer.Write(CrewDamage.Encode(hull.Damage));
+                }
+                Send(stream.ToArray(),peer);
+            }
+
+            internal override Verdict Receive(int source,BinaryReader reader)
+            {
+                if(crew.IsHost || source!=0) return Verdict.Malformed;
+                int count=reader.ReadByte();
+                if(count>JourneyRecord.ParkedLimit) return Verdict.Malformed;
+                var next=new ParkedHull[count];
+                for(int i=0;i<count;i++)
+                {
+                    var type=ShipType.Find(reader.ReadByte());
+                    int world=reader.ReadByte();
+                    double east=reader.ReadDouble(),north=reader.ReadDouble();
+                    float level=reader.ReadSingle();
+                    var pose=new Quaternion(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                    if(type?.Model==null || !Place.Valid(world,east,north) || !(level is >=-400 and <=10000) ||
+                        !(Quaternion.Dot(pose,pose) is >.999f and <1.001f)) return Verdict.Malformed;
+                    var damage=CrewDamage.ReadSnapshot(reader);
+                    if(damage==null || damage.Holes.Length!=0 || damage.LostLights.Length!=0) return Verdict.Malformed;
+                    next[i]=new ParkedHull { Type=type,Place=new Place(world,east,north,level),Pose=pose,Damage=damage };
+                }
+                if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+                crew.ClearParked();
+                crew.parked.AddRange(next);
+                return Verdict.Applied;
+            }
+        }
+    }
+}

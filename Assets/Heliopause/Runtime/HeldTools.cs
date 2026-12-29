@@ -14,7 +14,7 @@ namespace Heliopause
         readonly LadderLoad back=new();
         internal bool Stowing => back.Swing<1 && LadderCargo;
         internal bool LadderCargo => game.Feet.Spine &&
-            (game.Pack.KitInHand || game.Cells.Held!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null);
+            (game.Pack.LadderTool!=Tool.None || game.Cells.Held!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null);
         readonly ToolGrip hand;
         Transform cargo;
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
@@ -422,10 +422,10 @@ namespace Heliopause
             bool showing=strapped || back.Swing>0 && Inventory.OnFoot(game) && !kit.Open;
             var carried=showing ? game.Freight?.CarriedBy(game.FreightPeer) : null;
             if(strapped && back.Swing==0)
-                back.From(game.Feet.Spine,Carrying ? cargo : Current==Tool.Kit ? items[(int)Tool.Kit] : cells.HeldCell);
+                back.From(game.Feet.Spine,Carrying ? cargo : Inventory.NeedsStrap(Current) ? items[(int)Current] : cells.HeldCell);
             bool returning=!strapped && back.Swing>0;
             strapped|=back.Show(game,game.Feet?.LoadRig,carried,showing?game.Cells.Held:null,
-                showing && kit.KitInHand,strapped,dt,game.Feet?.LadderGrip==true,true);
+                showing ? kit.LadderTool : Tool.None,strapped,dt,game.Feet?.LadderGrip==true,true);
             returning&=!strapped && LadderCargo;
             if(returning)
             {
@@ -562,7 +562,7 @@ namespace Heliopause
                 mount.SetPositionAndRotation(Vector3.Lerp(from,berth.position,held),Quaternion.Slerp(tilt,berth.rotation,held));
                 mount.localScale=Vector3.one*Lerp(scale*clearance,1,held);
             }
-            if(Current==Tool.Kit)
+            if(Inventory.NeedsStrap(Current))
             {
                 var grip=mount.localPosition;
                 MeetHandle(ref grip,ref turn);

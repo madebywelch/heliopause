@@ -18,7 +18,8 @@ namespace Heliopause
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_APP"),
                 target=BuildTarget.StandaloneOSX, options=
-                    Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_RELEASE")=="1" ? BuildOptions.None : BuildOptions.Development
+                    Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_RELEASE")=="1" ? BuildOptions.None : BuildOptions.Development |
+                    (Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_DEEP")=="1" ? BuildOptions.EnableDeepProfilingSupport : BuildOptions.None)
             });
             Debug.Log("PERF build "+report.summary.result);
             EditorApplication.Exit(report.summary.result==BuildResult.Succeeded ? 0 : 1);
@@ -85,7 +86,7 @@ namespace Heliopause
                     if(open.Count>0) open.Push(open.Pop()-1);
                     open.Push(view.GetSampleChildrenCount(s));
                     float time=view.GetSampleTimeMs(s);
-                    if(time>Mathf.Max(3,ms*.05f)) lines.Add(new string(' ',depth)+FormattableString.Invariant($"{time:F1} {view.GetSampleName(s)}"));
+                    if(time>Mathf.Max(Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_DEEP")=="1"?1:3,ms*.05f)) lines.Add(new string(' ',depth)+FormattableString.Invariant($"{time:F1} {view.GetSampleName(s)}"));
                 }
                 if(lines.Count==0) continue;
                 output.AppendLine("  ["+view.threadName+"]");

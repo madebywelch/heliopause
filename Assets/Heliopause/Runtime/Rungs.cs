@@ -239,7 +239,7 @@ namespace Heliopause
     // Only the likeness moves. The manifest, cell ledger or belt keeps the same owner.
     internal sealed class LadderLoad
     {
-        Transform mount, parcel, bundle;
+        Transform mount, parcel, bundle, canister;
         FuelCellBody battery;
         readonly List<Mesh> straps=new();
 
@@ -265,14 +265,16 @@ namespace Heliopause
         }
 
         // A late crew sample can already have both gloves on rungs.
-        internal bool Show(Expedition game,SuitRig rig,Shipment job,FuelCell cell,bool kit,
+        internal bool Show(Expedition game,SuitRig rig,Shipment job,FuelCell cell,Inventory.Tool tool,
             bool strapped,float dt,bool gripping=false,bool local=false)
         {
             var spine=rig?.Spine;
             bool freight=job!=null;
+            bool belt=!freight && cell==null && Inventory.NeedsStrap(tool);
+            bool oil=belt && tool==Inventory.Tool.Canister;
             float before=Swing;
             Swing=gripping ? 1 : MoveTowards(Swing,strapped ? 1 : 0,dt/.60f);
-            if(!spine || !freight && cell==null && !kit) Swing=0;
+            if(!spine || !freight && cell==null && !belt) Swing=0;
             // A restored grip snaps straight to the back. Only a local hand moves the web.
             else if(local && !gripping && (before==0)!=(Swing==0))
                 game.sounds?.Suit?.Webbing(Swing>0);
@@ -301,19 +303,27 @@ namespace Heliopause
                 battery=new FuelCellBody(game.Cells,mount);
                 Bind(battery.Root,FuelCellKit.Half,.105f);
             }
-            if(kit && !bundle)
+            if(oil && !canister)
+            {
+                canister=game.Tools.Remote(tool,mount);
+                // The grip is below the tank. Leave room for the filler neck against the pack.
+                Bind(canister,new(.124f,.132f,.155f),.086f,-.189f,.073f);
+                canister.localPosition+=Vector3.back*.046f;
+            }
+            if(belt && !oil && !bundle)
             {
                 bundle=game.Tools.Remote(Inventory.Tool.Kit,mount);
                 Bind(bundle,new(.084f,.084f,.046f),.048f,.037f);
             }
             if(parcel) parcel.gameObject.SetActive(freight);
             if(battery!=null) battery.Visible=!freight && cell!=null;
-            if(bundle) bundle.gameObject.SetActive(!freight && cell==null && kit);
+            if(bundle) bundle.gameObject.SetActive(belt && !oil);
+            if(canister) canister.gameObject.SetActive(oil);
             if(freight) FreightCase.Condition(parcel,job);
             else if(cell!=null) battery.Show(cell,false);
 
-            var item=freight ? parcel : cell!=null ? battery.Root : bundle;
-            float depth=-item.localPosition.z;
+            var item=freight ? parcel : cell!=null ? battery.Root : oil ? canister : bundle;
+            float depth=oil ? .201f : -item.localPosition.z;
             // Swing round the right hip, narrow end first. The web takes the
             // weight before the fingers open. Reverse the same path on landing.
             float side=local || start.HasValue ? .28f : 0;
@@ -331,11 +341,12 @@ namespace Heliopause
                 float lower=SmoothStep(0,1,Swing/side);
                 bool bottom=local && game.Feet.ByRungs;
                 var hand=Handoff(bottom);
-                hand.position-=hand.rotation*(handle+Vector3.up*item.localPosition.y);
+                var offset=item.localPosition+Vector3.forward*depth;
+                hand.position-=hand.rotation*(handle+offset);
                 if((strapped || !local) && start.HasValue)
                 {
                     hand=start.Value;
-                    hand.position-=hand.rotation*Vector3.up*item.localPosition.y;
+                    hand.position-=hand.rotation*offset;
                 }
                 at=Vector3.Lerp(hand.position,at,lower);
                 // The sidestep brings the chest across the inside corner.
@@ -370,17 +381,17 @@ namespace Heliopause
             return true;
         }
 
-        void Bind(Transform item,Vector3 half,float spacing,float lift=0)
+        void Bind(Transform item,Vector3 half,float spacing,float lift=0,float forward=0)
         {
-            item.localPosition=new(0,lift,-half.z);
+            item.localPosition=new(0,lift,-half.z-forward);
             var web=new FreightCasting();
-            float h=1000*half.y, d=1000*half.z, y=-1000*lift;
+            float h=1000*half.y, d=1000*half.z, y=-1000*lift, z=1000*forward;
             for(int side=-1;side<=1;side+=2)
             {
                 float x=side*1000*spacing;
-                web.Body(0,new(x,y,-d-2),29,h*2+6,4,2,1);
+                web.Body(0,new(x,y,z-d-2),29,h*2+6,4,2,1);
                 foreach(int end in new[]{-1,1})
-                    web.Body(0,new(x,y+end*(h+2),0),29,4,d*2+6,2,1);
+                    web.Body(0,new(x,y+end*(h+2),z),29,4,d*2+6,2,1);
             }
             var band=new GameObject("Pack straps");
             band.transform.SetParent(item,false);

@@ -1,3 +1,10 @@
+0241
+- Fewer hitches when you first get up, dig, build or place a robot
+- Without a suit, you gasp, cough or shiver as conditions change
+- Guests see the host's parked ships even after reconnecting
+- Your oil canister rides on your back while you climb
+- The Drover clears the Dray's steep ramp in both directions
+
 0240
 - Grazer dung has a rougher edge and visible strands of chewed sedge
 - L moves Swift's landing gear without rolling her upright

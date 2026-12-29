@@ -14,8 +14,11 @@ no limit), _SYNC (0 leaves the display out of it), _SIZE, _WEATHER, _CLIMB, _TRA
 frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
 last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
-scripts honestly but names no markers.
+scripts honestly but names no markers. HELIOPAUSE_PERF_DEEP=1 for build, play and
+explain names every C# call in the first second of each leg. Its times are inflated and
+buffer writes add 300 ms and more to random calls, so look at frames by number.
 For settle use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=2698193129 HELIOPAUSE_PERF_SYNC=0.
+Legs settle,short stop after the pad, before its weld and the ore.
 Set HELIOPAUSE_PERF_SAVE to a journey file for Continue. HELIOPAUSE_PERF_RECORD=1
 saves cumulative state traces between actions and invalidates timing.
 For present use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_WEATHER=Clear
@@ -134,7 +137,7 @@ def play(app, out, patience=0, timeout=1500):
         env.update(DYLD_INSERT_LIBRARIES=str(tracer), HELIOPAUSE_PERF_METAL_OUT=str(out / "metal.tsv"))
     with slot(patience):
         subprocess.run([str(binary), "-logFile", str(out / "player.log"), "-screen-fullscreen", "0",
-                        "-screen-width", width, "-screen-height", height], env=env, timeout=timeout, check=True)
+                        "-screen-width", width, "-screen-height", height, *(["-deepprofiling"] if env.get("HELIOPAUSE_PERF_DEEP") == "1" else [])], env=env, timeout=timeout, check=True)
     report(out)
 
 

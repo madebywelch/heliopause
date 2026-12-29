@@ -422,7 +422,7 @@ namespace Heliopause
             var baseline=new int[2];
             var cargo=game.Freight.Snapshot();
             game.Pack.Store.Clear();
-            foreach(string load in porch ? new[]{"free","case"} : new[]{"free","case","kit","cell"})
+            foreach(string load in Wanted("doors-canister") ? new[]{"free","canister"} : porch ? new[]{"free","case"} : new[]{"free","case","kit","cell"})
             {
                 Stand(new Vector3(door.Out*(door.Seal-.94f),.04f,door.Z),90*door.Out,19);
                 game.Feet.Reset();
@@ -445,9 +445,10 @@ namespace Heliopause
                     Expect(job!=null && game.Tools.Carrying,"case in hand again");
                     Expect(game.Freight.Restore(cargo,game.Freight.Credits),"restore hold after case climb");
                 }
-                if(load=="kit")
+                if(load is "kit" or "canister")
                 {
-                    Expect(game.Pack.Held==Inventory.Tool.Kit,"kit in hand again");
+                    var tool=load=="kit" ? Inventory.Tool.Kit : Inventory.Tool.Canister;
+                    Expect(game.Pack.Held==tool && game.Tools.Current==tool,load+" in hand again");
                     game.Pack.Stow();
                     game.Pack.Store.Clear();
                 }
@@ -478,6 +479,14 @@ namespace Heliopause
                 Expect(game.Freight.Box(peer),"lift ore box");
                 var box=game.Freight.CarriedBy(peer);
                 for(int i=0;i<5;i++) Expect(box.Take(Stuff.Lump(Matter.Iron,.6f))==1,"load ore box");
+            }
+            if(load=="canister")
+            {
+                var can=ItemStack.Of(Inventory.Tool.Canister);
+                can.Charge=ItemStack.OilCapacity;
+                Expect(game.Pack.Store.Add(can),"pack full canister");
+                game.Pack.Use(game,0);
+                Expect(game.Pack.LadderTool==can.Item,"lift canister");
             }
             if(load=="kit")
             {
@@ -635,6 +644,7 @@ namespace Heliopause
             var item=load switch
             {
                 "case"=>held ? (Transform)Get(game.Tools,"cargo") : (Transform)Get(back,"parcel"),
+                "canister"=>held ? ((Transform[])Get(game.Tools,"items"))[(int)Inventory.Tool.Canister] : (Transform)Get(back,"canister"),
                 "kit"=>held ? ((Transform[])Get(game.Tools,"items"))[(int)Inventory.Tool.Kit] : (Transform)Get(back,"bundle"),
                 _=>held ? ((CellHands)Get(game.Tools,"cells")).HeldCell : ((FuelCellBody)Get(back,"battery")).Root
             };
@@ -643,6 +653,15 @@ namespace Heliopause
             at+=$" swing {back.Swing:F3}";
             var half=load=="case" ? FreightCase.Size*.5f : load=="cell" ? FuelCellKit.Half : new Vector3(.084f,.084f,.046f);
             var center=held ? item.TransformPoint(0,load=="kit"?-.037f:0,0) : mount.TransformPoint(0,0,-half.z-.002f);
+            if(load=="canister")
+            {
+                var bounds=item.GetComponent<MeshFilter>().sharedMesh.bounds;
+                center=item.TransformPoint(bounds.center);
+                half=bounds.extents;
+                var can=game.Pack.Store.Slots[0];
+                Expect(can.Charge==ItemStack.OilCapacity && Mathf.Abs(game.Load.Kg-can.Kg)<.001f,"one full canister");
+                if(game.Feet.LadderGrip) Expect(!game.Tools.Visible && game.Pack.Held==Inventory.Tool.None,"both hands free");
+            }
             if(held) half=Vector3.Scale(half,item.lossyScale);
             else half+=new Vector3(0,.004f,.002f);
             if(back.Swing<=.81f)
@@ -760,6 +779,8 @@ namespace Heliopause
                         {
                             var middle=game.transform.position+Vector3.up*1.03f;
                             var offset=(game.Hull==ShipType.Turnstone?Vector3.back:Vector3.forward)*2.8f+rungs.Out*1.4f+Vector3.up*.35f;
+                            if(load=="canister" && shot=="middle")
+                                yield return Film("doors-canister",middle+offset,middle,47);
                             if(load=="case")
                             {
                                 var manifest=game.Freight;
@@ -833,7 +854,7 @@ namespace Heliopause
                 else if(game.steps.Hoisted) yield return StrandedStair();
             }
             if(Wanted("doors-keep")) yield return LadderKept();
-            if(Wanted("doors-load") || Wanted("doors-kestrel")) yield return LadderStrip(true);
+            if(Wanted("doors-canister") || Wanted("doors-load") || Wanted("doors-kestrel")) yield return LadderStrip(true);
             if(Wanted("doors-ladder")) yield return LadderStrip();
             if(Wanted("doors-warp")) yield return WarpStrip();
             if(Wanted("doors-speed")) yield return SpeedStrip();

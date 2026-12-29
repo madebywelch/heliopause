@@ -109,12 +109,13 @@ namespace Heliopause
             new("Wells",Flow.Log,Writer.Host,2,(c,g)=>new CrewWells(c,g)),
             new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
             new("Dung",Flow.Log,Writer.Host,1,(c,g)=>new CrewDung(c,g)),
-            new("Hose",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewHose(c,g),80)
+            new("Hose",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewHose(c,g),80),
+            new("Parked",Flow.State,Writer.Host,1,(c,g)=>new CrewParked(c,g))
         };
 
         const int Header=7;
         internal const int HomeBytes=CrewTransport.MaxPayload-Header;
-        static int MaxRecord(CrewReplica domain) => domain is CrewHomes?HomeBytes:16384;
+        static int MaxRecord(CrewReplica domain) => domain is CrewHomes or CrewParked?HomeBytes:16384;
         // Twice the widest rule a stream has on the receiving side, so that the
         // herd is already known when a walker comes within 180 m of its owner.
         const float StreamReach=400;

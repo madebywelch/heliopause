@@ -144,6 +144,12 @@ namespace Heliopause
 
         internal static Snapshot Decode(BinaryReader wire)
         {
+            var state=ReadSnapshot(wire);
+            return wire.BaseStream.Position==wire.BaseStream.Length?state:null;
+        }
+
+        internal static Snapshot ReadSnapshot(BinaryReader wire)
+        {
             Vector3 Point() => new(wire.ReadSingle(),wire.ReadSingle(),wire.ReadSingle());
             int revision=wire.ReadInt32(),gear=wire.ReadByte(),count=wire.ReadByte();
             if(revision<=0 || gear>15 || count>HullDamage.Limit) return null;
@@ -194,7 +200,7 @@ namespace Heliopause
             }
             state.Scour=new HullDamage.ScourRecord { Up=Point(),Height=wire.ReadSingle(),Ground=wire.ReadByte() };
             if(!state.Scour.Valid) return null;
-            return wire.BaseStream.Position==wire.BaseStream.Length?state:null;
+            return state;
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)

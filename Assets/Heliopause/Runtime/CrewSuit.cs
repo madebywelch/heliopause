@@ -444,16 +444,16 @@ namespace Heliopause
             return default;
         }
 
-        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,bool kit,
+        internal void CarryLoad(Shipment job,FuelCell cell,bool strapped,Tool equipped=Tool.None,
             (FloraField field,CrewPlants.Change plug) plant=default)
         {
             if(strapped && back.Swing==0)
             {
-                var item=job!=null ? parcel : cell!=null ? load?.Root : held==Tool.Kit ? instruments : null;
+                var item=job!=null ? parcel : cell!=null ? load?.Root : Inventory.NeedsStrap(held) ? instruments : null;
                 back.From(rig?.Spine,item && item.gameObject.activeSelf ? item : null);
             }
             if(!walking || !walking.gameObject.activeSelf) back.Reset();
-            else strapped|=back.Show(game,rig,job,cell,kit,strapped,loadStep,strapped && onRungs);
+            else strapped|=back.Show(game,rig,job,cell,equipped,strapped,loadStep,strapped && onRungs);
             working|=strapped;
             Carry(strapped?null:job);
             Haul(strapped?null:cell);

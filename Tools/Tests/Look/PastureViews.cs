@@ -52,7 +52,7 @@ namespace Heliopause
                 void Pose()
                 {
                     mate.Show(source,facing,12,Vector3.zero,false,false,1f/30,outside:true);
-                    mate.CarryLoad(null,null,false,false,plant:CrewSuit.SedgeFor(game,peer));
+                    mate.CarryLoad(null,null,false,plant:CrewSuit.SedgeFor(game,peer));
                 }
                 Pose();
                 var grip=Part<Transform>(mate,"plantGrip");

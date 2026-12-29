@@ -32,7 +32,7 @@ namespace Heliopause
             for(int i=0;i<12;i++)
             {
                 crew.Show(at,facing,0,Vector3.zero,false,false,1/30f,outside:true);
-                crew.CarryLoad(job,null,false,false);
+                crew.CarryLoad(job,null,false);
                 yield return Frames(1);
             }
             Transform parcel=null;

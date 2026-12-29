@@ -775,8 +775,8 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'openings', 'touch', 'ladder', 'ladderkeep', 'hose', 'movement'}:
-        sys.exit('usage: run.py [pair] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [openings] [touch] [ladder] [ladderkeep] [hose] [soak] [movement]')
+    if set(wanted) - {'pair', *PARTS, *pairs, 'freightkeep', 'earlyboard', 'crowd', 'soak', 'ten', 'slings', 'parked', 'openings', 'touch', 'ladder', 'ladderkeep', 'hose', 'movement'}:
+        sys.exit('usage: run.py [pair] [homes] [deck] [hold] [walks] [freight] [transit] [landed] [matched] [reverse] [far] [plants] [earlyboard] [freightkeep] [crowd] [ten] [slings] [parked] [openings] [touch] [ladder] [ladderkeep] [hose] [soak] [movement]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -825,6 +825,9 @@ if __name__ == '__main__':
                 elif kind == 'slings':
                     aboard(player, port, run, logs / kind, 'CREW_SLINGS', 'Swift')
                     print('PASS Two players at the slings')
+                elif kind == 'parked':
+                    pair(player, port, run, logs / kind, kind)
+                    print('PASS Parked Dray on late join and reconnect, 83 bytes per connection and zero at rest')
                 elif kind == 'openings':
                     pair(player, port, run, logs / kind, kind)
                     for role in ('host', 'guest'):

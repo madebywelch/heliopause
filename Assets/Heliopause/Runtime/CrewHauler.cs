@@ -6,10 +6,11 @@ namespace Heliopause
 {
     public sealed partial class CrewShip
     {
-        internal void Stand(Vector3 position,Quaternion rotation)
+        internal void Stand(Vector3 position,Quaternion rotation,CrewDamage.Snapshot damage)
         {
-            Show(position,rotation,true,0,0,0,rampExtension:0);
-            kestrel?.ParkedDetail();
+            Show(position,rotation,true,0,0,0,rampExtension:0,lostGear:damage.LostGear);
+            ReplayDamage(damage,kestrel.model,default);
+            kestrel.ParkedDetail();
         }
 
         // The outside of somebody else's complete hull, and what moves on it.

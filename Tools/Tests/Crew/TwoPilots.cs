@@ -36,6 +36,11 @@ namespace Heliopause
 
     public sealed partial class CrewSession
     {
+        internal CrewMeter ParkedMeter => members.TryGetValue(IsHost?1:0,out var m)?m.Meter:null;
+        internal int ParkedSlot => CrewMeter.Channels+Get<CrewParked>().Channel;
+        internal void CutGuest() => link.Disconnect(members[1].Socket);
+        internal bool MissingFoot => parked.Count==1 && parked[0].View is CrewShip view && !view.Shoe(0) && view.Shoe(1);
+
         internal string FreightLink(int peer) => link!=null && members.TryGetValue(peer,out var member)
             ? link.PendingDeparture(member.Socket,(byte)Kind.Bye)
             : $"active={Active} returning={Returning} absent={Absent(peer)} no member";
@@ -190,6 +195,8 @@ namespace Heliopause
             if(crew.MenuOpen) crew.CloseMenu();
             var seed=typeof(CrewSession).GetField("seed",BindingFlags.Instance|BindingFlags.NonPublic)?.GetValue(crew);
             Debug.Log($"CREW SESSION {Role} seed={seed} name={crew.Name} peer={crew.LocalPeer} terrain={ReliefMap.Revision}");
+            if(IsHost && Part=="parked")
+                crew.SetParked(new[]{new ShipRecord { Ship=ShipType.Dray.Id,Port=TestPort(),LostGear=1 }});
             if(IsHost && announce) File.WriteAllText(Path.Combine(Run,"listening"),"");
         }
 
@@ -245,6 +252,36 @@ namespace Heliopause
                 Debug.Log("CREW DONE "+Role);
                 Application.Quit(0);
             }
+        }
+
+        static Mooring TestPort()
+        {
+            var site=LandingSite.Host;
+            return new Mooring { World=site.World,East=site.East+65,North=site.North,Deck=site.Deck,Pose=Quaternion.Euler(0,37,0) };
+        }
+
+        IEnumerator ParkedPair()
+        {
+            CrewMeter prior=null;
+            int slot=crew.ParkedSlot;
+            long Bytes() => crew.ParkedMeter is CrewMeter meter ? (IsHost?meter.Out:meter.In)[slot] : 0;
+            for(int pass=0;pass<2;pass++)
+            {
+                yield return Wait("parked Dray delivered",()=>crew.ParkedMeter!=prior && Bytes()>0 && crew.MissingFoot);
+                prior=crew.ParkedMeter;
+                var port=TestPort();
+                var place=new Heliopause.Place(port.World,port.East,port.North,port.Deck);
+                var root=GameObject.Find("Remote Dray").transform;
+                Verify(CrewCoordinates.Relative(crew.Berth,place,out var at,out var basis) &&
+                    Vector3.Distance(root.position,at)<.02f && Quaternion.Angle(root.rotation,basis*port.Pose)<.1f,
+                    "parked Dray at host berth and attitude");
+                yield return new WaitForSeconds(1);
+                Verify(Bytes()==83,$"parked bytes on connection {pass}: {Bytes()}");
+                yield return Sync("parked"+pass);
+                if(pass==0 && IsHost) crew.CutGuest();
+            }
+            if(IsHost) crew.SetParked(null);
+            yield return Wait("empty list clears the Dray",()=>!GameObject.Find("Remote Dray") && Bytes()==95);
         }
 
         IEnumerator Roster()
@@ -1512,6 +1549,9 @@ namespace Heliopause
             yield return Roster();
             switch(Part)
             {
+                case "parked":
+                    yield return ParkedPair();
+                    break;
                 case "homes":
                     yield return World();
                     yield return MixedPlans();

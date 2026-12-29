@@ -147,8 +147,8 @@ namespace Heliopause
 
         // Wheel queries over the hold and moving treads use the ship frame,
         // even when the landed ship is tilted relative to planetary gravity.
-        bool OnDeck(Vector3 p) => Left==null && Ramp!=null && Mathf.Abs(p.x)<Hold.Track && p.z<=Hold.Fore &&
-            p.z>Ramp.Tip.z-1.2f && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
+        bool OnDeck(Vector3 p,float approach=0) => Left==null && Ramp!=null && Mathf.Abs(p.x)<Hold.Track && p.z<=Hold.Fore &&
+            p.z>Ramp.Tip.z-1.2f-approach && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
 
         // How much loose ground is under each wheel. The deck and ramp are one
         // plane from the hinge to the tip, which an observer also knows, so
@@ -278,10 +278,20 @@ namespace Heliopause
             Carry();
             var pace=Spec.Drive;
             float deckSpeed=pace.Deck;
-            // Backing over the hinge, the ramp falls away at v*tan(slope).
-            // Keep the peak gap (v*tan(slope))² / (2g) within the hop threshold.
-            if(power<0 && Root.forward.z>0 && Ramp is { Walkable:true, SlopeDegrees:>0 } && OnDeck(Root.position))
-                deckSpeed=Mathf.Min(deckSpeed,Mathf.Sqrt(2*gravity*Hop)/Mathf.Tan(Ramp.SlopeDegrees*Mathf.Deg2Rad));
+            // Give the Drover one wheelbase to shift down before the front tyres
+            // meet the lip. Only the gearing changes while still on soil.
+            bool facingRamp=Root.forward.z>0 && Ramp is { Walkable:true, SlopeDegrees:>0 };
+            bool climbing=facingRamp && power>0 && Spec==VehicleSpec.Drover && Ramp is DrayRamp &&
+                Root.position.z<Hold.Hinge.z+Spec.HalfBase && OnDeck(Root.position,Spec.Base);
+            if(climbing || (facingRamp && power<0 && OnDeck(Root.position)))
+            {
+                // Either way across the hinge the peak gap is (v*tan(slope))² / (2g).
+                // On entry keep the rise at the lip below 0.53 m/s as well, for
+                // 100 mm under the bull bar at full slope (RoverDrive.cs, Climb).
+                float rise=Mathf.Sqrt(2*gravity*Hop);
+                if(climbing) rise=Mathf.Min(rise,.53f);
+                deckSpeed=Mathf.Min(deckSpeed,rise/Mathf.Tan(Ramp.SlopeDegrees*Mathf.Deg2Rad));
+            }
             float laden=Laden;
             // The parking brake is on by default. The pedal lets it go.
             bool park=pace.Hill && power==0 && Mathf.Abs(speed)<.3f;
@@ -321,7 +331,7 @@ namespace Heliopause
                 if(floating) speed=was;
                 else if(!brake && power!=0)
                 {
-                    float limit=Pushed?shove:metal?deckSpeed:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
+                    float limit=Pushed?shove:(metal || climbing)?deckSpeed:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
                     float target=power*(power<0 ? Mathf.Min(pace.Reverse,limit) : limit);
                     float rate=(power*speed<0 ? pace.Reversal : Mathf.Lerp(pace.Pull,pace.PullLaden,laden)*Strength)*(Pushed?1:buoyed);
                     // Low gearing leaves enough torque to reverse up a

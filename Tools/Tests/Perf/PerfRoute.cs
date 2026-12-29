@@ -235,7 +235,13 @@ namespace Heliopause
         // editor loads 2000 frames at a time, so each file stays below that.
         void Trace()
         {
+            if(Setting("DEEP","0")=="1") { if(count==traced+60) Profiler.enabled=false; return; }
             if(Setting("TRACE","0")!="1" || count<traced+1800 && traced>0) return;
+            Capture();
+        }
+
+        void Capture()
+        {
             traced=Math.Max(1,count);
             Profiler.enabled=false;
             Profiler.maxUsedMemory=1<<30;
@@ -249,6 +255,8 @@ namespace Heliopause
             Track();
             legs.Add(name);
             pending=BoundaryFrames;
+            // Naming every call is slow, so a deep capture holds the first second of a leg.
+            if(Setting("DEEP","0")=="1") Capture();
             Debug.Log(FormattableString.Invariant($"PERF leg {name} at {Time.realtimeSinceStartup:F1}s altitude {game.Altitude:F0}"));
         }
 
@@ -1055,6 +1063,7 @@ namespace Heliopause
                 yield return For(kind==HomeKind.Pad?10:4,_=>Face(yaw+70,12));
                 Snapshot(kind.ToString());
             }
+            if(Wants("short")) yield break;
             Leg("weld");
             if(site.Pads.Count!=1) throw new InvalidOperationException("Expected one pad");
             foreach(var pad in site.Pads.Values)
