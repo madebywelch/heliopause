@@ -223,6 +223,7 @@ namespace Heliopause
             Choice(Comfort,"flashes","Lightning","Soft keeps the storm but takes the hard flash out of it.",Free,new[]{"Soft","Full"},s=>s.flashes,(s,v)=>s.flashes=v),
             Choice(Comfort,"text","Text size","Larger words on screen and in these settings.",Free,new[]{"Normal","Large","Largest"},s=>s.text,(s,v)=>s.text=v),
             Choice(Comfort,"sight","Color vision","Shifts colors that are easy to mix up.",Free,new[]{"Off","Red and green","Blue and yellow"},s=>s.sight,(s,v)=>s.sight=v),
+            Switch(Comfort,"rumble","Controller vibration","Lets you feel touchdowns, knocks on the hull and the engines.",Free,s=>s.rumble,(s,v)=>s.rumble=v),
             Switch(Comfort,"captions","Captions for warnings","Writes out what the warning voice says.",Free,s=>s.captions,(s,v)=>s.captions=v),
 
             Switch(Crew,"network","Connection numbers","Delay and data for each crew member, at the upper right.",Free,s=>s.network,(s,v)=>s.network=v)

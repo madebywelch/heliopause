@@ -78,7 +78,7 @@ namespace Heliopause
             int next=Prints(goods);
             if(prints.Count>0) first=prints.Contains(chosenPrint)?chosenPrint:prints[0];
             chosenPrint=busy>=0?busy:first;
-            float step=prints.Count==7?68:75;
+            float step=Mathf.Min(75,480f/Mathf.Max(1,prints.Count));
             foreach(int i in prints)
             {
                 ref readonly var row=ref Print.Table[i];
@@ -88,9 +88,9 @@ namespace Heliopause
                 Plate(r,on?CabinLight.Selected:over?Burnished:CabinLight.Raised,7);
                 Plate(r,on?Brass:over?SteelText:Lip,7,on?2:1);
                 GUI.DrawTexture(new Rect(r.x+10,r.center.y-27,76,54),game.Tools.Portrait(row.Makes),ScaleMode.ScaleToFit);
-                Text(r.x+100,r.y+5,Items.Of(row.Makes).Name,18,Ivory,300);
+                Text(r.x+100,r.center.y-28,Items.Of(row.Makes).Name,18,Ivory,300);
                 if(i==next) Text(r.xMax-92,r.y+10,"Next",15,Brass,80,true);
-                Cost(goods,row,r.x+100,r.y+32,i==busy);
+                Cost(goods,row,r.x+100,r.center.y-3,i==busy);
                 if(game.Hands.Push(r) && busy<0) { chosenPrint=i; game.SwitchSound(true); }
             }
             if(n==0)

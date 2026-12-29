@@ -329,6 +329,7 @@ namespace Heliopause
             yield return OnFoot();
             yield return Flight();
             yield return Screens();
+            yield return Feeling();
             yield return Lists();
             yield return Land();
             yield return Map();
@@ -792,7 +793,9 @@ namespace Heliopause
             yield return Frames(90);
             l2=1;
             Send();
-            yield return Until(() => !game.Hovering,200,"L2 sets the ship down");
+            float felt=0;
+            yield return Until(() => { felt=Mathf.Max(felt,game.Hands.Motors.x); return !game.Hovering; },200,"L2 sets the ship down");
+            Require(felt is >.1f and <.6f,$"a good landing is a soft knock in the hands at {felt:F2}");
             Rest();
             Require(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity==100,"without a scratch");
             yield return Tap(Btn.Left);
@@ -1657,6 +1660,38 @@ namespace Heliopause
             InputSystem.Update();
             yield return Frames(3);
             Require(game.Hands.OnPad && !game.Paused,"taking away the one that nobody uses changes nothing");
+        }
+
+        // Every way in which the motors have to stop at once, tried from the chair in flight.
+        IEnumerator Feeling()
+        {
+            var hands=game.Hands;
+            bool Runs() { hands.Bump(9); hands.Feel(game,.001f); return hands.Motors.x>.5f; }
+            bool Rests() { hands.Bump(9); hands.Feel(game,.001f); return hands.Motors==Vector2.zero; }
+            void Told(string name,params object[] with) => typeof(Expedition).GetMethod(name,Any).Invoke(game,with);
+            Require(Runs(),"a hard blow is felt in the hands");
+            game.SetPaused(true);
+            Require(Rests(),"nothing is felt in the pause");
+            game.SetPaused(false);
+            Require(Runs(),"and again after it");
+            game.Settings.rumble=false;
+            Require(Rests(),"nor with the switch off");
+            game.Settings.rumble=true;
+            var awake=Hands.Awake;
+            Hands.Awake=() => false;
+            Require(Runs()==false && Rests(),"nor behind another window");
+            Hands.Awake=awake;
+            var used=typeof(Hands).GetProperty(nameof(Hands.OnPad));
+            used.SetValue(hands,false);
+            Require(Rests(),"nor with keyboard and mouse");
+            used.SetValue(hands,true);
+            Require(Runs(),"it is felt before the window goes");
+            Told("OnApplicationFocus",false);
+            Require(hands.Motors==Vector2.zero,"and stops with it, without another frame");
+            Require(Runs(),"it is felt before the game ends");
+            Told("OnApplicationQuit");
+            Require(hands.Motors==Vector2.zero,"and nothing runs on after quitting");
+            yield return Frames(2);
         }
 
         IEnumerator Pause()

@@ -246,6 +246,66 @@ namespace Heliopause
             }
         }
 
+        // What the hands feel over time, without a controller.
+        static void CheckRumble()
+        {
+            const float dt=1/60f;
+            // The hardest moment of the heavy and the light motor, and how long anything is felt.
+            (Vector2 peak,float seconds) Feel(float speed,bool scrape,float step=dt)
+            {
+                var hands=new Rumble();
+                hands.Blow(speed,scrape);
+                var peak=Vector2.zero;
+                float felt=0;
+                for(float t=0;t<2;t+=step)
+                {
+                    var now=hands.Tick(0,step);
+                    peak=Vector2.Max(peak,now);
+                    if(now!=Vector2.zero) felt=t+step;
+                }
+                return (peak,felt);
+            }
+            var (soft,brief)=Feel(.6f,false);
+            var (hard,longer)=Feel(9,false);
+            var (scrape,rub)=Feel(3,true);
+            Check(soft.x is >.15f and <.3f && brief<.2f && hard.x is >.8f and <=1 && hard.y>.4f && longer is >.2f and <.35f,
+                $"a soft landing taps at {soft.x:F2} for {brief:F2} s, a hard one knocks at {hard.x:F2} for {longer:F2} s");
+            Check(scrape.y>2*scrape.x && scrape.x<soft.x && rub<.25f,$"a scrape is a buzz of {scrape.y:F2} for {rub:F2} s, not a knock");
+            Check(Mathf.Abs(Feel(9,false,1/30f).seconds-Feel(9,false,1/144f).seconds)<.05f,"a blow lasts as long at any frame rate");
+            Check(Feel(float.NaN,false).peak==Vector2.zero && Feel(-3,false).peak==Vector2.zero && Feel(1000,false).peak.x<=1,"no speed breaks it");
+            var wreck=new Rumble();
+            wreck.Blow(9);
+            for(int i=0;i<6;i++) { wreck.Tick(0,dt); wreck.Blow(9); }
+            float after=0;
+            for(int i=0;i<20;i++) after=wreck.Tick(0,dt).x;
+            Check(after==0,"many struts in one landing are one knock");
+            // Ten minutes at one speed, then more power.
+            var cruise=new Rumble();
+            float load=DriveVibration.Strength(300,.2f,1), begin=0, minute=0, end=0, all=0;
+            for(int i=0;i<600*60;i++)
+            {
+                float now=cruise.Tick(load,dt).x;
+                all=Mathf.Max(all,now);
+                if(i==0) begin=now;
+                if(i==60*60) minute=now;
+                end=now;
+            }
+            float news=0;
+            for(int i=0;i<30;i++) news=Mathf.Max(news,cruise.Tick(DriveVibration.Strength(900,.6f,1),dt).x);
+            Check(begin is >.04f and <.16f && all<=.16f && minute<.01f && end<.01f && news>.05f,
+                $"the engines hum at {begin:F2}, {minute:F3} after a minute and {end:F3} after ten, and {news:F2} when they work harder");
+            cruise.Blow(9);
+            cruise.Clear();
+            Check(cruise.Tick(0,dt)==Vector2.zero,"nothing is left after a pause");
+            uint sum=~0u;
+            foreach(char c in "123456789") sum=DualSenseReport.Add(sum,(byte)c);
+            var cable=DualSenseReport.Of(48,0,new Vector2(1,.5f));
+            var air=DualSenseReport.Of(547,3,new Vector2(1,.5f));
+            Check(~sum==0xCBF43926 && cable.Length==48 && cable.Id==2 && cable.B1==3 && cable.B2==0 && cable.B3==128 && cable.B4==255 && cable.Check==0 &&
+                air.Length==78 && air.Id==0x31 && air.B1==0x30 && air.B2==0x10 && air.B3==3 && air.B5==128 && air.B6==255 && air.Check!=0,
+                "a DualSense is told on a cable and on the air, and its light is left alone");
+        }
+
         // The engine room must read as worked metal and dull paint.
         static void CheckMachinery()
         {
@@ -341,6 +401,7 @@ namespace Heliopause
             CheckSightlines();
             CheckRoomImages();
             CheckMachinery();
+            CheckRumble();
             {
                 Check(!default(WaterState).Valid &&
                     !new WaterState { Fresh=double.NaN }.Valid &&

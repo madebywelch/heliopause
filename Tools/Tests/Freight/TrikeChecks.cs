@@ -198,13 +198,14 @@ namespace Heliopause
             yield return Tap(Key.I);
             Require(trike.Powered && trike.Riding,"start trike without dismounting");
             var voices=trike.Root.GetComponentsInChildren<AudioSource>();
-            AudioSource Voice(string name)
+            AudioSource Voice(string name,bool audible=true)
             {
                 var clip=Resources.Load<AudioClip>("Flight/"+name);
-                return clip?System.Array.Find(voices,v=>v.clip==clip && v.volume>0):null;
+                return clip?System.Array.Find(voices,v=>v.clip==clip && (!audible || v.volume>0)):null;
             }
-            var motor=Voice("TrikeLoad");
-            Require(Voice("TrikeStart") && motor && motor.loop,"trike starter and idling axle are separate voices");
+            // Axle gain follows wheel speed and throttle, and can fall to zero at rest.
+            var motor=Voice("TrikeLoad",false);
+            Require(Voice("TrikeStart") && motor && motor.loop,"trike starter and axle loop are separate voices");
             float idle=motor.pitch;
             Require(CaseAt(trike.Model.CargoMount.position,.02f),
                 "manifest case seated on the trike receiver");

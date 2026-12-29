@@ -77,20 +77,23 @@ namespace Heliopause
 
         // Use terrain and rock footprints beyond the collider radius.
         // The local ray catches trunks and hull plating.
-        bool Sight(in Animal a,in Animal b,float distance)
+        bool Sight(in Animal a,in Animal b,float distance) => Sight(in a,in b.pose,b.ground,distance);
+
+        bool Sight(in Animal a,in FaunaContact prey,float floor,float distance)
         {
-            float y=a.ground+.82f*a.pose.Scale, end=b.ground+.77f*b.pose.Scale;
-            int n=Min(24,CeilToInt(distance/1.6f));
+            bool small=prey.Species==FaunaKinds.Thimbleback;
+            float y=a.ground+.82f*a.pose.Scale, end=floor+(small?FaunaSight.Eye(in prey):.77f*prey.Scale);
+            int n=small?CeilToInt(distance/.12f):Min(24,CeilToInt(distance/1.6f));
             for(int i=1;i<n;i++)
             {
                 float t=i/(float)n;
-                double x=a.pose.East+(b.pose.East-a.pose.East)*t;
-                double z=a.pose.North+(b.pose.North-a.pose.North)*t;
-                if(!TryFloor(x,z,out float ground) || ground>Lerp(y,end,t)-.08f || OverlapsRock(x,z,.34f))
+                double x=a.pose.East+(prey.East-a.pose.East)*t;
+                double z=a.pose.North+(prey.North-a.pose.North)*t;
+                if(!TryFloor(x,z,out float ground) || ground>Lerp(y,end,t)-(small?.01f:.08f) || OverlapsRock(x,z,small?.06f:.34f))
                     return false;
             }
             return !Physics.Linecast(inverse*Relative(a.pose.East,a.pose.North,y),
-                inverse*Relative(b.pose.East,b.pose.North,end),Physics.DefaultRaycastLayers,
+                inverse*Relative(prey.East,prey.North,end),Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
         }
 
@@ -335,7 +338,7 @@ namespace Heliopause
                 if(p.Hunt!=HuntPhase.Waiting) return;
                 // Only at one that is close enough for how strong it is.
                 int target=SelectPrey(in a,17);
-                if(target<0) return;
+                if(target<0) { SeekForager(ref a); return; }
                 ref readonly var b=ref animals[target];
                 if(Offset(in p,in b.pose).magnitude>10+6*Weakness(in b)+3*h.age/Patience) return; // And less so as the hours go by
                 p.Quarry=b.pose.Id;
@@ -353,7 +356,53 @@ namespace Heliopause
                 Phase(ref a,HuntPhase.Stalking);
                 return;
             }
-            Post(ref a);
+            if(!SeekForager(ref a)) Post(ref a);
+        }
+
+        // A mouthful on her route, never a reason to leave her range.
+        bool SeekForager(ref Animal a)
+        {
+            float best=Burst;
+            uint id=0;
+            foreach(ref readonly var prey in Foragers)
+            {
+                if(!prey.Exposed || DistanceSq(a.homeX-prey.East,a.homeZ-prey.North)>Roam*Roam) continue;
+                var delta=Offset(in a.pose,in prey);
+                float d=delta.magnitude;
+                if(d>=best || !Finds(in a.pose,in prey,delta,d) || !Sight(in a,in prey,prey.Position.y,d)) continue;
+                best=d;
+                id=prey.Id;
+            }
+            if(id==0) return false;
+            a.pose.Quarry=id;
+            a.hunt.blind=0;
+            AttemptCount++;
+            Phase(ref a,a.hunt.posted?HuntPhase.Pursuing:HuntPhase.Stalking);
+            return true;
+        }
+
+        // Nonnegative slots belong to the herd. A bank slot is stored complemented.
+        bool Quarry(uint id,out int index,out FaunaContact prey,out float ground)
+        {
+            index=Live(id);
+            if(index>=0)
+            {
+                prey=animals[index].pose;
+                ground=animals[index].ground;
+                return Exposed(index,out _);
+            }
+            for(int i=0;i<2*banks;i++)
+            {
+                ref readonly var p=ref pairPoses[i];
+                if(!p.Exposed || p.Id!=id) continue;
+                index=~i;
+                prey=p;
+                ground=p.Position.y;
+                return true;
+            }
+            prey=default;
+            ground=0;
+            return false;
         }
 
         // Where will they come? To the water, or to the end of their walk. She
@@ -479,19 +528,16 @@ namespace Heliopause
             ref var p=ref a.pose;
             ref var h=ref a.hunt;
             ref var m=ref a.member;
-            int target=Live(p.Quarry);
-            if(target<0 || !Exposed(target,out _)) { BreakOff(ref a,20); return; }
-            ref readonly var b=ref animals[target];
-            ref readonly var prey=ref b.pose;
+            if(!Quarry(p.Quarry,out int target,out var prey,out float ground)) { BreakOff(ref a,20); return; }
             var delta=Offset(in p,in prey);
             float distance=delta.magnitude;
-            if(distance>65 || h.age>(p.Hunt==HuntPhase.Stalking?90:42) || p.Hunt==HuntPhase.Pouncing && h.age>.58f || b.mind.act==FaunaAct.Ring && b.mind.age>1.5f)
+            if(distance>65 || h.age>(p.Hunt==HuntPhase.Stalking?90:42) || p.Hunt==HuntPhase.Pouncing && h.age>.58f || target>=0 && animals[target].mind.act==FaunaAct.Ring && animals[target].mind.age>1.5f)
             {
                 BreakOff(ref a,50);
                 return;
             }
             // Once behind a ridge only the last sighting is available.
-            if(Sight(in a,in b,distance))
+            if(Sight(in a,in prey,ground,distance))
             {
                 h.x=prey.East;
                 h.z=prey.North;
@@ -531,7 +577,7 @@ namespace Heliopause
                 else return;
             }
             if(p.Hunt==HuntPhase.Pursuing && h.blind==0 && distance<3.25f &&
-                Vector2.Dot(p.Direction,m.Facing)>.86f && Abs(a.ground-b.ground)<.75f)
+                Vector2.Dot(p.Direction,m.Facing)>.86f && Abs(a.ground-ground)<.75f)
             {
                 Phase(ref a,HuntPhase.Pouncing);
                 p.Stamina=Max(0,p.Stamina-.055f);
@@ -566,6 +612,12 @@ namespace Heliopause
         {
             ref var p=ref a.pose;
             ref var m=ref a.member;
+            if(p.Quarry==0 && p.FeedingOn=="THIMBLEBACK")
+            {
+                m.Feeding=true;
+                if(a.hunt.age>1.5f) BreakOff(ref a,20);
+                return;
+            }
             int index=Body(p.Quarry);
             if(index<0)
             {
@@ -718,17 +770,14 @@ namespace Heliopause
                 ref var a=ref animals[i];
                 ref var p=ref a.pose;
                 if(!p.Predator || p.Hunt!=HuntPhase.Pouncing || p.Pounce<.72f) continue;
-                int target=Live(p.Quarry);
-                if(target<0 || !Exposed(target,out _)) continue;
-                ref readonly var b=ref animals[target];
-                ref readonly var prey=ref b.pose;
+                if(!Quarry(p.Quarry,out int target,out var prey,out float ground)) continue;
                 var delta=Offset(in p,in prey);
-                if(delta.sqrMagnitude>3.2f*3.2f || Abs(a.ground-b.ground)>.53f) continue;
+                if(delta.sqrMagnitude>3.2f*3.2f || Abs(a.ground-ground)>.53f) continue;
                 // Project the extended jaws onto the animal's torso capsule.
                 var jaws=p.Direction*((1.52f+.20f*p.Pounce)*p.Scale)-delta;
                 float along=Clamp(Vector2.Dot(jaws,prey.Direction),-.58f*prey.Scale,.52f*prey.Scale);
                 float bite=.20f*p.Scale+.29f*prey.Scale;
-                if((jaws-prey.Direction*along).sqrMagnitude>bite*bite || !Sight(in a,in b,delta.magnitude)) continue;
+                if((jaws-prey.Direction*along).sqrMagnitude>bite*bite || !Sight(in a,in prey,ground,delta.magnitude)) continue;
                 Phase(ref a,HuntPhase.Feeding);
                 a.hunt.dragged=false;
                 p.Running=a.member.Running=false;
@@ -736,6 +785,17 @@ namespace Heliopause
                 // to the space remaining before the mouth reaches the body.
                 float gap=Max(0,delta.magnitude-1.23f*p.Scale);
                 p.Speed=Min(p.Speed,Sqrt(2*2.8f*gap));
+                if(target<0)
+                {
+                    // Swallowed on the spot. No herd ledger or full carcass.
+                    taken.Add(prey.Id);
+                    pairPoses[~target]=default;
+                    PredationCount++;
+                    p.Hunger=Max(0,p.Hunger-.015f);
+                    p.FeedingOn=prey.Name;
+                    p.Quarry=0;
+                    continue;
+                }
                 Collapse(target,p.Direction,new Contact {speed=1.1f,time=1},dt,p.Id);
             }
         }

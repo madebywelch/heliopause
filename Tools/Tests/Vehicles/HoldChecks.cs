@@ -324,7 +324,9 @@ namespace Heliopause
             var before=JsonUtility.FromJson<JourneyRecord>(text);
             before.Cells=Array.FindAll(before.Cells,c=>c.Slot<2 || c.Place!=CellPlace.Bay);
             before.Cargo=Array.Empty<Shipment>();
-            string old=System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(before),"\"DroverAir\":[^,]*,|\"Drover\":\\{.*?\\}\\},|\"Drover\":\\{(?:[^{}]|\\{[^{}]*\\})*\\},","");
+            // Its record goes out whole, however deep it nests.
+            string old=System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(before),
+                "\"DroverAir\":[^,]*,|\"Drover\":\\{(?>[^{}]+|(?<deep>\\{)|(?<-deep>\\}))*(?(deep)(?!))\\},","");
             Require(!old.Contains("Drover"),"a save from before the Drover");
             var past=JsonUtility.FromJson<JourneyRecord>(old);
             Require(past.Valid() && !past.Drover.Present && past.Cells.Length==4,"still reads");

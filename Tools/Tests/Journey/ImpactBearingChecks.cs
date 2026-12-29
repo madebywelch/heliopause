@@ -130,6 +130,8 @@ namespace Heliopause
                     float was=flight.Breakout;
                     if(!flight.Active) flight.Lift();
                     flight.Tick(game,Vector3.up,1f/60,game.Rotation);
+                    // Weather normally lays the cracked crust before the hull breaks free.
+                    game.weather.Crash.Tick(game,1f/60);
                     clock+=1f/60;
                     if(!flight.Embedded) break;
                     fastest=Mathf.Max(fastest,flight.Breakout);

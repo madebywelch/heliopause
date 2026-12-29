@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 using static UnityEngine.Mathf;
@@ -151,8 +152,17 @@ namespace Heliopause
         // Whose turn it is on the trip that began at this second.
         int Runner(double start) => (int)((long)Math.Round(start/interval)&1);
 
+        internal const float Reach=7,CallDelay=.24f;
+        internal struct Alarm
+        {
+            public double seen;
+            public uint caller;
+            public Vector2 danger;
+            public bool called;
+        }
+
         // The one who was out last comes home last, and is the plug.
-        internal bool Pose(double now,int seat,out FaunaContact a)
+        internal bool Pose(double now,int seat,out FaunaContact a,Alarm alarm=default)
         {
             a=default;
             bool outside=Outing(now,out double open,out double shut);
@@ -160,10 +170,6 @@ namespace Heliopause
             bool runner=Runner(start)==seat,abroad=start>=open+8;
             if(!runner) start-=interval;
             float reach=Clamp((float)(shut-start),0,Walk);
-            float t=(float)(now-start);
-            // Nobody leaves until both have come up.
-            if(!abroad) t=Max(t,2*Walk+Pivot+4);
-
             // Seconds into the way down, or what is left of the way up.
             float under;
             bool plug=runner;
@@ -177,9 +183,17 @@ namespace Heliopause
             {
                 double down=plug?Math.Max(shut+3.6,abroad?start+2*reach+Pivot+1:0):shut+.4;
                 under=(float)(now-down);
-                t-=Max(0,under);
             }
             if(!plug && under>=Dive+.7f) return false;
+
+            uint id=LifeHash.Of(key,(uint)seat);
+            bool first=alarm.caller==id;
+            double reaction=alarm.seen+(first?0:CallDelay+.07f);
+            bool warned=under<=0 && alarm.caller!=0 && alarm.seen>=start && reaction<=now;
+            float age=(float)(now-reaction);
+            float t=(float)((warned?reaction:now)-start)-Max(0,under);
+            // Nobody leaves until both have come up.
+            if(!abroad) t=Max(t,2*Walk+Pivot+4);
 
             var way=path.normalized;
             var side=new Vector2(way.y,-way.x);
@@ -193,6 +207,19 @@ namespace Heliopause
             side=new Vector2(way.y,-way.x);
             float yaw=sign*PI*SmoothStep(0,1,(t-reach-.45f)/(Pivot-.45f));
             yaw+=sign*PI*SmoothStep(0,1,(back-reach-1)/1.5f);
+            // The lookout raises its head, calls, then both turn into their
+            // own lane. The one already at the lip can back into cover too.
+            const float sprint=.56f;
+            float run=0,look=0;
+            if(warned)
+            {
+                float turnHome=SmoothStep(0,1,(age-(first?.45f:.12f))/.20f);
+                look=SmoothStep(0,1,age/.15f)*(1-turnHome);
+                yaw=LerpAngle(yaw*Rad2Deg,180,turnHome)*Deg2Rad;
+                run=Max(0,age-(first?.65f:.32f));
+                along-=run*sprint/trail.magnitude;
+                if(along*trail.magnitude<-.12f) return false;
+            }
             float turned=yaw;
             float dip=SmoothStep(0,1,(under-1.1f)/(Dive-1.1f));
             if(under>0)
@@ -215,7 +242,7 @@ namespace Heliopause
             bool walking=t<reach || back>=0 && back<reach;
             float speed=trail.magnitude/Walk;
             a=new FaunaContact {
-                Species=FaunaKinds.Thimbleback,Id=LifeHash.Of(key,(uint)seat),Herd=key,Seat=(byte)seat,
+                Species=FaunaKinds.Thimbleback,Id=id,Herd=key,Seat=(byte)seat,
                 FamilySize=brood?4:2,Dependents=(byte)(brood?2:0),Maturity=1,Vitality=1,
                 Scale=FaunaModels.Build(FaunaKinds.Thimbleback).Size,East=x,North=z,
                 Position=Vector3.up*y,Normal=normal*Cos(pitch)+ahead*Sin(pitch),
@@ -236,6 +263,25 @@ namespace Heliopause
                 moving.Speed=speed;
                 a.Phase=(Min(t,reach)+Clamp(back,0,reach))*FaunaModels.Pace(moving)*2*PI/a.Stride;
             }
+            // A back sealing the mouth has no view of the bank.
+            if(under>0) return true;
+            a.Direction=forward;
+            a.Exposed=along*trail.magnitude>.12f;
+            if(warned)
+            {
+                a.Rest=a.Graze=a.BladeAhead=0;
+                a.Vigilance=look;
+                a.Running=run>0;
+                a.Speed=a.Running?sprint:0;
+                a.Alarm=first && age>=CallDelay && age<.55f?1:0;
+                a.Act=a.Running?FaunaAct.Walk:a.Alarm>0?FaunaAct.Call:FaunaAct.Watch;
+                a.ActAge=age;
+                a.Phase+=run*FaunaModels.Pace(a)*2*PI/a.Stride;
+                if(first) a.Gaze.Turn=Clamp(Vector2.SignedAngle(alarm.danger,forward),-50,50)*look;
+            }
+            a.Gaze.Bow=a.Graze;
+            float angle=a.Gaze.Turn*Deg2Rad;
+            a.Gaze.Facing=forward*Cos(angle)+new Vector2(forward.y,-forward.x)*Sin(angle);
             return true;
         }
     }
@@ -248,9 +294,17 @@ namespace Heliopause
         Mesh entrance;
         Material earth;
 
+        readonly Dictionary<uint,ThimbleNest.Alarm> warnings=new();
+        readonly HashSet<uint> taken=new();
+        readonly FaunaContact[] pairPoses=new FaunaContact[50];
+        internal ReadOnlySpan<FaunaContact> Foragers => pairPoses.AsSpan(0,2*banks);
+
+        internal Vector3 BankPosition(in FaunaContact p) => inverse*Relative(p.East,p.North,p.Position.y);
+
+        // Survey before decisions, even with the nest behind the camera.
         void Gather(double x,double z)
         {
-            if(World!=0 || !flora || !flora.Foraging) return;
+            if(World!=0 || !flora || !flora.Foraging) { banks=0; return; }
             double now=LifeClock.Now;
             if(now>=surveyAt || now<surveyAt-3)
             {
@@ -264,6 +318,61 @@ namespace Heliopause
             for(int k=0;k<banks;k++)
             {
                 ref var nest=ref nests[k];
+                ref var left=ref pairPoses[2*k];
+                ref var right=ref pairPoses[2*k+1];
+                left=right=default;
+                if(warnings.TryGetValue(nest.key,out var alarm) && (alarm.seen<nest.Departure(now) || alarm.seen>now))
+                {
+                    warnings.Remove(nest.key);
+                    alarm=default;
+                }
+                for(int seat=0;seat<2;seat++)
+                {
+                    ref var p=ref pairPoses[2*k+seat];
+                    if(!nest.Pose(now,seat,out p,alarm) || taken.Contains(p.Id)) p=default;
+                }
+                // Preserve the last adult, as Exposed does for a herd.
+                if(taken.Count>0)
+                {
+                    if(taken.Contains(LifeHash.Of(nest.key,0))) right.Exposed=false;
+                    if(taken.Contains(LifeHash.Of(nest.key,1))) left.Exposed=false;
+                }
+                if(alarm.caller==0)
+                {
+                    for(int i=0;i<Count;i++)
+                    {
+                        ref readonly var hunter=ref animals[i];
+                        if(!hunter.pose.Predator || DistanceSq(hunter.pose.East-nest.east,hunter.pose.North-nest.north)>9*9) continue;
+                        if(Spots(in left,in hunter) || Spots(in right,in hunter)) break;
+                    }
+                }
+                else if(!alarm.called && now-alarm.seen>=ThimbleNest.CallDelay)
+                {
+                    ref readonly var caller=ref (left.Id==alarm.caller?ref left:ref right);
+                    if(caller.Id!=alarm.caller) { warnings.Remove(nest.key); continue; }
+                    alarm.called=true;
+                    warnings[nest.key]=alarm;
+                    CryOut(in caller,caller.Position.y,ThimbleNest.Reach,FaunaSight.Eye(in caller));
+                }
+            }
+        }
+
+        bool Spots(in FaunaContact p,in Animal hunter)
+        {
+            if(p.Gaze.Facing==Vector2.zero) return false;
+            var to=Offset(in p,in hunter.pose);
+            float d=to.magnitude;
+            if(d>=ThimbleNest.Reach*FaunaSight.See(in p,to,Clamp01(hunter.pose.Speed)) ||
+                !Sight(in hunter,in p,p.Position.y,d)) return false;
+            warnings[p.Herd]=new ThimbleNest.Alarm{seen=LifeClock.Now,caller=p.Id,danger=to};
+            return true;
+        }
+
+        void DrawBanks()
+        {
+            for(int k=0;k<banks;k++)
+            {
+                ref readonly var nest=ref nests[k];
                 if(!TryFloor(nest.east,nest.north,out float y)) continue;
                 var p=inverse*Relative(nest.east,nest.north,y);
                 if((p-game.eyes.transform.position).sqrMagnitude>16*16 ||
@@ -277,8 +386,9 @@ namespace Heliopause
                     Matrix4x4.TRS(p,inverse,Vector3.one*ThimbleNest.Mouth));
                 for(int seat=0;seat<2;seat++)
                 {
-                    if(!nest.Pose(now,seat,out var a)) continue;
-                    a.Position=inverse*Relative(a.East,a.North,a.Position.y);
+                    var a=pairPoses[2*k+seat];
+                    if(a.Id==0) continue;
+                    a.Position=BankPosition(in a);
                     a.Normal=inverse*a.Normal;
                     a.Up=inverse*Vector3.up;
                     a.Forward=inverse*a.Forward;

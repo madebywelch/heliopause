@@ -139,8 +139,14 @@ namespace Heliopause
         {
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open hatch"),"pressure hatch is in reach");
+            bool warned=game.Forewarned;
             yield return Tap(Key.E);
-            yield return new WaitForSeconds(1.25f);
+            if(!warned)
+            {
+                for(int i=0;i<20 && !game.SideHatchOpen && !game.Forewarned;i++) yield return null;
+                if(game.Forewarned && !game.SideHatchOpen) yield return Tap(Key.E);
+            }
+            for(int i=0;i<80 && game.HatchAperture<1;i++) yield return null;
             Require(game.HatchAperture==1 && !game.seal.enabled,"pressure door opens");
         }
 
@@ -638,8 +644,8 @@ namespace Heliopause
             Time.captureDeltaTime=.1f;
             for(int step=0;step<120 && !game.Route.Active;step++) yield return null;
             Require(game.Route.Active && !game.GearDown,"jump engaged with gear stowed");
-            Require(!game.Freight.Act(game,0,FreightAction.Release,game.FreightPeer) &&
-                game.Freight[0].Stage==FreightStage.Secured,"cannot release a case in warp");
+            Require(!game.Freight.Act(game,0,FreightAction.Deliver,game.FreightPeer) &&
+                game.Freight[0].Stage==FreightStage.Secured,"cannot deliver a case in warp");
             yield return DropAndResume(destination);
             for(int step=0;step<650 && game.Route.Active;step++) yield return null;
             Time.captureDeltaTime=Frame;
@@ -704,8 +710,8 @@ namespace Heliopause
             // The title is paused. Its unscaled survey can span hundreds of headless frames.
             // Shaders that have changed are compiled first, which takes minutes on a busy machine.
             double entryDeadline=Time.realtimeSinceStartupAsDouble+400;
-            while(game.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
-            Require(!game.Boarding && !game.AtTitle,"finished preparing the landing site"+(game.Boarding?", waits for "+game.Waiting:""));
+            while((game.Boarding || TitleView.Covers) && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
+            Require(!game.Boarding && !TitleView.Covers && !game.AtTitle,"finished preparing the landing site"+(game.Boarding?", waits for "+game.Waiting:""));
             yield return new WaitForSeconds(.5f);
             if(SolidOnly)
             {

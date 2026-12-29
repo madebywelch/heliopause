@@ -11,7 +11,7 @@ namespace Heliopause
     // U takes a picture of exactly what the player sees and shows its number,
     // so they can say "shot 12". A record beside it says where to stand to see it again.
     [DisallowMultipleComponent]
-    public sealed class Snapshots : MonoBehaviour
+    public sealed partial class Snapshots : MonoBehaviour
     {
         [Serializable]
         struct Record
@@ -183,8 +183,8 @@ namespace Heliopause
             asked=-1;
         }
 
-        void OnDisable() => Abandon();
-        void OnApplicationQuit() => Abandon();
+        void OnDisable() { Abandon(); Dismiss(); }
+        void OnApplicationQuit() { Abandon(); Dismiss(); }
 
         async Task<byte[]> Capture()
         {
@@ -227,7 +227,7 @@ namespace Heliopause
                     File.Move(temp,file);
                 }
                 finally { if(File.Exists(temp)) File.Delete(temp); }
-                Show($"SHOT {number}");
+                Saved(bytes);
             }
             catch(Exception error)
             {
@@ -253,6 +253,8 @@ namespace Heliopause
                 if(draining.IsFaulted) Debug.LogWarning(draining.Exception.GetBaseException().Message);
                 draining=null;
             }
+            if(Busy && details!=null && Sensitive) details=null;
+            if(waitingForFile) ReadNative();
             if(asked>=0)
             {
                 if(picture!=null)
@@ -265,21 +267,24 @@ namespace Heliopause
                     }
                     return;
                 }
-                if(File.Exists(file)) Show($"SHOT {number}");
+                if(File.Exists(file)) Saved(null);
                 else if(Time.unscaledTime-asked>Patience) Show($"SHOT {number} WAS NOT SAVED");
                 return;
             }
-            if(game.Hands.Down(Act.Picture) && !game.Writing && GetComponent<Instruments>()?.Capturing!=true) Take();
+            if(game.Hands.Down(Act.Picture) && !PrivateScreen) Take();
         }
 
         void Take()
         {
             try
             {
+                Dismiss();
                 Directory.CreateDirectory(Folder);
                 number=Next(Folder);
                 string name=Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
-                string record=JsonUtility.ToJson(Describe(),true);
+                var shot=Describe();
+                if(!Sensitive) details=Project(shot);
+                string record=JsonUtility.ToJson(shot,true);
                 using(var writer=new StreamWriter(File.Open(name+".json",FileMode.CreateNew,FileAccess.Write)))
                     writer.Write(record);
                 // The flight as it was last saved, to stand in the same world again.
@@ -340,18 +345,22 @@ namespace Heliopause
 
         void OnGUI()
         {
-            if(Event.current.type!=EventType.Repaint || Time.unscaledTime>=until) return;
+            if(Busy && details!=null && Sensitive) details=null;
+            if(Event.current.type!=EventType.Repaint || Time.unscaledTime>=until || Reviewing) return;
+            bool review=CanReview;
+            if(review && (game.Paused && !game.Pack.Open || game.TitleSettings)) return;
+            string notice=review ? label+"     /     Review feedback in Settings" : label;
             style??=new GUIStyle(GUI.skin.label){ alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold };
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             GUI.depth=-10;
             style.fontSize=Mathf.RoundToInt(22*scale);
-            float width=style.CalcSize(new GUIContent(label)).x+36*scale;
+            float width=style.CalcSize(new GUIContent(notice)).x+36*scale;
             var box=new Rect((Screen.width-width)/2,44*scale,width,38*scale);
             style.normal.textColor=style.hover.textColor=CabinLight.Porcelain;
             GUI.color=CabinLight.Overlay;
             GUI.DrawTexture(box,Texture2D.whiteTexture);
             GUI.color=Color.white;
-            GUI.Label(box,label,style);
+            GUI.Label(box,notice,style);
         }
     }
 }

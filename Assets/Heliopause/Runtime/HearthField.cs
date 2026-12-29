@@ -45,7 +45,8 @@ namespace Heliopause
             });
         }
         // Two homes, each with eight keepers and up to three curls per old ring.
-        readonly Contact[] contacts=new Contact[2*(8+4*3)];
+        internal const int ScanCapacity=2*(8+4*3);
+        readonly Contact[] contacts=new Contact[ScanCapacity];
         int curlCount;
         internal int ScanCount => Count+curlCount;
         internal int Count { get; private set; }

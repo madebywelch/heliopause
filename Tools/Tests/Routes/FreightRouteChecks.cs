@@ -320,7 +320,11 @@ namespace Heliopause
                 {
                     var aim = FreightRoute.Offset(path.World, path.Latitude, path.Angle, x, z);
                     desiredYaw = Mathf.Round(Mathf.Atan2(aim.x, aim.y) * Mathf.Rad2Deg);
-                    desiredPitch = Mathf.Round(Mathf.Atan2((float)path.Altitude - deck, aim.magnitude) * Mathf.Rad2Deg);
+                    // In vacuum aim above the apron until the speed limit comes down,
+                    // then turn onto the steeper final descent.
+                    float height = (float)path.Altitude - deck;
+                    if (!air && path.Altitude > 5200) height -= 500;
+                    desiredPitch = Mathf.Round(Mathf.Atan2(height, aim.magnitude) * Mathf.Rad2Deg);
                 }
                 if (frame >= 300)
                 {
@@ -341,8 +345,7 @@ namespace Heliopause
                     path.Altitude <= 5200 ? 120 : ProximityFlight.Unlimited, brake, dt);
             }
             var remaining = FreightRoute.Offset(path.World, path.Latitude, path.Angle, x, z);
-            // W goes down when the marker stands 30 degrees below the horizon.
-            // Without air the ship then comes in along that very line.
+            // At handoff the airless approach should be at least 30 degrees steep.
             float reach = air ? 600 : 1.8f * (contact - deck);
             Require(path.Altitude <= contact && remaining.magnitude < reach && path.Speed < 45 + .25f * contact,
                 $"final approach on {path.World}, altitude {path.Altitude:F1} m, offset {remaining.magnitude:F1} m, speed {path.Speed:F1} m/s");

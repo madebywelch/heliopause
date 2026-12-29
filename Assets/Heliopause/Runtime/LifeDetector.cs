@@ -69,7 +69,7 @@ namespace Heliopause
         readonly RaycastHit[] hits=new RaycastHit[24];
         readonly Dictionary<string,string> foodLabels=new();
         readonly string[,] favorites=new string[OceanWorld.WorldCount,FloraLineage.SpeciesCount];
-        const int Capacity=FaunaField.Capacity+MarineField.Capacity;
+        const int Capacity=FaunaField.Capacity+MarineField.Capacity+HearthField.ScanCapacity;
         Track[] tracks=new Track[Capacity], prior=new Track[Capacity];
         bool enabled;
         float lastRange;
@@ -249,7 +249,7 @@ namespace Heliopause
             int previous=Count;
             Count=0;
             int regular=fauna.Count+(game.Marine?.Count??0);
-            int total=Mathf.Min(Capacity,regular+(fauna.Hearths?.Count??0));
+            int total=regular+(fauna.Hearths?.ScanCount??0);
             for(int i=0;i<total;i++)
             {
                 bool keeper=i>=regular, marine=i>=fauna.Count && !keeper;
@@ -278,7 +278,7 @@ namespace Heliopause
                     track.Id=id;
                     track.Marine=marine;
                     track.Depth=swimmer.Depth;
-                    track.Name=distance2<=IdentificationRange*IdentificationRange?(keeper?"Hearthkeeper":marine?swimmer.Name:animal.Name):null;
+                    track.Name=distance2<=IdentificationRange*IdentificationRange?(keeper?worker.Name:marine?swimmer.Name:animal.Name):null;
                     track.Activity=track.Name==null?null:keeper?worker.Activity:marine?swimmer.Activity:Observe(animal);
                     track.Animal=track.Name==null || marine || keeper?null:Describe(animal);
                     track.Heading=Compass(pose*(keeper?worker.Forward:marine?swimmer.Forward:animal.Forward));

@@ -28,6 +28,8 @@ namespace Heliopause
             {
                 if(part.Renderer.sharedMaterial.renderQueue>=2900 && part.Material!="K / silica laminate" &&
                     !part.Path.StartsWith("Kestrel/Boarding",StringComparison.Ordinal)) continue;
+                // The suit closet removes faces but keeps empty parts for the joinery.
+                if(part.Mesh.GetIndexCount(0)==0) continue;
                 var shape=new GameObject(part.Name){layer=Walls}.AddComponent<MeshCollider>();
                 shape.transform.SetParent(walls.transform,false);
                 shape.sharedMesh=part.Mesh;

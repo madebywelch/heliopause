@@ -36,6 +36,7 @@ namespace Heliopause
         public int dot=2, numbers=2;
         public bool speedStrip, markers=true, hints=true, celsius, captions, network;
         public int flashes=1, text, sight;
+        public bool rumble=true;
         // For taking pictures. Nobody should start a flight without a display.
         [NonSerialized] public bool hud=true;
         [NonSerialized] internal int Revision;

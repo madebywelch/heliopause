@@ -158,7 +158,12 @@ namespace Heliopause
             yield return Write("Below us");
             yield return Tap(Key.Enter);
             yield return Tap(Key.Escape);
-            Require(map.Open && map.FocusedWorld<0,"at the helm Escape goes back to the system first");
+            Require(map.Open && map.FocusedWorld<0,"Escape leaves the globe");
+            if(StarPlot.Group(world)>=0)
+            {
+                yield return Tap(Key.Escape);
+                Require(map.Open && map.FocusedWorld<0,"Escape leaves the planet and moon for the system");
+            }
             yield return Tap(Key.Escape);
             Require(!map.Open && game.InOrbit && !game.Route.Assisting && map.Place(world,0).Name=="Below us","and then to the windscreen");
             map.ClearSurfacePins();

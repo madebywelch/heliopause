@@ -53,7 +53,8 @@ namespace Heliopause
             new() {Foot=new(.70f,.30f,.22f,25,.16f),Look=60,Leave=30,Sprint=5,Sight=(115,40)},
             new() {Foot=new(.93f,.16f,.22f,22,.18f),Look=55,Leave=22,Sprint=3.8f,Walk=.90f,File=4.2f,Space=5.4f,Sight=(148,49),Ear=.9f}
         };
-        internal static FaunaTemper Of(int species) => All[species];
+        static readonly FaunaTemper Thimbleback=new() {Sight=(124,52)};
+        internal static FaunaTemper Of(int species) => species==FaunaKinds.Thimbleback?Thimbleback:All[species];
     }
 
     // Who may do an act, when and where, for how long, and how firmly it holds.

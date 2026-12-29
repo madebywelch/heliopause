@@ -341,6 +341,8 @@ namespace Heliopause
                 {
                     patch.submitted=false;
                     if(patch.count==0) continue;
+                    // It fades in from here, once the nursery has all its meshes.
+                    if(patch.nursing && (patch.nursing=!field.Equipped(patch))) patch.born=now;
                     var offset=new Vector3((float)(patch.x*(double)layer.side-field.east),-field.height,
                         (float)(patch.z*(double)layer.side-field.north));
                     // The sliding cache includes a prefetch ring. Trees still

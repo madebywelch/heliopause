@@ -28,6 +28,7 @@ ENGINE_FRAMES = (
     ([(1.54, -3.92, -3.55), (1.70, -3.96, -3.50), (1.92, -3.91, -3.45),
       (2.10, -3.81, -3.43), (2.28, -3.79, -3.44)], (-3.565, -3.39)))
 FRAME_DEPTH = .110
+SCREEN_DEPTH = .082
 AFT_CASE = ARCH["x"] - .062
 POD = dict(r=.415, x=1.77, fore=.50, aft=.50, bell=.10)              # from the pivot to the lip and to the end of the nozzle
 YOKE_X = 2.37                                                        # outboard face of the pivot bush
@@ -179,6 +180,9 @@ def panes(roof=0.0):
     for fn, w, h in ((can, .085, .028), (quarter, .06, .022), (galley, .055, .020), (berth, .055, .020), (sky_, .06, .022)):
         q = hull.surf(); outside = -fn(*q.P.T); q.cut(lambda *p: outside)
         for L in q.loops(): t.trim(L, w, h, "dark2"); t.trim(L, w * .30, h + .002, "rubber", .004, inset=-w * .42 if fn is not sky_ else 0)
+        if fn is can:
+            loop, = q.loops()
+            hullwork.windscreen(loop, SCREEN_DEPTH)
         if fn in (can, sky_):
             # The inner lip follows the loft cross sections. Extruding along face
             # normals misses the lip near the tapered nose, exposing the reveal.

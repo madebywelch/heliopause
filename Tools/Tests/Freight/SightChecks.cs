@@ -66,48 +66,39 @@ namespace Heliopause
             return scanner;
         }
 
-        // Stand the first animal of the field broadside on the line, whatever
-        // the ground does there. The rest are put where nobody looks.
+        // The landing site may have no herd. Borrow the first slot for the
+        // synchronous scans and restore it before the next simulation step.
         sealed class Decoy : IDisposable
         {
             readonly Array herd=(Array)typeof(FaunaField).GetField("animals",Hidden).GetValue(game.Fauna);
+            readonly PropertyInfo count=typeof(FaunaField).GetProperty(nameof(FaunaField.Count));
+            readonly int size=game.Fauna.Count;
             readonly FieldInfo pose;
-            readonly List<object> before=new();
+            readonly object before;
             internal Decoy()
             {
                 pose=herd.GetType().GetElementType().GetField("pose",Hidden);
-                for(int i=0;i<game.Fauna.Count;i++)
-                {
-                    var contact=pose.GetValue(herd.GetValue(i));
-                    before.Add(contact);
-                    var away=(FaunaContact)contact;
-                    away.Position=Vector3.down*4000;
-                    Set(i,away);
-                }
-            }
-            // The herd is an array of structs. Put each changed copy back.
-            void Set(int i,object contact)
-            {
-                var animal=herd.GetValue(i);
-                pose.SetValue(animal,contact);
-                herd.SetValue(animal,i);
+                before=herd.GetValue(0);
+                count.SetValue(game.Fauna,0);
             }
             internal void Stand(Ray ray,float distance,int species=0,float scale=1)
             {
                 var build=typeof(FaunaModels).GetMethod("Build",Hidden).Invoke(null,new object[]{species});
                 var chest=(Vector3)build.GetType().GetField("Chest").GetValue(build);
-                var animal=(FaunaContact)before[0];
-                animal.Species=species;
-                animal.Scale=scale;
-                animal.Rest=animal.Graze=animal.Alarm=animal.Vigilance=animal.Pounce=animal.Speed=0;
-                animal.Dead=false;
-                animal.Normal=Vector3.up;
+                var animal=new FaunaContact{Species=species,Scale=scale,Normal=Vector3.up};
                 animal.Forward=Vector3.Cross(Vector3.up,ray.direction).normalized;
                 var turn=Quaternion.LookRotation(animal.Forward,animal.Normal);
                 animal.Position=ray.GetPoint(distance)-turn*chest*scale;
-                Set(0,animal);
+                var slot=herd.GetValue(0);
+                pose.SetValue(slot,animal);
+                herd.SetValue(slot,0);
+                count.SetValue(game.Fauna,1);
             }
-            public void Dispose() { for(int i=0;i<before.Count;i++) Set(i,before[i]); }
+            public void Dispose()
+            {
+                herd.SetValue(before,0);
+                count.SetValue(game.Fauna,size);
+            }
         }
 
         static void CheckGlass()
@@ -279,9 +270,9 @@ namespace Heliopause
 
         static IEnumerator RaiseScanner()
         {
-            void Hold(bool aim)
+            void Hold(bool aim,float wheel=0)
             {
-                InputSystem.QueueStateEvent(mouse,aim?new MouseState().WithButton(MouseButton.Right):new MouseState());
+                InputSystem.QueueStateEvent(mouse,aim?new MouseState{scroll=Vector2.up*wheel}.WithButton(MouseButton.Right):new MouseState());
                 InputSystem.Update();
             }
             var pack=game.Pack;
@@ -295,6 +286,9 @@ namespace Heliopause
                 yield return null;
                 Require(game.Seat==seat && pack.Held==Inventory.Tool.None && !game.Tools.Visible,$"sitting down at the {seat} puts the scanner away");
                 yield return Tap(Key.Digit3);
+                // At the helm, holding inspect frees the head. The wheel zooms in.
+                if(seat==Expedition.Station.Helm)
+                    for(int i=0;i<2;i++) { Hold(true,3); yield return null; }
                 Hold(true);
                 for(int i=0;i<30;i++) yield return null;
                 Require(pack.Scanner.Aiming && game.Tools.Current==Inventory.Tool.Detector && pack.Scanner.Steadiness==1 && game.eyes.fieldOfView<29,

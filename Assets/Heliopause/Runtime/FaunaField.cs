@@ -21,6 +21,7 @@ namespace Heliopause
         internal Vector2 Notice;     // To what it noticed with its own senses, or zero
         internal uint Guardian;      // The grown one a calf keeps to
         internal uint Partner;       // The one it nurses, courts or fights
+        internal bool Exposed; // Clear of the burrow mouth
         internal float BladeAhead, BladeTurn; // Distance to fallen sedge, in metres, and radians off the nose
         internal float Lip;          // Height above the stance that the lips reach for, in body scales
         internal float Dry;          // Least height above the waterline that it will stand at now
@@ -670,7 +671,7 @@ namespace Heliopause
 
         void Clear()
         {
-            banks=0; surveyAt=0;
+            banks=0; surveyAt=0; warnings.Clear(); taken.Clear();
             while(Count>0) Remove(Count-1);
             herd.Reset();
             Detours=Rendered=first=0;
@@ -729,6 +730,7 @@ namespace Heliopause
             }
             bool followed=dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)==true;
             if(dt>0) { ObserveCrew(); Listen(dt); for(int i=0;i<cries.Length;i++) cries[i].age+=dt; }
+            Gather(x,z);
             if(dt>0 && !followed)
             {
                 Stage(dt);
@@ -809,7 +811,7 @@ namespace Heliopause
             }
             ShowCarcasses(draw,camera,ref detailed);
             if(dt>0) flora?.Brush(this,dt);
-            if(draw) Gather(x,z);
+            if(draw) DrawBanks();
             TickColonies(dt,draw);
             TickKites(dt,draw);
             if(dt>0) Rove(dt,followed);

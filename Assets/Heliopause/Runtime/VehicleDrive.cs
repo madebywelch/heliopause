@@ -304,6 +304,9 @@ namespace Heliopause
             for(float left=Mathf.Min(.2f,dt);left>0;)
             {
                 float step=Mathf.Min(left,.1f/Mathf.Max(10,Mathf.Abs(speed)+skid.magnitude));
+                // Split the last pair evenly. At 90 Hz a 10 ms step otherwise
+                // leaves just 1.1 ms to measure wheel and chassis velocities.
+                if(Spec.Slides && left>step && left<1.5f*step) step=left*.5f;
                 left-=step;
                 var p=Root.position;
                 bool metal=OnDeck(p);
@@ -528,7 +531,15 @@ namespace Heliopause
                 // next tread. Stop at the unsupported edge of the ramp.
                 bool earth=Earth(hit.collider);
                 if(earth && Aloft) continue;
-                if(!Bears(hit.normal,up,wheel && earth)) { steep=true; continue; }
+                bool face=!Bears(hit.normal,up,wheel && earth);
+                // The four-wheel probe needs the height even on a ditch wall
+                // or a rounded shoulder. A face above the hub still blocks it.
+                if(face && (!earth || deeper<=0 || over-hit.distance>Spec.Radius))
+                {
+                    if(!found) steep=true;
+                    continue;
+                }
+                steep=face;
                 contact=hit.point;
                 footing=hit.collider;
                 if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up,Spec.Radius);

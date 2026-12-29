@@ -116,7 +116,7 @@ namespace Heliopause
 
         static string Plural(Tool item) => item switch
         {
-            Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills",
+            Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
         internal static string Plain(Matter ore) => ore switch

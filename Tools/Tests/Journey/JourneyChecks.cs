@@ -177,16 +177,19 @@ namespace Heliopause
         static void CheckDrover(JourneyRecord state)
         {
             string json=JsonUtility.ToJson(state), drover=JsonUtility.ToJson(state.Drover);
-            var old=json.Replace("\"Drover\":"+drover+",","").Replace("\"DroverAir\":0.0,","").Replace(",\"Bed\":0","");
-            Require(!old.Contains("Drover") && !old.Contains("\"Bed\""),"a journey as build 0030 wrote it");
+            // Wells also have a Bed. Only the shipment loses its vehicle receiver.
+            string cargo=JsonUtility.ToJson(state.Cargo[0]);
+            string former=cargo.Replace(",\"Bed\":0","");
+            var old=json.Replace("\"Drover\":"+drover+",","").Replace("\"DroverAir\":0.0,","").Replace(cargo,former);
+            Require(!old.Contains("Drover") && !former.Contains("\"Bed\"") && old.Contains(former),"a journey as build 0030 wrote it");
             var legacy=JsonUtility.FromJson<JourneyRecord>(old);
             Require(legacy.Valid() && !legacy.Drover.Present && legacy.Cargo[0].Bed==0,"still loads, without a Drover on record");
             var berth=VehicleSpec.Drover.Hold.Start;
             state.Drover=new TrikeRecord { Present=true, Parked=true, Position=berth.position, Rotation=berth.rotation };
             state.DroverAir=311.5f;
             Require(state.Valid() && !state.Drover.Valid(null,VehicleSpec.Drover),"the Drover parks in a Sounder's hold only");
-            state.Drover.Position.x=-1.6f;
-            Require(!state.Valid(),"not through the port wall, where the narrower trike would still fit");
+            state.Drover.Position.x=-1.9f;
+            Require(state.Drover.Valid(VehicleHold.Freighter) && !state.Valid(),"not through the port wall, where the narrower trike would still fit");
             state.Drover.Position.x=berth.position.x;
             state.DroverAir=float.NaN;
             Require(!state.Valid(),"non-finite air rejected");
@@ -216,7 +219,7 @@ namespace Heliopause
                 FileRecord(file,JsonUtility.ToJson(old));
                 return new JourneyStore(root).Latest;
             }
-            for(int version=1;version<JourneyRecord.Schema;version++)
+            for(int version=1;version<JourneyRecord.Sized;version++)
             for(int n=0;n<=OceanWorld.PlanetCount;n++)
             {
                 // The last one stood on a shore of Vesper that is open sea now.

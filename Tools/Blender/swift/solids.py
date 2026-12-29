@@ -83,6 +83,21 @@ def rooms():
     box("Basin", 1.32, 1.72, -1.76, -1.16, F, 1.97, room="Washroom")
 
 
+def windscreen():
+    """Round contacts along the cap, with separate flight boxes for the crown and each shoulder and leg."""
+    g = W.hull.surf()
+    g.cut(lambda *p: -W.can(*p))
+    loop, = g.loops()
+    path = np.array([p + aft * .10 + n * (h - .060)
+                     for p, n, aft, h in W.hullwork.windscreen_path(loop, 33, W.SCREEN_DEPTH)])
+    for a, b in zip(path, path[1:]):
+        capsule("Windscreen frame", a, b, .060)
+    for band in (path[:6], path[5:12], path[11:22], path[21:28], path[27:]):
+        x, y, z = band.min(0) - .060
+        u, v, w = band.max(0) + .060
+        box("Windscreen frame", x, u, y, v, z, w, "sweep", into=SWEEP)
+
+
 def engine_frames():
     """Short tangent boxes carry boots over the cap without filling the space beneath the shoulders."""
     for seat, crown in W.ENGINE_FRAMES:
@@ -175,4 +190,4 @@ def flight():
 
 
 def build():
-    SOLIDS.clear(); SWEEP.clear(); UNDER.clear(); shell(); rooms(); outside(); flight(); engine_frames()
+    SOLIDS.clear(); SWEEP.clear(); UNDER.clear(); shell(); rooms(); outside(); flight(); engine_frames(); windscreen()

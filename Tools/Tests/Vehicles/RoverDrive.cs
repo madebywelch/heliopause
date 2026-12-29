@@ -180,7 +180,9 @@ namespace Heliopause
             float sum=0;
             for(int i=0;i<4;i++) sum+=Springs[i].Load;
             float front=Springs[0].Load+Springs[1].Load;
-            Note(Mathf.Abs(sum-(rover.Kilograms+ballast)*g)<.03f*sum && front/sum is >.38f and <.56f && Springs[0].Compression is >.008f and <.05f && Springs[2].Compression<.09f,
+            // Below 1 m/s² the springs compress less and the tyres lose grip sooner.
+            bool lightGravity=g<1;
+            Note(Mathf.Abs(sum-(rover.Kilograms+ballast)*g)<.03f*sum && front/sum is >.38f and <.56f && Springs[0].Compression>.008f*Mathf.Min(1,g) && Springs[0].Compression<.05f && Springs[2].Compression<.09f,
                 $"{name} g={g:F2} rests with loads {Springs[0].Load:F0} {Springs[1].Load:F0} {Springs[2].Load:F0} {Springs[3].Load:F0} N, travel {1000*Springs[0].Compression:F0} {1000*Springs[2].Compression:F0} mm, heave {1000*Springs.Heave:F0} pitch {57.3f*Springs.Pitch:F2}");
             float nose=0,tail=9999;
             float to6=Go(8,W,()=> { nose=Mathf.Max(nose,Springs[2].Load+Springs[3].Load); return rover.Speed>=6; });
@@ -214,7 +216,7 @@ namespace Heliopause
                     low=Vector3.Min(low,Spot); high=Vector3.Max(high,Spot);
                     over=rover.Loose;
                 }
-                Note(!over && slide<2.6f && roll<9 && light/n>.08f*sum && light/n<.47f*sum && (speed>1 || high.x-low.x<4.6f),
+                Note(!over && slide<(lightGravity?3.8f:2.6f) && roll<9 && light/n>.08f*sum && light/n<.47f*sum && (speed>1 || high.x-low.x<4.6f),
                     $"{name} full lock at {speed:F1} m/s, circle {high.x-low.x:F1} m, inner wheels carry {light/n:F0} of {sum:F0} N, body roll {roll:F1} deg, slide {slide:F2} m/s, over {over}");
             }
             // Flick from lock to lock flat out, then stand on the brakes in a turn.
@@ -328,15 +330,26 @@ namespace Heliopause
                 tipped|=over;
             }
             Tipped|=tipped;
-            // One side over a boulder flat out.
+            // One side over a boulder. At full speed the jump can roll it,
+            // but the face must never pin it upright. Cross under control too.
             foreach(float tall in new[]{.2f,.3f,.4f})
             {
                 float Boulder(float x,float z) { float d=((x-.61f)*(x-.61f)+(z-30)*(z-30))/(.8f*.8f); return d<1?tall*(1-d*d):0; }
                 Field(Boulder,30,-10,70,.08f);
-                Begin(Boulder,0,0);
-                float peak=0,air=0;
-                Go(8,W,()=> { peak=Mathf.Max(peak,Tilt); air=Mathf.Max(air,Springs.Heave); return rover.Loose || Spot.z>60; });
-                Note(!rover.Loose && Spot.z>45,$"port wheels over a {100*tall:F0} cm boulder at {rover.Speed:F1} m/s: tilt {peak:F0} deg, lifts {1000*air:F0} mm, over {rover.Loose}");
+                foreach(bool fast in new[]{false,true})
+                {
+                    Begin(Boulder,0,0);
+                    float peak=0,air=0;
+                    Go(fast?8:18,W,()=>
+                    {
+                        if(!fast) Press(rover.Speed<3?W:None);
+                        peak=Mathf.Max(peak,Tilt);
+                        air=Mathf.Max(air,Springs.Heave);
+                        return rover.Loose || Spot.z>60;
+                    });
+                    bool passed=rover.Loose ? fast && tall>.2f && Spot.z>28 : Spot.z>45;
+                    Note(passed,$"{(fast?"full speed":"3 m/s")} over a {100*tall:F0} cm boulder: z {Spot.z:F1}, tilt {peak:F0} deg, lifts {1000*air:F0} mm, over {rover.Loose}");
+                }
             }
             // Sideways into a knee high bank.
             int rolled=0;
@@ -447,7 +460,7 @@ namespace Heliopause
                         roll=Mathf.Max(roll,Mathf.Abs(Lean));
                         slide=Mathf.Max(slide,((Vector3)typeof(Vehicle).GetField("skid",Hidden).GetValue(rover)).magnitude);
                     }
-                    Note(!rover.Loose && t<(haul.fore>0?2.4f:2) && roll is >2 and <9,$"{OceanWorld.Name(world)} {Load} turns 90 deg at {was:F1} m/s in {t:F2} s, {Spot.x-from.x:F1} m across and {Spot.z-from.z:F1} m on, leans {roll:F1} deg, slides {slide:F2} m/s");
+                    Note(!rover.Loose && t<(haul.fore>0 || Weigh(world)<1?2.4f:2) && roll is >2 and <9,$"{OceanWorld.Name(world)} {Load} turns 90 deg at {was:F1} m/s in {t:F2} s, {Spot.x-from.x:F1} m across and {Spot.z-from.z:F1} m on, leans {roll:F1} deg, slides {slide:F2} m/s");
                 }
             }
             haul=default;

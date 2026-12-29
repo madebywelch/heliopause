@@ -44,22 +44,21 @@ if [[ -z "$(ls -A "$project")" ]]; then touch "$project/.flora-build"; fi
 for hull in Kestrel Sounder; do
     [[ -s "$root/Assets/Heliopause/Models/Resources/$hull.bytes" ]] || fail "Missing playable $hull geometry."
 done
+# FaunaRig loads each FaunaBuild.Name as a model and Name + "Skin" as a material.
+animals=$(sed -En 's/^.*[[:space:]{,]Name[[:space:]]*=[[:space:]]*"([[:alnum:]_]+)".*/\1/p' \
+    "$root"/Assets/Heliopause/Runtime/FaunaBuild*.cs)
+[[ -n "$animals" ]] || fail "No fauna names found in FaunaBuild*.cs."
+fauna=()
+while read -r animal; do
+    for asset in "Models/Resources/$animal.bytes" "Shore/Resources/${animal}Skin.mat"; do
+        [[ -s "$root/Assets/Heliopause/$asset" ]] || fail "Missing fauna asset: $asset"
+        fauna+=("--include=/Heliopause/$asset*")
+    done
+done <<< "$animals"
 for dir in Assets Packages ProjectSettings; do
     rsync -a --delete --include='/Heliopause/Models/Resources.meta' --include='/Heliopause/Models/Resources/' \
         --include='/Heliopause/Models/Resources/Kestrel.bytes*' --include='/Heliopause/Models/Resources/Sounder.bytes*' \
-        --include='/Heliopause/Models/Resources/Reedhart.bytes*' \
-        --include='/Heliopause/Models/Resources/Sailback.bytes*' \
-        --include='/Heliopause/Models/Resources/Tidecrown.bytes*' \
-        --include='/Heliopause/Models/Resources/Frostback.bytes*' \
-        --include='/Heliopause/Models/Resources/Riftstalker.bytes*' \
-        --include='/Heliopause/Models/Resources/Ledgehorn.bytes*' \
-        --include='/Heliopause/Models/Resources/Stonepip.bytes*' \
-        --include='/Heliopause/Models/Resources/Mender.bytes*' \
-        --include='/Heliopause/Models/Resources/Thimbleback.bytes*' \
-        --include='/Heliopause/Models/Resources/Thatchcurl.bytes*' \
-        --include='/Heliopause/Models/Resources/Ferndiver.bytes*' \
-        --include='/Heliopause/Models/Resources/Galekite.bytes*' \
-        --include='/Heliopause/Models/Resources/Lowmane.bytes*' \
+        "${fauna[@]}" \
         --exclude='/Heliopause/Models/Resources/*' \
         --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
         --include='/Heliopause/Shore/Resources/Backsilver.shader*' \
@@ -67,19 +66,6 @@ for dir in Assets Packages ProjectSettings; do
         --include='/Heliopause/Shore/Resources/HullSurface.shader*' \
         --include='/Heliopause/Shore/Resources/TouchPlate.shader*' \
         --include='/Heliopause/Shore/Resources/FaunaRig.shader*' --include='/Heliopause/Shore/Resources/Burrow.shader*' \
-        --include='/Heliopause/Shore/Resources/ReedhartSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/SailbackSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/TidecrownSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/FrostbackSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/RiftstalkerSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/LedgehornSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/StonepipSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/MenderSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/ThimblebackSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/ThatchcurlSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/FerndiverSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/GalekiteSkin.mat*' \
-        --include='/Heliopause/Shore/Resources/LowmaneSkin.mat*' \
         --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \
         --exclude='FloraView*.meta' --exclude='BuildFloraView.cs.meta' \
         "$root/$dir/" "$project/$dir/"

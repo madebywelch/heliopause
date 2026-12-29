@@ -37,11 +37,14 @@ class Survey(unittest.TestCase):
         self.ships = []
 
     def record(self, failure=None):
+        survey = []
+
         def player(cmd, *, env, timeout, **options):
             ship = env["HELIOPAUSE_SHIP"]
             previous = env.get("HELIOPAUSE_PERF_STATES")
-            self.assertEqual(names(previous) if previous else [], self.ships + ["warmed"] * bool(self.ships))
+            self.assertEqual(names(previous) if previous else [], survey + ["warmed"] if survey else [])
             self.ships.append(ship)
+            survey.append(ship)
             if ship == "Sounder" and (failure == "timeout" or failure is None and timeout < 1550):
                 raise subprocess.TimeoutExpired(cmd, timeout)
             out = Path(env["HELIOPAUSE_PERF"])
@@ -52,6 +55,9 @@ class Survey(unittest.TestCase):
                 log += "PERF aboard True ship Swift\n"
                 if failure != "no return":
                     log += "PERF aboard again True ship Swift\n"
+                if failure != "missing walk":
+                    (out / "Walk.graphicsstate").write_text(recording([] if failure == "no draws" else self.ships))
+                survey.append("scan")
                 if failure == "wrong ship":
                     log = log.replace("Swift", "Kestrel")
             else:
@@ -66,7 +72,7 @@ class Survey(unittest.TestCase):
             if ship == "Turnstone" and failure == "save":
                 log = log.replace("saved True", "saved False")
             (out / "player.log").write_text(log)
-            state = "" if ship == "Swift" and failure == "empty" else recording(self.ships)
+            state = "" if ship == "Swift" and failure == "empty" else recording(survey)
             (out / "Pipelines.graphicsstate").write_text(state)
 
         with patch.dict(os.environ, {"HELIOPAUSE_PERF_WARM": "1"}), \
@@ -83,6 +89,7 @@ class Survey(unittest.TestCase):
 
     def test_bad_capture_cannot_seed_the_next_ship(self):
         for failure, ship in (("trace", "Dray"), ("pass", "Kestrel"), ("wrong ship", "Swift"), ("no return", "Swift"),
+                              ("missing walk", "Swift"), ("no draws", "Swift"),
                               ("exception", "Sounder"), ("empty", "Swift"), ("save", "Turnstone")):
             with self.subTest(failure=failure):
                 self.ships = []
@@ -95,7 +102,7 @@ class Survey(unittest.TestCase):
 
     def test_starter_and_slow_sounder_both_in_the_final_list(self):
         self.record()
-        self.assertEqual(names(self.asset), ["Swift", "Kestrel", "Sounder", "Dray", "Turnstone", "warmed"])
+        self.assertEqual(names(self.asset), ["Swift", "scan", "Kestrel", "Sounder", "Dray", "Turnstone", "warmed"])
         self.assertEqual(self.asset.read_bytes(), (self.out / "Turnstone/Pipelines.graphicsstate").read_bytes())
         # What was only built and never drawn is no part of the first minute.
         self.assertEqual(names(self.first), ["Swift"])

@@ -46,10 +46,10 @@ namespace Heliopause
             var shift=new Vector3(.007f*Sin(animal.Phase)*walk,
                 -.042f*tuck-.005f*Cos(2*animal.Phase)*walk,0);
             Put(rows,0,Matrix4x4.Translate(shift));
-            var head=Turn(bones[1].Pivot,Quaternion.Euler(32*tuck-7*grip+35*animal.Graze,0,0),
+            var head=Turn(bones[1].Pivot,Quaternion.Euler(32*tuck-7*grip+35*animal.Graze-30*animal.Vigilance,animal.Gaze.Turn,0),
                 shift-Vector3.forward*(.065f*tuck));
             Put(rows,1,head);
-            Put(rows,2,head*Turn(bones[2].Pivot,Quaternion.Euler(-4*(1-grip),0,0),Vector3.zero));
+            Put(rows,2,head*Turn(bones[2].Pivot,Quaternion.Euler(-4*(1-grip)+28*animal.Alarm,0,0),Vector3.zero));
             // Lay the same blade on the path until the lips reach it.
             var mouth=bones[3].Pivot;
             if(animal.BladeAhead>0 || animal.Act==FaunaAct.Carry && animal.Graze>0)

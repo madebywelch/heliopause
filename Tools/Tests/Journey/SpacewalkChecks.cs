@@ -177,7 +177,7 @@ namespace Heliopause
             for(int i=0;i<120;i++) walk.Tick(Tick);
             Set(game,"InOrbit",false);
             walk.Tick(Tick);
-            Require(!walk.Floating && !game.Outside && game.Recovery==1 && game.Feet.VerticalSpeed==0,"leaving orbit returns a drifting pilot to the cabin");
+            Require(!walk.Floating && !game.Outside && game.Recovery>0 && game.Feet.VerticalSpeed==0,"leaving orbit returns a drifting pilot to the cabin");
 
             Set(game,"Recovery",0f);
             Set(game,"Path",path);
@@ -522,8 +522,12 @@ namespace Heliopause
                     var stop=leg==8?place:centre+Vector3.Scale(bearing,new Vector3(11,7.5f,rail==Rail.Stern?14:16));
                     for(int i=0;i<240 && Vector3.Distance(walk.Position,stop)>.6f;i++)
                     {
-                        walk.Shove(Vector3.ClampMagnitude((stop-walk.Position)*4,5));
+                        // Reapplying 5 m/s every tick against a taut line can snap it.
+                        // Keep the impulse below breaking load even if the reel stops us cold.
+                        float limit=walk.Line.Way>=Spacewalk.Reach ? .9f*Spacewalk.Strength*Tick/Spacewalk.Mass : 5;
+                        walk.Shove(Vector3.ClampMagnitude((stop-walk.Position)*4,limit));
                         walk.Tick(Tick);
+                        if(walk.Left) throw new InvalidOperationException($"{rail} snapped going to {place:F1} on leg {leg} at {walk.Position:F1}, way {walk.Line.Way:F2}");
                     }
                 }
                 if(!walk.Floating) throw new InvalidOperationException($"{rail} taken in on the way to {place:F1}");

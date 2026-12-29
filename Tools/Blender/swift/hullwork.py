@@ -155,6 +155,35 @@ def plating(hull, hoops, runs, clear):
             for s in (1, -1): lay(.010, lambda X, Y, Z: X * x, lambda *p: s * off(*p) - .007, lambda *p: .030 - s * off(*p), *ends)
 
 
+def windscreen_path(loop, count, depth):
+    """Follow the glass from port to starboard so tangent cross normal always points into the cabin sheet."""
+    P, N, _ = loop
+    start = P[:, 2].argmin()
+    P, N = (np.roll(a, -start, 0) for a in (P, N))
+    keep = P[:, 2] > 1.14
+    P, N = P[keep], N[keep]
+    if P[0, 0] > 0: P, N = P[::-1], N[::-1]
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    u = np.linspace(0, d[-1], count)
+    P, N = (np.stack([np.interp(u, d, a[:, i]) for i in range(3)], 1) for a in (P, N))
+    aft = np.cross(np.gradient(P, axis=0), N)
+    aft /= np.linalg.norm(aft, axis=1, keepdims=True)
+    # Bury the feet in the lower nose before reaching the lamps.
+    rise = np.minimum(1, np.minimum(u, d[-1] - u) / .34)
+    return zip(P, N, aft, (depth + .012) * rise - .012)
+
+
+def windscreen(loop, depth):
+    if kit.SLACK[0] >= depth: return
+    b = Bit("Pressings", .003, 1)
+    rows = []
+    for p, n, aft, h in windscreen_path(loop, stations(200), depth):
+        # Sloped face against the retainer, square return against the cabin.
+        profile = ((.034, -.024), (.034, .35 * (h + .012) - .012), (.073, h), (.162, h), (.162, -.024))
+        rows.append([V(p + aft * x + n * y) for x, y in profile])
+    b.loft(rows, "hull")
+
+
 def surrounds(hull, frames, clear):
     """The skin is doubled round every opening, and the frame is screwed down through it. frames are (opening, how far the doubler reaches,
     how proud the frame stands on its middle line, or None where nothing is screwed)."""

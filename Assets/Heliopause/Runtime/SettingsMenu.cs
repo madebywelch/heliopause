@@ -33,7 +33,7 @@ namespace Heliopause
         int numbersShown=2;
 
         // A key pressed for the list must not open a map or take a picture.
-        internal bool Capturing => waiting>=0 || typingName || caughtAt==Time.frameCount;
+        internal bool Capturing => waiting>=0 || typingName || caughtAt==Time.frameCount || shots && shots.Reviewing;
         internal bool Pending => before!=null;
         internal string SettingsPage => page;
         internal Option Selected => foot<0 && row>=0 && row<rows.Count ? rows[row].option : null;
@@ -193,6 +193,7 @@ namespace Heliopause
             bool was=choosing;
             choosing=Choosing;
             game.Hands.ByLine=choosing;
+            if(!choosing && shots.Reviewing) CloseReview();
             if(choosing || !was) return;
             // Whoever leaves the menu has seen the picture.
             before=null;
@@ -238,6 +239,7 @@ namespace Heliopause
 
         internal bool MenuInput(Hands hands)
         {
+            if(shots.Reviewing) return ReviewInput(hands);
             if(hands==null || !Choosing) return false;
             List();
             bool escape=hands.Down(Act.Menu);
@@ -274,6 +276,7 @@ namespace Heliopause
 
         void SettingsPanel(float w,float h)
         {
+            if(shots.Reviewing) { DrawReview(w,h); return; }
             List();
             var e=Event.current;
             float width=Mathf.Min(SettingsWidth,w);
@@ -532,6 +535,14 @@ namespace Heliopause
             }
             else if(!confirmQuit && FootButton(new Rect(RowsLeft,y,130,42),"Reset page")) confirmReset=true;
             if(keyNote!=null && !confirmReset && !confirmQuit) Line(RowsLeft+146,y+6,keyNote,amber,280);
+            if(!confirmReset && !confirmQuit && keyNote==null && !Capturing && before==null && !PictureOptions.Racing &&
+                shots.CanReview && FootButton(new Rect(RowsLeft+146,y,259,42),$"Review feedback   /   Shot {shots.Number}"))
+            {
+                returnFocus=GUIUtility.keyboardControl;
+                if(shots.OpenReview()) focusNote=true;
+                else foot=0;
+                return;
+            }
             if(confirmQuit && !game.AtTitle)
                 Text(RowsLeft,y+6,game.TestFlight?"Discard this test flight?":game.Crew.Active?"Leave this crew flight?":"Continue puts you back right here.",15,amber,250);
             if(confirmQuit && FootButton(new Rect(right-250,y,82,42),"Cancel")) confirmQuit=false;

@@ -72,6 +72,7 @@ namespace Heliopause
                     preview=game;
                     SessionState.SetInt(Key,3);
                     Ready();
+                    Journey.ComeAshore(); // Exercise recovery at the last dry port after an in-flight save.
                     game.ContinueJourney();
                     return;
                 }
@@ -144,6 +145,15 @@ namespace Heliopause
                     game.Cells.Ledger.Restore(cells);
                     bike.Tether.Restore(reserve);
                 }
+            }
+        }
+
+        static void SealLeaks(HullDamage damage)
+        {
+            for(int i=damage.Mouths.Count-1;i>=0;i--)
+            {
+                var mouth=damage.Mouths[i];
+                foreach(var cell in mouth.Cells) damage.Fill(mouth.Hole.Point+cell,mouth.Need);
             }
         }
 
@@ -345,7 +355,8 @@ namespace Heliopause
             game.damage.Touchdown(8,Vector3.up,false,false);
             Puncture(game.damage);
             float integrity=game.damage.Integrity;
-            game.damage.Patch();
+            SealLeaks(game.damage);
+            game.damage.Restitch(); // FoamYard refreshes the glass when the seal dries.
             Require(game.damage.CanSeal && !game.damage.GlassOpen && game.damage.LeakRate==0 &&
                 game.damage.GlassCracked(HullDamage.Pane.Starboard) &&
                 game.damage.Integrity==integrity && game.damage.LegsIntact==3,
@@ -448,10 +459,10 @@ namespace Heliopause
                 game.Map.SurfacePinCount(3)==1 && game.Map.Place(3,0) is {Name:"Home on the ridge",Kind:PlaceKind.Home,Shared:false},
                 "pin order and tracked landmarks survive restart independently of freight and the active destination");
             Require(LifeLedger.Dead(Lizards,0,60) && LifeLedger.Trust(Lizards)<-.9f,"the herds remember who was shot and by whom");
-            var job=game.Manifest.Focus;
-            Require(job!=null && job.Condition==.55f && job.Stage==FreightStage.Secured &&
+            var job=new JourneyStore(DirectoryPath).Latest.Cargo[0];
+            Require(game.Manifest.Count==0 && game.Manifest.Credits==755+job.Value &&
                 Math.Abs(game.Latitude*OceanWorld.Radius-job.DropEast+24)<.01 &&
-                Math.Abs(game.SurfaceAngle*OceanWorld.Radius-job.DropNorth)<.01,"cargo state and exact delivery site reconnected");
+                Math.Abs(game.SurfaceAngle*OceanWorld.Radius-job.DropNorth)<.01,"legacy contract pays out at saved condition and the ship returns to the delivery site");
             Require(game.damage.LegsIntact==3 && !game.damage.LegIntact(0) && game.damage.Integrity is >77 and <79 &&
                 game.Power.Percent<100,"physical strut loss, hull and battery restored");
             Require(game.Pack[17]==Inventory.Tool.Monocular && game.Pack.Reserve==84.5,"personal equipment restored");
@@ -466,13 +477,14 @@ namespace Heliopause
             var hull=game.damage;
             Require(!hull.GlassOpen && hull.GlassCracked(HullDamage.Pane.Starboard) &&
                 hull.LeakCount==1 && hull.StrongestLeak.Hatch,"old patch and later leak remain independent");
-            hull.Patch();
+            SealLeaks(hull);
             Puncture(hull);
             hull.Corrode(100);
             var sites=hull.SurveySites();
             Require(hull.CanPatch && hull.FrameFailed && sites.Count>=3 &&
                 sites[0].Label=="Frame eroded" && sites[1].Label==hull.StrongestLeak.Fault &&
                 sites[2].Label=="Strut lost","erosion, breach and missing gear remain independently visible");
+            SealLeaks(hull);
             hull.Patch();
             Require(hull.CanSeal && !hull.CanPatch && hull.Fault=="" && hull.Integrity==10 && hull.LegsIntact==3 &&
                 hull.SurveySites()[0].Label=="Strut lost","field patch restores minimum drive integrity only");
@@ -497,6 +509,7 @@ namespace Heliopause
             Require(hull.FrameFailed && sites[0].Point==frame.Point &&
                 sites[1].Label==hull.StrongestLeak.Fault,"a second impact can breach a disabled hull without moving its failed frame");
             CheckSurveyMaterial(game,frame.Point,hull.StrongestLeak.Point);
+            SealLeaks(hull);
             hull.Patch();
             Require(hull.CanSeal && !hull.CanPatch && hull.PatchAction=="" && hull.Integrity==10,
                 "frame brace restores the drive without an outstanding leak prompt");

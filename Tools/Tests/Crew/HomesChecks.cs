@@ -223,8 +223,11 @@ namespace Heliopause
             if(!IsHost)
             {
                 void Set(params HomeWish[] run) => game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision, Run=run });
-                Verify(There(door).Framed && There(wall).Framed && game.Home.Bars(room) is { Steel:8, Glass:0 },"a door and window await bars");
-                HomeLedger.Shift(game.Pack.Store,null,new HomeCost(0,steel:2));
+                // Of the steel from the turbine, the locker and the battery took their price.
+                int left=HomeCost.Of(HomeKind.Turbine).Steel-HomeCost.Of(HomeKind.Locker).Steel-HomeCost.Of(HomeKind.Battery).Steel;
+                var bars=game.Home.Bars(room);
+                Verify(There(door).Framed && There(wall).Framed && bars.Steel==left && bars.Glass==0,$"a door and window await bars, {bars.Steel} steel of {left} and {bars.Glass} glass in the pack");
+                HomeLedger.Shift(game.Pack.Store,null,new HomeCost(0,steel:HomeCost.Due(There(door)).Steel-left));
                 Set(new HomeWish(new HomePart(door,HomeKind.Door),There(door)),new HomeWish(new HomePart(wall,HomeKind.Window),There(wall)));
                 yield return Wait("only the door is paid for",()=>!There(door).Framed && There(wall).Framed && !homes.Busy,8);
                 Verify(game.Home.Bars(room).Kg==0 && Land.Stock(host)+Land.Stock(guest)==sum-30,"only ten steel and thirty blocks went into closing it");

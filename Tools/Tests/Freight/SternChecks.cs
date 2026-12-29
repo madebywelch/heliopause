@@ -232,13 +232,25 @@ namespace Heliopause
             if(OceanWorld.World is 0 or 2)
             {
                 FoulAir.Set(game,false);
-                // Through the hold and engineering to the helm it takes a while.
-                for(int i=0;i<400 && (game.OnSuit || game.CabinOxygen<78);i++) yield return null;
-                float bottle=game.SuitSeconds;
-                Require(Open() && !game.OnSuit && game.Atmosphere.Exposed(game.AirRoom) && game.CabinOxygen is >=75 and <97,
-                    $"in clean air the open {door} leaves {game.CabinOxygen:F0} percent to breathe");
-                yield return new WaitForSeconds(2);
-                Require(game.SuitSeconds>bottle || game.SuitSeconds>=600,"and the suit fills instead of emptying");
+                // The pickup apron can be high enough that even clear air needs a suit.
+                yield return null;
+                yield return null;
+                var gas=WorldAtmosphere.Sample(OceanWorld.World,game.Altitude,game.weather.Airflow.PressureSeverity);
+                if(!OutsideAir.Breathable(100*gas.OxygenKPa/OutsideAir.SeaLevel,gas.PressureKPa,false))
+                {
+                    Require(Open() && game.OnSuit && game.Atmosphere.Exposed(game.AirRoom) && !game.HullAir.Good,
+                        $"thin air at {game.Altitude:F0} m keeps the pilot on suit oxygen");
+                }
+                else
+                {
+                    // Through the hold and engineering to the helm it takes a while.
+                    for(int i=0;i<400 && (game.OnSuit || game.CabinOxygen<78);i++) yield return null;
+                    float bottle=game.SuitSeconds;
+                    Require(Open() && !game.OnSuit && game.Atmosphere.Exposed(game.AirRoom) && game.CabinOxygen is >=75 and <97,
+                        $"in clean air the open {door} leaves {game.CabinOxygen:F0} percent to breathe");
+                    yield return new WaitForSeconds(2);
+                    Require(game.SuitSeconds>bottle || game.SuitSeconds>=600,"and the suit fills instead of emptying");
+                }
                 FoulAir.Set(game,true);
                 yield return new WaitForSeconds(1);
                 Require(game.OnSuit,"foul air puts the pilot back on the suit");

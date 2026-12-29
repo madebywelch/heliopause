@@ -445,9 +445,15 @@ namespace Heliopause
         // is the one that the player will go on seeing.
         void Settle(float dt,bool cut)
         {
-            // Prepare finished the required shaders. A survey job started here
-            // can stall the first visible frame after Continue.
             if(CrewInput(null) && !Boarding) return;
+            // A crew comes straight from the title and never passes Prepare, so
+            // the required shaders may still be missing. Once they are there, no
+            // more: a survey job can stall the first visible frame.
+            if(!Pipelines.Ready)
+            {
+                Pipelines.Hurry();
+                way.Settling=0;
+            }
             if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
             way.Settling+=dt;
             way.Frames++;

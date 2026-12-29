@@ -103,14 +103,19 @@ namespace Heliopause
             bool was=a.witness;
             a.witness=!p.Predator && (p.Running && p.Focus!=Vector2.zero || p.Species==FaunaKinds.Ledgehorn && p.Alert!=Vector2.zero);
             if(!a.witness || was) return;
+            CryOut(in p,a.ground,Earshot,1);
+        }
+
+        void CryOut(in FaunaContact p,float ground,float reach,float height)
+        {
             int slot=0;
             for(int i=0;i<cries.Length;i++)
             {
                 if(cries[i].herd==p.Herd && cries[i].age<8) return;
                 if(cries[i].herd==0 || cries[slot].herd!=0 && cries[i].age>cries[slot].age) slot=i;
             }
-            cries[slot]=new Cry{herd=p.Herd,id=p.Id,east=p.East,north=p.North,ground=a.ground};
-            Hear(new FaunaCue{Kind=FaunaCueKind.GroundAlarm,East=p.East,North=p.North,Height=a.ground+1,Loud=Earshot,Id=p.Id});
+            cries[slot]=new Cry{herd=p.Herd,id=p.Id,east=p.East,north=p.North,ground=ground};
+            Hear(new FaunaCue{Kind=FaunaCueKind.GroundAlarm,East=p.East,North=p.North,Height=ground+height,Loud=reach,Id=p.Id});
         }
 
         // While a call is fresh the others listen.

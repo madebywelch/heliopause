@@ -127,15 +127,15 @@ namespace Heliopause
                     ledger.Take(spare.Id,spare.Revision,0);
                 }
                 else game.Manifest.Restore(new[]{Case(0,FreightStage.Carried)},500);
-                Ashore(game,new Vector3(6.9f,-1.9f,-4.1f));
+                // Keep the hover fixed while the loaded pilot falls clear of the treads.
+                Ashore(game,new Vector3(10,-1.9f,-4.1f));
                 game.Fall.Begin(Vector3.right);
-                Live(game,5,until:()=>game.Fall.Afoot);
+                for(float t=0;t<5 && game.Fall.Loose;t+=Tick) game.Fall.Tick(Tick);
                 Field(game,"pitch",0f);
-                Live(game,.2f);
                 Call(game,"Focus");
                 string held=cell?"fuel cell":"case";
-                Expect(game.Fall.Afoot && game.Prompt.Contains("Emergency return"),$"on the ground with a {held} in hand there is a way back, \"{game.Prompt}\"");
-                Call(game,"GoBack");
+                Expect(game.Fall.Afoot && game.Prompt.Contains("Call the ship"),$"on the ground with a {held} in hand there is a way back, {game.Fall.State} at {game.transform.position:F1}, \"{game.Prompt}\"");
+                ReturnToShip(game);
                 Expect(!game.Outside && (cell?game.Cells.Held!=null:game.Manifest.CarriedBy(0)!=null),$"and the {held} comes along");
                 game.Manifest.Restore(Array.Empty<Shipment>(),500);
                 Doors(game,false,false);
@@ -152,7 +152,8 @@ namespace Heliopause
                 (x,z)=((i%300-150)*40,(i/300-100)*40);
                 // Sea to the west, then a slope that a pilot can walk up.
                 found=!OceanWorld.TryGround(x-30,z,out _) && !OceanWorld.TryGround(x-60,z,out _) && !OceanWorld.TryGround(x-4,z,out _) &&
-                    OceanWorld.TryGround(x+4,z,out float low) && OceanWorld.TryGround(x+12,z,out float high) && low>-.4f && high>low+.3f && high<low+3;
+                    OceanWorld.TryGround(x+4,z,out float low) && OceanWorld.TryGround(x+12,z,out float high) && low>-.4f && high>low+.3f && high<low+3 &&
+                    OceanWorld.TryGround(x+24,z,out float inland) && inland>1;
             }
             Expect(found,"a beach to land on");
             Fly(game,x-60,z,1,Vector3.zero);
@@ -173,13 +174,14 @@ namespace Heliopause
             }
             Live(game,5,until:()=>game.Feet.Swimming);
             Expect(game.Feet.Swimming && !game.Fall.Active,$"the sea catches them and the ordinary swim takes over, {game.Fall.State}, {game.Feet.Water:F1} m deep and {off:F0} m off the beach");
-            for(float t=0;t<120 && !(game.Feet.Grounded && game.Feet.Water<.1f);t+=Tick) { Head(1); Live(game,Tick,Vector3.forward); }
+            for(float t=0;t<120 && !(game.Feet.Grounded && game.Feet.Water<.1f);t+=Tick) { Head(1); Live(game,Tick,Vector3.forward,rise:true); }
             for(float t=0;t<4;t+=Tick) { Head(1); Live(game,Tick,Vector3.forward); }
-            Expect(game.Feet.Grounded && game.Feet.Water<.1f && game.Recovery==0,$"they swim ashore and walk up the beach, {game.Feet.Water:F1} m deep, {game.transform.position:F1}");
+            Live(game,2,until:()=>game.Feet.Grounded && game.Feet.Water<.1f);
+            Expect(game.Feet.Grounded && game.Feet.Water<.1f && game.Recovery==0,$"they swim ashore and walk up the beach, grounded {game.Feet.Grounded}, recovery {game.Recovery}, {game.Feet.Water:F1} m deep, {game.transform.position:F1}");
             for(float t=0;t<60 && game.Feet.Water<1.2f;t+=Tick) { Head(-1); Live(game,Tick,Vector3.forward); }
             Expect(game.Feet.Water>=1.2f,$"the way back to the ship is through the water, {game.Feet.Water:F1} m deep, {game.transform.position:F1}");
             game.weather.DebugPanel.Clear();
-            Call(game,"GoBack");
+            ReturnToShip(game);
             Doors(game,false,false);
         }
 
@@ -427,7 +429,7 @@ namespace Heliopause
                             });
                             break;
                         case 7: last="Z"; game.SendOn(); break;
-                        case 8: last="E"; Call(game,"Focus"); if(game.Fall.Active || game.Walk.Left) { Call(game,"GoBack"); Count("returns"); } break;
+                        case 8: last="E"; Call(game,"Focus"); if(game.Fall.Active || game.Walk.Left) { ReturnToShip(game); Count("returns"); } break;
                         case 9: last="to the hatch"; if(!game.Outside && game.Seat==Expedition.Station.Walking) { Put(game,AtHatch); game.Feet.Reset(); } break;
                         case 10: last="to the hold"; if(sounder && !game.Outside && game.Seat==Expedition.Station.Walking) { Put(game,InHold); game.Feet.Reset(); } break;
                         case 14: case 15: last="over the edge";
@@ -476,10 +478,10 @@ namespace Heliopause
                 {
                     last="the way home";
                     if(game.Route.Active) AtTheHelm(game,()=>game.HelmAction("Jump"));
-                    if(game.Fall.Active || game.Walk.Left) Call(game,"GoBack");
+                    if(game.Fall.Active || game.Walk.Left) ReturnToShip(game);
                     for(float t=0;t<90 && game.Walk.Floating;t+=Tick) { game.Walk.Steer(Vector3.zero,true); game.Walk.Tick(Tick); Call(game,"TickSpaceDoor",Tick); StepsFollow(game); Physics.SyncTransforms(); }
                     if(game.Walk.Floating) wound=$"the line does not bring them in from {game.Walk.Position:F1}, {game.Walk.State}, {game.Walk.Line.On}";
-                    if(game.Fall.Active) Call(game,"GoBack");
+                    if(game.Fall.Active) ReturnToShip(game);
                     if(game.Outside) Ashore(game,new Vector3(0,.05f,3));
                     else Put(game,new Vector3(0,.05f,3));
                     Live(game,.6f);

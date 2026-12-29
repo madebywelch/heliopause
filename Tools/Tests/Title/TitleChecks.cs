@@ -433,7 +433,7 @@ namespace Heliopause
             var models=game.weather.GetComponentsInChildren<KestrelModel>(true);
             // The coarser levels of a hull belong to it.
             Require(!game.AtTitle && Array.TrueForAll(models,model=>model.transform.IsChildOf(game.Model.transform)) &&
-                game.Hull==expected && game.Manifest.Capacity==new ShipFigures(expected).Cases,
+                game.Hull==expected,
                 "only the expected flight rig remains");
         }
 
@@ -442,8 +442,10 @@ namespace Heliopause
         {
             var shown=new ShipFigures(ship);
             var mass=game.Mass;
-            Require(shown.EmptyKg==mass.DryKg && shown.Cases==game.Manifest.Capacity &&
-                shown.Vehicles==game.Vehicles.Count,"empty weight, bays and vehicle match the live ship");
+            // The ledger has the same slots on every ship, also on one that is not built for cases.
+            int cases=ship.Carries ? game.Manifest.Capacity : 0;
+            Require(shown.EmptyKg==mass.DryKg && shown.Cases==cases && shown.Vehicles==game.Vehicles.Count,
+                $"empty weight, cases and vehicles match the live ship, shown/live: {shown.EmptyKg:F0}/{mass.DryKg:F0} kg, {shown.Cases}/{cases} cases, {shown.Vehicles}/{game.Vehicles.Count} vehicles");
             Require(!game.Poor && Mathf.Abs(mass.StoreKg-HomeLedger.Issued-game.Pack.Store.Kg-game.Stores.Kg)<.1f,
                 $"free flight weighs stock, stores and pack exactly once: poor={game.Poor}, outside={game.Outside}, kg={mass.StoreKg}, stock={HomeLedger.Issued}, stores={game.Stores.Kg}, pack={game.Pack.Store.Kg}");
             float space=float.IsPositiveInfinity(mass.RatedKg)?shown.CargoKg:mass.RatedKg-mass.LoadKg;

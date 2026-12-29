@@ -6,7 +6,8 @@ namespace Heliopause
 {
     // Every plant around the site gets its three meshes and its trunk before the
     // screen lifts, also those that stand behind the player. Workers grow them
-    // and this thread only hands them to the GPU.
+    // and this thread only hands them to the GPU. Later patches can bring a new
+    // kind, and wait unseen until its meshes are here.
     public sealed partial class FloraField
     {
         readonly Task<FloraGeometry>[] seedlings=new Task<FloraGeometry>[(LineCount+LinesPerSpecies)*3];
@@ -42,6 +43,14 @@ namespace Heliopause
             int planted=0, bare=0;
             foreach(var layer in layers) { planted+=layer.settled; bare+=layer.bare; }
             Raised=(ready+planted,ready+waiting+planted+bare);
+        }
+
+        bool Equipped(Patch patch)
+        {
+            foreach(ref readonly var plant in patch.plants[..patch.count])
+                for(int lod=0;lod<3;lod++)
+                    if(!batches[plant.line*3+lod].mesh) return false;
+            return true;
         }
 
         Mesh Pick(int slot,FloraLineage lineage,int lod,bool trunk,double until)

@@ -156,7 +156,8 @@ namespace Heliopause
             new(Named("FoamCharge"),.08f,(Substance.Carbon,2),(Substance.Aluminium,1)),
             new(Tool.Monocular,.15f,(Substance.Glass,4),(Substance.Steel,2)),
             new(Tool.Detector,.50f,(Substance.Circuits,4),(Substance.Cells,2),(Substance.Glass,2),(Substance.Wire,2),(Substance.Aluminium,2)),
-            new(Tool.Box,.10f,(Substance.Steel,4),(Substance.Carbon,1))
+            new(Tool.Box,.10f,(Substance.Steel,4),(Substance.Carbon,1)),
+            new(Tool.Mover,.30f,(Substance.Steel,6),(Substance.Circuits,2))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

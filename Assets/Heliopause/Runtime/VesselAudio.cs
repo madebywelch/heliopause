@@ -259,6 +259,7 @@ namespace Heliopause
             if(Time.time<hitAfter && severity<=lastHit+.24f) return;
             // A hit is a hit. Only what slides along the ground scrapes.
             bool sliding=!gear && speed<=5 && game.PilotSpeed>3;
+            game.Hands.Bump(speed,sliding);
             var clip=sliding ? scrape : crash;
             if(!clip) return;
             hitAfter=Time.time+Mathf.Clamp(clip.length*.45f,.36f,1.4f);
@@ -463,6 +464,8 @@ namespace Heliopause
         static Vector3 Machinery(Transform stations) =>
             stations ? stations.TransformPoint(EngineSmoke.Bay) : Engineering.Pivot;
 
+        internal float ToMachinery => Vector3.Distance(game.eyes.transform.position,Machinery(game.Bay?.Stations));
+
         // MixEngine runs for both the pilot and visiting crew. Share the
         // same acoustic path with the ignition and lift voices.
         internal float DriveTransmission(out float cutoff)
@@ -650,7 +653,7 @@ namespace Heliopause
             var bay=Machinery(stations);
             if(core!=null && game.Interior!=null)
             {
-                float metres=Vector3.Distance(game.eyes.transform.position,bay);
+                float metres=ToMachinery;
                 float load=DriveVibration.Strength(game.PilotSpeed,core.Heat,game.EngineSpool);
                 float shake=load*DriveVibration.Attenuation(metres,!outside);
                 game.Interior.Vibrate(shake,Time.time);

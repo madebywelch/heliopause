@@ -385,8 +385,9 @@ namespace Heliopause
             return best;
         }
 
-        internal void Tick(float dt) { foreach(var closet in all) closet.Tick(dt); }
-        internal void Hung() { foreach(var closet in all) closet.Hang(); }
+        // A home can go with its closets in it. Follow clears those away at its next look.
+        internal void Tick(float dt) { foreach(var closet in all) if(closet.Root) closet.Tick(dt); }
+        internal void Hung() { foreach(var closet in all) if(closet.Root) closet.Hang(); }
         internal void Add(SuitCloset closet) => all.Add(closet);
         internal void Remove(SuitCloset closet) { if(all.Remove(closet)) closet.Dispose(); }
     }

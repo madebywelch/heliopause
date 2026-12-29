@@ -410,7 +410,9 @@ namespace Heliopause
             Log($"shelter drover wheels clean after rolling across {clean} renderers");
         }
 
-        // Frame by frame by turns, so that others on the machine disturb both alike.
+        // All snow on hulls against none, by turns, so that others on the machine disturb
+        // both alike. Only SnowOnHull reads _Snow.x and _SnowCoat.xy, so the ground and the
+        // air keep theirs. Vehicles bring their own depth and keep it in both states.
         static IEnumerator Dues()
         {
             Front(WeatherPreset.Rain,14);
@@ -423,12 +425,18 @@ namespace Heliopause
             var sides=Sides;
             var ice=new IceLoad(0x6060);
             int kind=0, mismatches=0;
+            Vector4 ground=Shader.GetGlobalVector("_Snow"), coat=Shader.GetGlobalVector("_SnowCoat");
+            Require(ground.x>.004f && coat.x>.004f && coat.y>.004f,FormattableString.Invariant($"snow lies on her, ground {ground:F3} coat {coat:F3}"));
+            Vector4 Ground() => kind==0 ? new Vector4(0,ground.y,ground.z,ground.w) : ground;
+            Vector4 Coat() => kind==0 ? new Vector4(0,0,coat.z,coat.w) : coat;
             var rendered=new int[2];
             void Apply(ScriptableRenderContext context,Camera camera)
             {
                 if(camera!=game.eyes) return;
                 if(kind==0) HullFrost.Show(default,default,default,0);
                 else HullFrost.Show(ice,sides,sides,0);
+                Shader.SetGlobalVector("_Snow",Ground());
+                Shader.SetGlobalVector("_SnowCoat",Coat());
             }
             void Verify(ScriptableRenderContext context,Camera camera)
             {
@@ -436,7 +444,8 @@ namespace Heliopause
                 var drift=kind==0 ? Vector4.zero : sides;
                 var hoar=kind==0 ? Vector4.zero : new Vector4(ice.Hull,ice.Engines,0,0);
                 if(Shader.GetGlobalVector("_HullDrift")!=drift || Shader.GetGlobalVector("_LandDrift")!=drift ||
-                    Shader.GetGlobalVector("_HullHoar")!=hoar) mismatches++;
+                    Shader.GetGlobalVector("_HullHoar")!=hoar || Shader.GetGlobalVector("_Snow")!=Ground() ||
+                    Shader.GetGlobalVector("_SnowCoat")!=Coat()) mismatches++;
                 rendered[kind]++;
             }
             Log($"sides cost {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType} {game.eyes.pixelWidth}x{game.eyes.pixelHeight} bow drift {sides:F3}");
@@ -457,6 +466,12 @@ namespace Heliopause
                         if(i>5 && timing[0].gpuFrameTime>0) spent[kind].Add(timing[0].gpuFrameTime);
                     }
                 }
+                for(kind=0;kind<2;kind++)
+                {
+                    yield return frames(24);
+                    save($"sides-{Fleet.Active.Name}-cost-{(kind==0 ? "off" : "on")}");
+                }
+                kind=1;
             }
             finally
             {

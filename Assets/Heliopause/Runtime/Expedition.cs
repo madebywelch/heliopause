@@ -431,6 +431,8 @@ namespace Heliopause
 
         void OnApplicationFocus(bool focused)
         {
+            // No frame may follow in which the motors could be stopped.
+            if(!focused) hands.Still();
             if(Application.isBatchMode) return;
             if(FlightSettings.Desktop)
                 PictureOptions.Pace(Settings,focused);
@@ -466,6 +468,7 @@ namespace Heliopause
             Feet?.FitCollar();
             if(!AtTitle) Walk?.Draw(Time.deltaTime);
             Debris.Draw(this);
+            hands.Feel(this,Time.unscaledDeltaTime);
         }
 
         void OnDestroy()
@@ -503,6 +506,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            hands.Still();
             SetPointer(true);
             Pack.Hide();
             AudioListener.pause=false;
@@ -512,6 +516,7 @@ namespace Heliopause
         // Quitting removes ship, trike and plants in any order. Save before that.
         void OnApplicationQuit()
         {
+            hands.Still();
             Journey.Save(this);
             Crew?.Keep(true);
         }

@@ -3614,7 +3614,10 @@ namespace Heliopause
             if(Only.StartsWith("nav",StringComparison.Ordinal))
             {
                 yield return Navigation();
-        }
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
 
             // Seen against felt ground. It leaves the site for Rime.
             if(Only.StartsWith("ground",StringComparison.Ordinal))

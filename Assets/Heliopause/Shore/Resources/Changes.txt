@@ -1,3 +1,15 @@
+0183
+- Thimblebacks warn each other and flee hunting Riftstalkers
+- Swift has a raised frame around the cockpit glass
+- Wildlife sweeps now name visible Thatchcurls within 64 m
+- The first ore scan seen from outside no longer hitches
+- The Drover crosses narrow ditches and climbs low rocky ridges
+- Host or join a crew right after launch without getting stuck
+- Print a Soil hose aboard ship with 6 steel and 2 circuits
+- Your controller lets you feel landings, hull knocks and the engines
+- Review your latest screenshot and flight details in Settings
+- New kinds of plants fade in without a hitch as you leave the ship
+
 0182
 - Hull and drive frost now survive a reload
 - Fog settles over Ochre's damp salt pans and lifts with the sun

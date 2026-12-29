@@ -13,15 +13,17 @@ using Object=UnityEngine.Object;
 namespace Heliopause
 {
     // One fixed drive of the trike, with every number it produced in build
-    // 0027. The controls, frame lengths, road and gravity are all scripted, so
+    // 0181. The controls, frame lengths, road and gravity are all scripted, so
     // any change to the shared vehicle code shows up here as a different path.
+    // After a change of handling that is meant, the trike-drive.txt that the run
+    // leaves beside its log is the new recording.
     public static partial class VehicleChecks
     {
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
         const int Every=10;
 
         // A straight road: a stone in the port wheel's path, a washboard, a
-        // bank, then a crest. The wide shoulder leaves room to turn round.
+        // bank, then a crest. The shoulder is so wide that no turn runs off its edge.
         static float Road(float x,float z)
         {
             float y=0,a=(x+.389f)/.30f,b=(z-14)/.42f,d=1-a*a-b*b;
@@ -116,11 +118,9 @@ namespace Heliopause
         static void Stand(Vector3 at,Quaternion facing)
         {
             var trike=game.Trike;
-            trike.Root.SetPositionAndRotation(at,facing);
-            trike.Model.Springs.Forget();
-            Set(trike,"speed",0f);
+            // Whatever the last stretch did to it, rolled over or still in the air, ends here.
+            typeof(Vehicle).GetMethod("Rest",Hidden).Invoke(trike,new object[]{at,facing});
             Set(trike,"steer",0f);
-            Set(trike,"skid",Vector3.zero);
             Physics.SyncTransforms();
         }
 
@@ -156,7 +156,7 @@ namespace Heliopause
             var berth=(new Vector3(-.85f,TrikeModel.Deck,-13.45f),trike.Root.rotation);
             var level=Quaternion.FromToRotation(Vector3.up,Quaternion.Inverse(Clearing().Pose)*Vector3.up);
             var at=new Vector3(70,24,-20);
-            var road=Lay("Ocean island",Road,24,-6,74,.15f,at,level);
+            var road=Lay("Ocean island",Road,102,-6,102,.15f,at,level);
             foreach(float cargo in new[]{0f,37f})
             {
                 Stand(berth.Item1,berth.Item2);

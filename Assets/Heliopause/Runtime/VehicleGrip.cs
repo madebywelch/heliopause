@@ -54,7 +54,11 @@ namespace Heliopause
                 for(int i=0;i<count;i++)
                 {
                     var q=p+yaw*new Vector3(spec.Wheels[i].X,0,spec.Wheels[i].Z);
-                    if(v.Support(q,up,look,out var at,out bool steep,true,tread.Drop)) ground[i]=Vector3.Dot(at-q,up);
+                    if(v.Support(q,up,look,out var at,out bool steep,true,tread.Drop))
+                    {
+                        ground[i]=Vector3.Dot(at-q,up);
+                        if(steep) missing++;
+                    }
                     else
                     {
                         // A wheel can hang over a hole. Against a rock face it

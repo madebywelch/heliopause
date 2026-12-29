@@ -14,7 +14,8 @@ no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
 frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
 last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
-scripts honestly but names no markers. Do not use the machine during play.
+scripts honestly but names no markers. On the farm use --on apm1
+for development builds and shader recordings. Do not use the machine during play.
 """
 import contextlib
 import csv
@@ -50,6 +51,17 @@ def editor(cache, method, out, log, *extra):
 
 
 def build(source, cache, app):
+    env = {"HELIOPAUSE_PERF_APP": str(app)}
+    farm = Path.home() / "heliosphere-farm"
+    if os.environ.get("HELIOPAUSE_PERF_RELEASE") != "1" and os.environ.get("UNITY_EDITOR") == str(farm / "editor"):
+        # Keep the farm wrapper for project checks and the warm Library. Its
+        # default Unity silently substitutes a release player for development.
+        unity = Path(os.environ.get("UNITY_REAL") or farm / "perf-unity/Unity.app/Contents/MacOS/Unity")
+        variants = unity.parents[3] / "PlaybackEngines/MacStandaloneSupport/Variations"
+        player = variants / "macos_arm64_player_development_mono/UnityPlayer.app/Contents/Frameworks/UnityPlayer.dylib"
+        if not unity.is_file() or not player.is_file():
+            sys.exit(f"PERF missing development player for {unity}. Run orrery studio with --on apm1.")
+        env["UNITY_REAL"] = str(unity)
     cache.mkdir(parents=True, exist_ok=True)
     for part in ("Assets", "Packages", "ProjectSettings"):
         subprocess.run(["rsync", "-a", "--delete", f"{source / part}/", f"{cache / part}/"], check=True)
@@ -63,7 +75,7 @@ def build(source, cache, app):
     text = text.replace("productName: Heliopause\n", f"productName: {NAME}\n")
     settings.write_text(text.replace("Standalone: com.madebywelch.heliopause\n", f"Standalone: {IDENTIFIER}\n"))
     log = cache / "perf-build.log"
-    code = editor(cache, "Build", {"HELIOPAUSE_PERF_APP": str(app)}, log, "-nographics")
+    code = editor(cache, "Build", env, log, "-nographics")
     for line in sorted({l for l in log.read_text(errors="replace").splitlines() if "error CS" in l or l.startswith(("PERF", "Shader error"))}):
         print(line)
     return code
@@ -125,12 +137,15 @@ def record(app, out, ship, legs):
 
 
 def first(app, out):
-    # The start leg ends the route, so this holds the menu, a new flight, the
-    # first look round and walk, and the same after Continue. Nothing else.
+    # Swift keeps tracing after Continue to seed the full survey with foam and scans.
     os.environ.pop("HELIOPAUSE_PERF_STATES", None)
     os.environ["HELIOPAUSE_PERF_CONTINUE"] = "1"
     try:
-        return record(app, out, "Swift", "start,survey")
+        survey = record(app, out, "Swift", "start,survey")
+        walk = out / "Walk.graphicsstate"
+        if not walk.is_file() or not walk.stat().st_size:
+            raise RuntimeError(f"Missing Swift walk in {out}")
+        return drawn(walk), survey
     finally:
         del os.environ["HELIOPAUSE_PERF_CONTINUE"]
 
@@ -180,6 +195,8 @@ def drawn(state):
     # variant in the recording. Only the drawn ones have a state.
     found = json.loads(state.read_text())
     found["m_VariantInfoMap"] = [v for v in found["m_VariantInfoMap"] if v["second"]["graphicsStateInfoSet"]]
+    if not found["m_VariantInfoMap"]:
+        raise RuntimeError(f"No Swift draws in {state}")
     kept = state.with_name("PipelinesFirst.graphicsstate")
     kept.write_text(json.dumps(found, indent=4))
     return kept
@@ -206,12 +223,12 @@ def compare(source):
 def survey(app, out, source):
     # The starter's first minute is a list of its own and the seed of the whole
     # one, which the longer routes with their own machinery add to.
-    start = state = first(app, out / "Swift")
+    start, state = first(app, out / "Swift")
     for ship in ("Kestrel", "Sounder", "Dray", "Turnstone"):
         os.environ["HELIOPAUSE_PERF_STATES"] = str(state)
         state = record(app, out / ship, ship, "cabin,foot,dig,climb,survey,crash")
     renew(state, source / PIPELINES)
-    renew(drawn(start), source / FIRST)
+    renew(start, source / FIRST)
 
 
 def table(path):
@@ -306,7 +323,8 @@ if __name__ == "__main__":
         survey(*paths)
         compare(paths[2])
     elif action == ["first"] and len(paths) == 3:
-        renew(drawn(first(*paths[:2])), paths[2] / FIRST)
+        start, _ = first(*paths[:2])
+        renew(start, paths[2] / FIRST)
         compare(paths[2])
     elif action == ["compare"] and len(paths) == 1:
         compare(*paths)

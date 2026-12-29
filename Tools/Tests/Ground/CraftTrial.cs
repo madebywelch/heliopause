@@ -125,6 +125,30 @@ namespace Heliopause
             Page(true);
             game.Goods.Restore(new JourneyRecord { Learned=new[]{0} });
             Tell($"start: {Holds(game.Pack.Store)}");
+            if(only=="power-craft-hose")
+            {
+                var goods=game.Goods;
+                var pack=game.Pack.Store;
+                int row=Heliopause.Print.Row(Tool.Mover)-1;
+                Require(row>=0 && !goods.Knows(Heliopause.Print.Table[row]),"hose recipe starts hidden");
+                pack.Add(Tool.Steel);
+                yield return frames(3);
+                Require(goods.Knows(Heliopause.Print.Table[row]),"steel reveals the hose");
+                for(var s=Substance.Glass;s<=Substance.Alloy;s++) pack.Add(Stuff.Item(s));
+                for(int i=0;i<5;i++) pack.Add(Tool.Steel);
+                pack.Add(Tool.Circuits);
+                yield return frames(20);
+                int steel=goods.Has(Substance.Steel), circuits=goods.Has(Substance.Circuits), hoses=pack.Holds(Tool.Mover);
+                Require(goods.Begin(row),"start the soil hose");
+                Require(goods.Has(Substance.Steel)==steel-6 && goods.Has(Substance.Circuits)==circuits-2,"pay for the hose once");
+                for(int i=0;i<2000 && !goods.State.Finished;i++) yield return frames(1);
+                Require(goods.State.Finished,"hose ready");
+                game.Pack.Unlock(game,goods);
+                yield return frames(10);
+                yield return hold("craft-hose");
+                Require(goods.Take() && pack.Holds(Tool.Mover)==hoses+1 && !goods.Take(),"take one hose");
+                yield break;
+            }
             if(only=="power-craft-room") { yield return Walls(); yield return Rooms(); yield break; }
             BinarySystem.Reset(0);
             foreach(var (ore,n) in new[]{(Matter.Graphite,3),(Matter.Copper,3),(Matter.Quartz,3),(Matter.Iron,6)}) yield return Mine(ore,n);

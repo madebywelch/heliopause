@@ -73,7 +73,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering;
+            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing;
             public float born,cover,litter,low,high;
             public Vector2 dirtyMin,dirtyMax;
             public double nextGrowth,dawn;
@@ -1386,6 +1386,7 @@ namespace Heliopause
                 if(draw && Beside(layer,i,j,camera)) Latecomers.Plants++;
                 Grow(patch,i,j,species,layer);
                 patch.born=opening || !draw?float.NegativeInfinity:Time.unscaledTime;
+                patch.nursing=!opening && draw;
                 if(species==0) Record(patch,true);
             }
             GrownPatches+=queued;
@@ -1413,7 +1414,8 @@ namespace Heliopause
             double now=Time.realtimeSinceStartupAsDouble;
             do Refresh(true,game.eyes);
             while(--rounds>0 && GrownPatches>0 && Time.realtimeSinceStartupAsDouble<now+.006);
-            if(Nursed) Raise(Time.realtimeSinceStartupAsDouble+(hurry ? .005 : .0015));
+            // A walk or a low flight plants patches with kinds that the site did not have.
+            if(Nursed || forest.gameObject.activeSelf) Raise(Time.realtimeSinceStartupAsDouble+(hurry ? .005 : .0015));
         }
 
         // Survey captures can move the camera between submission and render.

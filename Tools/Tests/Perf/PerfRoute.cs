@@ -501,16 +501,14 @@ namespace Heliopause
                     throw new InvalidOperationException("Scan mask must contain both window and frame pixels");
                 File.WriteAllBytes(Path.Combine(Folder,"windows.r8"),pixels);
                 Debug.Log($"PERF scan {game.Hull.Name} R8 {pane.width}x{pane.height} visible {visible} fill {fill} hits {sweep.Count}");
-                if(swift)
-                {
-                    yield return Tap(Key.V);
-                    yield return new WaitForEndOfFrame();
-                    var hull=hud.SurveyPane(out int outsideFill);
-                    if(!game.Exterior || !sweep.Active || !hull || hull.graphicsFormat!=UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm)
-                        throw new InvalidOperationException($"Missing exterior scan mask. Hull {hull?.graphicsFormat}, active {sweep.Active}, outside {game.Exterior}, fill {outsideFill}");
-                    ReadMask(hull,out int blocked);
-                    Debug.Log($"PERF scan exterior hull R8 {hull.width}x{hull.height} blocked {blocked} fill {outsideFill}");
-                }
+                // Each hull has vertex layouts of its own in the outside mask.
+                yield return Tap(Key.V);
+                yield return new WaitForEndOfFrame();
+                var hull=hud.SurveyPane(out int outsideFill);
+                if(!game.Exterior || !sweep.Active || !hull || hull.graphicsFormat!=UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm)
+                    throw new InvalidOperationException($"Missing exterior scan mask. Hull {hull?.graphicsFormat}, active {sweep.Active}, outside {game.Exterior}, fill {outsideFill}");
+                ReadMask(hull,out int blocked);
+                Debug.Log($"PERF scan exterior {game.Hull.Name} hull R8 {hull.width}x{hull.height} blocked {blocked} fill {outsideFill}");
             }
             finally
             {
@@ -545,6 +543,9 @@ namespace Heliopause
                 yield return Launch();
                 if(Wants("survey") && game.Hull==ShipType.Swift)
                 {
+                    // Keep tracing the extra draws for the full survey.
+                    if(!states.SaveToFile(Path.Combine(Folder,"Walk.graphicsstate")))
+                        throw new IOException("Could not save the Swift walk");
                     Leg("foam");
                     yield return For(.5f,_=>Face(90,-12));
                     yield return game.Foam.RecordColours(Folder);

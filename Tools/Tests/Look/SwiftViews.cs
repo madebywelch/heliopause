@@ -12,6 +12,12 @@ namespace Heliopause
         {
             var f=game.Local;
             float Depth() => f.WaveHeight-f.Position.y;
+            float AboveBed()
+            {
+                var p=f.Position;
+                if(!OceanWorld.TryFloor(p.x,p.z,out float bed)) bed=OceanWorld.ChartHeight(p.x,p.z);
+                return p.y-bed;
+            }
             void Check(bool ok,string rule)
             {
                 string line=$"Swift {rule}, position {f.Position:F2}, depth {Depth():F2}, vertical {f.Velocity.y:F2}";
@@ -47,11 +53,31 @@ namespace Heliopause
             yield return Frames(60);
             Check(Depth() is >1 and <4 && f.Velocity.y is < -1 and > -2,"sinks slowly");
             yield return Still("swift-dive-2-down",new(7,-.6f,7),Vector3.up*.7f,Vector3.up,52);
+
+            float held=f.Position.y;
+            Press(Key.C,Key.H);
+            yield return Frames(1);
+            Press();
+            float error=Mathf.Abs(f.Position.y-held),clearance=AboveBed();
+            float current=OceanCurrent.Sample(OceanWorld.World,f.Latitude,f.Longitude,game.weather.Airflow.SeaTime).magnitude;
+            for(int i=0;i<120;i++)
+            {
+                yield return Frames(1);
+                error=Mathf.Max(error,Mathf.Abs(f.Position.y-held));
+                clearance=Mathf.Min(clearance,AboveBed());
+            }
+            Check(current>0 && clearance>3 && error<=.5f,
+                $"holds {held:F2} m in {current:F2} m/s current, minimum clearance {clearance:F2} m, peak error {error:F3} m");
+            yield return Tap(Key.H);
+            yield return Frames(28);
+            Check(f.Position.y>held+.5f,"rises after second H");
+
+            Press(Key.C);
+            yield return Frames(30);
+            Check(f.Velocity.y<-.05f,"resumes descent");
             for(int i=0;i<420 && f.Velocity.y<-.05f;i++) yield return Frames(1);
             yield return Frames(20);
-            double e=f.Position.x,n=f.Position.z;
-            if(!OceanWorld.TryFloor(e,n,out float bed)) bed=OceanWorld.ChartHeight(e,n);
-            Check(Depth()>4 && f.Position.y-bed is >=0 and <3 && Mathf.Abs(f.Velocity.y)<.2f,"stops at the bed");
+            Check(Depth()>4 && AboveBed() is >=0 and <3 && Mathf.Abs(f.Velocity.y)<.2f,"stops at the bed");
             Check(game.CabinOxygen>90 && !game.OnSuit,"closed cabin stays dry");
             yield return Still("swift-dive-3-bottom",new(-8,3,7),Vector3.up*.4f,Vector3.up,50);
             Check(game.Exterior && Shader.GetGlobalVector("_DiveOptics").w>0 && Shader.GetGlobalFloat("_DiveFloor")>0,

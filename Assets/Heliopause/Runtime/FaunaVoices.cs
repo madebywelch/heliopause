@@ -248,6 +248,13 @@ namespace Heliopause
                 if(candidate.id==animal.Id) pitch=Mathf.Lerp(1.3f,1,animal.Maturity)*(animal.Age==FaunaAge.Elder?.93f:1)*(animal.Male?.94f:1);
                 if(animal.Act==FaunaAct.Clash && animal.ActAge<.4f && animal.Partner>animal.Id) Blow(in animal,distance);
             }
+            foreach(ref readonly var p in herd.Foragers)
+            {
+                if(p.Id==0 || p.Alarm==0 && speaker.id!=p.Id) continue;
+                // Borrow a short herd alarm at a small animal's pitch.
+                Offer(p.Id,FaunaKinds.Reedhart,herd.BankPosition(in p),p.Alarm>0?Call.Alarm:Call.Quiet,ThimbleNest.Reach);
+                if(candidate.id==p.Id) pitch=2.4f;
+            }
             for(int i=0;i<herd.CarcassCount;i++)
             {
                 ref readonly var body=ref herd.Carcass(i);

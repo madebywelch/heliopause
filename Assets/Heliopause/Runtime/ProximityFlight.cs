@@ -1238,6 +1238,8 @@ namespace Heliopause
                 WaterImpact=Mathf.InverseLerp(2,80,ContactSpeed);
                 HardLanding|=ContactSpeed>HullDamage.WaterLimit;
                 Contacts.Add(game,"Water",Vector3.zero,ContactSpeed);
+                // Water gives, as it does for the cargo below.
+                game.Hands.Bump(.55f*ContactSpeed);
                 game.Manifest.Shock(.55f*ContactSpeed,Time.time);
                 game.damage.Touchdown(ContactSpeed,Quaternion.Inverse(game.Rotation)*Vector3.up,game.GearDown,true);
                 Impact=Mathf.Max(Impact,Mathf.Clamp01(ContactSpeed/9));
@@ -1482,6 +1484,7 @@ namespace Heliopause
             // she needs no bounce. Lie leaves the rest of the way to her weight.
             // What is left of a harder blow ends the same way.
             var slide=Vector3.ProjectOnPlane(v,normal);
+            bool scrapes=section==0 && approach<=5 && slide.sqrMagnitude>9;
             bool gentle=supported && upright && approach>=0 && (Tumbling ? !asked && approach<1 && slide.sqrMagnitude<1 && AngularVelocity.sqrMagnitude<.04f :
                 approach<=HullDamage.GearLimit && slide.sqrMagnitude<36);
             if(gentle)
@@ -1490,6 +1493,8 @@ namespace Heliopause
                 {
                     var bearing=hull.GroundBearing??point;
                     Contacts.Add(game,"Ground",game.Rotation*bearing,approach);
+                    // A beached hull rocks on the ground all night, slower than this.
+                    if(approach>=1) game.Hands.Bump(approach,scrapes);
                     if(section==0) game.damage.Scrape(bearing,Quaternion.Inverse(game.Rotation)*normal,approach);
                 }
                 ContactSpeed=approach;
@@ -1506,6 +1511,7 @@ namespace Heliopause
                 Tumbling=true;
                 var bearing=hull.GroundBearing;
                 Contacts.Add(game,"Ground",game.Rotation*(bearing??point),approach);
+                if(approach>=1) game.Hands.Bump(approach,scrapes);
                 Impact=Mathf.Max(Impact,Hit(game,bearing??point,normal,section,1,ref v,dt,
                     soil:game.Rotation*bearing,penetration:penetration,loadCenter:point));
                 bool quiet=v.sqrMagnitude<.16f && AngularVelocity.sqrMagnitude<.0144f || stuck && !supported;

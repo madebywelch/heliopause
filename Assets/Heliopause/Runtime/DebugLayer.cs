@@ -279,6 +279,16 @@ namespace Heliopause
         void DrawAnimals(bool sea,int count,float w,float h)
         {
             var eye=game.eyes.transform.position;
+            if(!sea && game.Fauna!=null)
+                foreach(ref readonly var small in game.Fauna.Foragers)
+                {
+                    if(small.Gaze.Facing==Vector2.zero) continue;
+                    var p=small;
+                    p.Position=game.Fauna.BankPosition(in small);
+                    p.Up=deck*Vector3.up;
+                    p.Normal=deck*p.Normal;
+                    View(p,-1,p.Running?1:p.Vigilance*.5f,false,w,h);
+                }
             nearest.Clear();
             for(int i=0;i<count;i++)
             {
@@ -320,7 +330,11 @@ namespace Heliopause
                     Stroke(last,next,plan,2,w,h);
                     last=next;
                 }
-                if(!sea) View(c.index,t,c.index==whole,w,h);
+                if(!sea)
+                {
+                    t.mood=Mathf.MoveTowards(t.mood,game.Fauna.Mood(c.index),Time.unscaledDeltaTime*3);
+                    View(game.Fauna[c.index],c.index,t.mood,c.index==whole,w,h);
+                }
                 var tone=c.hunter ? threat : frost;
                 // A herd full of plates hides itself. One bears the name, the others a dot
                 // in the colour of what they know.
@@ -358,16 +372,14 @@ namespace Heliopause
         // bright where it sees sharply, faint at the rim, nothing where it is blind.
         // The herd wears small ones. The one that is looked at shows the true range,
         // with an inner line as far as it would run from you.
-        void View(int index,Track t,bool whole,float w,float h)
+        void View(FaunaContact p,int index,float mood,bool whole,float w,float h)
         {
-            var p=game.Fauna[index];
             if(p.Dead) return;
             var build=FaunaModels.Build(p.Species);
             var head=(p.Direction*build.Nape.z+p.Gaze.Facing*(build.Head.z-build.Nape.z))*p.Scale;
-            t.mood=Mathf.MoveTowards(t.mood,game.Fauna.Mood(index),Time.unscaledDeltaTime*3);
-            var tint=Tint(t.mood);
+            var tint=Tint(mood);
             bool low=false;
-            float range=4.5f, flight=0, clear=Mathf.Max(.01f,FaunaSight.Clear(in p));
+            float range=index<0?ThimbleNest.Reach*FaunaSight.Clear(in p):4.5f, flight=0, clear=Mathf.Max(.01f,FaunaSight.Clear(in p));
             float strong=(whole ? .17f : .5f)*Mathf.Lerp(.4f,1,Daylight);
             int rings=whole ? Rings : 1, skip=whole ? 1 : 2, width=rings+1;
             if(whole)
@@ -432,7 +444,7 @@ namespace Heliopause
                 }
                 before=sight;
             }
-            if(p.Predator || t.mood<=.9f || p.Focus==Vector2.zero) return;
+            if(p.Predator || mood<=.9f || p.Focus==Vector2.zero) return;
             // To what it has seen, a little above the grass.
             var line=alarmed;
             line.a=.6f;
