@@ -15,7 +15,6 @@ namespace Heliopause
             bool all=Only=="dray";
             bool Asked(string label) => all || Wanted(label);
             IEnumerator Look(string label,Vector3 eye,Vector3 target,float fov) => Asked(label) ? Photograph(label,eye,target,fov,true) : null;
-            void Call(string method) => typeof(Expedition).GetMethod(method,Instance).Invoke(game,null);
             Place(new Vector3(-10.5f,0,3),200);
             yield return Frames(90);
             float ground=-1.25f;
@@ -26,11 +25,12 @@ namespace Heliopause
             yield return Look("dray-stair",new(-7.4f,ground+1.75f,4.1f),new(-2.6f,.65f,6.8f),58);
             if(Asked("dray-door") || Asked("dray-lock") || Asked("dray-lock-out"))
             {
-                Call("ToggleHatch");
+                void ToggleHatch() => typeof(Expedition).GetMethod("ToggleHatch",Instance).Invoke(game,new object[]{false});
+                ToggleHatch();
                 yield return Frames(75);
                 yield return Look("dray-door",new(-6.4f,ground+1.75f,6.9f),new(-2.4f,.95f,6.5f),62);
                 yield return Look("dray-lock-out",new(1.3f,1.62f,6.6f),new(-3,.95f,6.5f),70);
-                Call("ToggleHatch");
+                ToggleHatch();
                 yield return Frames(75);
             }
             yield return Look("dray-lock",new(1.45f,1.62f,5.0f),new(-1.2f,1.1f,7.6f),76);

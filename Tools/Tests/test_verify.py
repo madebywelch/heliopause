@@ -2,6 +2,7 @@ import contextlib
 import os
 import fcntl
 import json
+import plistlib
 import subprocess
 from pathlib import Path
 import sys
@@ -99,6 +100,107 @@ class VerificationTests(unittest.TestCase):
         with patch.object(verify, "unity", missing_app):
             self.assertFalse(verify.run("player", files, digest, before, 5))
         self.assertIn("Invalid player", json.loads((verify.CACHE / "player.json").read_text())["error"])
+
+    def test_player_requires_an_explicit_matching_private_name_and_strict_signature(self):
+        (self.root / verify.BUILDER).write_text("build")
+
+        def build(cmd, env, timeout):
+            app = Path(env["PLAYTEST_APP"])
+            self.assertEqual(app.name, "Heliopause.app")
+            binary = app / "Contents/MacOS" / product
+            binary.parent.mkdir(parents=True)
+            binary.touch(mode=0o755)
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": product}))
+            Path(cmd[cmd.index("-logFile") + 1]).write_text("PASS built player\nPASS completed")
+            return 0
+
+        def run(*args):
+            (self.root / verify.SETTINGS).write_text(f"  productName: {product}\n")
+            with patch.object(sys, "argv", ["verify.py", "player", *args]):
+                return verify.main()
+
+        with patch.object(verify, "unity", side_effect=build) as unity, patch.object(verify.signal, "signal"), \
+                patch.object(subprocess, "run") as signature:
+            signature.return_value.returncode = 0
+            product = "Foam0123456789abcdef"
+            self.assertEqual(run("--private-product", "Other"), 1)
+            unity.assert_not_called()
+            self.assertEqual(run(), 1)
+            signature.assert_not_called()
+            self.assertEqual(run("--private-product", product), 0)
+            receipt = json.loads((verify.CACHE / "player.json").read_text())
+            self.assertEqual(receipt["privateProduct"], product)
+            app = Path(receipt["app"])
+            signature.assert_called_once_with(["codesign", "--verify", "--deep", "--strict", app])
+            signature.return_value.returncode = 1
+            self.assertEqual(run("--private-product", product), 1)
+            product = "Heliopause"
+            self.assertEqual(run(), 1)
+            signature.return_value.returncode = 0
+            self.assertEqual(run(), 0)
+            self.assertEqual(signature.call_count, 4)
+
+    def test_private_product_only_allows_isolated_player_names(self):
+        (self.root / verify.BUILDER).write_text("build")
+        with patch.object(verify, "unity") as unity, patch.object(verify.signal, "signal"), \
+                patch.object(sys, "argv", ["verify.py", "quick", "--private-product", "Foam"]), \
+                patch.object(sys, "stderr"):
+            with self.assertRaises(SystemExit) as exit_code:
+                verify.main()
+            self.assertEqual(exit_code.exception.code, 2)
+            for name in ("", "Heliopause", "heliopause", "../Foam", "/tmp/Foam", "a/b", "a\\b", "a:b"):
+                with self.subTest(name=name), patch.object(sys, "argv", ["verify.py", "player", "--private-product", name]):
+                    (self.root / verify.SETTINGS).write_text(f"  productName: {name}\n")
+                    self.assertEqual(verify.main(), 1)
+            unity.assert_not_called()
+
+    def test_private_player_requires_a_local_declared_executable(self):
+        app = self.root / "Heliopause.app"
+        binary = app / "Contents/MacOS/Foam"
+        binary.parent.mkdir(parents=True)
+        info = app / "Contents/Info.plist"
+        executable = plistlib.dumps({"CFBundleExecutable": "Foam"}, fmt=plistlib.FMT_BINARY)
+        with patch.object(subprocess, "run") as signature:
+            def reject():
+                with self.assertRaisesRegex(RuntimeError, "Invalid player"):
+                    verify.check_player(app, "Foam")
+                signature.assert_not_called()
+
+            info.write_bytes(executable)
+            reject()
+            binary.touch(mode=0o644)
+            reject()
+            binary.chmod(0o755)
+            signature.return_value.returncode = 0
+            verify.check_player(app, "Foam")
+            signature.assert_called_once_with(["codesign", "--verify", "--deep", "--strict", app])
+            signature.reset_mock()
+            for data in (b"invalid", b"<plist>", b"<?xml version='1.0' encoding='invalid'?><plist/>",
+                         b"<plist><date>not a date</date></plist>", plistlib.dumps([]), plistlib.dumps({}),
+                         plistlib.dumps({"CFBundleExecutable": 3}), plistlib.dumps({"CFBundleExecutable": "../Foam"}),
+                         plistlib.dumps({"CFBundleExecutable": "Heliopause"})):
+                info.write_bytes(data)
+                reject()
+            info.unlink()
+            reject()
+            sidecar = self.root / "metadata"
+            sidecar.write_bytes(executable)
+            info.symlink_to(sidecar)
+            reject()
+            info.unlink()
+            info.write_bytes(executable)
+            outside = self.root / "Foam"
+            binary.rename(outside)
+            info.write_bytes(plistlib.dumps({"CFBundleExecutable": str(outside)}))
+            with self.assertRaisesRegex(RuntimeError, "Invalid player"):
+                verify.check_player(app, str(outside))
+            info.write_bytes(executable)
+            binary.symlink_to(outside)
+            reject()
+            binary.unlink()
+            binary.parent.rmdir()
+            binary.parent.symlink_to(self.root, target_is_directory=True)
+            reject()
 
     def test_snapshot_integrity_and_required_mute(self):
         (self.root / self.asset).write_text("boat")

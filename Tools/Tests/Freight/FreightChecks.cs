@@ -286,7 +286,7 @@ namespace Heliopause
         {
             var ledger=game.Freight;
             int wallet=ledger.Credits;
-            Require(ledger.Count==0 && ledger.Capacity==(Fleet.Active==ShipType.Sounder?3:1),"empty hold matches hull");
+            Require(ledger.Count==0 && !ledger.Loaded,"no existing orders");
             Require(!ledger.Accept(game,OceanWorld.World,FreightKind.Dispatch),"reject same-world dispatch");
             // Kestrel books from orbit. Sounder books at the landing site,
             // with the pickup cabinet placed beside its loading ramp.
@@ -319,16 +319,19 @@ namespace Heliopause
                 ledger.SecuredCount==0 && ledger.Message?.Contains(ledger[0].Name)==true &&
                 ledger[0].Stage==FreightStage.Pickup && ledger[0].Destination==destination,
                 "order tracks pickup on the current planet before loading cargo");
-            if(ledger.Capacity>1)
+            if(Fleet.Active==ShipType.Sounder)
             {
                 yield return Click(map.OfferButton(FreightKind.Trade).center);
                 yield return Click(map.OfferButton(FreightKind.Premium).center);
                 Require(ledger.Count==1 && ledger.Credits==wallet,
                     "changing products cannot confirm a previous quote");
             }
-            for(int i=1;i<ledger.Capacity;i++)
+            // A mixed load on Sounder, one premium case on Kestrel. A ledger
+            // slot identifies an order, not a physical position in the hold.
+            var extra=game.Hull.Stern ? new[]{FreightKind.Medicinal,FreightKind.Trade} : Array.Empty<FreightKind>();
+            foreach(var kind in extra)
             {
-                var kind=i==1?FreightKind.Medicinal:FreightKind.Wildlife;
+                int i=ledger.Count;
                 var offer=CourierManifest.Offer(OceanWorld.World,destination,kind);
                 if(offer.Cost>0)
                 {
@@ -341,7 +344,7 @@ namespace Heliopause
                     ledger[i].Destination==destination && ledger[i].Kind==kind && ledger.Credits==wallet,
                     $"reserve {kind} in bay {i+1} at quoted cost {offer.Cost}");
             }
-            if(ledger.Capacity>1)
+            if(ledger.Count>1)
             {
                 yield return Click(map.TrackButton(0).center);
                 Require(ledger.Focus.Name=="Storm recorder" && ledger.ActiveSlot==0 && ledger.SecuredCount==0 &&
@@ -350,8 +353,7 @@ namespace Heliopause
             yield return Tap(Key.Escape);
             Require(!map.Open && map.WaypointSet && map.LocalGuidance(game),
                 "closing the chart leaves local pickup guidance active");
-            Require(!ledger.Accept(game,destination,FreightKind.Dispatch) && ledger.Count==ledger.Capacity &&
-                ledger.Credits==wallet,"full hold rejects an extra order without a charge");
+            Require(ledger.Count==1+extra.Length && ledger.Credits==wallet,"all selected orders at their quoted cost");
             Require(!ledger.Act(game,0,FreightAction.Secure,game.FreightPeer) &&
                 !ledger.Act(game,0,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
                 "uncollected cases cannot lock or pay");
@@ -480,7 +482,7 @@ namespace Heliopause
                 }
                 finally { Object.DestroyImmediate(blocker); }
             }
-            float x=ledger.Capacity==1 ? 0 : (slot-1)*.59f;
+            float x=game.Depot.Across(slot);
             var door=site.TransformPoint(x,1.055f,-.4f);
             CheckPin((collecting?"PICKUP":"DELIVERY")+"    "+ledger[slot].Name,site.TransformPoint(x,1.4f,-.44f));
             // The shutter opens while walking to the station.
@@ -499,9 +501,12 @@ namespace Heliopause
             {
                 Require(ledger.CarriedBy(game.FreightPeer)?.Id==job.Id && game.Tools.Carrying && !CaseAt(center,.2f),
                     "case leaves the terminal in the pilot's hand");
-                CheckPin("SECURE",Fleet.Active.Bay(slot));
-                if(slot==0 && ledger.Capacity>1)
-                    Require(!ledger.Act(game,1,FreightAction.PickUp,game.FreightPeer),"cannot carry two cases");
+                CheckPin("SHIP",game.ObservedHull.Floor);
+                if(slot==0 && ledger.Count>1)
+                {
+                    var next=Array.Find(ledger.Snapshot(),order=>order?.Stage==FreightStage.Pickup);
+                    Require(next!=null && !ledger.Act(game,next.Slot,FreightAction.PickUp,game.FreightPeer),"cannot carry two cases");
+                }
                 Require(!ledger.Act(game,slot,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
                     "sender cannot pay a destination receipt");
             }
@@ -559,36 +564,33 @@ namespace Heliopause
             Require(!game.Map.Open && game.Outside,"back to the terminal");
         }
 
-        static IEnumerator AtRack(int slot,bool securing)
+        // Aim beside the walking lane. After flight the case itself is the target.
+        static Vector3 FloorSpot(int placed) => game.Hull.Stern ?
+            game.Hull.Floor+new Vector3(1.5f,0,(placed-1)*.7f) : game.Hull.Floor;
+
+        static IEnumerator OnDeck(int slot,bool placing)
         {
             var ledger=game.Freight;
-            var target=Fleet.Active.Bay(slot);
-            if(securing && slot==0 && Fleet.Active==ShipType.Sounder)
-            {
-                yield return Walk(Lane,Fleet.Active.Bay(1).z);
-                yield return Aim(Fleet.Active.Bay(1));
-                Require(game.Prompt.Contains("Use bay 1"),"wrong cradle directs the pilot to the assigned bay");
-                yield return Tap(Key.E);
-                Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot &&
-                    ledger[1].Stage==FreightStage.Pickup,"wrong cradle keeps the case in hand");
-            }
-            if(Fleet.Active==ShipType.Sounder) yield return Walk(Lane,target.z);
+            var job=ledger[slot];
+            var target=placing?FloorSpot(ledger.SecuredCount):job.Rest;
+            if(game.Hull.Stern) yield return Walk(Lane,target.z);
             else yield return Walk(1.737f,-3.8f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
-            Require(game.Rack.Aim(game,ray,out int hit,out var action,out var prompt) && hit==slot &&
-                action==(securing?FreightAction.Secure:FreightAction.Release),
-                $"cradle aim bay {slot+1}, {prompt}");
-            if(!securing) Require(CaseAt(target,.1f),"case still in cradle after flight "+(slot+1));
+            if(placing)
+                Require(game.Cargo.Stand(ray,0,out _,out bool fits) && fits && game.Prompt.Contains("Set down"),
+                    $"case {slot+1} has a clear floor, {game.Prompt}");
+            else
+                Require(game.Cargo.Aim(ray)==job && game.Prompt.Contains("Pick up") && CaseAt(target,.1f),"case on deck at its recorded position "+(slot+1));
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.35f);
-            if(securing)
+            if(placing)
             {
-                Require(ledger[slot].Stage==FreightStage.Secured && ledger.CarriedBy(game.FreightPeer)==null &&
-                    !game.Tools.Carrying && CaseAt(target,.1f),"locked case visible in cradle "+(slot+1));
-                if(slot==ledger.Capacity-1)
+                Require(job.Stage==FreightStage.Secured && ledger.CarriedBy(game.FreightPeer)==null &&
+                    !game.Tools.Carrying && CaseAt(job.Rest,.1f),"case visible where placed "+(slot+1));
+                if(ledger.SecuredCount==ledger.Count)
                 {
-                    if(Fleet.Active==ShipType.Sounder)
+                    if(game.Hull.Stern)
                     {
                         Capture("loaded-cradle");
                         yield return Walk(Lane,-18.3f);
@@ -599,7 +601,7 @@ namespace Heliopause
                 }
             }
             else Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot && game.Tools.Carrying && !CaseAt(target,.1f),
-                "release physical cargo from cradle "+(slot+1));
+                "pick up case from the deck "+(slot+1));
         }
 
         static IEnumerator DropAndResume(int destination)
@@ -609,6 +611,7 @@ namespace Heliopause
             Require(route.Active && route.Progress is >=.4f and <.5f,"cruise away from both endpoints");
             var before=route.BarycentricPosition;
             var ledger=game.Freight;
+            int cases=ledger.Count;
             int credits=ledger.Credits;
             yield return Tap(Key.J);
             // Two frames of free flight may elapse while the key is released.
@@ -617,9 +620,8 @@ namespace Heliopause
             Require(game.InOrbit && route.InTransitSpace && !route.Active && !route.Assisting &&
                 route.CanSelect(ledger.Focus.Origin) && route.CanSelect(destination) && route.TargetWorld==destination &&
                 drift<speed*.25+100,$"J drops into free flight at the current position, drift {drift:F0} m");
-            bool full=ledger.Count==ledger.Capacity;
-            for(int slot=0;slot<ledger.Capacity;slot++) full&=ledger[slot]?.Stage==FreightStage.Secured;
-            Require(full && ledger.Credits==credits,"warp dropout preserves every secured case and balance");
+            Require(ledger.Count==cases && ledger.SecuredCount==cases && ledger.Credits==credits,
+                "warp dropout preserves every secured case and balance");
             Capture("warp-dropout");
             Input(default,route.Target.y>=0?Key.DownArrow:Key.UpArrow);
             yield return new WaitForSeconds(1.2f);
@@ -793,8 +795,11 @@ namespace Heliopause
                 yield return CycleRamp(true);
                 yield return CheckRampClearance();
             }
-            for(int slot=0;slot<ledger.Capacity;slot++)
+            // Delivery removes orders, leaving holes in the original manifest.
+            var cargo=Array.FindAll(ledger.Snapshot(),job=>job!=null);
+            foreach(var saved in cargo)
             {
+                int slot=saved.Slot;
                 if(sounder) yield return DescendStern(slot==0);
                 else yield return DownRamp();
                 if(slot==0) yield return MapOnFoot();
@@ -807,8 +812,8 @@ namespace Heliopause
                     yield return TrikeRun();
                     yield return MakeWay(false);
                 }
-                yield return AtRack(slot,true);
-                if(slot+1<ledger.Capacity)
+                yield return OnDeck(slot,true);
+                if(ledger.SecuredCount<cargo.Length)
                     Require(game.Map.LocalGuidance(game) && ledger.Focus?.Stage==FreightStage.Pickup,
                         "guide to the next local pickup while cases remain");
             }
@@ -832,7 +837,7 @@ namespace Heliopause
             int expected=ledger.Credits;
             spent=0;
             yield return Fly(destination);
-            Require(ledger.Credits==expected && ledger.Count==ledger.Capacity,
+            Require(ledger.Credits==expected && ledger.Count==cargo.Length,
                 "arrival alone pays nothing");
             if(sounder)
             {
@@ -840,15 +845,17 @@ namespace Heliopause
                 yield return CycleRamp(true);
             }
             else yield return Walk(0,KestrelWalk.Entrance);
-            for(int slot=0;slot<ledger.Capacity;slot++)
+            foreach(var saved in cargo)
             {
+                int slot=saved.Slot;
+                Require(ledger[slot]?.Id==saved.Id,"same case after the crossing");
                 expected+=ledger[slot].Value;
-                yield return AtRack(slot,false);
+                yield return OnDeck(slot,false);
                 if(sounder) yield return DescendStern(false);
                 else yield return DownRamp();
                 if(slot==0) Require(!game.DoorsLocked,"captain unlocks the landed ship by using the local control");
                 yield return AtTerminal(slot,false);
-                if(slot+1==ledger.Capacity)
+                if(ledger.Count==0)
                 {
                     yield return Aim(new Vector3(0,.7f,sounder?-3.5f:1.5f));
                     Capture("arrival");

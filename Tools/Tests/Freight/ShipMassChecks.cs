@@ -26,10 +26,10 @@ namespace Heliopause
 
             var shipment=CourierManifest.Offer(1,2,FreightKind.Trade);
             shipment.Id="d89cc37f7bbb465a8383c48df93b1d83";
-            int credits=manifest.Credits,capacity=manifest.Capacity;
+            int credits=manifest.Credits;
             try
             {
-                Check(manifest.Restore(new[]{shipment},credits,capacity) &&
+                Check(manifest.Restore(new[]{shipment},credits) &&
                     game.Mass.Kilograms==start.Kilograms,"ordering does not load a case");
                 var job=manifest[0];
                 job.Stage=FreightStage.Carried;
@@ -49,7 +49,7 @@ namespace Heliopause
             }
             finally
             {
-                Check(manifest.Restore(Array.Empty<Shipment>(),credits,capacity),"clear test shipment");
+                Check(manifest.Restore(Array.Empty<Shipment>(),credits),"clear test shipment");
             }
         }
 

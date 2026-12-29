@@ -208,7 +208,7 @@ namespace Heliopause
                     Doors(game,false,false);
                     Ashore(game,room==Room.Cabin?AtHatch:new Vector3(1.6f,.05f,-16.6f));
                     string offer=game.SpacePrompt(room);
-                    if(room==Room.Cabin) Call(game,"ToggleHatch");
+                    if(room==Room.Cabin) Call(game,"ToggleHatch",false);
                     else game.ToggleCargoRamp();
                     float clock=0;
                     while(clock<16 && !(room==Room.Cabin?game.HatchRequested:game.RampRequested))

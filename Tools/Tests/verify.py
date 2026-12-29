@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import signal
 import subprocess
@@ -220,7 +221,29 @@ def save(lane, result):
     temp.replace(path)
 
 
-def run(lane, files, digest, before, timeout):
+def check_player(app, private_product):
+    # The regular build stays pinned to Heliopause. Never choose a path from the plist.
+    name = "Heliopause" if private_product is None else private_product
+    binary = app / "Contents/MacOS" / name
+    if binary.name != name or binary.resolve() != binary or not binary.is_file() or not os.access(binary, os.X_OK):
+        raise RuntimeError(f"Invalid player executable at {binary}")
+    if private_product is not None:
+        info = app / "Contents/Info.plist"
+        if info.is_symlink() or not info.is_file():
+            raise RuntimeError(f"Invalid player metadata at {info}")
+        raw = info.read_bytes()
+        try:
+            metadata = plistlib.loads(raw)
+        except Exception as exc:
+            # Invalid XML encodings and dates can also raise LookupError or AttributeError.
+            raise RuntimeError(f"Invalid player metadata at {info}: {exc}") from exc
+        if not isinstance(metadata, dict) or metadata.get("CFBundleExecutable") != name:
+            raise RuntimeError(f"Invalid player at {app}, expected CFBundleExecutable {name}")
+    if subprocess.run(["codesign", "--verify", "--deep", "--strict", app]).returncode:
+        raise RuntimeError(f"Invalid player signature at {app}")
+
+
+def run(lane, files, digest, before, timeout, private_product=None):
     project = CACHE / lane
     log = CACHE / f"{lane}-{time.time_ns()}.log"
     start = time.monotonic()
@@ -235,6 +258,12 @@ def run(lane, files, digest, before, timeout):
         save(lane, result)
         print(f"{lane}  {digest[:12]}  log at {log}", flush=True)
         try:
+            if private_product is not None:
+                products = re.findall(rb"(?m)^  productName: ([^\r\n]*)\r?$", files[SETTINGS])
+                if (lane != "player" or not re.fullmatch(r"\w[\w .-]*", private_product)
+                        or private_product.casefold() == "heliopause" or products != [private_product.encode()]):
+                    raise ValueError("--private-product must match the isolated project's productName")
+                result["privateProduct"] = private_product
             logs = sorted(CACHE.glob(f"{lane}-[0-9]*.log"))
             for old in logs[:-11]:
                 if re.fullmatch(rf"{lane}-[0-9]+[.]log", old.name):
@@ -267,9 +296,7 @@ def run(lane, files, digest, before, timeout):
             if code or not done or failure or not checks:
                 raise RuntimeError(failure or f"Unity exit {code}, completion marker {done}. Inspect {log}")
             if lane == "player":
-                if not (app / "Contents/MacOS/Heliopause").is_file() or subprocess.run(
-                        ["codesign", "--verify", "--deep", "--strict", app]).returncode:
-                    raise RuntimeError(f"Invalid player at {app}")
+                check_player(app, private_product)
                 result["app"] = str(app)
             result["state"] = "passed" if revision(ROOT, lane == "player") == before else "superseded"
         except (OSError, RuntimeError, ValueError) as exc:
@@ -321,7 +348,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=(*LANES, "all", "player", "status"), nargs="?", default="quick")
     parser.add_argument("--watch", action="store_true", help="Recheck the latest saved revision after edits")
+    parser.add_argument("--private-product", metavar="NAME", help="Expect the exact productName of a private player fixture")
     args = parser.parse_args()
+    if args.private_product is not None and args.suite != "player":
+        parser.error("--private-product requires player")
     if args.suite == "player" and args.watch:
         parser.error("Each player build creates a new app. Run player once per desired build.")
     if args.suite == "status":
@@ -347,7 +377,7 @@ def main():
         return watch(lanes, timeout)
     before = revision(ROOT, args.suite == "player")
     files, digest = snapshot(ROOT, before)
-    passed = all(not STOP.is_set() and run(lane, files, digest, before, timeout) for lane in lanes)
+    passed = all(not STOP.is_set() and run(lane, files, digest, before, timeout, args.private_product) for lane in lanes)
     if before != revision(ROOT, args.suite == "player"):
         print("Inputs changed. Run again on the current source.")
         return 1

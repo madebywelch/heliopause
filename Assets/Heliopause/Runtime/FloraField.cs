@@ -251,6 +251,7 @@ namespace Heliopause
         readonly FloraLineage[] lines=new FloraLineage[LineCount];
         readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
         const int Models=LineCount+3;
+        Batch distantWillows;
         readonly Batch[] batches=new Batch[Models*3];
         internal const int GrazerLimit=8, PoseStride=9;
         readonly Vector4[] grazers=new Vector4[GrazerLimit*PoseStride];
@@ -396,6 +397,7 @@ namespace Heliopause
             ResetSites();
             Array.Clear(approaching,0,approaching.Length);
             PrewarmedMeshes=0;
+            distantWillows?.ClearMesh();
             foreach(var batch in batches) batch.ClearMesh();
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             Array.Clear(stems,0,stems.Length);
@@ -1440,6 +1442,7 @@ namespace Heliopause
         {
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();
+            distantWillows?.ClearMesh();
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             shreds.Clear();

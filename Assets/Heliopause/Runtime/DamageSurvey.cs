@@ -71,6 +71,8 @@ namespace Heliopause
         readonly List<MeshRenderer> sheets=new();
         readonly List<Material> paint=new();
         Camera observer;
+        GroupDetail detail;
+        readonly HashSet<MeshRenderer> panels=new();
 
         public void SetSurvey(Expedition game,bool held)
         {
@@ -90,9 +92,12 @@ namespace Heliopause
             Surveying=true;
             if(game.Model!=null)
             {
+                detail=game.Model.Works?.Detail;
+                if(detail!=null) detail.Showing+=ShowDetail;
                 foreach(var part in game.Model.Parts)
                 {
                     bool shell=game.Model.Type.Skin.Outer(part);
+                    if(detail!=null && shell) panels.Add(part.Renderer);
                     Include(part.Renderer,shell);
                 }
                 // Landing gear replaces the exported parts with articulated rigid groups.
@@ -117,10 +122,18 @@ namespace Heliopause
         internal Material[] Finishes(MeshRenderer renderer) =>
             surfaces.TryGetValue(renderer,out var paint)?paint:renderer.sharedMaterials;
 
-        void Include(MeshRenderer renderer,bool shell)
+        internal Material Finish(MeshRenderer renderer) =>
+            surfaces.TryGetValue(renderer,out var original) && original.Length>0 ? original[0] : renderer.sharedMaterial;
+
+        // A detail change can expose another skin while inspection stays on.
+        // The group has chosen it even if the drill string temporarily covers it.
+        void ShowDetail(MeshRenderer renderer) => Include(renderer,panels.Contains(renderer),true);
+
+        void Include(MeshRenderer renderer,bool shell,bool chosen=false)
         {
-            if(!renderer || renderer.forceRenderingOff || surfaces.ContainsKey(renderer)) return;
-            if(!renderer.enabled && !renderer.name.StartsWith("Landing ",System.StringComparison.Ordinal)) return;
+            if(!renderer || surfaces.ContainsKey(renderer)) return;
+            if(!chosen && (renderer.forceRenderingOff || !renderer.enabled &&
+                !renderer.name.StartsWith("Landing ",System.StringComparison.Ordinal))) return;
             if(shell) sheets.Add(renderer);
             surfaces.Add(renderer,Replace(renderer,shell?structure:survey));
         }
@@ -253,6 +266,9 @@ namespace Heliopause
 
         void EndSurvey()
         {
+            if(detail!=null) detail.Showing-=ShowDetail;
+            detail=null;
+            panels.Clear();
             foreach(var (renderer,original) in surfaces)
                 if(renderer && (renderer.sharedMaterial==structure || renderer.sharedMaterial==survey)) renderer.sharedMaterials=original;
             HideString();

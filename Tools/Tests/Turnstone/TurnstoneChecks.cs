@@ -62,10 +62,25 @@ namespace Heliopause
 
 
 
+        static void WellAdvice(Expedition game,CrewFrame frame)
+        {
+            Require(game.Drill.Over(frame,out var bed),$"the starter bed is under the drill");
+            frame.Rotation=Quaternion.AngleAxis(9.93f,Vector3.right);
+            Require(game.Drill.Over(frame,out _) && Avionics.WellCue(game,frame,bed,true).cue=="SELECT DRILL TO START PUMPING",
+                $"just inside the tilt limit the pilot can drill");
+            frame.Rotation=Quaternion.AngleAxis(9.94f,Vector3.right);
+            Require(!game.Drill.Over(frame,out _) && Avionics.WellCue(game,frame,bed,true)==("TOO STEEP TO DRILL","TRY FLATTER GROUND OR LEVEL A PAD"),
+                $"just beyond the tilt limit the pilot gets a way to proceed");
+            frame.Landed=false;
+            Require(Avionics.WellCue(game,frame,bed,true).cue=="LAND LEVEL ON ALL FOUR FEET",
+                $"banking in flight says nothing about the slope below");
+        }
+
         // Drive the actual host and guest decoders without sockets, a flight
         // store, or a live crew. Let the hull pose come from the landed ship.
         internal static void CrewWell(Expedition game)
         {
+            WellAdvice(game,game.WellFrame);
             var snapshot=game.Drill.Capture();
             var pilot=new CrewPilot { Peer=1, Aboard=1, Name="Rowan", Ship=game.Hull.Id, Heard=true, Frame=game.WellFrame };
             var home=new CrewPilot { Peer=0, Aboard=0, Name="Home", Ship=game.Hull.Id, Heard=true };

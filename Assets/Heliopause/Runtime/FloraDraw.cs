@@ -60,6 +60,7 @@ namespace Heliopause
             public double now;
             public float near,mid,far;
             public bool meadow;
+            public float distantCoverage;
             public int species,firstLine,patches;
 
             public void Execute()
@@ -67,6 +68,8 @@ namespace Heliopause
                 bool survey=view.cone==Vector3.zero;
                 float margin=species==0?35:species==1?5:species==2?2.4f:1.6f;
                 float shadows=mid*1.1f*(mid*1.1f), limit=far*far;
+                // Regional.Canopy stops trusting recorded sites over the last 62 m.
+                if(distantCoverage>0) limit=(far+62)*(far+62);
                 int visible=0,crossing=0;
                 shoots.Clear();
                 for(int i=0;i<ranges.Length;i++) ranges[i]=default;
@@ -130,13 +133,37 @@ namespace Heliopause
                 if(meadow) reach/=math.lerp(SedgeInner/SedgeOuter,1,Hash01(plant.lineageSite));
                 else if(species==3) reach/=.80f+.20f*math.frac(plant.site*.754878f);
                 float coverage=1-Blend(.75f,1,reach);
+                float arrival=1;
                 // Stagger late arrivals per plant, not per square. The opening
                 // frame and plants prepared before the approach are complete.
                 if(!survey && bed.age<.58f)
                 {
                     float delay=.18f*math.frac(plant.site*.618034f);
-                    coverage*=Blend(delay,delay+.4f,bed.age);
+                    arrival=Blend(delay,delay+.4f,bed.age);
                 }
+                // Fill only the missing grazing silhouette from an existing root.
+                // Leave the actual plant's LOD, visibility and contact state alone.
+                if(distantCoverage>0 && coverage<1)
+                {
+                    float grazing=1-Blend(.06f,.32f,math.abs(delta.y)*math.rsqrt(distance));
+                    float weight=distantCoverage*(1-coverage)*grazing*(1-Blend(far,far+62,reach*far))*arrival;
+                    if(weight>0)
+                    {
+                        int slot=ranges.Length-1;
+                        Count(slot);
+                        // Keep a permanent lean per site. Thin reads the sign to
+                        // exchange which fans narrow first, without another draw.
+                        uint form=plant.lineageSite;
+                        var lean=new Vector2((form>>8)&255,form>>24);
+                        lean=(lean-Vector2.one*127.5f)*(.05f/127.5f);
+                        shoots.Add(new Shoot {
+                            batch=slot,root=p,turn=turn,scale=plant.scale,brush=lean,
+                            coverage=(form&1)==0?weight:-weight,
+                            life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
+                        });
+                    }
+                }
+                coverage*=arrival;
                 if(coverage<=0) return false;
                 float metres=math.sqrt(distance);
                 // Resolve the individual succulent leaves only inside a few
@@ -293,7 +320,7 @@ namespace Heliopause
                 beds=new(patches,Allocator.Persistent);
                 bent=new(patches,Allocator.Persistent);
                 pressed=new Patch[patches];
-                ranges=new(lines*3,Allocator.Persistent);
+                ranges=new(lines*3+(species==0?1:0),Allocator.Persistent);
                 tally=new(2,Allocator.Persistent);
                 shoots=new(1024,Allocator.Persistent);
                 poses=new(1024,Allocator.Persistent);
@@ -337,6 +364,9 @@ namespace Heliopause
                     posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
                     ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
                     near=layer.near*Shape,mid=layer.mid*Shape,far=reach*(species==0?1:Distance),meadow=meadow,
+                    // Fade the silhouette above the horizon before dropping the extra range.
+                    distantCoverage=species==0 && field.world==0 && field.view.cone!=Vector3.zero
+                        ? 1-Blend(0,.12f,field.view.cone.normalized.y) : 0,
                     species=species,firstLine=species*LinesPerSpecies,sun=field.sun,now=field.game.EcologyTime,
                     patches=count
                 }.Schedule();
@@ -370,7 +400,14 @@ namespace Heliopause
                 handle.Complete();
                 layer.visible=tally[0];
                 layer.crossing=tally[1];
-                for(int i=0;i<ranges.Length;i++)
+                int regular=species==0?ranges.Length-1:ranges.Length;
+                if(species==0 && ranges[regular].y>0)
+                {
+                    var batch=field.distantWillows??=new Batch(0,field.grazers);
+                    if(!batch.mesh) batch.mesh=FloraGeometry.DistantWillow(field.lines[0]);
+                    batch.Draw(field.farParams,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[regular].x,ranges[regular].y);
+                }
+                for(int i=0;i<regular;i++)
                     if(ranges[i].y>0)
                         field.Submit(species*LinesPerSpecies+i/3,i%3,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
             }

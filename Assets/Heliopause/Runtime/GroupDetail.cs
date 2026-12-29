@@ -30,6 +30,7 @@ namespace Heliopause
         internal int Whole {get;private set;}=-1;
         // Standing in for the camera, for checks and pictures.
         internal bool Frozen;
+        internal event Action<MeshRenderer> Showing;
         // Dents and holes are in the full level alone.
         internal bool Torn;
         // The legs are solid by their renderers. Hidden ones stay switched on.
@@ -127,6 +128,7 @@ namespace Heliopause
         {
             if(struts.Contains(skin)) skin.forceRenderingOff=!on;
             else skin.enabled=on;
+            if(on && skin is MeshRenderer mesh) Showing?.Invoke(mesh);
         }
 
         // One renderer takes the place of several in the full level.

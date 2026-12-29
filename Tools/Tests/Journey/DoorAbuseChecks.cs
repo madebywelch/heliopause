@@ -53,7 +53,7 @@ namespace Heliopause
             Settle(game,1.5f);
             Ashore(game,AtHatch);
             Set(game,"Seat",Expedition.Station.Walking);
-            Call(game,"ToggleHatch");
+            Call(game,"ToggleHatch",false);
             Settle(game,16,()=>game.HatchRequested && game.RampRequested);
             Expect(game.HatchRequested && game.RampRequested,$"two doors asked for one after the other both open, hatch {game.HatchRequested}, stern {game.RampRequested}");
             Doors(game,false,false);
@@ -66,7 +66,7 @@ namespace Heliopause
             Doors(game,false,false);
             game.Atmosphere.Reset((float)ShipAir.Standard,100);
             Ashore(game,AtHatch);
-            Call(game,"ToggleHatch");
+            Call(game,"ToggleHatch",false);
             Settle(game,1);
             Set(game,"Seat",Expedition.Station.Helm);
             Expect(game.Venting && game.SealDoors(),"the captain locks the doors while the air is going out");
@@ -90,7 +90,7 @@ namespace Heliopause
             Set(game,"Power",flat);
             try
             {
-                Call(game,"ToggleHatch");
+                Call(game,"ToggleHatch",false);
                 Settle(game,12,()=>game.HatchRequested);
                 Expect(!game.Power.Live && game.HatchRequested,"without power the hatch opens by hand");
                 if(!sounder) return;
@@ -413,7 +413,7 @@ namespace Heliopause
                     if((game.Fall.Active || game.Walk.Left) && random.Next(3)==0) what=8;
                     switch(what)
                     {
-                        case 0: case 1: last="hatch"; if(!game.Outside) Call(game,"ToggleHatch"); break;
+                        case 0: case 1: last="hatch"; if(!game.Outside) Call(game,"ToggleHatch",false); break;
                         case 2: case 3: last="stern"; if(sounder) game.ToggleCargoRamp(); break;
                         case 4: last="G"; AtTheHelm(game,()=>game.HelmAction("Ramp")); break;
                         case 5: last="seal"; AtTheHelm(game,()=>game.SealDoors()); break;

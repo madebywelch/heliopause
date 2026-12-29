@@ -1,3 +1,12 @@
+0161
+- Vesper treelines keep their shape farther out in low flight
+- Dray and interior pictures no longer stop at the hatch call
+- The well screen says when a slope is too steep and what to do
+- Holding O keeps all of Turnstone in inspection view at any distance
+- Journey and Freight checks now operate the hatch as the pilot
+- Cargo checks now follow each case through the current hold
+- Private Mac builds pass verification under their own names
+
 0160
 - All five ships have new hull plates and more detailed cabins
 - Builders can pass each other while fetching steel for doors

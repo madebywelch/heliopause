@@ -85,7 +85,7 @@ namespace Heliopause
             if(game.Bay.Door?.Open==false) game.Bay.Door.Toggle();
             if(game.Bay.CargoDoor?.Open==false) game.Bay.CargoDoor.Toggle();
             if(game.Model) game.joinery.SetWet(true);
-            if(!game.SideHatchOpen) Private("ToggleHatch");
+            if(!game.SideHatchOpen) Private("ToggleHatch",false);
             if(game.CargoRamp!=null && !game.RampRequested) game.ToggleCargoRamp();
             for(int i=0;i<300 && !(game.HatchAperture==1 && game.CargoRamp?.Open!=false);i++) yield return null;
             Require(game.HatchAperture==1 && game.CargoRamp?.Open!=false,"open every door");

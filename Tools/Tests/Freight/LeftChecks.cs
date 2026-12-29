@@ -116,7 +116,7 @@ namespace Heliopause
             Require(ledger.Accept(game,1,FreightKind.Dispatch) && ledger.Accept(game,2,FreightKind.Trade),"two orders booked");
             var jobs=ledger.Snapshot();
             foreach(var j in jobs) if(j!=null) (j.Stage,j.LoadedOnce)=(FreightStage.Secured,true);
-            Require(ledger.Restore(jobs,ledger.Credits,3),"both cases aboard");
+            Require(ledger.Restore(jobs,ledger.Credits),"both cases aboard");
             string parcel=ledger[0].Product;
             // HELIOPAUSE_LEFT=ground skips the voyage.
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_LEFT")!="ground") yield return Voyage(trike,ledger,parcel);
@@ -132,9 +132,7 @@ namespace Heliopause
             // Out with a case, on foot.
             yield return EnterHold(false);
             yield return CycleRamp(true);
-            yield return Walk(Lane,Fleet.Active.Bay(0).z);
-            yield return Aim(Fleet.Active.Bay(0));
-            yield return Tap(Key.E);
+            yield return OnDeck(0,false);
             Require(ledger.CarriedBy(0)?.Slot==0,"a case in hand");
             yield return DescendStern(false);
             float toe=game.CargoRamp.Tip.z;
@@ -252,7 +250,7 @@ namespace Heliopause
             trike.RestoreCharge(1);
             trike.Tether.Restore(1);
             var read=JsonUtility.FromJson<JourneyRecord>(text);
-            Require(read.Valid() && ledger.Restore(read.Cargo,read.Credits,3,read.Focus),"cargo read back");
+            Require(read.Valid() && ledger.Restore(read.Cargo,read.Credits,read.Focus),"cargo read back");
             game.RestoreJourney(read);
             for(int i=0;i<30;i++) yield return null;
             Require(trike.Left is Perch kept && Apart(kept,spot)<.02f && !trike.Root.gameObject.activeSelf && Mathf.Abs(trike.ChargeKWh-3.21f)<.001f && trike.Air==air &&
@@ -308,10 +306,8 @@ namespace Heliopause
             yield return Tap(Key.E);
             Require(ledger.CarriedBy(0)?.Slot==0 && game.Tools.Carrying,"back in hand");
             yield return ClimbStern(false);
-            yield return Walk(Lane,Fleet.Active.Bay(0).z);
-            yield return Aim(Fleet.Active.Bay(0));
-            yield return Tap(Key.E);
-            Require(ledger[0].Stage==FreightStage.Secured && ledger[0].Stowed,"and in its bay");
+            yield return OnDeck(0,true);
+            Require(ledger[0].Stage==FreightStage.Secured && ledger[0].Stowed,"and standing on the deck");
         }
 
         // Level ground beside the ship for a shelter.
@@ -431,7 +427,7 @@ namespace Heliopause
             var ledger=game.Manifest;
             var jobs=ledger.Snapshot();
             (jobs[0].Stage,jobs[0].Carrier)=(FreightStage.Carried,0);
-            Require(ledger.Restore(jobs,ledger.Credits,3) && ledger.Unsecured,"a case in hand");
+            Require(ledger.Restore(jobs,ledger.Credits) && ledger.Unsecured,"a case in hand");
             Stand(Quaternion.Inverse(game.Rotation)*new Vector3(16,0,0)+Vector3.up*.1f);
             yield return null;
             // Whoever holds it is outside when the ship goes. Only a crewmate could be, so ask directly.

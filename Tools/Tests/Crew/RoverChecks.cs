@@ -78,18 +78,18 @@ namespace Heliopause
             var one=Case(0,2);
             var two=Case(1,3);
             var ledger=new CourierManifest();
-            Verify(ledger.Restore(new[]{one,two},0,3) && ledger.StrappedTo(2)?.Id==one.Id && ledger.StrappedTo(3)?.Id==two.Id && ledger.StrappedTo(4)==null &&
+            Verify(ledger.Restore(new[]{one,two},0) && ledger.StrappedTo(2)?.Id==one.Id && ledger.StrappedTo(3)?.Id==two.Id && ledger.StrappedTo(4)==null &&
                 ledger[0].PickupLeg && !ledger[0].Stowed && ledger.SecuredCount==0,"two cases on one bed, not yet aboard the ship");
             two.Bed=2;
-            Verify(!ledger.Restore(new[]{one,two},0,3),"two cases never share a receiver");
+            Verify(!ledger.Restore(new[]{one,two},0),"two cases never share a receiver");
             two.Bed=-1;
-            Verify(!ledger.Restore(new[]{one,two},0,3),"nor stand on one that does not exist");
+            Verify(!ledger.Restore(new[]{one,two},0),"nor stand on one that does not exist");
             two.Bed=3;
             two.Carrier=0;
-            Verify(!ledger.Restore(new[]{one,two},0,3),"nor in somebody's hands as well");
-            Verify(!ledger.Restore(new[]{one},0,1),"a Kestrel has no bed");
+            Verify(!ledger.Restore(new[]{one,two},0),"nor in somebody's hands as well");
+            Verify(ShipType.Kestrel.Garage==null,"a Kestrel has no vehicle bed");
             one.LoadedOnce=true;
-            Verify(ledger.Restore(new[]{one},0,3) && ledger[0].Stowed && !ledger.Unsecured && ledger.SecuredCount==1,"a strapped case that is aboard may fly");
+            Verify(ledger.Restore(new[]{one},0) && ledger[0].Stowed && !ledger.Unsecured && ledger.SecuredCount==1,"a strapped case that is aboard may fly");
         }
 
         Transform Remote(int peer,int serial) => GameObject.Find($"Crew drover frame {peer} {serial}")?.transform.Find("Drover");

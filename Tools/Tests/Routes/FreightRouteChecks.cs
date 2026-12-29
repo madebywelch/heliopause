@@ -116,7 +116,7 @@ namespace Heliopause
                     job.PickupNorth = Math.PI * OceanWorld.RadiusOf(job.Origin);
                     job.DropNorth = Math.PI * OceanWorld.RadiusOf(job.Destination);
                     var ledger = new CourierManifest();
-                    Require(ledger.Restore(new[] { job }, 100, 1), "local warp manifest rejected");
+                    Require(ledger.Restore(new[] { job }, 100), "local warp manifest rejected");
                     var route = new Transfer { Freight = ledger };
                     Require(route.Select(world), "local depot unavailable");
                     var near = new Orbit(Math.PI - (lead * 12 / 7 - 1) / radius);
@@ -261,7 +261,7 @@ namespace Heliopause
             }
             // Stowing Ochre last must not move a jump to Rime off the delivery course.
             var manifest = new CourierManifest();
-            Require(manifest.Restore(jobs, 0, 3), "mixed freight setup");
+            Require(manifest.Restore(jobs, 0), "mixed freight setup");
             Jump(0, 3, 1);
             manifest.Select(2);
             Jump(0, 3, 2);
@@ -269,7 +269,7 @@ namespace Heliopause
             jobs[0].Stage = FreightStage.Pickup;
             jobs[0].LoadedOnce = false;
             jobs[0].PickupNorth = Math.PI * OceanWorld.RadiusOf(0) - 1; // Night over the missed terminal.
-            Require(manifest.Restore(jobs, 0, 3, 2), "missed pickup setup");
+            Require(manifest.Restore(jobs, 0, 2), "missed pickup setup");
             Jump(3, 0, 0);
 
             void Jump(int origin, int target, int expected)

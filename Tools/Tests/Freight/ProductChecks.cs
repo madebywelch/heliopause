@@ -15,6 +15,7 @@ namespace Heliopause
         public static void Validate()
         {
             CheckPickupTracking();
+            CheckCapacity();
             var manifest=new CourierManifest();
             const string id="9b1957fa0d8f41399dacacc8448a5d18";
             int routes=0;
@@ -39,10 +40,10 @@ namespace Heliopause
                     (there!=1 || dispatch.Name=="Storm recorder"),"dispatch rate");
                 Check(market.Cost==560+here*130 && market.Profit==dispatch.Value*((there-here+4)%4==1?3:2)/2,
                     "legacy trade contract");
-                bool living=OceanWorld.HasLife(here);
-                Check(living ? drug!=null : drug==null && live==null,"an airless world sells no native goods");
-                Check(living && OceanWorld.HasLife(there) ? live!=null : live==null,"embryos travel only between living worlds");
-                if(living) Check(drug.Units==40 && drug.Unit=="doses" && drug.Cost>0 &&
+                Check((drug!=null)==(here==0),"medicinal supply is native to Vesper");
+                Check((live!=null)==(LifeNiche.Native(here,here) && LifeNiche.Native(here,there)),
+                    "the nursery supplies only species native to both worlds");
+                if(drug!=null) Check(drug.Units==40 && drug.Unit=="doses" && drug.Cost>0 &&
                     drug.Name==FloraLineage.For(here,drug.Species,0).SpeciesName && !drug.Premium,
                     "native medicinal doses");
                 if(live!=null) Check(live.Units==4 && live.Unit=="embryos" && live.Cost==0 && live.Species==here &&
@@ -62,28 +63,48 @@ namespace Heliopause
                     job.LoadedOnce=true;
                     job.Condition=.6f;
                     var copy=JsonUtility.FromJson<Shipment>(JsonUtility.ToJson(job));
-                    Check(manifest.Restore(new[]{copy},1300,1) && manifest.Focus.Units==job.Units &&
+                    Check(manifest.Restore(new[]{copy},1300) && manifest.Focus.Units==job.Units &&
                         manifest.Focus.Value==Mathf.RoundToInt(.6f*job.Fee) &&
                         manifest.Focus.Refund==Mathf.RoundToInt(.6f*job.Cost),"damaged case round trip");
                     copy.Fee++;
-                    Check(!manifest.Restore(new[]{copy},1,1) && manifest.Credits==1300 &&
+                    Check(!manifest.Restore(new[]{copy},1) && manifest.Credits==1300 &&
                         manifest.Focus.Fee==job.Fee,"inflated sale price or partial restore");
                     copy.Fee--;
                     copy.Name="mislabeled";
-                    Check(!manifest.Restore(new[]{copy},0,1),"wrong species or commodity");
+                    Check(!manifest.Restore(new[]{copy},0),"wrong species or commodity");
                 }
                 var old=new Shipment{Id=id,Kind=FreightKind.Premium,Name="Unlicensed isotopes",
                     Origin=here,Destination=there,Fee=dispatch.Fee*3};
-                Check(manifest.Restore(new[]{old},500,1) && manifest.Focus.Units==1 &&
+                Check(manifest.Restore(new[]{old},500) && manifest.Focus.Units==1 &&
                     manifest.Focus.Name=="Isotope samples" && manifest.Focus.Contents=="Isotope samples" &&
                     manifest.Focus.Value==old.Fee && manifest.Focus.Profit==old.Fee,
                     "0016 isotope shipment retains its terms under a neutral title");
-                Check(manifest.Restore(manifest.Snapshot(),500,1) && manifest.Focus.Units==1 &&
+                Check(manifest.Restore(manifest.Snapshot(),500) && manifest.Focus.Units==1 &&
                     manifest.Focus.Value==old.Fee,"neutral isotope receipt survives another load");
                 old.Cost=1;
-                Check(!manifest.Restore(new[]{old},500,1),"legacy isotope rate cannot be changed");
+                Check(!manifest.Restore(new[]{old},500),"legacy isotope rate cannot be changed");
             }
             Debug.Log($"PASS {routes} freight routes, native products, batch margins and 0016 receipts");
+        }
+
+        static void CheckCapacity()
+        {
+            var ledger=new CourierManifest();
+            var jobs=new Shipment[ledger.Capacity];
+            for(int i=0;i<jobs.Length;i++)
+            {
+                var job=jobs[i]=CourierManifest.Offer(0,1,FreightKind.Dispatch);
+                job.Slot=i;
+                job.Id=(i+1).ToString("x32");
+            }
+            int last=jobs.Length-1;
+            Check(ledger.Restore(jobs,640,last) && ledger.Focus.Id==jobs[last].Id && ledger.Count==jobs.Length,
+                "last slot survives a full manifest restore");
+            Check(!ledger.Box(0) && ledger.Count==jobs.Length && ledger.Credits==640,
+                "a full manifest refuses another case without a charge");
+            jobs[last].Slot=jobs.Length;
+            Check(!ledger.Restore(jobs,0) && ledger.Credits==640 && ledger.ActiveSlot==last,
+                "a slot beyond the manifest leaves the original cargo and balance intact");
         }
 
         static void CheckPickupTracking()
@@ -94,7 +115,7 @@ namespace Heliopause
             trade.Id=2.ToString("x32");
             trade.Slot=1;
             var ledger=new CourierManifest();
-            Check(ledger.Restore(new[]{dispatch,trade},640,3,1) && ledger.Count==2 && ledger.SecuredCount==0 &&
+            Check(ledger.Restore(new[]{dispatch,trade},640,1) && ledger.Count==2 && ledger.SecuredCount==0 &&
                 ledger.Focus.Name=="Desalination cells" && ledger.Focus.NextWorld==0,
                 "bookings leave the hold empty and the paid case at Vesper");
             Check(ledger.Select(0) && ledger.Focus.Name=="Storm recorder" && ledger.Focus.NextWorld==0 &&

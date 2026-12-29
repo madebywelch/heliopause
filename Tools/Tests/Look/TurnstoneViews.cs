@@ -63,12 +63,7 @@ namespace Heliopause
                 stroke["tower"]!=1 || stroke["well"]!=0 || stroke["screws"]!=0 || stroke["tank 1"]<=0)
                 throw new InvalidOperationException($"Drill under load {game.Well.Grams} g, {game.Power.Draw} kW, {stroke["tank 1"]} in glass");
             Debug.Log($"LOOK turnstone PASS helm, interlock, drive, glass, power and payload {game.Well.Grams} g / {game.Power.Draw} kW");
-            using(var peer=new CrewShip(game))
-            {
-                peer.Show(new(60,0,0),Quaternion.identity,true,0,0,.016f);
-                if(stroke["tower"]!=1 || stroke["tank 1"]<=0) throw new InvalidOperationException("A visitor changed the owner's rig");
-                Debug.Log("LOOK turnstone PASS remote ship assembled without changing the working rig");
-            }
+            Inspection(stroke);
             yield return shot("turnstone-well-readout",display.position-display.forward*.58f,display.position,31);
             yield return shot("turnstone-well-pumping",new(16.6f,5.1f,17.4f),new(0,3.1f,.62f),47);
             game.WellAction(WellOrder.Pull);
@@ -78,6 +73,43 @@ namespace Heliopause
                 stroke["well"]!=1 || game.Well.Grams!=game.Drill.Store.Used(game.Drill.Finder.First))
                 throw new InvalidOperationException("Recovery left a screw down or lost liquid");
             Debug.Log("LOOK turnstone PASS recovered with load aboard");
+        }
+
+        static void Inspection(ChannelRig stroke)
+        {
+            var hull=game.Model.Works;
+            var skins=hull.All.Select(part=>part.Skin).Distinct().ToDictionary(r=>r,r=>r.sharedMaterials);
+            var shader=Resources.Load<Shader>("DamageSurvey");
+            try
+            {
+                hull.Detail.Force(3);
+                game.damage.SetSurvey(game,true);
+                if(!shader || !game.damage.Surveying) throw new InvalidOperationException("Inspection unavailable");
+                foreach(int level in new[]{4,5,2,1,0,3})
+                {
+                    hull.Detail.Force(level);
+                    int seen=0;
+                    foreach(var skin in skins.Keys)
+                    {
+                        if(!skin.enabled || !skin.gameObject.activeInHierarchy || skin.forceRenderingOff) continue;
+                        if(skin.sharedMaterial.shader!=shader) throw new InvalidOperationException($"Inspection missed {skin.name} at {level}");
+                        seen++;
+                    }
+                    if(seen==0) throw new InvalidOperationException($"Empty inspection level {level}");
+                }
+                using var peer=new CrewShip(game);
+                peer.Show(new(60,0,0),Quaternion.identity,true,0,0,.016f);
+                var root=(Transform)typeof(CrewShip).GetField("root",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(peer);
+                if(root.GetComponentsInChildren<MeshRenderer>(true).Any(r=>r.sharedMaterial && r.sharedMaterial.shader==shader))
+                    throw new InvalidOperationException("A peer copied inspection paint");
+                if(stroke["tower"]!=1 || stroke["tank 1"]<=0) throw new InvalidOperationException("A visitor changed the owner's rig");
+            }
+            finally { game.damage.SetSurvey(game,false); }
+            hull.Detail.Force(0);
+            foreach(var (skin,original) in skins)
+                if(!skin.sharedMaterials.SequenceEqual(original)) throw new InvalidOperationException("Inspection changed "+skin.name);
+            Debug.Log("LOOK turnstone PASS remote ship assembled without changing the working rig");
+            Debug.Log("LOOK turnstone PASS all inspection levels, untouched peer and restored paint");
         }
 
         static IEnumerator Pictures(Func<double> dusk)

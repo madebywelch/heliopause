@@ -396,22 +396,26 @@ namespace Heliopause
         void Terminal()
         {
             var depot=game.Depot.Terminal(0);
-            Place(depot.TransformPoint(new Vector3(Freighter?-.59f:0,.06f,-1.5f)));
+            Place(depot.TransformPoint(new Vector3(game.Depot.Across(0),.06f,-1.5f)));
             Verify(game.Outside && game.Depot.CanReach(game.transform.position,0),
                 $"within reach at terminal {game.transform.position:F2}");
         }
 
-        void Rack()
+        Vector3 SharedFloor => game.ObservedHull.Stern ? game.ObservedHull.Floor+Vector3.right*1.5f : game.ObservedHull.Floor;
+
+        void BesideCase()
         {
-            Place(game.Freight.Capacity==3 ? new Vector3(0,.09f,-11.15f) : new Vector3(1.45f,.06f,-3.75f));
-            Verify(!game.Outside,"standing at the shared rack");
+            var hull=game.ObservedHull;
+            var spot=game.Freight[0] is { Stage:FreightStage.Secured } job ? job.Rest : SharedFloor;
+            Place(hull.Stern ? new Vector3(.6f,.09f,spot.z) : new Vector3(1.45f,.06f,-3.75f));
+            Verify(!game.Outside,"standing on the shared deck");
         }
 
         IEnumerator JoinFreighter(string id)
         {
             if(Helper) Act(CrewAction.Board,Owner);
             yield return Wait("freight crew aboard",()=>Find(Handler).Aboard==Owner &&
-                game.Freight.Capacity==(Freighter?3:1) && game.FreightLanded);
+                game.Freight!=null && game.ObservedHull==Find(Owner).Hull && game.FreightLanded);
             if(Helper)
             {
                 yield return Wait("visiting exterior matches the captain",()=>
@@ -419,7 +423,7 @@ namespace Heliopause
                 Verify((game.ObservedRamp!=null)==Freighter &&
                     (game.CargoRamp==null || !game.CargoRamp.Root.gameObject.activeInHierarchy),
                     "only the occupied vessel supplies a cargo ramp");
-                Verify(game.Manifest.Capacity==(IsHost || Matched?3:1) && !game.Manifest.Loaded,
+                Verify(game.Manifest!=game.Freight && !game.Manifest.Loaded,
                     "parked ship's manifest is independent");
             }
             yield return Sync(id);
@@ -465,7 +469,7 @@ namespace Heliopause
             if(Helper)
             {
                 Verify(!crew.RequestFreight(0,FreightAction.PickUp) && !crew.RequestFreight(-1,FreightAction.PickUp) &&
-                    !crew.RequestFreight(3,FreightAction.PickUp),"aisle and invalid slot cannot collect");
+                    !crew.RequestFreight(game.Freight.Capacity,FreightAction.PickUp),"aisle and invalid slot cannot collect");
                 Terminal();
                 Verify(crew.RequestFreight(0,FreightAction.PickUp) && crew.RequestFreight(0,FreightAction.PickUp),
                     "repeated pickup on the same revision sent");
@@ -487,9 +491,9 @@ namespace Heliopause
             if(Helper)
             {
                 Verify(!crew.RequestFreight(0,FreightAction.Secure),"outside avatar cannot secure through the hull");
-                Rack();
-                LookAt(game.ObservedHull.Floor);
-                yield return Wait("crew sees rack interaction",()=>game.Prompt.Contains("Secure"));
+                BesideCase();
+                yield return AimControl(SharedFloor);
+                yield return Wait("crew can set the case on deck",()=>game.Prompt.Contains("Set down"));
                 yield return Tap(Key.E);
             }
             yield return Wait("captain and helper see secured case",()=>game.Freight[0]?.Stage==FreightStage.Secured);
@@ -541,7 +545,7 @@ namespace Heliopause
             yield return Sync("arrival");
             if(Helper)
             {
-                Rack();
+                BesideCase();
                 Verify(crew.RequestFreight(0,FreightAction.Release),"helper unloads secured case");
             }
             yield return Wait("consignment released at destination",()=>game.Freight[0]?.Carrier==Handler);
@@ -549,14 +553,19 @@ namespace Heliopause
             {
                 // In this direction the captain makes the final handoff.
                 // Earlier work still earns the on-board helper one share.
-                if(Helper) Verify(crew.RequestFreight(0,FreightAction.Secure),"helper passes case via rack");
-                yield return Wait("rack ready for captain",()=>game.Freight[0].Stage==FreightStage.Secured);
+                if(Helper)
+                {
+                    yield return AimControl(SharedFloor);
+                    yield return Wait("helper can put the case down",()=>game.Prompt.Contains("Set down"));
+                    yield return Tap(Key.E);
+                }
+                yield return Wait("case ready for captain",()=>game.Freight[0].Stage==FreightStage.Secured);
                 yield return Sync("passed");
                 if(!Helper)
                 {
-                    Rack();
-                    LookAt(game.Freight[0].Rest);
-                    yield return Wait("captain can release shared case",()=>game.Prompt.Contains("Release"));
+                    BesideCase();
+                    yield return AimControl(game.Freight[0].Rest);
+                    yield return Wait("captain can release shared case",()=>game.Prompt.Contains("Pick up"));
                     yield return Tap(Key.E);
                 }
                 yield return Wait("captain carries the same case",()=>game.Freight[0].Carrier==Owner);
@@ -567,7 +576,7 @@ namespace Heliopause
             if(Reverse && !Helper)
             {
                 Terminal();
-                LookAt(game.Depot.Terminal(0).TransformPoint(Freighter?-.59f:0,1.056f,-.44f));
+                yield return AimControl(game.Depot.Terminal(0).TransformPoint(game.Depot.Across(0),1.056f,-.44f));
                 yield return Wait("captain sees receiver interaction",()=>game.Prompt.Contains("Deliver"));
                 yield return Tap(Key.E);
             }

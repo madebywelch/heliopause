@@ -86,8 +86,10 @@ namespace Heliopause
             return Finder.Near(axis,out bed,out offset);
         }
 
-        internal static bool Fixed(in CrewFrame ship) => ship.Landed && !ship.Afloat && !ship.Lost &&
-            ship.Gear && ship.Integrity>0 && ship.Velocity.sqrMagnitude<1 && (ship.Rotation*Vector3.up).y>.985f;
+        internal static bool Settled(in CrewFrame ship) => ship.Landed && !ship.Afloat && !ship.Lost &&
+            ship.Gear && ship.Integrity>0 && ship.Velocity.sqrMagnitude<1;
+
+        internal static bool Fixed(in CrewFrame ship) => Settled(ship) && (ship.Rotation*Vector3.up).y>.985f;
 
         internal bool Over(in CrewFrame ship,out Pool bed) =>
             Locate(ship,out bed,out var offset) && offset.sqrMagnitude<=bed.Radius*bed.Radius && Fixed(ship);

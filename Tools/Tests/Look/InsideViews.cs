@@ -23,6 +23,8 @@ namespace Heliopause
         static string folder;
         static Func<RenderTexture> screen;
 
+        static void ToggleHatch() => typeof(Expedition).GetMethod("ToggleHatch",Hidden).Invoke(game,new object[]{false});
+
         public static IEnumerator Visit(Expedition owner,string output,Func<RenderTexture> target,string part)
         {
             game=owner;
@@ -37,7 +39,6 @@ namespace Heliopause
         {
             var into=new Texture2D(Wide,High,TextureFormat.RGB24,false);
             int compared=0, wrong=0, closed=0;
-            var hatch=typeof(Expedition).GetMethod("ToggleHatch",Hidden);
             var lens=game.eyes.GetComponent<CameraResponse>();
             var places=new List<Vector3>{
                 new(0,.05f,8.5f),new(-2.4f,.05f,3.2f),new(.6f,.05f,1.5f),new(0,.05f,-2.4f),new(-2.6f,.05f,-3.4f),
@@ -54,7 +55,7 @@ namespace Heliopause
                 game.enabled=lens.enabled=true;
                 Time.timeScale=1;
                 if(open=="bay") game.Bay.Door.Toggle();
-                if(open=="bay+hatch") hatch.Invoke(game,null);
+                if(open=="bay+hatch") ToggleHatch();
                 if(open.EndsWith("ramp"))
                 {
                     if(!Fleet.Active.Stern) continue;
@@ -116,7 +117,7 @@ namespace Heliopause
             {
                 yield return Shut(hour);
                 game.Bay.Door.Toggle();
-                typeof(Expedition).GetMethod("ToggleHatch",Hidden).Invoke(game,null);
+                ToggleHatch();
                 yield return Frames(200);
                 game.enabled=false;
                 Time.timeScale=0;
@@ -168,7 +169,7 @@ namespace Heliopause
             Stand(new Vector3(0,.045f,1),180,0);
             if(game.Bay.Door.Open) game.Bay.Door.Toggle();
             if(game.Bay.CargoDoor?.Open==true) game.Bay.CargoDoor.Toggle();
-            if(game.SideHatchOpen) typeof(Expedition).GetMethod("ToggleHatch",Hidden).Invoke(game,null);
+            if(game.SideHatchOpen) ToggleHatch();
             if(game.RampUnsealed) game.ToggleCargoRamp();
             if(hour!="high")
             {
@@ -414,12 +415,11 @@ namespace Heliopause
             Stand(new Vector3(.2f,.045f,-3.6f),180,2);
             yield return Frames(30);
             lens.enabled=false;
-            var hatch=typeof(Expedition).GetMethod("ToggleHatch",Hidden);
             var visor=typeof(Expedition).GetProperty("Visor",Hidden).GetValue(game);
-            hatch.Invoke(game,null);
+            ToggleHatch();
             yield return Frames(150);
             if(!game.SideHatchOpen) throw new InvalidOperationException("The hatch did not open");
-            hatch.Invoke(game,null);
+            ToggleHatch();
             var into=new Texture2D(Wide,High,TextureFormat.RGB24,false);
             float[] last=null;
             var line=new StringBuilder("LOOK doors sealing, mean change by frame:");
@@ -601,7 +601,7 @@ namespace Heliopause
             foreach(var lamp in UnityEngine.Object.FindObjectsByType<Light>())
                 if(lamp.isActiveAndEnabled && lamp.shadows!=LightShadows.None)
                     Debug.Log($"LOOK turn shadows from {lamp.name} at {lamp.transform.position} range {lamp.range}");
-            typeof(Expedition).GetMethod("ToggleHatch",Hidden).Invoke(game,null);
+            ToggleHatch();
             yield return Frames(200);
             Debug.Log($"LOOK turn {game.VesselLights.Shade.Count} parts cast as {game.VesselLights.Shade.Draws}, all still {game.VesselLights.Shade.Still}");
             game.enabled=false;

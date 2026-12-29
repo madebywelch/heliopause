@@ -97,6 +97,33 @@ namespace Heliopause
             return plant;
         }
 
+        // One shared set of hanging fans for the last few pixels of a tidewillow.
+        // Blade stores the midrib so Thin closes each fan as its coverage dies away.
+        internal static Mesh DistantWillow(FloraLineage line)
+        {
+            var tree = new FloraGeometry(line,2) { name = "Distant willow" };
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i*Turn, t = i/7f;
+                // Open the shoulders beneath the tips of the hanging fans.
+                var start = up*(6.2f+1.2f*t)+Ray(a)*(.75f-.47f*t);
+                var fan = new Shoot(start,Ray(a)*(1.7f-.65f*t)-up*(3.65f-.97f*t),Ray(a)*.65f+up*.43f);
+                int first = tree.crown.Count;
+                tree.Blade(fan,Ray(a+PI*.5f),1.1f,-.1f,.25f,tree.light,tree.shade,.12f,2,false);
+                // Pair adjacent fans so either narrowing order keeps equal total width.
+                float rank = (i/2+.5f)/8;
+                for (int j = first; j < tree.crown.Count; j++)
+                    tree.crown[j] = new Vector4(0,0,0,(i&1)==0 ? rank : 1-rank);
+            }
+            tree.Canopy();
+            var mesh = tree.Finish();
+            // Allow for the site's diagonal lean in addition to the wind.
+            var bounds = mesh.bounds;
+            bounds.Expand(1.2f);
+            mesh.bounds = bounds;
+            return mesh;
+        }
+
         public static Mesh Trunk(int world, int variant) => Trunk(FloraLineage.For(world,0,variant));
 
         public static Mesh Trunk(FloraLineage lineage) => GrowTrunk(lineage).Finish();

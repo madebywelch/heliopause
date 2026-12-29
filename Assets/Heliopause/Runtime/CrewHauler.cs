@@ -81,7 +81,7 @@ namespace Heliopause
                 var renderer=shape.AddComponent<MeshRenderer>();
                 var damage=owner.game.damage;
                 renderer.sharedMaterial=damage.skin.Whole(part.Renderer,out _,out var paint)?paint[0]:
-                    damage.Surveying?damage.Finishes(part.Renderer)[0]:part.Paint;
+                    damage.Surveying?damage.Finish(part.Renderer):part.Paint;
                 renderer.shadowCastingMode=part.Renderer.shadowCastingMode;
                 renderer.receiveShadows=part.Renderer.receiveShadows;
                 if(HullSkin.Clear(part))
@@ -254,7 +254,7 @@ namespace Heliopause
                         shape.transform.SetLocalPositionAndRotation(shown.Skin.transform.localPosition,shown.Skin.transform.localRotation);
                         shape.AddComponent<MeshFilter>().sharedMesh=shown.Skin.GetComponent<MeshFilter>().sharedMesh;
                         renderer=shape.AddComponent<MeshRenderer>();
-                        renderer.sharedMaterial=shown.Skin.sharedMaterial;
+                        renderer.sharedMaterial=owner.game.damage.Finish(shown.Skin);
                         renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
                     }
                     renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);

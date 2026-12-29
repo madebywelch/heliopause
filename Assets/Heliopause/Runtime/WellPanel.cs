@@ -115,7 +115,9 @@ namespace Heliopause
             if(!above) return ($"FLY UNTIL THE DRILL IS WITHIN {bed.Radius:0} M",
                 room?"LAND LEVEL ON FOUR FEET, THEN DRILL":"LAND LEVEL ON FOUR FEET");
             if(!frame.Gear) return ("LOWER LANDING GEAR","LAND LEVEL ON ALL FOUR FEET");
-            if(!Drilling.Fixed(frame)) return ("LAND LEVEL ON ALL FOUR FEET",room?"SELECT DRILL WHEN SETTLED":null);
+            if(!Drilling.Fixed(frame)) return Drilling.Settled(frame) ?
+                ("TOO STEEP TO DRILL","TRY FLATTER GROUND OR LEVEL A PAD") :
+                ("LAND LEVEL ON ALL FOUR FEET",room?"SELECT DRILL WHEN SETTLED":null);
             return (room?"SELECT DRILL TO START PUMPING":
                 guest?"TANKS FULL   /   ASK HOST":"SELECT DRILL TO PUMP BACK",null);
         }

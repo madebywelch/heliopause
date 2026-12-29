@@ -22,7 +22,7 @@ namespace Heliopause
             internal WellCopy(TurnstoneModel source,ShipRig ship,Dictionary<MeshRenderer,MeshRenderer> copies)
             {
                 var hose=source.hose.Skin;
-                line=new TurnstoneHose(ship.Works,hose.sharedMaterial);
+                line=new TurnstoneHose(ship.Works,copies[hose].sharedMaterial);
                 line.Skin.enabled=false;
                 var mesh=line.Skin.GetComponent<MeshFilter>().sharedMesh;
                 var original=hose.GetComponent<MeshFilter>().sharedMesh;
