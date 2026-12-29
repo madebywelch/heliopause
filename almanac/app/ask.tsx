@@ -1,0 +1,116 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { searchBook } from "../ask/search";
+
+type Page = { id: string; name: string; kind: string; words: string };
+type Result = { message: string; pages: Pick<Page, "id" | "name">[] };
+
+function localSearch(index: Page[]) {
+  // Reuse the text already on the page, with one searchable section per entry.
+  return searchBook({
+    format: 1,
+    entries: index.map(({ id, name, kind, words }) => ({
+      id,
+      name,
+      kind,
+      summary: words,
+      facts: [],
+      sections: [],
+    })),
+  });
+}
+
+export default function Ask({ index }: { index: Page[] }) {
+  const search = useRef<ReturnType<typeof localSearch> | null>(null);
+  const active = useRef<AbortController | null>(null);
+  const [result, setResult] = useState<Result>();
+  useEffect(() => () => active.current?.abort(), []);
+
+  function clear() {
+    active.current?.abort();
+    active.current = null;
+    setResult(undefined);
+  }
+
+  async function ask(question: string) {
+    if (!question || active.current) return;
+    const request = new AbortController();
+    active.current = request;
+    search.current ??= localSearch(index);
+    const pages = search.current(question);
+    setResult({ message: "Looking for an answer…", pages });
+    // Allow for the service's 15 second limit plus network time.
+    const timer = setTimeout(() => request.abort(), 17000);
+    try {
+      const response = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+        signal: request.signal,
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+      });
+      const { answer, entries } = await response.json();
+      if (active.current !== request) return;
+      if (typeof answer !== "string" || !answer.trim() || !Array.isArray(entries))
+        throw new Error("Invalid answer");
+      const sources = [...new Set(entries)].flatMap((id) => index.filter((page) => page.id === id));
+      setResult({ message: answer, pages: sources.length ? sources : pages });
+    } catch {
+      if (active.current === request)
+        setResult({
+          message: pages.length
+            ? "Answers are unavailable right now. Try these entries."
+            : "Answers are unavailable and no entries matched. Try a different word.",
+          pages,
+        });
+    } finally {
+      clearTimeout(timer);
+      if (active.current === request) active.current = null;
+    }
+  }
+
+  return (
+    <form
+      className="wrap ask"
+      aria-label="Ask the Almanac"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const input = event.currentTarget.querySelector("input");
+        if (input) void ask(input.value.trim());
+      }}
+    >
+      <div className="flex">
+        <input
+          aria-label="Ask the Almanac"
+          aria-describedby="ask-note"
+          placeholder="Ask the Almanac"
+          maxLength={300}
+          required
+          pattern=".*\S.*"
+          onChange={clear}
+        />
+        <button className="button" type="submit">
+          Ask
+        </button>
+      </div>
+      <p id="ask-note">A machine writes answers from these pages and can be wrong.</p>
+      <div role="status" aria-atomic="true">
+        {result && (
+          <div className="reply">
+            {result.message}
+            <div className="flex flex-wrap gap-x-5">
+              {result.pages.map(({ id, name }) => (
+                <a key={id} href={`/${id}/`}>
+                  {name}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </form>
+  );
+}

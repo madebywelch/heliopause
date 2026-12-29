@@ -1,3 +1,6 @@
+0214
+- On Mac, installing repairs an empty launcher in place
+
 0213
 - Repairs that you will not notice
 

@@ -435,7 +435,7 @@ fn the_icon_is_there_whole_and_comes_back() {
     let app = |at: &std::path::Path, number: u32| {
         let app = at.join(APP);
         fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_Heliopause"), app.join(RUN)).unwrap();
+        fs::copy(std::env::var("HELIOPAUSE_PROGRAM").unwrap_or(env!("CARGO_BIN_EXE_Heliopause").into()), app.join(RUN)).unwrap();
         // Another seal makes another program of it.
         assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-i", &format!("launcher{number}")]).arg(app.join(RUN)).stderr(Stdio::null()).status().unwrap().success());
         fs::write(app.join(RUN).with_extension("number"), number.to_string()).unwrap();
@@ -459,10 +459,10 @@ fn the_icon_is_there_whole_and_comes_back() {
         });
         s.icon = one.join(RUN);
         s.click();
-        if newer { s.wait("launcher 2", |s| s.turn()["good"]["number"] == 2 && s.turn()["doubt"] == 0); } else { std::thread::sleep(Duration::from_secs(3)); }
+        if newer { s.wait("launcher 2", |s| s.turn()["good"]["number"] == 2 && s.turn()["doubt"] == 0); }
         // Half an app, as a copy that broke off left it.
         fs::create_dir_all(icon.join("Contents/MacOS")).unwrap();
-        fs::write(s.b.root.join("press"), "0").unwrap();
+        fs::write(s.b.root.join("press"), "Install").unwrap();
         s.wait("the game", |s| fs::read_to_string(s.b.root.join("state.json")).is_ok_and(|t| t.contains("\"current\":\"")));
         let maker = if newer { &two } else { &one };
         assert!(same(maker, &icon));
@@ -484,6 +484,17 @@ fn the_icon_is_there_whole_and_comes_back() {
             if takes { assert!(same(&other, &icon)); } else { assert!(fs::read(icon.join(RUN)).unwrap() == before, "an older download replaced a newer icon"); }
         }
         assert_eq!(fs::read_dir(s.b.root.join("Applications")).unwrap().count(), 1, "nothing is left over");
+        // Even without a program, a bundle with a file in it belongs to somebody else.
+        fs::remove_dir_all(&icon).unwrap();
+        fs::create_dir_all(icon.join("Contents/MacOS")).unwrap();
+        let foreign = icon.join("Contents/Info.plist");
+        fs::write(&foreign, "another app").unwrap();
+        let alternate = icon.with_file_name("Heliopause Updater.app");
+        s.click();
+        s.wait("the second icon", |_| alternate.join(RUN).is_file());
+        s.close();
+        assert_eq!(fs::read_to_string(foreign).unwrap(), "another app");
+        assert!(!icon.join(RUN).exists());
     }
 }
 

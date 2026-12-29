@@ -64,6 +64,33 @@ footer,
 .results span {
   color: var(--rain);
 }
+.ask {
+  margin-bottom: 20px;
+}
+.ask input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 14px;
+  background: #101c25;
+  border: 1px solid #54707e;
+}
+.ask button {
+  cursor: pointer;
+}
+.ask p {
+  margin-top: 5px;
+  font-size: 14px;
+}
+.reply {
+  margin-top: 12px;
+  max-width: 74ch;
+  overflow-wrap: anywhere;
+}
+.reply a {
+  color: var(--gold);
+  text-decoration: underline;
+  padding-block: 6px;
+}
 h1,
 h2,
 .intro p {

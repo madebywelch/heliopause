@@ -93,10 +93,13 @@ impl ApplicationHandler<()> for App {
         self.draw();
     }
     fn about_to_wait(&mut self, looped: &ActiveEventLoop) {
-        // Tests on a Mac nobody sits at: a file with the number of a button presses it.
+        // Tests on a Mac nobody sits at: wait for Install or press a button by index.
         #[cfg(feature = "sample")]
         if let Some(file) = platform::sandbox().map(|h| h.join("press")) {
-            let spot = std::fs::read_to_string(&file).ok().and_then(|t| t.trim().parse::<usize>().ok()).and_then(|i| self.spots.get(i).copied());
+            let spot = std::fs::read_to_string(&file).ok().and_then(|t| match t.trim() {
+                "Install" => self.spots.iter().find(|spot| spot.action == Action::Install),
+                index => self.spots.get(index.parse::<usize>().ok()?),
+            }).copied();
             if let Some(spot) = spot { let _ = std::fs::remove_file(file); self.act(spot.action, looped); }
         }
         self.draw();
