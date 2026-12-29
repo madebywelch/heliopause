@@ -230,10 +230,26 @@ namespace Heliopause
             return false;
         }
 
-        // A vehicle of that ship hangs on her crane.
-        internal bool Hangs(int ship)
+        internal void Offer(int ship,ref ShipCargo.LiftSearch search)
         {
-            foreach(var pair in states) if(pair.Key.peer==ship && pair.Value.Hung) return true;
+            foreach(var pair in states)
+            {
+                var p=pair.Value;
+                if(pair.Key.peer!=ship || p.Hung || p.Left || p.Riding || p.Loose || p.Flying ||
+                    !views.TryGetValue(pair.Key,out var view)) continue;
+                search.Offer(p.Serial,VehicleSpec.Of(p.Kind),p.Position,p.Rotation,view.Ring);
+            }
+        }
+
+        internal bool Hanging(int ship,out Pose pose,out Transform root,out Vector3 ring,out float kg)
+        {
+            foreach(var pair in states)
+                if(pair.Key.peer==ship && pair.Value.Hung && views.TryGetValue(pair.Key,out var view))
+                {
+                    (pose,root,ring,kg)=(pair.Value,view.Root,view.Ring,view.Weight);
+                    return true;
+                }
+            (pose,root,ring,kg)=(default,null,default,0);
             return false;
         }
 
@@ -410,6 +426,8 @@ namespace Heliopause
             const float Earshot=70;
 
             internal Transform Root => model.Root;
+            internal Vector3 Ring { get; private set; }
+            internal float Weight { get; private set; }
 
             internal Proxy(Expedition game,int peer,VehicleKind kind,int serial)
             {
@@ -440,7 +458,8 @@ namespace Heliopause
                 bed.Tick(owner.Peer,manifest,!pose.Riding && !pose.Loose && !pose.Hung,pose.Loaded?manifest?.CarriedBy(owner.Peer):null);
                 float bare=model.Spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer,vehicle:serial));
                 if(pose.Hung!=(straps!=null)) slip=new(float.NaN,0,0);
-                var ring=model.Spec.Over(bare,bed.Load);
+                var ring=Ring=model.Spec.Over(bare,bed.Load);
+                Weight=bare+bed.Kilograms;
                 if(!pose.Hung || straps!=null && (straps.Ring-ring).sqrMagnitude>.03f*.03f) { straps?.Dispose(); straps=null; }
                 if(pose.Hung) straps??=new LiftingStraps(model.Spec,ring,model.Body);
                 // Its place and the hook come over the wire apart. On the deck where both are seen the hook has it.

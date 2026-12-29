@@ -145,6 +145,7 @@ namespace Heliopause
             hooked=job?.Id;
             crane.Load=Hanging!=null ? Hanging.Kilograms+Hanging.FreightKg : job?.Kilograms??0;
             if(Hanging!=null) Look(dt);
+            else if(owner) MirrorLoad(peer);
             if(!(owner && game.Craning) && game.Crew?.Active==true && game.Crew.Get<CrewCrane>() is CrewCrane others && others.Seen(peer,out var there)) crane.Follow(there,dt);
             else crane.Tick(dt);
             if(Hanging!=null) Swing(dt);
@@ -155,7 +156,7 @@ namespace Heliopause
         {
             if(Hanging?.Nears(at-turn*Vector3.up*Hanging.Spec.Shape.Lift,turn)==true) return true;
             int n=Physics.OverlapBoxNonAlloc(at,half,touched,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<n;i++) if(touched[i].transform!=game.transform && (Hanging==null || touched[i].transform!=Hanging.Root) && Solid(touched[i],null)) return true;
+            for(int i=0;i<n;i++) if(touched[i].transform!=game.transform && touched[i].transform!=guestLoad && (Hanging==null || touched[i].transform!=Hanging.Root) && Solid(touched[i],null)) return true;
             return false;
         }
 

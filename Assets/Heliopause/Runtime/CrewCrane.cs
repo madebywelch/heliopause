@@ -12,7 +12,13 @@ namespace Heliopause
         {
             internal int Ship, Driver; // Nobody is -1.
             internal CranePose Pose;
-            internal readonly bool Same(in State o) => Ship==o.Ship && Driver==o.Driver && Pose.Same(o.Pose);
+            // Only the captain samples the wheels and checks the people under them.
+            internal int Vehicle;
+            internal float? Floor;
+            internal float Ground;
+            internal bool Fits,Crowded;
+            internal readonly bool Same(in State o) => Ship==o.Ship && Driver==o.Driver && Pose.Same(o.Pose) &&
+                Vehicle==o.Vehicle && Floor==o.Floor && Ground==o.Ground && Fits==o.Fits && Crowded==o.Crowded;
         }
         readonly Dictionary<int,State> states=new();
         State sent=new(){ Ship=-1, Driver=-1 };
@@ -40,6 +46,17 @@ namespace Heliopause
             return true;
         }
 
+        internal void Landing(int ship,int serial,DrayCrane crane,out Pose rest,out bool fits,out bool crowded)
+        {
+            rest=crane.Case();
+            fits=crowded=false;
+            crane.Floor=crane.Pose.Drop;
+            if(!states.TryGetValue(ship,out var state) || state.Ship!=ship || state.Vehicle!=serial+1) return;
+            crane.Floor=state.Floor;
+            rest.position.y=state.Ground;
+            (fits,crowded)=(state.Fits,state.Crowded);
+        }
+
         internal override void Tick(float dt,bool publish)
         {
             if(!publish) return;
@@ -49,6 +66,14 @@ namespace Heliopause
                 if(!crew.Visiting) next=new State { Ship=crew.LocalPeer,Driver=game.Craning ? crew.LocalPeer : Driver(crew.LocalPeer),Pose=crane.Pose };
                 else if(game.Craning) next=new State { Ship=crew.Me.Aboard,Driver=crew.LocalPeer,Pose=crane.Pose };
             }
+            if(next.Ship==crew.LocalPeer && game.Cargo.Hanging is Vehicle hung)
+            {
+                next.Vehicle=hung.Serial+1;
+                next.Floor=game.Cargo.Crane.Floor;
+                next.Ground=game.Cargo.Rest.position.y;
+                next.Fits=game.Cargo.Rests;
+                next.Crowded=game.Cargo.Crowded;
+            }
             if(next.Same(sent)) return;
             sent=next;
             using var stream=new MemoryStream(40);
@@ -56,6 +81,13 @@ namespace Heliopause
             w.Write(next.Ship); w.Write(next.Driver);
             w.Write(next.Pose.At.x); w.Write(next.Pose.At.y); w.Write(next.Pose.Drop);
             w.Write(next.Pose.Swing.x); w.Write(next.Pose.Swing.y); w.Write(next.Pose.Turn);
+            w.Write(next.Vehicle);
+            if(next.Vehicle!=0)
+            {
+                w.Write(next.Floor.HasValue);
+                if(next.Floor.HasValue) w.Write(next.Floor.Value);
+                w.Write(next.Ground); w.Write(next.Fits); w.Write(next.Crowded);
+            }
             Send(stream.ToArray());
         }
 
@@ -64,6 +96,14 @@ namespace Heliopause
             var state=new State { Ship=r.ReadInt32(),Driver=r.ReadInt32() };
             state.Pose=new CranePose { At=new(r.ReadSingle(),r.ReadSingle()),Drop=r.ReadSingle(),Swing=new(r.ReadSingle(),r.ReadSingle()),Turn=r.ReadSingle() };
             if(!state.Pose.Valid || state.Ship is < -1 or >65535 || state.Driver is < -1 or >65535) return Verdict.Malformed;
+            state.Vehicle=r.ReadInt32();
+            if(state.Vehicle!=0)
+            {
+                if(state.Ship!=source || state.Vehicle is <1 or >65536) return Verdict.Malformed;
+                if(r.ReadBoolean()) state.Floor=r.ReadSingle();
+                state.Ground=r.ReadSingle(); state.Fits=r.ReadBoolean(); state.Crowded=r.ReadBoolean();
+                if(!float.IsFinite(state.Ground) || state.Floor is float floor && !float.IsFinite(floor)) return Verdict.Malformed;
+            }
             if(source==crew.LocalPeer) return Verdict.Ignored;
             states[source]=state;
             return Verdict.Applied;

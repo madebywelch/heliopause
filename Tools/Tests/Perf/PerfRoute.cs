@@ -145,6 +145,7 @@ namespace Heliopause
         {
             AudioListener.volume=0;
             if(Application.targetFrameRate!=cap) Application.targetFrameRate=cap;
+            if(Setting("SYNC","")=="0") QualitySettings.vSyncCount=0;
             if(count==Limit) return;
             Trace();
             for(int i=0;i<Markers.Length;i++) spans[i][count]=recorders[i].Valid ? recorders[i].LastValue : 0;
@@ -683,6 +684,8 @@ namespace Heliopause
             // Asked for by name, as the ship is a wreck afterwards.
             if(Wants("crash")) yield return Crash();
             if(Wants("skid")) yield return Skid();
+            if(Wants("yard")) yield return Yard();
+            if(Wants("woods")) yield return Woods();
             yield return null;
         }
 
@@ -784,6 +787,146 @@ namespace Heliopause
                 Press();
             }
             RenderScale.Apply(asset,1);
+        }
+
+        // The orders of the timed yard come from the route. Nobody has to stand in reach.
+        sealed class Open : IHomeWorld
+        {
+            readonly HomeField home;
+            internal Open(HomeField home) => this.home=home;
+            public bool Ground(int world,double east,double north,out float height) => home.Ground(world,east,north,out height);
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => home.Blocked(site,key,kind);
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public bool ShipNear(int peer,int world,double east,double north) => true;
+            public bool MayBuild(int peer,int owner) => true;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => home.Standing(site,spot);
+            public bool Celled(int slot) => home.Celled(slot);
+            public HomeRefusal AtPort(int peer,int ship,HomeSite site) => home.AtPort(peer,ship,site);
+            public bool Trodden(HomeSite site,in HomeFitting spot) => false;
+            public bool Present(int peer,HomeSite site) => true;
+        }
+
+        // A display lower than the window asked for shows fewer lines. Draw as many pixels all the same.
+        static void Whole()
+        {
+            var asked=Setting("SIZE","2974x1466").Split('x');
+            RenderScale.Apply((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline,
+                Mathf.Sqrt(float.Parse(asked[0],CultureInfo.InvariantCulture)*float.Parse(asked[1],CultureInfo.InvariantCulture)/(Screen.width*(float)Screen.height)));
+        }
+
+        // A pair of builders lays pads beside the ship while the pilot walks by, and
+        // once more with nobody at work in view. HELIOPAUSE_SHIP names the ship.
+        IEnumerator Yard()
+        {
+            BinarySystem.Reset(0);
+            var ledger=game.Home.Ledger;
+            var free=new Open(game.Home);
+            ledger.Provision(0,20000);
+            HomeSite site=null;
+            HomeRefusal Fit(HomeSite at,HomeAnchor anchor,HomeKind kind,Vector3 spot,out HomeSite found)
+            {
+                var f=new HomeFitting { Kind=kind, Mount=HomeMount.Ground };
+                f.Set(spot,0);
+                return ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=at?.Id??0, Revision=at?.Revision??0, Kind=kind, Anchor=anchor, Spot=f },free,out found);
+            }
+            string why="";
+            for(int i=0;i<400 && site==null;i++)
+            {
+                float r=20+i%20, a=i*2.399963f;
+                var way=game.Rotation*new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r);
+                var anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+way.x, North=game.SurfaceAngle*OceanWorld.Radius+way.z };
+                if(!game.Home.Ground(anchor.World,anchor.East,anchor.North,out anchor.Level) || anchor.Level<1) continue;
+                float Up(float x,float z) => game.Home.Ground(anchor.World,anchor.East+x,anchor.North+z,out float y) ? y-anchor.Level : 0;
+                var no=Fit(null,anchor,HomeKind.Charger,new Vector3(0,Up(0,0),0),out var made);
+                if(no!=HomeRefusal.None) { why=no.ToString(); continue; }
+                int pads=0;
+                foreach(var p in new[]{new Vector2(0,7),new(7,7),new(-7,7),new(7,0),new(-7,0)})
+                {
+                    no=Fit(made,made.Anchor,HomeKind.Pad,new Vector3(p.x,Up(p.x,p.y),p.y),out _);
+                    if(no==HomeRefusal.None) pads++; else why=no.ToString();
+                }
+                if(pads>0) { site=made; Debug.Log(FormattableString.Invariant($"PERF yard candidate {i}, {pads} pads, {way.x:F0} east {way.z:F0} north of the ship")); }
+                else ledger.Drop(made);
+            }
+            if(site==null) throw new InvalidOperationException("No room for a yard, last "+why);
+            foreach(var bay in new List<HomeFitting>(site.Fittings.Values))
+                if(bay.Kind==HomeKind.Charger)
+                {
+                    var pair=bay;
+                    pair.State=0;
+                    site.Fittings[pair.Id]=pair;
+                    site.Crews[pair.Id]=new RobotCrew(pair.Id);
+                }
+            if(game.Home.Of(site) is HomeField.View view) view.Stale=true;
+            string Tell()
+            {
+                int laid=0, busy=0;
+                foreach(var pad in site.Pads.Values) laid+=pad.Count;
+                foreach(var crew in site.Crews.Values) foreach(var unit in crew.Units) if(unit.Out) busy++;
+                return $"{busy} builders out, {laid} plates laid";
+            }
+            game.Home.Locate(site,out var middle,out _);
+            Leg("yard settle");
+            Whole();
+            var outward=Vector3.ProjectOnPlane(middle,Vector3.up).normalized;
+            var across=Vector3.Cross(Vector3.up,outward);
+            Vector3 On(Vector3 p) => Ground(new Vector3(p.x,middle.y,p.z))+Vector3.up*.05f;
+            var from=On(outward*(middle.magnitude*.5f+3)-across*9);
+            Stand(from,0);
+            float Toward(Vector3 p) { var d=p-game.transform.position; return Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg; }
+            yield return For(12,_=>Face(Toward(middle),4));
+            Debug.Log("PERF yard before "+Tell());
+            for(int pass=0;pass<2;pass++)
+            {
+                Stand(from,0);
+                Whole();
+                Leg("yard builders");
+                yield return For(6,_=>Face(Toward(middle),4));
+                if(pass==0) Shot("yard-builders");
+                Leg("yard ship");
+                yield return For(5,_=>Face(Toward(Vector3.zero),0));
+                if(pass==0) Shot("yard-ship");
+                Leg("yard walk");
+                float along=Mathf.Atan2(across.x,across.z)*Mathf.Rad2Deg;
+                yield return For(8,t=>{ Face(along+50*Mathf.Sin(t*1.6f),3); Press(Key.W); });
+                Press();
+                Leg("yard turn");
+                yield return For(6,t=>Face(along+t*60,3));
+            }
+            Debug.Log(FormattableString.Invariant($"PERF yard after {Tell()}, {(game.transform.position-from).magnitude:F1} m from the start"));
+        }
+
+        // Low over the trees round the landing site, the same three straight lines in every build.
+        IEnumerator Woods()
+        {
+            BinarySystem.Reset(0);
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+.5f);
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            const float speed=70;
+            Whole();
+            foreach(int course in new[]{30,150,270})
+            {
+                var way=Quaternion.Euler(0,course,0)*Vector3.forward;
+                float height=0;
+                double metres=0;
+                void Fly(float t)
+                {
+                    float dt=Mathf.Min(Time.unscaledDeltaTime,.05f);
+                    metres+=speed*dt;
+                    double e=east+way.x*metres, n=north+way.z*metres;
+                    float want=Mathf.Max(0,Mathf.Max(OceanWorld.Height(e,n),OceanWorld.Height(e+way.x*90,n+way.z*90)))+30;
+                    height=height==0 ? want : Mathf.Lerp(height,want,dt*2);
+                    game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,height,way*speed);
+                    game.StopTurn(Quaternion.Euler(8,course,0));
+                }
+                Leg("woods settle");
+                yield return For(5,_=>{ metres=0; Fly(0); });
+                Leg("woods "+course);
+                yield return For(9,Fly);
+                Shot("woods-"+course);
+            }
         }
 
         // Low, medium and high over open country, with nothing but the ground in view.

@@ -142,13 +142,15 @@ namespace Heliopause
         Work flowing;
         int flowed=-1;
         // For the others. Tick rests while the pilot is lost, and then nothing flows.
+        // The level is where the canister is going, because each onlooker smooths it.
         internal CrewHose.Record Told
         {
             get
             {
-                if(flowing==Work.None || flowed!=Time.frameCount || game.InOrbit) return default;
+                float level=Mathf.Clamp01(Held/Full);
+                if(flowing==Work.None || flowed!=Time.frameCount || game.InOrbit) return new CrewHose.Record { Level=level };
                 double top=Planet(aim).y;
-                return new CrewHose.Record { Doing=flowing,At=new Place(World,spotAt.x,spotAt.z,top),Outward=(Vector3)up,Brush=Brush,Level=Level,
+                return new CrewHose.Record { Doing=flowing,At=new Place(World,spotAt.x,spotAt.z,top),Outward=(Vector3)up,Brush=Brush,Level=level,
                     Drop=Mathf.Clamp((float)(top-spotAt.y),0,CrewHose.Record.Block),Load=stream.Load };
             }
         }
@@ -915,7 +917,8 @@ namespace Heliopause
         static readonly int MarkAt=Shader.PropertyToID("_DigMark"), MarkUp=Shader.PropertyToID("_DigMarkUp"),
             MarkWay=Shader.PropertyToID("_DigMarkWay"), MarkTint=Shader.PropertyToID("_DigMarkTint");
         static readonly Color taking=new(1,.80f,.46f), giving=new(.42f,.86f,1), even=new(.62f,1,.66f);
-        internal Color Tint => Levels?even:Doing==Work.Give?giving:taking;
+        internal Color Tint => Shade(Levels?Work.Level:Doing);
+        internal static Color Shade(Work doing) => doing==Work.Level?even:doing==Work.Give?giving:taking;
         float shine;
 
         // A thin light on the ground shows what will go or come. The ground's own

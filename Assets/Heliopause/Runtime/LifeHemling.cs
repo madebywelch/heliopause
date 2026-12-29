@@ -148,7 +148,8 @@ namespace Heliopause
                 },true);
                 workers++;
                 // Water swallows most of the rasping.
-                float voice=awake*(y>water?1:.25f)/(1+(place-eye).sqrMagnitude);
+                float amplitude=awake*(y>water?1:.25f);
+                float voice=amplitude*amplitude/(1+(place-eye).sqrMagnitude);
                 loud+=voice;
                 heard+=voice*place;
             }
@@ -188,20 +189,22 @@ namespace Heliopause
             const int rate=22050,length=rate*5;
             var buffer=new float[length];
             var random=new System.Random(83);
-            for(int stroke=0;stroke<46;stroke++)
+            for(int stroke=0;stroke<32;stroke++)
             {
                 int start=random.Next(length),span=random.Next(rate/8,rate/3);
                 float gain=.05f+.13f*(float)random.NextDouble(),tone=.35f+.4f*(float)random.NextDouble();
-                float smooth=0,slow=0;
+                float speed=65+70*(float)random.NextDouble();
+                float smooth=0,slow=0,wet=0;
                 for(int i=0;i<span;i++)
                 {
                     float t=i/(float)span;
                     smooth+=((float)random.NextDouble()*2-1-smooth)*tone;
                     slow+=(smooth-slow)*.12f;
-                    // Rows of teeth catch one after another.
-                    float teeth=.55f+.45f*Sin(2*PI*i*95/rate);
+                    wet+=(smooth-slow-wet)*.5f;
+                    // Each tongue slows as the teeth drag across the felt.
+                    float teeth=.55f+.45f*Sin(2*PI*i*speed/rate*(1.2f-.2f*t));
                     // Strokes run over the end into the start, so the loop has no seam.
-                    buffer[(start+i)%length]+=(smooth-slow)*gain*teeth*Sin(PI*t);
+                    buffer[(start+i)%length]+=wet*gain*teeth*Sin(PI*t);
                 }
             }
             var clip=AudioClip.Create("Hemling rasping",length,1,rate,false);
@@ -212,10 +215,11 @@ namespace Heliopause
         internal void Tick(Expedition game,Vector3 at,float loud,float dt)
         {
             float gain=HearthSound.Gain(game,at,Range,out float cutoff);
-            float goal=gain*Clamp01(loud*.5f);
+            // Independent strokes add in power. Keep the first few audible across the bell.
+            float goal=gain*Sqrt(Clamp01(loud*.5f));
             // A step silences the wall at once. It comes back slowly.
             volume=MoveTowards(volume,goal,dt*(goal<volume?4:.2f));
-            if(volume<=.0005f) { Quiet(); return; }
+            if(loud<=0 || volume<=.0005f) { Quiet(); return; }
             if(!voice)
             {
                 var go=new GameObject("Hemlings");

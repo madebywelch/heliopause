@@ -100,7 +100,7 @@ namespace Heliopause
                 root.gameObject.SetActive(false);
                 drawings[i]=Draw(tool);
             }
-            mover=new MoverRig(game,items[(int)Tool.Mover],finishes[Alloy],finishes[Rubber]);
+            mover=new MoverRig(game,items[(int)Tool.Mover]);
             beam=Beam(items[(int)Tool.Lamp],true);
             ink=new Material(game.avionics.Graphics);
             Panel Face(Tool tool,Vector3 center,string name)
@@ -579,7 +579,7 @@ namespace Heliopause
             mount.localScale=left.Mount.localScale;
             mount.localPosition=grip*(mount.localScale.x/scale);
             hand.Pose((int)Tool.Mover,raised,scale,placed:true);
-            mover.Tick(game.Cutter,dt);
+            mover.Tick(game.Cutter.Doing,game.Cutter.Level,game.Cutter.Tint,dt);
         }
 
         // The builder's own small screen: the part, its weight and the stock.

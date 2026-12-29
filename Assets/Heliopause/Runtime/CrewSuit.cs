@@ -33,6 +33,7 @@ namespace Heliopause
         int peer;
         Transform instruments;
         readonly Transform[] tools=new Transform[Stuff.Range];
+        MoverRig mover;
         Tool held;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
@@ -427,15 +428,8 @@ namespace Heliopause
             return true;
         }
 
-        // Where the earth goes into the hose in this hand.
-        internal bool Nozzle(out Vector3 mouth,out Vector3 way)
-        {
-            mouth=way=default;
-            if(held!=Tool.Mover || !instruments || !instruments.gameObject.activeInHierarchy) return false;
-            var hose=tools[(int)held];
-            (mouth,way)=(hose.TransformPoint(MoverRig.Spout),hose.forward);
-            return true;
-        }
+        // The Soil Hose, while it is in this hand.
+        internal MoverRig Hose => held==Tool.Mover && instruments && instruments.gameObject.activeInHierarchy?mover:null;
 
         internal void Carry(Shipment job)
         {
@@ -509,6 +503,7 @@ namespace Heliopause
                 {
                     ref var model=ref tools[(int)item];
                     if(!model) model=item==CraneRemote.Held?CraneRemote.Copy(instruments):game.Tools.Remote(item,instruments);
+                    if(item==Tool.Mover) mover??=new MoverRig(game,model);
                     model.gameObject.SetActive(true);
                 }
             }
@@ -549,6 +544,7 @@ namespace Heliopause
         {
             load?.Dispose();
             line?.Dispose();
+            mover?.Dispose();
             if(glove) Object.Destroy(glove);
             if(body) Object.Destroy(body.gameObject);
         }

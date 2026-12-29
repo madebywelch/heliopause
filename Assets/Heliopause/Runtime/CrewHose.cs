@@ -29,12 +29,13 @@ namespace Heliopause
                 int doing=(int)r.Doing;
                 w.Int(ref doing,0,(int)GroundTool.Work.Level);
                 r.Doing=(GroundTool.Work)doing;
+                // Also said when he lets go, since the canister stays in sight.
+                w.Fraction(ref r.Level,5);
                 if(!w.Ok || r.Doing==GroundTool.Work.None) return;
                 Place.Walk(w,ref r.At);
                 w.Step(ref r.Drop,0,Block,1d/16);
                 w.Vector(ref r.Outward,1,1d/128);
                 w.Step(ref r.Brush,GroundTool.Least,GroundTool.Most,.1);
-                w.Fraction(ref r.Level,5);
                 if(r.Doing!=GroundTool.Work.Give) return;
                 for(int i=0;i<4;i++)
                 {
@@ -65,6 +66,7 @@ namespace Heliopause
         {
             internal Record said;
             internal double since=double.NegativeInfinity;
+            internal MoverRig rig;
             internal Vector3 mouth, way;
             internal int held=-1;
             // Between two records the brush glides on. East, up and north.
@@ -89,10 +91,10 @@ namespace Heliopause
         }
 
         // The suit of that pilot has been drawn with a hose in its hand.
-        internal void Hold(int peer,Vector3 mouth,Vector3 way)
+        internal void Hold(int peer,MoverRig rig)
         {
             var hose=Of(peer);
-            (hose.mouth,hose.way,hose.held)=(mouth,way,Time.frameCount);
+            (hose.rig,hose.mouth,hose.way,hose.held)=(rig,rig.Mouth.position,rig.Mouth.forward,Time.frameCount);
         }
 
         internal override void Tick(float dt,bool publish)
@@ -143,6 +145,7 @@ namespace Heliopause
             }
             else hose.on=false;
             hose.stream.Tick(source,null,!seen,dt);
+            if(seen) hose.rig.Tick(source.Doing,said.Level,GroundTool.Shade(source.Doing),dt);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)

@@ -2151,6 +2151,46 @@ namespace Heliopause
                 Note((seen.localPosition-at).magnitude<.03f && !seen.GetComponentsInChildren<Transform>().Any(t=>t.name=="Lifting straps"),
                     $"set down at {at:F3} for the host and {seen.localPosition:F3} for the guest, without straps");
             }
+            else
+            {
+                yield return Tap(Key.E,Btn.Circle);
+                yield return Walk(0,3.6f);
+            }
+            yield return Sync("handoff");
+            if(!Hosting)
+            {
+                yield return Way(1.35f,3.6f,.65f,3.8f);
+                var crane=game.Cargo.Crane;
+                yield return Use(crane.Deck.TransformPoint(crane.Control),"Take the crane control");
+                yield return Wait(1);
+                Note(game.CraneDriving,"the guest drives the crane");
+                Press(Key.F,Btn.Square,true);
+                yield return Until(() => crane.Carried!=null,12,"the guest hooks the Drover");
+                Press(Key.F,Btn.Square,false);
+                yield return Wait(3);
+                Note(crane.Carried!=null && crane.Case().position.y>.3f,$"the guest lifts the Drover to {crane.Case().position:F3}");
+                yield return Haul(crane,-.2f,-1.2f);
+                yield return Wait(2);
+                Press(Key.F,Btn.Square,true);
+                yield return Until(() => crane.Carried==null,14,"the guest sets down the Drover");
+                Press(Key.F,Btn.Square,false);
+            }
+            yield return Sync("placed");
+            yield return Wait(2);
+            if(Hosting)
+            {
+                Note(load.Docked && load.Root.position.z>-2,$"the captain sees the Drover moved and parked at {load.Root.position:F3}");
+                File.WriteAllText(told,FormattableString.Invariant($"{load.Root.position.x} {load.Root.position.y} {load.Root.position.z} {load.Root.eulerAngles.y}"));
+            }
+            yield return Sync("compare");
+            if(!Hosting)
+            {
+                var seen=GameObject.Find("Crew drover frame 0 1").transform.Find("Drover");
+                var said=Array.ConvertAll(File.ReadAllText(told).Split(' '),v=>float.Parse(v,System.Globalization.CultureInfo.InvariantCulture));
+                var at=new Vector3(said[0],said[1],said[2]);
+                Note((seen.localPosition-at).magnitude<.03f && Mathf.Abs(Mathf.DeltaAngle(seen.localEulerAngles.y,said[3]))<1,
+                    $"guest set down at {seen.localPosition:F3}, captain sees {at:F3}");
+            }
             yield return Sync("done");
         }
 

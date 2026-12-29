@@ -64,8 +64,24 @@ namespace Heliopause
             OnFoot=Mathf.MoveTowards(OnFoot,storm,dt/.8f);
             dangerLevel=Mathf.MoveTowards(dangerLevel,OnFoot*danger,dt/(OnFoot*danger>dangerLevel ? .2f : 2));
             downpour=Mathf.MoveTowards(downpour,storm*Rise(.1f,.35f,air.Rain),dt/.8f);
-            bool rolling=rolls[0].source.isPlaying || rolls[1].source.isPlaying;
-            rumble=Mathf.MoveTowards(rumble,rolling ? OnFoot : 0,dt/(rolling ? .2f : 1.5f));
+            // A roll lasts ten seconds and is loud for three or four. Its quiet tail
+            // gives the ground back to the boots.
+            float roar=OnFoot>0 ? OnFoot*Rise(.01f,.04f,Mathf.Max(Loudness(rolls[0]),Loudness(rolls[1]))) : 0;
+            rumble=Mathf.MoveTowards(rumble,roar,dt/(roar>rumble ? .2f : 1.5f));
+        }
+
+        // What a roll sends to the ear right now, not whether its file still runs.
+        float Loudness(Roll roll) => !roll.source.isPlaying ? 0 :
+            roll.source.volume*Mathf.Max(Strength(roll.source.clip,roll.age),.5f*Strength(roll.tail,roll.age));
+
+        float Strength(AudioClip clip,float seconds)
+        {
+            if(!clip || seconds>=clip.length || clip.loadState!=AudioDataLoadState.Loaded) return 0;
+            int start=Mathf.Clamp((int)(seconds*clip.frequency),0,Mathf.Max(0,clip.samples-heard.Length/clip.channels));
+            if(!clip.GetData(heard,start)) return 0;
+            float sum=0;
+            foreach(float sample in heard) sum+=sample*sample;
+            return Mathf.Sqrt(sum/heard.Length);
         }
 
         // Consecutive discharges can arrive out of order. Even at the far
@@ -75,10 +91,13 @@ namespace Heliopause
             public AudioSource source;
             public AudioLowPassFilter filter;
             public Vector3 direction;
-            public float delay, strength, range, metres, fade;
+            public float delay, strength, range, metres, fade, age;
+            // The softer roll behind a near crack.
+            public AudioClip tail;
         }
 
         readonly Roll[] rolls = new Roll[2];
+        readonly float[] heard = new float[4096];
         readonly Takes near, middle, far;
         readonly System.Random random = new System.Random(731);
         readonly AudioLowPassFilter gustFilter, windFilter, rainFilter;
@@ -259,6 +278,7 @@ namespace Heliopause
             }
             foreach(var roll in rolls)
             {
+                roll.age += dt*roll.source.pitch;
                 if(roll.delay>0)
                 {
                     roll.delay = Mathf.Max(0,roll.delay-dt);
@@ -268,13 +288,14 @@ namespace Heliopause
                         if(bank==middle) roll.strength *= .7f;
                         var take = bank.Next();
                         if(!take) continue;
-                        roll.fade = 0;
+                        roll.fade = roll.age = 0;
                         Thunder = roll.source;
                         Thunder.clip = take;
                         Thunder.pitch = .95f+.1f*(float)random.NextDouble();
                         Thunder.Play();
                         // The nearest channel cracks first. Its softer roll shares the same pan and shelter.
-                        if(bank==near && middle.Next() is AudioClip tail) Thunder.PlayOneShot(tail,.5f);
+                        roll.tail = bank==near ? middle.Next() : null;
+                        if(roll.tail) Thunder.PlayOneShot(roll.tail,.5f);
                         ThunderCount++;
                     }
                 }

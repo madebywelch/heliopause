@@ -22,22 +22,73 @@ namespace Heliopause
         // Where the hook is that a guest sees on the deck of that ship.
         internal Vector3? HookOf(int ship) => crane!=null && game.CraneShip==ship ? crane.Hook : null;
 
-        // The vehicle that the hook would find here, and its ring. Touching asks for one within reach.
-        internal Vehicle Lift(Vector3 hook,bool touching,out Pose ring)
+        internal struct LiftSearch
         {
-            Vehicle found=null;
-            ring=default;
-            if(crane==null || Hanging!=null || game==null || game.Crew?.Visiting==true) return null;
-            float near=Expedition.CraneReach*Expedition.CraneReach;
-            foreach(var vehicle in game.Vehicles)
+            internal Vector3 Hook;
+            internal bool Touching;
+            internal float Near;
+            internal Pose Ring;
+            internal VehicleSpec Spec;
+            internal int Serial;
+
+            internal void Offer(int serial,VehicleSpec spec,Vector3 position,Quaternion rotation,Vector3 ring)
             {
-                if(!vehicle.Liftable) continue;
-                var at=vehicle.Root.TransformPoint(vehicle.Ring);
-                float up=hook.y-at.y, off=new Vector2(hook.x-at.x,hook.z-at.z).sqrMagnitude;
-                if(off>=near || up<-.16f || touching && up>.16f) continue;
-                (near,found,ring)=(off,vehicle,new Pose(at,vehicle.Root.rotation));
+                var at=position+rotation*ring;
+                float up=Hook.y-at.y, off=new Vector2(Hook.x-at.x,Hook.z-at.z).sqrMagnitude;
+                if(off>=Near || up<-.16f || Touching && up>.16f) return;
+                (Near,Serial,Spec,Ring)=(off,serial,spec,new Pose(at,rotation));
             }
-            return found;
+        }
+
+        internal LiftSearch? Lift(Vector3 hook,bool touching,out Pose ring)
+        {
+            ring=default;
+            if(crane==null || crane.Carried!=null || game==null) return null;
+            var search=new LiftSearch { Hook=hook,Touching=touching,Near=Expedition.CraneReach*Expedition.CraneReach };
+            if(game.Crew?.Visiting==true) game.Crew.Get<CrewTrikes>().Offer(game.CraneShip,ref search);
+            else foreach(var v in game.Vehicles)
+                if(v.Liftable) search.Offer(v.Serial,v.Spec,v.Root.position,v.Root.rotation,v.Ring);
+            ring=search.Ring;
+            return search.Spec==null ? null : search;
+        }
+
+        internal bool Hoist(int serial,bool lift)
+        {
+            if(game.Crew?.Visiting==true) return game.Crew.RequestHoist(serial,lift);
+            if(!lift)
+            {
+                if(Hanging?.Serial!=serial) return false;
+                Look(0);
+                return crane.Case().position.y-Rest.position.y<.06f && SetDown();
+            }
+            if(Lift(crane.Hook,true,out _)?.Serial!=serial) return false;
+            foreach(var v in game.Vehicles) if(v.Serial==serial) return Hook(v);
+            return false;
+        }
+
+        Transform guestLoad;
+        internal int HangingSerial => Hanging!=null ? Hanging.Serial : guestSerial;
+        int guestSerial=-1;
+
+        void MirrorLoad(int peer)
+        {
+            var crew=game.Crew;
+            if(crew?.Visiting==true && crew.Get<CrewTrikes>().Hanging(peer,out var pose,out var root,out var ring,out float kg))
+            {
+                if(guestLoad!=root) crane.Take(pose.Rotation.eulerAngles.y);
+                (guestLoad,guestSerial)=(root,pose.Serial);
+                crane.Carried=VehicleSpec.Of(pose.Kind);
+                crane.Ring=ring;
+                crane.Load=kg;
+                crew.Get<CrewCrane>().Landing(peer,guestSerial,crane,out var rest,out bool fits,out bool crowded);
+                (Rest,Rests,Crowded)=(rest,fits,crowded);
+            }
+            else if(guestSerial>=0)
+            {
+                (guestLoad,guestSerial)=(null,-1);
+                crane.Carried=null;
+                crane.Floor=null;
+            }
         }
 
         internal bool Hook(Vehicle vehicle)
@@ -86,7 +137,8 @@ namespace Heliopause
             float gap=at.y-rest.position.y;
             crane.Floor=ground ? crane.Pose.Drop+gap-Hanging.Droop : null;
             // It does not come down on a friend.
-            Crowded=Hanging.Beside(at,level);
+            Crowded=Hanging.Beside(at,level) || !game.Craning && game.Crew?.Active==true &&
+                Vehicle.SuitGap(Hanging.Spec,Quaternion.Inverse(level)*(game.transform.position-at))<0;
             if(Crowded) (Rests,crane.Floor)=(false,Min(crane.Floor??crane.Pose.Drop,crane.Pose.Drop));
             var lean=Quaternion.identity;
             if(ground)

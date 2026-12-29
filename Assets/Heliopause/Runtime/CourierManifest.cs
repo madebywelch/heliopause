@@ -10,7 +10,7 @@ namespace Heliopause
     // Slung hangs below a ship that has slings, or is on its way there or back.
     public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground, Deck, Hoisted, Slung, Filling, Draining }
     // Secure and Unhook bring a place with them, Hook the place it hangs at.
-    public enum FreightAction { PickUp, Secure=1, Release, Deliver, Return, Strap=5, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll, Lash, Unlash }
+    public enum FreightAction { PickUp, Secure=1, Release, Deliver, Return, Strap=5, Unstrap, SetDown, Lift, Hook, Unhook, Sling, Unsling, SlingAll, UnslingAll, Lash, Unlash, HookVehicle, UnhookVehicle }
 
     [Serializable]
     public sealed partial class Shipment

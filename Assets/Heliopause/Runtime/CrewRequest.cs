@@ -67,11 +67,16 @@ namespace Heliopause
             {
                 int handling=(int)r.Handling;
                 w.Int(ref r.Slot,0,CourierManifest.Limit-1);
-                w.Int(ref handling,0,(int)FreightAction.Unlash);
-                w.Int(ref r.Bed,0,VehicleBed.Receivers*CellLedger.Garage-1);
+                w.Int(ref handling,0,(int)FreightAction.UnhookVehicle);
                 // 0, 3 and 4 belonged to collect, deliver and return.
                 if(handling is 0 or 3 or 4) { w.Refuse(); return; }
                 r.Handling=(FreightAction)handling;
+                if(r.Handling is FreightAction.HookVehicle or FreightAction.UnhookVehicle)
+                {
+                    w.Int(ref r.Target,0,65535);
+                    return;
+                }
+                w.Int(ref r.Bed,0,VehicleBed.Receivers*CellLedger.Garage-1);
                 w.Int(ref r.Revision,0,int.MaxValue);
                 w.Id(ref r.Cargo);
                 if(!w.Ok || r.Handling is not (FreightAction.Secure or FreightAction.Hook or FreightAction.Unhook)) return;

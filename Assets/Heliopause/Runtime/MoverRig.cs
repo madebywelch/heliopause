@@ -7,6 +7,7 @@ namespace Heliopause
 {
     // What moves and glows on the earth mover: the earth behind the glass of the
     // canister and the ring of lamps round the mouth. Both say how full it is.
+    // The own hose has one, and so has each in the hand of another pilot.
     sealed class MoverRig : System.IDisposable
     {
         internal static readonly Vector3 Fore=new(0,.034f,.176f);
@@ -16,14 +17,16 @@ namespace Heliopause
         static readonly Vector3 Stand=new(-.104f,0,-.014f);
         internal static readonly Vector3 Spout=new(0,.122f,.292f);
         internal Transform Mouth { get; }
+        readonly Expedition game;
         readonly Transform earth, crown;
         readonly Material glass, soil, lit, off;
         readonly MeshRenderer[] lamps=new MeshRenderer[Lamps];
         readonly Mesh pane, column, heap, bead;
         float shown, stir;
 
-        internal MoverRig(Expedition game,Transform body,Material alloy,Material rubber)
+        internal MoverRig(Expedition game,Transform body)
         {
+            this.game=game;
             Mouth=new GameObject("Mouth").transform;
             Mouth.SetParent(body,false);
             Mouth.localPosition=Spout;
@@ -98,11 +101,11 @@ namespace Heliopause
             return mesh;
         }
 
-        internal void Tick(GroundTool tool,float dt)
+        internal void Tick(GroundTool.Work doing,float level,Color tint,float dt)
         {
-            var at=tool.Place;
-            shown=Lerp(shown,tool.Level,1-Exp(-9*dt));
-            bool busy=tool.Doing!=GroundTool.Work.None;
+            var at=game.Cutter.Place;
+            shown=Lerp(shown,level,1-Exp(-9*dt));
+            bool busy=doing!=GroundTool.Work.None;
             stir=MoveTowards(stir,busy?1:0,dt*4);
             bool some=shown>.004f;
             if(earth.gameObject.activeSelf!=some) { earth.gameObject.SetActive(some); crown.gameObject.SetActive(some); }
@@ -115,8 +118,7 @@ namespace Heliopause
             soil.SetVector("_Tint",CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
             // One lamp for each part of the load. A light runs round while it works.
             int full=CeilToInt(shown*Lamps-.05f), runner=(int)(Time.time*17)%Lamps;
-            if(tool.Doing==GroundTool.Work.Give) runner=Lamps-1-runner;
-            var tint=tool.Tint;
+            if(doing==GroundTool.Work.Give) runner=Lamps-1-runner;
             lit.SetColor("_Glow",tint*1.6f);
             for(int i=0;i<Lamps;i++)
             {

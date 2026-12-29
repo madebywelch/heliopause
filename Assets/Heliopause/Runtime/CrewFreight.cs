@@ -128,12 +128,33 @@ namespace Heliopause
             return true;
         }
 
+        internal bool RequestHoist(int serial,bool lift)
+        {
+            if(!Visiting) return false;
+            Record(Me,game.CaptureShip());
+            if(!Near(Me.Frame,0,FreightAction.Hook,0,default)) return false;
+            // Send the last few centimetres before asking the captain to check reach.
+            Get<CrewCrane>().Tick(0,true);
+            Ask(new CrewRequest { What=CrewAsk.Freight,Ship=Me.Aboard,Body=Me.Frame,Target=serial,
+                Handling=lift ? FreightAction.HookVehicle : FreightAction.UnhookVehicle });
+            return true;
+        }
+
         static bool Same(Shipment job,Guid id) => job!=null && Guid.TryParseExact(job.Id,"N",out var own) && own==id;
 
         // Asking twice for a case already in hand, or already stowed, is not
         // an error. Anything else that moved on since the asker looked is.
         CrewAnswer Handle(CrewPilot helper,in CrewRequest r)
         {
+            if(r.Handling is FreightAction.HookVehicle or FreightAction.UnhookVehicle)
+            {
+                var controls=Get<CrewCrane>();
+                if(game.Craning || controls?.Driver(LocalPeer)!=helper.Peer || !controls.Seen(LocalPeer,out var pose)) return CrewAnswer.Busy;
+                if(!Near(helper.Frame,0,FreightAction.Hook,0,default)) return CrewAnswer.Reach;
+                // Follow smooths the picture and still trails the driver's hook.
+                game.Cargo.Crane.Settle(pose);
+                return game.Cargo.Hoist(r.Target,r.Handling==FreightAction.HookVehicle) ? CrewAnswer.Done : CrewAnswer.Blocked;
+            }
             var job=r.Slot<game.Manifest.Capacity?game.Manifest[r.Slot]:null;
             if(job is not { Own:true } || !Same(job,r.Cargo)) return CrewAnswer.Stale;
             if(job.Revision!=r.Revision || !CanHandle(job,helper.Peer,r.Handling))

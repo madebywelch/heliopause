@@ -24,8 +24,8 @@ namespace Heliopause
             Verify(CrewHose.Record.Decode(bytes,out var got) && got.Doing==sent.Doing && Heliopause.Place.Distance(got.At,sent.At)<.002f && got.Drop==.5f && Mathf.Abs(got.Brush-.8f)<1e-5f && got.Load.Equals(sent.Load),
                 $"a pour survives the wire in {bytes.Length} bytes");
             Verify(!CrewHose.Record.Decode(bytes[..^1],out _) && !CrewHose.Record.Decode(new byte[bytes.Length+1],out _),"reject a cut and a padded pour");
-            var idle=CrewHose.Record.Encode(default);
-            Verify(CrewHose.Record.Decode(idle,out got) && got.Doing==GroundTool.Work.None,$"letting go takes {idle.Length} byte");
+            var idle=CrewHose.Record.Encode(new CrewHose.Record { Level=.75f });
+            Verify(CrewHose.Record.Decode(idle,out got) && got.Doing==GroundTool.Work.None && got.Level==.75f,$"letting go says how full it is in {idle.Length} byte");
             sent.Outward=Vector3.zero;
             Verify(!CrewHose.Record.Decode(CrewHose.Record.Encode(sent),out _),"reject ground that faces nowhere");
             sent.Outward=Vector3.up;
@@ -94,7 +94,8 @@ namespace Heliopause
         IEnumerator Dig(string what,double x,double z,bool pour)
         {
             double Level() => GroundLedger.Top(x,z,OceanWorld.IntactHeight(x,z))-OceanWorld.Height(x,z);
-            if(IsHost) yield return StandAt(x+2.6,z-2.2); else yield return StandAt(x,z-1.9);
+            // On his left, where the canister is.
+            if(IsHost) yield return StandAt(x-1.7,z-1.5); else yield return StandAt(x,z-1.9);
             LookAt(Spot(x,z,(float)Level()));
             yield return new WaitForSeconds(2);
             float4 sum=0;
@@ -117,7 +118,8 @@ namespace Heliopause
                 trigger.Pulled=null;
                 sum/=Mathf.Max(1e-4f,math.csum(sum));
                 Verify(sum[Most(sum)]>.2f,$"the digger works in {sum}, aimed {Field<bool>(game.Cutter,"aimed")}, blocked {Field<bool>(game.Cutter,"blocked")}, free {game.Cutter.Free}, holds {game.Cutter.Hopper:F2} m3, '{game.Message}'");
-                Tell(what,Numbers(sum.x,sum.y,sum.z,sum.w));
+                yield return new WaitForSeconds(1.5f);
+                Tell(what,Numbers(sum.x,sum.y,sum.z,sum.w,game.Cutter.Level));
                 yield return Sync(what+"-seen");
                 yield break;
             }
@@ -129,6 +131,11 @@ namespace Heliopause
             int most=0, frames=0;
             float motor=0, sand=0, far=0;
             bool pictured=false;
+            var rig=Field<MoverRig>(hose,"rig");
+            var lamps=Field<MeshRenderer[]>(rig,"lamps");
+            int Lit() { int n=0; foreach(var lamp in lamps) if(lamp.sharedMaterial.name=="Lamp, lit") n++; return n; }
+            float before=Field<float>(rig,"shown");
+            var ran=new HashSet<int>();
             double began=now;
             while(Said(what,false)==null && now<began+15)
             {
@@ -136,6 +143,8 @@ namespace Heliopause
                 most=Mathf.Max(most,stream.Count);
                 if(!Field<bool>(hose,"on")) continue;
                 frames++;
+                for(int i=0;i<lamps.Length;i++) if(lamps[i].sharedMaterial.name=="Lamp, lit") ran.Add(i);
+                if(frames==5) LookAt(Vector3.Lerp(Field<Vector3>(hose,"mouth"),game.Cutter.Seen(Field<double3>(hose,"at")),.3f));
                 sum+=pour?stream.Load:Field<float4>(hose,"stuff");
                 motor=Mathf.Max(motor,Field<AudioSource>(stream,"hum").volume);
                 sand=Mathf.Max(sand,Field<AudioSource>(stream,"rush").volume);
@@ -152,6 +161,9 @@ namespace Heliopause
             Verify(frames>20 && most>10,$"the captain sees {what} fly, {most} grains in {frames} frames, at most {far:F1} m from nozzle to ground");
             Verify(motor>.005f,$"and hears it, motor {motor:F4}, earth {sand:F4}");
             Verify(math.cmax(math.abs(sum-said))<.25f && Most(sum)==Most(said),$"the same ground on both machines, {sum} here and {said} there");
+            float full=Field<float>(rig,"shown");
+            Verify(Mathf.Abs(full-(float)his[4])<.04f && (pour?full<before:full>before),$"his canister went from {before:F3} to {full:F3} in the eyes of the captain, and holds {his[4]:F3}");
+            Verify(ran.Count==lamps.Length,$"{ran.Count} of {lamps.Length} lamps ran round, {Lit()} stay lit");
             yield return Wait("still again once he lets go",()=>stream.Count==0 && !Field<AudioSource>(stream,"hum").isPlaying,5);
             yield return Sync(what+"-seen");
         }

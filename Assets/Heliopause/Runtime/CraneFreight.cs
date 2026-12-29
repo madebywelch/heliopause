@@ -36,8 +36,6 @@ namespace Heliopause
         bool CranePowered => Crew?.Visiting==true ? Crew.Pilot(Crew.Me.Aboard)?.Frame.Power>0 : Power.Live;
         CrewPilot CraneMate => Crew?.Active==true && Crew.Get<CrewCrane>()?.Driver(CraneShip) is int mate and >=0 ? Crew.Pilot(mate) : null;
         bool InHold => !Outside && ObservedHull.Air.At(transform.position)==ShipAir.Room.Cargo;
-        // A guest leaves a vehicle on the hook to its owner, who alone can put it down.
-        bool CraneTaken => Crew?.Visiting==true && Crew.Get<CrewTrikes>()?.Hangs(Crew.Me.Aboard)==true;
         bool CraneHands => Freight?.CarriedBy(FreightPeer)==null && Cells.Held==null && Home.Carried==null;
 
         bool AimCrane(Ray ray)
@@ -49,7 +47,7 @@ namespace Heliopause
                 Physics.Raycast(ray.origin,to.normalized,out var hit,to.magnitude-.16f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 hit.collider.transform!=transform) return false;
             focus=Use.Crane;
-            Prompt=CraneMate is CrewPilot mate ? mate.Name+" has the crane" : CraneTaken ? "A vehicle hangs on the crane. Its owner sets it down" : CraneHands ? "E   Take the crane control" : "Free your hands for the crane control";
+            Prompt=CraneMate is CrewPilot mate ? mate.Name+" has the crane" : CraneHands ? "E   Take the crane control" : "Free your hands for the crane control";
             return true;
         }
 
@@ -66,7 +64,7 @@ namespace Heliopause
         {
             // A click in passing does not give it away.
             if(Craning) { if(Hands.Down(Act.Use)) LeaveCrane(); return; }
-            if(CraneMate!=null || CraneTaken || !CraneHands) { Refused(); return; }
+            if(CraneMate!=null || !CraneHands) { Refused(); return; }
             Craning=true;
             (craneTaken,craneAway,craneAsked,craneTo)=(0,0,0,-1);
             craneSpent=true;
@@ -96,7 +94,7 @@ namespace Heliopause
             craneAway=Mathf.Max(0,craneAway-dt);
             if(!Craning) return false;
             craneTaken+=dt;
-            if(crane==null || Seat!=Station.Walking || Exterior || ChangingSeat || Walk.Floating || Fall.Loose || !InHold || !CraneHands || CraneTaken ||
+            if(crane==null || Seat!=Station.Walking || Exterior || ChangingSeat || Walk.Floating || Fall.Loose || !InHold || !CraneHands ||
                 CraneMate is CrewPilot mate && mate.Peer<FreightPeer)
             {
                 LeaveCrane();
@@ -112,11 +110,11 @@ namespace Heliopause
             var held=Freight?.Hoisted;
             bool powered=CranePowered;
             craneAsked=Mathf.Max(0,craneAsked-dt);
-            var hung=Cargo.Hanging;
+            var hung=crane.Carried;
             bool loaded=held!=null || hung!=null;
-            craneMarks=new CraneMarks { Loaded=loaded, Powered=powered, Vehicle=hung?.Spec, Ground=Cargo.Ground(crane.Hook) };
+            craneMarks=new CraneMarks { Loaded=loaded, Powered=powered, Vehicle=hung, Ground=Cargo.Ground(crane.Hook) };
             Shipment under=null;
-            Vehicle lift=null;
+            ShipCargo.LiftSearch? lift=null;
             Pose place=default;
             if(held!=null)
             {
@@ -130,7 +128,7 @@ namespace Heliopause
                 (craneMarks.Fits,craneMarks.Target,craneMarks.Ground)=(Cargo.Rests,place,place.position.y);
             }
             else if((under=Cargo.Under(crane.Hook,out place))!=null) craneMarks.Target=place;
-            else if((lift=Cargo.Lift(crane.Hook,false,out place))!=null) (craneMarks.Target,craneMarks.Vehicle)=(place,lift.Spec);
+            else if((lift=Cargo.Lift(crane.Hook,false,out place))!=null) (craneMarks.Target,craneMarks.Vehicle)=(place,lift.Value.Spec);
             if(!CraneDriving) { craneGo=default; craneTo=-1; craneSpent=true; return false; }
 
             focus=Use.None;
@@ -143,7 +141,7 @@ namespace Heliopause
             // How far the hook or the load is over what it would touch next.
             float gap=loaded ? crane.Case().position.y-place.position.y : crane.Hook.y-(lift!=null ? 0 : DrayCrane.Hang)-place.position.y;
             var near=loaded ? null : Cargo.Below(crane.Hook);
-            bool found=under!=null || lift!=null, reached=near!=null || lift!=null && Cargo.Lift(crane.Hook,true,out _)==lift;
+            bool found=under!=null || lift!=null, reached=near!=null || lift!=null && Cargo.Lift(crane.Hook,true,out _)?.Serial==lift.Value.Serial;
             bool ready=listening && powered && craneAsked==0, press=ready && k.Down(Act.Grab), hold=ready && k.Held(Act.Grab);
             if(listening && !k.Held(Act.Grab)) craneSpent=false;
             var go=Vector3.zero;
@@ -177,14 +175,14 @@ namespace Heliopause
             {
                 does=craneMarks.Fits ? gap<.06f ? "F  LET GO" : "F  SET DOWN" : "NO ROOM";
                 if(work && !craneMarks.Fits) { craneSpent=true; Refused(); }
-                else if(work && hung!=null && gap<.06f) Grabbed(Cargo.SetDown(),false,0); // Clear of the driver's head.
+                else if(work && hung!=null && gap<.06f) Grabbed(Cargo.Hoist(Cargo.HangingSerial,false),false,0); // Clear of the driver's head.
                 else if(work && held!=null && (gap<.06f || Cargo.BedAt(crane.Case().position,out _))) Grab(held,null);
                 else if(work) push.y=-Mathf.Clamp(gap*2.4f,.16f,1);
             }
             else if(found)
             {
                 does="F  GRAB";
-                if(work && reached && off<.09f) { if(near!=null) Grab(null,near); else Grabbed(Cargo.Hook(lift),true); }
+                if(work && reached && off<.09f) { if(near!=null) Grab(null,near); else Grabbed(Cargo.Hoist(lift.Value.Serial,true),true); }
                 // The last of the way only when she hangs over the grip.
                 else if(work) push.y=off<.12f || gap>.55f ? -Mathf.Clamp(gap*2.2f+.12f,.16f,1) : 0;
             }
@@ -197,7 +195,7 @@ namespace Heliopause
             }
             craneMarks.Does=powered ? does : "NO POWER";
             crane.Push=push;
-            Prompt=(!powered ? "No power" : does==null ? Crew?.Visiting==true ? "Move over a case" : "Move over a case or a vehicle" : loaded ? craneMarks.Fits ? "Hold F   Set down" : hung!=null && Cargo.Crowded ? "Somebody stands too close" : "No room here" : "Hold F   Grab "+(under!=null ? under.Contents : lift.Spec.Name))+
+            Prompt=(!powered ? "No power" : does==null ? "Move over a case or a vehicle" : loaded ? craneMarks.Fits ? "Hold F   Set down" : hung!=null && Cargo.Crowded ? "Somebody stands too close" : "No room here" : "Hold F   Grab "+(under!=null ? under.Contents : lift.Value.Spec.Name))+
                 "     W A S D   Move     Space   Up     Ctrl   Down     V   Walk     E   Put back";
             if(listening && k.Down(Act.Use)) LeaveCrane();
             return true;

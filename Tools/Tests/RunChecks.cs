@@ -3942,15 +3942,21 @@ namespace Heliopause
         // Soil, moisture and rock decide between these where no turf grows.
         static readonly string[] BareGround={"Soil","Mud","Gravel","Rock","Shallow"};
 
+        // The heels sound from the Boots object under the player.
+        static AudioSource Heel(Expedition e,AudioClip clip) =>
+            Array.Find(e.GetComponentsInChildren<AudioSource>(),voice=>voice.clip==clip && !voice.loop && voice.isPlaying);
+
         static AudioClip Footstep(Expedition e,string surface,AudioClip previous)
         {
             var clip=e.Feet.LastFootfall;
             bool match=clip && (surface=="Bare" ? Array.Exists(BareGround,name=>clip.name.StartsWith(name,StringComparison.Ordinal))
                 : clip.name.StartsWith(surface,StringComparison.Ordinal));
-            // The heels sound from the Boots object under the player.
+            var heel=clip ? Heel(e,clip) : null;
+            // Out in a storm a roll of thunder takes the heel away on purpose.
+            bool thunder=surface is not ("Cabin" or "Ramp") && e.weather.StormSound?.HeelGain<.02f;
             string fault=!match ? "wrong surface" : clip==previous ? "a repeated recording" :
                 clip!=Resources.Load<AudioClip>("Footsteps/"+clip.name) ? "a clip from outside the boot recordings" :
-                !Array.Exists(e.GetComponentsInChildren<AudioSource>(),voice=>voice.clip==clip && !voice.loop && voice.volume>0) ? "no audible voice" : null;
+                !heel ? "no voice plays it" : heel.volume<=0 && !thunder ? "no audible voice" : null;
             if(fault!=null)
                 throw new InvalidOperationException($"Expected a fresh {surface} step at {e.transform.position}, got {clip} after {previous}: {fault}");
             return clip;
@@ -4012,6 +4018,8 @@ namespace Heliopause
                 surface=LeadingSurface(e);
                 first??=surface;
                 last=Footstep(e,surface,last);
+                // The list leaves out what thunder covers.
+                if(Heel(e,last).volume<.01f) continue;
                 string name=Instruments.SoundName(last.name);
                 footsteps.Add(name[..name.LastIndexOf(' ')]);
             }
@@ -5956,7 +5964,8 @@ namespace Heliopause
             for(int i=0;i<24;i++) e.weather.Simulate(e,dt);
             bool seated=true;
             int parked=0;
-            float tilt=0;
+            Vector3 settledUp=default;
+            float drift=0;
             for(int i=0;i<600 && parked<240;i++)
             {
                 flight(null,dt);
@@ -5964,11 +5973,18 @@ namespace Heliopause
                 seated&=e.Seat==Expedition.Station.Helm && !e.Exterior &&
                     Vector3.Distance(e.transform.position,KestrelHelm.Seat)<.01f;
                 parked=e.Hovering?0:parked+1;
-                tilt=parked>180?Mathf.Max(tilt,Vector3.Angle(e.Rotation*Vector3.up,e.Local.GroundNormal)):0;
+                // Bed stops at a stable pose even when the fitted plane keeps changing.
+                // Measure rocking over the last second against the hull at three seconds.
+                if(parked==180)
+                {
+                    settledUp=e.Rotation*Vector3.up;
+                    drift=0;
+                }
+                if(parked>180) drift=Mathf.Max(drift,Vector3.Angle(e.Rotation*Vector3.up,settledUp));
             }
-            Check(parked==240 && !e.Local.HullRest && e.damage.LegsIntact==2 && tilt<.25f &&
+            Check(parked==240 && e.Local.Bedded && !e.Local.HullRest && e.damage.LegsIntact==2 && drift<.25f &&
                 e.Local.Position.y<clearing.Deck+.5f && seated,
-                $"two-strut landing, helm {e.Seat}, parked {parked}, peak final tilt error {tilt:F2} degrees, deck offset {e.Local.Position.y-clearing.Deck:F2} m");
+                $"two-strut landing, helm {e.Seat}, parked {parked}, bedded {e.Local.Bedded}, peak final tilt drift {drift:F2} degrees, deck offset {e.Local.Position.y-clearing.Deck:F2} m");
             CheckShearedGear(e);
         }
 
