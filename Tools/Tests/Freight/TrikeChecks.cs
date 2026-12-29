@@ -20,14 +20,14 @@ namespace Heliopause
                     out_=drover.Park(new Vector3(side*(9+2.5f*(i/10)),0,-1+(i/2%5-2)*3),side>0?0:180);
                 }
                 Require(out_ && !drover.Docked,"the Drover waits outside");
-                Require(game.Trike.RestorePark(new(TrikeModel.ParkX,TrikeModel.Deck,-13.05f),Quaternion.Euler(0,180,0)),"the trike stands amidships");
+                Require(game.Trike.RestorePark(new(-.85f,0,-1.5f),Quaternion.Euler(0,180,0)),"the trike stands amidships");
             }
             else
             {
                 // Whoever stepped off to port would be shut in behind them.
                 var walker=game.GetComponent<CharacterController>();
                 walker.enabled=false;
-                game.transform.position=new(Lane,.09f,TrikeModel.Berth);
+                game.transform.position=new(.45f,.09f,game.Hull.Garage.Start(game.Trike.Spec).position.z);
                 walker.enabled=true;
                 game.Trike.Return();
                 drover.Return();
@@ -211,17 +211,17 @@ namespace Heliopause
             var obstacle=new GameObject("Trike obstruction test");
             try
             {
-                obstacle.transform.position=new(parked.x,.67f,-15.7f);
+                obstacle.transform.position=new(parked.x,.67f,parked.z-2.65f);
                 obstacle.AddComponent<BoxCollider>().size=new(1.6f,1,.05f);
                 Input(default,Key.W);
                 yield return new WaitForSeconds(1.25f);
-                Require(trike.Root.position.z>-14.61f && trike.Root.position.z<parked.z-.18f &&
+                Require(trike.Root.position.z>parked.z-1.56f && trike.Root.position.z<parked.z-.18f &&
                     Mathf.Abs(trike.Root.position.x-parked.x)<.02f,"brake against solid obstacle without centering");
             }
             finally { Object.DestroyImmediate(obstacle); }
 
             Input(default,Key.W);
-            for(int i=0;i<100 && trike.Root.position.z>-20;i++) yield return null;
+            for(int i=0;i<180 && trike.Root.position.z>game.CargoRamp.Sill.z-2;i++) yield return null;
             Require(game.Outside && trike.Riding && game.RampBlocked && !game.ToggleCargoRamp() &&
                 Mathf.Abs(parked.x)>.6f && Mathf.Abs(trike.Root.position.x-parked.x)<.15f,
                 "loaded trike retains its off-centre line and blocks ramp retraction");
@@ -280,10 +280,10 @@ namespace Heliopause
             Require(trike.Riding && trike.Loaded,"remount from terrain without consuming F twice");
             yield return Tap(Key.I);
             Input(default,Key.S);
-            for(int i=0;i<170 && trike.Root.position.z< -14.7f;i++) yield return null;
+            for(int i=0;i<170 && trike.Root.position.z<game.CargoRamp.Sill.z+3;i++) yield return null;
             Input(default,Key.Space);
             yield return new WaitForSeconds(.6f);
-            Require(!game.Outside && trike.Root.position.z> -15,"back up the slope into the cargo aisle");
+            Require(!game.Outside && trike.Root.position.z>game.CargoRamp.Sill.z+2.7f,"back up the slope into the cargo aisle");
             var stopped=trike.Root.position;
             var heading=trike.Root.rotation;
             yield return Tap(Key.F);

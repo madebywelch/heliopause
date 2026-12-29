@@ -15,6 +15,7 @@ public struct Vector3 { public float x,y,z; public Vector3(float a,float b,float
  public static implicit operator Vector3(Vector2 v)=>new(v.x,v.y,0);
  public float sqrMagnitude=>x*x+y*y+z*z; public float magnitude=>MathF.Sqrt(sqrMagnitude); public Vector3 normalized{get{var m=magnitude;return m>1e-5f?this*(1/m):default;}}
  public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z; public static Vector3 Cross(Vector3 a,Vector3 b)=>new(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+ public static Vector3 Scale(Vector3 a,Vector3 b)=>new(a.x*b.x,a.y*b.y,a.z*b.z);
  public static Vector3 ProjectOnPlane(Vector3 a,Vector3 n)=>a-n*(Dot(a,n)/n.sqrMagnitude);}
 public struct Quaternion { public float x,y,z,w; public Quaternion(float a,float b,float c,float d){x=a;y=b;z=c;w=d;} public static Quaternion identity=>new(0,0,0,1);
  static Quaternion Ax(Vector3 a,float d){float h=d*MathF.PI/360;var s=MathF.Sin(h);return new(a.x*s,a.y*s,a.z*s,MathF.Cos(h));}
@@ -28,7 +29,7 @@ public struct Quaternion { public float x,y,z,w; public Quaternion(float a,float
   if(t>0){s=MathF.Sqrt(t+1)*2;return new((m21-m12)/s,(m02-m20)/s,(m10-m01)/s,s/4);} if(m00>m11&&m00>m22){s=MathF.Sqrt(1+m00-m11-m22)*2;return new(s/4,(m01+m10)/s,(m02+m20)/s,(m21-m12)/s);} if(m11>m22){s=MathF.Sqrt(1+m11-m00-m22)*2;return new((m01+m10)/s,s/4,(m12+m21)/s,(m02-m20)/s);} s=MathF.Sqrt(1+m22-m00-m11)*2;return new((m02+m20)/s,(m12+m21)/s,s/4,(m10-m01)/s);}
 }
 public static class Mathf { public const float PI=MathF.PI,Deg2Rad=PI/180,Rad2Deg=180/PI; public static float Cos(float a)=>MathF.Cos(a); public static float Sin(float a)=>MathF.Sin(a); 
- public static float Tan(float a)=>MathF.Tan(a); public static float Atan2(float a,float b)=>MathF.Atan2(a,b); public static float Abs(float a)=>MathF.Abs(a); public static float Sign(float a)=>a>=0?1:-1; public static float Sqrt(float a)=>MathF.Sqrt(a);
+ public static float Tan(float a)=>MathF.Tan(a); public static float Asin(float a)=>MathF.Asin(a); public static float Atan2(float a,float b)=>MathF.Atan2(a,b); public static float Abs(float a)=>MathF.Abs(a); public static float Sign(float a)=>a>=0?1:-1; public static float Sqrt(float a)=>MathF.Sqrt(a);
  public static float Min(float a,float b)=>MathF.Min(a,b); public static float Max(float a,float b)=>MathF.Max(a,b); public static int Min(int a,int b)=>Math.Min(a,b); public static int Max(int a,int b)=>Math.Max(a,b); public static int CeilToInt(float a)=>(int)MathF.Ceiling(a);
  public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t); public static float Exp(float a)=>MathF.Exp(a); public static float Pow(float a,float b)=>MathF.Pow(a,b); public static float Clamp(float a,float b,float c)=>Math.Clamp(a,b,c); public static float Clamp01(float a)=>Math.Clamp(a,0,1);}
 public class Material { public int id; }
@@ -39,6 +40,6 @@ namespace Heliopause {
 static class MoverRig { internal static readonly UnityEngine.Vector3 Fore=new(0,.034f,.176f); internal static readonly UnityEngine.Quaternion Hold=UnityEngine.Quaternion.Euler(0,72,0); }
 public sealed partial class HeldTools { const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9;
  sealed partial class Casting : FreightCasting { static readonly UnityEngine.Quaternion Vertical=UnityEngine.Quaternion.Euler(-90,0,0); }
- internal static UnityEngine.Mesh Make(bool hose,UnityEngine.Material[] m,out UnityEngine.Material[] used){ var c=new Casting(); c.Grip(); if(hose) c.Hose(); else c.Build(); return c.Finish("x",m,out used); }
- sealed partial class Casting { internal void Grip(){Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);Body(Alloy,new(0,-56,0),37,47,7,13,2,Vertical);Body(Alloy,new(0,55,0),40,50,12,15,3,Vertical);Body(AmberSeal,new(0,60,0),39,49,3,14,1,Vertical);} internal void Hose()=>Mover(); internal void Build()=>Driver(); } }
+ internal static UnityEngine.Mesh Make(string tool,UnityEngine.Material[] m,out UnityEngine.Material[] used){ var c=new Casting(); c.Grip(); c.Cast(tool); return c.Finish("x",m,out used); }
+ sealed partial class Casting { internal void Grip(){Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);Body(Alloy,new(0,-56,0),37,47,7,13,2,Vertical);Body(Alloy,new(0,55,0),40,50,12,15,3,Vertical);Body(AmberSeal,new(0,60,0),39,49,3,14,1,Vertical);} internal void Cast(string tool){ switch(tool){ case "builder": Driver(); break; case "hose": Mover(); break; case "monocular": Scope(); break; case "scanner": Receiver(); break; case "foam": Sprayer(); break; default: throw new System.ArgumentException(tool); } } } }
 }

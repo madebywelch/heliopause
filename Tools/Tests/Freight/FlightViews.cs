@@ -25,7 +25,7 @@ namespace Heliopause
                 {
                     for(int side=-1;side<=1;side+=2)
                     {
-                        var p=lens.WorldToViewportPoint(new Vector3(side*2.65f,-.47f,-17.6f));
+                        var p=lens.WorldToViewportPoint(game.CargoRamp.Sill+Vector3.right*(side*game.CargoRamp.Foot.y));
                         Require(p.z>0 && p.x>.02f && p.x<.98f && p.y>.02f && p.y<.98f,
                             "chase view frames the freight keel "+side);
                     }
@@ -36,9 +36,9 @@ namespace Heliopause
                     lens.fieldOfView=fov;
                     Capture(name);
                 }
-                var panel=new Vector3(4.35f,.45f,KestrelWalk.Entrance);
-                FramePanel("fairing",panel+Vector3.right*6.1f,panel,48);
-                FramePanel("fairing-quarter",new(11,2.1f,1.8f),panel,42);
+                var panel=game.Hull.Side.Sill;
+                FramePanel("fairing",panel+game.Hull.Side.Out*6.1f,panel,48);
+                FramePanel("fairing-quarter",new(11*game.Hull.Entry.Out,2.1f,1.8f),panel,42);
                 FramePanel("broadside",new(27,3,-1),new(0,.9f,-1),44);
             }
             finally

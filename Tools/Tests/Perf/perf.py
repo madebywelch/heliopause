@@ -199,11 +199,54 @@ def aligned(found):
     return found
 
 
+def keep_builder(found, first):
+    # Swift draws the robot in daylight. In a yard, a lamp can cast shadows
+    # with either sun keyword. Keep those measured combinations only for
+    # layouts still drawn by the survey. The walk leaves no tyre prints.
+    def key(v):
+        # Emission on the lamp lens also changes the shadow caster variant.
+        keywords = tuple(k for k in v["keywordNames"].split()
+                         if "SHADOW" not in k and not (v["passIndex"] == 1 and k == "_EMISSION"))
+        return (v["shaderAssetGUID"], v["shaderAssetLocalIdentifierInFile"],
+                v["subShaderIndex"], v["passIndex"], keywords)
+
+    variants = found["m_VariantInfoMap"]
+    current = {e["first"]["Hash"]: e["second"] for e in variants}
+    drawn = {(key(v), json.dumps(s, sort_keys=True)) for v in current.values() for s in v["graphicsStateInfoSet"]}
+    for entry in first["m_VariantInfoMap"]:
+        v = entry["second"]
+        if v["shaderName"] == "Heliopause/Tyre tread":
+            states = v["graphicsStateInfoSet"]
+        elif (v["shaderName"] in ("Heliopause/Hull surface", "Universal Render Pipeline/Lit")
+              and (v["passIndex"] == 1 or "_CASTING_PUNCTUAL_LIGHT_SHADOW" in v["keywordNames"].split())):
+            states = [s for s in v["graphicsStateInfoSet"] if (key(v), json.dumps(s, sort_keys=True)) in drawn]
+        else:
+            continue
+        if not states:
+            continue
+        target = current.get(entry["first"]["Hash"])
+        if target is None:
+            variants.append(dict(entry, second=dict(v, graphicsStateInfoSet=states)))
+        else:
+            have = target["graphicsStateInfoSet"]
+            have.extend(s for s in states if s not in have)
+
+    for field, table in (("vertexLayout", "m_VertexLayoutInfoMap"), ("renderPass", "m_RenderPassInfoMap"),
+                         ("renderState", "m_RenderStateMap")):
+        needed = {s[field] for e in variants for s in e["second"]["graphicsStateInfoSet"]}
+        needed.difference_update(e["first"] for e in found[table])
+        found[table].extend(e for e in first[table] if e["first"] in needed)
+
+
 def renew(state, asset):
     # The farm compares the final survey file byte for byte with the installed list.
     with tempfile.TemporaryDirectory(dir=state.parent) as tmp:
         result = Path(tmp) / state.name
-        result.write_text(json.dumps(aligned(json.loads(state.read_text())), indent=4))
+        found = aligned(json.loads(state.read_text()))
+        first = asset.with_name(Path(FIRST).name)
+        if first.exists():
+            keep_builder(found, json.loads(first.read_text()))
+        result.write_text(json.dumps(found, indent=4))
         result.replace(state)
     with tempfile.TemporaryDirectory(dir=asset.parent) as tmp:
         staged = Path(tmp) / asset.name
@@ -334,6 +377,8 @@ def report(out):
 
 def metal(out, timing):
     rows = [dict(r, **{k: float(r[k]) for k in "abcd"}) for r in table(out / "metal.tsv")]
+    if len(rows) >= 1 << 20:  # Limit in metaltrace.m, including older captures
+        print(f"WARNING: Metal trace full at {len(rows)} rows. Later frames may be truncated.")
     stamps = [(int(t["frameStartTimestamp"]) / 1e9, t["leg"]) for t in timing if t["leg"] != "unknown"]
     starts = [s for s, _ in stamps]
 
@@ -347,7 +392,7 @@ def metal(out, timing):
     # Without a time from the system, the call of the handler stands in for it.
     shown = sorted((r["b"] if known else r["a"], r["id"]) for r in called if r["b"] > 0 or not known)
     print(f"\nShown times from {'Metal' if known else 'the handler calls, Metal gives none here'}, {len(called)} calls, {known} times")
-    # Idle workers wait all the time. Only those that draw matter.
+    # Older traces include idle workers.
     busy = {r["thread"] for r in rows if r["kind"] in "MDB"}
     rows = [r for r in rows if r["kind"] != "S" or r["thread"] in busy and r["b"] - r["a"] < 2]
     print(f"Metal: {len(drawn)} drawables, {len(shown)} shown, {sum(r['kind'] == 'B' for r in rows)} command buffers")

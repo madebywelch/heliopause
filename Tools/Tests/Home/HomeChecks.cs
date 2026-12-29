@@ -102,7 +102,10 @@ namespace Heliopause
             {
                 if(kind==HomeKind.None) continue;
                 int kg=HomeShape.Kg(kind);
-                Quiet(HomeShape.Name(kind).Length>0 && (kind==HomeKind.Pad?kg==0:kg>0),$"{kind} needs a name and a weight. Only pads are paid plate by plate");
+                Quiet(HomeShape.Name(kind).Length>0,$"{kind} needs a name");
+                if(kind is HomeKind.Pad or HomeKind.DrayOutline)
+                    Quiet(kg==0,$"{kind} must weigh 0 kg. Pads are paid plate by plate and the Dray outline is free");
+                else Quiet(kg>0,$"{kind} needs a positive weight");
             }
             int home=4*60+4*40+8*0+(2*4-3)*35+45+2*40+30+5+2*3+15;
             Check(home==756,"the home on the plan weighs 756 kg");

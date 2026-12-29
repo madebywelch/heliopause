@@ -1,3 +1,6 @@
+0237
+- Monocular, life detector and foam gun now look like real tools
+
 0236
 - You wake on the captain's ladder with your kit on your back
 - You can now crouch up to the loft in a parked Turnstone

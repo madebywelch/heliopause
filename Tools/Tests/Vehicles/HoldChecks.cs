@@ -54,9 +54,9 @@ namespace Heliopause
             Moor();
             yield return null;
             Require(game.Vehicles.Count==2 && game.Trike is { Docked:true, Serial:0 } && game.Drover is { Docked:true, Serial:1, Fitted:2 } &&
-                !game.Trike.Crowded && !game.Drover.Crowded && game.Drover.Air==TrikeTether.Capacity,"a new Sounder has the trike and the Drover in their berths, charged");
+                !game.Trike.Crowded && !game.Drover.Crowded && game.Drover.Air==TrikeTether.Capacity,"a new Dray has the trike and the Drover in their berths, charged");
             rover=game.Drover;
-            float gap=(rover.Root.position.z-1.285f)-(game.Trike.Root.position.z+1.12f);
+            float gap=(game.Trike.Root.position.z-1.12f)-(rover.Root.position.z+1.285f);
             Note(gap>.61f,$"{1000*gap:F0} mm between them");
             Passage();
             Service();
@@ -98,14 +98,16 @@ namespace Heliopause
                 }
                 return off;
             }
-            float ramp=Walk(new(.45f,-11.2f),new(.67f,-12.2f),new(.67f,-17.2f)), dock=Walk(new(.67f,-11.8f),new(.67f,-14.86f),new(-1.66f,-14.86f),new(-1.72f,-16.9f)),
-                back=Walk(new(-1.72f,-16.9f),new(-1.66f,-14.86f),new(-1.55f,-12.2f));
-            Note(ramp<.03f && dock<.05f && back<.05f,$"a suited pilot walks from engineering to the ramp, between the vehicles to the fuel cell dock, and past the Drover to port, off the line by {1000*ramp:F0} {1000*dock:F0} {1000*back:F0} mm");
+            var dockAt=game.Hull.Garage.Cells;
+            float ramp=Walk(new(.45f,3.4f),new(.45f,-7.4f)),
+                dock=Walk(new(.45f,3.4f),new(.45f,dockAt.z),new(-1.2f,dockAt.z)),
+                back=Walk(new(-1.2f,dockAt.z),new(.45f,dockAt.z),new(.45f,-4.2f));
+            Note(ramp<.03f && dock<.05f && back<.05f,$"a suited pilot walks from engineering to the ramp, between the vehicles to the fuel cell dock, and back to the Drover, off the line by {1000*ramp:F0} {1000*dock:F0} {1000*back:F0} mm");
             motor.enabled=false;
             var held=game.Cells.Ledger.At(CellPlace.Dock,game.FreightPeer,0);
-            string cell=Look(new(-1.6f,.09f,-15.3f),CellDock.Center+CellDock.Facing*CellDock.Seat(held.Slot)), bay=Look(new(-1.6f,.09f,-13.0f),rover.Frame.Body.TransformPoint(rover.Spec.Cells[1].position));
+            string cell=Look(new(-1.2f,.09f,dockAt.z),dockAt+CellDock.Facing*CellDock.Seat(held.Slot)), bay=Look(new(.3f,.09f,-4.2f),rover.Frame.Body.TransformPoint(rover.Spec.Cells[1].position));
             Note(cell.Contains("E   Release fuel cell") && bay.Contains("E   Release fuel cell") && bay.Contains("F   Drive"),$"E takes a cell from the dock behind it and from its own drawer: '{cell}', '{bay}'");
-            string seat=Look(new(.75f,.09f,-12.95f),rover.Root.TransformPoint(-.3f,.85f,-.25f));
+            string seat=Look(new(.3f,.09f,-4.2f),rover.Root.TransformPoint(.3f,.85f,-.25f));
             Note(seat.StartsWith("F   Drive Drover") && seat.Contains("R   Connect charger and O2"),$"at the seat: '{seat}'");
         }
 
@@ -218,6 +220,7 @@ namespace Heliopause
         // through all of it, so nothing may leave its place by a hair.
         static IEnumerator Crash()
         {
+            game.Trike.Lashed=rover.Lashed=true;
             foreach(var (roll,pitch,speed) in new[]{(0f,0f,9f),(38f,14f,13f),(172f,-20f,13f)})
             {
                 Moor();
@@ -249,6 +252,7 @@ namespace Heliopause
                 Note(hits>0 && worst<.0005f && lean<12 && sag<.2f && rover.Docked && game.Trike.Docked && game.Manifest[0].Stage==FreightStage.Strapped,
                     $"crash at {speed:F0} m/s rolled {roll:F0} deg: {hits} impacts, ship tilts up to {tilt:F0} deg, vehicles and cases move {1000*worst:F2} mm on the deck, the Drover leans {lean:F1} deg and sinks {1000*sag:F0} mm on its springs, case at {game.Manifest[0].Condition:P0}");
             }
+            game.Trike.Lashed=rover.Lashed=false;
             Moor();
             game.damage.Service();
             yield return null;
@@ -285,7 +289,7 @@ namespace Heliopause
             Cases(FreightStage.Strapped,FreightStage.Strapped);
             // They have changed places since they were built.
             trike.Solid=rover.Solid=false;
-            Vector3 there=new(-.45f,.02f,-16.2f),here=new(-.85f,.02f,-13.05f);
+            Vector3 there=new(-.45f,0,2.4f),here=new(-.85f,0,-3.9f);
             Require(rover.RestorePark(there,Quaternion.Euler(0,178,0)) && trike.RestorePark(here,Quaternion.Euler(0,184,0)),"the two swap places in the hold");
             trike.Solid=rover.Solid=true;
             rover.RestoreCharge(3.3f);
@@ -295,12 +299,11 @@ namespace Heliopause
             var store=new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"));
             var dray=store.Latest;
             Require(dray!=null && dray.Valid() && dray.Hull==ShipType.Dray && dray.Trike.Parked && dray.Drover.Parked &&
-                dray.Trike.Position==dray.Hull.Garage.Start(trike.Spec).position && dray.Drover.Position==dray.Hull.Garage.Start(rover.Spec).position &&
+                dray.Trike.Position==here && dray.Drover.Position==there &&
                 dray.Cells.Length==6 && dray.Cargo.Length==2 && dray.Cargo[0].Bed==2 && dray.Cargo[1].Bed==3,
-                "the saved Sounder opens in Dray with both vehicles in their berths, six cells and both strapped cases");
+                "the saved Dray keeps both parking positions, six cells and both strapped cases");
 
-            // The scene still has the Sounder hold. Round-trip its own coordinates before migration.
-            string text=JsonUtility.ToJson(Journey.Portrait(game));
+            string text=JsonUtility.ToJson(dray);
             trike.Return();
             rover.Return();
             rover.RestoreCharge(1);
@@ -320,10 +323,10 @@ namespace Heliopause
             // The Drover outside at the save, the trike in its berth.
             var astray=JsonUtility.FromJson<JourneyRecord>(text);
             astray.Drover.Parked=false;
-            astray.Trike.Position=rover.Spec.Hold.Start.position;
+            astray.Trike.Position=game.Hull.Garage.Start(rover.Spec).position;
             Require(astray.Valid(),"a journey saved with the Drover left outside");
             game.RestoreJourney(astray);
-            Require(Vector3.Distance(rover.Root.position,rover.Spec.Hold.Start.position)<.001f && Vector3.Distance(trike.Root.position,trike.Spec.Hold.Start.position)<.001f &&
+            Require(Vector3.Distance(rover.Root.position,game.Hull.Garage.Start(rover.Spec).position)<.001f && Vector3.Distance(trike.Root.position,game.Hull.Garage.Start(trike.Spec).position)<.001f &&
                 !trike.Crowded && !rover.Crowded && rover.Loaded,"brings it back to its berth with its load, and the trike makes way");
 
             // As a build before the Drover wrote it.
@@ -342,7 +345,7 @@ namespace Heliopause
             typeof(Garage).GetField("issuedTo",Hidden).SetValue(game.Garage,int.MinValue); // As in a fresh scene.
             game.Garage.Tick();
             Require(rover.Docked && rover.Fitted==2 && rover.ChargeKWh==Vehicle.BatteryKWh && rover.Air==TrikeTether.Capacity && trike.Air==789 && ledger.All.Count==6 &&
-                Vector3.Distance(trike.Root.position,trike.Spec.Hold.Start.position)<.001f,"and finds a charged Drover in the hold with the trike moved aft to make room");
+                Vector3.Distance(trike.Root.position,game.Hull.Garage.Start(trike.Spec).position)<.001f,"and finds a charged Drover in the hold with the trike moved forward to make room");
         }
     }
 }

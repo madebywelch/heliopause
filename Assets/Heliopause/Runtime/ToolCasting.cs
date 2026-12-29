@@ -4,7 +4,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // The two tools a pilot works with all day, drawn from the parts a workshop would
+    // The tools a pilot works with all day, drawn from the parts a workshop would
     // make them of: turned, cast, bent and bolted. Millimetres in the frame of the
     // grip, Z to the work and Y up.
     public sealed partial class HeldTools
@@ -238,7 +238,32 @@ namespace Heliopause
                 }
             }
 
-            // What both tools have in common: one battery fits either.
+            // A grip ring: lands and grooves round an axis.
+            void Knurl(int mat,Vector3 at,Quaternion q,int lands,float r,float deep,params Vector3[] profile)
+            {
+                var grooves=new Vector3[4*lands];
+                for(int i=0;i<lands;i++)
+                for(int k=0;k<4;k++)
+                {
+                    float a=2*PI*(i+new[]{0,.55f,.68f,.87f}[k])/lands, far=k<2?r:r-deep;
+                    grooves[4*i+k]=new Vector3(Cos(a)*far,Sin(a)*far,.6f);
+                }
+                Loft(mat,at,q,Round(outline,true,grooves),true,profile);
+            }
+
+            // Two moulded shells that meet over a dark tongue. The seam runs all the way round.
+            void Shells(Vector3[] shell,float wide,float edge)
+            {
+                Loft(Rubber,default,Side,Round(outline,true,shell),true,new(-2.4f,-4),new(-2.4f,4));
+                for(int s=-1;s<=1;s+=2)
+                {
+                    var plan=s<0?shell:System.Array.ConvertAll(shell,p=>new Vector3(-p.x,p.y,p.z));
+                    if(s>0) System.Array.Reverse(plan);
+                    Loft(Pale,default,s<0?Side:Side*Back,Round(outline,true,plan),true,new(-3,.8f),new(0,.8f,1),new(0,wide-1.25f*edge,1.75f*edge),new(-edge,wide,1.5f*edge),new(-edge-4.5f,wide));
+                }
+            }
+
+            // What all of them have in common: one battery fits any.
             void Battery()
             {
                 // The shoe on the handle, and the pack that slides on from the front.
@@ -286,15 +311,9 @@ namespace Heliopause
                 Trigger(false);
                 Neck(5,82);
 
-                // Two shells meet over a dark tongue. The seam runs all the way round.
-                Vector3[] shell={new(-37,101,13),new(-19,82,16),new(46,82,22),new(72,91,24),new(98,91,13),new(98,147,13),new(80,161,24),new(-26,161,18),new(-37,152,13)};
-                Loft(Rubber,default,Side,Round(outline,true,shell),true,new(-2.4f,-4),new(-2.4f,4));
+                Shells(new Vector3[]{new(-37,101,13),new(-19,82,16),new(46,82,22),new(72,91,24),new(98,91,13),new(98,147,13),new(80,161,24),new(-26,161,18),new(-37,152,13)},40,8);
                 for(int s=-1;s<=1;s+=2)
                 {
-                    var look=s<0?Side:Side*Back;
-                    var plan=s<0?shell:System.Array.ConvertAll(shell,p=>new Vector3(-p.x,p.y,p.z));
-                    if(s>0) System.Array.Reverse(plan);
-                    Loft(Pale,default,look,Round(outline,true,plan),true,new(-3,.8f),new(0,.8f,1),new(0,30,14),new(-8,40,12),new(-12.5f,40));
                     var out_=Quaternion.Euler(0,s*90,0);
                     // The motor breathes through the shell.
                     for(int i=0;i<5;i++)
@@ -326,14 +345,7 @@ namespace Heliopause
 
                 // The chuck: draw the sleeve back and the key drops out.
                 Turned(Steel,axis,Quaternion.identity,new(16.5f,152),new(16.5f,162,1),new(14,164),new(14,186,1.4f),new(8,186));
-                var grooves=new Vector3[56];
-                for(int i=0;i<14;i++)
-                for(int k=0;k<4;k++)
-                {
-                    float a=2*PI*(i+new[]{0,.55f,.68f,.87f}[k])/14, r=k<2?18.6f:17;
-                    grooves[4*i+k]=new Vector3(Cos(a)*r,Sin(a)*r,.6f);
-                }
-                Loft(Alloy,axis,Quaternion.identity,Round(outline,true,grooves),true,new(-2.5f,164),new(0,166.5f,1),new(0,177,1),new(-1.5f,179.5f,.6f),new(-3,179.5f));
+                Knurl(Alloy,axis,Quaternion.identity,14,18.6f,1.6f,new(-2.5f,164),new(0,166.5f,1),new(0,177,1),new(-1.5f,179.5f,.6f),new(-3,179.5f));
                 Turned(AmberSeal,axis,Quaternion.identity,new(14,179),new(16.6f,179,.6f),new(16.6f,181.8f,.6f),new(14,181.8f));
                 Ring(Steel,axis,Quaternion.identity,8,182,197,1);
                 // Three lobes turn the cam of a lock.

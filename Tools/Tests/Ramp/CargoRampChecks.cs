@@ -3,7 +3,6 @@ using System;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
@@ -14,7 +13,7 @@ namespace Heliopause
             if(!ok) throw new InvalidOperationException("Stern ramp "+why);
         }
 
-        static void CheckWalker(CargoRamp ramp,GameObject hull)
+        static void CheckWalker(GameObject hull)
         {
             var actor=new GameObject("Test walker");
             var game=actor.AddComponent<Expedition>();
@@ -61,10 +60,10 @@ namespace Heliopause
                 actor.transform.rotation=feet.Facing(yaw);
                 feet.Walk(forward?Vector3.forward:Vector3.zero,sprint,jump,false,dt,true);
             }
-            ramp.Pose(1,0);
+            Floor("Lowered ramp",new(-2.1f,0,-10),4.2f,0);
             game.StopTurn(Quaternion.Euler(0,0,2));
             // Across the whole ramp, since legs need the way to reach a sprint.
-            actor.transform.position=new(-1.3f,.05f,-18.65f);
+            actor.transform.position=new(-1.3f,.05f,-10);
             Physics.SyncTransforms();
             float pace=0;
             for(int i=0;i<90 && actor.transform.position.x<1.5f;i++)
@@ -112,7 +111,7 @@ namespace Heliopause
                 Check(feet.Grounded && actor.transform.position.x<=3.22f && airborne<5 &&
                     Mathf.Abs(actor.transform.position.y)<.065f,
                     $"stalled ascending {angle} degree banked stair at {actor.transform.position}, {airborne} unsupported ticks");
-                Debug.Log($"PASS tilted Sounder descends and climbs the {angle} degree side stair, {airborne} unsupported ticks");
+                Debug.Log($"PASS walker descends and climbs the {angle} degree side stair, {airborne} unsupported ticks");
             }
 
             // The last ramp plate and the first patch of ground can both
@@ -184,137 +183,8 @@ namespace Heliopause
         {
             Check(Application.isBatchMode && !Application.isPlaying,"requires the isolated freight test runner");
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            var hull=new GameObject("Test hull");
-            var bed=new GameObject("Test slope");
-            var mesh=new Mesh();
-            mesh.vertices=new[]{new Vector3(-8,0,-12),new Vector3(-8,0,12),new Vector3(8,0,12),new Vector3(8,0,-12)};
-            mesh.triangles=new[]{0,1,2,0,2,3};
-            bed.AddComponent<MeshCollider>().sharedMesh=mesh;
-            var ramp=new CargoRamp(hull.transform);
-            bool Aim(Vector3 eye,Vector3 target) => ramp.Aim(new Ray(eye,(target-eye).normalized));
-            bool PathBlocked(float x) => Physics.Raycast(new Vector3(x,1.2f,-16),Vector3.back,3);
-            var inside=new Vector3(1,1.55f,-16.65f);
-            var outside=new Vector3(2.9f,-.65f,-19);
-            var barrier=GameObject.CreatePrimitive(PrimitiveType.Cube);
-            barrier.transform.position=(inside+CargoRamp.InsideButton)*.5f;
-            barrier.transform.localScale=Vector3.one*.1f;
-            Physics.SyncTransforms();
-            Check(!Aim(inside,CargoRamp.InsideButton),"occluded call");
-            Object.DestroyImmediate(barrier);
-            Check(Aim(inside,CargoRamp.InsideButton),"interior call");
-            Check(Aim(outside,CargoRamp.OutsideButton),"exterior call");
-            Check(!Aim(inside,CargoRamp.OutsideButton),"through door");
-            Check(!Aim(new Vector3(2.9f,-.65f,-21),CargoRamp.OutsideButton),"distant call");
-            Check(ramp.Safe && ramp.Aperture==0 && !ramp.Interlock.enabled && PathBlocked(0),"closed gate");
-            Check(!ramp.Blocked(outside-Vector3.up*1.6f) && !ramp.Blocked(inside-Vector3.up*1.55f),"operator blocked");
-            var waiting=CargoRamp.Hinge+Vector3.forward*.43f;
-            var under=CargoRamp.Hinge+new Vector3(0,-2.25f,-1.4f);
-            Check(ramp.Blocked(waiting) && !ramp.BlocksLowering(waiting),"waiting passenger prevents opening");
-            Check(ramp.BlocksLowering(under),"operator beneath sweep");
-            ramp.Pose(.53f,16);
-            Physics.SyncTransforms();
-            Check(!ramp.Walkable && ramp.Interlock.enabled && PathBlocked(0),"premature boarding");
-            ramp.Pose(.54f,16);
-            Physics.SyncTransforms();
-            Check(ramp.Moving && ramp.Walkable && !ramp.Interlock.enabled && !PathBlocked(0),
-                "threshold stays locked after leaf levels");
-            void CheckPivot()
-            {
-                var sole=CargoRamp.Hinge+ramp.Tilt*new Vector3(0,.032f,0);
-                Check(Physics.Raycast(sole+Vector3.up*.1f,Vector3.down,out var floor,.16f) &&
-                    floor.collider.transform.IsChildOf(ramp.Root) && Vector3.Distance(sole,floor.point)<.001f,
-                    "gap between sill and hinged tread");
-            }
-            CheckPivot();
-            ramp.Pose(.7f,16);
-            ramp.Pose(float.NaN,20);
-            ramp.Pose(.2f,float.PositiveInfinity);
-            Check(ramp.Progress==.7f && ramp.SlopeDegrees==16,"invalid remote pose");
-            var rider=CargoRamp.Hinge+ramp.Tilt*new Vector3(0,2.02f,-.041f);
-            Check(ramp.IsRider(rider) && !ramp.IsRider(under) && !ramp.IsRider(waiting) &&
-                !ramp.IsRider(rider+Vector3.right*2.1f),"passenger assignment off the moving tread");
-            Check(!ramp.BlocksLowering(rider) && ramp.Blocked(rider) && ramp.BlocksLowering(under),
-                "only occupants above a tread may ride");
-            float length=ramp.RunLength;
-            ramp.Pose(.75f,16);
-            ramp.Pose(.75f,16);
-            Check(ramp.RiderMotion(rider,out var travel) &&
-                Vector3.Distance(travel,Vector3.back*((ramp.RunLength-length)/4))<.001f,
-                "rider did not follow the exposed telescoping slide");
-            Check(!ramp.RiderMotion(rider,out _),"duplicate guest pose moved rider twice");
-            ramp.Pose(.8f,16);
-            Check(!ramp.RiderMotion(under,out _),"ground passenger dragged");
-            rider=CargoRamp.Hinge+ramp.Tilt*Vector3.up;
-            ramp.Pose(.95f,16);
-            Check(ramp.RiderMotion(rider,out travel) && travel.y<-.2f &&
-                Vector3.Distance(rider+travel,CargoRamp.Hinge+ramp.Tilt*Vector3.up)<.001f,
-                "feet lost the lowering pressure leaf");
-            ramp.Pose(1,16);
-            Check(!ramp.RiderMotion(rider+Vector3.right*2.5f,out _),"outside passenger dragged");
-            Debug.Log("PASS moving stern gate, sliding and descending rider support, blocked underside");
-            ramp.Pose(0,0);
-            Check(ramp.Fit(out float hanging) && hanging==CargoRamp.Lowest && !ramp.Footed,"a hanging stern still opens");
-            foreach(float incline in new[]{0f,6,-6})
-            foreach(float bank in new[]{0f,-3,3})
-            {
-                ramp.Pose(0,0);
-                bed.transform.SetPositionAndRotation(new(0,-2.25f,-24.4f),Quaternion.Euler(incline,0,bank));
-                Check(ramp.Fit(out float slope),"slope "+incline+" bank "+bank);
-                ramp.Pose(1,slope);
-                Physics.SyncTransforms();
-                CheckPivot();
-                Check(ramp.IsRider(ramp.Tip-ramp.Tilt*Vector3.up*.1f) &&
-                    !ramp.IsRider(ramp.Tip+Vector3.back*.1f),"riders at the tip");
-                Check(!ramp.Interlock.enabled && ramp.Aperture==1 && !PathBlocked(-1.77f)
-                    && !PathBlocked(0) && !PathBlocked(1.77f),"boarding width");
-                float low=float.PositiveInfinity;
-                foreach(float x in new[]{-1.788f,0f,1.788f})
-                {
-                    var toe=ramp.Tip+ramp.Tilt*new Vector3(x,0,-.038f);
-                    low=Mathf.Min(low,bed.transform.InverseTransformPoint(toe).y);
-                }
-                Debug.Log($"RAMP incline {incline} bank {bank} heel gap {low}");
-                Check(low>-.002f&&low<.003f,"off ground");
-                Check(ramp.Open && ramp.Blocked((ramp.Tip+CargoRamp.Hinge)*.5f),"missing footprint");
-            }
-            ramp.Pose(0,0);
-            bed.transform.position=new Vector3(0,-6,-24.4f);
-            Check(ramp.Fit(out hanging) && hanging==CargoRamp.Lowest && !ramp.Footed,"a deep drop still opens, with a warning");
-            // A wreck with its stern in the ground. Soil gives way, uphill if it must.
-            bed.name="Ocean island";
-            bed.transform.position=new Vector3(0,CargoRamp.Hinge.y+.6f,-24.4f);
-            Check(ramp.Fit(out float buried) && buried is <0 and >=CargoRamp.Highest,"a stern below the soil opens uphill");
-            foreach(float lean in new[]{-24f,-12f,12f,24f})
-            {
-                bed.transform.SetPositionAndRotation(new(0,-1.2f,-20),Quaternion.Euler(lean*.6f,0,lean));
-                Check(ramp.Fit(out float tilted) && tilted is >=CargoRamp.Highest and <=CargoRamp.Lowest,$"opens leaning {lean} degrees");
-            }
-            bed.name="Test slope";
-            bed.transform.rotation=Quaternion.identity;
-            bed.transform.position=new Vector3(0,-2.25f,-24.4f);
-            var rock=GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            rock.transform.position=new Vector3(0,-.1f,-18.7f);
-            Check(!ramp.Fit(out _),"rock");
-            Object.DestroyImmediate(rock);
-            var overhang=GameObject.CreatePrimitive(PrimitiveType.Cube);
-            overhang.transform.position=new Vector3(0,2.75f,-18.4f);
-            overhang.transform.localScale=Vector3.one*.12f;
-            Check(!ramp.Fit(out _),"obstruction above gate");
-            Object.DestroyImmediate(overhang);
-            Check(ramp.Fit(out _),"gate still blocked");
-            var work=ramp.Root.GetComponentInChildren<Light>();
-            ramp.LightWork(true);
-            Check(!work.enabled,"work light while sealed");
-            ramp.Pose(1,16);
-            ramp.LightWork(true);
-            Check(work.enabled,"work light off when deployed");
-            ramp.LightWork(false);
-            Check(!work.enabled,"work light without deck power");
-            var proxy=new CargoRamp(hull.transform,false);
-            Check(proxy.Root.GetComponentsInChildren<Collider>().Length==0,"preview colliders");
-            CheckWalker(ramp,hull);
-            Debug.Log("PASS completed");
-            EditorApplication.Exit(0);
+            CheckWalker(new GameObject("Test hull"));
+            DrayChecks.Start();
         }
     }
 }

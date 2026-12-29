@@ -6,211 +6,78 @@ namespace Heliopause
 {
     public static partial class FreightChecks
     {
-        static IEnumerator EnterEngineering()
-        {
-            yield return Walk(0,KestrelWalk.Entrance);
-            var door=game.Bay.Door;
-            if(!door.Open)
-            {
-                yield return Aim(new Vector3(.25f,1.2f,-5.57f));
-                Require(game.Prompt.Contains("Open engineering"),"engineering leaves in reach");
-                yield return Tap(Key.E);
-                yield return new WaitForSeconds(.9f);
-            }
-            Require(door.Open && door.Aperture==1,"engineering passage clear");
-            yield return Walk(0,-7.3f);
-            Require(!game.Outside && game.Feet.Grounded,"enter engineering on foot");
-        }
+        static Vector3 Panel(string door,int side) => game.Model.Rig.Plan.Door(door).panels[side].position;
 
-        static IEnumerator EnterHold(bool inspect)
+        static IEnumerator UsePanel(Vector3 target,string prompt)
         {
-            yield return EnterEngineering();
-            var door=game.Bay.CargoDoor;
-            Require(door is { Open:false, Aperture:0 },"cargo gate seated before gaining access");
-            yield return Walk(0,-8.32f);
-            yield return Aim(new Vector3(.22f,1.26f,CargoDoor.Plane));
-            Require(game.Prompt.Contains("Open cargo bulkhead"),"closed cargo leaf blocks the passage");
-            if(inspect) Capture("cargo-gate");
-            yield return CargoGate(true,true);
-            yield return Walk(0,-10.4f);
-            Require(!game.Outside && game.Feet.Grounded,"cross engineering sill onto freight deck");
-            if(!inspect) yield break;
-            yield return Aim(CargoDoor.AftPad);
-            Require(game.Prompt.Contains("Close cargo bulkhead"),"aft control accessible");
+            yield return Aim(target);
+            Require(game.Prompt.Contains(prompt),prompt+" in reach");
             yield return Tap(Key.E);
-            yield return new WaitForSeconds(.22f);
-            Require(!door.Open && door.Aperture is >0 and <1,"gate closing");
-            var probe=new GameObject("Cargo threshold obstruction");
-            try
-            {
-                probe.transform.position=new(0,1,CargoDoor.Plane);
-                probe.AddComponent<BoxCollider>().size=Vector3.one*.18f;
-                Physics.SyncTransforms();
-                yield return new WaitForSeconds(.55f);
-                Require(door.Open && door.Aperture==1,"obstruction reverses closing cargo leaves");
-                yield return Tap(Key.E);
-                Require(door.Open,"cannot close over a solid in the threshold");
-            }
-            finally { Object.DestroyImmediate(probe); }
-            yield return CargoGate(false,false);
-            yield return Aim(new Vector3(0,1,-17.55f));
-            Capture("cargo-bay");
-            yield return Walk(.67f,-11.12f);
-            yield return Aim(new Vector3(1.696f,1.381f,-10.954f));
-            Require(game.Prompt.Contains("reactor"),"reactor accessible from cargo aisle");
-            Capture("reactor");
-            yield return Walk(Lane,-11.12f);
         }
 
-        static IEnumerator CargoGate(bool forward,bool open)
+        static IEnumerator ToLock()
         {
-            yield return Aim(forward?CargoDoor.ForwardPad:CargoDoor.AftPad);
-            Require(game.Prompt.Contains(open?"Open cargo bulkhead":"Close cargo bulkhead"),
-                "cargo gate rocker in reach");
-            yield return Tap(Key.E);
-            yield return new WaitForSeconds(1);
-            Require(game.Bay.CargoDoor.Open==open && game.Bay.CargoDoor.Aperture==(open?1:0),
-                open?"cargo gate clear":"cargo gate sealed");
+            yield return Walk(.065f,8.95f);
+            if(!game.Bay.Door.Open)
+            {
+                yield return UsePanel(Panel("Cell door",1),"Open engineering door");
+                yield return Until(()=>game.Bay.Door.Aperture==1,3,"the engineering door opens");
+            }
+            yield return Walk(.06f,6.6f);
         }
 
-        static IEnumerator WalkWhileLowering(CargoRamp ramp)
+        static IEnumerator CargoGate(bool open)
         {
-            // Deliberately walk into the guard before the pressure leaf
-            // levels. Holding forward must neither stall it nor pass through.
-            bool waited=false;
-            for(int i=0;i<100 && game.transform.position.z> -19.55f;i++)
-            {
-                Input(Turn(new Vector3(0,-.35f,-1)),Key.W);
-                yield return null;
-                if(ramp.Walkable) continue;
-                if(game.transform.position.z< -17.03f) waited=true;
-                if(game.Outside) Require(false,"crossed the upright pressure leaf");
-            }
-            Input();
-            yield return null;
-            Require(waited && ramp.Walkable && ramp.Moving && !ramp.Interlock.enabled &&
-                game.transform.position.z<= -19.55f && game.Outside && game.Feet.Grounded,
-                "walk from the threshold onto a moving stern slide");
-            var start=game.transform.position;
-            Require(!game.ToggleCargoRamp() && game.RampRequested,"no reversal through a moving rider");
-            for(int i=0;i<60 && ramp.Moving;i++) yield return null;
-            Require(ramp.Open && game.Feet.Grounded && game.transform.position.y<start.y-.15f &&
-                game.Recovery==0,"idle rider follows the lowering deck to the ground");
-            yield return Walk(1,-16.65f);
+            yield return UsePanel(Panel("Hold door",0),open?"Open cargo bulkhead":"Close cargo bulkhead");
+            yield return Until(()=>game.Bay.CargoDoor.Aperture==(open?1:0),3,"cargo bulkhead reaches its stop");
         }
 
-        static IEnumerator CycleRamp(bool open,bool exterior=false)
+        static IEnumerator EnterHold(bool inspect=false)
         {
-            var ramp=(CargoRamp)game.CargoRamp;
-            Require(ramp.Safe==open && !ramp.Moving && game.Outside==exterior,
-                "ramp ready from "+(exterior?"ground":"bay"));
-            if(exterior)
+            yield return ToLock();
+            yield return Walk(0,5.6f);
+            if(!game.Bay.CargoDoor.Open)
             {
-                yield return Walk(2.9f,-19);
-                yield return Aim(CargoRamp.OutsideButton);
+                yield return UsePanel(new(0,1.2f,4.6f),"Open cargo bulkhead");
+                yield return Until(()=>game.Bay.CargoDoor.Aperture==1,3,"the hold opens");
             }
-            else
+            yield return Walk(.1f,3.6f);
+            Require(game.AirRoom==ShipAir.Room.Cargo,"enter the hold on foot");
+            if(inspect)
             {
-                yield return Walk(Lane,-16.65f);
-                yield return Walk(1,-16.65f);
-                yield return Aim(CargoRamp.InsideButton);
-            }
-            Require(game.Prompt.Contains(open?"Lower stern ramp":"Raise and seal stern ramp"),
-                "freight ramp control in reach");
-            if(open && exterior)
-            {
-                var obstruction=new GameObject("Stern gate obstruction test");
+                var door=game.Bay.CargoDoor;
+                yield return UsePanel(Panel("Hold door",0),"Close cargo bulkhead");
+                yield return Until(()=>!door.Open && door.Aperture is >0 and <1,2,"gate closing");
+                var probe=new GameObject("Cargo threshold obstruction");
                 try
                 {
-                    obstruction.transform.position=ramp.Root.TransformPoint(CargoRamp.Hinge+new Vector3(0,1,-1));
-                    obstruction.AddComponent<CapsuleCollider>();
+                    probe.transform.position=game.Model.Rig.Plan.Door("Hold door").center;
+                    probe.AddComponent<BoxCollider>().size=Vector3.one*.18f;
                     Physics.SyncTransforms();
+                    yield return Until(()=>door.Open && door.Aperture==1,2,"obstruction reverses closing cargo leaves");
                     yield return Tap(Key.E);
-                    Require(!game.RampRequested && ramp.Safe && game.Message.Contains("solid"),
-                        "solid obstruction behind the ship prevents deployment");
+                    yield return new WaitForSeconds(.5f);
+                    Require(door.Open,"cannot close over a solid in the threshold");
                 }
-                finally { Object.DestroyImmediate(obstruction); }
+                finally { Object.DestroyImmediate(probe); }
             }
-            if(open && !exterior) yield return OpenDoor(()=>game.RampRequested);
-            else yield return Tap(Key.E);
-            yield return new WaitForSeconds(.75f);
-            Require(game.RampRequested==open && ramp.Moving && ramp.Progress is >0 and <1 &&
-                ramp.Interlock.enabled==!ramp.Walkable && game.DoorOpen,"only an upright pressure leaf blocks transit");
-            if(open && !exterior) yield return WalkWhileLowering(ramp);
-            if(open && exterior)
-            {
-                float progress=ramp.Progress;
-                yield return Tap(Key.E);
-                yield return new WaitForSeconds(.2f);
-                Require(!game.RampRequested && ramp.Moving && ramp.Progress<progress && game.DoorOpen,
-                    "exterior control reverses a moving ramp without sealing prematurely");
-                yield return Tap(Key.E);
-            }
-            for(int i=0;i<160 && ramp.Moving;i++) yield return null;
-            Require(!ramp.Moving && !ramp.Interlock.enabled && ramp.Safe==!open && game.DoorOpen==open &&
-                ramp.Aperture==(open?1:0) && game.HatchAperture==0 && game.seal.enabled,
-                "stern "+(open?"open":"sealed")+" with side hatch closed");
-            if(open)
-            {
-                yield return new WaitForSeconds(1.6f);
-                Require(game.OnSuit && game.Atmosphere.Exposed(ShipAir.Room.Cargo) &&
-                    game.Atmosphere.Oxygen(ShipAir.Room.Cargo)<1 && Mathf.Abs(game.damage.PressureDelta)<1,
-                    "open stern exposes the loading deck and uses suit oxygen");
-                if(game.Bay.CargoDoor.Aperture==0)
-                    Require(!game.Atmosphere.Exposed(ShipAir.Room.Cabin) &&
-                        !game.Atmosphere.Exposed(ShipAir.Room.Engineering) &&
-                        game.Atmosphere.Pressure(ShipAir.Room.Cabin)>100 &&
-                        game.Atmosphere.Pressure(ShipAir.Room.Engineering)>100,
-                        "closed cargo gate preserves air in engineering and accommodation");
-            }
-            else if(!exterior)
-            {
-                for(int i=0;i<400 && (game.OnSuit || game.CabinOxygen<80);i++) yield return null;
-                Require(!game.OnSuit && game.CabinOxygen>=80,"sealed bay restores breathable cabin air");
-            }
+            yield return CargoGate(false);
         }
 
-        static IEnumerator DescendStern(bool inspect)
+        static IEnumerator LowerRamp()
         {
-            var ramp=(CargoRamp)game.CargoRamp;
-            yield return Walk(Lane,-16.6f);
-            var toe=ramp.Tip;
-            if(inspect)
-            {
-                yield return Aim(toe+Vector3.up*.55f);
-                Capture("ramp-down");
-                CheckSternWeather();
-            }
-            yield return Walk(Lane,-20.2f);
-            Require(game.Feet.Grounded && game.Outside && game.Recovery==0,"boots supported on stern ramp");
-            yield return Walk(0,toe.z-1);
-            Require(game.Feet.Grounded && game.Outside && game.Recovery==0,"leave stern on dry ground");
-            if(inspect)
-            {
-                yield return Aim(new Vector3(0,1,-17.6f));
-                Capture("ramp-exterior");
-                yield return Walk(2.9f,toe.z-1);
-                yield return CycleRamp(false,true);
-                yield return Aim(new Vector3(.75f,.55f,-17.6f));
-                Capture("stern-closed");
-                yield return CycleRamp(true,true);
-                yield return Walk(2.9f,ramp.Tip.z-1);
-            }
-        }
-
-        static IEnumerator ClimbStern(bool photograph)
-        {
-            var toe=game.CargoRamp.Tip;
-            yield return Walk(0,toe.z-1);
-            if(photograph)
-            {
-                yield return Aim(new Vector3(0,1,-17.6f));
-                Capture("ramp");
-            }
-            yield return Walk(Lane,-20.2f);
-            Require(game.Feet.Grounded && game.Outside && game.Recovery==0,"walk up the deployed ramp");
-            yield return Walk(Lane,-16.6f);
-            Require(game.Feet.Grounded && !game.Outside && game.Recovery==0,"walk aboard through the stern");
+            yield return Walk(1.2f,-6.6f);
+            yield return Aim(Panel("Ramp",2));
+            Require(game.Prompt.Contains("Lower stern ramp"),"ramp switch in reach");
+            yield return OpenDoor(()=>game.RampRequested);
+            yield return Until(()=>game.CargoRamp.Open,20,"ramp down");
+            yield return Walk(1,-8.3f);
+            yield return Aim(Panel("Ramp",2));
+            Require(game.RampBlocked && game.Prompt.Contains("Stand clear"),"pilot stands in the sweep");
+            yield return Tap(Key.E);
+            yield return new WaitForSeconds(.5f);
+            Require(game.CargoRamp.Open && game.RampRequested,"occupied ramp stays open");
+            yield return Walk(.45f,-6.6f);
         }
 
         static IEnumerator Lift()
@@ -224,7 +91,7 @@ namespace Heliopause
 
         static IEnumerator CheckLaunchInterlock()
         {
-            bool stern=Fleet.Active==ShipType.Sounder;
+            bool stern=Fleet.Active==ShipType.Dray;
             bool Open() => game.DoorOpen && !game.DoorsLocked && (stern ?
                 game.CargoRamp.Open && !game.SideHatchOpen : game.HatchAperture==1 && !game.RampUnsealed);
             string door=stern?"stern ramp":"side hatch";
@@ -277,7 +144,7 @@ namespace Heliopause
             Require(game.DoorOpen && game.OnSuit && game.Atmosphere.Exposed(ShipAir.Room.Cabin) &&
                 (stern ? game.CargoRamp.Moving : game.HatchAperture is >0 and <1),
                 "seal command leaves crew on suit air while doors move");
-            for(int i=0;i<160 && game.DoorOpen;i++) yield return null;
+            for(int i=0;i<600 && game.DoorOpen;i++) yield return null;
             Require(game.DoorsLocked && !game.DoorOpen && game.seal.enabled && game.HatchAperture==0 &&
                 (!stern || game.CargoRamp.Safe && !game.RampRequested && game.Bay.CargoDoor.Aperture==0),
                 "all openings closed and locked in flight");
@@ -285,34 +152,17 @@ namespace Heliopause
             {
                 game.UnlockDoors();
                 Require(game.ToggleCargoRamp() && game.RampRequested,"redeploy the stern while airborne");
-                for(int i=0;i<160 && !game.CargoRamp.Open;i++) yield return null;
-                Require(game.CargoRamp.Open && game.CargoRamp.SlopeDegrees==0 && game.Hovering,
-                    "airborne slides stay level without a ground contact");
+                for(int i=0;i<600 && !game.CargoRamp.Open;i++) yield return null;
+                Require(game.CargoRamp.Open && Mathf.Abs(game.CargoRamp.SlopeDegrees-game.Model.Rig.Plan.ramp.slope)<1.2f && game.Hovering,
+                    "airborne ramp holds its planned slope without a ground contact");
                 Require(game.SealDoors(),"captain can close a clear airborne ramp");
-                for(int i=0;i<160 && !game.CargoRamp.Safe;i++) yield return null;
+                for(int i=0;i<600 && !game.CargoRamp.Safe;i++) yield return null;
                 Require(game.CargoRamp.Safe && game.DoorsLocked,"seal completed while hovering");
             }
             for(int i=0;i<400 && (game.OnSuit || game.CabinOxygen<80);i++) yield return null;
             Require(!game.OnSuit && game.CabinOxygen>=80 && game.DoorsLocked && game.Hovering,
                 "air returns after the physical seal engages");
             yield return Tap(Key.H);
-        }
-
-        static IEnumerator CheckRampClearance()
-        {
-            // The switch is physically reachable from the threshold. Attempt
-            // closure with the player's actual collision capsule in the sweep.
-            yield return Walk(1,-17.35f);
-            yield return Aim(CargoRamp.InsideButton);
-            var eye=game.eyes.transform;
-            var ramp=(CargoRamp)game.CargoRamp;
-            Require(ramp.Blocked(game.transform.position) && ramp.Aim(new Ray(eye.position,eye.forward)) &&
-                game.Prompt.Contains("Stand clear"),
-                "player occupies ramp sweep within reach of control");
-            yield return Tap(Key.E);
-            yield return new WaitForSeconds(.5f);
-            Require(ramp.Open && game.RampRequested && game.DoorOpen,"occupied ramp does not close on the pilot");
-            yield return Walk(1,-16.6f);
         }
     }
 }

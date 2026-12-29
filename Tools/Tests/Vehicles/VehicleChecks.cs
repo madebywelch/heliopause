@@ -69,7 +69,7 @@ namespace Heliopause
             Time.captureDeltaTime=1f/30;
             for(int i=0;i<20;i++) yield return null;
             for(int i=0;i<40;i++) yield return null;
-            Require(game.Trike!=null,"a Sounder carries its trike");
+            Require(game.Hull==ShipType.Dray && game.Trike!=null,"a Dray carries its trike");
             Require(LandingSite.Current.East==LandingSite.DriveEast && LandingSite.Current.North==LandingSite.DriveNorth,
                 $"the recorded trike clearing is available, landed at {LandingSite.Current.East}, {LandingSite.Current.North}");
             // The replay wants the ship exactly as it lands, so it goes first.

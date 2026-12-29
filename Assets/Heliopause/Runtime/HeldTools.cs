@@ -254,7 +254,7 @@ namespace Heliopause
             for(int i=0;i<v.Length;i++) bounds.Encapsulate(v[i]=rotation*v[i]);
             float size=Min((width-20)/bounds.size.x,(height-20)/bounds.size.y);
             var center=new Vector3(width/2,height/2,0)-bounds.center*size;
-            var objective=center+rotation*new Vector3(0,.115f,.1045f)*size;
+            var objective=center+rotation*new Vector3(0,.115f,.0988f)*size;
             var inverse=Quaternion.Inverse(rotation);
             for(int i=0;i<v.Length;i++)
             {
@@ -579,11 +579,9 @@ namespace Heliopause
         {
             var clump=new FoamClump { At=new Vector3(1,2,3), Scale=.3f };
             void Lump(float x,float y,float z,float r) => clump.Add(new Vector3(x,y,z)*.001f,r*.001f);
-            Lump(8,195,166,7); Lump(-7,175,170,8); Lump(10,178,160,7); Lump(-9,190,156,7); Lump(-3,168,163,7);
-            Lump(1,160,160,5); Lump(2,151,159,4); Lump(9,195,140,6); Lump(-10,176,138,6); Lump(-4,171,146,6);
-            Lump(-25,163,34,9); Lump(-30,150,33,8); Lump(-33,137,32,7); Lump(-34,125,31,5); Lump(-20,169,38,8); Lump(-12,174,46,7);
-            Lump(-28,158,-22,8); Lump(-34,147,-23,6); Lump(-36,138,-23,5);
-            Lump(25,99,30,8); Lump(30,108,27,6);
+            // A crust behind the mouth, and one run down the can. Hose, screws and collar stay clear.
+            Lump(6,192,163,5); Lump(-7,178,166,6); Lump(8,178,158,5); Lump(-8,188,155,5); Lump(-2,173,160,6); Lump(1,167,157,4);
+            Lump(-27,160,30,6); Lump(-31,151,30,6); Lump(-33,141,29,5); Lump(-34,132,28,4);
             clump.Rest();
             var mesh=clump.Detach();
             var t=Child(can,"Old foam");
@@ -872,96 +870,6 @@ namespace Heliopause
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
             }
 
-            void Receiver()
-            {
-                // The front shell seats on the gasket. The rear enclosure
-                // stops at the seal, leaving the ceramic shoulder exposed.
-                Body(Alloy,new(0,62,3),73,49,13,18,4,Vertical);
-                Body(Alloy,new(0,124,16),211,125,43,22,10);
-                Body(Rubber,new(0,124,-6),213,126,6,22,1.2f);
-                Body(Pale,new(0,124,-17),211,124,20,21,6);
-                Body(Rubber,new(0,124,-26),192,109,10,14,4);
-                Body(Alloy,new(0,124,-31),184,101,4,10,1.8f);
-                Body(Glass,new(0,124,-33),177,94,1.6f,7,.65f);
-                Body(Alloy,new(0,186,11),86,14,34,6,3);
-                Body(Rubber,new(0,193,11),78,27,4,9,1.2f,Vertical);
-                Body(Lens,new(0,195,11),70,21,1.8f,8,.7f,Vertical);
-                Body(Alloy,new(0,124,38),130,90,6,18,2);
-                Body(Rubber,new(0,124,41),114,73,5,16,2);
-                Body(Glass,new(0,124,44),108,68,2.8f,14,1);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    // Raised protective rails keep the sensor window off
-                    // the ground when the unit is laid on its face.
-                    Body(Rubber,new(s*67,184,12),43,30,9,9,3,Vertical);
-                    for(int i=-2;i<=2;i++)
-                        Body(Alloy,new(s*67+i*7,188,12),3.6f,21,3,1.5f,1,Vertical);
-                    Body(Rubber,new(s*103,124,6),14,82,64,6,5);
-                    Body(AmberSeal,new(s*103,124,-25),11,68,6,5,2);
-                    for(int j=-4;j<=4;j++)
-                        Body(Alloy,new(s*103,124+6*j,-28),8,2,1.8f,.85f,.5f);
-                    for(int h=-1;h<=1;h+=2)
-                    {
-                        var at=new Vector3(s*96,124+h*48,-26);
-                        Body(Rubber,at,8,8,2.8f,4,.88f);
-                        Body(Steel,at-Vector3.forward,5.6f,5.6f,2.3f,2.8f,.61f);
-                        Body(Rubber,at-Vector3.forward*2,3,1,1,.43f,.28f,Quaternion.Euler(0,0,28*s*h));
-                    }
-                }
-            }
-
-            void Scope()
-            {
-                Body(Alloy,new(0,79,5),44,40,78,10,5);
-                void Tube(int mat,float z,float d,float length,float bevel) =>
-                    Body(mat,new(0,115,z),d,d,length,d*.5f,bevel);
-                Tube(Pale,16,84,132,9);
-                // Saddle clamps and the two through bolts carry the load
-                // into the handle without cutting into the optical tube.
-                for(int s=-1;s<=1;s+=2)
-                {
-                    float z=5+s*27;
-                    Tube(Alloy,z,86,8,1.6f);
-                    Tube(Steel,z,86.4f,1.2f,.42f);
-                    for(int side=-1;side<=1;side+=2)
-                    {
-                        var across=Quaternion.Euler(0,side*90,0);
-                        var seat=new Vector3(side*22,70,z);
-                        Body(Rubber,seat,11,11,2,5.5f,.8f,across);
-                        Body(Steel,seat+Vector3.right*side,7,7,2.5f,3.5f,.8f,across);
-                        Body(Rubber,seat+Vector3.right*side*2,3.2f,3.2f,1,1.6f,.4f,across);
-                    }
-                }
-                Tube(Alloy,79,92,28,3);
-                Tube(AmberSeal,64,91,5,1);
-                Tube(Rubber,77,93,12,1);
-                for(int i=0;i<36;i++)
-                {
-                    var q=Quaternion.Euler(0,0,360*i/36);
-                    Body(Alloy,new Vector3(0,115,77)+q*Vector3.up*46.5f,4.4f,2.8f,11,1.25f,1,q);
-                }
-                Tube(Steel,86,93,2.5f,.9f);
-                Tube(Rubber,93,96,14,3);
-                Tube(Alloy,99,85,5,2);
-                Tube(Steel,101,78,2,.7f);
-                Tube(Glass,102,74,2.8f,1.2f);
-                Tube(Lens,103,64,3,1.4f);
-                Tube(Alloy,-48,81,16,3);
-                Tube(Rubber,-65,72,24,4);
-                for(int i=0;i<48;i++)
-                {
-                    var q=Quaternion.Euler(0,0,360*i/48);
-                    Body(Alloy,new Vector3(0,115,-65)+q*Vector3.up*36,2.45f,2.45f,17,1.1f,.8f,q);
-                }
-                Tube(AmberSeal,-77,71,3,1);
-                Tube(Alloy,-83,64,10,2);
-                Tube(Rubber,-94,72,18,6);
-                Tube(Alloy,-102,57,4,1.9f);
-                Tube(Glass,-104,50,2,1);
-                Tube(Lens,-105,44,2,1);
-            }
-
-            // A squat can on its side of the fist, a short trigger and a bent nozzle.
             // A dense puck in a thin sleeve, as wide as the glass of the socket.
             void Refill()
             {
@@ -971,41 +879,6 @@ namespace Heliopause
                 Ring(AmberSeal,80,44,6,1.6f);
                 Ring(Alloy,149,45,8,2.4f);
                 Ring(Rubber,155,30,6,2);
-            }
-
-            void Sprayer()
-            {
-                void Ring(int mat,float y,float d,float length,float bevel) => Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);
-                void Tube(int mat,float y,float z,float d,float length,float bevel) => Body(mat,new(0,y,z),d,d,length,d*.5f,bevel);
-                Ring(Alloy,66,76,10,3);
-                Ring(Pale,116,86,88,15);
-                Ring(AmberSeal,86,87,11,2);
-                Ring(Rubber,149,87,7,3);
-                Ring(Alloy,159,68,14,6);
-                Ring(Steel,168,46,10,3);
-                // Valve head and the barrel to the front.
-                Body(Alloy,new(0,182,16),36,30,64,10,5);
-                Body(Rubber,new(0,199,6),23,9,46,4,2.4f);
-                Tube(Steel,184,62,24,36,3);
-                Tube(Rubber,184,92,29,26,4);
-                for(int i=0;i<4;i++) Tube(Alloy,184,83+i*6,30.5f,2.2f,.8f);
-                Tube(AmberSeal,184,110,30,6,1.6f);
-                Tube(Alloy,184,130,22,36,3);
-                Tube(Steel,184,154,17,16,2);
-                Tube(Rubber,184,168,20,13,3);
-                Tube(Glass,184,175,11,1.4f,.4f);
-                // The trigger in front of the first finger, under a guard.
-                Body(AmberSeal,new(0,44,32),13,40,9,4,2.4f,Quaternion.Euler(14,0,0));
-                Body(Alloy,new(0,36,50),9,56,5,2.2f,1.4f);
-                Body(Alloy,new(0,8,36),9,5,32,2.2f,1.4f);
-                // The window that shows how full it is.
-                Body(Alloy,new(0,118,-40),22,64,12,6,3);
-                Body(Glass,new(0,118,-46),13,54,2.4f,4,.8f);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    Body(Rubber,new(s*40,116,0),8,30,52,4,2.4f);
-                    for(int i=0;i<4;i++) Body(Alloy,new(s*44,98+i*13,0),2.4f,3,22,1,.8f);
-                }
             }
 
             // Six panels, folded flat under two straps.

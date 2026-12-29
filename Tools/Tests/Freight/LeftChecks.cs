@@ -111,6 +111,7 @@ namespace Heliopause
             var trike=game.Trike;
             var ledger=game.Manifest;
             var jobs=new[]{Shipment.EmptyBox(),Shipment.EmptyBox()};
+            jobs[0].Rest=new Vector3(1.23f,ShipCargo.Feet,2.42f);
             jobs[1].Slot=1;
             Require(ledger.Restore(jobs,ledger.Credits),"both cases aboard");
             string parcel=ledger[0].Contents;
@@ -124,8 +125,9 @@ namespace Heliopause
 
         static IEnumerator Voyage(CargoTrike trike,CourierManifest ledger,string parcel)
         {
-            Require(ledger.Act(game,0,FreightAction.Release,game.FreightPeer,0,default,default) &&
-                ledger.CarriedBy(game.FreightPeer)?.Slot==0,"take the first case off the deck");
+            Stand(new Vector3(.15f,.09f,2.9f));
+            yield return null;
+            yield return OnDeck(0,false);
             var ground=game.Spot(new Vector3(14,0,-4),Quaternion.identity);
             Require(ledger.Act(game,0,FreightAction.SetDown,game.FreightPeer,0,ground,default),"set the case down beside the Dray");
             Require(ledger[0].Stage==FreightStage.Ground && ledger.CarriedBy(game.FreightPeer)==null && !ledger.Unsecured && game.Mass.CargoKg==ledger[1].Kilograms,"off the ship's weight");

@@ -10,6 +10,7 @@ export default {
   keywords: [
     "Almanac F1 touchpad scanner jump uphill",
     "Mac macOS Windows requirements take off lift off launch",
+    "automatic resolution picture size blurry graphics vsync Match the screen",
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation PS5 DualSense red light bar xbox screenshot picture photo shot note review",
@@ -18,7 +19,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0230",
+  changed: "0231",
   related: ["swift", "vesper"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:

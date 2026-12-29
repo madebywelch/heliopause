@@ -9,7 +9,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0204",
+  changed: "0231",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -23,9 +23,10 @@ export default {
         ["Rock takes", `about ${round(hose.rockSlower)}`, "times as long as soil"],
       ]
     : [omitted],
+  // Runtime/ToolCasting.cs (Mover) and MoverRig.cs.
   hero: {
     src: "/dig-hero.webp",
-    alt: "The soil hose points into a fresh hole in a meadow, its canister full of brown earth.",
+    alt: "The soil hose has two grips, a ring of lights around the wide nozzle and a clear canister partly filled with earth.",
   },
   drawing: {
     src: "/hose-sounds.svg",

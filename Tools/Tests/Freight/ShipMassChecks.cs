@@ -17,10 +17,10 @@ namespace Heliopause
             var start=game.Mass;
             var manifest=game.Freight;
             Check(manifest.Count==0 && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
-            Check(start.CellKg==(game.Hull==ShipType.Sounder?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
+            Check(start.CellKg==(game.Hull==ShipType.Dray?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
             float pack=game.Pack.Store.Kg+game.Stores.Kg;
             Check(Mathf.Abs(start.StoreKg-HomeLedger.Issued-pack)<.1f,"provisions include pack and stores");
-            Check(game.Hull==ShipType.Sounder ? start.TrikeKg>0 && start.AccelerationScale<1 :
+            Check(game.Hull==ShipType.Dray ? start.TrikeKg==game.Trike.Kilograms+game.Drover.Kilograms && start.AccelerationScale<1 :
                 start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
                 "correct hull and vehicle at spawn");
 
@@ -64,7 +64,7 @@ namespace Heliopause
                 float seconds=0;
                 for(;seconds<200 && path.Altitude<Squall.AtmosphereTop;seconds+=1f/60)
                     ProximityFlight.Fly(path,Quaternion.Euler(-nose,0,0),input,Expedition.LimitAt(game.Limiter),false,1f/60,
-                        accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
+                        accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale,lift:mass.Lift);
                 Check(seconds<100,$"{name} took {seconds:F0} s to reach space with a full hold");
                 Debug.Log($"PASS {name} takes a full {game.Model.name} of {mass.Kilograms:F0} kg to space in {seconds:F0} s");
             }
@@ -87,7 +87,7 @@ namespace Heliopause
             var bike=ShipMass.VehicleKg(TrikeTether.Capacity,2);
             Check(ShipMass.VehicleKg(0,2)<bike,"breathing air adds mass");
             Check(bike==287 && bike-ShipMass.VehicleKg(TrikeTether.Capacity,0)==2*FuelCell.Kilograms,"each fitted cell adds 24 kg");
-            Check(new ShipMass(ShipType.Sounder,tanks,bike,0,2*FuelCell.Kilograms).Kilograms==new ShipMass(ShipType.Sounder,tanks,bike,0).Kilograms+48,
+            Check(new ShipMass(ShipType.Dray,tanks,bike,0,2*FuelCell.Kilograms).Kilograms==new ShipMass(ShipType.Dray,tanks,bike,0).Kilograms+48,
                 "spares in the dock add to the ship");
             var heavy=new ShipMass(ShipType.Kestrel,tanks,0,stock.Kilograms);
             // Building stock lies amidships, so only the rest of her resists a turn.
@@ -124,7 +124,7 @@ namespace Heliopause
             // Integrate the actual H controller with no wind or drag. The
             // cockpit estimate should remain conservative at low frame rates.
             float freight=3*(5+Shipment.Most*Stuff.LumpKg);
-            foreach(var mass in new[]{stock,new ShipMass(ShipType.Sounder,tanks,bike,freight),heavy})
+            foreach(var mass in new[]{stock,new ShipMass(ShipType.Dray,tanks,bike,freight),heavy})
             {
                 const float dt=1f/30;
                 float speed=800,distance=0;

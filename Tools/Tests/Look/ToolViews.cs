@@ -9,7 +9,7 @@ namespace Heliopause
 {
     // The tools of the belt as a player meets them: at rest and at work in the hand,
     // close up from both sides, in the pack and lying on the ground.
-    // HELIOPAUSE_LOOK_VIEWS=tool-builder or tool-hose.
+    // HELIOPAUSE_LOOK_VIEWS=tool-builder, tool-hose, tool-monocular, tool-scanner or tool-foam.
     public static partial class LookViews
     {
         [LookView("tool-builder")]
@@ -17,6 +17,15 @@ namespace Heliopause
 
         [LookView("tool-hose")]
         static IEnumerator ToolHose(Vector3 spot,Vector3 light) => ToolSheet("tool-hose",Tool.Mover,spot);
+
+        [LookView("tool-monocular")]
+        static IEnumerator ToolMonocular(Vector3 spot,Vector3 light) => ToolSheet("tool-monocular",Tool.Monocular,spot);
+
+        [LookView("tool-scanner")]
+        static IEnumerator ToolScanner(Vector3 spot,Vector3 light) => ToolSheet("tool-scanner",Tool.Detector,spot);
+
+        [LookView("tool-foam")]
+        static IEnumerator ToolFoam(Vector3 spot,Vector3 light) => ToolSheet("tool-foam",Tool.Foam,spot);
 
         static IEnumerator ToolSheet(string label,Tool tool,Vector3 spot)
         {
@@ -37,7 +46,8 @@ namespace Heliopause
             Save(label+"-rest");
             Face(yaw,30);
             yield return Frames(30);
-            if(tool==Tool.Mover) Squeeze(MouseButton.Left);
+            if(tool is Tool.Mover or Tool.Foam) Squeeze(MouseButton.Left);
+            if(tool==Tool.Detector) Squeeze(MouseButton.Right);
             for(int i=0;i<75;i++) { Face(yaw+i*.2f,30); Press(); yield return Frames(1); }
             Save(label+"-work");
             Squeeze(null);

@@ -62,21 +62,6 @@ namespace Heliopause
             Require(Mathf.Abs(Stop(1.92f)-Stop(1.80f))<.02f,"the brake is as good on Lumen as on Vesper");
             Require(Stop(.80f)/Stop(1.80f) is >1.6f and <2.1f,$"braking from 9 m/s takes {Stop(1.80f):F1} m on Vesper and {Stop(.80f):F1} m on Rime");
 
-            // At a tilted seam the ray on the lower plate is already
-            // displaced along the slope. The tyre must still sit on the lip.
-            float worstGap=0;
-            for(int degrees=0;degrees<=35;degrees++)
-            {
-                float a=degrees*Mathf.Deg2Rad;
-                var axis=new Vector3(0,-Mathf.Sin(a),Mathf.Cos(a));
-                float step=.041f/axis.z;
-                float past=-step*axis.y;
-                float rise=CargoRamp.EdgeRise(past,axis);
-                worstGap=Mathf.Max(worstGap,Mathf.Abs(rise-step));
-                worstGap=Mathf.Max(worstGap,Mathf.Abs(CargoRamp.EdgeRise(past+.17f,axis)));
-            }
-            Require(worstGap<.0001f,"continuous tyre contact across all 36 ramp grades");
-
             // One rear wheel crosses the step while the other still rides
             // the upper plate. Compare camera tilt to the old point contact.
             foreach(int hz in new[]{30,60,120})
@@ -86,7 +71,7 @@ namespace Heliopause
                 for(int i=-hz/4;i<hz;i++)
                 {
                     float past=2.55f*i/hz;
-                    float drop=past<0?0:.041f-CargoRamp.EdgeRise(past,Vector3.forward);
+                    float drop=past<0?0:.041f*Mathf.Clamp01(past/.17f);
                     float roll=drop/(2*TrikeModel.HalfTrack);
                     seat.Sample(new Vector3(0,-drop*.25f,past),new Vector3(roll,1,0).normalized,1f/hz);
                     peak=Mathf.Max(peak,Mathf.Abs(seat.Up.x-previous));
@@ -234,12 +219,16 @@ namespace Heliopause
                 $"a trike on a leaning deck settles to {1000*parked.Left.Compression:F1} and {1000*parked.Right.Compression:F1} mm");
 
             // Each wheel answers for its own ground, on the deck, the treads and the soil past the tip.
-            var tip=CargoRamp.TipAt(1,17,out var tilt,out _);
-            var across=CargoTrike.Soil(tip,Quaternion.LookRotation(CargoRamp.Hinge-tip),tip);
-            Require(CargoTrike.Soil(new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.identity,tip)==Vector3.zero &&
-                CargoTrike.Soil(CargoRamp.Hinge+tilt*new Vector3(0,4,0),tilt*Quaternion.Euler(90,0,0),tip)==Vector3.zero &&
+            var hold=game.Hull.Garage;
+            var spec=game.Trike.Spec;
+            var tip=hold.Tip(1,17);
+            var tilt=Quaternion.LookRotation(hold.Hinge-tip);
+            Vector3 Soil(Vector3 p,Quaternion q,Vector3 end) => Vehicle.Soil(hold,spec,p,q,end);
+            var across=Soil(tip,tilt,tip);
+            Require(Soil(hold.Start(spec).position,Quaternion.identity,tip)==Vector3.zero &&
+                Soil(hold.Hinge+tilt*new Vector3(0,4,0),tilt*Quaternion.Euler(90,0,0),tip)==Vector3.zero &&
                 across.x==0 && across.y==1 && across.z==1 &&
-                CargoTrike.Soil(new Vector3(0,tip.y,tip.z+3),Quaternion.identity,CargoRamp.TipAt(0,0,out _,out _))==Vector3.one,
+                Soil(new Vector3(0,tip.y,tip.z+3),Quaternion.identity,hold.Hinge)==Vector3.one,
                 "soil is judged under each wheel");
 
             var wild=new TrikeSprings();

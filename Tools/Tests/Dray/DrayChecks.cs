@@ -96,7 +96,6 @@ namespace Heliopause
                 var at=Ship.Garage.Start(spec);
                 Require(at.position.x<0 && (spec==VehicleSpec.Trike ? at.position.z>0 : at.position.z<0),spec.Callsign+" starts to port with a clear lane to starboard");
                 Require(Ship.Garage.Holds(spec,at.position,at.rotation) && Ship.Garage.Serves(spec,at.position,at.rotation),"within reach of its line");
-                Require(!VehicleHold.Freighter.Holds(spec,at.position,at.rotation),"and not where a Sounder has room");
             }
             Require(Near(Ship.Garage.Tip(1,plan.ramp.slope),plan.ramp.toe,.25f),"an observer knows where the ramp ends");
             Levels();
@@ -353,7 +352,7 @@ namespace Heliopause
             }
             // One part alone, each in a run of its own beside the others. All of them without a name.
             string part=Environment.GetEnvironmentVariable("HELIOPAUSE_DRAY_PART") ?? "";
-            Require(part is "" or "aboard" or "trike" or "drover" or "flight" or "blows" or "wreck" or "saves" or "space",$"part '{part}' is known");
+            Require(part is "" or "ramp" or "aboard" or "trike" or "drover" or "flight" or "blows" or "wreck" or "saves" or "space",$"part '{part}' is known");
             bool Runs(string name) => part=="" || part==name;
             yield return Standing();
             if(Runs("aboard"))
@@ -362,10 +361,13 @@ namespace Heliopause
                 Rain();
                 yield return Inside();
                 yield return Hands();
+            }
+            if(Runs("aboard") || part=="ramp")
+            {
                 yield return Ramp();
                 yield return Vehicles();
-                yield return Stair();
             }
+            if(Runs("aboard")) yield return Stair();
             if(Runs("trike")) yield return Rolls(game.Trike,game.Drover);
             if(Runs("drover")) yield return Rolls(game.Drover,game.Trike);
             if(Runs("flight"))
@@ -1276,7 +1278,7 @@ namespace Heliopause
                 Require(store.Write(state),"a flight in the Dray can be saved");
                 var back=new JourneyStore(folder).Latest;
                 Require(back!=null,"and opens again, "+store.Problem);
-                Require(back.Hull==Ship && back.Version==JourneyRecord.Schema && !back.Sounder && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
+                Require(back.Hull==Ship && back.Version==JourneyRecord.Schema && back.Cells.Length>=4 && back.Trike.Present && back.Drover.Present,$"as ship {back.Ship} in version {back.Version}");
                 Require(back.Vessel.Present && (back.Vessel.Switches&1<<CabinSystems.SwitchIndex("Cab"))==0 && back.Vessel.CellDoor==game.Bay.Door.Open,"with her switches and doors");
                 game.systems.Toggle("Cab");
                 game.RestoreJourney(back);

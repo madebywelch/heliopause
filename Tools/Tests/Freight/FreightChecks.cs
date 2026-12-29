@@ -101,9 +101,6 @@ namespace Heliopause
         }
 
         // Walk through the actual collision geometry. No player position writes.
-        // The way through the hold, past both vehicles and the starboard pallets.
-        const float Lane=.6f;
-
         static float Slide()
         {
             bool laden=game.Cells.Held!=null || game.Freight.CarriedBy(game.FreightPeer)!=null;
@@ -225,7 +222,17 @@ namespace Heliopause
 
         static IEnumerator TakeHelm()
         {
-            yield return Walk(0,7.3f);
+            if(game.Hull==ShipType.Dray)
+            {
+                if(!game.Bay.Door.Open)
+                {
+                    yield return Walk(0,6);
+                    yield return UsePanel(new(.06f,1.3f,7.72f),"Open engineering door");
+                    yield return Until(()=>game.Bay.Door.Aperture==1,3,"the way to the helm is open");
+                }
+                yield return Walk(.05f,12.95f);
+            }
+            else yield return Walk(0,7.3f);
             yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
             Require(game.Prompt.Contains("Take the helm"),"helm in reach");
             yield return Tap(Key.E);
@@ -322,16 +329,18 @@ namespace Heliopause
             var cabin=game.systems;
             int credits=game.Freight.Credits;
             var water=cabin.Water;
-            cabin.Toggle("Basin tap");
+            bool basin=game.Hull.Plumbing==ShipType.Pipes.Basin;
+            string outlet=basin?"Basin tap":"Tap";
+            cabin.Toggle(basin?"Tap":"Basin tap");
             cabin.Toggle("Shower");
             cabin.Toggle("Flush");
             Require(cabin.Plumbing==0 && cabin.Water.Black==water.Black,
                 "retired fittings do not draw from the freighter tanks");
-            cabin.Toggle("Tap");
+            cabin.Toggle(outlet);
             yield return new WaitForSeconds(.4f);
-            Require(cabin.Water.Valid && cabin.IsOn("Tap") && cabin.Water.Black==water.Black &&
+            Require(cabin.Water.Valid && cabin.IsOn(outlet) && cabin.Water.Black==water.Black &&
                 cabin.Water.Fresh<water.Fresh && cabin.Water.Grey>water.Grey,
-                "the galley outlet draws fresh water into the grey tank");
+                $"{outlet} draws fresh water into the grey tank");
             var screen=game.avionics.transform.Find("MFD 2");
             var eye=game.eyes.transform.position;
             void Select(float x,float y) =>
@@ -342,7 +351,7 @@ namespace Heliopause
             Select(.124f,-.084f);
             yield return new WaitForSeconds(.25f);
             Require(cabin.Water.Valid && cabin.Water.Fresh==WaterState.FreshCapacity &&
-                !cabin.IsOn("Tap") && cabin.Water.Grey==0 && cabin.Water.Black==0 && game.Freight.Credits==credits,
+                !cabin.IsOn(outlet) && cabin.Water.Grey==0 && cabin.Water.Black==0 && game.Freight.Credits==credits,
                 "depot closes the outlets and services all three tanks without altering trade balance");
             Select(-.023f,.123f);
         }
@@ -393,15 +402,15 @@ namespace Heliopause
         }
 
         // Aim beside the walking lane. After flight the case itself is the target.
-        static Vector3 FloorSpot(int placed) => game.Hull.Stern ?
-            game.Hull.Floor+new Vector3(1.5f,0,(placed-1)*.7f) : game.Hull.Floor;
+        static Vector3 FloorSpot(int placed) => game.Hull==ShipType.Dray ?
+            new Vector3(1.23f,0,2.42f-placed*.8f) : game.Hull.Floor;
 
         static IEnumerator OnDeck(int slot,bool placing)
         {
             var ledger=game.Freight;
             var job=ledger[slot];
             var target=placing?FloorSpot(ledger.SecuredCount):job.Rest;
-            if(game.Hull.Stern) yield return Walk(Lane,target.z);
+            if(game.Hull==ShipType.Dray) yield return Walk(.15f,target.z+.48f);
             else yield return Walk(1.737f,-3.8f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
@@ -418,11 +427,11 @@ namespace Heliopause
                     !game.Tools.Carrying && CaseAt(job.Rest,.1f),"case visible where placed "+(slot+1));
                 if(ledger.SecuredCount==ledger.Count)
                 {
-                    if(game.Hull.Stern)
+                    if(game.Hull==ShipType.Dray)
                     {
                         Capture("loaded-cradle");
-                        yield return Walk(Lane,-18.3f);
-                        yield return Aim(new Vector3(0,.70f,-12.5f));
+                        yield return Walk(.45f,-2);
+                        yield return Aim(game.Freight[0].Rest);
                     }
                     else yield return Aim(new Vector3(1.737f,1.03f,-5.1f));
                     Capture("locked");
@@ -576,25 +585,22 @@ namespace Heliopause
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);
+            var requested=ShipType.Named(Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP"));
+            bool dray=requested==ShipType.Dray;
+            Require((dray || requested==ShipType.Kestrel) && game.Model.Type==requested && Fleet.Active==requested,"requested hull loaded");
+            Require(dray ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,
+                "only the Dray provides a cargo trike and a Drover");
+            Require(dray ? game.CargoRamp is { Safe:true } && game.Bay.CargoDoor is { Open:false, Aperture:0 } :
+                game.CargoRamp==null && game.Bay.CargoDoor==null,"only the Dray starts with a sealed ramp and bulkhead");
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="left")
             {
-                Require(game.Model.Type==ShipType.Dray && Fleet.Active==ShipType.Dray && game.CargoRamp is { Safe:true } &&
-                    game.Trike is { Docked:true } && game.Drover is { Docked:true },"the Dray starts with both vehicles and a sealed ramp");
                 yield return LeftBehind();
                 Complete();
                 yield break;
             }
-            bool sounder=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
-            Require((game.Model.Type==ShipType.Sounder)==sounder && Fleet.Active==game.Model.Type,"requested hull loaded");
-            Require(sounder ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,
-                "only the freighter provides a cargo trike and a Drover");
-            Require(sounder ? game.CargoRamp is { Safe:true } : game.CargoRamp==null,
-                "only Sounder starts with a sealed stern ramp");
-            Require(sounder ? game.Bay.CargoDoor is { Open:false, Aperture:0 } : game.Bay.CargoDoor==null,
-                "only Sounder starts with a sealed cargo gate");
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="doors")
             {
-                yield return OpenDoorFlight(sounder);
+                yield return OpenDoorFlight(dray);
                 Complete();
                 yield break;
             }
@@ -603,19 +609,22 @@ namespace Heliopause
             Require(ledger.Count==0 && FreightDepot.Attending(game) && game.systems.CanServiceWater,
                 "SITE services work with an empty hold");
             FootingWind();
-            CheckDryRooms();
+            if(!dray) CheckDryRooms();
             WadingSuit();
             WadingTrike();
             WadingMarks();
             ShipMassChecks.Run(game);
             yield return Supplies();
-            CheckGlass();
-            yield return RaiseScanner();
+            if(!dray)
+            {
+                CheckGlass();
+                yield return RaiseScanner();
+            }
             yield return TakeHelm();
-            if(sounder) yield return HelmRamp();
+            if(dray) yield return HelmRamp();
             yield return SurfacePins(destination);
             yield return Plot(destination);
-            if(sounder)
+            if(dray)
             {
                 yield return EnterHold(true);
                 TrikePhysics();
@@ -624,21 +633,30 @@ namespace Heliopause
                 yield return MakeWay(false);
                 yield return ServiceTrike();
                 yield return SwapCells();
-                yield return CycleRamp(true);
-                yield return CheckRampClearance();
+                yield return LowerRamp();
+                CheckSternWeather();
             }
-            int boxes=sounder?3:1;
+            int boxes=dray?3:1;
             for(int slot=0;slot<boxes;slot++)
             {
-                if(sounder) yield return DescendStern(slot==0);
+                if(dray)
+                {
+                    yield return Walk(.45f,-7);
+                    yield return Walk(.45f,game.CargoRamp.Tip.z-1.5f);
+                    Require(game.Outside && game.Feet.Grounded,"walk off the ramp");
+                }
                 else yield return DownLadder();
                 if(slot==0) yield return MapOnFoot();
                 if(slot==0) yield return BuyStock();
                 Require(ledger.Box(game.FreightPeer),"take a printed box");
                 yield return null;
-                if(sounder) yield return ClimbStern(slot==0);
+                if(dray)
+                {
+                    yield return Walk(.45f,-7);
+                    Require(!game.Outside && game.Tools.Carrying,"carry the case up the ramp");
+                }
                 else yield return ClimbLadder(false);
-                if(sounder && slot==0)
+                if(dray && slot==0)
                 {
                     yield return MakeWay(true);
                     yield return TrikeRun();
@@ -648,17 +666,18 @@ namespace Heliopause
             }
             Require(game.Route.DestinationSet && game.Route.TargetWorld==destination,
                 "loading cargo leaves the waypoint alone");
-            if(!sounder)
+            if(!dray)
             {
                 yield return Walk(1.35f,KestrelWalk.Entrance);
                 yield return Hatch();
+                yield return Walk(0,KestrelWalk.Entrance);
             }
             else
             {
-                yield return Walk(0,-10.55f);
-                yield return CargoGate(false,true);
+                yield return Walk(.1f,3.6f);
+                yield return CargoGate(true);
+                yield return Walk(0,6);
             }
-            yield return Walk(0,KestrelWalk.Entrance);
             Require(!game.SealDoors() && game.DoorOpen && !game.DoorsLocked,"remote seal requires a seated pilot");
             yield return TakeHelm();
             Capture("helm");
@@ -666,15 +685,15 @@ namespace Heliopause
             yield return Fly(destination);
             Require(ledger.Credits==expected && ledger.Count==boxes,
                 "the crossing keeps the cargo and balance");
-            if(sounder)
+            if(dray)
             {
-                yield return EnterHold(false);
-                yield return CycleRamp(true);
+                yield return EnterHold();
+                yield return LowerRamp();
             }
             else yield return Walk(0,KestrelWalk.Entrance);
             yield return OnDeck(0,false);
             Require(ledger.CarriedBy(game.FreightPeer).Own && ledger.Credits==expected,"ore box in hand after landing");
-            if(!sounder)
+            if(!dray)
             {
                 yield return DownLadder();
                 Require(ledger.CarriedBy(game.FreightPeer).Own,"carry the ore box outside on Ochre");

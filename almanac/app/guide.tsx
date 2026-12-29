@@ -7,9 +7,9 @@ const download = "https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe";
 export const shotReview =
   "Press U or Create on a PlayStation controller. Flying solo, middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. The game confirms when the report arrives. The makers store it privately and delete it after 365 days. Keep local discards your note and keeps the picture in Shots.";
 
-// Runtime/FlightOptions.cs and SettingsTable.cs.
+// Runtime/FlightOptions.cs, SettingsTable.cs and RenderScale.cs.
 export const refresh =
-  "In Display, Match the screen times each frame to the screen refresh. On Mac it switches on once when older settings are updated. You can turn it off again.";
+  "In Display, Match the screen times each frame to the screen refresh. On Mac it switches on when you update older settings. You can turn it off again. On Mac you can keep Match the screen on and set Picture size to Automatic in Graphics. When the graphics chip falls behind, the scene softens to keep motion smooth. Instruments stay sharp. Raise Smallest automatic size to keep more detail.";
 
 const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 

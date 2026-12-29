@@ -22,27 +22,24 @@ namespace Heliopause
             Require(done(),what+(done()?"":$", {game.Message}, \"{game.Prompt}\", feet {game.transform.position:F1}"));
         }
 
-        static IEnumerator OpenDoorFlight(bool sounder)
+        static IEnumerator OpenDoorFlight(bool dray)
         {
-            string door=sounder?"stern":"hatch";
-            bool Open() => sounder ? game.CargoRamp.Open : game.HatchAperture>.99f;
-            yield return OpenLanding(sounder);
+            string door=dray?"stern":"hatch";
+            bool Open() => dray ? game.CargoRamp.Open : game.HatchAperture>.99f;
+            yield return OpenLanding(dray);
             yield return Until(()=>game.Hovering && game.Local.Clearance>7,20,"a low hover",Key.Space);
             yield return Tap(Key.H);
             yield return new WaitForSeconds(3);
             var from=game.Local.Position;
 
             // In the hover, by hand or from the helm. The hold only loses a little pressure.
-            if(sounder)
+            if(dray)
             {
                 yield return Tap(Key.G);
                 yield return Until(Open,25,"G opens the stern in the hover");
                 yield return LeaveHelm();
-                yield return EnterHold(false);
-                yield return CargoGate(false,false);
-                yield return Walk(Lane,-11.5f);
-                yield return Walk(Lane,-15.8f);
-                yield return Walk(.25f,-16.5f);
+                yield return EnterHold();
+                yield return Walk(.45f,-7);
             }
             else
             {
@@ -50,21 +47,21 @@ namespace Heliopause
                 yield return Walk(.2f,-4.1f);
                 yield return Walk(1.45f,-4.1f);
                 yield return Aim(game.steps.HatchBounds.center);
-                Require(game.Prompt.StartsWith("E   Open the hatch"),"the hatch offers itself in flight, "+game.Prompt);
-                yield return Tap(Key.E);
+                Require(game.Prompt.Contains("Open the hatch"),"the hatch offers itself in flight, "+game.Prompt);
+                yield return OpenDoor(()=>game.HatchRequested);
                 yield return Until(Open,25,"E opens the hatch in the hover, steps first");
             }
             Require((game.Local.Position-from).magnitude<8 && game.Holding,$"the ship holds its place meanwhile, {(game.Local.Position-from).magnitude:F1} m");
             Capture("doors-hover");
 
             // Off the end of the treads.
-            yield return Turned(sounder?Vector3.back:Vector3.right);
+            yield return Turned(dray?Vector3.back:Vector3.right);
             yield return Until(()=>Falling!="Aboard",14,"walking on leads off the edge",Key.W);
             yield return Until(()=>Falling=="Afoot",8,"and ends on two feet on the ground below");
             Capture("doors-afoot");
             var stood=game.Rotation*game.transform.position+game.Local.Position;
             yield return Until(()=>(game.Rotation*game.transform.position+game.Local.Position-stood).magnitude>2.5f,6,"where they can walk",Key.W);
-            yield return Turned(sounder?Vector3.back:Vector3.right);
+            yield return Turned(dray?Vector3.back:Vector3.right);
             if(game.Prompt.Contains("Call the ship"))
             {
                 yield return Until(()=>!game.Outside,4,"hold E for pickup",Key.E);
@@ -77,7 +74,7 @@ namespace Heliopause
             }
             Require(!game.Outside && Falling=="Aboard" && !game.Lost,"E takes it");
 
-            if(!sounder)
+            if(!dray)
             {
                 yield return new WaitForSeconds(4);
                 Require(Open(),"the hatch stays open for whoever comes back");
@@ -85,32 +82,31 @@ namespace Heliopause
             }
 
             // Space, with the same doors still open.
-            yield return Walk(0,7.3f);
+            if(dray) Stand(game.Hull.Deck.HelmExit);
             yield return TakeHelm();
             Require(game.DoorOpen,$"the {door} is still open");
             yield return ReachOrbit(1);
             Require(game.InOrbit && game.DoorOpen,"and stays open into orbit");
             Require(game.Route.Select(1),"another world");
             yield return null;
-            float air=game.Atmosphere.Pressure(sounder?ShipAir.Room.Cargo:ShipAir.Room.Cabin);
+            float air=game.Atmosphere.Pressure(dray?ShipAir.Room.Cargo:ShipAir.Room.Cabin);
             yield return Tap(Key.J);
-            Require((game.Route.Assisting || game.Route.Active) && game.Message==(sounder?"STERN OPEN":"HATCH OPEN"),$"J says it once and goes to work, {game.Message}, {air:F0} kPa behind it");
+            Require((game.Route.Assisting || game.Route.Active) && game.Message==(dray?"STERN OPEN":"HATCH OPEN"),$"J says it once and goes to work, {game.Message}, {air:F0} kPa behind it");
             yield return Until(()=>game.Route.Active,12,"the warp starts with the "+door+" open");
             Require(game.Seat==Expedition.Station.Helm && !game.Lost,"whoever sits stays in the chair");
-            Require(game.Atmosphere.Pressure(ShipAir.Room.Engineering)>90 && game.Atmosphere.Exposed(sounder?ShipAir.Room.Cargo:ShipAir.Room.Cabin),"inner doors keep the rest");
+            Require(game.Atmosphere.Pressure(ShipAir.Room.Engineering)>90 && game.Atmosphere.Exposed(dray?ShipAir.Room.Cargo:ShipAir.Room.Cabin),"inner doors keep the rest");
             yield return new WaitForSeconds(2);
             Require(game.Route.Active && Open(),"still under way with the "+door+" open");
 
             // And one that is opened under way.
-            if(sounder)
+            if(dray)
             {
                 yield return Tap(Key.G);
                 yield return LeaveHelm();
-                yield return Walk(.2f,-4.1f);
-                yield return Walk(1.3f,-4.1f);
-                yield return Aim(game.steps.HatchBounds.center);
+                yield return ToLock();
+                yield return Walk(-1.3f,6.5f);
                 yield return Until(()=>game.CargoRamp.Safe,14,"G has shut the stern in warp");
-                yield return Aim(game.steps.HatchBounds.center);
+                yield return Aim(Panel("Crew door",1));
                 Require(game.Prompt.Contains("Everything loose goes out"),"in warp the hatch says what it costs, "+game.Prompt);
                 yield return Tap(Key.E);
                 yield return Until(()=>game.HatchAperture>.99f && game.Route.Active,25,"and opens");
@@ -119,9 +115,11 @@ namespace Heliopause
                 Require(!game.Outside && game.Recovery==0,$"they stay on it, {game.transform.position:F1}");
                 Capture("doors-warp-hatch");
             }
-            else yield return LeaveHelm();
-            yield return Walk(0,2.5f);
-            yield return Walk(0,7.3f);
+            else
+            {
+                yield return LeaveHelm();
+                yield return Walk(0,2.5f);
+            }
             yield return TakeHelm();
             if(game.Route.Active) yield return Tap(Key.J);
             yield return Until(()=>!game.Route.Active && game.InOrbit,30,"out of warp");
@@ -139,23 +137,23 @@ namespace Heliopause
 
         // Up with a door open and down again where the ground lies differently. The way
         // out has to reach it there as well.
-        static IEnumerator OpenLanding(bool sounder)
+        static IEnumerator OpenLanding(bool dray)
         {
-            if(!sounder)
+            if(!dray)
             {
                 yield return Walk(0,KestrelWalk.Entrance);
                 yield return Walk(1.35f,KestrelWalk.Entrance);
                 yield return Hatch();
                 yield return Walk(0,KestrelWalk.Entrance);
             }
-            var foot=game.steps.RampTip;
+            var foot=dray?game.CargoRamp.Tip:game.steps.RampTip;
             float before=Above(foot);
             yield return TakeHelm();
             yield return Tap(Key.I);
             yield return Until(()=>game.DriveReady && !game.Starting,30,"engines run");
             yield return Until(()=>game.Hovering && game.Local.Clearance>5,20,"off the ground",Key.Space);
             // Level, as the ramp is in flight, or on the steps of the last landing.
-            if(sounder)
+            if(dray)
             {
                 yield return Tap(Key.G);
                 yield return Until(()=>game.CargoRamp.Open,25,"the stern opens in the air");
@@ -177,7 +175,7 @@ namespace Heliopause
                 bool firm=true;
                 foreach(var pad in LandingGear.Feet) firm&=Mathf.Abs(Off(new Vector3(pad.x,feet,pad.z)))<.12f;
                 if(!firm) continue;
-                if(sounder)
+                if(dray)
                 {
                     // Check the ground across the stern toe too. It reaches well beyond the gear.
                     var toe=game.CargoRamp.Tip;
@@ -196,9 +194,9 @@ namespace Heliopause
             yield return Land(east,north);
             Require(game.DoorOpen,"she lands with the door open");
             yield return new WaitForSeconds(12);
-            var tip=sounder?game.CargoRamp.Tip:game.steps.RampTip;
+            var tip=dray?game.CargoRamp.Tip:game.steps.RampTip;
             Require(Mathf.Abs(Above(tip))<.12f,
-                $"and the {(sounder?"ramp":"stairs")} that stood in the air {(sounder?"come":"were left")} down onto the ground there, {Above(tip):F2} m above it, at the start {before:F2} m, slope {game.CargoRamp?.SlopeDegrees??game.steps.Incline:F1}");
+                $"and the {(dray?"ramp":"stairs")} that stood in the air {(dray?"come":"were left")} down onto the ground there, {Above(tip):F2} m above it, at the start {before:F2} m, slope {game.CargoRamp?.SlopeDegrees??game.steps.Incline:F1}");
             Capture("doors-landed-open");
             Require(game.SealDoors(),"the helm shuts it");
             yield return Until(()=>!game.DoorOpen && !game.OnSuit,60,"shut, and air again");

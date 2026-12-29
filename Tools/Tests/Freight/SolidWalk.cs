@@ -130,7 +130,7 @@ namespace Heliopause
             {
                 var root=trike.Root;
                 string inside=drawn.Inside(root.position+root.up*.73f,new(.29f,.34f,.87f),root.rotation);
-                if(inside!="" && !(where==climb && inside.StartsWith("Stern / Load slide"))) Require(false,$"{state}, trike {where} at {root.position:F2} is inside '{inside}'");
+                if(inside!="") Require(false,$"{state}, trike {where} at {root.position:F2} is inside '{inside}'");
             }
             IEnumerator Drive(Key way,float seconds,string where)
             {
@@ -157,10 +157,10 @@ namespace Heliopause
                 Require(Soil(new(x,ramp.Tip.y,ramp.Tip.z-2.5f),out var ground),state+", ground below the ramp");
                 trike.Root.SetPositionAndRotation(ground,Quaternion.LookRotation(Vector3.ProjectOnPlane(Vector3.forward,Up),Up));
                 Input(default,Key.W);
-                for(int i=0;i<240 && trike.Root.position.z<-15.6f;i++) { yield return null; Whole(climb); }
+                for(int i=0;i<240 && trike.Root.position.z<ramp.Sill.z+2;i++) { yield return null; Whole(climb); }
                 Input(default,Key.Space);
                 yield return new WaitForSeconds(.8f);
-                Require(trike.Root.position.z>-15.7f && trike.Inside,$"{state}, trike climbs the ramp {x:F1} m off its middle, now at {trike.Root.position:F2} beside "+
+                Require(trike.Root.position.z>ramp.Sill.z+1.9f && trike.Inside,$"{state}, trike climbs the ramp {x:F1} m off its middle, now at {trike.Root.position:F2} beside "+
                     string.Join(", ",Physics.OverlapBox(trike.Root.position+trike.Root.up*.73f+trike.Root.forward*.15f,new(.52f,.57f,1.1f),
                         trike.Root.rotation).Select(c=>c.name).Distinct()));
                 Input(default,Key.S);

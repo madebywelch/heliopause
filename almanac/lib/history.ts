@@ -23,7 +23,7 @@ const subjects: Record<string, RegExp> = {
   charger: /\bchargers?\b/i,
   drilling: /\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
-  home: /\b(?:(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  home: /\b(?:Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   room: /\b(?:home doors stay open|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   liquids: /\b(?:oil|brine)\b/i,

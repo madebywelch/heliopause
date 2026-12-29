@@ -15,8 +15,10 @@ typedef struct { char kind; uint64_t id, thread; double a, b, c, d; } Row;
 static Row *rows;
 static atomic_uint used;
 static atomic_ullong buffers;
+static _Thread_local bool drawing;
 
 static Row *add(char kind, uint64_t id, double a, double b) {
+    if (kind == 'M' || kind == 'D' || kind == 'B') drawing = true;
     unsigned i = atomic_fetch_add(&used, 1);
     if (i >= Limit) return NULL;
     uint64_t thread = 0;
@@ -35,7 +37,7 @@ static void replace(Class type, SEL name, id (^make)(IMP old)) {
 
 // D drawable: asked, received, presented. P present call. H its presented
 // handler: called, presented. M main thread. B command buffer:
-// commit, GPU start, GPU end, completed. S semaphore wait over 4 ms.
+// commit, GPU start, GPU end, completed. S main or drawing thread wait (4 ms to 2 s).
 // T own thread that woke late. V display link: callback, its display time.
 static void hookDrawable(Class type) {
     replace(type, @selector(present), ^id(IMP old) {
@@ -96,10 +98,12 @@ static void hook(void) {
 }
 
 static long waited(dispatch_semaphore_t signal, dispatch_time_t limit) {
+    // Idle workers can fill the trace before the last view.
+    if (!drawing) return dispatch_semaphore_wait(signal, limit);
     double began = CACurrentMediaTime();
     long result = dispatch_semaphore_wait(signal, limit);
     double ended = CACurrentMediaTime();
-    if (rows && ended - began > .004) add('S', 0, began, ended);
+    if (ended - began > .004 && ended - began < 2) add('S', 0, began, ended);
     return result;
 }
 __attribute__((used, section("__DATA,__interpose"))) static struct { const void *fresh, *old; }

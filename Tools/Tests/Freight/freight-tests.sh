@@ -12,44 +12,35 @@ method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     flight) : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
     doors) ;;
-    left)
-        [[ "${HELIOPAUSE_SHIP:-Dray}" == Dray ]] || { echo "left requires Dray." >&2; exit 2; }
-        HELIOPAUSE_SHIP=Dray ;;
     exits) method=Heliopause.ExitChecks.Start ;;
-    ramp)
-        [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Sounder." >&2; exit 2; }
-        method=Heliopause.CargoRampChecks.Start
-        HELIOPAUSE_SHIP=Sounder ;;
-    vehicles)
-        method=Heliopause.VehicleChecks.Start
-        # With -nographics, small rounding differences accumulate on the rough road.
-        drive=trike-drive.txt
-        if [[ "${HELIOPAUSE_HEADLESS:-0}" == 1 ]]; then drive=trike-drive-headless.txt; fi
-        export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/$drive"
-        HELIOPAUSE_SHIP=Sounder ;;
+    left|ramp|vehicles)
+        [[ "${HELIOPAUSE_SHIP:-Dray}" == Dray ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Dray." >&2; exit 2; }
+        HELIOPAUSE_SHIP=Dray
+        if [[ "$HELIOPAUSE_FREIGHT_TEST" == ramp ]]; then
+            method=Heliopause.CargoRampChecks.Start
+        elif [[ "$HELIOPAUSE_FREIGHT_TEST" == vehicles ]]; then
+            method=Heliopause.VehicleChecks.Start
+            # With -nographics, small rounding differences accumulate on the rough road.
+            drive=trike-drive.txt
+            if [[ "${HELIOPAUSE_HEADLESS:-0}" == 1 ]]; then drive=trike-drive-headless.txt; fi
+            export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/$drive"
+        fi ;;
     helm) method=Heliopause.HelmChecks.Start ;;
-    walk) method=Heliopause.WalkChecks.Start ;;
+    walk) method=Heliopause.WalkChecks.Start; : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
     # Compares what is drawn with what stops a suit. Takes any hull the game knows.
-    solid) : "${HELIOPAUSE_SHIP:=Sounder}" ;;
+    solid) : "${HELIOPAUSE_SHIP:=Dray}" ;;
     *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, doors, left, ramp, vehicles, helm, climb, walk, exits or solid." >&2; exit 2 ;;
 esac
-if [[ "$method" == Heliopause.ExitChecks.Start ]]; then
-    ships=(Swift Kestrel Sounder Dray Turnstone)
-    if [[ -n "${HELIOPAUSE_SHIP:-}" ]]; then ships=("$HELIOPAUSE_SHIP"); fi
-else
-case "${HELIOPAUSE_SHIP:-both}" in
-    both) ships=(Kestrel Sounder) ;;
-    Kestrel|Sounder) ships=("$HELIOPAUSE_SHIP") ;;
-    Dray) [[ "$method" == Heliopause.ClimbChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid || "${HELIOPAUSE_FREIGHT_TEST:-}" == left ]] || { echo "The Dray takes climb, solid or left." >&2; exit 2; }
-        ships=(Dray) ;;
-    # The helm run needs no hold, and the sweep takes any hull.
-    Surveyor) [[ "$method" == Heliopause.HelmChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] || { echo "Surveyor flies the helm run and the solid sweep only." >&2; exit 2; }
-        ships=(Surveyor) ;;
-    *) [[ "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] && ships=("$HELIOPAUSE_SHIP") ||
-        { echo "Expected HELIOPAUSE_SHIP=Kestrel, Sounder or both." >&2; exit 2; } ;;
+case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
+    walk/Kestrel) ships=(Kestrel) ;;
+    walk/*) echo "walk requires Kestrel." >&2; exit 2 ;;
+    exits/) ships=(Swift Kestrel Dray Turnstone) ;;
+    */both|*/) ships=(Kestrel Dray) ;;
+    */Kestrel|*/Dray|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)
+        ships=("$HELIOPAUSE_SHIP") ;;
+    *) echo "Unsupported hull for ${HELIOPAUSE_FREIGHT_TEST:-flight}: $HELIOPAUSE_SHIP" >&2; exit 2 ;;
 esac
-fi
 
 output=${HELIOPAUSE_FREIGHT_OUTPUT:-${TMPDIR:-/tmp}}
 base=$(cd "$output" && pwd)
@@ -82,7 +73,8 @@ sed -i.bak -E "s/^  productName: .*/  productName: HeliopauseFreightQA$$/" "$pro
 if [[ "$method" == Heliopause.ExitChecks.Start ]]; then
     cp Tools/Tests/Ramp/ExitChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
-    cp Tools/Tests/Ramp/CargoRampChecks.cs "$project/Assets/Heliopause/Runtime/"
+    export HELIOPAUSE_DRAY_PART=ramp
+    cp Tools/Tests/Ramp/CargoRampChecks.cs Tools/Tests/Dray/DrayChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
     cp Tools/Tests/Vehicles/*.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then

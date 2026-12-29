@@ -7,7 +7,7 @@ namespace Heliopause
 {
     public static partial class FreightChecks
     {
-        const float Gap=-14.9f; // Between the vehicles.
+        const float Gap=-.55f; // Between the vehicles.
 
         // Pull a nearly flat cell, dock it, bring back a spare. Real keys and
         // real walking, in the sealed hold.
@@ -19,16 +19,16 @@ namespace Heliopause
             void Hear(CellCue cue,Vector3 at) => cues.Add(cue);
             game.Cells.Cued+=Hear;
             FuelCell Dock(int slot) => ledger.At(CellPlace.Dock,game.FreightPeer,slot);
-            Vector3 Slot(int slot) => CellDock.Center+CellDock.Facing*(CellDock.Seat(slot)+Vector3.back*.055f);
-            var seat=VehicleSpec.Trike.Cells[0];
+            Vector3 Slot(int slot) => game.Hull.Garage.Cells+CellDock.Facing*(CellDock.Seat(slot)+Vector3.back*.055f);
+            var seat=VehicleSpec.Trike.Cells[1];
             Vector3 bay=trike.Root.TransformPoint(seat.position+seat.rotation*Vector3.back*.055f);
 
             Require(trike.Fitted==2 && Dock(0)?.Percent==100 && Dock(1)?.Percent==100 && Dock(2)==null,
                 "two cells fitted and two spares on charge");
             // Both bays have to be workable where the trike is parked at the start.
-            int port=Standing(VehicleSpec.Trike.Cells[0]), wall=Standing(VehicleSpec.Trike.Cells[1]);
-            Debug.Log($"PASS standing room at the berth: aisle bay {port} spots, wall bay {wall}");
-            Require(port>100 && wall>50,"room to stand at both fuel cell bays in the default berth");
+            int aisle=Standing(seat), wall=Standing(VehicleSpec.Trike.Cells[0]);
+            Debug.Log($"PASS standing room at the berth: aisle bay {aisle} spots, wall bay {wall}");
+            Require(aisle>100 && wall>50,"room to stand at both fuel cell bays in the default berth");
             // The one dock is drawn for whichever ship the pilot is aboard.
             foreach(var socket in game.Cells.Sockets)
             {
@@ -45,7 +45,7 @@ namespace Heliopause
             yield return Aim(bay);
             Require(game.Prompt.Contains("E   Release fuel cell 25%") && game.Prompt.Contains("F   Ride") &&
                 game.Prompt.Contains("Far side 25%"),"the bay offers its cell, the saddle and word of the far side");
-            var low=ledger.At(CellPlace.Bay,game.FreightPeer,0);
+            var low=ledger.At(CellPlace.Bay,game.FreightPeer,1);
             yield return Tap(Key.E);
             Require(game.Cells.Held==low && trike.Fitted==1 && trike.ChargeKWh==1.2f && game.Mass.Kilograms==mass,
                 "the cell leaves with its own charge and stays in the ship's mass");
@@ -59,7 +59,7 @@ namespace Heliopause
             }
             Require(latched,"the latch is heard from the bay it is on");
             float paired=trike.Strength;
-            var other=ledger.At(CellPlace.Bay,game.FreightPeer,1);
+            var other=ledger.At(CellPlace.Bay,game.FreightPeer,0);
             double kept=other.Charge;
             other.Charge=0;
             Require(paired is >.5f and <.8f && trike.Strength==1 && trike.Guide.Contains("flat"),"one charged cell limits the motor and none leaves only pushing");
@@ -77,8 +77,10 @@ namespace Heliopause
             yield return Tap(Key.F);
             Require(!trike.Riding,"set the cell down before riding");
 
-            Require(!game.Cells.AimFloor(new Ray(new Vector3(.6f,1.6f,-16.4f),new Vector3(0,-1,-.6f).normalized)) &&
-                game.Cells.Prompt.Contains("Too close to the ramp"),"the ramp sill refuses a cell and says why");
+            // Probe the deck inside the closed leaf, within the 55 cm exclusion at the sill.
+            var sill=new Vector3(.6f,1.6f,game.Hull.Aft.Sill.z+.45f);
+            Require(!game.Cells.AimFloor(new Ray(sill,Vector3.down)) && game.Cells.Prompt.Contains("Too close to the ramp"),
+                $"the ramp sill refuses a cell and says why, {game.Cells.Prompt}");
             yield return Aim(new Vector3(.2f,0,bay.z+.8f));
             Require(game.Prompt.Contains("E   Set down"),"clear deck accepts the cell");
             yield return Tap(Key.E);
@@ -92,7 +94,6 @@ namespace Heliopause
 
             yield return Walk(.45f,Gap);
             yield return Walk(-1.5f,Gap);
-            yield return Walk(-1.56f,CellDock.Center.z);
             yield return Aim(Slot(2));
             Require(game.Prompt.Contains("E   Dock fuel cell 25%"),"empty slot accepts the cell");
             cues.Clear();
@@ -111,7 +112,6 @@ namespace Heliopause
             Require(game.Cells.Held==spare,"take a full spare");
             yield return Aim(game.eyes.transform.position+new Vector3(1,.5f,0));
             Require(game.Prompt.Contains("Trike "),"a full one is sent to the trike");
-            yield return Walk(-1.5f,Gap);
             yield return Walk(.45f,Gap);
             yield return Walk(.45f,bay.z);
             yield return Aim(bay);
@@ -143,7 +143,7 @@ namespace Heliopause
             float eye=game.eyes.transform.position.y-game.transform.position.y;
             int n=0;
             for(float x=-2.1f;x<1.2f;x+=.1f)
-            for(float z=-16.8f;z<-10.4f;z+=.1f)
+            for(float z=game.Hull.Garage.Ends.x;z<game.Hull.Garage.Ends.y;z+=.1f)
             {
                 var feet=new Vector3(x,.03f,z);
                 float r=motor.radius+motor.skinWidth;

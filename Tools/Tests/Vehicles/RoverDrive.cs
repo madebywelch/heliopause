@@ -615,7 +615,7 @@ namespace Heliopause
         static string scrape;
 
         // The trike leaves past a parked Drover. Then the Drover goes up the
-        // Sounder's own stern ramp into its berth and out again, from the real
+        // Dray's stern ramp into its berth and out again, from the real
         // ground and at the steepest that the ramp of the Dray reaches. No ship a
         // player can fly has a steeper one. At 35 degrees the light worlds let a
         // vehicle fly off the hinge, and how it lands is chance.
@@ -646,7 +646,9 @@ namespace Heliopause
             ramp.Pose(1,slope);
             Physics.SyncTransforms();
             Vector3 toe=ramp.Tip;
-            float lane=rover.Spec.Hold.Start.position.x;
+            // Follow DrayChecks.Vehicles across the sill, clear of the port jamb.
+            const float lane=-.55f;
+            var berth=game.Hull.Garage.Start(rover.Spec).position;
             rover.Return();
             Leave(toe.z);
             rover.Stow(0,haul.fore);
@@ -660,17 +662,19 @@ namespace Heliopause
             int stuck=0;
             void Steer(Key pedal)
             {
-                float off=rover.Root.position.x-lane, slant=Vector3.SignedAngle(Vector3.forward,Vector3.ProjectOnPlane(rover.Root.forward,Vector3.up),Vector3.up);
+                float target=Mathf.Lerp(lane,berth.x,Mathf.InverseLerp(-7.4f,berth.z,rover.Root.position.z));
+                float off=rover.Root.position.x-target, slant=Vector3.SignedAngle(Vector3.forward,Vector3.ProjectOnPlane(rover.Root.forward,Vector3.up),Vector3.up);
                 float want=Mathf.Clamp(-off*28,-18,18)*(pedal==Key.W?1:-1)-slant;
                 Press(Mathf.Abs(want)<1.2f?new[]{pedal}:new[]{pedal,want*(pedal==Key.W?1:-1)>0?Key.D:Key.A});
                 float gap=Daylight();
                 if(gap<belly) (belly,worst)=(gap,scrape);
                 if(rover.Guide.Contains("blocked")) stuck++;
             }
-            float t=Go(14,None,()=> { Steer(Key.W); return rover.Root.position.z>rover.Spec.Hold.Start.position.z-.05f; });
+            float t=Go(14,None,()=> { Steer(Key.W); return rover.Root.position.z>berth.z-.05f; });
             Go(1,Halt);
             Note(rover.Inside && stuck==0 && belly>.10f,$"up the ramp in {t:F1} s to {rover.Root.position:F2}, blocked {stuck} frames, {1000*belly:F0} mm of daylight under the frame, least over {worst}, in its berth");
             belly=9;
+            stuck=0;
             float finish=toe.z-4;
             t=Go(14,None,()=> { Steer(Key.S); return rover.Root.position.z<finish; });
             Go(1,Halt);
@@ -682,6 +686,7 @@ namespace Heliopause
         {
             var trike=game.Trike;
             trike.Return();
+            Require(trike.RestorePark(new(.85f,0,trike.Root.position.z),Quaternion.Euler(0,180,0)),"the trike faces down the clear side of the hold");
             typeof(Vehicle).GetProperty("Riding").GetSetMethod(true).Invoke(trike,new object[]{true});
             trike.Solid=false;
             rover.Solid=true;
@@ -700,7 +705,7 @@ namespace Heliopause
                     if(!c.transform.IsChildOf(trike.Root)) Debug.Log($"BLOCKED by {c.name} of {c.transform.parent?.name}, {c.bounds}, at {trike.Root.position:F2}");
             }
             Press();
-            Note(stuck==0 && trike.Root.position.z<=toe-2 && rover.Inside,$"the trike drives from its berth to the ground in {t:F1} s past the parked Drover, blocked {stuck} frames");
+            Note(stuck==0 && trike.Root.position.z<=toe-2 && rover.Inside,$"the trike drives from the hold to the ground in {t:F1} s past the parked Drover, blocked {stuck} frames");
             trike.ReleaseRider();
             trike.Solid=false; // Out of the Drover's way.
             rover.Solid=!rover.Riding;
@@ -709,7 +714,8 @@ namespace Heliopause
         // Hands at the ramp switch bring home what cannot be driven.
         static void Fetched()
         {
-            var ramp=(CargoRamp)game.CargoRamp;
+            var ramp=game.CargoRamp;
+            var button=game.Model.Rig.Plan.Door("Ramp").panels[2].position;
             if(rover.Riding) rover.ReleaseRider();
             typeof(Expedition).GetProperty("Seat").SetValue(game,Expedition.Station.Walking);
             Require(Outside(game,game.Trike) && Outside(game,rover),"both stand outside");
@@ -717,11 +723,11 @@ namespace Heliopause
             rover.Root.SetPositionAndRotation(rover.Root.position+Up*2,rover.Root.rotation*Quaternion.Euler(0,0,178));
             for(int i=0;i<900 && !rover.Resting;i++) rover.Settle(1/60f);
             bool over=rover.Resting;
-            string shut=Look(new(1.45f,.09f,-16.2f),CargoRamp.InsideButton);
+            string shut=Look(new(1.2f,.09f,-6.6f),button);
             ramp.Pose(1,ramp.SlopeDegrees);
-            string one=Look(new(1.45f,.09f,-16.2f),CargoRamp.InsideButton);
+            string one=Look(new(1.2f,.09f,-6.6f),button);
             Call(game,"Winch");
-            string two=Look(new(1.45f,.09f,-16.2f),CargoRamp.InsideButton);
+            string two=Look(new(1.2f,.09f,-6.6f),button);
             Call(game,"Winch");
             Physics.SyncTransforms();
             Note(over && !shut.Contains("Winch") && one.Contains("R   Winch Trike home") && two.Contains("R   Winch Drover home") &&

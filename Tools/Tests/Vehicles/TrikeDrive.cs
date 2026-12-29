@@ -107,7 +107,7 @@ namespace Heliopause
         {
             var root=game.Trike.Root;
             game.GetComponent<CharacterController>().enabled=false;
-            game.transform.position=root.position-root.right*1.2f;
+            game.transform.position=root.position+root.right*1.2f;
             game.eyes.transform.SetPositionAndRotation(game.transform.position+Vector3.up*1.6f,
                 Quaternion.LookRotation(root.position+Vector3.up*.6f-game.transform.position-Vector3.up*1.6f));
             Physics.SyncTransforms();
@@ -171,14 +171,13 @@ namespace Heliopause
         static IEnumerator TrikeDrive(List<float[]> trace)
         {
             var trike=game.Trike;
-            // Where the trike stood in the build that was recorded.
-            var berth=(new Vector3(-.85f,TrikeModel.Deck,-13.45f),trike.Root.rotation);
+            var berth=game.Hull.Garage.Start(trike.Spec);
             var level=Quaternion.FromToRotation(Vector3.up,Quaternion.Inverse(LandingSite.Current.Pose)*Vector3.up);
             var at=new Vector3(70,24,-20);
             var road=Lay("Ocean island",Road,102,-6,102,.15f,at,level);
             foreach(float cargo in new[]{0f,37f})
             {
-                Stand(berth.Item1,berth.Item2);
+                Stand(berth.position,berth.rotation);
                 yield return Board(cargo);
                 game.enabled=false;
                 Moor();
@@ -204,7 +203,7 @@ namespace Heliopause
                 Object.DestroyImmediate(crate);
                 game.enabled=true;
                 yield return null;
-                Stand(berth.Item1,berth.Item2);
+                Stand(berth.position,berth.rotation);
                 typeof(CargoTrike).GetMethod("ReleaseRider",Hidden).Invoke(trike,null);
                 yield return null;
             }

@@ -13,7 +13,6 @@ namespace Heliopause
         {
             var eyes=new List<Vector3>{new(-.586f,1.65f,2.544f),new(.5f,1.65f,.6f),new(0,1.62f,5),new(0,1.6f,7.4f),
                 new(.5f,1.62f,-2.6f),new(0,1.6f,-6.2f)};
-            if(game.Model.Type.Stern) eyes.Add(new(0,1.62f,-13.5f));
             var rain=game.weather.Contact;
             bool wet=rain.gameObject.activeSelf, backs=Physics.queriesHitBackfaces;
             rain.gameObject.SetActive(true);
