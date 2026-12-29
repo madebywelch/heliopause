@@ -153,7 +153,7 @@ namespace Heliopause
                 }
                 if(!Check(game.Power.Live && game.systems.Board!=null && !game.Exterior && game.Seat==Expedition.Station.Walking,"room switches need power and a free hand")) yield break;
                 var first=Vector3.forward*(TouchPlate.Pitch*.5f);
-                var cab=new Vector3(.46f,3.90f,9.24f);
+                var cab=new Vector3(.46f,3.90f,9.15f);
                 var store=new Vector3(.48f,3.90f,8.36f);
                 var entry=new Vector3(1.25f,3.90f,10.46f);
                 var plates=game.Model.Rig.Plan.touchPlates;

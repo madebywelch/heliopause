@@ -100,8 +100,6 @@ namespace Heliopause
                 typeof(Elements).GetProperty("Warmth",Instance).SetValue(game.Elements,0f);
                 game.Wear(Outfit.None);
                 game.Pack.Reset();
-                game.Pack.Store.Slots[0]=ItemStack.Of(Inventory.Tool.Detector);
-                game.Pack.Store.Revision++;
                 string name=OceanWorld.Name(w);
                 var image=new Texture2D(960,540,TextureFormat.RGB24,false);
                 using var movie=File.Create(Path.Combine(Folder,name+".mjpeg"));
@@ -113,8 +111,6 @@ namespace Heliopause
                 {
                     for(int f=0;f<15*fps;f++)
                     {
-                        if(f==0) Press(Key.Digit1);
-                        if(f==1) Press();
                         if(f==fps*5) Press(Key.W);
                         if(f==fps*7) Press();
                         yield return Frames(1);

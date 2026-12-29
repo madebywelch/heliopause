@@ -79,7 +79,10 @@ namespace Heliopause
                 game.enabled=false;
                 for(int i=0;i<4;i++)
                 {
-                    var shoe=Undercarriage.Parts(i)[0].position;
+                    // Rig bodies move points in the ship's rest frame, including the sole.
+                    var rig=game.Model.Rig;
+                    var leg=rig.Plan.legs[i];
+                    var shoe=rig.Root.InverseTransformPoint(rig.Body(leg.foot).TransformPoint(leg.sole));
                     game.eyes.transform.position=On(Flat(shoe+new Vector3(0,0,1.4f)),1.6f);
                     yield return frames(3);
                     var m=Read(Flat(shoe),.30f);
@@ -99,9 +102,10 @@ namespace Heliopause
                 }
 
                 // A parked ship costs no redraws and its marks do not age.
+                int marks=land.Heavy.At(land.Heavy.Newest) is { held:true,lip:true } ? 5 : 4;
                 int version=land.Heavy.Version;
                 yield return frames(90);
-                Require(land.Heavy.Version==version && land.Heavy.Count==4,$"{name}: four dents, redrawn {land.Heavy.Version-version} times in three seconds at rest");
+                Require(land.Heavy.Version==version && land.Heavy.Count==marks,$"{name}: {marks} dents, redrawn {land.Heavy.Version-version} times in three seconds at rest");
 
                 yield return Gate(false);
                 if(kind==Kind.Rock)
@@ -125,7 +129,7 @@ namespace Heliopause
                     yield return Park(next);
                     parked=true;
                 }
-                Require(parked && land.Heavy.Count==8,$"the old marks stay when the ship leaves, {land.Heavy.Count} dents");
+                Require(parked && land.Heavy.Count==marks+4,$"the old marks stay when the ship leaves, {land.Heavy.Count} dents");
                 var other=new CrewShip(game);
                 var frame=Quaternion.Inverse(game.Rotation);
                 for(int i=0;i<20;i++)
@@ -138,7 +142,7 @@ namespace Heliopause
                 Log($"own {1000*depths[0]:F1} {1000*depths[1]:F1} {1000*depths[2]:F1} {1000*depths[3]:F1} mm, seen by another player {1000*seen[0]:F1} {1000*seen[1]:F1} {1000*seen[2]:F1} {1000*seen[3]:F1} mm");
                 bool agree=true;
                 for(int i=0;i<4;i++) agree&=Mathf.Abs(seen[i]-depths[i])<.12f*depths[i]+.001f;
-                Require(agree && land.Heavy.Count==8,"another player's copy of the ship finds the same marks from its pose alone");
+                Require(agree && land.Heavy.Count==marks+4,"another player's copy of the ship finds the same marks from its pose alone");
                 other.Dispose();
                 yield return frames(3);
 

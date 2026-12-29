@@ -13,7 +13,7 @@ namespace Heliopause
     // awkward landings in DentTrials.cs.
     public static partial class RutChecks
     {
-        static readonly (int world,Kind kind)[] Grounds={(1,Kind.Sand),(1,Kind.Soil),(0,Kind.Grass),(0,Kind.Mud),(3,Kind.Snow),(1,Kind.Gravel),(0,Kind.Rock)};
+        static readonly (int world,Kind kind)[] Grounds={(1,Kind.Sand),(1,Kind.Soil),(0,Kind.Grass),(0,Kind.Mud),(3,Kind.Snow),(1,Kind.Gravel),(OceanWorld.Ochre,Kind.Rock)};
         static LandingGear Undercarriage => game.damage.skin.GetComponent<LandingGear>();
 
         static object Hidden(string name,params object[] with) =>
@@ -127,6 +127,7 @@ namespace Heliopause
                 yield return Sun(24);
                 yield return Gate(false);
                 yield return Toe("lifted");
+                if(kind==Kind.Sand) Require(Heavy.At(Heavy.Newest) is { held:false,lip:true },"the toe leaves its mark behind");
                 if(kind==Kind.Grass) yield return shot("grass-above-lifted",On3(tip+new Vector3(s*1.2f,0,-2.6f),3.4f),On3(tip+new Vector3(0,0,.2f),0),60);
 
                 // Put the ship down again near by and walk back.

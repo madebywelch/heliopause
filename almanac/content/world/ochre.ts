@@ -11,7 +11,7 @@ export default {
   keywords: ["sand planet", "hottest world", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
-  changed: "0238",
+  changed: "0242",
   related: ["cellarer", "ores", "system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -66,10 +66,19 @@ export default {
     {
       // Runtime/FloraPanewort.cs, FloraPanewortField.cs, CrewPlants.cs. Shore/Resources/FloraPanewort.shader.
       heading: "Panewort by lamplight",
-      body: "At night, sweep your lamp across the sand near a Cellarer town. The centres of Panewort discs reflect green light back at you like cats’ eyes. Frost dims the reflection.",
+      body: "The skirt around each disc blends into sand, rock or snow. At night, sweep your lamp across the sand near a Cellarer town. The centres of Panewort discs reflect green light back at you like cats’ eyes. Frost dims the reflection.",
       picture: {
         src: "/panewort-lamp.webp",
         alt: "Green points of light across rippled sand mark each Panewort in the lamp beam.",
+      },
+    },
+    {
+      // Runtime/DuskflakeSwarm.cs and ColonyDuskflake.cs.
+      heading: "Duskflakes at the flowers",
+      body: "After sunset, follow the silver Duskflakes from a Cellarer chimney to the Panewort bed. Watch them settle on the flowers to drink nectar.",
+      picture: {
+        src: "/panewort-flower.webp",
+        alt: "A white flower rises on a slender stem beside a green Panewort disc in the lamplight.",
       },
     },
     {

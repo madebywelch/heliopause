@@ -8,7 +8,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water"],
   since: "0119",
-  changed: "0238",
+  changed: "0241",
   related: ["turnstone", "wells", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action: "Collect oil by hand at the first seep or drill for either liquid in Turnstone.",
@@ -44,6 +44,15 @@ export default {
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
+      },
+    },
+    {
+      // Runtime/Rungs.cs (NeedsStrap, Canister).
+      heading: "Climb with the canister",
+      body: "Walk up to the side ladder with the canister in hand. It swings onto your back as you climb, leaving both hands free for the rungs.",
+      picture: {
+        src: "/doors-canister.webp",
+        alt: "A pilot climbs towards an open hatch with a white oil canister strapped across the pack.",
       },
     },
     {

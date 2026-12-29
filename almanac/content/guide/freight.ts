@@ -6,7 +6,7 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0236",
+  changed: "0241",
   summary: "Ship services show your load, repair bill and building supplies.",
   action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
   related: ["swift", "kestrel", "heron", "dray", "turnstone", "ores", "lumen", "home"],
@@ -49,7 +49,7 @@ export default {
     {
       // Runtime/Rungs.cs, CrewStay.cs, FlightRecord.cs and Burden.cs (Load includes the pack).
       heading: "Climb with cargo",
-      body: "On Dray, Turnstone, Heron or Kestrel, face the side ladder and walk forward with a case, fuel cell or building crate. Listen for the straps tightening as the load swings onto your back and easing as you step off. Every kilogram slows the climb, including what’s in your pack. Reload mid-climb and you return to the same rung with the load still strapped on. This works on your captain’s ladder too. Clear the bottom rung and you take it back in hand at your hip.",
+      body: "On Dray, Turnstone, Heron or Kestrel, face the side ladder and walk forward with a case, fuel cell, oil canister or building crate. Listen for the straps tightening as the load swings onto your back and easing as you step off. Every kilogram slows the climb, including what’s in your pack. Reload mid-climb and you return to the same rung with the load still strapped on. This works on your captain’s ladder too. Clear the bottom rung and you take it back in hand at your hip.",
       picture: {
         src: "/ladder-load.webp",
         alt: "A pilot grips the ladder below an open hatch with a rectangular load strapped to the pack.",

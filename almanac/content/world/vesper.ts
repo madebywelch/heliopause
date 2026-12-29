@@ -11,7 +11,7 @@ export default {
   keywords: ["starting planet", "first world"],
   order: 2,
   since: "0008",
-  changed: "0238",
+  changed: "0240",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -40,12 +40,12 @@ export default {
       },
     },
     {
-      // Runtime/FaunaDung.cs (Eaten, AimDung, Weather).
+      // Runtime/FaunaDung.cs (Eaten, AimDung, Weather), Wares.cs (GrazerDung).
       heading: "Collect dung before it rains",
-      body: "Look where Reedharts, Frostbacks, Ledgehorns or Ferndivers lie down after feeding. With empty hands, aim at a brown pat. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Sunshine dries it and rain washes it away.",
+      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a ragged brown pat flecked with chewed sedge. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Sunshine dries it and rain washes it away.",
       picture: {
         src: "/pasture-rest-2.webp",
-        alt: "A rounded brown pat on bare soil between green blades of grass.",
+        alt: "Pale strands of sedge stick out of a brown pat on bare soil between green blades of grass.",
       },
     },
     {

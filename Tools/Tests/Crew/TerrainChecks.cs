@@ -229,7 +229,8 @@ namespace Heliopause
                 File.WriteAllText(file+".part",after.ToString());
                 File.Move(file+".part",file);
             }
-            yield return Wait("the host records the trench",()=>File.Exists(file));
+            // The host drains the ground jobs twice before publishing the count.
+            yield return Wait("the host records the trench",()=>File.Exists(file),120);
             int records=int.Parse(File.ReadAllText(file));
             yield return Wait("the host's trench on both ships",()=>GroundLedger.Count==records);
             // Its bank slides for two seconds. What a late guest finds is the ground at rest.

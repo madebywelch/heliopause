@@ -131,7 +131,7 @@ def pieces(level):
                 out.append((name, o["body"], q, p, n, False))
     if lod is not None:
         for body, group, fin, P, N in R.OUT:
-            P, N = trim(P, N)
+            if body != "Door": P, N = trim(P, N)                            # it is the skin itself, outside what the lining leaves
             if len(P): out.append((group, body, fin, P, N, True))
     return h, out
 

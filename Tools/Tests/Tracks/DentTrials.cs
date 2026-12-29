@@ -68,8 +68,8 @@ namespace Heliopause
             if(!game.CargoRamp.Open) return;
             // Sample the lower edge of the hinged toe in its own frame.
             var lip=new Vector3[8];
-            for(int i=0;i<8;i++) lip[i]=new((i/3.5f-1)*1.9f,.05f,-8.8f);
-            float toe=Buried(game.Model.Rig.Body("Ramp toe"),lip);
+            for(int i=0;i<8;i++) lip[i]=DrayRamp.Heel+Vector3.right*((i/3.5f-1)*1.9f);
+            float toe=Buried(game.Model.Rig.Body("Ramp toe").GetComponentInChildren<MeshRenderer>().transform,lip);
             var up=Level*Vector3.up;
             var across=game.CargoRamp.Tip+Vector3.right*1.7f;
             var other=game.CargoRamp.Tip-Vector3.right*1.7f;
@@ -120,7 +120,7 @@ namespace Heliopause
         }
 
         // Drive a full load up over the toe with the keys and back down again.
-        static IEnumerator Over(Vehicle vehicle)
+        static IEnumerator Over(Vehicle vehicle,float empty)
         {
             void Press(params Key[] keys)
             {
@@ -157,7 +157,7 @@ namespace Heliopause
                 deepest=Mathf.Max(deepest,ramp.Sunk);
             }
             yield return Roll(Key.W,ramp.Tip.z+vehicle.Spec.HalfBase+.35f);
-            Log($"{name}: stands at {vehicle.Root.position-ramp.Tip:F2} from the toe with {Land().Vehicle(0).Kilograms:F0} kg, toe {1000*ramp.Sunk:F1} mm, empty {1000*before:F1}");
+            Log($"{name}: stands at {vehicle.Root.position-ramp.Tip:F2} from the toe with {Land().Vehicle(0).Kilograms:F0} kg, toe {1000*ramp.Sunk:F1} mm, empty {1000*empty:F1}");
             for(int i=0;i<vehicle.Spec.Wheels.Length;i++)
             {
                 var hub=vehicle.Root.TransformPoint(vehicle.Spec.Wheels[i].X,0,vehicle.Spec.Wheels[i].Z);
@@ -171,7 +171,7 @@ namespace Heliopause
             yield return Roll(Key.W,ramp.Tip.z+3);
             yield return Roll(Key.S,ramp.Tip.z-3.5f);
             Press();
-            Require(deepest>1.03f*before && deepest<=Footprints.Bearing.Limit,$"{name}: a full load over the lip presses it from {1000*before:F1} to {1000*deepest:F1} mm");
+            Require(deepest>before && deepest>1.03f*empty && deepest<=Footprints.Bearing.Limit,$"{name}: a full load over the lip presses it from {1000*before:F1} to {1000*deepest:F1} mm");
             yield return shot("ramp-"+name+"-down",On(Flat(ramp.Tip+new Vector3(-3.4f,0,-4.4f)),1.7f),On(Flat(ramp.Tip+new Vector3(0,0,-1)),.2f),56);
             vehicle.ReleaseRider();
             vehicle.Return();
@@ -203,7 +203,34 @@ namespace Heliopause
                 yield return Sun(24);
                 yield return Gate(true);
                 yield return frames(40);
-                foreach(var vehicle in new Vehicle[]{game.Trike,game.Drover}) yield return Over(vehicle);
+                var ramp=game.CargoRamp;
+                float depth=ramp.Sunk;
+                var dent=Heavy.At(Heavy.Newest);
+                var toe=game.Model.Rig.Body("Ramp toe");
+                var skin=toe.GetComponentInChildren<MeshRenderer>().transform;
+                var edge=skin.TransformPoint(DrayRamp.Heel);
+                float drop=toe.TransformPoint(DrayRamp.Heel).y-edge.y;
+                Require(Mathf.Abs(drop-depth)<.001f,$"toe mesh settles {1000*drop:F1} mm below the solid pose");
+                Require(dent.lip && dent.held && depth>0 && depth<=Footprints.Bearing.Limit &&
+                    dent.Deepest>0 && dent.Deepest<=Footprints.Bearing.Limit,
+                    $"sand: toe settles {1000*depth:F1} mm into a {1000*dent.Deepest:F1} mm mark");
+
+                // Hand the same spot to a remote Dray between frames. Keep its
+                // gear up so that only the toe can take over a mark.
+                int marks=Heavy.Count;
+                ramp.Depart(game);
+                using(var other=new CrewShip(game))
+                {
+                    var remote=new CrewFrame{Landed=true,RampProgress=1,RampSlope=ramp.SlopeDegrees};
+                    other.Show(Vector3.zero,Quaternion.identity,false,0,0,1f/30);
+                    for(int i=0;i<30;i++) other.Aft(1,remote,null,1f/30,null);
+                    Require(Mathf.Abs(other.Stern.Sunk-depth)<.003f && Heavy.Count==marks && Heavy.At(Heavy.Newest) is { held:true,lip:true },
+                        $"another ship sees the same mark, toe {1000*other.Stern.Sunk:F1} mm against our {1000*depth:F1} mm");
+                }
+                yield return frames(40);
+                // The sand stays packed. Compare both vehicles with the empty
+                // ramp, and each with the deepest mark so far.
+                foreach(var vehicle in new Vehicle[]{game.Trike,game.Drover}) yield return Over(vehicle,depth);
             }
 
             if(Trial("slope"))

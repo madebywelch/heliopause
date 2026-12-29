@@ -1425,10 +1425,14 @@ namespace Heliopause
             {
                 ThrustCut=Cruising=false;
                 Warp=1;
-                if(InOrbit || Hovering) Holding=!Holding;
+                if(InOrbit || Hovering)
+                {
+                    Holding=!Holding;
+                    brakeUntilNeutral=Holding;
+                }
                 else
                 {
-                    Lift(true);
+                    Lift(true,toHold:true);
                     Holding=Local.Active;
                 }
                 return;
@@ -1503,7 +1507,7 @@ namespace Heliopause
         }
 
         // Pressed anew, or held on from before.
-        void Lift(bool pressed)
+        void Lift(bool pressed,bool toHold=false)
         {
             if(Local.Active || Local.Settling || Crew.RampBlocked && !Insists(pressed)) return;
             if(DrillLocked)
@@ -1519,11 +1523,11 @@ namespace Heliopause
             }
             CastOff();
             ThrustCut=false;
-            Local.Lift();
+            Local.Lift(toHold);
             sounds.Lift();
         }
 
-        bool diveWarned;
+        bool diveWarned,brakeUntilNeutral;
 
         void Flight(Hands k, float dt)
         {
@@ -1548,8 +1552,10 @@ namespace Heliopause
             // A held climb key at warp confirmation must not immediately cancel the turn.
             if(pilot && Route.Assisting && !k.Down(Act.Rise) && !k.Down(Act.Sink)) lift=0;
             // X overrides every other hand on the controls and leaves a hover.
-            bool braking=control && k.Held(Act.Brake);
-            if(braking)
+            bool braking=control && (k.Held(Act.Brake) || k.Down(Act.Brake));
+            // A held trigger or C must not cancel a newly requested hold.
+            brakeUntilNeutral&=Holding && (axis!=0 || side!=0 || lift!=0);
+            if(braking || brakeUntilNeutral)
             {
                 axis=side=lift=0;
                 Holding=true;

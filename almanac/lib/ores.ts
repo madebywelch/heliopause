@@ -63,6 +63,7 @@ export const boxLumps = readGame("ore box capacity", () =>
   number(find(text("OreBox"), /Most=(\d+)/)[0]),
 );
 const things: Record<string, string> = {
+  "Tool.HullPlate": "Hull plate",
   "Tool.Canister": "Oil canister",
   "Tool.Lamp": "Hand lamp",
   "Tool.Cartridge": "Spare air",

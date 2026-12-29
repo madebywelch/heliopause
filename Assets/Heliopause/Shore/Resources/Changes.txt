@@ -1,3 +1,11 @@
+0245
+- The first shelter and ore no longer pause to compile shaders on Mac
+- Heron's cab and lock have panelled walls, deck plates, framed doors
+- Hear bubbles pop in the wet oil beside your first landing
+- Let go to coast. C keeps you sinking. X or H brakes and holds
+- The Dray's ramp leaves a deeper groove under a loaded vehicle
+- The landing gear locks with a softer clunk
+
 0244
 - Fly through single clouds on Vesper, under a sky without rings
 - Build a bin to turn grazer dung and cut sedge into compost

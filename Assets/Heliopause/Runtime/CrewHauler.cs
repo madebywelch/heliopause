@@ -371,6 +371,8 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 if(ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope) ramp.Pose(frame.RampProgress,frame.RampSlope);
+                if((owner.root.position-owner.game.eyes.transform.position).sqrMagnitude<85*85) ramp.Bed(owner.game,frame.Landed,dt);
+                else ramp.Depart(owner.game);
                 Detail(HullLevels.Seen(lastDoor>0 || HullLevels.Close(owner.root,owner.game),!ramp.Safe,
                     frame.CargoDoorProgress>0,frame.BayProgress>0));
                 if(fitout>1) return;

@@ -12,6 +12,7 @@ export default {
     "Mac macOS Windows requirements take off lift off launch",
     "automatic resolution picture size blurry graphics vsync Match the screen",
     "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
+    "parked ships reconnect fuel cells",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
     "rumble vibration vibrate gamepad playstation PS5 DualSense red light bar xbox screenshot picture photo shot note review",
     "breathe oxygen air cold heat shiver gasp thin air vacuum blackout quit Cross die death crash lost",
@@ -19,7 +20,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0239",
+  changed: "0242",
   related: ["swift", "vesper"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -99,9 +100,10 @@ export default {
       },
     },
     {
+      // Runtime/SuitVoice.cs (Exposure).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "Without a suit you shiver in the cold and gasp in thin air. If your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "Without a suit, your teeth chatter in the cold. You pant in thin air, cough on Ochre and gasp in a vacuum. If your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

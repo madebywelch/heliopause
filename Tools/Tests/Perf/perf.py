@@ -215,10 +215,20 @@ def keep_builder(found, first):
     variants = found["m_VariantInfoMap"]
     current = {e["first"]["Hash"]: e["second"] for e in variants}
     drawn = {(key(v), json.dumps(s, sort_keys=True)) for v in current.values() for s in v["graphicsStateInfoSet"]}
+    # The Swift walk records effects on. Release also draws the first shelter
+    # and ore without them. Keep only the layouts traced in hp-ru2eb.
+    settlement = {
+        "d408254b9d1e0bc91c7ef992af7584ed": 16303280552405982358,  # Hull ForwardLit
+        "473cf4265399b2c5a8b9a6445af11430": 2655274578388584954,   # Hull DepthNormalsOnly
+        "caa3aa27d5f79b9dca3b7879f6ada12e": 235578897188125187,    # Lit ForwardLit
+    }
     for entry in first["m_VariantInfoMap"]:
         v = entry["second"]
         if v["shaderName"] == "Heliopause/Tyre tread":
             states = v["graphicsStateInfoSet"]
+        elif entry["first"]["Hash"] in settlement:
+            layout = settlement[entry["first"]["Hash"]]
+            states = [s for s in v["graphicsStateInfoSet"] if s["vertexLayout"] == layout]
         elif (v["shaderName"] in ("Heliopause/Hull surface", "Universal Render Pipeline/Lit")
               and (v["passIndex"] == 1 or "_CASTING_PUNCTUAL_LIGHT_SHADOW" in v["keywordNames"].split())):
             states = [s for s in v["graphicsStateInfoSet"] if (key(v), json.dumps(s, sort_keys=True)) in drawn]

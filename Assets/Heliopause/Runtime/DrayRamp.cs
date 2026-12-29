@@ -59,7 +59,7 @@ namespace Heliopause
 
         private protected override float Duration => 7;
         private protected override float Level => slope;
-        internal override Vector2 Foot => new(.15f,HalfWidth);
+        internal override Vector2 Foot => new(.18f,HalfWidth-.03f);
         internal override Vector3 Sill => rig.Plan.ramp.hinge;
         internal override float Switch => inside;
         internal override Vector2 Portal => new(1.96f,2.83f);
@@ -192,6 +192,70 @@ namespace Heliopause
 
         Vector3 Lip() => rig.Root.InverseTransformPoint(toe.TransformPoint(new(0,Edge,-8.80f)));
 
+        readonly Footprints.Bearing bearing=new();
+        // Two nearly equal leaves share the old gate's mass between sill and toe.
+        const float ToeKg=(520+170)*.5f;
+        // Bottom edge of the steel wedge in dray/hull.py, above the solid box.
+        internal static readonly Vector3 Heel=new(0,Edge,-8.776f);
+
+        internal override void Bed(Expedition game,bool landed,float dt)
+        {
+            float before=Sunk;
+            if(Open && landed)
+            {
+                var edge=toe.TransformPoint(Heel);
+                var facing=Quaternion.LookRotation(-toe.up,-toe.forward);
+                var swing=Tip-Sill;
+                float load=ToeKg;
+                if(game.TryGetComponent<Footprints>(out var land)) load+=land.Crossing(Root.TransformPoint(Sill),edge);
+                Sunk=bearing.Press(game,new(edge+toe.up*Foot.x,facing,new(Foot.y,Foot.x),0,true,
+                    Root.rotation*new Vector3(0,-1,swing.y/swing.z)),load,dt);
+            }
+            else
+            {
+                bearing.Lift(game,Safe ? 0 : 1);
+                Sunk=0;
+            }
+            if(before!=Sunk || Sunk>0 && drawnChildren!=Children) Drape();
+        }
+
+        internal override void Depart(Expedition game)
+        {
+            bearing.Release(game);
+            if(Sunk==0) return;
+            Sunk=0;
+            Drape();
+        }
+
+        internal override float Drop(Vector3 deck) => Sunk==0 || Mathf.Abs(deck.x)>HalfWidth || deck.z<Tip.z-.02f ? 0 :
+            Sunk*Mathf.InverseLerp(Sill.z,Tip.z,deck.z);
+
+        // Meshes are in the parked frame of each leaf. Swing only those about
+        // the sill, leaving the tread, curbs and rider queries on the fitted pose.
+        // A coarser set of meshes can arrive while the ship is standing still.
+        int drawnChildren;
+        int Children => inner.childCount+outer.childCount+toe.childCount;
+        void Drape()
+        {
+            drawnChildren=Children;
+            var turn=Quaternion.AngleAxis(-Mathf.Atan2(Sunk,Mathf.Abs(Tip.z-Sill.z))*Mathf.Rad2Deg,Vector3.right);
+            var pin=Root.TransformPoint(Sill);
+            Swing(inner);
+            Swing(outer);
+            Swing(toe);
+
+            void Swing(Transform body)
+            {
+                var pivot=body.InverseTransformPoint(pin);
+                var offset=pivot-turn*pivot;
+                for(int i=0;i<body.childCount;i++)
+                {
+                    var child=body.GetChild(i);
+                    if(child.TryGetComponent<MeshRenderer>(out _)) child.SetLocalPositionAndRotation(offset,turn);
+                }
+            }
+        }
+
         void Apply(float progress,float degrees)
         {
             var folds=rig.Plan.ramp.schedule;
@@ -225,6 +289,7 @@ namespace Heliopause
             Aperture=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.45f,Progress));
             Apply(Progress,SlopeDegrees);
             Tip=Lip();
+            if(Sunk>0) Drape();
             panel.Show(Progress);
         }
     }

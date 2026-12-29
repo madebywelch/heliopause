@@ -15,6 +15,7 @@ editor=${UNITY_EDITOR:-"/Applications/Unity/Hub/Editor/$version/Unity.app/Conten
 [[ -x "$editor" ]] || { echo "Set UNITY_EDITOR to the Unity $version executable." >&2; exit 2; }
 mkdir -p "$2"
 out=$(cd "$2" && pwd -P)
+export HELIOPAUSE_SHIP=${HELIOPAUSE_SHIP:-Swift}
 export HELIOPAUSE_LOOK="$out" HELIOPAUSE_SOURCE="$source_root"
 # Stills can share the machine. Use HELIOPAUSE_SHARED=0 when the GPU times matter.
 export HELIOPAUSE_SHARED=${HELIOPAUSE_SHARED:-1}

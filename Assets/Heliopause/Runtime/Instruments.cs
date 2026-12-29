@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0244";
+        public const string BuildNumber="0245";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -189,7 +189,7 @@ namespace Heliopause
             {
                 if(game.UpsideDown) return "The ship is upside down. Press R to level it. Space still climbs and C still descends.";
                 if(game.LimitReached) return "At the speed limit. Roll the mouse wheel up to go faster.";
-                if(game.GearDown) return "Hold C to descend. It slows by itself near the ground. Let go to hover. H holds position against the wind.";
+                if(game.GearDown) return "Tap C to descend. You keep sinking when you let go. X or H brakes and holds.";
                 if(game.Sun.Direction.y<0)
                     return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
                 return "Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.";

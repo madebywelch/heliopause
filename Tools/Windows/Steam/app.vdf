@@ -1,0 +1,11 @@
+"AppBuild"
+{
+    "AppID" ""
+    "Preview" "1"
+    "ContentRoot" "content"
+    "BuildOutput" "output"
+    "Depots"
+    {
+        "" "windows.vdf"
+    }
+}

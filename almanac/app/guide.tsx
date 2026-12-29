@@ -429,7 +429,8 @@ export const friends = {
   network:
     "Use the same game build and the same home network or private network (VPN). Ten players have flown together in tests, but how many can join depends on the host’s computer and upload speed.",
   host: "Choose Multiplayer, enter a name and click Start hosting. You can change your pilot name, but you can’t rename your ship. Press F2, click Copy address and send it to your friends.",
-  join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby.",
+  // Runtime/CrewParked.cs and CrewStay.cs.
+  join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby. You can see the host’s parked ships even after reconnecting. The host’s fuel cells keep their charge when the crew restarts.",
 };
 
 function Friends() {

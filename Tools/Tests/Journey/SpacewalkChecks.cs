@@ -475,7 +475,8 @@ namespace Heliopause
             var walk=game.Walk;
             Put(game,step);
             walk.Tick(Tick);
-            walk.Begin(outward*3.2f+Vector3.up*.6f);
+            // A rising push clips the overhang above Dray’s hatch before the line pays out.
+            walk.Begin(outward*3.2f);
             float furthest=0,hardest=0,momentum=0;
             for(int i=0;i<60*60;i++)
             {

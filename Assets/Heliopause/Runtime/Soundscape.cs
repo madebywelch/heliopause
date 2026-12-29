@@ -109,8 +109,10 @@ namespace Heliopause
         readonly bool audioDisabled=Array.Exists(Environment.GetCommandLineArgs(),arg=>arg is "-disable-audio" or "-noaudio");
         readonly AudioClip[] clips=new AudioClip[Layers];
         readonly AudioClip[] ice=new AudioClip[3];
-        readonly AudioSource spot;
-        readonly AudioLowPassFilter spotFilter;
+        readonly AudioSource spot, bubble;
+        readonly AudioLowPassFilter spotFilter, bubbleFilter;
+        int bubbleFrame=-1;
+        float lastPhase;
         readonly float[] target=new float[Layers], level=new float[Layers];
         readonly Stand[] found=new Stand[Trees], trees=new Stand[Trees];
         readonly System.Random random=new(8861);
@@ -172,6 +174,9 @@ namespace Heliopause
             }
             (spot,spotFilter)=Voice("Distant ice",false);
             spot.spatialBlend=1;
+            (bubble,bubbleFilter)=Voice("Oil seep",false);
+            bubble.spatialBlend=1;
+            bubble.clip=Load("Seep");
         }
 
         static AudioClip Load(string name) => Resources.Load<AudioClip>("Outdoors/"+name);
@@ -219,6 +224,8 @@ namespace Heliopause
             playing=false;
             foreach(var channel in channels) Release(channel);
             if(spot) { spot.volume=0; spot.Stop(); }
+            if(bubble) bubble.Stop();
+            bubbleFrame=-1;
             Array.Clear(level,0,Layers);
             Array.Clear(target,0,Layers);
             Array.Clear(trees,0,Trees);
@@ -465,7 +472,7 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
-            if(dt<=0 || AudioListener.pause) return;
+            if(dt<=0 || AudioListener.pause) { bubbleFrame=-1; return; }
             var air=game.weather.LocalAir;
             if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || air.Density<=0 ||
                 game.Settings.nature<=0 || game.Settings.volume<=0)
@@ -491,6 +498,8 @@ namespace Heliopause
             for(int i=0;i<Layers;i++) level[i]+=(target[i]-level[i])*(1-Mathf.Exp(-dt/Settling(i)));
             Voice(ear,dt);
             Ice(ear,dt);
+            if(game.Paused) bubbleFrame=-1;
+            else Bubble(ear);
         }
 
         // There are more reasons to make a sound than voices to spend on it.
@@ -524,7 +533,7 @@ namespace Heliopause
                 free.source.Play();
             }
             Playing=0;
-            float ambience=game.Settings.nature*(game.sounds ? game.sounds.Others*game.sounds.Yield : 1);
+            float ambience=Ambience;
             foreach(var channel in channels)
             {
                 int i=channel.layer;
@@ -581,6 +590,48 @@ namespace Heliopause
                 Layer.Submerged => Mathf.Lerp(2600,700,Rise(0,14,here.Fathoms)),
                 _ => Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure))
             };
+        }
+
+        float Ambience => game.Settings.nature*(game.sounds ? game.sounds.Others*game.sounds.Yield : 1);
+
+        void Bubble(Vector3 ear)
+        {
+            // SeepFilm starts the collapse at .68. Only adjacent live frames
+            // can witness it, so a pause or a new listener cannot replay it.
+            float phase=Mathf.Repeat(Time.time*.21f,1);
+            bool collapse=bubbleFrame==Time.frameCount-1 && lastPhase<.68f && phase>=.68f;
+            lastPhase=phase;
+            bubbleFrame=Time.frameCount;
+            if(!collapse || !game.Outside || !Inventory.OnFoot(game) || !bubble.clip) return;
+
+            var seep=Shader.GetGlobalVector("_OilSeep");
+            var vent=new Vector2(.72f,-.53f);
+            if(seep.w==0 || seep.z<=Drilling.Film(vent)) return;
+            var well=game.Drill.Own;
+            if(well.Phase==Pump.Drawing && well.Bed.Key==game.Drill.Finder.First.Key) return;
+
+            var rotation=game.Rotation;
+            var at=rotation*ear;
+            var column=new Vector3(seep.x+vent.x,at.y,seep.y+vent.y);
+            if((column-at).sqrMagnitude>=36) return;
+            var inverse=Quaternion.Inverse(rotation);
+            // Look past the pilot or equipment standing over the vent.
+            RaycastHit hit=default;
+            foreach(var candidate in Physics.RaycastAll(inverse*(column+Vector3.up*6),inverse*Vector3.down,
+                12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                if(GroundBed.Terrain(candidate.collider) && (!hit.collider || candidate.distance<hit.distance))
+                    hit=candidate;
+            if(!hit.collider || hit.collider.name=="Fractured basalt" || (rotation*hit.normal).y<=.78f) return;
+
+            float metres=Vector3.Distance(ear,hit.point);
+            float gain=Ambience*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged)*
+                2/Mathf.Max(2,metres)*(1-Ease(2,6,metres));
+            if(gain<Faint) return;
+            bubble.transform.position=hit.point;
+            bubble.volume=gain;
+            bubble.pitch=.89f+.22f*(float)random.NextDouble();
+            bubbleFilter.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure));
+            bubble.Play();
         }
 
         // Sheet ice on Rime gives way once in a while, a long way off.

@@ -47,7 +47,7 @@ namespace Heliopause
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
         public Vector3 HoldNormal { get; private set; }=Vector3.up;
         public Vector3 HoldJets { get; private set; }
-        bool lifting,settling;
+        bool lifting,liftToHold,settling;
         internal bool Diving { get; private set; }
         // Hold height against a fixed datum so ballast doesn't chase each wave.
         float? heldHeight;
@@ -62,7 +62,7 @@ namespace Heliopause
         internal float LiftPressure => Mathf.SmoothStep(0,1,liftStroke);
         Vector3 groundNormal=Vector3.up;
 
-        public void Lift()
+        public void Lift(bool toHold=false)
         {
             if(settling || Active) return;
             Seated=Bedded=Prone=false;
@@ -70,6 +70,7 @@ namespace Heliopause
             HoldNormal=GroundNormal;
             heldHeight=null;
             Diving=false;
+            liftToHold=toHold;
             lifting=Active=true;
         }
 
@@ -606,7 +607,7 @@ namespace Heliopause
         static Vector3 Traverse(Vector3 target,float limit,float height)
         {
             // A limit beyond cruise opens the horizontal drive above the cloud
-            // deck. Vertical control keeps the descent curve.
+            // deck. Vertical control has its own drive.
             float level=Mathf.InverseLerp(.5f,.05234f,Mathf.Abs(target.normalized.y)); // 30° to 3°
             float thin=Mathf.InverseLerp(.06f,1,height/Squall.AtmosphereTop);
             float drive=Mathf.SmoothStep(0,1,Mathf.InverseLerp(Cruise,1.5f*Cruise,limit))*Mathf.SmoothStep(0,1,thin);
@@ -642,14 +643,7 @@ namespace Heliopause
             return straight+.5f*radius*(Mathf.Asin(load-gravity)+Mathf.Asin(gravity)-load);
         }
 
-        // The hull gathers speed and sheds it at the same rate, so letting go
-        // of W glides to a stop. Only the brake uses the full retrothrust.
         static float Ease(float speed) => 8.5f+.14f*speed;
-
-        // C always flares to a set-down the legs can take. Boost keeps the
-        // steeper profile for longer but cannot remove the flare.
-        static float DescentRate(float height,bool boost) => 1.35f+height*(boost ? Slope :
-            Mathf.Lerp(.085f,Slope,Mathf.SmoothStep(0,1,Mathf.InverseLerp(60,1000,height))));
 
         // At docking speeds the controller can arrest drift on all axes.
         // In a fast pass the pilot turns the hull first. The same transverse
@@ -675,7 +669,7 @@ namespace Heliopause
             return Vector3.Lerp(Vector3.ClampMagnitude(request,acceleration),steering,turn);
         }
 
-        static Vector3 Command(Quaternion rotation,Vector3 target,Vector3 velocity,Vector3 input,float acceleration,float dt)
+        static Vector3 Command(Quaternion rotation,Vector3 target,Vector3 velocity,Vector3 input,float acceleration,float dt,bool inAir)
         {
             float response=Mathf.Min(Response,1/dt);
             Vector3 request;
@@ -690,18 +684,17 @@ namespace Heliopause
                 float rate=Mathf.Max(0,velocity.y*input.y);
                 float lift=5.1f+.26f*rate+fast*(16+.18f*rate);
 
-                // A short vertical strafe carries the existing ground track.
-                // A sustained plunge needs retrothrust before reaching dense
-                // air. Keep explicit W/A/S/D authority throughout the burn.
+                // Keep orbital entry braking in vacuum. In air the lift jets leave the ground track alone.
                 float dive=input.y<0 ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(35,180,rate)) : 0;
                 float trim=Mathf.Lerp(Maneuver*(1-fast),acceleration*.6f,dive);
                 request=horizontal.sqrMagnitude>0
                     ? Vector3.ClampMagnitude(Steer(horizontal,level,acceleration,response,input.z<0),acceleration)
-                    : -Vector3.ClampMagnitude(level*response,trim);
+                    : inAir ? Vector3.zero : -Vector3.ClampMagnitude(level*response,trim);
                 float vertical=(target.y-velocity.y)*response;
-                // A key held against the motion stops it as fast as letting go would.
+                // Opposing thrust can arrest a climb or a fall.
                 if(velocity.y*input.y<0) request.y=Mathf.Clamp(vertical,-acceleration,acceleration);
                 else request.y=input.y>0 ? Mathf.Min(vertical,lift) : Mathf.Max(vertical,-Mathf.Lerp(lift,acceleration,dive));
+                if(input.y<0) request.y*=-input.y;
             }
             if(input.x!=0)
             {
@@ -745,8 +738,8 @@ namespace Heliopause
             speed=SpeedLimit(height);
             // Lift has its own pace, slow enough by a pad to place the ship and
             // open above it. A limit set for level flight must not hold a climb
-            // down, and C always flares.
-            float climb=input.y<0 ? Mathf.Min(speed,DescentRate(height,boost)) :
+            // down. Descent has no flare.
+            float climb=input.y<0 ? Mathf.Max(speed,Cruise) :
                 boost ? Expedition.BoostSpeed*speed : Mathf.Min(speed,4+.6f*height);
             // Clearance bounds translation. Ahead, only the pilot's limit does,
             // so nearby ground never commands a retroburn.
@@ -795,14 +788,16 @@ namespace Heliopause
             {
                 // Respond to a dive immediately, but spend at most a fifth of
                 // current clearance per nominal braking time until slowed.
-                if(target.y<0)
+                if(target.y<0 && input.y>=0)
                 {
                     float approach=-.2f*height*MaxAcceleration/TraverseSpeed;
                     target.y=Mathf.Lerp(target.y,Mathf.Max(target.y,approach),
                         Mathf.InverseLerp(0,Cruise,horizontal-lateral));
                 }
             }
-            var request=Command(rotation,target,velocity,input,acceleration,dt)*accelerationScale;
+            // Idle lift supports the hull without commanding a velocity.
+            var request=!holding && input==Vector3.zero ? Vector3.zero :
+                Command(rotation,target,velocity,input,acceleration,dt,air>0)*accelerationScale;
             acceleration*=accelerationScale;
             var track=input.y==0 ? velocity : new Vector3(velocity.x,0,velocity.z);
             float ease=Ease(track.magnitude)*accelerationScale;
@@ -838,13 +833,6 @@ namespace Heliopause
                 // A limit wound down in flight sheds speed as gently as W gains it.
                 along=Vector3.Dot(request,course);
                 if(!holding && alignment>.95f && along<-ease) request-=course*(along+ease);
-            }
-            else if(!holding && input==Vector3.zero)
-            {
-                // Let go and the hull glides to a hover. The lift field still
-                // catches a fall at once.
-                var glide=Vector3.ClampMagnitude(new Vector3(request.x,0,request.z),ease);
-                request=new(glide.x,request.y,glide.z);
             }
             // Low over a moon or beside a rock there is ground to keep clear of,
             // air or not. Every planet still has a tenth of its air up there.
@@ -989,13 +977,17 @@ namespace Heliopause
                 Float(game,input,dt,prior);
                 return;
             }
+            // Only H from rest asks for a takeoff into a hover. Braking during
+            // a manual takeoff must stop the climb even below the gear.
+            liftToHold&=lifting && game.Holding;
+            if(liftToHold) input.y=1;
             float rise=0;
             var trim=Vector2.zero;
             if(lifting && Offshore)
             {
                 // Preserve the wave's force and moment while the keel is still
                 // displacing water. Reversing before release stays buoyant.
-                if((!game.Powered || input.y<0) && Position.y<=FloatLevel)
+                if((!game.Powered || input.y<=0) && Position.y<=FloatLevel)
                 {
                     Active=lifting=false;
                     Float(game,input,dt,prior);
@@ -1118,9 +1110,8 @@ namespace Heliopause
             // Loaded struts set the pose, so only the ground under them matters.
             if(!Offshore) hull.FitLandingPlane(game,prior,elevation,ref groundNormal,!Sprung);
             // A low trough alone must not terminate liftoff before the next crest.
-            if(!powered || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
+            if(!powered || input.y<=0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
                 lifting=false;
-            if(lifting && input.y==0) input.y=1;
             // Whoever touches the ground and asks for nothing else is let down on it. A
             // hull that the jets kept hovering on its own skin trembled there for ever.
             bool asked=lifting || game.Holding || input.y>0 || input.y==0 && input!=Vector3.zero;

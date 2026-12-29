@@ -352,7 +352,7 @@ namespace Heliopause
             // The locks drop home at the end of a stroke, a separate event
             // from the motor and never quite the same twice.
             if(gearMotion!=0 && direction==0 && (now==0 || now==1) && game.damage.LegsIntact>0)
-                carriage.Strike(latches.Next(),1);
+                carriage.Strike(latches.Next(),.45f); // Keep the lock 3 to 5 dB above the motor at the helm.
             if(direction!=0 || now==0 || now==1) gearMotion=direction;
             if(!carriage.clip) return;
             // With the ship on them the rams groan along at half their pace.
